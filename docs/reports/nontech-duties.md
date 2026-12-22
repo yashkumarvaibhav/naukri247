@@ -2,8 +2,9 @@
 
 ## Progress
 
-2026-12-22 · Tracing the remaining software quality, product ownership and sprint
-delivery cases on `4717129` before changing the classifier. RulesVersion stays 4.
+2026-12-22 · Reproduced the remaining failures in `5621f24` using `4717129`
+rules. Added paired assertions and narrowed changes to observed duties.
+RulesVersion stays 4.
 
 2026-12-22 · Reproduced mixed-duty failures at `3dca82c` with `0dcc1c4` rules
 before changing the classifier. Added paired assertions for the primary role as
@@ -18,6 +19,57 @@ before narrowing v4 against `1a93aa6`. No new rules version or live run.
 v4 at `1a5d51a`. Revision `bdccf34` restored the two analytics cases and added
 mixed-duty and worksite controls. Revision `b5a2762` narrowed routine platform use
 to a single clause after a second audit. No live evaluation.
+
+## Release quality, growth and sprint delivery
+
+[Actions run 51131405545](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51131405545)
+captured the pre-fix decisions before any classifier edit. The synthetic JD,
+observed classification and compressed preview agreed in each case.
+
+| Synthetic case | Listing | Before | Regression assertion |
+| --- | --- | --- | --- |
+| Quality Engineer with SDLC metrics and release-quality planning | Needs JD | Hidden unsure | Confident `qa_test` |
+| Generic audits with CMMI and employer-only software work | Needs JD | Drop | Drop |
+| Growth PM shipping checkout variants and owning in-app surfaces | Department keep | `data_analytics` | Confident `product_management` |
+| Analyst measuring the same surfaces and interpreting tests | Department keep | `data_analytics` | Confident `data_analytics` |
+| Coding and configuring programs, delivering functionality and changing existing code | Needs JD | Hidden unsure | Confident `software_general` |
+| Same development plus collaboration with the product owner | Needs JD | `product_management` | Confident `software_general` |
+| Same development plus building reusable frontend components | Needs JD | `frontend` | Confident `frontend` |
+| Same development plus building web test automation frameworks | Needs JD | `qa_test` | Confident `qa_test` |
+
+**Causes and scope.** The old rules missed the combination of lifecycle metrics
+and release-quality planning. Work on the software lifecycle now requires both
+measurement duties and release-quality or traceability evidence. Employer
+introductions, preferred skills and CMMI alone cannot satisfy these checks.
+The procedural healthcare trainee controls still require explicit exclusion.
+
+The old analytics branch required a roadmap, backlog or strategy phrase to
+recognize competing product ownership. It now also checks for shipping features
+or variants and owning a product surface. SQL and A/B testing alone do not
+establish product ownership. The reporting control owns analytics for a surface
+and delivers reports about variants without shipping them.
+
+The general product-owner fallback could capture a developer working with the
+product owner. Coding programs or software components plus modifying existing
+code or delivering working functionality in sprints now establishes development
+before that fallback. Specific frontend and automation work retains priority.
+The new checks use responsibilities, with no employer, product name or posting
+identifier conditions.
+
+**Verification.** `TestReclassifyPreviewAndPlan/mixed_duties` logs listing,
+full JD and stored outcomes, including primary provenance and confidence.
+Positive cases require a single corroborated duty label. `TestAmbiguousDuties`
+covers sparse audit and preferred-only inputs. The starting tip and pre-fix
+trace both produced 286 confident, 13 hidden unsure and 37 dropped in the
+same 336 positions. Labeled precision, recall, domain accuracy and micro-F1
+were 0.960, 0.988, 0.988 and 0.954. The handoff compares the exact pushed tip
+against these logs. A matching visibility vector cannot rule out other changes
+in role labels. Review primary roles separately in the read-only preview.
+
+**Remaining gaps.** The fixtures use synthetic role text and no live employer
+cohort. Nonstandard wording, missing duties or repeated prose removed as
+boilerplate may alter results. No live preview, publication change or new
+version-triggered refresh occurred.
 
 ## Punctuation and competing duties
 

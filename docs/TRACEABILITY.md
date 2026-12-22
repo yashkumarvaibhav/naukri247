@@ -1391,3 +1391,11 @@ LJ-10 and UX 03i use desktop rows and a phone strip in `styles.ts`, a shared ≤
   full JD and compressed preview, including the primary duty label. See the
   [pre-fix evidence and paired cases](reports/nontech-duties.md#punctuation-and-competing-duties).
   Existing worksite, Pega, MES, outreach and unsure checks remain in force.
+
+- **CR-5 / CR-6, 2026-12-22 (rules v4, remaining preview cases).**
+  `filter/implementation.go` distinguishes software release quality from generic
+  audits and sprint development from product-owner collaboration.
+  `filter/relevance.go` checks feature delivery and ownership alongside experiment
+  analysis. `TestReclassifyPreviewAndPlan/mixed_duties` checks listing, full JD,
+  primary role and compressed preview. `TestAmbiguousDuties` covers CMMI and
+  preferred-only evidence. See the [paired results and limitations](reports/nontech-duties.md#release-quality-growth-and-sprint-delivery).

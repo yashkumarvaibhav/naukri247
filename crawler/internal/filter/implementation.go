@@ -26,6 +26,12 @@ var (
 	validationPlans = rx(`(?i)\b(?:prepar|develop|writ|defin|author)\w*\b[^.!?;\n]{0,45}\b(?:verification|validation|v\s*&\s*v) (?:test )?plans?\b`)
 	executeTests    = rx(`(?i)\b(?:execut|perform|run|conduct)\w*\b[^.!?;\n]{0,65}\btests?\b`)
 
+	// Separate writing application code from configuring a tool, reviewing
+	// someone else's code, or attending a sprint ceremony.
+	programCoding  = rx(`(?i)\b(?:cod(?:es?|ing)|develop(?:s|ing)?) (?:and configur(?:es?|ing) )?(?:new |application |software |packaged ){0,2}(?:programs?|objects?|components?|software)\b`)
+	codeChanges    = rx(`(?i)\b(?:chang|modif|updat|refactor|maintain)\w* (?:to )?(?:the )?(?:existing |application |source ){0,2}code\b`)
+	sprintDelivery = rx(`(?i)\b(?:deliver|ship)\w* (?:working |new )?(?:functionality|features?|software)\b[^.!?;\n]{0,45}\b(?:sprints?|iterations?)\b`)
+
 	componentBuild    = rx(`(?i)\b(?:build|develop|creat|implement|maintain)\w* (?:(?:new|the|reusable|shared|custom|accessible|web|ui) ){0,3}[\w.-]+ (?:ui )?components?\b`)
 	integrationCoding = rx(`(?i)\b(?:cod(?:e|es|ing)|program(?:s|ming)?|implement(?:s|ing)?|develop(?:s|ing)?|build(?:s|ing)?|writ(?:e|es|ing)) (?:(?:the|new|custom|secure|enterprise|backend) ){0,2}(?:application|software|api) integrations?\b`)
 	// Match what the person builds. A preceding verb for an unrelated duty
@@ -36,6 +42,11 @@ var (
 	partnerContext   = rx(`(?i)\b(?:partners?|partnerships?|alliances?|resellers?|distributors?)\b`)
 	prospecting      = rx(`(?i)\b(?:outreach|prospecting|cold (?:call|email)\w*|reach(?:ing)? out|outbound (?:calls?|emails?))\b`)
 	prospectTracking = rx(`(?i)\b(?:(?:partners?|prospects?|leads?|resellers?|distributors?) (?:lists?|databases?)|lists? of (?:potential |prospective )?(?:partners?|prospects?|resellers?)|funnels?|(?:partner|sales|lead) pipelines?)\b`)
+
+	// Require two software quality duties. Audit frameworks and the employer's
+	// industry provide neither one.
+	lifecycleMetrics = rx(`(?i)\b(?:defin|report|track|measur|develop|monitor)\w*\b[^.!?;\n]{0,45}\b(?:sdlc|software[- ]development life[- ]?cycle) (?:quality )?(?:metrics?|measures?|indicators?)\b`)
+	releaseQuality   = rx(`(?i)\b(?:release[- ]quality (?:planning|reviews?|gates?|assurance)|(?:requirements?|test|defect)[- ]traceability)\b`)
 
 	rootCauseAnalysis = rx(`(?i)\broot[- ]cause (?:analysis|analytics)\b`)
 	qualityProcedure  = rx(`(?i)\b(?:quality (?:assurance |management |control )?(?:policies and )?(?:procedures?|processes|audits?|protocols?|guidelines?)|qa (?:procedures?|audits?))\b`)
@@ -101,7 +112,11 @@ func implementationDecision(title, department, actions, roleText string, quality
 		return kept(StageJD, []string{"it_systems"}, false), true
 	}
 
-	if correctiveWork.MatchString(actions) {
+	// A developer can collaborate with a product owner and follow testing
+	// practices. Preserve specific frontend and automation deliverables first.
+	development := programCoding.MatchString(actions) &&
+		(codeChanges.MatchString(actions) || sprintDelivery.MatchString(actions))
+	if development || correctiveWork.MatchString(actions) {
 		switch {
 		case buildsFrontend(actions):
 			return kept(StageJD, []string{"frontend"}, false), true
@@ -109,7 +124,12 @@ func implementationDecision(title, department, actions, roleText string, quality
 			return kept(StageJD, []string{"software_general"}, false), true
 		case testAutomation.MatchString(actions) && softwareUnderTest.MatchString(actions):
 			return kept(StageJD, []string{"qa_test"}, false), true
+		case development:
+			return kept(StageJD, []string{"software_general"}, false), true
 		}
+	}
+	if lifecycleMetrics.MatchString(actions) && releaseQuality.MatchString(actions) {
+		return kept(StageJD, []string{"qa_test"}, false), true
 	}
 	partnerSales := prospecting.MatchString(actions) && prospectTracking.MatchString(actions) &&
 		partnerContext.MatchString(title+" "+department+" "+actions)

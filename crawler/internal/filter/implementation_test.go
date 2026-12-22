@@ -22,6 +22,8 @@ func TestAmbiguousDuties(t *testing.T) {
 		{"Business Analyst", "Finance", "Use Pega to update case status.\nPreferred\nConfigure case types and data objects.", "non_tech_department"},
 		{"Analyst", "Operations", "Requirements\nExperience with Pega, SQL, Python, Excel and Power BI.", "non_tech_department"},
 		{"Trainee", "QA", "Quality assurance. Excel, SQL, pandas, Python and Tableau.", "insufficient_role_evidence"},
+		{"Quality Engineer", "", "Requirements\nCMMI and experience in internal audits.", "insufficient_role_evidence"},
+		{"Quality Engineer", "", "Responsibilities\nConduct internal audits.\nPreferred\nDefine SDLC metrics and support release-quality planning.", "insufficient_role_evidence"},
 		{"Engineer", "", "Healthcare clients require corrective actions.", "insufficient_role_evidence"},
 		{"Associate", "", "Maintain a list of partners.", "insufficient_role_evidence"},
 		{"Analyst", "Operations", "Design the case lifecycle and configure custom case types.", "jd_role"},
