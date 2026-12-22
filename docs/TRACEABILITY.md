@@ -1382,3 +1382,12 @@ LJ-10 and UX 03i use desktop rows and a phone strip in `styles.ts`, a shared ≤
   full JD and gzip preview, including separate analytics duties and required tools.
   `TestStoredImplementationWorksite` preserves worksite precedence. See the
   [follow-up evidence and remaining preview gap](reports/nontech-duties.md#independent-preview-follow-up).
+
+- **CR-5 / CR-6, 2026-12-22 (rules v4 unchanged).** `filter/implementation.go`
+  covers quality program lists, interface validation plans with executed tests,
+  qualified system rollouts and development versus test ownership.
+  `filter/relevance.go` protects pipeline and product ownership when analytics
+  duties compete. `TestReclassifyPreviewAndPlan/mixed_duties` compares listing,
+  full JD and compressed preview, including the primary duty label. See the
+  [pre-fix evidence and paired cases](reports/nontech-duties.md#punctuation-and-competing-duties).
+  Existing worksite, Pega, MES, outreach and unsure checks remain in force.

@@ -15,10 +15,22 @@ var (
 	interfaceBuild  = rx(`(?i)\b(?:build|develop|design|implement|maintain)\w* (?:[\w/-]+ ){0,3}(?:workday|sap|erp|hris|crm) (?:[\w-]+ ){0,2}(?:interfaces?|integrations?|connectors?)\b`)
 	platformConfig  = rx(`(?i)\b(?:configur(?:e|es|ing)|implement(?:s|ing)?|deploy(?:s|ing)?) (?:the )?(?:(?:sap )?successfactors|(?:wms|mes)|(?:warehouse management|manufacturing execution) (?:systems?|software))\b`)
 	systemRollout   = rx(`(?i)\b(?:lead|manag|deliver|own|driv)\w* (?:the |a |an |end[- ]to[- ]end |global ){0,3}(?:` + rolloutSystem + ` (?:implementation|roll[- ]?out|deployment)s?|(?:implementation|roll[- ]?out|deployment) of (?:the |an? )?` + rolloutSystem + `)\b`)
+	// A product name can intervene before the system family. Require evidence
+	// of delivery as well as leadership for this less constrained phrasing.
+	qualifiedRollout = rx(`(?i)\b(?:lead|manag|deliver|own|driv)\w* (?:[\w-]+ ){1,4}` + rolloutSystem + ` (?:implementation|roll[- ]?out|deployment)s?\b`)
+	rolloutDelivery  = rx(`(?i)\b(?:configur(?:ation|ing)|deploy(?:ment|ing)|integrat(?:ion|ing)|data migration)\b[^.!?;\n]{0,70}\b(?:testing|go[- ]live|integrations?|cutover)\b`)
+
 	interfaceDesign = rx(`(?i)\b(?:defin|design|specif|develop)\w*\b[^.!?;\n]{0,45}\binterfaces?\b[^.!?;\n]{0,85}\b(?:firmware|software)\b`)
 	validationTests = rx(`(?i)\b(?:execut|perform|run|conduct|develop)\w*\b[^.!?;\n]{0,40}\b(?:validation|integration|verification) test(?:s|ing)?\b`)
 
-	testAutomation    = rx(`(?i)\b(?:design|build|develop|implement|maintain|write|creat)\w*\b[^.!?;•\n]{0,45}\b(?:test automation|automated (?:regression |integration |api )?tests?)\b`)
+	validationPlans = rx(`(?i)\b(?:prepar|develop|writ|defin|author)\w*\b[^.!?;\n]{0,45}\b(?:verification|validation|v\s*&\s*v) (?:test )?plans?\b`)
+	executeTests    = rx(`(?i)\b(?:execut|perform|run|conduct)\w*\b[^.!?;\n]{0,65}\btests?\b`)
+
+	componentBuild    = rx(`(?i)\b(?:build|develop|creat|implement|maintain)\w* (?:(?:new|the|reusable|shared|custom|accessible|web|ui) ){0,3}[\w.-]+ (?:ui )?components?\b`)
+	integrationCoding = rx(`(?i)\b(?:cod(?:e|es|ing)|program(?:s|ming)?|implement(?:s|ing)?|develop(?:s|ing)?|build(?:s|ing)?|writ(?:e|es|ing)) (?:(?:the|new|custom|secure|enterprise|backend) ){0,2}(?:application|software|api) integrations?\b`)
+	// Match what the person builds. A preceding verb for an unrelated duty
+	// must not span "and follow test automation practices".
+	testAutomation    = rx(`(?i)\b(?:design|build|develop|implement|maintain|writ|creat)\w* (?:the |reusable |end-to-end |software |api ){0,3}(?:test automation (?:for|frameworks?|suites?|scripts?|pipelines?|tools?)|automated (?:regression |integration |api |functional |end-to-end )?tests?)\b`)
 	softwareUnderTest = rx(`(?i)\b(?:software|apis?|(?:web|mobile|cloud|saas) applications?|selenium|playwright|cypress)\b`)
 
 	partnerContext   = rx(`(?i)\b(?:partners?|partnerships?|alliances?|resellers?|distributors?)\b`)
@@ -27,6 +39,7 @@ var (
 
 	rootCauseAnalysis = rx(`(?i)\broot[- ]cause (?:analysis|analytics)\b`)
 	qualityProcedure  = rx(`(?i)\b(?:quality (?:assurance |management |control )?(?:policies and )?(?:procedures?|processes|audits?|protocols?|guidelines?)|qa (?:procedures?|audits?))\b`)
+	qualityProgram    = rx(`(?i)\b(?:quality (?:assurance program(?:me)?s?|management systems?)|qms)\b[^.!?;\n]{0,55}\b(?:procedures?|policies|audits?)\b`)
 	procedureDuty     = rx(`(?i)\b(?:follow|review|audit|monitor|enforce|maintain|implement|document|ensure|adher)\w*\b[^.!?;\n]{0,55}\b(?:quality|qa)\b`)
 	processCompliance = rx(`(?i)\b(?:process (?:compliance|adherence|audits?)|(?:compliance with|adherence to) (?:the |internal |quality ){0,3}(?:processes|procedures|standards|sops))\b`)
 	correctiveWork    = rx(`(?i)\b(?:corrective (?:(?:and|&) preventive )?(?:actions?|measures?)|capa)\b`)
@@ -63,7 +76,22 @@ func systemsImplementation(actions string) bool {
 	}
 	return enterpriseSetup.MatchString(actions) || interfaceBuild.MatchString(actions) ||
 		platformConfig.MatchString(actions) || systemRollout.MatchString(actions) ||
-		interfaceDesign.MatchString(actions) && validationTests.MatchString(actions)
+		qualifiedRollout.MatchString(actions) && rolloutDelivery.MatchString(actions) ||
+		interfaceDesign.MatchString(actions) && (validationTests.MatchString(actions) ||
+			validationPlans.MatchString(actions) && executeTests.MatchString(actions))
+}
+
+// Find a frontend skill in the component-building phrase itself, so a
+// framework mentioned elsewhere cannot promote an unrelated component.
+func buildsFrontend(actions string) bool {
+	for _, phrase := range componentBuild.FindAllString(actions, -1) {
+		for _, name := range dictionary().Extract(phrase) {
+			if skillFamily[name] == "frontend" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Use duties, not a list of qualifications, for both the override and its
@@ -73,8 +101,15 @@ func implementationDecision(title, department, actions, roleText string, quality
 		return kept(StageJD, []string{"it_systems"}, false), true
 	}
 
-	if correctiveWork.MatchString(actions) && testAutomation.MatchString(actions) && softwareUnderTest.MatchString(actions) {
-		return kept(StageJD, []string{"qa_test"}, false), true
+	if correctiveWork.MatchString(actions) {
+		switch {
+		case buildsFrontend(actions):
+			return kept(StageJD, []string{"frontend"}, false), true
+		case integrationCoding.MatchString(actions):
+			return kept(StageJD, []string{"software_general"}, false), true
+		case testAutomation.MatchString(actions) && softwareUnderTest.MatchString(actions):
+			return kept(StageJD, []string{"qa_test"}, false), true
+		}
 	}
 	partnerSales := prospecting.MatchString(actions) && prospectTracking.MatchString(actions) &&
 		partnerContext.MatchString(title+" "+department+" "+actions)

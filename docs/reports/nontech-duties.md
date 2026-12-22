@@ -2,8 +2,9 @@
 
 ## Progress
 
-2026-12-22 · Reproducing the second independent preview on `0dcc1c4` rules
-with punctuated synthetic duties before any classifier changes. Version 4 remains fixed.
+2026-12-22 · Reproduced mixed-duty failures at `3dca82c` with `0dcc1c4` rules
+before changing the classifier. Added paired assertions for the primary role as
+well as visibility. RulesVersion remains 4.
 
 2026-12-21 · Follow-up from `b5a2762` on the same branch. The independent
 preview reported both intended drops, an unresolved Pega hold, 17 extra holds
@@ -14,6 +15,64 @@ before narrowing v4 against `1a93aa6`. No new rules version or live run.
 v4 at `1a5d51a`. Revision `bdccf34` restored the two analytics cases and added
 mixed-duty and worksite controls. Revision `b5a2762` narrowed routine platform use
 to a single clause after a second audit. No live evaluation.
+
+## Punctuation and competing duties
+
+[Pre-fix Actions run 51126297193](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51126297193)
+logged synthetic listings, full decisions and gzip preview results. It used no
+production data. Full and stored decisions agreed. The first six examples below
+requested a JD. Pipeline and PM listings passed through their departments.
+Both paths review the observed JD after worksite checks.
+
+| Synthetic responsibilities | Observed before the fix | Required by the regression |
+| --- | --- | --- |
+| Graduate trainee, no department, Roles and Responsibilities, quality programs, policies, and procedures, non-conformances, CAPA and quality management system procedures | Hidden unsure, `software_general` | Drop |
+| Same duties plus SQL, Python and Power BI for audit summaries | Confident `software_general` | Drop |
+| System interfaces across hardware, firmware, and software, validation plans and functional, performance, and reliability tests alongside corrective actions | Drop, `contrary_duties` | Confident `it_systems` |
+| Leading a named WMS rollout including design, configuration, testing, go-live and ERP integration | Confident `software_general` | Confident `it_systems` |
+| Building reusable web components while following automation practices | `qa_test` | `frontend` |
+| Coding application integrations while following automation practices | `qa_test` | `software_general` |
+| Building ELT workflows and maintaining pipelines alongside exploratory analysis | `data_analytics` | `data_engineering` |
+| Owning a monetization roadmap and backlog alongside experiment reporting | `data_analytics` | `product_management` |
+
+The exact trainee excerpt reproduced a missed exclusion. Only the second
+synthetic variant reproduced a confident keep. The added reporting tools
+demonstrate a route through the distinct-signal fallback. They are not evidence
+of what the live posting contained.
+
+- The old QA procedure pattern missed enumerated program duties and the word
+  “System” in quality management system procedures. The extended pattern still
+  requires corrective work plus procedural or compliance evidence.
+- The prior systems rule required a contiguous phrase such as “validation tests”.
+  Interface design can now pair with a validation plan and actual test execution,
+  even when a list of test types intervenes. These duties take precedence over
+  routine quality language.
+- Product words separated rollout leadership from the system family. This path
+  also requires delivery steps such as configuration and testing. No product,
+  employer or posting identifier is used to grant an exception.
+- The old QA pattern could extend from an unrelated build verb into a testing
+  practice. The revision ties automation to test artifacts and checks for
+  component development using the existing skill dictionary or integration
+  coding. The analytics path checks for ownership of a pipeline or product
+  roadmap before assigning an analysis role.
+- `TestReclassifyPreviewAndPlan/mixed_duties` runs `checkMixedDuties` before
+  the existing store checks. It compares listing, direct JD, observed JD and
+  compressed-body decisions. Positive cases require a single corroborated
+  primary label from duties and no hidden unsure flag. Controls include building
+  tests for components, analyzing data from existing pipelines and coordinating
+  rollout communications. Run the existing verbose store check in crawler
+  Actions to inspect the per-case log lines.
+
+The [starting tip](https://github.com/yashkumarvaibhav/naukri247/actions/runs/50726603672)
+and the diagnostic run have the same 336 ordered visibility states and gold
+metrics recorded below. The final handoff compares the corrected tip with both
+the starting and original baseline states. A stable visibility vector cannot
+detect a role swap. The synthetic controls test primary labels separately.
+
+Limitations include bounded word order and spacing, role ambiguity when two
+deliverables are genuinely co-primary, and differences in stored text or
+boilerplate. No live preview was run. The read-only review must inspect the
+primary labels of retained jobs as well as holds and hidden results.
 
 ## Independent preview follow-up
 

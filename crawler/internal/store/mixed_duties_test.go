@@ -15,25 +15,48 @@ func checkMixedDuties(t *testing.T) {
 		"Participate in CAPA. Follow established Quality Management System procedures."
 	for _, tc := range []struct {
 		name, title, department, team, body string
+		listing, primary                    string // empty primary means an explicit exclusion
 	}{
-		{"procedures", "Graduate Engineer Trainee", "", "", procedures},
-		{"procedures with tools", "Graduate Engineer Trainee", "", "", procedures + "\nRequirements\nUse SQL, Python and Power BI to prepare monthly audit summaries."},
+		{"procedures", "Graduate Engineer Trainee", "", "", procedures,
+			"needs_description", ""},
+		{"procedures with tools", "Graduate Engineer Trainee", "", "", procedures + "\nRequirements\nUse SQL, Python and Power BI to prepare monthly audit summaries.",
+			"needs_description", ""},
 		{"system validation", "Systems Engineer", "IOT", "Team",
-			"Define system interfaces across hardware, firmware, and software. Prepare verification and validation plans. Execute functional, performance, and reliability tests. Participate in root cause analysis and corrective actions. Maintain compliance with quality processes."},
+			"Define system interfaces across hardware, firmware, and software. Prepare verification and validation plans. Execute functional, performance, and reliability tests. Participate in root cause analysis and corrective actions. Maintain compliance with quality processes.",
+			"needs_description", "it_systems"},
 		{"suite rollout", "Project Manager", "Enterprise Systems Implementation", "",
-			"Lead Acme Suite WMS implementation projects end to end, including design, configuration, testing, go-live and ERP integration."},
+			"Lead Acme Suite WMS implementation projects end to end, including design, configuration, testing, go-live and ERP integration.",
+			"needs_description", "it_systems"},
 		{"components", "Associate Engineer", "Engineering", "",
-			"Build reusable React components and follow test automation practices for web applications. Implement corrective actions."},
+			"Build reusable React components and follow test automation practices for web applications. Implement corrective actions.",
+			"needs_description", "frontend"},
 		{"integrations", "Associate Engineer", "Engineering", "",
-			"Code application integrations. Implement corrective actions and follow test automation practices for software releases."},
+			"Code application integrations. Implement corrective actions and follow test automation practices for software releases.",
+			"needs_description", "software_general"},
 		{"pipelines", "Specialist", "Data Engineering", "",
-			"Build ELT workflows and maintain data pipelines. Conduct exploratory data analysis to investigate ingestion gaps.\nRequirements\nSQL, Python, Spark and Airflow."},
+			"Build ELT workflows and maintain data pipelines. Conduct exploratory data analysis to investigate ingestion gaps.\nRequirements\nSQL, Python, Spark and Airflow.",
+			"department_role", "data_engineering"},
 		{"monetization", "PM, Monetization", "Product", "",
-			"Own the monetization roadmap and prioritize the product backlog. Analyze experiment results to refine software pricing.\nRequirements\nSQL and Python."},
+			"Own the monetization roadmap and prioritize the product backlog. Analyze experiment results to refine software pricing.\nRequirements\nSQL and Python.",
+			"department_role", "product_management"},
 		{"test automation", "Associate Engineer", "Engineering", "",
-			"Build test automation frameworks for web applications. Maintain automated regression tests. Implement corrective actions."},
+			"Build test automation frameworks for web applications. Maintain automated regression tests. Implement corrective actions.",
+			"needs_description", "qa_test"},
 		{"analysis", "Specialist", "Data Engineering", "",
-			"Conduct exploratory data analysis of retention trends and analyze experiment results. Report pipeline defects to the engineering team.\nRequirements\nSQL and Python."},
+			"Conduct exploratory data analysis of retention trends and analyze experiment results. Report pipeline defects to the engineering team.\nRequirements\nSQL and Python.",
+			"department_role", "data_analytics"},
+		{"rollout communications", "Project Manager", "Operations", "",
+			"Lead communications for Acme Suite WMS implementation. Prepare training schedules and distribute attendance records.",
+			"needs_description", ""},
+		{"pipeline consumer", "Specialist", "Data Engineering", "",
+			"Build dashboards from data pipelines. Conduct exploratory data analysis and report experiment results.\nRequirements\nSQL and Python.",
+			"department_role", "data_analytics"},
+		{"testing practices", "Associate Engineer", "Engineering", "",
+			"Build tests for React components. Develop automated API tests for application integrations and document corrective actions.",
+			"needs_description", "qa_test"},
+		{"product experiments", "PM - Monetization", "Product", "",
+			"Drive monetization strategy. Conduct exploratory data analysis and visualize experiment results.\nRequirements\nSQL and Python.",
+			"department_role", "product_management"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dept := platform.JoinFields(tc.department, tc.team)
@@ -44,6 +67,18 @@ func checkMixedDuties(t *testing.T) {
 			got := classifyStored(tc.title, tc.department, tc.team, []string{"Pune"}, labels, body, nil)
 			if !reflect.DeepEqual(full, got) || !reflect.DeepEqual(filter.Classify(tc.title, dept, tc.body), full) {
 				t.Fatalf("inconsistent JD and preview: full=%+v stored=%+v", full, got)
+			}
+			if list.Reason != tc.listing || (!list.Keep && !list.NeedsJD) {
+				t.Fatalf("expected listing %s, got %+v", tc.listing, list)
+			}
+			if tc.primary == "" {
+				if got.Keep || got.NeedsJD || got.DropReason == "" {
+					t.Fatalf("expected explicit exclusion, got %+v", got)
+				}
+			} else if !got.Keep || got.Unsure || got.NeedsJD || len(got.Primary) != 1 ||
+				got.Primary[0].ID != tc.primary || got.Primary[0].Provenance != "duties" ||
+				got.EvidenceStrength != "corroborated" || !sameSet(got.Subdomains, []string{tc.primary}) {
+				t.Fatalf("expected confident primary %s, got %+v", tc.primary, got)
 			}
 			t.Logf("mixed duties %s listing=%s full+stored=%s unsure=%t primary=%v", tc.name, list.Reason, got.Reason, got.Unsure, got.Primary)
 		})
