@@ -2,6 +2,9 @@
 
 ## Progress
 
+2026-12-22 · Reproducing the second independent preview on `0dcc1c4` rules
+with punctuated synthetic duties before any classifier changes. Version 4 remains fixed.
+
 2026-12-21 · Follow-up from `b5a2762` on the same branch. The independent
 preview reported both intended drops, an unresolved Pega hold, 17 extra holds
 and 31 new hidden unsure outcomes. Traced synthetic equivalents in `eb26297`

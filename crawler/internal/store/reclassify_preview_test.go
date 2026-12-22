@@ -11,6 +11,7 @@ import (
 )
 
 func TestReclassifyPreviewAndPlan(t *testing.T) {
+	t.Run("mixed duties", checkMixedDuties)
 	s := testStore(t)
 	ctx := context.Background()
 	company, board, err := s.EnsureBoard(ctx, "Preview", "preview.test", "greenhouse", "preview", "", "", "", true)
