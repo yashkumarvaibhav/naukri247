@@ -7,6 +7,7 @@
 - Implemented scoped duration collection, bachelor and alternative selection, highest floor and overlap. The title path keeps its separate scope.
 - Wired private evidence into fresh and stored coverage, with structured precedence and version 6.
 - Added paired gain, loss, rise and fall counts to the existing read-only published-feed preview.
+- Kept the supplied labels in the score and separate rule-based assertions for disputed or incomplete examples. Included the score in the verbose extraction job.
 
 ## Existing expectations
 

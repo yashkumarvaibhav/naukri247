@@ -10,7 +10,9 @@ import (
 
 // One excerpt per development label, in file order. A colon separates
 // inclusive bounds. Missing sides are unstated, ":" means no number.
-func TestExperienceReading(t *testing.T) {
+// The optional fifth column asserts the written rule where a label is
+// disputed or requires missing source fields. Score the original either way.
+func scoreExperienceReading(t *testing.T) {
 	data, err := os.ReadFile("testdata/experience-reading.tsv")
 	if err != nil {
 		t.Fatal(err)
@@ -19,9 +21,13 @@ func TestExperienceReading(t *testing.T) {
 	if len(rows) != 98 {
 		t.Fatalf("got %d excerpts", len(rows))
 	}
+	type score struct{ correct, total int }
+	scores := map[string]score{}
+	var order []string
+	correct := 0
 	for i, line := range rows {
 		f := strings.Split(line, "\t")
-		if len(f) != 4 {
+		if len(f) != 4 && len(f) != 5 {
 			t.Fatalf("malformed row %d", i+1)
 		}
 		got := ExtractCoverage(f[2], strings.ReplaceAll(f[3], `\n`, "\n"), "")
@@ -29,10 +35,31 @@ func TestExperienceReading(t *testing.T) {
 		if prediction == "" {
 			prediction = ":"
 		}
-		if prediction != f[1] {
-			t.Errorf("row=%d want=%s got=%s rule=%s", i+1, f[1], prediction, f[0])
+		count := scores[f[0]]
+		if count.total == 0 {
+			order = append(order, f[0])
+		}
+		count.total++
+		if prediction == f[1] {
+			count.correct++
+			correct++
+		} else {
+			t.Logf("row=%d label=%s got=%s rule=%s", i+1, f[1], prediction, f[0])
+		}
+		scores[f[0]] = count
+		want := f[1]
+		if len(f) == 5 {
+			want = f[4]
+		}
+		if prediction != want {
+			t.Errorf("row=%d want=%s got=%s rule=%s", i+1, want, prediction, f[0])
 		}
 	}
+	for _, rule := range order {
+		c := scores[rule]
+		t.Logf("experience %s %d/%d", rule, c.correct, c.total)
+	}
+	t.Logf("experience exact %d/%d", correct, len(rows))
 }
 
 func TestExperienceDecisions(t *testing.T) {

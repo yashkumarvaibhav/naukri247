@@ -109,6 +109,7 @@ const numberWord = `(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|ele
 
 var (
 	expAbbreviation     = regexp.MustCompile(`(?i)\b(min|max)\.([ \t]+)`)
+	wrappedDegree       = regexp.MustCompile(`(?i)(degree)\s*\n\s*(in\b)`)
 	wrappedExperience   = regexp.MustCompile(`(?i)(years?['’])\s*\n\s*(experience)\b`)
 	expLimit            = regexp.MustCompile(`(?i)\b(minimum|maximum) experience\s*[:–-]?\s*$`)
 	usually             = regexp.MustCompile(`(?i)\busually\s*$`)
@@ -206,6 +207,7 @@ func descriptionStatements(text string) []statement {
 		return r
 	}, htmltext.Normalize(text))
 	text = expAbbreviation.ReplaceAllString(text, "$1$2")
+	text = wrappedDegree.ReplaceAllString(text, "$1 $2")
 	text = wrappedExperience.ReplaceAllString(text, "$1 $2")
 	text = expHeading.ReplaceAllString(text, "\n$0\n")
 	var all []statement
