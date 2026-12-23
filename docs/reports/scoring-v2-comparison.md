@@ -2,6 +2,8 @@
 
 ## Progress
 
+- Ordering follow-up from `a1c2c6a` · Added regression tests for capped and stretch ties before changing the trial order.
+
 - Audit follow-up from `bc0c0d0` · [Tests first, 0871ff8](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51358752813) produced exactly four assertion failures on the unchanged scorer. The Surefire artifact recorded all before scores below.
 - `be4adfb` revises only the test-source trial and tests. Added explicit checks for the 0.25 boundary, open searches, remote scope, relocation and Show more. Five and fourteen required skills represent the owner-supplied median and 90th percentile. All names and combinations are synthetic.
 

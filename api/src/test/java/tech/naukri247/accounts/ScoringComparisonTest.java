@@ -179,4 +179,33 @@ class ScoringComparisonTest {
     assertEquals("Strong match", scoring.score(slate, median).band());
     assertEquals("Good match", scoring.score(slate, longer).band());
   }
+
+  @Test
+  void cappedTiesPreferRequiredCoverageThenUncappedPointsThenTimeAndId() {
+    var all = new Candidate(opening(1, "backend", STACK).build(), DAY, null);
+    var some = job(2, "backend", LONG.subList(0, 5));
+    var missing = List.of("Python");
+    var preferred = verified(opening(3, "backend", missing).skillsPreferred(STACK), 0);
+    var newer = verified(opening(4, "backend", missing).postedAt(DAY.plusSeconds(1)), 0);
+    var a = job(5, "backend", missing);
+    var b = job(6, "backend", missing);
+    var slate = slate("backend", STACK, a, newer, some, all, preferred, b);
+    var result = comparison.rank(slate, STRUCTURED_V2);
+    assertEquals(6, result.rows().size());
+    for (var row : result.rows()) assertEquals(new Row(row.id(), 59, "Possible match"), row);
+    assertEquals(List.of(1L, 2L, 3L, 4L, 6L, 5L), result.ids());
+  }
+
+  @Test
+  void stretchTiesUseBothEvidenceKeysButCannotPassHigherFinalPoints() {
+    var held = LONG.subList(0, 5);
+    var higher = job(1, "backend", List.of("Java", "Redis"));
+    var full = verified(opening(2, "backend", held), 1);
+    var away = verified(opening(3, "backend", held).locations(List.of("Pune")), 1);
+    var shorter = verified(opening(4, "backend", STACK), 1);
+    var slate = slate("backend", held, shorter, full, higher, away);
+    var result = comparison.rank(slate, STRUCTURED_V2);
+    assertEquals(List.of(74, 59, 59, 59), result.rows().stream().map(Row::points).toList());
+    assertEquals(List.of(1L, 2L, 3L, 4L), result.ids());
+  }
 }
