@@ -8,7 +8,7 @@ import (
 // BE is case sensitive to avoid treating the verb as a degree. A label
 // can precede the duration or be attached to its right, including in a
 // parenthesis. Keep the right-hand match local to this education arm.
-const degreePattern = `(?:bachelor(?:['’]?s)?|master(?:['’]?s)?|doctoral|doctorate|ph\.?d|high school(?: diploma)?|ged|diploma|advanced degree|associate(?:['’]?s| degree)|(?-i:BE)|b\.e|[bm]\.?\s?tech|[bm]\.?s(?:c|ee|cs|ce)?)`
+const degreePattern = `(?:bachelor(?:['’]?s)?|master(?:['’]?s)?|doctoral|doctorate|ph\.?d|high school(?: diploma)?|ged|diploma|advanced degree|associate(?:['’]?s| degree)|(?-i:BE|ME)|[bm]\.e|[bm]\.?\s?tech|[bm]\.?s(?:c|ee|cs|ce)?)`
 
 var (
 	degreeName        = regexp.MustCompile(`(?i)\b` + degreePattern + `\b`)

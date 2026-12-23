@@ -4,6 +4,7 @@
 
 - Third round from `16883cb`. Added 168 contextual minimum labels, education-path regressions, and per-row preservation against the prior Actions results for dev and dev2 and the supplied trial for dev3.
 - Bound education labels on either side of the duration. Kept independent overall minima, handled ordinary and fallback paths separately, and accepted tilde ranges and possessive activity wording.
+- Extended required and optional headings, qualification wording, parenthesized skill lists, and explicit graduate-to-years ranges. Added evidence and scope tests.
 
 - Follow-up from `609913c`. The owner’s read-only trial found 825 gains, 56 losses of valid years and 15 campus jobs assigned 50 years. The previous excerpt results did not establish safety. Added broader context for both samples and a guard for all 43 correct trial decisions.
 - Filtered non-applicant and onboarding durations, applied the minimum cutoff to structured fields and text, and separated tool preferences from optional year amounts.

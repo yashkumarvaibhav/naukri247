@@ -156,3 +156,50 @@ func TestEducationPathsInContext(t *testing.T) {
 		}
 	}
 }
+
+func TestExperienceLabelsAndActivities(t *testing.T) {
+	for _, tc := range []struct {
+		text     string
+		min, max int
+	}{
+		{"Preferred skills\nFamiliarity with Python.\nEducation & Experience requirements\n3-6 years of development experience.", 3, 6},
+		{"Nice to have\nC++\nYour background\nBachelor's degree and 5+ years of experience.", 5, 0},
+		{"Required qualifications\n6+ years of platform engineering.\nAn ideal candidate also:\n10+ years of cloud experience.", 6, 0},
+		{"Experience required: 7+ years", 7, 0},
+		{"Qualifications\nFresher – 2 years of hands-on experience.", 0, 2},
+		{"Qualifications\nFrom new graduates to 3+ yrs of research experience.", 0, 0},
+		{"Requirements\nExperience with:\nIntegration testing (4+ years).\nData processing (7+ years).\nBenefits\nVesting (10 years).", 7, 0},
+		{"Requirements\n4–6 years Quality Assurance (QA) experience in finance preferred.", 4, 6},
+		{"Qualifications\n7-10 yrs. of security experience. 3-4 yrs. of recent operational experience.", 7, 10},
+		{"Essential experience\n8 to 10 years post-qualification designing software.", 8, 10},
+		{"We are looking for an architect with 6+ years to lead engineering teams.", 6, 0},
+	} {
+		e := ParseExperience("", tc.text)
+		if !e.Known || e.Min != tc.min || e.Max != tc.max || e.MaxNil != (tc.max == 0) || e.HasTwoYearMinimum != (tc.min >= 2) {
+			t.Errorf("%q got %+v", tc.text, e)
+		}
+	}
+}
+
+func TestDegreePathEvidence(t *testing.T) {
+	for _, text := range []string{
+		"Qualifications\nAt least 8 years of design experience with a BS, or 5 years with an MS, or 3 with a PhD.",
+		"Qualifications\n8+ yrs [BE] or 4+ yrs [M.Tech].",
+		"Qualifications\n8+ years with a B.Tech or 10+ years with an associate degree.",
+		"Qualifications\nMaster's with 5+ years in analytics. Bachelor's with 8+ years in analytics. GED with 12+ years of experience.",
+	} {
+		e, items := ReadExperience("", text)
+		selected := 0
+		for _, item := range items {
+			if item.Selected {
+				selected++
+				if item.Kind != "degree" || item.Degree != "bachelor" || item.Min == nil || *item.Min != 8 {
+					t.Errorf("%q winner %+v", text, item)
+				}
+			}
+		}
+		if e.Min != 8 || selected != 1 {
+			t.Errorf("%q %+v items=%+v", text, e, items)
+		}
+	}
+}
