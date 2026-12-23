@@ -7,7 +7,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
-	"fmt"
 	"io"
 	"sort"
 	"strconv"
@@ -51,7 +50,7 @@ type Store struct {
 func Open(ctx context.Context, dsn string) (*Store, error) {
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
-		return nil, fmt.Errorf("parse database url")
+		return nil, &OpenError{stage: "parse", cause: "configuration"}
 	}
 	cfg.MaxConns = 4
 	cfg.MinConns = 0
@@ -62,11 +61,10 @@ func Open(ctx context.Context, dsn string) (*Store, error) {
 	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
-		return nil, fmt.Errorf("connect to database")
+		return nil, &OpenError{stage: "pool", cause: DatabaseCause(err)}
 	}
-	if err := pool.Ping(ctx); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("database ping failed")
+	if err := pingOrClose(ctx, pool); err != nil {
+		return nil, err
 	}
 	return &Store{
 		pool:    pool,
@@ -74,6 +72,17 @@ func Open(ctx context.Context, dsn string) (*Store, error) {
 		skillID: map[string]int32{},
 		hook:    func(context.Context, []Snapshot) error { return nil },
 	}, nil
+}
+
+func pingOrClose(ctx context.Context, pool interface {
+	Ping(context.Context) error
+	Close()
+}) error {
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return PingFailure(err)
+	}
+	return nil
 }
 
 // Close releases the pool.
