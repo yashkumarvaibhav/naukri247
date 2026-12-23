@@ -1158,6 +1158,7 @@ func blocksBoard(err error) bool {
 
 // VerifyLine is one seed row checked for an India (or India-remote) job.
 type VerifyLine struct {
+	Sample         *AdmissionSample `json:",omitempty"`
 	Board          seed.Board
 	Status         string
 	India          int
@@ -1222,6 +1223,7 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine)
 	line.Board = b
 	if opt.CountTech {
 		start := time.Now()
+		line.Sample = &AdmissionSample{Version: admissionVersion, RulesVersion: filter.RulesVersion, StartedUnix: start.Unix()}
 		var requests atomic.Int64
 		ctx = httpclient.WithRequestCount(ctx, &requests)
 		defer func() {
@@ -1280,33 +1282,25 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine)
 	line.DiscoveryLinks = res.DiscoveryLinks
 	line.BoardName = res.BoardName
 	line.Truncated = res.Truncated
-	for _, p := range res.Postings {
-		if opt.CountTech && p.SourceJobID != "" && checked[p.SourceJobID] {
-			continue
-		}
-		if opt.CountTech && p.SourceJobID != "" {
-			checked[p.SourceJobID] = true
-		}
-		if filter.DecidePosting(p.Title, toLocs(p.Locations), b.IndiaBased).Keep {
-			line.India++
-		}
-		if opt.CountTech || (line.Tech == 0 && !checked[p.SourceJobID]) {
-			jobType, detailErr := verifyPosting(ctx, opt.Client, src, pb, b, p)
-			if detailErr != nil {
-				if until, limited := httpclient.RateLimitUntil(detailErr); opt.CountTech && limited {
-					line.RetryAtUnix = until.Unix() + 1
-				}
-				line.Status, line.Detail = classify(detailErr)
-				return line
+	if opt.CountTech {
+		if detailErr := line.countSample(ctx, opt.Client, src, pb, res); detailErr != nil {
+			if until, limited := httpclient.RateLimitUntil(detailErr); limited {
+				line.RetryAtUnix = until.Unix() + 1
 			}
-			if jobType != "" {
-				line.Tech++
-				if opt.CountTech {
-					if line.JobTypes == nil {
-						line.JobTypes = make(map[string]int)
-					}
-					line.JobTypes[jobType]++
-				}
+			line.Status, line.Detail = classify(detailErr)
+			return line
+		}
+	} else {
+		for _, p := range res.Postings {
+			if filter.DecidePosting(p.Title, toLocs(p.Locations), b.IndiaBased).Keep {
+				line.India++
+			}
+		}
+		if line.Tech == 0 {
+			stopAtWitness(res.Postings)
+			if witnessErr != nil {
+				line.Status, line.Detail = classify(witnessErr)
+				return line
 			}
 		}
 	}
