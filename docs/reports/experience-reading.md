@@ -82,3 +82,66 @@ The files are `crawler/internal/extract/testdata/experience-context.jsonl` (dev,
 | 8530 | 3+ | 5–8 | Bachelor band and shorter Salesforce requirement |
 | 14572 | unknown | 2+ | Four in investigations or two in incident response |
 | 1010 | 4+ | 15+ | Fifteen in software development and four in automation |
+
+## Results after the live-trial corrections
+
+[Failing tests on 4c606c8](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51436572349/job/158942836792) reproduced 88/98 and 43/100 on the unchanged parser. Comparing the logged outputs against the supplied trial values found **100/100 identical dev2 decisions**. The 57 mismatches against expected years were all present in the baseline. The campus eligibility and applicant-scope tests also failed as intended.
+
+[Actions on 3ddfd53](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51437946362/job/158947534663) passed with **90/98 on dev (91.8%)** and **97/100 on dev2 (97%)**. This corrected 54 of 57 dev2 errors with all 43 correct decisions preserved. The dates, counts and examples in this report refer to the specific runs linked. The handoff identifies the exact final push and its run, which also exercises the additional header and month tests. The current score floors use 90 and 97 original labels respectively. The independent guard fails on any change to a correct dev2 decision.
+
+The 329-row archived years check reported 99.39% precision and recall, the 80-job years audit reported 96.10% for each, and the 122-job fresher audit reported 100% for each. The audit thresholds and original 80-job expectations from `609913c` are unchanged. No production query, backfill, merge or deployment was performed.
+
+### Dev2 by original rule
+
+| Rule | Exact | Missed rows |
+|---|---:|---|
+| Already right, keep | 42/42 | — |
+| Preferred refers to a tool or detail | 14/15 | 27 |
+| Narrower range is not a contradiction | 13/13 | — |
+| Company or mentor claim | 12/12 | — |
+| Desired experience is the only requirement list | 6/7 | 21 |
+| Header range stays | 4/4 | — |
+| Not a duration of experience | 2/3 | 37 |
+| Highest required minimum | 2/2 | — |
+| Nice to have only | 1/1 | — |
+| Lowest of real alternatives | 1/1 | — |
+
+### Every dev2 miss
+
+| Row | Job | Expected | Read | Assessment |
+|---:|---:|---|---|---|
+| 21 | 19289 | 7+ | unknown | There is an explicit Requirements list before Desired Experience. I disagree with the “only requirement list” classification under rule 4. |
+| 27 | 3390 | 10+ | 6+ | Six years is under Required Qualifications with Python preferred. Ten is under Preferred Qualifications. The written rule excludes ten. |
+| 37 | 18503 | unknown | 1–3 | The three onboarding milestones are ignored. A separate Requirements bullet explicitly asks for 1–3 years of robotics or mechatronics experience. I disagree with the unknown label. |
+
+Row 83 (22362) scores as unknown, matching its label, but warrants review. Its milestones are excluded correctly. Minimum qualifications also mentions “3+ years smart-contract engineering” and “2+ years shipping production DeFi”. These bare noun and activity forms are outside the current recognized wording. The matching label therefore does not demonstrate that all real requirements were captured.
+
+### Dev by original rule
+
+| Rule | Exact | Missed rows |
+|---|---:|---|
+| Highest required minimum | 28/30 | 28, 77 |
+| Wording | 23/24 | 35 |
+| Bachelor path | 18/18 | — |
+| Required despite a nice-to-have heading | 9/9 | — |
+| Control, keep | 4/7 | 63, 84, 85 |
+| Preferred only or not a requirement | 4/5 | 48 |
+| Overlap of two role ranges | 2/2 | — |
+| Contradiction, leave open | 0/1 | 56 |
+| Only degree path given | 1/1 | — |
+| Lowest of real alternatives | 1/1 | — |
+
+### Every dev miss
+
+| Row | Job | Expected | Read | Assessment |
+|---:|---:|---|---|---|
+| 28 | 17006 | 8–10 | 8+ | Eight years in backend development and five in Node.js. Ten appears only in stored bounds. |
+| 35 | 5511 | 8–12 | unknown | Explicit Preferred Education and Experience. I disagree with counting this band as required. |
+| 48 | 8046 | unknown | 5+ | The bachelor requirement is in Basic Qualifications, before the preferred storage section. I disagree with omitting it. |
+| 56 | 9039 | unknown | 6–9 | Previously correct against this label. The two bands refer to financial services (2–5) and application development (6–9). The revised rule allows separate scopes. This decision is a regression against the original label and deserves review. |
+| 63 | 16269 | 3–5 | up to 5 | No stated lower bound in the supplied text. |
+| 77 | 16565 | 8–9 | 8+ | Nine appears only in stored bounds. |
+| 84 | 14049 | 6–10 | 6+ | Security requires six or more. The founder claim supplies no job ceiling. |
+| 85 | 14050 | 1–3 | unknown | The only numeric duration is about founders. Neither stored endpoint is an applicant requirement in the supplied text. |
+
+Dev rows 11 and 58 now count their sole desired lists. Row 54 now keeps the higher technical range alongside the industry band. These three recoveries and the changed decision on row 56 account for the net gain of two. For rows 28, 63, 77, 84 and 85, the missing endpoints may depend on source fields absent from dev. Stored outputs were never reused as input.
