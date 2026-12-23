@@ -138,4 +138,18 @@ class StructuredScoringTest {
     assertEquals("Show more", ranked.omitted().get(2L));
     assertEquals("verified stretch over 12 months", ranked.omitted().get(3L));
   }
+
+  @Test
+  void lowestStrongScoreReachesExactlyFortyAtTwelveMonthsBeyondCustomMaximum() {
+    var preferred = List.of("SQL", "Go", "Rust");
+    String controls = "{\"experienceMax\":2}";
+    for (int gap = 0; gap <= 13; gap++) {
+      var job = opening(1, "backend", JAVA).skillsPreferred(preferred);
+      var result = score(verified(job, 24 + gap), controls);
+      assertEquals(gap, result.gapMonths());
+      if (gap == 0) assertEquals(80, result.points());
+      else if (gap <= 12) assertEquals(52 - gap, result.points());
+      else assertTrue(result.excluded());
+    }
+  }
 }

@@ -2,7 +2,8 @@
 
 ## Progress
 
-- Audit follow-up from `bc0c0d0` · Added four regression tests against the unchanged trial before revising its formula. Includes synthetic five- and fourteen-skill requirements.
+- Audit follow-up from `bc0c0d0` · [Tests first, 0871ff8](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51358752813) produced exactly four assertion failures on the unchanged scorer. The Surefire artifact recorded all before scores below.
+- `be4adfb` revises only the test-source trial and tests. Added explicit checks for the 0.25 boundary, open searches, remote scope, relocation and Show more. Five and fourteen required skills represent the owner-supplied median and 90th percentile. All names and combinations are synthetic.
 
 - 2026-12-23 · Started from clean `c9de79c` on `task/scoring-v2-comparison`. Traced the read and scoring paths. Updated the baseline to live Best match after the owner's clarification.
 - Extracted the live ranking loop in `baca257`. Added the test-only comparison in `36fa0d4` and the blind export and toy metrics in `78ae141`.
@@ -60,20 +61,62 @@ The following constants are experimental choices. Points are internal ranking un
    coverage R alone when there are no preferred names, `0.8 R + 0.2 P` when both
    exist and `0.5 P` for preferred alone. An empty list has zero coverage. Unmatched
    names are unconfirmed. Missing inputs are separately listed as uncertainties.
-3. Role is the fraction of distinct job subdomains selected by the search. Unknown gives
-   zero. A normalized exact city match and a matching work mode give 5 points each.
-   Each unknown contributes zero. No remote-scope, relocation or fuzzy city heuristic.
-4. Gap is `max(0, verified mandatory minimum months − 12 × effective search maximum years)`.
-   Either input missing makes the gap unknown. Only zero gap earns 20 experience points.
-   Inference, legacy year buckets, optional years and conflicting evidence cannot supply
-   a verified minimum. The fixtures represent such uncertainty with a null minimum.
-5. Round `35 × skills + 35 × role + experience + location` to nearest whole point,
-   halves up. For 1–12 months subtract another `20 + gap` points, floor at zero and
-   cap at 59. Exclude verified gaps above 12. Cap unknown experience or role at 59,
-   known disjoint roles at 39 and required coverage below 0.5 at 79. Thus Strong requires
-   positive role overlap, required evidence and verified fit. Use existing 80/60/40
-   band cuts. Apply minimum score and Show more, then order by points, listed time and
-   higher ID. No band sort for v2.
+3. Role is the fraction of distinct job subdomains selected by the search. Missing role
+   evidence earns zero. Skills and role each carry 35 points. Place and mode each carry
+   5. Follow the live normalized city match. A remote opening scoped to India, APAC or
+   worldwide qualifies when remote India is enabled or remote mode is selected. A
+   matching city or qualifying remote job earns all 5 place points. A known outside
+   city earns 3 with relocation enabled. A missing city alone cannot earn relocation.
+4. Report unused criteria in `notApplied`. Omit the 5 place points without a city or
+   remote preference, 5 mode points without chosen modes and 20 experience points for
+   an open maximum. Job facts missing for active criteria stay in the denominator and
+   earn zero. Report those in `uncertainty`. A verified minimum fits an open maximum.
+   Even with an open maximum an unverified minimum is uncertain and caps at Possible.
+   An estimate, legacy bucket, optional years or conflicting evidence cannot supply a
+   verified minimum. Only the separate verified month fact can establish a cutoff.
+5. Compute B for the same opening assuming no stretch. Include 20 experience points
+   only when the maximum is active and a verified minimum exists. Round
+   `100 × earned / active weight` to the nearest integer, halves up. Cap a disjoint
+   known role at 39, unknown role or unverified minimum at 59. Below 0.25 required
+   coverage cap at 59, including no listed skills, no overlap and preferred-only lists.
+   Below 0.50 cap at 79. Both coverage thresholds are **trial constants**. The cap
+   uses R before preferred blending. Retain the 80/60/40 band cuts.
+6. With both bounds verified, use `gap = max(0, minimum months − 12 × search maximum years)`.
+   With no positive gap keep B. At 1–12 months use
+   `max(0, min(59, B − 29) − (gap − 1))`. This single penalty replaces both removal
+   of experience credit and the old extra deduction. A minimum Strong score of 80
+   yields 51 at month one and 40 at month twelve. Scores of 88 and above yield
+   59 through 48. Every otherwise Strong job stays Possible and loses one point per
+   additional month. Weaker jobs can fall below 40. Exclude verified gaps above 12.
+   Apply minimum score and Show more, then order by points, listed time and higher ID.
+
+### Audit examples · trial before and after
+
+Both columns below are v2 points. The live Best match control is unchanged.
+
+| Probe | Before | After |
+|---|---:|---:|
+| Java and SQL held, only Python required | 65 | 59 |
+| No skills listed, other facts supported | 65 | 59 |
+| Switcher holds only Java from 16 required skills | 66 | 59 |
+| Verified minimum and open maximum | 59 | 86 |
+| No city, work mode or maximum preference | 59 | 84 |
+| Wanted remote, India scope, no city on the job | 84 | 89 |
+| Bengaluru requested, Pune offered, willing to relocate | 84 | 87 |
+| Fresher at 0 / 1 / 12 / 13 months | 89 / 48 / 37 / excluded | 89 / 59 / 48 / excluded |
+
+The open-maximum examples use a verified zero minimum and full Java and SQL overlap.
+The respective denominators are 80 and 70. An unknown minimum still prevents Strong
+and Good. With only Java held, both the five- and fourteen-required lists stay at
+Possible. Holding all five of the first five names yields Strong on the five-skill job
+and Good on the fourteen-skill job.
+
+**No previously asserted paired order changed.** With Show more enabled the same IDs
+remain in the same positions. The Python-only and sixteen-skill jobs lose their Good
+bands. In the required/preferred fixture the preferred-only row now ties the row
+without required overlap at 59 and retains its lead by higher ID. In the fresher
+example the twelve-month row now clears the default 40-point visibility boundary.
+The thirteen-month row remains excluded. No judgments were collected.
 
 ## Reproduce and grade
 
@@ -112,7 +155,7 @@ gh run download "$run" -n "naukri247-api-$sha" -D "/tmp/naukri247-$sha"
 |---|---|---|---|
 | Software | 2, 1, 3, 5, 4 | 1, 2, 5, 3, 4 | Two full live matches tie. Smoothing rewards the two-skill match. Empty facts earn 50 live and zero in v2. |
 | Electronics | 3, 2, 1 | 3, 1, 2 | UVM has higher reference weight than Java when both rows also ask for SQL. |
-| Fresher | 2, 1, 4, 3 | 1, 2, 3 | A maximum of zero and verified minima of 0, 1, 12 and 13 months yield 89, 48, 37 and exclusion. |
+| Fresher | 2, 1, 4, 3 | 1, 2, 3 | A maximum of zero and verified minima of 0, 1, 12 and 13 months yield 89, 59, 48 and exclusion. |
 | Switcher | 2, 1, 3 | 1, 3, 2 | Complete frontend skill overlap is bounded at 39 for a backend target. |
 
 For a separate two-item arithmetic check, give software ID 1 grade 3 and ID 2 grade 1.
@@ -121,8 +164,12 @@ Both orders get precision@2 of 0.5. With `d = 1/log2(3)`, Best match nDCG@2 is
 
 ## Limits
 
+- The grace curve compresses otherwise excellent jobs into ties at 88 or above. Its zero
+  floor also ties very weak jobs. A separate minimum-match filter can still hide a
+  Possible job. Removing unused dimensions makes the remaining evidence count more.
+  Preferred-only jobs cannot reach Good under the trial required-coverage rule.
 - Smoothing discounts short lists and many unsupported requirements dilute coverage.
-  Rarity can amplify extraction mistakes. The cap limits that effect. Role and
+  Rarity can amplify extraction mistakes. The rarity cap limits that effect. Role and
   missing-evidence caps can bury good jobs with sparse or inaccurate tags. The
   12-to-13-month discontinuity is deliberate. The trial checks minimum versus maximum
   only and does not resolve other forms of eligibility.
@@ -137,6 +184,16 @@ Both orders get precision@2 of 0.5. With `d = 1/log2(3)`, Best match nDCG@2 is
 
 ## Verification record
 
+- The unchanged trial failed only the four new regressions in run
+  [51358752813](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51358752813).
+  After the scorer changes, the Java suite in [51359553375](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51359553375)
+  passed all 246 tests with no skips. Compared those two Surefire exports with
+  `diff -qr` on the blind directories and `diff` on the first four columns of each
+  analysis key. All four blank ballots and every ID, token, order and rank agreed.
+  Added one further exact-boundary check for the tip. A synthetic two-year search,
+  Java required and SQL, Go and Rust preferred with Java and SQL held starts at 80
+  and reaches 40 after twelve months of stretch.
+
 - Local read-only checks included `git status -sb`, `git rev-parse HEAD c9de79c`,
   source and workflow inspection, and `git diff c9de79c --check` (clean). No local
   build, formatter, test suite, database, browser or crawler. Used the Actions
@@ -146,6 +203,6 @@ Both orders get precision@2 of 0.5. With `d = 1/log2(3)`, Best match nDCG@2 is
   intermediate runs can be cancelled by its concurrency policy. Use the exact SHA
   query above for the final result. The existing integration suite covers snapshot
   order, cursor sort binding, minimum score and hidden rows. Check the Surefire reports
-  for `MatchingRankingTest`, `ScoringComparisonTest`, `BlindPoolTest` and
-  `MatchingJobsIntegrationTest` as well as the four pairs of grading and analysis files.
+  for `StructuredScoringTest`, `MatchingRankingTest`, `ScoringComparisonTest`, `BlindPoolTest` and
+  `MatchingJobsIntegrationTest` as well as the four grading sheets and separate key and toy files.
   The final run ID and results are reported with the pushed SHA outside this commit.

@@ -907,13 +907,26 @@ the same bounded synthetic candidates, use the **Best match** loop from `Matchin
 as the control, including prepared skill strengths, minimum score, Show more, band, score,
 listed time and ID. `Matching.compare` is a separate helper with a different order.
 
-The trial uses canonical skill names, deduplicated required-first evidence, smoothed
-coverage with capped weights from independent synthetic documents, and zero for unknown
-evidence with explicit uncertainty. Limit wrong roles below Possible. Strong needs role
-overlap, substantial required coverage and verified experience fit. Compare an independently
-verified mandatory minimum in months with the effective maximum in months. Penalize gaps
-of 1–12 months and cap at Possible. Omit larger verified gaps. Never infer a cutoff from
-a title or year bucket. Rank by trial points, listed time and ID, all descending.
+The test-only trial uses canonical names, deduplicated required-first evidence and
+smoothed coverage with capped weights from independent synthetic documents. Start with
+35 skill, 35 role, 20 experience, 5 place and 5 work-mode points. Good requires at
+least 0.25 smoothed required coverage and Strong requires 0.50. These are trial
+thresholds. No listed skill, no overlap or only preferred evidence permits at most
+Possible. A known wrong role stays below Possible. Strong requires supported role and
+verified experience fit.
+
+Report an unset city, mode or maximum as not applied. Remove its weight and scale
+the active total to 100 before applying caps. A wanted India-eligible remote job
+earns full place credit and willingness to relocate earns 60% for a known outside city.
+Unknown facts for active components earn zero with explicit uncertainty. A verified
+mandatory minimum fits an open maximum. An unverified minimum limits the band to
+Possible even for an open search (MA-3a).
+
+Compare verified mandatory minimum months with 12 times the effective maximum years.
+For a gap of 1–12 months use the otherwise eligible no-gap points B and score
+`max(0, min(59, B − 29) − (gap − 1))`. Every otherwise Strong job stays Possible
+through month 12. Exclude larger verified gaps. Never infer a cutoff from a title or
+year bucket. Rank by trial points, listed time and ID, all descending.
 
 Pool both top lists for blind 0–3 grading. Keep points, ranker identity, positions, toy
 grades and exclusion reasons out of ballots. The [comparison report](reports/scoring-v2-comparison.md)
