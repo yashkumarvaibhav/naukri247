@@ -35,17 +35,46 @@ final class BlindPool {
 
   String ballot() {
     var out = new StringBuilder();
-    out.append(line("token", "target", "project skills", "search max months", "wanted city",
-        "wanted mode", "job roles", "required", "preferred", "verified min months", "city",
-        "mode", "listed UTC", "grade"));
+    out.append(
+        line(
+            "token",
+            "target",
+            "project skills",
+            "search max months",
+            "wanted city",
+            "wanted mode",
+            "job roles",
+            "required",
+            "preferred",
+            "verified min months",
+            "city",
+            "mode",
+            "listed UTC",
+            "grade"));
     var q = slate.filters().search();
     for (var entry : tokens.entrySet()) {
-      var c = slate.candidates().stream().filter(x -> x.job().id() == entry.getKey()).findFirst().orElseThrow();
+      var c =
+          slate.candidates().stream()
+              .filter(x -> x.job().id() == entry.getKey())
+              .findFirst()
+              .orElseThrow();
       var job = c.job();
-      out.append(line(entry.getValue(), q.roles(), slate.skills(),
-          q.experienceMax() == null ? null : q.experienceMax() * 12, q.locations(), q.workModes(),
-          job.subdomains(), job.skillsRequired(), job.skillsPreferred(), c.verifiedMinimumMonths(),
-          job.locations(), job.workMode(), c.listedAt(), ""));
+      out.append(
+          line(
+              entry.getValue(),
+              q.roles(),
+              slate.skills(),
+              q.experienceMax() == null ? null : q.experienceMax() * 12,
+              q.locations(),
+              q.workModes(),
+              job.subdomains(),
+              job.skillsRequired(),
+              job.skillsPreferred(),
+              c.verifiedMinimumMonths(),
+              job.locations(),
+              job.workMode(),
+              c.listedAt(),
+              ""));
     }
     return out.toString();
   }
@@ -60,9 +89,16 @@ final class BlindPool {
         long id = c.job().id();
         int index = result.ids().indexOf(id);
         var row = index < 0 ? null : result.rows().get(index);
-        out.append(line(id, tokens.getOrDefault(id, ""), order, index < 0 ? "" : index + 1,
-            row == null ? "" : row.points(), row == null ? "" : row.band(),
-            result.omitted().getOrDefault(id, ""), order == STRUCTURED_V2 ? scoring.score(slate, c) : ""));
+        out.append(
+            line(
+                id,
+                tokens.getOrDefault(id, ""),
+                order,
+                index < 0 ? "" : index + 1,
+                row == null ? "" : row.points(),
+                row == null ? "" : row.band(),
+                result.omitted().getOrDefault(id, ""),
+                order == STRUCTURED_V2 ? scoring.score(slate, c) : ""));
       }
     }
     return out.toString();
@@ -81,8 +117,10 @@ final class BlindPool {
         || grades.values().stream().anyMatch(g -> g == null || g < 0 || g > 3)) {
       throw new IllegalArgumentException("Grade each pooled token from 0 through 3");
     }
-    var actual = rankings.get(order).ids().stream().limit(k).map(tokens::get).map(grades::get).toList();
-    double ideal = dcg(grades.values().stream().sorted(Comparator.reverseOrder()).limit(k).toList());
+    var actual =
+        rankings.get(order).ids().stream().limit(k).map(tokens::get).map(grades::get).toList();
+    double ideal =
+        dcg(grades.values().stream().sorted(Comparator.reverseOrder()).limit(k).toList());
     double precision = (double) actual.stream().filter(g -> g >= 2).count() / k;
     return new Metrics(precision, ideal == 0 ? 0 : dcg(actual) / ideal);
   }

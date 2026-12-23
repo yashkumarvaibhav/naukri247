@@ -23,7 +23,8 @@ class BlindPoolTest {
     assertEquals(5, pool.ballot().lines().count());
     assertTrue(pool.ballot().contains("frontend"));
     assertTrue(pool.ballot().contains("Python"));
-    assertFalse(pool.ballot().matches("(?is).*(best_match|structured|score|points|band|rank|\\bid\\b).*"));
+    assertFalse(
+        pool.ballot().matches("(?is).*(best_match|structured|score|points|band|rank|\\bid\\b).*"));
     assertTrue(pool.ballot().lines().skip(1).allMatch(line -> line.endsWith("\t")));
     assertTrue(pool.key().contains("BEST_MATCH"));
     assertTrue(pool.key().contains("STRUCTURED_V2"));

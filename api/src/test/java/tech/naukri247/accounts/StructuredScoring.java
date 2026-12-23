@@ -80,8 +80,10 @@ final class StructuredScoring {
     boolean fit = gap != null && gap == 0;
 
     int location = 0;
-    if (search.locations().isEmpty() || job.locations().isEmpty()) unknown.add("city");
-    else if (!Collections.disjoint(search.locations(), job.locations())) location += 5;
+    var cities = search.locations();
+    if (cities.isEmpty() || job.locations().isEmpty()) unknown.add("city");
+    else if (job.locations().stream().map(ProfileCatalog::norm).anyMatch(cities::contains))
+      location += 5;
     if (search.workModes().isEmpty() || job.workMode().isBlank()) unknown.add("work mode");
     else if (search.workModes().contains(job.workMode())) location += 5;
 

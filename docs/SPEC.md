@@ -900,6 +900,26 @@ provide a bounded re-extraction plan for previously stored listings.
 - **MA-10 Later:** text embeddings (pgvector) and AI resume parsing when there is budget (Q-05). Alerts (§11) score
   only users who opted in, once a day.
 
+### MA-C1 · Offline structured scoring comparison (D-161 experiment)
+
+Keep the live contract above. The only order switch lives under API test sources. Given
+the same bounded synthetic candidates, use the **Best match** loop from `MatchingJobs.rank`
+as the control, including prepared skill strengths, minimum score, Show more, band, score,
+listed time and ID. `Matching.compare` is a separate helper with a different order.
+
+The trial uses canonical skill names, deduplicated required-first evidence, smoothed
+coverage with capped weights from independent synthetic documents, and zero for unknown
+evidence with explicit uncertainty. Limit wrong roles below Possible. Strong needs role
+overlap, substantial required coverage and verified experience fit. Compare an independently
+verified mandatory minimum in months with the effective maximum in months. Penalize gaps
+of 1–12 months and cap at Possible. Omit larger verified gaps. Never infer a cutoff from
+a title or year bucket. Rank by trial points, listed time and ID, all descending.
+
+Pool both top lists for blind 0–3 grading. Keep points, ranker identity, positions, toy
+grades and exclusion reasons out of ballots. The [comparison report](reports/scoring-v2-comparison.md)
+defines trial constants, fixtures, metrics and limits. These numbers have no calibration
+or release status. No change to saved searches, cursors, Browse, cards, alerts or SQL.
+
 ## 9. Accounts and security (milestone M4) — D-044, revised 2026-11-04
 
 D-044 supersedes D-030's combined screen, password-optional email route and post-login username sequence.

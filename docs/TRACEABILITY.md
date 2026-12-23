@@ -1450,3 +1450,11 @@ LJ-10 and UX 03i use desktop rows and a phone strip in `styles.ts`, a shared ≤
   `TestRobotsHTTPDiagnosticAndWrapperRedaction` cover both wires, redaction,
   no job request on failure, capped retries and no application or closure.
   See [findings and scheduled receipt checks](reports/robots-diagnostics.md).
+
+## MA-C1 · Offline scoring comparison (2026-12-23)
+
+| Requirement | Implementation | Evidence |
+|---|---|---|
+| MA-1, MA-3a, MA-6, SF-7 | Live and test control share `MatchingJobs.Ranking` with `Matching.scorePrepared`. Fixtures parse effective inputs with `MatchingFilters` and reproduce `MatchingJobsRead` listed time and ID order. | `MatchingRankingTest`, `ScoringComparisonTest` and existing `MatchingJobsIntegrationTest` |
+| MA-C1, EX-15, D-161 | Test-only `ScoringComparison.Order`, `StructuredScoring`, `SyntheticSlates`. Separate reference documents, uncertainty, role and skill gates, verified month differences. | `ScoringComparisonTest` pairs both orders on the same facts. No production v2 switch. |
+| MA-C1 evaluation | `BlindPool` builds a seeded union, blank ballots and separate keys. | `BlindPoolTest` checks separation, pooled toy metrics and exports. [Instructions and limits](reports/scoring-v2-comparison.md) |

@@ -133,6 +133,11 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
 - New extractions mark explicit numeric experience with `employer_numeric_experience: true`. The `exp_months_min`
   and `exp_months_max` facts store the stated month bounds, including zero. Open bounds omit the unstated side.
   The year buckets used for filtering and eligibility stay as before.
+- **MA-C1 experiment only.** Test fixtures pair a whole-year projection with a separate
+  verified mandatory minimum in months. An absent or unverified minimum remains unknown
+  even when a year bucket or a suggestion exists. No new extraction, schema or API field.
+  EX-15 fixtures use exact catalog names and required wins across both lists. See the
+  [registry and provenance limitations](reports/scoring-v2-comparison.md#limits).
 - `suggested_experience` is details-only (D-077): `min_years`, `max_years`, `cohort`, `label` (`Naukri24x7 suggested`), `source`, `confidence`, `method`, `evidence_date`, `evidence_employers`, `evidence_posts`.
 - **Company calibration (D-084, 02e-f).** At the start of each database-backed crawl and re-extraction, the crawler reads
   canonical open jobs with `employer_numeric_experience: true` and a stored minimum year. It groups them by
