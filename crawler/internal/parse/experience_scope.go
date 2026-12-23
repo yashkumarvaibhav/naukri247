@@ -7,6 +7,7 @@ import "regexp"
 const excludedMinimumYears = 25
 
 var (
+	fieldDuration    = regexp.MustCompile(`(?i)^\s*(?:of\s+)?(?:[\pL+#./-]+\s+){0,6}(?:experience\s+(?:in|with|using|building|developing)|administration|management|scripting|development|engineering|integration|testing|automation|design)\b`)
 	teamHeading      = regexp.MustCompile(`(?i)^(?:meet (?:the |our )?|our |the )?(?:(?:founding|leadership|management|executive) team|founders?|mentors?|team bios?)\s*:?$`)
 	teamEnd          = regexp.MustCompile(`(?i)^(?:what we are looking for|your (?:experience|profile)|who you are|about the role|role overview|job description|skills required|candidate profile|eligibility)\b`)
 	claimSubject     = regexp.MustCompile(`(?i)\b(?:mentors?|co[- ]?founders?|cumulative|team members? (?:have|bring)|(?:has|have) spent the (?:last|past)|(?:company|firm|team|business|organization) (?:with|brings?|offers?)|(?:delivers?|provides?|builds?) [^,;]{1,50} with|(?:award|winner|ranked|recognized|recognised|voted|named))\b`)

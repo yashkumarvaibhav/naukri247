@@ -24,6 +24,7 @@ type statement struct {
 	rank                               int
 	degree, skill, quote               string
 	leadership, preferred, alternative bool
+	specific                           bool
 }
 
 func (s statement) evidence() ExperienceRequirement {
@@ -59,16 +60,27 @@ func applicable(all []statement) []int {
 		if s.preferred {
 			continue
 		}
-		if s.degree != "" {
-			if degree < 0 || (s.degree == "bachelor" && all[degree].degree != "bachelor") ||
-				(s.degree == "bachelor") == (all[degree].degree == "bachelor") && lower(s.exp, all[degree].exp) {
-				degree = i
+		// An equivalent-experience arm can compete with a degree. Two
+		// degree arms instead use the bachelor rule, even across bullets.
+		if s.alternative && i > 0 && !all[i-1].preferred {
+			prev := all[i-1]
+			if prev.degree != "" && s.degree == "" && degree == i-1 {
+				if lower(s.exp, prev.exp) {
+					degree = i
+				}
+				continue
 			}
-			continue
+			if prev.degree == "" && len(required) > 0 {
+				last := len(required) - 1
+				if lower(s.exp, all[required[last]].exp) {
+					required[last] = i
+				}
+				continue
+			}
 		}
-		if n := len(required); s.alternative && n > 0 {
-			if lower(s.exp, all[required[n-1]].exp) {
-				required[n-1] = i
+		if s.degree != "" {
+			if degree < 0 || preferDegree(s, all[degree]) {
+				degree = i
 			}
 		} else {
 			required = append(required, i)
@@ -80,6 +92,13 @@ func applicable(all []statement) []int {
 	return required
 }
 
+func preferDegree(a, b statement) bool {
+	if (a.degree == "bachelor") != (b.degree == "bachelor") {
+		return a.degree == "bachelor"
+	}
+	return lower(a.exp, b.exp)
+}
+
 func lower(a, b Experience) bool {
 	am, aOK := a.MinimumMonths()
 	bm, bOK := b.MinimumMonths()
@@ -89,42 +108,57 @@ func lower(a, b Experience) bool {
 // The highest floor wins. Only explicit role bands and upper limits
 // constrain another statement. "2 years of SQL" is not a career ceiling.
 func resolve(all []statement) (Experience, int, int) {
-	winner, capIndex, fallback, rank := -1, -1, -1, 0
-	for _, i := range applicable(all) {
+	active := applicable(all)
+	winner, fallback := -1, -1
+	for _, i := range active {
 		s := all[i]
-		e := s.exp
-		if !e.MaxOnly && !e.MonthsMaxOnly && (winner < 0 || stronger(s, all[winner])) {
-			winner = i
-		}
-		if s.rank >= roleExperience && !e.MonthsKnown && !e.MaxNil && (e.MaxOnly || e.Max > e.Min) &&
-			(capIndex < 0 || e.Max < all[capIndex].exp.Max) {
-			capIndex = i
-		}
-		if fallback < 0 && (e.MonthsMaxOnly || e.MaxOnly) {
+		if _, ok := s.exp.MinimumMonths(); ok {
+			if winner < 0 || stronger(s, all[winner]) {
+				winner = i
+			}
+		} else if fallback < 0 || s.exp.Max < all[fallback].exp.Max {
 			fallback = i
 		}
-		rank = max(rank, s.rank)
 	}
 	if winner < 0 {
-		winner = capIndex
-		if winner < 0 {
-			winner = fallback
-		}
+		winner = fallback
 	}
 	if winner < 0 {
 		return Experience{}, 0, -1
 	}
-	out := all[winner].exp
-	if capIndex >= 0 && !out.MonthsKnown && !out.MaxOnly {
-		ceiling := all[capIndex].exp.Max
-		if out.Min > ceiling {
-			return Experience{Conflict: true}, rank, -1
-		}
-		if out.MaxNil || out.Min == out.Max || ceiling < out.Max {
-			out.Max, out.MaxNil = ceiling, false
+
+	best := all[winner]
+	out := best.exp
+	// Keep incompatible overall requirements unknown even when a third
+	// skill has a higher minimum. A lower specialist band constrains only
+	// that specialty, not the applicant's total time in the profession.
+	roleFloor := 0
+	for _, i := range active {
+		s := all[i]
+		if !s.exp.MonthsKnown && !s.specific {
+			roleFloor = max(roleFloor, s.exp.Min)
 		}
 	}
-	return out, all[winner].rank, winner
+	for _, i := range active {
+		s := all[i]
+		e := s.exp
+		if e.MonthsKnown || e.MaxNil || !e.MaxOnly && e.Min == e.Max || s.rank < roleExperience {
+			continue
+		}
+		if best.rank == overallExperience && s.rank != overallExperience && !e.MaxOnly && e.Min < out.Min {
+			continue
+		}
+		if !s.specific && e.Max < roleFloor {
+			return Experience{Conflict: true}, roleExperience, -1
+		}
+		if out.MonthsKnown || out.MaxOnly || e.Max < out.Min {
+			continue
+		}
+		if out.MaxNil || out.Min == out.Max || e.Max < out.Max {
+			out.Max, out.MaxNil = e.Max, false
+		}
+	}
+	return out, best.rank, winner
 }
 
 func stronger(a, b statement) bool {
@@ -141,7 +175,6 @@ func stronger(a, b statement) bool {
 
 // Keep the winning statement even if it occurs after seven other excerpts.
 func evidence(all []statement, winner int) []ExperienceRequirement {
-
 	out := make([]ExperienceRequirement, 0, min(requirementLimit, len(all)))
 	for i, s := range all {
 		r := s.evidence()

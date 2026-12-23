@@ -96,3 +96,27 @@ func TestExperiencePreferencesInContext(t *testing.T) {
 		}
 	}
 }
+
+func TestSimultaneousScopeAndAlternatives(t *testing.T) {
+	for _, tc := range []struct {
+		text     string
+		min, max int
+		conflict bool
+	}{
+		{"Required experience\n7-9 years overall. 4-6 years relevant.", 7, 9, false},
+		{"Requirements\n4-6 years of relevant experience. 7-9 years overall.", 7, 9, false},
+		{"Requirements\n4-6 years of experience in Linux administration. 8+ years of overall experience.", 8, 0, false},
+		{"Requirements\n10+ years of Unix administration. 3+ years in cloud engineering. 5+ years of scripting. 3-5 years of hardware management.", 10, 0, false},
+		{"Requirements\n2-5 years overall. 6-9 years overall.", 0, 0, true},
+		{"Qualifications\n4–7 years overall. 6–8 years of total experience.", 6, 7, false},
+		{"Requirements\n3+ years with a Bachelor's or 6+ years of equivalent experience.", 3, 0, false},
+		{"Requirements\nBachelor's degree with 3+ years of experience or 6+ years of equivalent professional experience without a degree.", 3, 0, false},
+		{"Requirements\n6+ years of software development. Degree in computer science or 5+ years equivalent experience.", 6, 0, false},
+		{"Requirements\n1+ year with a bachelor’s or 6+ years of equivalent experience.", 1, 0, false},
+	} {
+		e := ParseExperience("", tc.text)
+		if e.Conflict != tc.conflict || e.Known == tc.conflict || e.Min != tc.min || e.Max != tc.max || e.Known && (e.MaxNil != (tc.max == 0) || e.HasTwoYearMinimum != (tc.min >= 2)) {
+			t.Errorf("%q %+v", tc.text, e)
+		}
+	}
+}

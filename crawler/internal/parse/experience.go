@@ -259,9 +259,16 @@ func descriptionStatements(text string) []statement {
 			if !e.Known || e.MonthsKnown && !experienceHeading && !expBefore.MatchString(before) && !monthContext.MatchString(after) {
 				continue
 			}
+			// An "or" in a new bullet ("degree or 5 years") cannot
+			// reach back and replace an independent previous minimum.
+			linked := j > 0 && alternateLink.MatchString(before)
+			if linked {
+				// A postfixed degree belongs to the preceding arm.
+				before = ""
+			}
 			s := classifyStatement(e, rank, before, after, optional)
 			s.quote = quoteAround(clause, m[0], m[1])
-			s.alternative = alternative || alternateLink.MatchString(before) || alternateStart.MatchString(before)
+			s.alternative = alternative || linked || alternateStart.MatchString(before)
 			all = appendBands(all, s, before)
 			alternative = false
 		}
@@ -316,6 +323,7 @@ func classifyStatement(e Experience, rank int, before, after string, optional bo
 			s.rank = specialtyExperience
 		}
 	}
+	s.specific = s.rank < roleExperience || s.rank != overallExperience && degree == "" && fieldDuration.MatchString(after)
 	return s
 }
 
