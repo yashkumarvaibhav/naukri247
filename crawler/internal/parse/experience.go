@@ -71,8 +71,8 @@ var (
 	expOptional       = regexp.MustCompile(`(?i)^[^,;:]{0,110}\b(?:preferred|desired|desirable|nice[- ]to[- ]have|good[- ]to[- ]have|bonus|a plus|not (?:required|necessary))\b`)
 	expOptionalBefore = regexp.MustCompile(`(?i)\b(?:preferred|desired|desirable|bonus|optional)\s*(?:experience\s*)?(?::|[-–—])?\s*$`)
 
-	expOther      = regexp.MustCompile(`(?i)^\s*(?:old|ago|of (?:combined|collective|age|service|history|innovation|growth|excellence|success|operation|operations|employment|existence)|in business|contract|internship|apprenticeship|degree|bond|service agreement|notice period|warranty|paid leave|of (?:paid|unpaid|annual|parental|sick) (?:leave|vacation)|of (?:the )?(?:company|business))\b`)
-	companyTenure = regexp.MustCompile(`(?i)\b(?:within|building on|founders?|founding team|our (?:company|team|legacy)|the company (?:has|was)|company has|founded|established|serving customers for|we (?:have|spent|bring)|(?:has|have) been|(?:has|have) over)\b`)
+	expOther      = regexp.MustCompile(`(?i)^\s*(?:old|ago|of (?:contract|bond|notice period|service agreement|combined|collective|age|service|history|innovation|growth|excellence|success|operation|operations|employment|existence)|in business|contract|internship|apprenticeship|degree|bond|service agreement|notice period|warranty|paid leave|of (?:paid|unpaid|annual|parental|sick) (?:leave|vacation)|of (?:the )?(?:company|business))\b`)
+	companyTenure = regexp.MustCompile(`(?i)\b(?:building on|founders?|founding team|our (?:company|team|legacy)|the company (?:has|was)|company has|founded|established|serving customers for|we (?:have|spent|bring)|(?:has|have) been|(?:has|have) over)\b`)
 	notExp        = regexp.MustCompile(`(?i)\b(?:bond|service agreement|notice period|cgpa|vesting|warranty|vacation|sabbatical|paid leave|retirement)\b`)
 	// Flattened ATS descriptions can put a section label between two bullets.
 	expHeading = regexp.MustCompile(`(?i)\b(?:requirements (?:and|&) preferred experience|preferred (?:education and experience|qualifications?|skills|requirements|experience|knowledge)|(?:desired|desirable) (?:qualifications|skills|characteristics|experience)|nice[- ]to[- ]haves?|good[- ]to[- ]haves?|the preferred\s*[-–—]\s*you might also have|(?:required|minimum|basic|mandatory|essential) (?:qualifications?|requirements|skills|knowledge)(?:\s*(?:and|&)\s*(?:experience|skills|qualifications))?|(?:required|mandatory|essential) experience|must[- ]haves?(?: (?:skills|qualifications))?|benefits and perks|employee benefits|education and professional certifications|what (?:you(?:['’]ll)? bring|do you need to bring|we['’]re looking for)|key responsibilities)\b[ \t]*:?`)
@@ -108,12 +108,15 @@ var smallNumbers = map[string]int{
 const numberWord = `(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)`
 
 var (
+	pairedBand          = regexp.MustCompile(`(?i)\b(\d{1,2}\s*(?:[-–—]|to)\s*\d{1,2})\s+(and|or)\s*$`)
+	conjunction         = regexp.MustCompile(`(?i)^\s*(?:and|or)\s*$`)
+	trailingPreference  = regexp.MustCompile(`(?i)\b(?:is|are|would be)\s*$`)
 	expAbbreviation     = regexp.MustCompile(`(?i)\b(min|max)\.([ \t]+)`)
 	wrappedDegree       = regexp.MustCompile(`(?i)(degree)\s*\n\s*(in\b)`)
 	wrappedExperience   = regexp.MustCompile(`(?i)(years?['’])\s*\n\s*(experience)\b`)
 	expLimit            = regexp.MustCompile(`(?i)\b(minimum|maximum) experience\s*[:–-]?\s*$`)
 	usually             = regexp.MustCompile(`(?i)\busually\s*$`)
-	unrelatedDuration   = regexp.MustCompile(`(?i)\b(?:contract(?: length| duration)?|age|for the last|in the last|over the past|celebrating)\s*(?:of|for|is|:|-)?\s*$`)
+	unrelatedDuration   = regexp.MustCompile(`(?i)\b(?:within(?: the last)?|contract(?: length| duration)?|age|for the last|in the last|over the past|celebrating)\s*(?:of|for|is|:|-)?\s*$`)
 	optionalHeading     = regexp.MustCompile(`(?i)^(?:preferred|desired|desirable|nice|good|the preferred|benefits|employee benefits)\b`)
 	optionalLabel       = regexp.MustCompile(`(?i)^(?:preferred|desired|desirable)\b[^:\d]{0,70}:\s*$`)
 	explicitRequirement = regexp.MustCompile(`(?i)\b(?:required|mandatory)\s*[:–-]?\s*$`)
@@ -121,7 +124,7 @@ var (
 	typicalCandidate    = regexp.MustCompile(`(?i)\btypically candidates? (?:would )?have\s*$`)
 	expDegreeLink       = regexp.MustCompile(`(?i)\b(?:degree|diploma|field|bachelor['’]?s|master['’]?s|ph\.?d|bs|ms|btech|mtech)\b.{0,140}(?:\bwith|\band|\bplus|\+|:)\s*$`)
 	degreeName          = regexp.MustCompile(`(?i)\b(?:bachelor(?:['’]?s)?|master(?:['’]?s)?|doctoral|doctorate|ph\.?d|diploma|advanced degree|associate['’]?s|be/btech|me/ms/mtech|b\.?tech|m\.?tech|b\.?sc?|m\.?sc?|b\.e\.|m\.e\.)\b`)
-	degreeAfter         = regexp.MustCompile(`(?i)^\s*(?:\(|with (?:an? )?|for (?:an? )?)\s*([^,)]{1,36})`)
+	degreeAfter         = regexp.MustCompile(`(?i)^\s*(?:['’]?\s*(?:of )?experience\s+)?(?:\(|with (?:an? )?|for (?:an? )?)\s*([^,)]{1,36})`)
 	alternateLink       = regexp.MustCompile(`(?i)\bor\s*[,./-]*\s*(?:alternatively\s+)?$`)
 	alternateStart      = regexp.MustCompile(`(?i)^or\b`)
 	skillObject         = regexp.MustCompile(`(?i)^\s*['’]?\s*(?:of\s+)?(?:(?:direct|recent|production|hands-on|proven|working|practical|strong|relevant|professional)[, ]+)*(?:experience\s+)?(?:(?:with|using|in|on)\s+)?([^,;:()]{1,64})`)
@@ -209,7 +212,7 @@ func descriptionStatements(text string) []statement {
 	text = expAbbreviation.ReplaceAllString(text, "$1$2")
 	text = wrappedDegree.ReplaceAllString(text, "$1 $2")
 	text = wrappedExperience.ReplaceAllString(text, "$1 $2")
-	text = expHeading.ReplaceAllString(text, "\n$0\n")
+	text = separateHeadings(text)
 	var all []statement
 	optional, alternative := false, false
 	for _, clause := range expClause.Split(text, -1) {
@@ -244,32 +247,80 @@ func descriptionStatements(text string) []statement {
 			if !e.Known {
 				continue
 			}
-			degree := degreeOf(before, after)
-			if degree != "" {
-				rank = roleExperience
-			}
-			if !e.MonthsKnown && !e.MaxOnly && e.Min == e.Max && (explicitRequirement.MatchString(before) || requiredSuffix.MatchString(after) ||
-				degree != "" && (strings.HasSuffix(strings.TrimSpace(before), "plus") || expAfter.MatchString(after))) {
-				e.Max, e.MaxNil = 0, true
-			}
-			pref := optional && !explicitRequirement.MatchString(before) || expOptionalBefore.MatchString(before) || expOptional.MatchString(after) || typicalCandidate.MatchString(before)
-			s := statement{exp: e, rank: rank, degree: degree, preferred: pref, quote: quoteAround(clause, m[0], m[1]),
-				alternative: alternative || alternateLink.MatchString(before) || alternateStart.MatchString(before)}
-			if degree == "" {
-				s.leadership = expLeadership.MatchString(after)
-				if !s.leadership {
-					s.skill = skillOf(before, after, rank)
-					if s.skill != "" && rank != overallExperience {
-						s.rank = specialtyExperience
-					}
-				}
-			}
-			all = append(all, s)
+			s := classifyStatement(e, rank, before, after, optional)
+			s.quote = quoteAround(clause, m[0], m[1])
+			s.alternative = alternative || alternateLink.MatchString(before) || alternateStart.MatchString(before)
+			all = appendBands(all, s, before)
 			alternative = false
 		}
 		alternative = alternateLink.MatchString(clause)
 	}
 	return all
+}
+
+// Flattened headings can occur in the middle of a sentence. A suffix
+// such as "is nice to have" belongs to the preceding duration.
+func separateHeadings(text string) string {
+	var b strings.Builder
+	start := 0
+	for _, span := range expHeading.FindAllStringIndex(text, -1) {
+		heading := text[span[0]:span[1]]
+		if optionalHeading.MatchString(heading) && trailingPreference.MatchString(text[max(0, span[0]-32):span[0]]) {
+			continue
+		}
+		b.WriteString(text[start:span[0]])
+		b.WriteByte('\n')
+		b.WriteString(heading)
+		b.WriteByte('\n')
+		start = span[1]
+	}
+	if start == 0 {
+		return text
+	}
+	b.WriteString(text[start:])
+	return b.String()
+}
+
+func classifyStatement(e Experience, rank int, before, after string, optional bool) statement {
+	degree := degreeOf(before, after)
+	required := explicitRequirement.MatchString(before)
+	// An explicitly required amount is a floor, not a one-point range.
+	if !e.MonthsKnown && !e.MaxOnly && e.Min == e.Max && (required || requiredSuffix.MatchString(after) ||
+		degree != "" && (strings.HasSuffix(strings.TrimSpace(before), "plus") || expAfter.MatchString(after))) {
+		e.Max, e.MaxNil = 0, true
+	}
+	s := statement{exp: e, rank: rank, degree: degree}
+	s.preferred = optional && !required || expOptionalBefore.MatchString(before) ||
+		expOptional.MatchString(after) || typicalCandidate.MatchString(before)
+	switch {
+	case degree != "":
+		s.rank = roleExperience
+	case expLeadership.MatchString(after) && rank != overallExperience:
+		s.leadership = true
+		s.rank = specialtyExperience
+	case rank != overallExperience:
+		s.skill = skillOf(before, after, rank)
+		if s.skill != "" {
+			s.rank = specialtyExperience
+		}
+	}
+	return s
+}
+
+// "2–5 and 6–9 years" shares the unit between two bands. Use the same
+// bounds validation for both and retain the original quote on each.
+func appendBands(all []statement, s statement, before string) []statement {
+	pair := pairedBand.FindStringSubmatch(before)
+	if pair != nil && !s.exp.MonthsKnown {
+		raw := pair[1] + " years"
+		prior := s
+		prior.exp = numericExperience(raw, experienceNumber.FindStringSubmatchIndex(raw))
+		if prior.exp.Known {
+			all = append(all, prior)
+			s.alternative = strings.EqualFold(pair[2], "or")
+		}
+	}
+	return append(all, s)
 }
 
 func titleYearsRejected(before, after string) bool {
@@ -364,8 +415,9 @@ func experienceRank(before, after string, haveRoleYears bool) int {
 		return 0
 	}
 	statedExperience := expBefore.MatchString(before) || expAfter.MatchString(after)
-	plainDuration := (expStandalone.MatchString(before) || expRequirement.MatchString(before)) &&
-		strings.Trim(after, " \t:-–—.()[]") == ""
+	plainDuration := (expStandalone.MatchString(before) || expRequirement.MatchString(before) ||
+		haveRoleYears && conjunction.MatchString(before) || pairedBand.MatchString(before)) &&
+		(strings.Trim(after, " \t:-–—.()[]") == "" || conjunction.MatchString(after))
 	labeledOverall := expOverallBefore.MatchString(before) || expOverallAfter.MatchString(after)
 	if !statedExperience && !usually.MatchString(before) && !plainDuration && !labeledOverall && !expActivity.MatchString(after) &&
 		!expDomain.MatchString(after) && !expOfField.MatchString(after) && !expDegreeLink.MatchString(before) {
@@ -416,6 +468,9 @@ func invalidNumericPrefix(before string) bool {
 }
 
 func numericExperience(clause string, m []int) Experience {
+	if m == nil {
+		return Experience{}
+	}
 	part := func(n int) string {
 		if m[2*n] < 0 {
 			return ""

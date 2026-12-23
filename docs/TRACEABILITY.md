@@ -3,6 +3,19 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Experience reading · 2026-12-24
+
+- **CR-7 / EX-10 / EX-15 / EX-19 / MA-5 / D-077 / D-083 / D-084.**
+  `crawler/internal/parse/experience.go` collects required and preferred statements.
+  `parse/requirements.go` resolves degree paths, real alternatives, simultaneous floors and role
+  bands. `extract/coverage.go` and `extract/details.go` store bounded private evidence and derive
+  eligibility and suggestion inputs. See `TestExperienceDecisions`, `TestExperienceRequirements`,
+  `TestStoredExperienceReading`, `TestAuditHoldoutYears/ExperienceReading` and
+  `TestTitleScopeAndOptionalDurations`.
+- **CR-16 / CR-12.** Version 6, `store/reextract.go` and `cmd/naukri247/main.go`.
+  `TestYearChanges` and `TestReextractPreviewAndResume` check paired published counts and read-only
+  preview. See the [report and labelled misses](reports/experience-reading.md).
+
 ## New-board admission · D-188 · 2026-12-23
 
 - **CR-3 / CR-5 / CR-8 / CR-11 / CR-12 / CR-13 · Greenhouse admission follow-up.**

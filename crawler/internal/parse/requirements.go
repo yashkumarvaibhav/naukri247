@@ -89,7 +89,7 @@ func lower(a, b Experience) bool {
 // The highest floor wins. Only explicit role bands and upper limits
 // constrain another statement. "2 years of SQL" is not a career ceiling.
 func resolve(all []statement) (Experience, int, int) {
-	winner, capIndex, rank := -1, -1, 0
+	winner, capIndex, fallback, rank := -1, -1, -1, 0
 	for _, i := range applicable(all) {
 		s := all[i]
 		e := s.exp
@@ -100,13 +100,16 @@ func resolve(all []statement) (Experience, int, int) {
 			(capIndex < 0 || e.Max < all[capIndex].exp.Max) {
 			capIndex = i
 		}
-		if winner < 0 && e.MonthsMaxOnly {
-			winner = i
+		if fallback < 0 && (e.MonthsMaxOnly || e.MaxOnly) {
+			fallback = i
 		}
 		rank = max(rank, s.rank)
 	}
 	if winner < 0 {
 		winner = capIndex
+		if winner < 0 {
+			winner = fallback
+		}
 	}
 	if winner < 0 {
 		return Experience{}, 0, -1

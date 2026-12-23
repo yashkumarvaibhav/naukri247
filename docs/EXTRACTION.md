@@ -81,16 +81,16 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
 ### Requirements / eligibility
 | ID | Field | Notes / examples | Used by |
 |---|---|---|---|
-| EX-10 | `exp_min`, `exp_max` (years) | EX-F5. Numeric employer statements and the separately marked 0–1 bucket for explicit early-career eligibility. A calibrated title cohort may instead add `details.suggested_experience` (D-077) | filter, matching, fresher flag |
+| EX-10 | `exp_min`, `exp_max` (years) | EX-F5. Resolve paths, then take the highest applicable minimum and intersect role bands (§4). Numeric employer statements and the separately marked 0–1 bucket for explicit early-career eligibility. A calibrated title cohort may instead add `details.suggested_experience` (D-077) | filter, matching, fresher flag |
 | EX-11 | `education_level` | diploma · bachelor's · master's · PhD; "or equivalent experience" flag | filter, matching |
 | EX-12 | `education_fields[]` | CS · IT · ECE · EE · any engineering · MCA · any degree | matching |
 | EX-13 | `min_cgpa` / `min_percent` | "CGPA ≥ 7.5", "60% throughout", "no active backlogs" (`backlogs_allowed`) | eligibility filter |
 | EX-14 | `batch_years[]` | "2025/2026 graduates", "class of 2026" | **eligibility filter for students** |
-| EX-15 | `skills_required[]`, `skills_preferred[]` | from requirements or eligibility, explicit qualification prose, and preferred headings or inline optional cues; per-skill years when stated | **matching (required weigh more)**, classification |
+| EX-15 | `skills_required[]`, `skills_preferred[]` | from requirements or eligibility, explicit qualification prose, and preferred headings or inline optional cues; per-skill years when stated. Numeric quotes in `experience_requirements` stay private | **matching (required weigh more)**, classification |
 | EX-16 | `certifications[]` | AWS/Azure/GCP certs, CCNA, CISSP, PMP… | matching, job page |
 | EX-17 | `languages[]` | English, Hindi, Japanese, German… (spoken/written) | filter, job page |
 | EX-18 | `notice_period_max_days` | "immediate joiners", "≤ 30 days", "15 days" | filter (match to profile notice period) |
-| EX-19 | `fresher_friendly`, `details.fresher_friendly_reason` | MA-5 uses affirmative applicant eligibility, an early-career title, or a stated 0–1 year minimum. A senior title or stated 2+ year minimum vetoes the flag. | filter, card |
+| EX-19 | `fresher_friendly`, `details.fresher_friendly_reason` | MA-5 uses affirmative applicant eligibility, an early-career title, or a stated 0–1 year minimum. A senior title, conflicting ranges or a 24+ month minimum on the applicable path vetoes the flag. Ignored alternatives and preferences do not veto it. | filter, card |
 | EX-20 | `diversity_hiring` | women-only drive, PwD, returnship, veterans (tags) | filter, job page |
 
 ### Pay and terms
@@ -133,6 +133,24 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
 - New extractions mark explicit numeric experience with `employer_numeric_experience: true`. The `exp_months_min`
   and `exp_months_max` facts store the stated month bounds, including zero. Open bounds omit the unstated side.
   The year buckets used for filtering and eligibility stay as before.
+- **Experience reading v6 (EX-10, EX-15, EX-19).** A parseable structured employer field wins.
+  Otherwise choose the bachelor path when degrees carry different amounts, or the lowest stated
+  path if none is for a bachelor. For an explicit choice between durations take the lower floor.
+  For requirements that apply together use the highest floor. Intersect role-wide ranges and
+  keep a conflict unknown when they are disjoint. A skill or leadership maximum does not cap
+  a longer career. Keep the title overlap policy below.
+- Preferred, desired and nice-to-have amounts are supporting evidence only. Required headings,
+  including MUST HAVES, mandatory requirements, required experience and requirements and preferred
+  experience, resume required reading even in flattened text. Company history, combined founder
+  experience, contract and bond lengths, notice periods and “within” windows are excluded.
+- `details.experience_requirements` is a crawler-only array of up to eight statements, omitted
+  when empty. Each object contains nullable `min` and `max`, `unit` (years or months), `kind`
+  (overall, skill, leadership or degree), `skill` or `degree` when identified, boolean `required`
+  (false means preferred), `quote` (up to 120 Unicode characters of normalized text) and boolean
+  `selected`. Mark the source of the resulting minimum, or the upper limit for a maximum-only
+  result. Keep that statement even beyond the first eight. A conflict or qualitative cue has
+  no selected number. Other statements may constrain the upper bound. This evidence stays out
+  of publication, API responses and screens. Re-extraction replaces stale statements.
 - **MA-C1 experiment only.** Test fixtures pair a whole-year projection with a separate
   verified mandatory minimum in months. An absent or unverified minimum remains unknown
   even when a year bucket or a suggestion exists. No new extraction, schema or API field.

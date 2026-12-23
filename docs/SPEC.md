@@ -523,9 +523,11 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   (onsite/hybrid/remote), remote scope, **job type** (full-time / internship / contract / part-time / unknown),
   **experience range** in years from an employer's numeric statement ("2–4 years", "0–1 yrs", "3+ years",
   months) with `details.employer_numeric_experience` and original month bounds where applicable. Numeric
-  evidence can occur throughout the description. Role-wide experience takes precedence over narrower
-  skill durations. Preferred-only amounts, company history, benefits and incompatible education-dependent
-  ranges do not supply a role-wide requirement. A parseable Keka or Zoho structured experience field takes
+  evidence can occur throughout the description. Use the bachelor path for degree-dependent amounts
+  (otherwise the lowest stated path), the lowest genuine alternative, and the highest minimum across
+  simultaneous requirements including skills and leadership. Intersect overlapping role bands.
+  Conflicting role bands remain unknown. Exclude preferred and desired durations, company history,
+  founder totals, benefits, contract lengths, bonds, notice periods and relative time windows. A parseable Keka or Zoho structured experience field takes
   precedence over description text and is retained for re-extraction. Explicit
   JD eligibility for freshers, new grads, entry-level applicants, or an internship may use the 0–1 filter
   bucket with `details.employer_early_career_cue` (D-083). Conflicting eligibility cues leave the inferred
@@ -643,7 +645,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   increments `extract.Version`. Re-extraction uses stored descriptions and migrates older open job rows in
   independent batches, committing the version with the job, skill links and search fields. It preserves
   listing dates, descriptions, URLs, source links and unrelated facts. A read-only dry run can run before
-  migration 015 and prints stable before/after counts for the published feed. Company calibration is refreshed
+  migration 015 and prints stable before/after counts for the published feed.
+  Version 6 adds paired counts of jobs gaining or losing all filter-year evidence and jobs
+  whose stated filter minimum rose or fell when both sides have one. A maximum alone counts as
+  evidence. A missing minimum is never treated as zero. Company calibration is refreshed
   in `details.suggested_experience` even on current-version rows. With `--dry-run --calibration-report`, each
   stored stated minimum is held out before its company's band is computed. The report shows per-cohort coverage,
   mean band width and prediction counts for company and global bands, plus the number of archive suggestions
@@ -696,7 +701,12 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 ### Employer-stated experience from title and description (02e-f)
 
 Recognize clear overall experience requirements in the employer's title and description, including
-open-ended and abbreviated years. Keep evidence separate for an overall minimum and for skill-specific,
+open-ended and abbreviated years, whole-number decimals, field or role durations without
+the word experience and explicit experience-level labels. Optional sections end at required
+headings even inline. The combined “Requirements and preferred experience” heading is required.
+Keep up to eight private statements under `details.experience_requirements` as specified in
+EXTRACTION §4. Recompute eligibility, the 24-month veto and suggestion eligibility after
+resolving alternatives. Keep evidence separate for an overall minimum and for skill-specific,
 preferred or leadership requirements. When a title range and a description statement of role or overall rank both exist, keep their
 provenance and apply the overlap of the two ranges. A skill-specific, leadership, or preferred
 description does not narrow that title range. An empty overlap, or an unresolved role-level conflict
