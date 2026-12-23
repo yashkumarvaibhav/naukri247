@@ -130,7 +130,7 @@ func promoteAt(seedFile, candidateFile, receiptDir, outDir, date string, baselin
 	return writeCSV(filepath.Join(outDir, "results.csv"), []string{
 		"system", "board", "sources", "status", "outcome", "india", "india_tech", "full_time", "internship",
 		"other_stated", "unknown_type", "verify_requests", "verify_ms", "estimated_cold_requests", "budget_seconds",
-		"reason", "total", "distinct", "duplicates", "outside_india", "india_unsure", "india_other", "complete", "started_unix",
+		"reason", "total", "distinct", "duplicates", "outside_india", "india_unsure", "india_other", "complete", "started_unix", "unresolved_location",
 	}, func(w *csv.Writer) {
 		for _, row := range rows {
 			line := row.receipt
@@ -143,10 +143,13 @@ func promoteAt(seedFile, candidateFile, receiptDir, outDir, date string, baselin
 			}
 			other := line.Tech - line.JobTypes["full-time"] - line.JobTypes["internship"] - line.JobTypes["unknown"]
 			// Leave unavailable evidence blank on historical and witness receipts.
-			var sample [7]string
+			var sample [8]string
 			if s := line.Sample; s != nil {
-				sample = [7]string{intString(s.Distinct), intString(s.Duplicates), intString(s.OutsideIndia),
+				sample = [8]string{intString(s.Distinct), intString(s.Duplicates), intString(s.OutsideIndia),
 					intString(s.Unsure), intString(s.Other), strconv.FormatBool(s.Complete), strconv.FormatInt(s.StartedUnix, 10)}
+				if s.Version == crawl.AdmissionVersion {
+					sample[7] = intString(s.UnresolvedLocation)
+				}
 			}
 			fields := []string{row.board.Platform, boardKey(row.board), strings.Join(sources, " "), line.Status, row.outcome,
 				intString(line.India), intString(line.Tech), intString(line.JobTypes["full-time"]), intString(line.JobTypes["internship"]),

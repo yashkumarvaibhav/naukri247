@@ -14,21 +14,24 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
 
-const admissionVersion = 1
+// AdmissionVersion 2 requires both location decisions and available Greenhouse
+// application destinations. Version 1 counts cannot establish those checks.
+const AdmissionVersion = 2
 
 // AdmissionSample is emitted only by --count-tech. Complete is set after the
 // last distinct posting, never by decoding historical totals or witness data.
 type AdmissionSample struct {
-	Version      int
-	RulesVersion string
-	StartedUnix  int64
-	Complete     bool
-	Distinct     int
-	Duplicates   int
-	OutsideIndia int
-	Unsure       int
-	Other        int // eligible but excluded from the confident technical count
-	Issue        string
+	Version            int
+	RulesVersion       string
+	StartedUnix        int64
+	Complete           bool
+	Distinct           int
+	Duplicates         int
+	OutsideIndia       int
+	UnresolvedLocation int
+	Unsure             int
+	Other              int // eligible but excluded from the confident technical count
+	Issue              string
 }
 
 // AdmissionReason returns the first reason to hold a board for review.
@@ -44,7 +47,7 @@ func (line VerifyLine) AdmissionReason(now time.Time) string {
 		return "truncated"
 	case s == nil:
 		return "missing_full_count"
-	case s.Version != admissionVersion || s.RulesVersion != filter.RulesVersion:
+	case s.Version != AdmissionVersion || s.RulesVersion != filter.RulesVersion:
 		return "obsolete_evidence"
 	case s.StartedUnix <= 0 || s.StartedUnix > now.Unix():
 		return "invalid_time"
@@ -52,6 +55,8 @@ func (line VerifyLine) AdmissionReason(now time.Time) string {
 		return "stale"
 	case s.Issue != "":
 		return s.Issue
+	case s.UnresolvedLocation != 0:
+		return "ambiguous_location"
 	case !s.Complete:
 		return "incomplete"
 	case line.Status != "ok" || line.RetryAtUnix != 0 || line.Detail != "":
@@ -99,6 +104,30 @@ func (s *AdmissionSample) flag(reason string) {
 	}
 }
 
+// admissionPlace checks the list and any replacement detail independently.
+// An unspecified remote scope can become a keep solely through the employer
+// fallback, even when LocationUnknown is false. Probe that fallback without
+// using it as evidence of eligibility or changing the crawler's decision.
+func (s *AdmissionSample) admissionPlace(p platform.Posting, indiaBased bool) (filter.Place, bool) {
+	locs := toLocs(p.Locations)
+	place := filter.DecidePosting(p.Title, locs, indiaBased)
+	ambiguous := place.LocationUnknown || place.Reason == "remote_india_company"
+	if !indiaBased && !place.Keep && place.Reason == "drop_location" {
+		ambiguous = filter.DecidePosting(p.Title, locs, true).Keep
+	}
+	switch {
+	case ambiguous:
+		s.UnresolvedLocation++
+		s.flag("ambiguous_location")
+		return place, false
+	case !place.Keep:
+		s.OutsideIndia++
+		return place, false
+	default:
+		return place, true
+	}
+}
+
 // countSample uses exactly the same detail opportunities as witness checking,
 // once per distinct source ID. A second in-memory pass discounts employer text
 // repeated across postings without consulting stored jobs or fetching again.
@@ -142,14 +171,8 @@ func (line *VerifyLine) countSample(ctx context.Context, c *httpclient.Client, s
 			s.flag("ambiguous_posting")
 			continue
 		}
-		place := filter.DecidePosting(p.Title, toLocs(p.Locations), line.Board.IndiaBased)
-		if !place.Keep {
-			// Do not silently shrink the denominator by treating a missing
-			// location as a confirmed overseas posting.
-			if place.Reason == "drop_location" && filter.DecidePosting(p.Title, toLocs(p.Locations), true).LocationUnknown {
-				s.flag("ambiguous_location")
-			}
-			s.OutsideIndia++
+		place, eligible := s.admissionPlace(p, line.Board.IndiaBased)
+		if !eligible {
 			continue
 		}
 		initial := filter.ClassifyListing(p.Title, platform.JoinFields(p.Department, p.Team))
@@ -159,19 +182,21 @@ func (line *VerifyLine) countSample(ctx context.Context, c *httpclient.Client, s
 				s.flag("detail_failed")
 				break // Still classify the observed prefix for diagnostics.
 			}
-			place = filter.DecidePosting(p.Title, toLocs(p.Locations), line.Board.IndiaBased)
 		}
 		plain := plainOf(p)
 		if fetch && (p.NeedsDetail || plain == "" || p.SourceJobID != id) {
 			s.flag("incomplete_detail")
 			continue
 		}
-		if !place.Keep || confirmedWorksite(place, p, plain) || !filter.GateOverseas(place, plain).Keep {
+		if fetch {
+			place, eligible = s.admissionPlace(p, line.Board.IndiaBased)
+			if !eligible {
+				continue
+			}
+		}
+		if confirmedWorksite(place, p, plain) || !filter.GateOverseas(place, plain).Keep {
 			s.OutsideIndia++
 			continue
-		}
-		if place.LocationUnknown || place.Reason == "remote_india_company" {
-			s.flag("ambiguous_location")
 		}
 		// Different IDs sharing a canonical identity cannot prove distinct jobs.
 		checkAlias("req:", strings.TrimSpace(p.RequisitionID))

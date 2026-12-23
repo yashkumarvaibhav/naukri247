@@ -17,12 +17,16 @@ func TestKeepRequiresFullEvidence(t *testing.T) {
 	now := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
 	line := crawl.VerifyLine{Board: seed.Board{Platform: "lever", Token: "good", Company: "Example", Domain: "example.test"},
 		Status: "ok", India: 5, Tech: 3, Total: 5, JobTypes: map[string]int{"unknown": 3}, Requests: 2,
-		Sample: &crawl.AdmissionSample{Version: 1, RulesVersion: filter.RulesVersion, StartedUnix: now.Unix(), Complete: true, Distinct: 5, Unsure: 2}}
-	old, partial, duplicate := line, line, line
+		Sample: &crawl.AdmissionSample{Version: crawl.AdmissionVersion, RulesVersion: filter.RulesVersion, StartedUnix: now.Unix(), Complete: true, Distinct: 5, Unsure: 2}}
+	old, prior, partial, duplicate := line, line, line, line
+	prior.Board.Token = "prior"
+	previous := *line.Sample
+	previous.Version = 1
+	prior.Sample = &previous
 	old.Board.Token, old.Sample = "old", nil
 	partial.Board.Token, partial.Truncated = "part", true
 	duplicate.Board.Token = "other"
-	got := screenedCandidates([]crawl.VerifyLine{old, partial, duplicate, line, duplicate}, now)
+	got := screenedCandidates([]crawl.VerifyLine{old, prior, partial, duplicate, line, duplicate}, now)
 	if len(got) != 1 || got[0] != line.Board {
 		t.Fatalf("kept=%+v", got)
 	}

@@ -26,7 +26,7 @@ func TestAdmissionBoundaries(t *testing.T) {
 	} {
 		line := VerifyLine{Status: "ok", Total: tc.india, India: tc.india, Tech: tc.tech, Requests: 1,
 			JobTypes: map[string]int{"unknown": tc.tech},
-			Sample: &AdmissionSample{Version: admissionVersion, RulesVersion: filter.RulesVersion, StartedUnix: now.Unix(),
+			Sample: &AdmissionSample{Version: AdmissionVersion, RulesVersion: filter.RulesVersion, StartedUnix: now.Unix(),
 				Complete: true, Distinct: tc.india, Unsure: tc.india - tc.tech}}
 		if got := line.AdmissionReason(now); got != tc.reason {
 			t.Errorf("%d/%d got %q want %q", tc.tech, tc.india, got, tc.reason)

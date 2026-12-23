@@ -38,7 +38,7 @@ func TestFetchAndDetail(t *testing.T) {
 		}
 		if strings.HasSuffix(r.URL.Path, "/jobs/42") {
 			detailHits++
-			_, _ = w.Write([]byte(`{"id":42,"title":"Backend Engineer","content":"<p>Build <b>APIs</b></p><ul><li>Go</li></ul>","requisition_id":"REQ-1"}`))
+			_, _ = w.Write([]byte(`{"id":42,"title":"Backend Engineer","absolute_url":"https://jobs.example.test/different","content":"<p>Build <b>APIs</b></p><ul><li>Go</li></ul>","requisition_id":"REQ-1"}`))
 			return
 		}
 		if r.Header.Get("If-None-Match") == etag {
@@ -61,8 +61,12 @@ func TestFetchAndDetail(t *testing.T) {
 		t.Fatalf("etag %s", res.ETag)
 	}
 	p := res.Postings[0]
+	listedURL := p.ApplyURL
 	if err := (Source{}).Detail(ctx, client(), platform.Board{Token: "acme"}, &p); err != nil {
 		t.Fatal(err)
+	}
+	if p.ApplyURL != listedURL {
+		t.Errorf("ordinary detail changed the list application URL: %q", p.ApplyURL)
 	}
 	if !strings.Contains(p.DescriptionHTML, "Go") || detailHits != 1 {
 		t.Fatalf("detail %q hits %d", p.DescriptionHTML, detailHits)

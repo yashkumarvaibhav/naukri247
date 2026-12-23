@@ -460,8 +460,8 @@ func runSeeds(args []string) int {
 				if reason == "" {
 					reason = "quality_pass"
 				}
-				quality = fmt.Sprintf(" distinct=%d duplicates=%d outside_india=%d india_unsure=%d india_other=%d complete=%v admission=%s",
-					s.Distinct, s.Duplicates, s.OutsideIndia, s.Unsure, s.Other, s.Complete, reason)
+				quality = fmt.Sprintf(" distinct=%d duplicates=%d outside_india=%d unresolved_location=%d india_unsure=%d india_other=%d complete=%v admission=%s",
+					s.Distinct, s.Duplicates, s.OutsideIndia, s.UnresolvedLocation, s.Unsure, s.Other, s.Complete, reason)
 			}
 			fmt.Printf("%s %s %s india=%d %s=%d total=%d truncated=%v%s %s\n", line.Status, line.Board.Platform, line.Board.Key(), line.India, techField, line.Tech, line.Total, line.Truncated, quality, line.Detail)
 		},

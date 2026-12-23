@@ -48,7 +48,7 @@ func TestPromoteReviewsUnprovenBoards(t *testing.T) {
 		want = append(want, reason)
 		line := crawl.VerifyLine{Board: b, Status: "ok", Total: 7, India: 5, Tech: 3, Requests: 2, DurationMillis: 200,
 			JobTypes: map[string]int{"unknown": 3},
-			Sample: &crawl.AdmissionSample{Version: 1, RulesVersion: filter.RulesVersion, StartedUnix: now.Add(-time.Hour).Unix(),
+			Sample: &crawl.AdmissionSample{Version: crawl.AdmissionVersion, RulesVersion: filter.RulesVersion, StartedUnix: now.Add(-time.Hour).Unix(),
 				Distinct: 6, Duplicates: 1, OutsideIndia: 1, Unsure: 1, Other: 1, Complete: true}}
 		if edit != nil {
 			edit(&line)
@@ -64,6 +64,8 @@ func TestPromoteReviewsUnprovenBoards(t *testing.T) {
 	add("absent", "missing_receipt", nil)
 	add("stale", "stale", func(l *crawl.VerifyLine) { l.Sample.StartedUnix = now.Add(-24*time.Hour - time.Second).Unix() })
 	add("future", "invalid_time", func(l *crawl.VerifyLine) { l.Sample.StartedUnix = now.Unix() + 1 })
+	add("priorversion", "obsolete_evidence", func(l *crawl.VerifyLine) { l.Sample.Version = 1 })
+	add("unresolved", "ambiguous_location", func(l *crawl.VerifyLine) { l.Sample.UnresolvedLocation = 1 })
 	add("obsolete", "obsolete_evidence", func(l *crawl.VerifyLine) { l.Sample.RulesVersion = "old" })
 	add("unknown", "obsolete_evidence", func(l *crawl.VerifyLine) { l.Sample.Version++ })
 	add("capped", "truncated", func(l *crawl.VerifyLine) { l.Truncated = true })
@@ -195,6 +197,9 @@ func TestGreenhousePromotion(t *testing.T) {
 			t.Fatalf("rows=%v err=%v", rows, err)
 		}
 		field := func(name string) string { return rows[1][slices.Index(rows[0], name)] }
+		if reason == "ambiguous_location" && (field("outside_india") != "0" || field("unresolved_location") != "1") {
+			t.Errorf("ambiguous geography reported incorrectly: %v", rows[1])
+		}
 		if reason != "" {
 			if len(boards) != 1 || field("outcome") != "review" || field("reason") != reason ||
 				field("estimated_cold_requests") != "0" || field("budget_seconds") != "0" {

@@ -1223,7 +1223,7 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine)
 	line.Board = b
 	if opt.CountTech {
 		start := time.Now()
-		line.Sample = &AdmissionSample{Version: admissionVersion, RulesVersion: filter.RulesVersion, StartedUnix: start.Unix()}
+		line.Sample = &AdmissionSample{Version: AdmissionVersion, RulesVersion: filter.RulesVersion, StartedUnix: start.Unix()}
 		var requests atomic.Int64
 		ctx = httpclient.WithRequestCount(ctx, &requests)
 		defer func() {

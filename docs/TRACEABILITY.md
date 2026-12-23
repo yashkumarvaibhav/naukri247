@@ -5,6 +5,15 @@ the code is and which tests prove it. Auditors check it against the code._
 
 ## New-board admission · D-188 · 2026-12-23
 
+- **CR-3 / CR-5 / CR-8 / CR-11 / CR-12 / CR-13 · Greenhouse admission follow-up.**
+  `crawler/internal/crawl/admission.go` checks geography before and after detail and records
+  unresolved locations separately. `internal/platform/greenhouse/greenhouse.go` reconciles available
+  application URLs during full verification. `TestGreenhouseCandidateExport` and
+  `TestGreenhousePromotion` run the same [fake boards](../crawler/internal/admissiontest/greenhouse.go)
+  through both outputs and check request counts, proposal costs and existing rows.
+  Greenhouse `TestFetchAndDetail` protects the ordinary list URL. Version 1 holds are covered
+  by `TestKeepRequiresFullEvidence` and `TestPromoteReviewsUnprovenBoards`.
+  [Reproduction and limits](reports/board-admission-quality.md#greenhouse-detail-follow-up)
 - **CR-3 / CR-5 / CR-6 / CR-11.** `crawler/internal/crawl/{run,admission}.go` and verification-only
   signals in `internal/platform` cover distinct eligible counts and final detail checks.
   See `TestAdmissionBoundaries`, `TestAdmissionFullList`, `TestAdmissionReaderEvidence`,

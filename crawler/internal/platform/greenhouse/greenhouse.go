@@ -10,6 +10,7 @@ import (
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
 
@@ -82,6 +83,16 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 		filled.Title != "" && filled.Title != p.Title ||
 		p.RequisitionID != "" && filled.RequisitionID != "" && p.RequisitionID != filled.RequisitionID) {
 		b.AdmissionIssue("conflicting_detail")
+	}
+	// Only full verification needs detail destinations. Keep the list URL
+	// for ordinary crawls. The verifier compares the resulting URL across IDs.
+	if b.AdmissionIssue != nil && strings.TrimSpace(filled.ApplyURL) != "" {
+		detail := normalize.ApplyURL(filled.ApplyURL)
+		if detail == "" || strings.TrimSpace(p.ApplyURL) != "" && normalize.ApplyURL(p.ApplyURL) != detail {
+			b.AdmissionIssue("conflicting_detail")
+		} else {
+			p.ApplyURL = filled.ApplyURL
+		}
 	}
 	p.DescriptionHTML = filled.DescriptionHTML
 	p.DescriptionPlain = filled.DescriptionPlain
