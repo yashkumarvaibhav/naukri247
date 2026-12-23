@@ -2,6 +2,8 @@
 
 ## Progress
 
+- Audit follow-up from `bc0c0d0` · Added four regression tests against the unchanged trial before revising its formula. Includes synthetic five- and fourteen-skill requirements.
+
 - 2026-12-23 · Started from clean `c9de79c` on `task/scoring-v2-comparison`. Traced the read and scoring paths. Updated the baseline to live Best match after the owner's clarification.
 - Extracted the live ranking loop in `baca257`. Added the test-only comparison in `36fa0d4` and the blind export and toy metrics in `78ae141`.
 - Checked the normalisation of city preferences and applied it to trial job cities too. The test for the month boundaries now pins the location component and final points.
