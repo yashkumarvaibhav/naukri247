@@ -2,6 +2,8 @@
 
 ## Progress
 
+- Added test-only rankers and initial paired software, electronics, switcher and month-boundary checks. Blind evaluation and additional evidence checks follow.
+
 - 2026-12-23 · Started on `task/scoring-v2-comparison` at clean `c9de79c`. Traced the baseline and read path. Extracted the unchanged ranking loop for shared use and added ordering checks. Paired fixtures and blind evaluation follow.
 
 ## What the baseline measures
