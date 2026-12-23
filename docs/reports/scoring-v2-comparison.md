@@ -2,16 +2,19 @@
 
 ## Progress
 
-- 2026-12-23 · Started on `task/scoring-v2-comparison` at clean `c9de79c`. Traced the baseline and read path. Next are the test-only rankers, paired fixtures and blind evaluation.
+- 2026-12-23 · Started on `task/scoring-v2-comparison` at clean `c9de79c`. Traced the baseline and read path. Extracted the unchanged ranking loop for shared use and added ordering checks. Paired fixtures and blind evaluation follow.
 
 ## What the baseline measures
 
-Compare scorers on a common synthetic slate before live filters, including mismatches and
-sparse rows. Use `Matching.score` and `Matching.compare` directly. The former prepares
-skills as of the search date and calls `scorePrepared`. Skills, role, experience and location
+The baseline is **live Best match**, the order users see. Both paths feed the same
+`MatchingJobs.Ranking` extracted from `MatchingJobs.rank`. Prepare skills as of the search
+date and call `scorePrepared` on candidates in SQL order. Apply minimum match, then
+Show more, then sort by band, score descending, listed time descending and higher ID.
+Listed time is posted time with first-seen fallback (migration 011). Skills, role, experience and location
 weigh 50/20/20/10. Required vs preferred is 3:1. Missing evidence earns half credit.
 Unverified experience limits the band to Possible even when the points are higher.
-`compare` orders by band, then posted time descending (null last), then higher ID.
+The test helper `Matching.compare` skips within-band score and lacks the first-seen fallback.
+It is never used for comparison, pooling or evaluation.
 `Matching.evaluate` would remove some fixtures through prerequisites before scoring.
 
 ### Differences from a live search
@@ -27,6 +30,7 @@ Unverified experience limits the band to Possible even when the points are highe
 - `MatchingJobs` scores up to 20,000 candidates with prepared skills, checks minimum score
   and Show more, then stably sorts by band and, for Best Match, descending score. Newest
   retains SQL order within each band. Snapshots carry IDs, scores and bands into cursor
-  paging with card rechecks. This experiment does not simulate that feed or its budget.
+  paging with card rechecks. Synthetic slates stand in for SQL output. They deliberately include mismatches and
+  stretch to probe the scorers. No SQL eligibility, truncation or paging simulation.
 - All jobs scores only its returned IDs using the effective default. `AlertPublisher`
   checks Strong on its own default-search read. Both continue to use the existing scorer.

@@ -193,28 +193,9 @@ final class MatchingJobs {
       MatchingJobsRead.Where where,
       Instant now) {
     var query = inputs.search();
-    var ranked = new ArrayList<Ranked>();
-    boolean[] showMore = {false};
-    var batch =
-        read.candidates(
-            where,
-            CANDIDATE_CAP,
-            opening -> {
-              var score = scorer.scorePrepared(prepared, query, opening);
-              if (query.minimumMatchPercent() != null
-                  && score.score() < query.minimumMatchPercent()) return;
-              int band = Matching.bandRank(score.band());
-              if (!inputs.showMore() && band == Matching.bandRank("Show more")) {
-                showMore[0] = true;
-                return;
-              }
-              ranked.add(new Ranked(opening.id(), (byte) score.score(), band));
-            });
-    // The stable sort retains SQL's listed_at DESC, id DESC order for ties.
-    Comparator<Ranked> order = Comparator.comparingInt(Ranked::band);
-    if (MatchingFilters.BEST_MATCH.equals(inputs.sort()))
-      order = order.thenComparing(Comparator.comparingInt(Ranked::score).reversed());
-    ranked.sort(order);
+    var ranking = new Ranking(scorer, prepared, inputs);
+    var batch = read.candidates(where, CANDIDATE_CAP, ranking::add);
+    var ranked = ranking.sorted();
     long[] ids = new long[ranked.size()];
     byte[] scores = new byte[ranked.size()];
     byte[] bands = new byte[ranked.size()];
@@ -234,7 +215,7 @@ final class MatchingJobs {
         scores,
         bands,
         batch.narrowed(),
-        showMore[0]);
+        ranking.showMore);
   }
 
   private Page page(
@@ -329,7 +310,42 @@ final class MatchingJobs {
 
   private record Saved(long version, JsonNode doc) {}
 
-  private record Ranked(long id, byte score, int band) {}
+  record Ranked(long id, byte score, int band) {}
+
+  /** Feed candidates in SQL order (listed_at DESC, id DESC) before the stable sort. */
+  static final class Ranking {
+    private final Matching scorer;
+    private final Matching.PreparedSkills prepared;
+    private final MatchingFilters inputs;
+    private final List<Ranked> ranked = new ArrayList<>();
+    private boolean showMore;
+
+    Ranking(Matching scorer, Matching.PreparedSkills prepared, MatchingFilters inputs) {
+      this.scorer = scorer;
+      this.prepared = prepared;
+      this.inputs = inputs;
+    }
+
+    void add(Matching.JobOpening opening) {
+      var query = inputs.search();
+      var score = scorer.scorePrepared(prepared, query, opening);
+      if (query.minimumMatchPercent() != null && score.score() < query.minimumMatchPercent()) return;
+      int band = Matching.bandRank(score.band());
+      if (!inputs.showMore() && band == Matching.bandRank("Show more")) {
+        showMore = true;
+        return;
+      }
+      ranked.add(new Ranked(opening.id(), (byte) score.score(), band));
+    }
+
+    List<Ranked> sorted() {
+      Comparator<Ranked> order = Comparator.comparingInt(Ranked::band);
+      if (MatchingFilters.BEST_MATCH.equals(inputs.sort()))
+        order = order.thenComparing(Comparator.comparingInt(Ranked::score).reversed());
+      ranked.sort(order);
+      return ranked;
+    }
+  }
 
   private record Position(String key, int index) {}
 
