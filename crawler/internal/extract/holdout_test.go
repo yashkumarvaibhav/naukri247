@@ -9,7 +9,6 @@ import (
 // TestAuditHoldoutYears scores the employer statement's exact filter bounds.
 // An incorrect prediction on a positive row is both an extra and a miss.
 func TestAuditHoldoutYears(t *testing.T) {
-	t.Run("ExperienceReading", scoreExperienceReading)
 	t.Run("Context", scoreExperienceContexts)
 	sample := coverageRows(t, "old-years-sample.csv")
 	labels := coverageRows(t, "old-years-labels.csv")

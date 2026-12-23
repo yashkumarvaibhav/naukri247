@@ -137,9 +137,17 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
   Otherwise choose the bachelor path when degrees carry different amounts, or the lowest stated
   path if none is for a bachelor. For an explicit choice between durations take the lower floor.
   For requirements that apply together use the highest floor. Intersect role-wide ranges and
-  keep a conflict unknown when they are disjoint. A skill or leadership maximum does not cap
-  a longer career. Keep the title overlap policy below.
-- Preferred, desired and nice-to-have amounts are supporting evidence only. Required headings,
+  leave incompatible statements about the same overall experience unknown. A lower relevant,
+  skill or leadership range does not cap a longer overall career. An equivalent-experience
+  alternative can compete directly with a degree path. An unrelated bullet cannot lower a
+  previous minimum. Keep the title overlap policy below.
+- Reject any minimum of 25 years (300 months) or more across text, title and structured
+  fields. A range may have an upper bound of 25 or above. Description months need experience
+  wording. Ignore onboarding milestones, team biographies, mentor credentials and award streaks.
+- Preferred and nice-to-have sections supply supporting evidence only. A sole Desired Experience
+  list counts unless a separate required list exists. Preferences on a tool, language or field
+  leave the duration required. “5+ years preferred” is optional. A labelled range such as
+  “Experience: 4–7 years (preferred)” remains the header range. Required headings,
   including MUST HAVES, mandatory requirements, required experience and requirements and preferred
   experience, resume required reading even in flattened text. Company history, combined founder
   experience, contract and bond lengths, notice periods and “within” windows are excluded.

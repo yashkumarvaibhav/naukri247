@@ -10,8 +10,14 @@ the code is and which tests prove it. Auditors check it against the code._
   `parse/requirements.go` resolves degree paths, real alternatives, simultaneous floors and role
   bands. `extract/coverage.go` and `extract/details.go` store bounded private evidence and derive
   eligibility and suggestion inputs. See `TestExperienceDecisions`, `TestExperienceRequirements`,
-  `TestStoredExperienceReading`, `TestAuditHoldoutYears/ExperienceReading` and
+  `TestStoredExperienceReading`, `TestAuditHoldoutYears/Context` and
   `TestTitleScopeAndOptionalDurations`.
+- **EX-10 / EX-19 follow-up.** `parse/experience_scope.go` and `parse/structured.go`
+  apply applicant, month, preference and minimum checks. `TestApplicantScope`,
+  `TestExperiencePreferencesInContext`, `TestCampusExperience` and
+  `TestSimultaneousScopeAndAlternatives` cover the live-trial regressions.
+  `TestKeepExperienceDecisions` guards the 42 marked controls and one additional correct
+  trial decision. Both contextual samples are scored against unmodified labels in CI.
 - **CR-16 / CR-12.** Version 6, `store/reextract.go` and `cmd/naukri247/main.go`.
   `TestYearChanges` and `TestReextractPreviewAndResume` check paired published counts and read-only
   preview. See the [report and labelled misses](reports/experience-reading.md).

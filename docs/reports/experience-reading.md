@@ -6,6 +6,20 @@
 - Filtered non-applicant and onboarding durations, applied the minimum cutoff to structured fields and text, and separated tool preferences from optional year amounts.
 - Separated specialist bands from role ceilings and kept equivalent-experience alternatives local to the linked statements.
 
+- Replaced the short TSV and its alternate assertions with two context samples. Full history follows below.
+
+## Correction after the live trial
+
+**The original result was insufficient for merge.** The previous 88/98 came from short excerpts. It missed the effect of distant headings, company claims, biographies and onboarding milestones. It cannot establish that the changes preserve valid live years or campus eligibility. The owner observed 825 gains, 56 losses of good years and 15 campus jobs incorrectly assigned 50 years in a read-only trial on 9,201 jobs. Those are pre-fix observations. There has been no second catalog run in this task.
+
+The new samples include heading context and neighboring sentences for durations in both files. They preserve the order of the source jobs. The parser sees title and contextual text only. The expected pair is never replaced by a second assertion value. Both missing bounds, a single missing side and a numeric zero are distinct. A synthetic early-career bucket and a suggestion are excluded from employer numeric scoring. The samples omit unrelated portions of the descriptions, so the evidence applies to these excerpts only. No estimate of catalog-wide accuracy follows from this score.
+
+The second file contains 42 rows literally marked “already right, keep” and one “nice to have only” row with the correct trial output. `TestKeepExperienceDecisions` checks both ends of all 43 against the trial and label, independently of the aggregate scores. The other contextual tests cover applicant and founder wording, maximum allowed minimum, bare month milestones, skill preferences, disjoint overall requirements, and local degree alternatives.
+
+The first test push `d38f7ba` omitted the ignored JSONL fixtures and was cancelled by the next test-only push `4c606c8` that included them. The branch workflow cancels earlier runs, so implementation commits were batched while waiting for the red run.
+
+## Original implementation history
+
 - Started from `bd1df42` on `task/experience-reading`. Added failing decision and evidence tests and 98 short development excerpts in label order. Initial red run confirmed.
 - Reviewed older degree expectations. Restored heading and degree context in the excerpts and removed trailing material after the last duration.
 - Implemented scoped duration collection, bachelor and alternative selection, highest floor and overlap. The title path keeps its separate scope.
@@ -35,7 +49,7 @@
 
 ## What changed
 
-`parse.ReadExperience` collects numeric evidence before deciding the filter bounds. It keeps pursuing required sections after optional ones, accepts field, role and label wording, and resolves degree and ordinary alternatives before combining independent minima. Role bands constrain the upper end. An incompatible role band blocks both an inferred 0–1 bucket and a suggestion. Title scope, structured precedence and original month units remain separate.
+`parse.ReadExperience` collects numeric evidence before deciding the filter bounds. It keeps pursuing required sections after optional ones, accepts field, role and label wording, and resolves degree and ordinary alternatives before combining independent minima. Role bands constrain the upper end. A conflict about the same overall experience blocks both an inferred 0–1 bucket and a suggestion. Title scope, structured precedence and original month units remain separate. All sources reject minima of 25 years or above. Textual months require experience context. A sole Desired Experience section counts, and preferences on technologies leave the duration required.
 
 The same coverage path now sends the resolved minimum to seniority, the 24-month veto and fresher eligibility. Losing degree paths and optional amounts cannot supply that veto. Global and company suggestions still require no employer years and no conflict. Version 6 refreshes the same facts on stored jobs, including removal of stale evidence. The array in `details.experience_requirements` has at most eight statements. A selected statement outside the first eight replaces the eighth. Open bounds serialize as null. The selected item identifies the minimum, or the maximum if that is the only bound. The overlap can use another item's upper bound.
 
@@ -43,14 +57,14 @@ Only the crawler reads or writes this new key. The publication projections in mi
 
 ## Verification and reproduction
 
-- Worktree commands included `git status -sb`, `git rev-parse bd1df42`, file inspection, a Python excerpt preparation step on only the supplied JSONL, `gofmt -w` on edited Go files, `git diff --check`, small commits and branch-only pushes. No local builds, tests, database work or live job requests.
+- Worktree commands included `git status -sb`, `git rev-parse bd1df42`, file inspection, Python excerpt preparation on the two supplied JSONL files, `gofmt -w` on edited Go files, `git diff --check`, small commits and branch-only pushes. No local builds, tests, database work or live job requests.
 - [Initial red run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51429844713) on `ac0d24b` failed in `TestExperienceReading`, `TestExperienceDecisions` and `TestExperienceRequirements`. The first test had 86 differences on the first excerpt cut. Context was subsequently restored to the fixtures, so this count is not a paired comparison.
-- The existing crawler task runs `go vet ./...`, `staticcheck ./...`, `gosec ./...`, `govulncheck ./...` and `go test -race ./...` in GitHub Actions. Its verbose extraction step includes `TestAuditHoldoutYears/ExperienceReading`. To isolate that score in a CI checkout under `crawler/`, use `go test -count=1 -v -run '^TestAuditHoldoutYears$/^ExperienceReading$' ./internal/extract`.
+- The existing crawler task runs `go vet ./...`, `staticcheck ./...`, `gosec ./...`, `govulncheck ./...` and `go test -race ./...` in GitHub Actions. Its verbose extraction step includes `TestAuditHoldoutYears/Context`. To isolate that score in a CI checkout under `crawler/`, use `go test -count=1 -v -run '^TestAuditHoldoutYears$/^Context$' ./internal/extract`.
 - `naukri247 reextract --dry-run` retains the repeatable-read, read-only preview. Among published jobs, a gain moves from neither bound to either bound, a loss does the reverse. Raises and drops compare two present minimum filter years, including zero. Changes to a ceiling alone are excluded from rises and falls. Suggestions alone are outside these counts. The actual archive was not accessed.
 
-## Development sample
+## Context fixtures
 
-The 98 rows in `crawler/internal/extract/testdata/experience-reading.tsv` follow the order of `dev.jsonl`. They contain title and short duration excerpts with section context, no whole postings. The second column always holds the original expected pair. The optional fifth column gives a separate regression assertion for a disputed or underspecified row. Only the original pair earns score credit. Stored bounds are historical outputs, never parser inputs. No structured source fields were supplied. A missing side is different from zero. Both sides must match, including unknown. The score describes these excerpts, not a full-description replay, an independent holdout or projected live coverage.
+The files are `crawler/internal/extract/testdata/experience-context.jsonl` (dev, 98) and `experience-context2.jsonl` (dev2, 100). The trial column in dev2 is used only for the preservation test. The parser receives no stored years, job ID, company lookup or hidden source fields. Link and email text was redacted and founder names in bios were abbreviated.
 
 ## Ten stored-to-excerpt examples
 
@@ -66,37 +80,3 @@ The 98 rows in `crawler/internal/extract/testdata/experience-reading.tsv` follow
 | 8530 | 3+ | 5–8 | Bachelor band and shorter Salesforce requirement |
 | 14572 | unknown | 2+ | Four in investigations or two in incident response |
 | 1010 | 4+ | 15+ | Fifteen in software development and four in automation |
-
-## Results on the 98 labels
-
-[Actions sample output](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51431002507/job/158923636036) on `4e733da` gave **88/98 exact bounds (89.8%)**. Every miss is included below.
-
-| Supplied rule | Exact | Missed rows |
-|---|---:|---|
-| Highest required minimum | 27/30 | 28, 54, 77 |
-| Wording | 23/24 | 35 |
-| Bachelor path | 18/18 | — |
-| Required despite a nice-to-have heading | 8/9 | 11 |
-| Control, keep | 4/7 | 63, 84, 85 |
-| Preferred only or not a requirement | 4/5 | 48 |
-| Overlap of two role ranges | 2/2 | — |
-| Contradiction, leave open | 1/1 | — |
-| Only degree path given | 0/1 | 58 |
-| Lowest of real alternatives | 1/1 | — |
-
-| Row | Job | Label | Read | Assessment |
-|---:|---:|---|---|---|
-| 11 | 25692 | 0–3 | unknown | Under “Desired Qualifications and Experience”. Rule 5 excludes it. |
-| 28 | 17006 | 8–10 | 8+ | Text gives eight years in backend development and five in Node.js. Ten appears only in the stored bounds. |
-| 35 | 5511 | 8–12 | unknown | Under “Preferred Education and Experience”. Rule 5 excludes it. |
-| 48 | 8046 | unknown | 5+ | “Basic Qualifications” gives the bachelor path five years before the preferred storage section. I disagree with this negative label. |
-| 54 | 20265 | 4–9 | unknown | 2–3 years in financial services and 4–9 in SQL and .NET. The parser reads the former as a role cap. These may be independent specialties. The text does not establish that interpretation conclusively. |
-| 58 | 17940 | 1–2 | unknown | The master path is under “Desired Skills and Experience”. Rule 5 excludes it. |
-| 63 | 16269 | 3–5 | up to 5 | The text states only an upper bound. Three appears only in the stored bounds. |
-| 77 | 16565 | 8–9 | 8+ | Cloud operations requires eight or more. Nine appears only in the stored bounds. |
-| 84 | 14049 | 6–10 | 6+ | Security requires six or more. The founders' combined tenure cannot supply the missing ceiling. |
-| 85 | 14050 | 1–3 | unknown | The duration belongs to the founding team. Neither stored endpoint appears as a role requirement. |
-
-Rows 28, 63, 77, 84 and 85 may depend on source metadata absent from the supplied file. Reusing the stored answers as inputs would hide that limitation. In production a parseable structured field still wins. No raw field was inferred from the stored pair.
-
-The 80-row audit reported precision and recall of 96.10% each. The remaining differences were 8411 (12–12 after intersecting the bachelor and overall bands, label 10–12), 12180 (9–13, label 9+) and 9978 (4–7, label 4+). The latter two ceilings come from the titles. The 122-row fresher audit reported 100% precision and recall. No existing threshold was lowered.

@@ -526,8 +526,15 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   evidence can occur throughout the description. Use the bachelor path for degree-dependent amounts
   (otherwise the lowest stated path), the lowest genuine alternative, and the highest minimum across
   simultaneous requirements including skills and leadership. Intersect overlapping role bands.
-  Conflicting role bands remain unknown. Exclude preferred and desired durations, company history,
-  founder totals, benefits, contract lengths, bonds, notice periods and relative time windows. A parseable Keka or Zoho structured experience field takes
+  Only conflicting statements about the same overall duration leave the result unknown.
+  Ignore narrower ceilings when a higher overall band applies. An equivalent-experience
+  alternative can lower a degree requirement. A sole Desired Experience list counts, but a
+  separate required list makes it optional. A preference about a technology leaves the years
+  required. Keep explicitly labelled experience bands even with a parenthetical preference.
+  Exclude preferred and nice-to-have sections, company and team history, mentor and founder
+  claims, award streaks, benefits, contracts, bonds, notice periods and relative time windows.
+  Description months require experience wording. Reject minima of 25 years or more across
+  all sources. A parseable Keka or Zoho structured experience field takes
   precedence over description text and is retained for re-extraction. Explicit
   JD eligibility for freshers, new grads, entry-level applicants, or an internship may use the 0–1 filter
   bucket with `details.employer_early_career_cue` (D-083). Conflicting eligibility cues leave the inferred
