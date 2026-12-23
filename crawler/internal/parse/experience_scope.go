@@ -22,7 +22,7 @@ var (
 	teamHeading      = regexp.MustCompile(`(?i)^(?:meet (?:the |our )?|our |the )?(?:(?:founding|leadership|management|executive) team|founders?|mentors?|team bios?)\s*:?$`)
 	teamEnd          = regexp.MustCompile(`(?i)^(?:what we are looking for|your (?:experience|profile)|who you are|about the role|role overview|job description|skills required|candidate profile|eligibility)\b`)
 	claimSubject     = regexp.MustCompile(`(?i)\b(?:mentors?|co[- ]?founders?|cumulative|team members? (?:have|bring)|(?:has|have) spent the (?:last|past)|(?:company|firm|team|business|organization) (?:with|brings?|offers?)|(?:delivers?|provides?|builds?) [^,;]{1,50} with|(?:award|winner|ranked|recognized|recognised|voted|named))\b`)
-	claimTail        = regexp.MustCompile(`(?i)^\s*(?:in a row|consecutively\b|of (?:\w+ ){0,5}(?:experience|expertise)[^.;]{0,90},\s*(?:we|our|the company|the team)\b)`)
+	claimTail        = regexp.MustCompile(`(?i)^\s*(?:in a row|consecutively\b|of (?:\w+ ){0,5}(?:experience|expertise)[^.;]{0,90},\s*(?:we|our|the company|the team|[\d,]+\+?\s+(?:professionals|employees|clients|customers|partners|offices))\b)`)
 	monthContext     = regexp.MustCompile(`(?i)^\s*['’]?\s*(?:of\s+)?(?:[\pL+#./-]+\s+){0,7}(?:experience|exp)\b`)
 	experienceLabel  = regexp.MustCompile(`(?i)\bexperience(?: level)?\s*[:–—-]?\s*$`)
 	requiredList     = regexp.MustCompile(`(?im)^[ \t•●*-]*(?:(?:required|mandatory|basic|minimum|essential) (?:qualifications?|requirements|skills|experience|knowledge)\b|must[- ]haves?|requirements (?:and|&) preferred experience|what (?:you(?:['’]ll)? bring|we['’]re looking for)|(?:qualifications?|requirements)\b[ \t]*(?::|$)|required\b[ \t]*$)`)

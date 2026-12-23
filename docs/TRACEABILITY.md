@@ -18,6 +18,12 @@ the code is and which tests prove it. Auditors check it against the code._
   `TestSimultaneousScopeAndAlternatives` cover the live-trial regressions.
   `TestKeepExperienceDecisions` guards the 42 marked controls and one additional correct
   trial decision. Both contextual samples are scored against unmodified labels in CI.
+- **EX-10 / EX-19, third sample.** `parse/education_paths.go`, `parse/experience.go` and
+  `parse/requirements.go` bind education paths while retaining independent role requirements.
+  `TestEducationPathsInContext`, `TestDegreePathEvidence` and `TestExperienceLabelsAndActivities`
+  cover both orders, fallback credentials, activity wording and list headings.
+  `TestAuditHoldoutYears/Context` scores both original bound pairs and the third sample’s
+  minimums, with prior decisions checked per row. Version stays at 6.
 - **CR-16 / CR-12.** Version 6, `store/reextract.go` and `cmd/naukri247/main.go`.
   `TestYearChanges` and `TestReextractPreviewAndResume` check paired published counts and read-only
   preview. See the [report and labelled misses](reports/experience-reading.md).

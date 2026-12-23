@@ -523,12 +523,15 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   (onsite/hybrid/remote), remote scope, **job type** (full-time / internship / contract / part-time / unknown),
   **experience range** in years from an employer's numeric statement ("2–4 years", "0–1 yrs", "3+ years",
   months) with `details.employer_numeric_experience` and original month bounds where applicable. Numeric
-  evidence can occur throughout the description. Use the bachelor path for degree-dependent amounts
-  (otherwise the lowest stated path), the lowest genuine alternative, and the highest minimum across
+  evidence can occur throughout the description. A degree may precede or follow the years.
+  Prefer the bachelor path and retain an ordinary path alongside a graduate-degree discount.
+  Use the lowest graduate path when neither is present. For ordinary alternatives use the
+  lowest minimum. Take the highest applicable minimum across
   simultaneous requirements including skills and leadership. Intersect overlapping role bands.
   Only conflicting statements about the same overall duration leave the result unknown.
-  Ignore narrower ceilings when a higher overall band applies. An equivalent-experience
-  alternative can lower a degree requirement. A sole Desired Experience list counts, but a
+  Ignore narrower ceilings when a higher overall band applies. Overall requirements apply
+  to every degree path. School, diploma, associate and equivalent-experience alternatives
+  cannot replace a bachelor or independent ordinary requirement. A sole Desired Experience list counts, but a
   separate required list makes it optional. A preference about a technology leaves the years
   required. Keep explicitly labelled experience bands even with a parenthetical preference.
   Exclude preferred and nice-to-have sections, company and team history, mentor and founder

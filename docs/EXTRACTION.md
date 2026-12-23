@@ -134,13 +134,20 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
   and `exp_months_max` facts store the stated month bounds, including zero. Open bounds omit the unstated side.
   The year buckets used for filtering and eligibility stay as before.
 - **Experience reading v6 (EX-10, EX-15, EX-19).** A parseable structured employer field wins.
-  Otherwise choose the bachelor path when degrees carry different amounts, or the lowest stated
-  path if none is for a bachelor. For an explicit choice between durations take the lower floor.
+  Bind degree names on either side of the duration (including bracketed BE, B.Tech and BS).
+  Choose the bachelor path when degrees carry different amounts. When a master’s or doctorate
+  gives a discount on the ordinary path, keep the ordinary band. In the absence of either,
+  take the lowest stated graduate path. A high-school, GED, diploma, associate or equivalent
+  experience route is a fallback when no regular route supplies years. An independent overall
+  statement still applies to every education path. A choice between two ordinary durations
+  uses the lower floor.
   For requirements that apply together use the highest floor. Intersect role-wide ranges and
   leave incompatible statements about the same overall experience unknown. A lower relevant,
-  skill or leadership range does not cap a longer overall career. An equivalent-experience
-  alternative can compete directly with a degree path. An unrelated bullet cannot lower a
-  previous minimum. Keep the title overlap policy below.
+  skill or leadership range does not cap a longer overall career. An unrelated bullet cannot
+  lower a previous minimum. Keep the title overlap policy below.
+- Read tilde ranges, possessive activity phrases and skill durations under an experience list.
+  Explicit “fresher to N years” wording starts at zero. Retain the numeric upper endpoint
+  unless it is open. Purely qualitative eligibility still follows the separate cue policy.
 - Reject any minimum of 25 years (300 months) or more across text, title and structured
   fields. A range may have an upper bound of 25 or above. Description months need experience
   wording. Ignore onboarding milestones, team biographies, mentor credentials and award streaks.

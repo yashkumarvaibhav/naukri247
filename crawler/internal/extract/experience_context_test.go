@@ -74,26 +74,24 @@ func scoreExperienceContexts(t *testing.T) {
 		n, minimum  int
 		minimumOnly bool
 		preserved   int
-	}{{"experience-context", 98, 90, false, 90}, {"experience-context2", 100, 97, false, 97}, {"experience-context3", 168, 160, true, 128}} {
+	}{{"experience-context", 98, 90, false, 90}, {"experience-context2", 100, 97, false, 97}, {"experience-context3", 168, 160, true, 124}} {
 		file, n := sample.file, sample.n
 		t.Run(file, func(t *testing.T) {
 			type score struct{ correct, total int }
 			counts := map[string]score{}
 			var rules []string
-			// Baselines for dev and dev2 come from run 51439299149 at 16883cb.
-			// Dev3 includes the owner's original trial minimum in each row.
-			var baseline []string
-			if !sample.minimumOnly {
-				b, err := os.ReadFile("testdata/" + file + ".baseline") // #nosec G304 -- fixed sample paths.
-				if err != nil {
-					t.Fatal(err)
-				}
-				baseline = strings.Fields(string(b))
-				if len(baseline) != n {
-					t.Fatal("wrong baseline length")
-				}
+			// Text-only decisions from runs 51439299149 (dev/dev2) and
+			// 51441878620 (dev3). The owner's trial is checked separately
+			// because its original structured inputs are not in the fixtures.
+			b, err := os.ReadFile("testdata/" + file + ".baseline") // #nosec G304 -- fixed sample paths.
+			if err != nil {
+				t.Fatal(err)
 			}
-			kept, total := 0, 0
+			baseline := strings.Fields(string(b))
+			if len(baseline) != n {
+				t.Fatal("wrong baseline length")
+			}
+			kept, total, trialCorrect, trialMatches := 0, 0, 0, 0
 			for i, j := range contextJobs(t, file, n) {
 				result := counts[j.Rule]
 				if result.total == 0 {
@@ -101,9 +99,16 @@ func scoreExperienceContexts(t *testing.T) {
 				}
 				result.total++
 				got := j.prediction(sample.minimumOnly)
-				previous := j.Trial
-				if !sample.minimumOnly {
-					previous = baseline[i]
+				previous := baseline[i]
+				if sample.minimumOnly && j.Trial == j.Expected {
+					trialCorrect++
+					if got == j.Expected {
+						trialMatches++
+					} else if got != previous {
+						t.Errorf("row %d lost trial result %s and changed baseline %s to %s", i+1, j.Trial, previous, got)
+					} else {
+						t.Logf("row %d unchanged text result %s differs from trial %s", i+1, got, j.Trial)
+					}
 				}
 				if previous == j.Expected {
 					if got != previous {
@@ -123,6 +128,16 @@ func scoreExperienceContexts(t *testing.T) {
 			for _, rule := range rules {
 				c := counts[rule]
 				t.Logf("%s %s %d/%d", file, rule, c.correct, c.total)
+			}
+			if sample.minimumOnly {
+				t.Logf("correct trial minima reproduced %d/%d", trialMatches, trialCorrect)
+				if trialCorrect != 128 {
+					t.Errorf("wrong number of control rows %d", trialCorrect)
+				}
+				blind := counts["blind label"]
+				if blind.total != 140 || blind.correct*100 < 95*blind.total {
+					t.Errorf("blind minimum target missed: %d/%d", blind.correct, blind.total)
+				}
 			}
 			t.Logf("%s exact %d/%d", file, total, n)
 			t.Logf("%s preserved %d/%d", file, kept, sample.preserved)

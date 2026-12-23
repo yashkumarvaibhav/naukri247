@@ -51,6 +51,7 @@ func TestScopedRequirements(t *testing.T) {
 func TestApplicantScope(t *testing.T) {
 	for _, text := range []string{
 		"About us\nWith over 14 years of experience, we build applications.",
+		"About us\nWith 9+ years of experience, 200 employees and 50 clients, the business is growing.",
 		"Our team delivers products with over 18 years of expertise.",
 		"Learn from mentors with cumulative 20+ years of experience.",
 		"We have won this award eight years in a row.",
