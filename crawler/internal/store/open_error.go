@@ -45,9 +45,11 @@ func (e *OpenError) Transient() bool {
 	return e.stage == "ping" && transientNetwork(e.cause)
 }
 
+// Refusal and unreachable routes can also indicate a wrong endpoint or
+// network configuration. Diagnose them, but do not repeat the connection.
 func transientNetwork(cause string) bool {
 	switch cause {
-	case "dns_temporary", "network_timeout", "connection_reset", "connection_refused", "network_unreachable", "network_transient":
+	case "dns_temporary", "network_timeout", "connection_reset", "network_transient":
 		return true
 	}
 	return false

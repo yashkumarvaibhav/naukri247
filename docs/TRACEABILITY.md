@@ -3,6 +3,18 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Scheduled crawler startup — 2026-12-23
+
+- **CR-12 / CR-13 / SE-4.** `crawler/internal/store/{store,open_error}.go` reduces
+  database failures to fixed stages and causes, discards driver details and closes
+  failed pools. See `TestOpenParseFailure` and `TestPingOrClose`.
+- **CR-13 / AS-4.** `crawler/cmd/naukri247/{main,crawl_startup}.go` limits a
+  scheduled crawl to one extra open within its existing deadline. Migration,
+  housekeeping, pause, roster, crawl and health checks are outside the retry.
+  `TestCrawlStartup`, `TestScheduledCrawlScope` and `TestWaitForDatabase` cover
+  ordering, cancellation, failure, recovery, output and the two-second delay.
+  [Evidence and limits](reports/crawler-startup.md).
+
 ## D-180 — 2026-12-14
 
 - **CR-5** — `filter/location.go`, `crawl/run.go`, `crawl/convert.go`, `store/apply.go` and migration 036. See `TestAuditLocations`, `TestStateContext`, `TestIndustrialTowns`, `TestTownStateContext` and `TestStoredLocationRecheckedOnListing`.

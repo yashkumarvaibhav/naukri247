@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -289,14 +288,27 @@ func runCrawl(args []string) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	opt := crawl.Options{
+		Platform: strings.ToLower(*platformName), Board: *board, Limit: *limit, JSONL: *jsonl,
+		Decisions: *decisions, RecoverPublicationDates: *recoverDates, CareerPages: *careerPages,
+	}
+	opt.ScheduledCohorts = scheduledCrawl(opt)
 	cfg, err := config.Load()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err.Error())
+		if opt.ScheduledCohorts {
+			fmt.Fprintln(os.Stderr, "crawl startup failed stage=config cause=configuration")
+		} else {
+			fmt.Fprintln(os.Stderr, err.Error())
+		}
 		return 1
 	}
 	signer, err := cfg.CrawlerSigner()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		if opt.ScheduledCohorts {
+			fmt.Fprintln(os.Stderr, "crawl startup failed stage=signer cause=configuration")
+		} else {
+			fmt.Fprintln(os.Stderr, err)
+		}
 		return 1
 	}
 	path := cfg.SeedPath
@@ -305,7 +317,11 @@ func runCrawl(args []string) int {
 	}
 	boards, err := seed.Load(path)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "cannot read seed list")
+		if opt.ScheduledCohorts {
+			fmt.Fprintln(os.Stderr, "cannot read seed list stage=seed cause=input")
+		} else {
+			fmt.Fprintln(os.Stderr, "cannot read seed list")
+		}
 		return 1
 	}
 	signalCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -313,64 +329,25 @@ func runCrawl(args []string) int {
 	// Leave room for the summary, filesystem output and shutdown before cron's 5h limit.
 	ctx, cancel := context.WithTimeout(signalCtx, 4*time.Hour+45*time.Minute)
 	defer cancel()
-	var st *store.Store
-	if *jsonl == "" {
-		if err := cfg.RequireDatabase(); err != nil {
-			fmt.Fprintln(os.Stderr, err.Error())
-			return 1
-		}
-		st, err = store.Open(ctx, cfg.DatabaseURL)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "database connection failed")
-			return 1
-		}
-		defer st.Close()
-		if err := st.Migrate(ctx); err != nil {
-			fmt.Fprintln(os.Stderr, "migrate failed")
-			return 1
-		}
-		if err := st.Housekeep(ctx); err != nil {
-			fmt.Fprintln(os.Stderr, "housekeep failed")
-			return 1
-		}
-		scheduled := *platformName == "" && *board == "" && *limit <= 0 && *decisions == "" && !*recoverDates
-		if scheduled {
-			paused, err := st.CrawlScheduledPaused(signalCtx)
-			if err != nil {
-				fmt.Fprintln(os.Stderr, "crawl pause check failed")
-				return 1
-			}
-			if paused {
-				fmt.Println("crawl_scheduled paused")
-				ping(cfg.HealthchecksURL, signer)
-				return 0
-			}
-		}
-		// A scoped or alternate-seed crawl must never replace the scheduled roster.
-		seedFile, seedErr := filepath.Abs(path)
-		configuredFile, configErr := filepath.Abs(cfg.SeedPath)
-		if seedErr == nil && configErr == nil && seedFile == configuredFile &&
-			*platformName == "" && *board == "" && *limit <= 0 && *decisions == "" && !*recoverDates {
-			if err := st.PublishCoverageRoster(ctx, boards); err != nil {
-				fmt.Fprintln(os.Stderr, "coverage roster publish failed")
-				return 1
-			}
-		}
+	opt.Seeds = boards
+	opt.WorkdayPages, opt.SRPages = cfg.WorkdayPageCap, cfg.SRPageCap
+	startup := crawlStartup{
+		stderr: os.Stderr,
+		open: func(ctx context.Context) (crawlStore, error) {
+			return store.Open(ctx, cfg.DatabaseURL)
+		},
+		wait: waitForDatabase,
+		work: func(opt crawl.Options) int {
+			opt.Client = newClient(cfg, signer)
+			return finishCrawl(ctx, opt, *report)
+		},
+		ping: func() { ping(cfg.HealthchecksURL, signer) },
 	}
-	client := newClient(cfg, signer)
-	var applier crawl.Applier
-	if st != nil {
-		applier = st
-	}
-	sum, err := crawl.Run(ctx, crawl.Options{
-		Client: client, Applier: applier, Seeds: boards,
-		Platform: strings.ToLower(*platformName), Board: *board, Limit: *limit, JSONL: *jsonl,
-		Decisions:               *decisions,
-		RecoverPublicationDates: *recoverDates,
-		ScheduledCohorts:        *jsonl == "" && *decisions == "" && !*recoverDates && *platformName == "" && *board == "" && *limit <= 0,
-		WorkdayPages:            cfg.WorkdayPageCap, SRPages: cfg.SRPageCap,
-		CareerPages: *careerPages,
-	})
+	return startup.run(ctx, signalCtx, cfg, path, opt)
+}
+
+func finishCrawl(ctx context.Context, opt crawl.Options, report string) int {
+	sum, err := crawl.Run(ctx, opt)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "crawl failed")
 		return 1
@@ -379,12 +356,12 @@ func runCrawl(args []string) int {
 	for _, failed := range sum.Failures {
 		fmt.Printf("failed platform=%s board=%q company=%q reason=%s\n", failed.Platform, crawl.LogBoardKey(failed.Board), failed.Company, failed.Reason)
 	}
-	if *report != "" {
+	if report != "" {
 		data, err := json.MarshalIndent(sum, "", "  ")
 		if err != nil {
 			return 1
 		}
-		if err := os.WriteFile(*report, data, 0600); err != nil { // #nosec G703 -- explicit operator report path.
+		if err := os.WriteFile(report, data, 0600); err != nil { // #nosec G703 -- explicit operator report path.
 			fmt.Fprintln(os.Stderr, "cannot write crawl report")
 			return 1
 		}
@@ -400,7 +377,6 @@ func runCrawl(args []string) int {
 		fmt.Fprintln(os.Stderr, "crawl interrupted:", ctx.Err())
 		return 1
 	}
-	ping(cfg.HealthchecksURL, signer)
 	return 0
 }
 

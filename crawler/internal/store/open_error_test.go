@@ -39,10 +39,11 @@ func TestPingOrClose(t *testing.T) {
 		retry bool
 	}{
 		{"reset", reset, "connection_reset", true},
-		{"refused", syscall.ECONNREFUSED, "connection_refused", true},
+		{"refused", syscall.ECONNREFUSED, "connection_refused", false},
+		{"unreachable", syscall.ENETUNREACH, "network_unreachable", false},
 		{"timeout", &net.OpError{Op: "dial", Err: os.ErrDeadlineExceeded}, "network_timeout", true},
 		{"dns temporary", &net.DNSError{IsTemporary: true, Name: marker}, "dns_temporary", true},
-		{"fallbacks", errors.Join(reset, syscall.ETIMEDOUT, syscall.ENETUNREACH), "network_transient", true},
+		{"fallbacks", errors.Join(reset, syscall.ETIMEDOUT, syscall.ECONNABORTED), "network_transient", true},
 		{"missing", &net.DNSError{IsNotFound: true, Name: marker}, "dns", false},
 		{"dns", &net.DNSError{Err: marker, Server: marker}, "dns", false},
 		{"auth", auth, "authentication", false},
