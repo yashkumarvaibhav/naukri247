@@ -69,11 +69,11 @@ class ScoringComparisonTest {
     var scores = slate.candidates().stream().map(c -> scoring.score(slate, c)).toList();
     assertEquals(10, scores.getFirst().location());
     assertEquals(
-        List.of(89, 48, 37, 0), scores.stream().map(StructuredScoring.Score::points).toList());
+        List.of(89, 59, 48, 0), scores.stream().map(StructuredScoring.Score::points).toList());
     assertEquals(
         List.of(0, 1, 12, 13), scores.stream().map(StructuredScoring.Score::gapMonths).toList());
     assertEquals(
-        List.of("Strong match", "Possible match", "Show more", "Excluded"),
+        List.of("Strong match", "Possible match", "Possible match", "Excluded"),
         scores.stream().map(StructuredScoring.Score::band).toList());
     assertEquals(
         "verified stretch over 12 months", comparison.rank(slate, STRUCTURED_V2).omitted().get(4L));
@@ -113,8 +113,9 @@ class ScoringComparisonTest {
     var open = new Slate(STACK, filters("backend", 1.1, "{\"experienceMin\":0}"), List.of(c));
     var score = scoring.score(open, c);
     assertNull(score.gapMonths());
-    assertTrue(score.uncertainty().contains("search maximum"));
-    assertEquals("Possible match", score.band());
+    assertEquals(List.of("search maximum"), score.notApplied());
+    assertTrue(score.experienceFit());
+    assertEquals("Strong match", score.band());
     assertFalse(score.excluded());
   }
 
@@ -133,7 +134,7 @@ class ScoringComparisonTest {
     assertEquals(scoring.score(slate, a), scoring.score(slate, b));
     assertEquals(0.4, scoring.score(slate, a).skills(), 1e-10);
     assertEquals(0.1, scoring.score(slate, c).skills(), 1e-10);
-    assertEquals("Good match", scoring.score(slate, d).band());
+    assertEquals("Possible match", scoring.score(slate, d).band());
     assertEquals("Good match", scoring.score(slate, a).band());
     assertEquals(0, scoring.score(slate("backend", List.of(), a), a).skills());
   }
@@ -166,5 +167,16 @@ class ScoringComparisonTest {
     for (var order : Order.values()) {
       assertEquals(List.of(1L, 2L), comparison.rank(defaults, order).ids());
     }
+  }
+
+  @Test
+  void compareFiveAndFourteenRequiredSkillsWithTheSameFiveHeld() {
+    var held = LONG.subList(0, 5);
+    var median = job(1, "backend", held);
+    var longer = job(2, "backend", LONG.subList(0, 14));
+    var slate = slate("backend", held, median, longer);
+    paired(slate, List.of(1L, 2L), List.of(1L, 2L));
+    assertEquals("Strong match", scoring.score(slate, median).band());
+    assertEquals("Good match", scoring.score(slate, longer).band());
   }
 }

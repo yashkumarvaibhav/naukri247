@@ -75,4 +75,67 @@ class StructuredScoringTest {
     }
     assertTrue(score(verified(opening(1, "backend", STACK), 13), "{}").excluded());
   }
+
+  @Test
+  void goodThresholdIsInclusiveAndPreferredMatchesCannotSubstitute() {
+    var exact = job(1, "backend", List.of("Java", "Go"));
+    var below =
+        verified(
+            opening(2, "backend", List.of("Java", "Go", "Rust")).skillsPreferred(List.of("SQL")),
+            0);
+    assertEquals(0.25, score(exact, "{}").skills());
+    assertEquals("Good match", score(exact, "{}").band());
+    assertEquals("Possible match", score(below, "{}").band());
+  }
+
+  @Test
+  void unusedWeightIsDistinctFromMissingJobFacts() {
+    var row = job(1, "backend", STACK);
+    var city = score(row, "{\"locations\":[]}");
+    var mode = score(row, "{\"workModes\":[]}");
+    assertEquals(List.of("city"), city.notApplied());
+    assertEquals(List.of("work mode"), mode.notApplied());
+    assertEquals(89, city.points());
+    assertEquals(89, mode.points());
+    var blank = verified(opening(2, "backend", STACK).locations(List.of()).workMode(""), 0);
+    var active = score(blank, "{\"relocate\":true}");
+    assertEquals(List.of("city", "work mode"), active.uncertainty());
+    assertEquals(0, active.location());
+    assertEquals(79, active.points());
+    var open = new Candidate(opening(3, "backend", STACK).build(), DAY, null);
+    var unknown = score(open, "{\"experienceMin\":0}");
+    assertEquals(List.of("search maximum"), unknown.notApplied());
+    assertEquals(List.of("verified minimum"), unknown.uncertainty());
+    assertFalse(unknown.experienceFit());
+    assertEquals(59, unknown.points());
+  }
+
+  @Test
+  void onlyWantedIndiaEligibleRemoteJobsEarnPlaceCreditWithoutACity() {
+    for (String scope : List.of("India", "APAC", "worldwide", "US", "")) {
+      var row =
+          verified(
+              opening(1, "backend", STACK)
+                  .locations(List.of())
+                  .workMode("remote")
+                  .remoteScope(scope),
+              0);
+      boolean eligible = !scope.equals("US") && !scope.isEmpty();
+      assertEquals(0, score(row, "{}").location());
+      assertEquals(eligible ? 5 : 0, score(row, "{\"remoteIndia\":true}").location());
+      assertEquals(eligible ? 10 : 5, score(row, "{\"workModes\":[\"remote\"]}").location());
+    }
+  }
+
+  @Test
+  void defaultVisibilityKeepsStrongStretchButCanDropWeakStretch() {
+    var strong = verified(opening(1, "backend", STACK), 12);
+    var weak = verified(opening(2, "backend", List.of("Python")), 12);
+    var far = verified(opening(3, "backend", STACK), 13);
+    var slate = new Slate(STACK, filters("backend", 0, "{}"), List.of(strong, weak, far));
+    var ranked = new ScoringComparison().rank(slate, Order.STRUCTURED_V2);
+    assertEquals(List.of(1L), ranked.ids());
+    assertEquals("Show more", ranked.omitted().get(2L));
+    assertEquals("verified stretch over 12 months", ranked.omitted().get(3L));
+  }
 }
