@@ -3,6 +3,17 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## New-board admission · D-188 · 2026-12-23
+
+- **CR-3 / CR-5 / CR-6 / CR-11.** `crawler/internal/crawl/{run,admission}.go` and verification-only
+  signals in `internal/platform` cover distinct eligible counts and final detail checks.
+  See `TestAdmissionBoundaries`, `TestAdmissionFullList`, `TestAdmissionReaderEvidence`,
+  `TestAdmissionFinalLocation`, `TestAdmissionUnfinishedDetail` and `TestLegacyReceiptIsDiagnosticOnly`.
+- **CR-11 / CR-12 / CR-13.** `crawler/cmd/naukri247/main.go` and
+  `crawler/cmd/naukri247-discover/promote.go` gate candidate exports and offline proposals.
+  See `TestKeepRequiresFullEvidence`, `TestPromoteReviewsUnprovenBoards` and
+  `TestBudgetCostsRetainCadenceAndElapsedFloor`. [Report and limitations](reports/board-admission-quality.md)
+
 ## Scheduled crawler startup — 2026-12-23
 
 - **CR-12 / CR-13 / SE-4.** `crawler/internal/store/{store,open_error}.go` reduces

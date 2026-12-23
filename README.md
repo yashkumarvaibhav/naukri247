@@ -34,6 +34,11 @@ scripts/mudit_run.sh crawl
 
 That sources `env.sh`, builds with the Go toolchain in `go/`, and reads `config/crawler.env`. Live crawls use `nice -n 19`. CI (`.github/workflows/crawler.yml`) runs vet, staticcheck, gosec, govulncheck, and `go test -race` against Postgres 18.
 
+For new-board proposals, a witness alone cannot qualify a board. Full verification uses
+`seeds verify --count-tech`. Its optional `--keep` file contains candidates only. Use
+`naukri247-discover promote` with the current seed roster and schedule baseline for the offline
+proposal and review ledger. See [admission rules and evidence](docs/reports/board-admission-quality.md).
+
 Coverage expansion adds Workable's public widget and bounded schema.org JobPosting career-page discovery.
 `seeds verify --report results.json` preserves discovery provenance and requires an India tech witness;
 `crawl --report run.json` records per-host HTTP attempts/304s plus merged-source counts.

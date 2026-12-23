@@ -589,6 +589,21 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Twelve Freshteam boards qualified with 137 India-tech postings at verification, bringing the roster to
   537 active boards and the scheduled forecast to 4 h 26 min 33 s.
   [Candidate and source receipts](../data/research/02c-3/)
+  **D-188 · New-board admission.** Existing rows, including paused boards, retain their status.
+  A new automatic proposal needs a successful, untruncated `seeds verify --count-tech` sample with
+  an explicit completion marker, current evidence format and `filter.RulesVersion`, started within
+  the preceding 24 hours (inclusive, Unix seconds, measured at promotion). The CLI date is provenance
+  only. A future timestamp, missing evidence, conflicting receipts, ambiguous identity or location,
+  a failed or incomplete required detail, or inconsistent totals means review with no addition.
+  A witness or historical aggregate cannot establish completeness. Count identical source IDs once.
+  Recheck eligibility after available detail (CR-5), including confirmed foreign worksites. Count all
+  distinct eligible postings, including unsure and non-tech, before applying the technical threshold.
+  Require **at least five** and **strictly more than half** confidently technical (CR-6 keep,
+  strong or corroborated, resolved and external). A tie fails. Keep source restrictions, duplicate
+  and employer checks, job-type and request validation, and the strict 4 h 45 min forecast. Review
+  rows consume no budget. No extra network calls, scheduled seed filtering or publication changes.
+  Historical exceptions do not relax the new automatic proposal rule.
+  [Decision examples, receipt fields and manual paths](reports/board-admission-quality.md)
   **Company opt-out.** Set `inactive_reason=company_opt_out_YYYY-MM-DD` in the affected active line
   of `data/seed_boards.csv`, using the request date, then run the standard crawler update with the
   approved commit (`bash tools/release/crawler-update.sh <full-sha>` from the orchestration folder).
@@ -597,7 +612,12 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   `privacy@naukri247.tech` opt-out address and the crawler-specific robots.txt directive.
 - **CR-12 CLI:** `naukri247 migrate | crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] | stats |
   reextract [--dry-run [--calibration-report]] [--batch-size N] | seeds verify |
-  publication-holds plan|apply|rollback`. `plan` writes nothing and prints source ids, before/after
+  publication-holds plan|apply|rollback`.
+  `seeds verify` defaults to one diagnostic witness. `--count-tech` adds full evidence to JSON reports
+  and JSONL checkpoints. `--keep` requires that mode and exports only quality-screened candidates.
+  `naukri247-discover promote` evaluates receipts offline, writes a proposed seed CSV and records
+  per-candidate counts, reasons and cost in `results.csv`. Only that step applies the roster and
+  runtime budget. The publication-hold command `plan` writes nothing and prints source ids, before/after
   classification, geography, and job type, reasons, reviewed role evidence, and impact counts for at most
   500 jobs. Action `hold` unpublishes the job. Action `relabel` keeps an in-scope job published under the
   reviewed labels. `apply` rejects a stale reviewed basis before any write. An exact retry does not bump
