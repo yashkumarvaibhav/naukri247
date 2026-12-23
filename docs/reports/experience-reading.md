@@ -6,6 +6,7 @@
 - Reviewed older degree expectations. Restored heading and degree context in the excerpts and removed trailing material after the last duration.
 - Implemented scoped duration collection, bachelor and alternative selection, highest floor and overlap. The title path keeps its separate scope.
 - Wired private evidence into fresh and stored coverage, with structured precedence and version 6.
+- Added paired gain, loss, rise and fall counts to the existing read-only published-feed preview.
 
 ## Existing expectations
 

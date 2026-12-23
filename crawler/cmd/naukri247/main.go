@@ -142,7 +142,7 @@ func runReextract(args []string) int {
 	fmt.Printf("reextract version=%d dry_run=%t scanned=%d eligible=%d updated=%d\n",
 		extract.Version, *dryRun, result.Scanned, result.Eligible, result.Updated)
 	if *dryRun {
-		fmt.Print(result.Before.Format("before"), result.After.Format("after"), result.FormatSkillChanges())
+		fmt.Print(result.Before.Format("before"), result.After.Format("after"), result.FormatYearChanges(), result.FormatSkillChanges())
 	}
 	if *calibrationReport {
 		fmt.Print(result.FormatCalibration())

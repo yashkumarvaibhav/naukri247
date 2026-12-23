@@ -33,11 +33,36 @@ func (c ReextractCounts) Format(phase string) string {
 }
 
 type ReextractResult struct {
-	Scanned, Eligible, Updated int
-	Before, After              ReextractCounts
-	Calibration                []extract.CohortCalibration
-	SuggestionsChanged         int
-	LadderDuration             time.Duration
+	Scanned, Eligible, Updated                        int
+	Before, After                                     ReextractCounts
+	YearsGained, YearsLost, YearsRaised, YearsLowered int
+	Calibration                                       []extract.CohortCalibration
+	SuggestionsChanged                                int
+	LadderDuration                                    time.Duration
+}
+
+// Compare published filter bounds, including legacy rows without provenance.
+// An upper limit alone is evidence but supplies no minimum to compare.
+func (r *ReextractResult) countYearChange(before, after reextractFacts) {
+	had := before.Min != nil || before.Max != nil
+	has := after.Min != nil || after.Max != nil
+	switch {
+	case !had && has:
+		r.YearsGained++
+	case had && !has:
+		r.YearsLost++
+	case before.Min != nil && after.Min != nil:
+		if *before.Min < *after.Min {
+			r.YearsRaised++
+		} else if *before.Min > *after.Min {
+			r.YearsLowered++
+		}
+	}
+}
+
+func (r ReextractResult) FormatYearChanges() string {
+	return fmt.Sprintf("years_gained=%d years_lost=%d years_raised=%d years_lowered=%d\n",
+		r.YearsGained, r.YearsLost, r.YearsRaised, r.YearsLowered)
 }
 
 // FormatSkillChanges reports how many published jobs carry each audited
@@ -229,6 +254,7 @@ func (s *Store) previewReextract(ctx context.Context, started time.Time, batchSi
 			}
 			if row.Published {
 				result.After.count(row.Title, after)
+				result.countYearChange(row.reextractFacts, after)
 			}
 		}
 	}

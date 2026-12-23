@@ -76,6 +76,9 @@ func TestReextractPreviewAndResume(t *testing.T) {
 		preview.Before.Fresher != 2 || preview.Before.FresherWithTwoYearMin != 1 || preview.Before.FresherWithSeniorTitle != 1 {
 		t.Fatalf("preview %+v\n%s", preview, preview.After.Format("after"))
 	}
+	if got := preview.FormatYearChanges(); got != "years_gained=1 years_lost=1 years_raised=0 years_lowered=0\n" {
+		t.Fatalf("published differences %s", got)
+	}
 	if a, b := snapshot(); a != frozen || b != before {
 		t.Fatal("dry run changed stored rows")
 	}
@@ -179,5 +182,24 @@ func TestCrawlRefreshesCoverageFromStoredBody(t *testing.T) {
 	got, err := s.ApplyBoard(ctx, in)
 	if err != nil || got.Unchanged != 1 {
 		t.Fatalf("repeat %+v err=%v", got, err)
+	}
+}
+
+func TestYearChanges(t *testing.T) {
+	var r ReextractResult
+	missing := reextractFacts{}
+	low := reextractFacts{Min: new(int16(0)), Max: new(int16(2))}
+	high := reextractFacts{Min: new(int16(8))}
+	capOnly := reextractFacts{Max: new(int16(6))}
+	r.countYearChange(missing, low)
+	r.countYearChange(missing, capOnly)
+	r.countYearChange(high, missing)
+	r.countYearChange(low, high)
+	r.countYearChange(high, low)
+	r.countYearChange(low, capOnly)
+	r.countYearChange(low, reextractFacts{Min: low.Min})
+	r.countYearChange(missing, missing)
+	if got := r.FormatYearChanges(); got != "years_gained=2 years_lost=1 years_raised=1 years_lowered=1\n" {
+		t.Fatal(got)
 	}
 }
