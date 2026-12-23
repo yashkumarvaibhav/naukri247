@@ -5,6 +5,7 @@
 - Follow-up from `609913c`. The owner’s read-only trial found 825 gains, 56 losses of valid years and 15 campus jobs assigned 50 years. The previous excerpt results did not establish safety. Added broader context for both samples and a guard for all 43 correct trial decisions.
 - Filtered non-applicant and onboarding durations, applied the minimum cutoff to structured fields and text, and separated tool preferences from optional year amounts.
 - Separated specialist bands from role ceilings and kept equivalent-experience alternatives local to the linked statements.
+- Added labelled skill minima and kept optional amounts in the evidence without selecting them.
 
 - Replaced the short TSV and its alternate assertions with two context samples. Full history follows below.
 

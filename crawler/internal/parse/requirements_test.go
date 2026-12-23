@@ -103,6 +103,7 @@ func TestSimultaneousScopeAndAlternatives(t *testing.T) {
 		min, max int
 		conflict bool
 	}{
+		{"Required skills\nJava: 10+ years\nSQL: 3+ years\nPython: 5+ years", 10, 0, false},
 		{"Required experience\n7-9 years overall. 4-6 years relevant.", 7, 9, false},
 		{"Requirements\n4-6 years of relevant experience. 7-9 years overall.", 7, 9, false},
 		{"Requirements\n4-6 years of experience in Linux administration. 8+ years of overall experience.", 8, 0, false},

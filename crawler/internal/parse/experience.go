@@ -151,7 +151,18 @@ func degreeOf(before, after string) string {
 	return name
 }
 
+func skillLabel(before string) string {
+	label, ok := strings.CutSuffix(strings.TrimSpace(before), ":")
+	if ok && techObject.MatchString(label) && len(label) <= 48 {
+		return strings.TrimSpace(label)
+	}
+	return ""
+}
+
 func skillOf(before, after string, rank int) string {
+	if label := skillLabel(before); label != "" {
+		return label
+	}
 	if m := skillObject.FindStringSubmatch(after); m != nil {
 		object := strings.Trim(skillEnd.Split(m[1], 2)[0], " .-")
 		if techObject.MatchString(object) || rank == specialtyExperience && !strings.EqualFold(object, "experience") {
@@ -434,11 +445,17 @@ func experienceRank(before, after string, haveRoleYears bool) int {
 		expOther.MatchString(after) || unrelatedDuration.MatchString(before) {
 		return 0
 	}
+	if skillLabel(before) != "" {
+		return specialtyExperience
+	}
 	statedExperience := expBefore.MatchString(before) || expAfter.MatchString(after)
 	plainDuration := (expStandalone.MatchString(before) || expRequirement.MatchString(before) ||
 		haveRoleYears && conjunction.MatchString(before) || pairedBand.MatchString(before)) &&
 		(strings.Trim(after, " \t:-–—.()[]") == "" || conjunction.MatchString(after))
 	labeledOverall := expOverallBefore.MatchString(before) || expOverallAfter.MatchString(after)
+	if expStandalone.MatchString(before) && amountPreferred.MatchString(after) {
+		return roleExperience
+	}
 	if !statedExperience && !usually.MatchString(before) && !plainDuration && !labeledOverall && !expActivity.MatchString(after) &&
 		!expDomain.MatchString(after) && !expOfField.MatchString(after) && !expDegreeLink.MatchString(before) {
 		return 0
