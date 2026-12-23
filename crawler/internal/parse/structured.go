@@ -59,7 +59,7 @@ func StructuredExperience(s string) (Experience, bool) {
 		if lo > hi {
 			lo, hi = hi, lo
 		}
-		if hi > 600 {
+		if lo >= 12*excludedMinimumYears || hi > 600 {
 			return Experience{}, false
 		}
 		return monthsToYears(int(lo), int(math.Ceil(hi)), plus), true
@@ -68,7 +68,7 @@ func StructuredExperience(s string) (Experience, bool) {
 	if lo > hi {
 		lo, hi = hi, lo
 	}
-	if hi > 50 {
+	if lo >= excludedMinimumYears || hi > 50 {
 		return Experience{}, false
 	}
 	e := Experience{Min: int(math.Floor(lo)), Max: int(math.Ceil(hi)), Known: true}
@@ -111,7 +111,7 @@ func mixedExperience(s string) (Experience, bool) {
 			total += n * 12
 		}
 	}
-	if total <= 0 || total > 600 {
+	if total <= 0 || total >= 12*excludedMinimumYears {
 		return Experience{}, false
 	}
 	lo := int(math.Floor(total + 1e-9))

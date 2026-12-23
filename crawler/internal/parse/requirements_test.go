@@ -74,3 +74,25 @@ func TestApplicantScope(t *testing.T) {
 		t.Errorf("title %+v", e)
 	}
 }
+
+func TestExperiencePreferencesInContext(t *testing.T) {
+	for _, tc := range []struct {
+		text     string
+		min, max int
+	}{
+		{"Qualifications\n3+ years of backend development (Python preferred).", 3, 0},
+		{"Required experience\n10+ years of development using Python (preferred) or Java.", 10, 0},
+		{"Requirements\n4+ years of engineering experience in Python preferred.", 4, 0},
+		{"Role Overview\nExperience: 4-7 years (preferred)\nDeliver products.", 4, 7},
+		{"Responsibilities\nBuild tools.\nDesired Experience\n4+ years of software development.", 4, 0},
+		{"Desired Experience\n6+ years in Linux.\nRequired Qualifications\n1+ year in SQL.", 1, 0},
+		{"Required Skills\n2+ years of Java.\nDesired Experience\n7+ years of programming.", 2, 0},
+		{"What you will do\n3 months: onboard. 12 months: scale.\nRequirements\n6 months of experience with Java.", 0, 1},
+		{"Requirements\n24-30 years of experience.", 24, 30},
+	} {
+		got := ParseExperience("", tc.text)
+		if !got.Known || got.Min != tc.min || got.Max != tc.max || got.MaxNil != (tc.max == 0) {
+			t.Errorf("%q %+v", tc.text, got)
+		}
+	}
+}

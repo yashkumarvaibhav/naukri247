@@ -3,6 +3,7 @@
 ## Progress
 
 - Follow-up from `609913c`. The owner’s read-only trial found 825 gains, 56 losses of valid years and 15 campus jobs assigned 50 years. The previous excerpt results did not establish safety. Added broader context for both samples and a guard for all 43 correct trial decisions.
+- Filtered non-applicant and onboarding durations, applied the minimum cutoff to structured fields and text, and separated tool preferences from optional year amounts.
 
 - Started from `bd1df42` on `task/experience-reading`. Added failing decision and evidence tests and 98 short development excerpts in label order. Initial red run confirmed.
 - Reviewed older degree expectations. Restored heading and degree context in the excerpts and removed trailing material after the last duration.
