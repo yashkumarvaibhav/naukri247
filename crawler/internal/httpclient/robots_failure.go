@@ -25,6 +25,15 @@ func (e *RobotsFailure) Unwrap() error        { return e.cause }
 // Category is a single safe token for the board log.
 func (e *RobotsFailure) Category() string { return e.category }
 
+// Transient reports whether a failed robots fetch qualifies for the late pass.
+func (e *RobotsFailure) Transient() bool {
+	switch e.category {
+	case "tls", "connection", "dns", "timeout":
+		return true
+	}
+	return false
+}
+
 // Use typed evidence only. For example, a DNS timeout is a timeout, and
 // unknown send/receive errors don't establish a failed connection attempt.
 func robotsTransportCategory(err error) string {

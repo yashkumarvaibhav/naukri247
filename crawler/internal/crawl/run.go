@@ -99,6 +99,7 @@ type Summary struct {
 	Challenged        int
 	Failures          []BoardFailure
 	Deferred429       []BoardFailure
+	DeferredRobots    []BoardFailure
 	Platforms         map[string]PlatformSummary
 	Seen              int
 	Kept              int
@@ -127,9 +128,10 @@ type Summary struct {
 }
 
 type PlatformSummary struct {
-	Scheduled, OK, NotModified, Failed, Truncated int
-	Deferred429, LateRetried, LateRecovered       int
-	Challenged                                    int
+	Scheduled, OK, NotModified, Failed, Truncated  int
+	Deferred429, LateRetried, LateRecovered        int
+	DeferredRobots, RobotsRetried, RobotsRecovered int
+	Challenged                                     int
 }
 
 func (s Summary) String() string {
@@ -177,6 +179,7 @@ type boardResult struct {
 	line                          string
 	retryAt                       time.Time
 	retryErr                      error
+	retryRobots                   string
 	requests                      int
 	duration                      time.Duration
 	failedBoardID                 int64
@@ -189,6 +192,31 @@ type boardOutcome struct {
 	board seed.Board
 	boardResult
 	lateAttempted bool
+}
+
+func (p *PlatformSummary) countLate(out io.Writer, r boardOutcome, category string) {
+	recovered := (r.ok && !r.truncated) || r.notModified
+	if category == "" {
+		p.Deferred429++
+		if r.lateAttempted {
+			p.LateRetried++
+			if recovered {
+				p.LateRecovered++
+			}
+		}
+		return
+	}
+	p.DeferredRobots++
+	if !r.lateAttempted {
+		return
+	}
+	p.RobotsRetried++
+	label := r.board.Platform + "/" + LogBoardKey(boardKey(r.board))
+	fmt.Fprintf(out, "%s status=retried_robots robots_failure=%s\n", label, category)
+	if recovered {
+		p.RobotsRecovered++
+		fmt.Fprintf(out, "%s status=recovered_robots robots_failure=%s\n", label, category)
+	}
 }
 
 // Run fetches every selected board, keeps India tech jobs, and stores them.
@@ -283,19 +311,14 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		stopID.Store(id)
 		return true
 	}
+	deferred := make(map[seed.Board]boardResult)
 	count := func(r boardOutcome, late bool) {
-		fmt.Fprintln(opt.Out, r.line)
 		platform := sum.Platforms[r.board.Platform]
 		platform.Scheduled++
 		if late {
-			platform.Deferred429++
+			platform.countLate(opt.Out, r, deferred[r.board].retryRobots)
 		}
-		if r.lateAttempted {
-			platform.LateRetried++
-			if (r.ok && !r.truncated) || r.notModified {
-				platform.LateRecovered++
-			}
-		}
+		fmt.Fprintln(opt.Out, r.line)
 		if r.ok {
 			sum.BoardsOK++
 			platform.OK++
@@ -333,7 +356,6 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		recorded = append(recorded, boardRecord(r))
 	}
 	var lateBoards []seed.Board
-	deferred := make(map[seed.Board]boardResult)
 	for r := range runBoardPass(boards, func(b seed.Board) boardOutcome {
 		if stopNow() {
 			return boardOutcome{board: b, boardResult: boardResult{
@@ -348,9 +370,14 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 			fmt.Fprintln(opt.Out, r.line)
 			continue
 		}
-		if !r.retryAt.IsZero() {
-			fmt.Fprintf(opt.Out, "%s/%s status=deferred_429 reason=%s\n", r.board.Platform, LogBoardKey(r.board.Key()), r.failure.Reason)
-			sum.Deferred429 = append(sum.Deferred429, r.failure)
+		if r.retryErr != nil {
+			if r.retryRobots != "" {
+				fmt.Fprintf(opt.Out, "%s/%s status=deferred_robots reason=%s robots_failure=%s\n", r.board.Platform, LogBoardKey(r.failure.Board), r.failure.Reason, r.retryRobots)
+				sum.DeferredRobots = append(sum.DeferredRobots, r.failure)
+			} else {
+				fmt.Fprintf(opt.Out, "%s/%s status=deferred_429 reason=%s\n", r.board.Platform, LogBoardKey(r.board.Key()), r.failure.Reason)
+				sum.Deferred429 = append(sum.Deferred429, r.failure)
+			}
 			deferred[r.board] = r.boardResult
 			lateBoards = append(lateBoards, r.board)
 			continue
@@ -364,7 +391,7 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		}
 	} else if len(lateBoards) > 0 {
 		opt.latePass = true
-		opt.Client.RecheckRateLimitedRobots()
+		opt.Client.RecheckLateRobots()
 		for r := range runBoardPass(lateBoards, func(b seed.Board) boardOutcome {
 			first := deferred[b]
 			if err := opt.Client.RetryChallenge(first.retryErr); err != nil {
@@ -372,12 +399,13 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 				result.requests, result.duration = first.requests, first.duration
 				return boardOutcome{board: b, boardResult: result}
 			}
-			if !opt.Client.WaitForLateRetry(ctx, first.retryAt) {
+			if !opt.Client.WaitForLateRetry(ctx, first.retryAt) || stopNow() {
 				recordFailure(ctx, opt, first.failedBoardID, first.failureStatus, first.failureMessage)
 				return boardOutcome{board: b, boardResult: first}
 			}
 			result := crawlOne(ctx, opt, b, enc)
-			lateAttempted := result.requests > 0
+			// A shared robots result can settle a board without a wire request of its own.
+			lateAttempted := first.retryRobots != "" || result.requests > 0
 			result.requests += first.requests
 			result.duration += first.duration
 			return boardOutcome{board: b, boardResult: result, lateAttempted: lateAttempted}
@@ -392,6 +420,10 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	})
 	sort.Slice(sum.Deferred429, func(i, j int) bool {
 		a, b := sum.Deferred429[i], sum.Deferred429[j]
+		return a.Platform+"/"+a.Board < b.Platform+"/"+b.Board
+	})
+	sort.Slice(sum.DeferredRobots, func(i, j int) bool {
+		a, b := sum.DeferredRobots[i], sum.DeferredRobots[j]
 		return a.Platform+"/"+a.Board < b.Platform+"/"+b.Board
 	})
 	sort.Strings(sum.Truncated)
@@ -1073,7 +1105,11 @@ func failBoard(ctx context.Context, opt Options, boardID int64, b seed.Board, er
 	if errors.As(err, &robots) {
 		result.line += " robots_failure=" + robots.Category()
 	}
-	if until, limited := httpclient.RateLimitUntil(err); limited && !opt.latePass {
+	until, limited := httpclient.RateLimitUntil(err)
+	if !opt.latePass && !limited && ctx.Err() == nil && robots != nil && robots.Transient() {
+		result.retryRobots = robots.Category()
+	}
+	if !opt.latePass && (limited || result.retryRobots != "") {
 		result.retryAt, result.failedBoardID = until, boardID
 		result.retryErr = err
 		result.failureStatus, result.failureMessage = status, msg

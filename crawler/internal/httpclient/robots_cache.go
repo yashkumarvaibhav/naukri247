@@ -52,13 +52,18 @@ func (c *Client) checkRobots(ctx context.Context, u *url.URL) error {
 	return c.checkPath(u, policy)
 }
 
-// RecheckRateLimitedRobots opens a single second phase after the first board
+// RecheckLateRobots opens a single second phase after the first board
 // pass. Every affected origin still needs a usable robots policy before jobs.
-func (c *Client) RecheckRateLimitedRobots() {
+func (c *Client) RecheckLateRobots() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for origin, entry := range c.robots {
-		if _, limited := RateLimitUntil(entry.policy.err); entry.ready == nil && limited {
+		if entry.ready != nil {
+			continue
+		}
+		err := entry.policy.err
+		var failure *RobotsFailure
+		if _, limited := RateLimitUntil(err); limited || (errors.As(err, &failure) && failure.Transient()) {
 			delete(c.robots, origin)
 		}
 	}

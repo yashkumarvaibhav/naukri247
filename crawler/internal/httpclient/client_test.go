@@ -198,7 +198,7 @@ func TestRobotsChallengeSkipsHost(t *testing.T) {
 			if !errors.As(err, &challenge) || challenge.Status != status {
 				t.Errorf("challenge: %v", err)
 			}
-			c.RecheckRateLimitedRobots()
+			c.RecheckLateRobots()
 		}
 		srv.Close()
 		found := c.Findings()

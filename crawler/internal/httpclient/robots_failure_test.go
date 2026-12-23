@@ -86,6 +86,19 @@ func TestRobotsTransportDiagnostics(t *testing.T) {
 			if err != nil || len(files) != 0 || calls != 1 || m.Via != via || m.Requests != 1 || m.TransportErrors != 1 {
 				t.Fatal("unexpected cache write, wire or request count")
 			}
+			c.RecheckLateRobots()
+			for range 2 {
+				if _, err := c.Get(context.Background(), "https://"+host+"/other", nil); !errors.Is(err, ErrRobotsUnavailable) {
+					t.Fatal("second failed lookup must still block jobs")
+				}
+			}
+			wantCalls := 2
+			if tc.want == "unknown" || tc.want == "cancelled" {
+				wantCalls = 1
+			}
+			if calls != wantCalls {
+				t.Fatalf("robots requests=%d, want %d", calls, wantCalls)
+			}
 		})
 	}
 }

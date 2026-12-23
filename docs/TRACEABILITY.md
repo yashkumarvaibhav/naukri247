@@ -1451,6 +1451,13 @@ LJ-10 and UX 03i use desktop rows and a phone strip in `styles.ts`, a shared ≤
   no job request on failure, capped retries and no application or closure.
   See [findings and scheduled receipt checks](reports/robots-diagnostics.md).
 
+- **CR-2 / CR-9, 2026-12-23 (robots late retry).** `crawl/run.go` defers only eligible
+  transport failures and records one final outcome. `httpclient/robots_failure.go` and
+  `robots_cache.go` share the eligibility check and reopen failed origins once per late pass.
+  `TestLateRobots`, `TestLateRobotsSharedAndRateLimited`, `TestLateRobotsStop` and
+  `TestRobotsTransportDiagnostics` cover both wires, final skips, policy enforcement,
+  shared lookups, separate counts and stop controls. [Report](reports/robots-late-retry.md).
+
 ## MA-C1 · Offline scoring comparison (2026-12-23)
 
 | Requirement | Implementation | Evidence |

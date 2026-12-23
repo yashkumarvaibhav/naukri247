@@ -80,10 +80,18 @@ func TestLateRobots(t *testing.T) {
 			fake := opt.Applier.(*fakeApply)
 			sum, err := Run(context.Background(), opt)
 			log := opt.Out.(*bytes.Buffer).String()
-			if err != nil || hits.Load() != tc.hits || jobs.Load() != tc.ok || sum.BoardsOK != int(tc.ok) || sum.BoardsFailed != 1-int(tc.ok) || len(fake.failed) != sum.BoardsFailed || fake.applied != int(tc.ok) || sum.Expired != 0 || len(sum.Deferred429) != 0 || len(fake.run.Boards) != 1 || fake.run.Boards[0].Closed != 0 {
+			if len(sum.BoardEffort) != 1 || sum.BoardEffort[0].Requests != int(tc.hits+tc.ok) {
+				t.Fatalf("effort=%+v", sum.BoardEffort)
+			}
+			if err != nil || hits.Load() != tc.hits || jobs.Load() != tc.ok ||
+				sum.BoardsOK != int(tc.ok) || sum.BoardsFailed != 1-int(tc.ok) ||
+				len(fake.failed) != sum.BoardsFailed || fake.applied != int(tc.ok) || sum.Expired != 0 || len(sum.Deferred429) != 0 ||
+				len(fake.run.Boards) != 1 || fake.run.Boards[0].Closed != 0 {
 				t.Fatalf("robots=%d jobs=%d summary=%+v error=%v log=%s", hits.Load(), jobs.Load(), sum, err, log)
 			}
-			if strings.Contains(log, "status=deferred_robots") != (tc.hits == 2) || strings.Contains(log, "status=retried_robots") != (tc.hits == 2) || strings.Contains(log, "status=recovered_robots") != (tc.ok == 1) {
+			if strings.Contains(log, "status=deferred_robots") != (tc.hits == 2) ||
+				strings.Contains(log, "status=retried_robots") != (tc.hits == 2) ||
+				strings.Contains(log, "status=recovered_robots") != (tc.ok == 1) {
 				t.Fatal(log)
 			}
 			if tc.name == "twice" && (sum.Failures[0].Reason != "robots_unavailable" || !strings.Contains(log, "reason=robots_unavailable robots_failure=tls")) {
@@ -129,7 +137,9 @@ func TestLateRobotsSharedAndRateLimited(t *testing.T) {
 	opt.Seeds = append(opt.Seeds, other, lateSeed("beta"))
 	sum, err := Run(context.Background(), opt)
 	p := sum.Platforms["workday"]
-	if err != nil || hits.Load() != 2 || jobs.Load() != 2 || limited.Load() != 2 || sum.BoardsOK != 3 || sum.BoardsFailed != 0 || p.Deferred429 != 1 || p.LateRetried != 1 || p.LateRecovered != 1 || strings.Count(fmt.Sprint(opt.Out), "status=recovered_robots") != 2 {
+	if err != nil || hits.Load() != 2 || jobs.Load() != 2 || limited.Load() != 2 || sum.BoardsOK != 3 || sum.BoardsFailed != 0 ||
+		p.DeferredRobots != 2 || p.RobotsRetried != 2 || p.RobotsRecovered != 2 || len(sum.DeferredRobots) != 2 ||
+		p.Deferred429 != 1 || p.LateRetried != 1 || p.LateRecovered != 1 || strings.Count(fmt.Sprint(opt.Out), "status=recovered_robots") != 2 {
 		t.Fatalf("summary=%+v err=%v log=%s", sum, err, opt.Out)
 	}
 }
@@ -156,7 +166,9 @@ func TestLateRobotsStop(t *testing.T) {
 				opt.Applier = &deadlineApply{}
 			}
 			sum, err := Run(ctx, opt)
-			if err != nil || hits.Load() != 1 || sum.Partial != (mode == "pause") || sum.BoardsFailed != 1 || sum.Failures[0].Reason != "robots_unavailable" || !strings.Contains(fmt.Sprint(opt.Out), "status=deferred_robots") || strings.Contains(fmt.Sprint(opt.Out), "status=retried_robots") {
+			if err != nil || hits.Load() != 1 || sum.Partial != (mode == "pause") || sum.BoardsFailed != 1 || sum.Failures[0].Reason != "robots_unavailable" ||
+				!strings.Contains(fmt.Sprint(opt.Out), "status=deferred_robots") ||
+				strings.Contains(fmt.Sprint(opt.Out), "status=retried_robots") {
 				t.Fatalf("summary=%+v err=%v log=%s", sum, err, opt.Out)
 			}
 		})

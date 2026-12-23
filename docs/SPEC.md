@@ -413,8 +413,13 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   no-rules policy for 4xx other than 403 and 429 are cached across invocations for up to 24 h, shortened by
   `Cache-Control` / `Age`. `ROBOTS_CACHE_DIR` defaults to `out/robots-cache` under `N247_HOME` when set,
   otherwise under the working directory. A robots 503 may retry robots only. An unresolved fetch
-  failure disallows jobs for that origin and supplies no reusable policy. The 429 late pass checks robots
-  again for origins held by a 429 family cooldown and excludes challenged hosts.
+  failure disallows jobs for that origin and supplies no reusable policy. After all first-pass boards finish,
+  the existing 429 late pass also gives each board blocked by a robots `tls`, `connection`, `dns` or `timeout`
+  failure one more attempt within the run deadline and stop controls. Boards sharing an origin
+  share one fresh robots lookup. Apply the returned policy before jobs. Keep certificate checks,
+  identity, spacing and host limits unchanged. HTTP answers, challenges, cooldowns, HTML, disallow,
+  cancellation and unknown errors do not qualify for this transport retry. The existing 429 path
+  still rechecks origins held by a 429 family cooldown and excludes challenged hosts.
   A fresh successful fetch is required after an expired policy. No bot-protection workarounds.
   **Own career sources.** Eightfold, Phenom and JSON-LD reject Workday hosts, `/wday/cxs/` and the retired
   Eightfold `/api/apply/v2/jobs` path before any request or redirect, including robots redirects.
@@ -545,8 +550,11 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 - **CR-9 Expiry:** a posting missing from **2 consecutive successful** crawls of its board is removed; a job with
   no sources left is **deleted right away** after writing a ~0.1 KB fingerprint to `jobs.expired_jobs` (kept
   90 days). Crawler migration 024 records canonical removal times in the same transaction for TR-4.
-  Failed crawls never
-  count as missing. A posting that is still present but rejected or held does not accrue an absence miss.
+  Failed crawls never count as missing. A deferred robots failure contributes no miss or closure.
+  Count only the final board outcome. A recovered board has no failure mark. A second robots
+  failure keeps the normal skip reason and diagnostic category and cannot trigger a third pass.
+  Report deferred, retried and recovered robots boards separately from 429s.
+  A posting that is still present but rejected or held does not accrue an absence miss.
   A complete repeat, a changed detail, a missing description, and an HTTP 304 confirmation keep that source
   present. Two genuine absences still expire it. If that was the last source, the canonical job is deleted.
   If a rejecting source remains, the job stays and is unpublished. An in-place scope update can unpublish a
