@@ -24,7 +24,7 @@ type statement struct {
 	rank                               int
 	degree, skill, quote               string
 	leadership, preferred, alternative bool
-	specific, relative                 bool
+	specific, relative, equivalent     bool
 }
 
 func (s statement) evidence() ExperienceRequirement {
@@ -49,54 +49,6 @@ func (s statement) evidence() ExperienceRequirement {
 		r.Max = &hi
 	}
 	return r
-}
-
-// Choose within an alternative before comparing independent minima. Degree
-// paths can be on separate bullets with no "or" between them.
-func applicable(all []statement) []int {
-	var required []int
-	degree := -1
-	for i, s := range all {
-		if s.preferred {
-			continue
-		}
-		// An equivalent-experience arm can compete with a degree. Two
-		// degree arms instead use the bachelor rule, even across bullets.
-		if s.alternative && i > 0 && !all[i-1].preferred {
-			prev := all[i-1]
-			if prev.degree != "" && s.degree == "" && degree == i-1 {
-				if lower(s.exp, prev.exp) {
-					degree = i
-				}
-				continue
-			}
-			if prev.degree == "" && len(required) > 0 {
-				last := len(required) - 1
-				if lower(s.exp, all[required[last]].exp) {
-					required[last] = i
-				}
-				continue
-			}
-		}
-		if s.degree != "" {
-			if degree < 0 || preferDegree(s, all[degree]) {
-				degree = i
-			}
-		} else {
-			required = append(required, i)
-		}
-	}
-	if degree >= 0 {
-		required = append(required, degree)
-	}
-	return required
-}
-
-func preferDegree(a, b statement) bool {
-	if (a.degree == "bachelor") != (b.degree == "bachelor") {
-		return a.degree == "bachelor"
-	}
-	return lower(a.exp, b.exp)
 }
 
 func lower(a, b Experience) bool {
@@ -135,7 +87,7 @@ func resolve(all []statement) (Experience, int, int) {
 	roleFloor := 0
 	for _, i := range active {
 		s := all[i]
-		if !s.exp.MonthsKnown && !s.specific {
+		if !s.exp.MonthsKnown && !s.specific && s.degree == "" {
 			roleFloor = max(roleFloor, s.exp.Min)
 		}
 	}
@@ -143,6 +95,11 @@ func resolve(all []statement) (Experience, int, int) {
 		s := all[i]
 		e := s.exp
 		if e.MonthsKnown || e.MaxNil || !e.MaxOnly && e.Min == e.Max || s.rank < roleExperience {
+			continue
+		}
+		// A degree band is local to its path. It cannot cap an
+		// independent higher minimum.
+		if s.degree != "" && e.Min < out.Min {
 			continue
 		}
 		narrower := best.rank == overallExperience && s.specific || !best.relative && s.relative

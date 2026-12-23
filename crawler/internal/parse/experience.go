@@ -53,11 +53,11 @@ func (e Experience) MinimumMonths() (int, bool) {
 }
 
 var (
-	experienceNumber = regexp.MustCompile(`(?i)(?:(at least|minimum(?: of)?|min\.?|up to|maximum(?: of)?|max\.?|over|more than|[>≥])\s*)?\b(` + durationValue + `)(?:\s*(?:years?|yrs?\.?)?\s*\+?\s*(?:[-–—]|to)\s*(` + durationValue + `))?\s*(\+|or more)?\s*(years?|yrs?|months?|mos?)\b(\s*\+|\s+(?:and|or|&)\s+above\b)?`)
+	experienceNumber = regexp.MustCompile(`(?i)(?:(at least|minimum(?: of)?|min\.?|up to|maximum(?: of)?|max\.?|over|more than|[>≥])\s*)?\b(` + durationValue + `)(?:\s*(?:years?|yrs?\.?)?\s*\+?\s*(?:[-–—~]|to)\s*(` + durationValue + `))?\s*(\+|or more)?\s*(years?|yrs?|months?|mos?)\b(\s*\+|\s+(?:and|or|&)\s+above\b)?`)
 	expBefore        = regexp.MustCompile(`(?i)\b(?:experiences?(?: level| range)?|exp\.?|career span|industry tenure)(?:\s+(?:of|is|between))?\s*(?::|[-–—])?\s*$`)
 	expAfter         = regexp.MustCompile(`(?i)^\s*(?:['’]\s*)?(?:of\s+)?(?:[\pL\d+#./&-]+\s+){0,12}(?:experience|exp|expertise|proficiency|demonstrated ability)\b`)
 	expDomain        = regexp.MustCompile(`(?i)^\s*(?:of\s+)?(?:hands[- ]on\s+)?(?:experience\s+)?(?:with|using|in|on)\b`)
-	expActivity      = regexp.MustCompile(`(?i)^\s+(?:configuring|developing|building|designing|implementing|working on|working with|working in|leading|managing|programming|coding|testing|reviewing|assessing)\s+\S`)
+	expActivity      = regexp.MustCompile(`(?i)^\s*['’]?\s+(?:configuring|developing|building|designing|implementing|working on|working with|working in|leading|managing|programming|coding|testing|reviewing|assessing)(?:,\s*|\s+)\S`)
 	expSpecialty     = regexp.MustCompile(`(?i)^\s*(?:of )?(?:experience\s+)?(?:with\b|using\b|specifically\b|as (?:a |an )?(?:lead|manager)\b|(?:people |team |personnel |technical people )?manag(?:ing|erial)\b|leading\b|testing\b|reviewing\b|assessing\b)`)
 	expOverallBefore = regexp.MustCompile(`(?i)(?:\b(?:overall|total|work|industry|career span)(?:\s+(?:career|span|experience|of|is)){0,4}\s*:?\s*$|\b(?:total|overall)\s+experience(?:\s+\pL+){0,3}\s*:?\s*$)`)
 	expOverallAfter  = regexp.MustCompile(`(?i)^\s*(?:of\s+)?(?:proven\s+)?(?:overall|total|work|industry)\b`)
@@ -108,8 +108,8 @@ var smallNumbers = map[string]int{
 const numberWord = `(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)`
 
 var (
-	pairedBand          = regexp.MustCompile(`(?i)\b(\d{1,2}\s*(?:[-–—]|to)\s*\d{1,2})\s+(and|or)\s*$`)
-	conjunction         = regexp.MustCompile(`(?i)^\s*(?:and|or)\s*$`)
+	pairedBand          = regexp.MustCompile(`(?i)\b(\d{1,2}\s*(?:[-–—~]|to)\s*\d{1,2})\s+(and|or)\s*$`)
+	conjunction         = regexp.MustCompile(`(?i)^\s*[(\[]?\s*(?:and|or)\s*$`)
 	trailingPreference  = regexp.MustCompile(`(?i)\b(?:is|are|would be)\s*$`)
 	expAbbreviation     = regexp.MustCompile(`(?i)\b(min|max)\.([ \t]+)`)
 	wrappedDegree       = regexp.MustCompile(`(?i)(degree)\s*\n\s*(in\b)`)
@@ -123,33 +123,11 @@ var (
 	requiredSuffix      = regexp.MustCompile(`(?i)^[^,;]{0,80}\brequired\b`)
 	typicalCandidate    = regexp.MustCompile(`(?i)\btypically candidates? (?:would )?have\s*$`)
 	expDegreeLink       = regexp.MustCompile(`(?i)\b(?:degree|diploma|field|bachelor['’]?s|master['’]?s|ph\.?d|bs|ms|btech|mtech)\b.{0,140}(?:\bwith|\band|\bplus|\+|:)\s*$`)
-	degreeName          = regexp.MustCompile(`(?i)\b(?:bachelor(?:['’]?s)?|master(?:['’]?s)?|doctoral|doctorate|ph\.?d|diploma|advanced degree|associate['’]?s|be/btech|me/ms/mtech|b\.?tech|m\.?tech|b\.?sc?|m\.?sc?|b\.e\.|m\.e\.)\b`)
-	degreeAfter         = regexp.MustCompile(`(?i)^\s*(?:['’]?\s*(?:of )?experience\s+)?(?:\(|with (?:an? )?|for (?:an? )?)\s*([^,)]{1,36})`)
 	alternateLink       = regexp.MustCompile(`(?i)\bor\s*[,./-]*\s*(?:alternatively\s+)?$`)
 	alternateStart      = regexp.MustCompile(`(?i)^or\b`)
 	skillObject         = regexp.MustCompile(`(?i)^\s*['’]?\s*(?:of\s+)?(?:(?:direct|recent|production|hands-on|proven|working|practical|strong|relevant|professional)[, ]+)*(?:experience\s+)?(?:(?:with|using|in|on)\s+)?([^,;:()]{1,64})`)
 	skillEnd            = regexp.MustCompile(`(?i)\s+(?:experience|expertise|or|with|and|including|required|preferred|desired|is|development)\b`)
 )
-
-func degreeOf(before, after string) string {
-	if m := degreeAfter.FindStringSubmatch(after); m != nil && degreeName.MatchString(m[1]) {
-		before = m[1]
-	}
-	matches := degreeName.FindAllString(before, -1)
-	if len(matches) == 0 {
-		return ""
-	}
-	name := strings.ToLower(matches[len(matches)-1])
-	switch name[0] {
-	case 'b':
-		return "bachelor"
-	case 'm':
-		return "master"
-	case 'p':
-		return "doctorate"
-	}
-	return name
-}
 
 func skillLabel(before string) string {
 	label, ok := strings.CutSuffix(strings.TrimSpace(before), ":")
@@ -262,6 +240,16 @@ func descriptionStatements(text string) []statement {
 			}
 			before, after := clause[previous:m[0]], clause[m[1]:next]
 			previous = m[1]
+			// Limit left-side degree recognition to the current alternative.
+			// "with a BS or 6 years" attaches BS to the previous amount.
+			linked := j > 0 && alternateLink.MatchString(before)
+			if linked {
+				before = ""
+			} else if j > 0 {
+				if arm := alternativeDegree.FindStringIndex(before); arm != nil {
+					before = before[arm[0]:]
+				}
+			}
 			rank := experienceRank(before, after, j > 0)
 			if rank == 0 || invalidNumericPrefix(before) {
 				continue
@@ -272,14 +260,10 @@ func descriptionStatements(text string) []statement {
 			}
 			// An "or" in a new bullet ("degree or 5 years") cannot
 			// reach back and replace an independent previous minimum.
-			linked := j > 0 && alternateLink.MatchString(before)
-			if linked {
-				// A postfixed degree belongs to the preceding arm.
-				before = ""
-			}
 			s := classifyStatement(e, rank, before, after, optional)
 			s.quote = quoteAround(clause, m[0], m[1])
 			s.alternative = alternative || linked || alternateStart.MatchString(before)
+			s.equivalent = equivalentAfter.MatchString(after)
 			all = appendBands(all, s, before)
 			alternative = false
 		}
@@ -448,6 +432,9 @@ func experienceRank(before, after string, haveRoleYears bool) int {
 	if nonApplicant(before, after) || notExp.MatchString(before) || companyTenure.MatchString(before) ||
 		expOther.MatchString(after) || unrelatedDuration.MatchString(before) {
 		return 0
+	}
+	if degreeAfter.MatchString(after) {
+		return roleExperience
 	}
 	if skillLabel(before) != "" {
 		return specialtyExperience
