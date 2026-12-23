@@ -81,10 +81,10 @@ func TestFullDescriptionExperienceContext(t *testing.T) {
 		{"Preferred Qualifications • 7+ years of software experience. Required Qualifications • 3–5 years of engineering experience.", "3:5"},
 		{"At least 4 years of experience, preferably in financial services.", "4:"},
 		{"Minimum 8 years of experience in software development. Minimum 3 years of experience with Python.", "8:"},
-		{"Bachelor’s degree and 6+ years of experience OR Master’s degree and 4+ years of experience.", ""},
-		{"Bachelor of Science and 6+ years of experience or Master of Science and 4+ years of experience.", ""},
+		{"Bachelor’s degree and 6+ years of experience OR Master’s degree and 4+ years of experience.", "6:"},
+		{"Bachelor of Science and 6+ years of experience or Master of Science and 4+ years of experience.", "6:"},
 		{"Requirements: 4–5 years of relevant experience. Minimum Qualifications: Doctorate degree and 0 years of experience; Master's degree and 3 years of experience.", "4:5"},
-		{"Master’s degree and 4+ years of experience OR\nBachelor’s degree and 6+ years of experience.", ""},
+		{"Master’s degree and 4+ years of experience OR\nBachelor’s degree and 6+ years of experience.", "6:"},
 		{"Candidates need 6–9 years of total experience, including 3+ years in Go.", "6:9"},
 		{"Requirements: 4–6 years of experience. A minimum of 12 years of experience.", ""},
 	} {

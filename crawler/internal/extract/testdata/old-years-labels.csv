@@ -7,23 +7,23 @@ id,employer_min,employer_max,none_reason
 9237,7,,
 7675,3,4,
 13010,12,,
-9533,,,Separate master and bachelor thresholds.
+9533,10,,
 12355,3,,
 13007,4,,
 12662,2,6,
 11348,13,,
 5507,5,,
 11551,14,,
-8531,,,"Separate doctorate, master and bachelor thresholds. Two years is specifically people management."
-8490,,,Three education-dependent ranges. Salesforce experience is preferred.
+8531,17,18,
+8490,5,8,
 2553,3,,
 10925,7,,
 12740,8,,
 12857,8,,
-12054,,,Different degree-dependent minima. Four years refers to one subordinate skill.
+12054,8,,
 3552,10,,
 7349,6,10,
-11872,,,Bachelor and master thresholds differ.
+11872,4,,
 7584,3,5,
 9714,12,,
 12164,6,9,
@@ -48,8 +48,8 @@ id,employer_min,employer_max,none_reason
 11569,4,,
 1834,8,,
 12542,6,8,
-2614,,,Degree-specific durations and an unquantified equivalent-experience alternative.
-8457,,,Degree-specific durations. Doctorate is accepted independently.
+2614,15,,
+8457,6,8,
 10070,5,,
 12783,6,8,
 7789,4,5,
@@ -61,7 +61,7 @@ id,employer_min,employer_max,none_reason
 10092,6,,
 12180,9,,
 10249,6,8,
-2739,,,Bachelor and master minima differ.
+2739,8,,
 7481,10,,
 10143,,,The duration appears in an explicitly preferred section.
 10302,6,,
@@ -77,5 +77,5 @@ id,employer_min,employer_max,none_reason
 12447,5,8,
 5861,4,5,
 2281,8,10,
-12121,,,BE/BTech and ME/MS/MTech have different ranges.
+12121,4,6,
 12781,1,2,
