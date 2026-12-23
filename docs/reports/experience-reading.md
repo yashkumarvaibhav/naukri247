@@ -2,6 +2,8 @@
 
 ## Progress
 
+- Third round from `16883cb`. Added 168 contextual minimum labels, education-path regressions, and per-row preservation against the prior Actions results for dev and dev2 and the supplied trial for dev3.
+
 - Follow-up from `609913c`. The owner’s read-only trial found 825 gains, 56 losses of valid years and 15 campus jobs assigned 50 years. The previous excerpt results did not establish safety. Added broader context for both samples and a guard for all 43 correct trial decisions.
 - Filtered non-applicant and onboarding durations, applied the minimum cutoff to structured fields and text, and separated tool preferences from optional year amounts.
 - Separated specialist bands from role ceilings and kept equivalent-experience alternatives local to the linked statements.

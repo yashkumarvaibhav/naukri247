@@ -134,3 +134,25 @@ func TestExperienceMonthUpperLimit(t *testing.T) {
 		t.Fatalf("upper limit became a minimum: %+v %+v", e, items)
 	}
 }
+
+func TestEducationPathsInContext(t *testing.T) {
+	for _, tc := range []struct {
+		text     string
+		min, max int
+	}{
+		{"Qualifications\nAt least 8 years of related experience with a Bachelor's degree, or 6 years and a Master's, or a PhD with 3 years.", 8, 0},
+		{"Minimum qualifications\n5-8 years (or 3+ years with a PhD).", 5, 8},
+		{"Qualifications\n6+ years of software engineering experience with a BE (or 1+ year with a master's degree).", 6, 0},
+		{"Education and experience\n8+ years of related experience [B.Tech] or 6+ years [MS].", 8, 0},
+		{"Requirements\n8-13 years of work experience. Bachelor's and 4 years of related experience.", 8, 13},
+		{"Qualifications\n5+ years overall. A degree or high school diploma with at least 6 years of experience.", 5, 0},
+		{"Qualifications\n4+ years of engineering experience. Degree in CS or 5+ years equivalent experience.", 4, 0},
+		{"Requirements\n2 ~ 5 years of development experience.", 2, 5},
+		{"Experience\n10+ years' developing, testing and maintaining data pipelines.", 10, 0},
+	} {
+		e, items := ReadExperience("", tc.text)
+		if !e.Known || e.Min != tc.min || e.Max != tc.max || e.MaxNil != (tc.max == 0) {
+			t.Errorf("%q got %+v items=%+v", tc.text, e, items)
+		}
+	}
+}
