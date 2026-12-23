@@ -131,8 +131,8 @@ func scoreExperienceContexts(t *testing.T) {
 			}
 			if sample.minimumOnly {
 				t.Logf("correct trial minima reproduced %d/%d", trialMatches, trialCorrect)
-				if trialCorrect != 128 {
-					t.Errorf("wrong number of control rows %d", trialCorrect)
+				if trialCorrect != 128 || trialMatches < 126 {
+					t.Errorf("trial controls reproduced %d/%d, require at least 126/128", trialMatches, trialCorrect)
 				}
 				blind := counts["blind label"]
 				if blind.total != 140 || blind.correct*100 < 95*blind.total {

@@ -186,6 +186,8 @@ func TestDegreePathEvidence(t *testing.T) {
 	for _, text := range []string{
 		"Qualifications\nAt least 8 years of design experience with a BS, or 5 years with an MS, or 3 with a PhD.",
 		"Qualifications\n8+ yrs [BE] or 4+ yrs [M.Tech].",
+		"Requirements\nBS and 8+ years of experience (or 11+ years of experience).",
+		"Qualifications\nBachelor’s degree plus 8+ years of experience or 10+ years without a degree.",
 		"Qualifications\n8+ years with a B.Tech or 10+ years with an associate degree.",
 		"Qualifications\nMaster's with 5+ years in analytics. Bachelor's with 8+ years in analytics. GED with 12+ years of experience.",
 	} {

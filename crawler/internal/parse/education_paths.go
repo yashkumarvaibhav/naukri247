@@ -84,9 +84,11 @@ func applicable(all []statement) []int {
 					required[last] = i
 				}
 				continue
-			case prev.degree != "" && s.equivalent:
+			case prev.degree == "bachelor" || prev.degree != "" && s.equivalent:
+				// "BS with X years (or Y years)" allows extra experience
+				// in lieu of the credential, even without "equivalent".
 				continue
-			case prev.degree != "" && prev.degree != "bachelor" && degree == i-1 && s.rank >= roleExperience:
+			case prev.degree != "" && degree == i-1 && s.rank >= roleExperience:
 				degree = -1
 			}
 		}

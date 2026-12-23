@@ -7,6 +7,73 @@
 - Extended required and optional headings, qualification wording, parenthesized skill lists, and explicit graduate-to-years ranges. Added evidence and scope tests.
 - [Red run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51441878620) reproduced 124 correct text-only minimums on the unchanged parser. Added an independent guard for this baseline as well as the 128 trial controls, and excluded employer-scale statistics adjacent to company tenure.
 
+- Corrected the longer alternative after a bachelor requirement when the employer omits the word “equivalent”. Added regression tests and the three-sample results.
+
+## Third-round evidence
+
+The owner reported that a second read-only trial on `16883cb` gained 846 jobs with years, cleared the campus and company-claim failures, scored 52/60 on a fresh blind sample and lowered about nine valid live values. This round has no new catalog-wide measurements. The supplied “blind label” rows are now development data. Performance on them cannot establish 95% on a new blind sample.
+
+### Evaluation method
+
+- Added `crawler/internal/extract/testdata/experience-context3.jsonl` in the order of `dev3.jsonl`. It includes heading context, duration sentences and their neighbors. Source URLs and email addresses were redacted. The tests use title and contextual text, without job IDs, stored values or expected years as parser inputs. A question mark represents no stated numeric minimum. The first two samples still require both endpoints to match. The third scores only the minimum.
+- `TestAuditHoldoutYears/Context` reads one prior parser decision per row from the adjacent `.baseline` files. The first two files use the previous exact-tip [Actions log](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51439299149/job/158952169260). The new file uses the [test-only run on 17e0bb4](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51441878620/job/158961029423). A regression on any correct baseline row fails CI independently of aggregate accuracy. The third sample also checks the 128 correct trial values. For pre-existing differences, only the supplied label or the unchanged baseline output is permitted. Every difference from the label is still a miss.
+- The minimum gates are 160/168 overall and 133/140 in the blind-label group. The unchanged parser failed the new education tests and scored 124/168 (73.8%) on the contextual fixtures. The supplied trial had 128/168 (76.2%) correct. Of those, 123 also matched on the unchanged text-only run. One more text-only prediction was correct where the supplied trial was wrong.
+- Reproduction in the existing GitHub Actions crawler checkout uses `go test -race ./...` and the workflow’s verbose extraction step. The focused command is `go test -count=1 -v -run '^TestAuditHoldoutYears$/^Context$' ./internal/extract` from `crawler/`. No builds, tests, live queries or database work ran locally. I inspected the supplied files, prepared fixtures, used `gofmt -w` on edits, ran `git diff --check`, pushed only this task branch and read the run metadata and test logs with `gh`.
+
+### Six differences between the supplied trial and the unchanged text parser
+
+| Dev3 row | Job | Trial | Text before | Label | Evidence |
+|---:|---:|---:|---:|---:|---|
+| 28 | 13529 | 2 | 13 | 2 | A company introduction combines tenure and headcount before a two-year requirement. |
+| 33 | 14174 | 6 | 5 | 6 | The description gives 5–10 years. Six is absent from the title and duration text. |
+| 124 | 13110 | 5 | 7 | 7 | The header specifies seven total, five relevant. |
+| 126 | 16609 | 0 | 2 | 0 | The lower endpoint is written as “Fresher”. |
+| 152 | 13527 | 3 | unknown | 3 | An employer tenure claim conflicts with the 3–5 role band. |
+| 153 | 13692 | 2 | 4 | 2 | The 4–8 header and the two-year SAP minimum have different scopes. |
+
+No raw structured experience fields were provided. Structured precedence is unchanged. Stored output cannot safely be used to reconstruct the source field.
+
+### Changes since 16883cb
+
+- Detect degree labels on either side of a duration, including abbreviated and bracketed forms. Resolve bachelor, ordinary, advanced-degree and fallback paths before applying independent requirements. Repeated requirements for the same degree use the stronger minimum. A separate role floor can exceed a degree range.
+- Read tilde ranges, possessive activities, post-qualification durations, headings such as “Experience required” and “Education & Experience”, and skill amounts in parentheses under experience lists. Distinguish an additional ideal-candidate section from the required list.
+- Recognize ranges starting at fresher or new-graduate eligibility. Exclude a company tenure claim that introduces headcount or customer counts. No ID or employer exceptions. No changes to the API, screens, database schema, schedules, workflow, classifier or rule versions.
+
+### Third-round scores and misses
+
+The [first implementation run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51443105124/job/158965300938) scored 165/168 and failed the preservation check. Row 70 (17056) changed from 12 to 14. An unlabelled longer alternative in parentheses after the bachelor amount was treated as a separate floor. The correction keeps the bachelor amount for this kind of alternative and adds two regression examples.
+
+| Sample | Scored field | Before, same text | After | Previously correct text retained |
+|---|---|---:|---:|---:|
+| dev | Both endpoints | 90/98 | 90/98 | 90/90 |
+| dev2 | Both endpoints | 97/100 | 97/100 | 97/97 |
+| dev3 | Minimum | 124/168 | 166/168 | 124/124 |
+
+Dev and dev2 have unchanged rule scores and miss lists. The detailed tables in [Dev by original rule](#dev-by-original-rule) and [Dev2 by original rule](#dev2-by-original-rule) apply to both rounds. No labels were replaced. The exact-tip Actions link is in the handoff.
+
+| Dev3 rule | Minimum correct | Missed rows |
+|---|---:|---|
+| Blind label | 138/140 | 33, 153 |
+| Bachelor path, years written before the degree | 16/16 | — |
+| Bachelor path | 5/5 | — |
+| Overall years apply to every degree path | 3/3 | — |
+| Equivalent experience replaces a credential, leaving the separate four-year floor | 1/1 | — |
+| No-degree path differs from bachelor path | 1/1 | — |
+| Possessive activity wording | 1/1 | — |
+| Range with a tilde | 1/1 | — |
+| **Total** | **166/168 (98.8%)** | **2** |
+
+All 40 rows marked wrong in the supplied second trial now match the minimum label on contextual text. One of these (124) already matched in the pre-change text replay. Of the 128 marked correct in that trial, 126 match here. The other two remain unchanged from the pre-change text replay. The CI guard checks all 128 individually and requires at least 126 exact matches in addition to preserving every correct text result.
+
+| Dev3 row | Job | Trial and expected | Text before and after | Assessment |
+|---:|---:|---:|---:|---|
+| 33 | 14174 | 6 | 5 | The only applicable stated range is 5–10 years in software development. The source of the six-year minimum is unavailable. I disagree with six as a text-only label. |
+| 153 | 13692 | 2 | 4 | The header gives 4–8 years overall. Two years is the narrower SAP requirement. Under the higher overall rule I disagree with two as a text-only label. |
+
+These two jobs could retain different values with structured employer input. There is no evidence here that the stored values came from that source. The text results cannot certify preservation of every live value or resolve the roughly nine reported lowerings without a new read-only trial.
+
+## Second-round history
+
 - Follow-up from `609913c`. The owner’s read-only trial found 825 gains, 56 losses of valid years and 15 campus jobs assigned 50 years. The previous excerpt results did not establish safety. Added broader context for both samples and a guard for all 43 correct trial decisions.
 - Filtered non-applicant and onboarding durations, applied the minimum cutoff to structured fields and text, and separated tool preferences from optional year amounts.
 - Separated specialist bands from role ceilings and kept equivalent-experience alternatives local to the linked statements.
@@ -17,7 +84,7 @@
 
 ## Correction after the live trial
 
-**The original result was insufficient for merge.** The previous 88/98 came from short excerpts. It missed the effect of distant headings, company claims, biographies and onboarding milestones. It cannot establish that the changes preserve valid live years or campus eligibility. The owner observed 825 gains, 56 losses of good years and 15 campus jobs incorrectly assigned 50 years in a read-only trial on 9,201 jobs. Those are pre-fix observations. There has been no second catalog run in this task.
+**The original result was insufficient for merge.** The previous 88/98 came from short excerpts. It missed the effect of distant headings, company claims, biographies and onboarding milestones. It cannot establish that the changes preserve valid live years or campus eligibility. The owner observed 825 gains, 56 losses of good years and 15 campus jobs incorrectly assigned 50 years in a read-only trial on 9,201 jobs. Those are pre-fix observations. The subsequent owner trial is recorded above.
 
 The new samples include heading context and neighboring sentences for durations in both files. They preserve the order of the source jobs. The parser sees title and contextual text only. The expected pair is never replaced by a second assertion value. Both missing bounds, a single missing side and a numeric zero are distinct. A synthetic early-career bucket and a suggestion are excluded from employer numeric scoring. The samples omit unrelated portions of the descriptions, so the evidence applies to these excerpts only. No estimate of catalog-wide accuracy follows from this score.
 
@@ -88,7 +155,7 @@ The files are `crawler/internal/extract/testdata/experience-context.jsonl` (dev,
 | 14572 | unknown | 2+ | Four in investigations or two in incident response |
 | 1010 | 4+ | 15+ | Fifteen in software development and four in automation |
 
-## Results after the live-trial corrections
+## Second-round results before the degree-path changes
 
 [Failing tests on 4c606c8](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51436572349/job/158942836792) reproduced 88/98 and 43/100 on the unchanged parser. Comparing the logged outputs against the supplied trial values found **100/100 identical dev2 decisions**. The 57 mismatches against expected years were all present in the baseline. The campus eligibility and applicant-scope tests also failed as intended.
 
