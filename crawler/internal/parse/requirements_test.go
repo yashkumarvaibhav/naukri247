@@ -47,3 +47,30 @@ func TestScopedRequirements(t *testing.T) {
 		}
 	}
 }
+
+func TestApplicantScope(t *testing.T) {
+	for _, text := range []string{
+		"About us\nWith over 14 years of experience, we build applications.",
+		"Our team delivers products with over 18 years of expertise.",
+		"Learn from mentors with cumulative 20+ years of experience.",
+		"We have won this award eight years in a row.",
+		"Minimum 25 years of experience.",
+		"Onboarding\n3 months: pair with a senior. 12 months: lead a project.",
+		"What you will own in 12 months as models improve.",
+		"5+ years preferred.",
+		"Qualifications\nSolid grasp of design.\nDesired Experience\n5+ years of Java.",
+	} {
+		e, items := ReadExperience("", text)
+		if e.Known || e.Conflict || e.HasTwoYearMinimum {
+			t.Errorf("%q %+v %+v", text, e, items)
+		}
+	}
+	for _, f := range []string{"25+", "30-35 years", "300 months", "25 years 1 month"} {
+		if _, ok := StructuredExperience(f); ok {
+			t.Errorf("accepted %q", f)
+		}
+	}
+	if e := ParseExperience("Engineer - 25+ years", ""); e.Known {
+		t.Errorf("title %+v", e)
+	}
+}
