@@ -50,7 +50,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 	queue := []string{seed.String()}
 	seen := map[string]bool{}
 	queued := map[string]bool{seed.String(): true}
-	ids := map[string]bool{}
+	ids := map[string]int{}
 	var out platform.Result
 	requests := 0
 	enqueue := func(raw string, careerOnly bool) {
@@ -132,8 +132,17 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 			out.Truncated = true
 		}
 		for _, p := range postings {
-			if !ids[p.SourceJobID] {
-				ids[p.SourceJobID] = true
+			if b.AdmissionIssue != nil && p.RequisitionID == "" {
+				// The crawler's fallback URL hash is not a publisher ID.
+				sum := sha256.Sum256([]byte(p.ApplyURL))
+				if p.SourceJobID == hex.EncodeToString(sum[:]) {
+					b.AdmissionIssue("missing_id")
+				}
+			}
+			if i, found := ids[p.SourceJobID]; found {
+				b.CheckDuplicate(out.Postings[i], p, false)
+			} else {
+				ids[p.SourceJobID] = len(out.Postings)
 				out.Postings = append(out.Postings, p)
 			}
 		}

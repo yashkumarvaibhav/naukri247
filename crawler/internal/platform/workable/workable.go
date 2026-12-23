@@ -71,6 +71,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 			}
 			p := j.posting()
 			if index, ok := byID[p.SourceJobID]; ok {
+				b.CheckDuplicate(out.Postings[index], p, true)
 				out.Postings[index].Locations = mergeLocations(out.Postings[index].Locations, p.Locations)
 			} else {
 				byID[p.SourceJobID] = len(out.Postings)

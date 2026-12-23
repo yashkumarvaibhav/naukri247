@@ -42,6 +42,17 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 	if err := json.Unmarshal(res.Body, &body); err != nil {
 		return platform.Result{}, err
 	}
+	if b.AdmissionIssue != nil {
+		var declared struct {
+			Meta struct {
+				Total *int `json:"total"`
+			} `json:"meta"`
+		}
+		if err := json.Unmarshal(res.Body, &declared); err != nil ||
+			declared.Meta.Total != nil && *declared.Meta.Total != len(body.Jobs) {
+			b.AdmissionIssue("incomplete_list")
+		}
+	}
 	out := make([]platform.Posting, 0, len(body.Jobs))
 	for _, j := range body.Jobs {
 		out = append(out, j.posting())
@@ -67,6 +78,11 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 		return err
 	}
 	filled := j.posting()
+	if b.AdmissionIssue != nil && (filled.SourceJobID != p.SourceJobID ||
+		filled.Title != "" && filled.Title != p.Title ||
+		p.RequisitionID != "" && filled.RequisitionID != "" && p.RequisitionID != filled.RequisitionID) {
+		b.AdmissionIssue("conflicting_detail")
+	}
 	p.DescriptionHTML = filled.DescriptionHTML
 	p.DescriptionPlain = filled.DescriptionPlain
 	if filled.Department != "" {

@@ -2,7 +2,6 @@ package crawl
 
 import (
 	"context"
-	"reflect"
 	"strings"
 	"time"
 
@@ -109,12 +108,22 @@ func (line *VerifyLine) countSample(ctx context.Context, c *httpclient.Client, s
 		s.flag("incomplete_list")
 	}
 	seen := make(map[string]int)
-	aliases := make(map[string]string)
+	aliases := make(map[string]bool)
+	checkAlias := func(kind, key string) {
+		if key == "" {
+			return
+		}
+		if aliases[kind+key] {
+			s.flag("ambiguous_identity")
+		}
+		aliases[kind+key] = true
+	}
 	type observation struct {
 		post  platform.Posting
 		plain string
 	}
 	var pending []observation
+	var detailErr error
 	boilerplate := jd.Boilerplate{}
 	for i, p := range res.Postings {
 		id := strings.TrimSpace(p.SourceJobID)
@@ -124,9 +133,7 @@ func (line *VerifyLine) countSample(ctx context.Context, c *httpclient.Client, s
 		}
 		if prev, ok := seen[id]; ok {
 			s.Duplicates++
-			if !reflect.DeepEqual(res.Postings[prev], p) {
-				s.flag("conflicting_id")
-			}
+			pb.CheckDuplicate(res.Postings[prev], p, false)
 			continue
 		}
 		seen[id] = i
@@ -137,37 +144,38 @@ func (line *VerifyLine) countSample(ctx context.Context, c *httpclient.Client, s
 		}
 		place := filter.DecidePosting(p.Title, toLocs(p.Locations), line.Board.IndiaBased)
 		if !place.Keep {
+			// Do not silently shrink the denominator by treating a missing
+			// location as a confirmed overseas posting.
+			if place.Reason == "drop_location" && filter.DecidePosting(p.Title, toLocs(p.Locations), true).LocationUnknown {
+				s.flag("ambiguous_location")
+			}
 			s.OutsideIndia++
 			continue
 		}
 		initial := filter.ClassifyListing(p.Title, platform.JoinFields(p.Department, p.Team))
-		if (initial.Keep || initial.NeedsJD) && p.NeedsDetail {
-			if err := src.Detail(ctx, c, pb, &p); err != nil {
+		fetch := (initial.Keep || initial.NeedsJD) && p.NeedsDetail
+		if fetch {
+			if detailErr = src.Detail(ctx, c, pb, &p); detailErr != nil {
 				s.flag("detail_failed")
-				return err
-			}
-			if p.NeedsDetail || plainOf(p) == "" || p.SourceJobID != id {
-				s.flag("incomplete_detail")
+				break // Still classify the observed prefix for diagnostics.
 			}
 			place = filter.DecidePosting(p.Title, toLocs(p.Locations), line.Board.IndiaBased)
 		}
 		plain := plainOf(p)
+		if fetch && (p.NeedsDetail || plain == "" || p.SourceJobID != id) {
+			s.flag("incomplete_detail")
+			continue
+		}
 		if !place.Keep || confirmedWorksite(place, p, plain) || !filter.GateOverseas(place, plain).Keep {
 			s.OutsideIndia++
 			continue
 		}
-		if place.LocationUnknown {
+		if place.LocationUnknown || place.Reason == "remote_india_company" {
 			s.flag("ambiguous_location")
 		}
 		// Different IDs sharing a canonical identity cannot prove distinct jobs.
-		for kind, key := range map[string]string{"req:": strings.TrimSpace(p.RequisitionID), "url:": normalize.ApplyURL(p.ApplyURL)} {
-			if key != "" {
-				if aliases[kind+key] != "" {
-					s.flag("ambiguous_identity")
-				}
-				aliases[kind+key] = id
-			}
-		}
+		checkAlias("req:", strings.TrimSpace(p.RequisitionID))
+		checkAlias("url:", normalize.ApplyURL(p.ApplyURL))
 		line.India++
 		if !initial.Keep && !initial.NeedsJD {
 			s.Other++
@@ -193,6 +201,9 @@ func (line *VerifyLine) countSample(ctx context.Context, c *httpclient.Client, s
 			}
 			line.JobTypes[parse.JobType(p.Employment, p.Title, plain)]++
 		}
+	}
+	if detailErr != nil {
+		return detailErr
 	}
 	s.Complete = s.Issue == "" && !line.Truncated && ctx.Err() == nil
 	return ctx.Err()

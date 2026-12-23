@@ -106,12 +106,16 @@ func TestAdmissionUnfinishedDetail(t *testing.T) {
 			}
 			if strings.HasSuffix(r.URL.Path, "/6") {
 				w.WriteHeader(code)
-				_, _ = io.WriteString(w, `{}`)
+				_, _ = io.WriteString(w, `{"id":6}`)
 				return
 			}
-			_, _ = io.WriteString(w, `{"content":"Build software for our team."}`)
+			_, _ = fmt.Fprintf(w, `{"id":%s,"content":"Build software for our team."}`, r.URL.Path[len(r.URL.Path)-1:])
 		})
-		if line.Requests != 8 || line.Sample.Complete || line.AdmissionReason(time.Now()) == "" {
+		want := "detail_failed"
+		if code == http.StatusOK {
+			want = "incomplete_detail"
+		}
+		if line.Requests != 8 || line.Sample.Complete || line.Tech != 5 || line.AdmissionReason(time.Now()) != want {
 			t.Fatalf("code=%d line=%+v sample=%+v", code, line, line.Sample)
 		}
 	}
@@ -124,5 +128,53 @@ func TestLegacyReceiptIsDiagnosticOnly(t *testing.T) {
 	}
 	if line.Tech != 6 || line.AdmissionReason(time.Now()) != "missing_full_count" {
 		t.Fatalf("legacy=%+v", line)
+	}
+}
+
+func TestAdmissionReaderEvidence(t *testing.T) {
+	for _, tc := range []struct {
+		name, system, body, reason string
+		india, tech                int
+	}{
+		{"same job split across locations", "workable", `{"jobs":[
+			{"shortcode":"1","title":"Software Engineer","country":"US"},
+			{"shortcode":"1","title":"Software Engineer","country":"IN"}]}`, "too_few_eligible", 1, 1},
+		{"conflict before location merge", "workable", `{"jobs":[
+			{"shortcode":"1","title":"Software Engineer","country":"IN"},
+			{"shortcode":"1","title":"Account Executive","country":"IN"}]}`, "conflicting_id", 1, 1},
+		{"publisher count mismatch", "greenhouse", `{"meta":{"total":10},"jobs":[
+			{"id":1,"title":"Software Engineer","location":{"name":"India"},"content":"Build APIs."}]}`, "incomplete_list", 1, 1},
+		{"missing location", "lever", `[{"id":"1","text":"Software Engineer"}]`, "ambiguous_location", 0, 0},
+		{"normalized apply collision", "lever", `[
+			{"id":"1","text":"Software Engineer","applyUrl":"https://example.test/role","categories":{"location":"India"}},
+			{"id":"2","text":"Software Engineer","applyUrl":"https://example.test/role?source=feed","categories":{"location":"India"}}]`, "ambiguous_identity", 2, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			line := verifyFixture(t, tc.system, true, func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = io.WriteString(w, tc.body)
+			})
+			if line.Requests != 2 || line.India != tc.india || line.Tech != tc.tech || line.AdmissionReason(time.Now()) != tc.reason {
+				t.Fatalf("line=%+v sample=%+v", line, line.Sample)
+			}
+		})
+	}
+}
+
+func TestAdmissionFinalLocation(t *testing.T) {
+	line := verifyFixture(t, "greenhouse", true, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/jobs") {
+			_, _ = io.WriteString(w, `{"jobs":[
+				{"id":1,"title":"Software Engineer","location":{"name":"India"}},
+				{"id":2,"title":"Account Executive","location":{"name":"India"}},
+				{"id":3,"title":"Software Engineer","location":{"name":"London, UK"}}]}`)
+			return
+		}
+		if !strings.HasSuffix(r.URL.Path, "/jobs/1") {
+			t.Errorf("extra detail %s", r.URL.Path)
+		}
+		_, _ = io.WriteString(w, `{"id":1,"content":"Build APIs.","location":{"name":"London, UK"}}`)
+	})
+	if line.Requests != 3 || !line.Sample.Complete || line.India != 1 || line.Tech != 0 || line.Sample.OutsideIndia != 2 {
+		t.Fatalf("line=%+v sample=%+v", line, line.Sample)
 	}
 }

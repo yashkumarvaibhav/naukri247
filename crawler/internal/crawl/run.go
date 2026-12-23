@@ -1259,7 +1259,9 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine)
 		}
 		return false
 	}
-	if !opt.CountTech {
+	if opt.CountTech {
+		pb.AdmissionIssue = line.Sample.flag
+	} else {
 		pb.ShouldStop = stopAtWitness
 	}
 	res, err := src.Fetch(ctx, opt.Client, pb)

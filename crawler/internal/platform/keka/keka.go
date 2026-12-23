@@ -52,7 +52,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 	if res.Status != http.StatusOK {
 		return platform.Result{}, &httpclient.StatusError{Status: res.Status, Path: listPath}
 	}
-	out, err := Parse(res.Body, base)
+	out, err := parseJobs(res.Body, base, b)
 	if err != nil {
 		return platform.Result{}, fmt.Errorf("%w: %v", platform.ErrInvalidPortal, err)
 	}
@@ -69,6 +69,10 @@ func (Source) Detail(context.Context, *httpclient.Client, platform.Board, *platf
 // HTTP 200 with an "Invalid Tenant" HTML page; anything that is not a JSON
 // array is an error, never an empty board.
 func Parse(body []byte, base string) (platform.Result, error) {
+	return parseJobs(body, base, platform.Board{})
+}
+
+func parseJobs(body []byte, base string, b platform.Board) (platform.Result, error) {
 	trimmed := bytes.TrimSpace(bytes.TrimPrefix(body, []byte("\xef\xbb\xbf")))
 	if len(trimmed) == 0 || trimmed[0] != '[' {
 		return platform.Result{}, fmt.Errorf("keka response is not a job list")
@@ -85,6 +89,9 @@ func Parse(body []byte, base string) (platform.Result, error) {
 			return platform.Result{}, fmt.Errorf("keka job missing id or title")
 		}
 		if i, ok := byID[id]; ok {
+			if b.AdmissionIssue != nil {
+				b.CheckDuplicate(out.Postings[i], j.posting(id, base), true)
+			}
 			out.Postings[i].Locations = append(out.Postings[i].Locations, j.locations()...)
 			continue
 		}

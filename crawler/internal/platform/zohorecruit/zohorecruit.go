@@ -64,7 +64,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 	if res.Status != http.StatusOK {
 		return platform.Result{}, &httpclient.StatusError{Status: res.Status, Path: path}
 	}
-	out, err := Parse(res.Body, base, portal)
+	out, err := parseJobs(res.Body, base, portal, b)
 	if err != nil {
 		return platform.Result{}, fmt.Errorf("%w: %v", platform.ErrInvalidPortal, err)
 	}
@@ -136,6 +136,10 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 // both the portal data and the jobs data the page is an error, never an
 // empty board, so stored jobs are not expired by a broken page.
 func Parse(body []byte, base, portal string) (platform.Result, error) {
+	return parseJobs(body, base, portal, platform.Board{})
+}
+
+func parseJobs(body []byte, base, portal string, b platform.Board) (platform.Result, error) {
 	inputs := hiddenInputs(body, "pageJson", "jobs")
 	pageJSON, ok := inputs["pageJson"]
 	if !ok {
@@ -158,7 +162,7 @@ func Parse(body []byte, base, portal string) (platform.Result, error) {
 		return platform.Result{}, fmt.Errorf("zohorecruit jobs data: %w", err)
 	}
 	out := platform.Result{BoardName: title}
-	seen := map[string]bool{}
+	seen := map[string]int{}
 	for _, j := range jobs {
 		id := strings.TrimSpace(string(j.ID))
 		title := strings.TrimSpace(j.PostingTitle)
@@ -171,14 +175,17 @@ func Parse(body []byte, base, portal string) (platform.Result, error) {
 		if j.Publish != nil && j.Publish.explicit && !j.Publish.value {
 			continue
 		}
-		if seen[id] {
+		if i, ok := seen[id]; ok {
+			if b.AdmissionIssue != nil {
+				b.CheckDuplicate(out.Postings[i], j.posting(id, title, base, portal), false)
+			}
 			continue
 		}
 		if len(out.Postings) >= MaxJobs {
 			out.Truncated = true
 			break
 		}
-		seen[id] = true
+		seen[id] = len(out.Postings)
 		out.Postings = append(out.Postings, j.posting(id, title, base, portal))
 	}
 	return out, nil

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"net/url"
+	"reflect"
 	"regexp"
 	"strings"
 	"time"
@@ -111,6 +112,23 @@ type Board struct {
 	ETag       string
 	PageCap    int
 	ShouldStop func([]Posting) bool
+	// AdmissionIssue is set only during full verification. Some readers
+	// coalesce source rows before returning the list to the verifier.
+	AdmissionIssue func(string)
+}
+
+// CheckDuplicate preserves the normal source merge while rejecting conflicting
+// evidence for promotion. Some feeds intentionally split locations by row.
+func (b Board) CheckDuplicate(first, next Posting, splitLocations bool) {
+	if b.AdmissionIssue == nil {
+		return
+	}
+	if splitLocations {
+		first.Locations, next.Locations = nil, nil
+	}
+	if !reflect.DeepEqual(first, next) {
+		b.AdmissionIssue("conflicting_id")
+	}
 }
 
 // JoinFields concatenates the department and team values a board sent.
