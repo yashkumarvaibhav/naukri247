@@ -68,7 +68,9 @@ func TestPromoteReviewsUnprovenBoards(t *testing.T) {
 	add("capped", "truncated", func(l *crawl.VerifyLine) { l.Truncated = true })
 	add("partial", "incomplete", func(l *crawl.VerifyLine) { l.Sample.Complete = false })
 	add("failed", "unsuccessful", func(l *crawl.VerifyLine) { l.Status = "forbidden" })
-	add("limited", "unsuccessful", func(l *crawl.VerifyLine) { l.RetryAtUnix = now.Unix() + 100 })
+	// A legal suffix alone fails the employer check before receipt review.
+	add("limited", "unclear company", nil)
+	add("ratelimit", "unsuccessful", func(l *crawl.VerifyLine) { l.RetryAtUnix = now.Unix() + 100 })
 	add("identity", "board_mismatch", func(l *crawl.VerifyLine) { l.Board.IndiaBased = true })
 	add("case", "board_mismatch", func(l *crawl.VerifyLine) { l.Board.Token = "Case" })
 	add("invalid", "inconsistent_counts", func(l *crawl.VerifyLine) { l.Sample.Unsure++ })
@@ -130,7 +132,7 @@ func TestPromoteReviewsUnprovenBoards(t *testing.T) {
 			t.Errorf("board=%s got=%q want=%q", field("board"), field("reason"), reason)
 		}
 		switch reason {
-		case "promoted", "budget", "duplicate company", "duplicate board":
+		case "promoted", "budget", "duplicate company", "duplicate board", "unclear company":
 			if field("outcome") != reason {
 				t.Errorf("outcome=%v", row)
 			}

@@ -4,7 +4,7 @@
 
 - 2026-12-23 · Started on `task/board-admission-quality` from `0d78c99`. Traced verification, checkpoint replay, candidate exports, discovery proposals and the seed-driven database upsert.
 - Added full-count evidence, hold reasons, duplicate checks, eligibility and budget fixtures, and updated CR-11 and CR-12. The branch contains no roster, workflow, classifier, schedule or publication edits.
-- [Initial verifier CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51248979606) passed at `5ba47a1`, including race tests and both builds. The handoff records the separate exact-tip run covering the CLI, proposal and reader changes.
+- [Initial verifier CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51248979606) passed at `5ba47a1`, including race tests and both builds. [Integration CI](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51249961079) exposed a fixture named `limited` that correctly hit the existing employer-name exclusion before the retry check. Added a separate `ratelimit` case and retained `limited` as an exclusion fixture. The handoff records the exact-tip rerun.
 
 ## What qualifies
 
