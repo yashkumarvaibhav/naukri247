@@ -31,6 +31,8 @@ final class StructuredScoring {
 
   record Score(
       int points,
+      double requiredCoverage,
+      int uncappedPoints,
       double skills,
       double role,
       int experience,
@@ -106,7 +108,8 @@ final class StructuredScoring {
     // Establish the same opening's no-stretch score before applying the grace curve once.
     int experience = gap == null ? 0 : 20;
     double earned = 35 * skills + 35 * role + experience + location;
-    int points = (int) Math.round(100 * earned / active);
+    int uncappedPoints = (int) Math.round(100 * earned / active);
+    int points = uncappedPoints;
     if (!knownRole || minimum == null || core < GOOD_REQUIRED) points = Math.min(points, 59);
     if (knownRole && hits == 0) points = Math.min(points, 39);
     if (core < STRONG_REQUIRED) points = Math.min(points, 79);
@@ -115,6 +118,8 @@ final class StructuredScoring {
     }
     return new Score(
         points,
+        core,
+        uncappedPoints,
         skills,
         role,
         fit ? experience : 0,

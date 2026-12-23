@@ -207,5 +207,8 @@ class ScoringComparisonTest {
     var result = comparison.rank(slate, STRUCTURED_V2);
     assertEquals(List.of(74, 59, 59, 59), result.rows().stream().map(Row::points).toList());
     assertEquals(List.of(1L, 2L, 3L, 4L), result.ids());
+    assertEquals(96, scoring.score(slate, full).uncappedPoints());
+    assertEquals(91, scoring.score(slate, away).uncappedPoints());
+    assertEquals(89, scoring.score(slate, shorter).uncappedPoints());
   }
 }

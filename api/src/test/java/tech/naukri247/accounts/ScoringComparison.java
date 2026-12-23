@@ -100,7 +100,9 @@ final class ScoringComparison {
   }
 
   private Ranking proposed(Slate slate, List<Candidate> listed) {
-    var rows = new ArrayList<Row>();
+    record TrialRow(Row row, double requiredCoverage, int uncappedPoints) {}
+
+    var rows = new ArrayList<TrialRow>();
     var omitted = new TreeMap<Long, String>();
     var minimum = slate.filters().search().minimumMatchPercent();
     for (var c : listed) {
@@ -110,10 +112,17 @@ final class ScoringComparison {
       else if (minimum != null && score.points() < minimum) omitted.put(id, "minimum match");
       else if (!slate.filters().showMore() && score.band().equals("Show more"))
         omitted.put(id, "Show more");
-      else rows.add(new Row(id, score.points(), score.band()));
+      else {
+        var row = new Row(id, score.points(), score.band());
+        rows.add(new TrialRow(row, score.requiredCoverage(), score.uncappedPoints()));
+      }
     }
-    // Equal scores retain listed time and ID descending, even across bands.
-    rows.sort(Comparator.comparingInt(Row::points).reversed());
-    return new Ranking(List.copyOf(rows), omitted);
+    // Stable sort retains listed time and ID descending when all three keys tie.
+    rows.sort(
+        Comparator.comparingInt((TrialRow r) -> r.row().points())
+            .thenComparingDouble(TrialRow::requiredCoverage)
+            .thenComparingInt(TrialRow::uncappedPoints)
+            .reversed());
+    return new Ranking(rows.stream().map(TrialRow::row).toList(), omitted);
   }
 }

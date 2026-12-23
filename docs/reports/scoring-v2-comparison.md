@@ -3,6 +3,9 @@
 ## Progress
 
 - Ordering follow-up from `a1c2c6a` · Added regression tests for capped and stretch ties before changing the trial order.
+- [Tests first, 6f42c6b](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51372513803)
+  failed exactly the two new ordering assertions. The points checks passed. The
+  correction changes only the test-source tie order and analysis evidence.
 
 - Audit follow-up from `bc0c0d0` · [Tests first, 0871ff8](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51358752813) produced exactly four assertion failures on the unchanged scorer. The Surefire artifact recorded all before scores below.
 - `be4adfb` revises only the test-source trial and tests. Added explicit checks for the 0.25 boundary, open searches, remote scope, relocation and Show more. Five and fourteen required skills represent the owner-supplied median and 90th percentile. All names and combinations are synthetic.
@@ -90,9 +93,39 @@ The following constants are experimental choices. Points are internal ranking un
    yields 51 at month one and 40 at month twelve. Scores of 88 and above yield
    59 through 48. Every otherwise Strong job stays Possible and loses one point per
    additional month. Weaker jobs can fall below 40. Exclude verified gaps above 12.
-   Apply minimum score and Show more, then order by points, listed time and higher ID.
+   Apply minimum score and Show more to the final points and band before sorting.
 
-### Audit examples · trial before and after
+### Ordering equal trial points
+
+Sort by final points descending. For equal points, compare full-precision smoothed
+required coverage R, then rounded pre-cap points, both descending. R excludes
+preferred skills. Pre-cap points are the normalized integer from step 5 before any
+caps or stretch deduction. This also resolves ties on the stretch curve. A stable
+sort preserves the input order of newer listed time and then higher ID for true ties.
+Only the analysis key gets the extra evidence. The blind ballot contains neither value.
+
+The first synthetic probe has six 59-point jobs. ID 1 matches all listed requirements
+but has an unverified minimum. ID 2 covers two of five requirements. ID 3 covers
+only preferred skills. IDs 4, 5 and 6 have no overlap. The first two jobs outrank
+ID 3 by R even though its preferred matches help its blended skill score. Among
+zero-required-overlap jobs, ID 3 wins on pre-cap points. ID 4 then wins on listed
+time and ID 6 precedes ID 5 by ID.
+
+In the second probe a 74-point row stays first even though the three one-month
+stretch jobs have higher pre-cap points. The two matching five-skill stretch rows
+beat the two-skill row on R. Of those two, the matching city wins on pre-cap points.
+
+| Synthetic probe | Prior IDs | Revised IDs |
+|---|---|---|
+| Six jobs at 59 | 4, 6, 5, 3, 2, 1 | 1, 2, 3, 4, 6, 5 |
+| One 74 and three stretch jobs at 59 | 1, 4, 3, 2 | 1, 2, 3, 4 |
+
+The new probes exercise the ranker separately from the four grading pools. The
+existing pool orders and expected ballots stay the same. No formula, eligibility
+rule, band, grade or live order changes. More varied pools can change membership
+if an evidence tie-break moves an item across the top-three cutoff.
+
+### Earlier formula audit · trial before and after
 
 Both columns below are v2 points. The live Best match control is unchanged.
 
@@ -116,7 +149,8 @@ and Good on the fourteen-skill job.
 **No previously asserted paired order changed.** With Show more enabled the same IDs
 remain in the same positions. The Python-only and sixteen-skill jobs lose their Good
 bands. In the required/preferred fixture the preferred-only row now ties the row
-without required overlap at 59 and retains its lead by higher ID. In the fresher
+without required overlap at 59. Both have zero required coverage. The preferred-only
+row retains its lead on pre-cap points (74 versus 69) under the updated ordering. In the fresher
 example the twelve-month row now clears the default 40-point visibility boundary.
 The thirteen-month row remains excluded. No judgments were collected.
 
@@ -166,7 +200,7 @@ Both orders get precision@2 of 0.5. With `d = 1/log2(3)`, Best match nDCG@2 is
 
 ## Limits
 
-- The grace curve compresses otherwise excellent jobs into ties at 88 or above. Its zero
+- The grace curve compresses otherwise excellent jobs into point ties at 88 or above. Its zero
   floor also ties very weak jobs. A separate minimum-match filter can still hide a
   Possible job. Removing unused dimensions makes the remaining evidence count more.
   Preferred-only jobs cannot reach Good under the trial required-coverage rule.

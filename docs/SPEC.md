@@ -926,7 +926,13 @@ Compare verified mandatory minimum months with 12 times the effective maximum ye
 For a gap of 1–12 months use the otherwise eligible no-gap points B and score
 `max(0, min(59, B − 29) − (gap − 1))`. Every otherwise Strong job stays Possible
 through month 12. Exclude larger verified gaps. Never infer a cutoff from a title or
-year bucket. Rank by trial points, listed time and ID, all descending.
+year bucket.
+
+After visibility filters, sort descending by final trial points, smoothed required
+coverage R (before preferred blending), rounded points before caps, listed time and ID,
+in that order. The third key is the normalized integer before any band cap or stretch
+deduction. Use these same keys for stretch ties. Neither evidence key changes points,
+bands or eligibility, or overrides a higher final score. Keep both out of blind sheets.
 
 Pool both top lists for blind 0–3 grading. Keep points, ranker identity, positions, toy
 grades and exclusion reasons out of ballots. The [comparison report](reports/scoring-v2-comparison.md)

@@ -26,6 +26,10 @@ class BlindPoolTest {
     assertFalse(
         pool.ballot().matches("(?is).*(best_match|structured|score|points|band|rank|\\bid\\b).*"));
     assertTrue(pool.ballot().lines().skip(1).allMatch(line -> line.endsWith("\t")));
+    for (String field : List.of("requiredCoverage", "uncappedPoints")) {
+      assertFalse(pool.ballot().contains(field));
+      assertTrue(pool.key().contains(field));
+    }
     assertTrue(pool.key().contains("BEST_MATCH"));
     assertTrue(pool.key().contains("STRUCTURED_V2"));
     assertTrue(new BlindPool(comparison, fresher(), 3, 17).key().contains("verified stretch"));
