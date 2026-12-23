@@ -15,8 +15,22 @@ final class SyntheticSlates {
   static final List<String> STACK = List.of("Java", "SQL");
   static final List<String> LONG =
       List.of(
-          "Java", "SQL", "Python", "Go", "Rust", "C++", "Redis", "Kafka", "PostgreSQL",
-          "MongoDB", "Spring Boot", "Docker", "Kubernetes", "Linux", "AWS", "TypeScript");
+          "Java",
+          "SQL",
+          "Python",
+          "Go",
+          "Rust",
+          "C++",
+          "Redis",
+          "Kafka",
+          "PostgreSQL",
+          "MongoDB",
+          "Spring Boot",
+          "Docker",
+          "Kubernetes",
+          "Linux",
+          "AWS",
+          "TypeScript");
 
   static MatchingFilters filters(String role, double years, String controls) {
     var preferences = JSON.createObjectNode();
@@ -42,7 +56,7 @@ final class SyntheticSlates {
 
   static Candidate verified(Matching.JobOpening.Builder builder, int months) {
     var job = builder.employerExperience(true).experienceMin(months / 12).build();
-    return new Candidate(job, DAY.plusSeconds(job.id()), months);
+    return new Candidate(job, DAY, months);
   }
 
   static Candidate job(long id, String role, List<String> required) {

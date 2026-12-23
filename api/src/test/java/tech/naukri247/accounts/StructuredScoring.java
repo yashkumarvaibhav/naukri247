@@ -62,7 +62,9 @@ final class StructuredScoring {
     double core = coverage(required, held);
     double optional = coverage(preferred, held);
     double skills =
-        required.isEmpty() ? 0.5 * optional : preferred.isEmpty() ? core : 0.8 * core + 0.2 * optional;
+        required.isEmpty()
+            ? 0.5 * optional
+            : preferred.isEmpty() ? core : 0.8 * core + 0.2 * optional;
 
     var roles = new HashSet<>(job.subdomains());
     boolean knownRole = !roles.isEmpty() && !search.roles().isEmpty();

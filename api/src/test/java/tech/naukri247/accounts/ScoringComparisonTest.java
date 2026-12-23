@@ -64,4 +64,84 @@ class ScoringComparisonTest {
     assertEquals(List.of("Strong match", "Possible match", "Show more", "Excluded"), scores.stream().map(StructuredScoring.Score::band).toList());
     assertEquals("verified stretch over 12 months", comparison.rank(slate, STRUCTURED_V2).omitted().get(4L));
   }
+
+  @Test
+  void uncertaintyCapsHighInferredAndLegacyScoresWithoutAStretchCutoff() {
+    var inferred = Matching.SuggestedExperience.calibrated().getLast();
+    assertTrue(inferred.minYears() > 1);
+    var a = new Candidate(opening(1, "backend", STACK).suggestion(inferred).build(), DAY, null);
+    var b = new Candidate(opening(2, "backend", STACK).build(), DAY, null);
+    var legacy = new Candidate(opening(3, "backend", STACK).employerExperience(true).experienceMin(10).build(), DAY, null);
+    var slate = slate("backend", STACK, a, b, legacy);
+    paired(slate, List.of(3L, 2L, 1L), List.of(3L, 2L, 1L));
+    for (var c : slate.candidates()) {
+      var score = scoring.score(slate, c);
+      assertFalse(score.excluded());
+      assertEquals(0, score.experience());
+      assertEquals("Possible match", score.band());
+      assertEquals(List.of("verified minimum"), score.uncertainty());
+    }
+  }
+
+  @Test
+  void effectiveUpperBoundCanFollowProfileBeOverriddenOrStayOpen() {
+    var c = verified(opening(1, "backend", STACK), 37);
+    var following = new Slate(STACK, filters("backend", 1.1, "{}"), List.of(c));
+    assertEquals(13, scoring.score(following, c).gapMonths());
+    assertTrue(comparison.rank(following, STRUCTURED_V2).rows().isEmpty());
+    var custom = new Slate(STACK, filters("backend", 1.1, "{\"experienceMax\":3}"), List.of(c));
+    assertEquals(1, scoring.score(custom, c).gapMonths());
+    paired(custom, List.of(1L), List.of(1L));
+    var open = new Slate(STACK, filters("backend", 1.1, "{\"experienceMin\":0}"), List.of(c));
+    var score = scoring.score(open, c);
+    assertNull(score.gapMonths());
+    assertTrue(score.uncertainty().contains("search maximum"));
+    assertEquals("Possible match", score.band());
+    assertFalse(score.excluded());
+  }
+
+  @Test
+  void requiredWinsAcrossListsAndOptionalEvidenceAloneCannotReachStrong() {
+    var a = verified(opening(1, "backend", JAVA).skillsPreferred(List.of("SQL")), 0);
+    var b = verified(opening(2, "backend", List.of("Java", "Java")).skillsPreferred(List.of("SQL", "SQL", "Java")), 0);
+    var c = verified(opening(3, "backend", List.of("SQL")).skillsPreferred(JAVA), 0);
+    var d = verified(opening(4, "backend", List.of()).skillsPreferred(JAVA), 0);
+    var slate = slate("backend", JAVA, a, b, c, d);
+    paired(slate, List.of(4L, 2L, 1L, 3L), List.of(2L, 1L, 4L, 3L));
+    assertEquals(scoring.score(slate, a), scoring.score(slate, b));
+    assertEquals(0.4, scoring.score(slate, a).skills(), 1e-10);
+    assertEquals(0.1, scoring.score(slate, c).skills(), 1e-10);
+    assertEquals("Good match", scoring.score(slate, d).band());
+    assertEquals("Good match", scoring.score(slate, a).band());
+    assertEquals(0, scoring.score(slate("backend", List.of(), a), a).skills());
+  }
+
+  @Test
+  void tiesUsePostedThenFirstSeenFallbackAndHigherIdRegardlessOfPermutation() {
+    var a = verified(opening(7, "backend", JAVA).postedAt(DAY), 0);
+    var b = verified(opening(6, "backend", JAVA).postedAt(DAY), 0);
+    var c = new Candidate(job(1, "backend", JAVA).job(), DAY.plusSeconds(1), 0);
+    var d = new Candidate(job(9, "backend", STACK).job(), DAY.plusSeconds(2), 0);
+    var forward = slate("backend", JAVA, a, b, c, d);
+    var reverse = slate("backend", JAVA, d, c, b, a);
+    var expected = List.of(1L, 7L, 6L, 9L);
+    paired(forward, expected, expected);
+    paired(reverse, expected, expected);
+  }
+
+  @Test
+  void bandBeatsHigherUnverifiedPointsAndBothOrdersRespectVisibilityControls() {
+    var known = job(1, "backend", STACK);
+    var missing = new Candidate(opening(2, "backend", JAVA).build(), DAY, null);
+    var mismatch = job(3, "frontend", List.of("Python"));
+    var slate = slate("backend", JAVA, known, missing, mismatch);
+    paired(slate, List.of(1L, 2L, 3L), List.of(1L, 2L, 3L));
+    var limited = new Slate(JAVA, filters("backend", 0, "{\"minimumMatchPercent\":60}"), slate.candidates());
+    assertEquals(List.of(1L, 2L), comparison.rank(limited, BEST_MATCH).ids());
+    assertEquals(List.of(1L), comparison.rank(limited, STRUCTURED_V2).ids());
+    var defaults = new Slate(JAVA, filters("backend", 0, "{}"), slate.candidates());
+    for (var order : Order.values()) {
+      assertEquals(List.of(1L, 2L), comparison.rank(defaults, order).ids());
+    }
+  }
 }

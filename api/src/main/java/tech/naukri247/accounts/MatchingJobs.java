@@ -329,7 +329,8 @@ final class MatchingJobs {
     void add(Matching.JobOpening opening) {
       var query = inputs.search();
       var score = scorer.scorePrepared(prepared, query, opening);
-      if (query.minimumMatchPercent() != null && score.score() < query.minimumMatchPercent()) return;
+      if (query.minimumMatchPercent() != null && score.score() < query.minimumMatchPercent())
+        return;
       int band = Matching.bandRank(score.band());
       if (!inputs.showMore() && band == Matching.bandRank("Show more")) {
         showMore = true;

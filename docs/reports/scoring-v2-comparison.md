@@ -2,6 +2,8 @@
 
 ## Progress
 
+- Added blind top-three union, separate audit key and toy-only evaluation to the existing Surefire artifact. Expanded evidence, visibility, month and stable-order tests.
+
 - Added test-only rankers and initial paired software, electronics, switcher and month-boundary checks. Blind evaluation and additional evidence checks follow.
 
 - 2026-12-23 · Started on `task/scoring-v2-comparison` at clean `c9de79c`. Traced the baseline and read path. Extracted the unchanged ranking loop for shared use and added ordering checks. Paired fixtures and blind evaluation follow.
