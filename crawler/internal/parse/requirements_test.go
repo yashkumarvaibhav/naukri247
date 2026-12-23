@@ -22,6 +22,8 @@ func TestScopedRequirements(t *testing.T) {
 		{"Minimum Experience: 10.0 years. Maximum Experience: 20.0 years", 10, 20, false},
 		{"Preferred qualifications: 7+ years in SQL. MUST HAVES: 2+ years in Go", 2, -1, false},
 		{"Preferred experience: 3+ years of SQL. Requirements and preferred experience: 6+ years of data engineering", 6, -1, false},
+		{"5+ years of combined experience in software and operations", 5, -1, false},
+		{"The founding team has over 15 years of combined security experience.", -1, -1, false},
 		{"The company is 10 years old. Our founders bring 50 years of combined experience.", -1, -1, false},
 	} {
 		e, items := ReadExperience("", tc.text)

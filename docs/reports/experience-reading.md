@@ -9,6 +9,7 @@
 - Added paired gain, loss, rise and fall counts to the existing read-only published-feed preview.
 - Kept the supplied labels in the score and separate rule-based assertions for disputed or incomplete examples. Included the score in the verbose extraction job.
 - Extended parser coverage to shared units, trailing preferences, postfixed degree names and maximum-only skills.
+- [Implementation run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51431002507) on `4e733da` passed the crawler suite and both Linux builds. Its archived sample exposed an overbroad exclusion of combined applicant experience. Scoped that exclusion to company and founder context and added positive and negative regressions. See the exact-tip run in the handoff.
 
 ## Existing expectations
 
@@ -61,3 +62,37 @@ The 98 rows in `crawler/internal/extract/testdata/experience-reading.tsv` follow
 | 8530 | 3+ | 5–8 | Bachelor band and shorter Salesforce requirement |
 | 14572 | unknown | 2+ | Four in investigations or two in incident response |
 | 1010 | 4+ | 15+ | Fifteen in software development and four in automation |
+
+## Results on the 98 labels
+
+[Actions sample output](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51431002507/job/158923636036) on `4e733da` gave **88/98 exact bounds (89.8%)**. Every miss is included below.
+
+| Supplied rule | Exact | Missed rows |
+|---|---:|---|
+| Highest required minimum | 27/30 | 28, 54, 77 |
+| Wording | 23/24 | 35 |
+| Bachelor path | 18/18 | — |
+| Required despite a nice-to-have heading | 8/9 | 11 |
+| Control, keep | 4/7 | 63, 84, 85 |
+| Preferred only or not a requirement | 4/5 | 48 |
+| Overlap of two role ranges | 2/2 | — |
+| Contradiction, leave open | 1/1 | — |
+| Only degree path given | 0/1 | 58 |
+| Lowest of real alternatives | 1/1 | — |
+
+| Row | Job | Label | Read | Assessment |
+|---:|---:|---|---|---|
+| 11 | 25692 | 0–3 | unknown | Under “Desired Qualifications and Experience”. Rule 5 excludes it. |
+| 28 | 17006 | 8–10 | 8+ | Text gives eight years in backend development and five in Node.js. Ten appears only in the stored bounds. |
+| 35 | 5511 | 8–12 | unknown | Under “Preferred Education and Experience”. Rule 5 excludes it. |
+| 48 | 8046 | unknown | 5+ | “Basic Qualifications” gives the bachelor path five years before the preferred storage section. I disagree with this negative label. |
+| 54 | 20265 | 4–9 | unknown | 2–3 years in financial services and 4–9 in SQL and .NET. The parser reads the former as a role cap. These may be independent specialties. The text does not establish that interpretation conclusively. |
+| 58 | 17940 | 1–2 | unknown | The master path is under “Desired Skills and Experience”. Rule 5 excludes it. |
+| 63 | 16269 | 3–5 | up to 5 | The text states only an upper bound. Three appears only in the stored bounds. |
+| 77 | 16565 | 8–9 | 8+ | Cloud operations requires eight or more. Nine appears only in the stored bounds. |
+| 84 | 14049 | 6–10 | 6+ | Security requires six or more. The founders' combined tenure cannot supply the missing ceiling. |
+| 85 | 14050 | 1–3 | unknown | The duration belongs to the founding team. Neither stored endpoint appears as a role requirement. |
+
+Rows 28, 63, 77, 84 and 85 may depend on source metadata absent from the supplied file. Reusing the stored answers as inputs would hide that limitation. In production a parseable structured field still wins. No raw field was inferred from the stored pair.
+
+The 80-row audit reported precision and recall of 96.10% each. The remaining differences were 8411 (12–12 after intersecting the bachelor and overall bands, label 10–12), 12180 (9–13, label 9+) and 9978 (4–7, label 4+). The latter two ceilings come from the titles. The 122-row fresher audit reported 100% precision and recall. No existing threshold was lowered.
