@@ -4,6 +4,7 @@
 
 - Started from `bd1df42` on `task/experience-reading`. Added failing decision and evidence tests and 98 short development excerpts in label order. CI pending.
 - Reviewed older degree expectations. Restored heading and degree context in the excerpts and removed trailing material after the last duration.
+- Implemented scoped duration collection, bachelor and alternative selection, highest floor and overlap. The title path keeps its separate scope.
 
 ## Existing expectations
 

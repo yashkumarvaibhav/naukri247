@@ -22,7 +22,7 @@ type Experience struct {
 	// Conflicting role-level ranges suppress a title suggestion as well.
 	Conflict bool
 	// HasTwoYearMinimum also covers qualifying durations narrower than
-	// the selected role range. It is a veto for early-career eligibility.
+	// the title range. Alternatives are resolved before this veto.
 	HasTwoYearMinimum bool
 	// Selected records how a title statement and a description statement were
 	// combined. Empty means the description was the only source.
@@ -53,42 +53,40 @@ func (e Experience) MinimumMonths() (int, bool) {
 }
 
 var (
-	experienceNumber = regexp.MustCompile(`(?i)(?:(at least|minimum(?: of)?|min\.?|up to|maximum(?: of)?|max\.?|over|more than|[>≥])\s*)?\b(\d{1,3})(?:\s*\+?\s*(?:[-–—]|to)\s*(\d{1,3}))?\s*(\+|or more)?\s*(years?|yrs?|months?|mos?)\b(\s*\+)?`)
-	expBefore        = regexp.MustCompile(`(?i)\b(?:experience|exp\.?|career span)(?:\s+(?:of|is|between))?\s*(?::|[-–—])?\s*$`)
+	experienceNumber = regexp.MustCompile(`(?i)(?:(at least|minimum(?: of)?|min\.?|up to|maximum(?: of)?|max\.?|over|more than|[>≥])\s*)?\b(` + durationValue + `)(?:\s*(?:years?|yrs?\.?)?\s*\+?\s*(?:[-–—]|to)\s*(` + durationValue + `))?\s*(\+|or more)?\s*(years?|yrs?|months?|mos?)\b(\s*\+|\s+(?:and|or|&)\s+above\b)?`)
+	expBefore        = regexp.MustCompile(`(?i)\b(?:experiences?(?: level| range)?|exp\.?|career span|industry tenure)(?:\s+(?:of|is|between))?\s*(?::|[-–—])?\s*$`)
 	expAfter         = regexp.MustCompile(`(?i)^\s*(?:['’]\s*)?(?:of\s+)?(?:[\pL\d+#./&-]+\s+){0,12}(?:experience|exp|expertise|proficiency|demonstrated ability)\b`)
 	expDomain        = regexp.MustCompile(`(?i)^\s*(?:of\s+)?(?:hands[- ]on\s+)?(?:experience\s+)?(?:with|using|in|on)\b`)
-	expActivity      = regexp.MustCompile(`(?i)^\s+(?:developing|building|designing|implementing|working with|working in|leading|managing|programming|coding|testing|reviewing|assessing)\s+\S`)
+	expActivity      = regexp.MustCompile(`(?i)^\s+(?:configuring|developing|building|designing|implementing|working on|working with|working in|leading|managing|programming|coding|testing|reviewing|assessing)\s+\S`)
 	expSpecialty     = regexp.MustCompile(`(?i)^\s*(?:of )?(?:experience\s+)?(?:with\b|using\b|specifically\b|as (?:a |an )?(?:lead|manager)\b|(?:people |team |personnel |technical people )?manag(?:ing|erial)\b|leading\b|testing\b|reviewing\b|assessing\b)`)
 	expOverallBefore = regexp.MustCompile(`(?i)(?:\b(?:overall|total|work|industry|career span)(?:\s+(?:career|span|experience|of|is)){0,4}\s*:?\s*$|\b(?:total|overall)\s+experience(?:\s+\pL+){0,3}\s*:?\s*$)`)
 	expOverallAfter  = regexp.MustCompile(`(?i)^\s*(?:of\s+)?(?:proven\s+)?(?:overall|total|work|industry)\b`)
-	expLeadership    = regexp.MustCompile(`(?i)^[^,.;\n]{0,120}\b(?:leadership|(?:people|team|personnel)\s+management)\b`)
+	expLeadership    = regexp.MustCompile(`(?i)^[^,.;\n]{0,120}\b(?:leadership|managerial|leading|managing (?:people|teams)|(?:hands-on )?lead engineer|(?:people|team|personnel)\s+management)\b`)
 	expInObject      = regexp.MustCompile(`(?i)\bexperience\s+in\s+([^,.;\n]{1,80})`)
 	// c++ and c# end on a symbol, so a trailing word boundary never matches them.
-	techObject        = regexp.MustCompile(`(?i)^\s*(?:c\+\+|c#|(?:javascript|typescript|golang|python|java|kotlin|embedded|scala|ruby|agile|scrum|react|angular|kafka|hadoop|pyspark|databricks|spark|unix|sql|aws|go)\b)`)
-	parenBefore       = regexp.MustCompile(`(?i)\b([\pL+#.]{2,})(?:\s+[\pL+#.]{2,}){0,5}\s*\(\s*$`)
-	yearUnitSpan      = regexp.MustCompile(`(?i)\b(\d{1,2})\s*(?:years?|yrs?\.?)\s*(?:to|-|–|—)\s*(\d{1,2})\s*(?:years?|yrs?\.?)\b`)
-	expSubordinate    = regexp.MustCompile(`(?i)\b(?:with|including|of which|and|plus|specifically)\s*(?:at least\s+)?$`)
-	expOptional       = regexp.MustCompile(`(?i)^[^,;:]{0,110}\b(?:preferred|desirable|nice[- ]to[- ]have|good[- ]to[- ]have|bonus|a plus|not (?:required|necessary))\b`)
-	expOptionalBefore = regexp.MustCompile(`(?i)\b(?:preferred|desirable|bonus|optional)\s*(?:experience\s*)?(?::|[-–—])?\s*$`)
-	optParenthetical  = regexp.MustCompile(`(?i)\([^()\n]*(?:preferred|desirable|optional)[^()\n]*\)`)
-	expOther          = regexp.MustCompile(`(?i)^\s*(?:old|ago|of (?:age|service|history|innovation)|in business|contract|internship|apprenticeship|degree|bond|service agreement|notice period|warranty|paid leave|of (?:paid|unpaid|annual|parental|sick) (?:leave|vacation)|of (?:the )?(?:company|business))\b`)
-	companyTenure     = regexp.MustCompile(`(?i)\b(?:our (?:company|team|legacy)|the company (?:has|was)|company has|founded|established|serving customers for|we (?:have|spent|bring)|(?:has|have) been|(?:has|have) over)\b`)
-	notExp            = regexp.MustCompile(`(?i)\b(?:bond|service agreement|notice period|cgpa|tenure|vesting|warranty|vacation|sabbatical|paid leave|retirement)\b`)
+	techObject  = regexp.MustCompile(`(?i)^\s*(?:c\+\+|c#|(?:dbt|ms sql|salesforce|javascript|typescript|golang|python|java|kotlin|embedded|scala|ruby|agile|scrum|react|angular|kafka|hadoop|pyspark|databricks|spark|unix|sql|aws|go)\b)`)
+	parenBefore = regexp.MustCompile(`(?i)\b([\pL+#.]{2,})(?:\s+[\pL+#.]{2,}){0,5}\s*\(\s*$`)
+
+	expSubordinate    = regexp.MustCompile(`(?i)\b(?:with|including|of which|plus|specifically)\s*(?:at least\s+)?$`)
+	expOptional       = regexp.MustCompile(`(?i)^[^,;:]{0,110}\b(?:preferred|desired|desirable|nice[- ]to[- ]have|good[- ]to[- ]have|bonus|a plus|not (?:required|necessary))\b`)
+	expOptionalBefore = regexp.MustCompile(`(?i)\b(?:preferred|desired|desirable|bonus|optional)\s*(?:experience\s*)?(?::|[-–—])?\s*$`)
+
+	expOther      = regexp.MustCompile(`(?i)^\s*(?:old|ago|of (?:combined|collective|age|service|history|innovation|growth|excellence|success|operation|operations|employment|existence)|in business|contract|internship|apprenticeship|degree|bond|service agreement|notice period|warranty|paid leave|of (?:paid|unpaid|annual|parental|sick) (?:leave|vacation)|of (?:the )?(?:company|business))\b`)
+	companyTenure = regexp.MustCompile(`(?i)\b(?:within|building on|founders?|founding team|our (?:company|team|legacy)|the company (?:has|was)|company has|founded|established|serving customers for|we (?:have|spent|bring)|(?:has|have) been|(?:has|have) over)\b`)
+	notExp        = regexp.MustCompile(`(?i)\b(?:bond|service agreement|notice period|cgpa|vesting|warranty|vacation|sabbatical|paid leave|retirement)\b`)
 	// Flattened ATS descriptions can put a section label between two bullets.
-	expHeading           = regexp.MustCompile(`(?i)\b(?:preferred (?:education and experience|qualifications|skills|requirements|experience)|desired (?:qualifications|skills|characteristics)|nice[- ]to[- ]have|good[- ]to[- ]have|the preferred\s*[-–—]\s*you might also have|(?:required|minimum|basic|mandatory|essential) (?:qualifications|requirements|experience|skills)(?:\s*(?:and|&)\s*(?:experience|skills|qualifications))?|must[- ]have (?:skills|qualifications)|benefits and perks|employee benefits)\b\s*:?`)
-	expAbbreviation      = regexp.MustCompile(`(?i)\b(min|max)\.([ \t]+)`)
-	expClause            = regexp.MustCompile(`[;•·▪\n]|[.!?]\s+|\s+\*\s+`)
-	expBarePreferred     = regexp.MustCompile(`(?i)^(?:preferred|optional|benefits|perks|what we offer)\s*(?::|$)`)
-	titleOptionalBefore  = regexp.MustCompile(`(?i)\b(?:preferred|desirable|nice[- ]to[- ]have|good[- ]to[- ]have|bonus|optional|a plus)\s*(?:experience\s*)?(?::|[-–—])?\s*$`)
-	titleOptionalAfter   = regexp.MustCompile(`(?i)^[\s,;:()/-]{0,12}(?:preferred|desirable|nice[- ]to[- ]have|good[- ]to[- ]have|bonus|optional|a plus|not (?:required|necessary))\b`)
-	titleUnrelated       = regexp.MustCompile(`(?i)\b(?:celebrating|anniversary)\b`)
-	expBareRequired      = regexp.MustCompile(`(?i)^(?:qualifications|requirements|responsibilities|your (?:role|responsibilities))\s*(?::|$)`)
-	expStandalone        = regexp.MustCompile(`^\s*(?:\d+[.)]\s*)?[-*–—(:]*\s*$`)
-	expDegree            = regexp.MustCompile(`(?i)\b(?:doctorate|ph\.?d\.?|master(?:['’]?s| of (?:science|engineering|technology))|bachelor(?:['’]?s| of (?:science|engineering|technology))|diploma|advanced degree|associate['’]?s|be/btech|me/ms/mtech)\b`)
-	expAlternate         = regexp.MustCompile(`(?i)\bor\b`)
-	expTrailingAlternate = regexp.MustCompile(`(?i)\bor\s*[,./-]*\s*$`)
-	expRequirement       = regexp.MustCompile(`(?i)\b(?:candidate should have|must have|requires?|seeking|minimum(?: of)?|at least|looking for)\b`)
-	expOfField           = regexp.MustCompile(`(?i)^\s+of\s+[\pL][\pL /-]{2,60}`)
+	expHeading = regexp.MustCompile(`(?i)\b(?:requirements (?:and|&) preferred experience|preferred (?:education and experience|qualifications?|skills|requirements|experience|knowledge)|(?:desired|desirable) (?:qualifications|skills|characteristics|experience)|nice[- ]to[- ]haves?|good[- ]to[- ]haves?|the preferred\s*[-–—]\s*you might also have|(?:required|minimum|basic|mandatory|essential) (?:qualifications?|requirements|skills|knowledge)(?:\s*(?:and|&)\s*(?:experience|skills|qualifications))?|(?:required|mandatory|essential) experience|must[- ]haves?(?: (?:skills|qualifications))?|benefits and perks|employee benefits|education and professional certifications|what (?:you(?:['’]ll)? bring|do you need to bring|we['’]re looking for)|key responsibilities)\b[ \t]*:?`)
+
+	expClause           = regexp.MustCompile(`[;•·▪●\n]|[.!?]\s+|\s+\*\s+`)
+	expBarePreferred    = regexp.MustCompile(`(?i)^(?:preferred|desired|optional|benefits|perks|what we offer|bonus(?: points)?)\s*:?$`)
+	titleOptionalBefore = regexp.MustCompile(`(?i)\b(?:preferred|desired|desirable|nice[- ]to[- ]have|good[- ]to[- ]have|bonus|optional|a plus)\s*(?:experience\s*)?(?::|[-–—])?\s*$`)
+	titleOptionalAfter  = regexp.MustCompile(`(?i)^[\s,;:()/-]{0,12}(?:preferred|desired|desirable|nice[- ]to[- ]have|good[- ]to[- ]have|bonus|optional|a plus|not (?:required|necessary))\b`)
+	titleUnrelated      = regexp.MustCompile(`(?i)\b(?:celebrating|anniversary)\b`)
+	expBareRequired     = regexp.MustCompile(`(?i)^(?:(?:qualifications?|requirements|responsibilities|your (?:role|responsibilities))\s*(?::|$)|(?:relevant |total )?(?:work )?experience(?: level)?\s*(?:[:–—-]|$)|(?:minimum|maximum) experience\s*:)`)
+	expStandalone       = regexp.MustCompile(`^\s*(?:\d+[.)]\s*)?[-*–—(:]*\s*$`)
+
+	expRequirement = regexp.MustCompile(`(?i)\b(?:candidate should have|must have|requires?|seeking|minimum(?: of)?|at least|looking for)\b`)
+	expOfField     = regexp.MustCompile(`(?i)^\s*(?:\((?:senior|junior|lead)\)\s*)?(?:(?:of|as)\s+[\pL+#]|hands[- ]on\s+\pL)`)
 )
 
 const (
@@ -97,6 +95,8 @@ const (
 	roleExperience      = 3
 	overallExperience   = 4
 )
+
+const durationValue = `(?:\d{1,3}(?:\.0+)?|` + numberWord + `)`
 
 var smallNumbers = map[string]int{
 	"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
@@ -107,40 +107,93 @@ var smallNumbers = map[string]int{
 
 const numberWord = `(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)`
 
-var spelledDuration = regexp.MustCompile(`(?i)\b(` + numberWord + `)(?:\s*(?:-|to)\s*(` + numberWord + `))?(\s+(?:(?:or more)\s+)?(?:years?|months?))\b`)
+var (
+	expAbbreviation     = regexp.MustCompile(`(?i)\b(min|max)\.([ \t]+)`)
+	wrappedExperience   = regexp.MustCompile(`(?i)(years?['’])\s*\n\s*(experience)\b`)
+	expLimit            = regexp.MustCompile(`(?i)\b(minimum|maximum) experience\s*[:–-]?\s*$`)
+	usually             = regexp.MustCompile(`(?i)\busually\s*$`)
+	unrelatedDuration   = regexp.MustCompile(`(?i)\b(?:contract(?: length| duration)?|age|for the last|in the last|over the past|celebrating)\s*(?:of|for|is|:|-)?\s*$`)
+	optionalHeading     = regexp.MustCompile(`(?i)^(?:preferred|desired|desirable|nice|good|the preferred|benefits|employee benefits)\b`)
+	optionalLabel       = regexp.MustCompile(`(?i)^(?:preferred|desired|desirable)\b[^:\d]{0,70}:\s*$`)
+	explicitRequirement = regexp.MustCompile(`(?i)\b(?:required|mandatory)\s*[:–-]?\s*$`)
+	requiredSuffix      = regexp.MustCompile(`(?i)^[^,;]{0,80}\brequired\b`)
+	typicalCandidate    = regexp.MustCompile(`(?i)\btypically candidates? (?:would )?have\s*$`)
+	expDegreeLink       = regexp.MustCompile(`(?i)\b(?:degree|diploma|field|bachelor['’]?s|master['’]?s|ph\.?d|bs|ms|btech|mtech)\b.{0,140}(?:\bwith|\band|\bplus|\+|:)\s*$`)
+	degreeName          = regexp.MustCompile(`(?i)\b(?:bachelor(?:['’]?s)?|master(?:['’]?s)?|doctoral|doctorate|ph\.?d|diploma|advanced degree|associate['’]?s|be/btech|me/ms/mtech|b\.?tech|m\.?tech|b\.?sc?|m\.?sc?|b\.e\.|m\.e\.)\b`)
+	degreeAfter         = regexp.MustCompile(`(?i)^\s*(?:\(|with (?:an? )?|for (?:an? )?)\s*([^,)]{1,36})`)
+	alternateLink       = regexp.MustCompile(`(?i)\bor\s*[,./-]*\s*(?:alternatively\s+)?$`)
+	alternateStart      = regexp.MustCompile(`(?i)^or\b`)
+	skillObject         = regexp.MustCompile(`(?i)^\s*['’]?\s*(?:of\s+)?(?:(?:direct|recent|production|hands-on|proven|working|practical|strong|relevant|professional)[, ]+)*(?:experience\s+)?(?:(?:with|using|in|on)\s+)?([^,;:()]{1,64})`)
+	skillEnd            = regexp.MustCompile(`(?i)\s+(?:experience|expertise|or|with|and|including|required|preferred|desired|is|development)\b`)
+)
 
-type experienceChoice struct {
-	exp  Experience
-	rank int
+func degreeOf(before, after string) string {
+	if m := degreeAfter.FindStringSubmatch(after); m != nil && degreeName.MatchString(m[1]) {
+		before = m[1]
+	}
+	matches := degreeName.FindAllString(before, -1)
+	if len(matches) == 0 {
+		return ""
+	}
+	name := strings.ToLower(matches[len(matches)-1])
+	switch name[0] {
+	case 'b':
+		return "bachelor"
+	case 'm':
+		return "master"
+	case 'p':
+		return "doctorate"
+	}
+	return name
 }
 
-func (c *experienceChoice) consider(exp Experience, rank int) {
-	if rank > c.rank {
-		c.exp, c.rank = exp, rank
-		return
-	}
-	if rank < c.rank || c.exp == exp || c.exp.Conflict {
-		return
-	}
-	// A required minimum and a bounded role band with the same floor are
-	// compatible. Preserve the stated band. Different floors stay unresolved.
-	if !c.exp.MonthsKnown && !exp.MonthsKnown && !c.exp.MaxOnly && !exp.MaxOnly &&
-		c.exp.Min == exp.Min && c.exp.MaxNil != exp.MaxNil {
-		if c.exp.MaxNil {
-			c.exp = exp
+func skillOf(before, after string, rank int) string {
+	if m := skillObject.FindStringSubmatch(after); m != nil {
+		object := strings.Trim(skillEnd.Split(m[1], 2)[0], " .-")
+		if techObject.MatchString(object) || rank == specialtyExperience && !strings.EqualFold(object, "experience") {
+			return object
 		}
-		return
 	}
-	c.exp = Experience{Conflict: true}
+	if m := parenBefore.FindStringSubmatch(before); m != nil && rank == specialtyExperience {
+		return m[1]
+	}
+	return ""
 }
 
-// ParseExperience looks for numeric employer evidence across the job
-// description. An explicit job-level range outranks a narrower skill or
-// leadership minimum. Separate degree-dependent eligibility paths have no
-// common range unless the employer also gives an independent role range.
+// ParseExperience exposes the filter decision without the supporting excerpts.
 func ParseExperience(title, text string) Experience {
-	text = normalizeDurations(htmltext.Normalize(text))
-	title = normalizeDurations(title)
+	exp, _ := ReadExperience(title, text)
+	return exp
+}
+
+// ReadExperience resolves alternatives before applying the two-year veto.
+// Title years keep their existing scope: only role-wide evidence narrows them.
+func ReadExperience(title, text string) (Experience, []ExperienceRequirement) {
+	all := descriptionStatements(text)
+	desc, rank, winner := resolve(all)
+	var titles []statement
+	for _, m := range experienceNumber.FindAllStringSubmatchIndex(title, -1) {
+		if titleYearsRejected(title[:m[0]], title[m[1]:]) {
+			continue
+		}
+		if e := numericExperience(title, m); e.Known && !e.MonthsKnown {
+			titles = append(titles, statement{exp: e, rank: roleExperience, quote: quoteAround(title, m[0], m[1])})
+		}
+	}
+	t, _, ti := resolve(titles)
+	out := combineExperience(desc, rank, t)
+	if out.Conflict {
+		winner = -1
+	} else if out.Selected == "title" || out.Selected == "intersection" && t.Min > desc.Min {
+		winner = len(all) + ti
+	}
+	dm, _ := desc.MinimumMonths()
+	tm, _ := t.MinimumMonths()
+	out.HasTwoYearMinimum = max(dm, tm) >= 24
+	return out, evidence(append(all, titles...), winner)
+}
+
+func descriptionStatements(text string) []statement {
 	text = strings.Map(func(r rune) rune {
 		switch {
 		case r == '\r' || r == '\n':
@@ -149,44 +202,39 @@ func ParseExperience(title, text string) Experience {
 			return ' '
 		case r == '‑' || r == '−':
 			return '-'
-		default:
-			return r
 		}
-	}, text)
-	text = optParenthetical.ReplaceAllString(text, " ")
+		return r
+	}, htmltext.Normalize(text))
 	text = expAbbreviation.ReplaceAllString(text, "$1$2")
+	text = wrappedExperience.ReplaceAllString(text, "$1 $2")
 	text = expHeading.ReplaceAllString(text, "\n$0\n")
-	var best, degreeRequirement experienceChoice
-	optional, alternative, twoYearMinimum := false, false, false
+	var all []statement
+	optional, alternative := false, false
 	for _, clause := range expClause.Split(text, -1) {
 		clause = strings.TrimSpace(clause)
-		switch {
-		case optionalExperienceHeading(clause):
-			optional = true
+		if clause == "" {
 			continue
-		case requiredExperienceHeading(clause):
-			optional = false
-			// Flattened headings may leave their first requirement on the same line.
-			if prefix := expBareRequired.FindString(clause); prefix != "" {
-				clause = strings.TrimSpace(clause[len(prefix):])
-			} else {
-				continue
-			}
 		}
-		if optional || clause == "" {
+		switch {
+		case expBarePreferred.MatchString(clause) || optionalLabel.MatchString(clause):
+			optional, alternative = true, false
 			continue
+		case expHeading.FindString(clause) == clause:
+			optional, alternative = optionalHeading.MatchString(clause), false
+			continue
+		case expBareRequired.MatchString(clause):
+			optional, alternative = false, false
 		}
 		matches := experienceNumber.FindAllStringSubmatchIndex(clause, -1)
-		degrees := len(expDegree.FindAllStringIndex(clause, -1))
-		// A clause that ends in "or" often has its other degree arm in the
-		// next bullet. The other arm can also be in the same sentence.
-		degreeAlternatives := degrees > 0 && expTrailingAlternate.MatchString(clause) ||
-			degrees > 1 && len(matches) > 1 && expAlternate.MatchString(clause)
-		alternative = alternative || degreeAlternatives
-		haveRoleYears := false
-		for _, m := range matches {
-			before, after := clause[:m[0]], clause[m[1]:]
-			rank := experienceRank(before, clause[m[0]:m[1]], after, haveRoleYears)
+		previous := 0
+		for j, m := range matches {
+			next := len(clause)
+			if j+1 < len(matches) {
+				next = matches[j+1][0]
+			}
+			before, after := clause[previous:m[0]], clause[m[1]:next]
+			previous = m[1]
+			rank := experienceRank(before, after, j > 0)
 			if rank == 0 || invalidNumericPrefix(before) {
 				continue
 			}
@@ -194,70 +242,32 @@ func ParseExperience(title, text string) Experience {
 			if !e.Known {
 				continue
 			}
-			if months, stated := e.MinimumMonths(); stated && months >= 24 {
-				twoYearMinimum = true
+			degree := degreeOf(before, after)
+			if degree != "" {
+				rank = roleExperience
 			}
-			if degreeAlternatives {
-				continue
+			if !e.MonthsKnown && !e.MaxOnly && e.Min == e.Max && (explicitRequirement.MatchString(before) || requiredSuffix.MatchString(after) ||
+				degree != "" && (strings.HasSuffix(strings.TrimSpace(before), "plus") || expAfter.MatchString(after))) {
+				e.Max, e.MaxNil = 0, true
 			}
-			if expDegree.MatchString(before) {
-				degreeRequirement.consider(e, rank)
-			} else {
-				best.consider(e, rank)
+			pref := optional && !explicitRequirement.MatchString(before) || expOptionalBefore.MatchString(before) || expOptional.MatchString(after) || typicalCandidate.MatchString(before)
+			s := statement{exp: e, rank: rank, degree: degree, preferred: pref, quote: quoteAround(clause, m[0], m[1]),
+				alternative: alternative || alternateLink.MatchString(before) || alternateStart.MatchString(before)}
+			if degree == "" {
+				s.leadership = expLeadership.MatchString(after)
+				if !s.leadership {
+					s.skill = skillOf(before, after, rank)
+					if s.skill != "" && rank != overallExperience {
+						s.rank = specialtyExperience
+					}
+				}
 			}
-			haveRoleYears = haveRoleYears || rank >= implicitExperience
+			all = append(all, s)
+			alternative = false
 		}
+		alternative = alternateLink.MatchString(clause)
 	}
-	alternative = alternative || degreeRequirement.exp.Conflict
-	switch {
-	case alternative && best.rank < roleExperience:
-		best.exp = Experience{Conflict: true}
-	case !alternative && degreeRequirement.rank > 0:
-		best.consider(degreeRequirement.exp, degreeRequirement.rank)
-	}
-	titleExp := parseTitleYears(title)
-	if months, stated := titleExp.MinimumMonths(); stated && months >= 24 {
-		twoYearMinimum = true
-	}
-	out := combineExperience(best.exp, best.rank, titleExp)
-	out.HasTwoYearMinimum = twoYearMinimum
-	return out
-}
-
-// normalizeDurations rewrites word-form amounts and ranges whose unit is
-// repeated on both ends ("5 years to 13Years") into the digit form the
-// number pattern already reads. A hyphenated "two-year" bond is not a range.
-func normalizeDurations(s string) string {
-	s = spelledDuration.ReplaceAllStringFunc(s, func(match string) string {
-		m := spelledDuration.FindStringSubmatch(match)
-		start := smallNumbers[strings.ToLower(m[1])]
-		if m[2] == "" {
-			return strconv.Itoa(start) + m[3]
-		}
-		return strconv.Itoa(start) + "-" + strconv.Itoa(smallNumbers[strings.ToLower(m[2])]) + m[3]
-	})
-	return yearUnitSpan.ReplaceAllString(s, "$1-$2 years")
-}
-
-// parseTitleYears treats a years amount written in the employer title as
-// employer evidence. Months are left to the description so a contract length
-// in the title is not copied into the experience filter. A duration the title
-// itself marks preferred or optional, and a company-age or contract span, is
-// not a job requirement.
-func parseTitleYears(title string) Experience {
-	var choice experienceChoice
-	for _, m := range experienceNumber.FindAllStringSubmatchIndex(title, -1) {
-		before, after := title[:m[0]], title[m[1]:]
-		if titleYearsRejected(before, after) {
-			continue
-		}
-		e := numericExperience(title, m)
-		if !e.Known || e.MonthsKnown {
-			continue
-		}
-		choice.consider(e, roleExperience)
-	}
-	return choice.exp
+	return all
 }
 
 func titleYearsRejected(before, after string) bool {
@@ -268,7 +278,7 @@ func titleYearsRejected(before, after string) bool {
 	if runes := []rune(after); len(runes) > 48 {
 		nearAfter = string(runes[:48])
 	}
-	return invalidNumericPrefix(before) || notExp.MatchString(nearBefore) || expOther.MatchString(nearAfter) ||
+	return invalidNumericPrefix(before) || unrelatedDuration.MatchString(nearBefore) || notExp.MatchString(nearBefore) || expOther.MatchString(nearAfter) ||
 		companyTenure.MatchString(nearBefore) || titleUnrelated.MatchString(nearBefore) ||
 		titleOptionalBefore.MatchString(nearBefore) || expOptional.MatchString(nearAfter) ||
 		titleOptionalAfter.MatchString(nearAfter)
@@ -346,53 +356,36 @@ func intersectYears(a, b Experience) (Experience, bool) {
 	return Experience{Min: low, Max: high, MaxNil: open, Known: true}, true
 }
 
-func optionalExperienceHeading(clause string) bool {
-	if expBarePreferred.MatchString(clause) {
-		return true
-	}
-	if match := expHeading.FindString(clause); strings.TrimSpace(match) != clause || clause == "" {
-		return false
-	}
-	first := strings.ToLower(strings.Fields(clause)[0])
-	return first == "preferred" || first == "desired" || first == "nice" || first == "nice-to-have" ||
-		first == "good" || first == "good-to-have" || first == "the" || first == "benefits" || first == "employee"
-}
-
-func requiredExperienceHeading(clause string) bool {
-	return expBareRequired.MatchString(clause) || clause != "" && expHeading.FindString(clause) == clause
-}
-
-func experienceRank(before, duration, after string, haveRoleYears bool) int {
+func experienceRank(before, after string, haveRoleYears bool) int {
 	if notExp.MatchString(before) || companyTenure.MatchString(before) ||
-		expOther.MatchString(after) || expOptional.MatchString(after) || expOptionalBefore.MatchString(before) {
+		expOther.MatchString(after) || unrelatedDuration.MatchString(before) {
 		return 0
 	}
 	statedExperience := expBefore.MatchString(before) || expAfter.MatchString(after)
 	plainDuration := (expStandalone.MatchString(before) || expRequirement.MatchString(before)) &&
 		strings.Trim(after, " \t:-–—.()[]") == ""
 	labeledOverall := expOverallBefore.MatchString(before) || expOverallAfter.MatchString(after)
-	if !statedExperience && !plainDuration && !labeledOverall && !expActivity.MatchString(after) &&
-		!expDomain.MatchString(after) && !(expOfField.MatchString(after) && expRequirement.MatchString(before+duration)) {
+	if !statedExperience && !usually.MatchString(before) && !plainDuration && !labeledOverall && !expActivity.MatchString(after) &&
+		!expDomain.MatchString(after) && !expOfField.MatchString(after) && !expDegreeLink.MatchString(before) {
 		return 0
 	}
 	if haveRoleYears && expSubordinate.MatchString(before) {
 		return specialtyExperience
 	}
-	if expOverallBefore.MatchString(before) || expOverallAfter.MatchString(after) {
+	if labeledOverall {
 		return overallExperience
 	}
 	if narrowExperience(before, after) {
 		return specialtyExperience
 	}
-	if statedExperience || plainDuration || labeledOverall {
+	if statedExperience || plainDuration || expOfField.MatchString(after) {
 		return roleExperience
 	}
 	return implicitExperience
 }
 
-// narrowExperience is a skill, methodology, or leadership duration. It must
-// not replace a broader work, industry, or total requirement. A posting whose
-// only number is this specific still keeps it.
+// A skill or leadership duration can raise the required minimum, but its
+// upper end does not cap overall experience or narrow a title band.
 func narrowExperience(before, after string) bool {
 	if expSpecialty.MatchString(after) || expActivity.MatchString(after) || expLeadership.MatchString(after) {
 		return true
@@ -427,17 +420,31 @@ func numericExperience(clause string, m []int) Experience {
 		}
 		return strings.ToLower(clause[m[2*n]:m[2*n+1]])
 	}
-	a, _ := strconv.Atoi(part(2))
+	number := func(value string) int {
+		if n, ok := smallNumbers[value]; ok {
+			return n
+		}
+		whole, _, _ := strings.Cut(value, ".")
+		n, _ := strconv.Atoi(whole)
+		return n
+	}
+	a := number(part(2))
 	b := a
 	end := part(3)
 	if end != "" {
-		b, _ = strconv.Atoi(end)
+		b = number(end)
 	}
 	unit, bound := part(5), part(1)
+	if label := expLimit.FindStringSubmatch(clause[:m[0]]); label != nil {
+		bound = strings.ToLower(label[1])
+	}
 	months := strings.HasPrefix(unit, "m")
 	plus := part(4) != "" || part(6) != ""
 	minOnly := end == "" && (plus || strings.HasPrefix(bound, "min") ||
 		bound == "at least" || bound == "over" || bound == "more than" || bound == ">" || bound == "≥")
+	if unit == "years" && plus && usually.MatchString(clause[:m[0]]) {
+		minOnly = true
+	}
 	maxOnly := strings.HasPrefix(bound, "max") || bound == "up to"
 	if a > b || (!months && b > 60) || (months && b > 720) || (maxOnly && (a != b || plus)) {
 		return Experience{}
