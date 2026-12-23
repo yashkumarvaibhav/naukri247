@@ -387,7 +387,7 @@ func runSeeds(args []string) int {
 	}
 	fs := flag.NewFlagSet("seeds verify", flag.ContinueOnError)
 	seedPath := fs.String("seed", "", "seed csv")
-	keep := fs.String("keep", "", "write boards that returned an India job")
+	keep := fs.String("keep", "", "export quality-screened candidates for discovery review (requires --count-tech)")
 	careerPages := fs.Int("career-pages", 100, "career page limit per run (JSON-LD cap 200, Freshteam cap 40, Teamtailor cap 50)")
 	report := fs.String("report", "", "write every verification result as JSON")
 	httpReport := fs.String("http-report", "", "write verification HTTP status counts by host as JSON")
@@ -397,6 +397,10 @@ func runSeeds(args []string) int {
 	platformName := fs.String("platform", "", "only this platform")
 	limit := fs.Int("limit", 0, "max boards")
 	if err := fs.Parse(args[1:]); err != nil {
+		return 2
+	}
+	if *keep != "" && !*countTech {
+		fmt.Fprintln(os.Stderr, "--keep requires --count-tech. Witness verification cannot qualify a board.")
 		return 2
 	}
 	cfg, err := config.Load()
@@ -449,11 +453,17 @@ func runSeeds(args []string) int {
 					return
 				}
 			}
-			techField := "tech_witness"
-			if *countTech {
+			techField, quality := "tech_witness", ""
+			if s := line.Sample; s != nil {
 				techField = "india_tech"
+				reason := line.AdmissionReason(time.Now())
+				if reason == "" {
+					reason = "quality_pass"
+				}
+				quality = fmt.Sprintf(" distinct=%d duplicates=%d outside_india=%d india_unsure=%d india_other=%d complete=%v admission=%s",
+					s.Distinct, s.Duplicates, s.OutsideIndia, s.Unsure, s.Other, s.Complete, reason)
 			}
-			fmt.Printf("%s %s %s india=%d %s=%d total=%d truncated=%v %s\n", line.Status, line.Board.Platform, line.Board.Key(), line.India, techField, line.Tech, line.Total, line.Truncated, line.Detail)
+			fmt.Printf("%s %s %s india=%d %s=%d total=%d truncated=%v%s %s\n", line.Status, line.Board.Platform, line.Board.Key(), line.India, techField, line.Tech, line.Total, line.Truncated, quality, line.Detail)
 		},
 	})
 	if checkpointErr != nil {
@@ -465,13 +475,10 @@ func runSeeds(args []string) int {
 		return 1
 	}
 	var ok, dead, empty, robots int
-	var kept []seed.Board
 	for _, line := range lines {
 		switch line.Status {
 		case "ok":
 			ok++
-			b := line.Board
-			kept = append(kept, b)
 		case "empty":
 			empty++
 		case "robots", "robots_unavailable":
@@ -501,13 +508,35 @@ func runSeeds(args []string) int {
 		}
 	}
 	if *keep != "" {
+		kept := screenedCandidates(lines, time.Now())
 		if err := seed.Write(*keep, kept); err != nil {
 			fmt.Fprintln(os.Stderr, "cannot write kept boards")
 			return 1
 		}
-		fmt.Printf("wrote %d boards\n", len(kept))
+		fmt.Printf("wrote %d candidates for discovery identity and budget checks\n", len(kept))
 	}
 	return 0
+}
+
+// --keep exports a candidate list. It has no seed baseline or runtime budget
+// and cannot replace the discovery promotion step.
+func screenedCandidates(lines []crawl.VerifyLine, now time.Time) []seed.Board {
+	counts := map[seed.ReportBoard]int{}
+	key := func(b seed.Board) seed.ReportBoard {
+		k := b.ReportBoard()
+		k.Key = strings.ToLower(k.Key)
+		return k
+	}
+	for _, line := range lines {
+		counts[key(line.Board)]++
+	}
+	var kept []seed.Board
+	for _, line := range lines {
+		if counts[key(line.Board)] == 1 && line.AdmissionReason(now) == "" {
+			kept = append(kept, line.Board)
+		}
+	}
+	return kept
 }
 
 func openDB() (config.Config, *store.Store, error) {

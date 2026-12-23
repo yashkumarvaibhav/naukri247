@@ -9,7 +9,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -28,11 +30,16 @@ type decision struct {
 	board   seed.Board
 	receipt crawl.VerifyLine
 	outcome string
+	reason  string
 	cold    int
 	seconds int
 }
 
 func promote(seedFile, candidateFile, receiptDir, outDir, date string, baseline int) error {
+	return promoteAt(seedFile, candidateFile, receiptDir, outDir, date, baseline, time.Now())
+}
+
+func promoteAt(seedFile, candidateFile, receiptDir, outDir, date string, baseline int, now time.Time) error {
 	if _, err := time.Parse(time.DateOnly, date); err != nil {
 		return err
 	}
@@ -58,26 +65,36 @@ func promote(seedFile, candidateFile, receiptDir, outDir, date string, baseline 
 		companies.add(b)
 	}
 	budget := deadlineSeconds - max(baseline, workdayPlanningSeconds)
-	var used int
+	candidateCount := map[string]int{}
+	for _, candidate := range candidates {
+		candidateCount[boardKey(candidate)]++
+	}
+	var used, reviewed, promoted int
 	var rows []decision
 	for _, candidate := range candidates {
 		key := boardKey(candidate)
-		line, checked := receipts[key]
-		row := decision{board: candidate, receipt: line}
+		group, checked := receipts[key]
+		line := group.first
+		row := decision{board: candidate, receipt: line, outcome: "review"}
 		switch {
-		case !checked:
-			row.outcome = "pending"
-		case line.Status != "ok":
-			row.outcome = line.Status
-		case line.Truncated:
-			row.outcome = "incomplete"
-		case line.Tech < 1 || line.India < line.Tech || line.Requests < 1 || !typeTotalMatches(line):
-			return fmt.Errorf("incomplete tech count or request receipt for %s", key)
-		case companyKey(candidate.Company) == "":
-			row.outcome = "unclear company"
 		case known[key]:
 			row.outcome = "duplicate board"
+		case candidateCount[key] > 1:
+			row.reason = "ambiguous_candidate"
+		case candidate.InactiveReason != "":
+			row.reason = "inactive_board"
+		case companyKey(candidate.Company) == "":
+			row.outcome = "unclear company"
+		case !checked:
+			row.reason = "missing_receipt"
+		case group.conflict:
+			row.reason = "conflicting_receipts"
+		case !matchesCandidate(line.Board, candidate):
+			row.reason = "board_mismatch"
 		default:
+			if row.reason = line.AdmissionReason(now); row.reason != "" {
+				break
+			}
 			b := row.board
 			if name := strings.TrimSpace(line.BoardName); safeCompanyName(name, b) {
 				b.Company = name
@@ -93,20 +110,27 @@ func promote(seedFile, candidateFile, receiptDir, outDir, date string, baseline 
 			}
 			b.HowFound = "02b-lite " + b.HowFound + " | seeds verify " + date
 			row.outcome, row.board = "promoted", b
+			promoted++
 			used += row.seconds
 			companies.add(b)
 			known[key] = true
 			existing = append(existing, b)
+		}
+		if row.outcome == "review" {
+			reviewed++
+		} else {
+			row.reason = row.outcome
 		}
 		rows = append(rows, row)
 	}
 	if err := seed.Write(filepath.Join(outDir, "seed_boards.csv"), existing); err != nil {
 		return err
 	}
-	fmt.Printf("verification_receipts=%d eligible_budget_seconds=%d estimated_added_seconds=%d\n", len(receipts), budget, used)
+	fmt.Printf("verification_receipts=%d eligible_budget_seconds=%d estimated_added_seconds=%d promoted=%d review=%d\n", len(receipts), budget, used, promoted, reviewed)
 	return writeCSV(filepath.Join(outDir, "results.csv"), []string{
 		"system", "board", "sources", "status", "outcome", "india", "india_tech", "full_time", "internship",
 		"other_stated", "unknown_type", "verify_requests", "verify_ms", "estimated_cold_requests", "budget_seconds",
+		"reason", "total", "distinct", "duplicates", "outside_india", "india_unsure", "india_other", "complete", "started_unix",
 	}, func(w *csv.Writer) {
 		for _, row := range rows {
 			line := row.receipt
@@ -118,15 +142,34 @@ func promote(seedFile, candidateFile, receiptDir, outDir, date string, baseline 
 				}
 			}
 			other := line.Tech - line.JobTypes["full-time"] - line.JobTypes["internship"] - line.JobTypes["unknown"]
-			writeRow(w, []string{row.board.Platform, boardKey(row.board), strings.Join(sources, " "), line.Status, row.outcome,
+			// Leave unavailable evidence blank on historical and witness receipts.
+			var sample [7]string
+			if s := line.Sample; s != nil {
+				sample = [7]string{intString(s.Distinct), intString(s.Duplicates), intString(s.OutsideIndia),
+					intString(s.Unsure), intString(s.Other), strconv.FormatBool(s.Complete), strconv.FormatInt(s.StartedUnix, 10)}
+			}
+			fields := []string{row.board.Platform, boardKey(row.board), strings.Join(sources, " "), line.Status, row.outcome,
 				intString(line.India), intString(line.Tech), intString(line.JobTypes["full-time"]), intString(line.JobTypes["internship"]),
 				intString(other), intString(line.JobTypes["unknown"]), intString(line.Requests), intString(int(line.DurationMillis)),
-				intString(row.cold), intString(row.seconds)})
+				intString(row.cold), intString(row.seconds), row.reason, intString(line.Total)}
+			writeRow(w, append(fields, sample[:]...))
 		}
 	})
 }
 
-func readReceipts(dir string) (map[string]crawl.VerifyLine, error) {
+// Discovery provenance can be augmented during review. All fields affecting
+// source selection, employer identity, activity or location must still match.
+func matchesCandidate(verified, candidate seed.Board) bool {
+	verified.HowFound = candidate.HowFound
+	return verified == candidate
+}
+
+type receiptGroup struct {
+	first    crawl.VerifyLine
+	conflict bool
+}
+
+func readReceipts(dir string) (map[string]receiptGroup, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, err
@@ -136,7 +179,19 @@ func readReceipts(dir string) (map[string]crawl.VerifyLine, error) {
 	if err != nil {
 		return nil, err
 	}
-	receipts := map[string]crawl.VerifyLine{}
+	receipts := map[string]receiptGroup{}
+	// A checkpoint and its final report can contain the same observation.
+	// Never choose a winner by filename or allow a later success to erase a hold.
+	record := func(line crawl.VerifyLine) {
+		key := boardKey(line.Board)
+		group, found := receipts[key]
+		if !found {
+			group.first = line
+		} else if !reflect.DeepEqual(group.first, line) {
+			group.conflict = true
+		}
+		receipts[key] = group
+	}
 	for _, path := range files {
 		data, err := root.ReadFile(path)
 		if err != nil {
@@ -147,7 +202,7 @@ func readReceipts(dir string) (map[string]crawl.VerifyLine, error) {
 			return nil, fmt.Errorf("decode %s: %w", filepath.Base(path), err)
 		}
 		for _, line := range lines {
-			receipts[boardKey(line.Board)] = line
+			record(line)
 		}
 	}
 	f, err := root.Open("progress.jsonl")
@@ -165,7 +220,7 @@ func readReceipts(dir string) (map[string]crawl.VerifyLine, error) {
 		if err := json.Unmarshal(scanner.Bytes(), &line); err != nil {
 			return nil, fmt.Errorf("decode verification checkpoint: %w", err)
 		}
-		receipts[boardKey(line.Board)] = line
+		record(line)
 	}
 	return receipts, scanner.Err()
 }
@@ -176,14 +231,6 @@ func safeCompanyName(name string, b seed.Board) bool {
 	key := companyKey(name)
 	return len(name) <= 100 && len(key) >= 3 && !strings.ContainsAny(name, "\r\n<>:;/@") &&
 		slices.Contains(companyAliases(b), key)
-}
-
-func typeTotalMatches(line crawl.VerifyLine) bool {
-	total := 0
-	for _, n := range line.JobTypes {
-		total += n
-	}
-	return total == line.Tech
 }
 
 // Model every promoted board serially. Include an extra cold robots request,
