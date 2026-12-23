@@ -65,7 +65,7 @@ func scoreExperienceContexts(t *testing.T) {
 	for _, sample := range []struct {
 		file       string
 		n, minimum int
-	}{{"experience-context", 98, 89}, {"experience-context2", 100, 97}} {
+	}{{"experience-context", 98, 90}, {"experience-context2", 100, 97}} {
 		file, n := sample.file, sample.n
 		t.Run(file, func(t *testing.T) {
 			type score struct{ correct, total int }

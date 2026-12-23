@@ -24,7 +24,7 @@ type statement struct {
 	rank                               int
 	degree, skill, quote               string
 	leadership, preferred, alternative bool
-	specific                           bool
+	specific, relative                 bool
 }
 
 func (s statement) evidence() ExperienceRequirement {
@@ -145,7 +145,8 @@ func resolve(all []statement) (Experience, int, int) {
 		if e.MonthsKnown || e.MaxNil || !e.MaxOnly && e.Min == e.Max || s.rank < roleExperience {
 			continue
 		}
-		if best.rank == overallExperience && s.rank != overallExperience && !e.MaxOnly && e.Min < out.Min {
+		narrower := best.rank == overallExperience && s.specific || !best.relative && s.relative
+		if narrower && !e.MaxOnly && e.Min < out.Min {
 			continue
 		}
 		if !s.specific && e.Max < roleFloor {

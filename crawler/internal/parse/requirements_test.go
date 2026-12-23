@@ -55,6 +55,8 @@ func TestApplicantScope(t *testing.T) {
 		"Learn from mentors with cumulative 20+ years of experience.",
 		"We have won this award eight years in a row.",
 		"Minimum 25 years of experience.",
+		"Minimum 300 months of experience.",
+		"Experience:\nWhat success looks like\n12 months: deliver the roadmap.",
 		"Onboarding\n3 months: pair with a senior. 12 months: lead a project.",
 		"What you will own in 12 months as models improve.",
 		"5+ years preferred.",
@@ -105,9 +107,12 @@ func TestSimultaneousScopeAndAlternatives(t *testing.T) {
 	}{
 		{"Required skills\nJava: 10+ years\nSQL: 3+ years\nPython: 5+ years", 10, 0, false},
 		{"Required experience\n7-9 years overall. 4-6 years relevant.", 7, 9, false},
+		{"Requirements\nExperience: 7-9 years. Relevant experience: 4-6 years.", 7, 9, false},
 		{"Requirements\n4-6 years of relevant experience. 7-9 years overall.", 7, 9, false},
 		{"Requirements\n4-6 years of experience in Linux administration. 8+ years of overall experience.", 8, 0, false},
 		{"Requirements\n10+ years of Unix administration. 3+ years in cloud engineering. 5+ years of scripting. 3-5 years of hardware management.", 10, 0, false},
+		{"Requirements\nExperience: 2-5 years. 6-9 years overall.", 0, 0, true},
+		{"Requirements\nExperience: 2-7 years. 6-9 years overall.", 6, 7, false},
 		{"Requirements\n2-5 years overall. 6-9 years overall.", 0, 0, true},
 		{"Qualifications\n4–7 years overall. 6–8 years of total experience.", 6, 7, false},
 		{"Requirements\n3+ years with a Bachelor's or 6+ years of equivalent experience.", 3, 0, false},
@@ -119,5 +124,13 @@ func TestSimultaneousScopeAndAlternatives(t *testing.T) {
 		if e.Conflict != tc.conflict || e.Known == tc.conflict || e.Min != tc.min || e.Max != tc.max || e.Known && (e.MaxNil != (tc.max == 0) || e.HasTwoYearMinimum != (tc.min >= 2)) {
 			t.Errorf("%q %+v", tc.text, e)
 		}
+	}
+}
+
+func TestExperienceMonthUpperLimit(t *testing.T) {
+	e, items := ReadExperience("", "Up to 300 months of experience.")
+	if !e.Known || !e.MonthsMaxOnly || e.Min != 0 || e.MonthsMax != 300 || e.HasTwoYearMinimum ||
+		len(items) != 1 || items[0].Min != nil || !items[0].Selected {
+		t.Fatalf("upper limit became a minimum: %+v %+v", e, items)
 	}
 }

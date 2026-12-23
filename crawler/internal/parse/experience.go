@@ -283,6 +283,9 @@ func descriptionStatements(text string) []statement {
 			all = appendBands(all, s, before)
 			alternative = false
 		}
+		// A standalone experience heading can label the next amount.
+		// It must not turn a later onboarding timeline into experience.
+		experienceHeading = experienceLabel.MatchString(clause)
 		alternative = alternateLink.MatchString(clause)
 	}
 	return all
@@ -335,6 +338,7 @@ func classifyStatement(e Experience, rank int, before, after string, optional bo
 		}
 	}
 	s.specific = s.rank < roleExperience || s.rank != overallExperience && degree == "" && fieldDuration.MatchString(after)
+	s.relative = relativeBefore.MatchString(before) || relativeAfter.MatchString(after)
 	return s
 }
 
@@ -456,7 +460,7 @@ func experienceRank(before, after string, haveRoleYears bool) int {
 	if expStandalone.MatchString(before) && amountPreferred.MatchString(after) {
 		return roleExperience
 	}
-	if !statedExperience && !usually.MatchString(before) && !plainDuration && !labeledOverall && !expActivity.MatchString(after) &&
+	if !statedExperience && !relativeAfter.MatchString(after) && !usually.MatchString(before) && !plainDuration && !labeledOverall && !expActivity.MatchString(after) &&
 		!expDomain.MatchString(after) && !expOfField.MatchString(after) && !expDegreeLink.MatchString(before) {
 		return 0
 	}
@@ -469,7 +473,7 @@ func experienceRank(before, after string, haveRoleYears bool) int {
 	if narrowExperience(before, after) {
 		return specialtyExperience
 	}
-	if statedExperience || plainDuration || expOfField.MatchString(after) {
+	if statedExperience || plainDuration || expOfField.MatchString(after) || relativeAfter.MatchString(after) {
 		return roleExperience
 	}
 	return implicitExperience
@@ -550,6 +554,7 @@ func numericExperience(clause string, m []int) Experience {
 		e := monthsToYears(a, b, plus && end == "")
 		e.MonthsMinOnly, e.MonthsMaxOnly = minOnly, maxOnly
 		if maxOnly {
+			e.Min = 0
 			e.MonthsMin = 0
 		}
 		return e

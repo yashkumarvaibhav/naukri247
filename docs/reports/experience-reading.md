@@ -8,6 +8,7 @@
 - Added labelled skill minima and kept optional amounts in the evidence without selecting them.
 
 - Replaced the short TSV and its alternate assertions with two context samples. Full history follows below.
+- Preserved overlap and conflicts for ordinary role headers, limited standalone month labels to the following amount, and ensured an upper-only month statement cannot manufacture a minimum. Kept `extract.Version` at 6.
 
 ## Correction after the live trial
 
