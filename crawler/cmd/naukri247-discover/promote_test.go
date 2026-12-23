@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/admissiontest"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/crawl"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
@@ -158,4 +159,49 @@ func TestBudgetCostsRetainCadenceAndElapsedFloor(t *testing.T) {
 			t.Errorf("%+v got %d cold and %d seconds", tc, cold, seconds)
 		}
 	}
+}
+
+func TestGreenhousePromotion(t *testing.T) {
+	admissiontest.Greenhouse(t, func(t *testing.T, line crawl.VerifyLine, reason string) {
+		dir := t.TempDir()
+		original := seed.Board{Company: "Previous", Platform: "greenhouse", Token: "previous", Domain: "previous.test"}
+		base, candidates, out := filepath.Join(dir, "existing.csv"), filepath.Join(dir, "candidates.csv"), filepath.Join(dir, "out")
+		if err := seed.Write(base, []seed.Board{original}); err != nil {
+			t.Fatal(err)
+		}
+		if err := seed.Write(candidates, []seed.Board{line.Board}); err != nil {
+			t.Fatal(err)
+		}
+		data, err := json.Marshal([]crawl.VerifyLine{line})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "receipt.json"), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := promoteAt(base, candidates, dir, out, "2026-12-23", workdayPlanningSeconds, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		boards, err := seed.Load(filepath.Join(out, "seed_boards.csv"))
+		if err != nil || len(boards) == 0 || boards[0] != original {
+			t.Fatalf("proposal=%v err=%v", boards, err)
+		}
+		data, err = os.ReadFile(filepath.Join(out, "results.csv"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows, err := csv.NewReader(bytes.NewReader(data)).ReadAll()
+		if err != nil || len(rows) != 2 {
+			t.Fatalf("rows=%v err=%v", rows, err)
+		}
+		field := func(name string) string { return rows[1][slices.Index(rows[0], name)] }
+		if reason != "" {
+			if len(boards) != 1 || field("outcome") != "review" || field("reason") != reason ||
+				field("estimated_cold_requests") != "0" || field("budget_seconds") != "0" {
+				t.Errorf("want review %s with zero cost, proposal=%d result=%v", reason, len(boards), rows[1])
+			}
+		} else if len(boards) != 2 || boards[1].Token != line.Board.Token || field("outcome") != "promoted" || field("budget_seconds") == "0" {
+			t.Errorf("want promoted, proposal=%d result=%v", len(boards), rows[1])
+		}
+	})
 }

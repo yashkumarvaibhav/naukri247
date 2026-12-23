@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/admissiontest"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/crawl"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
@@ -25,4 +26,13 @@ func TestKeepRequiresFullEvidence(t *testing.T) {
 	if len(got) != 1 || got[0] != line.Board {
 		t.Fatalf("kept=%+v", got)
 	}
+}
+
+func TestGreenhouseCandidateExport(t *testing.T) {
+	admissiontest.Greenhouse(t, func(t *testing.T, line crawl.VerifyLine, reason string) {
+		got := screenedCandidates([]crawl.VerifyLine{line}, time.Now())
+		if (reason != "" && len(got) != 0) || (reason == "" && (len(got) != 1 || got[0] != line.Board)) {
+			t.Errorf("reason=%q exported=%v", reason, got)
+		}
+	})
 }
