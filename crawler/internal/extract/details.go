@@ -1,6 +1,10 @@
 package extract
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/parse"
+)
 
 // Fact strings, ints, and lists keep a stable JSON shape after a database
 // round trip. PostgreSQL jsonb does not preserve key order; remarshalling
@@ -102,6 +106,9 @@ type Details struct {
 	JDLanguage                *strFact              `json:"jd_language,omitempty"`
 	HasAttachment             *boolFact             `json:"has_attachment,omitempty"`
 	AttachmentURL             *strFact              `json:"attachment_url,omitempty"`
+
+	ExperienceRequirements []parse.ExperienceRequirement `json:"experience_requirements,omitempty"`
+
 	// RoleEvidence is the Stage 2 contract. Nil on rows written before it existed.
 	RoleEvidence json.RawMessage `json:"role_evidence,omitempty"`
 }

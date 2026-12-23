@@ -103,3 +103,33 @@ func TestExperienceRequirements(t *testing.T) {
 		t.Errorf("stale evidence %v %s", err, empty)
 	}
 }
+
+func TestStoredExperienceReading(t *testing.T) {
+	for _, tc := range []struct {
+		field, text, selected string
+		fresher               bool
+	}{
+		{"5-7 Years", "1+ year of experience with Go", "5-7 Years", false},
+		{"1 year 6 months", "2 years of experience with Java", "1 year 6 months", false},
+		{"Fresher", "3 years of experience with Go", "", true},
+		{"", "4+ years in Java or 1+ year in Go", "4+ years in Java or 1+ year in Go", true},
+	} {
+		r := Run(Input{Title: "Engineer", Experience: tc.field, Text: tc.text})
+		c, err := ExtractStoredCoverage("Engineer", tc.text, r.JobType, r.DetailsJSON)
+		if err != nil || c.Exp != r.Exp || c.Fresher != tc.fresher || c.Suggested != nil {
+			t.Fatalf("replay %+v %v", c, err)
+		}
+		selected := 0
+		for _, item := range c.details().ExperienceRequirements {
+			if item.Selected {
+				selected++
+				if !item.Required || item.Quote != tc.selected {
+					t.Errorf("unexpected selected statement %+v", item)
+				}
+			}
+		}
+		if tc.selected != "" && selected != 1 || tc.selected == "" && selected != 0 {
+			t.Errorf("%s selected=%d", tc.field, selected)
+		}
+	}
+}
