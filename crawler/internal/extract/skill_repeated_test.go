@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -92,5 +93,42 @@ func scoreRepeated(t *testing.T) {
 		if !index[hash] {
 			t.Errorf("missing reviewed digest %s", hash)
 		}
+	}
+}
+
+func TestReviewedClauseLoader(t *testing.T) {
+	const valid = `{"hash":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","employers":["Example"],"first":"one two three four"}`
+	if _, err := loadIgnoredClauses([]byte("[" + valid + "]")); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{
+		"null", "[]", "[{}]", "[" + valid + "," + valid + "]", "[" + valid + "] []",
+		"[" + strings.Replace(valid, "0123", "G123", 1) + "]",
+		"[" + strings.Replace(valid, "0123", "", 1) + "]",
+		"[" + strings.Replace(valid, "Example", " ", 1) + "]",
+		"[" + strings.Replace(valid, "Example", `Example","Example`, 1) + "]",
+		"[" + strings.Replace(valid, "four", "four five", 1) + "]",
+		"[" + strings.Replace(valid, "four", "FOUR", 1) + "]",
+		"[" + strings.Replace(valid, "first", "sentence", 1) + "]",
+	} {
+		if _, err := loadIgnoredClauses([]byte(bad)); err == nil {
+			t.Errorf("accepted bad entry %q", bad)
+		}
+	}
+}
+
+func TestReviewedClauseBoundaries(t *testing.T) {
+	if got := normalizeClause("  ÉTÉ_ß … 世界  Ａ3 + 42—年! "); got != "été ß 世界 ａ3 42 年" {
+		t.Fatalf("normalized %q", got)
+	}
+	for _, head := range []string{"", "Required", "Responsibilities", "Who can apply", "Preferred Skills"} {
+		text := head + "\nPython;  ACCELDATA—FOR...ALL!  ; SQL"
+		got := companyLineSkills(text)
+		if slices.Contains(got, "Acceldata") || !slices.Contains(got, "Python") || !slices.Contains(got, "SQL") {
+			t.Errorf("%s: %v", head, got)
+		}
+	}
+	if !slices.Contains(companyLineSkills("Experience with Acceldata for all deployments"), "Acceldata") {
+		t.Error("partial clause matched")
 	}
 }
