@@ -374,6 +374,8 @@ func TestFillAmbiguousMeanings(t *testing.T) {
 		{"Root cause analysis", "Conduct RCA on incidents", "Order RCA cables"},
 		{"Product requirements", "Write PRDs", "Deploy to PRD"},
 		{"User acceptance testing", "Conduct UAT", "Use the UAT environment"},
+		{"User acceptance testing", "Run UAT with customers", "Perform UAT and production patching"},
+		{"User acceptance testing", "Lead the UAT phase", "Deploy builds into DEV/UAT/PROD"},
 		{"Go-to-market", "Create a GTM strategy", "Go to market to buy supplies"},
 		{"CDC", "Streaming CDC ingestion", "Follow CDC guidelines"},
 		{"Oracle Database", "Spring, Oracle and JDBC", "Oracle ERP system"},
