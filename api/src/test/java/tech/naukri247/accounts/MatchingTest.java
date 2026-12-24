@@ -26,7 +26,7 @@ class MatchingTest {
   void mergedNamesMatchWithoutFamilyOrImplicationCredit() {
     var legacy = fitJob(List.of("AWS Redshift", "Redshift"), List.of("AWS Redshift")).build();
     var same = score(recent("Redshift"), fitSearch(), legacy);
-    assertEquals(1000, same.components().skills());
+    assertEquals(333, same.components().skills());
     assertEquals(List.of("Redshift"), same.reasons().matchedSkills());
     var related =
         fitJob(List.of("Spring", "Java", "AWS", "Kubernetes", "Docker"), List.of()).build();
@@ -59,7 +59,7 @@ class MatchingTest {
 
   @Test
   void bandEdgesComeFromTheScore() {
-    var perfect = score(recent("Java"), fitSearch(), fitJob(List.of("Java"), List.of()).build());
+    var perfect = score(recent("Java", "SQL", "Go"), fitSearch(), fitJob(List.of("Java", "SQL", "Go"), List.of()).build());
     assertScore(perfect, 100, "Strong match", 1000, 1000, 1000, 1000);
 
     var strongEdge =
@@ -71,20 +71,21 @@ class MatchingTest {
 
     var goodEdge =
         score(
-            profile(names("Matchskill", 9), names("Prefskill", 2)),
+            profile(names("Matchskill", 2), names("Prefskill", 1)),
             fitSearch(),
-            fitJob(names("Matchskill", 9), names("Prefskill", 23)).build());
-    assertScore(goodEdge, 79, "Good match", 580, 1000, 1000, 1000);
+            fitJob(names("Matchskill", 3), names("Prefskill", 3)).build());
+    assertScore(goodEdge, 79, "Good match", 583, 1000, 1000, 1000);
 
-    var goodFloor = score(recent("Java"), missSearch(), missJob(List.of("Java")));
-    assertScore(goodFloor, 60, "Good match", 1000, 500, 0, 0);
+    var goodFloor =
+        score(custom("Matchskill", 4), missSearch(), missJob(names("Matchskill", 5)));
+    assertScore(goodFloor, 60, "Good match", 800, 1000, 0, 0);
 
     var possibleEdge =
         score(
-            profile(names("Matchskill", 16), List.of("Prefskill0")),
+            profile(names("Matchskill", 2), names("Prefskill", 1)),
             missSearch(),
-            missJob(names("Matchskill", 16), List.of("Prefskill0", "Prefskill1")));
-    assertScore(possibleEdge, 59, "Possible match", 980, 500, 0, 0);
+            missJob(names("Matchskill", 2), names("Prefskill", 3)));
+    assertScore(possibleEdge, 59, "Possible match", 777, 1000, 0, 0);
 
     var possibleFloor =
         score(custom("Matchskill", 4), zeroSearch(), zeroJob(names("Matchskill", 5)));
@@ -92,17 +93,17 @@ class MatchingTest {
 
     var hidden =
         score(
-            profile(names("Matchskill", 13), List.of()),
+            profile(names("Matchskill", 2), names("Prefskill", 1)),
             zeroSearch(),
-            zeroJob(names("Matchskill", 13), names("Prefskill", 11)));
-    assertScore(hidden, 39, "Show more", 780, 0, 0, 0);
+            zeroJob(names("Matchskill", 2), names("Prefskill", 3)));
+    assertScore(hidden, 39, "Show more", 777, 0, 0, 0);
 
     var none =
-        score(Matching.ProfileSignals.empty(), zeroSearch(), zeroJob(List.of("Matchskill0")));
+        score(recent("Java"), zeroSearch(), zeroJob(List.of("Matchskill0")));
     assertScore(none, 0, "Show more", 0, 0, 0, 0);
 
     var neutral = matching.score(null, null, null);
-    assertScore(neutral, 50, "Possible match", 500, 500, 500, 500);
+    assertScore(neutral, 60, "Possible match", 500, 1000, 500, 500);
     assertEquals("missing", neutral.evidence().skills());
     assertEquals("missing", neutral.evidence().experience());
     assertEquals("missing", neutral.evidence().location());
@@ -116,7 +117,7 @@ class MatchingTest {
   @Test
   void evaluateKeepsEdgesThatPassAndDropsHardMisses() {
     var shown =
-        matching.evaluate(recent("Java"), fitSearch(), fitJob(List.of("Java"), List.of()).build());
+        matching.evaluate(recent("Java", "SQL", "Go"), fitSearch(), fitJob(List.of("Java", "SQL", "Go"), List.of()).build());
     assertTrue(shown.shown());
     assertEquals(100, shown.score());
     assertEquals("Strong match", shown.band());
@@ -126,7 +127,7 @@ class MatchingTest {
     assertEquals(
         "Bengaluru matches your locations. Work mode is remote.", shown.reasons().location());
     assertEquals("Backend matches your roles. Title suggests senior.", shown.reasons().role());
-    assertEquals(List.of("Java"), shown.reasons().matchedSkills());
+    assertEquals(List.of("Go", "Java", "SQL"), shown.reasons().matchedSkills());
     assertEquals(new Matching.YearRange(4, 6), shown.statedExperience());
     assertNull(shown.suggestedExperience());
 
@@ -156,8 +157,8 @@ class MatchingTest {
             person,
             search,
             job().skillsRequired(List.of("Python")).skillsPreferred(List.of("Java")).build());
-    assertEquals(750, required.components().skills());
-    assertEquals(250, preferred.components().skills());
+    assertEquals(333, required.components().skills());
+    assertEquals(111, preferred.components().skills());
     assertTrue(required.score() > preferred.score());
 
     var repeated = recent("js", "javascript", "ecmascript");
@@ -170,14 +171,14 @@ class MatchingTest {
     assertEquals(
         matching.score(repeated, search, mixed).components().skills(),
         matching.score(once, search, mixed).components().skills());
-    assertEquals(750, matching.score(once, search, mixed).components().skills());
+    assertEquals(333, matching.score(once, search, mixed).components().skills());
 
     var kubernetes =
         score(
             recent("k8s"),
             search,
             job().skillsRequired(List.of("k8s", "Kubernetes", "KUBERNETES")).build());
-    assertEquals(1000, kubernetes.components().skills());
+    assertEquals(333, kubernetes.components().skills());
     assertEquals(List.of("Kubernetes"), kubernetes.reasons().matchedSkills());
 
     var go =
@@ -222,11 +223,16 @@ class MatchingTest {
     assertEquals(List.of("React", "TypeScript"), scored.reasons().missingSkills());
     assertEquals("known", scored.evidence().skills());
 
+    var empty = matching.score(Matching.ProfileSignals.empty(), query().build(), opening);
+    assertEquals(500, empty.components().skills());
+    assertEquals("missing", empty.evidence().skills());
+    assertEquals(List.of("Java", "PostgreSQL"), empty.reasons().missingSkills());
+
     var unstated = matching.score(person, query().build(), job().build());
     assertTrue(unstated.reasons().matchedSkills().isEmpty());
     assertTrue(unstated.reasons().missingSkills().isEmpty());
     assertEquals("missing", unstated.evidence().skills());
-    assertEquals(500, unstated.components().skills());
+    assertEquals(150, unstated.components().skills());
   }
 
   @Test
@@ -314,13 +320,13 @@ class MatchingTest {
                 opening)
             .components()
             .skills();
-    assertEquals(1000, recent);
-    assertEquals(1000, boundary);
-    assertEquals(1000, projectOnly);
-    assertEquals(1000, ongoing);
-    assertEquals(850, stale);
-    assertEquals(850, unknownRecency);
-    assertEquals(700, listed);
+    assertEquals(333, recent);
+    assertEquals(333, boundary);
+    assertEquals(333, projectOnly);
+    assertEquals(333, ongoing);
+    assertEquals(283, stale);
+    assertEquals(283, unknownRecency);
+    assertEquals(233, listed);
     assertTrue(recent > stale && stale > listed);
   }
 
@@ -439,7 +445,7 @@ class MatchingTest {
     var open =
         matching.score(Matching.ProfileSignals.empty(), query().experience(0, 10).build(), title);
     assertEquals("inferred", open.experienceProvenance());
-    assertEquals(500, open.components().role());
+    assertEquals(1000, open.components().role());
     assertTrue(open.reasons().role().contains("Title suggests senior."));
     assertFalse(open.reasons().role().contains("counted under experience"));
 
@@ -549,12 +555,12 @@ class MatchingTest {
             .locations(List.of("Bengaluru"))
             .workModes(List.of("remote"))
             .build();
-    var profile = recent("Java");
+    var profile = recent("Java", "SQL", "Go");
     var known =
         matching.score(
             profile,
             search,
-            fitJob(List.of("Java"), List.of()).experienceMin(1).experienceMax(2).build());
+            fitJob(List.of("Java", "SQL", "Go"), List.of()).experienceMin(1).experienceMax(2).build());
     assertEquals(100, known.score());
     assertEquals("Strong match", known.band());
     for (String title :
@@ -573,7 +579,7 @@ class MatchingTest {
               .seniorityConfidence(title.equals("Engineer") ? "" : "high")
               .locations(List.of("Bengaluru"))
               .workMode("remote")
-              .skillsRequired(List.of("Java"))
+              .skillsRequired(List.of("Java", "SQL", "Go"))
               .build();
       var score = matching.score(profile, search, opening);
       assertEquals(90, score.score(), title);
@@ -594,8 +600,8 @@ class MatchingTest {
             .locations(List.of("Bengaluru"))
             .workModes(List.of("remote"))
             .build();
-    var job = fitJob(List.of("Java"), List.of());
-    var person = recent("Java");
+    var job = fitJob(List.of("Java", "SQL", "Go"), List.of());
+    var person = recent("Java", "SQL", "Go");
     var stated = matching.score(person, search, job.build());
     assertScore(stated, 90, "Strong match", 1000, 1000, 500, 1000);
     assertTrue(stated.experienceVerified());
@@ -647,21 +653,21 @@ class MatchingTest {
   @Test
   void freshnessOrdersABandAndIsNotPartOfTheScore() {
     var older =
-        fitJob(List.of("Java"), List.of()).postedAt(Instant.parse("2026-11-01T00:00:00Z")).id(3);
+        fitJob(List.of("Java", "SQL", "Go"), List.of()).postedAt(Instant.parse("2026-11-01T00:00:00Z")).id(3);
     var newer =
-        fitJob(List.of("Java"), List.of()).postedAt(Instant.parse("2026-12-01T00:00:00Z")).id(4);
+        fitJob(List.of("Java", "SQL", "Go"), List.of()).postedAt(Instant.parse("2026-12-01T00:00:00Z")).id(4);
     assertEquals(
-        matching.score(recent("Java"), fitSearch(), older.build()),
-        matching.score(recent("Java"), fitSearch(), newer.title("Other title").build()));
+        matching.score(recent("Java", "SQL", "Go"), fitSearch(), older.build()),
+        matching.score(recent("Java", "SQL", "Go"), fitSearch(), newer.title("Other title").build()));
 
-    var strong = matching.evaluate(recent("Java"), fitSearch(), older.build());
+    var strong = matching.evaluate(recent("Java", "SQL", "Go"), fitSearch(), older.build());
     var good =
         matching.evaluate(
-            profile(names("Matchskill", 9), names("Prefskill", 2)),
+            profile(names("Matchskill", 2), names("Prefskill", 1)),
             fitSearch(),
             newer
-                .skillsRequired(names("Matchskill", 9))
-                .skillsPreferred(names("Prefskill", 23))
+                .skillsRequired(names("Matchskill", 3))
+                .skillsPreferred(names("Prefskill", 3))
                 .build());
     assertEquals(100, strong.score());
     assertEquals(79, good.score());
@@ -670,10 +676,10 @@ class MatchingTest {
     var lower =
         matching.evaluate(
             new Matching.ProfileSignals(
-                List.of(signal("Java")), List.of(), List.of(), "", "", "", null),
+                List.of(signal("Java"), signal("SQL"), signal("Go")), List.of(), List.of(), "", "", "", null),
             fitSearch(),
             job()
-                .skillsRequired(List.of("Java"))
+                .skillsRequired(List.of("Java", "SQL", "Go"))
                 .employerExperience(true)
                 .experienceMin(1)
                 .experienceMax(2)
@@ -712,7 +718,7 @@ class MatchingTest {
             Matching.ProfileSignals.empty(),
             window,
             job().id(2).postedAt(Instant.parse("2026-11-01T00:00:00Z")).build());
-    assertEquals(50, kept.score());
+    assertEquals(60, kept.score());
     assertNull(dropped.score());
     assertEquals(
         matching.score(null, window, keptOpening(kept)),
@@ -723,11 +729,11 @@ class MatchingTest {
   void minimumMatchHidesWithoutChangingThePercentage() {
     var opening = Matching.JobOpening.empty();
     var shown = matching.evaluate(null, query().build(), opening);
-    var edge = matching.evaluate(null, query().minimumMatchPercent(50).build(), opening);
-    var hidden = matching.evaluate(null, query().minimumMatchPercent(51).build(), opening);
-    assertEquals(50, shown.score());
+    var edge = matching.evaluate(null, query().minimumMatchPercent(60).build(), opening);
+    var hidden = matching.evaluate(null, query().minimumMatchPercent(61).build(), opening);
+    assertEquals(60, shown.score());
     assertTrue(edge.shown());
-    assertEquals(50, hidden.score());
+    assertEquals(60, hidden.score());
     assertEquals("Possible match", hidden.band());
     assertFalse(hidden.shown());
     assertFalse(hidden.passesMinimum());
@@ -973,7 +979,7 @@ class MatchingTest {
     assertEquals(
         List.of("Kubernetes"),
         matching.score(advanced, query().build(), opening).reasons().matchedSkills());
-    assertEquals(700, matching.score(advanced, query().build(), opening).components().skills());
+    assertEquals(233, matching.score(advanced, query().build(), opening).components().skills());
 
     var document =
         Matching.ProfileSignals.fromDocument(
@@ -993,7 +999,7 @@ class MatchingTest {
     var result = matching.evaluate(document, query().educationEligibility(true).build(), eligible);
     assertTrue(result.shown());
     assertEquals(List.of("PostgreSQL"), result.reasons().matchedSkills());
-    assertEquals(1000, result.components().skills());
+    assertEquals(333, result.components().skills());
     assertEquals("Roles not stated.", result.reasons().role());
 
     var preferences =
@@ -1206,7 +1212,7 @@ class MatchingTest {
     var search = query().build();
     assertEquals(
         matching.score(person, search, java), matching.scorePrepared(prepared, search, java));
-    assertEquals(1000, matching.scorePrepared(prepared, search, java).components().skills());
+    assertEquals(333, matching.scorePrepared(prepared, search, java).components().skills());
     assertEquals(0, matching.scorePrepared(prepared, search, go).components().skills());
   }
 

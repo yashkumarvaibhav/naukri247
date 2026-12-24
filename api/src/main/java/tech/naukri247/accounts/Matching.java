@@ -29,14 +29,16 @@ import tools.jackson.databind.JsonNode;
  * applied.
  *
  * <p>Weights are skills {@value #SKILLS}, role {@value #ROLE}, experience {@value #EXPERIENCE}, and
- * location/work mode {@value #LOCATION}. Each part is a per-mille of its weight. Missing evidence
- * is {@code 500} (half), not zero. A known miss is lower. Freshness is not in the percentage;
+ * location/work mode {@value #LOCATION}. Each part is a per-mille of its weight. An empty skill
+ * profile earns half credit. Otherwise an empty job list earns 150, and listed skills use a total
+ * weight bounded between three and six required skills. Freshness is outside the percentage.
  * {@link #compare} orders a band by posted time, then id.
  *
  * <p>Employer years count only when {@code employerExperience} is set. A numeric estimate is used
  * only when those years are absent and {@code details.suggested_experience} validates as the
  * crawler's calibrated fact. A search can opt into using that estimate in the experience filter.
- * Role fit uses target-role overlap. Title seniority is descriptive.
+ * Role fit uses search target overlap, with full credit for an unrestricted search and half for
+ * unstated job roles when targets are selected. Title seniority is descriptive.
  */
 @Component
 public class Matching {
@@ -51,6 +53,7 @@ public class Matching {
   static final int USED = 850;
   static final int RECENT = 1000;
   static final int HALF = 500;
+  private static final int NO_JOB_SKILLS = 150;
   static final int RECENT_MONTHS = 24;
   static final int FALLOFF_YEARS = 5;
   static final int SKILL_CAP = 200;
@@ -1247,7 +1250,10 @@ public class Matching {
     var wanted = new LinkedHashMap<String, Wanted>();
     addSkills(wanted, opening.skillsRequired(), true);
     addSkills(wanted, opening.skillsPreferred(), false);
-    if (wanted.isEmpty()) return new SkillPart(HALF, "missing", List.of(), List.of());
+    boolean emptyProfile = index.strength.isEmpty();
+    if (wanted.isEmpty()) {
+      return new SkillPart(emptyProfile ? HALF : NO_JOB_SKILLS, "missing", List.of(), List.of());
+    }
     long weighted = 0;
     long total = 0;
     var hits = new ArrayList<Hit>();
@@ -1270,7 +1276,11 @@ public class Matching {
         Comparator.comparing(Hit::required)
             .reversed()
             .thenComparing(Hit::name, String.CASE_INSENSITIVE_ORDER));
-    return new SkillPart((int) (weighted / total), "known", names(hits, 3), names(misses, 2));
+    // Keep the same missing-skill reasons even when the profile supplies no evidence.
+    if (emptyProfile) return new SkillPart(HALF, "missing", List.of(), names(misses, 2));
+    long denominator = Math.clamp(total, 3L * REQUIRED_SKILL, 6L * REQUIRED_SKILL);
+    int marks = (int) Math.min(1000, weighted / denominator);
+    return new SkillPart(marks, "known", names(hits, 3), names(misses, 2));
   }
 
   private RolePart rolePart(SearchQuery search, JobOpening opening) {
@@ -1279,13 +1289,9 @@ public class Matching {
     String base;
     int overlap;
     String evidence;
-    if (wanted.isEmpty() && got.isEmpty()) {
-      base = "Roles not stated.";
-      overlap = HALF;
-      evidence = "missing";
-    } else if (wanted.isEmpty()) {
-      base = "No target roles in this search.";
-      overlap = HALF;
+    if (wanted.isEmpty()) {
+      base = got.isEmpty() ? "Roles not stated." : "No target roles in this search.";
+      overlap = 1000;
       evidence = "missing";
     } else if (got.isEmpty()) {
       base = "Job roles not stated.";
