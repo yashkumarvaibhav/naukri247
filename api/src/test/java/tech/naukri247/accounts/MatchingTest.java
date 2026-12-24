@@ -23,6 +23,19 @@ class MatchingTest {
   }
 
   @Test
+  void mergedNamesMatchWithoutFamilyOrImplicationCredit() {
+    var legacy = fitJob(List.of("AWS Redshift", "Redshift"), List.of("AWS Redshift")).build();
+    var same = score(recent("Redshift"), fitSearch(), legacy);
+    assertEquals(1000, same.components().skills());
+    assertEquals(List.of("Redshift"), same.reasons().matchedSkills());
+    var related =
+        fitJob(List.of("Spring", "Java", "AWS", "Kubernetes", "Docker"), List.of()).build();
+    var only = score(recent("Spring Boot", "EKS"), fitSearch(), related);
+    assertEquals(0, only.components().skills());
+    assertTrue(only.reasons().matchedSkills().isEmpty());
+  }
+
+  @Test
   void weightsAndBandCutsAreFixed() {
     assertEquals(100, Matching.SKILLS + Matching.ROLE + Matching.EXPERIENCE + Matching.LOCATION);
     assertEquals(3, Matching.REQUIRED_SKILL);

@@ -528,9 +528,25 @@ final class ResumeRules {
     var items = new ArrayList<String>();
     for (String token : text.split("[,;\\n•|\\t]")) {
       if (token.contains("/") && catalog.resolve(token) == null) {
-        var parts = Arrays.stream(token.split("/", -1)).map(String::strip).toList();
-        if (parts.stream().allMatch(part -> catalog.resolve(part) != null)) {
-          items.addAll(parts);
+        var parts = token.split("/", -1);
+        var names = new ArrayList<String>();
+        for (int i = 0; i < parts.length; i++) {
+          String name = parts[i].strip();
+          if (i + 1 < parts.length) {
+            String pair = name + "/" + parts[i + 1].strip();
+            if (catalog.resolve(pair) != null) {
+              name = pair;
+              i++;
+            }
+          }
+          if (catalog.resolve(name) == null) {
+            names.clear();
+            break;
+          }
+          names.add(name);
+        }
+        if (!names.isEmpty()) {
+          items.addAll(names);
           continue;
         }
       }
@@ -547,6 +563,20 @@ final class ResumeRules {
         text.replaceAll("(?m)^[^:\\n\\t]{1,40}:\\s*", "")
             .replaceAll("(?m)^[^\\n\\t]{1,40}\\t+", "")
             .replaceAll("(?m)^[^\\n]{1,40} {2,}", "");
+    // Expand a catalog service group while preserving free-form parenthetical notes.
+    text =
+        Pattern.compile("([^,;()\\n]{1,100})\\(([^()\\n]+)\\)")
+            .matcher(text)
+            .replaceAll(
+                m -> {
+                  String group = m.group(1);
+                  var parts = m.group(2).split(",");
+                  if (catalog.resolve(group) != null
+                      && parts.length > 1
+                      && Arrays.stream(parts).allMatch(part -> catalog.resolve(part) != null))
+                    return Matcher.quoteReplacement(group + "," + m.group(2));
+                  return Matcher.quoteReplacement(m.group());
+                });
     for (String token : skillItems(text)) {
       String name = token.strip();
       if (name.matches(

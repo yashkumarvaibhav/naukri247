@@ -61,4 +61,19 @@ class ProfileCatalogTest {
     assertEquals("PL/SQL", resume.get(2).get("name").asText());
     assertEquals("Google Kubernetes Engine", resume.get(7).get("name").asText());
   }
+
+  @Test
+  void resumeServiceGroupsAndCompoundSlashes() {
+    var rules = new ResumeRules(new ProfileCatalog());
+    var grouped = rules.skills("AWS (Lambda, S3), CI/CD/PL/SQL, C#.NET, Node JS, HTML 5");
+    assertEquals(8, grouped.size());
+    assertEquals("AWS", grouped.get(0).get("name").asText());
+    assertEquals("AWS Lambda", grouped.get(1).get("name").asText());
+    assertEquals("Amazon S3", grouped.get(2).get("name").asText());
+    assertEquals("CI/CD", grouped.get(3).get("name").asText());
+    assertEquals("PL/SQL", grouped.get(4).get("name").asText());
+    assertEquals("C#", grouped.get(5).get("name").asText());
+    assertEquals("Node.js", grouped.get(6).get("name").asText());
+    assertEquals("HTML", grouped.get(7).get("name").asText());
+  }
 }

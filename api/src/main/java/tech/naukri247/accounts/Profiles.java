@@ -154,8 +154,7 @@ public class Profiles {
     if (start != null && end != null && end.isBefore(start)) bad("end");
   }
 
-  private static final List<String> LEVELS =
-      List.of("", "beginner", "intermediate", "advanced");
+  private static final List<String> LEVELS = List.of("", "beginner", "intermediate", "advanced");
 
   ArrayNode skills(JsonNode n, String field) {
     return skills(n, field, false);

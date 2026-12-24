@@ -29,7 +29,8 @@ public class ProfileCatalog {
             || !skill.path("Families").isArray()
             || !skill.path("Implies").isArray()
             || !Set.of("technology", "practice", "standard", "certification")
-                .contains(skill.path("Kind").asText())) throw new IllegalStateException("invalid skill");
+                .contains(skill.path("Kind").asText()))
+          throw new IllegalStateException("invalid skill");
       }
       for (var skill : document.get("skills")) {
         for (var alias : skill.get("Aliases")) {
@@ -43,13 +44,15 @@ public class ProfileCatalog {
       for (var role : document.get("roles")) roles.add(role.get("id").asText());
       if (canonical.size() != document.path("skillCount").asInt()
           || roles.size() != 31
-          || !document.path("sources").path("crawler/internal/skills/registry.json").asText()
+          || !document
+              .path("sources")
+              .path("crawler/internal/skills/registry.json")
+              .asText()
               .matches("[0-9a-f]{64}")
           || !"Kubernetes".equals(resolve("k8s"))
           || !"Power BI".equals(resolve("PowerBI"))
           || !"Trino".equals(resolve("Trino"))
-          || !"UVM".equals(resolve("UVM")))
-        throw new IllegalStateException("incomplete catalog");
+          || !"UVM".equals(resolve("UVM"))) throw new IllegalStateException("incomplete catalog");
     } catch (Exception e) {
       throw new IllegalStateException(
           "Profile catalog must be generated and parity checked in CI", e);
