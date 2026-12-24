@@ -5,15 +5,15 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class ResumeParserTest {
   public static class Loop {
     public static void main(String[] args) {
       if (!System.getenv().isEmpty()) throw new AssertionError();
-      for (;;) Thread.onSpinWait();
+      for (; ; ) Thread.onSpinWait();
     }
   }
 
@@ -21,9 +21,11 @@ class ResumeParserTest {
     final BlockingQueue<Process> children = new LinkedBlockingQueue<>();
 
     LoopParser(AtomicInteger loops) {
-      super(() -> loops.getAndDecrement() > 0
-          ? List.of("-cp", System.getProperty("java.class.path"), Loop.class.getName())
-          : entryPoint());
+      super(
+          () ->
+              loops.getAndDecrement() > 0
+                  ? List.of("-cp", System.getProperty("java.class.path"), Loop.class.getName())
+                  : entryPoint());
     }
 
     @Override
@@ -40,18 +42,23 @@ class ResumeParserTest {
     try {
       for (int i = 0; i < 5; i++) {
         try (var lease = parser.acquire()) {
-          assertEquals("resume_timeout",
-              assertThrows(ApiError.class, () -> parser.parse(lease, "%PDF-broken".getBytes())).code);
+          assertEquals(
+              "resume_timeout",
+              assertThrows(ApiError.class, () -> parser.parse(lease, "%PDF-broken".getBytes()))
+                  .code);
         }
         assertFalse(parser.children.remove().isAlive());
         assertEquals(1, parser.slot.availablePermits());
       }
-      assertTimeout(Duration.ofSeconds(10), () -> {
-        try (var lease = parser.acquire()) {
-          assertEquals(ResumeExtraction.DOCX,
-              parser.parse(lease, ResumeFixtures.docx(ResumeRulesTest.SYNTHETIC)).type());
-        }
-      });
+      assertTimeout(
+          Duration.ofSeconds(10),
+          () -> {
+            try (var lease = parser.acquire()) {
+              assertEquals(
+                  ResumeExtraction.DOCX,
+                  parser.parse(lease, ResumeFixtures.docx(ResumeRulesTest.SYNTHETIC)).type());
+            }
+          });
     } finally {
       parser.shutdown();
     }
@@ -61,11 +68,14 @@ class ResumeParserTest {
   void cancellationAndShutdownReapEvenWithBlockedInput() throws Exception {
     for (boolean shutdown : List.of(false, true)) {
       var parser = new LoopParser(new AtomicInteger(1));
-      var request = new FutureTask<>(() -> {
-        try (var lease = parser.acquire()) {
-          return assertThrows(ApiError.class, () -> parser.parse(lease, new byte[Resumes.LIMIT]));
-        }
-      });
+      var request =
+          new FutureTask<>(
+              () -> {
+                try (var lease = parser.acquire()) {
+                  return assertThrows(
+                      ApiError.class, () -> parser.parse(lease, new byte[Resumes.LIMIT]));
+                }
+              });
       var thread = Thread.startVirtualThread(request);
       try {
         Process child = parser.children.poll(2, TimeUnit.SECONDS);

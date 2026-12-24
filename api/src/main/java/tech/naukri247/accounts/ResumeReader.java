@@ -9,16 +9,26 @@ import tools.jackson.databind.json.JsonMapper;
 final class ResumeReader {
   static final int MAX_REPLY = 4 * 1024 * 1024;
 
-  record Reply(int status, String error, String type, JsonNode profile,
-               Map<String, String> sections, String message) {}
+  record Reply(
+      int status,
+      String error,
+      String type,
+      JsonNode profile,
+      Map<String, String> sections,
+      String message) {}
 
   @SuppressWarnings("unchecked")
   static Reply read(byte[] bytes) {
     try {
       var text = ResumeExtraction.read(bytes);
       var draft = new ResumeRules(new ProfileCatalog()).parse(text.text());
-      return new Reply(200, null, text.type(), (JsonNode) draft.get("profile"),
-          (Map<String, String>) draft.get("sections"), (String) draft.get("message"));
+      return new Reply(
+          200,
+          null,
+          text.type(),
+          (JsonNode) draft.get("profile"),
+          (Map<String, String>) draft.get("sections"),
+          (String) draft.get("message"));
     } catch (ApiError e) {
       return new Reply(e.status, e.code, null, null, null, null);
     }
@@ -29,7 +39,10 @@ final class ResumeReader {
     System.setOut(new PrintStream(OutputStream.nullOutputStream()));
     System.setErr(System.out);
     // If the API dies outside normal Spring shutdown, stop even during a CPU loop.
-    ProcessHandle.current().parent().orElseThrow().onExit()
+    ProcessHandle.current()
+        .parent()
+        .orElseThrow()
+        .onExit()
         .thenRun(() -> Runtime.getRuntime().halt(1));
     try (var in = new DataInputStream(System.in)) {
       int size = in.readInt();

@@ -50,13 +50,23 @@ class ResumeParser {
 
   synchronized Process start() throws IOException {
     if (stopped) throw new ApiError(503, "resume_unavailable");
-    var command = new ArrayList<>(List.of(
-        Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-        "-Xmx96m", "-XX:MaxMetaspaceSize=64m", "-XX:MaxDirectMemorySize=16m",
-        "-XX:ReservedCodeCacheSize=24m", "-XX:+UseSerialGC", "-XX:ActiveProcessorCount=1",
-        "-XX:TieredStopAtLevel=1", "-XX:-UsePerfData", "-XX:-CreateCoredumpOnCrash",
-        "-XX:ErrorFile=/dev/null", "-Djava.awt.headless=true",
-        "-Duser.home=/dev/null", "-Djava.io.tmpdir=/"));
+    var command =
+        new ArrayList<>(
+            List.of(
+                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-Xmx96m",
+                "-XX:MaxMetaspaceSize=64m",
+                "-XX:MaxDirectMemorySize=16m",
+                "-XX:ReservedCodeCacheSize=24m",
+                "-XX:+UseSerialGC",
+                "-XX:ActiveProcessorCount=1",
+                "-XX:TieredStopAtLevel=1",
+                "-XX:-UsePerfData",
+                "-XX:-CreateCoredumpOnCrash",
+                "-XX:ErrorFile=/dev/null",
+                "-Djava.awt.headless=true",
+                "-Duser.home=/dev/null",
+                "-Djava.io.tmpdir=/"));
     command.addAll(launch.get());
     var builder = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD);
     builder.environment().clear();
@@ -76,8 +86,15 @@ class ResumeParser {
         in.readFully(data);
         var reply = JsonMapper.builder().build().readValue(data, ResumeReader.Reply.class);
         if (reply.error() != null) throw new ApiError(reply.status(), reply.error());
-        return new Parsed(reply.type(), Map.of("profile", reply.profile(),
-            "sections", reply.sections(), "message", reply.message()));
+        return new Parsed(
+            reply.type(),
+            Map.of(
+                "profile",
+                reply.profile(),
+                "sections",
+                reply.sections(),
+                "message",
+                reply.message()));
       } finally {
         Arrays.fill(data, (byte) 0);
       }
@@ -86,7 +103,8 @@ class ResumeParser {
 
   Parsed parse(Lease lease, byte[] bytes) {
     synchronized (lease) {
-      if (lease.closed || lease.submitted) throw new IllegalStateException("Closed parser admission");
+      if (lease.closed || lease.submitted)
+        throw new IllegalStateException("Closed parser admission");
       lease.submitted = true;
       if (bytes.length > Resumes.LIMIT) throw new ApiError(413, "resume_too_large");
       long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
@@ -118,7 +136,7 @@ class ResumeParser {
   private synchronized void reap(Process child, Thread io) {
     child.destroyForcibly();
     boolean interrupted = false;
-    for (;;) {
+    for (; ; ) {
       try {
         child.waitFor();
         if (io != null) io.join();
