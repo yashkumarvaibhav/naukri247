@@ -264,6 +264,15 @@ func scoreDutiesDev(t *testing.T) {
 			text = c.Heading + "\n" + c.Text
 		}
 		r := Run(Input{Title: c.Title, Text: text})
+		// Compare the complete non-skill coverage with the original shared
+		// section path on every dev example, including fresher provenance.
+		want, cohort := extractExperience(c.Title, text, r.JobType, "", jd.Split(text))
+		want.Suggested = globalSuggestion(cohort)
+		got := r.Coverage
+		got.required, got.preferred, got.duties, got.skillYears, got.requiredSource = nil, nil, nil, nil, ""
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("dev n=%d non-skill coverage changed: got %+v want %+v", c.N, got, want)
+		}
 		d := parseTestDetails(t, r.DetailsJSON)
 
 		gotKind := "none"
@@ -410,6 +419,12 @@ func TestLongSkillListsNeedRoleEvidence(t *testing.T) {
 		if !slices.Equal(req, []string{"JSON"}) || len(pref)+len(duties) != 0 {
 			t.Errorf("%s leaked required=%v preferred=%v duties=%v", prefix, req, pref, duties)
 		}
+	}
+	// The first unlabelled duty precedes the labelled block and must
+	// survive the cap even when later lines contain dozens of skills.
+	_, _, first, _, _ := skillSplit("Validate JSON values.\nResponsibilities\nOperate " + stack)
+	if len(first) != maxDutySkills || !slices.Contains(first, "JSON") {
+		t.Errorf("duty cap lost posting order: %v", first)
 	}
 	req, _, duties, source, _ := skillSplit("Experience with " + stack)
 	if len(req) < 55 || len(duties) != 0 || source != "rules" {

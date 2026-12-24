@@ -3,6 +3,16 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Skills from duties · 2026-12-24
+
+| Requirements | Implementation | Evidence |
+|---|---|---|
+| EX-0, EX-15, MA-1b | `extract/skill_sections.go`, `coverage.go`, `details.go` | `TestSkillsFromDutiesPostings`, `TestSkillSectionBoundaries`, `TestLongSkillListsNeedRoleEvidence`, `TestAuditHoldoutSkills/DutiesDev` |
+| CR-6, EX-10, EX-19 | Shared JD and experience path unchanged | `TestSkillExpansionDoesNotChangeJDClassifierOrExperience`, `TestClassifierIsolation` |
+| CR-7, EX-15 | `store/reextract.go` preview counters and `CoverageDetails` refresh | `TestReextractNoSkillToSomeAndDutiesRecompute`, `TestReextractPreviewAndResume` |
+
+[Progress and dev score](reports/skills-from-duties.md)
+
 ## Shared skill registry · 2026-12-24
 
 | Requirements | Implementation | Evidence |

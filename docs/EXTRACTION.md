@@ -11,12 +11,12 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
 2. **JD section splitter (EX-0)** — first, split the plain-text JD into: about the company · responsibilities ·
    **requirements (must-have)** · **preferred (nice-to-have)** · benefits/perks · hiring process · eligibility ·
    other. Uses headings and common phrasings ("What you'll do", "Must have", "Good to have", "Qualifications",
-   "Who can apply", "Perks"). Every extractor and the classifier use these sections instead of the whole text.
+   "Who can apply", "Perks"). The classifier and experience reader keep the shared split. EX-15 uses a separate heading pass.
 3. **Layer A — rules in the crawler (now):** deterministic extractors with tests for everything with clear patterns.
 4. **Layer B — open-source model on Mudit's GPU (next, M2):** a free local model reads the JD and returns JSON for
    the fields rules miss or mark low-confidence; validated against a schema; **cached by `description_hash`** so each
    JD is read once; nightly batch; **public job data only**. Layer B never overrides an API field.
-5. **Every extracted value carries** `source` (api / rules / model) and `confidence` (high / medium / low). The site
+5. **Every extracted value carries** `source` (api / rules / duties / model) and `confidence` (high / medium / low). The site
    shows medium/low values with a small "from the description" hint; filters use only high/medium.
 6. **Quality bar by reliability tier** (precision on the orchestrator's hand-labelled sample — same benchmark file as
    the classifier, extra columns; coverage reported per field in each crawl report):
@@ -73,8 +73,23 @@ expressions with up to four intervening tokens. Pattern marks the exact occurren
 profile selections use exact normalized lookup without prose checks. Prefer the longest
 non-overlapping phrase. Respect comma and slash boundaries, preserving registered slash
 terms. For example, `MS SQL` gives SQL Server and `EKS/GKE` gives two services.
-Section selection, required/preferred interpretation, years, seniority and fresher
-rules continue unchanged from v6. Classifier decisions use only `skills.Load()`.
+Keep the colon inside official certificate names. Distinguish banking SWIFT from the
+language and the verb “excel” from the spreadsheet. Classifier decisions use only
+`skills.Load()`. Years, seniority, fresher and suggested ranges keep the shared reader.
+
+### Skill evidence (EX-0, EX-15)
+
+- Read headings separately for skills. Requirements and eligibility supply required skills.
+  Whole headings such as “Strongly Preferred Skills” set preferred scope. Within prose,
+  optional wording applies to the clause. Explicit required evidence wins across lists.
+- Under responsibilities or unfamiliar headings, qualification cues such as “proficient in”
+  give required evidence. Other work supplies up to 40 distinct skills in posting order,
+  stored sorted in `details.skills_duties`. Keep employer and product descriptions, perks,
+  legal and fraud notices, links, degree fields and other teams’ tools out of the lists.
+- If required evidence is empty, copy the duty list into required with source `duties`
+  and medium confidence. Otherwise retain the high-confidence requirements. Recompute
+  all three fields on refresh. Only required and preferred feed the existing skill union.
+  The separate duty field stays internal. The extraction version remains 7.
 
 ## 3. Fields
 
@@ -110,7 +125,7 @@ rules continue unchanged from v6. Classifier decisions use only `skills.Load()`.
 | EX-12 | `education_fields[]` | CS · IT · ECE · EE · any engineering · MCA · any degree | matching |
 | EX-13 | `min_cgpa` / `min_percent` | "CGPA ≥ 7.5", "60% throughout", "no active backlogs" (`backlogs_allowed`) | eligibility filter |
 | EX-14 | `batch_years[]` | "2025/2026 graduates", "class of 2026" | **eligibility filter for students** |
-| EX-15 | `skills_required[]`, `skills_preferred[]` | from requirements or eligibility, explicit qualification prose, and preferred headings or inline optional cues; per-skill years when stated. Numeric quotes in `experience_requirements` stay private | **matching (required weigh more)**. CR-6 uses its frozen dictionary |
+| EX-15 | `skills_required[]`, `skills_preferred[]`, internal `skills_duties[]` | duty fallback above, plus requirements or eligibility, explicit qualification prose, and preferred headings or inline optional cues; per-skill years when stated. Numeric quotes in `experience_requirements` stay private | **matching (required weigh more)**. CR-6 uses its frozen dictionary |
 | EX-16 | `certifications[]` | AWS/Azure/GCP certs, CCNA, CISSP, PMP… | matching, job page |
 | EX-17 | `languages[]` | English, Hindi, Japanese, German… (spoken/written) | filter, job page |
 | EX-18 | `notice_period_max_days` | "immediate joiners", "≤ 30 days", "15 days" | filter (match to profile notice period) |

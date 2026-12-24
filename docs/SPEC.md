@@ -875,6 +875,11 @@ provide a bounded re-extraction plan for previously stored listings.
 - **MA-1b Extraction-aware:** required skills (EX-15) weigh more than preferred. Qualifications can be
   stated under headings or in explicit prose. Inline optional cues count as preferred and a clearly
   required occurrence wins if a skill appears in both. Ambiguous aliases require nearby skill evidence.
+  A separate crawler pass reads qualification clauses under duties or unfamiliar headings.
+  Store at most 40 distinct duty skills internally. Use them as medium-confidence required
+  skills only where no required evidence exists. Keep `skills_duties` out of API responses
+  and screens. The read-only re-extraction preview counts jobs gaining their first skill,
+  split by direct qualification evidence (including headings and preferred) and duty fallback.
   Education/batch eligibility (EX-11…EX-14) can be switched on as a hard filter.
 - **MA-3a Experience evidence and bands (05f, D-115).** When experience is unverified for the
   active range, explain the uncertainty and withhold the Good and Strong bands. Do not use title

@@ -49,17 +49,28 @@ func TestAuditHoldoutSkills(t *testing.T) {
 		"required": "Requirements", "preferred": "Preferred qualifications",
 		"responsibilities": "Responsibilities", "other": "",
 	}
-	var score extractionScore
+	var score, direct extractionScore
 	for _, row := range rows {
 		heading, ok := headings[row[3]]
 		if !ok {
 			t.Fatalf("unknown section %q in %s.%s", row[3], row[0], row[1])
 		}
 		got := ExtractCoverage("", heading+"\n"+row[4], "")
-		score.compare(skillLabels(row[5]), got.required)
-		score.compare(skillLabels(row[6]), got.preferred)
+		req, pref := skillLabels(row[5]), skillLabels(row[6])
+		score.compare(req, got.required)
+		score.compare(pref, got.preferred)
+		// Keep the published-list metric above. These older labels have
+		// no duty band, so report direct qualifications separately too.
+		explicit := got.required
+		if got.requiredSource == "duties" {
+			t.Logf("audit duty fallback %s.%s %v", row[0], row[1], explicit)
+			explicit = nil
+		}
+		direct.compare(req, explicit)
+		direct.compare(pref, got.preferred)
 	}
 	score.report(t, "audit_skills", len(rows), 0)
+	direct.report(t, "audit_direct_skills", len(rows), 0)
 }
 
 func TestFullDescriptionExperienceContext(t *testing.T) {
