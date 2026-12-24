@@ -79,6 +79,9 @@ func TestReextractPreviewAndResume(t *testing.T) {
 	if got := preview.FormatYearChanges(); got != "years_gained=1 years_lost=1 years_raised=0 years_lowered=0\n" {
 		t.Fatalf("published differences %s", got)
 	}
+	if got := preview.FormatSkillChanges(); !strings.Contains(got, "jobs_gaining_skills=1") || !strings.Contains(got, `gained="Microsoft Excel" jobs=1`) {
+		t.Errorf("missing skill delta %s", got)
+	}
 	if a, b := snapshot(); a != frozen || b != before {
 		t.Fatal("dry run changed stored rows")
 	}

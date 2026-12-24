@@ -778,3 +778,25 @@ func testCareerReconfirm(t *testing.T, source, token, site string, career1, care
 		t.Fatalf("final publication count=%d err=%v", published, err)
 	}
 }
+
+func TestSyncRepairsAliasOwnerOnce(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	if _, err := s.pool.Exec(ctx, `UPDATE jobs.skill_aliases SET skill_id=(SELECT id FROM jobs.skills WHERE name='Presto') WHERE alias='trino'`); err != nil {
+		t.Fatal(err)
+	}
+	var previous string
+	for range 2 {
+		if err := s.SyncSkills(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var name, version string
+		if err := s.pool.QueryRow(ctx, `SELECT s.name,a.ctid::text FROM jobs.skill_aliases a JOIN jobs.skills s ON a.skill_id=s.id WHERE a.alias='trino'`).Scan(&name, &version); err != nil {
+			t.Fatal(err)
+		}
+		if name != "Trino" || previous != "" && previous != version {
+			t.Fatalf("owner=%q row=%s previous=%s", name, version, previous)
+		}
+		previous = version
+	}
+}

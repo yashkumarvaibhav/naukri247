@@ -1,0 +1,114 @@
+package skills
+
+import (
+	"bufio"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"os"
+	"slices"
+	"testing"
+)
+
+func TestClassifierIsolation(t *testing.T) {
+	b, err := os.ReadFile("catalog.go")
+	if err != nil || fmt.Sprintf("%x", sha256.Sum256(b)) != "d6d89717cf39fa950f45afea07fee9d6982c41a5b704835c68fe068984fb6173" {
+		t.Fatal("classifier input changed", err)
+	}
+	for _, d := range []*Dictionary{Load(), LoadExtraction(), Load()} {
+		want := []string{"GitHub", "Presto", "SQL"}
+		if d.extraction {
+			want = []string{"GitHub Copilot", "Power BI", "SQL Server", "Trino"}
+		}
+		if got := d.Extract("Trino, MS SQL, GitHub Copilot, Power BI"); !slices.Equal(got, want) {
+			t.Errorf("extraction=%v: got %v want %v", d.extraction, got, want)
+		}
+	}
+}
+
+func TestRegistryPhrases(t *testing.T) {
+	d := LoadExtraction()
+	for text, want := range map[string][]string{
+		"Embedded C/ C/ C++":                 {"C", "C++", "Embedded C"},
+		"HTML/CSS, HTML 5, Node JS, C#.NET":  {"C#", "CSS", "HTML", "Node.js"},
+		"AWS (Lambda, S3), EKS/GKE":          {"AWS", "AWS EKS", "AWS Lambda", "Amazon S3", "Google Kubernetes Engine"},
+		"Blue Prism, GitHub Copilot, MS SQL": {"Blue Prism", "GitHub Copilot", "SQL Server"},
+		"we can render a bonus scheme, stimulus, backbone, beats, collaborator, cursor position, apex court": {},
+		"CAN bus, Salesforce and Apex, AI editor Cursor":                                                     {"Apex", "CAN bus", "Cursor", "Salesforce"},
+		"API, cloud, database, storage, full stack, backend, product management":                             {},
+	} {
+		slices.Sort(want)
+		if got := d.Extract(text); !slices.Equal(got, want) {
+			t.Errorf("%q got %q want %q", text, got, want)
+		}
+	}
+}
+
+func TestRegistryNames(t *testing.T) {
+	d := LoadExtraction()
+	for alias, name := range map[string]string{
+		"MS SQL": "SQL Server", "Node JS": "Node.js", "HTML 5": "HTML", "C#.NET": "C#",
+		"AWS Redshift": "Redshift", "Tailwind": "Tailwind CSS", "Certified Kubernetes Administrator": "CKA",
+		"Trino": "Trino", "PowerBI": "Power BI", "PL/SQL": "PL/SQL", "C++": "C++",
+	} {
+		if got := d.alias[normPhrase(alias)]; got != name {
+			t.Errorf("%s => %s, want %s", alias, got, name)
+		}
+	}
+}
+
+func scoreDev(t *testing.T, d *Dictionary) {
+	f, err := os.Open("testdata/dev.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	resolve := func(name string) string {
+		if v := d.alias[normPhrase(name)]; v != "" {
+			return v
+		}
+		return name
+	}
+	var total, found, wrong, hits, rows int
+	scan := bufio.NewScanner(f)
+	for scan.Scan() {
+		var c struct {
+			N        int
+			Text     string
+			Must, OK []string
+		}
+		if err := json.Unmarshal(scan.Bytes(), &c); err != nil {
+			t.Fatal(err)
+		}
+		rows++
+		got := d.Extract(c.Text)
+		hits += len(got)
+		allowed := map[string]bool{}
+		for _, label := range c.Must {
+			total++
+			name := resolve(label)
+			allowed[name] = true
+			if slices.Contains(got, name) {
+				found++
+			} else {
+				t.Logf("miss %d %s", c.N, label)
+			}
+		}
+		for _, label := range c.OK {
+			allowed[resolve(label)] = true
+		}
+		for _, name := range got {
+			if !allowed[name] {
+				wrong++
+				t.Logf("wrong %d %s", c.N, name)
+			}
+		}
+	}
+	if scan.Err() != nil || rows != 120 || total != 166 {
+		t.Fatal("invalid sample", scan.Err(), rows, total)
+	}
+	t.Logf("dev clauses=%d must=%d found=%d hits=%d wrong=%d", rows, total, found, hits, wrong)
+	if found*100 < 95*total || wrong*100 > 3*hits {
+		t.Error("outside registry quality targets")
+	}
+}

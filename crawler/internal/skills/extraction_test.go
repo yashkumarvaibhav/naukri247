@@ -28,6 +28,7 @@ func TestExtractionVocabulary(t *testing.T) {
 	d := LoadExtraction()
 	n := len(d.Skills())
 	t.Logf("extraction_skills=%d classifier_skills=%d", n, len(Load().Skills()))
+	t.Run("dev", func(t *testing.T) { scoreDev(t, d) })
 	if n < 1900 || n > 2600 {
 		t.Fatalf("extraction skills = %d, want about 2000", n)
 	}
