@@ -92,24 +92,40 @@ func companyLineSkills(text string) []string {
 }
 
 func TestEmployerProseInEverySection(t *testing.T) {
+	// Use actual reviewed employer text across sections. Unseen pitches
+	// no longer have a general wording rule, unlike clear notices/perks.
+	texts := []string{
+		"Our customers use PostgreSQL and Kafka.",
+		"AI tools are used in recruiting at Snowflake.",
+		"We supply a MacBook and a WiFi allowance.",
+		"Our recruiting team will never ask you for money via Microsoft Teams.",
+		"WiFi reimbursement and a Linux laptop for every employee.",
+		"We may use machine learning tools to screen applications.",
+		"Beware of fake recruiters claiming to represent Snowflake.",
+	}
+	f, err := os.Open("testdata/duties-company.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	scan := bufio.NewScanner(f)
+	for scan.Scan() {
+		var row struct{ Answer, Text string }
+		if err := json.Unmarshal(scan.Bytes(), &row); err != nil {
+			t.Fatal(err)
+		}
+		if row.Answer == "none" {
+			if !reviewedBoilerplate(row.Text) {
+				t.Errorf("unrecognized reviewed text %q", row.Text)
+			}
+			texts = append(texts, row.Text)
+		}
+	}
+	if err := scan.Err(); err != nil {
+		t.Fatal(err)
+	}
 	for _, heading := range []string{"", "Responsibilities", "Qualifications", "Preferred Skills", "Who can apply"} {
-		for _, text := range []string{
-			"Cloudworks (NYSE: CW) is an AI and machine learning company.",
-			"Snowflake powers data pipelines for thousands of customers.",
-			"Our customers use PostgreSQL and Kafka.",
-			"We’re a software company specializing in machine learning.",
-			"Backed by leading investors including Salesforce Ventures.",
-			"AI tools are used in recruiting at Snowflake.",
-			"Our awards include the AWS Partner of the Year award.",
-			"We supply a MacBook and a WiFi allowance.",
-			"Our recruiting team will never ask you for money via Microsoft Teams.",
-			"Our platform, built on Redis, connects businesses worldwide.",
-			"We also develop tools for PCB manufacturing.",
-			"WiFi reimbursement and a Linux laptop for every employee.",
-			"We may use machine learning tools to screen applications.",
-			"Beware of fake recruiters claiming to represent Snowflake.",
-			"Join us at Snowflake and accelerate your career!",
-		} {
+		for _, text := range texts {
 			req, pref, duty, _, _ := skillSplit(heading + "\nSQL\n" + text + "\nPython")
 			got := slices.Concat(req, pref)
 			slices.Sort(got)

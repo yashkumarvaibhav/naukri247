@@ -507,8 +507,16 @@ func (d *Dictionary) acceptContextHit(toks []string, boundary []bool, cased []st
 	}
 	re := d.context[key]
 	if re == nil {
-		if key == "go" && cased[h.i] == "Go" && goWorkCue.MatchString(window) {
-			return true
+		if key == "go" && cased[h.i] == "Go" {
+			// The shared reader recognizes "use Go and <framework>".
+			// Also accept the reverse order in an explicit tool list.
+			i := h.i
+			if goWorkCue.MatchString(window) || i >= 3 && toks[i-1] == "and" &&
+				(i+1 == len(toks) || boundary[i+1]) &&
+				slices.Contains([]string{"use", "uses", "using"}, toks[i-3]) &&
+				slices.Contains([]string{"framework", "database"}, d.cat[d.alias[toks[i-2]]]) {
+				return true
+			}
 		}
 		if key == "go" || key == "c" || key == "r" {
 			return d.programmingContext(toks, h.i)

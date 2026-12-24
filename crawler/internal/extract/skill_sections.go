@@ -72,6 +72,11 @@ func skillSections(text string) []skillLine {
 	for _, raw := range strings.Split(htmltext.Normalize(text), "\n") {
 		line := strings.TrimSpace(raw)
 		if kind, rest, ok := skillHeadingKind(line); ok {
+			// A reviewed clause may itself look like a heading with
+			// inline text. Do not strip its prefix or change section.
+			if reviewedBoilerplate(line) {
+				continue
+			}
 			cur, line = kind, rest
 		} else if cur == skillSecIgnore {
 			body := strings.TrimLeft(line, " •*-–—>·●")
