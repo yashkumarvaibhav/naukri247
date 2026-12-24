@@ -68,6 +68,12 @@ func TestEmployerProseInEverySection(t *testing.T) {
 			"Cloudworks (NYSE: CW) is an AI and machine learning company.",
 			"Snowflake powers data pipelines for thousands of customers.",
 			"Our customers use PostgreSQL and Kafka.",
+			"We’re a software company specializing in machine learning.",
+			"Backed by leading investors including Salesforce Ventures.",
+			"AI tools are used in recruiting at Snowflake.",
+			"Our awards include the AWS Partner of the Year award.",
+			"We supply a MacBook and a WiFi allowance.",
+			"Our recruiting team will never ask you for money via Microsoft Teams.",
 			"Our platform, built on Redis, connects businesses worldwide.",
 			"We also develop tools for PCB manufacturing.",
 			"WiFi reimbursement and a Linux laptop for every employee.",
@@ -97,6 +103,10 @@ func TestRoleEvidenceBesideEmployerText(t *testing.T) {
 		{"Salesforce integration and maintenance.", "Salesforce"},
 		{"Snowflake is required for this role.", "Snowflake"},
 		{"Develop recruiting software using Python.", "Python"},
+		{"You will use SQL to analyze health insurance claims.", "SQL"},
+		{"We need engineers with Python for our hiring process automation product.", "Python"},
+		{"At Acme, we are looking for someone with Snowflake experience.", "Snowflake"},
+		{"Experience with PostgreSQL backed by Redis.", "Redis"},
 	} {
 		req, pref, duty, _, _ := skillSplit(tc.text)
 		if !slices.Contains(slices.Concat(req, pref, duty), tc.skill) {

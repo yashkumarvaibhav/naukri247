@@ -2,6 +2,7 @@
 
 ## Progress
 - Resumed from `9254ab4` for employer prose. Added the supplied company sample, section regressions, industry meanings and candidate headings before implementation.
+- [Regression run 51610187353](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51610187353) at `0482a6b` reproduced 50/50 false positives and retained 33/33 keep lines. It failed the section, team, heading and industry context tests. Added clause filters and isolated vocabulary cues after the test commits.
 
 - 2026-12-24: Started on `task/skills-from-duties` from `main` (`51484fc`).
 - Commit 1 (`50e6a83`): Fixed the three registry audit leftovers in `crawler/internal/skills/registry.go` with regression tests in `registry_test.go` (official certificate colons such as `Microsoft Certified: Azure Data Engineer Associate` and `Microsoft Certified: Power BI Data Analyst Associate` while keeping `Languages: Python, Go` and `AWS: VPC, EC2`; `SWIFT` rejected next to payments, SEPA, ISO 8583, ISO 20022, and IBM MQ while preserving mobile `Swift` with iOS cues; `excel` verb forms). `registry.json` skill entries and `profile-catalog.json` are unchanged.

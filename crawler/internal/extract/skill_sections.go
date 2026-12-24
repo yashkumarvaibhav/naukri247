@@ -31,6 +31,8 @@ type skillHeadingRule struct {
 var skillLeadingMark = regexp.MustCompile(`^((?:\d+|[a-z])[\.\)])\s+`)
 
 var skillHeadings = []skillHeadingRule{
+	{skillSecPref, regexp.MustCompile(`(?i)^ideally,? you(?:'ll| will) have$`)},
+	{skillSecReq, regexp.MustCompile(`(?i)^(?:required|the experience we need|what you(?:'ll| will)? (?:need (?:to (?:succeed|thrive|be successful|excel|bring|have|know|get started|do well)(?: (?:in|for|to))?|for)|bring (?:to|into))(?: (?:this|the|our|your))?(?: (?:role|team|position|job|table|organization|company))?)\??$`)},
 	// Required headings that name "preferred" must match before preferred rules.
 	{skillSecReq, regexp.MustCompile(`(?i)^(?:requirements|required qualifications|required skills)\s*(?:&|and|/)\s*preferred(?:\s+(?:qualifications|skills|experience|requirements))?$`)},
 	{skillSecReq, regexp.MustCompile(`(?i)^about you$`)},
@@ -51,7 +53,7 @@ var skillHeadings = []skillHeadingRule{
 	{skillSecReq, regexp.MustCompile(`(?i)^(?:(?:required(?: technical)?|must[- ]have|key|technical|soft|cross-org|basic|minimum|essential|core|professional|functional|qualified|candidate|job|other)\s+)?(?:skills?|qualifications?|requirements?|competencies|competency|expertise|certifications?|knowledge|capabilities|training)(?:\s*(?:,|/|&|and)\s*(?:demonstrated\s+)?(?:skills?|qualifications?|requirements?|experience|competencies|expertise|certifications?|knowledge|capabilities|training))*(?:\s+(?:required|recommended|you(?:'ll| will)? need))?$`)},
 	{skillSecReq, regexp.MustCompile(`(?i)^(?:(?:required|minimum|basic|key|essential|work|job)\s+)?experience(?:\s+(?:you(?:'ll| will) need|includes|required))?(?:\s*(?:&|and|/)\s*(?:skills?|qualifications?|requirements?|competencies|certifications?))*$`)},
 	{skillSecReq, regexp.MustCompile(`(?i)^(?:education(?:\s*(?:&|and|/)\s*(?:experience|professional certifications?|other requirement))(?:\s+(?:required|recommended))?|educational?\s+qualifications?(?:\s*/\s*other requirement)?)$`)},
-	{skillSecReq, regexp.MustCompile(`(?i)^(?:your\s+(?:qualifications?|experience(?:\s+includes)?|background)|(?:ideally,?\s*)?you(?:'ll| will)\s+have|what\s+you(?:'ll| will)?\s+(?:need|bring(?:\s+in)?|have)(?:\s+to\s+(?:bring|succeed))?|what'?s\s+required|what\s+we(?:'re|\s+are)\s+looking\s+for(?:\s*\((?:required|qualifications|skills|must[- ]haves?)\))?|what\s+we\s+look\s+for|some\s+of\s+the\s+things\s+we\s+look\s+for|what\s+we\s+need\s+to\s+see|what\s+do\s+we\s+expect\s+from\s+you\??|who\s+you\s+are(?:\s*\((?:required|qualifications|skills|must[- ]haves?)\))?|all\s+about\s+you|you\s+have|you\s+are|(?:our\s+)?ideal\s+candidate|you\s+might\s+be\s+a\s+good\s+fit\s+if(?: you)?|what\s+makes\s+you\s+a\s+great\s+fit|the\s+essentials(?:\s*-\s*you\s+will\s+have)?|the\s+qualifications\s+you\s+need|for\s+this\s+position\s+the\s+following\s+skills\s+are\s+requested|programming|cloud\s+platforms|(?:ideal\s+)?tech(?:nical)?\s+stack)$`)},
+	{skillSecReq, regexp.MustCompile(`(?i)^(?:your\s+(?:qualifications?|experience(?:\s+includes)?|background)|you(?:'ll| will)\s+have|what\s+you(?:'ll| will)?\s+(?:need|bring(?:\s+in)?|have)(?:\s+to\s+(?:bring|succeed))?|what'?s\s+required|what\s+we(?:'re|\s+are)\s+looking\s+for(?:\s*\((?:required|qualifications|skills|must[- ]haves?)\))?|what\s+we\s+look\s+for|some\s+of\s+the\s+things\s+we\s+look\s+for|what\s+we\s+need\s+to\s+see|what\s+do\s+we\s+expect\s+from\s+you\??|who\s+you\s+are(?:\s*\((?:required|qualifications|skills|must[- ]haves?)\))?|all\s+about\s+you|you\s+have|you\s+are|(?:our\s+)?ideal\s+candidate|you\s+might\s+be\s+a\s+good\s+fit\s+if(?: you)?|what\s+makes\s+you\s+a\s+great\s+fit|the\s+essentials(?:\s*-\s*you\s+will\s+have)?|the\s+qualifications\s+you\s+need|for\s+this\s+position\s+the\s+following\s+skills\s+are\s+requested|programming|cloud\s+platforms|(?:ideal\s+)?tech(?:nical)?\s+stack)$`)},
 
 	{skillSecResp, regexp.MustCompile(`(?i)^(?:(?:key|main|role|core|essential|job|your)\s+)?(?:responsibilities|duties)(?:\s*(?:&|and)\s*(?:responsibilities|duties))?$`)},
 	{skillSecResp, regexp.MustCompile(`(?i)^(?:roles?\s*(?:&|and)\s*responsibilities|your role responsibilities and duties|responsibilities will include,? but are not limited to)$`)},
@@ -165,15 +167,13 @@ var (
 	skillCompanyPitch       = regexp.MustCompile(`(?i)\b(?:headquartered in|founded in \d{4}|fastest[- ]growing compan(?:y|ies)|empowers? (?:our )?(?:customers|clients|businesses|enterprises|teams)|unifies [^.]{5,80} so businesses)\b`)
 	skillLegalFraud         = regexp.MustCompile(`(?i)\b(?:equal (?:employment )?opportunity|eeo\b|affirmative action|reasonable accommodations?|applicant privacy|privacy policy|privacy notice|personal information you submit|as part of your application|recruitment (?:scams?|fraud)|scam alert|bogus (?:job )?offers?|does not (?:charge|send job offers)|security deposit|free email services?|authenticity of an email|protected characteristic|us immigration and other legal requirements|create your candidate login|official careers page|for more information,? visit|learn (?:more )?about [^.]{2,50}(?:mission|here)|know more about [^.]{2,50} here)\b`)
 	skillRoleSignals        = regexp.MustCompile(`(?i)\b(?:seeking|experience|proficient|knowledge|familiarity|expertise|build|design|develop|maintain|manage|administer|deploy|implement|you will|you['’]ll|this role|the role)\b`)
-	skillProductPitch       = regexp.MustCompile(`(?i)^(?:we (?:offer|provide|build|use|have experience|speciali[sz]e|deliver)|our (?:[\w-]+ ){0,2}(?:products?|platforms?|solutions?|customers?|clients?|services?|portfolio|company|teams?|technology|tools?) (?:is|are|can|uses?|offers?|builds?|helps?|provides?|supports?|includes?|integrates?|runs?|delivers?|enables?|connects?|combines?|leverages?|relies|rely|spans?|covers?|features?|works?)|(?:the|this) (?:product|platform|solution) (?:supports|uses|integrates|offers|includes)|you(?: will|['’]ll) (?:enjoy|receive|get access to)|(?:free|subsidized|sponsored) (?:access|training|courses?|certifications?))\b`)
 	teamBoundary            = regexp.MustCompile(`(?i)\b(?:for|in|on|across|using|within|through|alongside|to|via|by|with the help of|(?:microsoft|ms) teams)\b`)
 	otherTeamRE             = regexp.MustCompile(`(?i)\b(?:partner(?:ing)?|collaborat(?:e|ing)|coordinat(?:e|ing)|liais(?:e|ing)|interfac(?:e|ing)|align(?:ing)?|work(?:ing)?(?:\s+closely)?)\s+with\s+[^.;\n]{1,65}?\bteams?\b`)
 )
 
 func isIgnoredSkillClause(clause string) bool {
 	clause = strings.TrimLeft(clause, " •*-–—>·●")
-	if skillProductPitch.MatchString(clause) || skillEmployerIntro.MatchString(clause) || skillEmployerTransition.MatchString(clause) ||
-		skillCompanyPitch.MatchString(clause) || skillLegalFraud.MatchString(clause) {
+	if skillEmployerTransition.MatchString(clause) || skillLegalFraud.MatchString(clause) || employerCopy(clause) {
 		return true
 	}
 	if (strings.Contains(clause, "™") || strings.Contains(clause, "®")) && !skillRoleSignals.MatchString(clause) {
