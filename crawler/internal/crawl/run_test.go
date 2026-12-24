@@ -1555,11 +1555,16 @@ type robotsRetrySource struct{ url string }
 func (robotsRetrySource) Fetch(context.Context, *httpclient.Client, platform.Board) (platform.Result, error) {
 	p := platform.Posting{SourceJobID: "one", Title: "Software Engineer", Locations: []platform.Location{{Text: "Bengaluru, India"}}, DescriptionPlain: "Build Go APIs."}
 	q := p
-	q.SourceJobID, q.NeedsDetail = "two", true
+	p.NeedsDetail, q.SourceJobID, q.NeedsDetail = true, "two", true
 	return platform.Result{Postings: []platform.Posting{p, q}}, nil
 }
 
-func (s robotsRetrySource) Detail(ctx context.Context, c *httpclient.Client, _ platform.Board, _ *platform.Posting) error {
+func (s robotsRetrySource) Detail(ctx context.Context, c *httpclient.Client, _ platform.Board, p *platform.Posting) error {
+	if p.SourceJobID == "one" {
+		// Ordinary detail errors emit an immediate decision before the
+		// second detail interrupts the board.
+		return errors.New("missing detail")
+	}
 	_, err := c.Get(ctx, s.url, nil)
 	return err
 }
@@ -1579,5 +1584,10 @@ func TestRobotsRetryDiscardsPartialDecisions(t *testing.T) {
 	r := finish(context.Background(), opt, b, robotsRetrySource{srv.URL}, platform.Board{}, 0, 0, sourceHistory{}, enc)
 	if r.retryErr == nil || !r.retryAt.IsZero() || log.N() != 0 || buf.Len() != 0 {
 		t.Fatalf("retry=%v at=%v decisions=%d output=%s", r.retryErr, r.retryAt, log.N(), buf.String())
+	}
+	opt.latePass = true
+	finish(context.Background(), opt, b, robotsRetrySource{srv.URL}, platform.Board{}, 0, 0, sourceHistory{}, enc)
+	if log.N() != 1 {
+		t.Fatalf("expected exactly one final decision, got %d", log.N())
 	}
 }
