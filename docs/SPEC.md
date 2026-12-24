@@ -656,6 +656,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   independent batches, committing the version with the job, skill links and search fields. It preserves
   listing dates, descriptions, URLs, source links and unrelated facts. A read-only dry run can run before
   migration 015 and prints stable before/after counts for the published feed.
+  Version 7 compares required and preferred skill names together for each published job.
+  The preview counts jobs with any gain and any loss independently and prints up to 20 names
+  per direction by distinct job count, breaking ties by name. A rename appears in both
+  directions. A change of band alone does not affect these counts.
   Version 6 adds paired counts of jobs gaining or losing all filter-year evidence and jobs
   whose stated filter minimum rose or fell when both sides have one. A maximum alone counts as
   evidence. A missing minimum is never treated as zero. Company calibration is refreshed
@@ -856,10 +860,16 @@ provide a bounded re-extraction plan for previously stored listings.
   Title seniority describes the opening as in MA-3a) · experience fit 20% (inside the search's range = full, falling off
   outside) · location/work-mode fit 10% (unknown location = half). Freshness is used for ordering inside
   a band and has no weight in the score.
-- **MA-2 Skill dictionary:** a curated list of ~2–3k tech skills with aliases (JS→JavaScript, k8s→Kubernetes,
-  Postgres→PostgreSQL, …), shared by job skill extraction and résumé parsing. CI regenerates
-  `profile-catalog.json` from the crawler dictionary and checks that each crawler canonical name resolves
-  to the same name in the profile API. The `jobs` schema stores canonical names and aliases.
+- **MA-2 Skill registry** uses `crawler/internal/skills/registry.json` for job extraction,
+  résumé parsing and profile lookup. Each normalized name and spelling has one owner.
+  Retain merged names as aliases for earlier jobs and profiles. Combine duplicate known
+  skills within each profile, project or experience list, keeping the highest level and
+  most years independently. Keep unmatched retired profile names editable as custom text.
+  CI regenerates `profile-catalog.json` with the registry SHA-256 and checks canonical and
+  alias parity. Keep Name, Category and Aliases for the editor. Stable ID, Kind, Families and
+  Implies are additive metadata. Families and implications do not affect matching.
+  The crawler synchronizes names and alias owners without deletions or repeat writes.
+  Classification stays on its existing 161-skill dictionary. See EX-F3, EX-F6 and EX-15.
 - **MA-3 Bands:** 80%+ "Strong match", 60–79% "Good match", 40–59% "Possible match", below 40% hidden behind
   "Show more". MA-3a limits the band when experience is unverified. The % is shown on every job card.
 - **MA-1b Extraction-aware:** required skills (EX-15) weigh more than preferred. Qualifications can be

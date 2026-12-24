@@ -30,6 +30,15 @@ class ProfileCatalogTest {
     assertEquals("Power BI", catalog.resolve("PowerBI"));
     assertEquals("PL/SQL", catalog.resolve("PL/SQL"));
     assertEquals("C++", catalog.resolve("C++"));
+    assertEquals("Power BI", catalog.resolve("  POWER_bi "));
+    assertEquals("Node.js", catalog.resolve("Node-JS"));
+    assertEquals("C#", catalog.resolve("C sharp"));
+    assertEquals(".NET", catalog.resolve(".NET"));
+    assertEquals("CI/CD", catalog.resolve("CI/CD"));
+    assertEquals("GitHub Copilot", catalog.resolve("GitHub-Copilot"));
+    assertEquals("SAP S/4HANA", catalog.resolve("s/4hana"));
+    assertEquals("Microsoft Certified Azure Fundamentals", catalog.resolve("AZ-900"));
+    assertEquals("ASP.NET", catalog.resolve("ASP.NET"));
     var p = Profiles.JSON.createObjectNode();
     var skills = p.putArray("skills");
     skills.addObject().put("name", "AWS Redshift").put("level", "beginner").put("years", 5);

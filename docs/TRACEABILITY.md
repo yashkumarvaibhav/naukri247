@@ -3,6 +3,16 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Shared skill registry · 2026-12-24
+
+| Requirements | Implementation | Evidence |
+|---|---|---|
+| EX-F3, EX-F6, EX-15, CR-6 | `crawler/internal/skills/registry.json`, `registry.go`, frozen classifier in `catalog.go` | `TestClassifierIsolation`, `TestRegistryIntegrity`, `TestRegistryPhrases`, `TestOccurrenceCuesAndListBoundaries`, `TestExtractionVocabulary/dev` |
+| CR-7, CR-16 | `extract/coverage.go` v7, `store/migrate.go`, `store/reextract.go` | `TestSyncRepairsAliasOwnerOnce`, `TestSkillChangesPerJob`, `TestReextractPreviewAndResume`, experience and fresher suites |
+| MA-2, PR-1 | `tools/export-profile-catalog.go`, `profile-catalog.json`, `ProfileCatalog`, `Profiles`, `ResumeRules` | `TestRegistryNames`, `ProfileCatalogTest`, `profileCatalogCoversAllSourceSkillsRolesAndAliases`, CI export comparison |
+
+[Review decisions and clause results](reports/skill-registry.md)
+
 ## Experience reading · 2026-12-24
 
 - **CR-7 / EX-10 / EX-15 / EX-19 / MA-5 / D-077 / D-083 / D-084.**
@@ -607,7 +617,7 @@ Audit follow-up on `task/catalog-relevance-repair`. Finding-to-test coverage:
 | EX-F1 | done | `filter/location.go`; `extract/extract.go` `workMode` | `location_test.go`; `extract_test.go` `TestFieldSnippets`; `extract/public_sample_test.go` | Work mode needs a role-level policy cue. "Hybrid cloud", "remote support", "remote work is not allowed", "no hybrid work", and a company-wide remote-first sentence do not set a workplace. |
 | EX-F2 | done | `parse/parse.go` `ParsePay`; `crawl/convert.go` | `parse_test.go`; `extract/public_sample_test.go` | A bare lakh amount is not salary. "USD 100k–120" is scaled once. A funding amount such as "$200 million" is not a pay range. |
 | EX-F5 | done | `parse/parse.go` `ParseExperience` | `parse_test.go`; `extract_test.go`; `extract/seniority_test.go` | Minimum, at least, ranges, months, and N+ years. Bond, notice and internship duration are excluded from numeric experience. See 02e-d for separate early-career eligibility provenance and conflict handling. |
-| EX-F6 | done | `skills/skills.go` `LoadExtraction`; `skills/extraction_catalog.go`; `skills/vocab_*.go` | `skills/extraction_test.go` `TestClassifierCatalogFrozen`, `TestExtractionVocabulary` | Classifier dictionary stays 161 skills. The extraction vocabulary includes enterprise applications, developer tools and electronics terms added in 02e-d. `filter/tech.go` still calls `skills.Load()`. |
+| EX-F6 | done | `skills/registry.go` `LoadExtraction`, `skills/registry.json` | `skills/extraction_test.go` `TestClassifierCatalogFrozen`, `TestExtractionVocabulary` | Classifier dictionary stays 161 skills. The extraction vocabulary includes enterprise applications, developer tools and electronics terms added in 02e-d. `filter/tech.go` still calls `skills.Load()`. |
 | EX-2 | done | `extract/extract.go` `seniority`; `extract/seniority.go` `titleSeniority` | `extract_test.go`; `extract/seniority_test.go` `TestTitleSeniorityAndSuggestions` | Title beats years. Years-only seniority is confidence medium. Role-qualified Senior/Sr/Sr., staff, technical lead, team lead/leader, principal, junior/Jr., trainee, and the listed similar forms. Lead generation and generic support staff are not evidence. |
 | EX-4 | done | `parse/parse.go` `JobType`; `extract/extract.go` `durationMonths` | `parse_test.go`; `extract_test.go` | Structured employment wins over the title. A full-time "Internship Program Manager" stays full-time. |
 | EX-5 | done | `extract/extract.go` `workMode` | `extract_test.go` | API workplace and structured location mode win over text, including negated text. Office days still fill when the API already set the mode. |
@@ -1002,7 +1012,7 @@ Branch `task/03f-job-fact-presentation`, based on audited 02e-b `e6a8fc3`. Evide
 |---|---|---|---|---|
 | CR-7, CR-10, CR-12, CR-16 | implemented | `cmd/naukri247`, `store/reextract.go`, `store/apply.go`, migration 015 | `TestReextractPreviewAndResume`, `TestCrawlRefreshesCoverageFromStoredBody` | Job, skill links and search fields update in one batch transaction. Version zero is the legacy archive default. The dry run can run before migration. |
 | EX-0, EX-2, EX-10, EX-19, EX-F5, D-077 | implemented | `jd/sections.go`, `parse/parse.go`, `extract/coverage.go`, `extract/suggest.go` | `TestCoverageExperienceProvenance`, `TestFullDescriptionExperienceContext`, `TestAuditHoldoutYears`, `TestArchivedCoverage`, `TestTitleSeniorityAndSuggestions`, `TestPublishedJobFacts` | Literal numbers retain the numeric marker. Employer early-career cues have separate provenance. Calibrated title bands remain suggestions. Bare level codes with insufficient comparable experience evidence yield no years. |
-| EX-F3, EX-F6, EX-15, MA-2, MA-1b | implemented | `extract/coverage.go`, `skills/coverage.go`, `profile-catalog.json` | `TestCoverageSeparatesSkillEvidence`, `TestAuditHoldoutSkills`, `TestArchivedCoverage`, `TestClassifierCatalogFrozen`, `ProfileCatalogTest`, API catalog regeneration | Qualified skill names are canonical across jobs and profiles. Ranking weights remain defined by MA-1. |
+| EX-F3, EX-F6, EX-15, MA-2, MA-1b | implemented | `extract/coverage.go`, `skills/registry.go`, `profile-catalog.json` | `TestCoverageSeparatesSkillEvidence`, `TestAuditHoldoutSkills`, `TestArchivedCoverage`, `TestClassifierCatalogFrozen`, `ProfileCatalogTest`, API catalog regeneration | Qualified skill names are canonical across jobs and profiles. Ranking weights remain defined by MA-1. |
 
 ## 02e-e company-calibrated suggested years (D-084)
 

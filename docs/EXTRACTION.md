@@ -50,7 +50,31 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
 | EX-F3 | Skill **"Go" on 698 jobs** — matches the English word "go" | Ambiguous aliases (Go, R, C, Rust, Spark, Swift, Dart, Ruby…) need context (e.g. "Golang", "Go language", next to other languages, in a skills list) |
 | EX-F4 | Department/team used but **not saved** | Store it (`department`, `team`) |
 | EX-F5 | Experience found for only **34%** | More patterns: "minimum/at least N years", "N–M yrs", months, "N+ years of experience in …", "fresher", per-skill years |
-| EX-F6 | Skill list has only **155 skills** | Grow to ~2–3k with aliases and families (software / chips & electronics / data / cloud / tools / certifications) |
+| EX-F6 | Skill list has only **155 skills** | Use the shared registry below with unique aliases and taxonomy sub-domain IDs |
+
+### Skill registry, version 7 (EX-F3, EX-F6, EX-15)
+
+Edit [registry.json](../crawler/internal/skills/registry.json) to change the vocabulary.
+Keep the assigned ID when renaming a skill. Retain every earlier name of the same skill as
+an alias and never reuse the ID. A canonical name or alias has one owner after case,
+punctuation and whitespace normalization. Keep product punctuation such as `C++`, `C#`,
+`.NET` and `PL/SQL`. Use a distinct entry for a distinct technology, such as Trino and Presto.
+Include searchable technologies, technical practices, standards and certifications.
+Exclude occupations, employers, degrees, personal qualities and generic nouns.
+
+Each row has Name, Category, Aliases, ID, Kind, Families and Implies. Families use
+[TAXONOMY](TAXONOMY.md) sub-domain IDs. A general skill like Git can have none.
+Implies contains only direct, high-confidence skill IDs. Both are metadata only.
+A mention of EKS produces AWS EKS alone. Matching receives no extra credit for AWS or Kubernetes.
+
+For prose, qualify ambiguous spellings in Context. Near is an alternative list of cue
+expressions with up to four intervening tokens. Pattern marks the exact occurrence with
+`@` when order matters. Go, C and R use programming and language-list cues. Explicit
+profile selections use exact normalized lookup without prose checks. Prefer the longest
+non-overlapping phrase. Respect comma and slash boundaries, preserving registered slash
+terms. For example, `MS SQL` gives SQL Server and `EKS/GKE` gives two services.
+Section selection, required/preferred interpretation, years, seniority and fresher
+rules continue unchanged from v6. Classifier decisions use only `skills.Load()`.
 
 ## 3. Fields
 
@@ -86,7 +110,7 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
 | EX-12 | `education_fields[]` | CS · IT · ECE · EE · any engineering · MCA · any degree | matching |
 | EX-13 | `min_cgpa` / `min_percent` | "CGPA ≥ 7.5", "60% throughout", "no active backlogs" (`backlogs_allowed`) | eligibility filter |
 | EX-14 | `batch_years[]` | "2025/2026 graduates", "class of 2026" | **eligibility filter for students** |
-| EX-15 | `skills_required[]`, `skills_preferred[]` | from requirements or eligibility, explicit qualification prose, and preferred headings or inline optional cues; per-skill years when stated. Numeric quotes in `experience_requirements` stay private | **matching (required weigh more)**, classification |
+| EX-15 | `skills_required[]`, `skills_preferred[]` | from requirements or eligibility, explicit qualification prose, and preferred headings or inline optional cues; per-skill years when stated. Numeric quotes in `experience_requirements` stay private | **matching (required weigh more)**. CR-6 uses its frozen dictionary |
 | EX-16 | `certifications[]` | AWS/Azure/GCP certs, CCNA, CISSP, PMP… | matching, job page |
 | EX-17 | `languages[]` | English, Hindi, Japanese, German… (spoken/written) | filter, job page |
 | EX-18 | `notice_period_max_days` | "immediate joiners", "≤ 30 days", "15 days" | filter (match to profile notice period) |

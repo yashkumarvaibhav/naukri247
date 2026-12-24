@@ -52,6 +52,9 @@ func TestRegistryNames(t *testing.T) {
 		"MS SQL": "SQL Server", "Node JS": "Node.js", "HTML 5": "HTML", "C#.NET": "C#",
 		"AWS Redshift": "Redshift", "Tailwind": "Tailwind CSS", "Certified Kubernetes Administrator": "CKA",
 		"Trino": "Trino", "PowerBI": "Power BI", "PL/SQL": "PL/SQL", "C++": "C++",
+		"  POWER_bi ": "Power BI", "Node-JS": "Node.js", "C sharp": "C#", ".NET": ".NET",
+		"CI/CD": "CI/CD", "GitHub-Copilot": "GitHub Copilot", "s/4hana": "SAP S/4HANA",
+		"AZ-900": "Microsoft Certified Azure Fundamentals", "ASP.NET": "ASP.NET",
 	} {
 		if got := d.alias[registryKey(alias)]; got != name {
 			t.Errorf("%s => %s, want %s", alias, got, name)
@@ -120,11 +123,13 @@ func TestRegistryIntegrity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	taxonomyText := string(taxonomy)
 	d := LoadExtraction()
 	byID := map[string]Skill{}
 	validID := regexp.MustCompile("^[a-z0-9]+(-[a-z0-9]+)*$")
 	for _, s := range d.Skills() {
-		if !validID.MatchString(s.ID) || byID[s.ID].Name != "" || s.Category == "" || s.Name == "" || s.Aliases == nil || s.Families == nil || s.Implies == nil {
+		if !validID.MatchString(s.ID) || byID[s.ID].Name != "" || s.Category == "" || s.Name == "" ||
+			s.Aliases == nil || s.Families == nil || s.Implies == nil {
 			t.Errorf("invalid or duplicate row %+v", s)
 		}
 		byID[s.ID] = s
@@ -133,8 +138,15 @@ func TestRegistryIntegrity(t *testing.T) {
 		default:
 			t.Errorf("invalid kind %+v", s)
 		}
+		for _, links := range [][]string{s.Families, s.Implies} {
+			for i, v := range links {
+				if slices.Contains(links[:i], v) {
+					t.Errorf("duplicate metadata reference %s on %s", v, s.ID)
+				}
+			}
+		}
 		for _, family := range s.Families {
-			if !strings.Contains(string(taxonomy), "| `"+family+"` |") {
+			if !strings.Contains(taxonomyText, "| `"+family+"` |") {
 				t.Errorf("%s unknown family %s", s.ID, family)
 			}
 		}
