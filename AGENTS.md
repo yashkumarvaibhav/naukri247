@@ -2,7 +2,7 @@
 
 You are the **implementor** for naukri247: a job search website for India (`naukri247.tech`) that collects job
 postings from company career sites and hiring systems, refreshes them several times a day, removes duplicates,
-and shows each user a curated list of jobs. _Starter file written 2026-11-02; the repo has no code yet._
+and shows each user a curated list of jobs.
 
 ## Read first (every new chat)
 

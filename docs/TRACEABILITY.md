@@ -1523,3 +1523,13 @@ LJ-10 and UX 03i use desktop rows and a phone strip in `styles.ts`, a shared ≤
 | MA-C1 audit, MA-3a, D-161 | Test-only `StructuredScoring` gates Good at 0.25 required coverage, excludes inactive weights, distinguishes missing evidence, credits India-eligible remote and relocation, and reduces points through the twelve-month grace. | `StructuredScoringTest` starts with four failing checks at `0871ff8`. Includes 5- and 14-skill fixtures and the exact 80-to-40 boundary. `ScoringComparisonTest` checks paired orders. [Formula and before/after examples](reports/scoring-v2-comparison.md#trial-formula) |
 | MA-C1 tie ordering | Test-only `StructuredScoring.Score` retains required coverage and rounded pre-cap points. `ScoringComparison.proposed` uses them only after equal final points, preserving listed time and descending ID for full ties. | `ScoringComparisonTest` covers no, partial and full coverage, unverified minimum, stretch, higher final points and true ties. `BlindPoolTest` checks ballot separation. [Examples](reports/scoring-v2-comparison.md#ordering-equal-trial-points) |
 | MA-C1 evaluation | `BlindPool` builds a seeded union, blank ballots and separate keys. | `BlindPoolTest` checks separation, pooled toy metrics and exports. [Instructions and limits](reports/scoring-v2-comparison.md) |
+
+## Skill marks (2026-12-25)
+
+Evidence in [skill-marks.md](reports/skill-marks.md). These rules supersede the earlier scoring examples.
+
+| Requirement | Implementation | Verification |
+|---|---|---|
+| MA-1, MA-1b, MA-4 | `Matching.skillPart` checks empty profile (500) before empty job (150), bounds total weight to 9–18 and caps at 1000. `rolePart` gives 1000 for unrestricted searches. | `SkillMarksTest` covers 260 examples, both fixed totals, evidence and all four role combinations. `MatchingTest` checks aliases, strengths and unchanged reason lists. |
+| MA-3, MA-3a, MA-6, MA-11, §11 | `MatchingJobs.Ranking.add`, card refresh, `scoreBrowse` and `AlertPublisher` share `Matching.scorePrepared`. | `MatchingJobsIntegrationTest` checks page parity, caps, ordering and the 20,000-candidate path. `AlertPublisherIntegrationTest` checks 79/80 and long lists in the digest. |
+| MA-C1 | Only the live control follows the new marks. | `ScoringComparisonTest` and `BlindPoolTest` check order, visibility, ties and toy grades. |

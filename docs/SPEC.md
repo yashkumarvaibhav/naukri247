@@ -868,11 +868,13 @@ provide a bounded re-extraction plan for previously stored listings.
 ## 8. Matching v1 — rules, no AI (milestone M5)
 
 - **MA-1 Score** (0–100) for each job that passes the hard filters:
-  skills 50% (weighted overlap of job skills with profile skills; skills used in projects/experience count more,
-  recent use counts more) · role fit 20% (overlap of the job's sub-domains with the search's chosen sub-domains.
-  Title seniority describes the opening as in MA-3a) · experience fit 20% (inside the search's range = full, falling off
-  outside) · location/work-mode fit 10% (unknown location = half). Freshness is used for ordering inside
-  a band and has no weight in the score.
+  skills 50% (MA-1b), role fit 20%, experience fit 20% (full inside the search range,
+  falling off outside) and location/work-mode fit 10% (unknown location gets half).
+  Role fit is the fraction of the job's stated sub-domains selected in the search.
+  With no target roles in the search, give full role credit even if the job states none.
+  With targets but no stated job roles, give half credit. Keep missing evidence and
+  explanations in both cases. Title seniority describes the opening as in MA-3a.
+  Freshness affects ordering within a band only.
 - **MA-2 Skill registry** uses `crawler/internal/skills/registry.json` for job extraction,
   résumé parsing and profile lookup. Each normalized name and spelling has one owner.
   Retain merged names as aliases for earlier jobs and profiles. Combine duplicate known
@@ -885,9 +887,17 @@ provide a bounded re-extraction plan for previously stored listings.
   Classification stays on its existing 161-skill dictionary. See EX-F3, EX-F6 and EX-15.
 - **MA-3 Bands:** 80%+ "Strong match", 60–79% "Good match", 40–59% "Possible match", below 40% hidden behind
   "Show more". MA-3a limits the band when experience is unverified. The % is shown on every job card.
-- **MA-1b Extraction-aware:** required skills (EX-15) weigh more than preferred. Qualifications can be
-  stated under headings or in explicit prose. Inline optional cues count as preferred and a clearly
-  required occurrence wins if a skill appears in both. Ambiguous aliases require nearby skill evidence.
+- **MA-1b Extraction-aware:** Use per mille. If the profile has no skills, award 500 on
+  every job. Otherwise, award 150 when the job lists no skills (58% at most overall).
+  Both cases have missing skill evidence. Otherwise count each distinct skill once,
+  with weight 3 for required (EX-15) and 1 for preferred. Required takes precedence.
+  For each held skill use its highest strength, 700 for listed, 850 for project or
+  experience use, 1000 for ongoing use or use ending within the last 24 months.
+  Sum weight times strength over matches. Divide by the total job weight clamped
+  to 9–18, discarding the remainder, and cap at 1000. Keep the full lists for MA-4.
+
+  Qualifications can be stated under headings or in explicit prose. Inline optional cues
+  count as preferred. Ambiguous aliases require nearby skill evidence.
   A separate crawler pass reads qualification clauses under duties or unfamiliar headings.
   In every section exclude exact normalized clauses reviewed as employer boilerplate
   (EX-15), plus clear company introductions, perks and applicant notices. Repetition
@@ -965,7 +975,8 @@ provide a bounded re-extraction plan for previously stored listings.
 
 Keep the live contract above. The only order switch lives under API test sources. Given
 the same bounded synthetic candidates, use the **Best match** loop from `MatchingJobs.rank`
-as the control, including prepared skill strengths, minimum score, Show more, band, score,
+as the control, including MA-1b bounded skill scoring, MA-1 unrestricted role credit,
+prepared strengths, minimum score, Show more, band, score,
 listed time and ID. `Matching.compare` is a separate helper with a different order.
 
 The test-only trial uses canonical names, deduplicated required-first evidence and
