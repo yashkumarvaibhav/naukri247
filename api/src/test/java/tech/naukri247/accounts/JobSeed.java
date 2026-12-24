@@ -15,6 +15,10 @@ import java.util.zip.GZIPOutputStream;
  * enough rows for two pages; 9025-9026 must stay hidden (not India, not tech).
  */
 public final class JobSeed {
+  // Match production on every new connection, including pool replacements.
+  static final String POOL_INIT = "spring.datasource.hikari.connection-init-sql";
+  static final String JIT_OFF = "SET jit = off";
+
   static final String INTERN_DESCRIPTION =
       "About the internship\n\nYou will build tools with our platform team.\nMentors review every"
           + " change.\n\n<script>alert('x')</script> <b>Not bold</b> & more";
@@ -364,7 +368,11 @@ public final class JobSeed {
   static Connection crawler(String url) throws SQLException {
     String password = System.getenv("NAUKRI247_CI_CRAWLER_PASSWORD");
     if (password == null) throw new IllegalStateException("Set NAUKRI247_CI_CRAWLER_PASSWORD");
-    return DriverManager.getConnection(url, "naukri247_crawler", password);
+    var properties = new Properties();
+    properties.setProperty("user", "naukri247_crawler");
+    properties.setProperty("password", password);
+    properties.setProperty("options", "-c jit=off");
+    return DriverManager.getConnection(url, properties);
   }
 
   static void seed(Connection c) throws Exception {

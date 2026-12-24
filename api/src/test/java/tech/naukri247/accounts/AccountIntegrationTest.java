@@ -43,6 +43,7 @@ class AccountIntegrationTest {
 
   @DynamicPropertySource
   static void properties(DynamicPropertyRegistry p) {
+    p.add(JobSeed.POOL_INIT, () -> JobSeed.JIT_OFF);
     p.add("NAUKRI247_AUTH_PEPPER", () -> PEPPER);
     p.add("NAUKRI247_TOTP_KEY", () -> TOTP_KEY);
     p.add("NAUKRI247_PUBLIC_ORIGIN", () -> "https://naukri247.test");

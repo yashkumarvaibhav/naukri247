@@ -25,6 +25,7 @@ public class FakeProviders implements AutoCloseable {
   final AtomicInteger exchanges = new AtomicInteger();
   final AtomicReference<CountDownLatch> jobsWait = new AtomicReference<>();
   volatile java.util.function.BiConsumer<String, String> statusChange = (email, status) -> {};
+  volatile String readJit;
   volatile Runnable isolate;
   volatile java.util.function.Supplier<String> ownerSession;
   volatile java.util.function.Consumer<Boolean> catalogFreshness = populated -> {};
@@ -153,6 +154,7 @@ public class FakeProviders implements AutoCloseable {
           "/ready",
           e -> {
             e.getResponseHeaders().set("Connection", "close");
+            if (readJit != null) e.getResponseHeaders().set("X-Test-Read-Jit", readJit);
             reply(e, isolate == null ? 503 : 200, "{}");
           });
       server.createContext(

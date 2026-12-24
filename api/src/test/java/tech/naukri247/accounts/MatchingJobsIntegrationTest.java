@@ -49,6 +49,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   @Autowired Profiles profiles;
   @Autowired ProfileCatalog catalog;
   @Autowired SearchPreferences searches;
+  @Autowired Jobs jobs;
   @Autowired MatchingJobsRead matchingRead;
   @Autowired Matching scorer;
   @Autowired JdbcTemplate db;
@@ -1046,6 +1047,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
 
   @Test
   void narrowsTheFullTwentyThousandCandidatePathAfterSqlFilters() throws Exception {
+    assertEquals("off", jobs.read.queryForObject("SHOW jit", String.class));
     var person = user(true);
     save(person, 0, "Go");
     try (var c = crawler();

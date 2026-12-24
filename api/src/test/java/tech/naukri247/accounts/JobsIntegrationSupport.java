@@ -38,6 +38,7 @@ abstract class JobsIntegrationSupport {
 
   @DynamicPropertySource
   static void properties(DynamicPropertyRegistry p) {
+    p.add(JobSeed.POOL_INIT, () -> JobSeed.JIT_OFF);
     p.add("NAUKRI247_AUTH_PEPPER", () -> UUID.randomUUID().toString() + UUID.randomUUID());
     p.add(
         "NAUKRI247_TOTP_KEY",

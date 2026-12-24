@@ -45,3 +45,4 @@ then the connected Playwright suite and production Worker selection including br
 The web task runs separately. Only GitHub Actions ran builds and tests. No workflow, ops, migration, catalog, crawler or scoring changes.
 
 The 7e5cf34 API attempts stopped in existing matching and outage tests. Applied the Actions formatter artifact (17804189333) to the reader and tests. The gallery test also checks computed grid tracks to confirm one through four columns are exercised.
+- Disabled PostgreSQL JIT on test pool and seed connections to match production. The 20,000-candidate test and connected browser fixture check the API read setting with the original three-second limit unchanged.

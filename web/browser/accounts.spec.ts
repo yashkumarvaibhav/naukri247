@@ -406,3 +406,9 @@ test("settings password form uses a fresh email proof and independent password e
   await signedOut;
   await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
 });
+
+test("connected fixture API reads use the live PostgreSQL JIT setting", async ({ request }) => {
+  const ready = await request.get("http://127.0.0.1:8799/ready");
+  expect(ready.status()).toBe(200);
+  expect(ready.headers()["x-test-read-jit"]).toBe("off");
+});
