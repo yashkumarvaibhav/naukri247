@@ -15,6 +15,8 @@
 
 - [Crawler 51686734838](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51686734838) passed the race suite, classifier benchmark, extraction sample, publication preview and Linux amd64/arm64 builds. All 44 supplied targets and 447 keep clauses passed. The registry sample found 170/170 required labels with four extras among 227 hits. The 20-job batch took nine cold and six warm trips. [API 51686734717](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51686734717) exported the overlap changes. The older duty sample flagged “UAT and Production patching”. Added environment negatives before extending that context rule.
 
+- [API 51687851807](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51687851807) generated the final catalog at `01b9837`. Imported artifact `17809668326` unchanged. Only the registry hash differed after the context correction. The tip adds the manager regression and triggers both task workflows together.
+
 ## What changed
 
 1. Count distinct names in direct requirements and preferences together, after resolving spelling variants. If there are fewer than three, add the first 40 distinct duty names. At three or more, duties stay internal. An explicit requirement beats a preference. Repeating the same requirement in the duties does not reduce confidence.
@@ -58,3 +60,31 @@ Each row follows the named target. Other skills on the same line are omitted. Nu
 - These examples concern the supplied snippets and synthetic tests. The 9,067-job population, 334 possible duty gains and 16 affected live titles are owner observations. No live crawl or stored-job update was executed. The full-catalog gain, title count and wall-clock performance remain unmeasured.
 - Some names span unrelated specialties. CDC can describe data capture or clock domain crossing. Lean and Capacitor likewise have software and non-software senses. The requested short labels remain shared. Nearby context reduces false matches but cannot eliminate them. Short company introductions and missing headings are still ambiguous.
 - A mixed list has one confidence value. An older job without a saved primary label conservatively keeps crafts preferred. Separate canonical entries can both appear if a posting explicitly uses both the old and new names.
+
+## Verification and reproduction
+
+Only GitHub Actions builds and runs tests. Push the task ref with
+`git push origin HEAD:refs/heads/task/fill-skills`. The crawler workflow runs
+`go vet ./...`, `staticcheck ./...`, `gosec ./...`, `govulncheck ./...` and
+`go test -race ./...`, followed by the classifier, extraction and publication
+checks and both Linux builds. The existing batch-traffic test allows at most
+10 cold and 6 warm trips per 20 jobs. The title tests check source key, job ID,
+first seen, listing date, repeat refresh and no rewrite on an identical full crawl.
+The manager regression checks both the presence and absence of Java in the duties.
+
+The API task runs the shared exporter in Actions and compares the result byte for
+byte with the checked-in catalog. On a source change the first mismatch is expected.
+Import only the generated `profile-catalog.json` artifact from that run, with no
+manual edits. Run numbers above identify intermediate results. To check a final
+push, use `gh run list -b task/fill-skills --commit "$(git rev-parse HEAD)"` and
+pass each numeric ID to `gh run view` or `gh run watch`. The final run links
+accompany the handoff so recording them does not create another untested tip.
+
+The earlier 80-line duty benchmark at `617ba36` scored 75/80, with zero skills on
+negative rows. Two rows select an additional preferred field before checking the
+expected duty list. The other differences involve another team's work, an
+“Ideally” heading and the UAT environment case addressed afterwards. In the older
+128 qualification-only snippets the published lists scored 65.03% precision and
+76.86% recall. Scoring direct evidence alone gave 74.40% and 76.86%. These older
+labels omit duty evidence. The separate 56-snippet archive scored 89.42%
+precision and 100% recall. These measurements are from CI fixtures only.

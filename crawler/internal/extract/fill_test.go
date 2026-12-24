@@ -165,3 +165,17 @@ func TestFillStoredCraftDuties(t *testing.T) {
 		}
 	}
 }
+
+func TestFillManagerRequiresDutyEvidence(t *testing.T) {
+	const title = "Engineering Manager (Java Background)"
+	const qualification = "Required skills: LLM, large language models"
+	c := ExtractCoverage(title, qualification, "")
+	if !slices.Equal(c.required, []string{"LLM"}) || len(c.duties) != 0 {
+		t.Fatalf("title alone added a skill: required=%q duties=%q", c.required, c.duties)
+	}
+	c = ExtractCoverage(title, qualification+"\nResponsibilities: Maintain services in Java.", "")
+	if !slices.Equal(c.required, []string{"Java", "LLM"}) || !slices.Equal(c.duties, []string{"Java"}) ||
+		c.requiredSource != "duties" || c.details().SkillsRequired.Confidence != "medium" {
+		t.Fatalf("required=%q duties=%q source=%s", c.required, c.duties, c.requiredSource)
+	}
+}

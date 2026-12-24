@@ -7,7 +7,7 @@ the code is and which tests prove it. Auditors check it against the code._
 
 | Requirements | Implementation | Evidence |
 |---|---|---|
-| EX-15, MA-1b | `extract/coverage.go`, `extract/skill_sections.go`, `extract/skill_employer.go`, `crawl/convert.go` | `TestFillThreshold`, `TestFillPrimaryAndStoredRole`, `TestFillStoredCraftDuties`, `TestFillMissedLines`, `TestFillContexts` |
+| EX-15, MA-1b | `extract/coverage.go`, `extract/skill_sections.go`, `extract/skill_employer.go`, `crawl/convert.go` | `TestFillThreshold`, `TestFillManagerRequiresDutyEvidence`, `TestFillPrimaryAndStoredRole`, `TestFillStoredCraftDuties`, `TestFillMissedLines`, `TestFillContexts` |
 | EX-F3, EX-F6, MA-2 | `skills/registry.json`, `skills/registry.go`, generated API profile catalog | `TestFillVocabulary`, `TestFillSpecificWithinField`, `TestLiteralSkillsInsidePhrases`, `TestFillAmbiguousMeanings`, `TestRegistryIntegrity`, `TestClassifierIsolation`, `ProfileCatalogTest` |
 | CR-7, CR-10, CR-16 | `normalize/title.go`, `crawl/convert.go`, `crawl/run.go`, `store/apply.go`, `store/reextract.go`, `store/reextract_hash.go` | `TestIncomingTitleOnce`, `TestTitleBackfillKeepsListing`, `TestCrawlAfterReextract`, `TestCompanyLadderCost/ReextractBatchTrips` |
 
