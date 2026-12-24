@@ -218,3 +218,64 @@ func TestSkillChangesPerJob(t *testing.T) {
 		t.Fatal(changes, out.String())
 	}
 }
+
+func TestReextractNoSkillToSomeAndDutiesRecompute(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	company, board, err := s.EnsureBoard(ctx, "Acme", "duties-reextract.test", "greenhouse", "duties-reextract", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule2Job := sample("101", "https://example.com/jobs/101", "REQ-101")
+	rule2Job.ExtractionVersion = extract.Version - 1
+	rule2Job.Plain = "Key Responsibilities\nExperience in Go and PostgreSQL."
+	rule2Job.Details = []byte(`{"skills_duties":{"value":["StaleSkill"],"source":"rules","confidence":"high"}}`)
+
+	rule4Job := sample("102", "https://example.com/jobs/102", "REQ-102")
+	rule4Job.ApplyNorm = rule4Job.ApplyURL
+	rule4Job.ExtractionVersion = extract.Version - 1
+	rule4Job.Plain = "Key Responsibilities\nDesign APIs with Go and administer Intune."
+	rule4Job.Details = []byte(`{"skills_duties":{"value":["StaleSkill"],"source":"rules","confidence":"high"}}`)
+
+	in := ApplyInput{BoardID: board, CompanyID: company, Company: "Acme", Platform: "greenhouse", Postings: []Posting{rule2Job, rule4Job}}
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+
+	preview, err := s.Reextract(ctx, true, false, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := preview.FormatSkillChanges()
+	if !strings.Contains(got, "jobs_no_skill_to_some=2") ||
+		!strings.Contains(got, "no_skill_to_some_rule2=1") ||
+		!strings.Contains(got, "no_skill_to_some_rule4=1") {
+		t.Fatalf("missing no-skill-to-some split in %q", got)
+	}
+
+	applied, err := s.Reextract(ctx, false, false, 10)
+	if err != nil || applied.Updated != 2 {
+		t.Fatalf("reextract apply %+v err=%v", applied, err)
+	}
+
+	var d1, d2 string
+	if err := s.pool.QueryRow(ctx, `
+		SELECT j.details::text
+		FROM jobs.jobs j JOIN jobs.job_sources js ON js.job_id = j.id
+		WHERE js.source_job_id = '101'`).Scan(&d1); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.pool.QueryRow(ctx, `
+		SELECT j.details::text
+		FROM jobs.jobs j JOIN jobs.job_sources js ON js.job_id = j.id
+		WHERE js.source_job_id = '102'`).Scan(&d2); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(d1, "skills_duties") || strings.Contains(d1, "StaleSkill") {
+		t.Fatalf("stale skills_duties not cleared on job 1: %s", d1)
+	}
+	if !strings.Contains(d2, `"skills_duties"`) || strings.Contains(d2, "StaleSkill") ||
+		!strings.Contains(d2, `"Microsoft Intune"`) || !strings.Contains(d2, `"source":"duties"`) {
+		t.Fatalf("skills_duties not recomputed on job 2: %s", d2)
+	}
+}
