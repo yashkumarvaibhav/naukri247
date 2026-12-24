@@ -1591,6 +1591,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
             "published_coverage_boards",
             "published_hold_revision",
             "published_job_closures",
+            "published_job_vector_state",
+            "published_job_vectors",
             "published_jobs",
             "published_matching_jobs",
             "published_role_evidence",

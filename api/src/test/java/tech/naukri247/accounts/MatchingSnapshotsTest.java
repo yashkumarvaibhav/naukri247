@@ -41,6 +41,7 @@ class MatchingSnapshotsTest {
             new long[] {42},
             new byte[] {75},
             new byte[] {1},
+            null,
             false,
             false),
         now);

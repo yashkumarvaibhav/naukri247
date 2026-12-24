@@ -1,0 +1,666 @@
+{
+ "rule": {
+  "step": 125,
+  "zero": 0.73,
+  "most": 15
+ },
+ "jobs": [
+  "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"
+ ],
+ "profiles": [
+  {
+   "roles": [],
+   "skills": [
+    "ARM TrustZone",
+    "DFT",
+    "goose"
+   ],
+   "cosines": [
+    0.510991,
+    0.530681,
+    0.470735,
+    0.486396,
+    0.440648
+   ],
+   "points": [
+    -15,
+    -15,
+    -15,
+    -15,
+    -15
+   ]
+  },
+  {
+   "roles": [
+    "it_systems",
+    "post_silicon_validation",
+    "dft"
+   ],
+   "skills": [],
+   "cosines": [
+    0.601646,
+    0.603445,
+    0.589041,
+    0.607386,
+    0.581844
+   ],
+   "points": [
+    -15,
+    -15,
+    -15,
+    -15,
+    -15
+   ]
+  },
+  {
+   "roles": [
+    "ui_ux",
+    "asic_digital_design",
+    "engineering_management"
+   ],
+   "skills": [
+    "Siemens Calibre",
+    "Synopsys PrimeTime",
+    "NAND",
+    "Spring Cloud",
+    "Dapr"
+   ],
+   "cosines": [
+    0.658518,
+    0.646743,
+    0.664804,
+    0.578926,
+    0.581459
+   ],
+   "points": [
+    -9,
+    -10,
+    -8,
+    -15,
+    -15
+   ]
+  },
+  {
+   "roles": [
+    "fpga"
+   ],
+   "skills": [
+    "Xilinx ISE",
+    "Intel Quartus",
+    "Quartus Prime",
+    "AMD Vivado"
+   ],
+   "cosines": [
+    0.552041,
+    0.567088,
+    0.558652,
+    0.524682,
+    0.50106
+   ],
+   "points": [
+    -15,
+    -15,
+    -15,
+    -15,
+    -15
+   ]
+  },
+  {
+   "roles": [
+    "devrel_techwriting"
+   ],
+   "skills": [
+    "Vaex",
+    "Azure Data Explorer",
+    "Leiningen",
+    "Detox",
+    "Reactive programming",
+    "Bouncy Castle",
+    "Joi",
+    "CUDA C++",
+    "AWK",
+    "Pipenv",
+    "Chart.js",
+    "PostCSS",
+    "Eclipse IDE",
+    "Object-oriented analysis",
+    "Mantine",
+    "Microservices",
+    "Lean",
+    "SPSS",
+    "MobX",
+    "SAS",
+    "Turbo",
+    "Struts",
+    "NuGet",
+    "WAF",
+    "Wolfram Language",
+    "JSON Schema",
+    "CircleCI",
+    "Power Pages",
+    "Internationalization",
+    "Platform Designer"
+   ],
+   "cosines": [
+    0.648335,
+    0.651741,
+    0.623722,
+    0.61885,
+    0.651164
+   ],
+   "points": [
+    -10,
+    -10,
+    -13,
+    -14,
+    -10
+   ]
+  },
+  {
+   "roles": [
+    "data_analytics"
+   ],
+   "skills": [
+    "Looker Studio",
+    "Spotfire",
+    "Alteryx"
+   ],
+   "cosines": [
+    0.573693,
+    0.61046,
+    0.503799,
+    0.599458,
+    0.654101
+   ],
+   "points": [
+    -15,
+    -15,
+    -15,
+    -15,
+    -9
+   ]
+  },
+  {
+   "roles": [
+    "product_management",
+    "ai_ml"
+   ],
+   "skills": [
+    "Anomaly detection",
+    "Ansys Medini",
+    "eLearnSecurity eJPT"
+   ],
+   "cosines": [
+    0.547583,
+    0.51319,
+    0.492641,
+    0.576457,
+    0.582428
+   ],
+   "points": [
+    -15,
+    -15,
+    -15,
+    -15,
+    -15
+   ]
+  },
+  {
+   "roles": [
+    "data_science"
+   ],
+   "skills": [
+    "Statistics"
+   ],
+   "cosines": [
+    0.512845,
+    0.52006,
+    0.461363,
+    0.534972,
+    0.800069
+   ],
+   "points": [
+    -15,
+    -15,
+    -15,
+    -15,
+    9
+   ]
+  },
+  {
+   "roles": [
+    "solutions_architecture"
+   ],
+   "skills": [
+    "Prompt Flow",
+    "AWS Cloud9",
+    "AWS FinSpace",
+    "Google Persistent Disk",
+    "Azure Quantum",
+    "Google Professional Data Engineer",
+    "AWS Glue DataBrew",
+    "Data pipelines",
+    "Spinnaker",
+    "RHCSA",
+    "Argo CD",
+    "MFC",
+    "Azure DNS",
+    "AWS Lambda",
+    "Virtualization",
+    "LDO",
+    "Hex Technologies",
+    "AWS Systems Manager",
+    "Microsoft Certified Azure AI Engineer",
+    "AWS Resilience Hub",
+    "HashiCorp Consul",
+    "K3s",
+    "Azure Static Web Apps",
+    "AJAX",
+    "AWS ECR",
+    "pgvector",
+    "Harness",
+    "Disaster recovery",
+    "Azure AI Foundry",
+    "Microsoft Certified Azure Administrator"
+   ],
+   "cosines": [
+    0.677823,
+    0.688088,
+    0.600334,
+    0.637307,
+    0.620629
+   ],
+   "points": [
+    -7,
+    -5,
+    -15,
+    -12,
+    -14
+   ]
+  },
+  {
+   "roles": [
+    "dft"
+   ],
+   "skills": [
+    "ATPG",
+    "DFT",
+    "LBIST",
+    "MBIST",
+    "Scan compression",
+    "AWS EKS",
+    "Boundary scan",
+    "MongoDB",
+    "Espresso",
+    "Scan insertion",
+    "LMDB",
+    "Vector PREEvision",
+    "isort",
+    "SAP Business Warehouse",
+    "Caching",
+    "Modin",
+    "React Context API",
+    "Boto3",
+    "CST",
+    "ThoughtSpot"
+   ],
+   "cosines": [
+    0.635164,
+    0.635662,
+    0.641285,
+    0.60113,
+    0.585784
+   ],
+   "points": [
+    -12,
+    -12,
+    -11,
+    -15,
+    -15
+   ]
+  },
+  {
+   "roles": [
+    "backend"
+   ],
+   "skills": [
+    "SolrCloud",
+    "Apache Sling",
+    "MQTT",
+    "Google Cloud Dataproc",
+    "Segment Protocols",
+    "Retrofit",
+    "Protocol Buffers",
+    "IBM MQ",
+    "Redis",
+    "C++",
+    "Express",
+    "Spring Data",
+    "Azure Bastion",
+    "SQLite",
+    "Symfony"
+   ],
+   "cosines": [
+    0.78661,
+    0.700232,
+    0.605954,
+    0.601397,
+    0.636702
+   ],
+   "points": [
+    7,
+    -4,
+    -15,
+    -15,
+    -12
+   ]
+  },
+  {
+   "roles": [
+    "backend"
+   ],
+   "skills": [
+    "Oracle Exadata",
+    "Synopsys CustomSim",
+    "SSE",
+    "BigQuery",
+    "LINQ",
+    "Oracle RAC"
+   ],
+   "cosines": [
+    0.778351,
+    0.65988,
+    0.568473,
+    0.599731,
+    0.613857
+   ],
+   "points": [
+    6,
+    -9,
+    -15,
+    -15,
+    -15
+   ]
+  },
+  {
+   "roles": [
+    "engineering_management"
+   ],
+   "skills": [
+    "Release management",
+    "HTTP",
+    "WebSphere",
+    "Kafka",
+    "Apache Tomcat",
+    "OSGi",
+    "SOAP",
+    "Ansys Medini",
+    "Django REST Framework",
+    "JPA",
+    "Machine Learning",
+    "Verilog-AMS",
+    "DB2",
+    "Agile",
+    "Nginx",
+    "Requirements gathering",
+    "OpenVINO",
+    "MFC",
+    "Terramate",
+    "pg_partman",
+    "Apache Solr",
+    "Cortex",
+    "Oracle RAC",
+    "Milvus",
+    "Laravel"
+   ],
+   "cosines": [
+    0.678353,
+    0.648226,
+    0.586057,
+    0.604027,
+    0.596198
+   ],
+   "points": [
+    -6,
+    -10,
+    -15,
+    -15,
+    -15
+   ]
+  },
+  {
+   "roles": [
+    "analog_mixed_signal"
+   ],
+   "skills": [
+    "PLL",
+    "Cadence Virtuoso",
+    "RF design",
+    "Keysight ADS",
+    "Qlik Replicate"
+   ],
+   "cosines": [
+    0.561206,
+    0.54663,
+    0.630666,
+    0.520363,
+    0.522784
+   ],
+   "points": [
+    -15,
+    -15,
+    -12,
+    -15,
+    -15
+   ]
+  },
+  {
+   "roles": [
+    "ui_ux",
+    "security",
+    "engineering_management"
+   ],
+   "skills": [
+    "Django REST Framework",
+    "Apache Tomcat",
+    "Microsoft Certified Security Operations Analyst",
+    "Filebeat",
+    "REST",
+    "Responsive design",
+    "NoSQL",
+    "Webhooks",
+    "SSE",
+    "IBM MQ",
+    "HTTP",
+    "Embedded Coder",
+    "ASP.NET",
+    "VPN",
+    "ISACA CGEIT",
+    "SSCP",
+    "Miro",
+    "Sketch",
+    "Algorithms",
+    "ISO 22301",
+    "JPA",
+    "JSON Schema",
+    "pgvector",
+    "Django",
+    "WCAG"
+   ],
+   "cosines": [
+    0.696177,
+    0.690289,
+    0.627635,
+    0.690058,
+    0.608127
+   ],
+   "points": [
+    -4,
+    -5,
+    -13,
+    -5,
+    -15
+   ]
+  },
+  {
+   "roles": [
+    "security"
+   ],
+   "skills": [
+    "Vulnerability assessment"
+   ],
+   "cosines": [
+    0.49485,
+    0.511144,
+    0.45573,
+    0.650794,
+    0.495159
+   ],
+   "points": [
+    -15,
+    -15,
+    -15,
+    -10,
+    -15
+   ]
+  },
+  {
+   "roles": [
+    "backend",
+    "software_general",
+    "qa_test"
+   ],
+   "skills": [
+    "API testing",
+    "JUnit",
+    "Windows Server",
+    "MFC",
+    "Zig",
+    "SOLID principles",
+    "OSGi",
+    "MBIST"
+   ],
+   "cosines": [
+    0.682578,
+    0.612082,
+    0.527981,
+    0.548715,
+    0.549378
+   ],
+   "points": [
+    -6,
+    -15,
+    -15,
+    -15,
+    -15
+   ]
+  },
+  {
+   "roles": [
+    "security"
+   ],
+   "skills": [
+    "GIAC GCIA",
+    "Fortinet FortiGate",
+    "Microsoft Certified Cybersecurity Architect",
+    "Okta",
+    "Microsoft Certified Identity and Access Administrator",
+    "SOAR",
+    "Data modeling"
+   ],
+   "cosines": [
+    0.557053,
+    0.557957,
+    0.521944,
+    0.68154,
+    0.548903
+   ],
+   "points": [
+    -15,
+    -15,
+    -15,
+    -6,
+    -15
+   ]
+  },
+  {
+   "roles": [
+    "physical_design",
+    "hardware_general",
+    "semiconductor_process"
+   ],
+   "skills": [
+    "FMEA",
+    "Floorplanning",
+    "Clock gating",
+    "Functional safety"
+   ],
+   "cosines": [
+    0.595863,
+    0.533795,
+    0.597454,
+    0.574293,
+    0.541636
+   ],
+   "points": [
+    -15,
+    -15,
+    -15,
+    -15,
+    -15
+   ]
+  },
+  {
+   "roles": [
+    "ai_ml",
+    "data_analytics",
+    "it_systems"
+   ],
+   "skills": [
+    "Matplotlib",
+    "Alteryx",
+    "Power BI Desktop",
+    "PWM",
+    "Power Query",
+    "Boomi",
+    "Retention",
+    "Power Automate",
+    "Apache Oozie",
+    "Magento",
+    "Azure Update Manager",
+    "Immuta",
+    "AWS SageMaker",
+    "Amplitude",
+    "Edalize",
+    "Tableau Server",
+    "Conga",
+    "Hugging Face",
+    "Azure RBAC",
+    "MFC",
+    "Dynamics 365",
+    "Google Sheets",
+    "Anthropic API",
+    "XGBoost",
+    "Starlette"
+   ],
+   "cosines": [
+    0.632109,
+    0.656944,
+    0.55665,
+    0.592235,
+    0.680872
+   ],
+   "points": [
+    -12,
+    -9,
+    -15,
+    -15,
+    -6
+   ]
+  }
+ ]
+}

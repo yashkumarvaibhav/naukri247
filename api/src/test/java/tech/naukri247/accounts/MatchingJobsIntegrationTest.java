@@ -11,6 +11,7 @@ import java.time.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.LongStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -41,6 +42,20 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       "method":"employer-median nearest-rank middle half","evidence_date":"2026-12-02",
       "evidence_employers":39,"evidence_posts":100}}
       """;
+  private static final String TWENTY_THOUSAND =
+      """
+      INSERT INTO jobs.jobs
+        (id, company_id, title, locations, country_codes, work_mode, job_type,
+         posted_at, first_seen_at, description_hash, content_hash, domains, subdomains, seniority, details)
+      OVERRIDING SYSTEM VALUE
+      SELECT g, company_id, 'Synthetic candidate ' || g,
+        CASE WHEN g <= 100003 THEN ARRAY['Pune'] ELSE ARRAY['Mumbai'] END,
+        country_codes, work_mode, job_type,
+        CASE WHEN g = 100003 THEN now() - interval '5 days' ELSE now() END,
+        first_seen_at, description_hash, content_hash, domains, subdomains, seniority, details
+      FROM jobs.jobs CROSS JOIN generate_series(100002, 120005) AS g WHERE id=100001
+      """;
+
   static final AtomicLong USERS = new AtomicLong();
   static final HttpClient HTTP = HttpClient.newHttpClient();
 
@@ -52,6 +67,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   @Autowired MatchingJobsRead matchingRead;
   @Autowired Matching scorer;
   @Autowired JdbcTemplate db;
+  @Autowired Meaning meaning;
+  @Autowired JobVectors vectors;
   final Map<String, Long> companies = new HashMap<>();
 
   @BeforeEach
@@ -61,8 +78,11 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
 
   @AfterEach
   void clearJobs() throws Exception {
+    meaning.use(null);
+    vectors.refresh();
     try (var c = crawler();
         var s = c.createStatement()) {
+      s.executeUpdate("DELETE FROM jobs.job_vector_state");
       s.executeUpdate("DELETE FROM jobs.jobs WHERE id BETWEEN 100001 AND 120005");
       s.executeUpdate(
           "DELETE FROM jobs.boards WHERE company_id IN (SELECT id FROM jobs.companies WHERE"
@@ -1051,19 +1071,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     try (var c = crawler();
         var s = c.createStatement()) {
       job(c, 100001, "Pune", 0, 1, "{}");
-      s.executeUpdate(
-          """
-          INSERT INTO jobs.jobs
-            (id, company_id, title, locations, country_codes, work_mode, job_type,
-             posted_at, first_seen_at, description_hash, content_hash, domains, subdomains, seniority, details)
-          OVERRIDING SYSTEM VALUE
-          SELECT g, company_id, 'Synthetic candidate ' || g,
-            CASE WHEN g <= 100003 THEN ARRAY['Pune'] ELSE ARRAY['Mumbai'] END,
-            country_codes, work_mode, job_type,
-            CASE WHEN g = 100003 THEN now() - interval '5 days' ELSE now() END,
-            first_seen_at, description_hash, content_hash, domains, subdomains, seniority, details
-          FROM jobs.jobs CROSS JOIN generate_series(100002, 120005) AS g WHERE id=100001
-          """);
+      s.executeUpdate(TWENTY_THOUSAND);
       JobSeed.confirmFixtures(c, 100002, 120005);
       s.executeUpdate(
           "UPDATE jobs.jobs SET posted_at=(SELECT posted_at FROM jobs.jobs WHERE id=120005) WHERE"
@@ -1118,119 +1126,352 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         List.of(), slugs(page(person, search(filter + ",\"minimumMatchPercent\":40", null))));
   }
 
-  /** Temporary probe: prints the plans of the broad 20,000-job query in several database states. */
   @Test
-  void aaaExplainsTheFullCandidateQuery() throws Exception {
+  void meaningMovesForYouAllJobsAndTheMinimumAlike() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      job(c, 100001, "Pune", 1, 1, STACK);
+      job(c, 100002, "Pune", 1, 1, STACK.replace(",\"React\"", ""));
+      job(c, 100003, "Pune", 1, 1, GO);
+      job(c, 100004, "Pune", 1, 1, PYTHON);
+    }
+    String years = "\"experienceMin\":0,\"experienceMax\":1";
+    var filters = Profiles.JSON.readTree(search(years, null)).path("filters");
+    searchData(200, "PUT", "/default", person, "{\"version\":0,\"filters\":" + filters + "}");
+    String browse = "/api/jobs?q=Synthetic+engineer";
+    var plain = page(person, search(years, null));
+    assertEquals(
+        List.of("100001=85 Strong match", "100002=73 Good match", "100003=62 Good match",
+            "100004=50 Possible match"),
+        percents(plain));
+
+    vectorsFor(100001, -6, 100002, 8, 100003, -3, 100004, 10);
+    turnMeaningOn();
+    var moved = page(person, search(years, null));
+    assertEquals(
+        List.of("100002=81 Strong match", "100001=79 Good match", "100004=60 Good match",
+            "100003=59 Possible match"),
+        percents(moved));
+    for (String slug : slugs(moved)) {
+      // The reasons describe the same facts as before. Nothing on the card names the new part.
+      assertNotNull(card(moved, slug).get("reasons"));
+      assertEquals(card(plain, slug).get("reasons"), card(moved, slug).get("reasons"));
+      assertEquals(card(plain, slug).keySet(), card(moved, slug).keySet());
+    }
+    var all = browse(person, browse);
+    assertEquals(List.of("100004", "100003", "100002", "100001"), slugs(all));
+    for (String slug : slugs(moved)) assertSameScore(all, moved, slug);
+
+    clock.advance(Duration.ofMinutes(2));
+    assertEquals(
+        List.of("100002", "100001", "100004"),
+        slugs(page(person, search(years + ",\"minimumMatchPercent\":60", null))));
+    vectorsFor(100004, -11);
+    var brief =
+        page(person, search(years, null).replace("\"showMore\":true", "\"showMore\":false"));
+    assertEquals(List.of("100002", "100001", "100003"), slugs(brief));
+    assertEquals(true, brief.get("hasShowMore"));
+  }
+
+  @Test
+  void laterPagesKeepThePointsOfTheFirstPage() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    var points = new ArrayList<Integer>();
+    try (var c = crawler()) {
+      for (int id = 100001; id <= 100024; id++) {
+        job(c, id, "Pune", 1, 1, GO);
+        points.addAll(List.of(id, id % 2 == 0 ? 4 : -4));
+      }
+    }
+    vectorsFor(points.stream().mapToInt(Integer::intValue).toArray());
+    turnMeaningOn();
+    String filters = "\"experienceMin\":0,\"experienceMax\":1";
+    var first = page(person, search(filters, null));
+    assertEquals("100024=66 Good match", percents(first).getFirst());
+    assertEquals("100009=58 Possible match", percents(first).getLast());
+    vectorsFor(100001, 15);
+    try (var c = crawler();
+        var s = c.createStatement()) {
+      s.executeUpdate("DELETE FROM jobs.job_vectors WHERE job_id=100003");
+    }
+    var tail = page(person, search(filters, (String) first.get("next")));
+    assertEquals(
+        List.of("100007=58 Possible match", "100005=58 Possible match",
+            "100003=58 Possible match", "100001=58 Possible match"),
+        percents(tail));
+    for (String slug : slugs(tail)) assertNotNull(card(tail, slug).get("reasons"));
+  }
+
+  @Test
+  void switchedOffTheVectorsAreNeitherReadNorNoticed() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      job(c, 100001, "Pune", 1, 1, STACK);
+      job(c, 100002, "Pune", 1, 1, GO);
+    }
+    String filters = "\"experienceMin\":0,\"experienceMax\":1";
+    var before = JobsIntegrationTest.jobs(page(person, search(filters, null)));
+    vectorsFor(100001, -15, 100002, 15);
+    try (var c = crawler();
+        var s = c.createStatement()) {
+      c.setAutoCommit(false);
+      // Any read of the new tables would wait for this lock until its own limit of a second.
+      s.execute("LOCK TABLE jobs.job_vectors, jobs.job_vector_state IN ACCESS EXCLUSIVE MODE");
+      long start = System.nanoTime();
+      vectors.refresh();
+      var off = JobsIntegrationTest.jobs(page(person, search(filters, null)));
+      long took = Duration.ofNanos(System.nanoTime() - start).toMillis();
+      c.rollback();
+      assertEquals(before, off);
+      assertTrue(took < 1_000, "took " + took + " ms");
+    }
+    assertEquals(0, vectors.size());
+
+    // Switched on, but without a vector for these jobs, nothing changes either.
+    try (var c = crawler();
+        var s = c.createStatement()) {
+      s.executeUpdate("UPDATE jobs.job_vectors SET vector=NULL WHERE job_id > 100000");
+    }
+    turnMeaningOn();
+    assertEquals(before, JobsIntegrationTest.jobs(page(person, search(filters, null))));
+  }
+
+  @Test
+  void aChangedTextAndEveryFailureGiveTheRuleBasedScore() throws Exception {
     var person = user(true);
     save(person, 0, "Go");
     try (var c = crawler();
         var s = c.createStatement()) {
-      job(c, 100001, "Pune", 0, 1, "{}");
+      job(c, 100001, "Pune", 1, 1, GO);
+      job(c, 100002, "Pune", 1, 1, GO);
+      vectorsFor(100001, 10, 100002, -10);
+      turnMeaningOn();
+      var moved = List.of("100001=72 Good match", "100002=52 Possible match");
+      var plain = List.of("100002=62 Good match", "100001=62 Good match");
+      assertEquals(moved, meaningPercents(person));
+
+      // The very next search after a new title no longer uses the old vector.
+      s.executeUpdate("UPDATE jobs.jobs SET title='Another synthetic engineer' WHERE id=100001");
+      assertEquals(
+          List.of("100001=62 Good match", "100002=52 Possible match"), meaningPercents(person));
+      vectorsFor(100001, 10);
+      assertEquals(moved, meaningPercents(person));
+
+      // Another recipe is no use to this API.
+      s.executeUpdate(
+          "UPDATE jobs.job_vectors SET recipe='other',"
+              + " revision=nextval('jobs.job_vector_revision') WHERE job_id=100002");
+      assertEquals(
+          List.of("100001=72 Good match", "100002=62 Good match"), meaningPercents(person));
+      vectorsFor(100002, -10);
+      assertEquals(moved, meaningPercents(person));
+
+      // The view cannot be read: the search itself still works, and so does All jobs.
+      s.execute("REVOKE SELECT ON jobs.published_job_vectors FROM naukri247_api");
+      try {
+        assertEquals(plain, meaningPercents(person));
+        assertTrue(
+            card(browse(person, "/api/jobs?q=synthetic+engineer"), "100001").containsKey("match"));
+      } finally {
+        s.execute("GRANT SELECT ON jobs.published_job_vectors TO naukri247_api");
+      }
+      assertEquals(moved, meaningPercents(person));
+
+      // The safety stop, read by the background step and not by searches.
+      for (String state :
+          List.of(
+              "finished_at=now() - interval '73 hours'",
+              "published_jobs=100, jobs_with_vector=89",
+              "recipe='other'",
+              "published_jobs=0, jobs_with_vector=0")) {
+        s.executeUpdate("UPDATE jobs.job_vector_state SET " + state);
+        assertEquals(moved, meaningPercents(person), "not read yet: " + state);
+        vectors.refresh();
+        assertEquals(plain, meaningPercents(person), state);
+        turnMeaningOn();
+        assertEquals(moved, meaningPercents(person));
+      }
+      s.executeUpdate("UPDATE jobs.job_vector_state SET published_jobs=100, jobs_with_vector=90");
+      vectors.refresh();
+      assertEquals(moved, meaningPercents(person));
+      s.executeUpdate("DELETE FROM jobs.job_vector_state");
+      vectors.refresh();
+      assertEquals(plain, meaningPercents(person));
+      turnMeaningOn();
+      s.execute("REVOKE SELECT ON jobs.published_job_vector_state FROM naukri247_api");
+      try {
+        vectors.refresh();
+        assertEquals(plain, meaningPercents(person));
+      } finally {
+        s.execute("GRANT SELECT ON jobs.published_job_vector_state TO naukri247_api");
+      }
+      vectors.refresh();
+      assertEquals(moved, meaningPercents(person));
+    }
+  }
+
+  @Test
+  void deletedAndHiddenJobsLeaveTheMemoryWithTheDailyReload() throws Exception {
+    try (var c = crawler();
+        var s = c.createStatement()) {
+      for (long id = 100001; id <= 100005; id++) job(c, id, "Pune", 1, 1, GO);
+      vectorsFor(100001, 1, 100002, 2, 100003, 3, 100004, 4, 100005, 5);
+      turnMeaningOn();
+      assertEquals(5, vectors.size());
+      s.executeUpdate("DELETE FROM jobs.jobs WHERE id=100001");
+      s.executeUpdate("UPDATE jobs.jobs SET tech_unsure=true WHERE id=100002");
+      vectors.refresh();
+      assertEquals(5, vectors.size());
+      vectors.refresh(Duration.ZERO);
+      assertEquals(3, vectors.size());
+    }
+  }
+
+  /** Memory and time with 20,000 jobs. The numbers go to the report. */
+  @Test
+  void meaningStaysWithinItsLimitsForTwentyThousandJobs() throws Exception {
+    loadTwentyThousandJobs();
+    try (var c = crawler();
+        var s = c.createStatement()) {
+      long start = System.nanoTime();
       s.executeUpdate(
           """
-          INSERT INTO jobs.jobs
-            (id, company_id, title, locations, country_codes, work_mode, job_type,
-             posted_at, first_seen_at, description_hash, content_hash, domains, subdomains, seniority, details)
-          OVERRIDING SYSTEM VALUE
-          SELECT g, company_id, 'Synthetic candidate ' || g,
-            CASE WHEN g <= 100003 THEN ARRAY['Pune'] ELSE ARRAY['Mumbai'] END,
-            country_codes, work_mode, job_type,
-            CASE WHEN g = 100003 THEN now() - interval '5 days' ELSE now() END,
-            first_seen_at, description_hash, content_hash, domains, subdomains, seniority, details
-          FROM jobs.jobs CROSS JOIN generate_series(100002, 120005) AS g WHERE id=100001
+          INSERT INTO jobs.job_vectors (job_id, model, recipe, text_hash, vector)
+          SELECT id, 'BAAI/bge-small-en-v1.5', 'r1', jobs.job_text_hash(title, description_hash),
+                 decode(repeat(md5(id::text), 24), 'hex')
+          FROM jobs.jobs WHERE id BETWEEN 100001 AND 120000
           """);
-      JobSeed.confirmFixtures(c, 100002, 120005);
+      s.execute("ANALYZE jobs.job_vectors");
+      report("20,000 vectors written in one statement: %d ms", millisSince(start));
     }
-    try (var c = Objects.requireNonNull(db.getDataSource()).getConnection();
-        var owner = crawler();
-        var s = owner.createStatement()) {
-      var api =
-          new JdbcTemplate(
-              new org.springframework.jdbc.datasource.SingleConnectionDataSource(c, true));
-      for (String setting :
-          List.of("server_version", "jit", "jit_above_cost", "work_mem", "random_page_cost"))
-        say(setting + "=" + api.queryForObject("SHOW " + setting, String.class));
-      say("jit available=" + api.queryForObject("SELECT pg_jit_available()", Boolean.class));
-      explain(api, person.id, "1 as the test finds it");
-      explain(api, person.id, "1b same again");
-      for (String table : List.of("jobs", "job_sources", "companies", "boards")) {
-        s.execute("ALTER TABLE jobs." + table + " SET (autovacuum_enabled=false)");
-        s.execute("SELECT pg_clear_relation_stats('jobs','" + table + "')");
-        s.execute(
-            "SELECT count(pg_clear_attribute_stats('jobs','"
-                + table
-                + "',attname,false)) FROM pg_attribute WHERE attrelid='jobs."
-                + table
-                + "'::regclass AND attnum>0 AND NOT attisdropped");
+    for (int rows : new int[] {9_000, 20_000}) {
+      long best = Long.MAX_VALUE;
+      for (int i = 0; i < 3; i++) {
+        long start = System.nanoTime();
+        int[] bytes = {0};
+        db.query(
+            "SELECT job_id, revision, vector FROM jobs.published_job_vectors ORDER BY revision"
+                + " LIMIT ?",
+            rs -> {
+              bytes[0] += rs.getBytes(3).length;
+            },
+            rows);
+        assertEquals(rows * Meaning.SIZE, bytes[0]);
+        best = Math.min(best, millisSince(start));
       }
-      explain(api, person.id, "2 no statistics at all");
-      s.execute("ANALYZE jobs.jobs, jobs.job_sources");
-      explain(api, person.id, "3 the two main tables analyzed");
-      s.execute("ANALYZE jobs.jobs, jobs.job_sources, jobs.companies, jobs.boards");
-      explain(api, person.id, "4 all four tables analyzed");
-      api.execute("SET jit=off");
-      explain(api, person.id, "5 all four analyzed, jit off");
-      s.execute("SELECT pg_clear_relation_stats('jobs','jobs')");
-      s.execute("SELECT pg_clear_relation_stats('jobs','job_sources')");
-      explain(api, person.id, "6 row counts cleared, jit off");
-      for (String table : List.of("jobs", "job_sources", "companies", "boards"))
-        s.execute("ALTER TABLE jobs." + table + " RESET (autovacuum_enabled)");
-      s.execute("ANALYZE jobs.jobs, jobs.job_sources, jobs.companies, jobs.boards");
-      api.execute("RESET jit");
+      report("read %,d vectors from PostgreSQL: %d ms", rows, best);
     }
-    fail("plan probe finished");
-  }
 
-  private static void say(String line) {
-    System.out.println("PLAN " + line);
-  }
-
-  private void explain(JdbcTemplate api, long user, String state) {
-    say("######## " + state);
-    api.query(
-        "SELECT c.relname,c.reltuples::bigint,c.relpages,s.last_analyze,s.last_autoanalyze FROM"
-            + " pg_class c JOIN pg_stat_all_tables s ON s.relid=c.oid WHERE c.oid IN"
-            + " (SELECT oid FROM pg_class WHERE relname IN ('jobs','job_sources','companies',"
-            + "'boards') AND relkind='r')",
-        rs -> {
-          say(
-              rs.getString(1)
-                  + " rows="
-                  + rs.getLong(2)
-                  + " pages="
-                  + rs.getLong(3)
-                  + " analyze="
-                  + rs.getString(4)
-                  + " auto="
-                  + rs.getString(5));
-        });
-    var query =
-        MatchingFilters.parse(
-                Profiles.JSON.readTree(
-                    "{\"includeCompanies\":[\""
-                        + COMPANY
-                        + "\"],\"showMore\":true,\"experienceMin\":null,\"experienceMax\":null,"
-                        + "\"locations\":[],\"remoteIndia\":false}"),
-                Profiles.JSON.readTree(
-                    "{\"roles\":[\"backend\"],\"jobTypes\":[\"full_time\"],\"workModes\":[\"hybrid\"]}"),
-                2,
-                LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC),
-                catalog)
-            .search();
-    var where = matchingRead.filters(user, query, Matching.ProfileSignals.empty());
-    var args = new ArrayList<>(where.args);
-    args.add(20001);
-    String sql =
-        "SELECT id,locations,experience_min,experience_max,fresher_tier,subdomains,seniority,"
-            + "seniority_confidence,published_work_mode,remote_scope,skills_required,"
-            + "skills_preferred,suggested_min,suggested_max,suggested_label,suggested_cohort,"
-            + "suggested_method,suggested_evidence_date,suggested_employers,suggested_posts"
-            + " FROM jobs.published_matching_jobs"
-            + where.sql
-            + " ORDER BY listed_at DESC, id DESC LIMIT ?";
+    long before = JobVectorsTest.used();
     long start = System.nanoTime();
-    api.query("EXPLAIN (ANALYZE, BUFFERS) " + sql, rs -> { say(rs.getString(1)); }, args.toArray());
-    say("explain ms " + Duration.ofNanos(System.nanoTime() - start).toMillis());
+    turnMeaningOn();
+    long load = millisSince(start);
+    assertEquals(20_000, vectors.size());
+    long held = JobVectorsTest.used() - before;
+    report("first load with the profile table: %d ms, held afterwards: %.1f MB", load, held / 1e6);
+    assertTrue(held < 25_000_000, "held " + held);
+
+    // Alternate, so a slow phase of the machine hits both sides. The fastest runs are compared.
+    String filters =
+        "\"experienceMin\":null,\"experienceMax\":null,\"locations\":[],\"remoteIndia\":false";
+    var off = new ArrayList<Long>();
+    var on = new ArrayList<Long>();
+    var person = user(true);
+    save(person, 0, "Go");
+    var rule = meaning.rule();
+    for (int round = 0; round < 12; round++) {
+      clock.advance(Duration.ofSeconds(61));
+      boolean active = round % 2 == 1;
+      if (active) meaning.use(rule);
+      else meaning.use(null);
+      start = System.nanoTime();
+      var found = page(person, search(filters, null));
+      (active ? on : off).add(millisSince(start));
+      assertEquals(MatchingJobs.CANDIDATE_CAP, ((Number) found.get("snapshotCount")).intValue());
+    }
+    meaning.use(rule);
+    Collections.sort(off);
+    Collections.sort(on);
+    report("For you with 20,000 jobs, ms: off %s, on %s", off, on);
+    assertTrue(on.getFirst() - off.getFirst() < 100, "off " + off + " on " + on);
+  }
+
+  private void loadTwentyThousandJobs() throws Exception {
+    try (var c = crawler();
+        var s = c.createStatement()) {
+      job(c, 100001, "Pune", 0, 1, "{}");
+      s.executeUpdate(TWENTY_THOUSAND);
+      JobSeed.confirmFixtures(c, 100002, 120005);
+      s.executeUpdate(
+          "UPDATE jobs.jobs SET posted_at=(SELECT posted_at FROM jobs.jobs WHERE id=120005) WHERE"
+              + " id=100001");
+    }
+  }
+
+  private static long millisSince(long start) {
+    return Duration.ofNanos(System.nanoTime() - start).toMillis();
+  }
+
+  private static void report(String format, Object... values) {
+    System.out.println("MEANING " + format.formatted(values));
+  }
+
+  /** Fresh percentages for the two test jobs, outside the limit of new searches per minute. */
+  private List<String> meaningPercents(User user) throws Exception {
+    clock.advance(Duration.ofSeconds(61));
+    return percents(page(user, search("\"experienceMin\":0,\"experienceMax\":1", null)));
+  }
+
+  private static List<String> percents(Map<String, Object> page) {
+    return JobsIntegrationTest.jobs(page).stream()
+        .map(job -> job.get("slug") + "=" + job.get("matchPercent") + " " + job.get("band"))
+        .toList();
+  }
+
+  /** The feature as the running API sees it after a finished vector run. */
+  private void turnMeaningOn() throws Exception {
+    try (var c = crawler();
+        var s = c.createStatement()) {
+      s.executeUpdate(
+          """
+          INSERT INTO jobs.job_vector_state
+            (model, recipe, finished_at, published_jobs, jobs_with_vector)
+          VALUES ('BAAI/bge-small-en-v1.5', 'r1', now(), 10, 10)
+          ON CONFLICT (singleton) DO UPDATE SET model=EXCLUDED.model, recipe=EXCLUDED.recipe,
+            finished_at=EXCLUDED.finished_at, published_jobs=10, jobs_with_vector=10
+          """);
+    }
+    meaning.use(MeaningTest.RULE);
+    vectors.refresh();
+  }
+
+  /** Pairs of job ID and points. Each job gets a vector that earns the saved test profile them. */
+  private void vectorsFor(int... jobsAndPoints) throws Exception {
+    var skills =
+        Stream.of("Go", "Java", "React", "Kubernetes", "PostgreSQL")
+            .map(Matching::canonicalKey)
+            .toList();
+    float[] profile = meaning.table().profile(skills, List.of("backend"));
+    try (var c = crawler();
+        var ps =
+            c.prepareStatement(
+                """
+                INSERT INTO jobs.job_vectors (job_id, model, recipe, text_hash, vector)
+                SELECT id, 'BAAI/bge-small-en-v1.5', 'r1',
+                       jobs.job_text_hash(title, description_hash), ?
+                FROM jobs.jobs WHERE id=?
+                ON CONFLICT (job_id) DO UPDATE SET recipe=EXCLUDED.recipe, vector=EXCLUDED.vector,
+                  revision=nextval('jobs.job_vector_revision')
+                """)) {
+      for (int i = 0; i < jobsAndPoints.length; i += 2) {
+        ps.setBytes(1, MeaningTest.jobVectorFor(profile, jobsAndPoints[i + 1]));
+        ps.setLong(2, jobsAndPoints[i]);
+        assertEquals(1, ps.executeUpdate());
+      }
+    }
   }
 
   private record User(long id, String token) {}
