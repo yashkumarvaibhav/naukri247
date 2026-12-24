@@ -28,6 +28,8 @@ type Coverage struct {
 	fresherReason       *strFact
 	Suggested           *SuggestedExperience
 	required, preferred []string
+	duties              []string
+	requiredSource      string
 	skillYears          []skillYear
 }
 
@@ -56,7 +58,7 @@ func extractCoverage(title, text, jobType, structured string) Coverage {
 	secs := jd.Split(text)
 	r, cohort := extractExperience(title, text, jobType, structured, secs)
 	r.Suggested = globalSuggestion(cohort)
-	r.required, r.preferred, r.skillYears = skillSplit(secs)
+	r.required, r.preferred, r.duties, r.requiredSource, r.skillYears = skillSplit(text)
 	return r
 }
 
@@ -128,46 +130,99 @@ var coverageSkills = skills.LoadExtraction()
 
 var (
 	skillClauses          = regexp.MustCompile(`[;•\n]|[.!?]\s+`)
-	qualification         = regexp.MustCompile(`(?i)\b(?:skills?\s*:|(?:experience|background|familiarity|proficiency|expertise|knowledge|fluency|competency|proficient|experienced|familiar|understanding|comfortable|command|hands-on)\s+(?:of|in|with|using|developing|building|working with)|(?:must|required)\s+(?:know|have)|(?:is|are) (?:required|mandatory)|\d+\+?\s*(?:years?|yrs?) (?:of|in|with|using))\b`)
-	optionalSkill         = regexp.MustCompile(`(?i)\b(?:preferred|nice[- ]to[- ]have|good[- ]to[- ]have|bonus|desirable|a (?:big |strong )?plus|advantageous|optional|desired|advantage\s*[-:])\b`)
+	qualification         = regexp.MustCompile(`(?i)\b(?:skills?\s*:|(?:experience|background|familiarity|proficiency|expertise|knowledge|fluency|competency|proficient|experienced|familiar|understanding|comfortable|command|hands-on|expert|skilled|well[- ]versed|adept)\s+(?:of|in|with|at|on|over|using|developing|building|working with|managing|operating|designing|implementing|maintaining|running|deploying|scaling|administering)|experience\s+(?:building|developing|designing|implementing|maintaining|operating|deploying|running|scaling|managing|administering)|(?:this|the)\s+role\s+requires|(?:must|required)\s+(?:know|have)|(?:is|are) (?:required|mandatory|expected)|\d+\+?\s*(?:years?|yrs?) (?:of|in|with|using))\b`)
+	optionalSkill         = regexp.MustCompile(`(?i)\b(?:preferred|nice[- ]to[- ]haves?|good[- ]to[- ]haves?|bonus|desirable|a (?:big |strong |definite )?plus|is a plus|would be a plus|advantageous|an? (?:added )?advantage|optional|desired|advantage\s*[-:]|ideally|would be a (?:good|great|nice) addition)\b`)
 	explicitRequiredSkill = regexp.MustCompile(`(?i)\b(?:must know|must have|(?:is|are) (?:required|mandatory))\b`)
 	excludedSkill         = regexp.MustCompile(`(?i)\b(?:not (?:needed|required|necessary|expected)|no (?:prior )?(?:[a-z+#.-]+ ){0,5}experience (?:needed|required|necessary)|will (?:teach|train)|training (?:will be |is )?provided)\b`)
 )
 
-func skillSplit(secs jd.Sections) (required, preferred []string, years []skillYear) {
+func skillSplit(text string) (required, preferred, duties []string, requiredSource string, years []skillYear) {
+	secs := skillSections(text)
 	req, pref := map[string]bool{}, map[string]bool{}
+	var dutiesList []string
+	dutySeen := map[string]bool{}
 	var requiredClauses []string
-	for i, section := range []string{secs.Requirements, secs.Eligibility, secs.Preferred, secs.Other, secs.About} {
-		for _, clause := range skillClauses.Split(section, -1) {
-			if strings.TrimSpace(clause) == "" || excludedSkill.MatchString(clause) {
+	type bucket struct {
+		kind int
+		text string
+	}
+	for _, sec := range []bucket{
+		{skillSecReq, secs.requirements},
+		{skillSecReq, secs.eligibility},
+		{skillSecPref, secs.preferred},
+		{skillSecResp, secs.responsibilities},
+		{skillSecOther, secs.other},
+	} {
+		for _, clause := range skillClauses.Split(sec.text, -1) {
+			trimmed := strings.TrimSpace(clause)
+			if trimmed == "" || excludedSkill.MatchString(trimmed) || isIgnoredSkillClause(trimmed) {
 				continue
 			}
-			target := req
+			cleanClause := stripOtherTeamSkills(trimmed)
+			if strings.TrimSpace(cleanClause) == "" {
+				continue
+			}
+			isOpt := optionalSkill.MatchString(cleanClause)
+			isExpReq := explicitRequiredSkill.MatchString(cleanClause)
+			isQual := qualification.MatchString(cleanClause)
+			targetKind := sec.kind
 			switch {
-			case optionalSkill.MatchString(clause) || i == 2 && !explicitRequiredSkill.MatchString(clause):
-				target = pref
-			case i > 1 && !qualification.MatchString(clause):
+			case isOpt || (sec.kind == skillSecPref && !isExpReq):
+				targetKind = skillSecPref
+			case sec.kind == skillSecReq || isExpReq || ((sec.kind == skillSecResp || sec.kind == skillSecOther) && isQual):
+				targetKind = skillSecReq
+			case sec.kind == skillSecResp || sec.kind == skillSecOther:
+				targetKind = skillSecResp
+			default:
 				continue
 			}
-			names := coverageSkills.Extract(clause)
-			for _, name := range names {
-				target[name] = true
+			names := coverageSkills.Extract(cleanClause)
+			if len(names) == 0 {
+				continue
 			}
-			if len(names) > 0 && !optionalSkill.MatchString(clause) && (i != 2 || explicitRequiredSkill.MatchString(clause)) {
-				requiredClauses = append(requiredClauses, clause)
+			switch targetKind {
+			case skillSecReq:
+				for _, name := range names {
+					req[name] = true
+				}
+				requiredClauses = append(requiredClauses, cleanClause)
+			case skillSecPref:
+				for _, name := range names {
+					pref[name] = true
+				}
+			case skillSecResp:
+				for _, name := range names {
+					if !dutySeen[name] && len(dutiesList) < maxDutySkills {
+						dutySeen[name] = true
+						dutiesList = append(dutiesList, name)
+					}
+				}
 			}
 		}
 	}
-	for name := range req {
-		delete(pref, name)
-		required = append(required, name)
+	if len(dutiesList) > 0 {
+		duties = append([]string(nil), dutiesList...)
+		sort.Strings(duties)
+	}
+	if len(req) > 0 {
+		requiredSource = "rules"
+		for name := range req {
+			delete(pref, name)
+			required = append(required, name)
+		}
+		sort.Strings(required)
+	} else if len(duties) > 0 {
+		requiredSource = "duties"
+		required = append([]string(nil), duties...)
+		for _, name := range required {
+			delete(pref, name)
+		}
 	}
 	for name := range pref {
 		preferred = append(preferred, name)
 	}
-	sort.Strings(required)
 	sort.Strings(preferred)
-	return required, preferred, skillYears(coverageSkills, strings.Join(requiredClauses, "\n"))
+	return required, preferred, duties, requiredSource, skillYears(coverageSkills, strings.Join(requiredClauses, "\n"))
 }
 
 // YearBounds returns only the filter buckets, excluding title suggestions.
@@ -212,10 +267,17 @@ func (r Coverage) details() Details {
 		}
 	}
 	if len(req) > 0 {
-		d.SkillsRequired = &strsFact{Value: req, Source: "rules", Confidence: "high"}
+		src, reqConf := "rules", "high"
+		if r.requiredSource == "duties" {
+			src, reqConf = "duties", "medium"
+		}
+		d.SkillsRequired = &strsFact{Value: req, Source: src, Confidence: reqConf}
 	}
 	if len(pref) > 0 {
 		d.SkillsPreferred = &strsFact{Value: pref, Source: "rules", Confidence: "high"}
+	}
+	if len(r.duties) > 0 {
+		d.SkillsDuties = &strsFact{Value: r.duties, Source: "rules", Confidence: "high"}
 	}
 	if len(years) > 0 {
 		d.SkillYears = &yearsFact{Value: years, Source: "rules", Confidence: "high"}
@@ -280,7 +342,7 @@ func (r Coverage) CoverageDetails(previous []byte) ([]byte, error) {
 var coverageKeys = []string{
 	"seniority", "exp_min", "exp_max", "exp_months_min", "exp_months_max",
 	"employer_numeric_experience", "employer_early_career_cue", "experience_provenance", "experience_requirements", "suggested_experience", "fresher_friendly", "fresher_friendly_reason",
-	"skills_required", "skills_preferred", "skill_years",
+	"skills_required", "skills_preferred", "skills_duties", "skill_years",
 }
 
 // CoverageSkills returns the union of the two stored qualification lists.

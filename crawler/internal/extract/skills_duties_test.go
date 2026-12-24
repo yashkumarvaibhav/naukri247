@@ -194,13 +194,13 @@ Required skills & qualifications
 
 func TestSkillExpansionDoesNotChangeJDClassifierOrExperience(t *testing.T) {
 	base := `Responsibilities
-Build reliable services.
+Build reliable services with Go.
 Requirements
 3-5 years of experience.`
-	expanded := `Responsibilities
-Build reliable services with Go, Kafka, and Kubernetes.
-What you need to bring
+	expanded := `What you need to bring
 - Python, PostgreSQL, Docker
+Responsibilities
+Build reliable services with Go, Kafka, and Kubernetes.
 Preferred Qualifications / Experience
 - Terraform
 How to stand out from the crowd
@@ -214,7 +214,7 @@ Requirements
 		t.Fatalf("jd.Split requirements changed: base=%q expanded=%q", baseSplit.Requirements, expSplit.Requirements)
 	}
 	if expSplit.Preferred != "" || !strings.Contains(expSplit.Other, "What you need to bring") ||
-		!strings.Contains(expSplit.Other, "How to stand out from the crowd") {
+		!strings.Contains(expSplit.Responsibilities, "How to stand out from the crowd") {
 		t.Fatalf("jd.Split changed for new headings: %+v", expSplit)
 	}
 
@@ -230,7 +230,7 @@ Requirements
 	bClass := filter.Classify("Engineer", "", base)
 	eClass := filter.Classify("Engineer", "", `What you need to bring
 - 3-5 years of experience.`)
-	if bClass.Keep != true || eClass.Keep != false {
+	if !bClass.Keep || eClass.Keep {
 		t.Fatalf("unexpected classifier behavior: base=%+v newHeadingOnly=%+v", bClass, eClass)
 	}
 }

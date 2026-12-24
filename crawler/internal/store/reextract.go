@@ -37,10 +37,30 @@ type ReextractResult struct {
 	Scanned, Eligible, Updated                        int
 	Before, After                                     ReextractCounts
 	gained, lost                                      skillChanges
+	NoSkillToSome, NoSkillToSomeRule2                 int
+	NoSkillToSomeRule4                                int
 	YearsGained, YearsLost, YearsRaised, YearsLowered int
 	Calibration                                       []extract.CohortCalibration
 	SuggestionsChanged                                int
 	LadderDuration                                    time.Duration
+}
+
+func (r *ReextractResult) countNoSkillToSome(before, after map[string]bool, afterDetails []byte) {
+	if len(before) > 0 || len(after) == 0 {
+		return
+	}
+	r.NoSkillToSome++
+	var d struct {
+		Required struct {
+			Source string `json:"source"`
+		} `json:"skills_required"`
+	}
+	_ = json.Unmarshal(afterDetails, &d)
+	if d.Required.Source == "duties" {
+		r.NoSkillToSomeRule4++
+	} else {
+		r.NoSkillToSomeRule2++
+	}
 }
 
 // Compare published filter bounds, including legacy rows without provenance.
@@ -103,7 +123,8 @@ func (c skillChanges) writeTop(out *strings.Builder, label string) {
 // skill on either side of the dry run. Required and preferred count once.
 func (r ReextractResult) FormatSkillChanges() string {
 	var out strings.Builder
-	fmt.Fprintf(&out, "jobs_gaining_skills=%d jobs_losing_skills=%d\n", r.gained.jobs, r.lost.jobs)
+	fmt.Fprintf(&out, "jobs_gaining_skills=%d jobs_losing_skills=%d jobs_no_skill_to_some=%d no_skill_to_some_rule2=%d no_skill_to_some_rule4=%d\n",
+		r.gained.jobs, r.lost.jobs, r.NoSkillToSome, r.NoSkillToSomeRule2, r.NoSkillToSomeRule4)
 	r.gained.writeTop(&out, "gained")
 	r.lost.writeTop(&out, "lost")
 	for i, name := range auditedSkills {
@@ -291,6 +312,7 @@ func (s *Store) previewReextract(ctx context.Context, started time.Time, batchSi
 				afterNames := result.After.count(row.Title, after)
 				result.gained.record(afterNames, beforeNames)
 				result.lost.record(beforeNames, afterNames)
+				result.countNoSkillToSome(beforeNames, afterNames, after.Details)
 				result.countYearChange(row.reextractFacts, after)
 			}
 		}

@@ -85,6 +85,7 @@ type Details struct {
 	BatchYears                *strsFact             `json:"batch_years,omitempty"`
 	SkillsRequired            *strsFact             `json:"skills_required,omitempty"`
 	SkillsPreferred           *strsFact             `json:"skills_preferred,omitempty"`
+	SkillsDuties              *strsFact             `json:"skills_duties,omitempty"`
 	SkillYears                *yearsFact            `json:"skill_years,omitempty"`
 	Certifications            *strsFact             `json:"certifications,omitempty"`
 	Languages                 *strsFact             `json:"languages,omitempty"`

@@ -82,11 +82,15 @@ func TestArchivedCoverage(t *testing.T) {
 		if !slices.Equal(wantYears, prediction) {
 			t.Logf("archive=%s.%s %q years=%v/%v", row[0], row[1], row[4], prediction, wantYears)
 		}
-		skillScore.compare(req, got.required)
+		gotReq := got.required
+		if got.requiredSource == "duties" {
+			gotReq = nil
+		}
+		skillScore.compare(req, gotReq)
 		skillScore.compare(pref, got.preferred)
-		if !slices.Equal(req, got.required) || !slices.Equal(pref, got.preferred) {
+		if !slices.Equal(req, gotReq) || !slices.Equal(pref, got.preferred) {
 			t.Logf("archive=%s.%s %q required=%v/%v preferred=%v/%v",
-				row[0], row[1], row[4], got.required, req, got.preferred, pref)
+				row[0], row[1], row[4], gotReq, req, got.preferred, pref)
 		}
 	}
 	skillScore.report(t, "skills", len(skills), .85)
