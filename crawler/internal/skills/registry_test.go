@@ -208,3 +208,96 @@ func TestOccurrenceCuesAndListBoundaries(t *testing.T) {
 		}
 	}
 }
+
+func TestLiveAuditFixes(t *testing.T) {
+	d := LoadExtraction()
+	for text, want := range map[string][]string{
+		// 1. Web links and emails never emit skills; HTTP/S and HTTPS in lists still count.
+		"https://jobs.citi.com/dei":                {},
+		"Atlys http://atlys.com/ is changing that": {},
+		"OpenAI https://thenewstack.io/how-ray-a-distributed-ai-framework-helps-power-chatgpt/": {},
+		"Email no-reply@ashbyhq.com or mailto:jobs@react.dev":                                   {},
+		"TCP/IP, DNS, HTTP/S, HTTPS":                                                            {"DNS", "HTTP", "HTTPS", "TCP/IP"},
+		// 2. Wrong meanings: GTM, Hong Kong, degree fields, employers, everyday words, acronyms.
+		"Work closely with Partner and GTM teams":                                              {},
+		"F5 products: LTM, GTM/DNS, ASM, APM":                                                  {"DNS"},
+		"GA4, GTM, and Google Tag Manager":                                                     {"Google Analytics", "Google Tag Manager"},
+		"Analytics and tag management with GTM":                                                {"Google Tag Manager"},
+		"Offices in Singapore, India, and Hong Kong":                                           {},
+		"Service meshes such as Istio, Kong, or Linkerd":                                       {"Istio", "Kong", "Linkerd"},
+		"Bachelors - Statistics":                                                               {},
+		"degree in Mathematics, Statistics or related":                                         {},
+		"Bachelor's degree in Data Analytics, Computer Science, Statistics, or related field":  {},
+		"strong statistics skills":                                                             {"Statistics"},
+		"A high degree of proficiency in Linux administration and Shell scripting (Bash, Awk)": {"AWK", "Bash", "Linux"},
+		"Axi is a leading provider of margin and FX":                                           {},
+		"Backed by SAIF Partners":                                                              {},
+		"One of the most successful VCs in India":                                              {},
+		"Cisco 8000 Platform (IOS-XR) and Cisco (IOS, NX-OS)":                                  {"Cisco IOS", "Cisco NX-OS", "Cisco networking"},
+		"Device management solutions (MDM) via Intune":                                         {"Microsoft Intune"},
+		"Security Service Edge (SSE) and SASE":                                                 {},
+		"Programmatic advertising, RTB, DSP/SSP systems":                                       {},
+		"While we may challenge you, rest assured, your dedication will be rewarded":           {},
+		"Knowing when to zoom out to empower teams and zoom in":                                {},
+		"DHCP client/server/relay":                                                             {"DHCP"},
+		"SAS, SQL, Crystal Reports":                                                            {"SAS", "SQL"},
+		"Just as Ant Financial did for Alibaba":                                                {},
+		"DRC/LVS/ANT/ERC/DFM":                                                                  {"DFM", "DRC", "LVS"},
+		"Software Builder Tools (SBT) team":                                                    {},
+		"Protection relays, Auxiliary relays, Meters, AVR":                                     {},
+		"Direct Flash Module (DFM)":                                                            {},
+		"Customers including Stripe, Sovrn, Roadie":                                            {},
+		"AWS Certified Welding Inspector":                                                      {},
+		"Reconfigurable Dataflow Unit":                                                         {},
+		"Sales, Technical Pre-Sales, and JPA partners":                                         {},
+		// 3. Bare lines, short skill/product lists, everyday-verb exceptions.
+		"Flask":                                {"Flask"},
+		"Calico":                               {"Calico"},
+		"Spark":                                {"Spark"},
+		"- Ruby":                               {"Ruby"},
+		"- Cypress":                            {"Cypress"},
+		"Hive":                                 {"Hive"},
+		"Apex":                                 {"Apex"},
+		"Snowflake":                            {"Snowflake"},
+		"Helm":                                 {"Helm"},
+		"dbt":                                  {"dbt"},
+		"Airflow":                              {"Airflow"},
+		"dbt, Informatica, Matillion":          {"Informatica", "dbt"},
+		"Familiarity with Apex and Omniscript": {"Apex"},
+		"Python, REST, Jenkins":                {"Jenkins", "Python", "REST"},
+		"REST, Thrift":                         {"Apache Thrift", "REST"},
+		"Time Series Forecasting Models (AR, ARMA, ARIMA, Matrix Profile, Prophet)": {"Prophet", "Time series analysis"},
+		"Oracle, MongoDB, Snowflake":                                                        {"MongoDB", "Oracle Database", "Snowflake"},
+		"Experience with Helm and Kustomize":                                                {"Helm", "Kustomize"},
+		"Knowledge of Jira, Postman, or any bug-tracking tool":                              {"Jira", "Postman"},
+		"Snowflake, DBT, and related orchestration tools (e.g., Fivetran, Airflow, GitHub)": {"Airflow", "Fivetran", "GitHub", "Snowflake", "dbt"},
+		"SAS, Python, PYspark, Scala and Excel":                                             {"Microsoft Excel", "PySpark", "Python", "SAS", "Scala"},
+		"React and Apollo Client":                                                           {"Apollo", "React"},
+		"PDN analysis tools like Totem/VoltusXFA/XA":                                        {"XA"},
+		"Snowpark, Cortex AI, Cortex Search":                                                {"Snowflake Cortex", "Snowpark"},
+		"Prisma Cloud / Cortex Cloud":                                                       {"Cortex"},
+		"IBM App Connect Enterprise (ACE / IIB)":                                            {"IBM ACE"},
+		"NoC-based interconnects and coherency fabrics in SoCs":                             {"NoC", "SoC"},
+		"react to customer feedback and excel in Microsoft cloud":                           {},
+		"every story begins with a spark of ambition":                                       {},
+		"at the helm of engineering":                                                        {},
+		"SKILL":                                                                             {},
+		"GCC market experience and NOC/SOC monitoring":                                      {},
+		// 4. Versions don't hide a name.
+		"JUnit 5":                 {"JUnit"},
+		"PCIe Gen5/6/7":           {"PCIe"},
+		"Java 21":                 {"Java"},
+		"DDR4/5":                  {"DDR"},
+		"LPDDR5/6, HBM3, USB 3.0": {"HBM", "LPDDR", "USB"},
+		// 5. Compound phrases and generic words.
+		"Data structures and algorithms": {"Algorithms", "Data Structures"},
+		"DSA":                            {"Data Structures"},
+		"Linux administration":           {"Linux"},
+		"Red Hat Enterprise Linux and Spring Boot": {"RHEL", "Spring Boot"},
+	} {
+		slices.Sort(want)
+		if got := d.Extract(text); !slices.Equal(got, want) {
+			t.Errorf("%q got %q want %q", text, got, want)
+		}
+	}
+}

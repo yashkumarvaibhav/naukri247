@@ -39,6 +39,12 @@ class ProfileCatalogTest {
     assertEquals("SAP S/4HANA", catalog.resolve("s/4hana"));
     assertEquals("Microsoft Certified Azure Fundamentals", catalog.resolve("AZ-900"));
     assertEquals("ASP.NET", catalog.resolve("ASP.NET"));
+    assertEquals("JUnit", catalog.resolve("JUnit 5"));
+    assertEquals("PCIe", catalog.resolve("PCIe Gen5"));
+    assertEquals("DDR", catalog.resolve("DDR4"));
+    assertEquals("DDR", catalog.resolve("DDR5"));
+    assertEquals("Linux", catalog.resolve("Linux administration"));
+    assertEquals("Data Structures", catalog.resolve("DSA"));
     var p = Profiles.JSON.createObjectNode();
     var skills = p.putArray("skills");
     skills.addObject().put("name", "AWS Redshift").put("level", "beginner").put("years", 5);
