@@ -17,8 +17,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * The profile side of matching by meaning: the switch, its three numbers and the profile vector.
  *
- * <p>A profile vector is a weighted sum of ready-made vectors for canonical skills and target roles.
- * It exists only while a search runs. It is never stored, logged or sent anywhere. {@link
+ * <p>A profile vector is a weighted sum of ready-made vectors for canonical skills and target
+ * roles. It exists only while a search runs. It is never stored, logged or sent anywhere. {@link
  * JobVectors} holds the job side.
  */
 @Component

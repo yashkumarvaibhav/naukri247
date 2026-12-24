@@ -1142,7 +1142,10 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     String browse = "/api/jobs?q=Synthetic+engineer";
     var plain = page(person, search(years, null));
     assertEquals(
-        List.of("100001=85 Strong match", "100002=73 Good match", "100003=62 Good match",
+        List.of(
+            "100001=85 Strong match",
+            "100002=73 Good match",
+            "100003=62 Good match",
             "100004=50 Possible match"),
         percents(plain));
 
@@ -1150,7 +1153,10 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     turnMeaningOn();
     var moved = page(person, search(years, null));
     assertEquals(
-        List.of("100002=81 Strong match", "100001=79 Good match", "100004=60 Good match",
+        List.of(
+            "100002=81 Strong match",
+            "100001=79 Good match",
+            "100004=60 Good match",
             "100003=59 Possible match"),
         percents(moved));
     for (String slug : slugs(moved)) {
@@ -1198,8 +1204,11 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     }
     var tail = page(person, search(filters, (String) first.get("next")));
     assertEquals(
-        List.of("100007=58 Possible match", "100005=58 Possible match",
-            "100003=58 Possible match", "100001=58 Possible match"),
+        List.of(
+            "100007=58 Possible match",
+            "100005=58 Possible match",
+            "100003=58 Possible match",
+            "100001=58 Possible match"),
         percents(tail));
     for (String slug : slugs(tail)) assertNotNull(card(tail, slug).get("reasons"));
   }
@@ -1333,6 +1342,19 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   /** Memory and time with 20,000 jobs. The numbers go to the report. */
   @Test
   void meaningStaysWithinItsLimitsForTwentyThousandJobs() throws Exception {
+    try {
+      measureTwentyThousandJobs();
+    } finally {
+      // Later tests must not plan their queries for 20,000 jobs that are gone.
+      try (var c = crawler();
+          var s = c.createStatement()) {
+        s.executeUpdate("DELETE FROM jobs.jobs WHERE id BETWEEN 100001 AND 120005");
+        s.execute("VACUUM ANALYZE jobs.jobs, jobs.job_sources, jobs.job_vectors");
+      }
+    }
+  }
+
+  private void measureTwentyThousandJobs() throws Exception {
     loadTwentyThousandJobs();
     try (var c = crawler();
         var s = c.createStatement()) {

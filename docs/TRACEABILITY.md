@@ -1533,3 +1533,13 @@ Evidence in [skill-marks.md](reports/skill-marks.md). These rules supersede the 
 | MA-1, MA-1b, MA-4 | `Matching.skillPart` checks empty profile (500) before empty job (150), bounds total weight to 9–18 and caps at 1000. `rolePart` gives 1000 for unrestricted searches. | `SkillMarksTest` covers 260 examples, both fixed totals, evidence and all four role combinations. `MatchingTest` checks aliases, strengths and unchanged reason lists. |
 | MA-3, MA-3a, MA-6, MA-11, §11 | `MatchingJobs.Ranking.add`, card refresh, `scoreBrowse` and `AlertPublisher` share `Matching.scorePrepared`. | `MatchingJobsIntegrationTest` checks page parity, caps, ordering and the 20,000-candidate path. `AlertPublisherIntegrationTest` checks 79/80 and long lists in the digest. |
 | MA-C1 | Only the live control follows the new marks. | `ScoringComparisonTest` and `BlindPoolTest` check order, visibility, ties and toy grades. |
+
+## Match by meaning · 2026-12-25
+
+Evidence: `docs/reports/match-by-meaning.md`. Off by default.
+
+| ID | Status | Code | Tests | Notes |
+|---|---|---|---|---|
+| MA-12 job vectors | done (crawler/CI) | `039_job_vectors.sql`, `store/job_vectors.go`, `internal/meaning/run.go`, `cmd/naukri247/job_vectors.go`, `tools/meaning/` | `TestJobVectorsFollowTheJobText`, `TestStoredJobUpdateLeavesVectorsAlone`, `TestVectorRevisionsAppearInCommitOrder`, `TestVectorReaderMissesNothingUnderConcurrentWrites`, `TestVectorRunStateCountsPublishedJobs`, `TestJobVectorsRunFillsTheDatabase`, `TestRun*`, `TestRecipe` | CI replaces the model with a stand-in. The real model runs only on Mudit's server. |
+| MA-12 score | done (API/CI) | `Meaning`, `JobVectors`, `Matching.scorePrepared`, `MatchingJobs`, `MatchingJobsRead`, `AlertPublisher` | `MeaningTest`, `JobVectorsTest`, `MatchingJobsIntegrationTest` (`meaning*`, `laterPages*`, `switchedOff*`, `aChangedText*`, `deletedAndHidden*`), `AlertPublisherIntegrationTest#digestsUseTheMovedPercent` | Switched off, no vector query runs. |
+| RL-4 | done (CI) | SELECT on the two 039 views only | `TestVectorViewsAreTheOnlyAPIAccess`, `apiLoginReadsOnlyTheJobsViewsAndCannotWrite`, `ops/verify-api-role.sql` | |

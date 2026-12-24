@@ -131,7 +131,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   no dependency on 013 (catalog status) or 014 (matching). Indexes are `(listed_at, id)`,
   `(job_type, listed_at, id)`, and GIN `domains`. `naukri247_api` has `USAGE` on schema `jobs` and
   `SELECT` on `jobs.published_jobs`, `jobs.catalog_status` (013), `jobs.catalog_activity` (028),
-  `jobs.published_matching_jobs` (014) and `jobs.published_coverage_boards` (022).
+  `jobs.published_matching_jobs` (014), `jobs.published_coverage_boards` (022), and
+  `jobs.published_job_vectors` and `jobs.published_job_vector_state` (039, MA-12).
   Apply 013, 014, 016 and 018 with the crawler (`naukri247 migrate`) before installing the API jar
   (`docs/RELEASE.md` §4a and §4b). Apply 028 before the jar that reads `jobs.catalog_activity` (§4c).
 - **LJ-2 `GET /api/jobs`** (signed in: complete active session and answered profile prompt, else 401 / 403 / 409).
@@ -865,7 +866,7 @@ provide a bounded re-extraction plan for previously stored listings.
   Names, IDs, versions, filter values, sort and cursors stay out of URLs and browser storage. The ranked session keeps
   its working copy in memory. Search rows are private app data on the primary database.
 
-## 8. Matching v1 — rules, no AI (milestone M5)
+## 8. Matching v1 — rules, plus an optional text signal that is off by default (milestone M5)
 
 - **MA-1 Score** (0–100) for each job that passes the hard filters:
   skills 50% (MA-1b), role fit 20%, experience fit 20% (full inside the search range,
@@ -968,8 +969,29 @@ provide a bounded re-extraction plan for previously stored listings.
   disjoint employer requirement, without a Good or Strong badge. Show unverified experience
   consistently. An incomplete profile or an unavailable score path leaves Browse usable. Never
   put personal score fields in signed-out previews, metadata, shared caches or logs.
-- **MA-10 Later:** text embeddings (pgvector) and AI resume parsing when there is budget (Q-05). Alerts (§11) score
-  only users who opted in, once a day.
+- **MA-10 Later:** AI resume parsing when there is budget (Q-05). Alerts (§11) score only users who opted in,
+  once a day. Text embeddings are MA-12.
+- **MA-12 Match by meaning (off by default).** Adds STEP x (cosine - ZERO) points to the MA-1 percentage, at most
+  MOST either way, then limits it to 0-100. The cosine compares a job vector with a profile vector. The tested
+  numbers are 125, 0.73 and 15. Bands (MA-3), the MA-3a limit, the minimum-match filter, Show more, the order,
+  All jobs (MA-11) and alerts all use the moved percentage. Reasons (MA-4) and API fields stay as they are.
+  - **Settings:** `NAUKRI247_MEANING_MATCH` (`true` switches it on), `NAUKRI247_MEANING_STEP` (0-400),
+    `NAUKRI247_MEANING_ZERO` (0-1) and `NAUKRI247_MEANING_MOST` (whole number, 0-30). There are no built-in
+    numbers. Anything missing or wrong means off, with one log line at the start. A restart applies a change.
+  - **Job vectors:** migration 039 stores 384 signed bytes per job with model, recipe, text hash and a rising
+    `revision`. The crawler command `job-vectors` fills them on Mudit's server from title, duties and
+    requirements (`crawler/tools/meaning/recipe.py`). A trigger clears the vector in the transaction that changes
+    `title` or `description_hash`. Trigger and command take revisions under the job-write lock (247, 13), so they
+    appear in commit order.
+  - **Profile vector:** a weighted sum of ready-made vectors for canonical skills and target roles
+    (`meaning-table.json`, written by `crawler/tools/meaning/refit.sh`). It exists only during a search and is
+    never stored, logged or sent. Custom skills and catalog skills without a vector are left out. CI fails when
+    more than 1% of the catalog has none.
+  - **In the API:** job vectors are held in memory, read in full at the start and once a day, and by higher
+    `revision` in every search. A paged search keeps the points of its first page.
+  - **Safety stop:** the API uses the signal only while the last finished `job-vectors` run is at most 3 days old and
+    covers at least 90% of the published jobs. It reads that record in the background, at most once a minute.
+  - **Failure:** no vector, a changed text, a failed read or a paused feature give the MA-1 score, never an error.
 
 ### MA-C1 · Offline structured scoring comparison (D-161 experiment)
 

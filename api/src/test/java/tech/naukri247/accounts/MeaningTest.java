@@ -114,8 +114,7 @@ class MeaningTest {
   @Test
   void addsUpLikeTheRefitDoes() throws Exception {
     var cases =
-        Profiles.JSON.readTree(
-            Files.readString(Path.of("src/test/resources/meaning-parity.json")));
+        Profiles.JSON.readTree(Files.readString(Path.of("src/test/resources/meaning-parity.json")));
     var numbers = cases.path("rule");
     var rule =
         new Meaning.Rule(
@@ -219,16 +218,14 @@ class MeaningTest {
             .workMode("hybrid")
             .skillsRequired(List.of("Go", "Java", "React"))
             .build();
-    assertEquals(
-        "Possible match", scorer.scorePrepared(prepared, search, unverified, 15).band());
+    assertEquals("Possible match", scorer.scorePrepared(prepared, search, unverified, 15).band());
 
     float[] profile = TABLE.profile(prepared.strength().keySet(), List.of("backend"));
     var vectors = new ArrayList<JobVectors.Change>();
     int[] points = {-6, 8, -3, 10};
     for (int i = 0; i < 4; i++)
       vectors.add(new JobVectors.Change(i + 1, i + 1, jobVectorFor(profile, points[i])));
-    var moved =
-        new JobVectors.Points(RULE, profile, JobVectors.Loaded.empty(0).with(vectors));
+    var moved = new JobVectors.Points(RULE, profile, JobVectors.Loaded.empty(0).with(vectors));
     for (int i = 0; i < 4; i++) assertEquals(points[i], moved.of(i + 1));
     assertEquals(0, moved.of(99));
     // 85-6=79, 73+8=81, 62-3=59, 50+10=60. Without points: 85, 73, 62, 50.
@@ -278,9 +275,7 @@ class MeaningTest {
             .build();
     var ranking =
         new MatchingJobs.Ranking(
-            scorer,
-            prepared,
-            new MatchingFilters(query, true, MatchingFilters.BEST_MATCH, false));
+            scorer, prepared, new MatchingFilters(query, true, MatchingFilters.BEST_MATCH, false));
     ranking.points = points;
     jobs.forEach(ranking::add);
     return ranking.sorted().stream().map(MatchingJobs.Ranked::id).toList();

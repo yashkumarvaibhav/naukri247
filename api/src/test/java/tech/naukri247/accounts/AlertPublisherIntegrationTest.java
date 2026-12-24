@@ -43,6 +43,8 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
   @Autowired Environment environment;
   @Autowired FakeDigestSender mail;
   @Autowired JdbcTemplate db;
+  @Autowired Meaning meaning;
+  @Autowired JobVectors vectors;
   final Map<String, Long> companies = new HashMap<>();
 
   @BeforeEach
@@ -206,6 +208,54 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     job(10, "Bengaluru", clock.instant(), STRONG, List.of());
     assertNull(publisher.authorize(assertNotNullClaim(publisher))); // Saved score floor is 81.
     assertEquals(2, mail.messages.size());
+  }
+
+  @Test
+  void digestsUseTheMovedPercent() throws Exception {
+    var user = user("meaning", true);
+    optIn(user);
+    clock.advance(Duration.ofMinutes(1));
+    // 79 and 80 by the rules alone, so only the second one would be Strong.
+    job(
+        1,
+        "Bengaluru",
+        clock.instant(),
+        List.of("Required0", "Required1", "Unmatched0"),
+        List.of("Preferred0", "Unmatched1", "Unmatched2"));
+    job(2, "Bengaluru", clock.instant(), STRONG, List.of());
+    // This profile has custom skills only. Its vector comes from the target role.
+    float[] profile = meaning.table().profile(List.of(), List.of("backend"));
+    for (int number : new int[] {1, 2}) {
+      var vector = MeaningTest.jobVectorFor(profile, number == 1 ? 1 : -1);
+      crawlerSql(
+          """
+          INSERT INTO jobs.job_vectors (job_id, model, recipe, text_hash, vector)
+          SELECT id, 'BAAI/bge-small-en-v1.5', 'r1', jobs.job_text_hash(title, description_hash),
+                 decode('%s', 'hex') FROM jobs.jobs WHERE id=%d
+          """
+              .formatted(HexFormat.of().formatHex(vector), BASE + number));
+    }
+    crawlerSql(
+        """
+        INSERT INTO jobs.job_vector_state
+          (model, recipe, finished_at, published_jobs, jobs_with_vector)
+        VALUES ('BAAI/bge-small-en-v1.5', 'r1', now(), 10, 10)
+        """);
+    try {
+      meaning.use(MeaningTest.RULE);
+      vectors.refresh();
+      var page =
+          matchingJobs.search(
+              user.id, filters("{\"includeCompanies\":[\"Synthetic Alert Company\"]}"), null);
+      assertEquals(80, score(page, 1));
+      assertEquals(79, score(page, 2));
+      dispatch(publisher);
+      assertEquals(List.of(BASE + 1), mail.ids(0));
+    } finally {
+      meaning.use(null);
+      vectors.refresh();
+      crawlerSql("DELETE FROM jobs.job_vector_state");
+    }
   }
 
   @Test

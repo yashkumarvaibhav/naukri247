@@ -1456,7 +1456,9 @@ public class Matching {
     }
   }
 
-  /** Key of a canonical catalog name in {@link PreparedSkills}. Custom skills have another prefix. */
+  /**
+   * Key of a canonical catalog name in {@link PreparedSkills}. Custom skills have another prefix.
+   */
   static String canonicalKey(String canonical) {
     return "k:" + ProfileCatalog.norm(canonical);
   }

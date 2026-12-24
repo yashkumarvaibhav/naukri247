@@ -151,8 +151,7 @@ final class JobVectors {
     try {
       var table = meaning.table();
       boolean covered =
-          read
-              .query(USABLE_SQL, (rs, i) -> rs.getBoolean(1), table.model, table.recipe)
+          read.query(USABLE_SQL, (rs, i) -> rs.getBoolean(1), table.model, table.recipe)
               .contains(true);
       if (covered != usable) LOG.info("Job vectors cover enough jobs: {}", covered);
       var now = loaded;
@@ -280,11 +279,7 @@ final class JobVectors {
           nextLengths[block] = new float[BLOCK];
         }
         System.arraycopy(
-            change.vector,
-            0,
-            nextVectors[block],
-            (next % BLOCK) * Meaning.SIZE,
-            Meaning.SIZE);
+            change.vector, 0, nextVectors[block], (next % BLOCK) * Meaning.SIZE, Meaning.SIZE);
         nextLengths[block][next % BLOCK] = (float) length;
         place.put(change.job, next++);
       }
