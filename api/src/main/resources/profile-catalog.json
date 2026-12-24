@@ -220,7 +220,7 @@
       "name": "CAD / EDA"
     }
   ],
-  "skillCount": 2586,
+  "skillCount": 2563,
   "skills": [
     {
       "Name": ".NET",
@@ -1955,7 +1955,10 @@
       "Name": "ARM",
       "Category": "hardware",
       "Aliases": [
-        "arm cortex"
+        "arm cortex",
+        "ARMv7",
+        "ARMv8",
+        "ARMv9"
       ],
       "ID": "arm",
       "Kind": "technology",
@@ -2387,39 +2390,6 @@
       "Category": "chips_electronics",
       "Aliases": [],
       "ID": "arm-trustzone",
-      "Kind": "technology",
-      "Families": [
-        "embedded_firmware"
-      ],
-      "Implies": []
-    },
-    {
-      "Name": "ARMv7",
-      "Category": "chips_electronics",
-      "Aliases": [],
-      "ID": "armv7",
-      "Kind": "technology",
-      "Families": [
-        "embedded_firmware"
-      ],
-      "Implies": []
-    },
-    {
-      "Name": "ARMv8",
-      "Category": "chips_electronics",
-      "Aliases": [],
-      "ID": "armv8",
-      "Kind": "technology",
-      "Families": [
-        "embedded_firmware"
-      ],
-      "Implies": []
-    },
-    {
-      "Name": "ARMv9",
-      "Category": "chips_electronics",
-      "Aliases": [],
-      "ID": "armv9",
       "Kind": "technology",
       "Families": [
         "embedded_firmware"
@@ -4839,19 +4809,10 @@
     {
       "Name": "AXI",
       "Category": "chips_electronics",
-      "Aliases": [],
-      "ID": "axi",
-      "Kind": "standard",
-      "Families": [
-        "hardware_general"
+      "Aliases": [
+        "AXI4"
       ],
-      "Implies": []
-    },
-    {
-      "Name": "AXI4",
-      "Category": "chips_electronics",
-      "Aliases": [],
-      "ID": "axi4",
+      "ID": "axi",
       "Kind": "standard",
       "Families": [
         "hardware_general"
@@ -5967,7 +5928,8 @@
       "Category": "cloud",
       "Aliases": [
         "arm templates",
-        "arm template"
+        "arm template",
+        "azure arm"
       ],
       "ID": "azure-resource-manager",
       "Kind": "technology",
@@ -8007,7 +7969,10 @@
     {
       "Name": "Cisco IOS",
       "Category": "software",
-      "Aliases": [],
+      "Aliases": [
+        "ios xr",
+        "ios xe"
+      ],
       "ID": "cisco-ios",
       "Kind": "technology",
       "Families": [
@@ -8033,7 +7998,9 @@
     {
       "Name": "Cisco NX-OS",
       "Category": "software",
-      "Aliases": [],
+      "Aliases": [
+        "nx os"
+      ],
       "ID": "cisco-nx-os",
       "Kind": "technology",
       "Families": [
@@ -9018,7 +8985,9 @@
     {
       "Name": "Cortex",
       "Category": "data",
-      "Aliases": [],
+      "Aliases": [
+        "cortex cloud"
+      ],
       "ID": "cortex",
       "Kind": "technology",
       "Families": [
@@ -9573,22 +9542,10 @@
       "Name": "Data Structures",
       "Category": "concept",
       "Aliases": [
-        "data structure"
-      ],
-      "ID": "data-structures",
-      "Kind": "practice",
-      "Families": [
-        "software_general"
-      ],
-      "Implies": []
-    },
-    {
-      "Name": "Data structures and algorithms",
-      "Category": "concept",
-      "Aliases": [
+        "data structure",
         "dsa"
       ],
-      "ID": "data-structures-and-algorithms",
+      "ID": "data-structures",
       "Kind": "practice",
       "Families": [
         "software_general"
@@ -9911,53 +9868,13 @@
     {
       "Name": "DDR",
       "Category": "chips_electronics",
-      "Aliases": [],
+      "Aliases": [
+        "DDR3",
+        "DDR4",
+        "DDR5",
+        "DDR6"
+      ],
       "ID": "ddr",
-      "Kind": "standard",
-      "Families": [
-        "asic_digital_design",
-        "design_verification"
-      ],
-      "Implies": []
-    },
-    {
-      "Name": "DDR3",
-      "Category": "chips_electronics",
-      "Aliases": [],
-      "ID": "ddr3",
-      "Kind": "standard",
-      "Families": [
-        "hardware_general"
-      ],
-      "Implies": []
-    },
-    {
-      "Name": "DDR4",
-      "Category": "chips_electronics",
-      "Aliases": [],
-      "ID": "ddr4",
-      "Kind": "standard",
-      "Families": [
-        "hardware_general"
-      ],
-      "Implies": []
-    },
-    {
-      "Name": "DDR5",
-      "Category": "chips_electronics",
-      "Aliases": [],
-      "ID": "ddr5",
-      "Kind": "standard",
-      "Families": [
-        "hardware_general"
-      ],
-      "Implies": []
-    },
-    {
-      "Name": "DDR6",
-      "Category": "chips_electronics",
-      "Aliases": [],
-      "ID": "ddr6",
       "Kind": "standard",
       "Families": [
         "asic_digital_design",
@@ -13982,30 +13899,11 @@
     {
       "Name": "HBM",
       "Category": "chips_electronics",
-      "Aliases": [],
+      "Aliases": [
+        "HBM2",
+        "HBM3"
+      ],
       "ID": "hbm",
-      "Kind": "technology",
-      "Families": [
-        "hardware_general"
-      ],
-      "Implies": []
-    },
-    {
-      "Name": "HBM2",
-      "Category": "chips_electronics",
-      "Aliases": [],
-      "ID": "hbm2",
-      "Kind": "technology",
-      "Families": [
-        "hardware_general"
-      ],
-      "Implies": []
-    },
-    {
-      "Name": "HBM3",
-      "Category": "chips_electronics",
-      "Aliases": [],
-      "ID": "hbm3",
       "Kind": "technology",
       "Families": [
         "hardware_general"
@@ -14472,7 +14370,10 @@
     {
       "Name": "IBM ACE",
       "Category": "software",
-      "Aliases": [],
+      "Aliases": [
+        "ibm app connect enterprise",
+        "app connect enterprise"
+      ],
       "ID": "ibm-ace",
       "Kind": "technology",
       "Families": [
@@ -15554,21 +15455,11 @@
     {
       "Name": "JUnit",
       "Category": "tool",
-      "Aliases": [],
-      "ID": "junit",
-      "Kind": "technology",
-      "Families": [
-        "qa_test"
-      ],
-      "Implies": []
-    },
-    {
-      "Name": "JUnit 5",
-      "Category": "tools",
       "Aliases": [
+        "JUnit 5",
         "junit5"
       ],
-      "ID": "junit-5",
+      "ID": "junit",
       "Kind": "technology",
       "Families": [
         "qa_test"
@@ -16610,21 +16501,12 @@
     {
       "Name": "Linux",
       "Category": "cloud",
-      "Aliases": [],
+      "Aliases": [
+        "Linux administration"
+      ],
       "ID": "linux",
       "Kind": "technology",
       "Families": [],
-      "Implies": []
-    },
-    {
-      "Name": "Linux administration",
-      "Category": "cloud",
-      "Aliases": [],
-      "ID": "linux-administration",
-      "Kind": "practice",
-      "Families": [
-        "devops_cloud"
-      ],
       "Implies": []
     },
     {
@@ -16999,34 +16881,15 @@
     {
       "Name": "LPDDR",
       "Category": "chips_electronics",
-      "Aliases": [],
+      "Aliases": [
+        "LPDDR4",
+        "LPDDR5"
+      ],
       "ID": "lpddr",
       "Kind": "standard",
       "Families": [
         "asic_digital_design",
         "design_verification"
-      ],
-      "Implies": []
-    },
-    {
-      "Name": "LPDDR4",
-      "Category": "chips_electronics",
-      "Aliases": [],
-      "ID": "lpddr4",
-      "Kind": "standard",
-      "Families": [
-        "hardware_general"
-      ],
-      "Implies": []
-    },
-    {
-      "Name": "LPDDR5",
-      "Category": "chips_electronics",
-      "Aliases": [],
-      "ID": "lpddr5",
-      "Kind": "standard",
-      "Families": [
-        "hardware_general"
       ],
       "Implies": []
     },
@@ -19883,19 +19746,10 @@
     {
       "Name": "OpenLane",
       "Category": "chips_electronics",
-      "Aliases": [],
-      "ID": "openlane",
-      "Kind": "technology",
-      "Families": [
-        "hardware_general"
+      "Aliases": [
+        "OpenLane 2"
       ],
-      "Implies": []
-    },
-    {
-      "Name": "OpenLane 2",
-      "Category": "chips_electronics",
-      "Aliases": [],
-      "ID": "openlane-2",
+      "ID": "openlane",
       "Kind": "technology",
       "Families": [
         "hardware_general"
@@ -20651,57 +20505,17 @@
       "Name": "PCIe",
       "Category": "chips_electronics",
       "Aliases": [
-        "pci express"
+        "pci express",
+        "PCIe Gen3",
+        "PCIe Gen4",
+        "PCIe Gen5",
+        "PCIe Gen6"
       ],
       "ID": "pcie",
       "Kind": "standard",
       "Families": [
         "embedded_firmware",
         "board_hardware"
-      ],
-      "Implies": []
-    },
-    {
-      "Name": "PCIe Gen3",
-      "Category": "chips_electronics",
-      "Aliases": [],
-      "ID": "pcie-gen3",
-      "Kind": "standard",
-      "Families": [
-        "hardware_general"
-      ],
-      "Implies": []
-    },
-    {
-      "Name": "PCIe Gen4",
-      "Category": "chips_electronics",
-      "Aliases": [],
-      "ID": "pcie-gen4",
-      "Kind": "standard",
-      "Families": [
-        "hardware_general"
-      ],
-      "Implies": []
-    },
-    {
-      "Name": "PCIe Gen5",
-      "Category": "chips_electronics",
-      "Aliases": [],
-      "ID": "pcie-gen5",
-      "Kind": "standard",
-      "Families": [
-        "hardware_general"
-      ],
-      "Implies": []
-    },
-    {
-      "Name": "PCIe Gen6",
-      "Category": "chips_electronics",
-      "Aliases": [],
-      "ID": "pcie-gen6",
-      "Kind": "standard",
-      "Families": [
-        "hardware_general"
       ],
       "Implies": []
     },
@@ -23364,7 +23178,8 @@
       "Name": "SAFe",
       "Category": "concept",
       "Aliases": [
-        "scaled agile framework"
+        "scaled agile framework",
+        "scaled agile"
       ],
       "ID": "safe",
       "Kind": "practice",
@@ -24826,7 +24641,13 @@
     {
       "Name": "Snowflake Cortex",
       "Category": "data",
-      "Aliases": [],
+      "Aliases": [
+        "cortex ai",
+        "cortex search",
+        "cortex analyst",
+        "cortex agents",
+        "cortex llm"
+      ],
       "ID": "snowflake-cortex",
       "Kind": "technology",
       "Families": [
@@ -27865,45 +27686,16 @@
     {
       "Name": "USB",
       "Category": "chips_electronics",
-      "Aliases": [],
+      "Aliases": [
+        "USB 2.0",
+        "USB 3.0",
+        "USB4"
+      ],
       "ID": "usb",
       "Kind": "standard",
       "Families": [
         "embedded_firmware",
         "board_hardware"
-      ],
-      "Implies": []
-    },
-    {
-      "Name": "USB 2.0",
-      "Category": "chips_electronics",
-      "Aliases": [],
-      "ID": "usb-2-0",
-      "Kind": "standard",
-      "Families": [
-        "hardware_general"
-      ],
-      "Implies": []
-    },
-    {
-      "Name": "USB 3.0",
-      "Category": "chips_electronics",
-      "Aliases": [],
-      "ID": "usb-3-0",
-      "Kind": "standard",
-      "Families": [
-        "hardware_general"
-      ],
-      "Implies": []
-    },
-    {
-      "Name": "USB4",
-      "Category": "chips_electronics",
-      "Aliases": [],
-      "ID": "usb4",
-      "Kind": "standard",
-      "Families": [
-        "hardware_general"
       ],
       "Implies": []
     },
@@ -29570,9 +29362,9 @@
     "crawler/internal/skills/catalog.go": "d6d89717cf39fa950f45afea07fee9d6982c41a5b704835c68fe068984fb6173",
     "crawler/internal/skills/context.go": "80a338bf471e238cd02479597de5e411addc699c7e3f56267431e1ee96a6813f",
     "crawler/internal/skills/coverage.go": "3d8bfa306e91ca65c5e85dafa5d5c6134d3fbcf6980550c3876889e6c7160c88",
-    "crawler/internal/skills/registry.go": "901f331d8f4327a97f1b10b88a54c6ee914d287676a341d839d238417deec9bd",
-    "crawler/internal/skills/registry.json": "b01d19700c6b0c51cc5a9393cde7542cecbece0ddd249c8a7ee3e8e0beacc88d",
-    "crawler/internal/skills/skills.go": "a15bb39f025b49af67a4dc7089cd2c3b9b954e18b668b670d694ccc5833a2ee4",
+    "crawler/internal/skills/registry.go": "6a156548f63b839518a19c393af5a8c9ad25b747c4880eb1b70b4c0a5be7dd7c",
+    "crawler/internal/skills/registry.json": "d4ccc224bf346bcf90a39986476759b0109c5b51eb0491ef52cf965dcb80df8c",
+    "crawler/internal/skills/skills.go": "782d1177594d9e5e9439d519ab526952dd32a2e848d9e2a949f2377959b4b8d7",
     "docs/TAXONOMY.md": "e73159dafe7f5aec705a6e866b4aa03d496fa068236cb9264f33c26c9bf681b2"
   }
 }

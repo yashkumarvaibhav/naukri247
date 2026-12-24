@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"unicode"
+	"unicode/utf8"
 )
 
 //go:embed registry.json
@@ -21,8 +22,9 @@ var extractionDictionary = sync.OnceValue(func() *Dictionary {
 	var doc struct {
 		Skills  []Skill
 		Context []struct {
-			Aliases       []string
-			Near, Pattern string
+			Aliases            []string
+			Near, Pattern, Not string
+			Strict             bool
 		}
 	}
 	if err := json.Unmarshal(registry, &doc); err != nil {
@@ -31,7 +33,9 @@ var extractionDictionary = sync.OnceValue(func() *Dictionary {
 	d := &Dictionary{
 		extraction: true, list: doc.Skills,
 		cat: map[string]string{}, alias: map[string]string{}, amb: map[string]bool{},
-		context: map[string]*regexp.Regexp{}, width: map[string]int{},
+		context: map[string]*regexp.Regexp{}, negative: map[string]*regexp.Regexp{},
+		strict: map[string]bool{"go": true, "c": true, "r": true},
+		width:  map[string]int{},
 	}
 	for _, s := range doc.Skills {
 		d.cat[s.Name] = s.Category
@@ -47,20 +51,34 @@ var extractionDictionary = sync.OnceValue(func() *Dictionary {
 		}
 	}
 	for _, rule := range doc.Context {
-		pattern := rule.Pattern
-		if (rule.Near == "") == (rule.Pattern == "") || len(rule.Aliases) == 0 {
-			panic("context must declare aliases and one cue")
+		if len(rule.Aliases) == 0 || (rule.Near != "" && rule.Pattern != "") ||
+			(rule.Near == "" && rule.Pattern == "" && rule.Not == "") {
+			panic("context must declare aliases and one cue or negative pattern")
 		}
-		if rule.Near != "" {
-			cue := "(?:" + rule.Near + ")"
-			pattern = cue + ` (?:\S+ ){0,4}@|@ (?:\S+ ){0,4}` + cue
+		var re, neg *regexp.Regexp
+		if pattern := rule.Pattern; rule.Near != "" || pattern != "" {
+			if rule.Near != "" {
+				cue := "(?:" + rule.Near + ")"
+				pattern = cue + ` (?:\S+ ){0,4}@|@ (?:\S+ ){0,4}` + cue
+			}
+			re = regexp.MustCompile(`(?:^| )(?:` + pattern + `)(?: |$)`)
 		}
-		re := regexp.MustCompile(`(?:^| )(?:` + pattern + `)(?: |$)`)
+		if rule.Not != "" {
+			neg = regexp.MustCompile(`(?:^| )(?:` + rule.Not + `)(?: |$)`)
+		}
 		for _, key := range rule.Aliases {
-			if d.alias[key] == "" || d.context[key] != nil {
+			if d.alias[key] == "" || d.context[key] != nil || d.negative[key] != nil {
 				panic("invalid context spelling: " + key)
 			}
-			d.context[key] = re
+			if re != nil {
+				d.context[key] = re
+			}
+			if neg != nil {
+				d.negative[key] = neg
+			}
+			if rule.Strict {
+				d.strict[key] = true
+			}
 			d.amb[key] = true
 		}
 	}
@@ -75,47 +93,169 @@ func registryKey(text string) string {
 	}), " ")
 }
 
+var (
+	schemeURLRE     = regexp.MustCompile(`(?i)\b(?:https?|ftp)://[^\s<>"'()\[\]{},;]+`)
+	mailtoRE        = regexp.MustCompile(`(?i)\bmailto:[^\s<>"'()\[\]{},;]+`)
+	wwwURLRE        = regexp.MustCompile(`(?i)(^|[\s(<"'])www\.[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/[^\s<>"'()\[\]{},;]*)?`)
+	emailRE         = regexp.MustCompile(`(?i)[a-z0-9._%+-]*@[a-z0-9-]+(?:\.[a-z0-9-]+)+`)
+	hostLinkRE      = regexp.MustCompile(`(?i)\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\.(?:com|org|net|edu|gov|io|ai|co|in|tech|dev|sh)(?:/[^\s<>"'()\[\]{},;]*)?`)
+	pathLinkRE      = regexp.MustCompile(`(?i)\b[a-z0-9-]+\.(?:com|org|edu|gov|io|ai|co|in|tech|dev|sh)/[^\s<>"'()\[\]{},;]+`)
+	degreeStartRE   = regexp.MustCompile(`(?i)\b(?:(?:bachelor|master)(?:['’]?s|s)?\s*(?:[-–—:]|\bin\b)|(?:doctorate|ph\.?d\.?|b\.?\s?tech|m\.?\s?tech|b\.?\s?sc|m\.?\s?sc|b\.?\s?e\.|m\.?\s?e\.|b\.?\s?a\.|m\.?\s?a\.|bca|mca|mba|bs/ms|b\.?s\.?/m\.?s\.?|degree|diploma|major)\s*(?:[-–—:]|\bin\b)|(?:bs|ms)\s+\bin\b)`)
+	degreeStopRE    = regexp.MustCompile(`(?i)^(?:with|plus|having|equivalent|experience|exp|skills?|knowledge|proficien\w*|expertise|familiar\w*|understanding|background|strong|solid|good|hands-on|using|years?|yrs?|must|required|preferred|ability|who|that|where|working|building|developing|seeking)$`)
+	degreeRelatedRE = regexp.MustCompile(`(?i)^(?:related|similar|allied)$`)
+	degreeFieldTail = regexp.MustCompile(`(?i)^(?:fields?|disciplines?|areas?|subjects?|majors?|programs?|streams?|domains?)$`)
+)
+
+func stripLinksAndEmails(line string) string {
+	line = schemeURLRE.ReplaceAllString(line, " ")
+	line = mailtoRE.ReplaceAllString(line, " ")
+	line = wwwURLRE.ReplaceAllString(line, "${1} ")
+	line = emailRE.ReplaceAllString(line, " ")
+	line = hostLinkRE.ReplaceAllString(line, " ")
+	return pathLinkRE.ReplaceAllString(line, " ")
+}
+
+func readWord(s string, pos int) (string, int) {
+	end := pos
+	for end < len(s) {
+		r, size := utf8.DecodeRuneInString(s[end:])
+		if !unicode.IsLetter(r) && !unicode.IsNumber(r) && r != '\'' && r != '’' && r != '+' && r != '#' && r != '-' {
+			break
+		}
+		end += size
+	}
+	return s[pos:end], end
+}
+
+func skipDegreeSep(s string, pos int) int {
+	for pos < len(s) {
+		r, size := utf8.DecodeRuneInString(s[pos:])
+		if !strings.ContainsRune(" \t,/-–—&", r) {
+			break
+		}
+		pos += size
+	}
+	return pos
+}
+
+func advanceDegreeSpan(s string, pos int) int {
+	for pos < len(s) {
+		pos = skipDegreeSep(s, pos)
+		if pos >= len(s) {
+			break
+		}
+		r, _ := utf8.DecodeRuneInString(s[pos:])
+		if strings.ContainsRune(".;:()[]\n!?", r) || unicode.IsDigit(r) {
+			break
+		}
+		if loc := degreeStartRE.FindStringIndex(s[pos:]); loc != nil && loc[0] == 0 {
+			break
+		}
+		w, next := readWord(s, pos)
+		if w == "" || degreeStopRE.MatchString(w) {
+			break
+		}
+		if strings.EqualFold(w, "and") || strings.EqualFold(w, "or") {
+			peekPos := skipDegreeSep(s, next)
+			if peekPos >= len(s) {
+				break
+			}
+			pr, _ := utf8.DecodeRuneInString(s[peekPos:])
+			if strings.ContainsRune(".;:()[]\n!?", pr) || unicode.IsDigit(pr) {
+				break
+			}
+			if loc := degreeStartRE.FindStringIndex(s[peekPos:]); loc != nil && loc[0] == 0 {
+				break
+			}
+			nw, _ := readWord(s, peekPos)
+			if nw == "" || degreeStopRE.MatchString(nw) {
+				break
+			}
+			pos = next
+			continue
+		}
+		if degreeRelatedRE.MatchString(w) {
+			pos = next
+			peekPos := skipDegreeSep(s, pos)
+			if nw, tailEnd := readWord(s, peekPos); degreeFieldTail.MatchString(nw) {
+				pos = tailEnd
+			}
+			break
+		}
+		pos = next
+	}
+	return pos
+}
+
+func stripDegreeFields(line string) string {
+	var b strings.Builder
+	cur := 0
+	for cur < len(line) {
+		loc := degreeStartRE.FindStringIndex(line[cur:])
+		if loc == nil {
+			b.WriteString(line[cur:])
+			break
+		}
+		start, pos := cur+loc[0], cur+loc[1]
+		b.WriteString(line[cur:start])
+		pos = advanceDegreeSpan(line, pos)
+		b.WriteString(" , ")
+		cur = pos
+	}
+	return b.String()
+}
+
 // URLs and file paths are not lists. Recognize slash-bearing terms such as
 // CI/CD even when they appear within a longer compact list.
-func (d *Dictionary) slashItems(chunk string) []string {
-	if !strings.Contains(chunk, "/") || d.width[chunk] != 0 {
-		return []string{chunk}
+func (d *Dictionary) slashItems(lowerChunk, origChunk string) ([]string, []string) {
+	if !strings.Contains(lowerChunk, "/") || d.width[lowerChunk] != 0 {
+		return []string{lowerChunk}, []string{origChunk}
 	}
-	if strings.Contains(chunk, "//") || strings.HasPrefix(chunk, "/") && strings.Count(chunk, "/") > 1 {
-		return nil
+	if strings.Contains(lowerChunk, "//") || strings.HasPrefix(lowerChunk, "/") && strings.Count(lowerChunk, "/") > 1 {
+		return nil, nil
 	}
-	parts := strings.Split(chunk, "/")
-	var items []string
+	parts := strings.Split(lowerChunk, "/")
+	origParts := strings.Split(origChunk, "/")
+	if len(origParts) != len(parts) {
+		origParts = parts
+	}
+	var items, origItems []string
 	for i := 0; i < len(parts); i++ {
 		item := parts[i]
+		orig := origParts[i]
 		if i+1 < len(parts) {
 			if pair := item + "/" + parts[i+1]; d.width[pair] != 0 {
 				item = pair
+				orig = orig + "/" + origParts[i+1]
 				i++
 			}
 		}
 		items = append(items, item)
+		origItems = append(origItems, orig)
 	}
-	return items
+	return items, origItems
 }
 
-var listMarkers = strings.NewReplacer(",", " , ", "(", " , ", ")", " , ", ";", " , ", "[", " , ", "]", " , ")
+var listMarkers = strings.NewReplacer(",", " , ", "(", " , ", ")", " , ", ";", " , ", "[", " , ", "]", " , ", ":", " , ", "|", " , ")
 
 // Keep list boundaries separately so proximity cues can see adjacent items
 // but a phrase cannot consume them ("AWS, Lambda" vs "AWS Lambda").
-func (d *Dictionary) registryTokens(line string) ([]string, []bool) {
-	var words []string
+func (d *Dictionary) registryTokens(line string) ([]string, []bool, []string) {
+	cleaned := stripDegreeFields(stripLinksAndEmails(line))
+	var words, cased []string
 	var boundary []bool
 	split := true
-	for _, chunk := range strings.FieldsFunc(listMarkers.Replace(strings.ToLower(line)), func(r rune) bool {
+	for _, origChunk := range strings.FieldsFunc(listMarkers.Replace(cleaned), func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && !strings.ContainsRune("+#./,", r)
 	}) {
-		if chunk == "," {
+		if origChunk == "," {
 			split = true
 			continue
 		}
-		chunk = strings.TrimRight(chunk, ".")
-		for j, item := range d.slashItems(chunk) {
+		origChunk = strings.TrimRight(origChunk, ".")
+		lowerChunk := strings.ToLower(origChunk)
+		items, origItems := d.slashItems(lowerChunk, origChunk)
+		for j, item := range items {
 			if j > 0 {
 				split = true
 			}
@@ -123,15 +263,220 @@ func (d *Dictionary) registryTokens(line string) ([]string, []bool) {
 				continue
 			}
 			words = append(words, item)
+			cased = append(cased, origItems[j])
 			boundary = append(boundary, split)
 			split = false
 		}
 	}
-	return words, boundary
+	return words, boundary, cased
+}
+
+func (d *Dictionary) versionBase(tok string) string {
+	end := len(tok)
+	for end > 0 && tok[end-1] >= '0' && tok[end-1] <= '9' {
+		end--
+	}
+	if end == len(tok) || end < 2 {
+		return ""
+	}
+	base := tok[:end]
+	if d.alias[base] == "" || d.amb[base] {
+		return ""
+	}
+	return base
+}
+
+func isListConnector(tok string) bool {
+	return tok == "and" || tok == "or" || tok == "&"
+}
+
+func isListIntro(tok string) bool {
+	switch tok {
+	case "with", "using", "like", "including", "as", "in", "of", "from", "via", "e.g":
+		return true
+	}
+	return false
+}
+
+var nonProductWords = map[string]bool{
+	"india": true, "singapore": true, "hong": true, "kong": true, "malaysia": true,
+	"australia": true, "london": true, "tokyo": true, "europe": true, "apac": true,
+	"emea": true, "us": true, "uk": true, "uae": true, "ksa": true, "gcc": true,
+	"bachelors": true, "masters": true, "requirements": true, "skills": true,
+	"preferred": true, "required": true, "strong": true, "good": true, "basic": true,
+	"solid": true, "smart": true, "dynamic": true, "senior": true, "junior": true,
+	"lead": true, "manager": true, "engineer": true, "developer": true, "analyst": true,
+	"architect": true, "team": true, "teams": true, "partner": true, "partners": true,
+	"sales": true, "legal": true, "product": true, "engineering": true, "operations": true,
+	"marketing": true, "finance": true, "hr": true, "it": true, "ai": true, "ml": true,
+	"ui": true, "ux": true, "data": true, "cloud": true, "software": true,
+}
+
+func isCapitalizedProductSegment(toks, cased []string, lo, hi int) bool {
+	if hi <= lo || hi-lo > 3 {
+		return false
+	}
+	for k := lo; k < hi; k++ {
+		if nonProductWords[toks[k]] {
+			return false
+		}
+		r, _ := utf8.DecodeRuneInString(cased[k])
+		if !unicode.IsUpper(r) {
+			return false
+		}
+	}
+	return true
+}
+
+func adjacentSegment(toks []string, boundary []bool, start int, dir int) (int, int) {
+	if dir < 0 {
+		end := start
+		if end > 0 && isListConnector(toks[end-1]) {
+			end--
+		}
+		if end <= 0 {
+			return 0, 0
+		}
+		lo := end - 1
+		for lo > 0 && !boundary[lo] && !isListConnector(toks[lo-1]) {
+			lo--
+		}
+		return lo, end
+	}
+	lo := start
+	if lo < len(toks) && isListConnector(toks[lo]) {
+		lo++
+	}
+	if lo >= len(toks) {
+		return 0, 0
+	}
+	hi := lo + 1
+	for hi < len(toks) && !boundary[hi] && !isListConnector(toks[hi]) {
+		hi++
+	}
+	return lo, hi
+}
+
+func (d *Dictionary) segmentHasSkillOrProduct(toks, cased []string, hits []hit, lo, hi int) bool {
+	if hi <= lo {
+		return false
+	}
+	for _, other := range hits {
+		if !other.amb && other.i >= lo && other.i+other.n <= hi {
+			return true
+		}
+	}
+	return isCapitalizedProductSegment(toks, cased, lo, hi)
+}
+
+func (d *Dictionary) skillListOK(toks []string, boundary []bool, cased []string, hits []hit, h hit) bool {
+	leftOK := h.i == 0 || boundary[h.i] || isListConnector(toks[h.i-1]) || isListIntro(toks[h.i-1])
+	rightOK := h.i+h.n == len(toks) || boundary[h.i+h.n] || isListConnector(toks[h.i+h.n])
+	if !leftOK || !rightOK {
+		return false
+	}
+	lLo, lHi := adjacentSegment(toks, boundary, h.i, -1)
+	if d.segmentHasSkillOrProduct(toks, cased, hits, lLo, lHi) {
+		return true
+	}
+	rLo, rHi := adjacentSegment(toks, boundary, h.i+h.n, 1)
+	return d.segmentHasSkillOrProduct(toks, cased, hits, rLo, rHi)
+}
+
+func bareLineOK(toks []string, h hit) bool {
+	if h.i == 0 && h.n == len(toks) {
+		return true
+	}
+	return h.i == 1 && h.n == len(toks)-1 && isNumber(toks[0])
+}
+
+var (
+	mobileCues = []string{"android", "swift", "swiftui", "xcode", "uikit", "iphone", "ipad", "macos", "mobile"}
+	modalWords = []string{"will", "can", "must", "should", "would", "could", "may", "might"}
+	excelCues  = []string{"ms", "microsoft", "using", "with", "advanced", "proficient", "proficiency", "experience", "knowledge", "expertise", "skills"}
+)
+
+func (d *Dictionary) rejectSkill(toks, cased []string, key string, h hit, window string) bool {
+	if neg := d.negative[key]; neg != nil && neg.MatchString(window) {
+		return true
+	}
+	switch key {
+	case "kong":
+		return h.i > 0 && toks[h.i-1] == "hong"
+	case "ios":
+		if slices.Contains(toks, "cisco") || slices.Contains(toks, "nx") {
+			for _, cue := range mobileCues {
+				if slices.Contains(toks, cue) {
+					return false
+				}
+			}
+			return true
+		}
+	case "rest assured":
+		return cased[h.i] == "rest" && !d.context[key].MatchString(window)
+	case "react":
+		if cased[h.i] == "react" {
+			if h.i+1 < len(toks) && toks[h.i+1] == "to" {
+				return true
+			}
+			if h.i > 0 && slices.Contains(modalWords, toks[h.i-1]) {
+				return true
+			}
+			if h.i >= 2 && toks[h.i-1] == "to" && (toks[h.i-2] == "ability" || toks[h.i-2] == "able" || toks[h.i-2] == "how") {
+				return true
+			}
+		}
+	case "excel":
+		if h.i+1 < len(toks) && (toks[h.i+1] == "in" || toks[h.i+1] == "at") {
+			prev1 := ""
+			prev2 := ""
+			if h.i > 0 {
+				prev1 = toks[h.i-1]
+			}
+			if h.i > 1 {
+				prev2 = toks[h.i-2]
+			}
+			if !slices.Contains(excelCues, prev1) && !(prev1 == "in" && slices.Contains(excelCues, prev2)) {
+				return true
+			}
+		}
+		if cased[h.i] == "excel" && h.i > 0 {
+			p := toks[h.i-1]
+			if p == "to" || p == "help" || p == "helps" || p == "you" || p == "we" || p == "they" || slices.Contains(modalWords, p) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (d *Dictionary) acceptContextHit(toks []string, boundary []bool, cased []string, hits []hit, h hit) bool {
+	key := strings.Join(toks[h.i:h.i+h.n], " ")
+	window := strings.Join(toks[max(0, h.i-7):h.i], " ") + " @ " + strings.Join(toks[h.i+h.n:min(len(toks), h.i+h.n+7)], " ")
+	if d.rejectSkill(toks, cased, key, h, window) {
+		return false
+	}
+	re := d.context[key]
+	if re == nil {
+		if key == "go" || key == "c" || key == "r" {
+			return d.programmingContext(toks, h.i)
+		}
+		return true
+	}
+	if re.MatchString(window) {
+		return true
+	}
+	if !d.strict[key] && bareLineOK(toks, h) {
+		return true
+	}
+	if (!d.strict[key] || (key == "rest" && cased[h.i] == "REST")) && d.skillListOK(toks, boundary, cased, hits, h) {
+		return true
+	}
+	return false
 }
 
 func (d *Dictionary) registrySkills(line string) map[string]struct{} {
-	toks, boundary := d.registryTokens(line)
+	toks, boundary, cased := d.registryTokens(line)
 	var hits []hit
 	for i, first := range toks {
 		n := min(d.width[first], len(toks)-i)
@@ -147,6 +492,9 @@ func (d *Dictionary) registrySkills(line string) map[string]struct{} {
 				hits = append(hits, hit{name: name, i: i, n: n, amb: d.amb[key]})
 			}
 		}
+		if base := d.versionBase(first); base != "" {
+			hits = append(hits, hit{name: d.alias[base], i: i, n: 1, amb: false})
+		}
 	}
 	// Resolve overlaps globally, including a longer phrase starting later.
 	slices.SortStableFunc(hits, func(a, b hit) int { return b.n - a.n })
@@ -157,16 +505,8 @@ func (d *Dictionary) registrySkills(line string) map[string]struct{} {
 		if slices.Contains(span, true) {
 			continue
 		}
-		if h.amb {
-			key := strings.Join(toks[h.i:h.i+h.n], " ")
-			if re := d.context[key]; re != nil {
-				window := strings.Join(toks[max(0, h.i-7):h.i], " ") + " @ " + strings.Join(toks[h.i+h.n:min(len(toks), h.i+h.n+7)], " ")
-				if !re.MatchString(window) {
-					continue
-				}
-			} else if !d.programmingContext(toks, h.i) {
-				continue
-			}
+		if h.amb && !d.acceptContextHit(toks, boundary, cased, hits, h) {
+			continue
 		}
 		found[h.name] = struct{}{}
 		for j := range span {

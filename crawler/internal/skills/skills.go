@@ -20,6 +20,8 @@ type Dictionary struct {
 	list       []Skill
 	extraction bool
 	context    map[string]*regexp.Regexp
+	negative   map[string]*regexp.Regexp
+	strict     map[string]bool
 	width      map[string]int
 }
 
