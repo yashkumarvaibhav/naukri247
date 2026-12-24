@@ -1,0 +1,120 @@
+{"n": 0, "text": "Minimum of 5+ years experience in one or more of the following fields: Analytics Engineering, Data Engineering, BI Engineering, Data Analytics", "must": [], "ok": ["Data Engineering", "Data Analytics", "Business Intelligence"]}
+{"n": 1, "text": "Deep SQL Server skills: T-SQL, query plans, indexing strategies, isolation/locking, deadlock analysis, DMVs/profiling.", "must": ["SQL Server", "T-SQL"], "ok": ["SQL", "Query optimization"]}
+{"n": 2, "text": "Become familiar with our design system, interaction patterns, and iconography", "must": [], "ok": ["Design systems"]}
+{"n": 3, "text": "A strong working knowledge of Statistical Process Control (SPC), Structured Problem Solving (SPS) skills and Failure Mode & Effect Analytical (FMEA) methods would be essential", "must": ["SPC", "FMEA"], "ok": []}
+{"n": 4, "text": "The role requires someone who can work across complex Android architectures, optimize build and application performance, and contribute to AI-powered mobile experiences while maintaining strong engineering, scalability, reliability, and testing standards.", "must": ["Android"], "ok": []}
+{"n": 5, "text": "Bachelor's or Master's degree in Computer Science, Engineering, Information Technology, Data Science or a related discipline.", "must": [], "ok": ["Data Science"]}
+{"n": 6, "text": "Experience working through controlled privileged-access and change-management procedures.", "must": [], "ok": ["Privileged access management", "Change management"]}
+{"n": 7, "text": "Experience with PowerBI, Gemini and Google Cloud is nice to have", "must": ["Power BI", "Gemini", "Google Cloud"], "ok": []}
+{"n": 8, "text": "Experience integrating multiple partitions and IPs into full-chip designs and working directly with IP teams and partition owners to resolve integration issues.", "must": [], "ok": []}
+{"n": 9, "text": "Comfort with SQL, Metabase, Retool, advanced Excel/Google Sheets, automation tools or similar systems.", "must": ["SQL", "Metabase", "Retool", "Microsoft Excel", "Google Sheets"], "ok": []}
+{"n": 10, "text": "Strong JavaScript and TypeScript expertise", "must": ["JavaScript", "TypeScript"], "ok": []}
+{"n": 11, "text": "Excellent communication skills, with the capability to oversee squad-level priorities, deadlines, and project outcomes.", "must": [], "ok": []}
+{"n": 12, "text": "You will champion modern engineering practices - actively designing, building, and prototyping using AI-augmented tools such as GitHub Copilot, Devin to accelerate development of lifecycles, elevate code quality, and modernize enterprise architectures.", "must": ["GitHub Copilot", "Devin"], "ok": []}
+{"n": 13, "text": "Excellent communication and stakeholder management skills.", "must": [], "ok": []}
+{"n": 14, "text": "Experience in verification using random stimulus along with functional coverage and assertion-based verification methodologies", "must": ["Functional coverage", "Assertion-based verification"], "ok": ["Design verification"]}
+{"n": 15, "text": "Communication Skills: You are an articulate storyteller who can bridge the gap between engineering jargon and business value.", "must": [], "ok": []}
+{"n": 16, "text": "Experience driving technical problem-solving, architecture discussions, engineering improvements, and complex software delivery initiatives.", "must": [], "ok": []}
+{"n": 17, "text": "Hands-on experience with Adobe Experience Manager (AEM) testing.", "must": ["Adobe Experience Manager"], "ok": []}
+{"n": 18, "text": "Strong understanding of signal integrity, EMI/EMC, and thermal considerations.", "must": ["Signal integrity", "EMI/EMC"], "ok": ["Thermal analysis"]}
+{"n": 19, "text": "The ideal candidate should have experience in cloud platforms, DevOps, databases, and Agile methodologies.", "must": ["DevOps", "Agile"], "ok": []}
+{"n": 20, "text": "Experience with reference/security master data platforms (e.g., GoldenSource, Markit EDM, SimCorp, Bloomberg PORT/AIM)", "must": [], "ok": ["GoldenSource", "Markit EDM", "SimCorp", "Bloomberg"]}
+{"n": 21, "text": "● Experience with logic analysers, oscilloscopes, and JTAG debuggers.", "must": ["Logic analyzer", "Oscilloscope", "JTAG"], "ok": []}
+{"n": 22, "text": "Demonstrated experience working with REST APIs and integrating Retrofit for network operations and data fetching.", "must": ["REST", "Retrofit"], "ok": []}
+{"n": 23, "text": "Strong understanding of SystemVerilog/UVM.", "must": ["SystemVerilog", "UVM"], "ok": []}
+{"n": 24, "text": "Prior development experience as full stack developer", "must": [], "ok": []}
+{"n": 25, "text": "Educational Background: Requires 10-12 years of experience in FPGA designs with MTech/BTech in EE/EC domain.", "must": ["FPGA"], "ok": []}
+{"n": 26, "text": "With a relentless focus on our customers, technology leadership, and manufacturing and operational excellence, Micron delivers a rich portfolio of high-performance DRAM, NAND, and NOR memory and storage products through our Micron® and Crucial® brands.", "must": [], "ok": []}
+{"n": 27, "text": "Bachelor's degree in Computer Science, Engineering, or equivalent experience", "must": [], "ok": []}
+{"n": 28, "text": "Typically requires an Engineering Degree in Computer Science or equivalent plus 8+ years of experience in areas similar to that laid out under roles/responsibilities.", "must": [], "ok": []}
+{"n": 29, "text": "Working experience in Place and Router flows for custom memory layouts with industry standard tools like Cadence Virtuoso, Synopsys Custom Compiler, Pulsic Unity, Itools etc.", "must": ["Place and route", "Cadence Virtuoso", "Synopsys Custom Compiler"], "ok": ["Pulsic Unity", "Custom layout"]}
+{"n": 30, "text": "Hands-on ClearML administration or strong experience with a comparable MLOps platform.", "must": ["ClearML", "MLOps"], "ok": []}
+{"n": 31, "text": "Experience interfacing with Wi-Fi and Bluetooth 4.2 modules.", "must": ["Wi-Fi", "Bluetooth"], "ok": []}
+{"n": 32, "text": "Utilizes knowledge of various technologies from big data, relational and non-relational databases, cloud environments, different programming languages and various reporting tools but requires training as needed.", "must": [], "ok": ["Big data"]}
+{"n": 33, "text": "DFT Fluency: Strong working knowledge of DFT architectures (ATPG, Logic BIST, Memory BIST, Boundary Scan/JTAG).", "must": ["DFT", "ATPG", "MBIST", "Boundary scan", "JTAG"], "ok": ["Logic BIST"]}
+{"n": 34, "text": "Hardening the Agent Platform so product teams can ship AI agent experiences with resource isolation, authenticated sandbox access, and resilient execution.", "must": [], "ok": ["AI agents"]}
+{"n": 35, "text": "Technical Foundation: A Bachelor’s, Master’s, or PhD in a technical field (CS, Math, Physics, etc.), or a demonstrated \"proof of work\" through significant open-source contributions or industry experience.", "must": [], "ok": []}
+{"n": 36, "text": "Strong database skills: PostgreSQL, SQL, ORMs, migrations, schema design", "must": ["PostgreSQL", "SQL"], "ok": ["ORM", "Data modeling"]}
+{"n": 37, "text": "Excellent communication skills with a clear, user-focused writing style.", "must": [], "ok": []}
+{"n": 38, "text": "Prototype to think, are fluent in Figma, and can build working prototypes with code or AI tools.", "must": ["Figma"], "ok": ["Prototyping"]}
+{"n": 39, "text": "Strong proficiency in ASP.NET, C#.NET, AngularJS, MS SQL, JavaScript, jQuery, HTML, and CSS.", "must": ["ASP.NET", "C#", "AngularJS", "SQL Server", "JavaScript", "jQuery", "HTML", "CSS"], "ok": [".NET", "Angular"]}
+{"n": 40, "text": "Experience with SQL or Python will be an advantage", "must": ["SQL", "Python"], "ok": []}
+{"n": 41, "text": "You build daily with AI coding tools such as Claude Code, Cursor or Codex, use them to ship whole tools and products on your own, and review every line they write.", "must": ["Claude Code", "Cursor"], "ok": ["Codex", "Claude"]}
+{"n": 42, "text": "5–8 years of professional experience in Data Science, Machine Learning, or Applied AI", "must": ["Machine Learning"], "ok": ["Data Science"]}
+{"n": 43, "text": "Excellent presentation and communication skills, with the ability to convey complex technical concepts to diverse audiences.", "must": [], "ok": []}
+{"n": 44, "text": "1+ years of experience in DevOps, Site Reliability Engineering, or a related role.", "must": ["DevOps", "SRE"], "ok": []}
+{"n": 45, "text": "degree in Computer Engineering or Electrical Engineering or equivalent experience with 5+ years of experience owning processing ASIC, IP or SoC design verification", "must": ["Design verification"], "ok": ["ASIC", "SoC"]}
+{"n": 46, "text": "Edit contributions from technical teams, strengthening their structure and readability while preserving the author’s expertise and intent.", "must": [], "ok": []}
+{"n": 47, "text": "Practical experience with CTS execution and clock-tree debugging.", "must": ["Clock tree synthesis"], "ok": []}
+{"n": 48, "text": "Experience with speech or multilingual NLP, especially Indian languages.", "must": ["NLP"], "ok": []}
+{"n": 49, "text": "Experience with internationalization, localization, and accessibility compliance in web applications.", "must": [], "ok": ["Accessibility", "Internationalization"]}
+{"n": 50, "text": " Basic understanding of AWS services such as Lambda, API Gateway, Amplify to build", "must": ["AWS", "AWS Lambda", "AWS API Gateway", "AWS Amplify"], "ok": []}
+{"n": 51, "text": "Proficiency in RF design software, such as ADS, HFSS, or CST", "must": ["RF design", "Keysight ADS", "HFSS", "CST"], "ok": []}
+{"n": 52, "text": "●Outstanding oral and written communication skills", "must": [], "ok": []}
+{"n": 53, "text": "Set up and run technical partnerships and collaborations with AI labs, dev tools companies, and research teams", "must": [], "ok": []}
+{"n": 54, "text": "Strong understanding of Android SDK, application lifecycle, Jetpack libraries, Coroutines and Flow", "must": ["Android"], "ok": ["Android SDK", "Jetpack", "Kotlin Coroutines"]}
+{"n": 55, "text": "8+ years of progressive product management experience, with a significant portion in a strategic or principal/director-level role", "must": [], "ok": ["Product management"]}
+{"n": 56, "text": "Knowledge of power intent formats - UPF/CPF or similar", "must": ["UPF", "CPF"], "ok": ["Low power design"]}
+{"n": 57, "text": "Working knowledge of at least one HDL: Verilog, SystemVerilog, or VHDL, including basic RTL design, simulation, and debugging.", "must": ["Verilog", "SystemVerilog", "VHDL", "RTL design"], "ok": []}
+{"n": 58, "text": "Experience with RESTful APIs, GraphQL, and third-party integrations.", "must": ["REST", "GraphQL"], "ok": []}
+{"n": 59, "text": "Outstanding analytical and problem-solving skills", "must": [], "ok": []}
+{"n": 60, "text": "Collaborate with Product, Engineering, Operations, and other cross-functional teams to escalate issues, share user feedback, and improve the overall product experience.", "must": [], "ok": []}
+{"n": 61, "text": "Working knowledge of AI/ML concepts, tools, or frameworks (e.g., applied ML, LLM integration, or data science fundamentals).", "must": ["Machine Learning", "LLM"], "ok": ["Data Science"]}
+{"n": 62, "text": "If solving hard engineering problems across mechanics, thermal systems, power electronics, manufacturing, and the charging network, while staying obsessed with customer experience excites you, we'd love to build with you.", "must": [], "ok": ["Power electronics"]}
+{"n": 63, "text": "Our X-ray Control Technologies (XCT) business unit uses 3D X-ray computed tomography, with advanced reconstruction and image-processing algorithms, to inspect and measure interconnects buried inside advanced packages without damaging them.", "must": [], "ok": ["Image processing"]}
+{"n": 64, "text": "Strong hands-on expertise with Terraform for multi-cloud Infrastructure as Code.", "must": ["Terraform", "Infrastructure as Code"], "ok": []}
+{"n": 65, "text": "Bachelor's degree in Computer Science, Information Systems, Engineering, or related field, or equivalent practical experience.", "must": [], "ok": []}
+{"n": 66, "text": "Experience of working with scalable, highly available, real-time distributed systems", "must": ["Distributed Systems"], "ok": []}
+{"n": 67, "text": "Hands-on production experience with Data warehouses (eg: Snowflake)", "must": ["Snowflake", "Data warehousing"], "ok": []}
+{"n": 68, "text": "Expert knowledge in risk controls, data analysis, risk identification, management reporting, risk remediation, policy adherence and data quality.", "must": [], "ok": ["Data analysis", "Data quality"]}
+{"n": 69, "text": "As a product designer, we would like to learn more about your design process, problem-solving skills, visual understanding, and how you think & approach problems.", "must": [], "ok": []}
+{"n": 70, "text": "Agent frameworks and orchestration tools such as LangGraph, OpenAI Agents SDK, Temporal or", "must": ["LangGraph", "Temporal"], "ok": ["OpenAI Agents SDK", "OpenAI", "AI agents"]}
+{"n": 71, "text": "Proficient in various emulation technologies, including simulation acceleration, in-circuit emulation, speed bridges, virtual prototyping, and hybrid methods.", "must": ["Emulation"], "ok": []}
+{"n": 72, "text": "Experience working with Vertica SQL to create custom activities in Celonis tool.", "must": ["Vertica", "SQL", "Celonis"], "ok": []}
+{"n": 73, "text": "Build Diagrid Demos & Tools: Create sample applications, starters, and reference architectures that demonstrate best practices for Dapr in production and AI agent use cases.", "must": ["Dapr"], "ok": ["AI agents"]}
+{"n": 74, "text": "Strong knowledge of: JavaScript HTML/CSS ServiceNow Scripting Glide API Flow", "must": ["JavaScript", "HTML", "CSS", "ServiceNow"], "ok": []}
+{"n": 75, "text": "Knowledge of container services like Docker, Kubernetes, EKS/GKE, etc.", "must": ["Docker", "Kubernetes", "AWS EKS", "Google Kubernetes Engine"], "ok": []}
+{"n": 76, "text": "SoC experience: NXP i.MX, TI Sitara/Jacinto, Qualcomm, Xilinx.", "must": [], "ok": ["Xilinx", "SoC"]}
+{"n": 77, "text": "The Client Development Group is looking for an experienced Physical Design Timing Engineer with 10+ years of hands-on end-to-end timing closure and signoff.", "must": ["Physical design", "Timing closure"], "ok": ["STA"]}
+{"n": 78, "text": "3 to 5 years of software development experience, with 3+ years dedicated to the iOS platform.", "must": ["iOS"], "ok": []}
+{"n": 79, "text": "Experience in Ethernet, high speed SERDES (>25G) interfaces, high speed design and signal integrity", "must": ["Ethernet", "SerDes", "Signal integrity"], "ok": []}
+{"n": 80, "text": "Expert-level proficiency in PCB design software (Altium Designer preferred).", "must": ["PCB", "Altium"], "ok": []}
+{"n": 81, "text": "2-6 years of product management experience, ideally on AI/ML or platform products", "must": [], "ok": ["Product management", "Machine Learning"]}
+{"n": 82, "text": "Solid knowledge & experience in defining test solutions for multi-million gate SOC (Scan & MBIST) with Mixed Signal IPs (PLL, High Speed SERDES, DDR)", "must": ["MBIST", "SerDes", "Mixed-signal"], "ok": ["PLL", "DDR", "Scan insertion", "DFT", "SoC"]}
+{"n": 83, "text": "Partner closely with the Project Management, Customer Success Management, Data/Integration, and Product teams to ensure a consistent customer experience, and channel field feedback into the product roadmap", "must": [], "ok": []}
+{"n": 84, "text": "Experience with AI-assisted verification workflows (LLM-generated RTL/TB code review).", "must": ["LLM"], "ok": ["RTL design"]}
+{"n": 85, "text": "Strong and proven technical documentation skills.", "must": [], "ok": ["Technical writing"]}
+{"n": 86, "text": "6+ years of Product Management experience, ideally building complex B2B, enterprise, data, planning, optimization, or decision-support products.", "must": [], "ok": ["Product management"]}
+{"n": 87, "text": "Experience in logic synthesis and performance modeling.", "must": ["Logic synthesis"], "ok": []}
+{"n": 88, "text": "Educational Background: Bachelor’s or master’s degree in computer science, Information Technology, Engineering, or a related field.", "must": [], "ok": []}
+{"n": 89, "text": "Familiarity with ETL/ELT processes, data ingestion, and data pipeline design.", "must": ["ETL", "Data pipelines"], "ok": []}
+{"n": 90, "text": "Experience designing and maintaining reusable components and contributing to frontend design systems.", "must": [], "ok": ["Design systems"]}
+{"n": 91, "text": "Experience in supervision of PCB layout for minimal stray inductance and capacitance, placement strategies for better manufacturability, power/signal plane definition and EMC optimization.", "must": ["PCB", "EMI/EMC"], "ok": []}
+{"n": 92, "text": "Solid understanding of submicron process node technologies and layout verification methods such as LVS/DRC.", "must": ["LVS", "DRC"], "ok": []}
+{"n": 93, "text": "Expertise in machine learning, Python, and TensorFlow", "must": ["Machine Learning", "Python", "TensorFlow"], "ok": []}
+{"n": 94, "text": "Experience with scripting languages such as JavaScript, Python, Node JS, Extend script", "must": ["JavaScript", "Python", "Node.js"], "ok": ["ExtendScript"]}
+{"n": 95, "text": "Helpful but not required: hands-on experience with LangGraph or LangChain, or familiarity with a language beyond Python, such as Go, Ruby, or JavaScript.", "must": ["LangGraph", "LangChain", "Python", "Go", "Ruby", "JavaScript"], "ok": []}
+{"n": 96, "text": "Working knowledge of FMEA, Control Plan, SPC, MSA and Poka-Yoke.", "must": ["FMEA", "SPC"], "ok": ["MSA", "Control plan"]}
+{"n": 97, "text": "Understanding of frontend build and deployment using Gulp.", "must": ["Gulp"], "ok": []}
+{"n": 98, "text": "You’ll work directly with experts in layout, signal integrity, and power distribution, shaping innovative methodologies and driving the evolution of high-performance networking technologies.", "must": [], "ok": ["Signal integrity"]}
+{"n": 99, "text": "Excellent teamwork and communication skills.", "must": [], "ok": []}
+{"n": 100, "text": "Strong understanding of relationships between Hardware, Firmware and Software in FPGA and/or multi-processors SOC.", "must": ["FPGA"], "ok": ["Firmware", "SoC"]}
+{"n": 101, "text": "5+ years of product management experience, ideally in platform, infrastructure, or security products.", "must": [], "ok": ["Product management"]}
+{"n": 102, "text": "Experience with APIs and microservices, orchestration frameworks, data platforms, AI/LLM systems, and enterprise integrations.", "must": ["Microservices", "LLM"], "ok": []}
+{"n": 103, "text": "Strong communication skills and ability to collaborate with cross-functional teams.", "must": [], "ok": []}
+{"n": 104, "text": "Be responsible for defining, developing, and evolving software in a fast paced and agile development environment using the latest software development technologies and infrastructure", "must": ["Agile"], "ok": []}
+{"n": 105, "text": "2-4 years of hands-on experience with DealHub CPQ (or equivalent: Salesforce CPQ, Apttus, Conga, etc) and Salesforce CRM.", "must": ["Salesforce", "Salesforce CPQ"], "ok": ["DealHub CPQ", "Apttus", "Conga"]}
+{"n": 106, "text": "Familiarity with machine learning frameworks such as PyTorch or scikit-learn", "must": ["Machine Learning", "PyTorch", "scikit-learn"], "ok": []}
+{"n": 107, "text": "Experience integrating REST APIs and debugging production issues.", "must": ["REST"], "ok": []}
+{"n": 108, "text": "Ways of Working: Demands a hands-on, \"can-do\" attitude, an Agile/DevOps mindset, and the capability to balance long-term strategic architectural planning with pragmatic, day-to-day delivery execution.", "must": ["Agile", "DevOps"], "ok": []}
+{"n": 109, "text": "Use Power Query and other analytical tools to extract, transform, and analyse data.", "must": ["Power Query"], "ok": []}
+{"n": 110, "text": "Experience integrating OneStream with ERP, EPM, CRM, HR, and data warehouse platforms.", "must": ["OneStream"], "ok": ["ERP", "EPM", "CRM", "Data warehousing"]}
+{"n": 111, "text": "Develop and maintain operational documentation, runbooks, knowledge base articles, and guidelines for users and internal teams", "must": [], "ok": []}
+{"n": 112, "text": "Integrate AI-assisted tools into engineering workflows to improve productivity, quality, and problem-solving effectiveness.", "must": [], "ok": []}
+{"n": 113, "text": "Familiarity with data visualization tools (e.g., Power BI) for reporting metrics and tracking progress.", "must": ["Power BI", "Data visualization"], "ok": []}
+{"n": 114, "text": "Practical knowledge of modern AI tools (including Claude, Gemini, AI prompting, and AI Agents) and how to apply them to improve daily productivity and engineering outputs.", "must": ["Claude", "Gemini", "Prompt engineering"], "ok": ["AI agents"]}
+{"n": 115, "text": "5+ years experience in PCB Layout of graphics cards, motherboards, line cards or other related technology.", "must": ["PCB"], "ok": []}
+{"n": 116, "text": "Bachelors - Computer Engineering, Bachelors - Computer Science, Bachelors - Information Technology, Masters - Computer Science", "must": [], "ok": []}
+{"n": 117, "text": "Experience integrating LLM APIs or related AI capabilities into engineering tools and workflows ​​​", "must": ["LLM"], "ok": []}
+{"n": 118, "text": "Strong programming skills: Shell, Python, Perl, Tcl, SKILL", "must": ["Bash", "Python", "Perl", "Tcl", "SKILL"], "ok": []}
+{"n": 119, "text": "Knowledge of performance optimization and API security (JWT, OAuth)", "must": ["JWT", "OAuth"], "ok": []}
