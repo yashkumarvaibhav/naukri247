@@ -1064,12 +1064,15 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
           "UPDATE jobs.jobs SET posted_at=(SELECT posted_at FROM jobs.jobs WHERE id=120005) WHERE"
               + " id=100001");
     }
+    long start = System.nanoTime();
     var broad =
         page(
             person,
             search(
                 "\"experienceMin\":null,\"experienceMax\":null,\"locations\":[],\"remoteIndia\":false",
                 null));
+    System.out.println(
+        "20k broad page ms: " + Duration.ofNanos(System.nanoTime() - start).toMillis());
     assertEquals(true, broad.get("narrowed"));
     assertEquals(MatchingJobs.CANDIDATE_CAP, ((Number) broad.get("snapshotCount")).intValue());
     assertEquals("120005", slugs(broad).getFirst());
