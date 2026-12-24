@@ -665,7 +665,11 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   refreshed coverage and sorted skill IDs. Leave unverified hashes and geo-rejected sources
   alone. A subsequent full crawl still checks every hashed field, publication dates and
   calibrated suggestions. Pipeline the writes for any necessary replacement.
-  Within version 7, short metadata labels such as Location and Job ID leave the current
+  Version 8 decodes complete HTML character references in titles once at the shared
+  posting-to-storage boundary. Keep source identifiers, URLs and list signatures intact.
+  During the upgrade, decode earlier titles in the same batched update, retaining job and
+  source IDs, first-seen and publication dates. Reusing a version 8 title never decodes
+  it a second time. Short metadata labels such as Location and Job ID leave the current
   skill section open, including when the same line continues into qualifications.
   A stated range such as “6 Months - 2 Years” retains the 6 and 24 month endpoints
   and uses 0 and 2 for year filtering.
@@ -909,8 +913,13 @@ provide a bounded re-extraction plan for previously stored listings.
   across four or more distinct titles at one employer queues a clause for manual review.
   Keep actual work, explicit stacks and requirements even when repeated. Match the
   reviewed digest across employers and keep the source text unchanged.
-  Store at most 40 distinct duty skills internally. Use them as medium-confidence required
-  skills only where no required evidence exists. Keep `skills_duties` out of API responses
+  Store at most 40 distinct duty skills internally. Count distinct direct required and
+  preferred names together. Below three, include duty skills as medium-confidence
+  requirements. At three or more, use only the direct lists. After combining evidence,
+  demote registry fields and crafts to preferred, except that a primary product management
+  or technical program role keeps craft evidence in its ordinary band. See EX-15 and
+  TAXONOMY. The score formula and profile handling stay unchanged.
+  Keep `skills_duties` out of API responses
   and screens. The read-only re-extraction preview counts jobs gaining their first skill,
   split by direct qualification evidence (including headings and preferred) and duty fallback.
   Education/batch eligibility (EX-11…EX-14) can be switched on as a hard filter.
