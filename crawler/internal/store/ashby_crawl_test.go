@@ -3,6 +3,7 @@ package store_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -173,4 +174,83 @@ func TestAshbyFullRefreshRepairsExistingPublicationDate(t *testing.T) {
 		t.Fatalf("304 did not independently reconfirm the repaired listing: %+v", confirmed)
 	}
 	order(repaired.id, peer.id)
+}
+
+// Simulate an older extractor at the first crawl's persistence boundary.
+// Keep the actual source inputs, but omit the new version's skill facts.
+type previousExtractor struct{ *store.Store }
+
+func (s previousExtractor) ApplyBoard(ctx context.Context, in store.ApplyInput) (store.ApplyResult, error) {
+	for i := range in.Postings {
+		p := &in.Postings[i]
+		p.ExtractionVersion--
+		var details map[string]json.RawMessage
+		if err := json.Unmarshal(p.Details, &details); err != nil {
+			return store.ApplyResult{}, err
+		}
+		delete(details, "skills_required")
+		delete(details, "skills_duties")
+		var err error
+		p.Details, err = json.Marshal(details)
+		if err != nil {
+			return store.ApplyResult{}, err
+		}
+	}
+	return s.Store.ApplyBoard(ctx, in)
+}
+
+func TestCrawlAfterReextract(t *testing.T) {
+	ctx := context.Background()
+	st, db := store.CrawlTestStore(t)
+	var changed atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			return
+		}
+		skill := "Python"
+		if changed.Load() {
+			skill = "TypeScript"
+		}
+		_, _ = fmt.Fprintf(w, `{"jobs":[{"id":"existing","title":"Backend Software Engineer","location":"Bengaluru, India","employmentType":"FullTime","descriptionPlain":"Minimum 3 years of experience. Required skills: %s and SQL.","jobUrl":"https://jobs.ashbyhq.com/acme/backend"}]}`, skill)
+	}))
+	defer srv.Close()
+	opt := crawl.Options{
+		Client:  httpclient.New(httpclient.Options{HostRPS: 1000}),
+		Applier: previousExtractor{st}, Out: io.Discard, BaseURL: srv.URL, Platform: platform.Ashby,
+		Seeds: []seed.Board{{Company: "Acme", Domain: "acme.example", Platform: platform.Ashby, Token: "acme"}},
+	}
+	run := func(newJobs, updated int) {
+		t.Helper()
+		r, err := crawl.Run(ctx, opt)
+		if err != nil || r.BoardsOK != 1 || r.Kept != 1 || r.New != newJobs || r.Updated != updated {
+			t.Fatalf("crawl: %s %v", r.String(), err)
+		}
+	}
+	run(1, 0)
+	if r, err := st.Reextract(ctx, false, false, 20); err != nil || r.Updated != 1 {
+		t.Fatalf("refresh: %+v %v", r, err)
+	}
+	state := func() string {
+		t.Helper()
+		var token string
+		if err := db.QueryRow(ctx, `SELECT j.ctid::text || s.ctid::text ||
+			(SELECT string_agg(k.ctid::text, ',' ORDER BY skill_id) FROM jobs.job_skills k WHERE k.job_id=j.id)
+			FROM jobs.jobs j JOIN jobs.job_search s ON s.job_id=j.id
+			JOIN jobs.job_sources src ON src.job_id=j.id WHERE src.content_hash=j.content_hash`).Scan(&token); err != nil {
+			t.Fatal(err)
+		}
+		return token
+	}
+	before := state()
+	opt.Applier = st
+	run(0, 0)
+	if state() != before {
+		t.Fatal("unchanged crawl rewrote job, search or skill rows")
+	}
+	changed.Store(true)
+	run(0, 1)
+	if state() == before {
+		t.Fatal("real description change was ignored")
+	}
+	run(0, 0)
 }

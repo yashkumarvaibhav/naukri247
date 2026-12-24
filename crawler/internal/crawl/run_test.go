@@ -1549,3 +1549,35 @@ func TestWorkdayReadsMixedCommercialEngineeringDetail(t *testing.T) {
 		t.Fatalf("unexpected stored job %s domains=%v subdomains=%v", job.SourceJobID, job.Domains, job.Subdomains)
 	}
 }
+
+type robotsRetrySource struct{ url string }
+
+func (robotsRetrySource) Fetch(context.Context, *httpclient.Client, platform.Board) (platform.Result, error) {
+	p := platform.Posting{SourceJobID: "one", Title: "Software Engineer", Locations: []platform.Location{{Text: "Bengaluru, India"}}, DescriptionPlain: "Build Go APIs."}
+	q := p
+	q.SourceJobID, q.NeedsDetail = "two", true
+	return platform.Result{Postings: []platform.Posting{p, q}}, nil
+}
+
+func (s robotsRetrySource) Detail(ctx context.Context, c *httpclient.Client, _ platform.Board, _ *platform.Posting) error {
+	_, err := c.Get(ctx, s.url, nil)
+	return err
+}
+
+func TestRobotsRetryDiscardsPartialDecisions(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	srv.Close() // Connection refused while checking robots for the second detail.
+	log, err := newDecisionLog(t.TempDir() + "/decisions.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = log.Close() }()
+	opt := Options{Client: httpclient.New(httpclient.Options{MaxRetries: 0}), Out: io.Discard, decLog: log}
+	b := seed.Board{Company: "Acme", Platform: platform.Workday}
+	var buf bytes.Buffer
+	enc := &lockedJSON{enc: json.NewEncoder(&buf)}
+	r := finish(context.Background(), opt, b, robotsRetrySource{srv.URL}, platform.Board{}, 0, 0, sourceHistory{}, enc)
+	if r.retryErr == nil || !r.retryAt.IsZero() || log.N() != 0 || buf.Len() != 0 {
+		t.Fatalf("retry=%v at=%v decisions=%d output=%s", r.retryErr, r.retryAt, log.N(), buf.String())
+	}
+}
