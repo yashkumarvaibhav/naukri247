@@ -164,7 +164,7 @@ func splitRoleSkills(text, primary string) (required, preferred, duties []string
 			}
 			isOpt := optionalSkill.MatchString(cleanClause)
 			isExpReq := explicitRequiredSkill.MatchString(cleanClause)
-			isQual := qualification.MatchString(cleanClause)
+			isQual := qualification.MatchString(cleanClause) || skillListCue.MatchString(cleanClause)
 			var targetKind int
 			switch {
 			case isOpt || (sec.kind == skillSecPref && !isExpReq):

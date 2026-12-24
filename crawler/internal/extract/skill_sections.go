@@ -91,12 +91,12 @@ func skillSections(text string) []skillLine {
 		} else if cur == skillSecIgnore {
 			body := strings.TrimLeft(line, " •*-–—>·●")
 			switch {
-			case (skillRestart.MatchString(body) || explicitRequiredSkill.MatchString(body)) &&
+			case restartsSkillSection(body) &&
 				!excludedSkill.MatchString(body) && !isIgnoredSkillClause(body):
 				cur = skillSecOther
 			case unknownSkillHeading(line):
+				// A short heading can itself name the skill, e.g. Windows Server.
 				cur = skillSecOther
-				continue
 			}
 		}
 		if cur != skillSecIgnore && line != "" {
@@ -104,6 +104,21 @@ func skillSections(text string) []skillLine {
 		}
 	}
 	return lines
+}
+
+// In flattened descriptions a short, unfamiliar label may precede the
+// candidate cue. Only cross an ignored section on evidence of work or skill.
+var (
+	skillLeadIn  = regexp.MustCompile(`(?i)^(?:depth (?:on|in)|you can|responsible for|participate in|conduct|define|drive|apply|demonstrated|proficient on|go deep (?:in|on))\b`)
+	skillListCue = regexp.MustCompile(`(?i)(?:^|[–—:]\s*|\s-\s+)(?:strong|solid|deep|advanced|expert|hands[- ]on|proven|good|excellent)\s+|\b(?:proficiency|fluency|expertise|knowledge|experience|skills?)\s*(?:[(:–—\[]| - )`)
+)
+
+func restartsSkillSection(body string) bool {
+	if skillRestart.MatchString(body) || explicitRequiredSkill.MatchString(body) || skillLeadIn.MatchString(body) {
+		return true
+	}
+	return !companySubheading.MatchString(body) && skillListCue.MatchString(body) &&
+		len(coverageSkills.Extract(body)) > 0
 }
 
 // Require a heading shape for an unfamiliar section, and keep company

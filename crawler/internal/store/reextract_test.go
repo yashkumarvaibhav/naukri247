@@ -282,7 +282,9 @@ func TestReextractNoSkillToSomeAndDutiesRecompute(t *testing.T) {
 	}
 	req, duty := details.SkillsRequired, details.SkillsDuties
 	if req == nil || duty == nil || req.Source != "duties" || req.Confidence != "medium" ||
-		!slices.Equal(req.Value, duty.Value) || !slices.Equal(duty.Value, []string{"Go", "Microsoft Intune"}) {
+		!slices.Equal(req.Value, []string{"Go", "Microsoft Intune"}) ||
+		!slices.Equal(duty.Value, []string{"API design", "Go", "Microsoft Intune"}) ||
+		details.SkillsPreferred == nil || !slices.Equal(details.SkillsPreferred.Value, []string{"API design"}) {
 		t.Fatalf("skills_duties not recomputed on job 2: %s", d2)
 	}
 }

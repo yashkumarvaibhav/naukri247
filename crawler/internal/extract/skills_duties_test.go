@@ -88,7 +88,7 @@ Knowledge and skills
 - Build data pipelines on Databricks.`
 		d := parseTestDetails(t, Run(Input{Title: "Systems Engineer", Text: text}).DetailsJSON)
 		want := []string{"Data pipelines", "Databricks", "Go", "Microsoft Entra ID", "Microsoft Intune", "gRPC"}
-		if d.SkillsDuties == nil || !slices.Equal(d.SkillsDuties.Value, want) {
+		if d.SkillsDuties == nil || !slices.Equal(d.SkillsDuties.Value, append([]string{"API design"}, want...)) {
 			t.Fatalf("duties = %+v, want %v", d.SkillsDuties, want)
 		}
 		if d.SkillsRequired == nil || !slices.Equal(d.SkillsRequired.Value, want) ||
@@ -140,15 +140,15 @@ Key Responsibilities
 - Build REST APIs with Python.`
 		d := parseTestDetails(t, Run(Input{Title: "Backend Developer", Text: text}).DetailsJSON)
 		want := []string{"Python", "REST"}
-		if d.SkillsDuties == nil || !slices.Equal(d.SkillsDuties.Value, want) {
+		if d.SkillsDuties == nil || !slices.Equal(d.SkillsDuties.Value, []string{"API development", "Python", "REST"}) {
 			t.Fatalf("duties = %+v, want %v", d.SkillsDuties, want)
 		}
 		if d.SkillsRequired == nil || !slices.Equal(d.SkillsRequired.Value, want) ||
 			d.SkillsRequired.Source != "duties" || d.SkillsRequired.Confidence != "medium" {
 			t.Fatalf("required = %+v, want %v duties/medium", d.SkillsRequired, want)
 		}
-		if d.SkillsPreferred != nil {
-			t.Fatalf("unexpected preferred = %+v", d.SkillsPreferred)
+		if d.SkillsPreferred == nil || !slices.Equal(d.SkillsPreferred.Value, []string{"API development"}) {
+			t.Fatalf("preferred = %+v", d.SkillsPreferred)
 		}
 	})
 
@@ -183,7 +183,7 @@ Required skills & qualifications
 Preferred: Docker.`
 		d := parseTestDetails(t, Run(Input{Title: "Software Engineer", Text: text}).DetailsJSON)
 		wantReq := []string{"Python", "SQL"}
-		wantDuties := []string{"Go", "Microsoft Intune", "gRPC"}
+		wantDuties := []string{"API design", "Go", "Microsoft Intune", "gRPC"}
 		if d.SkillsRequired == nil || !slices.Equal(d.SkillsRequired.Value, wantReq) ||
 			d.SkillsRequired.Source != "rules" || d.SkillsRequired.Confidence != "high" {
 			t.Fatalf("required = %+v, want %v rules/high", d.SkillsRequired, wantReq)

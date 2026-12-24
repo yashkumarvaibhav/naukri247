@@ -122,3 +122,10 @@ func TestFillContexts(t *testing.T) {
 		}
 	}
 }
+
+func TestFillSpecificWithinField(t *testing.T) {
+	c := ExtractCoverage("Engineer", "Required: REST API development, TCP/IP networking", "")
+	if !slices.Equal(c.required, []string{"REST", "TCP/IP"}) || !slices.Equal(c.preferred, []string{"API development", "Computer networking"}) {
+		t.Errorf("required=%q preferred=%q", c.required, c.preferred)
+	}
+}

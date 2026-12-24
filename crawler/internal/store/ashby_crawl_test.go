@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -184,6 +185,7 @@ func (s previousExtractor) ApplyBoard(ctx context.Context, in store.ApplyInput) 
 	for i := range in.Postings {
 		p := &in.Postings[i]
 		p.ExtractionVersion--
+		p.Title = strings.ReplaceAll(p.Title, "&", "&amp;")
 		var details map[string]json.RawMessage
 		if err := json.Unmarshal(p.Details, &details); err != nil {
 			return store.ApplyResult{}, err
@@ -211,7 +213,7 @@ func TestCrawlAfterReextract(t *testing.T) {
 		if changed.Load() {
 			skill = "TypeScript"
 		}
-		_, _ = fmt.Fprintf(w, `{"jobs":[{"id":"existing","title":"Backend Software Engineer","location":"Bengaluru, India","employmentType":"FullTime","descriptionPlain":"Minimum 3 years of experience. Required skills: %s and SQL.","jobUrl":"https://jobs.ashbyhq.com/acme/backend"}]}`, skill)
+		_, _ = fmt.Fprintf(w, `{"jobs":[{"id":"existing","title":"Backend Software Engineer (R&amp;D)","location":"Bengaluru, India","employmentType":"FullTime","descriptionPlain":"Minimum 3 years of experience. Required skills: %s and SQL.","jobUrl":"https://jobs.ashbyhq.com/acme/backend"}]}`, skill)
 	}))
 	defer srv.Close()
 	opt := crawl.Options{
