@@ -130,7 +130,7 @@ final class JobVectors {
     synchronized (this) {
       // A daily reload may have replaced the base with an older state. Then ask again from there.
       if (loaded == null || loaded.revision < base.revision) return false;
-      loaded = loaded.with(changes);
+      loaded = loaded.after(changes);
     }
     return changes.size() < PAGE;
   }
@@ -256,6 +256,15 @@ final class JobVectors {
     /** Replaced vectors keep their old place until the next full load. */
     boolean wasteful() {
       return used > jobs.length + jobs.length / 2 + BLOCK;
+    }
+
+    /**
+     * Adds what is newer than this state. Revisions appear in commit order, so everything up to
+     * {@link #revision} is already in here. A slower search may still bring such older changes.
+     */
+    Loaded after(List<Change> changes) {
+      var newer = changes.stream().filter(change -> change.revision > revision).toList();
+      return newer.isEmpty() ? this : with(newer);
     }
 
     /** Callers take turns. Changes come in the order of their revisions. */
