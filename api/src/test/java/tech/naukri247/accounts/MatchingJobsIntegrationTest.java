@@ -26,6 +26,10 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       """
       {"skills_required":{"value":["golang"]},"seniority":{"value":"senior","confidence":"high"}}
       """;
+  static final String STACK =
+      """
+      {"skills_required":{"value":["golang","Java","React"]},"seniority":{"value":"senior","confidence":"high"}}
+      """;
   static final String PYTHON =
       """
       {"skills_preferred":{"value":["Python"]},"seniority":{"value":"senior","confidence":"high"}}
@@ -554,7 +558,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     save(person, 0, "Go", 15);
     try (var c = crawler()) {
       for (long id = 100001; id <= 100021; id++) job(c, id, "Pune", 1, 1, GO);
-      job(c, 100022, "Pune", 7, null, GO);
+      job(c, 100022, "Pune", 7, null, STACK);
       job(c, 100023, "Pune", null, null, SUGGESTION);
     }
     var filters =
@@ -573,6 +577,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     String rankedFilters = "{\"filters\":" + defaults.path("filters");
     var ranked = page(person, rankedFilters + "}");
     assertSameScore(first, ranked, "100021");
+    assertEquals(62, browseMatch(first, "100021").path("percent").asInt());
     assertNotNull(ranked.get("next"));
     var rankedTail = page(person, rankedFilters + ",\"cursor\":\"" + ranked.get("next") + "\"}");
     assertSameScore(first, rankedTail, "100023");
@@ -923,10 +928,10 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(
         LongStream.iterate(100022L, id -> id - 1).limit(20).mapToObj(Long::toString).toList(),
         slugs(first));
-    assertEquals("Strong match", card(first, "100022").get("band"));
+    assertEquals("Good match", card(first, "100022").get("band"));
     var other = page(bob, search(filters, null));
     assertEquals("100043", slugs(other).getFirst());
-    assertEquals("Strong match", card(other, "100043").get("band"));
+    assertEquals("Possible match", card(other, "100043").get("band"));
     assertEquals(false, first.get("newJobsAvailable"));
     String next = (String) first.get("next");
     assertNotNull(next);
@@ -973,8 +978,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     save(person, 0, "Go");
     try (var c = crawler();
         var s = c.createStatement()) {
-      job(c, 100001, "Pune", 1, 2, GO);
-      for (long id = 100002; id <= 100023; id++) job(c, id, "Pune", null, null, GO);
+      job(c, 100001, "Pune", 1, 2, STACK);
+      for (long id = 100002; id <= 100023; id++) job(c, id, "Pune", null, null, STACK);
       s.executeUpdate(
           """
           UPDATE jobs.jobs SET title='VP / Senior Principal Engineer', seniority='director+',
@@ -1026,7 +1031,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(List.of("100023", "100001", "100022"), slugs(recent).subList(0, 3));
     var lower = card(recent, "100023");
     var higher = card(recent, "100001");
-    assertEquals("Strong match", lower.get("band"));
+    assertEquals("Good match", lower.get("band"));
     assertEquals(lower.get("band"), higher.get("band"));
     assertTrue(
         ((Number) lower.get("matchPercent")).intValue()

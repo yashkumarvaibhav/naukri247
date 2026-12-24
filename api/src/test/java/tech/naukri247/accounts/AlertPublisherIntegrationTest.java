@@ -139,7 +139,13 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
                         {"locations":["Pune"],"includeCompanies":["Synthetic Alert Company"],"minimumMatchPercent":78}
                         """)));
     clock.advance(Duration.ofMinutes(1));
-    job(1, "Pune", clock.instant(), REQUIRED, names("Preferred", 23));
+    // Seven matched weight units out of twelve keep this just below Strong.
+    job(
+        1,
+        "Pune",
+        clock.instant(),
+        List.of("Required0", "Required1", "Unmatched0"),
+        List.of("Preferred0", "Unmatched1", "Unmatched2"));
     job(2, "Pune", clock.instant(), STRONG, List.of());
     job(3, "Pune", clock.instant(), STRONG, List.of());
     job(4, "Pune", clock.instant(), STRONG, List.of());
@@ -221,9 +227,9 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     var saved = searches.load(user.id);
     optIn(user);
     clock.advance(Duration.ofMinutes(1));
-    job(1, "Bengaluru", clock.instant(), REQUIRED, List.of());
+    job(1, "Bengaluru", clock.instant(), REQUIRED, names("Preferred", 23));
     job(2, "Bengaluru", clock.instant(), STRONG, List.of());
-    job(3, "Bengaluru", clock.instant(), REQUIRED, List.of());
+    job(3, "Bengaluru", clock.instant(), REQUIRED, names("Preferred", 23));
     crawlerSql("UPDATE jobs.jobs SET experience_min=NULL,experience_max=NULL WHERE id=150003");
 
     var page = matchingJobs.search(user.id, saved.defaultSearch().filters(), null);
