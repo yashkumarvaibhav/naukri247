@@ -2579,7 +2579,7 @@
     {"Aliases": ["algorithms"], "Not": "image processing|our @|proprietary ai @", "Near": "data structures|algorithm design|computational complexity|graph|sorting|complexity analysis|dynamic programming|optimisation|programming|dsa|data structure|optimization|machine learning|deep learning|ml|nlp|computer vision|recommendation|operating systems|computer architecture|multithreading|software design|statistics|linear algebra|probability|c\\+\\+|python|java", "Strict": true},
     {"Aliases": ["amplitude"], "Near": "analytics|mixpanel|pendo|tracking", "Strict": true},
     {"Aliases": ["doris", "badgerdb", "caffeine", "caret", "census", "chubby", "dragonfly", "estuary", "feast", "garnet", "ignite", "materialize", "maxwell", "pebble", "prophet", "shiny"], "Near": "databases?|cache|data lake|databricks|apache|debezium|spark|hazelcast|mongodb|postgres|redis|storage engine|dash|spotfire|r|python|forecasting|xgboost|time series|trino|db|etl|features?|data warehouse|statsmodels|scikit learn|mlflow|lightgbm|arima|sktime|tsfresh|darts|forecasting|time series"},
-    {"Aliases": ["apex"], "Near": "salesforce|sfdc|soql|lwc|visualforce|lightning|sfdx|agentforce|aura|triggers"},
+    {"Aliases": ["apex"], "Near": "salesforce|sfdc|soql|lwc|visualforce|lightning|sfdx|agentforce|aura|triggers", "Not": "oracle"},
     {"Aliases": ["relay"], "Near": "graphql|react|apollo|gatsby|relay modern", "Strict": true},
     {"Aliases": ["apollo"], "Near": "graphql|react|client|gatsby"},
     {"Aliases": ["arm"], "Near": "architecture|mips|x86|risc|mcu|embedded|assembly|processors?|microcontrollers?|firmware|soc|cortex|cpu|stm32|linux|trustzone", "Strict": true},
