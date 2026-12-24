@@ -37,7 +37,7 @@ func TestRegistryPhrases(t *testing.T) {
 		"Blue Prism, GitHub Copilot, MS SQL": {"Blue Prism", "GitHub Copilot", "SQL Server"},
 		"we can render a bonus scheme, stimulus, backbone, beats, collaborator, cursor position, apex court": {},
 		"CAN bus, Salesforce and Apex, AI editor Cursor":                                                     {"Apex", "CAN bus", "Cursor", "Salesforce"},
-		"API, cloud, database, storage, full stack, backend, product management":                             {},
+		"API, cloud, database, storage, full stack, backend, product management":                             {"Product management"},
 	} {
 		slices.Sort(want)
 		if got := d.Extract(text); !slices.Equal(got, want) {

@@ -19,6 +19,7 @@ type Dictionary struct {
 	maxN       int
 	list       []Skill
 	extraction bool
+	jobKind    map[string]string
 	context    map[string]*regexp.Regexp
 	negative   map[string]*regexp.Regexp
 	strict     map[string]bool

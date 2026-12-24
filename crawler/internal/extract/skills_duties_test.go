@@ -173,13 +173,14 @@ How to stand out from the crowd
 		}
 	})
 
-	t.Run("job_already_has_required_skills_keeps_them", func(t *testing.T) {
+	t.Run("three_direct_skills_keep_duties_separate", func(t *testing.T) {
 		text := `What you'll do
 - Design APIs with Golang and gRPC.
 - Administer Intune.
 
 Required skills & qualifications
-- Python and SQL.`
+- Python and SQL.
+Preferred: Docker.`
 		d := parseTestDetails(t, Run(Input{Title: "Software Engineer", Text: text}).DetailsJSON)
 		wantReq := []string{"Python", "SQL"}
 		wantDuties := []string{"Go", "Microsoft Intune", "gRPC"}
@@ -369,11 +370,11 @@ func TestSkillSectionBoundaries(t *testing.T) {
 		{"after pitch", "About us\nWe use Salesforce.\nYou are likely to succeed if you\nKnow Python",
 			"Python", "", ""},
 		{"unknown boundary", "What we offer\nFree AWS exams\nYour first assignment:\nBuild services with Python.\nExperience with Redis.",
-			"Redis", "", "Python"},
+			"Redis|Python", "", "Python"},
 		{"postfix requirement", "About us\nOur products use Python.\nSQL is required.\nMaintain Linux systems.",
-			"SQL", "", "Linux"},
+			"SQL|Linux", "", "Linux"},
 		{"unheaded restart", "About us\nWe have experience with AWS.\nStrong knowledge of SQL\nDesign dashboards in Tableau.",
-			"SQL", "", "Tableau"},
+			"SQL|Tableau", "", "Tableau"},
 		{"certificate", "Qualifications\nMicrosoft Certified: Azure Data Engineer Associate",
 			"Microsoft Certified Azure Data Engineer", "", ""},
 		{"other team", "Requirements\nPartner with DevOps teams to deploy Python services.",
@@ -390,7 +391,7 @@ func TestSkillSectionBoundaries(t *testing.T) {
 		{"agile teams", "Responsibilities\nExperience working with Kafka and Spark in agile teams",
 			"Agile|Kafka|Spark", "", ""},
 		{"product catalog", "Requirements\nSQL\nOur platform integrates with Jira, Confluence, Kafka, Spark, Redis, Docker and Kubernetes.\nOur products\nPython, PostgreSQL, Azure, AWS\nResponsibilities\nMaintain Linux servers.",
-			"SQL", "", "Linux"},
+			"SQL|Linux", "", "Linux"},
 		{"company subheading", "About us\nOur technology:\nJava, Azure, AWS\nOur customers use Python.\nRequirements: SQL",
 			"SQL", "", ""},
 		{"benefit and warning", "Responsibilities\nWe offer free AWS training.\nBeware of recruitment fraud via Teams.\nBuild with Python.",

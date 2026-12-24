@@ -20,7 +20,10 @@ func LoadExtraction() *Dictionary { return extractionDictionary() }
 
 var extractionDictionary = sync.OnceValue(func() *Dictionary {
 	var doc struct {
-		Skills  []Skill
+		Skills []struct {
+			Skill
+			JobKind string
+		}
 		Context []struct {
 			Aliases            []string
 			Near, Pattern, Not string
@@ -31,13 +34,21 @@ var extractionDictionary = sync.OnceValue(func() *Dictionary {
 		panic(err)
 	}
 	d := &Dictionary{
-		extraction: true, list: doc.Skills,
+		extraction: true, jobKind: map[string]string{},
 		cat: map[string]string{}, alias: map[string]string{}, amb: map[string]bool{},
 		context: map[string]*regexp.Regexp{}, negative: map[string]*regexp.Regexp{},
 		strict: map[string]bool{"go": true, "c": true, "r": true},
 		width:  map[string]int{},
 	}
 	for _, s := range doc.Skills {
+		d.list = append(d.list, s.Skill)
+		switch s.JobKind {
+		case "field", "craft":
+			d.jobKind[s.Name] = s.JobKind
+		case "", "specific":
+		default:
+			panic("unknown job skill kind: " + s.JobKind)
+		}
 		d.cat[s.Name] = s.Category
 		for _, a := range append([]string{s.Name}, s.Aliases...) {
 			key := registryKey(a)
@@ -84,6 +95,13 @@ var extractionDictionary = sync.OnceValue(func() *Dictionary {
 	}
 	return d
 })
+
+// PreferredOnly applies to job evidence. Profile selections and the classifier
+// have no weighting policy. Only a primary role can make a craft core work.
+func (d *Dictionary) PreferredOnly(name, primary string) bool {
+	kind := d.jobKind[name]
+	return kind == "field" || kind == "craft" && primary != "product_management" && primary != "technical_program"
+}
 
 // Preserve the punctuation used by ProfileCatalog.norm and profile.ts,
 // including the leading dot in .NET and the slash in PL/SQL.

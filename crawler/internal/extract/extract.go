@@ -24,6 +24,7 @@ type Input struct {
 	Workplace    string
 	Compensation string
 	LocationMode string
+	PrimaryRole  string
 	// Experience is the source's structured experience field. When it parses,
 	// it wins over the description, like the API employment field.
 	Experience string
@@ -75,7 +76,7 @@ func Run(in Input) Result {
 	r.BondMonths, r.BondAmount = bond(text)
 	r.ViaAgency, r.AgencyConfidence = agency(text)
 	r.ApplyBy, r.StartDate = dates(text)
-	r.Coverage = extractCoverage(in.Title, text, r.JobType, in.Experience)
+	r.Coverage = extractCoverage(in.Title, text, r.JobType, in.Experience, in.PrimaryRole)
 	certs := certifications(text)
 	langs := spokenLanguages(text)
 	jdLen := jdLength(text)
