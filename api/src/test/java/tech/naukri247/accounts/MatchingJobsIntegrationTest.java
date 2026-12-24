@@ -1387,13 +1387,19 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       report("read %,d vectors from PostgreSQL: %d ms", rows, best);
     }
 
+    // Off since the last test, so neither the table nor any vector is in memory yet.
     long before = JobVectorsTest.used();
     long start = System.nanoTime();
+    assertEquals(Meaning.SIZE, meaning.table().skills.values().iterator().next().length);
+    report(
+        "profile table: %d ms, held %.1f MB",
+        millisSince(start), (JobVectorsTest.used() - before) / 1e6);
+    start = System.nanoTime();
     turnMeaningOn();
     long load = millisSince(start);
     assertEquals(20_000, vectors.size());
     long held = JobVectorsTest.used() - before;
-    report("first load with the profile table: %d ms, held afterwards: %.1f MB", load, held / 1e6);
+    report("20,000 vectors loaded in %d ms, held with the table: %.1f MB", load, held / 1e6);
     assertTrue(held < 25_000_000, "held " + held);
 
     // Alternate, so a slow phase of the machine hits both sides. The fastest runs are compared.

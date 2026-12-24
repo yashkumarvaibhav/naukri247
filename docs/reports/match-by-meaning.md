@@ -11,7 +11,17 @@
 
 ## Results
 
-RESULTS_TABLE
+Numbers from GitHub, 20,000 jobs in PostgreSQL, API tests under `-Xmx384m`. The API run number and the final numbers are in the
+handover message of the branch.
+
+| What | Limit | Measured |
+|---|---|---|
+| Extra time for a For you page, fastest of 6 each, alternating | 100 ms | 11 ms (2,244 without, 2,255 with, both with JIT) |
+| All 20,000 points of one search | | 7 to 8 ms |
+| Memory for 20,000 job vectors | 25 MB in all | 8.2 MB, plus the profile table |
+| Reading vectors from PostgreSQL, best of 3 | | 9,000: 19 to 42 ms. 20,000: 19 to 41 ms |
+| Load after a start, 20,000 vectors | | 0.4 to 0.5 seconds |
+| Stored-job update of 400 jobs, fastest of 3 | not slower | 144 ms with and without the trigger. Still 0.45 database trips per job at first, then 0.30 |
 
 **Profile table for today's catalog** (2,563 skills, 31 roles): on 10,000 made-up profiles it was not fitted on, the copy
 has cosine 0.981 to the model on average and at least 0.962 for 95% of them. My limits are 0.98 and 0.96, so there is little

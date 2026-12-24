@@ -76,9 +76,10 @@ final class Meaning {
     return rule;
   }
 
-  /** For tests. The running API only reads its settings at the start. */
+  /** For tests. The running API only reads its settings at the start. Off also drops the table. */
   void use(Rule next) {
     rule = next;
+    if (next == null) table = null;
   }
 
   /** Read on first use, so an API with the switch off does not keep it in memory. */
