@@ -16,33 +16,56 @@ func scoreCompanyLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	var none, leaks, keep, kept int
+	var none, leaks, keep, kept, contextLeaks, contextKept int
 	scan := bufio.NewScanner(f)
 	for scan.Scan() {
 		var row struct {
-			N            int
-			Text, Answer string
-			Skills       []string
+			N                     int
+			Text, Answer, Heading string
+			Previous              string `json:"line_before"`
+			Skills                []string
 		}
 		if err := json.Unmarshal(scan.Bytes(), &row); err != nil {
 			t.Fatal(err)
 		}
-		req, pref, duty, _, _ := skillSplit(row.Text)
-		got := slices.Concat(req, pref, duty)
+		got := companyLineSkills(row.Text)
+		// Also replay the supplied context. Count only newly introduced
+		// names on negatives and require every expected name on positives.
+		prefix := row.Heading
+		if row.Previous != row.Heading {
+			prefix += "\n" + row.Previous
+		}
+		withContext := companyLineSkills(prefix + "\n" + row.Text)
 		switch row.Answer {
 		case "none":
 			none++
+			before := companyLineSkills(prefix)
+			for _, name := range withContext {
+				if !slices.Contains(before, name) {
+					contextLeaks++
+					t.Logf("company contextual leak n=%d added=%s", row.N, name)
+					break
+				}
+			}
 			if len(got) != 0 {
 				leaks++
 				t.Logf("company leak n=%d got=%v", row.N, got)
 			}
 		case "keep":
 			keep++
-			ok := true
+			ok, contextOK := true, true
 			for _, name := range row.Skills {
+				if !slices.Contains(withContext, name) {
+					contextOK = false
+				}
 				if !slices.Contains(got, name) {
 					ok = false
 				}
+			}
+			if contextOK {
+				contextKept++
+			} else {
+				t.Logf("company contextual miss n=%d want=%v got=%v", row.N, row.Skills, withContext)
 			}
 			if ok {
 				kept++
@@ -57,9 +80,15 @@ func scoreCompanyLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("company none_leaks=%d/%d kept=%d/%d", leaks, none, kept, keep)
-	if none != 50 || keep != 33 || leaks > 4 || kept < 32 {
+	t.Logf("company contextual none_leaks=%d/%d kept=%d/%d", contextLeaks, none, contextKept, keep)
+	if none != 50 || keep != 33 || leaks > 4 || kept < 32 || contextLeaks > 4 || contextKept < 32 {
 		t.Error("company sample outside targets")
 	}
+}
+
+func companyLineSkills(text string) []string {
+	req, pref, duty, _, _ := skillSplit(text)
+	return slices.Concat(req, pref, duty)
 }
 
 func TestEmployerProseInEverySection(t *testing.T) {

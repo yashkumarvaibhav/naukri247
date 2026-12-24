@@ -74,7 +74,10 @@ profile selections use exact normalized lookup without prose checks. Prefer the 
 non-overlapping phrase. Respect comma and slash boundaries, preserving registered slash
 terms. For example, `MS SQL` gives SQL Server and `EKS/GKE` gives two services.
 Keep the colon inside official certificate names. Distinguish banking SWIFT from the
-language and the verb “excel” from the spreadsheet. Classifier decisions use only
+language and the verb “excel” from the spreadsheet. Reject ECR near engineering
+changes or ECO, CISA near agency advisories, alerts or threat intelligence, and
+FishEye near cameras, lenses or images. A capitalized Go after a software
+construction cue such as “services in Go” counts in the extraction reader. Classifier decisions use only
 `skills.Load()`. Years, seniority, fresher and suggested ranges keep the shared reader.
 
 ### Skill evidence (EX-0, EX-15)
@@ -82,6 +85,13 @@ language and the verb “excel” from the spreadsheet. Classifier decisions use
 - Read headings separately for skills. Requirements and eligibility supply required skills.
   Whole headings such as “Strongly Preferred Skills” set preferred scope. Within prose,
   optional wording applies to the clause. Explicit required evidence wins across lists.
+- “Ideally, you’ll have” is preferred. “Required”, “The experience we need” and
+  expanded headings about what candidates need or bring are required.
+- Check each clause for employer descriptions, product marketing, customers, funding,
+  awards, perks and equipment, application notices and recruiting pitches, even after
+  a requirements heading. A repeated sentence can still be a real requirement.
+  Keep candidate requests, named tools the candidate uses, team engineering work
+  and explicit stacks. No company lookup or repetition threshold is involved.
 - Under responsibilities or unfamiliar headings, qualification cues such as “proficient in”
   give required evidence. Other work supplies up to 40 distinct skills in posting order,
   stored sorted in `details.skills_duties`. Keep employer and product descriptions, perks,

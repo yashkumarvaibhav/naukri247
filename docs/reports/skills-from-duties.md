@@ -1,6 +1,8 @@
 # Skills from duties and outside recognized sections
 
 ## Progress
+
+- [Crawler run 51611517689](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51611517689) passed at `a693712`. The final test addition also replays the supplied heading and preceding line. Production extraction stays at the measured revision.
 - Resumed from `9254ab4` for employer prose. Added the supplied company sample, section regressions, industry meanings and candidate headings before implementation.
 - [Regression run 51610187353](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51610187353) at `0482a6b` reproduced 50/50 false positives and retained 33/33 keep lines. It failed the section, team, heading and industry context tests. Added clause filters and isolated vocabulary cues after the test commits.
 
@@ -16,7 +18,26 @@
 
 - [Crawler run 51606615960](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51606615960) passed on `b02bcb6`, including the database-backed race suite, benchmarks and both builds. Final evidence changes add duty ordering, non-skill coverage checks across all 80 examples, and a separate direct qualification metric alongside the original holdout score.
 
-## Dev results and every miss
+## Employer prose results and every miss
+
+The baseline at `9254ab4` was measured by the owner on 9,063 postings. Jobs without skills fell from 2,033 to 215, with unchanged years, fresher, level and classifier. The owner confirmed the long requirement lists and preferred assignments. Five of 14 hidden negatives leaked skills. Those live and hidden results belong to the prior revision. Neither set is available for a new run here.
+
+On the supplied `company.jsonl`, **82/83 correct (98.8%)**. Of 50 negatives, 49 stayed empty and one gave a skill. All 33 positives retained every labelled skill. Before the change all 50 negatives gave skills and the same 33 positives passed. Score each target sentence in isolation across required, preferred and duties. For a second check, replay the heading and previous line, counting only new skill names on negatives. No names, title frequencies or labels feed the production rules.
+
+- **Only company miss, n=63.** “This is true across their entire digital landscape ... emerging technologies like agentic ai” gives `AI agents` as a duty and medium-confidence fallback. The excerpt has no heading or prior line identifying the subject. It reads as background, but a broad ban on descriptions of technologies would also threaten actual stacks.
+
+`skill_employer.go` checks employer and product predicates, investor and award language, benefits and recruiting notices within each clause. Team engineering work and direct candidate evidence remain eligible. Recruiter contact warnings take precedence over team wording. The context rules for ECR, CISA and FishEye reject unrelated industry meanings. An extraction-only programming cue recognizes capitalized Go in “services in Go”. The classifier and skill entries are unchanged.
+
+## Current dev results and every miss
+
+**78/80 (97.5%), zero negative leaks** against the original unedited labels. The earlier score was 79/80. With only the newly requested interpretation of row 24 applied to scoring, the result is **79/80**. No fixture labels were changed.
+
+- **n=14** remains the other-team disagreement described below.
+- **n=24** expects required under “Ideally, you’ll have”. Bash, CI/CD and Python are all present as preferred per the new heading instruction. The original label conflicts with that instruction.
+
+Direct qualification precision and recall remain 77.50% and 76.86% on the 128 older excerpts. Inspect the measured run with `gh run view 51611517689` and `gh api repos/yashkumarvaibhav/naukri247/actions/jobs/159524838134/logs`. The extraction sample runs both `TestAuditHoldoutSkills/CompanyLines` and `TestAuditHoldoutSkills/DutiesDev`.
+
+## Prior dev results at 9254ab4
 
 **79/80 (98.75%, displayed as 98.8%), 0 none rows with a skill.** The original main-based test run scored 27/80. The fixture retains every supplied field except job ID. Score the heading and text together using the supplied title. A positive needs an accepted band and all named skills in it. A duty promoted by fallback still counts as duty. A negative checks all lists. This measures label coverage, not exact-set precision.
 
@@ -56,6 +77,6 @@ The before column uses the regression run on the 947c6df logic after the staticc
 | Experience working with Kafka and Spark in agile teams | Empty | R Agile, Kafka, Spark |
 | SQL / platform integrations / Our products / Maintain Linux servers | R SQL plus 11 catalog names · D Linux | R SQL · D Linux |
 
-## Limits
+## Prior limits at 947c6df and 9254ab4
 
-The owner measured 2,033 → 262 jobs without skills and unchanged years, fresher, level and suggested ranges on 9,063 jobs at 947c6df. Those are historical results. The allowed input has headings and 80 labeled snippets, so the final full-catalog counts, all main-to-tip skill losses and the actual 55–78-skill postings remain unverified. No employer-wide frequency data is available in these inputs. The long-list regression holds the vocabulary constant across explicit experience, a platform catalog, customer usage and training benefits. Heading and employer detection remain heuristic. The frozen language cues still reject ambiguous bare Go in “Design APIs with Go and gRPC” while accepting Golang. The first implementation's archived precision test compares direct requirements against the old qualification labels, excluding medium-confidence duty fallback. The separate dev and posting tests exercise that fallback.
+The owner measured 2,033 → 262 jobs without skills and unchanged years, fresher, level and suggested ranges on 9,063 jobs at 947c6df. Those are historical results. The allowed input has headings and 80 labeled snippets, so the final full-catalog counts, all main-to-tip skill losses and the actual 55–78-skill postings remain unverified. No employer-wide frequency data is available in these inputs. The long-list regression holds the vocabulary constant across explicit experience, a platform catalog, customer usage and training benefits. Heading and employer detection remain heuristic. At 9254ab4 the language cues rejected ambiguous bare Go in “Design APIs with Go and gRPC” while accepting Golang. The first implementation's archived precision test compares direct requirements against the old qualification labels, excluding medium-confidence duty fallback. The separate dev and posting tests exercise that fallback.

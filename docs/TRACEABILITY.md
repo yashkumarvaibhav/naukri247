@@ -7,6 +7,8 @@ the code is and which tests prove it. Auditors check it against the code._
 
 | Requirements | Implementation | Evidence |
 |---|---|---|
+| EX-0, EX-15, MA-1b | `extract/skill_employer.go`, `extract/skill_sections.go` | `TestAuditHoldoutSkills/CompanyLines`, `TestEmployerProseInEverySection`, `TestRoleEvidenceBesideEmployerText`, `TestCandidateHeadings` |
+| EX-F3, EX-15, CR-6 | `skills/registry.json` Context and `skills/registry.go` | `TestIndustryMeanings`, `TestClassifierIsolation`, `TestRoleEvidenceBesideEmployerText` |
 | EX-0, EX-15, MA-1b | `extract/skill_sections.go`, `coverage.go`, `details.go` | `TestSkillsFromDutiesPostings`, `TestSkillSectionBoundaries`, `TestLongSkillListsNeedRoleEvidence`, `TestAuditHoldoutSkills/DutiesDev` |
 | CR-6, EX-10, EX-19 | Shared JD and experience path unchanged | `TestSkillExpansionDoesNotChangeJDClassifierOrExperience`, `TestClassifierIsolation` |
 | CR-7, EX-15 | `store/reextract.go` preview counters and `CoverageDetails` refresh | `TestReextractNoSkillToSomeAndDutiesRecompute`, `TestReextractPreviewAndResume` |
