@@ -1118,6 +1118,125 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         List.of(), slugs(page(person, search(filter + ",\"minimumMatchPercent\":40", null))));
   }
 
+  /** Temporary probe: prints the plans of the broad 20,000-job query in several database states. */
+  @Test
+  void aaaExplainsTheFullCandidateQuery() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler();
+        var s = c.createStatement()) {
+      job(c, 100001, "Pune", 0, 1, "{}");
+      s.executeUpdate(
+          """
+          INSERT INTO jobs.jobs
+            (id, company_id, title, locations, country_codes, work_mode, job_type,
+             posted_at, first_seen_at, description_hash, content_hash, domains, subdomains, seniority, details)
+          OVERRIDING SYSTEM VALUE
+          SELECT g, company_id, 'Synthetic candidate ' || g,
+            CASE WHEN g <= 100003 THEN ARRAY['Pune'] ELSE ARRAY['Mumbai'] END,
+            country_codes, work_mode, job_type,
+            CASE WHEN g = 100003 THEN now() - interval '5 days' ELSE now() END,
+            first_seen_at, description_hash, content_hash, domains, subdomains, seniority, details
+          FROM jobs.jobs CROSS JOIN generate_series(100002, 120005) AS g WHERE id=100001
+          """);
+      JobSeed.confirmFixtures(c, 100002, 120005);
+    }
+    String url = System.getenv("NAUKRI247_DATABASE_URL");
+    try (var c =
+            java.sql.DriverManager.getConnection(
+                url,
+                System.getenv("NAUKRI247_DATABASE_USER"),
+                System.getenv("NAUKRI247_DATABASE_PASSWORD"));
+        var owner = crawler();
+        var s = owner.createStatement()) {
+      var api =
+          new JdbcTemplate(
+              new org.springframework.jdbc.datasource.SingleConnectionDataSource(c, true));
+      for (String setting :
+          List.of("server_version", "jit", "jit_above_cost", "work_mem", "random_page_cost"))
+        say(setting + "=" + api.queryForObject("SHOW " + setting, String.class));
+      say("jit available=" + api.queryForObject("SELECT pg_jit_available()", Boolean.class));
+      explain(api, person.id, "1 as the test finds it");
+      explain(api, person.id, "1b same again");
+      for (String table : List.of("jobs", "job_sources", "companies", "boards")) {
+        s.execute("ALTER TABLE jobs." + table + " SET (autovacuum_enabled=false)");
+        s.execute("SELECT pg_clear_relation_stats('jobs','" + table + "')");
+        s.execute(
+            "SELECT count(pg_clear_attribute_stats('jobs','"
+                + table
+                + "',attname,false)) FROM pg_attribute WHERE attrelid='jobs."
+                + table
+                + "'::regclass AND attnum>0 AND NOT attisdropped");
+      }
+      explain(api, person.id, "2 no statistics at all");
+      s.execute("ANALYZE jobs.jobs, jobs.job_sources");
+      explain(api, person.id, "3 the two main tables analyzed");
+      s.execute("ANALYZE jobs.jobs, jobs.job_sources, jobs.companies, jobs.boards");
+      explain(api, person.id, "4 all four tables analyzed");
+      api.execute("SET jit=off");
+      explain(api, person.id, "5 all four analyzed, jit off");
+      s.execute("SELECT pg_clear_relation_stats('jobs','jobs')");
+      s.execute("SELECT pg_clear_relation_stats('jobs','job_sources')");
+      explain(api, person.id, "6 row counts cleared, jit off");
+      for (String table : List.of("jobs", "job_sources", "companies", "boards"))
+        s.execute("ALTER TABLE jobs." + table + " RESET (autovacuum_enabled)");
+      s.execute("ANALYZE jobs.jobs, jobs.job_sources, jobs.companies, jobs.boards");
+    }
+    fail("plan probe finished");
+  }
+
+  private static void say(String line) {
+    System.out.println("PLAN " + line);
+  }
+
+  private void explain(JdbcTemplate api, long user, String state) {
+    say("######## " + state);
+    api.query(
+        "SELECT c.relname,c.reltuples::bigint,c.relpages,s.last_analyze,s.last_autoanalyze FROM"
+            + " pg_class c JOIN pg_stat_all_tables s ON s.relid=c.oid WHERE c.oid IN"
+            + " (SELECT oid FROM pg_class WHERE relname IN ('jobs','job_sources','companies',"
+            + "'boards') AND relkind='r')",
+        rs -> {
+          say(
+              rs.getString(1)
+                  + " rows="
+                  + rs.getLong(2)
+                  + " pages="
+                  + rs.getLong(3)
+                  + " analyze="
+                  + rs.getString(4)
+                  + " auto="
+                  + rs.getString(5));
+        });
+    var query =
+        MatchingFilters.parse(
+                Profiles.JSON.readTree(
+                    "{\"includeCompanies\":[\""
+                        + COMPANY
+                        + "\"],\"showMore\":true,\"experienceMin\":null,\"experienceMax\":null,"
+                        + "\"locations\":[],\"remoteIndia\":false}"),
+                Profiles.JSON.readTree(
+                    "{\"roles\":[\"backend\"],\"jobTypes\":[\"full_time\"],\"workModes\":[\"hybrid\"]}"),
+                2,
+                LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC),
+                catalog)
+            .search();
+    var where = matchingRead.filters(user, query, Matching.ProfileSignals.empty());
+    var args = new ArrayList<>(where.args);
+    args.add(20001);
+    String sql =
+        "SELECT id,locations,experience_min,experience_max,fresher_tier,subdomains,seniority,"
+            + "seniority_confidence,published_work_mode,remote_scope,skills_required,"
+            + "skills_preferred,suggested_min,suggested_max,suggested_label,suggested_cohort,"
+            + "suggested_method,suggested_evidence_date,suggested_employers,suggested_posts"
+            + " FROM jobs.published_matching_jobs"
+            + where.sql
+            + " ORDER BY listed_at DESC, id DESC LIMIT ?";
+    long start = System.nanoTime();
+    api.query("EXPLAIN (ANALYZE, BUFFERS) " + sql, rs -> { say(rs.getString(1)); }, args.toArray());
+    say("explain ms " + Duration.ofNanos(System.nanoTime() - start).toMillis());
+  }
+
   private record User(long id, String token) {}
 
   private User user(boolean acknowledged) {
