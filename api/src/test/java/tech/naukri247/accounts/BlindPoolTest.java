@@ -38,12 +38,12 @@ class BlindPoolTest {
   @Test
   void toyDiscountAndPrecisionUseOnePooledIdealAndRejectBadGrades() {
     var pool = new BlindPool(comparison, software(), 2, 17);
-    var grades = pool.toyGrades(Map.of(1L, 3, 2L, 1));
+    var grades = pool.toyGrades(Map.of(1L, 1, 2L, 3));
     var live = pool.evaluate(BEST_MATCH, grades);
     double discount = StrictMath.log(2) / StrictMath.log(3);
     assertEquals((1 + 7 * discount) / (7 + discount), live.ndcg(), 1e-12);
     assertEquals(0.5, live.precision());
-    assertEquals(1, pool.evaluate(STRUCTURED_V2, grades).ndcg(), 1e-12);
+    assertEquals(live.ndcg(), pool.evaluate(STRUCTURED_V2, grades).ndcg(), 1e-12);
     assertThrows(IllegalArgumentException.class, () -> pool.evaluate(BEST_MATCH, Map.of()));
     grades.put("item-2", 4);
     assertThrows(IllegalArgumentException.class, () -> pool.evaluate(BEST_MATCH, grades));

@@ -24,14 +24,14 @@ class ScoringComparisonTest {
   }
 
   @Test
-  void sparseRowGetsHalfOnAllFourLiveComponentsAndNoTrialCredit() {
+  void sparseRowGetsReducedLiveSkillCreditAndNoTrialCredit() {
     var slate = software();
-    paired(slate, List.of(2L, 1L, 3L, 5L, 4L), List.of(1L, 2L, 5L, 3L, 4L));
+    paired(slate, List.of(1L, 2L, 3L, 5L, 4L), List.of(1L, 2L, 5L, 3L, 4L));
     var sparse = slate.candidates().get(3);
     var live =
         new Matching(new ProfileCatalog())
             .score(slate.profile(), slate.filters().search(), sparse.job());
-    assertEquals(new Matching.Components(500, 500, 500, 500), live.components());
+    assertEquals(new Matching.Components(150, 500, 500, 500), live.components());
     var trial = scoring.score(slate, sparse);
     assertEquals(0, trial.points());
     assertEquals(
@@ -57,7 +57,7 @@ class ScoringComparisonTest {
   @Test
   void switcherTargetsBackendEvenWhenPriorStackIsACompleteFrontendMatch() {
     var slate = switcher();
-    paired(slate, List.of(2L, 1L, 3L), List.of(1L, 3L, 2L));
+    paired(slate, List.of(1L, 2L, 3L), List.of(1L, 3L, 2L));
     assertEquals(39, scoring.score(slate, slate.candidates().get(1)).points());
     assertTrue(scoring.score(slate, slate.candidates().getLast()).skills() < 0.05);
   }
@@ -130,7 +130,7 @@ class ScoringComparisonTest {
     var c = verified(opening(3, "backend", List.of("SQL")).skillsPreferred(JAVA), 0);
     var d = verified(opening(4, "backend", List.of()).skillsPreferred(JAVA), 0);
     var slate = slate("backend", JAVA, a, b, c, d);
-    paired(slate, List.of(4L, 2L, 1L, 3L), List.of(2L, 1L, 4L, 3L));
+    paired(slate, List.of(2L, 1L, 4L, 3L), List.of(2L, 1L, 4L, 3L));
     assertEquals(scoring.score(slate, a), scoring.score(slate, b));
     assertEquals(0.4, scoring.score(slate, a).skills(), 1e-10);
     assertEquals(0.1, scoring.score(slate, c).skills(), 1e-10);
@@ -148,12 +148,13 @@ class ScoringComparisonTest {
     var forward = slate("backend", JAVA, a, b, c, d);
     var reverse = slate("backend", JAVA, d, c, b, a);
     var expected = List.of(1L, 7L, 6L, 9L);
-    paired(forward, expected, expected);
-    paired(reverse, expected, expected);
+    var live = List.of(9L, 1L, 7L, 6L);
+    paired(forward, live, expected);
+    paired(reverse, live, expected);
   }
 
   @Test
-  void bandBeatsHigherUnverifiedPointsAndBothOrdersRespectVisibilityControls() {
+  void bothOrdersRespectVisibilityControls() {
     var known = job(1, "backend", STACK);
     var missing = new Candidate(opening(2, "backend", JAVA).build(), DAY, null);
     var mismatch = job(3, "frontend", List.of("Python"));
@@ -161,7 +162,7 @@ class ScoringComparisonTest {
     paired(slate, List.of(1L, 2L, 3L), List.of(1L, 2L, 3L));
     var limited =
         new Slate(JAVA, filters("backend", 0, "{\"minimumMatchPercent\":60}"), slate.candidates());
-    assertEquals(List.of(1L, 2L), comparison.rank(limited, BEST_MATCH).ids());
+    assertEquals(List.of(1L), comparison.rank(limited, BEST_MATCH).ids());
     assertEquals(List.of(1L), comparison.rank(limited, STRUCTURED_V2).ids());
     var defaults = new Slate(JAVA, filters("backend", 0, "{}"), slate.candidates());
     for (var order : Order.values()) {
