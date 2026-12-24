@@ -266,6 +266,8 @@ func TestLiveAuditFixes(t *testing.T) {
 		"Cisco (IOS, NX-OS)":                   {"Cisco NX-OS", "Cisco networking"},
 		"Experience with REST interfaces":      {"REST"},
 		"Data structure & algorithms":          {"Algorithms", "Data Structures"},
+		"Oracle EBS and APEX":                  {"Oracle EBS"},
+		"Java21, C++20, DDR7, LPDDR6":          {"C++", "DDR", "Java", "LPDDR"},
 		"Familiarity with Apex and Omniscript": {"Apex"},
 		"Python, REST, Jenkins":                {"Jenkins", "Python", "REST"},
 		"REST, Thrift":                         {"Apache Thrift", "REST"},

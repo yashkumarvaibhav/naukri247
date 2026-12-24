@@ -45,6 +45,14 @@ class ProfileCatalogTest {
     assertEquals("DDR", catalog.resolve("DDR5"));
     assertEquals("Linux", catalog.resolve("Linux administration"));
     assertEquals("Data Structures", catalog.resolve("DSA"));
+    assertEquals("IBM ACE", catalog.resolve("IBM App Connect Enterprise"));
+    assertEquals("SAFe", catalog.resolve("Scaled Agile"));
+    assertEquals("Azure Resource Manager", catalog.resolve("Azure ARM"));
+    assertEquals("PCIe", catalog.resolve("PCIe Gen6"));
+    assertEquals("HBM", catalog.resolve("HBM3"));
+    assertEquals("USB", catalog.resolve("USB4"));
+    assertEquals("ARM", catalog.resolve("ARMv8"));
+    assertEquals("AXI", catalog.resolve("AXI4"));
     var p = Profiles.JSON.createObjectNode();
     var skills = p.putArray("skills");
     skills.addObject().put("name", "AWS Redshift").put("level", "beginner").put("years", 5);

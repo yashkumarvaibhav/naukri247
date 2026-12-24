@@ -12,6 +12,10 @@
 - Added matching regression coverage for old names and metadata isolation. Applied CI Java formatting and refreshed the generated catalog. Extended résumé list handling to qualified slash terms and named service groups.
 
 - [Crawler 51557670996](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51557670996) passed on 54ca0b1. The [API build on 638e99e](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51557777278) passed catalog parity and the Java suite. The closing commit adds matching punctuation cases in both languages, metadata checks and this report. Exact-tip results accompany the handoff.
+- Audited `trial.jsonl` and `lost.jsonl` from the 9,063-job run at 6a84055 and added failing regression tests first on `33e6f34` (`TestLiveAuditFixes` and `ProfileCatalogTest`). Red CI confirmed the gaps: [Crawler 51568940932](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51568940932) and [API 51568941081](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51568941081).
+- On `af9b5e0`, added URL/email stripping and degree-field suppression in `registry.go`, restricted homonyms/places/employers (`gtm`, `kong`, `vcs`, `dataflow`, `ant`, `axi`, `saif`, `sbt`, `avr`, `jpa`, `mdm`, `sse`, `dsp`, `roadie`, `aws certified`, `rest assured`, `dfm`, `ios`), relaxed unconditional/everyday-guard rules (`dbt`, `Airflow`, `Snowflake`, `Postman`, `Helm`, `React`, `Microsoft Excel`), added bare-line and skill/product-list acceptance for non-strict context terms, merged versioned entries (`JUnit 5`, `PCIe Gen3`–`6`, `DDR3`–`6`, `LPDDR4`–`5`, `HBM2`–`3`, `USB 2.0`/`3.0`/`4`, `AXI4`, `ARMv7`–`9`, `OpenLane 2`), merged `Linux administration` into `Linux`, split `Data structures and algorithms` into `Data Structures` and `Algorithms` (moving `dsa` to `Data Structures`), and regenerated `profile-catalog.json`.
+- On `e04f2c3` and `936eae9`, guarded `AWS` against `AWS Certified Welding Inspector`, added `socs` to `SoC` while keeping `NOC/SOC` operations centers excluded, and got a green [Crawler 51573196731](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51573196731) run (`dev.jsonl` 165/166 = 99.40%, 4/216 = 1.85% wrong; classifier and all existing suites unchanged).
+- Closing commit adds final versioned/alias regression cases in Go and Java plus the live-audit summary and line-by-line `lost.jsonl` accounting below. Exact-tip CI run IDs accompany the final handoff.
 
 ## Verification
 
@@ -163,8 +167,8 @@ be generalized.
 
 | Measure | db710a8 | Registry |
 |---|---:|---:|
-| Canonical extraction names | 2,037 | 2,586 |
-| Distinct normalized spellings including canonical names | 2,189 | 3,577 |
+| Canonical extraction names | 2,037 | 2,563 |
+| Distinct normalized spellings including canonical names | 2,189 | 3,589 |
 | Spelling collisions between owners | 3 | 0 |
 | Frozen classifier names | 161 | 161 |
 | Sub-domain IDs | 31 | 31 |
@@ -175,11 +179,14 @@ the supplied 9,063 postings. I used the examples in `used.jsonl`, all 325 rows i
 Mention frequencies include introductions and benefits. These files do not contain
 all the original postings. There is no new live-job coverage count or archive backfill.
 
-The registry keeps 1,949 existing canonical names and introduces 637
-canonical spellings, including renamed entries. 74 older names resolve through
-aliases and 14 have no credible replacement. The 2,586 entries comprise
-2,034 technologies, 234 practices, 179 certifications and 139 standards.
-There are 991 aliases in addition to canonical spellings.
+The registry keeps 1,949 existing canonical names and introduces 614
+canonical spellings, including renamed entries. Merged versioned/generic entries
+(`JUnit 5`, `PCIe Gen3`–`6`, `DDR3`–`6`, `LPDDR4`–`5`, `HBM2`–`3`, `USB 2.0`/`3.0`/`4`,
+`AXI4`, `ARMv7`–`9`, `OpenLane 2`, `Linux administration`) remain resolvable as
+aliases on their base skill, while `Data structures and algorithms` is split into
+`Data Structures` (owning `dsa`) and `Algorithms`. The 2,563 entries comprise
+2,027 technologies, 232 practices, 179 certifications and 125 standards.
+There are 1,026 aliases in addition to canonical spellings.
 General skills can have no family. There are 28 rows with direct implications.
 
 ## Name decisions
@@ -292,11 +299,16 @@ that no longer resolves remains available as custom text on profile read.
 
 ### Context-only spellings
 
-276 spellings require context in prose. The name in parentheses is the
-restricted alias when it differs from the display name. A selected skill in an
-explicit profile list does not need a cue. A term in the second column gives
-evidence for the specific meaning, so a nearby unrelated technology is insufficient.
-The registry contains the full expressions and the allowed word order.
+287 spellings carry contextual or negative guards in `registry.json` and `registry.go`.
+`dbt`, `Airflow`, `Snowflake`, and `Postman` match unconditionally; `Helm`, `React`,
+`Microsoft Excel`, `DFM`, `iOS`, and `AWS` use negative-only checks for everyday prose or
+homonyms (`at the helm`, `react to`, `excel in`, `Direct Flash Module`, `Cisco IOS`/`NX-OS`,
+`AWS Certified Welding Inspector`). Non-strict context entries (`Flask`, `Calico`, `Spark`,
+`Ruby`, `Cypress`, `Hive`, `Apex`, `Prophet`, etc., plus all-caps `REST` in lists) also accept
+bare lines and short lists with skill or capitalized product neighbours. Strict homonyms and
+acronyms (`Go`, `C`, `R`, `SKILL`, `GCC`, `NoC`, `APS`, `ACE`, `GTM`, `Kong`, `VCS`, `MDM`,
+`AXI`, `SAIF`, `SBT`, `AVR`, `JPA`, `SSE`, `DSP`, `Roadie`, `SoC`, etc.) require explicit
+domain cues. The name in parentheses is the restricted alias when it differs from the display name.
 
 | Skill or restricted spelling | Reason for restricting it and examples of qualifying evidence |
 |---|---|
@@ -432,3 +444,41 @@ The registry contains the full expressions and the allowed word order.
 | Spring | Season or mechanical part. Require Java or a Spring component. |
 | Foundation | Broad educational and organizational noun. Require Zurb or CSS framework evidence. |
 | Gulp | Ordinary verb. Require build, bundling or JS development tooling. |
+
+## Live-trial audit (9,063 jobs)
+
+Reviewed all 1,716 matched skills in `trial.jsonl` and all 411 lines across 40 skill groups in `lost.jsonl` from `6a84055`:
+
+1. **Links and addresses:** `stripLinksAndEmails` removes `http(s)://`, `ftp://`, `mailto:`, `www.` links, email addresses, multi-label hostnames, and domain paths before tokenization (`https://jobs.citi.com/dei` no longer emits `HTTPS`), while preserving `HTTP/S`, `HTTPS`, `Render.com`, and `ASP.NET/C#`.
+2. **Wrong meanings:** `stripDegreeFields` masks degree-field lists (`Bachelors - Statistics`, `degree in Mathematics, Statistics or related`, `Bachelor's degree in Data Analytics, ... Statistics`) while keeping `strong statistics skills` and `degree of proficiency`. Added strict context/negative rules for `gtm` (`Google Tag Manager`), `kong` (`Hong Kong`), `vcs` (`VCs`), `dataflow` (`Reconfigurable Dataflow Unit`), `ant` (`Ant Financial` and VLSI `ANT`), `axi` (`Axi` forex), `saif` (`SAIF Partners`), `sbt` (`Software Builder Tools`), `avr` (power-grid `AVR`), `jpa` (`JPA partners`), `mdm` (Mobile Device Management), `sse` (Security Service Edge), `dsp` (ad-tech `DSP/SSP`), `roadie` (UPS Roadie), `aws certified` / `aws` (`AWS Certified Welding Inspector`), `rest assured` (`rest assured` prose), `dfm` (`Direct Flash Module`), `zoom` (`zoom out to empower teams`), `relay` (`DHCP client/server/relay`), `crystal` (`Crystal Reports`), and `ios` (`Cisco IOS`/`IOS-XR`/`NX-OS`).
+3. **Context relaxation:** Removed context requirement from `dbt`, `Airflow`, `Snowflake`, `Postman`; switched `Helm`, `React`, and `Microsoft Excel` to negative-only everyday-verb checks; enabled bare-line and short skill/capitalized-product list acceptance for non-strict context terms (`Flask`, `Calico`, `Spark`, `Ruby`, `Cypress`, `Hive`, `Apex`, `Prophet`, `Bootstrap`, `Cadence`) and all-caps `REST` in skill lists.
+4. **Versions:** Merged `JUnit 5`, `PCIe Gen3`–`6`, `DDR3`–`6`, `LPDDR4`–`5`, `HBM2`–`3`, `USB 2.0`/`3.0`/`4`, `AXI4`, `ARMv7`–`9`, and `OpenLane 2` as aliases on their base skills, and added `versionBase` fallback for unenumerated `<skill><digits>` tokens such as `Java21`, `C++20`, `DDR7`, `LPDDR6`.
+5. **Compounds and generic suffixes:** Merged `Linux administration` into `Linux` and removed `Data structures and algorithms` (moving `dsa` to `Data Structures`) so the phrase emits both `Data Structures` and `Algorithms`.
+
+### Kept losses in `lost.jsonl` (grouped by skill)
+
+All lines in `Airflow` (4), `Bootstrap` (2), `Calico` (3), `Cypress` (2), `Flask` (2), `Helm` (7), `Hive` (1), `JUnit` (3), `Microsoft Excel` (4), `PCIe` (3), `Postman` (3), `Prophet` (3), `React` (16), `Ruby` (1), `Snowflake` (18), `XA` (3), and `dbt` (13) are fixed. The kept losses below are intentional:
+
+- **ACE (3 kept; 1 fixed `18737` -> `IBM ACE`):** `21106` Microsoft Teams Adaptive Card Extensions, `15414` Guidewire ACE certification, `15362` IBM ACE Programming (now emits `IBM ACE` instead of AMBA `ACE`).
+- **APS (15 kept):** `24484, 24478, 26251, 24481, 26249, 11956` Genpact ADM-APS training academy; `19708, 16219, 16220, 13047, 24008` Wireless Access Points (`APs`); `16900, 1544, 17249` Advanced Planning & Scheduling enterprise software; `9905` mechanical CAD/PDM tool.
+- **ARM (3 kept):** `20970, 17437, 17790` Azure Resource Manager (`ARM`) templates rather than ARM CPU architecture (`17437` now emits `Azure Resource Manager`).
+- **AWS (30 kept):** 27 postings (`16965, 19705, 14178, 16299, 26887, 12445, 20318, 15021, 19000, 15398, 15407, 24486, 15660, 8191, 13828, 13847, 24631, 15864, 13905, 18299, 17713, 10971, 18395, 8792, 15461, 26602, 19266`) emit the specific AWS service or certification via longest-phrase specialization; `25211, 25223, 25230` are American Welding Society `AWS Certified Welding Inspector (CWI)`, not Amazon Web Services.
+- **Agile (9 kept; 27 fixed):** `13308, 13309` ("Agile, Smart and Dynamic IT Professionals"), `11271` ("adaptable agile engineer"), `817` ("agile world"), `13930` ("agile, innovative financial technology company") are ordinary adjectives; `919` is Broadcom Agile Requirements Designer; `6648` (`PRINCE2 Agile`) emits `PRINCE2` and `15413` (`Scaled Agile`) emits `SAFe`; `9053` ("using agile") and `9968` ("ITIL, Agile, or project/program") lack a nearby agile cue inside the 4-token window.
+- **Algorithms (30 kept; 10 fixed `11077, 2587, 5854, 2866, 11300, 1259, 2569, 5708, 10264, 10970`):** `625` ("our algorithms that respect privacy") and `626` ("spend pacing algorithms") describe company products; `9446, 5667, 5881, 7889, 2574, 9476, 9493, 9774, 11238, 9898, 9956` are generic/control/clinical/image-analysis algorithm prose without CS/data-structure/complexity cues; `9373, 256, 9475, 8467, 9474, 259, 375, 384, 407, 383, 557, 566, 624, 9658, 6274, 6287, 6187` already emit `Machine Learning`, `Deep Learning`, or `Computer Vision` without separate CS-algorithm cues.
+- **Apex (2 kept; 6 fixed):** `26736` (`Oracle EBS and APEX`) and `14382` (`Oracle APEX Technical Lead`) refer to Oracle APEX rather than Salesforce Apex.
+- **Azure (40 kept):** All 40 postings (`15202, 14956, 11852, 11924, 11926, 11929, 12079, 12082, 12095, 12369, 12413, 12708, 13017, 13021, 12709, 12069, 12089, 12093, 11925, 11477, 13019, 10323, 10712, 10734, 10356, 10501, 12166, 12165, 12167, 15149, 12947, 15232, 13705, 15714, 13906, 14856, 12422, 11214, 14229, 10264`) emit the specific Azure service or certification via longest-phrase specialization (`Microsoft Entra ID`, `Microsoft Certified Azure Solutions Architect`, `Azure SQL Database`, `Azure Key Vault`, `Azure Machine Learning`, `Azure Synapse Analytics`, `Microsoft Certified Azure Fundamentals`, `Azure AI Foundry`, `Azure Data Lake Storage`, `Azure Data Factory`).
+- **BMC (8 kept):** `18752, 11235, 12841, 25177, 20772, 26081, 14916, 25326` refer to BMC Software enterprise ITSM/monitoring/Control-M products, not Baseboard Management Controller (`BMC`).
+- **CDC (6 kept):** `19572, 19573, 19411, 16258, 13573, 18394` are Change Data Capture, which now emits `Change data capture` instead of Clock Domain Crossing (`CDC`).
+- **CHI (2 kept):** `5498` is ACM CHI conference and `10269` is chi-square tests, not AMBA CHI bus.
+- **Cadence (4 kept; 1 fixed `2956`):** `11416, 16852, 20146, 1575` emit `Cadence Virtuoso` specifically instead of bare vendor `Cadence`.
+- **Capacitor (4 kept):** `19947, 24523, 17004, 26396` are electronic decoupling / DC-link capacitors, not the Ionic Capacitor mobile framework.
+- **Cortex (13 kept; 6 fixed `20760, 10363, 15444, 15443, 18261` -> `Snowflake Cortex`, `25842` -> `Cortex`):** `16232, 25706, 15292, 23899, 2849, 24233, 15790, 15811, 6213, 17331, 18784, 25508` already emit `Snowflake Cortex`, and `18259` ("Snowpark, Cortex, Streamlit") is Snowflake Cortex rather than Palo Alto Cortex.
+- **GCC (21 kept):** `22862, 16327, 16446, 15717, 18868, 12732, 25297, 14194, 25785, 7735, 17850, 14325, 14326, 14328, 18882, 15287, 18877, 18878, 18879, 18881, 18930` are Global Capability Center, Gulf Cooperation Council, or FedRAMP GCC-High, not GNU Compiler Collection (`GCC`).
+- **Linux kernel (9 kept; 1 fixed `20166`):** `17309, 16846, 20458, 20229, 10977, 6381, 18757` are Microsoft `Semantic Kernel`; `25969` is Windows kernel (`WinDbg`); `2628` ("kernel programming, user space, system space") names no OS, Linux, or driver cue.
+- **NX (8 kept):** `12484, 2750, 13004, 13966, 26226, 19367` are Siemens NX CAD/PLM, and `17924, 25553` are Cisco `NX-OS`, not the Nx monorepo tool.
+- **NoC (8 kept; 2 fixed `15260, 15246`):** `25927, 20245, 17264, 17272, 13304, 21982, 25803, 26606` are Network Operations Center (`NOC`), not Network on Chip (`NoC`).
+- **REST (34 kept; 6 fixed `11733, 11275, 16954, 5854, 12790, 16184`):** `32, 14620, 16679, 15021, 17240, 15667, 8302, 72, 3184, 14971` are ordinary English ("rest", "data at rest"); `16707, 16709, 17137, 17138, 17142, 17144, 17145` are ordinary English "rest assured"; `15965, 16517, 16532, 16632, 13339, 15226, 12447, 13770, 15703, 11738, 11974, 13997, 14195, 9066, 14421` emit `REST Assured`; `8002` ("Django Rest") is Django REST Framework rather than a standalone `REST` list item; `13567` ("CRM REST Builder") is a Dynamics tool name.
+- **Shortcut (4 kept):** `19920, 16973, 14876, 18126` are the ordinary English noun/verb "shortcut".
+- **Spark (3 kept; 1 fixed `9053`):** `257` ("spark of ambition") is ordinary English; `15970, 10236` emit `PySpark` and `Spark SQL`.
+- **Spring (2 kept; 1 fixed `20508`):** `25672, 11902` emit `Spring Boot` via longest-phrase specialization.
+- **uv (1 kept; 2 fixed `17707, 17708`):** `18375` is 3D `UV mapping`, not Python `uv`.

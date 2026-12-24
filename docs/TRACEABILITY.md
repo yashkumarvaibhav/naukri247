@@ -7,7 +7,7 @@ the code is and which tests prove it. Auditors check it against the code._
 
 | Requirements | Implementation | Evidence |
 |---|---|---|
-| EX-F3, EX-F6, EX-15, CR-6 | `crawler/internal/skills/registry.json`, `registry.go`, frozen classifier in `catalog.go` | `TestClassifierIsolation`, `TestRegistryIntegrity`, `TestRegistryPhrases`, `TestOccurrenceCuesAndListBoundaries`, `TestExtractionVocabulary/dev` |
+| EX-F3, EX-F6, EX-15, CR-6 | `crawler/internal/skills/registry.json`, `registry.go`, frozen classifier in `catalog.go` | `TestClassifierIsolation`, `TestRegistryIntegrity`, `TestRegistryPhrases`, `TestOccurrenceCuesAndListBoundaries`, `TestLiveAuditFixes`, `TestExtractionVocabulary/dev` |
 | CR-7, CR-16 | `extract/coverage.go` v7, `store/migrate.go`, `store/reextract.go` | `TestSyncRepairsAliasOwnerOnce`, `TestSkillChangesPerJob`, `TestReextractPreviewAndResume`, experience and fresher suites |
 | MA-2, PR-1 | `tools/export-profile-catalog.go`, `profile-catalog.json`, `ProfileCatalog`, `Profiles`, `ResumeRules` | `TestRegistryNames`, `ProfileCatalogTest`, `profileCatalogCoversAllSourceSkillsRolesAndAliases`, CI export comparison |
 
