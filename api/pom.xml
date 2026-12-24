@@ -21,5 +21,16 @@
     <dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><scope>runtime</scope></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
   </dependencies>
-  <build><plugins><plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId><executions><execution><goals><goal>build-info</goal></goals><configuration><additionalProperties><sha>${release.sha}</sha></additionalProperties></configuration></execution></executions></plugin></plugins></build>
+  <build><plugins><plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId><executions><execution><goals><goal>build-info</goal></goals><configuration><additionalProperties><sha>${release.sha}</sha></additionalProperties></configuration></execution></executions></plugin>
+    <plugin>
+      <groupId>org.apache.maven.plugins</groupId>
+      <artifactId>maven-failsafe-plugin</artifactId>
+      <executions><execution><goals><goal>integration-test</goal><goal>verify</goal></goals></execution></executions>
+      <configuration>
+        <systemPropertyVariables>
+          <resume.jar>${project.build.directory}/${project.build.finalName}.jar</resume.jar>
+        </systemPropertyVariables>
+      </configuration>
+    </plugin>
+  </plugins></build>
 </project>

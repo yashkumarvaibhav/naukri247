@@ -131,6 +131,7 @@ public class CiServer {
     app.setDefaultProperties(
         Map.ofEntries(
             Map.entry("server.port", "8788"),
+            Map.entry(JobSeed.POOL_INIT, JobSeed.JIT_OFF),
             Map.entry("NAUKRI247_PUBLIC_ORIGIN", "http://127.0.0.1:4173"),
             Map.entry(
                 "NAUKRI247_AUTH_PEPPER",
@@ -301,6 +302,13 @@ public class CiServer {
           return body;
         };
     PROVIDERS.adminGallerySeed = galleryMode -> seedAdminGallery(context, galleryMode);
+    var fixtureRead = context.getBean(Jobs.class).read;
+    PROVIDERS.readJit = fixtureRead.queryForObject("SHOW jit", String.class);
+    PROVIDERS.seedStatistics =
+        fixtureRead.queryForObject(
+            "SELECT count(*) FROM pg_class WHERE reltuples > 0 AND oid IN"
+                + " ('jobs.jobs'::regclass, 'jobs.job_sources'::regclass)",
+            String.class);
     PROVIDERS.isolate =
         () -> {
           var lock = REQUESTS.writeLock();

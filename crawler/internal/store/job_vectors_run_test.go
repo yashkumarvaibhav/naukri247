@@ -42,6 +42,10 @@ func TestJobVectorsRunFillsTheDatabase(t *testing.T) {
 	if err != nil || result.Pending != 3 || result.Saved != 3 || result.Counts != (store.VectorCounts{Published: 3, WithVector: 3}) {
 		t.Fatalf("first run: %+v %v", result, err)
 	}
+	var planned float64
+	if err := pool.QueryRow(ctx, `SELECT reltuples FROM pg_class WHERE oid = 'jobs.job_vectors'::regclass`).Scan(&planned); err != nil || planned != 3 {
+		t.Fatalf("statistics after the run: %v %v", planned, err)
+	}
 	in.Postings[1].Title = "Backend Engineer 2"
 	if _, err := s.ApplyBoard(ctx, in); err != nil {
 		t.Fatal(err)

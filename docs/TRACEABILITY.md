@@ -1534,6 +1534,15 @@ Evidence in [skill-marks.md](reports/skill-marks.md). These rules supersede the 
 | MA-3, MA-3a, MA-6, MA-11, §11 | `MatchingJobs.Ranking.add`, card refresh, `scoreBrowse` and `AlertPublisher` share `Matching.scorePrepared`. | `MatchingJobsIntegrationTest` checks page parity, caps, ordering and the 20,000-candidate path. `AlertPublisherIntegrationTest` checks 79/80 and long lists in the digest. |
 | MA-C1 | Only the live control follows the new marks. | `ScoringComparisonTest` and `BlindPoolTest` check order, visibility, ties and toy grades. |
 
+## Small fixes 1
+
+- PR-3 / PR-4 / U-7 / U-8 — ResumeParser and ResumeReader isolate extraction and rules.
+  ResumeParserTest checks five endless loops, recovery, cancellation, shutdown and exclusive admission.
+  ResumePackagedIT checks the Boot jar, full drafts, timing, memory and error codes during Maven verify.
+  See [small fixes report](reports/small-fixes-1.md).
+- MA-3 / U-11 — For you card header wrapping in styles.ts. The connected for-you.spec.ts
+  checks company and heading rectangles and text ranges against the score, with gallery captures.
+
 ## Match by meaning · 2026-12-25
 
 Evidence: `docs/reports/match-by-meaning.md`. Off by default.

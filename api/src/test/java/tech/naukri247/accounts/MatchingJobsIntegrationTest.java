@@ -64,6 +64,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   @Autowired Profiles profiles;
   @Autowired ProfileCatalog catalog;
   @Autowired SearchPreferences searches;
+  @Autowired Jobs jobs;
   @Autowired MatchingJobsRead matchingRead;
   @Autowired Matching scorer;
   @Autowired JdbcTemplate db;
@@ -1066,6 +1067,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
 
   @Test
   void narrowsTheFullTwentyThousandCandidatePathAfterSqlFilters() throws Exception {
+    assertEquals("off", jobs.read.queryForObject("SHOW jit", String.class));
     var person = user(true);
     save(person, 0, "Go");
     try (var c = crawler();
@@ -1076,7 +1078,10 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       s.executeUpdate(
           "UPDATE jobs.jobs SET posted_at=(SELECT posted_at FROM jobs.jobs WHERE id=120005) WHERE"
               + " id=100001");
+      JobSeed.analyzePublishedJobs(c);
     }
+    // The visibility filter also reads this API-owned table.
+    db.execute("ANALYZE app.job_actions");
     long start = System.nanoTime();
     var broad =
         page(
@@ -1349,7 +1354,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       try (var c = crawler();
           var s = c.createStatement()) {
         s.executeUpdate("DELETE FROM jobs.jobs WHERE id BETWEEN 100001 AND 120005");
-        s.execute("VACUUM ANALYZE jobs.jobs, jobs.job_sources, jobs.job_vectors");
+        s.execute("VACUUM jobs.jobs, jobs.job_sources, jobs.job_vectors");
+        JobSeed.analyzePublishedJobs(c);
       }
     }
   }
@@ -1366,9 +1372,10 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
                  decode(repeat(md5(id::text), 24), 'hex')
           FROM jobs.jobs WHERE id BETWEEN 100001 AND 120000
           """);
-      s.execute("ANALYZE jobs.job_vectors");
       report("20,000 vectors written in one statement: %d ms", millisSince(start));
+      JobSeed.analyzePublishedJobs(c);
     }
+    db.execute("ANALYZE app.job_actions");
     for (int rows : new int[] {9_000, 20_000}) {
       long best = Long.MAX_VALUE;
       for (int i = 0; i < 3; i++) {

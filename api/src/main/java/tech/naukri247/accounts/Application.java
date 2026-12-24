@@ -9,6 +9,10 @@ import org.springframework.context.annotation.Bean;
 @SpringBootApplication
 public class Application {
   public static void main(String[] args) {
+    if (args.length == 1 && "--resume-reader".equals(args[0])) {
+      ResumeReader.run();
+      return;
+    }
     SpringApplication.run(Application.class, args);
   }
 

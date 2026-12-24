@@ -34,8 +34,8 @@ class ResumeController {
     try (var lease = parser.acquire()) {
       if (req.getContentLengthLong() > Resumes.LIMIT) throw new ApiError(413, "resume_too_large");
       byte[] bytes = req.getInputStream().readNBytes(Resumes.LIMIT + 1);
-      if (bytes.length > Resumes.LIMIT) throw new ApiError(413, "resume_too_large");
       try {
+        if (bytes.length > Resumes.LIMIT) throw new ApiError(413, "resume_too_large");
         var parsed = parser.parse(lease, bytes);
         Object out;
         if (req.getParameter("saveVersion") != null) {

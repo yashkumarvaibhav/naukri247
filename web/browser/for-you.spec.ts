@@ -776,3 +776,67 @@ test("All jobs updates visible scores after a Profile save and clears them on se
   expect(preview.ok()).toBe(true);
   expect(await preview.text()).not.toMatch(/data-browse-match|data-jobs-session|outside your search/);
 });
+
+test("For you score clears company and title at every card density", async ({ page, request }, info) => {
+  const widths = info.project.name === "mobile-360"
+    ? [320, 360, 600, 768]
+    : [900, 999, 1000, 1024, 1100, 1280, 1440, 1920];
+  info.setTimeout(90_000);
+  await isolatedSession(page, request, "match-geometry");
+  await saveProfile(page);
+  const cards = page.locator("[data-match-cards] .card");
+  for (const theme of ["light", "dark"]) {
+    await page.context().addCookies([{ name: "naukri247_theme", value: theme, url: ORIGIN }]);
+    await page.goto("/jobs");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    if (!(await cards.count())) await page.getByRole("button", { name: "For you", exact: true }).click();
+    await expect(cards).toHaveCount(20);
+    for (const state of ["closed", "open"]) {
+      if (state === "open") {
+        await cards.first().click();
+        await expect(page.locator(".match-why")).toBeVisible();
+      }
+      const columns = new Set<number>();
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.evaluate(() => document.fonts.ready);
+        await expect(cards.first()).toBeAttached();
+        columns.add(await cards.first().evaluate(card =>
+          getComputedStyle(card.parentElement!).gridTemplateColumns.split(" ").length));
+        const collisions = await cards.evaluateAll(nodes => {
+          const failures: string[] = [];
+          for (const card of nodes) {
+            const score = card.querySelector(".match-score")!;
+            const company = card.querySelector(".match-card-title .meta")!;
+            const title = card.querySelector("h2")!;
+            const original = [company.textContent, title.textContent, score.textContent] as const;
+            for (const sample of [original, ["21K School", "SeniorSoftwareEngineer".repeat(4), "100% · Strong match"],
+              ["LongCompanyName".repeat(6), "Senior Software Engineer", "100% · Strong match"]] as const) {
+              [company.textContent, title.textContent, score.textContent] = sample;
+              const badge = score.getBoundingClientRect();
+              for (const el of [company, title]) {
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                if ([el.getBoundingClientRect(), ...Array.from(range.getClientRects())].some(box =>
+                  box.left < badge.right && box.right > badge.left && box.top < badge.bottom && box.bottom > badge.top)) {
+                  failures.push(el.tagName);
+                }
+              }
+            }
+            [company.textContent, title.textContent, score.textContent] = original;
+          }
+          return failures;
+        });
+        expect(collisions, theme + " " + state + " " + width).toEqual([]);
+        if ([360, 768, 1024, 1280, 1920].includes(width)) {
+          await layout(page, info, "gallery-" + state, theme);
+        }
+      }
+      if (state === "closed") {
+        const required = info.project.name === "mobile-360" ? [1, 2] : [3, 4];
+        expect([...columns]).toEqual(expect.arrayContaining(required));
+      }
+    }
+    await page.getByRole("link", { name: "Back to results" }).click();
+  }
+});

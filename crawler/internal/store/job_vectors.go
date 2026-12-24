@@ -145,7 +145,13 @@ func (s *Store) CountVectors(ctx context.Context, model, recipe string) (VectorC
 
 // FinishVectorRun records a completed run. The API pauses the feature when this record is old
 // or covers too few jobs.
+//
+// The first run fills an empty table within minutes. Without fresh statistics PostgreSQL would go
+// on planning for an empty one, so the run refreshes them itself.
 func (s *Store) FinishVectorRun(ctx context.Context, model, recipe string) (VectorCounts, error) {
+	if _, err := s.pool.Exec(ctx, `ANALYZE jobs.job_vectors`); err != nil {
+		return VectorCounts{}, err
+	}
 	c, err := s.CountVectors(ctx, model, recipe)
 	if err != nil {
 		return c, err

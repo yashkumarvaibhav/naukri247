@@ -774,6 +774,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
               + " FROM jobs.jobs j"
               + " CROSS JOIN LATERAL (SELECT board_id FROM jobs.job_sources LIMIT 1) b"
               + " WHERE j.title LIKE 'plan-fixture-%'");
+      JobSeed.analyzePublishedJobs(c);
     }
     try {
       Long published = db.queryForObject("SELECT count(*) FROM jobs.published_jobs", Long.class);
@@ -1065,6 +1066,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
             FROM jobs.jobs CROSS JOIN generate_series(1, 23) AS n WHERE id = 9015
             """);
         JobSeed.confirmFixtures(c, 9101, 9123);
+        JobSeed.analyzePublishedJobs(c);
+        db.execute("ANALYZE app.job_actions");
         String filter = "/api/jobs?fresher=1&type=internship&q=cursor+fixture";
         var first = json(filter);
         assertEquals(22, ((Number) first.get("total")).intValue());

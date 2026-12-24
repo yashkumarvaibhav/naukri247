@@ -5,8 +5,8 @@
 - 2026-12-25: design, from main `77af26e`, branch `task/match-by-meaning`.
 - 2026-12-25: approved with corrections. The corrections are worked into the text below.
 - 2026-12-25: built. Crawler command, migration, API, tests, SPEC MA-12 and TRACEABILITY are done, switched off.
-- **Still open:** (1) merge main when the orchestrator says so: small fixes (JIT off in the test databases), then the
-  67 new skills. (2) Run `refit.sh` again after the new skills and commit the table. (3) Put that table into the
+- 2026-12-25: main `d7387fd` merged (small fixes and the stable 20,000-job setup).
+- **Still open:** (1) merge main again when the 67 new skills are there. (2) Run `refit.sh` again after the new skills and commit the table. (3) Put that table into the
   lab's `./score` for the repeated hidden test.
 
 ## Results
@@ -31,11 +31,11 @@ order 0.7762, the tested lab table 0.7775. 5 of 1,116 graded pairs differ by mor
 **The real model step** ran on Mudit's server with 200 lab jobs through the command's own input and output format: lowest
 cosine 0.9999 to the lab vectors, on the CPU and on the GPU. 36 seconds on 8 CPU cores, 6 seconds on GPU 0.
 
-**The flipping test** `narrowsTheFullTwentyThousandCandidatePathAfterSqlFilters`: PostgreSQL's JIT compiler. Without
-statistics the query is estimated at cost 3,250 and takes 0.39 seconds. After ANALYZE the estimate is 679,343, above
-`jit_above_cost` (100,000). The query itself still takes 0.4 seconds, but compiling 117 functions adds 1.1. Both plans are in
-run 51676640030 (states 2 and 4). The fix is on another branch. The probe code is removed. Until that fix is merged,
-`meaningStaysWithinItsLimitsForTwentyThousandJobs` can hit the same 3-second limit, because it runs the same query.
+**The flipping test** `narrowsTheFullTwentyThousandCandidatePathAfterSqlFilters`: the orchestrator found the main cause and fixed
+the setup on main. PostgreSQL still had statistics from nearly empty tables, expected 20 rows and got 20,032. My first
+explanation, the JIT compiler, was only part of it: in run 51676640030 it added 1.1 seconds to a 0.4-second query. It is now off in the
+tests, like on the live database. My own 20,000-job test uses the new setup. For the same reason the `job-vectors` command runs
+`ANALYZE` on its table at the end of each run, because the first fill turns an empty table into a full one within minutes.
 
 ## What was not checked
 

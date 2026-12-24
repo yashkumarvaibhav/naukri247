@@ -826,7 +826,11 @@ input[type="search"], input[type="text"], input[type="number"] {
 .matching-band-title { font-size:16px; margin:4px 0 8px; }
 .matching-page-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
 .match-card-head { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:8px; }
-.match-card-title { display:grid; gap:4px; min-width:0; }
+/* Keep the score beside a readable title when both fit, otherwise give it its own line. */
+.card .match-card-head { display:flex; flex-flow:row-reverse wrap; }
+.match-card-title { flex:1 1 10rem; display:grid; grid-template-columns:minmax(0,1fr); gap:4px; min-width:0; }
+.match-card-title h2 { overflow-wrap:anywhere; }
+.card .match-card-head .match-score { order:-1; flex:none; }
 .match-score { font-weight:600; max-width:100%; }
 .match-score[data-band="0"], .match-skills { color:var(--ok); }
 .match-score[data-band="1"] { color:var(--info); }

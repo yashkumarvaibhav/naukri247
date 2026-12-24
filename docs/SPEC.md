@@ -789,7 +789,7 @@ provide a bounded re-extraction plan for previously stored listings.
 - **PR-3 Resume upload:** PDF or DOCX, ≤ 2 MB, read in memory. A private copy is kept only after
   an explicit profile save, only when the user opts in and storage is configured (production default: none).
   R2 uses the S3-compatible storage interface; resume_uploads contains metadata only. Users can delete copies. Extract text (PDF text layer / DOCX XML),
-  split into sections with rules (inside the Spring Boot API on Azure — PDFBox for PDF, POI for DOCX; never on
+  split into sections with rules (in a single-use JVM launched by the Spring Boot API on Azure — PDFBox for PDF, POI for DOCX; never on
   Mudit's server), map to PR-1 fields, match skills against the skill dictionary (MA-2), and show a
   **draft profile for review** — nothing is saved until the user confirms; every field stays editable.
   Link targets come from PDF URI annotations, DOCX hyperlink relationships and visible URLs; no URL is fetched.
@@ -802,7 +802,10 @@ provide a bounded re-extraction plan for previously stored listings.
   bullets fill the existing structured PR-1 fields. Month dates stay `YYYY-MM`; year-only dates are retained for
   review without inventing a month. Uncertain text stays editable and marked Check this; section boundaries
   prevent experience from being appended to projects. All 04c input, expansion, text, timeout and admission
-  limits remain in force. User-facing API copy uses **resume** (D-057).
+  limits remain in force. One slot covers admission through child exit. Extraction and rules share a five-second
+  deadline. Kill and reap the child on timeout, interruption or shutdown. Pass data only through pipes with
+  an empty child environment and bounded memory. A timeout permits the next upload without an API restart.
+  User-facing API copy uses **resume** (D-057).
   **No AI parsing in v1** (no AI budget; future feature, QUESTIONS Q-05).
 - **PR-4 Parse failures** give a specific message and a way forward (copy in UX-SPEC §6): wrong file type, too large,
   password-protected, scanned image with no text, empty/unsupported layout, partial parse (show what was found and
@@ -888,6 +891,8 @@ provide a bounded re-extraction plan for previously stored listings.
   Classification stays on its existing 161-skill dictionary. See EX-F3, EX-F6 and EX-15.
 - **MA-3 Bands:** 80%+ "Strong match", 60–79% "Good match", 40–59% "Possible match", below 40% hidden behind
   "Show more". MA-3a limits the band when experience is unverified. The % is shown on every job card.
+  In For you, keep the percentage badge clear of company and title text across one to four columns
+  at 320–1920 px, including long unbroken words and both panel states.
 - **MA-1b Extraction-aware:** Use per mille. If the profile has no skills, award 500 on
   every job. Otherwise, award 150 when the job lists no skills (58% at most overall).
   Both cases have missing skill evidence. Otherwise count each distinct skill once,

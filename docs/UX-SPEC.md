@@ -234,6 +234,9 @@ changed (different session); a sign-out in another tab (BroadcastChannel) scrubs
 can't be reached, a quiet notice says "We can't reach our servers right now. Your draft is still here."
 with **Check again**; the draft stays visible.
 
+A read that exceeds five seconds shows the existing timeout message. The user can immediately try another
+file. A concurrent upload still shows the existing busy message.
+
 **Copy.** "resume" everywhere users read it (no accents, D-057). No filler lines (e.g. no "Save a little at
 a time…", "No AI is used", "Completion is advisory…", "Personalized matching is coming separately").
 
@@ -323,6 +326,8 @@ profile gives a short prompt and **Finish profile**. The first search starts wit
 user has a saved default. Results are grouped into **Strong match**, **Good match** and
 **Possible match**. Each card shows its percentage, compact reasons when available, and the experience-level chip for a
 supported reason. Title-derived years carry **Naukri24x7 suggested**. **Show more** includes scores below 40%.
+The score stays at the top right. On narrower cards the company and title wrap below it.
+Long words can break within the card, including while the job panel is open.
 
 Opening a ranked card places **Why this job** above the existing detail, with up to three matched skills,
 two missing skills, and one line each for experience and location. A listing edit can leave an explanation
