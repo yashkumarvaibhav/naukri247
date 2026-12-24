@@ -7,6 +7,7 @@ the code is and which tests prove it. Auditors check it against the code._
 
 | Requirements | Implementation | Evidence |
 |---|---|---|
+| EX-15, MA-1b | `extract/ignored_clauses.go`, `ignored_clauses.json`, `skill_sections.go`, extraction-only `skills/registry.go` | `TestAuditHoldoutSkills/ReviewedClauses`, `TestReviewedClauseLoader`, `TestReviewedClauseBoundaries`, `TestWorkAfterEmployerReview` |
 | EX-0, EX-15, MA-1b | `extract/skill_employer.go`, `extract/skill_sections.go` | `TestAuditHoldoutSkills/CompanyLines`, `TestEmployerProseInEverySection`, `TestRoleEvidenceBesideEmployerText`, `TestCandidateHeadings` |
 | EX-F3, EX-15, CR-6 | `skills/registry.json` Context and `skills/registry.go` | `TestIndustryMeanings`, `TestClassifierIsolation`, `TestRoleEvidenceBesideEmployerText` |
 | EX-0, EX-15, MA-1b | `extract/skill_sections.go`, `coverage.go`, `details.go` | `TestSkillsFromDutiesPostings`, `TestSkillSectionBoundaries`, `TestLongSkillListsNeedRoleEvidence`, `TestAuditHoldoutSkills/DutiesDev` |

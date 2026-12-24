@@ -1,6 +1,8 @@
 # Skills from duties and outside recognized sections
 
 ## Progress
+- [First implementation run 51616149716](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51616149716) at `3f78f93` passed the 447 keep lines, all reviewed digests, the twelve work cases, loader, company and dev checks. The recruiter warning “will never ask” failed in all five sections. Fixed the intervening negation in `d20dfc8`.
+- [Red run 51614929821](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51614929821) at `fda7f9b` reproduced all seven reported losses plus the three “we use/build” losses. All 447 keep cases passed before the change. The exclusion file was absent as expected. The loader tests followed before the implementation.
 - Resumed at `99371a8` for the hand-reviewed repeated-clause list. Added regression cases for the twelve work examples, the 447 keep clauses and 175 negative digest references before changing production code.
 
 - [Crawler run 51611517689](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51611517689) passed at `a693712`. The final test addition also replays the supplied heading and preceding line. Production extraction stays at the measured revision.
@@ -19,7 +21,29 @@
 
 - [Crawler run 51606615960](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51606615960) passed on `b02bcb6`, including the database-backed race suite, benchmarks and both builds. Final evidence changes add duty ordering, non-skill coverage checks across all 80 examples, and a separate direct qualification metric alongside the original holdout score.
 
-## Employer prose results and every miss
+## Reviewed clauses · current round
+
+The owner found 50 false positives on 61 unseen employer sentences and real work in roughly 30% of sampled dropped lines at `99371a8`. This round replaces the broad employer, named-subject, awards and recruiting-pitch patterns with an exact reviewed exclusion. No title-frequency threshold runs in production.
+
+- **175 negative references, 169 unique SHA-256 digests.** Normalization merges six pairs (154/155, 308/370, 309/371, 372/373, 445/447 and 504/506). The two Glance/InMobi pairs retain both employers. No keep row shares a negative digest. The loader rejects invalid hashes, empty or malformed metadata, duplicate employers within entries, duplicate digests, unknown fields and extra JSON documents. The review and refresh process is in [EXTRACTION](../EXTRACTION.md#reviewed-employer-clauses-ex-15).
+- **447/447 keep clauses retained every listed skill without headings.** No heading-dependent misses. All twelve supplied work examples are covered unheaded, required, preferred and under responsibilities.
+- **Evidence scope.** The independent negative fixture stores only source indices and expected hashes. CI compares every reference with the loaded exclusion index and checks for extras. Full sentence replays use the 50 existing company negatives in all five section contexts plus the separate contextual company benchmark. The suite does not reconstruct the remaining negative sentences from hashes. No new full negative texts were committed.
+- **Company sample.** All 50 negative examples are in the reviewed set, so this is a regression check on known data. The 33 keep examples remain separate from the exclusion list. The 80-row dev fixture and its two prior label disagreements are unchanged. The hidden set and full live archive have not been replayed here.
+- **Test scope change.** The earlier every-section test had synthetic sales pitches whose only exclusion was the removed wording rules. Replaced those assertions with all 50 reviewed company negatives and kept independent synthetic checks for conventional customer introductions, hiring and benefits. An unseen pitch can now pass through until reviewed. No synthetic hashes were added to the production list.
+- **Label review.** Rows 372/373 are borderline. They direct the worker to follow confidentiality and HIPAA requirements but read like a standard company policy. Kept the supplied negative verdict. No other verdicts were overridden.
+
+### Reasons for the work losses
+
+| Work evidence | Earlier cause and change |
+|---|---|
+| Systems Developer and Senior Staff Architect | A capitalized role followed by “provides” looked like a company subject. Removed that inference. |
+| AI coding assistants | “use AI” followed by “review” looked like applicant screening. Screening now needs an applicant or application object. |
+| New models in this role, testing tools, services and stacks | The previous filter treated “we create”, “we use” and “we build” as corporate claims. These work descriptions pass. The extraction dictionary also recognizes capitalized Go after a framework/database in an explicit use list. |
+| HBM team and .NET background | Recruiting openers such as “Join the” and “If you are passionate” discarded the entire duty or qualification. Removed those openers. |
+| Nexus application on AWS | A named subject followed by a platform description suppressed the implementation detail. Removed the named-subject filter. |
+| Claims data and reimbursement workflows | Generic benefits words can describe work. Perk detection now requires concrete benefits language. |
+
+## Prior employer prose results at 99371a8
 
 The baseline at `9254ab4` was measured by the owner on 9,063 postings. Jobs without skills fell from 2,033 to 215, with unchanged years, fresher, level and classifier. The owner confirmed the long requirement lists and preferred assignments. Five of 14 hidden negatives leaked skills. Those live and hidden results belong to the prior revision. Neither set is available for a new run here.
 
@@ -29,7 +53,7 @@ On the supplied `company.jsonl`, **82/83 correct (98.8%)**. Of 50 negatives, 49 
 
 `skill_employer.go` checks employer and product predicates, investor and award language, benefits and recruiting notices within each clause. Team engineering work and direct candidate evidence remain eligible. Recruiter contact warnings take precedence over team wording. The context rules for ECR, CISA and FishEye reject unrelated industry meanings. An extraction-only programming cue recognizes capitalized Go in “services in Go”. The classifier and skill entries are unchanged.
 
-## Current dev results and every miss
+## Dev results at 99371a8 and label disagreements
 
 **78/80 (97.5%), zero negative leaks** against the original unedited labels. The earlier score was 79/80. With only the newly requested interpretation of row 24 applied to scoring, the result is **79/80**. No fixture labels were changed.
 

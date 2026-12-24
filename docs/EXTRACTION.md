@@ -87,11 +87,10 @@ construction cue such as “services in Go” counts in the extraction reader. C
   optional wording applies to the clause. Explicit required evidence wins across lists.
 - “Ideally, you’ll have” is preferred. “Required”, “The experience we need” and
   expanded headings about what candidates need or bring are required.
-- Check each clause for employer descriptions, product marketing, customers, funding,
-  awards, perks and equipment, application notices and recruiting pitches, even after
-  a requirements heading. A repeated sentence can still be a real requirement.
-  Keep candidate requests, named tools the candidate uses, team engineering work
-  and explicit stacks. No company lookup or repetition threshold is involved.
+- Check all sections for reviewed employer boilerplate and narrow product introductions,
+  legal, recruitment and benefit notices. Keep descriptions of work such as “we use” and
+  “we build”, as well as duties in benefits or recruitment software. Within an explicit
+  tool list, capitalized Go after a framework or database also counts (“we use React and Go”).
 - Under responsibilities or unfamiliar headings, qualification cues such as “proficient in”
   give required evidence. Other work supplies up to 40 distinct skills in posting order,
   stored sorted in `details.skills_duties`. Keep employer and product descriptions, perks,
@@ -100,6 +99,36 @@ construction cue such as “services in Go” counts in the extraction reader. C
   and medium confidence. Otherwise retain the high-confidence requirements. Recompute
   all three fields on refresh. Only required and preferred feed the existing skill union.
   The separate duty field stays internal. The extraction version remains 7.
+
+### Reviewed employer clauses (EX-15)
+
+The crawler embeds [ignored_clauses.json](../crawler/internal/extract/ignored_clauses.json).
+Membership excludes a whole clause from required, preferred and duty evidence in every
+section. Only the normalized SHA-256 digest participates in matching. Employer names and
+the first four normalized words (or all words for a shorter clause) help reviewers identify
+the entry. The same wording is suppressed across employers. Changing a word gives a new
+candidate for review. The classifier, experience reader and original posting text stay intact.
+
+To refresh the list from our own public job texts, follow these steps.
+
+1. Use the crawler’s `skillClauses` boundaries on the same plain text as extraction.
+   Collect skill-bearing clauses before the reviewed exclusion, counting distinct job
+   titles separately within each employer. Include existing entries during review.
+2. Review clauses seen in at least four distinct titles for one employer by hand, with
+   surrounding text. Mark actual work, requirements and tech stacks `keep` even when they
+   repeat. Mark employer background, notices, equipment and perks `none`. Resolve any
+   disagreement for identical normalized text before publishing.
+3. Apply `normalizeClause` from `ignored_clauses.go`. Lowercase, separate runs of Unicode
+   letters and decimal digits at every other character, and join the words with one ASCII
+   space. Hash the UTF-8 bytes without a trailing newline using SHA-256. Use 64 lowercase
+   hexadecimal characters. For each unique `none` digest write one object with `hash`,
+   `employers` (distinct names) and `first` (at most four words). Sort by hash for review.
+   Keep complete negative sentences out of the embedded list.
+4. Refresh the independent test references in `testdata/repeated.jsonl`. Preserve row
+   numbers, the expected hash for each negative and text and expected skills for positives.
+   Check normalization collisions, review removals and adjust fixture counts to the reviewed
+   batch. CI runs `TestAuditHoldoutSkills/ReviewedClauses`, the strict loader tests, work
+   regressions and the separate company and dev samples. A malformed list fails startup.
 
 ## 3. Fields
 

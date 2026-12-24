@@ -876,9 +876,11 @@ provide a bounded re-extraction plan for previously stored listings.
   stated under headings or in explicit prose. Inline optional cues count as preferred and a clearly
   required occurrence wins if a skill appears in both. Ambiguous aliases require nearby skill evidence.
   A separate crawler pass reads qualification clauses under duties or unfamiliar headings.
-  Exclude employer and product descriptions, perks, recruiting notices and sales
-  pitches in any section. Keep explicit skills, stacks and team work even when the
-  text repeats across titles or a tool shares a name with the employer.
+  In every section exclude exact normalized clauses reviewed as employer boilerplate
+  (EX-15), plus clear company introductions, perks and applicant notices. Repetition
+  across four or more distinct titles at one employer queues a clause for manual review.
+  Keep actual work, explicit stacks and requirements even when repeated. Match the
+  reviewed digest across employers and keep the source text unchanged.
   Store at most 40 distinct duty skills internally. Use them as medium-confidence required
   skills only where no required evidence exists. Keep `skills_duties` out of API responses
   and screens. The read-only re-extraction preview counts jobs gaining their first skill,
