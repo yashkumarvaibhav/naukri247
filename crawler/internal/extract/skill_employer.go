@@ -8,10 +8,10 @@ import "regexp"
 var (
 	// Hiring notices, fraud, accommodations and application data. A job
 	// building a recruiting product is still work.
-	applicantRights = regexp.MustCompile(`(?i)\b(?:right to (?:have a copy|access your)|(?:request|requires?|need) (?:an? )?accommodations?|you (?:can|may) (?:request|opt out))\b`)
+	applicantNotice = regexp.MustCompile(`(?i)\b(?:(?:recruiters?|recruiting team|hiring team) (?:may|will|never|only)|right to (?:have a copy|access your)|(?:request|requires?|need) (?:an? )?accommodations?|you (?:can|may) (?:request|opt out))\b`)
 	hiringNotice    = regexp.MustCompile(`(?i)\b(?:` +
 		`automated employment decision|notice (?:for|to) (?:[\w-]+ ){0,5}applicants|recruit(?:ing|ment) (?:communications?|purposes)|` +
-		`(?:recruiters?|recruiting team|hiring team) (?:may|will|never|only)|legitimate (?:interview|recruit|job)|(?:fake|fraudulent|unauthorized) (?:recruiters?|job|offers?|hiring)|` +
+		`legitimate (?:interview|recruit|job)|(?:fake|fraudulent|unauthorized) (?:recruiters?|job|offers?|hiring)|` +
 		`scammers?|impersonat(?:ing|ion)|(?:our|the) (?:interview|recruitment|hiring) process|interviewing inclusive|` +
 		`(?:we|[\w.-]+) (?:may |also )?(?:use|uses|utili[sz]e) (?:ai|artificial intelligence|machine learning|automated)\b.{0,100}\b(?:screen|assess|evaluat|review|recruit|hir|applic|candidate)\w*|` +
 		`(?:ai|artificial intelligence|machine learning|automated) (?:tools?|systems?) (?:may be |are |will be )?used (?:in|for|to) (?:our )?(?:hir|recruit|screen|evaluat|assess)\w*)\b`)
@@ -36,7 +36,7 @@ var (
 )
 
 func employerCopy(s string) bool {
-	if recruitingPitch.MatchString(s) || applicantRights.MatchString(s) {
+	if recruitingPitch.MatchString(s) || applicantNotice.MatchString(s) {
 		return true
 	}
 	if workSubject.MatchString(s) {
