@@ -302,7 +302,13 @@ public class CiServer {
           return body;
         };
     PROVIDERS.adminGallerySeed = galleryMode -> seedAdminGallery(context, galleryMode);
-    PROVIDERS.readJit = context.getBean(Jobs.class).read.queryForObject("SHOW jit", String.class);
+    var fixtureRead = context.getBean(Jobs.class).read;
+    PROVIDERS.readJit = fixtureRead.queryForObject("SHOW jit", String.class);
+    PROVIDERS.seedStatistics =
+        fixtureRead.queryForObject(
+            "SELECT count(*) FROM pg_class WHERE reltuples > 0 AND oid IN"
+                + " ('jobs.jobs'::regclass, 'jobs.job_sources'::regclass)",
+            String.class);
     PROVIDERS.isolate =
         () -> {
           var lock = REQUESTS.writeLock();

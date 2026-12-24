@@ -579,6 +579,17 @@ public final class JobSeed {
            WHERE id IN (9002, 9024)
           """);
     }
+    analyzePublishedJobs(c);
+  }
+
+  // Refresh the base tables of published_matching_jobs as their crawler owner after bulk loads.
+  static void analyzePublishedJobs(Connection crawler) throws SQLException {
+    try (var statement = crawler.createStatement()) {
+      statement.execute(
+          "ANALYZE jobs.jobs, jobs.companies, jobs.apply_link_overrides, jobs.job_moderation,"
+              + " jobs.job_sources, jobs.board_quarantine, jobs.boards, jobs.last_checked_backfill,"
+              + " jobs.publication_holds");
+    }
   }
 
   private static void monthFacts(Connection c, long id, boolean marked, Integer min, Integer max)

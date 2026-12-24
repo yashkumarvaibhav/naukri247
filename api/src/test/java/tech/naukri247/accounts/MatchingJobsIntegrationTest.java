@@ -1045,45 +1045,6 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         slugs(page(person, search(newest, newestCursor))));
   }
 
-  private void explainSmallStatistics(User person, String body) {
-    var asOf = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
-    var profile = searches.matchingProfile(person.id, asOf);
-    var query =
-        MatchingFilters.parse(
-                Profiles.JSON.readTree(body).path("filters"),
-                profile.document().path("preferences"),
-                profile.years(),
-                asOf,
-                catalog)
-            .search();
-    var where =
-        matchingRead.filters(
-            person.id, query, Matching.ProfileSignals.fromDocument(profile.document()));
-    // Capture the exact production statement and bindings on a private instance only.
-    var probe = new MatchingJobsRead(jobs, catalog);
-    var diagnostic =
-        new JdbcTemplate(Objects.requireNonNull(jobs.read.getDataSource())) {
-          @Override
-          public void query(String sql, org.springframework.jdbc.core.RowCallbackHandler callback,
-              Object... args) {
-            var explain = new JdbcTemplate(Objects.requireNonNull(getDataSource()));
-            explain.setQueryTimeout(180);
-            explain.setFetchSize(128);
-            System.out.println("PLANPROBE jit=" + queryForObject("SHOW jit", String.class));
-            queryForList(
-                    "SELECT relname, reltuples FROM pg_class WHERE oid IN"
-                        + " ('jobs.jobs'::regclass, 'jobs.job_sources'::regclass,"
-                        + " 'jobs.companies'::regclass, 'jobs.boards'::regclass)")
-                .forEach(row -> System.out.println("PLANPROBE " + row));
-            explain.queryForList("EXPLAIN (ANALYZE, BUFFERS) " + sql, String.class, args)
-                .forEach(line -> System.out.println("PLANPROBE " + line));
-          }
-        };
-    diagnostic.setQueryTimeout(jobs.read.getQueryTimeout());
-    org.springframework.test.util.ReflectionTestUtils.setField(probe, "read", diagnostic);
-    probe.candidates(where, MatchingJobs.CANDIDATE_CAP, ignored -> {});
-  }
-
   @Test
   void narrowsTheFullTwentyThousandCandidatePathAfterSqlFilters() throws Exception {
     assertEquals("off", jobs.read.queryForObject("SHOW jit", String.class));
@@ -1092,11 +1053,6 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     try (var c = crawler();
         var s = c.createStatement()) {
       job(c, 100001, "Pune", 0, 1, "{}");
-      s.execute(
-          "ANALYZE jobs.jobs, jobs.companies, jobs.apply_link_overrides, jobs.job_moderation,"
-              + " jobs.job_sources, jobs.board_quarantine, jobs.boards, jobs.last_checked_backfill,"
-              + " jobs.publication_holds");
-      db.execute("ANALYZE app.job_actions");
       s.executeUpdate(
           """
           INSERT INTO jobs.jobs
@@ -1114,14 +1070,17 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       s.executeUpdate(
           "UPDATE jobs.jobs SET posted_at=(SELECT posted_at FROM jobs.jobs WHERE id=120005) WHERE"
               + " id=100001");
+      JobSeed.analyzePublishedJobs(c);
     }
-    String broadRequest =
-        search(
-            "\"experienceMin\":null,\"experienceMax\":null,\"locations\":[],\"remoteIndia\":false",
-            null);
-    explainSmallStatistics(person, broadRequest);
+    // The visibility filter also reads this API-owned table.
+    db.execute("ANALYZE app.job_actions");
     long start = System.nanoTime();
-    var broad = page(person, broadRequest);
+    var broad =
+        page(
+            person,
+            search(
+                "\"experienceMin\":null,\"experienceMax\":null,\"locations\":[],\"remoteIndia\":false",
+                null));
     System.out.println(
         "20k broad page ms: " + Duration.ofNanos(System.nanoTime() - start).toMillis());
     assertEquals(true, broad.get("narrowed"));
