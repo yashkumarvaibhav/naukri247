@@ -146,3 +146,22 @@ func TestFillInlineHeadings(t *testing.T) {
 		}
 	}
 }
+
+func TestFillStoredCraftDuties(t *testing.T) {
+	const text = "Requirements: SQL\nResponsibilities: Own the product roadmap.\nPreferred: User stories"
+	for _, tc := range []struct{ roles, required, preferred, source string }{
+		{`{"primary":[{"id":"product_management"}]}`, "Product roadmap|SQL", "User stories", "duties"},
+		{`{"primary":[{"id":"technical_program"}]}`, "Product roadmap|SQL", "User stories", "duties"},
+		{`{"primary":[{"id":"backend"}],"secondary":[{"id":"product_management"}]}`, "SQL", "Product roadmap|User stories", "rules"},
+		{`{"legacy_flat":true}`, "SQL", "Product roadmap|User stories", "rules"},
+	} {
+		got, err := ExtractStoredCoverage("Engineer", text, "full-time", []byte(`{"role_evidence":`+tc.roles+`}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got.required, skillLabels(tc.required)) || !slices.Equal(got.preferred, skillLabels(tc.preferred)) ||
+			!slices.Equal(got.duties, []string{"Product roadmap"}) || got.requiredSource != tc.source {
+			t.Errorf("%s: required=%q preferred=%q duties=%q source=%s", tc.roles, got.required, got.preferred, got.duties, got.requiredSource)
+		}
+	}
+}

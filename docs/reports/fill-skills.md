@@ -11,6 +11,8 @@
 
 - [Crawler 51684662398](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51684662398) passed 43 of the 44 supplied targets. Linux was masked by Linux kernel. Go-to-market was mistaken for a preposition in a team name. Added explicit nested literals, tightened team context, and kept DRAM out of product portfolios. The original vocabulary sample treated several newly requested skills as extras. Added mandatory labels for enterprise architecture (12), stakeholder management (13), relational databases (32) and product roadmap (83). The 120 lines are unchanged, the required count rose from 166 to 170 and both quality thresholds are unchanged. The Jira/Postman case now also requires Defect management for “bug-tracking tool”.
 
+- [Crawler 51685846794](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51685846794) passed all 44 supplied targets and the vocabulary sample. It exposed two remaining overlaps in other tests. Preserve Integration testing in “system integration testing” and Lean in “Lean Six Sigma”. The older catalog differed in [API 51685846780](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51685846780), whose artifact supplied the refreshed spellings.
+
 ## What changed
 
 1. Count distinct names in direct requirements and preferences together, after resolving spelling variants. If there are fewer than three, add the first 40 distinct duty names. At three or more, duties stay internal. An explicit requirement beats a preference. Repeating the same requirement in the duties does not reduce confidence.
