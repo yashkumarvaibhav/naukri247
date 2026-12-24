@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -35,6 +36,7 @@ func (c ReextractCounts) Format(phase string) string {
 type ReextractResult struct {
 	Scanned, Eligible, Updated                        int
 	Before, After                                     ReextractCounts
+	gained, lost                                      skillChanges
 	YearsGained, YearsLost, YearsRaised, YearsLowered int
 	Calibration                                       []extract.CohortCalibration
 	SuggestionsChanged                                int
@@ -65,10 +67,45 @@ func (r ReextractResult) FormatYearChanges() string {
 		r.YearsGained, r.YearsLost, r.YearsRaised, r.YearsLowered)
 }
 
+type skillChanges struct {
+	jobs   int
+	counts map[string]int
+}
+
+// Compare each published job separately. Renames count on both sides, and
+// a change of qualification band alone does not add or remove a skill.
+func (c *skillChanges) record(side, other map[string]bool) {
+	changed := false
+	for name := range side {
+		if other[name] {
+			continue
+		}
+		if c.counts == nil {
+			c.counts = make(map[string]int)
+		}
+		c.counts[name]++
+		changed = true
+	}
+	if changed {
+		c.jobs++
+	}
+}
+
+func (c skillChanges) writeTop(out *strings.Builder, label string) {
+	names := slices.Sorted(maps.Keys(c.counts))
+	slices.SortStableFunc(names, func(a, b string) int { return c.counts[b] - c.counts[a] })
+	for _, name := range names[:min(20, len(names))] {
+		fmt.Fprintf(out, "%s=%q jobs=%d\n", label, name, c.counts[name])
+	}
+}
+
 // FormatSkillChanges reports how many published jobs carry each audited
 // skill on either side of the dry run. Required and preferred count once.
 func (r ReextractResult) FormatSkillChanges() string {
 	var out strings.Builder
+	fmt.Fprintf(&out, "jobs_gaining_skills=%d jobs_losing_skills=%d\n", r.gained.jobs, r.lost.jobs)
+	r.gained.writeTop(&out, "gained")
+	r.lost.writeTop(&out, "lost")
 	for i, name := range auditedSkills {
 		fmt.Fprintf(&out, "skill=%q before_jobs=%d after_jobs=%d\n", name, r.Before.skillJobs[i], r.After.skillJobs[i])
 	}
@@ -239,9 +276,6 @@ func (s *Store) previewReextract(ctx context.Context, started time.Time, batchSi
 		for _, row := range batch {
 			lastID = row.ID
 			result.Scanned++
-			if row.Published {
-				result.Before.count(row.Title, row.reextractFacts)
-			}
 			after, changed, err := row.refresh(ladder)
 			if err != nil {
 				return result, fmt.Errorf("re-extract job %d: %w", row.ID, err)
@@ -253,7 +287,10 @@ func (s *Store) previewReextract(ctx context.Context, started time.Time, batchSi
 				}
 			}
 			if row.Published {
-				result.After.count(row.Title, after)
+				beforeNames := result.Before.count(row.Title, row.reextractFacts)
+				afterNames := result.After.count(row.Title, after)
+				result.gained.record(afterNames, beforeNames)
+				result.lost.record(beforeNames, afterNames)
 				result.countYearChange(row.reextractFacts, after)
 			}
 		}
@@ -348,7 +385,7 @@ func (s *Store) writeCoverage(ctx context.Context, tx pgx.Tx, id int64, facts re
 	return replaceSkills(ctx, tx, id, ids)
 }
 
-func (c *ReextractCounts) count(title string, facts reextractFacts) {
+func (c *ReextractCounts) count(title string, facts reextractFacts) map[string]bool {
 	var d struct {
 		Numeric     bool                   `json:"employer_numeric_experience"`
 		EarlyCareer struct{ Value string } `json:"employer_early_career_cue"`
@@ -362,8 +399,12 @@ func (c *ReextractCounts) count(title string, facts reextractFacts) {
 	}
 	_ = json.Unmarshal(facts.Details, &d)
 	c.Jobs++
+	names := map[string]bool{}
+	for _, name := range append(d.Required.Value, d.Preferred.Value...) {
+		names[name] = true
+	}
 	for i, name := range auditedSkills {
-		if slices.Contains(d.Required.Value, name) || slices.Contains(d.Preferred.Value, name) {
+		if names[name] {
 			c.skillJobs[i]++
 		}
 	}
@@ -408,4 +449,5 @@ func (c *ReextractCounts) count(title string, facts reextractFacts) {
 	if len(d.Required.Value)+len(d.Preferred.Value) > 0 {
 		c.AnySkill++
 	}
+	return names
 }

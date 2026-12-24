@@ -4,3 +4,5 @@
 
 - Started from db710a8 on task/skill-registry. Added regression tests first for the frozen classifier, phrase and alias ownership, profile merging, catalog repair and dry-run output. The 120-clause fixture omits job IDs and titles. CI pending.
 - Added the public clause fixture explicitly because *.jsonl is ignored by default.
+- Red CI confirmed the baseline. [Crawler 51555377831](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51555377831) found 98/166, with 4/104 wrong (12 GitHub, 14 Stimulus, 39 SQL, 63 Algorithms). The Trino ownership and preview regressions failed. [API 51555340231](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51555340231) failed only the new test at MS SQL.
+- Sync now compares stored owners and repairs changes with a guarded upsert. Read-only preview compares sets per published job and reports the top 20 gains and losses by job count.

@@ -206,3 +206,15 @@ func TestYearChanges(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestSkillChangesPerJob(t *testing.T) {
+	var changes skillChanges
+	changes.record(map[string]bool{"A": true, "B": true, "C": true}, map[string]bool{"A": true})
+	changes.record(map[string]bool{"C": true}, nil)
+	changes.record(map[string]bool{"B": true}, map[string]bool{"B": true})
+	var out strings.Builder
+	changes.writeTop(&out, "lost")
+	if changes.jobs != 2 || out.String() != "lost=\"C\" jobs=2\nlost=\"B\" jobs=1\n" {
+		t.Fatal(changes, out.String())
+	}
+}

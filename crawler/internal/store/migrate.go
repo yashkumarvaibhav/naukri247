@@ -83,7 +83,7 @@ func execSQL(ctx context.Context, conn *pgx.Conn, sql string) error {
 	return mrr.Close()
 }
 
-// SyncSkills loads the v0 dictionary into jobs.skills. Repeat runs do not rewrite rows.
+// SyncSkills synchronizes registry names and alias owners into jobs.skills. Repeat runs do not rewrite rows.
 func (s *Store) SyncSkills(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -115,18 +115,19 @@ func (s *Store) SyncSkills(ctx context.Context) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	aliases := map[string]bool{}
-	rows, err = s.pool.Query(ctx, `SELECT alias FROM jobs.skill_aliases`)
+	aliases := map[string]int32{}
+	rows, err = s.pool.Query(ctx, `SELECT alias, skill_id FROM jobs.skill_aliases`)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
 		var alias string
-		if err := rows.Scan(&alias); err != nil {
+		var owner int32
+		if err := rows.Scan(&alias, &owner); err != nil {
 			rows.Close()
 			return err
 		}
-		aliases[alias] = true
+		aliases[alias] = owner
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
@@ -160,15 +161,16 @@ func (s *Store) SyncSkills(ctx context.Context) error {
 				continue
 			}
 			seen[key] = struct{}{}
-			if aliases[key] {
+			if aliases[key] == id {
 				continue
 			}
 			if _, err := s.pool.Exec(ctx, `
 				INSERT INTO jobs.skill_aliases (alias, skill_id) VALUES ($1, $2)
-				ON CONFLICT (alias) DO NOTHING`, key, id); err != nil {
+				ON CONFLICT (alias) DO UPDATE SET skill_id = EXCLUDED.skill_id
+				WHERE jobs.skill_aliases.skill_id IS DISTINCT FROM EXCLUDED.skill_id`, key, id); err != nil {
 				return err
 			}
-			aliases[key] = true
+			aliases[key] = id
 		}
 	}
 	return nil
