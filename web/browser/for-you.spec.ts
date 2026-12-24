@@ -796,10 +796,13 @@ test("For you score clears company and title at every card density", async ({ pa
         await cards.first().click();
         await expect(page.locator(".match-why")).toBeVisible();
       }
+      const columns = new Set<number>();
       for (const width of widths) {
         await page.setViewportSize({ width, height: 900 });
         await page.evaluate(() => document.fonts.ready);
         await expect(cards.first()).toBeAttached();
+        columns.add(await cards.first().evaluate(card =>
+          getComputedStyle(card.parentElement!).gridTemplateColumns.split(" ").length));
         const collisions = await cards.evaluateAll(nodes => {
           const failures: string[] = [];
           for (const card of nodes) {
@@ -828,6 +831,10 @@ test("For you score clears company and title at every card density", async ({ pa
         if ([360, 768, 1024, 1280, 1920].includes(width)) {
           await layout(page, info, "gallery-" + state, theme);
         }
+      }
+      if (state === "closed") {
+        const required = info.project.name === "mobile-360" ? [1, 2] : [3, 4];
+        expect([...columns]).toEqual(expect.arrayContaining(required));
       }
     }
     await page.getByRole("link", { name: "Back to results" }).click();
