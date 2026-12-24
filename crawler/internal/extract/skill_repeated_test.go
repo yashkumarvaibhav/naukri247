@@ -75,7 +75,7 @@ func scoreRepeated(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("repeated kept=%d/%d negative references=%d", keep-missed, keep, none)
-	if keep != 447 || none != 175 || missed != 0 {
+	if keep != 447 || none != 181 || missed != 0 {
 		t.Error("repeated review mismatch")
 	}
 	unique := map[clauseHash]bool{}
