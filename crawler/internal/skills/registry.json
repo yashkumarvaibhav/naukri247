@@ -2159,7 +2159,7 @@
     {"Name": "SOAP", "Category": "software", "Aliases": ["soap api", "soap apis"], "ID": "soap", "Kind": "standard", "Families": ["backend"], "Implies": []},
     {"Name": "SoapUI", "Category": "tools", "Aliases": ["soap ui"], "ID": "soapui", "Kind": "technology", "Families": ["qa_test"], "Implies": []},
     {"Name": "SOAR", "Category": "security", "Aliases": ["security orchestration automation and response"], "ID": "soar", "Kind": "practice", "Families": ["security"], "Implies": []},
-    {"Name": "SoC", "Category": "chips_electronics", "Aliases": ["system on chip"], "ID": "soc", "Kind": "technology", "Families": ["asic_digital_design", "design_verification"], "Implies": []},
+    {"Name": "SoC", "Category": "chips_electronics", "Aliases": ["system on chip", "socs"], "ID": "soc", "Kind": "technology", "Families": ["asic_digital_design", "design_verification"], "Implies": []},
     {"Name": "SOC 2", "Category": "security", "Aliases": ["soc2"], "ID": "soc-2", "Kind": "standard", "Families": ["security"], "Implies": []},
     {"Name": "SoC Blockset", "Category": "chips_electronics", "Aliases": [], "ID": "soc-blockset", "Kind": "technology", "Families": ["hardware_general"], "Implies": []},
     {"Name": "Soda Core", "Category": "data", "Aliases": [], "ID": "soda-core", "Kind": "technology", "Families": ["data_engineering"], "Implies": []},
@@ -2656,7 +2656,7 @@
     {"Aliases": ["scheme"], "Near": "lisp|racket|functional programming|programming language|interpreter|guile"},
     {"Aliases": ["skill"], "Near": "cadence|virtuoso|ocean|lisp|tcl", "Strict": true},
     {"Aliases": ["soap"], "Near": "api|apis|rest|restful|xml|web services|wsdl|http|json|odata|postman|protocols?", "Strict": true},
-    {"Aliases": ["soc"], "Near": "asic|rtl|ip|ips|fpga|silicon|design|chip|verification|mbist|firmware|xilinx|embedded|processors|uvm|hardware|dft|arm|subsystem|systemverilog", "Strict": true},
+    {"Aliases": ["soc", "socs"], "Near": "asic|rtl|ip|ips|fpga|silicon|design|chip|verification|mbist|firmware|xilinx|embedded|processors|uvm|hardware|dft|arm|subsystem|systemverilog|noc|subsystems?|interconnects?|coherency", "Strict": true},
     {"Aliases": ["spark"], "Near": "sql|warehouse|python|data|hadoop|databricks|scala|etl|airflow|flink|kafka|aws|cloud|azure|bigquery|pyspark|kubernetes|jobs|streaming|ml|java|hive|redshift|analytics|pipelines?|developer|experience with|experience in|proficiency in|using|engineer"},
     {"Aliases": ["spectral"], "Near": "openapi|linter|stoplight|api linting", "Strict": true},
     {"Aliases": ["synopsys", "xilinx"], "Near": "fpga|virtuoso|tools?|cadence|synopsys|altium|eda|mentor|vlsi|pcb|asic|rtl|simulation|design|verilog|quartus|vivado|siemens|ansys|uvm|altera|soc|qualcomm|vcs|synthesis"},
@@ -2720,6 +2720,7 @@
     {"Aliases": ["roadie"], "Near": "backstage|idp|developer portal|catalog|techdocs|kubernetes|scaffolder", "Strict": true},
     {"Aliases": ["rest assured"], "Near": "api|apis|testing|test|tests|automation|postman|selenium|playwright|karate|cucumber|java|testng|junit|jmeter|qa|framework|frameworks|soapui|swagger|http|json|backend|restassured"},
     {"Aliases": ["dfm"], "Not": "direct flash module"},
-    {"Aliases": ["ios"], "Not": "cisco|nx os|ios xr|ios xe"}
+    {"Aliases": ["ios"], "Not": "cisco|nx os|ios xr|ios xe"},
+    {"Aliases": ["aws"], "Not": "welding inspector|certified welding"}
   ]
 }
