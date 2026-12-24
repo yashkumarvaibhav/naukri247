@@ -9,3 +9,4 @@
 
 - Resumed at `947c6df`. Removed the unused initial assignment in skillSplit to unblock staticcheck and obtain the first implementation test result.
 - Added regression tests before changing behavior. They compare all three buckets, including main's standalone headings, and contrast long employer catalogs with explicit requirements.
+- [First implementation run 51604327499](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51604327499) at `c3441e5` passed lint but failed the race suite. Preferred lists were swallowed in both coverage and preview. The new fixtures also assumed bare Go next to gRPC or PostgreSQL was enough language context, an ambiguous Engineer posting was dropped, and PostgreSQL emitted compact JSON. Use unambiguous Golang in section fixtures, compare the actual weak classifier decisions, and decode stored JSON before comparing both skill lists and provenance. No classifier or vocabulary change.

@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -234,7 +236,7 @@ func TestReextractNoSkillToSomeAndDutiesRecompute(t *testing.T) {
 	rule4Job := sample("102", "https://example.com/jobs/102", "REQ-102")
 	rule4Job.ApplyNorm = rule4Job.ApplyURL
 	rule4Job.ExtractionVersion = extract.Version - 1
-	rule4Job.Plain = "Key Responsibilities\nDesign APIs with Go and administer Intune."
+	rule4Job.Plain = "Key Responsibilities\nDesign APIs with Golang and administer Intune."
 	rule4Job.Details = []byte(`{"skills_duties":{"value":["StaleSkill"],"source":"rules","confidence":"high"}}`)
 
 	in := ApplyInput{BoardID: board, CompanyID: company, Company: "Acme", Platform: "greenhouse", Postings: []Posting{rule2Job, rule4Job}}
@@ -274,8 +276,13 @@ func TestReextractNoSkillToSomeAndDutiesRecompute(t *testing.T) {
 	if strings.Contains(d1, "skills_duties") || strings.Contains(d1, "StaleSkill") {
 		t.Fatalf("stale skills_duties not cleared on job 1: %s", d1)
 	}
-	if !strings.Contains(d2, `"skills_duties"`) || strings.Contains(d2, "StaleSkill") ||
-		!strings.Contains(d2, `"Microsoft Intune"`) || !strings.Contains(d2, `"source":"duties"`) {
+	var details extract.Details
+	if err := json.Unmarshal([]byte(d2), &details); err != nil {
+		t.Fatal(err)
+	}
+	req, duty := details.SkillsRequired, details.SkillsDuties
+	if req == nil || duty == nil || req.Source != "duties" || req.Confidence != "medium" ||
+		!slices.Equal(req.Value, duty.Value) || !slices.Equal(duty.Value, []string{"Go", "Microsoft Intune"}) {
 		t.Fatalf("skills_duties not recomputed on job 2: %s", d2)
 	}
 }

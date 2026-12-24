@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -40,7 +41,7 @@ func TestSkillsFromDutiesPostings(t *testing.T) {
 
 	t.Run("unknown_headings", func(t *testing.T) {
 		text := `What you need to bring
-- Go, PostgreSQL, and Docker
+- Golang, PostgreSQL, and Docker
 Must-have skills
 - Kubernetes
 Required skills & qualifications
@@ -82,7 +83,7 @@ Knowledge and skills
 
 	t.Run("pure_duties_promote_to_required_with_medium_duties", func(t *testing.T) {
 		text := `Key Responsibilities
-- Design APIs with Go and gRPC.
+- Design APIs with Golang and gRPC.
 - Administer Intune and Azure AD.
 - Build data pipelines on Databricks.`
 		d := parseTestDetails(t, Run(Input{Title: "Systems Engineer", Text: text}).DetailsJSON)
@@ -174,7 +175,7 @@ How to stand out from the crowd
 
 	t.Run("job_already_has_required_skills_keeps_them", func(t *testing.T) {
 		text := `What you'll do
-- Design APIs with Go and gRPC.
+- Design APIs with Golang and gRPC.
 - Administer Intune.
 
 Required skills & qualifications
@@ -230,7 +231,7 @@ Requirements
 	bClass := filter.Classify("Engineer", "", base)
 	eClass := filter.Classify("Engineer", "", `What you need to bring
 - 3-5 years of experience.`)
-	if !bClass.Keep || eClass.Keep {
+	if !bClass.Keep || !bClass.Weak || !reflect.DeepEqual(bClass, eClass) {
 		t.Fatalf("unexpected classifier behavior: base=%+v newHeadingOnly=%+v", bClass, eClass)
 	}
 }
@@ -360,6 +361,8 @@ func TestSkillSectionBoundaries(t *testing.T) {
 			"Python", "", ""},
 		{"unknown boundary", "What we offer\nFree AWS exams\nYour first assignment:\nBuild services with Python.\nExperience with Redis.",
 			"Redis", "", "Python"},
+		{"postfix requirement", "About us\nOur products use Python.\nSQL is required.\nMaintain Linux systems.",
+			"SQL", "", "Linux"},
 		{"unheaded restart", "About us\nWe have experience with AWS.\nStrong knowledge of SQL\nDesign dashboards in Tableau.",
 			"SQL", "", "Tableau"},
 		{"certificate", "Qualifications\nMicrosoft Certified: Azure Data Engineer Associate",
@@ -368,6 +371,13 @@ func TestSkillSectionBoundaries(t *testing.T) {
 			"Python", "", ""},
 		{"work management", "Qualifications\nComfortable working with Jira and Confluence for work management and team coordination.",
 			"Jira|Confluence", "", ""},
+		{"collaboration tool", "Experience working with Microsoft Teams and Jira.",
+			"Teams|Jira", "", ""},
+		{"inline punctuation", "Skills: C++", "C++", "", ""},
+		{"company training", "Benefits\nYou will receive AWS training.\nOur team uses Java.\nMust know Docker.",
+			"Docker", "", ""},
+		{"privacy as work", "Requirements\nExperience with SQL for data privacy.\nPython",
+			"SQL|Python", "", ""},
 		{"agile teams", "Responsibilities\nExperience working with Kafka and Spark in agile teams",
 			"Agile|Kafka|Spark", "", ""},
 		{"product catalog", "Requirements\nSQL\nOur platform integrates with Jira, Confluence, Kafka, Spark, Redis, Docker and Kubernetes.\nOur products\nPython, PostgreSQL, Azure, AWS\nResponsibilities\nMaintain Linux servers.",
