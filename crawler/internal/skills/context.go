@@ -28,16 +28,13 @@ func contextRE(pattern string) *regexp.Regexp {
 	return regexp.MustCompile(`\b(?:` + pattern + `)\b`)
 }
 
-func (d *Dictionary) acceptAmbiguous(toks []string, hits []hit, covered []bool, i int) bool {
+func (d *Dictionary) acceptAmbiguous(toks []string, hits []hit, i int) bool {
 	token := toks[i]
 	if cue := contextualAlias[token]; cue != nil {
 		return cueAt(cue, toks, i)
 	}
 	if token == "go" || token == "c" || token == "r" {
 		return d.programmingContext(toks, i)
-	}
-	if d.extraction {
-		return d.contextOK(toks, covered, i)
 	}
 	return d.ambiguousOK(toks, hits, i)
 }
@@ -93,18 +90,4 @@ func (d *Dictionary) programmingContext(toks []string, i int) bool {
 		}
 	}
 	return false
-}
-
-func init() {
-	// These words are ordinary English as well as technology names.
-	// They are not classifier aliases. Marking them ambiguous does not
-	// change filter/tech.go, which only loads the classifier dictionary.
-	for _, w := range []string{
-		"ada", "julia", "elm", "hack", "carbon", "pony", "lean", "unity",
-		"puppet", "chef", "salt", "crystal", "zig", "nim", "mojo", "gleam",
-		"yarn", "bun", "realm", "vault", "consul", "nomad", "packer",
-		"vagrant", "vim", "emacs", "zed", "sed", "awk",
-	} {
-		ambiguousAlias[w] = true
-	}
 }

@@ -43,11 +43,14 @@ var extractionDictionary = sync.OnceValue(func() *Dictionary {
 			d.alias[key] = s.Name
 			first, _, _ := strings.Cut(key, " ")
 			d.width[first] = max(d.width[first], 1+strings.Count(key, " "))
-			d.amb[key] = ambiguousAlias[key] || contextualAlias[key] != nil
+			d.amb[key] = key == "go" || key == "c" || key == "r"
 		}
 	}
 	for _, rule := range doc.Context {
 		pattern := rule.Pattern
+		if (rule.Near == "") == (rule.Pattern == "") || len(rule.Aliases) == 0 {
+			panic("context must declare aliases and one cue")
+		}
 		if rule.Near != "" {
 			cue := "(?:" + rule.Near + ")"
 			pattern = cue + ` (?:\S+ ){0,4}@|@ (?:\S+ ){0,4}` + cue
@@ -72,6 +75,30 @@ func registryKey(text string) string {
 	}), " ")
 }
 
+// URLs and file paths are not lists. Recognize slash-bearing terms such as
+// CI/CD even when they appear within a longer compact list.
+func (d *Dictionary) slashItems(chunk string) []string {
+	if !strings.Contains(chunk, "/") || d.width[chunk] != 0 {
+		return []string{chunk}
+	}
+	if strings.Contains(chunk, "//") || strings.HasPrefix(chunk, "/") && strings.Count(chunk, "/") > 1 {
+		return nil
+	}
+	parts := strings.Split(chunk, "/")
+	var items []string
+	for i := 0; i < len(parts); i++ {
+		item := parts[i]
+		if i+1 < len(parts) {
+			if pair := item + "/" + parts[i+1]; d.width[pair] != 0 {
+				item = pair
+				i++
+			}
+		}
+		items = append(items, item)
+	}
+	return items
+}
+
 var listMarkers = strings.NewReplacer(",", " , ", "(", " , ", ")", " , ", ";", " , ", "[", " , ", "]", " , ")
 
 // Keep list boundaries separately so proximity cues can see adjacent items
@@ -88,14 +115,7 @@ func (d *Dictionary) registryTokens(line string) ([]string, []bool) {
 			continue
 		}
 		chunk = strings.TrimRight(chunk, ".")
-		if strings.Contains(chunk, "//") {
-			continue
-		}
-		items := []string{chunk}
-		if strings.Contains(chunk, "/") && d.width[chunk] == 0 {
-			items = strings.Split(chunk, "/")
-		}
-		for j, item := range items {
+		for j, item := range d.slashItems(chunk) {
 			if j > 0 {
 				split = true
 			}
@@ -134,7 +154,7 @@ func (d *Dictionary) registrySkills(line string) map[string]struct{} {
 	found := map[string]struct{}{}
 	for _, h := range hits {
 		span := covered[h.i : h.i+h.n]
-		if anyCovered(span) {
+		if slices.Contains(span, true) {
 			continue
 		}
 		if h.amb {
@@ -144,7 +164,7 @@ func (d *Dictionary) registrySkills(line string) map[string]struct{} {
 				if !re.MatchString(window) {
 					continue
 				}
-			} else if !d.acceptAmbiguous(toks, hits, covered, h.i) {
+			} else if !d.programmingContext(toks, h.i) {
 				continue
 			}
 		}

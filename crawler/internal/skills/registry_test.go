@@ -175,3 +175,24 @@ func TestRegistryIntegrity(t *testing.T) {
 		t.Errorf("inferred skills leaked into extraction: %v", got)
 	}
 }
+
+func TestOccurrenceCuesAndListBoundaries(t *testing.T) {
+	d := LoadExtraction()
+	for text, want := range map[string][]string{
+		"SQL, Server administration, GitHub, Copilot Studio":                                                       {"SQL", "GitHub", "Copilot Studio"},
+		"CI/CD/PL/SQL, JavaScript/HTML/CSS":                                                                        {"CI/CD", "PL/SQL", "JavaScript", "HTML", "CSS"},
+		"Apex court, Python, SQL, cursor position, CAN you help?":                                                  {"Python", "SQL"},
+		"Linux, Python, a bonus scheme, backbone of the team, random stimulus, render images, quality beats speed": {"Linux", "Python"},
+		"Salesforce, Apex, LWC":                                                                                    {"Salesforce", "Apex", "Lightning Web Components"},
+		"Oracle APEX, Blue Prism, AWS Redshift, Tailwind CSS":                                                      {"Oracle APEX", "Blue Prism", "Redshift", "Tailwind CSS"},
+		"Azure AKS, Amazon EKS, GKE":                                                                               {"Azure Kubernetes Service", "AWS EKS", "Google Kubernetes Engine"},
+		"PySpark, Trino, Presto, ASP.NET, AngularJS":                                                               {"PySpark", "Trino", "Presto", "ASP.NET", "AngularJS"},
+		"Scheme programming, Backbone.js, Stimulus.js, Elastic Beats, Render.com":                                  {"Scheme", "Backbone", "Stimulus", "Beats", "Render"},
+		"CAN/LIN, UART, SPI, I2C":                                                                                  {"CAN bus", "LIN", "UART", "SPI", "I2C"},
+	} {
+		slices.Sort(want)
+		if got := d.Extract(text); !slices.Equal(got, want) {
+			t.Errorf("%q got %q want %q", text, got, want)
+		}
+	}
+}

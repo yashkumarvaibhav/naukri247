@@ -3,6 +3,7 @@ package skills
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -81,6 +82,11 @@ func (d *Dictionary) add(alias, name string, overwrite bool) {
 func (d *Dictionary) Skills() []Skill {
 	out := make([]Skill, len(d.list))
 	copy(out, d.list)
+	for i := range out {
+		out[i].Aliases = slices.Clone(out[i].Aliases)
+		out[i].Families = slices.Clone(out[i].Families)
+		out[i].Implies = slices.Clone(out[i].Implies)
+	}
 	return out
 }
 
@@ -148,7 +154,7 @@ func (d *Dictionary) lineSkills(line string) map[string]struct{} {
 		if !h.amb || covered[h.i] {
 			continue
 		}
-		if d.acceptAmbiguous(toks, hits, covered, h.i) {
+		if d.acceptAmbiguous(toks, hits, h.i) {
 			found[h.name] = struct{}{}
 		}
 	}

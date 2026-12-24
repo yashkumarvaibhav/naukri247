@@ -238,3 +238,22 @@ func TestCoverageSkillListsAndProse(t *testing.T) {
 		t.Fatalf("required=%v preferred=%v", got.required, got.preferred)
 	}
 }
+
+func TestRegistryOnlyChangesSkills(t *testing.T) {
+	if Version != 7 {
+		t.Fatalf("extraction version %d", Version)
+	}
+	for _, text := range []string{
+		"Minimum 5 years of experience.", "Freshers can apply.",
+		"0-1 year of experience.", "8+ years of experience. Preferred: 10 years.",
+	} {
+		before := ExtractCoverage("Engineer", text, "full-time")
+		after := ExtractCoverage("Engineer", text+"\nTechnical skills: Power BI, SAP, EKS/GKE, Tableau.", "full-time")
+		if !slices.Contains(after.required, "Power BI") ||
+			!slices.Equal(numericPrediction(before), numericPrediction(after)) ||
+			before.Fresher != after.Fresher || before.Seniority != after.Seniority ||
+			before.SeniorityConfidence != after.SeniorityConfidence {
+			t.Errorf("unexpected coverage for %q: before=%+v after=%+v", text, before, after)
+		}
+	}
+}
