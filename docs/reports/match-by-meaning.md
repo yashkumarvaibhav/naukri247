@@ -1,8 +1,9 @@
-# Match by meaning: design
+# Match by meaning
 
 ## Progress
 
-- 2026-12-25: design only, from main `77af26e`, branch `task/match-by-meaning`. No code yet. Waiting for the orchestrator's OK.
+- 2026-12-25: design, from main `77af26e`, branch `task/match-by-meaning`.
+- 2026-12-25: approved with corrections, building. The corrections are worked into the text below.
 
 ## What it does
 
@@ -17,7 +18,7 @@ Bands stay at 80 and 60. Unverified years still cap the band at 59. The feature 
 | Object | Content |
 |---|---|
 | `jobs.job_vectors` | `job_id` (primary key, deleted with the job), `model`, `recipe`, `text_hash` (SHA-256 of title and `description_hash`), `vector` (384 bytes, one per number, or null), `revision` (rising number, indexed) |
-| Trigger on `jobs.jobs` | When `title` or `description_hash` changes, the same transaction sets `vector` to null and gives the row a new `revision`. A changed job can therefore never keep its old vector |
+| Trigger on `jobs.jobs` | `AFTER UPDATE OF title, description_hash`, and only `WHEN` one of the two really differs. The same transaction then sets `vector` to null and gives the row a new `revision`, so a changed job never keeps its old vector. The stored-job update (`reextract`) names neither column, so the trigger never runs for it |
 | `jobs.job_vector_state` | One row: time of the last finished run, published jobs, jobs with a vector |
 | `jobs.published_job_vectors`, `jobs.published_job_vector_state` | Views. The API login gets SELECT on these two only |
 
@@ -33,7 +34,7 @@ The profile vector is added up in memory for each search. It is never stored, lo
 |---|---|
 | `Matching.java` | `scorePrepared` gets a second form with `points`. The existing form passes 0, so its result is the same as today |
 | `Meaning.java` (new) | Settings, profile table, profile vector, points for one job |
-| `JobVectors.java` (new) | Job vectors in memory. Loads all once in the background after start, then only rows with a higher `revision` |
+| `JobVectors.java` (new) | Job vectors in memory. Loads all in the background after start and once a day, in between only rows with a higher `revision` |
 | `MatchingJobs.java` | For you and All jobs pass the points. The snapshot keeps them (1 byte per job), so later pages and reasons agree with the first page |
 | `MatchingJobsRead.java` | One extra small query for new revisions, in the same transaction as the jobs. The existing queries stay as they are |
 | `AlertPublisher.java` | Uses the same points |
@@ -55,7 +56,8 @@ Add this line to the scheduled script after the crawl command and after `source 
 
 - **Time:** the model step took 41 seconds for 200 jobs on 8 cores and 57 seconds on 4, start included, with 2 GB of memory (measured on 2026-12-25, server load 40). Database time comes on top.
 - **First fill:** the same command with `--device cuda` on GPU 0. The lab needed about 12 seconds of model time for 8,928 jobs. On the CPU it would be about 30 minutes.
-- **Writing:** batches of 200 under the crawler's existing job-write lock, so it cannot deadlock with a crawl. Finished batches stay. A second copy started at the same time exits.
+- **Writing:** batches of 200 under the crawler's existing job-write lock, so it cannot deadlock with a crawl. Finished batches stay. A second copy started at the same time exits. The command does not touch the crawl lock file.
+- **Order of revisions:** the trigger and the command both take their revision numbers while holding that lock, which PostgreSQL frees only after the commit. So a lower number can never appear after a higher one. The daily full reload is the safety net.
 - **If it fails:** the crawl result is not affected, and the next run picks up what is missing.
 
 ## Refit when skills are added
@@ -73,7 +75,8 @@ A GitHub test fails and names the skills if more than 1% of the catalog has no v
 | API just started, vectors still loading | Today's score for all jobs until everything is loaded, never a half-loaded mix |
 | One job has no vector, or its text just changed | Today's score for that job |
 | A skill has no vector | It is left out. With no known skill and no role: today's score |
-| Vector step dead for days | Today's score for all jobs, see the first decision below |
+| Vector step dead for days | Today's score for all jobs while the last finished run is older than 3 days or fewer than 90% of published jobs have a vector. The API reads this state in the background, at most once a minute |
+| Job deleted or hidden in the database | It never reaches the scorer, and its vector leaves the memory at the next daily reload. A job shown again after that keeps today's score until the reload after it |
 | Model or recipe differs between API and database | Those vectors are ignored, so today's score |
 | Wrong length, broken numbers or missing answers from the model | Nothing from that batch is written, exit code 1 |
 
@@ -100,8 +103,9 @@ GitHub's database is faster than the live one, so the live read time stays unkno
 5. After the owner's OK, set the four settings and restart the API. Compare the For you time before and after.
 6. **Back:** switch to `false` and restart. Nothing has to be deleted.
 
-## Three decisions for your OK
+## Decided on 2026-12-25
 
-1. **Safety stop.** A job without a vector keeps today's percent, while most others lose a few points. If the vector step died, new jobs would slowly get an unfair lead. I propose: the feature pauses for everyone when the last finished run is older than 3 days or fewer than 90% of published jobs have a vector.
-2. **Limit for missing skills:** 1% as above, or higher if the 67 skills should pass without a refit.
-3. **Your hidden test again.** The refitted table is not the one you tested: it covers more skills and longer skill lists. I will put it into the lab's `./score`, so you can repeat the test before the release.
+1. The safety stop: 3 days or under 90%.
+2. The limit for catalog skills without a vector: 1%. The refit for the 67 new skills happens on this branch after main is merged.
+3. The orchestrator repeats the hidden test with the refitted table, which goes into the lab's `./score`.
+4. Bands, the minimum-match filter, Show more, the order, All jobs and the alerts all use the same final percent.

@@ -1,0 +1,330 @@
+package store
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
+)
+
+const (
+	testModel  = "test-model"
+	testRecipe = "test-recipe"
+)
+
+func vectorOf(seed byte) []byte { return bytes.Repeat([]byte{seed}, VectorSize) }
+
+// vectorBoard stores n published jobs on one board and returns the input for later crawls.
+func vectorBoard(t *testing.T, s *Store, n int) ApplyInput {
+	t.Helper()
+	ctx := context.Background()
+	company, board, err := s.EnsureBoard(ctx, "Acme", "vectors.test", "greenhouse", "vectors", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := ApplyInput{BoardID: board, CompanyID: company, Company: "Acme", Platform: "greenhouse"}
+	for i := range n {
+		id := fmt.Sprint(i + 1)
+		p := sample(id, "https://example.com/jobs/"+id, "REQ-"+id)
+		p.ApplyNorm, p.ExtractionVersion = p.ApplyURL, extract.Version-1
+		p.Plain = "Required skills: Python and SQL. Minimum 3 years of experience. Opening " + id
+		in.Postings = append(in.Postings, p)
+	}
+	if r, err := s.ApplyBoard(ctx, in); err != nil || r.New != n {
+		t.Fatalf("seed: %+v %v", r, err)
+	}
+	return in
+}
+
+func fillVectors(t *testing.T, s *Store, seed byte) int {
+	t.Helper()
+	ctx := context.Background()
+	ids, err := s.PendingVectors(ctx, testModel, testRecipe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	texts, err := s.VectorTexts(ctx, ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vectors []JobVector
+	for _, text := range texts {
+		vectors = append(vectors, JobVector{ID: text.ID, Hash: text.Hash, Vector: vectorOf(seed)})
+	}
+	saved, err := s.SaveVectors(ctx, testModel, testRecipe, vectors)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return saved
+}
+
+type vectorRow struct {
+	revision int64
+	vector   []byte
+}
+
+func readVectors(t *testing.T, s *Store, after int64) map[int64]vectorRow {
+	t.Helper()
+	rows, err := s.pool.Query(context.Background(),
+		`SELECT job_id, revision, vector FROM jobs.published_job_vectors WHERE revision > $1 ORDER BY revision`, after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	out := map[int64]vectorRow{}
+	for rows.Next() {
+		var id int64
+		var row vectorRow
+		if err := rows.Scan(&id, &row.revision, &row.vector); err != nil {
+			t.Fatal(err)
+		}
+		out[id] = row
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestJobVectorsFollowTheJobText(t *testing.T) {
+	ctx := context.Background()
+	s := testStore(t)
+	in := vectorBoard(t, s, 3)
+
+	ids, err := s.PendingVectors(ctx, testModel, testRecipe)
+	if err != nil || len(ids) != 3 || ids[0] < ids[2] {
+		t.Fatalf("pending, newest first: %v %v", ids, err)
+	}
+	texts, err := s.VectorTexts(ctx, ids[:1])
+	if err != nil || len(texts) != 1 || texts[0].Title != "Software Engineer" || !strings.Contains(texts[0].Text, "Opening 3") {
+		t.Fatalf("texts: %+v %v", texts, err)
+	}
+	if n := fillVectors(t, s, 7); n != 3 {
+		t.Fatalf("saved %d", n)
+	}
+	before := readVectors(t, s, 0)
+	if len(before) != 3 {
+		t.Fatalf("rows: %d", len(before))
+	}
+
+	// A crawl that finds the same text leaves every vector alone.
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	if again := readVectors(t, s, 0); fmt.Sprint(again) != fmt.Sprint(before) {
+		t.Fatal("an unchanged crawl touched the vectors")
+	}
+
+	// A new title or a new description clears the vector in the crawl's own transaction.
+	stale, err := s.VectorTexts(ctx, ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.Postings[0].Title = "Backend Engineer"
+	in.Postings[1].Plain += " Kafka."
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	after := readVectors(t, s, 0)
+	for _, id := range []int64{1, 2} {
+		if after[id].vector != nil || after[id].revision <= before[3].revision {
+			t.Errorf("job %d kept its vector or its revision: %v", id, after[id].revision)
+		}
+	}
+	if !bytes.Equal(after[3].vector, vectorOf(7)) || after[3].revision != before[3].revision {
+		t.Error("the unchanged job lost its vector")
+	}
+
+	// An answer for the old text is refused, and the job stays pending.
+	var late []JobVector
+	for _, text := range stale {
+		late = append(late, JobVector{ID: text.ID, Hash: text.Hash, Vector: vectorOf(9)})
+	}
+	if n, err := s.SaveVectors(ctx, testModel, testRecipe, late); err != nil || n != 1 {
+		t.Fatalf("late answers saved: %d %v", n, err)
+	}
+	if ids, err := s.PendingVectors(ctx, testModel, testRecipe); err != nil || len(ids) != 2 {
+		t.Fatalf("pending after the change: %v %v", ids, err)
+	}
+	// The text goes back to what it was. The cleared row must still be filled again.
+	in.Postings[0].Title = "Software Engineer"
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	if ids, err := s.PendingVectors(ctx, testModel, testRecipe); err != nil || len(ids) != 2 {
+		t.Fatalf("pending after the old title came back: %v %v", ids, err)
+	}
+
+	// Another model or recipe makes everything pending, a deleted job takes its row along.
+	if ids, err := s.PendingVectors(ctx, testModel, "next-recipe"); err != nil || len(ids) != 3 {
+		t.Fatalf("pending for the next recipe: %v %v", ids, err)
+	}
+	if _, err := s.pool.Exec(ctx, `DELETE FROM jobs.jobs WHERE id = 3`); err != nil {
+		t.Fatal(err)
+	}
+	if _, kept := readVectors(t, s, 0)[3]; kept {
+		t.Error("a deleted job kept its vector")
+	}
+}
+
+func TestVectorRunStateCountsPublishedJobs(t *testing.T) {
+	ctx := context.Background()
+	s := testStore(t)
+	vectorBoard(t, s, 4)
+	fillVectors(t, s, 1)
+	if _, err := s.pool.Exec(ctx, `UPDATE jobs.jobs SET title = 'Platform Engineer' WHERE id = 2`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE jobs.jobs SET tech_unsure = true WHERE id = 4`); err != nil {
+		t.Fatal(err)
+	}
+	counts, err := s.FinishVectorRun(ctx, testModel, testRecipe)
+	if err != nil || counts.Published != 3 || counts.WithVector != 2 {
+		t.Fatalf("counts: %+v %v", counts, err)
+	}
+	var published, with int
+	var fresh bool
+	if err := s.pool.QueryRow(ctx, `SELECT published_jobs, jobs_with_vector, finished_at > now() - interval '1 minute'
+		FROM jobs.published_job_vector_state WHERE model = $1 AND recipe = $2`, testModel, testRecipe).Scan(&published, &with, &fresh); err != nil {
+		t.Fatal(err)
+	}
+	if published != 3 || with != 2 || !fresh {
+		t.Fatalf("state: %d %d %t", published, with, fresh)
+	}
+	// Repeated runs keep one row.
+	if _, err := s.FinishVectorRun(ctx, testModel, testRecipe); err != nil {
+		t.Fatal(err)
+	}
+	var rows int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.job_vector_state`).Scan(&rows); err != nil || rows != 1 {
+		t.Fatalf("state rows: %d %v", rows, err)
+	}
+}
+
+// The stored-job update rewrites every job without a new title or text. It must not fire the
+// trigger, clear a vector or take more database trips.
+func TestStoredJobUpdateLeavesVectorsAlone(t *testing.T) {
+	ctx := context.Background()
+	s := testStore(t)
+	const n = 400
+	vectorBoard(t, s, n)
+	if saved := fillVectors(t, s, 5); saved != n {
+		t.Fatalf("saved %d", saved)
+	}
+	before := fmt.Sprint(readVectors(t, s, 0))
+	sequence := func() (value int64) {
+		t.Helper()
+		if err := s.pool.QueryRow(ctx, `SELECT last_value FROM jobs.job_vector_revision`).Scan(&value); err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	start := sequence()
+
+	run := func(trigger string) time.Duration {
+		t.Helper()
+		if _, err := s.pool.Exec(ctx, `ALTER TABLE jobs.jobs `+trigger+` TRIGGER job_vector_text_changed`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.pool.Exec(ctx, `UPDATE jobs.jobs SET extraction_version = $1`, extract.Version-1); err != nil {
+			t.Fatal(err)
+		}
+		began := time.Now()
+		result, err := s.Reextract(ctx, false, false, 100)
+		if err != nil || result.Updated != n {
+			t.Fatalf("stored-job update: %+v %v", result.Updated, err)
+		}
+		return time.Since(began)
+	}
+	run("ENABLE") // warm up
+	without, with := run("DISABLE"), run("ENABLE")
+	t.Logf("stored-job update of %d jobs: %s without the trigger, %s with it", n, without.Round(time.Millisecond), with.Round(time.Millisecond))
+
+	if after := fmt.Sprint(readVectors(t, s, 0)); after != before {
+		t.Error("the stored-job update changed vectors or revisions")
+	}
+	if end := sequence(); end != start {
+		t.Errorf("the stored-job update used %d revisions", end-start)
+	}
+	calls := func(set string) bool {
+		t.Helper()
+		tx, err := s.pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		rows, err := tx.Query(ctx, `EXPLAIN (ANALYZE, TIMING OFF) UPDATE jobs.jobs SET `+set)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		fired := false
+		for rows.Next() {
+			var line string
+			if err := rows.Scan(&line); err != nil {
+				t.Fatal(err)
+			}
+			fired = fired || strings.Contains(line, "job_vector_text_changed")
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		return fired
+	}
+	if calls(`details = details, extraction_version = extraction_version, updated_at = now()`) {
+		t.Error("the trigger runs for columns it does not watch")
+	}
+	if calls(`title = title, description_hash = description_hash`) {
+		t.Error("the trigger runs for equal values")
+	}
+	if !calls(`title = title || ' II'`) {
+		t.Error("the trigger misses a new title")
+	}
+}
+
+func TestVectorViewsAreTheOnlyAPIAccess(t *testing.T) {
+	ctx := context.Background()
+	s := testStore(t)
+	if _, err := s.pool.Exec(ctx, `DO $$ BEGIN
+		IF to_regrole('naukri247_api') IS NULL THEN CREATE ROLE naukri247_api NOLOGIN; END IF; END $$`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `DROP SCHEMA IF EXISTS jobs CASCADE`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		sql     string
+		allowed bool
+	}{
+		{`SELECT job_id, model, recipe, revision, vector FROM jobs.published_job_vectors`, true},
+		{`SELECT finished_at, published_jobs, jobs_with_vector FROM jobs.published_job_vector_state`, true},
+		{`SELECT 1 FROM jobs.job_vectors`, false},
+		{`SELECT 1 FROM jobs.job_vector_state`, false},
+		{`SELECT nextval('jobs.job_vector_revision')`, false},
+		{`SELECT jobs.job_text_hash('a', '\x00')`, false},
+		{`DELETE FROM jobs.published_job_vectors`, false},
+	} {
+		tx, err := s.pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, `SET LOCAL ROLE naukri247_api`); err != nil {
+			t.Fatal(err)
+		}
+		_, err = tx.Exec(ctx, tc.sql)
+		_ = tx.Rollback(ctx)
+		var pg *pgconn.PgError
+		if tc.allowed && err != nil || !tc.allowed && (!errors.As(err, &pg) || pg.Code != "42501") {
+			t.Errorf("%s: %v", tc.sql, err)
+		}
+	}
+}
