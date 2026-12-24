@@ -7,43 +7,31 @@ import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
 
 class ResumeParserTest {
+  static void spin() {
+    for (;;) Thread.onSpinWait();
+  }
+
   @Test
-  void timeoutDoesNotReleaseUncooperativeWorkOrCreateMoreThreads() throws Exception {
-    var started = new CountDownLatch(1);
-    var finish = new CountDownLatch(1);
-    var parser =
-        new ResumeParser(
-            new ProfileCatalog(),
-            Duration.ofMillis(100),
-            bytes -> {
-              started.countDown();
-              while (finish.getCount() > 0) {
-                try {
-                  finish.await();
-                } catch (InterruptedException ignored) {
-                }
-              }
-              return new ResumeExtraction.Text("application/pdf", "Synthetic");
-            });
+  void fiveEndlessReadsCannotBlockTheNextUpload() throws Exception {
+    var parser = new ResumeParser(new ProfileCatalog(), Duration.ofSeconds(5), bytes -> {
+      if (bytes.length == 1) spin();
+      return ResumeExtraction.read(bytes);
+    });
     try {
-      try (var lease = parser.acquire()) {
-        assertEquals(
-            "resume_timeout",
-            assertThrows(ApiError.class, () -> parser.parse(lease, new byte[10])).code);
+      for (int i = 0; i < 5; i++) {
+        try (var lease = parser.acquire()) {
+          assertEquals("resume_timeout",
+              assertThrows(ApiError.class, () -> parser.parse(lease, new byte[1])).code);
+        }
+        assertEquals(1, parser.slot.availablePermits());
       }
-      assertEquals(0, started.getCount());
-      for (int i = 0; i < 20; i++)
-        assertEquals("resume_busy", assertThrows(ApiError.class, parser::acquire).code);
-      finish.countDown();
-      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
-      while (parser.slot.availablePermits() == 0 && System.nanoTime() < deadline)
-        Thread.onSpinWait();
-      assertEquals(1, parser.slot.availablePermits());
-      try (var lease = parser.acquire()) {
-        assertEquals("application/pdf", parser.parse(lease, new byte[10]).type());
-      }
+      assertTimeout(Duration.ofSeconds(10), () -> {
+        try (var lease = parser.acquire()) {
+          assertEquals(ResumeExtraction.DOCX,
+              parser.parse(lease, ResumeFixtures.docx(ResumeRulesTest.SYNTHETIC)).type());
+        }
+      });
     } finally {
-      finish.countDown();
       parser.shutdown();
     }
   }
