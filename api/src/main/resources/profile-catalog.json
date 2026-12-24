@@ -30391,8 +30391,8 @@
     "crawler/internal/skills/catalog.go": "d6d89717cf39fa950f45afea07fee9d6982c41a5b704835c68fe068984fb6173",
     "crawler/internal/skills/context.go": "80a338bf471e238cd02479597de5e411addc699c7e3f56267431e1ee96a6813f",
     "crawler/internal/skills/coverage.go": "3d8bfa306e91ca65c5e85dafa5d5c6134d3fbcf6980550c3876889e6c7160c88",
-    "crawler/internal/skills/registry.go": "a9bd1bf2f85071211d06f562998ff67b8945afcbe12c18b35474ea26f9921d6e",
-    "crawler/internal/skills/registry.json": "e0197374a37fe3f30b870194e8a0ed2c6c2da8f1f25eaaa723c8488ed1f91b2b",
+    "crawler/internal/skills/registry.go": "6b4be1510ac0df1d26ec2bbc188a6ffce68a8737da12b2ddb884ef46abd9a396",
+    "crawler/internal/skills/registry.json": "8a6140da0e1340629c0e84aea6e795c7b2f03c8e2b4c10c100f4218a340e2008",
     "crawler/internal/skills/skills.go": "61a9cfe5b7e9ac9c13e947e5e94a8537f967082537969c81895c39cc86c33be5",
     "docs/TAXONOMY.md": "e6b1ac36ef65bb9e2e82c5932e2d3d452dae6b25e28f996f1d4403a40ad31c3d"
   }

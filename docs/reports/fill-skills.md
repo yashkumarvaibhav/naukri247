@@ -13,6 +13,8 @@
 
 - [Crawler 51685846794](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51685846794) passed all 44 supplied targets and the vocabulary sample. It exposed two remaining overlaps in other tests. Preserve Integration testing in “system integration testing” and Lean in “Lean Six Sigma”. The older catalog differed in [API 51685846780](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51685846780), whose artifact supplied the refreshed spellings.
 
+- [Crawler 51686734838](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51686734838) passed the race suite, classifier benchmark, extraction sample, publication preview and Linux amd64/arm64 builds. All 44 supplied targets and 447 keep clauses passed. The registry sample found 170/170 required labels with four extras among 227 hits. The 20-job batch took nine cold and six warm trips. [API 51686734717](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51686734717) exported the overlap changes. The older duty sample flagged “UAT and Production patching”. Added environment negatives before extending that context rule.
+
 ## What changed
 
 1. Count distinct names in direct requirements and preferences together, after resolving spelling variants. If there are fewer than three, add the first 40 distinct duty names. At three or more, duties stay internal. An explicit requirement beats a preference. Repeating the same requirement in the duties does not reduce confidence.
