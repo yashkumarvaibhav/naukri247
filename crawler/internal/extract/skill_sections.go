@@ -29,6 +29,9 @@ type skillHeadingRule struct {
 	re   *regexp.Regexp
 }
 
+// A spaced dash can separate a heading from a list. Keep internal hyphens
+// in headings (Nice-to-have) and skill spellings intact.
+var skillHeadingSeparator = regexp.MustCompile(`:|\s+[-–—]\s+`)
 var skillLeadingMark = regexp.MustCompile(`^((?:\d+|[a-z])[\.\)])\s+`)
 
 var skillHeadings = []skillHeadingRule{
@@ -49,6 +52,7 @@ var skillHeadings = []skillHeadingRule{
 	{skillSecPref, regexp.MustCompile(`(?i)^(?:(?:strongly )?preferred|nice[- ]to[- ]haves?|good[- ]to[- ]haves?|desirable|desired|bonus|plus|recommended|beneficial|optional|extra awesome|strong plus)(?:\s+(?:qualifications?|skills?|requirements?|experience|certifications?|attributes?|education(?:\s*(?:&|and)\s*experience)?|points?|characteristics?|candidate profile|competencies))?(?:\s*(?:&|and|/|,)\s*(?:qualifications?|skills?|requirements?|experience|certifications?|competencies))*$`)},
 	{skillSecPref, regexp.MustCompile(`(?i)^(?:bonus points?(?: for)?|plus points?|(?:how|ways) to stand out(?: from the crowd)?|what will make you stand out(?: \(preferred qualifications\))?|what we would love|who you might be \(nice[- ]to[- ]haves?\)|an ideal candidate also has|(?:especially strong candidates may|it would be great if you|(?:the preferred - )?you might) also have)$`)},
 
+	{skillSecReq, regexp.MustCompile(`(?i)^(?:your |core |key )?(?:technical |professional )?(?:strengths|proficiencies|skill set|know-how|competencies required)$`)},
 	{skillSecReq, regexp.MustCompile(`(?i)^(?:must[- ]haves?|what we(?: are|'re) looking for in you|what you(?:'ll| will)? bring to the table|you are likely to succeed if you|competencies \(skills essential to the role\))$`)},
 
 	{skillSecReq, regexp.MustCompile(`(?i)^(?:(?:required(?: technical)?|must[- ]have|key|technical|soft|cross-org|basic|minimum|essential|core|professional|functional|qualified|candidate|job|other)\s+)?(?:skills?|qualifications?|requirements?|competencies|competency|expertise|certifications?|knowledge|capabilities|training)(?:\s*(?:,|/|&|and)\s*(?:demonstrated\s+)?(?:skills?|qualifications?|requirements?|experience|competencies|expertise|certifications?|knowledge|capabilities|training))*(?:\s+(?:required|recommended|you(?:'ll| will)? need))?$`)},
@@ -145,9 +149,9 @@ func skillHeadingKind(line string) (int, string, bool) {
 	})); ok {
 		return kind, "", true
 	}
-	if i := strings.IndexAny(s, ":"); i > 0 {
-		head := strings.TrimSpace(strings.TrimRight(s[:i], " "))
-		rest := strings.TrimSpace(s[i+1:])
+	if sep := skillHeadingSeparator.FindStringIndex(s); sep != nil && sep[0] > 0 {
+		head := strings.TrimSpace(s[:sep[0]])
+		rest := strings.TrimSpace(s[sep[1]:])
 		if kind, ok := matchSkillHeading(head); ok {
 			return kind, rest, true
 		}
