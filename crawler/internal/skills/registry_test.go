@@ -319,3 +319,19 @@ func TestLiveAuditFixes(t *testing.T) {
 		}
 	}
 }
+
+func TestIndustryMeanings(t *testing.T) {
+	d := LoadExtraction()
+	for _, tc := range []struct{ name, positive, negative string }{
+		{"AWS ECR", "Push Docker images to ECR", "Manage ECO/ECR approvals"},
+		{"AWS ECR", "Use ECR for containers", "ECR and engineering change requests"},
+		{"CISA", "CISA certification preferred", "Monitor CISA advisories and alerts"},
+		{"CISA", "Hold a valid CISA", "Threat intelligence from CISA"},
+		{"FishEye", "Atlassian FishEye for code review", "Calibrate a fisheye camera lens"},
+		{"FishEye", "Use FishEye and Jira", "Image correction with fisheye optics"},
+	} {
+		if !slices.Contains(d.Extract(tc.positive), tc.name) || slices.Contains(d.Extract(tc.negative), tc.name) {
+			t.Errorf("%s: positive=%v negative=%v", tc.name, d.Extract(tc.positive), d.Extract(tc.negative))
+		}
+	}
+}

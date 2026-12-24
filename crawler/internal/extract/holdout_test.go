@@ -41,6 +41,7 @@ func TestAuditHoldoutYears(t *testing.T) {
 // TestAuditHoldoutSkills scores canonical name and required/preferred band.
 func TestAuditHoldoutSkills(t *testing.T) {
 	t.Run("DutiesDev", scoreDutiesDev)
+	t.Run("CompanyLines", scoreCompanyLines)
 	rows := coverageRows(t, "heldout-skills.csv")
 	if len(rows) < 100 {
 		t.Fatalf("only %d held-out skill excerpts", len(rows))
