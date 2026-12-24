@@ -240,7 +240,20 @@ func descriptionStatements(text string) []statement {
 		}
 		matches := experienceNumber.FindAllStringSubmatchIndex(clause, -1)
 		previous := 0
-		for j, m := range matches {
+		for j := 0; j < len(matches); j++ {
+			m := matches[j]
+			var mixed Experience
+			if j+1 < len(matches) {
+				// Consume both amounts as one statement, retaining the original
+				// quote and the context checks on either side of the range.
+				end := matches[j+1][1]
+				if e, ok := monthYearRange(clause[m[0]:end]); ok {
+					mixed = e
+					m[1] = end
+					j++
+				}
+			}
+			first := previous == 0
 			next := len(clause)
 			if j+1 < len(matches) {
 				next = matches[j+1][0]
@@ -249,15 +262,15 @@ func descriptionStatements(text string) []statement {
 			previous = m[1]
 			// Limit left-side degree recognition to the current alternative.
 			// "with a BS or 6 years" attaches BS to the previous amount.
-			linked := j > 0 && alternateLink.MatchString(before)
+			linked := !first && alternateLink.MatchString(before)
 			if linked {
 				before = ""
-			} else if j > 0 {
+			} else if !first {
 				if arm := alternativeDegree.FindStringIndex(before); arm != nil {
 					before = before[arm[0]:]
 				}
 			}
-			rank := experienceRank(before, after, j > 0)
+			rank := experienceRank(before, after, !first)
 			var label string
 			if skillList && strings.Trim(after, " ).]") == "" && !nonApplicant(before, after) && !notExp.MatchString(before) {
 				if m := listedAmount.FindStringSubmatch(before); m != nil {
@@ -268,8 +281,11 @@ func descriptionStatements(text string) []statement {
 			if rank == 0 || invalidNumericPrefix(before) {
 				continue
 			}
-			e := numericExperience(clause, m)
-			if !e.Known || e.MonthsKnown && !experienceHeading && !expBefore.MatchString(before) && !monthContext.MatchString(after) {
+			e := mixed
+			if !e.Known {
+				e = numericExperience(clause, m)
+			}
+			if !e.Known || e.MonthsKnown && !mixed.Known && !experienceHeading && !expBefore.MatchString(before) && !monthContext.MatchString(after) {
 				continue
 			}
 			// An "or" in a new bullet ("degree or 5 years") cannot

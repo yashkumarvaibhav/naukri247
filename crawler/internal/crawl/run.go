@@ -810,7 +810,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	defer func() {
 		// A retry starts the board from its first page. Keep diagnostics from
 		// the final attempt so an interrupted detail loop cannot duplicate rows.
-		if !result.retryAt.IsZero() || result.failure.Reason == "challenged" || result.failure.Reason == "workday_challenge_stop" {
+		if result.retryErr != nil || !result.retryAt.IsZero() || result.failure.Reason == "challenged" || result.failure.Reason == "workday_challenge_stop" {
 			return
 		}
 		result.emptyJDAttachment = attachments

@@ -47,6 +47,12 @@ func StructuredExperience(s string) (Experience, bool) {
 		nums = append(nums, n)
 	}
 	plus := len(nums) == 1 && structPlus.MatchString(s)
+	// Only dashed month-to-year ranges are accepted in structured fields.
+	if strings.ContainsAny(s, "-–—") {
+		if e, ok := monthYearRange(s); ok {
+			return e, true
+		}
+	}
 	// "1 year 6 months" and "1 year and 6 months" are one duration. A range or
 	// an alternative, such as "1 year to 6 months" or "1 year or 6 months",
 	// is unsupported and leaves the description in charge. A month word
@@ -86,6 +92,21 @@ func StructuredExperienceCue(s string) string {
 		return s
 	}
 	return ""
+}
+
+var monthYearPattern = regexp.MustCompile(`(?i)^(\d{1,3})\s*months?\s*(?:[-–—]|to)\s*(\d{1,2})\s*years?$`)
+
+func monthYearRange(s string) (Experience, bool) {
+	m := monthYearPattern.FindStringSubmatch(s)
+	if m == nil {
+		return Experience{}, false
+	}
+	lo, _ := strconv.Atoi(m[1])
+	years, _ := strconv.Atoi(m[2])
+	if lo >= 12*excludedMinimumYears || years > 50 || lo > 12*years {
+		return Experience{}, false
+	}
+	return monthsToYears(lo, 12*years, false), true
 }
 
 // mixedExperience adds a year amount and a month amount. It does not choose
