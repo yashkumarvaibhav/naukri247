@@ -557,6 +557,13 @@ public final class JobSeed {
                  || '{"skills_required":{"value":["Go"]}}'::jsonb
            WHERE id = 9004
           """);
+      // Keep a second For you page with unverified jobs, plus known misses for Show more.
+      statement.executeUpdate(
+          """
+          UPDATE jobs.jobs
+             SET details = details || '{"skills_required":{"value":["Python","Docker"]}}'::jsonb
+           WHERE id IN (9006, 9009, 9014)
+          """);
       statement.executeUpdate(
           """
           UPDATE jobs.jobs

@@ -4,7 +4,8 @@
 
 - Started from `5b74f4b`. Added the supplied 260 cases and four role combinations before changing the scorer. Awaiting API CI.
 - Red CI on `44d9c9c`, [run 51646815373](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51646815373). Only SkillMarksTest failed. The old scorer disagreed on 207 cases and awarded 500 for an open role search. The broad page took 1,246 ms.
-- [Run 51647328990](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51647328990) on `038f052` passed all 260 cases, role checks, comparison and alert tests. Two ranking fixtures failed. Adjusted those below and applied CI formatting. The final branch run covers these corrections.
+- [Run 51647328990](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51647328990) on `038f052` passed all 260 cases, role checks, comparison and alert tests. Two ranking fixtures failed. Adjusted those below and applied CI formatting. [Run 51647838072](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51647838072) on `a369ce9` passed all 255 Maven tests. The connected browser suite exposed a separate fixture issue at both widths.
+- Updated only API test data in `JobSeed` for the browser pagination checks. The final push triggers the full API workflow again.
 
 ## Rules
 
@@ -33,6 +34,8 @@ Assume verified experience and full marks outside the component shown. Percentag
 - `AlertPublisherIntegrationTest` checks `AlertPublisher` using that same method. Seven matched weight units out of twelve give 79%, still excluded alongside the 80% inclusion check. The unbounded-search test uses nine required and 23 preferred skills to exercise the ceiling. Only the verified Strong row reaches the test mailbox.
 - Landing FAQ, help and privacy copy do not promise the former calculation. No public copy changed.
 
+- `JobSeed.applyFacts` now gives three synthetic jobs Python and Docker. With only 19 visible rows, the previous fixtures lost the second page needed by the For you cursor expiry, sort and append tests. Kotlin/Kafka misses remain for Show more. Browser assertions are unchanged.
+
 ## Live comparison control
 
 `ScoringComparison` already delegates to the production ranking loop. Only expectations and toy grades change. `StructuredScoring` stays untouched.
@@ -48,6 +51,6 @@ Assume verified experience and full marks outside the component shown. Percentag
 
 ## Verification
 
-The existing `narrowsTheFullTwentyThousandCandidatePathAfterSqlFilters` checks the cap and pagination but had no timer. Added a timer around just its broad page request, excluding fixture insertion and the narrow query. The Surefire XML records **1,246 ms before** (51646815373) and **1,002 ms after** (51647328990), 244 ms less. No slowdown was observed in this comparison. It includes SQL, scoring, sorting and HTTP on different hosted runners, so it cannot isolate scorer speed or establish a repeatable speedup.
+The existing `narrowsTheFullTwentyThousandCandidatePathAfterSqlFilters` checks the cap and pagination but had no timer. Added a timer around just its broad page request, excluding fixture insertion and the narrow query. The Surefire XML records **1,246 ms before** (51646815373) and **1,002 ms after** (51647328990), 244 ms less. The next run (51647838072) took **1,923 ms** for the same request with unchanged scoring logic. Full integration test times were 7.165 s before and 3.500 s and 6.837 s after. Both full tests were faster, but request timings were mixed. These are different hosted runners and the request includes SQL, scoring, sorting and HTTP. There is no existing isolated scorer benchmark, so these samples cannot rule out a scorer slowdown.
 
 Reproduce on GitHub Actions by pushing API changes to `task/skill-marks`. The existing `api (task)` workflow runs Maven verify and browser checks. Used `git push origin task/skill-marks`, `gh run view 51646815373`, `gh run watch 51646815373 --interval 45 --exit-status`, `gh run view 51647328990` and numbered `gh run download` calls for Surefire and formatted source. Checked the branch diff with `git diff --check 5b74f4b`. No local suite or build, production traffic, merge or deployment. Release remains paired with the new skill extraction.
