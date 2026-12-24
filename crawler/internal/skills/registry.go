@@ -68,7 +68,7 @@ var extractionDictionary = sync.OnceValue(func() *Dictionary {
 	for owner, names := range d.keepLiteral {
 		for _, name := range names {
 			if d.cat[name] == "" || name == owner {
-				panic("invalid nested skill for " + owner + ": " + name)
+				panic("invalid overlapping skill for " + owner + ": " + name)
 			}
 		}
 	}
@@ -591,8 +591,9 @@ func (d *Dictionary) registrySkills(line string) map[string]struct{} {
 	found := map[string]struct{}{}
 nextHit:
 	for _, h := range hits {
-		// A longer phrase only permits a registered literal inside its
-		// span. "Kernel drivers" has no Linux hit and cannot add Linux.
+		// An overlapping phrase must be explicitly allowed by its owner.
+		// For example, system integration testing includes integration testing.
+		// "Kernel drivers" has no Linux hit and cannot add Linux.
 		span := covered[h.i : h.i+h.n]
 		for _, owner := range span {
 			if owner != "" && !slices.Contains(d.keepLiteral[owner], h.name) {

@@ -71,8 +71,9 @@ For prose, qualify ambiguous spellings in Context. Near is an alternative list o
 expressions with up to four intervening tokens. Pattern marks the exact occurrence with
 `@` when order matters. Go, C and R use programming and language-list cues. Explicit
 profile selections use exact normalized lookup without prose checks. Prefer the longest
-non-overlapping phrase. A field phrase can also include an explicit narrower standard
-such as REST in “REST API development”. Respect comma and slash boundaries, preserving registered slash
+non-overlapping phrase. A registry row's `KeepLiteral` allows another explicit
+match on overlapping tokens, such as REST in “REST API development” and Integration
+testing in “system integration testing”. It never supplies an absent word. Respect comma and slash boundaries, preserving registered slash
 terms. For example, `MS SQL` gives SQL Server and `EKS/GKE` gives two services.
 Keep the colon inside official certificate names. Distinguish banking SWIFT from the
 language and the verb “excel” from the spreadsheet. Reject ECR near engineering
