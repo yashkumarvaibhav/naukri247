@@ -55,6 +55,27 @@ class JobVectorsTest {
     assertEquals(2, third.size());
   }
 
+  /**
+   * Two searches read changes at the same time. The one with the older view of the database must
+   * not bring back a vector that the other one has already replaced or removed.
+   */
+  @Test
+  void aSlowerSearchCannotBringBackAnOlderVector() {
+    var start = JobVectors.Loaded.empty(10).with(List.of(change(1, 11, 0.3), change(2, 12, 0.3)));
+    var fast =
+        start.after(List.of(new JobVectors.Change(1, 15, null), change(2, 16, 0.9)));
+    var slow = fast.after(List.of(change(1, 13, 0.5), change(2, 14, 0.5)));
+    assertSame(fast, slow);
+    assertTrue(Double.isNaN(slow.cosine(1, PROFILE)));
+    assertEquals(0.9, slow.cosine(2, PROFILE), 0.002);
+
+    // Only the part that is really new counts.
+    var mixed = fast.after(List.of(change(2, 16, 0.1), change(3, 17, 0.7)));
+    assertEquals(17, mixed.revision);
+    assertEquals(0.9, mixed.cosine(2, PROFILE), 0.002);
+    assertEquals(0.7, mixed.cosine(3, PROFILE), 0.002);
+  }
+
   @Test
   void replacedPlacesAskForAFreshLoadSoMemoryCannotGrowWithoutEnd() {
     var state = JobVectors.Loaded.empty(0);

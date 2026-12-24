@@ -152,6 +152,13 @@ func TestJobVectorsFollowTheJobText(t *testing.T) {
 	if ids, err := s.PendingVectors(ctx, testModel, testRecipe); err != nil || len(ids) != 2 {
 		t.Fatalf("pending after the change: %v %v", ids, err)
 	}
+	// One damaged text does not stop the others.
+	if _, err := s.pool.Exec(ctx, `UPDATE jobs.jobs SET description = 'not gzip' WHERE id = 2`); err != nil {
+		t.Fatal(err)
+	}
+	if texts, err := s.VectorTexts(ctx, []int64{1, 2, 3}); err != nil || len(texts) != 2 || texts[0].ID != 3 || texts[1].ID != 1 {
+		t.Fatalf("texts beside a damaged one: %+v %v", texts, err)
+	}
 	// The text goes back to what it was. The cleared row must still be filled again.
 	in.Postings[0].Title = "Software Engineer"
 	if _, err := s.ApplyBoard(ctx, in); err != nil {
@@ -208,8 +215,9 @@ func TestVectorRunStateCountsPublishedJobs(t *testing.T) {
 }
 
 // The stored-job update rewrites every job without a new title or text. It must not fire the
-// trigger, clear a vector or take more database trips.
-func TestStoredJobUpdateLeavesVectorsAlone(t *testing.T) {
+// trigger, clear a vector or get slower. TestCompanyLadderCost runs this beside the count of its
+// database trips, because CI prints that test's numbers.
+func measureStoredJobUpdateWithVectors(t *testing.T) {
 	ctx := context.Background()
 	s := testStore(t)
 	const n = 400
@@ -244,6 +252,12 @@ func TestStoredJobUpdateLeavesVectorsAlone(t *testing.T) {
 	}
 	run("ENABLE") // warm up
 	without, with := run("DISABLE"), run("ENABLE")
+	for range 2 {
+		without, with = min(without, run("DISABLE")), min(with, run("ENABLE"))
+	}
+	if with > without+without/2 {
+		t.Errorf("the stored-job update got slower")
+	}
 	t.Logf("stored-job update of %d jobs: %s without the trigger, %s with it", n, without.Round(time.Millisecond), with.Round(time.Millisecond))
 
 	if after := fmt.Sprint(readVectors(t, s, 0)); after != before {

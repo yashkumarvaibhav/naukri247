@@ -90,6 +90,9 @@ func fill(ctx context.Context, st Store, opt Options, ids []int64, result *Resul
 			return err
 		}
 		ids = ids[n:]
+		if len(texts) == 0 {
+			continue
+		}
 		vectors, err := model.embed(texts)
 		if err != nil {
 			return err

@@ -3,7 +3,58 @@
 ## Progress
 
 - 2026-12-25: design, from main `77af26e`, branch `task/match-by-meaning`.
-- 2026-12-25: approved with corrections, building. The corrections are worked into the text below.
+- 2026-12-25: approved with corrections. The corrections are worked into the text below.
+- 2026-12-25: built. Crawler command, migration, API, tests, SPEC MA-12 and TRACEABILITY are done, switched off.
+- **Still open:** (1) merge main when the orchestrator says so: small fixes (JIT off in the test databases), then the
+  67 new skills. (2) Run `refit.sh` again after the new skills and commit the table. (3) Put that table into the
+  lab's `./score` for the repeated hidden test.
+
+## Results
+
+RESULTS_TABLE
+
+**Profile table for today's catalog** (2,563 skills, 31 roles): on 10,000 made-up profiles it was not fitted on, the copy
+has cosine 0.981 to the model on average and at least 0.962 for 95% of them. My limits are 0.98 and 0.96, so there is little
+room. By number of skills: 0.984 for 1-3, 0.985 for 4-9, 0.980 for 10-20, 0.971 for 21-45. On the lab's grades it gives right
+order 0.7762, the tested lab table 0.7775. 5 of 1,116 graded pairs differ by more than 3 points.
+
+**The real model step** ran on Mudit's server with 200 lab jobs through the command's own input and output format: lowest
+cosine 0.9999 to the lab vectors, on the CPU and on the GPU. 36 seconds on 8 CPU cores, 6 seconds on GPU 0.
+
+**The flipping test** `narrowsTheFullTwentyThousandCandidatePathAfterSqlFilters`: PostgreSQL's JIT compiler. Without
+statistics the query is estimated at cost 3,250 and takes 0.39 seconds. After ANALYZE the estimate is 679,343, above
+`jit_above_cost` (100,000). The query itself still takes 0.4 seconds, but compiling 117 functions adds 1.1. Both plans are in
+run 51676640030 (states 2 and 4). The fix is on another branch. The probe code is removed.
+
+## What was not checked
+
+- The command as a whole with the real model and a real database. CI uses a stand-in model, Mudit's server had no
+  database for me.
+- Time and plans on the live database (B1ms) and memory on the live 1 GB server.
+- The peak while the daily reload holds the old and the new vectors: about 16 MB for 20,000 jobs by arithmetic, not measured.
+- More than 40,000 jobs: the API then logs a warning and keeps today's scores.
+- The scheduled crawl script. I have not read it.
+
+## Read-only timing for the live server
+
+On the API server with the API login. The first query works today without the new tables and shows the pure transfer.
+The others need migration 039 and the first fill. `psql` receives text, so it is a little slower than the API.
+
+```sql
+\timing on
+\o /dev/null
+BEGIN READ ONLY;
+SELECT g, g, decode(repeat(md5(g::text), 24), 'hex') FROM generate_series(1, 9000) AS g;
+-- all vectors at once
+SELECT job_id, revision, vector FROM jobs.published_job_vectors ORDER BY revision LIMIT 9000;
+-- what one search adds when nothing is new
+SELECT job_id, revision, vector FROM jobs.published_job_vectors
+WHERE revision > (SELECT max(revision) FROM jobs.published_job_vectors) ORDER BY revision LIMIT 2000;
+-- the load after a start and once a day
+SELECT job_id, vector FROM jobs.published_job_vectors
+WHERE vector IS NOT NULL AND job_id IN (SELECT id FROM jobs.published_matching_jobs) LIMIT 40001;
+ROLLBACK;
+```
 
 ## What it does
 
@@ -25,7 +76,7 @@ Bands stay at 80 and 60. Unverified years still cap the band at 59. The feature 
 20,000 jobs need about 10 MB in the database.
 
 **Profile table** `api/src/main/resources/meaning-table.json`: one vector per canonical skill and per role, plus model, recipe, fit date, catalog hash and the closeness check.
-The catalog has 2,563 skills, the lab table covers 1,690 of them. The first refit covers all. The file is about 1.4 MB, and git grows by about that much with each refit.
+The catalog has 2,563 skills, the lab table covers 1,690 of them. The table in the repository covers all. The file is 1.4 MB, and git grows by about 1 MB with each refit.
 The profile vector is added up in memory for each search. It is never stored, logged or sent. I agree that the privacy page needs no change. The terms already call match scores automated estimates.
 
 ## Where the score changes
@@ -38,8 +89,8 @@ The profile vector is added up in memory for each search. It is never stored, lo
 | `MatchingJobs.java` | For you and All jobs pass the points. The snapshot keeps them (1 byte per job), so later pages and reasons agree with the first page |
 | `MatchingJobsRead.java` | One extra small query for new revisions, in the same transaction as the jobs. The existing queries stay as they are |
 | `AlertPublisher.java` | Uses the same points |
-| `crawler/internal/store/job_vectors.go`, `crawler/cmd/naukri247/job_vectors.go` (new) | Command `job-vectors`: finds published jobs without a current vector, starts the model, checks and writes the answers |
-| `crawler/tools/meaning/` (new) | `recipe.py` (text rules from the lab), `embed.py` (text in, numbers out, no database access), `refit.sh` |
+| `crawler/internal/store/job_vectors.go`, `crawler/internal/meaning/run.go`, `crawler/cmd/naukri247/job_vectors.go` (new) | Command `job-vectors`: finds published jobs without a current vector, starts the model, checks and writes the answers |
+| `crawler/tools/meaning/` (new) | `recipe.py` (text rules from the lab), `embed.py` (text in, numbers out, no database access), `fit_table.py` and `refit.sh` |
 
 Not touched: `crawler/internal/skills`, `crawler/internal/extract`, `web/`.
 
@@ -62,9 +113,9 @@ Add this line to the scheduled script after the crawl command and after `source 
 
 ## Refit when skills are added
 
-`crawler/tools/meaning/refit.sh` on Mudit's server, one command, estimated under 5 minutes on GPU 0. It reads the profile catalog, makes made-up profiles with 1 to 45 skills, fits the table and writes the file for the repository.
+`crawler/tools/meaning/refit.sh` on Mudit's server, one command, about 2.5 minutes on GPU 0 (measured). Without arguments it uses the files of the checkout it lies in. It reads the profile catalog, makes made-up profiles with 1 to 45 skills, fits the table and writes the file for the repository.
 It writes nothing if the copy is not close enough on made-up profiles it was not fitted on: average cosine at least 0.98, lowest 5% at least 0.96.
-A GitHub test fails and names the skills if more than 1% of the catalog has no vector (26 today). **So the 67 new skills will turn it red until the refit is in the same branch.** Job vectors do not change in a refit.
+A GitHub test fails and names the skills if more than 1% of the catalog has no vector (25 today). **So the 67 new skills will turn it red until the refit is in the same branch.** Job vectors do not change in a refit.
 
 ## What happens when something fails
 
@@ -88,7 +139,7 @@ An email alert looks at each new job once. If it runs between the crawl and the 
 - **Switch on:** For you, All jobs and alerts give the same percent for the same job. Each failure in the table has a test.
 - **Text change:** updating a title or description clears the vector in the same transaction, and the next search does not use the old one.
 - **Java and Python agree:** 20 made-up profiles from the refit give the same points, at most 1 apart.
-- **Limits with 20,000 jobs under `-Xmx384m`:** extra memory at most 25 MB (I expect about 11), extra time for a For you page at most 100 ms. The run also prints the time to read 9,000 and 20,000 vectors from PostgreSQL.
+- **Limits with 20,000 jobs under `-Xmx384m`:** extra memory at most 25 MB, extra time for a For you page at most 100 ms. The run also prints the time to read 9,000 and 20,000 vectors from PostgreSQL.
 - **Crawler:** command and migration against PostgreSQL with a fake model, recipe tests in Python. The real model runs only on Mudit's server.
 - **Lab check:** the refitted table must stay within 0.003 of the lab's right order (0.7775).
 
@@ -99,7 +150,7 @@ GitHub's database is faster than the live one, so the live read time stays unkno
 1. Release the crawler and run `migrate`. Release the API with the switch off. The order does not matter, because the API does not touch the new objects while it is off.
 2. Run the first fill on GPU 0, then `job-vectors --check`. It prints jobs with, without and with outdated vectors.
 3. Add the crawl line.
-4. On the API server, time the read-only query for 9,000 vectors that I put in the final report.
+4. On the API server, run the read-only timing above.
 5. After the owner's OK, set the four settings and restart the API. Compare the For you time before and after.
 6. **Back:** switch to `false` and restart. Nothing has to be deleted.
 

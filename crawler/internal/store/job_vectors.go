@@ -60,7 +60,8 @@ func (s *Store) PendingVectors(ctx context.Context, model, recipe string) ([]int
 	return pgx.CollectRows(rows, pgx.RowTo[int64])
 }
 
-// VectorTexts reads the text of the given jobs, newest first. Jobs that are gone are left out.
+// VectorTexts reads the text of the given jobs, newest first. Jobs that are gone or whose stored
+// text cannot be unpacked are left out, so one bad row cannot stop the others.
 func (s *Store) VectorTexts(ctx context.Context, ids []int64) ([]VectorText, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, title, description, jobs.job_text_hash(title, description_hash)
@@ -68,18 +69,19 @@ func (s *Store) VectorTexts(ctx context.Context, ids []int64) ([]VectorText, err
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (VectorText, error) {
+	defer rows.Close()
+	var texts []VectorText
+	for rows.Next() {
 		var text VectorText
 		var packed []byte
-		if err := row.Scan(&text.ID, &text.Title, &packed, &text.Hash); err != nil {
-			return text, err
+		if err := rows.Scan(&text.ID, &text.Title, &packed, &text.Hash); err != nil {
+			return nil, err
 		}
-		var err error
-		if text.Text, err = readDescription(packed); err != nil {
-			return text, fmt.Errorf("read the text of job %d: %w", text.ID, err)
+		if text.Text, err = readDescription(packed); err == nil {
+			texts = append(texts, text)
 		}
-		return text, nil
-	})
+	}
+	return texts, rows.Err()
 }
 
 // SaveVectors stores answers in one transaction. An answer for a text that has changed since is
