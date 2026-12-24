@@ -10,8 +10,8 @@
 {"n": 9, "text": "Comfort with SQL, Metabase, Retool, advanced Excel/Google Sheets, automation tools or similar systems.", "must": ["SQL", "Metabase", "Retool", "Microsoft Excel", "Google Sheets"], "ok": []}
 {"n": 10, "text": "Strong JavaScript and TypeScript expertise", "must": ["JavaScript", "TypeScript"], "ok": []}
 {"n": 11, "text": "Excellent communication skills, with the capability to oversee squad-level priorities, deadlines, and project outcomes.", "must": [], "ok": []}
-{"n": 12, "text": "You will champion modern engineering practices - actively designing, building, and prototyping using AI-augmented tools such as GitHub Copilot, Devin to accelerate development of lifecycles, elevate code quality, and modernize enterprise architectures.", "must": ["GitHub Copilot", "Devin"], "ok": []}
-{"n": 13, "text": "Excellent communication and stakeholder management skills.", "must": [], "ok": []}
+{"n": 12, "text": "You will champion modern engineering practices - actively designing, building, and prototyping using AI-augmented tools such as GitHub Copilot, Devin to accelerate development of lifecycles, elevate code quality, and modernize enterprise architectures.", "must": ["GitHub Copilot", "Devin", "Enterprise architecture"], "ok": []}
+{"n": 13, "text": "Excellent communication and stakeholder management skills.", "must": ["Stakeholder management"], "ok": []}
 {"n": 14, "text": "Experience in verification using random stimulus along with functional coverage and assertion-based verification methodologies", "must": ["Functional coverage", "Assertion-based verification"], "ok": ["Design verification"]}
 {"n": 15, "text": "Communication Skills: You are an articulate storyteller who can bridge the gap between engineering jargon and business value.", "must": [], "ok": []}
 {"n": 16, "text": "Experience driving technical problem-solving, architecture discussions, engineering improvements, and complex software delivery initiatives.", "must": [], "ok": []}
@@ -30,7 +30,7 @@
 {"n": 29, "text": "Working experience in Place and Router flows for custom memory layouts with industry standard tools like Cadence Virtuoso, Synopsys Custom Compiler, Pulsic Unity, Itools etc.", "must": ["Place and route", "Cadence Virtuoso", "Synopsys Custom Compiler"], "ok": ["Pulsic Unity", "Custom layout"]}
 {"n": 30, "text": "Hands-on ClearML administration or strong experience with a comparable MLOps platform.", "must": ["ClearML", "MLOps"], "ok": []}
 {"n": 31, "text": "Experience interfacing with Wi-Fi and Bluetooth 4.2 modules.", "must": ["Wi-Fi", "Bluetooth"], "ok": []}
-{"n": 32, "text": "Utilizes knowledge of various technologies from big data, relational and non-relational databases, cloud environments, different programming languages and various reporting tools but requires training as needed.", "must": [], "ok": ["Big data"]}
+{"n": 32, "text": "Utilizes knowledge of various technologies from big data, relational and non-relational databases, cloud environments, different programming languages and various reporting tools but requires training as needed.", "must": ["Relational databases"], "ok": ["Big data"]}
 {"n": 33, "text": "DFT Fluency: Strong working knowledge of DFT architectures (ATPG, Logic BIST, Memory BIST, Boundary Scan/JTAG).", "must": ["DFT", "ATPG", "MBIST", "Boundary scan", "JTAG"], "ok": ["Logic BIST"]}
 {"n": 34, "text": "Hardening the Agent Platform so product teams can ship AI agent experiences with resource isolation, authenticated sandbox access, and resilient execution.", "must": [], "ok": ["AI agents"]}
 {"n": 35, "text": "Technical Foundation: A Bachelor’s, Master’s, or PhD in a technical field (CS, Math, Physics, etc.), or a demonstrated \"proof of work\" through significant open-source contributions or industry experience.", "must": [], "ok": []}
@@ -81,7 +81,7 @@
 {"n": 80, "text": "Expert-level proficiency in PCB design software (Altium Designer preferred).", "must": ["PCB", "Altium"], "ok": []}
 {"n": 81, "text": "2-6 years of product management experience, ideally on AI/ML or platform products", "must": [], "ok": ["Product management", "Machine Learning"]}
 {"n": 82, "text": "Solid knowledge & experience in defining test solutions for multi-million gate SOC (Scan & MBIST) with Mixed Signal IPs (PLL, High Speed SERDES, DDR)", "must": ["MBIST", "SerDes", "Mixed-signal"], "ok": ["PLL", "DDR", "Scan insertion", "DFT", "SoC"]}
-{"n": 83, "text": "Partner closely with the Project Management, Customer Success Management, Data/Integration, and Product teams to ensure a consistent customer experience, and channel field feedback into the product roadmap", "must": [], "ok": []}
+{"n": 83, "text": "Partner closely with the Project Management, Customer Success Management, Data/Integration, and Product teams to ensure a consistent customer experience, and channel field feedback into the product roadmap", "must": ["Product roadmap"], "ok": []}
 {"n": 84, "text": "Experience with AI-assisted verification workflows (LLM-generated RTL/TB code review).", "must": ["LLM"], "ok": ["RTL design"]}
 {"n": 85, "text": "Strong and proven technical documentation skills.", "must": [], "ok": ["Technical writing"]}
 {"n": 86, "text": "6+ years of Product Management experience, ideally building complex B2B, enterprise, data, planning, optimization, or decision-support products.", "must": [], "ok": ["Product management"]}
