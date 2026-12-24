@@ -74,28 +74,32 @@ def fit(torch, targets, profiles, skills, roles):
         "skill": torch.randn(no_skill + 1, recipe.SIZE) * 0.02,
         "role": torch.randn(no_role + 1, recipe.SIZE) * 0.02,
         "first": torch.randn(no_role + 1, recipe.SIZE) * 0.02,
+        # Skills and roles are divided by a power of their number.
         "powers": torch.tensor([0.5, 0.5]),
     }
     table = {key: value.cuda().requires_grad_() for key, value in table.items()}
-    skill_used = (torch.arange(no_skill + 1) < no_skill).float().cuda()[:, None]
-    role_used = (torch.arange(no_role + 1) < no_role).float().cuda()[:, None]
+
+    def total(rows, weights, unused):
+        return torch.nn.functional.embedding_bag(rows, weights, mode="sum", padding_idx=unused)
 
     def predict(rows):
         a, b = s[rows], r[rows]
         skill_count = (a < no_skill).sum(1, keepdim=True).clamp(min=1)
         role_count = (b < no_role).sum(1, keepdim=True).clamp(min=1)
-        total = (
+        vector = (
             table["bias"]
-            + (table["skill"] * skill_used)[a].sum(1) / skill_count ** table["powers"][0]
-            + (table["role"] * role_used)[b].sum(1) / role_count ** table["powers"][1]
-            + (table["first"] * role_used)[b[:, 0]]
+            + total(a, table["skill"], no_skill) / skill_count ** table["powers"][0]
+            + total(b, table["role"], no_role) / role_count ** table["powers"][1]
+            + total(b[:, :1], table["first"], no_role)
         )
-        return torch.nn.functional.normalize(total, dim=1)
+        return torch.nn.functional.normalize(vector, dim=1)
 
     steps = ROUNDS * (len(profiles) // BATCH + 1)
     adam = torch.optim.Adam(table.values(), lr=3e-3)
     rate = torch.optim.lr_scheduler.OneCycleLR(adam, 3e-3, total_steps=steps)
-    for _ in range(ROUNDS):
+    for number in range(ROUNDS):
+        if number % 10 == 0:
+            print("round", number, "of", ROUNDS, flush=True)
         for rows in torch.randperm(len(profiles)).cuda().split(BATCH):
             loss = (1 - (predict(rows) * targets[rows]).sum(1)).mean()
             adam.zero_grad()
@@ -167,6 +171,7 @@ def main():
     known, unseen = made_up_profiles(catalog, PROFILES, 1), made_up_profiles(catalog, HELD_OUT, 2)
     print(f"{len(skills)} skills, {len(roles)} roles, {len(known)} made-up profiles", flush=True)
     targets = model([recipe.profile_text(*p) for p in known], batch=512)
+    print("profiles embedded", flush=True)
     table = shrink(fit(torch, targets, known, skills, roles))
 
     copies = profile_vectors(torch, table, unseen, skills, roles)

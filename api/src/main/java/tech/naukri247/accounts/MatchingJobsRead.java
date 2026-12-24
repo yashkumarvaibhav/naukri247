@@ -30,10 +30,12 @@ final class MatchingJobsRead {
   private static final String CITY = NORMALIZE.formatted("city");
   private final JdbcTemplate read;
   private final TransactionTemplate snapshotRead;
+  private final JobVectors vectors;
   private final List<String> roles;
   private final Map<String, List<String>> skillAliases = new HashMap<>();
 
-  MatchingJobsRead(Jobs jobs, ProfileCatalog catalog) {
+  MatchingJobsRead(Jobs jobs, ProfileCatalog catalog, JobVectors vectors) {
+    this.vectors = vectors;
     read = new JdbcTemplate(Objects.requireNonNull(jobs.read.getDataSource()));
     read.setQueryTimeout(jobs.read.getQueryTimeout());
     read.setFetchSize(128);
@@ -51,10 +53,19 @@ final class MatchingJobsRead {
 
   record Batch(Watermark seenThrough, boolean narrowed) {}
 
-  /** Consistent database cut and streaming fetch inside one read-only transaction. */
-  Batch candidates(Where filters, int cap, Consumer<Matching.JobOpening> score) {
+  /** See {@link JobVectors#points}. Null means that every job keeps its rule-based score. */
+  JobVectors.Points points(Matching.PreparedSkills prepared, Matching.SearchQuery query) {
+    return vectors.points(prepared, query.roles());
+  }
+
+  /**
+   * Consistent database cut and streaming fetch inside one read-only transaction. {@code first}
+   * runs in the same cut before any job is read.
+   */
+  Batch candidates(Where filters, int cap, Runnable first, Consumer<Matching.JobOpening> score) {
     return snapshotRead.execute(
         status -> {
+          first.run();
           Watermark watermark =
               read.queryForObject(
                   "SELECT statement_timestamp(), COALESCE((SELECT id FROM "

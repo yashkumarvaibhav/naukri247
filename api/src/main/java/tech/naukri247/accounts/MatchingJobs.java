@@ -98,8 +98,12 @@ final class MatchingJobs {
     var prepared = scorer.prepare(Matching.ProfileSignals.fromDocument(profile.document()), today);
     if (System.nanoTime() - deadline >= 0) return Map.of();
     var matches = new HashMap<Long, BrowseMatch>();
-    for (var opening : read.browseOpenings(ids)) {
-      var score = scorer.scorePrepared(prepared, query, opening);
+    var openings = read.browseOpenings(ids);
+    var points = read.points(prepared, query);
+    for (var opening : openings) {
+      var score =
+          scorer.scorePrepared(
+              prepared, query, opening, points == null ? 0 : points.of(opening.id()));
       boolean outsideRange = score.experienceOutsideRange(query);
       matches.put(
           opening.id(),
@@ -194,15 +198,22 @@ final class MatchingJobs {
       Instant now) {
     var query = inputs.search();
     var ranking = new Ranking(scorer, prepared, inputs);
-    var batch = read.candidates(where, CANDIDATE_CAP, ranking::add);
+    var batch =
+        read.candidates(
+            where,
+            CANDIDATE_CAP,
+            () -> ranking.points = read.points(prepared, query),
+            ranking::add);
     var ranked = ranking.sorted();
     long[] ids = new long[ranked.size()];
     byte[] scores = new byte[ranked.size()];
     byte[] bands = new byte[ranked.size()];
+    byte[] points = ranking.points == null ? null : new byte[ranked.size()];
     for (int i = 0; i < ranked.size(); i++) {
       ids[i] = ranked.get(i).id;
       scores[i] = ranked.get(i).score;
       bands[i] = (byte) ranked.get(i).band;
+      if (points != null) points[i] = ranked.get(i).points;
     }
     return new Snapshot(
         user,
@@ -214,6 +225,7 @@ final class MatchingJobs {
         ids,
         scores,
         bands,
+        points,
         batch.narrowed(),
         ranking.showMore);
   }
@@ -232,7 +244,9 @@ final class MatchingJobs {
     for (int i = 0; i < end; i++) {
       var job = live.get(i);
       int score = snapshot.scores[job.position()];
-      var current = scorer.scorePrepared(prepared, query, job.opening());
+      // The points of the first page stay, also when a vector arrives while the user scrolls.
+      int points = snapshot.points == null ? 0 : snapshot.points[job.position()];
+      var current = scorer.scorePrepared(prepared, query, job.opening(), points);
       var card = job.card();
       card.put("subdomains", job.opening().subdomains());
       card.put("workMode", job.opening().workMode().isEmpty() ? null : job.opening().workMode());
@@ -310,7 +324,7 @@ final class MatchingJobs {
 
   private record Saved(long version, JsonNode doc) {}
 
-  record Ranked(long id, byte score, int band) {}
+  record Ranked(long id, byte score, int band, byte points) {}
 
   /** Feed candidates in SQL order (listed_at DESC, id DESC) before the stable sort. */
   static final class Ranking {
@@ -320,6 +334,9 @@ final class MatchingJobs {
     private final List<Ranked> ranked = new ArrayList<>();
     private boolean showMore;
 
+    /** Set before the first job. Null keeps the rule-based scores. */
+    JobVectors.Points points;
+
     Ranking(Matching scorer, Matching.PreparedSkills prepared, MatchingFilters inputs) {
       this.scorer = scorer;
       this.prepared = prepared;
@@ -328,7 +345,8 @@ final class MatchingJobs {
 
     void add(Matching.JobOpening opening) {
       var query = inputs.search();
-      var score = scorer.scorePrepared(prepared, query, opening);
+      int moved = points == null ? 0 : points.of(opening.id());
+      var score = scorer.scorePrepared(prepared, query, opening, moved);
       if (query.minimumMatchPercent() != null && score.score() < query.minimumMatchPercent())
         return;
       int band = Matching.bandRank(score.band());
@@ -336,7 +354,7 @@ final class MatchingJobs {
         showMore = true;
         return;
       }
-      ranked.add(new Ranked(opening.id(), (byte) score.score(), band));
+      ranked.add(new Ranked(opening.id(), (byte) score.score(), band, (byte) moved));
     }
 
     List<Ranked> sorted() {
@@ -360,11 +378,12 @@ final class MatchingJobs {
       long[] ids,
       byte[] scores,
       byte[] bands,
+      byte[] points,
       boolean narrowed,
       boolean hasShowMore) {}
 
   /**
-   * Private process memory. Payload is at most 64 × 20,000 entries of one long and two bytes.
+   * Private process memory. Payload is at most 64 × 20,000 entries of one long and three bytes.
    * Account, version, and filter MAC stay internal. No profile documents, cards, or explanations.
    */
   static final class Snapshots {

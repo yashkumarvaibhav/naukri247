@@ -291,11 +291,14 @@ final class AlertPublisher {
     var rows =
         read.alertCandidates(
             read.filters(user, query, person), optedIn, after, through, SCAN_LIMIT + 1);
+    var points = read.points(prepared, query);
     var matches = new ArrayList<MatchingJobsRead.AlertOpening>();
     int count = Math.min(rows.size(), SCAN_LIMIT);
     for (int i = 0; i < count; i++) {
       var row = rows.get(i);
-      var score = matching.scorePrepared(prepared, query, row.opening());
+      var score =
+          matching.scorePrepared(
+              prepared, query, row.opening(), points == null ? 0 : points.of(row.opening().id()));
       if ("Strong match".equals(score.band())
           && (query.minimumMatchPercent() == null
               || score.score() >= query.minimumMatchPercent())) {

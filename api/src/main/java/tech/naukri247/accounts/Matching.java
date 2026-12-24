@@ -125,6 +125,15 @@ public class Matching {
    * once. A separate name keeps {@code score(null, …)} meaning an empty profile.
    */
   public Scored scorePrepared(PreparedSkills prepared, SearchQuery search, JobOpening opening) {
+    return scorePrepared(prepared, search, opening, 0);
+  }
+
+  /**
+   * The same score moved by {@code points} for matching by meaning ({@link JobVectors}). Bands and
+   * every later check use the moved percentage. 0 points give the rule-based score unchanged.
+   */
+  Scored scorePrepared(
+      PreparedSkills prepared, SearchQuery search, JobOpening opening, int points) {
     SearchQuery query = search == null ? SearchQuery.off(null) : search;
     JobOpening job = opening == null ? JobOpening.empty() : opening;
     var skills = skillPart(new Indexed(prepared == null ? Map.of() : prepared.strength()), job);
@@ -132,7 +141,7 @@ public class Matching {
     var experience = experiencePart(query, job);
     var location = locationPart(query, job);
     var components = new Components(skills.milli, roles.milli, experience.milli, location.milli);
-    int percentage = percentage(components);
+    int percentage = Math.max(0, Math.min(100, percentage(components) + points));
     return new Scored(
         percentage,
         band("employer".equals(experience.provenance) ? percentage : Math.min(percentage, 59)),
@@ -1447,10 +1456,15 @@ public class Matching {
     }
   }
 
+  /** Key of a canonical catalog name in {@link PreparedSkills}. Custom skills have another prefix. */
+  static String canonicalKey(String canonical) {
+    return "k:" + ProfileCatalog.norm(canonical);
+  }
+
   private String skillKey(String name) {
     if (name == null || name.isBlank()) return null;
     String resolved = catalog.resolve(name);
-    if (resolved != null) return "k:" + ProfileCatalog.norm(resolved);
+    if (resolved != null) return canonicalKey(resolved);
     String raw = ProfileCatalog.norm(name);
     return raw.isEmpty() ? null : "r:" + raw;
   }
