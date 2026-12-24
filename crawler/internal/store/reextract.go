@@ -342,7 +342,8 @@ func (s *Store) writeReextractBatch(ctx context.Context, lastID int64, size int,
 		return lastID, 0, 0, err
 	}
 	var writes pgx.Batch
-	var updated int
+	changedRows := make(map[int64]reextractRow)
+	refreshed := make(map[int64]reextractFacts)
 	for _, row := range batch {
 		lastID = row.ID
 		facts, changed, err := row.refresh(ladder)
@@ -352,17 +353,28 @@ func (s *Store) writeReextractBatch(ctx context.Context, lastID int64, size int,
 		if !changed {
 			continue
 		}
-		if row.Version < extract.Version {
-			err = s.queueCoverage(&writes, row.ID, facts)
-		} else {
-			writes.Queue(`UPDATE jobs.jobs SET details = $2::jsonb WHERE id = $1`, row.ID, string(facts.Details))
-		}
-		if err != nil {
-			return lastID, 0, 0, fmt.Errorf("write extraction for job %d: %w", row.ID, err)
-		}
-		updated++
+		changedRows[row.ID], refreshed[row.ID] = row, facts
 	}
-	if writes.Len() > 0 {
+	if len(refreshed) > 0 {
+		hashes, err := verifiedHashes(ctx, tx, changedRows)
+		if err != nil {
+			return lastID, 0, 0, err
+		}
+		for _, row := range batch {
+			facts, ok := refreshed[row.ID]
+			if !ok {
+				continue
+			}
+			if row.Version < extract.Version {
+				if err := s.queueCoverage(&writes, row.ID, facts, hashes[row.ID]); err != nil {
+					return lastID, 0, 0, fmt.Errorf("write extraction for job %d: %w", row.ID, err)
+				}
+			} else {
+				sum := hashes[row.ID].refresh(&writes, row.ID, facts, nil)
+				writes.Queue(`UPDATE jobs.jobs SET details = $2::jsonb, content_hash = COALESCE($3, content_hash)
+					WHERE id = $1`, row.ID, string(facts.Details), sum)
+			}
+		}
 		if err := tx.SendBatch(ctx, &writes).Close(); err != nil {
 			return lastID, 0, 0, fmt.Errorf("write extraction batch through job %d: %w", lastID, err)
 		}
@@ -370,7 +382,7 @@ func (s *Store) writeReextractBatch(ctx context.Context, lastID int64, size int,
 	if err := tx.Commit(ctx); err != nil {
 		return lastID, 0, 0, err
 	}
-	return lastID, len(batch), updated, nil
+	return lastID, len(batch), len(refreshed), nil
 }
 
 func readReextractBatch(rows pgx.Rows) ([]reextractRow, error) {
@@ -389,23 +401,24 @@ func readReextractBatch(rows pgx.Rows) ([]reextractRow, error) {
 
 func (s *Store) writeCoverage(ctx context.Context, tx pgx.Tx, id int64, facts reextractFacts) error {
 	var writes pgx.Batch
-	if err := s.queueCoverage(&writes, id, facts); err != nil {
+	if err := s.queueCoverage(&writes, id, facts, hashInput{}); err != nil {
 		return err
 	}
 	return tx.SendBatch(ctx, &writes).Close()
 }
 
-func (s *Store) queueCoverage(writes *pgx.Batch, id int64, facts reextractFacts) error {
+func (s *Store) queueCoverage(writes *pgx.Batch, id int64, facts reextractFacts, hash hashInput) error {
 	names := extract.CoverageSkills(facts.Details)
 	ids := s.skillIDs(names)
 	if len(ids) != len(names) {
 		return errors.New("missing canonical skill ID")
 	}
+	sum := hash.refresh(writes, id, facts, ids)
 	writes.Queue(`
 		UPDATE jobs.jobs SET experience_min = $2, experience_max = $3,
 			fresher_friendly = $4, seniority = $5, details = $6::jsonb, extraction_version = $7,
-			updated_at = now()
-		WHERE id = $1`, id, facts.Min, facts.Max, facts.Fresher, facts.Seniority, string(facts.Details), extract.Version)
+			content_hash = COALESCE($8, content_hash), updated_at = now()
+		WHERE id = $1`, id, facts.Min, facts.Max, facts.Fresher, facts.Seniority, string(facts.Details), extract.Version, sum)
 	writes.Queue(`
 		UPDATE jobs.job_search SET experience_min = $2, experience_max = $3,
 			fresher_friendly = $4, seniority = $5, skill_ids = $6

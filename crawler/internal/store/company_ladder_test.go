@@ -131,6 +131,7 @@ func TestCompanyLadderCrawlAndReextract(t *testing.T) {
 }
 
 func TestCompanyLadderCost(t *testing.T) {
+	t.Run("ReextractBatchTrips", measureReextractBatchTrips)
 	s := testStore(t)
 	ctx := context.Background()
 	for _, size := range []int{4200, 8000} {

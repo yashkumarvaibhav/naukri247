@@ -7,3 +7,4 @@
 - Added regression tests before the remaining fixes, including a cold-connection read/write counter and an HTTP fixture through crawl.Run and the CI database.
 - Fixed robots retry suppression and parsed month-to-year bounds in descriptions and dashed structured fields. Kept the existing structured alternative and compound-duration rules.
 - Queued coverage, skill and suggestion writes in one pgx batch per locked transaction. A missing search row aborts the batch.
+- Compare reconstructed inputs with the previous source and job hash before refreshing either. Added rollback and mismatched-location coverage. Cold and warm counters run under the existing verbose company ladder cost test.

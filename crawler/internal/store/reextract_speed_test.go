@@ -6,6 +6,7 @@ import (
 	"net"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
@@ -31,7 +32,7 @@ func (c *countedConn) Write(p []byte) (int, error) {
 	return c.Conn.Write(p)
 }
 
-func TestReextractBatchTrips(t *testing.T) {
+func measureReextractBatchTrips(t *testing.T) {
 	ctx := context.Background()
 	s := testStore(t)
 	company, board, err := s.EnsureBoard(ctx, "Acme", "speed.test", "greenhouse", "speed", "", "", "", true)
@@ -40,14 +41,14 @@ func TestReextractBatchTrips(t *testing.T) {
 	}
 	const n = 20
 	in := ApplyInput{BoardID: board, CompanyID: company, Company: "Acme", Platform: "greenhouse"}
-	for i := range n {
+	for i := range 2 * n {
 		id := fmt.Sprint(i + 1)
 		p := sample(id, "https://example.com/jobs/"+id, "REQ-"+id)
 		p.ApplyNorm, p.ExtractionVersion = p.ApplyURL, extract.Version-1
 		p.Plain = "Required skills: Python and SQL. Minimum 3 years of experience."
 		in.Postings = append(in.Postings, p)
 	}
-	if r, err := s.ApplyBoard(ctx, in); err != nil || r.New != n {
+	if r, err := s.ApplyBoard(ctx, in); err != nil || r.New != 2*n {
 		t.Fatalf("seed: %+v %v", r, err)
 	}
 	cfg := s.pool.Config()
@@ -70,13 +71,62 @@ func TestReextractBatchTrips(t *testing.T) {
 	if err := pool.Ping(ctx); err != nil {
 		t.Fatal(err)
 	}
-	trips.Store(0)
-	_, _, updated, err := worker.writeReextractBatch(ctx, 0, n, nil)
-	if err != nil || updated != n {
-		t.Fatalf("updated=%d err=%v", updated, err)
+	ladder := extract.NewCompanyLadder(time.Now())
+	var lastID int64
+	for _, phase := range []string{"cold", "warm"} {
+		trips.Store(0)
+		next, _, updated, err := worker.writeReextractBatch(ctx, lastID, n, ladder)
+		if err != nil || updated != n {
+			t.Fatalf("updated=%d err=%v", updated, err)
+		}
+		lastID = next
+		count := trips.Load()
+		t.Logf("%s: %d trips for %d jobs (%.2f/job)", phase, count, n, float64(count)/n)
+		if count > 10 || phase == "warm" && count > 6 {
+			t.Errorf("expected bounded batch traffic, got %d trips", count)
+		}
 	}
-	t.Logf("%d trips for %d jobs", trips.Load(), n)
-	if trips.Load() > 10 {
-		t.Errorf("expected bounded batch traffic, got %d trips", trips.Load())
+}
+
+func TestReextractUnprovenHashAndRollback(t *testing.T) {
+	ctx := context.Background()
+	s := testStore(t)
+	company, board, err := s.EnsureBoard(ctx, "Acme", "proof.test", "greenhouse", "proof", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := sample("1", "https://example.com/jobs/1", "REQ-1")
+	b := sample("2", "https://example.com/jobs/2", "REQ-2")
+	b.ApplyNorm = b.ApplyURL
+	a.ExtractionVersion, b.ExtractionVersion = extract.Version-1, extract.Version-1
+	in := ApplyInput{BoardID: board, CompanyID: company, Company: "Acme", Platform: "greenhouse", Postings: []Posting{a, b}}
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	// A canonical location union no longer represents this source.
+	if _, err := s.pool.Exec(ctx, `UPDATE jobs.jobs SET locations = array_append(locations,'Pune') WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
+	hash := func() string {
+		t.Helper()
+		var h string
+		if err := s.pool.QueryRow(ctx, `SELECT encode(content_hash,'hex') FROM jobs.job_sources WHERE job_id=1`).Scan(&h); err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	before := hash()
+	if _, err := s.pool.Exec(ctx, `DELETE FROM jobs.job_search WHERE job_id=2`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Reextract(ctx, false, false, 2); err == nil {
+		t.Fatal("missing search row did not abort batch")
+	}
+	var version int
+	if err := s.pool.QueryRow(ctx, `SELECT extraction_version FROM jobs.jobs WHERE id=1`).Scan(&version); err != nil || version != a.ExtractionVersion {
+		t.Fatalf("partial commit: version=%d err=%v", version, err)
+	}
+	if _, _, n, err := s.writeReextractBatch(ctx, 0, 1, extract.NewCompanyLadder(time.Now())); err != nil || n != 1 || hash() != before {
+		t.Fatalf("unproven hash changed or refresh failed: n=%d err=%v", n, err)
 	}
 }

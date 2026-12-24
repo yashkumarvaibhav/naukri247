@@ -54,7 +54,7 @@ func TestReextractPreviewAndResume(t *testing.T) {
 			  (SELECT jsonb_agg(jsonb_build_array(j.id,j.posted_at,j.first_seen_at,j.apply_url,
 			       j.description,j.details->'salary_min',p.listed_at,s.posted_on) ORDER BY j.id)::text
 			   FROM jobs.jobs j JOIN jobs.job_search s ON s.job_id = j.id JOIN jobs.published_jobs p ON p.id = j.id)
-			  || (SELECT jsonb_agg(to_jsonb(src) ORDER BY src.id)::text FROM jobs.job_sources src),
+			  || (SELECT jsonb_agg(to_jsonb(src) - 'content_hash' ORDER BY src.id)::text FROM jobs.job_sources src),
 			  (SELECT jsonb_agg(to_jsonb(j) ORDER BY j.id)::text FROM jobs.jobs j)
 		`).Scan(&frozen, &jobs); err != nil {
 			t.Fatal(err)
