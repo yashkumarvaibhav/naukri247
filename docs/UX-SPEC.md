@@ -326,6 +326,8 @@ profile gives a short prompt and **Finish profile**. The first search starts wit
 user has a saved default. Results are grouped into **Strong match**, **Good match** and
 **Possible match**. Each card shows its percentage, compact reasons when available, and the experience-level chip for a
 supported reason. Title-derived years carry **Naukri24x7 suggested**. **Show more** includes scores below 40%.
+The score sits beside the company and title when space permits and wraps below them on narrower cards.
+Long words can break within the card, including while the job panel is open.
 
 Opening a ranked card places **Why this job** above the existing detail, with up to three matched skills,
 two missing skills, and one line each for experience and location. A listing edit can leave an explanation

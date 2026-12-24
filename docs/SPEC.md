@@ -890,6 +890,8 @@ provide a bounded re-extraction plan for previously stored listings.
   Classification stays on its existing 161-skill dictionary. See EX-F3, EX-F6 and EX-15.
 - **MA-3 Bands:** 80%+ "Strong match", 60–79% "Good match", 40–59% "Possible match", below 40% hidden behind
   "Show more". MA-3a limits the band when experience is unverified. The % is shown on every job card.
+  In For you, keep the percentage badge clear of company and title text across one to four columns
+  at 320–1920 px, including long unbroken words and both panel states.
 - **MA-1b Extraction-aware:** Use per mille. If the profile has no skills, award 500 on
   every job. Otherwise, award 150 when the job lists no skills (58% at most overall).
   Both cases have missing skill evidence. Otherwise count each distinct skill once,

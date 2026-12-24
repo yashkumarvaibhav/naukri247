@@ -778,7 +778,9 @@ test("All jobs updates visible scores after a Profile save and clears them on se
 });
 
 test("For you score clears company and title at every card density", async ({ page, request }, info) => {
-  test.skip(info.project.name !== "desktop-1280", "This test sets its own widths");
+  const widths = info.project.name === "mobile-360"
+    ? [320, 360, 600, 768]
+    : [900, 999, 1000, 1024, 1100, 1280, 1440, 1920];
   info.setTimeout(90_000);
   await isolatedSession(page, request, "match-geometry");
   await saveProfile(page);
@@ -794,9 +796,10 @@ test("For you score clears company and title at every card density", async ({ pa
         await cards.first().click();
         await expect(page.locator(".match-why")).toBeVisible();
       }
-      for (const width of [320, 360, 600, 768, 900, 999, 1000, 1024, 1100, 1280, 1440, 1920]) {
+      for (const width of widths) {
         await page.setViewportSize({ width, height: 900 });
         await page.evaluate(() => document.fonts.ready);
+        await expect(cards.first()).toBeAttached();
         const collisions = await cards.evaluateAll(nodes => {
           const failures: string[] = [];
           for (const card of nodes) {
