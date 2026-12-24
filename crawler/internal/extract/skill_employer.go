@@ -6,7 +6,7 @@ import "regexp"
 // conventional introductions and explicit applicant or benefit notices.
 var (
 	skillProductPitch = regexp.MustCompile(`(?i)^(?:we (?:offer|provide|have experience|speciali[sz]e|deliver)|our (?:[\w-]+ ){0,2}(?:products?|platforms?|solutions?|customers?|clients?|services?|portfolio|company|technology|tools?) (?:is|are|can|uses?|offers?|builds?|helps?|provides?|supports?|includes?|integrates?|runs?|delivers?|enables?|connects?|combines?|leverages?|relies|rely|spans?|covers?|features?|works?)|(?:the|this) (?:product|platform|solution) (?:supports|uses|integrates|offers|includes)|you(?: will|['’]ll) (?:enjoy|receive|get access to)|(?:free|subsidized|sponsored) (?:access|training|courses?|certifications?))\b`)
-	applicantNotice   = regexp.MustCompile(`(?i)\b(?:(?:recruiters?|recruiting team|hiring team) (?:may|will|never|only) (?:contact|ask|request|send|reach)|right to (?:have a copy|access your)|(?:request|requires?|need) (?:an? )?accommodations? (?:to|for|during)|opt out of (?:automated|ai))\b`)
+	applicantNotice   = regexp.MustCompile(`(?i)\b(?:(?:recruiters?|recruiting team|hiring team) (?:may|will|never|only) (?:(?:never|not|only) )?(?:contact|ask|request|send|reach)|right to (?:have a copy|access your)|(?:request|requires?|need) (?:an? )?accommodations? (?:to|for|during)|opt out of (?:automated|ai))\b`)
 	hiringNotice      = regexp.MustCompile(`(?i)\b(?:` +
 		`automated employment decision tools?|notice (?:for|to) (?:[\w-]+ ){0,5}applicants|recruit(?:ing|ment) (?:communications?|purposes)|` +
 		`legitimate (?:interview|recruiter|job offer)|(?:fake|fraudulent|unauthorized) (?:recruiters?|job offers?|hiring)|scammers? (?:are |may be )?impersonating|` +
