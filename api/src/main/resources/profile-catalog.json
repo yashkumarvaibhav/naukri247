@@ -29364,7 +29364,7 @@
     "crawler/internal/skills/context.go": "80a338bf471e238cd02479597de5e411addc699c7e3f56267431e1ee96a6813f",
     "crawler/internal/skills/coverage.go": "3d8bfa306e91ca65c5e85dafa5d5c6134d3fbcf6980550c3876889e6c7160c88",
     "crawler/internal/skills/registry.go": "6a156548f63b839518a19c393af5a8c9ad25b747c4880eb1b70b4c0a5be7dd7c",
-    "crawler/internal/skills/registry.json": "306f50298b78c42f93485ea005fb60c7b8c94595cd25b1ab35adbfd9d888507a",
+    "crawler/internal/skills/registry.json": "25ec625aee05efccf635fd187a17729c8d283bfe868ef59cd1cb94f70d8cb051",
     "crawler/internal/skills/skills.go": "782d1177594d9e5e9439d519ab526952dd32a2e848d9e2a949f2377959b4b8d7",
     "docs/TAXONOMY.md": "e73159dafe7f5aec705a6e866b4aa03d496fa068236cb9264f33c26c9bf681b2"
   }

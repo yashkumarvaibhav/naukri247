@@ -2656,7 +2656,7 @@
     {"Aliases": ["scheme"], "Near": "lisp|racket|functional programming|programming language|interpreter|guile"},
     {"Aliases": ["skill"], "Near": "cadence|virtuoso|ocean|lisp|tcl", "Strict": true},
     {"Aliases": ["soap"], "Near": "api|apis|rest|restful|xml|web services|wsdl|http|json|odata|postman|protocols?", "Strict": true},
-    {"Aliases": ["soc", "socs"], "Near": "asic|rtl|ip|ips|fpga|silicon|design|chip|verification|mbist|firmware|xilinx|embedded|processors|uvm|hardware|dft|arm|subsystem|systemverilog|noc|subsystems?|interconnects?|coherency", "Strict": true},
+    {"Aliases": ["soc", "socs"], "Near": "asic|rtl|ip|ips|fpga|silicon|design|chip|verification|mbist|firmware|xilinx|embedded|processors|uvm|hardware|dft|arm|subsystem|systemverilog|subsystems?|interconnects?|coherency", "Strict": true, "Not": "noc @|network operations|security operations"},
     {"Aliases": ["spark"], "Near": "sql|warehouse|python|data|hadoop|databricks|scala|etl|airflow|flink|kafka|aws|cloud|azure|bigquery|pyspark|kubernetes|jobs|streaming|ml|java|hive|redshift|analytics|pipelines?|developer|experience with|experience in|proficiency in|using|engineer"},
     {"Aliases": ["spectral"], "Near": "openapi|linter|stoplight|api linting", "Strict": true},
     {"Aliases": ["synopsys", "xilinx"], "Near": "fpga|virtuoso|tools?|cadence|synopsys|altium|eda|mentor|vlsi|pcb|asic|rtl|simulation|design|verilog|quartus|vivado|siemens|ansys|uvm|altera|soc|qualcomm|vcs|synthesis"},
