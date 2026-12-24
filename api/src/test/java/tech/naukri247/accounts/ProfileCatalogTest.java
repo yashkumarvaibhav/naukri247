@@ -17,6 +17,18 @@ class ProfileCatalogTest {
   }
 
   @Test
+  void jobWeightingKeepsProfileSpellingsAndStoredNames() {
+    var catalog = new ProfileCatalog();
+    assertEquals("RDBMS", catalog.resolve("rdbms"));
+    assertEquals("API design", catalog.resolve("api design"));
+    assertEquals("API development", catalog.resolve("building APIs"));
+    assertEquals("Relational databases", catalog.resolve("relational database"));
+    assertEquals("Root cause analysis", catalog.resolve("RCA"));
+    assertEquals("Cybersecurity", catalog.resolve("cyber-security"));
+    assertEquals("GD&T", catalog.resolve("GD&T"));
+  }
+
+  @Test
   void registryAliasesAndProfileStrength() {
     var catalog = new ProfileCatalog();
     assertEquals("SQL Server", catalog.resolve("MS SQL"));

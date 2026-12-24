@@ -577,16 +577,24 @@ func (d *Dictionary) registrySkills(line string) map[string]struct{} {
 	// Resolve overlaps globally, including a longer phrase starting later.
 	slices.SortStableFunc(hits, func(a, b hit) int { return b.n - a.n })
 	covered := make([]bool, len(toks))
+	broad := make([]bool, len(toks))
 	found := map[string]struct{}{}
 	for _, h := range hits {
+		// A field can include an explicitly named standard ("REST API
+		// development", "TCP/IP networking"). Keep that narrower evidence.
+		// Broad phrases still compete with each other, longest first.
 		span := covered[h.i : h.i+h.n]
-		if slices.Contains(span, true) {
+		wide := broad[h.i : h.i+h.n]
+		if slices.Contains(span, true) || (d.jobKind[h.name] != "" || h.amb) && slices.Contains(wide, true) {
 			continue
 		}
 		if h.amb && !d.acceptContextHit(toks, boundary, cased, hits, h) {
 			continue
 		}
 		found[h.name] = struct{}{}
+		if d.jobKind[h.name] == "field" {
+			span = wide
+		}
 		for j := range span {
 			span[j] = true
 		}
