@@ -7,7 +7,7 @@ the code is and which tests prove it. Auditors check it against the code._
 
 | Requirements | Implementation | Evidence |
 |---|---|---|
-| CR-7, CR-10, CR-16 | `store/reextract.go`, `store/reextract_hash.go`, `store/apply.go` | `TestCompanyLadderCost/ReextractBatchTrips`, `TestCrawlAfterReextract`, `TestReextractUnprovenHashAndRollback`, `TestReextractPreviewAndResume` |
+| CR-7, CR-10, CR-16 | `store/reextract.go`, `store/reextract_hash.go`, `store/apply.go` | `TestCompanyLadderCost/ReextractBatchTrips`, `TestCrawlAfterReextract`, `TestCompanyLadderCrawlAndReextract`, `TestReextractUnprovenHashAndRollback`, `TestReextractPreviewAndResume` |
 | EX-10, EX-15, CR-16 | `parse/experience.go`, `parse/structured.go`, `extract/skill_sections.go` | `TestMixedExperienceRange`, `TestSkillFactLabels`, `TestStructuredExperience`, `TestSkillSectionBoundaries` |
 | CR-2, CR-12 | `crawl/run.go` | `TestRobotsRetryDiscardsPartialDecisions`, `TestDetail429LateRetryDoesNotDuplicateDiagnosticRows` |
 

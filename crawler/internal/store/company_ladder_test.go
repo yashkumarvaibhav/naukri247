@@ -128,6 +128,19 @@ func TestCompanyLadderCrawlAndReextract(t *testing.T) {
 	`).Scan(&filtersUntouched); err != nil || !filtersUntouched {
 		t.Fatalf("filter fields untouched=%t err=%v", filtersUntouched, err)
 	}
+
+	// Replay the original seven sources without the removed ladder sample.
+	// The calibration-only refresh must agree with a crawl using stored text.
+	in.Postings, in.Ladder = posts[:7], load(firstRun)
+	if got, err := s.ApplyBoard(ctx, in); err != nil || got.Unchanged != 7 {
+		t.Fatalf("calibration replay %+v, err=%v", got, err)
+	}
+	// A source fact can change independently of the description.
+	salary := int32(2500000)
+	p.SalaryMin = &salary
+	if got, err := s.ApplyBoard(ctx, in); err != nil || got.Updated != 1 || got.Unchanged != 6 {
+		t.Fatalf("salary-only change %+v, err=%v", got, err)
+	}
 }
 
 func TestCompanyLadderCost(t *testing.T) {
