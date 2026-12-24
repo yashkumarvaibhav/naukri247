@@ -59,7 +59,11 @@ class MatchingTest {
 
   @Test
   void bandEdgesComeFromTheScore() {
-    var perfect = score(recent("Java", "SQL", "Go"), fitSearch(), fitJob(List.of("Java", "SQL", "Go"), List.of()).build());
+    var perfect =
+        score(
+            recent("Java", "SQL", "Go"),
+            fitSearch(),
+            fitJob(List.of("Java", "SQL", "Go"), List.of()).build());
     assertScore(perfect, 100, "Strong match", 1000, 1000, 1000, 1000);
 
     var strongEdge =
@@ -76,8 +80,7 @@ class MatchingTest {
             fitJob(names("Matchskill", 3), names("Prefskill", 3)).build());
     assertScore(goodEdge, 79, "Good match", 583, 1000, 1000, 1000);
 
-    var goodFloor =
-        score(custom("Matchskill", 4), missSearch(), missJob(names("Matchskill", 5)));
+    var goodFloor = score(custom("Matchskill", 4), missSearch(), missJob(names("Matchskill", 5)));
     assertScore(goodFloor, 60, "Good match", 800, 1000, 0, 0);
 
     var possibleEdge =
@@ -98,8 +101,7 @@ class MatchingTest {
             zeroJob(names("Matchskill", 2), names("Prefskill", 3)));
     assertScore(hidden, 39, "Show more", 777, 0, 0, 0);
 
-    var none =
-        score(recent("Java"), zeroSearch(), zeroJob(List.of("Matchskill0")));
+    var none = score(recent("Java"), zeroSearch(), zeroJob(List.of("Matchskill0")));
     assertScore(none, 0, "Show more", 0, 0, 0, 0);
 
     var neutral = matching.score(null, null, null);
@@ -117,7 +119,10 @@ class MatchingTest {
   @Test
   void evaluateKeepsEdgesThatPassAndDropsHardMisses() {
     var shown =
-        matching.evaluate(recent("Java", "SQL", "Go"), fitSearch(), fitJob(List.of("Java", "SQL", "Go"), List.of()).build());
+        matching.evaluate(
+            recent("Java", "SQL", "Go"),
+            fitSearch(),
+            fitJob(List.of("Java", "SQL", "Go"), List.of()).build());
     assertTrue(shown.shown());
     assertEquals(100, shown.score());
     assertEquals("Strong match", shown.band());
@@ -560,7 +565,10 @@ class MatchingTest {
         matching.score(
             profile,
             search,
-            fitJob(List.of("Java", "SQL", "Go"), List.of()).experienceMin(1).experienceMax(2).build());
+            fitJob(List.of("Java", "SQL", "Go"), List.of())
+                .experienceMin(1)
+                .experienceMax(2)
+                .build());
     assertEquals(100, known.score());
     assertEquals("Strong match", known.band());
     for (String title :
@@ -653,12 +661,17 @@ class MatchingTest {
   @Test
   void freshnessOrdersABandAndIsNotPartOfTheScore() {
     var older =
-        fitJob(List.of("Java", "SQL", "Go"), List.of()).postedAt(Instant.parse("2026-11-01T00:00:00Z")).id(3);
+        fitJob(List.of("Java", "SQL", "Go"), List.of())
+            .postedAt(Instant.parse("2026-11-01T00:00:00Z"))
+            .id(3);
     var newer =
-        fitJob(List.of("Java", "SQL", "Go"), List.of()).postedAt(Instant.parse("2026-12-01T00:00:00Z")).id(4);
+        fitJob(List.of("Java", "SQL", "Go"), List.of())
+            .postedAt(Instant.parse("2026-12-01T00:00:00Z"))
+            .id(4);
     assertEquals(
         matching.score(recent("Java", "SQL", "Go"), fitSearch(), older.build()),
-        matching.score(recent("Java", "SQL", "Go"), fitSearch(), newer.title("Other title").build()));
+        matching.score(
+            recent("Java", "SQL", "Go"), fitSearch(), newer.title("Other title").build()));
 
     var strong = matching.evaluate(recent("Java", "SQL", "Go"), fitSearch(), older.build());
     var good =
@@ -676,7 +689,13 @@ class MatchingTest {
     var lower =
         matching.evaluate(
             new Matching.ProfileSignals(
-                List.of(signal("Java"), signal("SQL"), signal("Go")), List.of(), List.of(), "", "", "", null),
+                List.of(signal("Java"), signal("SQL"), signal("Go")),
+                List.of(),
+                List.of(),
+                "",
+                "",
+                "",
+                null),
             fitSearch(),
             job()
                 .skillsRequired(List.of("Java", "SQL", "Go"))

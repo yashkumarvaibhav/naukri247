@@ -31,8 +31,8 @@ import tools.jackson.databind.JsonNode;
  * <p>Weights are skills {@value #SKILLS}, role {@value #ROLE}, experience {@value #EXPERIENCE}, and
  * location/work mode {@value #LOCATION}. Each part is a per-mille of its weight. An empty skill
  * profile earns half credit. Otherwise an empty job list earns 150, and listed skills use a total
- * weight bounded between three and six required skills. Freshness is outside the percentage.
- * {@link #compare} orders a band by posted time, then id.
+ * weight bounded between three and six required skills. Freshness is outside the percentage. {@link
+ * #compare} orders a band by posted time, then id.
  *
  * <p>Employer years count only when {@code employerExperience} is set. A numeric estimate is used
  * only when those years are absent and {@code details.suggested_experience} validates as the
