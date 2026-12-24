@@ -129,3 +129,20 @@ func TestFillSpecificWithinField(t *testing.T) {
 		t.Errorf("required=%q preferred=%q", c.required, c.preferred)
 	}
 }
+
+func TestFillInlineHeadings(t *testing.T) {
+	for _, tc := range []struct{ input, req, pref string }{
+		{"About us\nOur products use Java.\nPreferred skills — Python/SQL/Scala", "", "Python|SQL|Scala"},
+		{"Benefits\nEssential skills – [Python, Docker] and CI/CD", "Python|Docker|CI/CD", ""},
+		{"Who we are\nNice-to-have - Kafka, Redis", "", "Kafka|Redis"},
+		{"About the company\nYour technical strengths\nStrong Python/SQL/Scala", "Python|SQL|Scala", ""},
+		{"About us\nOur technology — Python, Scala and SQL", "", ""},
+		{"Benefits — Free Python classes\nCompany: Oracle", "", ""},
+		{"Responsibilities\nDevelop software — strong Python/SQL/Scala", "Python|SQL|Scala", ""},
+	} {
+		c := ExtractCoverage("Engineer", tc.input, "")
+		if !slices.Equal(c.required, skillLabels(tc.req)) || !slices.Equal(c.preferred, skillLabels(tc.pref)) {
+			t.Errorf("%q: required=%q preferred=%q", tc.input, c.required, c.preferred)
+		}
+	}
+}
