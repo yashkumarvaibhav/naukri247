@@ -197,7 +197,7 @@ var (
 	skillCompanyPitch       = regexp.MustCompile(`(?i)\b(?:headquartered in|founded in \d{4}|fastest[- ]growing compan(?:y|ies)|empowers? (?:our )?(?:customers|clients|businesses|enterprises|teams)|unifies [^.]{5,80} so businesses)\b`)
 	skillLegalFraud         = regexp.MustCompile(`(?i)\b(?:equal (?:employment )?opportunity|eeo\b|affirmative action|reasonable accommodations?|applicant privacy|privacy policy|privacy notice|personal information you submit|as part of your application|recruitment (?:scams?|fraud)|scam alert|bogus (?:job )?offers?|does not (?:charge|send job offers)|security deposit|free email services?|authenticity of an email|protected characteristic|us immigration and other legal requirements|create your candidate login|official careers page|for more information,? visit|learn (?:more )?about [^.]{2,50}(?:mission|here)|know more about [^.]{2,50} here)\b`)
 	skillRoleSignals        = regexp.MustCompile(`(?i)\b(?:seeking|experience|proficient|knowledge|familiarity|expertise|build|design|develop|maintain|manage|administer|deploy|implement|you will|you['’]ll|this role|the role)\b`)
-	teamBoundary            = regexp.MustCompile(`(?i)\b(?:for|in|on|across|using|within|through|alongside|to|via|by|with the help of|(?:microsoft|ms) teams)\b`)
+	teamBoundary            = regexp.MustCompile(`(?i)(?:^|\s)(?:for|in|on|across|using|within|through|alongside|to|via|by|with the help of|(?:microsoft|ms) teams)\b`)
 	otherTeamRE             = regexp.MustCompile(`(?i)\b(?:partner(?:ing)?|collaborat(?:e|ing)|coordinat(?:e|ing)|liais(?:e|ing)|interfac(?:e|ing)|align(?:ing)?|work(?:ing)?(?:\s+closely)?)\s+with\s+[^.;\n]{1,65}?\bteams?\b`)
 )
 

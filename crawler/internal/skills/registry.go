@@ -22,7 +22,8 @@ var extractionDictionary = sync.OnceValue(func() *Dictionary {
 	var doc struct {
 		Skills []struct {
 			Skill
-			JobKind string
+			JobKind     string
+			KeepLiteral []string
 		}
 		Context []struct {
 			Aliases            []string
@@ -34,7 +35,7 @@ var extractionDictionary = sync.OnceValue(func() *Dictionary {
 		panic(err)
 	}
 	d := &Dictionary{
-		extraction: true, jobKind: map[string]string{},
+		extraction: true, jobKind: map[string]string{}, keepLiteral: map[string][]string{},
 		cat: map[string]string{}, alias: map[string]string{}, amb: map[string]bool{},
 		context: map[string]*regexp.Regexp{}, negative: map[string]*regexp.Regexp{},
 		strict: map[string]bool{"go": true, "c": true, "r": true},
@@ -42,6 +43,9 @@ var extractionDictionary = sync.OnceValue(func() *Dictionary {
 	}
 	for _, s := range doc.Skills {
 		d.list = append(d.list, s.Skill)
+		if len(s.KeepLiteral) != 0 {
+			d.keepLiteral[s.Name] = s.KeepLiteral
+		}
 		switch s.JobKind {
 		case "field", "craft":
 			d.jobKind[s.Name] = s.JobKind
@@ -59,6 +63,13 @@ var extractionDictionary = sync.OnceValue(func() *Dictionary {
 			first, _, _ := strings.Cut(key, " ")
 			d.width[first] = max(d.width[first], 1+strings.Count(key, " "))
 			d.amb[key] = key == "go" || key == "c" || key == "r"
+		}
+	}
+	for owner, names := range d.keepLiteral {
+		for _, name := range names {
+			if d.cat[name] == "" || name == owner {
+				panic("invalid nested skill for " + owner + ": " + name)
+			}
 		}
 	}
 	for _, rule := range doc.Context {
@@ -576,27 +587,24 @@ func (d *Dictionary) registrySkills(line string) map[string]struct{} {
 	}
 	// Resolve overlaps globally, including a longer phrase starting later.
 	slices.SortStableFunc(hits, func(a, b hit) int { return b.n - a.n })
-	covered := make([]bool, len(toks))
-	broad := make([]bool, len(toks))
+	covered := make([]string, len(toks))
 	found := map[string]struct{}{}
+nextHit:
 	for _, h := range hits {
-		// A field can include an explicitly named standard ("REST API
-		// development", "TCP/IP networking"). Keep that narrower evidence.
-		// Broad phrases still compete with each other, longest first.
+		// A longer phrase only permits a registered literal inside its
+		// span. "Kernel drivers" has no Linux hit and cannot add Linux.
 		span := covered[h.i : h.i+h.n]
-		wide := broad[h.i : h.i+h.n]
-		if slices.Contains(span, true) || (d.jobKind[h.name] != "" || h.amb) && slices.Contains(wide, true) {
-			continue
+		for _, owner := range span {
+			if owner != "" && !slices.Contains(d.keepLiteral[owner], h.name) {
+				continue nextHit
+			}
 		}
 		if h.amb && !d.acceptContextHit(toks, boundary, cased, hits, h) {
 			continue
 		}
 		found[h.name] = struct{}{}
-		if d.jobKind[h.name] == "field" {
-			span = wide
-		}
 		for j := range span {
-			span[j] = true
+			span[j] = h.name
 		}
 	}
 	return found
