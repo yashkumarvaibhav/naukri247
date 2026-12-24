@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
 )
 
@@ -340,6 +341,7 @@ func (s *Store) writeReextractBatch(ctx context.Context, lastID int64, size int,
 	if err != nil {
 		return lastID, 0, 0, err
 	}
+	var writes pgx.Batch
 	var updated int
 	for _, row := range batch {
 		lastID = row.ID
@@ -351,14 +353,19 @@ func (s *Store) writeReextractBatch(ctx context.Context, lastID int64, size int,
 			continue
 		}
 		if row.Version < extract.Version {
-			err = s.writeCoverage(ctx, tx, row.ID, facts)
+			err = s.queueCoverage(&writes, row.ID, facts)
 		} else {
-			_, err = tx.Exec(ctx, `UPDATE jobs.jobs SET details = $2::jsonb WHERE id = $1`, row.ID, string(facts.Details))
+			writes.Queue(`UPDATE jobs.jobs SET details = $2::jsonb WHERE id = $1`, row.ID, string(facts.Details))
 		}
 		if err != nil {
 			return lastID, 0, 0, fmt.Errorf("write extraction for job %d: %w", row.ID, err)
 		}
 		updated++
+	}
+	if writes.Len() > 0 {
+		if err := tx.SendBatch(ctx, &writes).Close(); err != nil {
+			return lastID, 0, 0, fmt.Errorf("write extraction batch through job %d: %w", lastID, err)
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return lastID, 0, 0, err
@@ -381,30 +388,35 @@ func readReextractBatch(rows pgx.Rows) ([]reextractRow, error) {
 }
 
 func (s *Store) writeCoverage(ctx context.Context, tx pgx.Tx, id int64, facts reextractFacts) error {
+	var writes pgx.Batch
+	if err := s.queueCoverage(&writes, id, facts); err != nil {
+		return err
+	}
+	return tx.SendBatch(ctx, &writes).Close()
+}
+
+func (s *Store) queueCoverage(writes *pgx.Batch, id int64, facts reextractFacts) error {
 	names := extract.CoverageSkills(facts.Details)
 	ids := s.skillIDs(names)
 	if len(ids) != len(names) {
 		return errors.New("missing canonical skill ID")
 	}
-	_, err := tx.Exec(ctx, `
+	writes.Queue(`
 		UPDATE jobs.jobs SET experience_min = $2, experience_max = $3,
 			fresher_friendly = $4, seniority = $5, details = $6::jsonb, extraction_version = $7,
 			updated_at = now()
 		WHERE id = $1`, id, facts.Min, facts.Max, facts.Fresher, facts.Seniority, string(facts.Details), extract.Version)
-	if err != nil {
-		return err
-	}
-	tag, err := tx.Exec(ctx, `
+	writes.Queue(`
 		UPDATE jobs.job_search SET experience_min = $2, experience_max = $3,
 			fresher_friendly = $4, seniority = $5, skill_ids = $6
-		WHERE job_id = $1`, id, facts.Min, facts.Max, facts.Fresher, facts.Seniority, ids)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() != 1 {
-		return errors.New("missing job search row")
-	}
-	return replaceSkills(ctx, tx, id, ids)
+		WHERE job_id = $1`, id, facts.Min, facts.Max, facts.Fresher, facts.Seniority, ids).Exec(func(tag pgconn.CommandTag) error {
+		if tag.RowsAffected() != 1 {
+			return fmt.Errorf("missing job search row for job %d", id)
+		}
+		return nil
+	})
+	queueSkills(writes, id, ids)
+	return nil
 }
 
 func (c *ReextractCounts) count(title string, facts reextractFacts) map[string]bool {

@@ -594,13 +594,16 @@ func insertSource(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Postin
 }
 
 func replaceSkills(ctx context.Context, tx pgx.Tx, jobID int64, ids []int32) error {
-	if _, err := tx.Exec(ctx, `DELETE FROM jobs.job_skills WHERE job_id = $1`, jobID); err != nil {
-		return err
-	}
-	_, err := tx.Exec(ctx, `
+	var writes pgx.Batch
+	queueSkills(&writes, jobID, ids)
+	return tx.SendBatch(ctx, &writes).Close()
+}
+
+func queueSkills(writes *pgx.Batch, jobID int64, ids []int32) {
+	writes.Queue(`DELETE FROM jobs.job_skills WHERE job_id = $1`, jobID)
+	writes.Queue(`
 		INSERT INTO jobs.job_skills (job_id, skill_id)
 		SELECT $1, unnest($2::integer[]) ON CONFLICT DO NOTHING`, jobID, ids)
-	return err
 }
 
 func writeSearch(ctx context.Context, tx pgx.Tx, jobID int64, p Posting, locs []string, skillIDs []int32, cities map[string]int16) error {
