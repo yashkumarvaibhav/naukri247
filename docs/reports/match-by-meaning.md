@@ -11,16 +11,16 @@
 
 ## Results
 
-Numbers from GitHub, 20,000 jobs in PostgreSQL, API tests under `-Xmx384m`. The API run number and the final numbers are in the
-handover message of the branch.
+Numbers from GitHub, 20,000 jobs in PostgreSQL, API tests under `-Xmx384m`: runs 51680118514 (time, all tests and browser
+checks green), 51680118439 (crawler, green) and 51683231892 (memory).
 
 | What | Limit | Measured |
 |---|---|---|
 | Extra time for a For you page, fastest of 6 each, alternating | 100 ms | 11 ms (2,244 without, 2,255 with, both with JIT) |
-| All 20,000 points of one search | | 7 to 8 ms |
-| Memory for 20,000 job vectors | 25 MB in all | 8.2 MB, plus the profile table |
-| Reading vectors from PostgreSQL, best of 3 | | 9,000: 19 to 42 ms. 20,000: 19 to 41 ms |
-| Load after a start, 20,000 vectors | | 0.4 to 0.5 seconds |
+| All 20,000 points of one search | | 4 to 8 ms |
+| Memory held with the feature on | 25 MB | 9.5 MB: 8.2 for 20,000 job vectors, 1.3 for the profile table |
+| Reading vectors from PostgreSQL, best of 3 | | 9,000: 19 to 42 ms. 20,000: 19 to 41 ms. The 9,000 come first and include the warm-up |
+| Load after a start, 20,000 vectors | | 0.2 to 0.5 seconds |
 | Stored-job update of 400 jobs, fastest of 3 | not slower | 144 ms with and without the trigger. Still 0.45 database trips per job at first, then 0.30 |
 
 **Profile table for today's catalog** (2,563 skills, 31 roles): on 10,000 made-up profiles it was not fitted on, the copy
@@ -34,7 +34,8 @@ cosine 0.9999 to the lab vectors, on the CPU and on the GPU. 36 seconds on 8 CPU
 **The flipping test** `narrowsTheFullTwentyThousandCandidatePathAfterSqlFilters`: PostgreSQL's JIT compiler. Without
 statistics the query is estimated at cost 3,250 and takes 0.39 seconds. After ANALYZE the estimate is 679,343, above
 `jit_above_cost` (100,000). The query itself still takes 0.4 seconds, but compiling 117 functions adds 1.1. Both plans are in
-run 51676640030 (states 2 and 4). The fix is on another branch. The probe code is removed.
+run 51676640030 (states 2 and 4). The fix is on another branch. The probe code is removed. Until that fix is merged,
+`meaningStaysWithinItsLimitsForTwentyThousandJobs` can hit the same 3-second limit, because it runs the same query.
 
 ## What was not checked
 
