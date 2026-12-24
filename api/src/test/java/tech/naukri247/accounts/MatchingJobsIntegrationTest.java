@@ -1141,12 +1141,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
           """);
       JobSeed.confirmFixtures(c, 100002, 120005);
     }
-    String url = System.getenv("NAUKRI247_DATABASE_URL");
-    try (var c =
-            java.sql.DriverManager.getConnection(
-                url,
-                System.getenv("NAUKRI247_DATABASE_USER"),
-                System.getenv("NAUKRI247_DATABASE_PASSWORD"));
+    try (var c = Objects.requireNonNull(db.getDataSource()).getConnection();
         var owner = crawler();
         var s = owner.createStatement()) {
       var api =
@@ -1181,6 +1176,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       for (String table : List.of("jobs", "job_sources", "companies", "boards"))
         s.execute("ALTER TABLE jobs." + table + " RESET (autovacuum_enabled)");
       s.execute("ANALYZE jobs.jobs, jobs.job_sources, jobs.companies, jobs.boards");
+      api.execute("RESET jit");
     }
     fail("plan probe finished");
   }
