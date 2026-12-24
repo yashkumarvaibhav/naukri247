@@ -1246,14 +1246,20 @@ public class Matching {
     return fail("minimum_match", "Match is " + score + "%, below " + bar + "%.");
   }
 
+  private static final SkillPart EMPTY_PROFILE =
+      new SkillPart(HALF, "missing", List.of(), List.of());
+  private static final SkillPart EMPTY_JOB =
+      new SkillPart(NO_JOB_SKILLS, "missing", List.of(), List.of());
+
   private SkillPart skillPart(Indexed index, JobOpening opening) {
+    boolean emptyProfile = index.strength.isEmpty();
+    if (opening.skillsRequired().isEmpty() && opening.skillsPreferred().isEmpty()) {
+      return emptyProfile ? EMPTY_PROFILE : EMPTY_JOB;
+    }
     var wanted = new LinkedHashMap<String, Wanted>();
     addSkills(wanted, opening.skillsRequired(), true);
     addSkills(wanted, opening.skillsPreferred(), false);
-    boolean emptyProfile = index.strength.isEmpty();
-    if (wanted.isEmpty()) {
-      return new SkillPart(emptyProfile ? HALF : NO_JOB_SKILLS, "missing", List.of(), List.of());
-    }
+    if (wanted.isEmpty()) return emptyProfile ? EMPTY_PROFILE : EMPTY_JOB;
     long weighted = 0;
     long total = 0;
     var hits = new ArrayList<Hit>();

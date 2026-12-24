@@ -1065,8 +1065,6 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
           FROM jobs.jobs CROSS JOIN generate_series(100002, 120005) AS g WHERE id=100001
           """);
       JobSeed.confirmFixtures(c, 100002, 120005);
-      // Refresh planner statistics after the bulk load instead of racing auto-analyze.
-      s.execute("ANALYZE jobs.jobs, jobs.job_sources");
       s.executeUpdate(
           "UPDATE jobs.jobs SET posted_at=(SELECT posted_at FROM jobs.jobs WHERE id=120005) WHERE"
               + " id=100001");
