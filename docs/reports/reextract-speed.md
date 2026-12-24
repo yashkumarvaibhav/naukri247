@@ -8,3 +8,4 @@
 - Fixed robots retry suppression and parsed month-to-year bounds in descriptions and dashed structured fields. Kept the existing structured alternative and compound-duration rules.
 - Queued coverage, skill and suggestion writes in one pgx batch per locked transaction. A missing search row aborts the batch.
 - Compare reconstructed inputs with the previous source and job hash before refreshing either. Added rollback and mismatched-location coverage. Cold and warm counters run under the existing verbose company ladder cost test.
+- Batched the conservative rewrite path for sources whose stored hash cannot be proven. Resolve known cities in the canonical read and preserve normal creation of new cities.

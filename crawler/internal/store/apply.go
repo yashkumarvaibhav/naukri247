@@ -307,12 +307,6 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 	if err := calibratePosting(&p, ladder, ex.CompanyID, ex.Desc, previous); err != nil {
 		return false, err
 	}
-	// The override stays. A different source link is flagged for review and is
-	// not written back over the override.
-	if err := noteApplyOverride(ctx, tx, ex.JobID, p.ApplyURL); err != nil {
-		return false, err
-	}
-
 	desc, descHash, skillIDs := s.materialize(p, &ex)
 	sum := hashPosting(p, descHash, skillIDs)
 	unchanged := bytesEqual(sum, ex.Hash) && (ladder == nil || p.ExtractionVersion == 0 ||
@@ -321,6 +315,9 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 		p.ListSignature = ex.ListSignature
 	}
 	if unchanged {
+		if err := noteApplyOverride(ctx, tx, ex.JobID, p.ApplyURL); err != nil {
+			return false, err
+		}
 		if ex.Missed != 0 || p.ListSignature != ex.ListSignature {
 			if _, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET missed_runs = 0, list_signature = $2 WHERE id = $1`, ex.RowID, p.ListSignature); err != nil {
 				return false, err
@@ -337,7 +334,9 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 		}
 		return ex.Missed != 0, nil
 	}
-	_, err := tx.Exec(ctx, `
+	var writes pgx.Batch
+	writes.Queue(noteOverrideSQL, ex.JobID, p.ApplyURL)
+	writes.Queue(`
 		UPDATE jobs.job_sources SET
 			requisition_id = $2, apply_url = $3, apply_url_norm = $4, content_hash = $5, missed_runs = 0, list_signature = $6,
 			scope_decision = 'keep', scope_domains = $7, scope_subdomains = $8, scope_unsure = $9,
@@ -346,10 +345,7 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 		WHERE id = $1`, ex.RowID, p.RequisitionID, p.ApplyURL, p.ApplyNorm, sum, p.ListSignature,
 		textSlice(p.Domains), textSlice(p.Subdomains), p.TechUnsure, string(scopeEvidence(p.Details)),
 		textSlice(p.CountryCodes), p.RemoteScope, p.LocationUnknown, p.WorkMode)
-	if err != nil {
-		return false, err
-	}
-	if err := s.updateJob(ctx, tx, ex.JobID, p, desc, descHash, sum, skillIDs, cities); err != nil {
+	if err := updateJob(ctx, tx, &writes, ex.JobID, p, desc, descHash, sum, skillIDs, cities); err != nil {
 		return false, err
 	}
 	return true, nil
@@ -411,19 +407,27 @@ func (s *Store) skillIDs(names []string) []int32 {
 	return slices.Compact(ids)
 }
 
-func (s *Store) updateJob(ctx context.Context, tx pgx.Tx, jobID int64, p Posting, desc, descHash, sum []byte, skillIDs []int32, cities map[string]int16) error {
+func updateJob(ctx context.Context, tx pgx.Tx, writes *pgx.Batch, jobID int64, p Posting, desc, descHash, sum []byte, skillIDs []int32, cities map[string]int16) error {
 	var curLocs, curCodes, curDomains, curSubs []string
 	var curUnsure, curUnknown bool
 	var curRemote string
+	// Resolve existing city names with the union inputs. Only genuinely new
+	// cities need the normal dictionary insert before the write batch.
+	var known map[string]int16
 	if err := tx.QueryRow(ctx, `
-		SELECT locations, country_codes, domains, subdomains, tech_unsure, remote_scope, location_unknown
-		FROM jobs.jobs WHERE id = $1`, jobID).Scan(
-		&curLocs, &curCodes, &curDomains, &curSubs, &curUnsure, &curRemote, &curUnknown); err != nil {
+		SELECT locations, country_codes, domains, subdomains, tech_unsure, remote_scope, location_unknown,
+		       (SELECT jsonb_object_agg(c.name, c.id) FROM jobs.cities c
+		        WHERE c.name = ANY(j.locations || $2::text[]))
+		FROM jobs.jobs j WHERE j.id = $1`, jobID, p.Locations).Scan(
+		&curLocs, &curCodes, &curDomains, &curSubs, &curUnsure, &curRemote, &curUnknown, &known); err != nil {
 		return err
+	}
+	for name, id := range known {
+		cities[name] = id
 	}
 	locs := unionStrings(curLocs, p.Locations)
 	codes := unionStrings(curCodes, p.CountryCodes)
-	_, err := tx.Exec(ctx, `
+	writes.Queue(`
 		UPDATE jobs.jobs SET
 			title = $2, locations = $3, country_codes = $4, work_mode = $5, remote_scope = $6,
 			location_unknown = $7, job_type = $8, experience_min = $9, experience_max = $10,
@@ -443,19 +447,15 @@ func (s *Store) updateJob(ctx context.Context, tx pgx.Tx, jobID int64, p Posting
 		p.Seniority, p.OfficeDays, p.Shift, p.EducationLevel, p.MinCGPA,
 		i16Slice(p.BatchYears), p.NoticeDays, p.StipendMin, p.StipendMax,
 		p.BondMonths, p.ViaAgency, p.ApplyBy, string(extract.CanonicalDetails(p.Details)), p.ExtractionVersion)
-	if err != nil {
-		return err
-	}
 	if !sameSet(curDomains, p.Domains) || !sameSet(curSubs, p.Subdomains) || curUnsure != p.TechUnsure ||
 		curUnknown != p.LocationUnknown || curRemote != p.RemoteScope || !sameSet(curCodes, codes) {
-		if _, err := bumpHoldRevision(ctx, tx); err != nil {
-			return err
-		}
+		writes.Queue(bumpHoldSQL).QueryRow(func(row pgx.Row) error {
+			var revision int64
+			return row.Scan(&revision)
+		})
 	}
-	if err := replaceSkills(ctx, tx, jobID, skillIDs); err != nil {
-		return err
-	}
-	return writeSearch(ctx, tx, jobID, p, locs, skillIDs, cities)
+	queueSkills(writes, jobID, skillIDs)
+	return writeSearch(ctx, tx, writes, jobID, p, locs, skillIDs, cities)
 }
 
 func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posting, cities map[string]int16) error {
@@ -486,10 +486,9 @@ func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posti
 	if err := insertSource(ctx, tx, in.BoardID, jobID, p, sum); err != nil {
 		return err
 	}
-	if err := replaceSkills(ctx, tx, jobID, skillIDs); err != nil {
-		return err
-	}
-	return writeSearch(ctx, tx, jobID, p, p.Locations, skillIDs, cities)
+	var writes pgx.Batch
+	queueSkills(&writes, jobID, skillIDs)
+	return writeSearch(ctx, tx, &writes, jobID, p, p.Locations, skillIDs, cities)
 }
 
 func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Posting, cities map[string]int16, ladder *extract.CompanyLadder) error {
@@ -568,15 +567,17 @@ func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p P
 	return err
 }
 
-// noteApplyOverride flags an existing replacement when the source link the
-// crawl just read is no longer the link that was current at override time.
-func noteApplyOverride(ctx context.Context, tx pgx.Tx, jobID int64, sourceURL string) error {
-	_, err := tx.Exec(ctx, `
+const noteOverrideSQL = `
 		UPDATE jobs.apply_link_overrides
 		SET needs_review = true, updated_at = clock_timestamp()
 		WHERE job_id = $1
 		  AND NOT needs_review
-		  AND source_apply_url IS DISTINCT FROM $2`, jobID, sourceURL)
+		  AND source_apply_url IS DISTINCT FROM $2`
+
+// noteApplyOverride flags an existing replacement when the source link the
+// crawl just read is no longer the link that was current at override time.
+func noteApplyOverride(ctx context.Context, tx pgx.Tx, jobID int64, sourceURL string) error {
+	_, err := tx.Exec(ctx, noteOverrideSQL, jobID, sourceURL)
 	return err
 }
 
@@ -606,17 +607,12 @@ func queueSkills(writes *pgx.Batch, jobID int64, ids []int32) {
 		SELECT $1, unnest($2::integer[]) ON CONFLICT DO NOTHING`, jobID, ids)
 }
 
-func writeSearch(ctx context.Context, tx pgx.Tx, jobID int64, p Posting, locs []string, skillIDs []int32, cities map[string]int16) error {
+func writeSearch(ctx context.Context, tx pgx.Tx, writes *pgx.Batch, jobID int64, p Posting, locs []string, skillIDs []int32, cities map[string]int16) error {
 	ids, err := cityIDs(ctx, tx, locs, cities)
 	if err != nil {
 		return err
 	}
-	if skillIDs == nil {
-		err = tx.QueryRow(ctx, `SELECT COALESCE(array_agg(skill_id ORDER BY skill_id), '{}') FROM jobs.job_skills WHERE job_id = $1`, jobID).Scan(&skillIDs)
-		if err != nil {
-			return err
-		}
-	}
+	// Both callers materialize the complete replacement before queuing it.
 	if skillIDs == nil {
 		skillIDs = []int32{}
 	}
@@ -624,7 +620,7 @@ func writeSearch(ctx context.Context, tx pgx.Tx, jobID int64, p Posting, locs []
 	if p.PostedAt != nil {
 		posted = p.PostedAt.UTC()
 	}
-	_, err = tx.Exec(ctx, `
+	writes.Queue(`
 		INSERT INTO jobs.job_search (
 			job_id, subdomains, experience_min, experience_max, job_type, work_mode,
 			city_ids, location_unknown, fresher_friendly, posted_on, salary_min, salary_max, skill_ids,
@@ -685,7 +681,7 @@ func writeSearch(ctx context.Context, tx pgx.Tx, jobID int64, p Posting, locs []
 		ids, p.LocationUnknown, p.Fresher, posted, p.SalaryMin, p.SalaryMax, skillIDs,
 		p.Seniority, p.OfficeDays, p.Shift, p.EducationLevel, p.MinCGPA, i16Slice(p.BatchYears),
 		p.NoticeDays, p.StipendMin, p.StipendMax, p.BondMonths, p.ViaAgency, p.ApplyBy)
-	return err
+	return tx.SendBatch(ctx, writes).Close()
 }
 
 func cityIDs(ctx context.Context, tx pgx.Tx, names []string, cache map[string]int16) ([]int16, error) {

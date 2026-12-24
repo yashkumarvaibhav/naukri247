@@ -649,6 +649,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   platform, board identity and reason (such as `challenged`, `workday_challenge_stop`, `http_403`, `http_404`, `timeout`,
   `empty_portal`, `invalid_portal` or a family cooldown). Workday and Zoho Recruit identities include the site.
   `--report PATH` includes per-platform `Challenged` board counts and per-board HTTP attempts and duration.
+  A pending robots or rate-limit retry discards partial decision and JSONL rows.
+  The final attempt supplies the diagnostics.
   The summary line includes `challenged=N`. Optional `HEALTHCHECKS_PING_URL`.
 - **CR-16 Versioned experience and skills (D-083):** crawler and `reextract` use the same rules for
   experience, seniority, fresher eligibility, and required/preferred skills. Every change to those rules
@@ -656,6 +658,17 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   independent batches, committing the version with the job, skill links and search fields. It preserves
   listing dates, descriptions, URLs, source links and unrelated facts. A read-only dry run can run before
   migration 015 and prints stable before/after counts for the published feed.
+  Use one pgx write batch per locked transaction. A missing search row or failed statement
+  rolls back the whole batch. Resume skips completed version upgrades.
+  Advance a source hash together with the canonical hash only when the stored inputs reproduce
+  both previous hashes with the normal crawl encoder. Use the original description hash,
+  refreshed coverage and sorted skill IDs. Leave unverified hashes and geo-rejected sources
+  alone. A subsequent full crawl still checks every hashed field, publication dates and
+  calibrated suggestions. Pipeline the writes for any necessary replacement.
+  Within version 7, short metadata labels such as Location and Job ID leave the current
+  skill section open, including when the same line continues into qualifications.
+  A stated range such as “6 Months - 2 Years” retains the 6 and 24 month endpoints
+  and uses 0 and 2 for year filtering.
   Version 7 compares required and preferred skill names together for each published job.
   The preview counts jobs with any gain and any loss independently and prints up to 20 names
   per direction by distinct job count, breaking ties by name. A rename appears in both

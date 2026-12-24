@@ -86,6 +86,34 @@ func measureReextractBatchTrips(t *testing.T) {
 			t.Errorf("expected bounded batch traffic, got %d trips", count)
 		}
 	}
+	// Exercise the conservative rewrite path on the same connection.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockJobWrites(ctx, tx); err != nil {
+		t.Fatal(err)
+	}
+	sources, err := loadSources(ctx, tx, board)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for i, p := range in.Postings[:2] {
+		p.Title, p.ExtractionVersion = "Backend Engineer", extract.Version
+		trips.Store(0)
+		changed, err := worker.touchSource(ctx, tx, sources[p.SourceJobID], cleanPosting(p), map[string]int16{}, nil, in.Platform)
+		if err != nil || !changed {
+			t.Fatalf("rewrite: %v %v", changed, err)
+		}
+		if i > 0 {
+			t.Logf("warm rewrite: %d trips including canonical read", trips.Load())
+			if trips.Load() > 2 {
+				t.Fatalf("rewrite took %d trips", trips.Load())
+			}
+		}
+	}
 }
 
 func TestReextractUnprovenHashAndRollback(t *testing.T) {

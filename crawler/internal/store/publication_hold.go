@@ -549,13 +549,15 @@ func restoreLegacyHoldMetadata(ctx context.Context, tx pgx.Tx, jobID int64, labe
 	return err
 }
 
-func bumpHoldRevision(ctx context.Context, tx pgx.Tx) (int64, error) {
-	var rev int64
-	err := tx.QueryRow(ctx, `
+const bumpHoldSQL = `
 		UPDATE jobs.publication_hold_state
 		SET revision = revision + 1, changed_at = now()
 		WHERE singleton
-		RETURNING revision`).Scan(&rev)
+		RETURNING revision`
+
+func bumpHoldRevision(ctx context.Context, tx pgx.Tx) (int64, error) {
+	var rev int64
+	err := tx.QueryRow(ctx, bumpHoldSQL).Scan(&rev)
 	return rev, err
 }
 
