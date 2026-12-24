@@ -10,6 +10,7 @@ import (
 
 const (
 	skillSecOther = iota
+	skillFact
 	skillSecIgnore
 	skillSecResp
 	skillSecReq
@@ -42,7 +43,7 @@ var skillHeadings = []skillHeadingRule{
 	{skillSecIgnore, regexp.MustCompile(`(?i)^(?:benefits|perks|our benefits|what we offer|what we can offer(?: you)?|why join(?: us| [a-z0-9.&-]+)?\??|why you'?ll love(?: it| working here)?|compensation(?: (?:and|&) benefits)?|what'?s in it for you|what you'?ll gain|what you'?ll get in return|beyond a competitive compensation package.*|what sets us apart|annual base salary.*|what can you expect from .*|what .+ can offer you|the employee experience)$`)},
 	{skillSecIgnore, regexp.MustCompile(`(?i)^(?:hiring process|interview process|recruitment process|selection process|the process|how we hire|ai use guidelines for interviews)$`)},
 	{skillSecIgnore, regexp.MustCompile(`(?i)^(?:disclaimer|job disclaimer.*|(?:our |candidate )?(?:applicant|data|your) privacy(?: policy| notice| statement)?|privacy(?: policy| notice)?|(?:beware of )?recruitment (?:scams?|fraud)|scam alert|[a-z0-9&.-]+(?: [a-z0-9&.-]+){0,3} does not|a job at \S+|let'?s stay connected|stay connected|mail, hotmail and others)$`)},
-	{skillSecIgnore, regexp.MustCompile(`(?i)^(?:company|company name|location|job id|date posted|job schedule|time type|employment type|employee type|job level|job family|job family group|remote|relocation eligible|travel|shift information|working conditions|profession \(job category\)|additional information)$`)},
+	{skillFact, regexp.MustCompile(`(?i)^(?:company|company name|location|job id|date posted|job schedule|time type|employment type|employee type|job level|job family|job family group|remote|relocation eligible|travel|shift information|working conditions|profession \(job category\)|additional information)$`)},
 
 	{skillSecPref, regexp.MustCompile(`(?i)^(?:additional responsibilities\s*(?:&|and)\s*preferred qualifications|(?:additional|optional)\s+(?:qualifications?|skills?)|skills desired)$`)},
 	{skillSecPref, regexp.MustCompile(`(?i)^(?:(?:strongly )?preferred|nice[- ]to[- ]haves?|good[- ]to[- ]haves?|desirable|desired|bonus|plus|recommended|beneficial|optional|extra awesome|strong plus)(?:\s+(?:qualifications?|skills?|requirements?|experience|certifications?|attributes?|education(?:\s*(?:&|and)\s*experience)?|points?|characteristics?|candidate profile|competencies))?(?:\s*(?:&|and|/|,)\s*(?:qualifications?|skills?|requirements?|experience|certifications?|competencies))*$`)},
@@ -77,7 +78,16 @@ func skillSections(text string) []skillLine {
 			if reviewedBoilerplate(line) {
 				continue
 			}
-			cur, line = kind, rest
+			if kind == skillFact {
+				// Metadata ends on this line. Keep flattened prose in the
+				// surrounding section, even when another label follows.
+				if !strings.ContainsAny(rest, ":;.!?") && len(strings.Fields(rest)) <= 3 {
+					continue
+				}
+				line = rest
+			} else {
+				cur, line = kind, rest
+			}
 		} else if cur == skillSecIgnore {
 			body := strings.TrimLeft(line, " •*-–—>·●")
 			switch {
