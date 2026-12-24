@@ -335,3 +335,20 @@ func TestIndustryMeanings(t *testing.T) {
 		}
 	}
 }
+
+func TestLiteralSkillsInsidePhrases(t *testing.T) {
+	d := LoadExtraction()
+	for text, want := range map[string][]string{
+		"Linux kernel internals":  {"Linux", "Linux kernel"},
+		"embedded kernel drivers": {"Linux kernel"},
+		"build REST APIs":         {"API development", "REST"},
+		"API development":         {"API development"},
+		"TCP/IP networking":       {"Computer networking", "TCP/IP"},
+		"computer networks":       {"Computer networking"},
+		"Microsoft SQL Server":    {"SQL Server"},
+	} {
+		if got := d.Extract(text); !slices.Equal(got, want) {
+			t.Errorf("%q: got %q, want %q", text, got, want)
+		}
+	}
+}
