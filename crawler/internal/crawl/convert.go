@@ -57,7 +57,7 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 	return store.Posting{
 		SourceJobID:       p.SourceJobID,
 		RequisitionID:     p.RequisitionID,
-		Title:             p.Title,
+		Title:             normalize.Title(p.Title),
 		Locations:         place.Cities,
 		CountryCodes:      place.CountryCodes,
 		WorkMode:          mode,

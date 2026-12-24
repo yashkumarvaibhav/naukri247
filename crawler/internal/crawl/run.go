@@ -20,6 +20,7 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/jd"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/parse"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/ashby"
@@ -1014,7 +1015,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			}
 			row := reuseStoredBody(toStore(p, place, d, false), info)
 			if careerList && info.Title != "" {
-				row.Title = info.Title
+				row.Title = normalize.StoredTitle(info.Title, info.ExtractionVersion)
 			}
 			kept = append(kept, row)
 			if confirmPartial && !item.wantText && !info.DescriptionEmpty {
