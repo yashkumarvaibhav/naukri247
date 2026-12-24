@@ -1,0 +1,622 @@
+{"n": 0, "text": "Proficiency in MS Excel and procurement documentation", "skills": ["Microsoft Excel"]}
+{"n": 1, "hash": "36733dfdcbe73f66567e1c5255f3aa837e17fc74413a274f74530dfe8c85ce42"}
+{"n": 2, "hash": "9378ce2a4ed05d71be4969a6983ea5a525007a481d2be5439e87665427b24fad"}
+{"n": 3, "hash": "a30b6fc83777196baaf5a0cf1153d9d276af7c849d5eedeb60f1125bddbd1562"}
+{"n": 4, "hash": "b7fef48dd8b3aef809ee9a2e6faa8d142e3c06a7625c99857716010020d7cf62"}
+{"n": 5, "hash": "9f4065c0ae5c65567206d0a45e62e50f95099228942101ba4ad9664bdc4d2b81"}
+{"n": 6, "hash": "94f1bd36d3637077028144f2510ad20ebaa0cdf02224eada4e99c2a7ed8bf4cf"}
+{"n": 7, "hash": "832c25f9effb27cada908c5cd6f5e73f3c65d8bab97ddf454f5f38df8c23f53a"}
+{"n": 8, "hash": "941437cecd18f878868d7d880a9791ca2ed066ddb7ea698a409950ace1d4f894"}
+{"n": 9, "hash": "fea818767b7383aca9d3e29c9c4b4434425ab08b60e26186c3df8633d9f20349"}
+{"n": 10, "hash": "86d18cfd8e60f852b5d1dee6ab2b1c6e98c040ca0905a157fc27a73ee9d29fcd"}
+{"n": 11, "text": "- Aircraft configuration Management", "skills": ["Configuration management"]}
+{"n": 12, "text": "Assessment of aircraft design inputs (Mod & Mod Proposal, Service Bulletin, …) that drive aircraft evolution in order to detect the impacts in the technical documentation.", "skills": ["Technical writing"]}
+{"n": 13, "text": "Python or other programming language basics", "skills": ["Python"]}
+{"n": 14, "text": "Unit and integration testing (host & target environment)", "skills": ["Integration testing"]}
+{"n": 15, "text": "Our stack is React, Python/Flask, PostgreSQL in a monorepo", "skills": ["Flask", "PostgreSQL", "Python", "React"]}
+{"n": 16, "text": "Conduct code reviews to ensure code quality and adherence to best practices", "skills": ["Code review"]}
+{"n": 17, "text": "Experience with one or more analytic software tools or languages like R and Python", "skills": ["Python", "R"]}
+{"n": 18, "text": "Familiarity with Agile methodologies for software delivery and process improvement.", "skills": ["Agile"]}
+{"n": 19, "text": "Knowledge of NLP techniques for text analysis and sentiment analysis", "skills": ["NLP"]}
+{"n": 20, "text": "Participate in sprint planning, reviews, and retrospectives to deliver and sustain Amgen's S/4HANA ecosystem utilizing the Scaled Agile Framework (SAFe)", "skills": ["SAFe", "SAP S/4HANA"]}
+{"n": 21, "text": "Work in technical teams in development, deployment, and application of applied analytics, predictive analytics, and prescriptive analytics.", "skills": ["Predictive modeling"]}
+{"n": 22, "text": "Any AWS Developer certification (preferred)", "skills": ["AWS"]}
+{"n": 23, "text": "Any Python and ML certification (preferred)", "skills": ["Machine Learning", "Python"]}
+{"n": 24, "text": "Create and maintain documentation on software architecture, design, deployment, disaster recovery, and operations", "skills": ["Disaster recovery"]}
+{"n": 25, "text": "Databricks Certificate preferred", "skills": ["Databricks"]}
+{"n": 26, "text": "Experience in analyzing time-series data for forecasting and trend analysis", "skills": ["Time series analysis"]}
+{"n": 27, "text": "Experience using and adoption of Scaled Agile Framework (SAFe)", "skills": ["SAFe"]}
+{"n": 28, "text": "Experience with AWS, Azure, or Google Cloud", "skills": ["AWS", "Azure", "Google Cloud"]}
+{"n": 29, "text": "Perform exploratory and targeted data analyses using descriptive statistics and other methods.", "skills": ["Statistics"]}
+{"n": 30, "text": "Strong foundation in machine learning algorithms and techniques", "skills": ["Algorithms", "Machine Learning"]}
+{"n": 31, "text": "Develop and execute unit tests, integration tests, and other testing strategies to ensure the quality of the software", "skills": ["Integration testing", "Unit testing"]}
+{"n": 32, "text": "Develop innovative solution using generative AI technologies", "skills": ["Generative AI"]}
+{"n": 33, "text": "Experience in DevOps tools (e.g., Docker, Kubernetes, CI/CD)", "skills": ["CI/CD", "DevOps", "Docker", "Kubernetes"]}
+{"n": 34, "text": "Experience in MLOps practices and tools (e.g., MLflow, Kubeflow, Airflow)", "skills": ["Airflow", "Kubeflow", "MLOps", "MLflow"]}
+{"n": 35, "text": "Experience with Databricks platform for data analytics and MLOps", "skills": ["Data analysis", "Databricks", "MLOps"]}
+{"n": 36, "text": "Model/analytics experiment and development pipeline leveraging MLOps.", "skills": ["MLOps"]}
+{"n": 37, "text": "Proficiency in Python and relevant ML libraries (e.g., TensorFlow, PyTorch, Scikit-learn)", "skills": ["Machine Learning", "PyTorch", "Python", "TensorFlow", "scikit-learn"]}
+{"n": 38, "text": "Utilize technical skills such as hypothesis testing, machine learning and retrieval processes to apply statistical and data mining techniques to identify trends, create figures, and analyze other relevant information.", "skills": ["Machine Learning"]}
+{"n": 39, "text": "AWS Certified Data Engineer preferred", "skills": ["AWS Certification"]}
+{"n": 40, "text": "Experience with version control systems like Git", "skills": ["Git", "Version control"]}
+{"n": 41, "text": "Experienced with data modeling and performance tuning for both OLAP and OLTP databases", "skills": ["Data modeling", "Performance tuning"]}
+{"n": 42, "text": "Experienced with software engineering best-practices, including but not limited to version control (Git, Subversion, etc.), CI/CD (Jenkins, Maven etc.), automated unit testing, and Dev Ops", "skills": ["CI/CD", "Git", "Jenkins", "Maven", "SVN", "Unit testing", "Version control"]}
+{"n": 43, "text": "Extensive experience in the software development lifecycle.", "skills": ["SDLC"]}
+{"n": 44, "text": "Extensive expertise in SDLC, including requirements, design, testing, data analysis, creating and managing change controls.", "skills": ["Data analysis", "SDLC"]}
+{"n": 45, "text": "Proficiency in programming languages such as Python, JavaScript or other programming languages", "skills": ["JavaScript", "Python"]}
+{"n": 46, "text": "SAFe for Teams certification (preferred)", "skills": ["SAFe"]}
+{"n": 47, "text": "Scaled Agile Framework (SAFe) for Teams (preferred)", "skills": ["SAFe"]}
+{"n": 48, "text": "Ability to test Function Module, BAPIs and knowledge on ABAP Debugging", "skills": ["ABAP"]}
+{"n": 49, "text": "Conduct code reviews to ensure code quality and adherence to best practices.", "skills": ["Code review"]}
+{"n": 50, "text": "Contribute to the design, development, and implementation of data pipelines, ETL/ELT processes, and data integration solutions", "skills": ["Data integration", "Data pipelines", "ELT", "ETL"]}
+{"n": 51, "text": "Contributions to internal quality dashboards or data observability systems", "skills": ["Observability"]}
+{"n": 52, "text": "Develop innovative solutions that drive speed to value via AI/ML and leading control practices", "skills": ["Machine Learning"]}
+{"n": 53, "text": "Develop innovative solutions that drive speed to value via AI/ML and leading practices", "skills": ["Machine Learning"]}
+{"n": 54, "text": "Experience in building configured and custom solutions on Veeva Vault Platform.", "skills": ["Veeva"]}
+{"n": 55, "text": "Experience integrating solutions with ERP, and MES platforms is a plus", "skills": ["ERP"]}
+{"n": 56, "text": "Experience with AI platforms, MLOps, or enterprise AI architecture.", "skills": ["MLOps"]}
+{"n": 57, "text": "Experience with API integrations such as MuleSoft.", "skills": ["API integration", "MuleSoft"]}
+{"n": 58, "text": "Experience with Scaled Agile Framework (SAFe), Agile delivery practices, and DevOps practices.", "skills": ["Agile", "DevOps", "SAFe"]}
+{"n": 59, "text": "Experience with development languages such as Java, Python, Pipeline Pilot, C# a plus", "skills": ["C#", "Java", "Python"]}
+{"n": 60, "text": "Experience with integration standards, including Web Services, SOAP, REST", "skills": ["REST", "SOAP"]}
+{"n": 61, "text": "Experience with monitoring and logging tools (e.g., Prometheus, Grafana, Splunk)", "skills": ["Grafana", "Prometheus", "Splunk"]}
+{"n": 62, "text": "Experience with version control systems such as Git.", "skills": ["Git", "Version control"]}
+{"n": 63, "text": "Experience working with agile Testing methodologies such as Scaled Agile.", "skills": ["Agile", "SAFe"]}
+{"n": 64, "text": "Experienced with SQL/NOSQL database, vector database for large language models", "skills": ["LLM", "NoSQL", "SQL", "Vector databases"]}
+{"n": 65, "text": "Facilitate workshops, discovery sessions, prioritization discussions, technical feasibility reviews, user experience design, process mapping, and decision forums", "skills": ["UX design"]}
+{"n": 66, "text": "Familiarity with AI (e.g., LLMs, agents, NLP) and ML productization at scale.", "skills": ["LLM", "Machine Learning", "NLP"]}
+{"n": 67, "text": "Familiarity with relational databases (such as MySQL, SQL server, PostgreSQL etc.)", "skills": ["MySQL", "PostgreSQL", "SQL Server"]}
+{"n": 68, "text": "Possesses strong rapid prototyping skills and can quickly translate concepts into working code", "skills": ["Prototyping"]}
+{"n": 69, "text": "Possesses strong rapid prototyping skills and can quickly translate concepts into working code.", "skills": ["Prototyping"]}
+{"n": 70, "text": "Proficiency in programming languages such as Python, JavaScript etc.", "skills": ["JavaScript", "Python"]}
+{"n": 71, "text": "SAP Certified Application Associate in SAP S/4 Hana Sales and Distribution", "skills": ["SAP", "SAP S/4HANA"]}
+{"n": 72, "text": "Scaled Agile SAFe certification preferred", "skills": ["SAFe"]}
+{"n": 73, "text": "Skilled with object-oriented design/development and semantic web standards", "skills": ["Object-Oriented Programming"]}
+{"n": 74, "text": "Strong database management experience with SQL RDBMS and SPARQL", "skills": ["RDBMS", "SQL"]}
+{"n": 75, "text": "Strong understanding of data modeling, data warehousing, and data integration concepts", "skills": ["Data integration", "Data modeling", "Data warehousing"]}
+{"n": 76, "text": "Strong understanding of software development methodologies, including Agile and Scrum", "skills": ["Agile", "Scrum"]}
+{"n": 77, "text": "comfort working in Databricks or similar environments.", "skills": ["Databricks"]}
+{"n": 78, "hash": "b3b5171ae700a4cf80c58e9caec863e21ea83b4137228b705384dea7a9b5fef9"}
+{"n": 79, "hash": "6c3c6609245e7ef97c4c811f08fdb3c96b422ed0318a1159bcbbc015017209a3"}
+{"n": 80, "hash": "d2449a82e0d4c8b2aea18bd2e173e43787f653a8e8373fd1d0b491d41d2ec1b8"}
+{"n": 81, "hash": "b6fda03780c0dc6b51255346ca7a866ebf6a4c4f737751af4b32fd6124bc744f"}
+{"n": 82, "text": "- App links, GitHub, screenshots or examples of shipped work are a strong advantage.", "skills": ["GitHub"]}
+{"n": 83, "text": "- 3+ years of Android development experience using Kotlin.", "skills": ["Android", "Kotlin"]}
+{"n": 84, "text": "- Android SDK", "skills": ["Android SDK"]}
+{"n": 85, "text": "- Build and ship Android features using Kotlin.", "skills": ["Android", "Kotlin"]}
+{"n": 86, "text": "- Coroutines & Flow", "skills": ["Kotlin Coroutines"]}
+{"n": 87, "text": "- Experience integrating REST APIs and debugging production issues.", "skills": ["REST"]}
+{"n": 88, "text": "- Good knowledge of Jetpack, Coroutines, Flow and modern Android architecture.", "skills": ["Android", "Jetpack", "Kotlin Coroutines"]}
+{"n": 89, "text": "- Jetpack Compose", "skills": ["Jetpack Compose"]}
+{"n": 90, "text": "- Kotlin", "skills": ["Kotlin"]}
+{"n": 91, "text": "- SQL / NoSQL", "skills": ["NoSQL", "SQL"]}
+{"n": 92, "text": "- Strong Android fundamentals and experience shipping production apps.", "skills": ["Android"]}
+{"n": 93, "text": "- TensorFlow Lite (on-device inference)", "skills": ["TensorFlow"]}
+{"n": 94, "hash": "f03be14050516589bcdab1cb4135572c8b20675527e1d4b132952f93b9a00505"}
+{"n": 95, "hash": "6adeeb20dac9507ffa5613d96b37def5bbf0dd86c5f76a31191887148feae9b7"}
+{"n": 96, "hash": "544caf9fb632910bfeb6157a522ef95c1b43f6d1bd18a7519c8e5a0f4c1cf51f"}
+{"n": 97, "hash": "55d23ef3d0bf0e1b185bf4fdda1b695319c6a6e011e4e2e43487e30e03984050"}
+{"n": 98, "hash": "af63c3b2bb29dc73098a5fc67ccc065c43834779ccf70aae263a438b9fdeb921"}
+{"n": 99, "hash": "b26b8b231918c1d312915438fc749753f9695c31daaf51944f2dc8c5f38eabf8"}
+{"n": 100, "hash": "304b6015254794b8616d02dbb13aa704c824c1f4fc81368383444fdd1be614cc"}
+{"n": 101, "hash": "236578d67a55db9d52bf6067aaeff9776cd00fed08ff6040ed886665606c406c"}
+{"n": 102, "text": "Ability to work collaboratively in a creative, Agile environment", "skills": ["Agile"]}
+{"n": 103, "text": "Development experience with Lightning, Apex and Visualforce is required.", "skills": ["Apex", "Visualforce"]}
+{"n": 104, "text": "Experience with Salesforce DevOps and architecture, good to have.", "skills": ["DevOps", "Salesforce"]}
+{"n": 105, "text": "Having Salesforce DevOps experience would be a bonus, but not mandatory.", "skills": ["DevOps", "Salesforce"]}
+{"n": 106, "text": "Integrate Salesforce with 3rd party system using web services and app exchange apps.", "skills": ["Salesforce"]}
+{"n": 107, "text": "Requires familiarity with UI technologies like jQuery and Angular JS", "skills": ["AngularJS", "jQuery"]}
+{"n": 108, "text": "Should be able to handle change requests related to heavily customized pages that uses client-side scripting like jQuery and Angular JS", "skills": ["AngularJS", "jQuery"]}
+{"n": 109, "text": "Should be able to work in a fast-paced Agile environment.", "skills": ["Agile"]}
+{"n": 110, "text": "Should have a deep understanding of the Salesforce security model.", "skills": ["Salesforce"]}
+{"n": 111, "text": "Should have experience with designing and developing custom solutions using Salesforce and NOT just using out-of-box features", "skills": ["Salesforce"]}
+{"n": 112, "text": "Use Lightning (Aura, LWC) and Apex to create unique client-based solutions.", "skills": ["Apex", "Lightning Web Components"]}
+{"n": 113, "text": "Agile Methodology", "skills": ["Agile"]}
+{"n": 114, "text": "1 Cloud Certification - AWS Cloud Practitioner, Microsoft Azure Fundamentals, Google Cloud- Cloud Digital Leader or a more advanced cloud certification or able to obtain a cloud certification within 90 days of hire", "skills": ["AWS", "Azure", "Google Cloud"]}
+{"n": 115, "text": "Java (Programming Language)", "skills": ["Java"]}
+{"n": 116, "text": "Python (Programming Language)", "skills": ["Python"]}
+{"n": 117, "text": "Amazon Web Services (AWS)", "skills": ["AWS"]}
+{"n": 118, "text": "DevOps", "skills": ["DevOps"]}
+{"n": 119, "text": "JavaScript", "skills": ["JavaScript"]}
+{"n": 120, "text": "Microsoft Azure Functions", "skills": ["Azure"]}
+{"n": 121, "text": "Structured Query Language (SQL)", "skills": ["SQL"]}
+{"n": 122, "text": "Experience with Redis or other in-memory databases and caching technologies.", "skills": ["Redis"]}
+{"n": 123, "text": "Agile environment, contributing to technical design discussions, estimation, sprint planning, backlog", "skills": ["Agile"]}
+{"n": 124, "text": "Architecture, QA, API, and Engineering teams in Agile environments.", "skills": ["Agile"]}
+{"n": 125, "text": "Build robust data pipelines following Medallion Architecture (Raw, Silver, and Gold layers), covering data", "skills": ["Data pipelines"]}
+{"n": 126, "text": "Databricks, Spark, and PySpark, leveraging strong technical acumen to solve complex data and", "skills": ["Databricks", "PySpark", "Spark"]}
+{"n": 127, "text": "Design, develop, and maintain scalable, high-performance data engineering solutions using AWS,", "skills": ["AWS"]}
+{"n": 128, "text": "Develop and optimize data solutions using AWS services including S3, Glue, Aurora/RDS, Lambda, and", "skills": ["AWS", "AWS Aurora", "AWS Glue", "AWS Lambda", "AWS RDS", "Amazon S3"]}
+{"n": 129, "text": "Experience creating, reviewing, and maintaining functional and technical documentation throughout the", "skills": ["Technical writing"]}
+{"n": 130, "text": "Experience designing and optimizing data pipelines and orchestration workflows, including scheduling,", "skills": ["Data pipelines"]}
+{"n": 131, "text": "Experience with Databricks and advanced Spark performance optimization techniques.", "skills": ["Databricks", "Performance optimization", "Spark"]}
+{"n": 132, "text": "Experience with data quality, validation, reconciliation, monitoring, troubleshooting, and root-cause", "skills": ["Data quality"]}
+{"n": 133, "text": "Git, CI/CD, Azure DevOps, reusable frameworks, and automation.", "skills": ["Azure DevOps", "CI/CD", "Git"]}
+{"n": 134, "text": "Relevant AWS certifications in Cloud, Data Engineering, or Solutions Architecture.", "skills": ["AWS Certification"]}
+{"n": 135, "text": "Step Functions, along with Databricks, Spark, and PySpark to improve performance, scalability, reliability,", "skills": ["AWS Step Functions", "Databricks", "PySpark", "Spark"]}
+{"n": 136, "text": "Strong SQL and Python/PySpark skills, with experience in data modeling, database design, schema", "skills": ["Data modeling", "PySpark", "Python", "SQL"]}
+{"n": 137, "text": "Strong hands-on experience with AWS services including S3, Glue, Aurora/RDS, Lambda, and Step", "skills": ["AWS", "AWS Aurora", "AWS Glue", "AWS Lambda", "AWS RDS", "Amazon S3"]}
+{"n": 138, "text": "Strong understanding of Agile practices, including sprint planning, backlog refinement, estimation,", "skills": ["Agile"]}
+{"n": 139, "text": "Strong understanding of software engineering practices including coding standards, code reviews, testing,", "skills": ["Code review"]}
+{"n": 140, "text": "Support data migration and modernization initiatives across AWS and Databricks, including legacy", "skills": ["AWS", "Databricks"]}
+{"n": 141, "text": "Understanding of REST APIs, API request/response flows, and integration with APIs and third-party source", "skills": ["REST"]}
+{"n": 142, "text": "contribute to code reviews, testing, CI/CD, deployment, automation, and continuous", "skills": ["CI/CD", "Code review"]}
+{"n": 143, "text": "dependencies, retries, error handling, monitoring, failure recovery, and performance optimization.", "skills": ["Performance optimization"]}
+{"n": 144, "text": "ingestion, transformation, processing, data modeling, validation, quality checks, and reconciliation.", "skills": ["Data modeling"]}
+{"n": 145, "text": "mapping, ETL/ELT, and source-to-target transformations.", "skills": ["ELT", "ETL"]}
+{"n": 146, "text": "performance optimization.", "skills": ["Performance optimization"]}
+{"n": 147, "text": "platform migrations, source-to-target mapping, data validation, reconciliation, and production readiness.", "skills": ["Data validation"]}
+{"n": 148, "hash": "91cf6345d96fb99b3b4eca59fd4bd0c0b5f7a8dc7622e1b4b0fe574b74fa733f"}
+{"n": 149, "hash": "beaf89c02241ebfc6c650dc3e8a9d34962dd7ace7e6d1f2872700abfd64d3c98"}
+{"n": 150, "hash": "e776a1a6f13eb804b220e72c5a1454ef2074aba024a3e8cad2c6ea659fdcad29"}
+{"n": 151, "text": "Understand and practice agile development methodology.", "skills": ["Agile"]}
+{"n": 152, "text": "AWS Certified Developer certification is highly desired.", "skills": ["AWS Certification"]}
+{"n": 153, "hash": "5214733345b41c29938f71582f40e1baa1e64ff54599f5ce5fc80d208b2e7a13"}
+{"n": 154, "hash": "961168766af86da2bde15f541de5ccd73f020bfce834f3205cbe9b58625c5b1b"}
+{"n": 155, "hash": "961168766af86da2bde15f541de5ccd73f020bfce834f3205cbe9b58625c5b1b"}
+{"n": 156, "text": "Experience with Linux (Debian or Ubuntu preferred)", "skills": ["Linux", "Ubuntu"]}
+{"n": 157, "text": "Contribute to technical documentation to make it the best of its kind", "skills": ["Technical writing"]}
+{"n": 158, "text": "Agile Dev Team Members have collective responsibility for the design, development, testing and/or deployment of system functionality", "skills": ["Agile"]}
+{"n": 159, "text": "Actively participates in Agile Dev Team Member Community of Practice (CoP)", "skills": ["Agile"]}
+{"n": 160, "text": "Practices continuous exploration, continuous integration and continuous deployment necessary for building the Continuous Delivery Pipeline and implementing DevOps", "skills": ["CI/CD", "Continuous delivery", "DevOps"]}
+{"n": 161, "text": "Agile Dev Team Member II with primarily a development discipline: Codes instructions for computer programs/objects/components", "skills": ["Agile"]}
+{"n": 162, "text": "Demonstrates understanding to customer needs by interpreting customer needs into viable solutions, providing input into system design", "skills": ["System Design"]}
+{"n": 163, "text": "Agile Dev Team Member II with primarily a development discipline provides technical feasibility using basic coding methods and adheres to coding standards to ensure consistent style and format", "skills": ["Agile"]}
+{"n": 164, "text": "Agile Dev Team Member II with primarily a testing discipline ensures the end product meets the business acceptance criteria and non-functional requirements", "skills": ["Agile"]}
+{"n": 165, "text": "Agile Dev Team Member II with primarily a testing discipline: Analyzes system and business requirements for testability", "skills": ["Agile"]}
+{"n": 166, "text": "Analyzes and documents the requirements and approaches to data conversion and data modeling", "skills": ["Data modeling"]}
+{"n": 167, "text": "Executes Test-Driven Development (TDD) and Behavior-Driven Development (BDD) to build in quality", "skills": ["BDD", "TDD"]}
+{"n": 168, "text": "Agile Delivery and Collaboration", "skills": ["Agile"]}
+{"n": 169, "text": "Conducts research, design, prototyping and other exploration activities which fosters innovation and builds alignment between the customer need and what is delivered", "skills": ["Prototyping"]}
+{"n": 170, "text": "The Agile Dev Team Member II is moderately capable of working on more than one type of task and is somewhat limited in their ability to consistently pull the next highest priority work item.", "skills": ["Agile"]}
+{"n": 171, "text": "- You build with AI agents every day, and you're the taste and judgment in the loop.", "skills": ["AI agents"]}
+{"n": 172, "hash": "8b4507a68c752e0e3e8a81a802673986c934ead0e62db9d953f925217f3e3176"}
+{"n": 173, "hash": "fd3de72c5f6ffab8860f5b147fe6cb5ebbc45b0dbf09c6e8539041e5be3e309d"}
+{"n": 174, "hash": "c08ac0111cce14942d6e74a057ebb780ca7bb0cf636e3e2080de07a5ba490301"}
+{"n": 175, "hash": "c045546fa49ef67546b5c06c60658890adadca12eb794f76b29a52642c19f906"}
+{"n": 176, "hash": "22335180e891c56061e7cf0741834b4e10c75b9cf5e1b5208f3e58444069f894"}
+{"n": 177, "hash": "1d48c7850081004c711703bd7c6deac00191fa698b3fcf93022d53c2766e1ee0"}
+{"n": 178, "text": "Also, you will leverage partners from the Celonis Ecosystem wherever possible.", "skills": ["Celonis"]}
+{"n": 179, "text": "As Celonis product & domain expert, find the best problem-solution fit and translate customer requirements into innovative solutions that move the needle", "skills": ["Celonis"]}
+{"n": 180, "text": "Build a strategic expansion roadmap for customers embedding Celonis Process Intelligence as a strategic business transformation platform in their organization and therefore drive adoption and expansion", "skills": ["Celonis"]}
+{"n": 181, "text": "Discover and translate customers’ strategic priorities into high-impact Celonis use cases", "skills": ["Celonis"]}
+{"n": 182, "text": "Facilitate business value workshops and use Celonis to identify and qualify opportunities for process enhancement", "skills": ["Celonis"]}
+{"n": 183, "text": "Scripting skills: Tcl, Python/Perl.", "skills": ["Perl", "Python", "Tcl"]}
+{"n": 184, "text": "Post-silicon validation and debug experience", "skills": ["Post-silicon validation"]}
+{"n": 185, "text": "Design, and develop, BSP, and Diagnostics for Cisco Core and Edge routing products.", "skills": ["BSP", "Cisco networking"]}
+{"n": 186, "text": "Design, develop, and test kernel and user space device drivers for FPGA and networking peripherals.", "skills": ["Device drivers", "FPGA", "Linux kernel"]}
+{"n": 187, "text": "Post silicon validation using DFT patterns.", "skills": ["DFT", "Post-silicon validation"]}
+{"n": 188, "text": "Test Static Timing Analysis", "skills": ["STA"]}
+{"n": 189, "text": "Ability to troubleshoot software defects from kernel modules to applications.", "skills": ["Linux kernel"]}
+{"n": 190, "text": "As a Physical Design Flow & Methodology Engineer, you will take end-to-end ownership of key portions of the PD flow, contributing to implementation and signoff methodology from synthesis handoff through GDS delivery.", "skills": ["Physical design"]}
+{"n": 191, "text": "Cross-functional team engagement includes signal integrity, diagnostics engineers, customer escalation engineers, & external vendors.", "skills": ["Signal integrity"]}
+{"n": 192, "text": "Demonstrated experience in hardware and device driver development, including Linux hardware bring-up, multi-threading, event handling, and state machine implementation.", "skills": ["Device drivers", "Linux", "Multithreading"]}
+{"n": 193, "text": "Development activities span system/board Design, PCB layout, hardware automation, performance characterization, and power analysis", "skills": ["PCB"]}
+{"n": 194, "text": "Experience with AI/ML and Agentic AI framework.", "skills": ["AI agents", "Machine Learning"]}
+{"n": 195, "text": "Experience with collaborative system design, specification writing, and requirements review.", "skills": ["System Design"]}
+{"n": 196, "text": "Experience working with Gate level simulation, debugging with VCS and other simulators.", "skills": ["Synopsys VCS"]}
+{"n": 197, "text": "Exposure to power integrity analysis (IR drop, EM/EMIR)", "skills": ["IR drop", "Power integrity"]}
+{"n": 198, "text": "Familiarity with ASIC signoff collateral, including: Liberty (.lib), LEF/DEF, GDS", "skills": ["ASIC", "DEF", "LEF"]}
+{"n": 199, "text": "Hands-on experience with Physical Design implementation and tools, such as: Fusion Compiler or Innovus, PrimeTime or Tempus", "skills": ["Cadence Innovus", "Physical design", "Synopsys PrimeTime"]}
+{"n": 200, "text": "Knowledge of the latest innovative trends in DFT, test and silicon engineering.", "skills": ["DFT"]}
+{"n": 201, "text": "Multi-voltage design experience", "skills": ["Multi-voltage"]}
+{"n": 202, "text": "Proficiency in at least one scripting language (Tcl, Python, or Shell)", "skills": ["Bash", "Python", "Tcl"]}
+{"n": 203, "text": "Proficient in C, C++, and Python programming.", "skills": ["C", "C++", "Python"]}
+{"n": 204, "text": "Proficient in kernel debugging tools such as GDB and KGDB.", "skills": ["GDB"]}
+{"n": 205, "text": "Relevant experience in design verification with a strong emphasis Test Methodologies", "skills": ["Design verification"]}
+{"n": 206, "text": "Responsible for development of innovative DFT IP in collaboration with the multi-functional teams, and play a key role in full chip design integration with the testability features coordinated in the RTL.", "skills": ["DFT"]}
+{"n": 207, "text": "Responsible for implementing the Hardware Design-for-Test (DFT) features that support ATE, in-system test, debug and diagnostics needs of the designs.", "skills": ["DFT"]}
+{"n": 208, "text": "SDC, SPEF, SDF", "skills": ["SDC", "SDF", "SPEF"]}
+{"n": 209, "text": "Scripting in TCL/Python abilities", "skills": ["Python", "Tcl"]}
+{"n": 210, "text": "Skilled in developing, debugging, and validating embedded systems and device drivers for protocols such as I2C, SPI, UART, PCIe, and/or GPIO.", "skills": ["Device drivers", "GPIO", "I2C", "PCIe", "SPI", "UART"]}
+{"n": 211, "text": "Solid experience with timing, power, and physical verification signoff", "skills": ["Physical verification"]}
+{"n": 212, "text": "Strong hardware and device driver development background, including experience with Linux hardware bring-up.", "skills": ["Device drivers", "Linux"]}
+{"n": 213, "text": "Strong understanding of RTL-to-GDS Physical Design flow, including synthesis handoff, placement, CTS, routing, and ECOs", "skills": ["Clock tree synthesis", "Logic synthesis", "Physical design", "RTL design"]}
+{"n": 214, "text": "Technical Deep Dive - STA Analysis, convergence methodology, PPA improvement strategies, Correlation issues", "skills": ["STA"]}
+{"n": 215, "text": "Work closely with the design/design-verification and PD teams to enable the integration and validation of the Test logic in all phases of the implementation and post silicon validation flows.", "skills": ["Post-silicon validation"]}
+{"n": 216, "text": "You will develop, enhance, and maintain block- and chip-level PD flows, debug timing, power, congestion, and physical verification issues, and work closely with design teams to improve convergence and predictability", "skills": ["Physical verification"]}
+{"n": 217, "text": "You will leverage your expertise in software engineering and AI/ML technologies to build robust, scalable systems that solve real-world business challenges and deliver exceptional value for Cisco’s customers and partners.", "skills": ["Machine Learning"]}
+{"n": 218, "text": "Your primary focus will be on emulation platforms to accelerate verification cycles and improve coverage.", "skills": ["Emulation"]}
+{"n": 219, "text": "Recommend and develop security measures in post implementation analysis of business usage to ensure successful system design and functionality", "skills": ["System Design"]}
+{"n": 220, "text": "Applies analytical thinking and knowledge of data analysis tools and methodologies", "skills": ["Data analysis"]}
+{"n": 221, "text": "Participates in disaster recovery testing", "skills": ["Disaster recovery"]}
+{"n": 222, "text": "AI Agents, Orchestration & Applied AI", "skills": ["AI agents"]}
+{"n": 223, "text": "By applying their knowledge of data architecture standards, data warehousing, data structures, and business intelligence they will contribute to business outcomes on an agile team.", "skills": ["Agile", "Data Structures", "Data warehousing"]}
+{"n": 224, "text": "Data Modeling & Design: Good exposure to data modeling techniques", "skills": ["Data modeling"]}
+{"n": 225, "text": "Engages in post implementation analysis to ensure successful system design and functionality.", "skills": ["System Design"]}
+{"n": 226, "text": "Experience with data engineering techniques such as building data lakes and data warehouses, data mesh architectures, data pipelines, and ETL vs", "skills": ["Data lake", "Data pipelines", "Data warehousing", "ETL"]}
+{"n": 227, "text": "Python", "skills": ["Python"]}
+{"n": 228, "text": "design, optimization and maintenance of data models and data structures", "skills": ["Data Structures"]}
+{"n": 229, "hash": "cd9ce0f02ebf5c142cd96c7c8e0060bcf21657eeefe90dae7bfb9cf7434e379a"}
+{"n": 230, "hash": "add4c82cd626a56ae7bea41787bde5731e6343968d9ab28afe0cfe1ffc83280f"}
+{"n": 231, "hash": "c0e02f51e137facde9ab22aaaf14eeeddd52f6f50d9d65a2e923895c166afd13"}
+{"n": 232, "text": "Utilizes generative AI responsibly, maintaining human oversight to deliver business-ready outputs and drive measurable improvements in workflow efficiency, cost, and quality.", "skills": ["Generative AI"]}
+{"n": 233, "hash": "0e1c29b745e768fc6d8d8f18f7666e12880f08664e67f977c19dfa82074a45fc"}
+{"n": 234, "hash": "b0f53365b3b0ebfb8e3ee5d0fd9ccb34ffd31ae8443b8fe00440877f84d2a1f6"}
+{"n": 235, "hash": "2309d3af0f8dda2fbcc9b8677d005b47a2c1360e0d578be134c557728f59c92a"}
+{"n": 236, "hash": "dd5a843a78b6197c731cc55e77e792bad6f560624845ea22b81a077b62588818"}
+{"n": 237, "hash": "d48c395e837e3957d033b5d343cf9a946a35cb334eb071bc875993dcc1ec6f2e"}
+{"n": 238, "hash": "5a1a0e42375e2dcde4e50d19a52cd8739832ff2a434a885b6b06553a656b540d"}
+{"n": 239, "hash": "7369cf4ca04a661dab614ca1fb121c60ca836306af9368f468b1e52764fecc84"}
+{"n": 240, "text": "Designs, builds, and maintains large-scale production services, web applications, data pipelines, and streaming systems", "skills": ["Data pipelines"]}
+{"n": 241, "hash": "8766fba4795fbb8e608187beadde835bb2667ae260bb5131d1e8855f856f679a"}
+{"n": 242, "hash": "7d58443d98d987df2e4e9d14bf6b696f329607b9e8db7a9fe9cce6371f4adb7e"}
+{"n": 243, "hash": "fa6a66dba4012e951befa2696173fc2a63cd9f4376e6fe8e85befe79d67594e9"}
+{"n": 244, "hash": "1decd28f90dfdcdacc39df892e4a73fe3b8944b450b5a6f60bff425adcc814a7"}
+{"n": 245, "hash": "b196fce643bf379e3a19ff45ead8eae2a06c349cdeeac0dea21eb5bc1badc9c5"}
+{"n": 246, "hash": "55a86cc70bacb1a2e84df36d87b52d085afcb6ced6cd80b561647d118759e77d"}
+{"n": 247, "hash": "48e1c7f086ad0316bb098c830612a3d72a80615e0040cd8c6afeede03bbe780c"}
+{"n": 248, "hash": "0a11775ddd752939848fe52945b41abb15414509e0b5dcd07a0feca41293666a"}
+{"n": 249, "hash": "981498e8843c4ca690d259ae9739a17054376e760bb8806b67aff996a5246a29"}
+{"n": 250, "hash": "c22f0440a1a54c79cf9c52d62497b59250cbae325a69486bb791c9c882c8135d"}
+{"n": 251, "hash": "3ecc9a2388ef9406c10d93ec40a85b453634e4e99ad5cee90cc4e43486eb671e"}
+{"n": 252, "hash": "66596754ecdc58dd72a313527866750b1d9a9c9fdf5912fe997bb5af707763f0"}
+{"n": 253, "hash": "59f2eb911ad55d07d007a76d43c2ed2826f91786cdb101ec2051d7e8b97bbbdf"}
+{"n": 254, "hash": "4b0e0f4eb36cdbceefbd3b1f8fccd5fd1bf97a724ef814c1caf3b949e7089092"}
+{"n": 255, "hash": "2fb8bd26fbfa8f406115fad7360b4368cdd41ed3e8a0106d430d4f6f225ab34a"}
+{"n": 256, "text": "Demonstrated capability of effectively communicating complex ideas and analysis verbally, in document format (Word), and in presentation format (Power Point).", "skills": ["Microsoft PowerPoint"]}
+{"n": 257, "text": "Experience with computer and database management languages such as VBA, Python and SQL", "skills": ["Python", "SQL", "VBA"]}
+{"n": 258, "text": "Working knowledge of the Microsoft Office suite (Excel, PowerPoint, Word, etc.)", "skills": ["Microsoft Excel", "Microsoft Office", "Microsoft PowerPoint", "Microsoft Word"]}
+{"n": 259, "hash": "7de47d18cd8b3b9638528ac51f19aab6eca2c2079bd6eddf9772b7f1a00fa91b"}
+{"n": 260, "text": "ARM family of processors or similar embedded processors.", "skills": ["ARM"]}
+{"n": 261, "text": "Experience in Python is a plus.", "skills": ["Python"]}
+{"n": 262, "text": "Bootloaders like uboot or similar.", "skills": ["Bootloader", "U-Boot"]}
+{"n": 263, "text": "Building Automotive or other safety-critical systems using qualification methods/processes like MISRA, ASPICE, and ISO26262.", "skills": ["ASPICE", "ISO 26262"]}
+{"n": 264, "text": "Code Version Control and Review tools/processes (e.g., Perforce/Git, Swarm).", "skills": ["Git", "Perforce", "Version control"]}
+{"n": 265, "text": "Communication protocols like Ethernet MAC, PHY, Switching, TCP/IP, Security, Serdes, PCIe, NTB, and SR-IOV.", "skills": ["Ethernet", "PCIe", "SR-IOV", "SerDes", "TCP/IP"]}
+{"n": 266, "text": "Embedded Systems: Strong experience with Embedded firmware, particularly for communication devices like Ethernet.", "skills": ["Ethernet", "Firmware"]}
+{"n": 267, "text": "Embedded programming, preferably with communication devices and hardware buses like I2C, SPI, Ethernet, and USB.", "skills": ["Ethernet", "I2C", "SPI", "USB"]}
+{"n": 268, "text": "Firmware Development: Extensive experience with Firmware, preferably for communication devices like Ethernet.", "skills": ["Ethernet", "Firmware"]}
+{"n": 269, "text": "Integration & Testing: Proven experience with the integration and testing of firmware and low-level code.", "skills": ["Firmware", "Integration testing"]}
+{"n": 270, "text": "Mixed-Signal systems (Analog, Digital, Digital Signal Processing (DSP)).", "skills": ["DSP", "Mixed-signal"]}
+{"n": 271, "text": "Programming Expertise: Proficient in C/C++ Programming Language", "skills": ["C", "C++"]}
+{"n": 272, "text": "Simulation and emulation platforms.", "skills": ["Emulation"]}
+{"n": 273, "text": "This may also involve developing standalone firmware libraries within device drivers.", "skills": ["Device drivers", "Firmware"]}
+{"n": 274, "text": "Strong foundation in data structures, algorithms and a strong understanding of threads, synchronization, concurrent programming.", "skills": ["Algorithms", "Concurrency", "Data Structures"]}
+{"n": 275, "text": "Enjoy working with distributed systems, algorithms, operating systems, Linux kernel, database internals, hypervisors, containers, compilers and hardware..", "skills": ["Algorithms", "Distributed Systems", "Linux kernel"]}
+{"n": 276, "text": "Strong programming skills in C, C++, Python, Java, Go or other programming languages, and solid understanding of object-oriented programming.", "skills": ["C", "C++", "Go", "Java", "Object-Oriented Programming", "Python"]}
+{"n": 277, "hash": "5b72bbf973d9bb4bb4337c5871b3156e920eb5f8274eb2c1e2cf16c3eb115a9a"}
+{"n": 278, "hash": "ba79af12fd234892d1d9781115c869c3824aba51c167b565c5dad74442e159b6"}
+{"n": 279, "hash": "69505406b8671c1a067ad8037d1fde45bade7a506c267c13b3b0bd833ec1fb0a"}
+{"n": 280, "hash": "4d88e7ac3bbab2ac3c01bf215cf400abfa66571ed5cb336c17cc8cb43549a463"}
+{"n": 281, "hash": "7bd4cd7a80e28bc7b696c08bb91a4390f64e85cc109f17f884b8dd080cfedf01"}
+{"n": 282, "hash": "a0a06abb854f0e9b1a332bd83055c428ccb6f639d39bd4fdf209383ca04e2106"}
+{"n": 283, "hash": "f5698d1045828408071d01e17ce368c57ed9532376906b358de6a373e9c2da5e"}
+{"n": 284, "text": "- Solid understanding of RESTful APIs and Windows Services.", "skills": ["REST"]}
+{"n": 285, "text": "- Strong proficiency in ASP.NET, C#.NET, AngularJS, MS SQL, JavaScript, jQuery, HTML, and CSS.", "skills": ["ASP.NET", "AngularJS", "C#", "CSS", "HTML", "JavaScript", "SQL Server", "jQuery"]}
+{"n": 286, "text": "- Architect and maintain MS SQL Server databases, ensuring optimal performance and data integrity.", "skills": ["SQL Server"]}
+{"n": 287, "text": "- Design and develop robust user interfaces, APIs, and business logic using C#.NET and ASP.NET.", "skills": ["ASP.NET", "C#"]}
+{"n": 288, "text": "- Uphold code quality, system stability, and maintainability by following best practices and design patterns.", "skills": ["Design patterns"]}
+{"n": 289, "text": "Experience with vector databases (e.g", "skills": ["Vector databases"]}
+{"n": 290, "hash": "9ac1a98952a0329ed5d3739c8a550a21923559494b50c10caab49d0fd18c72b5"}
+{"n": 291, "hash": "f06abcce94f0769edb57da94fc7cae8ec229663925fd41b33f4c946c05a29708"}
+{"n": 292, "hash": "6b8a06f3bf75b0010d9da456b6720d17cd0849cd10440005216b8d36a71843e0"}
+{"n": 293, "text": "AZ-204: Microsoft Azure Developer Associate - MicrosoftMicrosoft, BUILD - DIGITAL MARKETING - GenpactGenpact, ISTQB Certified Tester - International Society for Technology in Education (ISTE)International Society for Technology in Education (ISTE), Microsoft Certified: Power Platform App Maker Associate - MicrosoftMicrosoft, Oracle Certified Professional, Java SE 8 Programmer I - OracleOracle", "skills": ["Azure", "Certified Tester", "Java", "Microsoft Certified Azure Developer", "Power Platform"]}
+{"n": 294, "text": "Enterprise Application - SAP Technical", "skills": ["SAP"]}
+{"n": 295, "text": "BI, Reporting and Data Visualization", "skills": ["Data visualization"]}
+{"n": 296, "text": "DevOps", "skills": ["DevOps"]}
+{"n": 297, "text": "Enterprise Application - Salesforce Technical", "skills": ["Salesforce"]}
+{"n": 298, "text": "Application Development JAVA N", "skills": ["Java"]}
+{"n": 299, "text": "Enterprise Application - SAP Functional", "skills": ["SAP"]}
+{"n": 300, "text": "Python", "skills": ["Python"]}
+{"n": 301, "hash": "f170fa5d68b9696d9413aa4642aa1712edeafbab52deefc8b023916d4ed0fff3"}
+{"n": 302, "hash": "c238d3bc43ed742b062123f6cdc23996d796a53ae23c07ea74d4ccebf790b27e"}
+{"n": 303, "hash": "c68c5f66e10c412b1b294e5852395946ec53abae1da2c1e883429e0da246d2dc"}
+{"n": 304, "hash": "3f1849864a555b552f3fd8c8ab2261a35bc331bd7d61a470b1edea7962aeb111"}
+{"n": 305, "hash": "f621ea7d7857c6204623fefe7711d07ac92f70022bf1531d54d20d3287a308d2"}
+{"n": 306, "hash": "7636c2ce4604022cb4576895df1bfaf56cfdad9de99c65776567b598d8982c6d"}
+{"n": 307, "hash": "812d3150913e36f4d3a85f50b96d0b7f6b7ce971006f048439f7ab5e626ef211"}
+{"n": 308, "hash": "f1775b92e44418755fa1264b4ba8e62d28bddd41f3cfd85c4628969a9d07cdfb"}
+{"n": 309, "hash": "b44dae761762518d92964ddf4bbe83bf50731240db47f7af45b558957550b101"}
+{"n": 310, "hash": "b9b438588514588705bb71e8deaa2ff97a5eab3e6d82a5cfaf4cb473e7098dea"}
+{"n": 311, "text": "Microsoft Azure", "skills": ["Azure"]}
+{"n": 312, "text": "Oracle Cloud Infrastructure (OCI)", "skills": ["Oracle Cloud Infrastructure"]}
+{"n": 313, "text": "AWS", "skills": ["AWS"]}
+{"n": 314, "text": "Ansible", "skills": ["Ansible"]}
+{"n": 315, "text": "ArgoCD", "skills": ["Argo CD"]}
+{"n": 316, "text": "Jenkins", "skills": ["Jenkins"]}
+{"n": 317, "text": "Terraform", "skills": ["Terraform"]}
+{"n": 318, "text": "Linux", "skills": ["Linux"]}
+{"n": 319, "text": "Agile Methodology", "skills": ["Agile"]}
+{"n": 320, "text": "IT Service Management", "skills": ["ITSM"]}
+{"n": 321, "text": "Information Technology Infrastructure Library", "skills": ["ITIL"]}
+{"n": 322, "text": "Microsoft Office 365", "skills": ["Microsoft Office"]}
+{"n": 323, "text": "Microsoft Windows 10", "skills": ["Microsoft Windows"]}
+{"n": 324, "text": "ServiceNow", "skills": ["ServiceNow"]}
+{"n": 325, "text": "Active Directory", "skills": ["Active Directory"]}
+{"n": 326, "text": "Microsoft Azure", "skills": ["Azure"]}
+{"n": 327, "text": "Python (Programming Language)", "skills": ["Python"]}
+{"n": 328, "text": "SQL (Programming Language)", "skills": ["SQL"]}
+{"n": 329, "text": "Customer Relationship Management", "skills": ["CRM"]}
+{"n": 330, "text": "Microsoft Azure, Amazon Web Services, or Google Cloud", "skills": ["AWS", "Azure", "Google Cloud"]}
+{"n": 331, "text": "Determines architecture and logic design, design verification through software developed for component and system simulation, and builds physical implementations through development of multidimensional designs involving the layout of complex integrated circuits", "skills": ["Design verification"]}
+{"n": 332, "text": "Experience designing ASICs for networking protocols (Ethernet, FCoE) is a plus", "skills": ["Ethernet"]}
+{"n": 333, "text": "Knowledge of Synopsys Design Compiler, Verplex LEC, and Spyglass is desirable", "skills": ["LEC", "Synopsys Design Compiler"]}
+{"n": 334, "text": "MLflow", "skills": ["MLflow"]}
+{"n": 335, "text": "Strong Verilog RTL coding skills", "skills": ["RTL design", "Verilog"]}
+{"n": 336, "text": "Strong problem solving and ASIC debugging skills", "skills": ["ASIC"]}
+{"n": 337, "text": "AI/ML", "skills": ["Machine Learning"]}
+{"n": 338, "text": "Accountability, Accountability, Action Planning, Active Learning, Active Listening, Agile Methodology, Agile Scrum Development, Analytical Thinking, Bias, Coaching, Creativity, Critical Thinking, Cross-Functional Teamwork, Data Analysis Management, Data Collection Management (Inactive), Data Controls, Design, Design Thinking, Empathy, Follow-Through, Group Problem Solving, Growth Mindset, Intellectual Curiosity (Inactive), Long Term Planning, Managing Ambiguity {+ 5 more}", "skills": ["Agile", "Data analysis", "Design thinking", "Scrum"]}
+{"n": 339, "text": "Agentic AI", "skills": ["AI agents"]}
+{"n": 340, "text": "CI/CD", "skills": ["CI/CD"]}
+{"n": 341, "text": "Cloud & MLOps", "skills": ["MLOps"]}
+{"n": 342, "text": "Cloud Architectures, Cross Domain Knowledge, Design Thinking, Development Fundamentals, DevOps, Distributed Computing, Microservices Fluency, Full Stack Development, Security-First Mindset, Solutions Design, Testing & Automation, User Experience (UX)", "skills": ["Design thinking", "DevOps", "Distributed Systems", "Microservices"]}
+{"n": 343, "text": "Design and build production-grade AI and Generative AI solutions using large language models (LLMs).", "skills": ["Generative AI", "LLM"]}
+{"n": 344, "text": "Develop AI agents, copilots, and workflow automation systems that improve user productivity and business outcomes.", "skills": ["AI agents", "Workflow automation"]}
+{"n": 345, "text": "Docker", "skills": ["Docker"]}
+{"n": 346, "text": "Establish monitoring, observability, and governance mechanisms to ensure responsible AI deployment.", "skills": ["Observability"]}
+{"n": 347, "text": "Expertise in scripting technologies and techniques, familiarity with state-of-the-art devops methodologies and practices.", "skills": ["DevOps"]}
+{"n": 348, "text": "FPGA, CPLD, Flash Drivers", "skills": ["CPLD", "FPGA"]}
+{"n": 349, "text": "Fine-tune, evaluate, and optimize machine learning and foundation models for accuracy, performance, safety, and cost.", "skills": ["Machine Learning"]}
+{"n": 350, "text": "Fine-tuning", "skills": ["Fine-tuning"]}
+{"n": 351, "text": "GPT, Claude, Llama", "skills": ["Claude", "GPT", "Llama"]}
+{"n": 352, "text": "Generative AI", "skills": ["Generative AI"]}
+{"n": 353, "text": "Host Complex, System peripherals & Drivers: CPU complex (x86)", "skills": ["x86"]}
+{"n": 354, "text": "Implement Retrieval-Augmented Generation (RAG) architectures using vector databases and enterprise knowledge sources.", "skills": ["RAG", "Vector databases"]}
+{"n": 355, "text": "Kubernetes", "skills": ["Kubernetes"]}
+{"n": 356, "text": "LangChain", "skills": ["LangChain"]}
+{"n": 357, "text": "Must have thorough systems knowledge in fundamental OS concepts in Linux or similar OS, skills to debug hard system level issues.", "skills": ["Linux"]}
+{"n": 358, "text": "PCIe, SPI, I2C, MDIO", "skills": ["I2C", "MDIO", "PCIe", "SPI"]}
+{"n": 359, "text": "Participate in code reviews, contribute to architectural discussions, and lead documentation initiatives", "skills": ["Code review"]}
+{"n": 360, "text": "Proficiency in coding in C and C++ programming, Object-oriented analysis & design, data structures and system debugging skills.", "skills": ["C", "C++", "Data Structures", "Object-oriented analysis"]}
+{"n": 361, "text": "Proficiency with Linux device drivers, System bring up, and Linux kernel, Prior experience in working with large code-bases preferred.", "skills": ["Device drivers", "Linux", "Linux kernel", "System bring up"]}
+{"n": 362, "text": "Prompt Engineering", "skills": ["Prompt engineering"]}
+{"n": 363, "text": "PyTorch", "skills": ["PyTorch"]}
+{"n": 364, "text": "Python", "skills": ["Python"]}
+{"n": 365, "text": "SQL", "skills": ["SQL"]}
+{"n": 366, "text": "Scikit-learn", "skills": ["scikit-learn"]}
+{"n": 367, "hash": "ea55b3c0ba0643cc872ee5072f91fe8588f17abd2db96d60e85fec20176fa7c5"}
+{"n": 368, "text": "Vector Databases", "skills": ["Vector databases"]}
+{"n": 369, "hash": "cd3498306172fab92217f35970cfa31c5b734ef90807373462775aef755b64c2"}
+{"n": 370, "hash": "f1775b92e44418755fa1264b4ba8e62d28bddd41f3cfd85c4628969a9d07cdfb"}
+{"n": 371, "hash": "b44dae761762518d92964ddf4bbe83bf50731240db47f7af45b558957550b101"}
+{"n": 372, "hash": "990625ec1bb868439336c683083b70c1e60b93e2ac314b3fc2443edee820d6d1"}
+{"n": 373, "hash": "990625ec1bb868439336c683083b70c1e60b93e2ac314b3fc2443edee820d6d1"}
+{"n": 374, "text": "- Experience working with OAuth2, JWT, and Secrets Manager.", "skills": ["JWT", "OAuth"]}
+{"n": 375, "text": "- Experience working with SQL, RDS, and DynamoDB.", "skills": ["AWS RDS", "DynamoDB", "SQL"]}
+{"n": 376, "text": "- Proficiency with Angular and TypeScript.", "skills": ["Angular", "TypeScript"]}
+{"n": 377, "text": "- Solid understanding of software and database design patterns.", "skills": ["Data modeling"]}
+{"n": 378, "text": "- Strong knowledge of data structures, algorithms, and design for performance, scalability, and availability.", "skills": ["Algorithms", "Data Structures"]}
+{"n": 379, "hash": "06cbbcbc55fa8565c1a62bb230ced07820ad52b46fdd0c47dc987bd6668be1bc"}
+{"n": 380, "hash": "2a2bced690bde6da2f86b5ccd71471d56afaea5ac2c05de8a57c3a1e82bba8f3"}
+{"n": 381, "hash": "bf5748c0d28b2ca64aff4f4048042ee68490dcd8b22f284ce1fcd2ddf1092a28"}
+{"n": 382, "text": "Experience with IaaC tools like Ansible, Puppet, Terraform.", "skills": ["Ansible", "Puppet", "Terraform"]}
+{"n": 383, "text": "Experience with containerisation technologies (e.g., Docker, Kubernetes) and securing containerised environments.", "skills": ["Containerization", "Docker", "Kubernetes"]}
+{"n": 384, "text": "In-depth knowledge of running/managing UNIX-like operating systems (we use Ubuntu).", "skills": ["Ubuntu", "Unix"]}
+{"n": 385, "text": "Design System:", "skills": ["Design systems"]}
+{"n": 386, "text": "UI Design:", "skills": ["UI design"]}
+{"n": 387, "text": "UX Design:", "skills": ["UX design"]}
+{"n": 388, "text": "User Research:", "skills": ["User research"]}
+{"n": 389, "text": "Advocate for the use of design system components and best practices.", "skills": ["Design systems"]}
+{"n": 390, "text": "Contribute to the development and maintenance of a design system to ensure design consistency across products.", "skills": ["Design systems"]}
+{"n": 391, "text": "Create wireframes, user flows, and prototypes to illustrate product concepts and interactions.", "skills": ["Wireframing"]}
+{"n": 392, "text": "Experience with Adobe Creative Suite, Sketch, or similar will be an added advantage.", "skills": ["Adobe Creative Suite", "Sketch"]}
+{"n": 393, "text": "Proficiency in design and prototyping Figma tools is a must-have", "skills": ["Figma", "Prototyping"]}
+{"n": 394, "text": "Strong portfolio showcasing their UI/UX design process and work.", "skills": ["UX design"]}
+{"n": 395, "hash": "a29ec92bc53ffb6f76e73bb46790440fa2a4f811f64ca10174a7f9d07ef125b8"}
+{"n": 396, "hash": "36f92f6e4ac911246800b6f94cbe504bca9e35efe9cdf602f0059625fef2e903"}
+{"n": 397, "text": "Experience building dashboards (e.g., Power BI, Tableau, Google Data Studio)", "skills": ["Looker Studio", "Power BI", "Tableau"]}
+{"n": 398, "text": "Hands-on experience with AI tools such as LLMs (e.g., ChatGPT), automation platforms (Zapier, Make), OCR tools, or analytics platforms", "skills": ["ChatGPT", "LLM", "OCR", "Zapier"]}
+{"n": 399, "text": "This is inherently a cross-functional leadership role where you will work closely with teams such as software engineering, UX design, category management, marketing, operations, finance, etc", "skills": ["UX design"]}
+{"n": 400, "hash": "98710dd356f461221fc87d8d6cd1fa42759b92cec95e1c0b6439069b6d5ab637"}
+{"n": 401, "text": "Develop Test cases/Stimulus to increase the functional coverage for all DRAM and emerging memory architectures and features.", "skills": ["Functional coverage"]}
+{"n": 402, "text": "Experience in DRAM, SRAM or other memory related fields", "skills": ["DRAM"]}
+{"n": 403, "text": "Actively leverage AI‑based tools, agentic workflows, and automation frameworks to:", "skills": ["AI agents"]}
+{"n": 404, "text": "Experience in UVM Test Bench", "skills": ["UVM"]}
+{"n": 405, "text": "Experience in SystemVerilog, PLI coding", "skills": ["SystemVerilog"]}
+{"n": 406, "text": "Experience in timings analysis Setup/Hold and critical data path timing analysis", "skills": ["STA"]}
+{"n": 407, "text": "Assist in Test-Case/TB and various other components required for DRAM Design Verification", "skills": ["DRAM", "Design verification"]}
+{"n": 408, "text": "Participate in developing verification methodology and verification environments for advanced DRAM and emerging memory products.", "skills": ["DRAM"]}
+{"n": 409, "text": "Also, strong AI proficiency, a solid understanding of agentic AI models, and effective use of tools such as Claude are expected to significantly improve engineering efficiency, enhance PPA (Power, Performance, Area) optimization, and accelerate overall delivery timelines.", "skills": ["AI agents"]}
+{"n": 410, "text": "Co-work with international colleagues on developing new verification flows to take on the challenges in DRAM and emerging memory design.", "skills": ["DRAM"]}
+{"n": 411, "text": "Comfortable using AI internal (Copilot/Claude)", "skills": ["Claude", "GitHub Copilot"]}
+{"n": 412, "text": "Experienced in running multiple Custom IC layout projects", "skills": ["Custom layout"]}
+{"n": 413, "text": "Expertise in Cadence VLE/VXL and Calibre DRC/LVS is a must.", "skills": ["DRC", "LVS", "Siemens Calibre"]}
+{"n": 414, "text": "Familiarity with machine learning frameworks such as PyTorch or scikit-learn", "skills": ["Machine Learning", "PyTorch", "scikit-learn"]}
+{"n": 415, "text": "Good scripting skills using perl, python is a plus.", "skills": ["Perl", "Python"]}
+{"n": 416, "text": "Good understanding of digital / mixed signal circuits and experience in Digital /Mixed signal Verification", "skills": ["Mixed-signal"]}
+{"n": 417, "text": "Hands on experience in SV, UVM based Verification", "skills": ["SystemVerilog", "UVM"]}
+{"n": 418, "text": "Must have strong skills in layout and floor planning skills and manual routing.", "skills": ["Floorplanning"]}
+{"n": 419, "text": "Overseeing and managing the layout process including floor-planning, placement, and routing", "skills": ["Floorplanning"]}
+{"n": 420, "text": "Proficient with Verilog simulations", "skills": ["Verilog"]}
+{"n": 421, "text": "Strong ability to build, and continuously develop a premier analog/mixed-signal layout team", "skills": ["Mixed-signal"]}
+{"n": 422, "text": "Ability to evaluate LLM responses for accuracy, relevance, and safety", "skills": ["LLM"]}
+{"n": 423, "text": "Agentic AI (Growing Expertise)", "skills": ["AI agents"]}
+{"n": 424, "text": "Experience building or contributing to Retrieval-Augmented Generation (RAG) pipelines, including:", "skills": ["RAG"]}
+{"n": 425, "text": "Experience with monitoring LLM outputs and basic evaluation frameworks", "skills": ["LLM"]}
+{"n": 426, "text": "Exposure to Agentic AI concepts and frameworks such as AgentCore", "skills": ["AI agents"]}
+{"n": 427, "text": "Familiarity with tool-calling, agent orchestration, and workflow automation", "skills": ["Agent orchestration", "Tool calling", "Workflow automation"]}
+{"n": 428, "text": "Hands-on experience developing LLM-powered applications using Amazon Bedrock or similar platforms", "skills": ["AWS Bedrock", "LLM"]}
+{"n": 429, "text": "Logging and observability for agent behavior", "skills": ["Observability"]}
+{"n": 430, "text": "Practical knowledge of prompt engineering, prompt tuning, and output evaluation", "skills": ["Prompt engineering"]}
+{"n": 431, "text": "Similarity search using vector databases", "skills": ["Vector databases"]}
+{"n": 432, "text": "Strong Python programming skills and experience working with APIs", "skills": ["Python"]}
+{"n": 433, "text": "Understanding of common LLM failure modes such as hallucinations and grounding issues", "skills": ["LLM"]}
+{"n": 434, "text": "Working knowledge of key AWS services, including:", "skills": ["AWS"]}
+{"n": 435, "text": "Experience in ECO fixes and formal verification.", "skills": ["Formal verification"]}
+{"n": 436, "text": "Experience in Logic design / RTL coding is a must.", "skills": ["RTL design"]}
+{"n": 437, "text": "Experience in Synthesis / Understanding of timing concepts is a plus.", "skills": ["Logic synthesis"]}
+{"n": 438, "text": "Experience in Verilog/System-Verilog is a must.", "skills": ["SystemVerilog", "Verilog"]}
+{"n": 439, "text": "Experience in using the tools in ASIC development such as Lint and CDC.", "skills": ["ASIC", "CDC", "Lint"]}
+{"n": 440, "text": "Experience is SoC design and integration for complex SoCs is a must.", "skills": ["SoC"]}
+{"n": 441, "text": "Should have knowledge of AMBA protocols - AXI, AHB, APB, SoC clocking/reset architecture.", "skills": ["AHB", "AMBA", "APB", "AXI"]}
+{"n": 442, "text": "Valid SAP Cloud certification is mandatory.", "skills": ["SAP"]}
+{"n": 443, "text": "Analyze business requirements and translate them into SAP solutions.", "skills": ["SAP"]}
+{"n": 444, "text": "Experience with SAP S/4HANA.", "skills": ["SAP S/4HANA"]}
+{"n": 445, "hash": "35340b8dd3d4a44667b505c6c726e9a7c824b84a9582fd61c3db247e9f87e90b"}
+{"n": 446, "hash": "3b61086e1ed764af00364107810164d69682ebd02b25bd76a4f0744cd9113a9b"}
+{"n": 447, "hash": "35340b8dd3d4a44667b505c6c726e9a7c824b84a9582fd61c3db247e9f87e90b"}
+{"n": 448, "text": "Experience in developing and working in functional coverage based constrained random verification environments", "skills": ["Functional coverage"]}
+{"n": 449, "text": "Scripting knowledge (Python/Perl/shell).", "skills": ["Bash", "Perl", "Python"]}
+{"n": 450, "text": "Expertise in Verilog.", "skills": ["Verilog"]}
+{"n": 451, "text": "PCI Express, USB, SATA)", "skills": ["PCIe", "SATA", "USB"]}
+{"n": 452, "text": "Perl, Python or similar scripting and SW programming language experience", "skills": ["Perl", "Python"]}
+{"n": 453, "hash": "53aa7a21e3297ff509cfa1014120ce5dcba9707cbc5c1582efdb78f0cc72f48a"}
+{"n": 454, "hash": "d84c12eb1ea9682a572ee354d32bd388d88c9f132a8bb7f405fd2a7c45bce980"}
+{"n": 455, "hash": "50e6e0a1eb6de89f240d506d140bbea942aa1f3950c8c6c76a8ef1c7dfe53e74"}
+{"n": 456, "hash": "aa9d561959cedce17ea907bf7ce20d1c7bfb5ca52fb7e46c43fb50fcafe938eb"}
+{"n": 457, "hash": "34d1a4ed369f6865e63e80471932e3433cf1a849df469a0d338d25c3e01df482"}
+{"n": 458, "hash": "8d94145e0de2366ab09f5b9a800b6c315417afb902aafc04b96183895d9a3c87"}
+{"n": 459, "hash": "06515e585876b9924b3343f92afdfc771e8d5228601545f12257fe619dfe9a9a"}
+{"n": 460, "hash": "095c80f429e67226e9d0ddc8e6fd531ffdcc564d3fdb8f4c3f51290b76ddf655"}
+{"n": 461, "hash": "f98fcca84888ed043b4befc3cc3675b0079cc011fd2525d08f1c90030cf11270"}
+{"n": 462, "hash": "770d26e3ac674e38f80b5c54fb80ed5efb4dd50b16fc87cb7dcac0f3405a5404"}
+{"n": 463, "hash": "eb10a90ae9acc0036f31616260590229fc9d2fa856adae04a366bdd399af8236"}
+{"n": 464, "hash": "12134cbf4f22edb0c638299b07057e4be8c79e7e1593bb5f0d7ee3ae1afee859"}
+{"n": 465, "hash": "9174343e2116f33863088cc6af403f9cb9425afa24c6f85c971e744f459852f3"}
+{"n": 466, "hash": "98fd5311dfaab8e09c1605b2c5fef623dfaf76892007bb73577f8aebc4b4d53c"}
+{"n": 467, "hash": "acd9a77f8662c8eda451037b372e8aec391c96acf4b6fb0f883da1386b5df8f3"}
+{"n": 468, "hash": "e789ac189e2a7721d8bdae3902ec95570e6f8a0559af42876ffe6fba61877b22"}
+{"n": 469, "hash": "4e4da566f26c4842e6bd2ece932195130944cc9f59983a461e1717010286e95c"}
+{"n": 470, "hash": "0722738ae218aef7e28fcded3189093eaa32b070a6402fb65034fc0d6080d62a"}
+{"n": 471, "hash": "18efeee16b4e7e5e95a2c45d751c93968951b9e580001d67ca399ba8f0ae1a22"}
+{"n": 472, "text": "Proven experience with Agile methodologies (Scrum/Kanban), CI/CD pipelines, and automation tools", "skills": ["Agile", "CI/CD", "Kanban", "Scrum"]}
+{"n": 473, "text": "Skilled in debugging and troubleshooting complex java codebase", "skills": ["Java"]}
+{"n": 474, "text": "Deep proficiency in object-oriented programming principles, design patterns, server-side technologies, distributed system concepts(caching, asynchronous processing, multi-threading) and performance optimization", "skills": ["Caching", "Design patterns", "Multithreading", "Object-Oriented Programming", "Performance optimization"]}
+{"n": 475, "text": "Experience designing and building scalable, distributed systems and RESTful APIs", "skills": ["Distributed Systems", "REST"]}
+{"n": 476, "text": "Experience with phishing-resistant authentications such as Passkeys, Smart Card or Okta FastPass", "skills": ["Okta"]}
+{"n": 477, "hash": "0454eb9e995538eaaa63550ebdc6d51f6284b3c34ac5c166da06ab39eba306cb"}
+{"n": 478, "hash": "0174247634fb66977389be1eed19221daf29df63dda40d04570b8939e50af3d8"}
+{"n": 479, "hash": "434de42c64803a1cab772e0ac5422e094d1aabc06c38c19e371f61b40b528efb"}
+{"n": 480, "hash": "80c6c3063224958adea4415edb4b0fab1495e378ed11846647bc7302b158418d"}
+{"n": 481, "hash": "6560517dde8b72b71895c0d686c7148639b73a4c542c7ea151360c38f68c1131"}
+{"n": 482, "hash": "0fedcffa15406714ef36a4090653f07bd44ca457e3bbac10792f8a19306529b6"}
+{"n": 483, "hash": "494bde33bacee2e4fd58eede9474f8d86e71393da75ae75d0fc8674c00a72265"}
+{"n": 484, "hash": "d865249fca878eb7ba5fcb26edfaf6541ab85a75ee1f760631ef0a00074fee56"}
+{"n": 485, "hash": "b4b4c087d22daeec64a6505cc7ce19a46ee8b7580f76b057fc3f88f9e04edf3e"}
+{"n": 486, "hash": "f818cbfdd1c31a04a467cfb8a77c176e5446d471775372e3a0687140f39ad3ff"}
+{"n": 487, "hash": "8505ed44948aca56f360f8d9b1e10e4c14fcb559a89fec6916823168fae68f81"}
+{"n": 488, "text": "Publish Technical Support Bulletins and other technical documentation in the Knowledge Base", "skills": ["Technical writing"]}
+{"n": 489, "text": "Review of technical documentation for training materials, technical marketing collateral, manuals, troubleshooting guides, etc.", "skills": ["Technical writing"]}
+{"n": 490, "text": "Adapt to changing priorities and requirements in a fast-paced Agile environment.", "skills": ["Agile"]}
+{"n": 491, "text": "Agile Development", "skills": ["Agile"]}
+{"n": 492, "text": "Familiarity with version control systems like Git and collaborative development workflows.", "skills": ["Git", "Version control"]}
+{"n": 493, "text": "Participate in Agile development processes, including sprint planning, daily stand-ups, and sprint reviews.", "skills": ["Agile"]}
+{"n": 494, "text": "Provide technical insights and recommendations during the requirements-gathering process.", "skills": ["Requirements gathering"]}
+{"n": 495, "text": "Requirements Gathering and Analysis", "skills": ["Requirements gathering"]}
+{"n": 496, "text": "Solid understanding of software engineering principles, design patterns, and best practices.", "skills": ["Design patterns"]}
+{"n": 497, "text": "Write unit tests and validate the functionality of developed features and individual elements.", "skills": ["Unit testing"]}
+{"n": 498, "text": "Writing integration tests to ensure different elements within a given application function as intended and meet desired requirements.", "skills": ["Integration testing"]}
+{"n": 499, "text": "Experience with database technologies such as SQL (e.g., MySQL, PostgreSQL) and NoSQL (e.g., MongoDB) databases.", "skills": ["MongoDB", "MySQL", "NoSQL", "PostgreSQL", "SQL"]}
+{"n": 500, "text": "Stay up-to-date with cloud platforms such as AWS, Azure, or Google Cloud Platform.", "skills": ["AWS", "Azure", "Google Cloud"]}
+{"n": 501, "text": "Delivers complete solutions spanning all phases of the Software Development Lifecycle (SDLC) (design, implementation, testing, delivery and operations), based on definitions from more senior roles.", "skills": ["SDLC"]}
+{"n": 502, "text": "Leverage AI/LLM-based tools in daily workflows (e.g., code development, reviews, testing, debugging, documentation), while ensuring human oversight, judgment, and accountability drive the final product.", "skills": ["LLM"]}
+{"n": 503, "hash": "e253c1a34518d22cd5d07a697964c56ed22fd3adcde0aca16a08bbea3d6f26e2"}
+{"n": 504, "hash": "8d83d9ccf884b0e5fef6cd76ffe5f36fd1a2ce1c449f9f6ac6b1fb2630d169f3"}
+{"n": 505, "hash": "eaa7b301a6717df510f3a1bc97a61047a8477e513f7b904e8dd3c9ccdc6b1629"}
+{"n": 506, "hash": "8d83d9ccf884b0e5fef6cd76ffe5f36fd1a2ce1c449f9f6ac6b1fb2630d169f3"}
+{"n": 507, "hash": "40ec3f4a97bbd33cbf52edd3b6ad1f5b74c21b27bbb6c95c3dae1b9b418b93e5"}
+{"n": 508, "hash": "6c2b87ef38626ff8245625649454d2ba374399070def9f658d2c4531f808c940"}
+{"n": 509, "hash": "16614cbe0d213d0a6630c6c93893ff7b04f482fb167933cb5eff4f0815133321"}
+{"n": 510, "hash": "8325e1f3e8ff5941016d03712cf54b56af04f5528fc24b09475c7e8022c2c763"}
+{"n": 511, "text": "Advanced programming skills in Python, Java, or another relevant production language.", "skills": ["Java", "Python"]}
+{"n": 512, "text": "Becomes a trusted technical contributor across the AI and Agentic Engineering organization.", "skills": ["AI agents"]}
+{"n": 513, "text": "Build multi-step agentic systems that combine reasoning, tool use, retrieval, memory, policy controls, and human oversight.", "skills": ["AI agents"]}
+{"n": 514, "text": "Design and deliver complex services, agentic workflows, and shared AI platform capabilities.", "skills": ["AI agents"]}
+{"n": 515, "text": "Establish robust approaches for AI evaluation, observability, model selection, fallback behaviour, and failure recovery.", "skills": ["Observability"]}
+{"n": 516, "text": "Experience in enterprise middleware, workflow orchestration, ERP, or integration platforms.", "skills": ["ERP"]}
+{"n": 517, "text": "Experience with Kubernetes, Docker, messaging systems, event-driven architectures, or distributed systems.", "skills": ["Distributed Systems", "Docker", "Event-driven architecture", "Kubernetes"]}
+{"n": 518, "text": "Experience with LangGraph, AutoGen, Semantic Kernel, or custom agent orchestration frameworks.", "skills": ["Agent orchestration", "AutoGen", "LangGraph", "Semantic Kernel"]}
+{"n": 519, "text": "Experience with agent orchestration, tool calling, retrieval-augmented generation, prompt management, or model integration.", "skills": ["Agent orchestration", "RAG", "Tool calling"]}
+{"n": 520, "text": "Experience with vector databases, model gateways, prompt lifecycle platforms, or AI observability tools.", "skills": ["Observability", "Vector databases"]}
+{"n": 521, "text": "Hands-on experience delivering generative AI or agentic systems into production.", "skills": ["AI agents", "Generative AI"]}
+{"n": 522, "text": "Strong experience building distributed systems, APIs, integrations, cloud services, and production-grade applications.", "skills": ["Distributed Systems"]}
+{"n": 523, "text": "Strong understanding of software architecture, automated testing, CI/CD, cloud deployment, and production operations.", "skills": ["CI/CD", "Test automation"]}
+{"n": 524, "text": "Working knowledge of transformer architectures, model fine-tuning, inference strategies, or model evaluation.", "skills": ["Fine-tuning", "Model evaluation"]}
+{"n": 525, "hash": "6d56595befb5999fc2a99b53bde03a15f3a6fbdcda7688090d74300be9eb8663"}
+{"n": 526, "hash": "a57ff7550afe86e5849af3704007bcd0ee941d4d0b0e814fca9958bf3213a506"}
+{"n": 527, "hash": "bee49c61675564f98f1eb212b2455cf52a964b2d2e62f5225b06fb6e8e7465ae"}
+{"n": 528, "text": "Active platform certification (required) — at least one current, active module certification in the platform you are applying for (SAP SuccessFactors, Workday, Oracle HCM or Darwinbox), active as of the date of application", "skills": ["SAP SuccessFactors", "Workday"]}
+{"n": 529, "text": "Deep, hands-on track-level delivery in the platform you are applying for is required: SAP SuccessFactors, Workday, Oracle HCM or Darwinbox", "skills": ["SAP SuccessFactors", "Workday"]}
+{"n": 530, "text": "Delivery methodology fluency — fluent in structured implementation methodology (SAP Activate or equivalent), including cutover and hypercare", "skills": ["SAP"]}
+{"n": 531, "text": "End-to-end track ownership in the platform you are applying for (SAP SuccessFactors, Workday, Oracle HCM or Darwinbox) — 7–10 years of HRIS implementation on the implementation-partner / systems integrator (SI) side", "skills": ["SAP SuccessFactors", "Workday"]}
+{"n": 532, "text": "In this role specifically — you will thrive if you are comfortable owning other people’s outcomes as well as your own, can stay calm and structured under escalation pressure, and can review the work of juniors, new joiners still learning the platform, and AI agents in a firm but supportive way", "skills": ["AI agents"]}
+{"n": 533, "text": "In this role you will use Claude or our AI-native delivery platform every day, and review AI-assisted work from your team with a firm eye", "skills": ["Claude"]}
+{"n": 534, "hash": "beb8da33622c73cbadc484be95afb8da1b5db7707e7e197d0add543d6c91509c"}
+{"n": 535, "text": "You are the final quality check on work by juniors, by new joiners still learning the platform, and by AI agents in your track.", "skills": ["AI agents"]}
+{"n": 536, "text": "You will run much of your track through AI (Claude or our AI-native delivery platform)", "skills": ["Claude"]}
+{"n": 537, "text": "In this role you will use Claude or our AI-native delivery platform every day, and check its output with a consultant’s eye", "skills": ["Claude"]}
+{"n": 538, "hash": "b24aa9e92cccc97e2a80cd5f7cab8c4e745d3cdb54cb2443eaf1668b5e996e53"}
+{"n": 539, "text": "Deep hands-on delivery in the platform you are applying for (SAP SuccessFactors, Workday, Oracle HCM or Darwinbox) — 4–7 years of HRIS implementation experience on the implementation-partner / systems integrator (SI) side", "skills": ["SAP SuccessFactors", "Workday"]}
+{"n": 540, "text": "Deep, hands-on delivery in the platform you are applying for is required: SAP SuccessFactors, Workday, Oracle HCM or Darwinbox", "skills": ["SAP SuccessFactors", "Workday"]}
+{"n": 541, "text": "Deliver the AI-native way — use Claude or our AI-native delivery platform to draft configuration workbooks, test scripts, training material and documentation faster", "skills": ["Claude"]}
+{"n": 542, "text": "For SuccessFactors: Core HR, Talent Acquisition, Talent Management, Payroll, Time, or Benefits", "skills": ["SAP SuccessFactors"]}
+{"n": 543, "text": "For Workday, Oracle HCM or Darwinbox: equivalent core modules", "skills": ["Workday"]}
+{"n": 544, "text": "Test with discipline, not as an afterthought — run unit testing for your own scope", "skills": ["Unit testing"]}
+{"n": 545, "text": "You run iteration, User Acceptance Testing (UAT), System Integration Testing (SIT) and training sessions when the Lead needs you to", "skills": ["Integration testing"]}
+{"n": 546, "text": "You will run much of your delivery through AI (Claude or our AI-native delivery platform) to configure, test and document faster", "skills": ["Claude"]}
+{"n": 547, "hash": "9cdf247c763cd279549ecb7fcfa17879399e088a7997e4fb5c9f36f6c42a63fc"}
+{"n": 548, "hash": "dc20917a7e725df2d0ae40e85e4563f1caebe0d97e02feec7c3e4e112cd5bcb8"}
+{"n": 549, "hash": "28c9a104d66bd6cd7d2af211d3bf6c6082e0f25e2e44a4b28bdf6e11c5f2b802"}
+{"n": 550, "hash": "aa9f49bb0e0ab875d2fa2c6d5bdd1c6dde884fbc09fd43b125be8b5f6bff9cec"}
+{"n": 551, "hash": "9a3007dbf2a66f1cca43bcd23a578f18ce2dbc868d0bc8e6306c6a8e2f350381"}
+{"n": 552, "hash": "2a61cd9183fc08cb2b71894c8bb72eaee22ea849bc05453eef4e474910ed6960"}
+{"n": 553, "hash": "360812d870816d66cb4155ca77f558f5619e37560fa610327c6c3918fc8cd7c7"}
+{"n": 554, "hash": "91ff8837c8a0607450c77f9704b1da8a30711d07500e01683909222742b9aea7"}
+{"n": 555, "text": "Comfortable with large scale data processing and distributed computing", "skills": ["Distributed Systems"]}
+{"n": 556, "text": "Deep understanding of ML algorithms for common use cases in both structured and unstructured data ecosystems.", "skills": ["Algorithms", "Machine Learning"]}
+{"n": 557, "text": "Develops predictive models using Machine Learning algorithms (SVM, Random Forest, Neural Network, Decision Tree, Logistic Regression, K-mean Clustering, linear regression, PCA etc.)", "skills": ["Algorithms", "Machine Learning", "Random forest"]}
+{"n": 558, "text": "Experience in agile methodology", "skills": ["Agile"]}
+{"n": 559, "text": "Good understanding in statistics, and ability to design statistical hypothesis testing to aid formal decision making.", "skills": ["Statistics"]}
+{"n": 560, "text": "You will work on a broad range of cutting-edge data science and machine learning problems across a variety of industries", "skills": ["Machine Learning"]}
+{"n": 561, "hash": "5b1e338644260d0f13eb30d88bf7a8c7c643ff17b3108322502075abdb46c04d"}
+{"n": 562, "hash": "94430bd4822575c3f3eb3cee1716b79e3281afa4d42f1909f791cb7c864f0ce1"}
+{"n": 563, "hash": "5d67f3f183aadbc9418205303c14fe80ed3f74c29113b7ca4f2681829a88a7f4"}
+{"n": 564, "hash": "f124c41252ef8ca1dbf61cc5319c374d49c4b2a58233862193dfa861e9ed97c3"}
+{"n": 565, "hash": "3ede23e0444274824ef9ccca4db4be93d31f78c4f98d6a0dce9a69c6c781baf3"}
+{"n": 566, "text": "Automation: Automate retraining and data pipeline workflows to ensure models stay accurate over time.", "skills": ["Data pipelines"]}
+{"n": 567, "text": "CI/CD Pipeline Development: Design and implement automated CI/CD (Continuous Integration/Continuous Deployment) pipelines to accelerate model deployment using tools", "skills": ["CI/CD", "Continuous delivery", "Continuous integration", "Model deployment"]}
+{"n": 568, "text": "Experience with AWS Bedrock is preferable", "skills": ["AWS Bedrock"]}
+{"n": 569, "text": "Hands-on experience with at least one major cloud provider (AWS, Azure, or GCP)", "skills": ["AWS", "Azure", "Google Cloud"]}
+{"n": 570, "text": "Infrastructure Management: Provision and optimize infrastructure for training and serving, utilizing Docker, Kubernetes, or serverless platforms", "skills": ["Docker", "Kubernetes", "Serverless"]}
+{"n": 571, "text": "Knowledge of AI/ML frameworks like LangChain, LangGraph for AI/ML Ops pipeline integration", "skills": ["LangChain", "LangGraph", "MLOps", "Machine Learning"]}
+{"n": 572, "text": "Model Deployment: Package and deploy AI/ML services to production, ensuring they are reproducible and interpretable", "skills": ["Machine Learning", "Model deployment"]}
+{"n": 573, "text": "Modern software engineering practices like Kubernetes, CI/CD, IAC tools (Preferably Terraform), Observability, monitoring and alerting", "skills": ["CI/CD", "Infrastructure as Code", "Kubernetes", "Observability", "Terraform"]}
+{"n": 574, "text": "Monitoring & Observability : Implement post-deployment monitoring for model performance, data drift, and latency using tools", "skills": ["Observability"]}
+{"n": 575, "text": "Programming languages like Python and SQL", "skills": ["Python", "SQL"]}
+{"n": 576, "text": "Version Control & Governance: Manage versioning for data, code, and models using tools like MLflow.", "skills": ["MLflow", "Version control"]}
+{"n": 577, "text": "AI/MLOps workflows on Databricks , MLFlow, Mosaic AI Agent Framework, Unity Catalog, Vector Search, Knowledge Graph", "skills": ["AI agents", "Databricks", "Knowledge graphs", "MLOps", "MLflow", "Unity Catalog", "Vector search"]}
+{"n": 578, "text": "Experience in AWS hosted data platform is preferable", "skills": ["AWS"]}
+{"n": 579, "text": "Experience in building and maintaining AI/ML Ops platform systems ensuring scalability, reliability, efficiency and security", "skills": ["MLOps"]}
+{"n": 580, "text": "Manage the deployment of foundation models, fine-tuning workflows, and Retrieval-Augmented Generation (RAG) stacks (Vector DBs, Knowledge Graph", "skills": ["Fine-tuning", "Knowledge graphs", "RAG", "Vector databases"]}
+{"n": 581, "text": "Security & Compliance: Implementing data security measures, ensuring compliance with data governance policies, and protecting sensitive data", "skills": ["Data governance"]}
+{"n": 582, "hash": "35046d2b8d88d87d059191e0ad2dbc24bbd484e5f3965967f31986ede79bf34c"}
+{"n": 583, "hash": "c89319a28e8da14492945117107f8f5d0db1d0a9c6449c8b8159fed7f2ae435a"}
+{"n": 584, "hash": "21fba7848cfe567e17d5eda7f09b19bbce737c13248d5715303ad0ddc15a07d7"}
+{"n": 585, "hash": "34a0aff6966ad4165a018c575a1499bd0e0e09e5fc243eb83e437f500685f046"}
+{"n": 586, "text": "Knowledge of BI and analytics tools such as Sigma, Looker, Omni, Power BI, or similar platforms.", "skills": ["Looker", "Power BI"]}
+{"n": 587, "hash": "167613e9ff8ae1d2e6322c548ce615fa4fc36cc4279543bb3d75cfffc49e74c1"}
+{"n": 588, "hash": "316a68ed3a76050ed4f373bacfcf6553a29bc7f64deb5b4bc92f5cb2dfa75ed2"}
+{"n": 589, "hash": "30bd64fa3bf5da3d87fc2703b0c856b2d7d0d99a7fc57c574ffbf23d51b51a54"}
+{"n": 590, "hash": "6f65c307d7ff55a3446053c17d59ce5297c1ae6d0f4da4a328d0266324dd4ff8"}
+{"n": 591, "hash": "f1c33e9460c466668e32a3f2607f9726063d7bd4e2cb92e77b7825e0cf2de12e"}
+{"n": 592, "hash": "adaf2f2a5bd14aa65f95fe2bc0b3f523dc9cb467b73d9d51431e557e4f764d31"}
+{"n": 593, "text": "Work effectively within an Agile Scrum / SAFe framework, participating in backlog refinement, sprint planning, technical estimation, PI planning, reviews, retrospectives, and cross-team coordination to support predictable and high-quality delivery.", "skills": ["Agile", "SAFe", "Scrum"]}
+{"n": 594, "text": "CI/CD pipelines using Jenkins.", "skills": ["CI/CD", "Jenkins"]}
+{"n": 595, "text": "Experience with message queuing systems like RabbitMQ.", "skills": ["RabbitMQ"]}
+{"n": 596, "text": "Experience with relational databases like MySQL and NoSQL databases such as MongoDB.", "skills": ["MongoDB", "MySQL", "NoSQL"]}
+{"n": 597, "text": "Expertise with Redis and ElasticSearch.", "skills": ["Elasticsearch", "Redis"]}
+{"n": 598, "text": "Familiarity with Docker for containerization.", "skills": ["Containerization", "Docker"]}
+{"n": 599, "text": "Firebase integration and usage.", "skills": ["Firebase"]}
+{"n": 600, "text": "Kubernetes for orchestration.", "skills": ["Kubernetes"]}
+{"n": 601, "hash": "b07d01ef949d58aee9ee76d8fbe7923f456dcfba5a516b81ec730f9b37503bba"}
+{"n": 602, "text": "Strong proficiency in Python (Django) or Node.js (Express).", "skills": ["Django", "Express", "Node.js", "Python"]}
+{"n": 603, "text": "Work on Best Tech Stack - Python / Django, Java, MySQL, NodeJS, Android", "skills": ["Android", "Django", "Java", "MySQL", "Node.js", "Python"]}
+{"n": 604, "hash": "a2d2fcb399e3ee8a4dcc1f75b7da593ac4633f319bd33b0bfba9be581ff93924"}
+{"n": 605, "hash": "01f4d8912d2a86ff2243c464338406f5285d2f5450303a80162cb6e0d7473330"}
+{"n": 606, "text": "Experienced in Agile methodologies and consulting (a plus)", "skills": ["Agile"]}
+{"n": 607, "hash": "b7307d758850f79c5dcc9cc0bfe4806cb29d107dd5da2cd8d97faf082608e32e"}
+{"n": 608, "hash": "58c2939c792f7b44658b0ca238b023e46bfe49fd36bda461d69d186360744ffb"}
+{"n": 609, "hash": "2cbee99b3374318eb6482dc118b1bc74fe122392c49e85b228a3ab4e7883d5a8"}
+{"n": 610, "text": "SQL", "skills": ["SQL"]}
+{"n": 611, "text": "Databricks", "skills": ["Databricks"]}
+{"n": 612, "text": "PySpark", "skills": ["PySpark"]}
+{"n": 613, "hash": "cf3fe87edac903077cee1f49e3bd0ba5328ddb7c8f5aeb6f2be53698989b95fb"}
+{"n": 614, "hash": "83045f8ebd43930e40165f454912fe80aa31605357f43b7669a78e6390d56782"}
+{"n": 615, "hash": "571fdef2928ce7e44dd33aa02e13e91e86d488b5e269e218bb267c9a415c7dda"}
+{"n": 616, "hash": "68bda14f39aecf94a086759998a1766180c51d7419c8f86f99d9e45d5e032d51"}
+{"n": 617, "hash": "6367fee8ec6c1a51e2c4fb5de335a371f7c0ecc0389554ffee834efa88726dce"}
+{"n": 618, "hash": "bbaa0fd797dad67ecf6ae34086f5e4f5e44d95efc54f35100734bc3f46fcaeb1"}
+{"n": 619, "text": "Foundational understanding of AI/ML technologies and experience leveraging, securing, or positioning AI-driven solutions to optimize outcomes within your functional domain", "skills": ["Machine Learning"]}
+{"n": 620, "hash": "5cc8213830824ab852f51da45869bbbcb098d4530db4975140afb228a84e6c8c"}
+{"n": 621, "hash": "c5728cc59c0b620dc763461a1c849d0a7e5a93b963eacb66764ff626b65bdad4"}

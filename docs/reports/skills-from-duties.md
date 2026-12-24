@@ -1,6 +1,7 @@
 # Skills from duties and outside recognized sections
 
 ## Progress
+- Resumed at `99371a8` for the hand-reviewed repeated-clause list. Added regression cases for the twelve work examples, the 447 keep clauses and 175 negative digest references before changing production code.
 
 - [Crawler run 51611517689](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51611517689) passed at `a693712`. The final test addition also replays the supplied heading and preceding line. Production extraction stays at the measured revision.
 - Resumed from `9254ab4` for employer prose. Added the supplied company sample, section regressions, industry meanings and candidate headings before implementation.
