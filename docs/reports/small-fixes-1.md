@@ -14,6 +14,7 @@ The child uses the same jar with a fixed argument before Spring starts. No filen
 - [51669574821](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51669574821) failed the endless-loop recovery assertion on the original parser.
 - [51670079579](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51670079579) passed the reader checks and failed only the new connected geometry test on the original styles. Both P and H2 overlapped at the first width tested, 320 px.
 - Applied the card fix and split the gallery widths between the two existing Playwright projects.
+- Run 51672329050 caught inconsistent badge offsets with the first wrapping approach. Kept the existing placement assertion and moved the title to the second line on tight cards. The first attempt had a matching 503 and the second also saw a sign-in route error. Neither unrelated area was changed.
 
 ## Reader measurements
 
@@ -32,7 +33,7 @@ Times include process launch and cleanup. Each duration and difference is indepe
 
 ## For you cards
 
-The outer grid reserved the score width even when almost no room remained. The title's inner grid could grow past that space to fit an unbroken heading. The card header now wraps the badge onto a separate line if the title cannot keep a 10rem basis beside it. The inner track can shrink to zero and long words wrap. The detail header keeps its existing grid. All jobs already places the score in a separate chip row below the metadata, so its markup and styling are unchanged.
+The outer grid reserved the score width even when almost no room remained. The title's inner grid could grow past that space to fit an unbroken heading. The card header places the badge at the top right and wraps the title below if it cannot keep a 10rem basis beside the badge. The inner track can shrink to zero and long words wrap. The detail header keeps its existing grid. All jobs already places the score in a separate chip row below the metadata, so its markup and styling are unchanged.
 
 The browser test measures both element and text rectangles on the connected cards and with synthetic long words and 21K School. It samples 320, 360, 600, 768, 900, 999, 1000, 1024, 1100, 1280, 1440 and 1920 px in both themes and panel states. The existing For you artifact collects for-you-gallery-*.png at 360, 768, 1024, 1280 and 1920. Intermediate pixels are covered by normal flex wrapping, not individually tested.
 
