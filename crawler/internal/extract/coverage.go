@@ -137,22 +137,11 @@ var (
 )
 
 func skillSplit(text string) (required, preferred, duties []string, requiredSource string, years []skillYear) {
-	secs := skillSections(text)
 	req, pref := map[string]bool{}, map[string]bool{}
 	var dutiesList []string
 	dutySeen := map[string]bool{}
 	var requiredClauses []string
-	type bucket struct {
-		kind int
-		text string
-	}
-	for _, sec := range []bucket{
-		{skillSecReq, secs.requirements},
-		{skillSecReq, secs.eligibility},
-		{skillSecPref, secs.preferred},
-		{skillSecResp, secs.responsibilities},
-		{skillSecOther, secs.other},
-	} {
+	for _, sec := range skillSections(text) {
 		for _, clause := range skillClauses.Split(sec.text, -1) {
 			trimmed := strings.TrimSpace(clause)
 			if trimmed == "" || excludedSkill.MatchString(trimmed) || isIgnoredSkillClause(trimmed) {
