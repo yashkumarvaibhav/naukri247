@@ -11,10 +11,10 @@ class MatchingRankingTest {
 
   @Test
   void bestMatchBreaksBandTiesByScoreAndRetainsInputOrderForEqualScores() {
-    assertEquals(List.of(2L, 1L, 3L, 4L), ids("best_match", true, null));
-    assertEquals(List.of(3L, 2L, 1L, 4L), ids("newest", true, null));
-    assertEquals(List.of(2L, 1L, 3L), ids("best_match", false, null));
-    assertEquals(List.of(2L, 1L), ids("best_match", true, 50));
+    assertEquals(List.of(2L, 1L, 4L, 3L, 5L), ids("best_match", true, null));
+    assertEquals(List.of(3L, 2L, 1L, 4L, 5L), ids("newest", true, null));
+    assertEquals(List.of(2L, 1L, 4L, 3L), ids("best_match", false, null));
+    assertEquals(List.of(2L, 1L, 4L), ids("best_match", true, 50));
   }
 
   private List<Long> ids(String sort, boolean more, Integer minimum) {
@@ -22,15 +22,23 @@ class MatchingRankingTest {
         Matching.SearchQuery.builder()
             .asOf(LocalDate.of(2026, 12, 1))
             .roles(List.of("backend"))
+            .experience(0, 1)
             .minimumMatchPercent(minimum)
             .build();
     var inputs = new MatchingFilters(search, more, sort, false);
     var ranking = new MatchingJobs.Ranking(scorer, scorer.prepare(null, search.asOf()), inputs);
-    // All unverified. In SQL order the scores are 40, 50, 50 and 25.
+    // In SQL order: 40, 50, 50, 50 and 30. An empty profile gets half even on job 4.
     ranking.add(Matching.JobOpening.builder().id(3).subdomains(List.of("frontend")).build());
     ranking.add(Matching.JobOpening.builder().id(2).build());
     ranking.add(Matching.JobOpening.builder().id(1).build());
     ranking.add(Matching.JobOpening.builder().id(4).skillsRequired(List.of("Java")).build());
+    ranking.add(
+        Matching.JobOpening.builder()
+            .id(5)
+            .subdomains(List.of("frontend"))
+            .employerExperience(true)
+            .experienceMin(10)
+            .build());
     return ranking.sorted().stream().map(MatchingJobs.Ranked::id).toList();
   }
 }

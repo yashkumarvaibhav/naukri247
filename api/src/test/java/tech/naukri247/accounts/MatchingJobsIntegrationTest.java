@@ -1008,7 +1008,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     save(person, 0, "Go");
     try (var c = crawler();
         var s = c.createStatement()) {
-      for (long id = 100001; id <= 100023; id++) job(c, id, "Pune", 1, 2, GO);
+      for (long id = 100001; id <= 100023; id++) job(c, id, "Pune", 1, 2, STACK);
       job(c, 100024, "Pune", 1, 2, PYTHON);
       s.executeUpdate("UPDATE jobs.jobs SET posted_at='2026-11-05' WHERE id=100001");
       s.executeUpdate(
@@ -1031,7 +1031,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(List.of("100023", "100001", "100022"), slugs(recent).subList(0, 3));
     var lower = card(recent, "100023");
     var higher = card(recent, "100001");
-    assertEquals("Good match", lower.get("band"));
+    assertEquals("Strong match", lower.get("band"));
     assertEquals(lower.get("band"), higher.get("band"));
     assertTrue(
         ((Number) lower.get("matchPercent")).intValue()
