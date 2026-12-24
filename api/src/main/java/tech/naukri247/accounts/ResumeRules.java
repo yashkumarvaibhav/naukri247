@@ -522,6 +522,23 @@ final class ResumeRules {
     return skills(m.find() ? m.group(1) : "");
   }
 
+  // A slash may belong to the name itself (PL/SQL, CI/CD). Keep custom
+  // entries intact unless the pieces are recognized list items.
+  private List<String> skillItems(String text) {
+    var items = new ArrayList<String>();
+    for (String token : text.split("[,;\\n•|\\t]")) {
+      if (token.contains("/") && catalog.resolve(token) == null) {
+        var parts = Arrays.stream(token.split("/", -1)).map(String::strip).toList();
+        if (parts.stream().allMatch(part -> catalog.resolve(part) != null)) {
+          items.addAll(parts);
+          continue;
+        }
+      }
+      items.add(token);
+    }
+    return items;
+  }
+
   ArrayNode skills(String text) {
     var out = Profiles.JSON.createArrayNode();
     var seen = new HashSet<String>();
@@ -530,7 +547,7 @@ final class ResumeRules {
         text.replaceAll("(?m)^[^:\\n\\t]{1,40}:\\s*", "")
             .replaceAll("(?m)^[^\\n\\t]{1,40}\\t+", "")
             .replaceAll("(?m)^[^\\n]{1,40} {2,}", "");
-    for (String token : text.split("[,;\\n•|\\t]")) {
+    for (String token : skillItems(text)) {
       String name = token.strip();
       if (name.matches(
           "(?i)^(?:LLM\\s*(?:&|and)\\s*ML|languages|frameworks|databases|tools|cloud|technical"

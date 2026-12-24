@@ -11,6 +11,8 @@ class ProfileCatalogTest {
     for (var skill : catalog.document.get("skills")) {
       String name = skill.get("Name").asText();
       assertEquals(name, catalog.resolve(name), name);
+      for (var alias : skill.get("Aliases"))
+        assertEquals(name, catalog.resolve(alias.asText()), alias.asText());
     }
   }
 
@@ -37,5 +39,26 @@ class ProfileCatalogTest {
     assertEquals("Redshift", merged.get(0).get("name").asText());
     assertEquals("advanced", merged.get(0).get("level").asText());
     assertEquals(5, merged.get(0).get("years").asInt());
+  }
+
+  @Test
+  void storedSkillsAndResumeListsUseTheSameCatalog() {
+    var catalog = new ProfileCatalog();
+    var profiles = new Profiles(null, catalog);
+    var p = Profiles.JSON.createObjectNode();
+    var list = p.putArray("projects").addObject().putArray("skills");
+    list.addObject().put("name", "Tailwind").put("level", "advanced");
+    list.addObject().put("name", "Tailwind CSS").put("level", "beginner").put("years", 4);
+    list.addObject().put("name", "Collaborator").put("custom", false);
+    var skills = profiles.storedProfile(p).get("projects").get(0).get("skills");
+    assertEquals(2, skills.size());
+    assertEquals("Tailwind CSS", skills.get(0).get("name").asText());
+    assertEquals("advanced", skills.get(0).get("level").asText());
+    assertEquals(4, skills.get(0).get("years").asInt());
+    assertEquals(true, skills.get(1).get("custom").asBoolean());
+    var resume = new ResumeRules(catalog).skills("HTML/CSS, PL/SQL, Embedded C/ C/ C++, EKS/GKE");
+    assertEquals(8, resume.size());
+    assertEquals("PL/SQL", resume.get(2).get("name").asText());
+    assertEquals("Google Kubernetes Engine", resume.get(7).get("name").asText());
   }
 }

@@ -2822,7 +2822,8 @@ class AccountIntegrationTest {
     var b = new Browser();
     b.signup("profile-catalog", "catalog@example.test");
     var c = b.accept(b.call("GET", "/api/profile/catalog", null));
-    assertEquals(2037, ((Number) c.get("skillCount")).intValue());
+    assertEquals(((List<?>) c.get("skills")).size(), ((Number) c.get("skillCount")).intValue());
+    assertEquals(profileCatalog.canonical.size(), ((List<?>) c.get("skills")).size());
     assertEquals(31, ((List<?>) c.get("roles")).size());
     assertEquals("Kubernetes", profileCatalog.resolve("k8s"));
     assertEquals("JavaScript", profileCatalog.resolve("js"));

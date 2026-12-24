@@ -154,9 +154,16 @@ public class Profiles {
     if (start != null && end != null && end.isBefore(start)) bad("end");
   }
 
+  private static final List<String> LEVELS =
+      List.of("", "beginner", "intermediate", "advanced");
+
   ArrayNode skills(JsonNode n, String field) {
+    return skills(n, field, false);
+  }
+
+  private ArrayNode skills(JsonNode n, String field, boolean stored) {
     var out = JSON.createArrayNode();
-    var seen = new HashSet<String>();
+    var seen = new HashMap<String, ObjectNode>();
     for (var entry : array(n, field, 200)) {
       var s = object(entry, field, "name", "custom", "group", "level", "years").deepCopy();
       String name = text(s, "name", 100).strip();
@@ -166,13 +173,25 @@ public class Profiles {
       if (found != null) {
         name = found;
         custom = false;
+      } else if (stored) {
+        // Preserve a retired entry as editable user text on the next save.
+        custom = true;
       } else if (!custom) bad(field + ".name");
       choice(s, "group", GROUPS);
-      choice(s, "level", Set.of("beginner", "intermediate", "advanced"));
-      number(s, "years", 80);
+      String level = choice(s, "level", Set.of("beginner", "intermediate", "advanced"));
+      Double years = number(s, "years", 80);
       s.put("name", name);
       s.put("custom", custom);
-      if (seen.add((custom ? "custom:" : "known:") + ProfileCatalog.norm(name))) out.add(s);
+      var prior = seen.putIfAbsent(ProfileCatalog.norm(name), s);
+      if (prior == null) {
+        out.add(s);
+      } else if (!custom) {
+        if (LEVELS.indexOf(level) > LEVELS.indexOf(text(prior, "level", 64)))
+          prior.put("level", level);
+        Double oldYears = number(prior, "years", 80);
+        if (years != null && (oldYears == null || years > oldYears))
+          prior.set("years", s.get("years"));
+      }
     }
     return out;
   }
@@ -440,6 +459,19 @@ public class Profiles {
     return out;
   }
 
+  // Normalize only the skill arrays on read. Do not rewrite stored documents
+  // or revalidate unrelated fields against today's profile rules.
+  ObjectNode storedProfile(JsonNode document) {
+    var p = (ObjectNode) document;
+    p.set("skills", skills(p, "skills", true));
+    for (String section : List.of("experience", "projects")) {
+      for (var row : p.path(section)) {
+        ((ObjectNode) row).set("skills", skills(row, "skills", true));
+      }
+    }
+    return p;
+  }
+
   Map<String, Object> load(String token) {
     return a.transaction(
         () -> {
@@ -459,7 +491,7 @@ public class Profiles {
           var r = rows.getFirst();
           return response(
               ((Number) r.get("version")).longValue(),
-              JSON.readTree((String) r.get("document")),
+              storedProfile(JSON.readTree((String) r.get("document"))),
               r.get("updated_at").toString());
         });
   }

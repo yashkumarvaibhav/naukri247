@@ -16,16 +16,39 @@ public class ProfileCatalog {
   ProfileCatalog() {
     try (var in = getClass().getResourceAsStream("/profile-catalog.json")) {
       document = JsonMapper.builder().build().readTree(in);
-      for (var skill : document.get("skills"))
-        canonical.put(norm(skill.get("Name").asText()), skill.get("Name").asText());
-      // Preserve classifier-first source order. Explicit canonical selection always wins.
+      var ids = new HashSet<String>();
       for (var skill : document.get("skills")) {
-        if (skill.get("Aliases").isArray())
-          for (var alias : skill.get("Aliases"))
-            aliases.putIfAbsent(norm(alias.asText()), skill.get("Name").asText());
+        String name = skill.get("Name").asText();
+        String id = skill.get("ID").asText();
+        if (norm(name).isEmpty()
+            || canonical.putIfAbsent(norm(name), name) != null
+            || id.isBlank()
+            || !ids.add(id)
+            || skill.path("Category").asText().isBlank()
+            || !skill.path("Aliases").isArray()
+            || !skill.path("Families").isArray()
+            || !skill.path("Implies").isArray()
+            || !Set.of("technology", "practice", "standard", "certification")
+                .contains(skill.path("Kind").asText())) throw new IllegalStateException("invalid skill");
+      }
+      for (var skill : document.get("skills")) {
+        for (var alias : skill.get("Aliases")) {
+          String key = norm(alias.asText());
+          if (key.isEmpty()
+              || canonical.containsKey(key)
+              || aliases.putIfAbsent(key, skill.get("Name").asText()) != null)
+            throw new IllegalStateException("ambiguous skill alias");
+        }
       }
       for (var role : document.get("roles")) roles.add(role.get("id").asText());
-      if (canonical.size() < 2000 || roles.size() != 31)
+      if (canonical.size() != document.path("skillCount").asInt()
+          || roles.size() != 31
+          || !document.path("sources").path("crawler/internal/skills/registry.json").asText()
+              .matches("[0-9a-f]{64}")
+          || !"Kubernetes".equals(resolve("k8s"))
+          || !"Power BI".equals(resolve("PowerBI"))
+          || !"Trino".equals(resolve("Trino"))
+          || !"UVM".equals(resolve("UVM")))
         throw new IllegalStateException("incomplete catalog");
     } catch (Exception e) {
       throw new IllegalStateException(
