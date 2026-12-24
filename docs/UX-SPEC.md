@@ -234,6 +234,9 @@ changed (different session); a sign-out in another tab (BroadcastChannel) scrubs
 can't be reached, a quiet notice says "We can't reach our servers right now. Your draft is still here."
 with **Check again**; the draft stays visible.
 
+A read that exceeds five seconds shows the existing timeout message. The user can immediately try another
+file. A concurrent upload still shows the existing busy message.
+
 **Copy.** "resume" everywhere users read it (no accents, D-057). No filler lines (e.g. no "Save a little at
 a time…", "No AI is used", "Completion is advisory…", "Personalized matching is coming separately").
 

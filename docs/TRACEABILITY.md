@@ -1533,3 +1533,10 @@ Evidence in [skill-marks.md](reports/skill-marks.md). These rules supersede the 
 | MA-1, MA-1b, MA-4 | `Matching.skillPart` checks empty profile (500) before empty job (150), bounds total weight to 9–18 and caps at 1000. `rolePart` gives 1000 for unrestricted searches. | `SkillMarksTest` covers 260 examples, both fixed totals, evidence and all four role combinations. `MatchingTest` checks aliases, strengths and unchanged reason lists. |
 | MA-3, MA-3a, MA-6, MA-11, §11 | `MatchingJobs.Ranking.add`, card refresh, `scoreBrowse` and `AlertPublisher` share `Matching.scorePrepared`. | `MatchingJobsIntegrationTest` checks page parity, caps, ordering and the 20,000-candidate path. `AlertPublisherIntegrationTest` checks 79/80 and long lists in the digest. |
 | MA-C1 | Only the live control follows the new marks. | `ScoringComparisonTest` and `BlindPoolTest` check order, visibility, ties and toy grades. |
+
+## Small fixes 1
+
+- PR-3 / PR-4 / U-7 / U-8 — ResumeParser and ResumeReader isolate extraction and rules.
+  ResumeParserTest checks five endless loops, recovery, cancellation, shutdown and exclusive admission.
+  ResumePackagedIT checks the Boot jar, full drafts, timing, memory and error codes during Maven verify.
+  See [small fixes report](reports/small-fixes-1.md).
