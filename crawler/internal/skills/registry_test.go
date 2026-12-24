@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -51,7 +53,7 @@ func TestRegistryNames(t *testing.T) {
 		"AWS Redshift": "Redshift", "Tailwind": "Tailwind CSS", "Certified Kubernetes Administrator": "CKA",
 		"Trino": "Trino", "PowerBI": "Power BI", "PL/SQL": "PL/SQL", "C++": "C++",
 	} {
-		if got := d.alias[normPhrase(alias)]; got != name {
+		if got := d.alias[registryKey(alias)]; got != name {
 			t.Errorf("%s => %s, want %s", alias, got, name)
 		}
 	}
@@ -64,7 +66,7 @@ func scoreDev(t *testing.T, d *Dictionary) {
 	}
 	defer f.Close()
 	resolve := func(name string) string {
-		if v := d.alias[normPhrase(name)]; v != "" {
+		if v := d.alias[registryKey(name)]; v != "" {
 			return v
 		}
 		return name
@@ -110,5 +112,66 @@ func scoreDev(t *testing.T, d *Dictionary) {
 	t.Logf("dev clauses=%d must=%d found=%d hits=%d wrong=%d", rows, total, found, hits, wrong)
 	if found*100 < 95*total || wrong*100 > 3*hits {
 		t.Error("outside registry quality targets")
+	}
+}
+
+func TestRegistryIntegrity(t *testing.T) {
+	taxonomy, err := os.ReadFile("../../../docs/TAXONOMY.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := LoadExtraction()
+	byID := map[string]Skill{}
+	validID := regexp.MustCompile("^[a-z0-9]+(-[a-z0-9]+)*$")
+	for _, s := range d.Skills() {
+		if !validID.MatchString(s.ID) || byID[s.ID].Name != "" || s.Category == "" || s.Name == "" || s.Aliases == nil || s.Families == nil || s.Implies == nil {
+			t.Errorf("invalid or duplicate row %+v", s)
+		}
+		byID[s.ID] = s
+		switch s.Kind {
+		case "standard", "technology", "certification", "practice":
+		default:
+			t.Errorf("invalid kind %+v", s)
+		}
+		for _, family := range s.Families {
+			if !strings.Contains(string(taxonomy), "| `"+family+"` |") {
+				t.Errorf("%s unknown family %s", s.ID, family)
+			}
+		}
+		for _, a := range append([]string{s.Name}, s.Aliases...) {
+			if d.alias[registryKey(a)] != s.Name {
+				t.Errorf("ambiguous %q", a)
+			}
+		}
+	}
+	visited := map[string]bool{}
+	var visit func(string)
+	visit = func(id string) {
+		if done, ok := visited[id]; ok {
+			if !done {
+				t.Errorf("cycle at %s", id)
+			}
+			return
+		}
+		visited[id] = false
+		s, ok := byID[id]
+		if !ok {
+			t.Errorf("unknown implied id %s", id)
+		}
+		for _, other := range s.Implies {
+			visit(other)
+		}
+		visited[id] = true
+	}
+	for id := range byID {
+		visit(id)
+	}
+	if len(byID["git"].Families) != 0 || !slices.Contains(byID["spring-boot"].Families, "backend") ||
+		!slices.Equal(byID["spring-boot"].Implies, []string{"spring", "java"}) ||
+		!slices.Equal(byID["aws-eks"].Implies, []string{"kubernetes", "aws"}) {
+		t.Error("missing registry relationships")
+	}
+	if got := d.Extract("Spring Boot, EKS"); !slices.Equal(got, []string{"AWS EKS", "Spring Boot"}) {
+		t.Errorf("inferred skills leaked into extraction: %v", got)
 	}
 }

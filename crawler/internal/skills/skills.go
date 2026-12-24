@@ -1,9 +1,8 @@
-// Package skills holds two dictionaries. Load is the frozen classifier list
-// used by filter/tech.go. LoadExtraction adds the larger extraction vocabulary
-// and does not retarget classifier aliases.
+// Package skills keeps the frozen classifier independent of the job and profile registry.
 package skills
 
 import (
+	"regexp"
 	"sort"
 	"strings"
 	"unicode"
@@ -19,6 +18,8 @@ type Dictionary struct {
 	maxN       int
 	list       []Skill
 	extraction bool
+	context    map[string]*regexp.Regexp
+	width      map[string]int
 }
 
 // Skill is one canonical row plus its aliases.
@@ -26,57 +27,16 @@ type Skill struct {
 	Name     string
 	Category string
 	Aliases  []string
+	ID       string
+	Kind     string
+	Families []string
+	Implies  []string
 }
 
 // Load returns the classifier dictionary. filter/tech.go depends on this
 // list staying put. Extraction skills are added only by LoadExtraction.
 func Load() *Dictionary {
 	return compile(catalog, true)
-}
-
-// LoadExtraction returns the classifier skills plus the extraction vocabulary.
-// An alias already owned by the classifier dictionary is not retargeted.
-func LoadExtraction() *Dictionary {
-	d := compile(catalog, true)
-	d.extraction = true
-	for key := range d.alias {
-		if coverageAmbiguous[key] {
-			d.amb[key] = true
-		}
-	}
-	for i, skill := range d.list {
-		if aliases := extractionAliases[skill.Name]; len(aliases) > 0 {
-			d.list[i].Aliases = append(append([]string(nil), skill.Aliases...), aliases...)
-			for _, alias := range aliases {
-				d.add(alias, skill.Name, false)
-			}
-		}
-	}
-	seen := map[string]struct{}{}
-	for _, s := range d.list {
-		seen[s.Name] = struct{}{}
-	}
-	for _, s := range append(extraSkills(), coverageVocabulary...) {
-		if duplicateCanonical[s.Name] {
-			continue
-		}
-		if _, ok := seen[s.Name]; ok {
-			continue
-		}
-		seen[s.Name] = struct{}{}
-		if aliases := extractionAliases[s.Name]; len(aliases) > 0 {
-			s.Aliases = append(append([]string(nil), s.Aliases...), aliases...)
-		}
-		d.list = append(d.list, s)
-		d.cat[s.Name] = s.Category
-		if n := normPhrase(s.Name); len(n) > 1 {
-			d.add(s.Name, s.Name, false)
-		}
-		for _, a := range s.Aliases {
-			d.add(a, s.Name, false)
-		}
-	}
-	return d
 }
 
 func compile(list []Skill, overwrite bool) *Dictionary {
@@ -108,7 +68,7 @@ func (d *Dictionary) add(alias, name string, overwrite bool) {
 		return
 	}
 	d.alias[key] = name
-	if ambiguousAlias[key] || contextualAlias[key] != nil || d.extraction && coverageAmbiguous[key] {
+	if ambiguousAlias[key] || contextualAlias[key] != nil {
 		d.amb[key] = true
 	}
 	n := 1 + strings.Count(key, " ")
@@ -157,6 +117,9 @@ type hit struct {
 }
 
 func (d *Dictionary) lineSkills(line string) map[string]struct{} {
+	if d.extraction {
+		return d.registrySkills(line)
+	}
 	toks := tokenize(line)
 	toks = d.splitSlash(toks)
 	var hits []hit
@@ -173,7 +136,7 @@ func (d *Dictionary) lineSkills(line string) map[string]struct{} {
 	covered := make([]bool, len(toks))
 	found := map[string]struct{}{}
 	for _, h := range hits {
-		if h.amb || d.extraction && anyCovered(covered[h.i:h.i+h.n]) {
+		if h.amb {
 			continue
 		}
 		found[h.name] = struct{}{}

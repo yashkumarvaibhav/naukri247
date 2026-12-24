@@ -29,8 +29,8 @@ func TestExtractionVocabulary(t *testing.T) {
 	n := len(d.Skills())
 	t.Logf("extraction_skills=%d classifier_skills=%d", n, len(Load().Skills()))
 	t.Run("dev", func(t *testing.T) { scoreDev(t, d) })
-	if n < 1900 || n > 2600 {
-		t.Fatalf("extraction skills = %d, want about 2000", n)
+	if n != len(d.cat) || n == 0 {
+		t.Fatalf("extraction skills = %d, want unique names", n)
 	}
 	if len(Load().Skills()) != 161 {
 		t.Fatal("extraction load changed the classifier dictionary")

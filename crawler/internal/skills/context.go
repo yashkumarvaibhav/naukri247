@@ -94,3 +94,17 @@ func (d *Dictionary) programmingContext(toks []string, i int) bool {
 	}
 	return false
 }
+
+func init() {
+	// These words are ordinary English as well as technology names.
+	// They are not classifier aliases. Marking them ambiguous does not
+	// change filter/tech.go, which only loads the classifier dictionary.
+	for _, w := range []string{
+		"ada", "julia", "elm", "hack", "carbon", "pony", "lean", "unity",
+		"puppet", "chef", "salt", "crystal", "zig", "nim", "mojo", "gleam",
+		"yarn", "bun", "realm", "vault", "consul", "nomad", "packer",
+		"vagrant", "vim", "emacs", "zed", "sed", "awk",
+	} {
+		ambiguousAlias[w] = true
+	}
+}
