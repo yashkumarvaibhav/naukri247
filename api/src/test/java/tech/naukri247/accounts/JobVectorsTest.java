@@ -62,8 +62,7 @@ class JobVectorsTest {
   @Test
   void aSlowerSearchCannotBringBackAnOlderVector() {
     var start = JobVectors.Loaded.empty(10).with(List.of(change(1, 11, 0.3), change(2, 12, 0.3)));
-    var fast =
-        start.after(List.of(new JobVectors.Change(1, 15, null), change(2, 16, 0.9)));
+    var fast = start.after(List.of(new JobVectors.Change(1, 15, null), change(2, 16, 0.9)));
     var slow = fast.after(List.of(change(1, 13, 0.5), change(2, 14, 0.5)));
     assertSame(fast, slow);
     assertTrue(Double.isNaN(slow.cosine(1, PROFILE)));
