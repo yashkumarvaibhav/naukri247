@@ -632,7 +632,7 @@
     {"Name": "CCNP", "Category": "certification", "Aliases": ["cisco certified network professional"], "ID": "ccnp", "Kind": "certification", "Families": ["it_systems"], "Implies": []},
     {"Name": "CCNP Security", "Category": "certification", "Aliases": ["Cisco CCNP Security"], "ID": "ccnp-security", "Kind": "certification", "Families": [], "Implies": []},
     {"Name": "CCSP", "Category": "certification", "Aliases": ["(ISC)2 CCSP"], "ID": "ccsp", "Kind": "certification", "Families": ["security"], "Implies": []},
-    {"Name": "CDC", "Category": "chips_electronics", "Aliases": ["clock domain crossing", "change data capture"], "ID": "cdc", "Kind": "practice", "Families": ["design_verification"], "Implies": []},
+    {"Name": "CDC", "Category": "chips_electronics", "Aliases": ["clock domain crossing"], "ID": "cdc", "Kind": "practice", "Families": ["design_verification"], "Implies": []},
     {"Name": "CEH", "Category": "certification", "Aliases": ["Certified Ethical Hacker"], "ID": "ceh", "Kind": "certification", "Families": ["security"], "Implies": []},
     {"Name": "Celery", "Category": "software", "Aliases": [], "ID": "celery", "Kind": "technology", "Families": ["backend"], "Implies": []},
     {"Name": "Celonis", "Category": "data", "Aliases": [], "ID": "celonis", "Kind": "technology", "Families": ["data_analytics"], "Implies": []},

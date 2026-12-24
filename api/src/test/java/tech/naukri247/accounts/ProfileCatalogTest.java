@@ -21,6 +21,8 @@ class ProfileCatalogTest {
     var catalog = new ProfileCatalog();
     assertEquals("RDBMS", catalog.resolve("rdbms"));
     assertEquals("API design", catalog.resolve("api design"));
+    assertEquals("Change data capture", catalog.resolve("change data capture"));
+    assertEquals("CDC", catalog.resolve("CDC"));
     assertEquals("API development", catalog.resolve("building APIs"));
     assertEquals("Relational databases", catalog.resolve("relational database"));
     assertEquals("Root cause analysis", catalog.resolve("RCA"));
