@@ -236,12 +236,15 @@ func (d *Dictionary) slashItems(lowerChunk, origChunk string) ([]string, []strin
 	return items, origItems
 }
 
-var listMarkers = strings.NewReplacer(",", " , ", "(", " , ", ")", " , ", ";", " , ", "[", " , ", "]", " , ", ":", " , ", "|", " , ")
+var (
+	certColonRE = regexp.MustCompile(`(?i)\b((?:microsoft|aws|hashicorp|oracle|google\s+cloud|red\s+hat|mongodb|databricks|snowflake|tableau|unity|sas|confluent|elastic|f5|cisco|linux\s+foundation)\s+certified(?:\s+(?:professional|associate|expert|specialist))?)\s*:\s*`)
+	listMarkers = strings.NewReplacer(",", " , ", "(", " , ", ")", " , ", ";", " , ", "[", " , ", "]", " , ", ":", " , ", "|", " , ")
+)
 
 // Keep list boundaries separately so proximity cues can see adjacent items
 // but a phrase cannot consume them ("AWS, Lambda" vs "AWS Lambda").
 func (d *Dictionary) registryTokens(line string) ([]string, []bool, []string) {
-	cleaned := stripDegreeFields(stripLinksAndEmails(line))
+	cleaned := certColonRE.ReplaceAllString(stripDegreeFields(stripLinksAndEmails(line)), "$1 ")
 	var words, cased []string
 	var boundary []bool
 	split := true
@@ -391,12 +394,32 @@ func bareLineOK(toks []string, h hit) bool {
 }
 
 var (
-	mobileCues = []string{"android", "swift", "swiftui", "xcode", "uikit", "iphone", "ipad", "macos", "mobile"}
-	modalWords = []string{"will", "can", "must", "should", "would", "could", "may", "might"}
-	excelCues  = []string{"ms", "microsoft", "using", "with", "advanced", "proficient", "proficiency", "experience", "knowledge", "expertise", "skills"}
+	mobileCues       = []string{"android", "swift", "swiftui", "xcode", "uikit", "iphone", "ipad", "macos", "mobile"}
+	swiftAppleCues   = []string{"ios", "swiftui", "xcode", "uikit", "iphone", "ipad", "macos", "objc", "android", "kotlin", "flutter"}
+	swiftBankNetRE   = regexp.MustCompile(`(?:^| )(?:sepa|iso ?8583|iso ?20022|ibm mq)(?: |$)`)
+	swiftPaymentRE   = regexp.MustCompile(`(?:^| )payments?(?: |$)`)
+	modalWords       = []string{"will", "can", "must", "should", "would", "could", "may", "might"}
+	excelCues        = []string{"ms", "microsoft", "using", "with", "advanced", "proficient", "proficiency", "experience", "knowledge", "expertise", "skills"}
+	excelVerbPrev    = []string{"to", "help", "helps", "who", "that"}
+	excelSubjectPrev = []string{"agents", "candidates", "engineers", "employees", "leaders", "people", "members"}
+	excelPairedVerb  = []string{"thrive", "grow", "learn", "succeed", "shine", "adapt"}
 )
 
-func (d *Dictionary) rejectSkill(toks, cased []string, key string, h hit, window string) bool {
+func hasSwiftAppleCue(toks []string) bool {
+	for _, cue := range swiftAppleCues {
+		if slices.Contains(toks, cue) {
+			return true
+		}
+	}
+	for i := 0; i+1 < len(toks); i++ {
+		if toks[i] == "objective" && toks[i+1] == "c" {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *Dictionary) rejectSkill(toks []string, boundary []bool, cased []string, key string, h hit, window string) bool {
 	if neg := d.negative[key]; neg != nil && neg.MatchString(window) {
 		return true
 	}
@@ -410,6 +433,13 @@ func (d *Dictionary) rejectSkill(toks, cased []string, key string, h hit, window
 					return false
 				}
 			}
+			return true
+		}
+	case "swift":
+		if swiftBankNetRE.MatchString(strings.Join(toks, " ")) {
+			return true
+		}
+		if swiftPaymentRE.MatchString(window) && !hasSwiftAppleCue(toks) {
 			return true
 		}
 	case "rest assured":
@@ -427,22 +457,39 @@ func (d *Dictionary) rejectSkill(toks, cased []string, key string, h hit, window
 			}
 		}
 	case "excel":
+		prev1, prev2 := "", ""
+		if h.i > 0 {
+			prev1 = toks[h.i-1]
+		}
+		if h.i > 1 {
+			prev2 = toks[h.i-2]
+		}
 		if h.i+1 < len(toks) && (toks[h.i+1] == "in" || toks[h.i+1] == "at") {
-			prev1 := ""
-			prev2 := ""
-			if h.i > 0 {
-				prev1 = toks[h.i-1]
-			}
-			if h.i > 1 {
-				prev2 = toks[h.i-2]
-			}
 			if !slices.Contains(excelCues, prev1) && !(prev1 == "in" && slices.Contains(excelCues, prev2)) {
 				return true
 			}
 		}
-		if cased[h.i] == "excel" && h.i > 0 {
-			p := toks[h.i-1]
-			if p == "to" || p == "help" || p == "helps" || p == "you" || p == "we" || p == "they" || slices.Contains(modalWords, p) {
+		if h.i+1 < len(toks) && !boundary[h.i+1] {
+			next1 := toks[h.i+1]
+			if next1 == "when" || next1 == "where" || next1 == "under" || next1 == "beyond" {
+				return true
+			}
+			if next1 == "as" && h.i+2 < len(toks) && (toks[h.i+2] == "a" || toks[h.i+2] == "an" || toks[h.i+2] == "the") &&
+				prev1 != "use" && prev1 != "using" && prev1 != "with" {
+				return true
+			}
+			if next1 == "and" && h.i+2 < len(toks) && (toks[h.i+2] == "where" || toks[h.i+2] == "fail" || toks[h.i+2] == "thrive" || toks[h.i+2] == "grow") {
+				return true
+			}
+		}
+		if h.i > 0 && !boundary[h.i] {
+			if slices.Contains(modalWords, prev1) || slices.Contains(excelVerbPrev, prev1) || slices.Contains(excelSubjectPrev, prev1) {
+				return true
+			}
+			if prev1 == "and" && h.i >= 2 && !boundary[h.i-1] && slices.Contains(excelPairedVerb, prev2) {
+				return true
+			}
+			if cased[h.i] == "excel" && (prev1 == "you" || prev1 == "we" || prev1 == "they") {
 				return true
 			}
 		}
@@ -453,7 +500,7 @@ func (d *Dictionary) rejectSkill(toks, cased []string, key string, h hit, window
 func (d *Dictionary) acceptContextHit(toks []string, boundary []bool, cased []string, hits []hit, h hit) bool {
 	key := strings.Join(toks[h.i:h.i+h.n], " ")
 	window := strings.Join(toks[max(0, h.i-7):h.i], " ") + " @ " + strings.Join(toks[h.i+h.n:min(len(toks), h.i+h.n+7)], " ")
-	if d.rejectSkill(toks, cased, key, h, window) {
+	if d.rejectSkill(toks, boundary, cased, key, h, window) {
 		return false
 	}
 	re := d.context[key]

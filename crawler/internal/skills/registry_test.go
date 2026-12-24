@@ -299,6 +299,19 @@ func TestLiveAuditFixes(t *testing.T) {
 		"DSA":                            {"Data Structures"},
 		"Linux administration":           {"Linux"},
 		"Red Hat Enterprise Linux and Spring Boot": {"RHEL", "Spring Boot"},
+		// 6. Registry audit leftovers: colon certificates, SWIFT banking, Excel verb.
+		"Microsoft Certified: Azure Data Engineer Associate":          {"Microsoft Certified Azure Data Engineer"},
+		"Microsoft Certified: Power BI Data Analyst Associate":        {"Microsoft Certified Power BI Data Analyst"},
+		"Languages: Python, Go":                                       {"Go", "Python"},
+		"AWS: VPC, EC2":                                               {"AWS", "Amazon EC2", "VPC"},
+		"Experience with SWIFT, SEPA, ISO 8583, ISO 20022 and IBM MQ": {"IBM MQ"},
+		"Experience with SWIFT payments processing":                   {},
+		"Build iOS payments app in Swift and SwiftUI":                 {"Swift", "SwiftUI", "iOS"},
+		"Who will excel in a collaborative environment":               {},
+		"Where agents excel and where they fail":                      {},
+		"Candidates who thrive and excel when owning hard problems":   {},
+		"Excel as a pod lead in distributed systems":                  {"Distributed Systems"},
+		"Tools: Word, Excel, when needed":                             {"Microsoft Excel", "Microsoft Word"},
 	} {
 		slices.Sort(want)
 		if got := d.Extract(text); !slices.Equal(got, want) {
