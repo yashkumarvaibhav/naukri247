@@ -172,6 +172,9 @@ var (
 )
 
 func isIgnoredSkillClause(clause string) bool {
+	if reviewedBoilerplate(clause) {
+		return true
+	}
 	clause = strings.TrimLeft(clause, " •*-–—>·●")
 	if skillEmployerTransition.MatchString(clause) || skillLegalFraud.MatchString(clause) || employerCopy(clause) {
 		return true

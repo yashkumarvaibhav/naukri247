@@ -2,6 +2,7 @@ package extract
 
 import (
 	"bufio"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"slices"
@@ -77,23 +78,22 @@ func scoreRepeated(t *testing.T) {
 	if keep != 447 || none != 175 || missed != 0 {
 		t.Error("repeated review mismatch")
 	}
-	data, err := os.ReadFile("ignored_clauses.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var entries []struct{ Hash string }
-	if err := json.Unmarshal(data, &entries); err != nil {
-		t.Fatal(err)
-	}
-	index := map[string]bool{}
-	for _, e := range entries {
-		index[e.Hash] = true
-	}
+	unique := map[clauseHash]bool{}
 	for _, hash := range hashes {
-		if !index[hash] {
+		raw, err := hex.DecodeString(hash)
+		if err != nil || len(raw) != len(clauseHash{}) {
+			t.Fatalf("invalid reference hash %q", hash)
+		}
+		key := clauseHash(raw)
+		if !ignoredClauses[key] {
 			t.Errorf("missing reviewed digest %s", hash)
 		}
+		unique[key] = true
 	}
+	if len(unique) != len(ignoredClauses) {
+		t.Errorf("loaded %d hashes, expected %d", len(ignoredClauses), len(unique))
+	}
+	t.Logf("repeated indexed=%d unique=%d", len(hashes), len(unique))
 }
 
 func TestReviewedClauseLoader(t *testing.T) {
