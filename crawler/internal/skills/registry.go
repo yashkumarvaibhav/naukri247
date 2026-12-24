@@ -394,8 +394,10 @@ func bareLineOK(toks []string, h hit) bool {
 }
 
 var (
-	mobileCues       = []string{"android", "swift", "swiftui", "xcode", "uikit", "iphone", "ipad", "macos", "mobile"}
-	swiftAppleCues   = []string{"ios", "swiftui", "xcode", "uikit", "iphone", "ipad", "macos", "objc", "android", "kotlin", "flutter"}
+	mobileCues     = []string{"android", "swift", "swiftui", "xcode", "uikit", "iphone", "ipad", "macos", "mobile"}
+	swiftAppleCues = []string{"ios", "swiftui", "xcode", "uikit", "iphone", "ipad", "macos", "objc", "android", "kotlin", "flutter"}
+	// Extraction-only cue. Keep the classifier's programmingContext frozen.
+	goWorkCue        = regexp.MustCompile(`(?:^| )(?:services?|apis?|applications?|software|backends?|microservices?) (?:written )?(?:in|using|with) @(?: |$)`)
 	swiftBankNetRE   = regexp.MustCompile(`(?:^| )(?:sepa|iso ?8583|iso ?20022|ibm mq)(?: |$)`)
 	swiftPaymentRE   = regexp.MustCompile(`(?:^| )payments?(?: |$)`)
 	modalWords       = []string{"will", "can", "must", "should", "would", "could", "may", "might"}
@@ -505,6 +507,9 @@ func (d *Dictionary) acceptContextHit(toks []string, boundary []bool, cased []st
 	}
 	re := d.context[key]
 	if re == nil {
+		if key == "go" && cased[h.i] == "Go" && goWorkCue.MatchString(window) {
+			return true
+		}
 		if key == "go" || key == "c" || key == "r" {
 			return d.programmingContext(toks, h.i)
 		}

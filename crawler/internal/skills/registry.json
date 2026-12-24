@@ -2565,6 +2565,9 @@
     {"Name": "Zustand", "Category": "software", "Aliases": [], "ID": "zustand", "Kind": "technology", "Families": ["software_general"], "Implies": []}
   ],
   "Context": [
+    {"Aliases": ["ecr"], "Not": "(?:eco|engineering changes?) (?:\\S+ ){0,4}@|@ (?:\\S+ ){0,4}(?:eco|engineering changes?)"},
+    {"Aliases": ["cisa"], "Not": "(?:advisor(?:y|ies)|alerts?|threat intelligence) (?:\\S+ ){0,4}@|@ (?:\\S+ ){0,4}(?:advisor(?:y|ies)|alerts?|threat intelligence)"},
+    {"Aliases": ["fisheye"], "Not": "(?:cameras?|lens(?:es)?|imag(?:e|es|ing)) (?:\\S+ ){0,4}@|@ (?:\\S+ ){0,4}(?:cameras?|lens(?:es)?|imag(?:e|es|ing))"},
     {"Aliases": ["a2a"], "Near": "protocol|agent|agents|mcp|google|llm|ai", "Strict": true},
     {"Aliases": ["accessibility"], "Near": "wcag|aria|design|web|ui|ux|a11y|frontend|compliance|guidelines|standards|html|screen reader|browser", "Strict": true},
     {"Aliases": ["ace", "chi"], "Near": "axi|apb|ahb|amba|axi4|chi|ace|coherency", "Strict": true},
