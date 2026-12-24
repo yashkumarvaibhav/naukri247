@@ -803,9 +803,9 @@ test("For you score clears company and title at every card density", async ({ pa
             const score = card.querySelector(".match-score")!;
             const company = card.querySelector(".match-card-title .meta")!;
             const title = card.querySelector("h2")!;
-            const original = [company.textContent, title.textContent, score.textContent];
+            const original = [company.textContent, title.textContent, score.textContent] as const;
             for (const sample of [original, ["21K School", "SeniorSoftwareEngineer".repeat(4), "100% · Strong match"],
-              ["LongCompanyName".repeat(6), "Senior Software Engineer", "100% · Strong match"]]) {
+              ["LongCompanyName".repeat(6), "Senior Software Engineer", "100% · Strong match"]] as const) {
               [company.textContent, title.textContent, score.textContent] = sample;
               const badge = score.getBoundingClientRect();
               for (const el of [company, title]) {
