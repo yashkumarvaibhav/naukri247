@@ -1,0 +1,124 @@
+package extract
+
+import (
+	"encoding/json"
+	"os"
+	"slices"
+	"testing"
+)
+
+func TestFillMissedLines(t *testing.T) {
+	var rows []struct {
+		Title, Line, Skill, Why string
+		Want                    bool
+	}
+	data, err := os.ReadFile("testdata/fill-missed-lines.json")
+	if err != nil || json.Unmarshal(data, &rows) != nil || len(rows) != 44 {
+		t.Fatal("invalid line fixture", err)
+	}
+	for i, r := range rows {
+		got := ExtractCoverage(r.Title, r.Line, "")
+		if (slices.Contains(got.required, r.Skill) || slices.Contains(got.preferred, r.Skill)) != r.Want ||
+			!r.Want && slices.Contains(got.duties, r.Skill) {
+			t.Errorf("line %d want %s=%v (%s), required=%q preferred=%q duties=%q", i+1, r.Skill, r.Want, r.Why, got.required, got.preferred, got.duties)
+		}
+	}
+}
+
+func TestFillThreshold(t *testing.T) {
+	for _, tc := range []struct{ text, req, pref, source string }{
+		{"Requirements: SQL\nResponsibilities: Build in Java", "Java|SQL", "", "duties"},
+		{"Requirements: SQL, SQL\nPreferred: SQL, Python\nDuties: Use Java", "Java|SQL", "Python", "duties"},
+		{"Preferred: Python, Docker\nDuties: Use Java", "Java", "Docker|Python", "duties"},
+		{"Preferred: Python, Docker, Redis\nDuties: Use Java", "", "Docker|Python|Redis", ""},
+		{"Requirements: SQL, Python\nPreferred: Docker\nDuties: Use Java", "SQL|Python", "Docker", "rules"},
+		{"Requirements: SQL\nDuties: Use SQL", "SQL", "", "rules"},
+		{"Requirements: SQL\nDuties: Work on data engineering", "SQL", "Data engineering", "rules"},
+		{"Required: SQL, Python, Docker\nDuties: Work on data engineering", "SQL|Python|Docker", "", "rules"},
+		{"Responsibilities: Own the product roadmap", "", "Product roadmap", ""},
+		{"About us\nOur platform uses Python.\nBenefits\nFree Java courses.", "", "", ""},
+	} {
+		got := ExtractCoverage("Engineer", tc.text, "")
+		if !slices.Equal(got.required, skillLabels(tc.req)) || !slices.Equal(got.preferred, skillLabels(tc.pref)) || got.requiredSource != tc.source {
+			t.Errorf("%q required=%v preferred=%v source=%s", tc.text, got.required, got.preferred, got.requiredSource)
+		}
+		if tc.source == "duties" && (got.details().SkillsRequired == nil || got.details().SkillsRequired.Confidence != "medium") {
+			t.Errorf("duty confidence for %q", tc.text)
+		}
+	}
+}
+
+func TestFillVocabulary(t *testing.T) {
+	var names []struct {
+		Name, Kind string
+		Spellings  []string
+	}
+	data, err := os.ReadFile("testdata/fill-new-names.json")
+	if err != nil || json.Unmarshal(data, &names) != nil || len(names) != 67 {
+		t.Fatal("invalid name fixture", err)
+	}
+	for _, row := range names {
+		for _, spelling := range append(row.Spellings, row.Name) {
+			name := row.Name
+			switch spelling {
+			case "rdbms":
+				name = "RDBMS"
+			case "api design":
+				name = "API design"
+			}
+			got := ExtractCoverage("Engineer", "Requirements: Experience with "+spelling, "")
+			if slices.Contains(got.required, name) != (row.Kind == "specific") ||
+				slices.Contains(got.preferred, name) != (row.Kind != "specific") {
+				t.Errorf("%s (%s) => required=%q preferred=%q", spelling, name, got.required, got.preferred)
+			}
+		}
+		// Every name also appears as a company offering instead of a qualification.
+		for _, negative := range []string{"Our company provides " + row.Name + " services.", "Partner with the " + row.Name + " team."} {
+			c := ExtractCoverage("Engineer", "Qualifications\n"+negative, "")
+			if len(c.required)+len(c.preferred)+len(c.duties) != 0 {
+				t.Errorf("%q leaked %q %q %q", negative, c.required, c.preferred, c.duties)
+			}
+		}
+	}
+}
+
+func TestFillContexts(t *testing.T) {
+	for text, name := range map[string]string{
+		"Work with TCP/IP networking and DNS":                                        "Computer networking",
+		"Strong networking fundamentals including TCP/IP":                            "Computer networking",
+		"Experience with cyber-security":                                             "Cybersecurity",
+		"Configure routing & switching":                                              "Routing and switching",
+		"Developing REST APIs":                                                       "API development",
+		"Knowledge of relational-database systems":                                   "Relational databases",
+		"Design robotics control software":                                           "Robotics",
+		"Integrate payment gateways":                                                 "Payment gateways",
+		"Experience in building information modelling":                               "BIM",
+		"Experience with user-acceptance tests":                                      "User acceptance testing",
+		"Facilitate root cause analyses":                                             "Root cause analysis",
+		"Proficient in [Android SDKs]":                                               "Android SDK",
+		"About us\nCore technical strengths:\n• Languages – strong Python/SQL/Scala": "Scala",
+		"Benefits\n• Data stack — strong Python/SQL/Scala":                           "Python",
+		"About us\n• Depth on database internals: Linux and PostgreSQL":              "Linux",
+		"About us\n• Tools proficiency (CAD, schematic, PCB)":                        "Schematic design",
+		"About us\n• Lakehouse fluency — Delta Lake, Airflow, ADF":                   "Azure Data Factory",
+	} {
+		c := ExtractCoverage("Engineer", text, "")
+		if !slices.Contains(c.required, name) && !slices.Contains(c.preferred, name) {
+			t.Errorf("%q missing %q, got %q %q", text, name, c.required, c.preferred)
+		}
+	}
+	for _, line := range []string{
+		"Networking with clients at conferences", "Strong interpersonal networking skills",
+		"We are a robotics company.", "Join a robotics startup.", "Coordinate payment of salaries.",
+		"Work with a security guard.", "Manage physical security guards.",
+		"Maintain RCA cables and connectors.", "Collect PRD environment logs.", "Escalate to technical support.",
+		"Contact technical support for assistance.", "Collaborate with product management.",
+		"Experience using the UAT environment.", "Develop temporal reasoning skills.",
+		"Meet Claude at the reception desk.", "Build a lean team.", "Work with HR on payroll.",
+	} {
+		c := ExtractCoverage("Engineer", "Requirements\n"+line, "")
+		if len(c.required)+len(c.preferred)+len(c.duties) != 0 {
+			t.Errorf("%q leaked %q %q %q", line, c.required, c.preferred, c.duties)
+		}
+	}
+}

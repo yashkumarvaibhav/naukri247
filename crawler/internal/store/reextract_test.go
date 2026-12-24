@@ -286,3 +286,46 @@ func TestReextractNoSkillToSomeAndDutiesRecompute(t *testing.T) {
 		t.Fatalf("skills_duties not recomputed on job 2: %s", d2)
 	}
 }
+
+func TestTitleBackfillKeepsListing(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	company, board, err := s.EnsureBoard(ctx, "Acme", "title.test", "greenhouse", "title", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := sample("1", "https://example.com/jobs/1", "REQ-1")
+	p.Title, p.ExtractionVersion = "R&amp;D &amp;amp; QA Engineer", 7
+	p.Plain = "Requirements: SQL\nDuties: Use Java"
+	p.Details = []byte(`{}`)
+	in := ApplyInput{CompanyID: company, BoardID: board, Company: "Acme", Platform: "greenhouse", Postings: []Posting{p}}
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	identity := func() (string, string) {
+		t.Helper()
+		var ids, title string
+		if err := s.pool.QueryRow(ctx, `SELECT jsonb_agg(jsonb_build_array(j.id, j.first_seen_at, p.listed_at, s.id, s.source_job_id))::text, min(j.title)
+			FROM jobs.jobs j JOIN jobs.published_jobs p ON p.id=j.id JOIN jobs.job_sources s ON s.job_id=j.id`).Scan(&ids, &title); err != nil {
+			t.Fatal(err)
+		}
+		return ids, title
+	}
+	initial, _ := identity()
+	for range 2 {
+		if _, err := s.Reextract(ctx, false, false, 10); err != nil {
+			t.Fatal(err)
+		}
+		if ids, title := identity(); ids != initial || title != "R&D &amp; QA Engineer" {
+			t.Fatalf("before=%s after=%s title=%q", initial, ids, title)
+		}
+	}
+	p.Title, p.ExtractionVersion, p.HasPlain = "R&D &amp; QA Engineer", extract.Version, false
+	in.Postings = []Posting{p}
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	if ids, title := identity(); ids != initial || title != p.Title {
+		t.Fatalf("repeat crawl before=%s after=%s title=%q", initial, ids, title)
+	}
+}
