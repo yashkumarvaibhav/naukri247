@@ -1,0 +1,159 @@
+package store
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// VectorSize is the length of a stored job vector: one signed byte per number.
+const VectorSize = 384
+
+// VectorText is the public text of one job and the hash its vector is stored under.
+type VectorText struct {
+	ID          int64
+	Title, Text string
+	Hash        []byte
+}
+
+// JobVector is one answer of the model for the text with Hash.
+type JobVector struct {
+	ID           int64
+	Hash, Vector []byte
+}
+
+// VectorCounts compares published jobs with usable vectors.
+type VectorCounts struct {
+	Published, WithVector int
+}
+
+const currentVector = `EXISTS (
+	SELECT 1 FROM jobs.job_vectors AS v JOIN jobs.jobs AS j ON j.id = v.job_id
+	WHERE v.job_id = p.id AND v.vector IS NOT NULL AND v.model = $1 AND v.recipe = $2
+	  AND v.text_hash = jobs.job_text_hash(j.title, j.description_hash))`
+
+// LockVectorRun keeps a second job-vectors command away. ok is false when one is running.
+func (s *Store) LockVectorRun(ctx context.Context) (release func(), ok bool, err error) {
+	conn, err := s.pool.Acquire(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(247, 39)`).Scan(&ok); err != nil || !ok {
+		conn.Release()
+		return nil, false, err
+	}
+	return func() {
+		_, _ = conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock(247, 39)`)
+		conn.Release()
+	}, true, nil
+}
+
+// PendingVectors lists published jobs without a vector for their current text, newest first.
+func (s *Store) PendingVectors(ctx context.Context, model, recipe string) ([]int64, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT p.id FROM jobs.published_matching_jobs AS p
+		WHERE NOT `+currentVector+` ORDER BY p.id DESC`, model, recipe)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[int64])
+}
+
+// VectorTexts reads the text of the given jobs, newest first. Jobs that are gone are left out.
+func (s *Store) VectorTexts(ctx context.Context, ids []int64) ([]VectorText, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, title, description, jobs.job_text_hash(title, description_hash)
+		FROM jobs.jobs WHERE id = ANY($1) ORDER BY id DESC`, ids)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (VectorText, error) {
+		var text VectorText
+		var packed []byte
+		if err := row.Scan(&text.ID, &text.Title, &packed, &text.Hash); err != nil {
+			return text, err
+		}
+		var err error
+		if text.Text, err = readDescription(packed); err != nil {
+			return text, fmt.Errorf("read the text of job %d: %w", text.ID, err)
+		}
+		return text, nil
+	})
+}
+
+// SaveVectors stores answers in one transaction. An answer for a text that has changed since is
+// skipped, so its job stays pending.
+func (s *Store) SaveVectors(ctx context.Context, model, recipe string, vectors []JobVector) (int, error) {
+	if len(vectors) == 0 {
+		return 0, nil
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	saved, err := writeVectors(ctx, tx, model, recipe, vectors)
+	if err != nil {
+		return 0, err
+	}
+	return saved, tx.Commit(ctx)
+}
+
+// writeVectors takes its revision numbers under the job-write lock, like the trigger does.
+func writeVectors(ctx context.Context, tx pgx.Tx, model, recipe string, vectors []JobVector) (int, error) {
+	ids := make([]int64, len(vectors))
+	hashes, values := make([][]byte, len(vectors)), make([][]byte, len(vectors))
+	for i, v := range vectors {
+		if len(v.Vector) != VectorSize {
+			return 0, fmt.Errorf("vector of job %d has %d numbers, want %d", v.ID, len(v.Vector), VectorSize)
+		}
+		ids[i], hashes[i], values[i] = v.ID, v.Hash, v.Vector
+	}
+	if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '60s'`); err != nil {
+		return 0, err
+	}
+	if err := lockJobWrites(ctx, tx); err != nil {
+		return 0, err
+	}
+	tag, err := tx.Exec(ctx, `
+		INSERT INTO jobs.job_vectors (job_id, model, recipe, text_hash, vector)
+		SELECT j.id, $1, $2, n.text_hash, n.vector
+		FROM unnest($3::bigint[], $4::bytea[], $5::bytea[]) AS n(job_id, text_hash, vector)
+		JOIN jobs.jobs AS j ON j.id = n.job_id
+		WHERE n.text_hash = jobs.job_text_hash(j.title, j.description_hash)
+		ON CONFLICT (job_id) DO UPDATE
+		SET model = EXCLUDED.model, recipe = EXCLUDED.recipe, text_hash = EXCLUDED.text_hash,
+		    vector = EXCLUDED.vector, revision = nextval('jobs.job_vector_revision')`,
+		model, recipe, ids, hashes, values)
+	if err != nil {
+		return 0, err
+	}
+	return int(tag.RowsAffected()), nil
+}
+
+// CountVectors counts published jobs and how many of them have a vector for their current text.
+func (s *Store) CountVectors(ctx context.Context, model, recipe string) (VectorCounts, error) {
+	var c VectorCounts
+	err := s.pool.QueryRow(ctx, `
+		SELECT count(*), count(*) FILTER (WHERE `+currentVector+`)
+		FROM jobs.published_matching_jobs AS p`, model, recipe).Scan(&c.Published, &c.WithVector)
+	return c, err
+}
+
+// FinishVectorRun records a completed run. The API pauses the feature when this record is old
+// or covers too few jobs.
+func (s *Store) FinishVectorRun(ctx context.Context, model, recipe string) (VectorCounts, error) {
+	c, err := s.CountVectors(ctx, model, recipe)
+	if err != nil {
+		return c, err
+	}
+	_, err = s.pool.Exec(ctx, `
+		INSERT INTO jobs.job_vector_state (model, recipe, finished_at, published_jobs, jobs_with_vector)
+		VALUES ($1, $2, clock_timestamp(), $3, $4)
+		ON CONFLICT (singleton) DO UPDATE
+		SET model = EXCLUDED.model, recipe = EXCLUDED.recipe, finished_at = EXCLUDED.finished_at,
+		    published_jobs = EXCLUDED.published_jobs, jobs_with_vector = EXCLUDED.jobs_with_vector`,
+		model, recipe, c.Published, c.WithVector)
+	return c, err
+}
