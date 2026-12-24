@@ -8,3 +8,4 @@
 - Commit 3: Added dedicated skill section pass (`crawler/internal/extract/skill_sections.go`), `details.skills_duties` (`details.go`), Rules 1–5 skill splitting and duty fallback (`coverage.go`), and `reextract --dry-run` no-skill-to-some Rule 2 / Rule 4 breakdown (`store/reextract.go`).
 
 - Resumed at `947c6df`. Removed the unused initial assignment in skillSplit to unblock staticcheck and obtain the first implementation test result.
+- Added regression tests before changing behavior. They compare all three buckets, including main's standalone headings, and contrast long employer catalogs with explicit requirements.

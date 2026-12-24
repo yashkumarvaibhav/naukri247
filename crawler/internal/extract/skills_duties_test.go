@@ -329,3 +329,80 @@ func scoreDutiesDev(t *testing.T) {
 		t.Errorf("duties_dev below target: right=%d/%d none_with_skills=%d", right, total, noneWithSkills)
 	}
 }
+
+// Compare all three lists so a duty fallback cannot mask a demotion.
+func TestSkillSectionBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		name, text, required, preferred, duties string
+	}{
+		{"mixed SQL", "Requirements\nSolid SQL skills; PostgreSQL preferred.\nPython",
+			"SQL|Python", "PostgreSQL", ""},
+		{"mixed certifications", "Requirements\nCCNA required; CCNP preferred\nLinux",
+			"CCNA|Linux", "CCNP", ""},
+		{"optional sentence", "Requirements\nExperience with Kafka is preferred.\nRedis\nDocker is a strong plus.\nSQL",
+			"Redis|SQL", "Kafka|Docker", ""},
+		{"also have", "Qualifications\nYou must also have Python skills.\nSQL",
+			"Python|SQL", "", ""},
+		{"real preferred", "Required skills: Java\nStrongly Preferred Skills\nKafka",
+			"Java", "Kafka", ""},
+		{"approximation", "Requirements\nAbout 3 years of experience with Python\nSQL",
+			"Python|SQL", "", ""},
+		{"values as data", "Required skills\nValidate JSON values\nPostgreSQL",
+			"JSON|PostgreSQL", "", ""},
+		{"legacy heading", "Experience with SQL\nMust-haves\nPython and Docker",
+			"SQL|Python|Docker", "", ""},
+		{"legacy preferred", "What we would love\nRedis", "", "Redis", ""},
+		{"after company", "About Adobe\nOur teams use Photoshop and Illustrator.\nWhat we are looking for in you\nSQL",
+			"SQL", "", ""},
+		{"after benefits", "What we offer\nFree AWS training\nWhat you’ll bring to the table\nJava",
+			"Java", "", ""},
+		{"after pitch", "About us\nWe use Salesforce.\nYou are likely to succeed if you\nKnow Python",
+			"Python", "", ""},
+		{"unknown boundary", "What we offer\nFree AWS exams\nYour first assignment:\nBuild services with Python.\nExperience with Redis.",
+			"Redis", "", "Python"},
+		{"unheaded restart", "About us\nWe have experience with AWS.\nStrong knowledge of SQL\nDesign dashboards in Tableau.",
+			"SQL", "", "Tableau"},
+		{"certificate", "Qualifications\nMicrosoft Certified: Azure Data Engineer Associate",
+			"Microsoft Certified Azure Data Engineer", "", ""},
+		{"other team", "Requirements\nPartner with DevOps teams to deploy Python services.",
+			"Python", "", ""},
+		{"work management", "Qualifications\nComfortable working with Jira and Confluence for work management and team coordination.",
+			"Jira|Confluence", "", ""},
+		{"agile teams", "Responsibilities\nExperience working with Kafka and Spark in agile teams",
+			"Agile|Kafka|Spark", "", ""},
+		{"product catalog", "Requirements\nSQL\nOur platform integrates with Jira, Confluence, Kafka, Spark, Redis, Docker and Kubernetes.\nOur products\nPython, PostgreSQL, Azure, AWS\nResponsibilities\nMaintain Linux servers.",
+			"SQL", "", "Linux"},
+		{"company subheading", "About us\nOur technology:\nJava, Azure, AWS\nOur customers use Python.\nRequirements: SQL",
+			"SQL", "", ""},
+		{"benefit and warning", "Responsibilities\nWe offer free AWS training.\nBeware of recruitment fraud via Teams.\nBuild with Python.",
+			"Python", "", "Python"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req, pref, duties, source, _ := skillSplit(tc.text)
+			if !slices.Equal(req, skillLabels(tc.required)) || !slices.Equal(pref, skillLabels(tc.preferred)) ||
+				!slices.Equal(duties, skillLabels(tc.duties)) {
+				t.Errorf("required=%v (%s) preferred=%v duties=%v, want %q / %q / %q",
+					req, source, pref, duties, tc.required, tc.preferred, tc.duties)
+			}
+		})
+	}
+}
+
+func TestLongSkillListsNeedRoleEvidence(t *testing.T) {
+	const stack = "Python, Java, Kotlin, TypeScript, JavaScript, C++, C#, Scala, PHP, Perl, " +
+		"PostgreSQL, MySQL, MongoDB, Redis, Cassandra, DynamoDB, Elasticsearch, Snowflake, BigQuery, Redshift, " +
+		"Docker, Kubernetes, Terraform, Ansible, Helm, Jenkins, GitLab, GitHub, Prometheus, Grafana, " +
+		"Kafka, RabbitMQ, Airflow, Spark, Flink, dbt, Databricks, Looker, Tableau, Power BI, " +
+		"React, Next.js, Angular, Vue, Django, FastAPI, Flask, Spring Boot, GraphQL, gRPC, " +
+		"Jira, Confluence, Azure, AWS, GCP, SQL, Linux, Bash, PowerShell, Hadoop, Maven, Gradle"
+	for _, prefix := range []string{"Our platform supports ", "We offer training in ", "Our customers use "} {
+		req, pref, duties, _, _ := skillSplit("Requirements\nJSON\n" + prefix + stack)
+		if !slices.Equal(req, []string{"JSON"}) || len(pref)+len(duties) != 0 {
+			t.Errorf("%s leaked required=%v preferred=%v duties=%v", prefix, req, pref, duties)
+		}
+	}
+	req, _, duties, source, _ := skillSplit("Experience with " + stack)
+	if len(req) < 55 || len(duties) != 0 || source != "rules" {
+		t.Errorf("explicit list truncated or demoted: %v (%s)", req, source)
+	}
+}
