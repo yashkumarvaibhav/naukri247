@@ -1,17 +1,22 @@
 package tech.naukri247.accounts;
 
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.LongSupplier;
+import javax.sql.DataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.core.RowCallbackHandler;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.TransactionDefinition;
@@ -41,13 +46,16 @@ final class JobVectors {
   /** After a state with too many jobs. Loading all of them again every minute would be a waste. */
   static final Duration PAUSE = Duration.ofHours(6);
 
+  static final int NETWORK_TIMEOUT_MS = 65_000;
+  static final Duration MAX_AGE = Duration.ofMinutes(10);
+
   private static final Logger LOG = LoggerFactory.getLogger(JobVectors.class);
 
   /** The safety stop: the last finished run is at most 3 days old and covers 90% of the jobs. */
   static final String USABLE_SQL =
-      "SELECT finished_at > now() - interval '3 days' AND published_jobs > 0"
-          + " AND jobs_with_vector::bigint * 10 >= published_jobs::bigint * 9"
-          + " FROM jobs.published_job_vector_state WHERE model=? AND recipe=?";
+      "SELECT floor(extract(epoch FROM finished_at + interval '72 hours' - now()) * 1000000)"
+          + " FROM jobs.published_job_vector_state WHERE model=? AND recipe=?"
+          + " AND published_jobs > 0 AND jobs_with_vector::bigint * 10 >= published_jobs::bigint * 9";
 
   /** Searches select this column while the feature is on. Without it they must not start to. */
   private static final String TEXT_VERSION_SQL =
@@ -66,8 +74,8 @@ final class JobVectors {
   private final Meaning meaning;
   private final int limit;
   private final Duration pause;
-  private final JdbcTemplate read;
-  private final TransactionTemplate snapshot;
+  private final DataSource source;
+  private final LongSupplier nanos;
   private final ReentrantLock refreshing = new ReentrantLock();
 
   // These belong to the thread that holds the lock.
@@ -77,7 +85,14 @@ final class JobVectors {
   private boolean covered;
 
   /** What searches use. Null means today's score for everyone. */
-  private volatile Loaded published;
+  private volatile Published published;
+
+  private record Published(Loaded state, long deadline) {}
+
+  private Loaded current() {
+    var value = published;
+    return value != null && nanos.getAsLong() - value.deadline < 0 ? value.state : null;
+  }
 
   @Autowired
   JobVectors(Jobs jobs, Meaning meaning) {
@@ -85,15 +100,15 @@ final class JobVectors {
   }
 
   JobVectors(Jobs jobs, Meaning meaning, int limit, Duration pause) {
+    this(jobs, meaning, limit, pause, System::nanoTime);
+  }
+
+  JobVectors(Jobs jobs, Meaning meaning, int limit, Duration pause, LongSupplier nanos) {
     this.meaning = meaning;
     this.limit = limit;
     this.pause = pause;
-    read = new JdbcTemplate(jobs.read.getDataSource());
-    read.setQueryTimeout(60);
-    read.setFetchSize(500);
-    snapshot = new TransactionTemplate(jobs.a.tx.getTransactionManager());
-    snapshot.setReadOnly(true);
-    snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+    source = jobs.read.getDataSource();
+    this.nanos = nanos;
   }
 
   /** Points for the jobs of one search. */
@@ -121,7 +136,7 @@ final class JobVectors {
    */
   Points points(Matching.PreparedSkills skills, List<String> roles) {
     var rule = meaning.rule();
-    var state = published;
+    var state = current();
     if (rule == null || state == null) return null;
     float[] profile = meaning.table().profile(skills.strength().keySet(), roles);
     return profile == null ? null : new Points(rule, profile, state);
@@ -138,16 +153,17 @@ final class JobVectors {
     try {
       var table = meaning.rule() == null ? null : meaning.table();
       if (table == null) {
-        latest = published = null;
+        latest = null;
+        published = null;
         retryAt = null;
         return;
       }
-      long start = System.nanoTime();
+      long start = nanos.getAsLong();
       if (retryAt != null && start - retryAt < 0) return;
       retryAt = null;
       var base = start - loadedAt >= reloadAfter.toNanos() ? null : latest;
-      publish(snapshot.execute(status -> next(table, base)), start);
-    } catch (RuntimeException e) {
+      publish(load(table, base), start);
+    } catch (SQLException | RuntimeException e) {
       // Exceptions can contain SQL parameters.
       published = null;
       LOG.warn("Job vectors could not be read, trying again in a minute");
@@ -156,14 +172,37 @@ final class JobVectors {
     }
   }
 
-  /** Without a state there are too many jobs. */
-  private record Next(boolean covered, boolean all, Loaded state) {}
+  /** Bound network waits through commit or rollback, then restore the pool's original timeout. */
+  private Next load(Meaning.Table table, Loaded base) throws SQLException {
+    try (var connection = source.getConnection()) {
+      int original = connection.getNetworkTimeout();
+      connection.setNetworkTimeout(Runnable::run, NETWORK_TIMEOUT_MS);
+      try {
+        // Both Spring helpers must use this exact connection. Only the outer scope returns it.
+        var scoped = new SingleConnectionDataSource(connection, true);
+        var read = new JdbcTemplate(scoped);
+        read.setQueryTimeout(60);
+        read.setFetchSize(500);
+        var snapshot = new TransactionTemplate(new DataSourceTransactionManager(scoped));
+        snapshot.setReadOnly(true);
+        snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        return snapshot.execute(status -> next(read, table, base));
+      } finally {
+        if (!connection.isClosed()) connection.setNetworkTimeout(Runnable::run, original);
+      }
+    }
+  }
 
-  private Next next(Meaning.Table table, Loaded base) {
-    // A blocked table must not keep one of the few connections for long.
+  /** A covered run without a state means the catalog exceeded the size limit. */
+  private record Next(boolean covered, boolean all, Loaded state, long remainingMicros) {}
+
+  private Next next(JdbcTemplate read, Meaning.Table table, Loaded base) {
     read.execute("SET LOCAL lock_timeout = '2s'");
-    if (!read.query(USABLE_SQL, (rs, i) -> rs.getBoolean(1), table.model, table.recipe)
-        .contains(true)) return new Next(false, false, null);
+    long left =
+        read.query(USABLE_SQL, (rs, i) -> rs.getLong(1), table.model, table.recipe).stream()
+            .findFirst()
+            .orElse(0L);
+    if (left <= 0) return new Next(false, false, null, 0);
     read.query(TEXT_VERSION_SQL, (RowCallbackHandler) rs -> {});
     if (base != null) {
       var changes =
@@ -175,12 +214,12 @@ final class JobVectors {
               base.revision,
               MAX_CHANGES + 1);
       var state = changes.size() > MAX_CHANGES ? null : base.with(changes, limit);
-      if (state != null) return new Next(true, false, state);
+      if (state != null) return new Next(true, false, state, left);
     }
-    return new Next(true, true, everything(table));
+    return new Next(true, true, everything(read, table), left);
   }
 
-  private Loaded everything(Meaning.Table table) {
+  private Loaded everything(JdbcTemplate read, Meaning.Table table) {
     long revision = read.queryForObject(HIGHEST_SQL, Long.class);
     return read.query(
         ALL_SQL,
@@ -212,24 +251,29 @@ final class JobVectors {
       return;
     }
     if (next.state == null) {
-      latest = published = null;
-      retryAt = System.nanoTime() + pause.toNanos();
+      latest = null;
+      published = null;
+      retryAt = nanos.getAsLong() + pause.toNanos();
       LOG.warn("More than {} job vectors, match by meaning pauses for {}", limit, pause);
       return;
     }
     // A full snapshot is authoritative. Deleting the highest revision lowers max(revision).
-    latest = published = next.state;
+    latest = next.state;
+    // Anchor PostgreSQL's remaining lifetime before the transaction. A slow read cannot extend it.
+    long now = nanos.getAsLong();
+    long remaining = next.remainingMicros * 1_000L - (now - start);
+    published = new Published(latest, now + Math.min(remaining, MAX_AGE.toNanos()));
     if (!next.all) return;
     loadedAt = start;
     LOG.info(
         "Loaded {} job vectors in {} ms",
         latest.size(),
-        Duration.ofNanos(System.nanoTime() - start).toMillis());
+        Duration.ofNanos(nanos.getAsLong() - start).toMillis());
   }
 
   /** Number of jobs that searches can use. */
   int size() {
-    var state = published;
+    var state = current();
     return state == null ? 0 : state.size();
   }
 

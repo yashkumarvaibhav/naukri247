@@ -19,6 +19,17 @@ final class SqlGate implements AutoCloseable {
   private static final long PATIENCE = TimeUnit.SECONDS.toNanos(20);
   private static final List<SqlGate> CLOSED = new CopyOnWriteArrayList<>();
 
+  private volatile Connection held;
+  private volatile int beforeReturn = -1;
+
+  int networkTimeout() throws SQLException {
+    return held.getNetworkTimeout();
+  }
+
+  int timeoutBeforeReturn() {
+    return beforeReturn;
+  }
+
   private final String part;
   private final boolean after;
   private final int stopAt;
@@ -71,10 +82,11 @@ final class SqlGate implements AutoCloseable {
     open();
   }
 
-  private static void pass(String sql, boolean after) throws InterruptedException {
+  private static void pass(String sql, boolean after, Connection owner) throws InterruptedException {
     for (var gate : CLOSED) {
       if (gate.after != after || !sql.contains(gate.part)) continue;
       if (gate.seen.incrementAndGet() != gate.stopAt) continue;
+      gate.held = owner;
       gate.reached.countDown();
       assertTrue(gate.open.await(PATIENCE, TimeUnit.NANOSECONDS), "never opened: " + gate.part);
     }
@@ -97,18 +109,23 @@ final class SqlGate implements AutoCloseable {
             new Class<?>[] {type},
             (self, method, args) -> {
               String name = method.getName();
+              if (name.equals("close") && type == Connection.class) {
+                for (var gate : CLOSED)
+                  if (gate.held == self && !gate.held.isClosed())
+                    gate.beforeReturn = gate.held.getNetworkTimeout();
+              }
               if (name.equals("equals")) return self == args[0];
               if (name.equals("getConnection")) return owner;
               String text = args != null && args[0] instanceof String first ? first : prepared;
               boolean runs = name.startsWith("execute") && text != null;
-              if (runs) pass(text, false);
+              if (runs) pass(text, false, owner);
               Object result;
               try {
                 result = method.invoke(target, args);
               } catch (InvocationTargetException e) {
                 throw e.getCause();
               }
-              if (runs) pass(text, true);
+              if (runs) pass(text, true, owner);
               if (name.equals("prepareStatement"))
                 return watch(
                     PreparedStatement.class, (PreparedStatement) result, text, (Connection) self);

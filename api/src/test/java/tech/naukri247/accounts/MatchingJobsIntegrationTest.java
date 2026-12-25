@@ -1677,6 +1677,60 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(back, meaningPercents(person));
   }
 
+  @Test
+  void aStalledRefreshCannotExtendEitherDeadline() throws Exception {
+    try (var c = crawler()) {
+      job(c, 100001, "Pune", 1, 1, GO);
+    }
+    vectorsFor(100001, 10);
+    turnMeaningOn();
+    var time = new AtomicLong(Long.MAX_VALUE - Duration.ofMinutes(2).toNanos());
+    var cache = new JobVectors(jobs, meaning, 3, JobVectors.PAUSE, time::get);
+    var skills = scorer.prepare(Matching.ProfileSignals.empty(), LocalDate.now());
+    var roles = List.of("backend");
+    int original;
+    try (var connection = db.getDataSource().getConnection()) {
+      original = connection.getNetworkTimeout();
+    }
+    cache.refresh();
+    try (var threads = Executors.newVirtualThreadPerTaskExecutor();
+        var gate = SqlGate.before("published_job_vectors WHERE revision >", 1)) {
+      var refresh = threads.submit(() -> cache.refresh());
+      gate.await(refresh);
+      assertEquals(JobVectors.NETWORK_TIMEOUT_MS, gate.networkTimeout());
+      time.addAndGet(Duration.ofMinutes(10).toNanos() - 1);
+      assertNotNull(cache.points(skills, roles));
+      time.incrementAndGet();
+      assertNull(cache.points(skills, roles));
+      assertFalse(refresh.isDone());
+      gate.open();
+      refresh.get();
+      assertEquals(original, gate.timeoutBeforeReturn());
+      assertNotNull(cache.points(skills, roles));
+    }
+
+    // Only two minutes of the crawler's 72 hours remain. Even a successful slow load
+    // must not restart that clock when it publishes.
+    crawlerSql("UPDATE jobs.job_vector_state SET finished_at=now()-interval '71 hours 58 minutes'");
+    cache.refresh();
+    try (var threads = Executors.newVirtualThreadPerTaskExecutor();
+        var gate = SqlGate.before("published_job_vectors WHERE model", 1)) {
+      var refresh = threads.submit(() -> cache.refresh(Duration.ZERO));
+      gate.await(refresh);
+      time.addAndGet(Duration.ofMinutes(1).toNanos());
+      assertNotNull(cache.points(skills, roles));
+      time.addAndGet(Duration.ofMinutes(1).toNanos());
+      assertNull(cache.points(skills, roles));
+      gate.open();
+      refresh.get();
+      assertNull(cache.points(skills, roles));
+      assertEquals(original, gate.timeoutBeforeReturn());
+    }
+    crawlerSql("UPDATE jobs.job_vector_state SET finished_at=now()");
+    cache.refresh();
+    assertNotNull(cache.points(skills, roles));
+  }
+
   /** The background step is the only reader, so only it can lose its connection. */
   @Test
   void aLoadThatBreaksHalfWayIsNeverUsed() throws Exception {
