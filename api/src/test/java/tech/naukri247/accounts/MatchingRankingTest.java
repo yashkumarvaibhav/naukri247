@@ -17,6 +17,16 @@ class MatchingRankingTest {
     assertEquals(List.of(2L, 1L, 4L), ids("best_match", true, 50));
   }
 
+  @Test
+  void rankingKeepsBothHalvesOfTheTextVersion() {
+    var query = Matching.SearchQuery.builder().asOf(LocalDate.of(2026, 12, 1)).build();
+    var inputs = new MatchingFilters(query, true, "best_match", false);
+    var ranking = new MatchingJobs.Ranking(scorer, scorer.prepare(null, query.asOf()), inputs, null);
+    long version = 0x12345678abcdef01L;
+    ranking.add(Matching.JobOpening.builder().id(1).build(), version);
+    assertEquals(version, ranking.sorted().getFirst().text());
+  }
+
   private List<Long> ids(String sort, boolean more, Integer minimum) {
     var search =
         Matching.SearchQuery.builder()
