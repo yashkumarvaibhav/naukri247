@@ -150,8 +150,8 @@ final class MatchingJobs {
 
     var profilesFound =
         jobs.a.db.query(
-            "SELECT version, document::text FROM app.profiles WHERE user_id=?",
-            (rs, i) -> new Saved(rs.getLong(1), Profiles.JSON.readTree(rs.getString(2))),
+            "SELECT version, document::text,"+MatchJudge.DEFAULT_VERSION+" FROM app.profiles p WHERE user_id=?",
+            (rs, i) -> new Saved(rs.getLong(1), Profiles.JSON.readTree(rs.getString(2)),rs.getLong(3)),
             user);
     Saved saved = profilesFound.isEmpty() ? null : profilesFound.getFirst();
     if (snapshot != null && (saved == null || saved.version != snapshot.profileVersion))
@@ -186,7 +186,7 @@ final class MatchingJobs {
     if (snapshot == null) {
       jobs.admit("matching-rank:" + user, 8);
       String key = jobs.a.crypto.token();
-      snapshot = rank(user, saved.version, inputs, filterKey, prepared, where, now, points, judge);
+      snapshot = rank(user, new MatchJudge.Source(saved.version,saved.preference), inputs, filterKey, prepared, where, now, points, judge);
       Page page = page(snapshot, key, 0, prepared, query, where, false, judge);
       if (page.next != null) snapshots.put(key, snapshot, now);
       return page;
@@ -205,7 +205,7 @@ final class MatchingJobs {
 
   private Snapshot rank(
       long user,
-      long version,
+      MatchJudge.Source source,
       MatchingFilters inputs,
       String filterKey,
       Matching.PreparedSkills prepared,
@@ -217,7 +217,7 @@ final class MatchingJobs {
     var ranking = new Ranking(scorer, prepared, inputs, signals);
     boolean moved = signals != null;
     var batch = read.candidates(where, CANDIDATE_CAP, moved, ranking::add);
-    ranking.review(read.judge, user, version, judge);
+    ranking.review(read.judge, user, source, judge,null);
     var ranked = ranking.sorted();
     long[] ids = new long[ranked.size()];
     // MA-14 always recomputes the card, so its three bytes can all hold the cosine.
@@ -239,7 +239,7 @@ final class MatchingJobs {
     }
     return new Snapshot(
         user,
-        version,
+        source.profile(),
         filterKey,
         query.asOf(),
         batch.seenThrough(),
@@ -360,7 +360,7 @@ final class MatchingJobs {
       boolean newJobsAvailable,
       String snapshotAt) {}
 
-  private record Saved(long version, JsonNode doc) {}
+  private record Saved(long version, JsonNode doc,long preference) {}
 
   /** {@code text} is the full version of the text the points belong to. */
   record Ranked(long id, byte score, int band, JobVectors.Signal signal, long text) {}
@@ -401,7 +401,7 @@ final class MatchingJobs {
       ranked.add(new Ranked(opening.id(), (byte) score.rankPercent(), band, moved, text));
     }
 
-    void review(MatchJudge service, long user, long version, MatchJudge.Decision decision) {
+    void review(MatchJudge service, long user, MatchJudge.Source source, MatchJudge.Decision decision,java.sql.Timestamp refresh) {
       if (decision == MatchJudge.Decision.OFF) return;
       var needs = new ArrayList<MatchJudge.Need>();
       for (int i = 0; i < ranked.size(); i++) {
@@ -415,7 +415,7 @@ final class MatchingJobs {
           needs.add(new MatchJudge.Need(new MatchJudge.Job(row.id, row.text), row.score));
         }
       }
-      service.submit(user, version, decision, needs);
+      service.submit(user, source, decision, needs,refresh);
     }
 
     List<Ranked> sorted() {

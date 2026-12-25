@@ -287,37 +287,38 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
 
   @Test
   void judgeWaitsOnceThenOmitsMovedAndSendsUnanswered() throws Exception {
-    var user=user("judged",false);
-    complete(user,false);
+    var user = user("judged", false);
+    complete(user, false);
     optIn(user);
     clock.advance(Duration.ofMinutes(1));
-    for(int i=1;i<=2;i++){
-      job(i,"Bengaluru",clock.instant(),STRONG,List.of());
-      vector(i,16);
+    for (int i = 1; i <= 2; i++) {
+      job(i, "Bengaluru", clock.instant(), STRONG, List.of());
+      vector(i, 16);
     }
-    crawlerSql("""
+    crawlerSql(
+        """
         INSERT INTO jobs.job_vector_state
           (model,recipe,finished_at,published_jobs,jobs_with_vector,
            levels_finished_at,level_published_jobs,jobs_with_level)
         VALUES ('BAAI/bge-small-en-v1.5','r1',now(),2,2,now(),2,2)
         """);
-    try(var fixture=new JudgeFixture()){
+    try (var fixture = new JudgeFixture()) {
       meaning.use(ScoringF.RULE);
       vectors.refresh();
-      crawlerSql("UPDATE jobs.judge_state SET last_run='"+clock.instant()+"'");
+      crawlerSql("UPDATE jobs.judge_state SET last_run='" + clock.instant() + "'");
       assertFalse(read.judge.recent(clock.instant().plus(Duration.ofHours(24))));
       dispatch(publisher);
       assertTrue(mail.messages.isEmpty());
-      assertEquals(0,budgetAttempts());
-      var token=JudgeFixture.pending(db,user.id,2);
-      JudgeFixture.answer(token,"job_id=150001","1");
+      assertEquals(0, budgetAttempts());
+      var token = JudgeFixture.pending(db, user.id, 2);
+      JudgeFixture.answer(token, "job_id=150001", "1");
       clock.advance(Duration.ofMinutes(119));
       assertNull(publisher.claim());
       clock.advance(Duration.ofMinutes(1));
       dispatch(publisher);
-      assertEquals(List.of(BASE+2),mail.ids(0));
-      assertEquals(1,budgetAttempts());
-    }finally{
+      assertEquals(List.of(BASE + 2), mail.ids(0));
+      assertEquals(1, budgetAttempts());
+    } finally {
       crawlerSql("UPDATE jobs.judge_state SET last_run=NULL");
       switchMeaningOff();
     }

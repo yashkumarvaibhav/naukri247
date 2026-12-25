@@ -28,3 +28,10 @@ CREATE TRIGGER invalidate_default_judge AFTER INSERT OR UPDATE ON app.search_pre
 FOR EACH ROW WHEN (NEW.name IS NULL) EXECUTE FUNCTION app.invalidate_judge_key();
 CREATE TRIGGER remove_default_judge AFTER DELETE ON app.search_preferences
 FOR EACH ROW WHEN (OLD.name IS NULL) EXECUTE FUNCTION app.invalidate_judge_key();
+
+-- One completed default pass per catalog timestamp, including across API restarts.
+CREATE TABLE app.judge_refresh (
+    user_id bigint PRIMARY KEY REFERENCES app.users(id) ON DELETE CASCADE,
+    refreshed_at timestamptz NOT NULL
+);
+REVOKE ALL ON app.judge_refresh FROM PUBLIC;

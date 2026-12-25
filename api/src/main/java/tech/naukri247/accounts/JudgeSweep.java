@@ -72,6 +72,7 @@ final class JudgeSweep {
               WHERE u.status='active' AND u.id>? AND (? OR u.id=?)
                 AND (u.last_login_at>=? OR EXISTS(SELECT FROM app.sessions s WHERE s.user_id=u.id AND s.last_seen_at>=?)
                   OR EXISTS(SELECT FROM app.email_alert_preferences e WHERE e.user_id=u.id))
+              AND NOT EXISTS(SELECT FROM app.judge_refresh j WHERE j.user_id=u.id AND j.refreshed_at>=?)
               ORDER BY u.id LIMIT 32
               """,
               Long.class,
@@ -79,7 +80,7 @@ final class JudgeSweep {
               read.judge.enabled(0),
               owner,
               cutoff,
-              cutoff);
+              cutoff,stamp);
       if (people.isEmpty()) {
         if (!retry) completed = stamp;
         return;
@@ -105,7 +106,7 @@ final class JudgeSweep {
               MatchingJobs.CANDIDATE_CAP,
               true,
               ranking::add);
-          ranking.review(read.judge, user, profile.version(), decision);
+          ranking.review(read.judge, user, profile.source(), decision,stamp);
         } catch (RuntimeException ignored) {
           retry = true;
         }

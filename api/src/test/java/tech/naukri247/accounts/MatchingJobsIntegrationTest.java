@@ -1237,9 +1237,10 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
 
   @Test
   void judgePrivacyRotationAndVersions() throws Exception {
-    var person=user(true);
-    save(person,0,"Go");
-    db.update("""
+    var person = user(true);
+    save(person, 0, "Go");
+    db.update(
+        """
         UPDATE app.profiles SET document = jsonb_set(document,'{skills}',(document->'skills') ||
           '[{"name":"CustomCanary","custom":true}]'::jsonb) ||
           '{"experience":[{"company":"EmployerCanary","bullets":["FreeTextCanary"]}],
@@ -1247,75 +1248,118 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             "phone":"9876543210","contactEmail":"private@example.test"},
             "projects":[{"title":"ResumeCanary","oneLiner":"https://private.example.test"}]}'::jsonb
         WHERE user_id=?
-        """,person.id);
-    try(var c=crawler()){
-      for(int i=1;i<=4;i++)job(c,100000+i,"Pune",1,1,STACK);
+        """,
+        person.id);
+    try (var c = crawler()) {
+      for (int i = 1; i <= 4; i++) job(c, 100000 + i, "Pune", 1, 1, STACK);
     }
-    vectorsFor(100001,16,100002,16);
+    vectorsFor(100001, 16, 100002, 16);
     turnCombinedOn();
-    String filter="\"experienceMin\":0,\"experienceMax\":1,\"locations\":[\"Pune\",\"PlaceCanary\"]";
-    String request=search(filter,null);
-    var defaults=Profiles.JSON.readTree(request).get("filters");
-    searchData(200,"PUT","/default",person,"{\"version\":0,\"filters\":"+defaults+"}");
-    var plain=page(person,request);
-    assertEquals(0,db.queryForObject("SELECT count(*) FROM app.judge_keys WHERE user_id=?",Integer.class,person.id));
-    try(var fixture=new JudgeFixture()){
-      fixture.owner(person.id+1);
-      assertEquals(percents(plain),percents(page(person,request)));
+    String filter =
+        "\"experienceMin\":0,\"experienceMax\":1,\"locations\":[\"Pune\",\"PlaceCanary\"]";
+    String request = search(filter, null);
+    var defaults = Profiles.JSON.readTree(request).get("filters");
+    searchData(200, "PUT", "/default", person, "{\"version\":0,\"filters\":" + defaults + "}");
+    var plain = page(person, request);
+    assertEquals(
+        0,
+        db.queryForObject(
+            "SELECT count(*) FROM app.judge_keys WHERE user_id=?", Integer.class, person.id));
+    try (var fixture = new JudgeFixture()) {
+      fixture.owner(person.id + 1);
+      assertEquals(percents(plain), percents(page(person, request)));
       fixture.owner(person.id);
-      assertEquals(percents(plain),percents(page(person,request)));
-      UUID token=JudgeFixture.pending(db,person.id,4);
-      try(var c=crawler();var ps=c.prepareStatement("SELECT to_jsonb(r)::text, facts FROM jobs.judge_requests r WHERE token=?")){
-        ps.setObject(1,token);
-        try(var rows=ps.executeQuery()){
-          int n=0;
-          while(rows.next()){
+      assertEquals(percents(plain), percents(page(person, request)));
+      UUID token = JudgeFixture.pending(db, person.id, 4);
+      try (var c = crawler();
+          var ps =
+              c.prepareStatement(
+                  "SELECT to_jsonb(r)::text, facts FROM jobs.judge_requests r WHERE token=?")) {
+        ps.setObject(1, token);
+        try (var rows = ps.executeQuery()) {
+          int n = 0;
+          while (rows.next()) {
             n++;
-            for(String forbidden:List.of("Private","@example.test","9876543210","https://","EmployerCanary","School","FreeTextCanary","ResumeCanary","CustomCanary","PlaceCanary","matchingseeker","user_id","account","profile"))
-              assertFalse(rows.getString(1).contains(forbidden),forbidden);
-            assertEquals("Target roles: Backend\nSkills: Go, Java, Kubernetes, PostgreSQL, React\nExperience searched: 0 to 1 years\nCities: Pune. Work mode: hybrid. Remote from India: yes.",rows.getString(2));
+            for (String forbidden :
+                List.of(
+                    "Private",
+                    "@example.test",
+                    "9876543210",
+                    "https://",
+                    "EmployerCanary",
+                    "School",
+                    "FreeTextCanary",
+                    "ResumeCanary",
+                    "CustomCanary",
+                    "PlaceCanary",
+                    "matchingseeker",
+                    "user_id",
+                    "account",
+                    "profile")) assertFalse(rows.getString(1).contains(forbidden), forbidden);
+            assertEquals(
+                "Target roles: Backend\n"
+                    + "Skills: Go, Java, Kubernetes, PostgreSQL, React\n"
+                    + "Experience searched: 0 to 1 years\n"
+                    + "Cities: Pune. Work mode: hybrid. Remote from India: yes.",
+                rows.getString(2));
           }
-          assertEquals(4,n);
+          assertEquals(4, n);
         }
       }
-      crawlerSql("""
+      crawlerSql(
+          """
           INSERT INTO jobs.judge_answers
           SELECT token,job_id,text_version,'old',0 FROM jobs.judge_requests WHERE job_id=100003
           UNION ALL SELECT token,job_id,text_version+1,judge_version,0 FROM jobs.judge_requests WHERE job_id=100004
           """);
-      JudgeFixture.answer(token,"job_id IN (100001,100002)","CASE WHEN job_id=100001 THEN 1.9999 ELSE 2 END");
-      var ranked=page(person,request);
-      assertEquals(List.of("100002=100 Strong match","100004=87 Strong match","100003=87 Strong match","100001=100 Good match"),percents(ranked));
-      assertEquals(true,card(ranked,"100001").get("judgeMoved"));
-      var all=browse(person,"/api/jobs?q=Synthetic+engineer");
-      assertSameScore(all,ranked,"100001");
-      assertTrue(browseMatch(all,"100001").path("judgeMoved").asBoolean());
-      page(person,search(filter+",\"relocate\":true",null));
-      var rotated=JudgeFixture.pending(db,person.id,4);
-      assertNotEquals(token,rotated);
+      JudgeFixture.answer(
+          token, "job_id IN (100001,100002)", "CASE WHEN job_id=100001 THEN 1.9999 ELSE 2 END");
+      var ranked = page(person, request);
+      assertEquals(
+          List.of(
+              "100002=100 Strong match",
+              "100004=87 Strong match",
+              "100003=87 Strong match",
+              "100001=100 Good match"),
+          percents(ranked));
+      assertEquals(true, card(ranked, "100001").get("judgeMoved"));
+      var all = browse(person, "/api/jobs?q=Synthetic+engineer");
+      assertSameScore(all, ranked, "100001");
+      assertTrue(browseMatch(all, "100001").path("judgeMoved").asBoolean());
+      page(person, search(filter + ",\"relocate\":true", null));
+      var rotated = JudgeFixture.pending(db, person.id, 4);
+      assertNotEquals(token, rotated);
       assertErased(token);
-      JudgeFixture.answer(rotated,"job_id=100001","0");
-      save(person,1,"Python");
+      JudgeFixture.answer(rotated, "job_id=100001", "0");
+      save(person, 1, "Python");
       assertErased(rotated);
     }
   }
 
-  private void assertErased(UUID token){
-    assertEquals(0,db.queryForObject("""
-        SELECT (SELECT count(token) FROM app.judge_keys WHERE token=?) +
-          (SELECT count(token) FROM jobs.judge_requests WHERE token=?) +
-          (SELECT count(token) FROM jobs.judge_answers WHERE token=?)
-        """,Integer.class,token,token,token));
+  private void assertErased(UUID token) {
+    assertEquals(
+        0,
+        db.queryForObject(
+            """
+            SELECT (SELECT count(token) FROM app.judge_keys WHERE token=?) +
+              (SELECT count(token) FROM jobs.judge_requests WHERE token=?) +
+              (SELECT count(token) FROM jobs.judge_answers WHERE token=?)
+            """,
+            Integer.class,
+            token,
+            token,
+            token));
   }
 
   @Test
   void drain387InSevenLooksAndEraseOnDeletion() throws Exception {
-    var person=user(true);
-    save(person,0,"Go");
-    try(var c=crawler()){
-      job(c,100001,"Pune",1,1,STACK);
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      job(c, 100001, "Pune", 1, 1, STACK);
     }
-    crawlerSql("""
+    crawlerSql(
+        """
         INSERT INTO jobs.jobs (id,company_id,title,locations,country_codes,work_mode,job_type,
           posted_at,first_seen_at,description_hash,content_hash,domains,subdomains,seniority,details,experience_min,experience_max)
         OVERRIDING SYSTEM VALUE
@@ -1323,27 +1367,37 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
           description_hash,content_hash,domains,subdomains,seniority,details,experience_min,experience_max
         FROM jobs.jobs CROSS JOIN generate_series(100002,100387) g WHERE id=100001
         """);
-    vectorsFor(100001,16);
+    vectorsFor(100001, 16);
     turnCombinedOn();
-    try(var fixture=new JudgeFixture()){
+    try (var fixture = new JudgeFixture()) {
       fixture.owner(person.id);
-      crawlerSql("INSERT INTO jobs.crawl_runs(started_at,finished_at,catalog_refreshed_at,notes) VALUES(now(),now(),now(),'judge-fixture')");
+      crawlerSql(
+          "INSERT INTO jobs.crawl_runs(started_at,finished_at,catalog_refreshed_at,notes)"
+              + " VALUES(now(),now(),now(),'judge-fixture')");
       sweep.sweep();
-      UUID token=JudgeFixture.pending(db,person.id,60);
-      assertEquals(1,db.queryForObject("SELECT count(token) FROM jobs.judge_requests WHERE token=? AND job_id=100001",Integer.class,token));
-      String request=search("\"sort\":\"newest\"",null);
-      page(person,request);
-      for(int n=0;n<387;n+=60){
-        if(n!=0) page(person,request);
-        assertEquals(token,JudgeFixture.pending(db,person.id,Math.min(387-n,60)));
-        JudgeFixture.answer(token,"true","2");
+      UUID token = JudgeFixture.pending(db, person.id, 60);
+      assertEquals(
+          1,
+          db.queryForObject(
+              "SELECT count(token) FROM jobs.judge_requests WHERE token=? AND job_id=100001",
+              Integer.class,
+              token));
+      String request = search("\"sort\":\"newest\"", null);
+      page(person, request);
+      for (int n = 0; n < 387; n += 60) {
+        if (n != 0) page(person, request);
+        assertEquals(token, JudgeFixture.pending(db, person.id, Math.min(387 - n, 60)));
+        JudgeFixture.answer(token, "true", "2");
       }
-      assertEquals(387,db.queryForObject("SELECT count(*) FROM jobs.judge_answers WHERE token=?",Integer.class,token));
-      db.update("DELETE FROM app.sessions WHERE user_id=?",person.id);
-      db.update("DELETE FROM app.security_log WHERE user_id=?",person.id);
-      db.update("DELETE FROM app.users WHERE id=?",person.id);
+      assertEquals(
+          387,
+          db.queryForObject(
+              "SELECT count(*) FROM jobs.judge_answers WHERE token=?", Integer.class, token));
+      db.update("DELETE FROM app.sessions WHERE user_id=?", person.id);
+      db.update("DELETE FROM app.security_log WHERE user_id=?", person.id);
+      db.update("DELETE FROM app.users WHERE id=?", person.id);
       assertErased(token);
-    }finally{
+    } finally {
       crawlerSql("DELETE FROM jobs.crawl_runs WHERE notes='judge-fixture'");
     }
   }

@@ -84,7 +84,7 @@ final class AlertPublisher {
    * the plain body, or the mail while branded mails are on.
    */
   record Attempt(
-      Claim claim, Instant authorizedAt, long after, String address, String body, Mail mail) {}
+      Claim claim, Instant authorizedAt, long after, String address, String body, Mail mail,Timestamp judgeUntil) {}
 
   private record Match(MatchingJobsRead.AlertOpening row, int percent) {}
 
@@ -214,7 +214,10 @@ final class AlertPublisher {
           String body = mails == null ? text(scan.matches) : null;
           Mail mail = mails == null ? null : mail(scan.matches, claim.user);
           if (!charge(start)) {
-            schedule(claim.user, window.seen, start.plus(ATTEMPT_SPACING), null);
+            accounts.db.update("""
+                UPDATE app.email_alert_preferences SET next_check_at=?, claim_id=NULL,claim_until=NULL
+                WHERE user_id=?
+                """,Timestamp.from(start.plus(ATTEMPT_SPACING)),claim.user);
             return null;
           }
           accounts.db.update(
@@ -230,7 +233,7 @@ final class AlertPublisher {
           Instant next = nextDay(start);
           if (next.isBefore(start.plus(ATTEMPT_SPACING))) next = start.plus(ATTEMPT_SPACING);
           schedule(claim.user, scan.covered, next, claim.id);
-          return new Attempt(claim, start, window.seen, address, body, mail);
+          return new Attempt(claim, start, window.seen, address, body, mail,window.judgeUntil);
         });
   }
 
@@ -291,12 +294,13 @@ final class AlertPublisher {
             accounts.db.update(
                 """
                 UPDATE app.email_alert_preferences
-                SET seen_through_id=?,next_check_at=?,checkpoint_attempt_id=NULL,
+                SET seen_through_id=?,next_check_at=?,checkpoint_attempt_id=NULL,judge_until=?,
                     claim_id=NULL,claim_until=NULL
                 WHERE user_id=? AND consent_id=? AND checkpoint_attempt_id=?
                 """,
                 attempt.after,
                 accounts.after(outcome.equals("rejected") ? Duration.ofHours(1) : ATTEMPT_SPACING),
+                attempt.judgeUntil,
                 claim.user,
                 claim.consent,
                 claim.id);
@@ -353,7 +357,7 @@ final class AlertPublisher {
         }
       }
     }
-    if (!needs.isEmpty()) read.judge.submit(user, profile.version(), judge, needs);
+    if (!needs.isEmpty()) read.judge.submit(user, profile.source(), judge, needs,null);
     return new Scan(covered, matches, !needs.isEmpty());
   }
 

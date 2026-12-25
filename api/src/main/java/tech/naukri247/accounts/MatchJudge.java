@@ -51,6 +51,13 @@ final class MatchJudge {
     };
   }
 
+  // Read the preference revision alongside the profile, before scoring. A delayed
+  // writer must never recreate requests erased by a default reset.
+  static final String DEFAULT_VERSION =
+      "(SELECT COALESCE(max(s.version),0) FROM app.search_preferences s WHERE s.user_id=p.user_id AND s.name IS NULL)";
+
+  record Source(long profile, long preference) {}
+
   record Job(long id, long text) {}
 
   record Need(Job job, int percent) {}
@@ -92,7 +99,7 @@ final class MatchJudge {
     }
   }
 
-  void submit(long user, long profileVersion, Decision decision, List<Need> needs) {
+  void submit(long user, Source source, Decision decision, List<Need> needs, Timestamp refresh) {
     if (decision == Decision.OFF) return;
     var top =
         needs.stream()
@@ -102,18 +109,23 @@ final class MatchJudge {
             .toList();
     String facts = decision.facts;
     String fingerprint = decision.fingerprint;
+    if(refresh != null) {
+      // Already on the dedicated sweep thread. Apply backpressure here, never on HTTP.
+      write.executeWithoutResult(status -> refill(user,source,fingerprint,facts,top,refresh));
+      return;
+    }
     writer.execute(
         () -> {
           try {
             write.executeWithoutResult(
-                status -> refill(user, profileVersion, fingerprint, facts, top));
+                status -> refill(user, source, fingerprint, facts, top,null));
           } catch (RuntimeException ignored) {
             // A later ranking retries. Never print SQL parameters or facts.
           }
         });
   }
 
-  private void refill(long user, long version, String fingerprint, String facts, List<Job> top) {
+  private void refill(long user, Source source, String fingerprint, String facts, List<Job> top,Timestamp refresh) {
     if (!enabled(user)
         || a.db
             .queryForList(
@@ -123,11 +135,16 @@ final class MatchJudge {
             .isEmpty()
         || a.db
             .queryForList(
-                "SELECT user_id FROM app.profiles WHERE user_id=? AND version=?",
+                "SELECT user_id FROM app.profiles p WHERE user_id=? AND version=? AND "+DEFAULT_VERSION+"=?",
                 Long.class,
                 user,
-                version)
+                source.profile,source.preference)
             .isEmpty()) return;
+    if(refresh!=null && a.db.update("""
+        INSERT INTO app.judge_refresh(user_id,refreshed_at) VALUES(?,?)
+        ON CONFLICT(user_id) DO UPDATE SET refreshed_at=excluded.refreshed_at
+        WHERE app.judge_refresh.refreshed_at<excluded.refreshed_at
+        """,user,refresh)==0) return;
     a.db.update("DELETE FROM app.judge_keys WHERE user_id=? AND fingerprint<>?", user, fingerprint);
     if (top.isEmpty()) return;
     a.db.update(
