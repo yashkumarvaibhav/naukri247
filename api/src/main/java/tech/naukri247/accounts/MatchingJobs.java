@@ -61,7 +61,10 @@ final class MatchingJobs {
       boolean experienceUnverified,
       boolean experienceOutsideRange,
       String experience,
-      String cardInformation) {}
+      String cardInformation,
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+          Boolean judgeMoved) {}
 
   Map<Long, BrowseMatch> browseMatches(long user, Long[] ids) {
     if (ids.length == 0 || ids.length > Jobs.PAGE) return Map.of();
@@ -100,22 +103,27 @@ final class MatchingJobs {
     if (System.nanoTime() - deadline >= 0) return Map.of();
     var matches = new HashMap<Long, BrowseMatch>();
     var points = read.points(prepared, query);
+    var judge = read.judge.load(user, points != null && points.combined(), prepared, query);
     for (var row : read.browseOpenings(ids, points != null, points != null && points.combined())) {
       var opening = row.opening();
       var score =
           scorer.scorePrepared(
               prepared, query, opening, JobVectors.Signal.of(points, opening.id(), row.text()));
       boolean outsideRange = score.experienceOutsideRange(query);
+      String band = outsideRange ? Matching.band(Math.min(score.score(), 59)) : score.band();
+      boolean moved = judge.moved(opening.id(), row.text(), Matching.bandRank(band));
       matches.put(
           opening.id(),
           new BrowseMatch(
               score.score(),
-              outsideRange ? Matching.band(Math.min(score.score(), 59)) : score.band(),
+              moved ? "Good match" : band,
               !score.experienceVerified(),
               outsideRange,
               publicReasons(score.reasons(), query).experience(),
-              Matching.cardInformation(opening, score)));
+              Matching.cardInformation(opening, score),
+              moved ? true : null));
     }
+    read.judge.submit(user, profile.source(), judge, List.of(), null);
     return matches;
   }
 
@@ -143,8 +151,11 @@ final class MatchingJobs {
 
     var profilesFound =
         jobs.a.db.query(
-            "SELECT version, document::text FROM app.profiles WHERE user_id=?",
-            (rs, i) -> new Saved(rs.getLong(1), Profiles.JSON.readTree(rs.getString(2))),
+            "SELECT version, document::text,"
+                + MatchJudge.DEFAULT_VERSION
+                + " FROM app.profiles p WHERE user_id=?",
+            (rs, i) ->
+                new Saved(rs.getLong(1), Profiles.JSON.readTree(rs.getString(2)), rs.getLong(3)),
             user);
     Saved saved = profilesFound.isEmpty() ? null : profilesFound.getFirst();
     if (snapshot != null && (saved == null || saved.version != snapshot.profileVersion))
@@ -175,15 +186,28 @@ final class MatchingJobs {
     var points = snapshot == null ? read.points(prepared, query) : null;
     boolean combined = snapshot == null ? points != null && points.combined() : snapshot.combined();
     var where = read.filters(user, query, person, combined);
+    var judge = read.judge.load(user, combined, prepared, query);
     if (snapshot == null) {
       jobs.admit("matching-rank:" + user, 8);
       String key = jobs.a.crypto.token();
-      snapshot = rank(user, saved.version, inputs, filterKey, prepared, where, now, points);
-      Page page = page(snapshot, key, 0, prepared, query, where, false);
+      snapshot =
+          rank(
+              user,
+              new MatchJudge.Source(saved.version, saved.preference),
+              inputs,
+              filterKey,
+              prepared,
+              where,
+              now,
+              points,
+              judge);
+      Page page = page(snapshot, key, 0, prepared, query, where, false, judge);
       if (page.next != null) snapshots.put(key, snapshot, now);
       return page;
     }
 
+    read.judge.submit(
+        user, new MatchJudge.Source(saved.version, saved.preference), judge, List.of(), null);
     return page(
         snapshot,
         position.key,
@@ -191,22 +215,25 @@ final class MatchingJobs {
         prepared,
         query,
         where,
-        read.newJobs(where, snapshot.seenThrough));
+        read.newJobs(where, snapshot.seenThrough),
+        judge);
   }
 
   private Snapshot rank(
       long user,
-      long version,
+      MatchJudge.Source source,
       MatchingFilters inputs,
       String filterKey,
       Matching.PreparedSkills prepared,
       MatchingJobsRead.Where where,
       Instant now,
-      JobVectors.Points signals) {
+      JobVectors.Points signals,
+      MatchJudge.Decision judge) {
     var query = inputs.search();
     var ranking = new Ranking(scorer, prepared, inputs, signals);
     boolean moved = signals != null;
     var batch = read.candidates(where, CANDIDATE_CAP, moved, ranking::add);
+    ranking.review(read.judge, user, source, judge, null);
     var ranked = ranking.sorted();
     long[] ids = new long[ranked.size()];
     // MA-14 always recomputes the card, so its three bytes can all hold the cosine.
@@ -228,7 +255,7 @@ final class MatchingJobs {
     }
     return new Snapshot(
         user,
-        version,
+        source.profile(),
         filterKey,
         query.asOf(),
         batch.seenThrough(),
@@ -249,7 +276,8 @@ final class MatchingJobs {
       Matching.PreparedSkills prepared,
       Matching.SearchQuery query,
       MatchingJobsRead.Where where,
-      boolean newJobs) {
+      boolean newJobs,
+      MatchJudge.Decision judge) {
     var live = read.page(snapshot.ids, start, where, snapshot.points != null);
     var cards = new ArrayList<Map<String, Object>>();
     int end = Math.min(Jobs.PAGE, live.size());
@@ -276,6 +304,10 @@ final class MatchingJobs {
       card.put("matchPercent", score);
       int band = currentFacts ? Matching.bandRank(current.band()) : snapshot.bands[job.position()];
       if (!current.experienceVerified()) band = Math.max(band, Matching.bandRank("Possible match"));
+      if (judge.moved(job.opening().id(), job.text(), band)) {
+        band = Matching.bandRank("Good match");
+        card.put("judgeMoved", true);
+      }
       card.put("band", Matching.bandAt(band));
       card.put("cardInformation", Matching.cardInformation(job.opening(), current));
       card.put("experienceUnverified", !current.experienceVerified());
@@ -344,7 +376,7 @@ final class MatchingJobs {
       boolean newJobsAvailable,
       String snapshotAt) {}
 
-  private record Saved(long version, JsonNode doc) {}
+  private record Saved(long version, JsonNode doc, long preference) {}
 
   /** {@code text} is the full version of the text the points belong to. */
   record Ranked(long id, byte score, int band, JobVectors.Signal signal, long text) {}
@@ -383,6 +415,28 @@ final class MatchingJobs {
       }
       // Only Best match compares the pre-cap percentage. Combined cards always rescore.
       ranked.add(new Ranked(opening.id(), (byte) score.rankPercent(), band, moved, text));
+    }
+
+    void review(
+        MatchJudge service,
+        long user,
+        MatchJudge.Source source,
+        MatchJudge.Decision decision,
+        java.sql.Timestamp refresh) {
+      if (decision == MatchJudge.Decision.OFF) return;
+      var needs = new ArrayList<MatchJudge.Need>();
+      for (int i = 0; i < ranked.size(); i++) {
+        var row = ranked.get(i);
+        if (row.band != 0) continue;
+        if (decision.moved(row.id, row.text, row.band)) {
+          ranked.set(
+              i,
+              new Ranked(row.id, row.score, Matching.bandRank("Good match"), row.signal, row.text));
+        } else if (decision.missing(row.id, row.text)) {
+          needs.add(new MatchJudge.Need(new MatchJudge.Job(row.id, row.text), row.score));
+        }
+      }
+      service.submit(user, source, decision, needs, refresh);
     }
 
     List<Ranked> sorted() {

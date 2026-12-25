@@ -1185,7 +1185,7 @@ class AccountIntegrationTest {
   @Test
   void freshMigrationsAndLegacyPasswordlessRoutesFailClosed() {
     assertEquals(
-        12,
+        13,
         db.queryForObject(
             "SELECT count(*) FROM app.flyway_schema_history WHERE type='SQL' AND success",
             Integer.class));

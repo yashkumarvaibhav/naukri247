@@ -178,6 +178,11 @@ func (line *VerifyLine) countSample(ctx context.Context, c *httpclient.Client, s
 		initial := filter.ClassifyListing(p.Title, platform.JoinFields(p.Department, p.Team))
 		fetch := (initial.Keep || initial.NeedsJD) && p.NeedsDetail
 		if fetch {
+			if pb.AllowDetail != nil && !pb.AllowDetail() {
+				line.Truncated = true
+				s.flag("detail_limit")
+				break
+			}
 			if detailErr = src.Detail(ctx, c, pb, &p); detailErr != nil {
 				s.flag("detail_failed")
 				break // Still classify the observed prefix for diagnostics.

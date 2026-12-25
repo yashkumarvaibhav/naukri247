@@ -4,7 +4,7 @@ import { ACCOUNT_MAIN } from "./accounts.ts";
 import { employerApplyUrl } from "./apply.ts";
 import type { CoverageView } from "./coverage.ts";
 import { jobsHref, PAGE_SIZE } from "./filter.ts";
-import { BANDS, informationLine, forYouTemplate, jobsViewSwitch } from "./for-you.ts";
+import { BANDS, JUDGE_LINE, informationLine, forYouTemplate, jobsViewSwitch } from "./for-you.ts";
 import type { BrowseMatch } from "./live.ts";
 import { canonicalJobUrl, shareDestinations } from "./share.ts";
 import { experienceInterval, experienceLabel, fieldLabel, fresherLabel, jobTypeLabel, locationLabel, moneyAmount, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
@@ -209,6 +209,7 @@ function jobCard(job: PreviewJob, href: string, selected: boolean, match?: Brows
   const note = match && informationLine(match.cardInformation, match.experienceUnverified, match.experience);
   const notes = (match && (match.experienceOutsideRange || match.experience.startsWith("Naukri24x7 suggested"))
     ? `<p class="meta fact-note" data-browse-match>${escapeHtml(match.experience)}</p>` : "")
+    + (match?.judgeMoved === true ? `<p class="meta fact-note judge-line" data-browse-match>${JUDGE_LINE}</p>` : "")
     + (note ? `<p class="meta fact-note match-information" data-browse-match>${escapeHtml(note)}</p>` : "");
   const years = match?.experienceUnverified && job.experienceMin === null && job.experienceMax === null
     ? "" : ` · ${escapeHtml(experienceLabel(job))}`;

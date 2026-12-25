@@ -24,6 +24,13 @@ BEGIN
   PERFORM job_id, revision, vector FROM jobs.published_job_vectors LIMIT 1;
   PERFORM finished_at, published_jobs, jobs_with_vector FROM jobs.published_job_vector_state;
   IF has_schema_privilege(current_user, 'jobs', 'CREATE')
+     OR NOT has_table_privilege(current_user, 'jobs.judge_requests', 'INSERT')
+     OR NOT has_table_privilege(current_user, 'jobs.judge_requests', 'DELETE')
+     OR has_table_privilege(current_user, 'jobs.judge_requests', 'SELECT,UPDATE,TRUNCATE,REFERENCES,TRIGGER')
+     OR has_column_privilege(current_user, 'jobs.judge_requests', 'facts', 'SELECT')
+     OR NOT has_table_privilege(current_user, 'jobs.judge_answers', 'SELECT')
+     OR NOT has_table_privilege(current_user, 'jobs.judge_answers', 'DELETE')
+     OR has_table_privilege(current_user, 'jobs.judge_answers', 'INSERT,UPDATE,TRUNCATE,REFERENCES,TRIGGER')
      OR NOT has_schema_privilege(current_user, 'jobs', 'USAGE')
      OR NOT has_table_privilege(current_user, 'jobs.published_jobs', 'SELECT')
      OR has_table_privilege(current_user, 'jobs.published_jobs', 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
@@ -104,6 +111,7 @@ BEGIN
                   'published_coverage_boards', 'published_job_closures', 'published_hold_revision',
                   'published_role_evidence',
                   'published_job_vectors', 'published_job_vector_state',
+                  'judge_requests', 'judge_answers',
                   'admin_sessions', 'admin_grants', 'admin_staff_invites', 'admin_audit_events',
                   'admin_approvals', 'admin_controls', 'admin_settings', 'admin_announcements',
                   'admin_suspensions', 'admin_pilot_invites', 'privacy_requests', 'job_reports',

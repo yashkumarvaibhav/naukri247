@@ -1654,6 +1654,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
             "email_delivery_events",
             "job_moderation",
             "job_reports",
+            "judge_answers",
+            "judge_requests",
             "privacy_requests",
             "published_coverage_boards",
             "published_hold_revision",

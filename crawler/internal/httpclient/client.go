@@ -149,6 +149,8 @@ type Client struct {
 	retryAfterMax time.Duration
 	sleep         func(ctx context.Context, d time.Duration) error
 	workday       familyGate
+	oracle        familyGate
+	public        *http.Transport
 	eightfold     familyGate
 	keka          familyGate
 	zoho          familyGate
@@ -232,9 +234,10 @@ func (c *Client) noteResponse(host string, status int, refusal *HTTPRefusal, via
 }
 
 type hostCtl struct {
-	lim   *rate.Limiter
-	sem   chan struct{}
-	delay time.Duration
+	enterprise familyGate
+	lim        *rate.Limiter
+	sem        chan struct{}
+	delay      time.Duration
 	// Accessed under Client.mu while holding a family slot.
 	lastStart time.Time
 }
@@ -287,6 +290,8 @@ func New(opt Options) *Client {
 		hosts:          map[string]*hostCtl{},
 		robots:         map[string]*robotsEntry{},
 		workday:        newFamilyGate("workday", opt.WorkdayGap),
+		oracle:         newFamilyGate("oracle", time.Second),
+		public:         publicTransport(tr),
 		eightfold:      newFamilyGate("eightfold", opt.EightfoldGap),
 		keka:           newFamilyGate("keka", FamilyMinGap),
 		zoho:           newFamilyGate("zohorecruit", FamilyMinGap),
@@ -342,6 +347,9 @@ func (c *Client) redirectPolicy(req *http.Request, via []*http.Request) error {
 	}
 	robotsHost, _ := req.Context().Value(robotsRequestKey{}).(string)
 	robotsFetch := robotsHost != ""
+	if req.Context().Value(enterpriseKey{}) == true && (req.URL.User != nil || robotsOrigin(req.URL) != robotsOrigin(via[0].URL)) {
+		return ErrCareerRequest
+	}
 	if !robotsFetch && robotsOrigin(req.URL) != robotsOrigin(via[0].URL) {
 		return errors.New("refusing redirect to a different host")
 	}

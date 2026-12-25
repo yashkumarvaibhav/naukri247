@@ -53,6 +53,8 @@ func main() {
 		os.Exit(runControls(os.Args[2:]))
 	case "hidden-tech":
 		os.Exit(runHiddenTech(os.Args[2:]))
+	case "match-judge":
+		os.Exit(runMatchJudge(os.Args[2:]))
 	case "job-vectors":
 		os.Exit(runJobVectors(os.Args[2:]))
 	case "-h", "--help", "help":
@@ -76,6 +78,7 @@ func usage() {
   naukri247 seeds verify [--seed PATH] [--keep PATH] [--report PATH] [--count-tech] [--checkpoint PATH]
   naukri247 controls
   naukri247 hidden-tech status|on|off|preview [--out PATH]
+  naukri247 match-judge --python PATH --adapter DIR
   naukri247 job-vectors --python PATH [--device cpu|cuda] [--limit N] | --check
 
 `, version.Version)
@@ -282,7 +285,7 @@ func readHoldManifest(path string) (store.HoldManifest, error) {
 
 func runCrawl(args []string) int {
 	fs := flag.NewFlagSet("crawl", flag.ContinueOnError)
-	platformName := fs.String("platform", "", "greenhouse, lever, ashby, smartrecruiters, workday, workable, jsonld, keka, zohorecruit, eightfold, phenom, freshteam, recruitee, teamtailor, or careerpage")
+	platformName := fs.String("platform", "", "greenhouse, lever, ashby, smartrecruiters, workday, workable, jsonld, keka, zohorecruit, oracle, successfactors, eightfold, phenom, freshteam, recruitee, teamtailor, or careerpage")
 	careerPages := fs.Int("career-pages", 100, "career page limit per run (JSON-LD cap 200, Freshteam cap 40, Teamtailor cap 50)")
 	board := fs.String("board", "", "token, tenant, or company")
 	limit := fs.Int("limit", 0, "max boards")
@@ -546,6 +549,10 @@ func screenedCandidates(lines []crawl.VerifyLine, now time.Time) []seed.Board {
 }
 
 func openDB() (config.Config, *store.Store, error) {
+	return openDBContext(context.Background())
+}
+
+func openDBContext(ctx context.Context) (config.Config, *store.Store, error) {
 	cfg, err := config.Load()
 	if err != nil {
 		return cfg, nil, err
@@ -553,7 +560,7 @@ func openDB() (config.Config, *store.Store, error) {
 	if err := cfg.RequireDatabase(); err != nil {
 		return cfg, nil, err
 	}
-	st, err := store.Open(context.Background(), cfg.DatabaseURL)
+	st, err := store.Open(ctx, cfg.DatabaseURL)
 	return cfg, st, err
 }
 

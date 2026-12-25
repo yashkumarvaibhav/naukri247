@@ -14,12 +14,24 @@ import (
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/config"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/enterprise"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/version"
 )
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "careerpage" {
 		if err := inspectCareer(os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && (os.Args[1] == "oracle" || os.Args[1] == "successfactors") {
+		if len(os.Args) != 4 || os.Args[2] != "--folder" {
+			fmt.Fprintln(os.Stderr, "usage: naukri247-inspect oracle|successfactors --folder DIRECTORY")
+			os.Exit(2)
+		}
+		if err := enterprise.Inspect(os.Args[1], os.Args[3], os.Stdout, os.Stderr); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
