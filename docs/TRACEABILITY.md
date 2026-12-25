@@ -1625,6 +1625,10 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
 |---|---|---|
 | MA-15, SE-1, AU-10 | `JudgeFacts`, `MatchJudge`, crawler 041 and API V013 | `JudgeFactsTest`, `judgePrivacyRotationAndVersions`, `ops/verify-api-role.sql` |
 | MA-6, MA-7, MA-11, MA-14, MA-15 | `MatchingJobs.Ranking.review`, `page`, `scoreBrowse`, `JudgeSweep` | `drain387InSevenLooksAndEraseOnDeletion`, recorded off answers |
+| MA-15 pilot and AS-1b | `MatchJudge.parsePilots`, `enabled`, `JudgeSweep` | `pilotConfigurationIsAllOrNothing`, `judgePrivacyRotationAndVersions`, `AdminOnlyOwnerIntegrationTest` |
+| MA-15 five fact sets, shared 60 slots and invalidation | V013 composite key, `last_used`, `MatchJudge.refill` | `fiveSearchesShareOneBudgetAndEvictOnlyLeastRecentlyUsed`, `judgePrivacyRotationAndVersions`, `drain387InSevenLooksAndEraseOnDeletion` |
+| MA-15 first and later page cost | `MatchingJobs`, `MatchJudge.load` | `measureJudgePages` in the 20,000-job test, 400 answers, 100 moved, page 1 and page 16 |
+| MA-15 GPU and deadline | `Model.GPUReady`, `JudgeRunLimit`, `runMatchJudge` | `TestGPUZeroOnly`, `TestJudgeConsumption` |
 | MA-15, SE-2, SE-4 | `Store.RunJudge`, `internal/judge`, `tools/judge/model.py` | `TestJudgeConsumption`, `TestPipe`, `TestPromptParity` |
 | AL-2, AL-3 | `AlertPublisher.scan` and persisted `judge_until` | `judgeWaitsOnceThenOmitsMovedAndSendsUnanswered` |
 | MA-4, MA-11, MA-15 | `for-you.ts`, `live.ts`, `render.ts` | `web/browser/card-information.spec.ts` |

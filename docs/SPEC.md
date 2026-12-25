@@ -1155,11 +1155,17 @@ provide a bounded re-extraction plan for previously stored listings.
     See [measurements and rollout](reports/scoring-f.md).
 
 - **MA-15 Strong match review (off by default).** Only active MA-14 rankings qualify.
-  `NAUKRI247_JUDGE=on` enables review, `owner` restricts it to the configured
-  `NAUKRI247_OWNER_ACCOUNT_ID`. Missing, off, unknown and an invalid owner in owner mode
-  disable it. Never create a key or queue requests for a disabled account.
-  The switch grants no additional permissions. The existing admin-only owner remains
-  barred from job-seeker routes and alerts.
+  `NAUKRI247_JUDGE` accepts `off` (default), `pilot` and `on`. Missing and unknown
+  values disable review. In pilot mode require membership in `NAUKRI247_JUDGE_ACCOUNTS`,
+  a comma-separated list of positive decimal account IDs in canonical signed 64-bit range.
+  Empty lists, empty entries, spaces, signs, leading zeros, overflow or any malformed item
+  disable the whole list. Never log pilot IDs. Use the same gate for search, background
+  work and alerts. Disabled accounts create no keys or requests. AS-1b remains unchanged.
+  - Keep up to five fact sets per account in app. Reuse the same random key and answers
+    on return to a retained set. Using it again refreshes its recency even when all answers
+    are present. A sixth set evicts the least recently used one with its requests and answers.
+    A profile or saved-default change or account deletion erases all sets and related work.
+    No common identifier, account link, usage order or fingerprint enters jobs.
   - Apply the same decision in For you, All jobs, Why this job and AL-2. A Strong result
     with a current `qwen3-8b-awq/facts-1` grade plus 1e-9 below 2 becomes Good.
     Require a matching private facts fingerprint, opaque key and MA-12 text version.
@@ -1168,7 +1174,7 @@ provide a bounded re-extraction plan for previously stored listings.
     Only a moved card has `judgeMoved: true`. Show “The skills add up, but the full post
     looks like a weaker fit” on that card and under Why this job.
   - After ranking, queue unanswered Strong jobs in descending percentage order with at most
-    60 requests outstanding per person. Subsequent rankings fill the next vacancies.
+    60 requests outstanding per person across all keys. Subsequent rankings fill the next vacancies.
     Never wait for the writer or inference. Retry dropped work on a later ranking.
     Once per qualifying catalog refresh also rank the effective default for active accounts
     with alerts or a login or session visit in the preceding 30 days. This is a bounded
@@ -1176,8 +1182,14 @@ provide a bounded re-extraction plan for previously stored listings.
   - `naukri247 match-judge --python PATH --adapter DIR` takes a single database lock,
     starts no model without work, uses an offline process on GPU 0 and writes numeric
     grades in batches of 32. Limit startup to 3 minutes, batches to 1 minute, a run to
-    30 minutes and commits to 10,000 answers per UTC day. Consume the current request
+    10 minutes and commits to 10,000 answers per UTC day. Before taking work check
+    GPU 0 used memory. Above 15,000 MiB or on an unreadable measurement, return success
+    with only `judge waits: GPU busy`. Preserve the entire queue and last run timestamp.
+    Consume the current request
     atomically with its answer. See [design and release steps](reports/match-judge.md).
+  - On the MA-14 benchmark with 20,000 jobs, 400 current answers and 100 below the
+    line, allow at most 20 ms extra on both the first and a later page. Keep scoring 2
+    on in both arms and compare the fastest of six alternating samples after warm-up.
 
 ### MA-C1 · Offline structured scoring comparison (D-161 experiment)
 
@@ -1515,8 +1527,9 @@ account list, no catalog row, no write action and no new cookie.
   our own list, supported work modes and remote preference. Relocation may distinguish
   facts but is kept inside the private fingerprint for facts-1. Never send unknown typed
   skills or places, free text, names, contacts, links, employers, colleges, resumes or account
-  identifiers. Keep the random per-person, per-facts key mapping in app only. Erase old keys,
-  requests and answers transactionally on replacement and account deletion. Pass only
+  identifiers. Keep the random per-person, per-facts key mapping in app only. Erase evicted keys
+  and their work transactionally. Erase all keys and work on profile or saved-default
+  changes and account deletion. Pass only
   projected facts and public posting fields over stdin. No credentials, external network,
   prompt files or input logging. Never include judge rows in a public job export.
 - **SE-2** Secrets only in env files / platform secrets; never in git or logs.
