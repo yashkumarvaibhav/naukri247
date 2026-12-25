@@ -107,6 +107,7 @@ type Options struct {
 	RetryAfterMax     time.Duration
 	WorkdayGap        time.Duration
 	EightfoldGap      time.Duration
+	EnterpriseGap     time.Duration
 	RobotsCacheDir    string
 	WebBotAuth        *WebBotAuth
 	// CurlPath is the curl program for Workday requests. Empty means "curl"
@@ -154,6 +155,7 @@ type Client struct {
 	ripple        familyGate
 	public        *http.Transport
 	eightfold     familyGate
+	enterpriseGap time.Duration
 	keka          familyGate
 	zoho          familyGate
 	cacheDir      string
@@ -270,6 +272,9 @@ func New(opt Options) *Client {
 	if opt.EightfoldGap <= 0 {
 		opt.EightfoldGap = EightfoldMinGap
 	}
+	if opt.EnterpriseGap <= 0 {
+		opt.EnterpriseGap = time.Second
+	}
 	tr := &http.Transport{
 		MaxIdleConns:        opt.GlobalConcurrency,
 		MaxIdleConnsPerHost: opt.HostConcurrency,
@@ -296,6 +301,7 @@ func New(opt Options) *Client {
 		ripple:         newFamilyGate("ripplehire", time.Second),
 		public:         publicTransport(tr),
 		eightfold:      newFamilyGate("eightfold", opt.EightfoldGap),
+		enterpriseGap:  opt.EnterpriseGap,
 		keka:           newFamilyGate("keka", FamilyMinGap),
 		zoho:           newFamilyGate("zohorecruit", FamilyMinGap),
 		cacheDir:       opt.RobotsCacheDir,

@@ -140,7 +140,7 @@ func TestSuccessFactorsRobotsForbidsServices(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := httpclient.New(httpclient.Options{UserAgent: "naukri247-bot/test", HostRPS: 100, MaxRetries: 0, Timeout: 5 * time.Second})
+	c := httpclient.New(httpclient.Options{UserAgent: "naukri247-bot/test", HostRPS: 100, EnterpriseGap: time.Nanosecond, MaxRetries: 0, Timeout: 5 * time.Second})
 	ctx := platform.WithBaseURL(context.Background(), srv.URL)
 	b := platform.Board{Token: "jobs.fable.test"}
 	res, err := (Source(platform.SuccessFactors)).Fetch(ctx, c, b)

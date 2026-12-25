@@ -14,11 +14,20 @@ import (
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/jd"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/version"
 )
+
+func sfTestClient() *httpclient.Client {
+	return httpclient.New(httpclient.Options{
+		UserAgent: version.UserAgent, GlobalConcurrency: 2, HostConcurrency: 2,
+		HostRPS: 1000, MaxRetries: 3, EightfoldGap: time.Millisecond, EnterpriseGap: time.Nanosecond,
+	})
+}
 
 // sfMemApplier simulates persistent board state across multiple crawl runs without Postgres.
 type sfMemApplier struct {
@@ -204,7 +213,7 @@ func TestSFSitemap6000AddressesMultiRun(t *testing.T) {
 		mu.Lock()
 		pageLog = nil
 		mu.Unlock()
-		sum, err := Run(context.Background(), Options{Client: testClient(), Applier: mem, Seeds: []seed.Board{b}, BaseURL: srv.URL})
+		sum, err := Run(context.Background(), Options{Client: sfTestClient(), Applier: mem, Seeds: []seed.Board{b}, BaseURL: srv.URL})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -262,7 +271,7 @@ func TestSFSitemapForeignPageIndianAddress(t *testing.T) {
 
 	mem := newSFMemApplier()
 	b := seed.Board{Company: "Fable", Domain: "fable.test", Platform: platform.SuccessFactors, Token: "jobs.fable.test"}
-	sum, err := Run(context.Background(), Options{Client: testClient(), Applier: mem, Seeds: []seed.Board{b}, BaseURL: srv.URL})
+	sum, err := Run(context.Background(), Options{Client: sfTestClient(), Applier: mem, Seeds: []seed.Board{b}, BaseURL: srv.URL})
 	if err != nil || sum.BoardsOK != 1 || sum.Kept != 0 || sum.DropLocation != 1 || len(mem.sources) != 0 {
 		t.Fatalf("err=%v sum=%+v stored=%d", err, sum, len(mem.sources))
 	}
@@ -313,7 +322,7 @@ func TestSFSitemapGonePageTwoMisses(t *testing.T) {
 	b := seed.Board{Company: "Fable", Domain: "fable.test", Platform: platform.SuccessFactors, Token: "jobs.fable.test"}
 
 	run := func() Summary {
-		sum, err := Run(context.Background(), Options{Client: testClient(), Applier: mem, Seeds: []seed.Board{b}, BaseURL: srv.URL})
+		sum, err := Run(context.Background(), Options{Client: sfTestClient(), Applier: mem, Seeds: []seed.Board{b}, BaseURL: srv.URL})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -371,12 +380,12 @@ func TestSFSitemapHalfMissingClosesNothing(t *testing.T) {
 	mem := newSFMemApplier()
 	b := seed.Board{Company: "Fable", Domain: "fable.test", Platform: platform.SuccessFactors, Token: "jobs.fable.test"}
 
-	if s, err := Run(context.Background(), Options{Client: testClient(), Applier: mem, Seeds: []seed.Board{b}, BaseURL: srv.URL}); err != nil || s.New != 10 {
+	if s, err := Run(context.Background(), Options{Client: sfTestClient(), Applier: mem, Seeds: []seed.Board{b}, BaseURL: srv.URL}); err != nil || s.New != 10 {
 		t.Fatalf("run1: %+v err=%v", s, err)
 	}
 	halfMissing.Store(true)
 	for run := 2; run <= 3; run++ {
-		s, err := Run(context.Background(), Options{Client: testClient(), Applier: mem, Seeds: []seed.Board{b}, BaseURL: srv.URL})
+		s, err := Run(context.Background(), Options{Client: sfTestClient(), Applier: mem, Seeds: []seed.Board{b}, BaseURL: srv.URL})
 		if err != nil || s.BoardsTruncated != 1 || s.Expired != 0 || len(mem.sources) != 10 {
 			t.Fatalf("run%d expected truncated & 0 expired, got %+v err=%v sources=%d", run, s, err, len(mem.sources))
 		}
@@ -407,7 +416,7 @@ func TestSFSitemapVerifyCountTech(t *testing.T) {
 	defer srv.Close()
 
 	b := seed.Board{Company: "Fable", Domain: "fable.test", Platform: platform.SuccessFactors, Token: "jobs.fable.test"}
-	lines, err := Verify(context.Background(), Options{Client: testClient(), BaseURL: srv.URL, CountTech: true, Seeds: []seed.Board{b}})
+	lines, err := Verify(context.Background(), Options{Client: sfTestClient(), BaseURL: srv.URL, CountTech: true, Seeds: []seed.Board{b}})
 	if err != nil || len(lines) != 1 {
 		t.Fatalf("err=%v lines=%+v", err, lines)
 	}

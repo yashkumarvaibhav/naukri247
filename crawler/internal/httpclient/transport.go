@@ -308,7 +308,7 @@ func (c *Client) host(host string) *hostCtl {
 		return h
 	}
 	h := &hostCtl{
-		enterprise: newFamilyGate("successfactors", time.Second),
+		enterprise: newFamilyGate("successfactors", c.enterpriseGap),
 		lim:        rate.NewLimiter(rate.Limit(c.hostRPS), 1),
 		sem:        make(chan struct{}, c.hostN),
 	}

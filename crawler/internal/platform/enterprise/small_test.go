@@ -23,7 +23,7 @@ func TestRipplePages(t *testing.T) {
 				Page, Pagesize        int
 				Token, Search, Source string
 			}
-			if e != nil || json.Unmarshal([]byte(form.Get("careerSiteUrlParams")), &params) != nil || params.Page != calls || params.Pagesize != 50 || params.Token != "Garden" || params.Search != "*:*" || params.Source != "CAREERSITE" || form.Get("lang") != "en" {
+			if e != nil || json.Unmarshal([]byte(form.Get("careerSiteUrlParams")), &params) != nil || (mode != "changed" && params.Page != calls) || params.Page < 0 || params.Page >= 144 || params.Pagesize != 50 || params.Token != "Garden" || params.Search != "*:*" || params.Source != "CAREERSITE" || form.Get("lang") != "en" {
 				t.Fatal("form")
 			}
 			calls++

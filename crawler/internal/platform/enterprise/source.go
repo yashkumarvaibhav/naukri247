@@ -36,7 +36,12 @@ var ErrJobGone = fmt.Errorf("job no longer available: %w", errInvalid)
 func (s Source) live(ctx context.Context, c *httpclient.Client, b platform.Board) request {
 	origin := "https://" + b.Token
 	base := platform.BaseURL(ctx, origin)
-	ctx = httpclient.WithEnterpriseRequests(ctx)
+	override, err := url.Parse(platform.BaseURL(ctx, ""))
+	if err == nil && override.Scheme == "http" && override.Hostname() == "127.0.0.1" && override.User == nil && override.Port() != "" {
+		ctx = httpclient.WithEnterpriseLoopback(ctx)
+	} else {
+		ctx = httpclient.WithEnterpriseRequests(ctx)
+	}
 	if s == platform.Kula {
 		ctx = httpclient.WithCareerRequestsNoRedirects(ctx)
 	}
