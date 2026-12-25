@@ -19,6 +19,12 @@ class ProfileCatalogTest {
   @Test
   void jobWeightingKeepsProfileSpellingsAndStoredNames() {
     var catalog = new ProfileCatalog();
+    assertEquals("SAP", catalog.resolve("SAP"));
+    assertEquals("SAP ECC", catalog.resolve("SAP ERP Central Component"));
+    assertEquals("SAP PP", catalog.resolve("SAP Production Planning"));
+    assertEquals("SAP Security", catalog.resolve("SAP GRC"));
+    assertEquals("Data modeling", catalog.resolve("database design"));
+    assertEquals("User acceptance testing", catalog.resolve("UAT"));
     assertEquals("RDBMS", catalog.resolve("rdbms"));
     assertEquals("API design", catalog.resolve("api design"));
     assertEquals("Change data capture", catalog.resolve("change data capture"));
