@@ -7,26 +7,40 @@
 - 2026-12-25: built. Crawler command, migration, API, tests, SPEC MA-12 and TRACEABILITY are done, switched off.
 - 2026-12-25: main `d7387fd` merged (small fixes and the stable 20,000-job setup).
 - 2026-12-25: a second reader found four blocking faults and eleven others. All are answered, see "After the review".
-@@PROGRESS@@
+- 2026-12-25: main `e938545` merged (67 new skills, corrected titles), profile table fitted again for 2,630 skills. It is next to `./score`
+  in the lab for the repeated hidden test.
+- **Open:** the hidden test, the review of this version, the release.
 
 ## Results
 
-Numbers from GitHub at `3c49412`, 20,000 jobs in PostgreSQL, API tests under `-Xmx384m`. All green: api (task) 51688675088,
-crawler (task) 51688675064, web (task) 51688675007.
+Numbers from GitHub at `02d4ea9` (this branch with main `e938545` and the new table), 20,000 jobs in PostgreSQL, API tests under
+`-Xmx384m`, api (task) 51705892900. "Other runs" are 51704520248, 51705367640 and 51705852024 with the same API code.
 
 | What | Limit | Measured |
 |---|---|---|
-| Extra time for a For you page, fastest of 6 each, alternating | 100 ms | 15 ms (939 without, 954 with) |
-| All 20,000 points of one search | | 4 ms |
-| Memory held with the feature on | 25 MB | 9.5 MB: 8.2 for 20,000 job vectors, 1.3 for the profile table |
-| Reading vectors from PostgreSQL, best of 3 | | 9,000: 39 ms. 20,000: 23 ms. The 9,000 come first and include the warm-up. Earlier runs: 19 to 42 ms |
-| Load after a start, 20,000 vectors | | 0.3 seconds |
-| Stored-job update of 400 jobs, fastest of 3 | not slower | 149 ms without the trigger, 151 ms with it. Still 0.45 database trips per job at first, then 0.30 |
+| Extra time for a For you page, fastest of 6 each, alternating | 100 ms | 27 ms (1,464 without, 1,491 with). Slowest of 6: 1,508 and 1,538. Other runs: 20 to 34 ms |
+| All 20,000 points of one search | | 4 to 9 ms |
+| Memory held with the feature on | 25 MB | 9.7 MB: 8.3 for 20,000 job vectors, 1.3 for the profile table |
+| The same after 9,500 replaced vectors | 25 MB | 13.3 MB |
+| The same while a stalled search keeps that state and a full reload builds the next | 25 MB | 21.6 MB |
+| Background step, 1,900 new vectors | | 48 ms, other runs 23 to 46 |
+| Full load of 20,000 vectors, after a start and once a day | | 0.3 seconds |
+| Reading vectors through the view, best of 3 | | 9,000: 243 ms, 20,000: 244 ms, other runs 104 to 183 ms. The time goes into checking which jobs the site shows |
+| Stored-job update of 400 jobs, fastest of 3 | not slower | 239 ms without the trigger, 247 ms with it, on the old main 125 and 123. Still 0.45 database trips per job at first, then 0.30 |
 
-**Profile table for today's catalog** (2,563 skills, 31 roles): on 10,000 made-up profiles it was not fitted on, the copy
-has cosine 0.981 to the model on average and at least 0.962 for 95% of them. My limits are 0.98 and 0.96, so there is little
-room. By number of skills: 0.984 for 1-3, 0.985 for 4-9, 0.980 for 10-20, 0.971 for 21-45. On the lab's grades it gives right
-order 0.7762, the tested lab table 0.7775. 5 of 1,116 graded pairs differ by more than 3 points.
+A paged list with the feature on keeps 5 more bytes per job, 0.1 MB for 20,000 jobs. At most 64 lists are kept, so at most 6.4 MB more on top if
+every one of them had 20,000 jobs.
+
+**Runs:** at `02d4ea9` api (task) 51705892900 and crawler (task) 51705892790 are green. They ran on the branch `task/match-by-meaning-try` for the same
+commit. @@RUNS@@ Before the merge, at `493b799`, crawler (task) 51705367484 was green. api (task) 51705852024 passed all Java
+suites, then one browser test failed (`private-jobs.spec.ts`: a job link after an expired login did not lead to the sign-in page). This branch does not
+touch logins or that page, and the same test passed in 51705892900 with the same code, so I take it for an unstable test.
+
+**Profile table for the catalog of main `e938545`** (2,630 skills, 31 roles), fitted with the same training as before: on 10,000 made-up
+profiles it was not fitted on, the copy has cosine 0.9812 to the model on average and at least 0.9631 for 95% of them. The limits are
+0.98 and 0.96, so there is little room. By number of skills: 0.984 for 1-3, 0.985 for 4-9, 0.980 for 10-20, 0.971 for 21-45. The table for
+2,563 skills had 0.9811 and 0.9624. On the lab's grades the new table gives right order 0.7770, the one before 0.7762, the lab table 0.7775.
+5 of 1,116 graded pairs differ by more than 3 points from the lab table, none from the table before. The same file is next to `./score` in the lab.
 
 **The real model step** ran on Mudit's server through the command's own input and output format: lowest cosine 0.9999 to the
 lab vectors, on the CPU and on the GPU. Times are under "New jobs after each crawl".
@@ -54,7 +68,7 @@ A changed text counts at once, as before.
 | 3 | An edited job kept its old points in a list | The list remembers the text version behind each job's points. If the text changed, on any page including the first, the card shows today's score and band of its current facts. The order stays. A new vector for the same text changes nothing |
 | 4 | A slow vector query cost All jobs its scores and alerts their transaction | No search, page, All jobs request or alert queries the vector tables any more. With the tables locked they answer at normal speed with the same points. The background step gives up on a lock after 2 seconds, then today's scores apply until it succeeds |
 | 5 | The limit of 40,000 held only for full loads | Checked for every state before it is published, for jobs and for places of replaced vectors. Above it the feature pauses for 6 hours before it loads again |
-| 6 | One changed row rebuilt a tree of all jobs | Changes are merged into the sorted arrays: @@ONEROW@@ for one row among 20,000. All changes of a step are merged once. Places of replaced vectors are tidied up in memory at 1.5 times the jobs. More than 2,000 changes become a full load |
+| 6 | One changed row rebuilt a tree of all jobs | Changes are merged into the sorted arrays: 0.1 to 0.2 ms and 0.8 MB of short-lived memory for one row among 20,000. All changes of a step are merged once. Places of replaced vectors are tidied up in memory at 1.5 times the jobs. More than 2,000 changes become a full load |
 | 7 | A hanging model blocked the command for good | 2 minutes for the start, 5 for each batch, 1 MB for an answer, 10 seconds for releasing the lock. Then the process is ended, finished batches stay and the next run continues |
 | 8 | The model process saw the database address | It gets 12 named variables for paths, caches and threads and nothing else. Tried with the real model on the server, CPU and GPU |
 | 9 | The API could read vectors of hidden jobs | The view shows bytes only for jobs the site shows and only while they belong to the current text. The row of a hidden job stays, so a text that changes in the meantime is still announced |
@@ -73,7 +87,9 @@ A changed text counts at once, as before.
 
 **The tests fail on the old code:** run 51703740242 has the new tests on the production code of `a75d51d`. Both races, the edited job
 and both blocked-table tests fail there. The blocked alert lost its whole mail to the 3-second limit. The two tests with the recorded
-answers pass there too. The crawler tests on the same old code (run 51702726236) fail for credentials, `--limit`, hidden jobs and the migration.
+answers pass there too. The crawler tests on the same old code (run 51702726236) fail for credentials, `--limit` and the migration.
+My test for hidden jobs failed there because of a mistake in the test itself, so no run shows finding 9 on the old code. It is plain from
+the old view, which had no condition.
 
 ## What was not checked
 
@@ -118,7 +134,7 @@ Bands stay at 80 and 60. Unverified years still cap the band at 59. The feature 
 | Object | Content |
 |---|---|
 | `jobs.job_vectors` | `job_id` (primary key, deleted with the job), `model`, `recipe`, `text_hash` (SHA-256 of title and `description_hash`), `vector` (384 bytes, one per number, or null), `revision` (rising number, indexed) |
-| Trigger on `jobs.jobs` | `AFTER UPDATE OF title, description_hash`, and only `WHEN` one of the two really differs. The same transaction then sets `vector` to null and gives the row a new `revision`, so a changed job never keeps its old vector. The stored-job update (`reextract`) names neither column, so the trigger never runs for it |
+| Trigger on `jobs.jobs` | `AFTER UPDATE OF title, description_hash`, and only `WHEN` one of the two really differs. The same transaction then sets `vector` to null and gives the row a new `revision`, so a changed job never keeps its old vector. The stored-job update (`reextract`) writes the title since version 8, but clears a vector only where it corrects one |
 | `jobs.job_vector_state` | One row: time of the last finished run, published jobs, jobs with a vector |
 | `jobs.published_job_vectors`, `jobs.published_job_vector_state` | Views. The API login gets SELECT on these two only. Vector bytes only for jobs the site shows, a hidden job keeps an empty row |
 | `text_version` in `jobs.published_matching_jobs` and `jobs.published_job_vectors` | One number from title and description hash, worked out while reading, never stored |
@@ -126,7 +142,7 @@ Bands stay at 80 and 60. Unverified years still cap the band at 59. The feature 
 20,000 jobs need about 10 MB in the database.
 
 **Profile table** `api/src/main/resources/meaning-table.json`: one vector per canonical skill and per role, plus model, recipe, fit date, catalog hash and the closeness check.
-The catalog has 2,563 skills, the lab table covers 1,690 of them. The table in the repository covers all. The file is 1.4 MB, and git grows by about 1 MB with each refit.
+The catalog has 2,630 skills and the table in the repository covers all of them. The lab table had 1,690. The file is 1.4 MB, and git grows by about 1 MB with each refit.
 The profile vector is added up in memory for each search. It is never stored, logged or sent. I agree that the privacy page needs no change. The terms already call match scores automated estimates.
 
 ## Where the score changes
@@ -159,7 +175,7 @@ Add this line to the scheduled script after the crawl command and after `source 
   and 48 seconds for 200 texts of the greatest length the model reads. So 900 seconds are enough for about 3,500 jobs. On 8 cores the longest
   texts took 32 seconds, on GPU 0 a normal batch took half a second. Memory is about 2 GB. Database time comes on top.
 - **First fill:** by hand, the same command with `--device cuda` on GPU 0. The lab needed about 12 seconds of model time for 8,928 jobs. On 2 cores
-  it would be 20 to 40 minutes, so without the GPU take `taskset -c 0-7` and a longer `timeout`.
+  13,000 jobs would take 30 to 50 minutes, so without the GPU take `taskset -c 0-7` and a `timeout` of an hour.
 - **Writing:** batches of 200 under the crawler's existing job-write lock, so it cannot deadlock with a crawl. Finished batches stay. A second copy started at the same time exits. The command does not touch the crawl lock file.
 - **Rule for writers:** everything that changes `title` or `description_hash` or writes a vector first takes the job-write lock (247, 13). PostgreSQL frees it only after the commit, so a lower revision never appears after a higher one. The daily full load is the safety net.
 - **If it fails:** the crawl result is not affected, and the next run picks up what is missing.
@@ -168,7 +184,7 @@ Add this line to the scheduled script after the crawl command and after `source 
 
 `crawler/tools/meaning/refit.sh` on Mudit's server, one command, about 2.5 minutes on GPU 0 (measured). Without arguments it uses the files of the checkout it lies in. It reads the profile catalog, makes made-up profiles with 1 to 45 skills, fits the table and writes the file for the repository.
 It writes nothing if the copy is not close enough on made-up profiles it was not fitted on: average cosine at least 0.98, lowest 5% at least 0.96.
-A GitHub test fails and names the skills if more than 1% of the catalog has no vector (25 today). **So the 67 new skills will turn it red until the refit is in the same branch.** Job vectors do not change in a refit.
+A GitHub test fails and names the skills if more than 1% of the catalog has no vector (25 today). So a branch that adds more skills than that needs the refit too. Job vectors do not change in a refit.
 
 ## What happens when something fails
 
@@ -205,7 +221,8 @@ GitHub's database is faster than the live one, so the live read time stays unkno
 ## What you do at the release
 
 1. Release the crawler and run `migrate` while no crawl runs. If it says that the table was in use, run it again. Release the API with the switch off. The order does not matter, because the API does not touch the new objects while it is off.
-2. Run the first fill on GPU 0, then `job-vectors --check`. It prints jobs with, without and with outdated vectors.
+2. Run the stored-job update of version 8 (corrected titles) first if it is still due, because every corrected title clears its vector. Then run
+   the first fill on GPU 0, then `job-vectors --check`. It prints jobs with, without and with outdated vectors.
 3. Add the crawl line.
 4. On the API server, run the read-only timing above.
 5. After the owner's OK, set the four settings and restart the API. Compare the For you time before and after.
@@ -214,6 +231,6 @@ GitHub's database is faster than the live one, so the live read time stays unkno
 ## Decided on 2026-12-25
 
 1. The safety stop: 3 days or under 90%.
-2. The limit for catalog skills without a vector: 1%. The refit for the 67 new skills happens on this branch after main is merged.
+2. The limit for catalog skills without a vector: 1%. The refit for the 67 new skills is on this branch.
 3. The orchestrator repeats the hidden test with the refitted table, which goes into the lab's `./score`.
 4. Bands, the minimum-match filter, Show more, the order, All jobs and the alerts all use the same final percent.
