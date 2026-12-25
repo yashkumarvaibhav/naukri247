@@ -915,7 +915,7 @@ provide a bounded re-extraction plan for previously stored listings.
   reviewed digest across employers and keep the source text unchanged.
   Store at most 40 distinct duty skills internally. Fields and crafts count as preferred,
   except that primary product management and technical program roles keep craft evidence
-  in its ordinary band. Apply this rule to direct evidence first. Include eligible duties
+  in its ordinary band. Exclude names forced to preferred by this rule from both counts below. Include eligible duties
   as medium-confidence requirements if no direct requirement remains or if the two direct
   lists together contain fewer than three distinct names. When filling an empty required
   list with three or more preferences, keep those preferences even if repeated in duties.

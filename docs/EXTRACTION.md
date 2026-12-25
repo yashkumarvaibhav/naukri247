@@ -100,7 +100,7 @@ construction cue such as “services in Go” counts in the extraction reader. C
   give required evidence. Other work supplies up to 40 distinct skills in posting order,
   stored sorted in `details.skills_duties`. Keep employer and product descriptions, perks,
   legal and fraud notices, links, degree fields and other teams’ tools out of the lists.
-- Apply the job and role rules below before counting distinct direct names across both
+- For every three-name threshold, exclude fields and crafts forced to preferred for this job. Count other distinct direct names across both
   lists. Supplement from duties when no direct requirement remains (including broad-only
   requirements moved to preferred) or the distinct total is below three. In the first
   case, if three or more preferences exist, keep each preferred even when repeated in

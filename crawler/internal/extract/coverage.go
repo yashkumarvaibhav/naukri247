@@ -217,7 +217,18 @@ func splitRoleSkills(text, primary string) (required, preferred, duties []string
 	if len(req) > 0 {
 		requiredSource = "rules"
 	}
-	thin := len(req)+len(pref) < 3
+	// Required names already passed the role policy. Count ordinary
+	// preferences too, but not names forced into preferred for this job.
+	direct := len(req)
+	for name := range pref {
+		if direct >= 3 {
+			break
+		}
+		if !coverageSkills.PreferredOnly(name, primary) {
+			direct++
+		}
+	}
+	thin := direct < 3
 	if len(req) == 0 || thin {
 		for _, name := range duties {
 			// When filling an empty required list with three or more
