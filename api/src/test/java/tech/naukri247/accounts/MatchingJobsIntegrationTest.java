@@ -1193,6 +1193,48 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void bestMatchOrdersCappedJobsByFullFitEvenOnLaterPages() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      for (int i = 1; i <= 3; i++) job(c, 100000 + i, "Pune", null, null, STACK);
+      job(c, 100004, "Pune", 1, 1, STACK);
+    }
+    vectorsFor(100001, 16, 100002, 16, 100003, 16, 100004, 16);
+    // Full marks 91 minus 6, 21 and 29. The stated near match earns 93.5 minus 35.2.
+    crawlerSql(
+        """
+        UPDATE jobs.jobs SET posted_at=posted_at+(id-100001)*interval '1 hour'
+        WHERE id BETWEEN 100001 AND 100004;
+        INSERT INTO jobs.job_roles VALUES
+          (100001, '{backend}', 'backend', 0.2, 'v1', 2.175),
+          (100002, '{backend}', 'backend', 0.2, 'v1', 3.1125),
+          (100003, '{backend}', 'backend', 0.2, 'v1', 3.6125),
+          (100004, '{full_stack}', 'full_stack', 0.2, 'v1', 4)
+        """);
+    turnMeaningOn();
+    meaning.use(ScoringF.RULE);
+    vectors.refresh();
+    String years = "\"experienceMin\":0,\"experienceMax\":1";
+    var expected =
+        List.of(
+            "100001=59 Possible match",
+            "100002=59 Possible match",
+            "100003=59 Possible match",
+            "100004=58 Possible match");
+    assertEquals(expected, percents(page(person, search(years, null))));
+    assertEquals(
+        List.of(),
+        slugs(page(person, search(years + ",\"minimumMatchPercent\":60", null))));
+    try (var c = crawler()) {
+      for (int i = 5; i <= 24; i++) job(c, 100000 + i, "Pune", 1, 1, STACK);
+    }
+    var first = page(person, search(years, null));
+    assertEquals(Collections.nCopies(20, 74), scores(first));
+    assertEquals(expected, percents(page(person, search(years, (String) first.get("next")))));
+  }
+
+  @Test
   void combinedPagesKeepTheirScaleAcrossSafetyStopAndRecovery() throws Exception {
     var person = user(true);
     save(person, 0, "Go");

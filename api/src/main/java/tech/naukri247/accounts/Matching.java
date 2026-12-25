@@ -160,20 +160,23 @@ public class Matching {
     var experience = experiencePart(query, job);
     var location = locationPart(query, job);
     var components = new Components(skills.milli, roles.milli, experience.milli, location.milli);
-    int percentage;
+    int percentage, rankPercent;
     String line = experience.line;
     if (signal.combined()) {
       var years = query.experienceMax() == null ? query.experienceMin() : query.experienceMax();
       var marks =
           ScoringF.marks(
               components, signal.cosine(), !query.roles().isEmpty(), job.jobLevel(), years);
+      rankPercent = marks.percent();
       percentage = marks.shown("employer".equals(experience.provenance));
       if (!marks.reason().isEmpty()) line += "\n" + marks.reason();
     } else {
       percentage = Math.max(0, Math.min(100, percentage(components) + signal.points()));
+      rankPercent = percentage;
     }
     return new Scored(
         percentage,
+        rankPercent,
         band("employer".equals(experience.provenance) ? percentage : Math.min(percentage, 59)),
         components,
         new Evidence(skills.evidence, roles.evidence, experience.evidence, location.evidence),
@@ -1006,6 +1009,7 @@ public class Matching {
 
   public record Scored(
       int score,
+      int rankPercent,
       String band,
       Components components,
       Evidence evidence,

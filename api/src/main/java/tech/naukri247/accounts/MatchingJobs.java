@@ -378,7 +378,8 @@ final class MatchingJobs {
         showMore = true;
         return;
       }
-      ranked.add(new Ranked(opening.id(), (byte) score.score(), band, moved, text));
+      // Only Best match compares the pre-cap percentage. Combined cards always rescore.
+      ranked.add(new Ranked(opening.id(), (byte) score.rankPercent(), band, moved, text));
     }
 
     List<Ranked> sorted() {
