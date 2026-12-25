@@ -303,9 +303,13 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   check that each response echoes the selection. Use the requisition number as source ID
   and link to `/hcmUI/CandidateExperience/en/sites/<site>/job/<Id>`.
   SuccessFactors uses the employer's careers host as token with an empty site. Look for
-  HTML job links at `/search/?q=&locationsearch=India` and advance startrow by 25.
+  HTML job links at `/search/?q=&locationsearch=India` and advance startrow by the
+  main results range or the observed first-page width. Ignore featured sub-lists.
   Distinguish result counts from page counts. For the newer layout POST the India search
-  to `/services/recruiting/v1/jobs` with zero-based pages of ten. Use the public link ID
+  to `/services/recruiting/v1/jobs` with zero-based pages of ten. Expand Indian state
+  codes, remove markup and postcodes, and check every location. When the modern list
+  lacks a start date, use a posting date from the job page or leave it unset.
+  Use the public link ID
   for identity and read any employer requisition separately. Apply CR-5 to actual locations
   on both platforms. An India search can match an unrelated word in a foreign posting.
   CR-2 applies to every hop including robots. Reject private peers and off-origin redirects.
