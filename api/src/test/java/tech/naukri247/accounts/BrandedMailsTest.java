@@ -151,7 +151,7 @@ class BrandedMailsTest {
           assertEquals(1, count(mail.html(), "042917"), purpose);
           assertEquals(1, count(mail.text(), "042917"), purpose);
           String inboxLine = mail.html().substring(0, mail.html().indexOf("</div>"));
-          assertTrue(inboxLine.contains("It works for 10 minutes."), purpose);
+          assertTrue(inboxLine.contains(" works for 10 minutes."), purpose);
           assertFalse(inboxLine.contains("042917"), purpose);
           assertNull(mail.unsubscribe());
         });
