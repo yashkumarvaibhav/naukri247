@@ -1118,7 +1118,9 @@ provide a bounded re-extraction plan for previously stored listings.
     and lead to 0 through 4. Average these numbers with weights exp(6 × (score − best)).
   - **Search level.** Use the maximum search years, otherwise the minimum. For 0, 1, 2–3,
     4–5, 6–8 and 9+ years use 0.7, 1.2, 1.7, 2.4, 3.0 and 3.6 respectively.
-  - **Percentage.** Use MA-13 roles for SF-4 and score components. Multiply MA-1 per-mille
+  - **Percentage.** Use MA-13 roles for SF-4 and score components. In MA-1b count every
+    held skill at 1000 for MA-14 only. Keep the original strengths for MA-4 ordering
+    and for MA-1 scoring, including whole-search fallback. Multiply the per-mille
     skills, role, years and place by 45, 20, 25 and 10 respectively and divide the sum by
     1000. Without chosen roles first replace cosine with 0.86 × cosine + 0.169. Add
     250 × (cosine − 0.73), limited to ±30. Subtract 16 × max(0, job − person − 0.6)

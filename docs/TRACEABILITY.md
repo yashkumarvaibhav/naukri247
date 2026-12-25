@@ -1593,10 +1593,11 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
 | Requirements | Implementation | Evidence |
 |---|---|---|
 | MA-14 job level, MA-13 write rules | `roles/level.go`, `roles/table.go`, `store/job_roles.go`, `040_job_roles.sql` | `TestLevelParity`, `TestRoleRefresh`, `TestRoleInvalidationRollsBackWithText`, `TestCompanyLadderCost/RoleRefresh` |
+| MA-14, MA-1b, MA-4, MA-11, AL-2 | `Matching.skillPart` uses full credit only for combined searches, retaining strengths for reasons | `combinedGivesFullCreditForHeldSkillsButKeepsReasonOrder`, `combinedPagesKeepTheirScaleAcrossSafetyStopAndRecovery`, `combinedDigestUsesTheSameCutoffAsForYouAndBrowse` |
 | MA-14, MA-1, MA-3, MA-3a, MA-4, SF-4 | `ScoringF`, `Matching.scorePrepared`, `Meaning`, `RoleLabels`, `MatchingJobsRead` | `ScoringFTest`, `combinedScoreDrivesCardsOrderBandsMinimumAndBrowse` |
 | MA-6, MA-7, MA-12 safety stop and MA-14 paging | `JobVectors`, `MatchingJobs.Ranking`, `MatchingJobs.Snapshot`, `MatchingJobs.page` | `combinedPagesKeepTheirScaleAcrossSafetyStopAndRecovery`, `meaningStaysWithinItsLimitsForTwentyThousandJobs`, `measureCombinedPages` |
 | MA-11, AL-2, MA-14 off | `MatchingJobs.scoreBrowse`, `AlertPublisher.scan` | `combinedDigestUsesTheSameCutoffAsForYouAndBrowse`, recorded `switchedOffEveryAnswerIsTheOneFromBeforeTheFeature` and `switchedOffTheDigestsAreTheOnesFromBeforeTheFeature` with SQL counters |
-| MA-14, MA-3a, MA-6 pre-cap Best match order | `Matching.Scored.rankPercent`, `MatchingJobs.Ranking.add` | `bestMatchOrdersCappedJobsByFullFitEvenOnLaterPages` checks 85/70/62 shown at 59, stated 58, Newest, minimum 60 and continuation |
+| MA-14, MA-3a, MA-6 pre-cap Best match order | `Matching.Scored.rankPercent`, `MatchingJobs.Ranking.add` | `bestMatchOrdersCappedJobsByFullFitEvenOnLaterPages` checks three capped scores shown at 59, stated 72, Newest, minimum 60 and continuation |
 | MA-14 level coverage, independent MA-12 deadline | `039_job_vectors.sql`, `Store.RefreshRoles`, `CheckVectorsAndRoles`, `job-vectors --check`, `JobVectors.next` | `TestLevelCompletionSurvivesFailure`, `combinedNeedsFreshLevelCoverageButStandaloneMeaningDoesNot` cover missing, expired, 89%, 90%, failure, recovery and both earlier deadlines |
 
 ## Hidden tech publication

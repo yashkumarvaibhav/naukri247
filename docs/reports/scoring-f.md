@@ -2,6 +2,12 @@
 
 ## Progress
 
+- 2026-12-25 — `task/listed-skills` gives every held skill 1000 in the MA-14 sum only. MA-4 ordering and MA-1 (including fallback) keep actual strengths. The alert fixture now uses listed skills alone and still expects 89/83 in both views with only 89 sent.
+- Listed Go, Java and React in the combined cards fixture (IDs ending 003, 001, 005, 002) move 96→100, 94→100, 74→87 and 68→82. With Go alone required, active coverage moves 72→77. Recorded MA-1 values stay unchanged.
+- Capped-order fixture 004 moves 58→72 ahead of the three 59s and passes minimum 60. Its first page moves 74→87. Across a safety stop the saved first page moves 94→100 and its tail (003, 002, 001) moves 74→87, 58→72, 94→100.
+- The 20,000-job MA-14 fixture moves 21→35 for negative meaning and 51±1→65±1 for aligned vectors. MA-1 remains 83.
+- [API run 51795942510](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51795942510) passed on `4f7b4e3` (341 tests plus 2 verification tests, no skips, connected browser checks and formatting). The first run on `5abf222` caught an incomplete alert profile and stale benchmark expectations. Both fixture issues are fixed.
+
 - 2026-12-25 — Design on `task/scoring-f` from `dc430a2`. Default off. No rollout.
 - Review follow-up in `403293f` (order), `0ade772` (level completion) `15d12ac` (background safety stop) and `8d44bc6` (view permissions test and formatting). See [current results](#results-for-8d44bc6).
 - Design pushed in `4af4e94`, crawler in `5377355`, marks in `c46b6f7`, search and alerts in `8330cb6`. Measurement fixture in `df5165d`, optimized scorer in `25cfd9a`, initial verification in `1bfac75`.
@@ -23,7 +29,7 @@ The ranker takes one ready vector generation before choosing SQL filters. MA-12 
 
 | Part | MA-14 |
 |---|---|
-| Base | Skills 45, role 20, years 25, place 10, using existing per-mille components |
+| Base | Skills 45, role 20, years 25, place 10, using full credit for held skills |
 | Meaning | 250 × (cosine − 0.73), clipped to ±30, replacing standalone 125 and ±15. With no targets, use 0.86 × cosine + 0.169 first |
 | Person | Search upper bound, else lower. Years 0, 1, 2–3, 4–5, 6–8, 9+ give levels 0.7, 1.2, 1.7, 2.4, 3.0, 3.6 |
 | Cost | Ignore the first 0.6 levels of difference. Subtract 16 per excess level above the person or 12 below |
