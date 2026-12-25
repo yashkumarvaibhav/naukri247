@@ -1609,3 +1609,10 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
 | LJ-8, LJ-12, LJ-13, AD-1, staff catalog | `published_jobs`, `published_hold_revision`, `OutageCatalog`, `AdminCatalog`, `admin-suite.ts` | `hiddenTechUsesCurrentFieldsButNeverEntersTheSavedCopy` (switch on, both reads unavailable, restart), `publicationHoldHidesEverySurfaceUntilACleanExport`, `outageFallbackServesAFenceBoundExportWhenJobsReadsFail`, `admin-suite.test.ts` |
 | MA-6, AL-2, recorded answers and cost | `MatchingJobsRead.newJobs`, `alertCandidates`, `published_matching_jobs` | `aResolvedJobAboveTheAlertCheckpointIsNotNew`, recorded matching and digest tests |
 | CR-6, LJ-2, MA-6, AL-2, staff catalog cost | `publication_candidates.canonical_id`, `hidden_tech_roles`, `hidden_tech_picks`, `catalog_admin_jobs` | `TestCompanyLadderCost/RoleRefresh/HiddenTech` verifies JIT off, the off-state scan and answers, four public readers and staff list, count and Published count against main. Only the enabled search scales the baseline by 20,500 / 20,000 |
+
+## Card information (2026-12-25)
+
+| Requirement | Implementation | Checks |
+|---|---|---|
+| MA-1, MA-3, MA-3a, MA-4, MA-7, MA-11, MA-14 | `Matching.cardInformation` and `MatchingJobs` expose job facts separately from ranking. `for-you.ts`, `live.ts` and `render.ts` share the explanation. | `MatchingTest` covers both scoring modes, required and preferred skills and empty profiles. `MatchingJobsIntegrationTest` compares recorded searches excluding the new field and checks Browse parity. `facts.test.ts`, `for-you.spec.ts` and `card-information.spec.ts` cover compatibility, suggested ranges, signed-out views, all four messages and responsive screenshots. |
+| Admin Jobs publication | `admin-suite.ts` places the hint under the company in both permission paths. | `admin-suite.test.ts` checks published content. `card-information.spec.ts` checks unpublished placement and captures the card. |

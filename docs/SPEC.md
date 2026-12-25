@@ -967,6 +967,13 @@ provide a bounded re-extraction plan for previously stored listings.
   still limit the band.
 - **MA-4 Why this job:** up to 3 matched skills, up to 2 missing skills, and one line each for experience and
   location fit.
+  Return `cardInformation` on ranked cards and inside the personal MA-11 `match` only.
+  No skills means both required and preferred lists on the current job are empty, independent
+  of the profile and any hits or misses. Unusable employer years take priority (`unclear_years`).
+  Missing or suggested years give `no_years` or, with neither skill list populated,
+  `no_years_or_skills`. With verified employer years return `no_skills` or `complete`.
+  This is display information only. Preserve MA-1 and MA-14 percentages, bands, reasons,
+  filtering, ordering, MA-7 paging and alerts. Keep the existing fields for older clients.
 - **MA-5 Fresher tiers (D-084, D-180):** flag a job on an employer-stated minimum of 0–1 years, affirmative
   applicant eligibility (including eligible graduation batches), or a title that names an early-career
   role. An employer minimum of 2+ years, a senior title, or conflicting eligibility prevents the flag.

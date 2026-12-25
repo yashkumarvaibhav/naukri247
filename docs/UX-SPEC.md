@@ -334,6 +334,18 @@ Opening a ranked card places **Why this job** above the existing detail, with up
 two missing skills, and one line each for experience and location. A listing edit can leave an explanation
 unavailable. The panel pager follows the loaded ranked cards, including appended pages.
 
+**Missing job information (MA-4, MA-11).** Use the normal text colour (`--text`) on For you
+cards, in Why this job and on All jobs cards with personal scores. Show at most one line.
+
+- `no_years` — Not enough information: the post gives no years of experience
+- `no_skills` — Not enough information: the post names no skills
+- `no_years_or_skills` — Not enough information: the post gives no years or skills
+- `unclear_years` — Not enough information: the years in the post aren't clear
+
+Keep **Naukri24x7 suggested** ranges and any separate level explanation. Omit the redundant
+“Experience not stated.” or unusable range sentence. With an older API, use the unverified
+flag and experience reason for years only. Never infer absent skills from an empty match list.
+
 Scrolling or **Load more jobs** appends results in their current order. **New jobs — refresh** appears when the
 API detects arrivals. **Refresh results** starts again when a cursor expires. A capped search explains that
 it used the newest 20,000 eligible jobs and offers **Narrow search**, with posted-within and location controls.
@@ -704,6 +716,9 @@ with “Coverage data is temporarily unavailable” and **Try again**.
 `/admin` is not in the header or footer. A signed-out visit goes to the existing sign-in page and
 returns to `/admin`. A query on `/admin` is removed. The page uses the naukri24x7 shell, both themes,
 and the same private no-store response as other signed-in pages.
+
+In **Admin → Jobs**, show the publication hint inside the selected job card immediately
+below its company name, including when the viewer has read-only access.
 
 The title is **Owner dashboard**. KPI cards show the value, the unit and the time range. Labels in one row share a single area, so the large numbers line up when one label wraps. A desktop row holds four cards. At 360 px the cards are two across, and catalog freshness uses the full width so its value stays on one line:
 
