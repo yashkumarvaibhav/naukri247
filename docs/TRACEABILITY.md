@@ -1634,3 +1634,14 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
 | MA-4, MA-11, MA-15 | `for-you.ts`, `live.ts`, `render.ts` | `web/browser/card-information.spec.ts` |
 
 [Design, measurements and release steps](reports/match-judge.md)
+
+## Room for jobs · 2026-12-25
+
+| Requirements | Implementation | Evidence |
+|---|---|---|
+| CR-7, LJ-1, LJ-11, SF-2…6, MA-6 | Migration 043, statement triggers, private typed projection and inclusive IST dates, crawler `check-matching` and scheduled repair | `TestReadyMatchingPublication`, `TestMatchingCheckAndRepair` |
+| MA-1…7, MA-11…15, AL-2 | `MatchingJobsRead` selection and fallback, original scorer and judge | `readyRankingTracksChangesAndFallsBackWithoutMixingPartialRows`, `readyRecordedSearchesAndBrowse`, `readyRecordedDigests`, `readyJudgeKeepsAllPrivacyAndVersionChecks`, `readyJudgeDigest` |
+| MA-6, MA-7, MA-9, MA-12 | `MatchingJobs` entry budget, `JobVectors`, `for-you.ts` | `ReadyLimitsTest`, `JobVectorsTest`, `MatchingSnapshotsTest`, connected For you browser test, manual `tools/RoomBenchmark.java` |
+| LJ-13 | `OutageCatalog`, `snapshot.ts`, `http.ts`, `render.ts` | `BoundedCatalogTest`, `JobsIntegrationTest`, `http.test.ts` |
+
+[Measurements, migration and switch-over](reports/room-for-jobs.md)

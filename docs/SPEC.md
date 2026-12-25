@@ -57,7 +57,10 @@ the database stays in East Asia until Q-01's move before broad launch.
 - **RL-4 Database role.** The API uses its own login that owns only the `app` schema (Flyway runs V001+ at
   start). In `jobs` it has read-only access to the crawler's `jobs.published_jobs`, `jobs.catalog_status`,
   `jobs.published_matching_jobs`, `jobs.published_coverage_boards` and `jobs.catalog_activity` views
-  (LJ-1, LJ-7, LJ-8, LJ-12 and §8).
+  (LJ-1, LJ-7, LJ-8, LJ-12 and §8). Migration 043 adds column-level SELECT on
+  `jobs.published_ready_matching_jobs` (the 040 matching columns) and
+  `jobs.published_matching_status.complete`. The private table and maintenance functions
+  stay under crawler ownership.
   Role SQL in the repo uses placeholders for passwords.
 - **RL-5 Privacy notice (SE-3, first part).** A plain `/privacy` page linked from sign-up and the footer:
   what is stored, where (Azure East Asia, Cloudflare; email via Resend; Google only if the user picks it),
@@ -275,7 +278,12 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   from `jobs.published_jobs` with the actual export time, the qualifying refresh timestamp from
   LJ-7 and each row's `lastCheckedAt`. Refresh after qualifying scheduled crawls without requiring
   a new Worker or API release for each export. Publish a complete validated version atomically.
-  A failed, partial, invalid or older export must leave a newer valid version available. Reject
+  Take the newest prefix ordered by `listed_at DESC, id DESC` up to 20,000 jobs and 8 MiB
+  of UTF-8 JSON including the envelope. For a bounded subset only, include `partial: true`
+  in the v1 envelope. Keep `jobCount` equal to the records actually saved. The API and
+  Worker accept the original five fields or the same fields with that exact marker.
+  Append a subset notice on saved lists and details. A failed, interrupted, invalid or
+  older export must leave a newer valid version available. Reject
   unknown schemas, malformed timestamps and invalid payloads. Protect live snapshots with private
   server-side storage and keep them out of source, public CI artifacts, static assets and logs.
   Public CI uses authored fixture data. Retain the owner-only exact-SHA release and rollback checks.
@@ -998,14 +1006,29 @@ provide a bounded re-extraction plan for previously stored listings.
   **Best match** orders each band by descending percentage, then newest listing time, then descending job ID.
   **Newest** orders each band by newest listing time, then descending job ID. Listing time uses the posted date
   when available and the first-seen date otherwise.
+  Rank up to 1,00,000 eligible candidates. Keep up to four lists per account and 64
+  overall, evicting the oldest lists to remain within 1,280,000 ranked entries.
+  - **Ready matching facts (043).** Store the typed output of `published_matching_jobs`
+    with each job's inclusive apply-by date and latest qualifying source deadline
+    (maximum of each source's IST date plus 7 or 14 days). Before the confirmation
+    backfill the latter has no limit. Compare both dates with the current IST day
+    at read time. Preserve the canonical view for comparison and rollback.
+    Update on job, source, company name, platform, moderation, quarantine, hold,
+    role, level, hidden-tech switch and backfill changes in the writing transaction.
+    Use `NAUKRI247_READY_MATCHING=on` after a restart for candidate, page, watermark,
+    browse score and digest reads. Default off. Without the projection or a complete
+    fill, serve the original view. Keep tracker visibility and all scoring rules.
+    Run `naukri247 check-matching` to compare both forms. Report missing, extra,
+    date and fact differences. Use `--apply` to repair and recheck in one transaction.
+    Scheduled crawls perform this check and repair before the completion ping.
 - **MA-7 Infinite scroll:** the first page shows ~20 jobs; scrolling loads the next 20 from the snapshot (cursor
   paging, no OFFSET). Band headers appear as the user scrolls into them. If a crawl lands meanwhile, a small
   "New jobs — refresh" pill appears instead of changing the list under the user.
 - **MA-8 Saved copy for outages (WE-1, later slice):** each time a user's **default** search is scored, the first ~50 results
   (cards only) are written to Cloudflare KV, so a returning user still sees their last list if the API or database is
   down.
-- **MA-9 Budget:** a search with ≤20k candidates returns its first page in < 800 ms on the free servers; above that,
-  narrow candidates first (posted-within and location filters, newest first) and say so in the UI.
+- **MA-9 Budget:** target <800 ms for ≤20k candidates and <3 seconds through 1,00,000.
+  Above that cap rank the newest eligible jobs and offer posted-within and location filters.
 - **For you browser contract (05c–05e).** The Jobs workspace exposes **For you** alongside **All jobs** after the signed-in
   gate. It uses a same-origin, CSRF-checked `POST /api/matching/jobs`, with a JSON body and no query string.
   The saved profile must satisfy PR-5. The API uses its typed matching projection (014), the published
@@ -1016,7 +1039,7 @@ provide a bounded re-extraction plan for previously stored listings.
   A cursor with a different sort returns `409 matching_filters_changed`. Refresh, profile saves, filter apply,
   chip removal, sort changes, search switches and resets start at the first page. A
   cursor expiry offers refresh. Profile or filter conflicts restart a paged search. Rate limiting respects
-  `Retry-After`. The 20,000-candidate cap offers posted-within and location controls.
+  `Retry-After`. The 1,00,000-candidate cap offers posted-within and location controls.
   The ranked view holds its data in the tab while open. Session loss and account changes clear it.
   Matching responses use `Cache-Control: private, no-store`. Cursors, search overrides, sort, profile data and
   explanations stay out of URLs, browser storage and shared caches. A job opened from this view uses its
@@ -1052,7 +1075,7 @@ provide a bounded re-extraction plan for previously stored listings.
     (`meaning-table.json`, written by `crawler/tools/meaning/refit.sh`). It exists only during a search and is
     never stored, logged or sent. Custom skills and catalog skills without a vector are left out. CI fails when
     more than 1% of the catalog has none.
-  - **In the API:** job vectors are held in memory, at most 40,000 jobs. One background step a minute reads them:
+  - **In the API:** job vectors are held in memory, at most 1,00,000 jobs. One background step a minute reads them:
     all at the start and once a day, otherwise those with a higher `revision`. It builds the next state from one
     database snapshot and publishes it when it is complete. Searches, All jobs and alerts take the published state
     and never query the vector tables. So a new vector counts within about a minute, a changed text at once.
@@ -1063,7 +1086,7 @@ provide a bounded re-extraction plan for previously stored listings.
     adjustment was zero or the job had no vector.
   - **Safety stop:** the API uses the signal only while the last finished `job-vectors` run is at most 3 days old and
     covers at least 90% of the published jobs. It reads that record in the background, at most once a minute. A run
-    cut short by `--limit` does not count as finished. Above 40,000 jobs the feature pauses for 6 hours at a time.
+    cut short by `--limit` does not count as finished. Above 1,00,000 jobs the feature pauses for 6 hours at a time.
     Each new search checks the published state's monotonic deadline in memory. It expires 72 hours after
     the last finished run or 10 minutes after the last successful refresh, whichever is earlier. A stalled
     refresh cannot renew it. Only the refresh connection gets a 65-second network timeout, restored before

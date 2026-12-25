@@ -348,7 +348,7 @@ flag and experience reason for years only. Never infer absent skills from an emp
 
 Scrolling or **Load more jobs** appends results in their current order. **New jobs — refresh** appears when the
 API detects arrivals. **Refresh results** starts again when a cursor expires. A capped search explains that
-it used the newest 20,000 eligible jobs and offers **Narrow search**, with posted-within and location controls.
+it used the newest 1,00,000 eligible jobs and offers **Narrow search**, with posted-within and location controls.
 Unavailable results and validation errors use quiet in-page messages. A profile save or applying filters
 starts a fresh ranked list. The first branded wait uses the 300 ms delay. The workspace layout and themes
 apply to both views. The ranked view stays in memory, with ordinary job URLs for the detail panel.
@@ -643,7 +643,7 @@ days out of the encrypted account backups.
 | No live jobs with Freshers | "No jobs for freshers match these filters right now." + Show early-career jobs + Clear experience level |
 | No live jobs with Early career | "No early-career jobs match these filters right now." + Clear experience level |
 | Backend down | "We can't reach our servers right now. You're seeing your list from 3 hours ago." |
-| Live jobs unreadable, saved list shown (03b-lite) | "We can't reach our servers right now. You're seeing the saved list, updated 2 days ago." (minutes / hours / days from the snapshot time) |
+| Live jobs unreadable, saved list shown (03b-lite) | "We can't reach our servers right now. You're seeing the saved list, updated 2 days ago." (minutes / hours / days from the snapshot time). For a bounded copy append “This list shows only the newest jobs that fit in the saved copy.” |
 | Live jobs unreadable, no confirmed saved jobs (14g) | Use the existing calm jobs-unavailable state. The dated saved-list notice appears when showing saved jobs and uses the actual export time. A detail missing from the eligible saved list uses **Job unavailable right now**. Signed-out and session-unavailable journeys follow their usual account or shared-preview screens. |
 | Type filter in the saved list | "The saved list doesn't have job types, so that filter is paused until live jobs are back." |
 | Experience level in the saved list | "The experience-level filter is paused while you're viewing the saved list." |
