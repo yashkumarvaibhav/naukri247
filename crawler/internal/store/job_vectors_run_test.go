@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -96,5 +97,27 @@ func TestJobVectorsRunFillsTheDatabase(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT count(DISTINCT vector), (SELECT jobs_with_vector FROM jobs.job_vector_state)
 		FROM jobs.job_vectors`).Scan(&distinct, &finished); err != nil || distinct != 3 || finished != 3 {
 		t.Fatalf("stored: %d %d %v", distinct, finished, err)
+	}
+
+	// The oldest job is shown. A newer pair straddles the length threshold
+	// in Unicode characters, while both are well over 200 bytes.
+	in.Postings[0].Plain = "A different posting."
+	for i := 1; i <= 2; i++ {
+		in.Postings[i].Plain = strings.Repeat("क", 198+i)
+		in.Postings[i].TechUnsure = true
+	}
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	if result, err := meaning.Run(ctx, s, limited); err != nil || !result.Partial || result.Pending != 3 || result.Counts != (store.VectorCounts{Published: 1, WithVector: 1}) {
+		t.Fatalf("shown job did not go first: %+v %v", result, err)
+	}
+	if result, err := meaning.Run(ctx, s, opt); err != nil || result.Saved != 2 || result.RolesWritten != 2 || result.Counts.Published != 1 {
+		t.Fatalf("unsure pass: %+v %v", result, err)
+	}
+	var valid bool
+	if err := pool.QueryRow(ctx, `SELECT array_agg(text_chars ORDER BY job_id)='{199,200}' AND count(lead)=2 AND count(job_level)=2
+		FROM jobs.job_vectors JOIN jobs.job_roles USING(job_id) WHERE job_id IN (2,3)`).Scan(&valid); err != nil || !valid {
+		t.Fatalf("missing lead, level or character count: %v", err)
 	}
 }
