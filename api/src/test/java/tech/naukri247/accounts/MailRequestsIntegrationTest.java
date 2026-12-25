@@ -22,7 +22,8 @@ class MailRequestsIntegrationTest extends JobsIntegrationSupport {
   private static final String RECORDED = "mail-requests-before-branding.json";
   private static final String COMPANY = "Synthetic Mail Company";
   private static final long BASE = 151000;
-  private static final List<String> SKILLS = List.of("Required0", "Required1", "Required2");
+  private static final List<String> SKILLS =
+      List.of("Required0", "Required1", "Required2", "Required3", "Required4");
   private static final List<String> STEP_UPS =
       List.of("password", "two_step_on", "two_step_off", "recovery", "delete");
 
