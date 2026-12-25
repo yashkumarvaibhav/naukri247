@@ -1,14 +1,17 @@
 package tech.naukri247.accounts;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -37,10 +40,18 @@ final class Meaning {
   /** A rule, or the reason why the feature is off. */
   record Setting(Rule rule, String off) {}
 
+  private final Supplier<Table> source;
   private volatile Rule rule;
   private volatile Table table;
+  private boolean unusable;
 
+  @Autowired
   Meaning(Environment env) {
+    this(env, Table::read);
+  }
+
+  Meaning(Environment env, Supplier<Table> source) {
+    this.source = source;
     var setting =
         setting(
             env.getProperty("NAUKRI247_MEANING_MATCH"),
@@ -82,17 +93,30 @@ final class Meaning {
     if (next == null) table = null;
   }
 
-  /** Read on first use, so an API with the switch off does not keep it in memory. */
+  /**
+   * Read on first use, so an API with the switch off does not keep it in memory. Null when the file
+   * is unusable. That switches the feature off until the next start, with one warning.
+   */
   Table table() {
     var known = table;
     if (known != null) return known;
     synchronized (this) {
-      if (table == null) table = Table.read();
+      if (table != null || unusable) return table;
+      try {
+        table = source.get();
+      } catch (IllegalStateException e) {
+        unusable = true;
+        rule = null;
+        LOG.warn("Match by meaning is off: {}", e.getMessage());
+      }
       return table;
     }
   }
 
-  /** What {@code crawler/tools/meaning/fit_table.py} wrote: one signed byte per number. */
+  /**
+   * What {@code crawler/tools/meaning/fit_table.py} wrote: one signed byte per number. Everything in
+   * it is checked when it is read. One bad vector or number makes the whole table unusable.
+   */
   static final class Table {
     final String model;
     final String recipe;
@@ -115,19 +139,34 @@ final class Meaning {
       firstScale = positive(scales.path("first"));
       skillPower = finite(document.path("powers").path("skill"));
       rolePower = finite(document.path("powers").path("role"));
+      for (String quality : List.of("mean", "lowest_5_percent"))
+        finite(document.path("closeness").path(quality));
       for (var skill : document.path("skills").properties())
         skills.put(Matching.canonicalKey(skill.getKey()), vector(skill.getValue()));
       for (var role : document.path("roles").properties()) {
         roles.put(role.getKey(), vector(role.getValue().path(0)));
         firstRoles.put(role.getKey(), vector(role.getValue().path(1)));
       }
+      if (skills.isEmpty() || roles.isEmpty())
+        throw new IllegalStateException("incomplete meaning table");
     }
 
     static Table read() {
       try (var in = Meaning.class.getResourceAsStream(TABLE)) {
         if (in == null) throw new IllegalStateException("meaning table is missing");
-        return new Table(JsonMapper.builder().build().readTree(in));
+        return read(in);
       } catch (IOException e) {
+        throw new IllegalStateException("unreadable meaning table", e);
+      }
+    }
+
+    /** Whatever is wrong with the content, the failure is an {@link IllegalStateException}. */
+    static Table read(InputStream in) {
+      try {
+        return new Table(JsonMapper.builder().build().readTree(in));
+      } catch (IllegalStateException e) {
+        throw e;
+      } catch (RuntimeException e) {
         throw new IllegalStateException("unreadable meaning table", e);
       }
     }
@@ -159,7 +198,7 @@ final class Meaning {
         if (first != null) sum[i] += first[i] * firstScale;
         square += sum[i] * sum[i];
       }
-      if (!(square > 0)) return null;
+      if (!(square > 0 && square < Double.POSITIVE_INFINITY)) return null;
       var unit = new float[SIZE];
       double length = Math.sqrt(square);
       for (int i = 0; i < SIZE; i++) unit[i] = (float) (sum[i] / length);
@@ -175,7 +214,8 @@ final class Meaning {
     private static byte[] vector(JsonNode node) {
       byte[] vector = Base64.getDecoder().decode(node.asText());
       if (vector.length != SIZE) throw new IllegalStateException("wrong vector size");
-      return vector;
+      for (byte value : vector) if (value != 0) return vector;
+      throw new IllegalStateException("empty vector in the meaning table");
     }
 
     private static double positive(JsonNode node) {

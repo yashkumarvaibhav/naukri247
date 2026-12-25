@@ -164,7 +164,8 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
                 clock.instant().minusSeconds(60).atOffset(ZoneOffset.UTC),
                 BASE - 1,
                 BASE + 1,
-                10)
+                10,
+                false)
             .stream()
             .map(candidate -> candidate.opening().id())
             .toList());

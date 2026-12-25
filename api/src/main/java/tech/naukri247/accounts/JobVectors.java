@@ -3,31 +3,44 @@ package tech.naukri247.accounts;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
-import java.util.TreeMap;
 import java.util.concurrent.locks.ReentrantLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.DataAccessException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Job vectors in memory, one signed byte per number. All of them are read in the background after
- * the start and once a day. In between, every search asks only for higher revisions, so a job whose
- * text changed never meets its old vector. Whatever is missing or fails means today's score.
+ * Job vectors in memory, one signed byte per number.
+ *
+ * <p>Only {@link #refresh} reads them, in the background once a minute: all of them after the start
+ * and once a day, in between those with a higher revision. It builds the next state on the side
+ * from one database snapshot and publishes it when it is complete. Searches take the published
+ * state as it is. They never read or wait for the vector table.
+ *
+ * <p>A vector counts only for the text it was made from. Every job row brings the version of its
+ * current text along, so a job whose text changed cannot meet its old vector, however old the
+ * published state is. Whatever is missing or fails means today's score.
  */
 @Component
 final class JobVectors {
   static final int MAX_JOBS = 40_000;
-  static final int PAGE = 2_000;
+
+  /** More changes than this, for example after the first fill, are read as a full load. */
+  static final int MAX_CHANGES = 2_000;
+
   static final Duration RELOAD = Duration.ofDays(1);
-  private static final int PAGES_PER_SEARCH = 3;
+
+  /** After a state with too many jobs. Loading all of them again every minute would be a waste. */
+  static final Duration PAUSE = Duration.ofHours(6);
+
   private static final Logger LOG = LoggerFactory.getLogger(JobVectors.class);
 
   /** The safety stop: the last finished run is at most 3 days old and covers 90% of the jobs. */
@@ -36,42 +49,51 @@ final class JobVectors {
           + " AND jobs_with_vector::bigint * 10 >= published_jobs::bigint * 9"
           + " FROM jobs.published_job_vector_state WHERE model=? AND recipe=?";
 
+  /** Searches select this column while the feature is on. Without it they must not start to. */
+  private static final String TEXT_VERSION_SQL =
+      "SELECT text_version FROM jobs.published_matching_jobs LIMIT 0";
+
   private static final String CHANGES_SQL =
-      "SELECT job_id, revision, CASE WHEN model=? AND recipe=? THEN vector END"
+      "SELECT job_id, text_version, CASE WHEN model=? AND recipe=? THEN vector END, revision"
           + " FROM jobs.published_job_vectors WHERE revision > ? ORDER BY revision LIMIT ?";
   private static final String HIGHEST_SQL =
       "SELECT COALESCE(max(revision), 0) FROM jobs.published_job_vectors";
-  // Only jobs the site shows. Deleted and hidden ones leave the memory with this read.
+  // The view has no vector for hidden jobs, so they leave the memory with this read.
   private static final String ALL_SQL =
-      "SELECT job_id, vector FROM jobs.published_job_vectors WHERE model=? AND recipe=?"
-          + " AND vector IS NOT NULL AND job_id IN (SELECT id FROM jobs.published_matching_jobs)"
-          + " LIMIT ?";
+      "SELECT job_id, text_version, vector"
+          + " FROM jobs.published_job_vectors WHERE model=? AND recipe=?";
 
   private final Meaning meaning;
+  private final int limit;
+  private final Duration pause;
   private final JdbcTemplate read;
-  private final JdbcTemplate slowRead;
-  private final TransactionTemplate savepoint;
-  private final TransactionTemplate consistentRead;
+  private final TransactionTemplate snapshot;
   private final ReentrantLock refreshing = new ReentrantLock();
-  private volatile Loaded loaded;
-  private volatile boolean usable;
-  private volatile long loadedAt;
-  private volatile long warnedAt = System.nanoTime() - Duration.ofHours(1).toNanos();
 
+  // These belong to the thread that holds the lock.
+  private Loaded latest;
+  private long loadedAt;
+  private Long retryAt;
+  private boolean covered;
+
+  /** What searches use. Null means today's score for everyone. */
+  private volatile Loaded published;
+
+  @Autowired
   JobVectors(Jobs jobs, Meaning meaning) {
+    this(jobs, meaning, MAX_JOBS, PAUSE);
+  }
+
+  JobVectors(Jobs jobs, Meaning meaning, int limit, Duration pause) {
     this.meaning = meaning;
-    var source = jobs.read.getDataSource();
-    read = new JdbcTemplate(source);
-    read.setQueryTimeout(1);
-    slowRead = new JdbcTemplate(source);
-    slowRead.setQueryTimeout(60);
-    slowRead.setFetchSize(500);
-    var manager = jobs.a.tx.getTransactionManager();
-    savepoint = new TransactionTemplate(manager);
-    savepoint.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
-    consistentRead = new TransactionTemplate(manager);
-    consistentRead.setReadOnly(true);
-    consistentRead.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+    this.limit = limit;
+    this.pause = pause;
+    read = new JdbcTemplate(jobs.read.getDataSource());
+    read.setQueryTimeout(60);
+    read.setFetchSize(500);
+    snapshot = new TransactionTemplate(jobs.a.tx.getTransactionManager());
+    snapshot.setReadOnly(true);
+    snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
   }
 
   /** Points for the jobs of one search. */
@@ -86,53 +108,23 @@ final class JobVectors {
       this.jobs = jobs;
     }
 
-    /** 0 for a job without a vector. */
-    int of(long job) {
-      double cosine = jobs.cosine(job, profile);
+    /** 0 for a job without a vector for this version of its text. */
+    int of(long job, long text) {
+      double cosine = jobs.cosine(job, text, profile);
       return Double.isNaN(cosine) ? 0 : rule.points(cosine);
     }
   }
 
   /**
-   * Null means today's score for the whole search: switched off, paused, not loaded yet, or the
-   * read failed. Call it in the transaction that reads the jobs, before a repeatable read or after
-   * an ordinary one, so the vectors are never older than the job texts. A failure rolls back to a
-   * savepoint and leaves that transaction usable.
+   * Null means today's score for the whole search: switched off, paused or not loaded yet. Reads
+   * memory only.
    */
   Points points(Matching.PreparedSkills skills, List<String> roles) {
     var rule = meaning.rule();
-    if (rule == null || !usable) return null;
+    var state = published;
+    if (rule == null || state == null) return null;
     float[] profile = meaning.table().profile(skills.strength().keySet(), roles);
-    if (profile == null) return null;
-    try {
-      for (int page = 0; page < PAGES_PER_SEARCH; page++)
-        if (savepoint.execute(status -> catchUp(read)))
-          return loaded instanceof Loaded now ? new Points(rule, profile, now) : null;
-    } catch (DataAccessException | TransactionException e) {
-      warn("Job vector changes could not be read");
-    }
-    return null;
-  }
-
-  /** Reads one page of changes. True when that was the last one. */
-  private boolean catchUp(JdbcTemplate db) {
-    var base = loaded;
-    if (base == null) return true;
-    var changes =
-        db.query(
-            CHANGES_SQL,
-            (rs, i) -> new Change(rs.getLong(1), rs.getLong(2), rs.getBytes(3)),
-            meaning.table().model,
-            meaning.table().recipe,
-            base.revision,
-            PAGE);
-    if (changes.isEmpty()) return true;
-    synchronized (this) {
-      // A daily reload may have replaced the base with an older state. Then ask again from there.
-      if (loaded == null || loaded.revision < base.revision) return false;
-      loaded = loaded.after(changes);
-    }
-    return changes.size() < PAGE;
+    return profile == null ? null : new Points(rule, profile, state);
   }
 
   @Scheduled(initialDelayString = "PT5S", fixedDelayString = "PT1M")
@@ -140,105 +132,141 @@ final class JobVectors {
     refresh(RELOAD);
   }
 
-  /** The only place that reads the state of the last run, so at most once a minute. */
+  /** One at a time. The only place that changes what searches use. */
   void refresh(Duration reloadAfter) {
-    if (meaning.rule() == null) {
-      usable = false;
-      loaded = null;
-      return;
-    }
-    if (!refreshing.tryLock()) return;
+    refreshing.lock();
     try {
-      var table = meaning.table();
-      boolean covered =
-          read.query(USABLE_SQL, (rs, i) -> rs.getBoolean(1), table.model, table.recipe)
-              .contains(true);
-      if (covered != usable) LOG.info("Job vectors cover enough jobs: {}", covered);
-      var now = loaded;
-      if (covered
-          && (now == null
-              || now.wasteful()
-              || System.nanoTime() - loadedAt >= reloadAfter.toNanos())) load(table);
-      else if (covered) while (!savepoint.execute(status -> catchUp(slowRead))) Thread.onSpinWait();
-      usable = covered && loaded != null;
-    } catch (DataAccessException | TransactionException e) {
-      usable = false;
-      warn("Job vectors could not be loaded, trying again in a minute");
+      var table = meaning.rule() == null ? null : meaning.table();
+      if (table == null) {
+        latest = published = null;
+        retryAt = null;
+        return;
+      }
+      long start = System.nanoTime();
+      if (retryAt != null && start - retryAt < 0) return;
+      retryAt = null;
+      var base = start - loadedAt >= reloadAfter.toNanos() ? null : latest;
+      publish(snapshot.execute(status -> next(table, base)), start);
+    } catch (RuntimeException e) {
+      // Exceptions can contain SQL parameters.
+      published = null;
+      LOG.warn("Job vectors could not be read, trying again in a minute");
     } finally {
       refreshing.unlock();
     }
   }
 
-  private void load(Meaning.Table table) {
-    long start = System.nanoTime();
-    var next =
-        consistentRead.execute(
-            status -> {
-              long revision = slowRead.queryForObject(HIGHEST_SQL, Long.class);
-              var state = new Loaded[] {Loaded.empty(revision)};
-              // Small parts, so the memory never holds all rows twice.
-              var part = new ArrayList<Change>();
-              slowRead.query(
-                  ALL_SQL,
-                  (RowCallbackHandler)
-                      rs -> {
-                        part.add(new Change(rs.getLong(1), revision, rs.getBytes(2)));
-                        if (part.size() < Loaded.BLOCK) return;
-                        state[0] = state[0].with(part);
-                        part.clear();
-                      },
-                  table.model,
-                  table.recipe,
-                  MAX_JOBS + 1);
-              var all = state[0].with(part);
-              return all.size() > MAX_JOBS ? null : all;
-            });
-    synchronized (this) {
-      loaded = next;
+  /** Without a state there are too many jobs. */
+  private record Next(boolean covered, boolean all, Loaded state) {}
+
+  private Next next(Meaning.Table table, Loaded base) {
+    // A blocked table must not keep one of the few connections for long.
+    read.execute("SET LOCAL lock_timeout = '2s'");
+    if (!read.query(USABLE_SQL, (rs, i) -> rs.getBoolean(1), table.model, table.recipe)
+        .contains(true)) return new Next(false, false, null);
+    read.query(TEXT_VERSION_SQL, (RowCallbackHandler) rs -> {});
+    if (base != null) {
+      var changes =
+          read.query(
+              CHANGES_SQL,
+              (rs, i) -> new Change(rs.getLong(1), rs.getLong(2), rs.getBytes(3), rs.getLong(4)),
+              table.model,
+              table.recipe,
+              base.revision,
+              MAX_CHANGES + 1);
+      var state = changes.size() > MAX_CHANGES ? null : base.with(changes, limit);
+      if (state != null) return new Next(true, false, state);
     }
-    loadedAt = System.nanoTime();
-    if (next == null) warn("More than " + MAX_JOBS + " job vectors, match by meaning stays off");
-    else
-      LOG.info(
-          "Loaded {} job vectors in {} ms",
-          next.size(),
-          Duration.ofNanos(System.nanoTime() - start).toMillis());
+    return new Next(true, true, everything(table));
   }
 
-  /** Number of jobs in memory. */
+  private Loaded everything(Meaning.Table table) {
+    long revision = read.queryForObject(HIGHEST_SQL, Long.class);
+    return read.query(
+        ALL_SQL,
+        (ResultSetExtractor<Loaded>)
+            rs -> {
+              var state = Loaded.empty(revision);
+              // Small parts, so the memory never holds all rows twice.
+              var part = new ArrayList<Change>(Loaded.BLOCK);
+              while (rs.next()) {
+                byte[] vector = rs.getBytes(3);
+                if (vector == null) continue;
+                part.add(new Change(rs.getLong(1), rs.getLong(2), vector, revision));
+                if (part.size() < Loaded.BLOCK) continue;
+                state = state.with(part, limit);
+                if (state == null) return null;
+                part.clear();
+              }
+              return state.with(part, limit);
+            },
+        table.model,
+        table.recipe);
+  }
+
+  private void publish(Next next, long start) {
+    if (next.covered != covered) LOG.info("Job vectors cover enough jobs: {}", next.covered);
+    covered = next.covered;
+    if (!covered) {
+      published = null;
+      return;
+    }
+    if (next.state == null) {
+      latest = published = null;
+      retryAt = System.nanoTime() + pause.toNanos();
+      LOG.warn("More than {} job vectors, match by meaning pauses for {}", limit, pause);
+      return;
+    }
+    if (latest != null && next.state.revision < latest.revision) {
+      // Only a database that went back in time does this. Start again from nothing.
+      latest = published = null;
+      LOG.warn("The job vectors are older than the ones in memory, loading all in a minute");
+      return;
+    }
+    latest = published = next.state;
+    if (!next.all) return;
+    loadedAt = start;
+    LOG.info(
+        "Loaded {} job vectors in {} ms",
+        latest.size(),
+        Duration.ofNanos(System.nanoTime() - start).toMillis());
+  }
+
+  /** Number of jobs that searches can use. */
   int size() {
-    var now = loaded;
-    return now == null ? 0 : now.size();
+    var state = published;
+    return state == null ? 0 : state.size();
   }
 
-  private void warn(String message) {
-    // One line per minute at most. Exceptions can contain SQL parameters.
-    long now = System.nanoTime();
-    if (now - warnedAt < Duration.ofMinutes(1).toNanos()) return;
-    warnedAt = now;
-    LOG.warn(message);
-  }
-
-  /** A null vector removes the job. */
-  record Change(long job, long revision, byte[] vector) {}
+  /** Without a vector the job is removed. */
+  record Change(long job, long text, byte[] vector, long revision) {}
 
   /**
-   * Fixed state for readers. A newer state shares the filled blocks and only writes places that no
-   * older state looks at.
+   * One fixed state. The next one shares the filled blocks and only writes places that this one
+   * does not look at. Only {@link #refresh} makes states, one after the other.
    */
   static final class Loaded {
-    private static final int BLOCK = 1_024;
+    static final int BLOCK = 1_024;
     final long revision;
+    // Sorted by job.
     private final long[] jobs;
+    private final long[] texts;
     private final int[] places;
     private final byte[][] vectors;
     private final float[][] lengths;
     private final int used;
 
     private Loaded(
-        long revision, long[] jobs, int[] places, byte[][] vectors, float[][] lengths, int used) {
+        long revision,
+        long[] jobs,
+        long[] texts,
+        int[] places,
+        byte[][] vectors,
+        float[][] lengths,
+        int used) {
       this.revision = revision;
       this.jobs = jobs;
+      this.texts = texts;
       this.places = places;
       this.vectors = vectors;
       this.lengths = lengths;
@@ -246,62 +274,113 @@ final class JobVectors {
     }
 
     static Loaded empty(long revision) {
-      return new Loaded(revision, new long[0], new int[0], new byte[0][], new float[0][], 0);
+      return new Loaded(
+          revision, new long[0], new long[0], new int[0], new byte[0][], new float[0][], 0);
     }
 
     int size() {
       return jobs.length;
     }
 
-    /** Replaced vectors keep their old place until the next full load. */
-    boolean wasteful() {
-      return used > jobs.length + jobs.length / 2 + BLOCK;
+    /** Places for vectors, including those that were replaced or removed since. */
+    int used() {
+      return used;
     }
 
     /**
-     * Adds what is newer than this state. Revisions appear in commit order, so everything up to
-     * {@link #revision} is already in here. A slower search may still bring such older changes.
+     * The state after these changes, or null when it would have more than {@code limit} jobs.
+     * Changes come in the order of their revisions.
      */
-    Loaded after(List<Change> changes) {
-      var newer = changes.stream().filter(change -> change.revision > revision).toList();
-      return newer.isEmpty() ? this : with(newer);
+    Loaded with(List<Change> changes, int limit) {
+      if (changes.isEmpty()) return this;
+      // The sort is stable, so the last change of a job stays the last one.
+      var sorted = new ArrayList<>(changes);
+      sorted.sort(Comparator.comparingLong(Change::job));
+      int most = jobs.length + sorted.size();
+      var next =
+          new Loaded(
+              sorted.stream().mapToLong(Change::revision).reduce(revision, Math::max),
+              new long[most],
+              new long[most],
+              new int[most],
+              Arrays.copyOf(vectors, blocks(used + sorted.size())),
+              Arrays.copyOf(lengths, blocks(used + sorted.size())),
+              0);
+      int size = 0, from = 0, place = used;
+      for (int i = 0; i < sorted.size(); i++) {
+        var change = sorted.get(i);
+        if (i + 1 < sorted.size() && sorted.get(i + 1).job == change.job) continue;
+        int at = Arrays.binarySearch(jobs, from, jobs.length, change.job);
+        int to = at < 0 ? -at - 1 : at;
+        copy(from, to, next, size);
+        size += to - from;
+        from = at < 0 ? to : to + 1;
+        double length = change.vector == null ? 0 : length(change.vector);
+        if (length == 0) continue;
+        next.put(change.vector, 0, (float) length, place);
+        next.jobs[size] = change.job;
+        next.texts[size] = change.text;
+        next.places[size++] = place++;
+      }
+      copy(from, jobs.length, next, size);
+      size += jobs.length - from;
+      if (size > limit) return null;
+      var state = next.cut(size, place);
+      return place > Math.min(limit, size + size / 2 + BLOCK) ? state.compact() : state;
     }
 
-    /** Callers take turns. Changes come in the order of their revisions. */
-    Loaded with(List<Change> changes) {
-      var place = new TreeMap<Long, Integer>();
-      int next = used;
-      long highest = revision;
-      int blocks = (used + changes.size() + BLOCK - 1) / BLOCK;
-      var nextVectors = Arrays.copyOf(vectors, Math.max(blocks, vectors.length));
-      var nextLengths = Arrays.copyOf(lengths, nextVectors.length);
-      for (var change : changes) {
-        highest = Math.max(highest, change.revision);
-        double length = change.vector == null ? 0 : length(change.vector);
-        if (length == 0) {
-          place.put(change.job, -1);
-          continue;
-        }
-        int block = next / BLOCK;
-        if (nextVectors[block] == null) {
-          nextVectors[block] = new byte[BLOCK * Meaning.SIZE];
-          nextLengths[block] = new float[BLOCK];
-        }
-        System.arraycopy(
-            change.vector, 0, nextVectors[block], (next % BLOCK) * Meaning.SIZE, Meaning.SIZE);
-        nextLengths[block][next % BLOCK] = (float) length;
-        place.put(change.job, next++);
+    private void copy(int from, int to, Loaded target, int at) {
+      System.arraycopy(jobs, from, target.jobs, at, to - from);
+      System.arraycopy(texts, from, target.texts, at, to - from);
+      System.arraycopy(places, from, target.places, at, to - from);
+    }
+
+    private Loaded cut(int size, int used) {
+      return new Loaded(
+          revision,
+          Arrays.copyOf(jobs, size),
+          Arrays.copyOf(texts, size),
+          Arrays.copyOf(places, size),
+          vectors,
+          lengths,
+          used);
+    }
+
+    /** The same jobs in new blocks, without the places of replaced vectors. */
+    private Loaded compact() {
+      var next =
+          new Loaded(
+              revision,
+              jobs,
+              texts,
+              new int[jobs.length],
+              new byte[blocks(jobs.length)][],
+              new float[blocks(jobs.length)][],
+              jobs.length);
+      for (int i = 0; i < jobs.length; i++) {
+        int old = places[i];
+        next.put(
+            vectors[old / BLOCK],
+            (old % BLOCK) * Meaning.SIZE,
+            lengths[old / BLOCK][old % BLOCK],
+            i);
+        next.places[i] = i;
       }
-      for (int i = 0; i < jobs.length; i++) place.putIfAbsent(jobs[i], places[i]);
-      place.values().removeIf(value -> value < 0);
-      var nextJobs = new long[place.size()];
-      var nextPlaces = new int[place.size()];
-      int i = 0;
-      for (var entry : place.entrySet()) {
-        nextJobs[i] = entry.getKey();
-        nextPlaces[i++] = entry.getValue();
+      return next;
+    }
+
+    private void put(byte[] from, int start, float length, int place) {
+      int block = place / BLOCK, row = place % BLOCK;
+      if (vectors[block] == null) {
+        vectors[block] = new byte[BLOCK * Meaning.SIZE];
+        lengths[block] = new float[BLOCK];
       }
-      return new Loaded(highest, nextJobs, nextPlaces, nextVectors, nextLengths, next);
+      System.arraycopy(from, start, vectors[block], row * Meaning.SIZE, Meaning.SIZE);
+      lengths[block][row] = length;
+    }
+
+    private static int blocks(int places) {
+      return (places + BLOCK - 1) / BLOCK;
     }
 
     private static double length(byte[] vector) {
@@ -311,10 +390,10 @@ final class JobVectors {
       return Math.sqrt(square);
     }
 
-    /** NaN for a job without a vector. {@code profile} has length 1. */
-    double cosine(long job, float[] profile) {
+    /** NaN without a vector for this version of the text. {@code profile} has length 1. */
+    double cosine(long job, long text, float[] profile) {
       int at = Arrays.binarySearch(jobs, job);
-      if (at < 0) return Double.NaN;
+      if (at < 0 || texts[at] != text) return Double.NaN;
       int place = places[at];
       byte[] block = vectors[place / BLOCK];
       int start = (place % BLOCK) * Meaning.SIZE;

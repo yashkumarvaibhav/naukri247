@@ -87,8 +87,8 @@ final class ScoringComparison {
   private Ranking baseline(Slate slate, List<Candidate> listed) {
     var filters = slate.filters();
     var prepared = matching.prepare(slate.profile(), filters.search().asOf());
-    var ranking = new MatchingJobs.Ranking(matching, prepared, filters);
-    listed.forEach(c -> ranking.add(c.job()));
+    var ranking = new MatchingJobs.Ranking(matching, prepared, filters, null);
+    listed.forEach(c -> ranking.add(c.job(), 0));
     var rows =
         ranking.sorted().stream()
             .map(r -> new Row(r.id(), r.score(), Matching.bandAt(r.band())))

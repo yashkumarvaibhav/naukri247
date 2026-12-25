@@ -406,7 +406,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             person.id, digest, Matching.ProfileSignals.fromDocument(profile.document()));
     var candidates =
         matchingRead.alertCandidates(
-            where, OffsetDateTime.parse("2000-01-01T00:00:00Z"), 100000, 100003, 20);
+            where, OffsetDateTime.parse("2000-01-01T00:00:00Z"), 100000, 100003, 20, false);
     assertEquals(
         List.of(100002L, 100003L), candidates.stream().map(row -> row.opening().id()).toList());
     var reset =
@@ -619,11 +619,11 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     for (var job : JobsIntegrationTest.jobs(tail)) assertNotNull(job.get("match"));
     assertEquals(slugs(first), slugs(browse(person, browse + "&before=" + tail.get("prev"))));
     assertEquals(List.of(), slugs(browse(person, browse + "&type=internship")));
-    assertTrue(matchingRead.browseOpenings(new Long[Jobs.PAGE + 1]).isEmpty());
+    assertTrue(matchingRead.browseOpenings(new Long[Jobs.PAGE + 1], false).isEmpty());
     assertEquals(
         List.of(100022L),
-        matchingRead.browseOpenings(new Long[] {100022L}).stream()
-            .map(Matching.JobOpening::id)
+        matchingRead.browseOpenings(new Long[] {100022L}, false).stream()
+            .map(row -> row.opening().id())
             .toList());
 
     // A working copy for For you does not change the saved default used by Browse.
@@ -783,7 +783,11 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     var keptAtOne = new HashSet<>(all);
     keptAtOne.removeAll(valid);
     var openings =
-        matchingRead.browseOpenings(all.stream().map(Long::valueOf).toArray(Long[]::new));
+        matchingRead
+            .browseOpenings(all.stream().map(Long::valueOf).toArray(Long[]::new), false)
+            .stream()
+            .map(MatchingJobsRead.BrowseOpening::opening)
+            .toList();
     assertEquals(all.size(), openings.size());
     var asOf = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
     var profile = searches.matchingProfile(person.id, asOf);
@@ -1180,6 +1184,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         List.of("100002", "100001", "100004"),
         slugs(page(person, search(years + ",\"minimumMatchPercent\":60", null))));
     vectorsFor(100004, -11);
+    vectors.refresh();
     var brief =
         page(person, search(years, null).replace("\"showMore\":true", "\"showMore\":false"));
     assertEquals(List.of("100002", "100001", "100003"), slugs(brief));
@@ -1208,6 +1213,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         var s = c.createStatement()) {
       s.executeUpdate("DELETE FROM jobs.job_vectors WHERE job_id=100003");
     }
+    vectors.refresh(Duration.ZERO);
     var tail = page(person, search(filters, (String) first.get("next")));
     assertEquals(
         List.of(
@@ -1526,26 +1532,32 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       assertEquals(
           List.of("100001=62 Good match", "100002=52 Possible match"), meaningPercents(person));
       vectorsFor(100001, 10);
+      vectors.refresh();
       assertEquals(moved, meaningPercents(person));
 
       // Another recipe is no use to this API.
       s.executeUpdate(
           "UPDATE jobs.job_vectors SET recipe='other',"
               + " revision=nextval('jobs.job_vector_revision') WHERE job_id=100002");
+      vectors.refresh();
       assertEquals(
           List.of("100001=72 Good match", "100002=62 Good match"), meaningPercents(person));
       vectorsFor(100002, -10);
+      vectors.refresh();
       assertEquals(moved, meaningPercents(person));
 
       // The view cannot be read: the search itself still works, and so does All jobs.
       s.execute("REVOKE SELECT ON jobs.published_job_vectors FROM naukri247_api");
       try {
+        assertEquals(moved, meaningPercents(person), "searches do not read the view");
+        vectors.refresh();
         assertEquals(plain, meaningPercents(person));
         assertTrue(
             card(browse(person, "/api/jobs?q=synthetic+engineer"), "100001").containsKey("match"));
       } finally {
         s.execute("GRANT SELECT ON jobs.published_job_vectors TO naukri247_api");
       }
+      vectors.refresh();
       assertEquals(moved, meaningPercents(person));
 
       // The safety stop, read by the background step and not by searches.
@@ -1596,6 +1608,90 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       vectors.refresh(Duration.ZERO);
       assertEquals(3, vectors.size());
     }
+  }
+
+  @Test
+  void aHiddenJobNeverComesBackWithTheVectorOfItsOldText() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      for (long id = 100001; id <= 100003; id++) job(c, id, "Pune", 1, 1, GO);
+    }
+    vectorsFor(100001, 10, 100002, -10, 100003, 5);
+    turnMeaningOn();
+    crawlerSql("UPDATE jobs.jobs SET tech_unsure=true WHERE id IN (100001, 100002)");
+    assertEquals(List.of("100003=67 Good match"), meaningPercents(person));
+    crawlerSql("UPDATE jobs.jobs SET title='Another synthetic engineer' WHERE id=100001");
+    vectors.refresh();
+    assertEquals(2, vectors.size(), "the text of one hidden job changed");
+    crawlerSql("UPDATE jobs.jobs SET tech_unsure=false WHERE id IN (100001, 100002)");
+    var back =
+        List.of("100003=67 Good match", "100001=62 Good match", "100002=52 Possible match");
+    assertEquals(back, meaningPercents(person));
+    vectors.refresh(Duration.ZERO);
+    assertEquals(back, meaningPercents(person));
+  }
+
+  /** The background step is the only reader, so only it can lose its connection. */
+  @Test
+  void aLoadThatBreaksHalfWayIsNeverUsed() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      job(c, 100001, "Pune", 1, 1, GO);
+    }
+    otherJobs(2_000);
+    vectorsFor(100001, 10);
+    otherVectors();
+    turnMeaningOn();
+    assertEquals(List.of("100001=72 Good match"), meaningPercents(person));
+    try (var threads = Executors.newVirtualThreadPerTaskExecutor();
+        var started = SqlGate.after("published_job_vectors WHERE model")) {
+      var reload = threads.submit(() -> vectors.refresh(Duration.ZERO));
+      started.await(reload);
+      // The first 500 of 2,001 rows are here.
+      assertEquals(
+          1,
+          db.queryForObject(
+              "SELECT count(*) FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND query LIKE"
+                  + " '%published_job_vectors WHERE model%' AND pg_terminate_backend(pid)",
+              Integer.class));
+      started.open();
+      reload.get();
+    }
+    assertEquals(0, vectors.size());
+    assertEquals(List.of("100001=62 Good match"), meaningPercents(person));
+    vectors.refresh();
+    assertEquals(List.of("100001=72 Good match"), meaningPercents(person));
+  }
+
+  @Test
+  void tooManyJobsPauseTheFeatureInsteadOfLoadingAgainAndAgain() throws Exception {
+    try (var c = crawler()) {
+      for (long id = 100001; id <= 100004; id++) job(c, id, "Pune", 1, 1, GO);
+    }
+    vectorsFor(100001, 1, 100002, 2, 100003, 3);
+    turnMeaningOn();
+    var small = new JobVectors(jobs, meaning, 3, JobVectors.PAUSE);
+    var eager = new JobVectors(jobs, meaning, 3, Duration.ZERO);
+    small.refresh();
+    eager.refresh();
+    assertEquals(3, small.size());
+    assertEquals(3, eager.size());
+    vectorsFor(100004, 4);
+    try (var loads = SqlGate.counter("published_job_vectors WHERE model")) {
+      small.refresh();
+      assertEquals(0, small.size());
+      assertEquals(1, loads.seen(), "one full load finds out whether it is really too many");
+      for (int i = 0; i < 5; i++) small.refresh();
+      assertEquals(0, small.size());
+      assertEquals(1, loads.seen(), "no further load during the pause");
+    }
+    eager.refresh();
+    assertEquals(0, eager.size());
+    crawlerSql("DELETE FROM jobs.jobs WHERE id=100001");
+    eager.refresh();
+    assertEquals(3, eager.size(), "after the pause it works again");
   }
 
   /** Memory and time with 20,000 jobs. The numbers go to the report. */
@@ -1663,6 +1759,28 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     report("20,000 vectors loaded in %d ms, held with the table: %.1f MB", load, held / 1e6);
     assertTrue(held < 25_000_000, "held " + held);
 
+    // The worst case for memory: every other place holds a replaced vector, a stalled search keeps
+    // that state, and the daily reload builds the next one beside it.
+    var changes = new ArrayList<Long>();
+    for (int round = 0; round < 5; round++) changes.add(replaceVectors(round * 1_900, 1_900));
+    var stalled =
+        vectors.points(
+            scorer.prepare(Matching.ProfileSignals.empty(), LocalDate.now()), List.of("backend"));
+    long worn = JobVectorsTest.used() - before;
+    start = System.nanoTime();
+    vectors.refresh(Duration.ZERO);
+    long reload = millisSince(start);
+    long both = JobVectorsTest.used() - before;
+    assertEquals(20_000, vectors.size());
+    java.lang.ref.Reference.reachabilityFence(stalled);
+    report("background step after 1,900 new vectors, ms: %s. Daily reload: %d ms", changes, reload);
+    report(
+        "held after 9,500 replacements: %.1f MB, with a second full state: %.1f MB",
+        worn / 1e6, both / 1e6);
+    assertTrue(both < 25_000_000, "held " + both);
+    // More changes than the step takes one by one: a full load.
+    report("background step after 5,000 new vectors: %d ms", replaceVectors(0, 5_000));
+
     // Alternate, so a slow phase of the machine hits both sides. The fastest runs are compared.
     String filters =
         "\"experienceMin\":null,\"experienceMax\":null,\"locations\":[],\"remoteIndia\":false";
@@ -1671,6 +1789,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     var person = user(true);
     save(person, 0, "Go");
     var rule = meaning.rule();
+    int[] percent = new int[2];
     for (int round = 0; round < 12; round++) {
       clock.advance(Duration.ofSeconds(61));
       boolean active = round % 2 == 1;
@@ -1680,12 +1799,50 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       var found = page(person, search(filters, null));
       (active ? on : off).add(millisSince(start));
       assertEquals(MatchingJobs.CANDIDATE_CAP, ((Number) found.get("snapshotCount")).intValue());
+      // These made-up vectors are far from every profile, so each job loses the most points. That
+      // shows that no run with the feature on fell back to the plain score.
+      int first = ((Number) JobsIntegrationTest.jobs(found).getFirst().get("matchPercent")).intValue();
+      if (round < 2) percent[round] = first;
+      assertEquals(percent[round % 2], first, "round " + round);
     }
+    assertEquals(percent[0] - rule.most(), percent[1]);
     meaning.use(rule);
+
+    // Searches while the background step replaces and tidies up what they read.
+    var during = new ArrayList<Long>();
+    try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+      for (int round = 0; round < 6; round++) {
+        clock.advance(Duration.ofSeconds(61));
+        long began = System.nanoTime();
+        var search = threads.submit(() -> page(person, search(filters, null)));
+        int from = round * 1_900;
+        while (!search.isDone()) replaceVectors(from, 1_900);
+        during.add(millisSince(began));
+        for (var job : JobsIntegrationTest.jobs(search.get()))
+          assertEquals(percent[1], ((Number) job.get("matchPercent")).intValue());
+      }
+    }
+    report("For you during such background steps, ms: %s", during);
+    long after = JobVectorsTest.used() - before;
+    report("held after all of this: %.1f MB", after / 1e6);
+    assertTrue(after < 25_000_000, "held " + after);
     Collections.sort(off);
     Collections.sort(on);
     report("For you with 20,000 jobs, ms: off %s, on %s", off, on);
     assertTrue(on.getFirst() - off.getFirst() < 100, "off " + off + " on " + on);
+  }
+
+  /** New vectors for some of the 20,000 jobs. Returns the milliseconds of the background step. */
+  private long replaceVectors(int from, int count) throws Exception {
+    crawlerSql(
+        "UPDATE jobs.job_vectors SET revision=nextval('jobs.job_vector_revision'),"
+            + " vector=decode(repeat(md5((job_id + revision)::text), 24), 'hex') WHERE job_id"
+            + " BETWEEN %d AND %d".formatted(100001 + from, 100000 + from + count));
+    long start = System.nanoTime();
+    vectors.refresh();
+    long took = millisSince(start);
+    assertEquals(20_000, vectors.size());
+    return took;
   }
 
   private void loadTwentyThousandJobs() throws Exception {

@@ -288,17 +288,26 @@ final class AlertPublisher {
     var query = searches.effectiveDefault(user, profile, utcDay(now)).search();
     var person = Matching.ProfileSignals.fromDocument(profile.document());
     var prepared = matching.prepare(person, query.asOf());
+    // Memory only. The delivery transaction does not wait for the vectors.
+    var points = read.points(prepared, query);
     var rows =
         read.alertCandidates(
-            read.filters(user, query, person), optedIn, after, through, SCAN_LIMIT + 1);
-    var points = read.points(prepared, query);
+            read.filters(user, query, person),
+            optedIn,
+            after,
+            through,
+            SCAN_LIMIT + 1,
+            points != null);
     var matches = new ArrayList<MatchingJobsRead.AlertOpening>();
     int count = Math.min(rows.size(), SCAN_LIMIT);
     for (int i = 0; i < count; i++) {
       var row = rows.get(i);
       var score =
           matching.scorePrepared(
-              prepared, query, row.opening(), points == null ? 0 : points.of(row.opening().id()));
+              prepared,
+              query,
+              row.opening(),
+              points == null ? 0 : points.of(row.opening().id(), row.text()));
       if ("Strong match".equals(score.band())
           && (query.minimumMatchPercent() == null
               || score.score() >= query.minimumMatchPercent())) {

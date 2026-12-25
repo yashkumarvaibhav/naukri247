@@ -2,11 +2,13 @@ package tech.naukri247.accounts;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.lang.management.ManagementFactory;
 import java.util.*;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.Test;
 
 class JobVectorsTest {
+  private static final int MANY = JobVectors.MAX_JOBS;
   private static final float[] PROFILE = profile();
 
   private static float[] profile() {
@@ -15,80 +17,129 @@ class JobVectorsTest {
     return unit;
   }
 
+  /** Every job has text version 1 unless a test says otherwise. */
   private static JobVectors.Change change(long job, long revision, double cosine) {
-    return new JobVectors.Change(job, revision, MeaningTest.jobVector(PROFILE, cosine));
+    return new JobVectors.Change(job, 1, MeaningTest.jobVector(PROFILE, cosine), revision);
+  }
+
+  private static JobVectors.Change gone(long job, long revision) {
+    return new JobVectors.Change(job, 1, null, revision);
+  }
+
+  /** Cheap vectors for tests with many jobs. */
+  private static List<JobVectors.Change> plain(long first, int count, long revision) {
+    return LongStream.range(first, first + count)
+        .mapToObj(
+            job -> {
+              var vector = new byte[Meaning.SIZE];
+              Arrays.fill(vector, (byte) (1 + (job + revision) % 100));
+              return new JobVectors.Change(job, 1, vector, revision);
+            })
+        .toList();
+  }
+
+  private static JobVectors.Loaded loaded(int jobs) {
+    var state = JobVectors.Loaded.empty(0);
+    for (int first = 0; first < jobs; first += 1_000)
+      state = state.with(plain(first, Math.min(1_000, jobs - first), 1), MANY);
+    return state;
   }
 
   @Test
   void changesReplaceAndRemoveJobsWithoutTouchingOlderStates() {
     var first =
         JobVectors.Loaded.empty(3)
-            .with(List.of(change(20, 4, 0.8), change(10, 5, 0.6), change(30, 6, 0.4)));
+            .with(List.of(change(20, 4, 0.8), change(10, 5, 0.6), change(30, 6, 0.4)), MANY);
     assertEquals(6, first.revision);
     assertEquals(3, first.size());
-    assertEquals(0.6, first.cosine(10, PROFILE), 0.002);
-    assertTrue(Double.isNaN(first.cosine(11, PROFILE)));
+    assertEquals(0.6, first.cosine(10, 1, PROFILE), 0.002);
+    assertTrue(Double.isNaN(first.cosine(11, 1, PROFILE)));
 
     var second =
         first.with(
             List.of(
                 change(10, 7, 0.9),
-                new JobVectors.Change(20, 8, null),
+                gone(20, 8),
                 change(5, 9, 0.5),
-                new JobVectors.Change(77, 10, null),
-                new JobVectors.Change(30, 11, new byte[10])));
-    assertEquals(11, second.revision);
-    assertEquals(2, second.size());
-    assertEquals(0.9, second.cosine(10, PROFILE), 0.002);
-    assertEquals(0.5, second.cosine(5, PROFILE), 0.002);
+                gone(77, 10),
+                new JobVectors.Change(30, 1, new byte[10], 11),
+                change(40, 12, 0.7)),
+            MANY);
+    assertEquals(12, second.revision);
+    assertEquals(3, second.size());
+    assertEquals(0.9, second.cosine(10, 1, PROFILE), 0.002);
+    assertEquals(0.5, second.cosine(5, 1, PROFILE), 0.002);
+    assertEquals(0.7, second.cosine(40, 1, PROFILE), 0.002);
     for (long gone : new long[] {20, 30, 77})
-      assertTrue(Double.isNaN(second.cosine(gone, PROFILE)));
+      assertTrue(Double.isNaN(second.cosine(gone, 1, PROFILE)));
 
     // A search that started with the first state still sees it unchanged.
-    assertEquals(0.6, first.cosine(10, PROFILE), 0.002);
-    assertEquals(0.8, first.cosine(20, PROFILE), 0.002);
-    assertEquals(0.4, first.cosine(30, PROFILE), 0.002);
+    assertEquals(0.6, first.cosine(10, 1, PROFILE), 0.002);
+    assertEquals(0.8, first.cosine(20, 1, PROFILE), 0.002);
+    assertEquals(0.4, first.cosine(30, 1, PROFILE), 0.002);
 
-    // The last change of one job in a page counts.
-    var third = second.with(List.of(change(10, 12, 0.1), change(10, 13, 0.2)));
-    assertEquals(0.2, third.cosine(10, PROFILE), 0.002);
-    assertEquals(2, third.size());
-  }
-
-  /**
-   * Two searches read changes at the same time. The one with the older view of the database must
-   * not bring back a vector that the other one has already replaced or removed.
-   */
-  @Test
-  void aSlowerSearchCannotBringBackAnOlderVector() {
-    var start = JobVectors.Loaded.empty(10).with(List.of(change(1, 11, 0.3), change(2, 12, 0.3)));
-    var fast = start.after(List.of(new JobVectors.Change(1, 15, null), change(2, 16, 0.9)));
-    var slow = fast.after(List.of(change(1, 13, 0.5), change(2, 14, 0.5)));
-    assertSame(fast, slow);
-    assertTrue(Double.isNaN(slow.cosine(1, PROFILE)));
-    assertEquals(0.9, slow.cosine(2, PROFILE), 0.002);
-
-    // Only the part that is really new counts.
-    var mixed = fast.after(List.of(change(2, 16, 0.1), change(3, 17, 0.7)));
-    assertEquals(17, mixed.revision);
-    assertEquals(0.9, mixed.cosine(2, PROFILE), 0.002);
-    assertEquals(0.7, mixed.cosine(3, PROFILE), 0.002);
+    // The last change of one job counts, and no change gives the same state.
+    var third = second.with(List.of(change(10, 13, 0.1), change(10, 14, 0.2)), MANY);
+    assertEquals(0.2, third.cosine(10, 1, PROFILE), 0.002);
+    assertEquals(3, third.size());
+    assertSame(third, third.with(List.of(), MANY));
   }
 
   @Test
-  void replacedPlacesAskForAFreshLoadSoMemoryCannotGrowWithoutEnd() {
-    var state = JobVectors.Loaded.empty(0);
-    long revision = 0;
-    for (int round = 0; round < 3; round++) {
-      var changes = new ArrayList<JobVectors.Change>();
-      for (long job = 0; job < 2_500; job++)
-        changes.add(change(job, ++revision, 0.1 * (round + 1)));
-      state = state.with(changes);
-      assertEquals(2_500, state.size());
-      assertEquals(round > 0, state.wasteful(), "round " + round);
+  void aVectorCountsOnlyForTheTextItWasMadeFrom() {
+    var vector = MeaningTest.jobVector(PROFILE, 0.81);
+    var state =
+        JobVectors.Loaded.empty(0).with(List.of(new JobVectors.Change(1, 500, vector, 1)), MANY);
+    var points = new JobVectors.Points(MeaningTest.RULE, PROFILE, state);
+    assertEquals(10, points.of(1, 500));
+    assertEquals(0, points.of(1, 501));
+    assertEquals(0, points.of(1, 0));
+    assertEquals(0, points.of(2, 500));
+  }
+
+  @Test
+  void noStateHoldsMoreJobsOrPlacesThanTheLimit() {
+    var state = loaded(39_900);
+    assertNull(state.with(plain(100_000, 2_000, 2), MANY), "41,900 jobs");
+    assertNull(state.with(plain(100_000, 101, 2), MANY), "40,001 jobs");
+    assertEquals(MANY, state.with(plain(100_000, 100, 2), MANY).size());
+
+    // The same jobs with new vectors are fine for any number of rounds.
+    for (int round = 0; round < 30; round++) {
+      state = state.with(plain(round * 1_000, 2_000, 3 + round), MANY);
+      assertEquals(39_900, state.size());
+      assertTrue(state.used() <= MANY, "places " + state.used());
     }
-    assertEquals(0.3, state.cosine(2_499, PROFILE), 0.002);
-    assertEquals(0.3, state.cosine(0, PROFILE), 0.002);
+    var small = loaded(2_500);
+    for (int round = 0; round < 30; round++) {
+      small = small.with(plain(0, 2_500, 3 + round), MANY);
+      assertTrue(small.used() <= 2_500 + 1_250 + JobVectors.Loaded.BLOCK, "used " + small.used());
+    }
+    // Every job kept its own newest vector when the places were tidied up.
+    assertEquals(2_500, small.size());
+    for (long job : new long[] {0, 1, 1_023, 1_024, 2_499}) {
+      var expected = JobVectors.Loaded.empty(0).with(plain(job, 1, 32), MANY);
+      assertEquals(expected.cosine(job, 1, PROFILE), small.cosine(job, 1, PROFILE), 1e-6);
+    }
+  }
+
+  /** One changed row must not cost a copy of the vectors or a tree with 20,000 boxed numbers. */
+  @Test
+  void oneChangedRowIsCheap() {
+    var state = loaded(20_000);
+    var change = List.of(change(777, 2, 0.5));
+    state.with(change, MANY);
+    var threads = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+    long before = threads.getCurrentThreadAllocatedBytes();
+    long start = System.nanoTime();
+    var next = state.with(change, MANY);
+    long took = System.nanoTime() - start;
+    long allocated = threads.getCurrentThreadAllocatedBytes() - before;
+    assertEquals(0.5, next.cosine(777, 1, PROFILE), 0.002);
+    System.out.printf(
+        "MEANING one changed row among 20,000: %.2f ms, %,d KB allocated%n",
+        took / 1e6, allocated / 1_000);
+    assertTrue(allocated < 2_000_000, "allocated " + allocated);
   }
 
   /** 20,000 jobs: the memory they hold and the time to score them once. */
@@ -106,9 +157,10 @@ class JobVectorsTest {
                       job -> {
                         var vector = new byte[Meaning.SIZE];
                         random.nextBytes(vector);
-                        return new JobVectors.Change(job, job + 1, vector);
+                        return new JobVectors.Change(job, job * 7, vector, job + 1);
                       })
-                  .toList());
+                  .toList(),
+              MANY);
     }
     long held = used() - before;
     assertEquals(20_000, state.size());
@@ -117,12 +169,13 @@ class JobVectorsTest {
     int sum = 0;
     for (int round = 0; round < 20; round++) {
       long start = System.nanoTime();
-      for (long job = 0; job < 20_000; job++) sum += points.of(job);
+      for (long job = 0; job < 20_000; job++) sum += points.of(job, job * 7);
       best = Math.min(best, System.nanoTime() - start);
     }
     System.out.printf(
         "MEANING 20,000 vectors in memory: %.1f MB, all points once: %.1f ms (%d)%n",
         held / 1e6, best / 1e6, sum);
+    assertNotEquals(0, sum);
     assertTrue(held < 12_000_000, "held " + held);
     assertTrue(best < 50_000_000, "took " + best);
   }

@@ -2,11 +2,16 @@ package tech.naukri247.accounts;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.io.ByteArrayInputStream;
 import java.nio.file.*;
 import java.time.LocalDate;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
+import tools.jackson.databind.node.ObjectNode;
 
 class MeaningTest {
   static final Meaning.Rule RULE = new Meaning.Rule(125, 0.73, 15);
@@ -83,6 +88,66 @@ class MeaningTest {
     assertEquals(-15, RULE.points(-1));
   }
 
+  @Test
+  void oneBadValueMakesTheWholeTableUnusable() throws Exception {
+    byte[] file;
+    try (var in = Meaning.class.getResourceAsStream(Meaning.TABLE)) {
+      file = in.readAllBytes();
+    }
+    String zeros = Base64.getEncoder().encodeToString(new byte[Meaning.SIZE]);
+    var broken = new LinkedHashMap<String, Consumer<ObjectNode>>();
+    broken.put("empty skill vector", t -> ((ObjectNode) t.path("skills")).put("Java", zeros));
+    broken.put("short skill vector", t -> ((ObjectNode) t.path("skills")).put("Java", "AAAA"));
+    broken.put("no Base64", t -> ((ObjectNode) t.path("skills")).put("Java", "not a vector"));
+    broken.put("a number", t -> ((ObjectNode) t.path("skills")).put("Java", 5));
+    broken.put("empty bias", t -> t.put("bias", zeros));
+    broken.put("role without its second part", t -> ((ObjectNode) t.path("roles")).putArray("backend"));
+    broken.put("no skills", t -> t.putObject("skills"));
+    broken.put("no roles", t -> t.putObject("roles"));
+    broken.put("scale 0", t -> ((ObjectNode) t.path("scales")).put("skill", 0));
+    broken.put("scale missing", t -> ((ObjectNode) t.path("scales")).remove("role"));
+    broken.put("endless power", t -> ((ObjectNode) t.path("powers")).put("skill", 1.0 / 0));
+    broken.put("no quality", t -> t.remove("closeness"));
+    broken.put("unknown quality", t -> ((ObjectNode) t.path("closeness")).put("mean", 0.0 / 0));
+    broken.put("other size", t -> t.put("size", 768));
+    broken.forEach(
+        (name, damage) -> {
+          var document = (ObjectNode) Profiles.JSON.readTree(file);
+          damage.accept(document);
+          var in = new ByteArrayInputStream(Profiles.JSON.writeValueAsBytes(document));
+          assertThrows(IllegalStateException.class, () -> Meaning.Table.read(in), name);
+        });
+    for (String text : List.of("", "{", "[]", "null"))
+      assertThrows(
+          IllegalStateException.class,
+          () -> Meaning.Table.read(new ByteArrayInputStream(text.getBytes())),
+          text);
+    assertEquals(
+        TABLE.skills.size(), Meaning.Table.read(new ByteArrayInputStream(file)).skills.size());
+  }
+
+  @Test
+  void anUnusableTableSwitchesTheFeatureOffOnce() {
+    var env =
+        new MockEnvironment()
+            .withProperty("NAUKRI247_MEANING_MATCH", "true")
+            .withProperty("NAUKRI247_MEANING_STEP", "125")
+            .withProperty("NAUKRI247_MEANING_ZERO", "0.73")
+            .withProperty("NAUKRI247_MEANING_MOST", "15");
+    var reads = new AtomicInteger();
+    var meaning =
+        new Meaning(
+            env,
+            () -> {
+              reads.incrementAndGet();
+              throw new IllegalStateException("incomplete meaning table");
+            });
+    assertEquals(RULE, meaning.rule());
+    for (int i = 0; i < 3; i++) assertNull(meaning.table());
+    assertNull(meaning.rule());
+    assertEquals(1, reads.get());
+  }
+
   /** Fails when skills were added to the catalog without a refit. */
   @Test
   void theTableCoversTheCatalog() {
@@ -124,8 +189,8 @@ class MeaningTest {
     var changes = new ArrayList<JobVectors.Change>();
     for (var job : cases.path("jobs"))
       changes.add(
-          new JobVectors.Change(changes.size(), 1, Base64.getDecoder().decode(job.asText())));
-    var jobs = JobVectors.Loaded.empty(0).with(changes);
+          new JobVectors.Change(changes.size(), 1, Base64.getDecoder().decode(job.asText()), 1));
+    var jobs = JobVectors.Loaded.empty(0).with(changes, JobVectors.MAX_JOBS);
     int compared = 0;
     for (var person : cases.path("profiles")) {
       var skills = new ArrayList<String>();
@@ -134,7 +199,7 @@ class MeaningTest {
       person.path("roles").forEach(role -> roles.add(role.asText()));
       float[] vector = TABLE.profile(skills, roles);
       for (int job = 0; job < changes.size(); job++, compared++) {
-        double cosine = jobs.cosine(job, vector);
+        double cosine = jobs.cosine(job, 1, vector);
         assertEquals(person.path("cosines").get(job).asDouble(), cosine, 0.0005);
         assertEquals(person.path("points").get(job).asInt(), rule.points(cosine), 1);
       }
@@ -224,10 +289,11 @@ class MeaningTest {
     var vectors = new ArrayList<JobVectors.Change>();
     int[] points = {-6, 8, -3, 10};
     for (int i = 0; i < 4; i++)
-      vectors.add(new JobVectors.Change(i + 1, i + 1, jobVectorFor(profile, points[i])));
-    var moved = new JobVectors.Points(RULE, profile, JobVectors.Loaded.empty(0).with(vectors));
-    for (int i = 0; i < 4; i++) assertEquals(points[i], moved.of(i + 1));
-    assertEquals(0, moved.of(99));
+      vectors.add(new JobVectors.Change(i + 1, 7, jobVectorFor(profile, points[i]), i + 1));
+    var state = JobVectors.Loaded.empty(0).with(vectors, JobVectors.MAX_JOBS);
+    var moved = new JobVectors.Points(RULE, profile, state);
+    for (int i = 0; i < 4; i++) assertEquals(points[i], moved.of(i + 1, 7));
+    assertEquals(0, moved.of(99, 7));
     // 85-6=79, 73+8=81, 62-3=59, 50+10=60. Without points: 85, 73, 62, 50.
     var jobs = List.of(strong, good, fair, weak);
     assertEquals(List.of(1L, 2L, 3L, 4L), ranked(search, null, prepared, jobs, null));
@@ -275,9 +341,11 @@ class MeaningTest {
             .build();
     var ranking =
         new MatchingJobs.Ranking(
-            scorer, prepared, new MatchingFilters(query, true, MatchingFilters.BEST_MATCH, false));
-    ranking.points = points;
-    jobs.forEach(ranking::add);
+            scorer,
+            prepared,
+            new MatchingFilters(query, true, MatchingFilters.BEST_MATCH, false),
+            points);
+    jobs.forEach(job -> ranking.add(job, 7));
     return ranking.sorted().stream().map(MatchingJobs.Ranked::id).toList();
   }
 }

@@ -5,7 +5,6 @@ import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.*;
-import java.util.function.Consumer;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.support.SqlArrayValue;
@@ -53,19 +52,31 @@ final class MatchingJobsRead {
 
   record Batch(Watermark seenThrough, boolean narrowed) {}
 
-  /** See {@link JobVectors#points}. Null means that every job keeps its rule-based score. */
+  /**
+   * See {@link JobVectors#points}. Null means that every job keeps its rule-based score. Otherwise
+   * ask the reads below for the text versions, because points count only for the same text.
+   */
   JobVectors.Points points(Matching.PreparedSkills prepared, Matching.SearchQuery query) {
     return vectors.points(prepared, query.roles());
   }
 
-  /**
-   * Consistent database cut and streaming fetch inside one read-only transaction. {@code first}
-   * runs in the same cut before any job is read.
-   */
-  Batch candidates(Where filters, int cap, Runnable first, Consumer<Matching.JobOpening> score) {
+  /** {@code text} is the version of the job's current text, or 0 when nobody asked for it. */
+  interface Candidate {
+    void accept(Matching.JobOpening opening, long text);
+  }
+
+  private static String facts(boolean texts) {
+    return texts ? SCORER_FACTS + ",text_version" : SCORER_FACTS;
+  }
+
+  private static long text(ResultSet rs, boolean texts) throws SQLException {
+    return texts ? rs.getLong("text_version") : 0;
+  }
+
+  /** Consistent database cut and streaming fetch inside one read-only transaction. */
+  Batch candidates(Where filters, int cap, boolean texts, Candidate score) {
     return snapshotRead.execute(
         status -> {
-          first.run();
           Watermark watermark =
               read.queryForObject(
                   "SELECT statement_timestamp(), COALESCE((SELECT id FROM "
@@ -78,14 +89,14 @@ final class MatchingJobsRead {
           int[] count = {0};
           read.query(
               "SELECT id,locations,experience_min,experience_max,"
-                  + SCORER_FACTS
+                  + facts(texts)
                   + " FROM "
                   + VIEW
                   + filters.sql
                   + " ORDER BY listed_at DESC, id DESC LIMIT ?",
               (RowCallbackHandler)
                   rs -> {
-                    if (count[0]++ < cap) score.accept(opening(rs));
+                    if (count[0]++ < cap) score.accept(opening(rs), text(rs, texts));
                   },
               args.toArray());
           return new Batch(watermark, count[0] > cap);
@@ -113,34 +124,43 @@ final class MatchingJobsRead {
         "SELECT COALESCE((SELECT id FROM " + VIEW + " ORDER BY id DESC LIMIT 1), 0)", Long.class);
   }
 
-  record AlertOpening(Matching.JobOpening opening, String title, String company) {}
+  record AlertOpening(Matching.JobOpening opening, long text, String title, String company) {}
 
-  List<Matching.JobOpening> browseOpenings(Long[] ids) {
+  record BrowseOpening(Matching.JobOpening opening, long text) {}
+
+  List<BrowseOpening> browseOpenings(Long[] ids, boolean texts) {
     if (ids.length == 0 || ids.length > Jobs.PAGE) return List.of();
     return read.query(
         "SELECT id,locations,experience_min,experience_max,"
-            + SCORER_FACTS
+            + facts(texts)
             + " FROM "
             + VIEW
             + " WHERE id = ANY (?::bigint[])",
-        (rs, i) -> opening(rs),
+        (rs, i) -> new BrowseOpening(opening(rs), text(rs, texts)),
         new SqlArrayValue("bigint", (Object[]) ids));
   }
 
   List<AlertOpening> alertCandidates(
-      Where filters, OffsetDateTime optedIn, long afterId, long throughId, int limit) {
+      Where filters,
+      OffsetDateTime optedIn,
+      long afterId,
+      long throughId,
+      int limit,
+      boolean texts) {
     filters.and("id > ? AND id <= ? AND first_seen_at > ?", afterId, throughId, optedIn);
     var args = new ArrayList<>(filters.args);
     args.add(limit);
     return read.query(
         "SELECT id, left(title,200) AS title, left(company,160) AS company,"
             + " locations,experience_min,experience_max,"
-            + SCORER_FACTS
+            + facts(texts)
             + " FROM "
             + VIEW
             + filters.sql
             + " ORDER BY id LIMIT ?",
-        (rs, i) -> new AlertOpening(opening(rs), rs.getString("title"), rs.getString("company")),
+        (rs, i) ->
+            new AlertOpening(
+                opening(rs), text(rs, texts), rs.getString("title"), rs.getString("company")),
         args.toArray());
   }
 
@@ -148,7 +168,7 @@ final class MatchingJobsRead {
    * Seek within the immutable ranked ID list. Only surviving public jobs are returned, including
    * one lookahead to establish whether there is a next page, even if many IDs have disappeared.
    */
-  List<LiveRow> page(long[] ids, int start, Where filters) {
+  List<LiveRow> page(long[] ids, int start, Where filters, boolean texts) {
     if (start == ids.length) return List.of();
     Long[] remaining = new Long[ids.length - start];
     for (int i = 0; i < remaining.length; i++) remaining[i] = ids[start + i];
@@ -161,7 +181,7 @@ final class MatchingJobsRead {
             + Jobs.CARD_COLUMNS
             + ",published.fresher_reason,published.last_checked_at"
             + ","
-            + SCORER_FACTS
+            + facts(texts)
             + ",pay_min,pay_max,pay_unit,pay_basis,"
             + "stipend_min,stipend_max,stipend_unit,ranked.ord"
             + " FROM unnest(?::bigint[]) WITH ORDINALITY AS ranked(id, ord)"
@@ -177,13 +197,19 @@ final class MatchingJobsRead {
                 start + rs.getInt("ord") - 1,
                 Jobs.card(rs),
                 opening(rs),
+                text(rs, texts),
                 pay(rs, "pay"),
                 pay(rs, "stipend")),
         args.toArray());
   }
 
   record LiveRow(
-      int position, Map<String, Object> card, Matching.JobOpening opening, Pay pay, Pay stipend) {}
+      int position,
+      Map<String, Object> card,
+      Matching.JobOpening opening,
+      long text,
+      Pay pay,
+      Pay stipend) {}
 
   record Pay(Integer min, Integer max, String unit, String basis) {}
 

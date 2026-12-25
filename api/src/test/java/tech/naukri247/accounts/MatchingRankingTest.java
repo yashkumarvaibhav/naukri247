@@ -26,19 +26,20 @@ class MatchingRankingTest {
             .minimumMatchPercent(minimum)
             .build();
     var inputs = new MatchingFilters(search, more, sort, false);
-    var ranking = new MatchingJobs.Ranking(scorer, scorer.prepare(null, search.asOf()), inputs);
+    var ranking = new MatchingJobs.Ranking(scorer, scorer.prepare(null, search.asOf()), inputs, null);
     // In SQL order: 40, 50, 50, 50 and 30. An empty profile gets half even on job 4.
-    ranking.add(Matching.JobOpening.builder().id(3).subdomains(List.of("frontend")).build());
-    ranking.add(Matching.JobOpening.builder().id(2).build());
-    ranking.add(Matching.JobOpening.builder().id(1).build());
-    ranking.add(Matching.JobOpening.builder().id(4).skillsRequired(List.of("Java")).build());
+    ranking.add(Matching.JobOpening.builder().id(3).subdomains(List.of("frontend")).build(), 0);
+    ranking.add(Matching.JobOpening.builder().id(2).build(), 0);
+    ranking.add(Matching.JobOpening.builder().id(1).build(), 0);
+    ranking.add(Matching.JobOpening.builder().id(4).skillsRequired(List.of("Java")).build(), 0);
     ranking.add(
         Matching.JobOpening.builder()
             .id(5)
             .subdomains(List.of("frontend"))
             .employerExperience(true)
             .experienceMin(10)
-            .build());
+            .build(),
+        0);
     return ranking.sorted().stream().map(MatchingJobs.Ranked::id).toList();
   }
 }
