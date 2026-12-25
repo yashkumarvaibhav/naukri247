@@ -20,7 +20,7 @@ var (
 	locationTag = regexp.MustCompile(`(?i)(^|[ _-])(location|city|joblocation)([ _-]|$)`)
 	markupURL   = regexp.MustCompile(`(?i)"url"\s*:\s*"([^"]+)"`)
 	jobMarkup   = regexp.MustCompile(`(?i)"@type"\s*:\s*(?:\[\s*)?"(?:https?://schema.org/)?JobPosting"`)
-	applyForm   = regexp.MustCompile(`(?i)(apply|application|career|job|recruit|resume|cv|candidate)`)
+	applyForm   = regexp.MustCompile(`(?i)(apply|application|resume|cv|candidate)`)
 	genericCTA  = regexp.MustCompile(`(?i)\b(apply|detail|details|role|view|know more|learn more|read more|more info|see more)\b`)
 
 	badPath = regexp.MustCompile(`(?i)/(blogs?|news|press|courses?|training|certification|case-stud\w*|stories|story|people|staff|team|services?|solutions?|products?|hire|insights?|events?|webinars?|resources?|privacy|terms|category|tag|author|salaries|interview|testimonials?)(/|-|$)|\.(pdf|jpe?g|png|docx?|zip)$`)
@@ -99,7 +99,12 @@ func hasAction(n *html.Node) bool {
 	case "button":
 		return apply.MatchString(visible(n) + " " + attr(n, "aria-label") + " " + attr(n, "title"))
 	case "form":
-		return applyForm.MatchString(attr(n, "class") + " " + attr(n, "id") + " " + attr(n, "name") + " " + attr(n, "action") + " " + attr(n, "aria-label"))
+		attrs := attr(n, "class") + " " + attr(n, "id") + " " + attr(n, "name") + " " + attr(n, "action") + " " + attr(n, "aria-label")
+		lower := strings.ToLower(attrs)
+		if strings.Contains(lower, "search") || strings.Contains(lower, "filter") {
+			return false
+		}
+		return applyForm.MatchString(attrs)
 	}
 	return false
 }
@@ -196,13 +201,20 @@ func hasPageApply(parts []*section) bool {
 		if s.action {
 			return true
 		}
+		prevNonJob := false
 		for _, line := range strings.Split(s.body.String(), "\n") {
-			if nonJobPage.MatchString(line) {
+			trimmed := strings.TrimSpace(line)
+			if trimmed == "" {
 				continue
 			}
-			if apply.MatchString(line) {
+			if nonJobPage.MatchString(trimmed) {
+				prevNonJob = true
+				continue
+			}
+			if !prevNonJob && apply.MatchString(trimmed) {
 				return true
 			}
+			prevNonJob = false
 		}
 	}
 	return false

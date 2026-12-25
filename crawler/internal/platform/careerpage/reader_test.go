@@ -136,6 +136,7 @@ func TestLocalEvidence(t *testing.T) {
 		{"page", "<h1>React Training Course</h1><h2>Frontend Developer</h2>Requirements: HTML. Apply now"},
 		{"page", "<article class='team-member'><h2>Backend Engineer</h2>Requirements: Go. Apply</article>"},
 		{"page", "<h2>Software Engineer</h2><p>Requirements: Python</p><footer>Apply now</footer>"},
+		{"page", "<div><span>Join our Training &amp; Internship Program</span><br><a href='/course'>Apply now</a></div><form id='job-filter-form'></form><h3>Embedded Engineer</h3><p>Experience: 3-5 years</p><p>Hyderabad</p>"},
 		{"json", `[{"title":"Backend Engineer","price":1,"description":"You will learn Go. Apply"}]`},
 		{"json", `{"jobs":[{"title":"Software Engineer","applyUrl":"/apply","description":"Requirements: Go"}]} trailing`},
 	} {
