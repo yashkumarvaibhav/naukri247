@@ -14,6 +14,11 @@ final class JudgeFixture implements AutoCloseable {
     System.setProperty("NAUKRI247_JUDGE", "on");
   }
 
+  void on() {
+    System.clearProperty(OwnerId.PROPERTY);
+    System.setProperty("NAUKRI247_JUDGE", "on");
+  }
+
   void owner(long id) {
     System.setProperty(OwnerId.PROPERTY, Long.toString(id));
     System.setProperty("NAUKRI247_JUDGE", "owner");

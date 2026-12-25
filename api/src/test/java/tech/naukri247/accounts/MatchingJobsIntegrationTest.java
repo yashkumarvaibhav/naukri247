@@ -1268,7 +1268,12 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     try (var fixture = new JudgeFixture()) {
       fixture.owner(person.id + 1);
       assertEquals(percents(plain), percents(page(person, request)));
+      assertFalse(matchingRead.judge.enabled(person.id));
       fixture.owner(person.id);
+      assertTrue(matchingRead.judge.enabled(person.id));
+      // AS-1b still blocks the owner on all job-seeker routes.
+      error(post(person, request), 403, "admin_only_account");
+      fixture.on();
       assertEquals(percents(plain), percents(page(person, request)));
       UUID token = JudgeFixture.pending(db, person.id, 4);
       try (var c = crawler();
@@ -1367,6 +1372,9 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
           description_hash,content_hash,domains,subdomains,seniority,details,experience_min,experience_max
         FROM jobs.jobs CROSS JOIN generate_series(100002,100387) g WHERE id=100001
         """);
+    try (var c = crawler()) {
+      JobSeed.confirmFixtures(c, 100002, 100387);
+    }
     vectorsFor(100001, 16);
     turnCombinedOn();
     try (var fixture = new JudgeFixture()) {
@@ -1382,6 +1390,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
               "SELECT count(token) FROM jobs.judge_requests WHERE token=? AND job_id=100001",
               Integer.class,
               token));
+      fixture.on();
       String request = search("\"sort\":\"newest\"", null);
       page(person, request);
       for (int n = 0; n < 387; n += 60) {
