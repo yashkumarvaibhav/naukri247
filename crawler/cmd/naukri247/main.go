@@ -51,6 +51,8 @@ func main() {
 		os.Exit(runSeeds(os.Args[2:]))
 	case "controls":
 		os.Exit(runControls(os.Args[2:]))
+	case "hidden-tech":
+		os.Exit(runHiddenTech(os.Args[2:]))
 	case "job-vectors":
 		os.Exit(runJobVectors(os.Args[2:]))
 	case "-h", "--help", "help":
@@ -73,6 +75,7 @@ func usage() {
   naukri247 reextract [--dry-run [--calibration-report]] [--batch-size N]
   naukri247 seeds verify [--seed PATH] [--keep PATH] [--report PATH] [--count-tech] [--checkpoint PATH]
   naukri247 controls
+  naukri247 hidden-tech status|on|off|preview [--out PATH]
   naukri247 job-vectors --python PATH [--device cpu|cuda] [--limit N] | --check
 
 `, version.Version)
