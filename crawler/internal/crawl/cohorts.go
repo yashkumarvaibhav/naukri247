@@ -14,7 +14,7 @@ func selectScheduledCohorts(boards []seed.Board, started time.Time) []seed.Board
 	selected := make([]seed.Board, 0, len(boards))
 	for _, b := range boards {
 		switch {
-		case b.Platform == platform.Workday && workdayCohort(b) != slot:
+		case (b.Platform == platform.Workday || enterpriseBoard(b)) && workdayCohort(b) != slot:
 			continue
 		case b.Platform == platform.Eightfold && eightfoldCohort(b) != slot:
 			continue

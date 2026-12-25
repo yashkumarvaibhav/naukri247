@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -25,6 +26,7 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/ashby"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/eightfold"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/enterprise"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/freshteam"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/greenhouse"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/jsonld"
@@ -87,6 +89,7 @@ type Options struct {
 	CountTech        bool
 	VerifyWorkers    int
 	ScheduledCohorts bool
+	budget           *detailBudget
 	decLog           *decisionLog
 	latePass         bool
 	ladder           *extract.CompanyLadder
@@ -226,6 +229,7 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		opt.Out = os.Stdout
 	}
 	started := time.Now()
+	opt.budget = &detailBudget{}
 	boards := selectBoards(opt.Seeds, opt.Platform, opt.Board, opt.Limit)
 	if opt.ScheduledCohorts {
 		paused, err := scheduledPaused(ctx, opt)
@@ -615,6 +619,8 @@ func selectBoards(all []seed.Board, platformName, board string, limit int) []see
 
 func connector(name string) (platform.Source, bool) {
 	switch name {
+	case platform.Oracle, platform.SuccessFactors:
+		return enterprise.Source(name), true
 	case platform.Greenhouse:
 		return greenhouse.Source{}, true
 	case platform.Lever:
@@ -693,6 +699,12 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) (
 		if err != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("known sources: %w", err))
 		}
+		if queue, ok := opt.Applier.(waitingStore); ok && enterpriseBoard(b) {
+			history.waiting, err = queue.DetailWaiting(ctx, boardID)
+			if err != nil {
+				return failBoard(ctx, opt, boardID, b, err)
+			}
+		}
 		if usesListSignatures(b) {
 			signatures, err := opt.Applier.ListExclusions(ctx, boardID)
 			if err != nil {
@@ -728,9 +740,11 @@ func boardOf(b seed.Board, opt Options) platform.Board {
 	return pb
 }
 
+var errDetailLimit = errors.New("enterprise detail limit reached")
 var errEmptyPortal = errors.New("empty careers portal")
 
 type sourceHistory struct {
+	waiting  []string
 	sources  map[string]store.SourceInfo
 	excluded map[string]bool
 }
@@ -751,7 +765,7 @@ func publicationDateNeedsDetail(platformName string, p platform.Posting) bool {
 
 func usesListSignatures(b seed.Board) bool {
 	switch b.Platform {
-	case platform.Workday, platform.Eightfold, platform.Phenom, platform.Freshteam:
+	case platform.Oracle, platform.SuccessFactors, platform.Workday, platform.Eightfold, platform.Phenom, platform.Freshteam:
 		return true
 	case platform.JSONLD:
 		return b.Site == platform.RadancySite || b.Site == platform.ParadoxSite
@@ -792,7 +806,16 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	var confirmedPartialIDs []string
 	confirmPartial := b.Platform == platform.Phenom && res.ListedTotal != nil && *res.ListedTotal > 0 &&
 		len(res.Postings) >= *res.ListedTotal-*res.ListedTotal/20
-	careerList := b.Platform == platform.JSONLD && usesListSignatures(b)
+	limited := enterpriseBoard(b)
+	var waiting []string
+	if limited {
+		waiting = []string{}
+		waitingFirst(res.Postings, history.waiting)
+		if opt.budget == nil {
+			opt.budget = &detailBudget{}
+		}
+	}
+	careerList := limited || b.Platform == platform.JSONLD && usesListSignatures(b)
 	if usesListSignatures(b) {
 		excluded = []string{}
 	}
@@ -883,18 +906,22 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 		listSignature := p.ListSignature
 		locationExclusion := "location:" + listSignature
-		if careerList && opt.Decisions == "" && history.excluded[locationExclusion] {
+		if careerList && (limited || opt.Decisions == "") && history.excluded[locationExclusion] {
 			remember(p.SourceJobID, filter.Decision{Reason: "drop_location", EvidenceStrength: "strong"}, true)
 			excluded = append(excluded, locationExclusion)
 			dropLoc++
 			continue
 		}
-		if opt.Decisions == "" && history.excluded[listSignature] {
+		if (limited || opt.Decisions == "") && history.excluded[listSignature] {
 			excluded = append(excluded, listSignature)
 			dropTech++
 			continue
 		}
 		info, seen := history.sources[p.SourceJobID]
+		// Presence alone preserves detail-only fields on a warm observation.
+		if limited && seen && listSignature != "" && listSignature == info.ListSignature {
+			continue
+		}
 		// Descriptions are fetched for new India postings that are kept or still
 		// ambiguous (CR-3). A decisions run also refetches stored descriptions so
 		// the file has the requirements text.
@@ -916,6 +943,10 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 		hasPlain := !p.NeedsDetail
 		if wantText {
+			if limited && !opt.budget.take(b) {
+				waiting = append(waiting, p.SourceJobID)
+				continue
+			}
 			if err := src.Detail(ctx, opt.Client, pb, &p); err != nil {
 				// A protection/rate response stops the entire board, including
 				// detail calls. It must never become a successful missing-job pass.
@@ -927,6 +958,10 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				// so closure does not treat that observation as complete.
 				if !recoverDate {
 					res.Truncated = true
+				}
+				if limited {
+					waiting = append(waiting, p.SourceJobID)
+					continue
 				}
 				if recheckSite {
 					// Presence is recorded. Preserve prior scope on a failed refresh.
@@ -962,11 +997,17 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			plain = plainOf(p)
 		}
 		if confirmedWorksite(place, p, plain) {
+			if limited {
+				excluded = append(excluded, locationExclusion)
+			}
 			remember(p.SourceJobID, filter.Decision{Reason: "foreign_worksite", EvidenceStrength: "strong"}, true)
 			dropLoc++
 			continue
 		}
 		if gated := filter.GateOverseas(place, plain); !gated.Keep {
+			if limited {
+				excluded = append(excluded, locationExclusion)
+			}
 			remember(p.SourceJobID, filter.Decision{Reason: gated.Reason, EvidenceStrength: "strong"}, true)
 			dropLoc++
 			continue
@@ -1053,12 +1094,26 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	}
 	applied := store.ApplyResult{}
 	if opt.Applier != nil {
+		if limited && res.Truncated {
+			// Missing IDs on a partial list retain their original priority.
+			for _, id := range history.waiting {
+				if _, ok := seenSrc[id]; !ok {
+					waiting = append(waiting, id)
+				}
+			}
+			for signature := range history.excluded {
+				excluded = append(excluded, signature)
+			}
+		}
 		sort.Strings(excluded)
+		if limited {
+			excluded = slices.Compact(excluded)
+		}
 		var aerr error
 		applied, aerr = opt.Applier.ApplyBoard(ctx, store.ApplyInput{
 			BoardID: boardID, CompanyID: companyID, Company: b.Company, Platform: b.Platform,
 			ETag: res.ETag, Truncated: res.Truncated, Postings: kept,
-			Ladder: opt.ladder, ListExcluded: excluded, ConfirmedPartialIDs: confirmedPartialIDs,
+			DetailWaiting: waiting, Ladder: opt.ladder, ListExcluded: excluded, ConfirmedPartialIDs: confirmedPartialIDs,
 			PresentSourceIDs: present, ScopeUpdates: scopeUpdates, RawLocations: rawLocations,
 		})
 		if aerr != nil {
@@ -1068,6 +1123,9 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	trunc := ""
 	if res.Truncated {
 		trunc = " truncated=1"
+	}
+	if limited {
+		trunc += fmt.Sprintf(" waiting=%d", len(waiting))
 	}
 	return boardResult{
 		ok: true, truncated: res.Truncated, name: label,
@@ -1217,6 +1275,7 @@ func Verify(ctx context.Context, opt Options) ([]VerifyLine, error) {
 	if opt.BaseURL != "" {
 		ctx = platform.WithBaseURL(ctx, opt.BaseURL)
 	}
+	opt.budget = &detailBudget{}
 	boards := selectBoards(opt.Seeds, opt.Platform, opt.Board, opt.Limit)
 	out := make([]VerifyLine, len(boards))
 	workers := 8
@@ -1275,6 +1334,12 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine)
 		return line
 	}
 	pb := boardOf(b, opt)
+	if enterpriseBoard(b) {
+		if opt.budget == nil {
+			opt.budget = &detailBudget{}
+		}
+		pb.AllowDetail = func() bool { return opt.budget.take(b) }
+	}
 	// Stop pagination only after a confirmed tech witness, including its JD.
 	checked := map[string]bool{}
 	var witnessErr error
@@ -1365,6 +1430,9 @@ func verifyPosting(ctx context.Context, c *httpclient.Client, src platform.Sourc
 		return "", nil
 	}
 	if p.NeedsDetail {
+		if pb.AllowDetail != nil && !pb.AllowDetail() {
+			return "", errDetailLimit
+		}
 		if err := src.Detail(ctx, c, pb, &p); err != nil {
 			return "", err
 		}

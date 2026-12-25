@@ -79,6 +79,11 @@ func (s *Store) ApplyBoard(ctx context.Context, in ApplyInput) (ApplyResult, err
 }
 
 func touchBoard(ctx context.Context, tx pgx.Tx, in ApplyInput) error {
+	if in.DetailWaiting != nil {
+		if _, err := tx.Exec(ctx, "UPDATE jobs.boards SET detail_waiting=$2 WHERE id=$1", in.BoardID, in.DetailWaiting); err != nil {
+			return err
+		}
+	}
 	status := "ok"
 	etag := in.ETag
 	switch {

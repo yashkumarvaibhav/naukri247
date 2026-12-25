@@ -117,6 +117,7 @@ type Board struct {
 	// AdmissionIssue is set only during full verification. Some readers
 	// coalesce source rows before returning the list to the verifier.
 	AdmissionIssue func(string)
+	AllowDetail    func() bool
 }
 
 // CheckDuplicate preserves the normal source merge while rejecting conflicting
