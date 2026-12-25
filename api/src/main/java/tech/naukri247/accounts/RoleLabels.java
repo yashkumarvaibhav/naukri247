@@ -11,7 +11,7 @@ final class RoleLabels {
   private volatile boolean enabled;
 
   RoleLabels(ProfileCatalog catalog, Environment env) {
-    enabled = "on".equals(env.getProperty("NAUKRI247_READ_ROLES"));
+    enabled = !ScoringF.requested(env) && "on".equals(env.getProperty("NAUKRI247_READ_ROLES"));
     for (var role : catalog.document.get("roles")) {
       for (var field : role.get("domains")) {
         byField

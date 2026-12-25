@@ -111,6 +111,17 @@ final class JobVectors {
     this.nanos = nanos;
   }
 
+  /** The old adjustment is integral. MA-14 needs the original cosine, even on later pages. */
+  record Signal(int points, boolean combined, double cosine) {
+    static final Signal PLAIN = new Signal(0, false, Double.NaN);
+
+    static Signal of(Points points, long job, long text) {
+      if (points == null) return PLAIN;
+      if (points.combined()) return new Signal(0, true, points.jobs.cosine(job, text, points.profile));
+      return new Signal(points.of(job, text), false, Double.NaN);
+    }
+  }
+
   /** Points for the jobs of one search. */
   static final class Points {
     private final Meaning.Rule rule;
@@ -121,6 +132,10 @@ final class JobVectors {
       this.rule = rule;
       this.profile = profile;
       this.jobs = jobs;
+    }
+
+    boolean combined() {
+      return rule.combined();
     }
 
     /** 0 for a job without a vector for this version of its text. */
@@ -203,7 +218,11 @@ final class JobVectors {
             .findFirst()
             .orElse(0L);
     if (left <= 0) return new Next(false, false, null, 0);
-    read.query(TEXT_VERSION_SQL, (RowCallbackHandler) rs -> {});
+    read.query(
+        meaning.rule().combined()
+            ? "SELECT text_version,role_labels,job_level FROM jobs.published_matching_jobs LIMIT 0"
+            : TEXT_VERSION_SQL,
+        (RowCallbackHandler) rs -> {});
     if (base != null) {
       var changes =
           read.query(

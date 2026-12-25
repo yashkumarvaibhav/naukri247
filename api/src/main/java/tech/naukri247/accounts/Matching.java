@@ -147,20 +147,35 @@ public class Matching {
    */
   Scored scorePrepared(
       PreparedSkills prepared, SearchQuery search, JobOpening opening, int points) {
+    return scorePrepared(prepared, search, opening, new JobVectors.Signal(points, false, Double.NaN));
+  }
+
+  Scored scorePrepared(
+      PreparedSkills prepared, SearchQuery search, JobOpening opening, JobVectors.Signal signal) {
     SearchQuery query = search == null ? SearchQuery.off(null) : search;
     JobOpening job = opening == null ? JobOpening.empty() : opening;
     var skills = skillPart(new Indexed(prepared == null ? Map.of() : prepared.strength()), job);
-    var roles = rolePart(query, job);
+    var roles = rolePart(query, job, signal.combined() || readRoles());
     var experience = experiencePart(query, job);
     var location = locationPart(query, job);
     var components = new Components(skills.milli, roles.milli, experience.milli, location.milli);
-    int percentage = Math.max(0, Math.min(100, percentage(components) + points));
+    int percentage;
+    String line = experience.line;
+    if (signal.combined()) {
+      var years = query.experienceMax() == null ? query.experienceMin() : query.experienceMax();
+      var marks =
+          ScoringF.marks(components, signal.cosine(), !query.roles().isEmpty(), job.jobLevel(), years);
+      percentage = marks.shown("employer".equals(experience.provenance));
+      if (!marks.reason().isEmpty()) line += "\n" + marks.reason();
+    } else {
+      percentage = Math.max(0, Math.min(100, percentage(components) + signal.points()));
+    }
     return new Scored(
         percentage,
         band("employer".equals(experience.provenance) ? percentage : Math.min(percentage, 59)),
         components,
         new Evidence(skills.evidence, roles.evidence, experience.evidence, location.evidence),
-        new Reasons(skills.matched, skills.missing, experience.line, location.line, roles.line),
+        new Reasons(skills.matched, skills.missing, line, location.line, roles.line),
         experience.provenance,
         experience.stated,
         experience.suggested);
@@ -572,7 +587,8 @@ public class Matching {
       List<Integer> batchYears,
       Integer salaryMinInr,
       Instant postedAt,
-      SuggestedExperience suggestion) {
+      SuggestedExperience suggestion,
+      Double jobLevel) {
     public JobOpening {
       title = title == null ? "" : title.strip();
       company = company == null ? "" : company.strip();
@@ -665,7 +681,8 @@ public class Matching {
           readBatchYears(details),
           salary,
           postedAt,
-          employer ? null : readSuggestion(details));
+          employer ? null : readSuggestion(details),
+          null);
     }
 
     public static final class Builder {
@@ -836,6 +853,13 @@ public class Matching {
         return this;
       }
 
+      private Double jobLevel;
+
+      Builder jobLevel(Double value) {
+        jobLevel = value;
+        return this;
+      }
+
       public JobOpening build() {
         return new JobOpening(
             id,
@@ -864,7 +888,8 @@ public class Matching {
             batchYears,
             salaryMinInr,
             postedAt,
-            suggestion);
+            suggestion,
+            jobLevel);
       }
     }
   }
@@ -1317,7 +1342,7 @@ public class Matching {
     return new SkillPart(marks, "known", names(hits, 3), names(misses, 2));
   }
 
-  private RolePart rolePart(SearchQuery search, JobOpening opening) {
+  private RolePart rolePart(SearchQuery search, JobOpening opening, boolean near) {
     List<String> wanted = knownRoles(search.roles());
     List<String> got = knownRoles(opening.subdomains());
     String base;
@@ -1339,7 +1364,7 @@ public class Matching {
       for (String role : got) {
         if (selected.contains(role)) {
           matched.add(roleNames.get(role));
-        } else if (readRoles()) {
+        } else if (near) {
           String target = RoleLabels.nearTarget(role, selected);
           if (target == null) continue;
           close++;

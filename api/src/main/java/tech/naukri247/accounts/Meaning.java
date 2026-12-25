@@ -31,9 +31,17 @@ final class Meaning {
   private static final Logger LOG = LoggerFactory.getLogger(Meaning.class);
 
   /** Points per 1.0 of cosine, the cosine that changes nothing, and the most points either way. */
-  record Rule(double step, double zero, int most) {
+  record Rule(double step, double zero, int most, boolean combined) {
+    Rule(double step, double zero, int most) {
+      this(step, zero, most, false);
+    }
+
+    double adjustment(double cosine) {
+      return Math.max(-most, Math.min(most, step * (cosine - zero)));
+    }
+
     int points(double cosine) {
-      return (int) Math.round(Math.max(-most, Math.min(most, step * (cosine - zero))));
+      return (int) Math.round(adjustment(cosine));
     }
   }
 
@@ -52,6 +60,11 @@ final class Meaning {
 
   Meaning(Environment env, Supplier<Table> source) {
     this.source = source;
+    if (ScoringF.requested(env)) {
+      rule = ScoringF.RULE;
+      LOG.info("Scoring 2 requested");
+      return;
+    }
     var setting =
         setting(
             env.getProperty("NAUKRI247_MEANING_MATCH"),
