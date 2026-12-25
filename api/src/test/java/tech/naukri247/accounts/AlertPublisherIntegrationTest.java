@@ -909,9 +909,8 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     for (var list : List.of(REQUIRED, KNOWN_PREFERRED))
       for (String name : list) {
         skills.addObject().put("name", name).put("custom", true);
-        use.addObject().put("name", name).put("custom", true);
+        if (recentUse) use.addObject().put("name", name).put("custom", true);
       }
-    if (!recentUse) p.remove("projects");
     var saved =
         profiles.save(
             user.token, Profiles.JSON.createObjectNode().put("version", 0).set("profile", p));

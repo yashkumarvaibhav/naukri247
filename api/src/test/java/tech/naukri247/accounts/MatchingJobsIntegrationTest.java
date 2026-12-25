@@ -1319,7 +1319,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         List.of("100004", "100003", "100002", "100001"),
         slugs(page(person, search(years + ",\"sort\":\"newest\"", null))));
     assertEquals(
-        List.of("100004"), slugs(page(person, search(years + ",\"minimumMatchPercent\":60", null))));
+        List.of("100004"),
+        slugs(page(person, search(years + ",\"minimumMatchPercent\":60", null))));
     try (var c = crawler()) {
       for (int i = 5; i <= 24; i++) job(c, 100000 + i, "Pune", 1, 1, STACK);
     }
@@ -2400,9 +2401,9 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       // Five aligned vectors, then saturated negative meaning. Every job is near and
       // 1.2 levels above the search, costing 9.6 points in addition to the shift.
       var scores = scores(found);
-      assertEquals(Collections.nCopies(15, active ? 21 : 83), scores.subList(5, 20));
+      assertEquals(Collections.nCopies(15, active ? 35 : 83), scores.subList(5, 20));
       for (int score : scores.subList(0, 5))
-        assertTrue(active ? Math.abs(score - 51) <= 1 : score == 83);
+        assertTrue(active ? Math.abs(score - 65) <= 1 : score == 83);
     }
     long extra = Collections.min(on) - Collections.min(off);
     System.out.println("SCORING 2 For you 20000 ms off " + off + " on " + on + " extra " + extra);

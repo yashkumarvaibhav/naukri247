@@ -276,8 +276,7 @@ class MatchingTest {
     var job = fitJob(List.of("Java", "Python"), List.of("Go")).build();
     var search = fitSearch();
     var used = recent("Java", "Python", "Go");
-    var listed =
-        new Matching.ProfileSignals(used.skills(), List.of(), List.of(), "", "", "", null);
+    var listed = new Matching.ProfileSignals(used.skills(), List.of(), List.of(), "", "", "", null);
     var mixed =
         new Matching.ProfileSignals(
             used.skills(),
