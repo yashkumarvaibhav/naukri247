@@ -204,17 +204,12 @@ func (s *Store) saveRoles(ctx context.Context, version string, changes []roleCha
 	}
 	if tag.RowsAffected() > 0 {
 		// A previously hidden vector may already be behind the API's cursor.
-		bumped, err := tx.Exec(ctx, `
+		_, err := tx.Exec(ctx, `
 			UPDATE jobs.job_vectors v SET revision = nextval('jobs.job_vector_revision')
 			FROM jobs.jobs j WHERE v.job_id=j.id AND j.tech_unsure AND v.job_id=ANY($1)
 			  AND (SELECT enabled FROM jobs.hidden_tech)`, ids)
 		if err != nil {
 			return 0, err
-		}
-		if bumped.RowsAffected() > 0 {
-			if _, err := bumpHoldRevision(ctx, tx); err != nil {
-				return 0, err
-			}
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {

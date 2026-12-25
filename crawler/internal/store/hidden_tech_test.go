@@ -89,7 +89,7 @@ func TestHiddenTechPublication(t *testing.T) {
 	}
 	set(true)
 	set(true)
-	if rev() != before+1 || readVectors(t, s, old.revision)[2].vector == nil {
+	if rev() != before || readVectors(t, s, old.revision)[2].vector == nil {
 		t.Fatal("switch revision")
 	}
 	check(`SELECT count(*)=2 FROM jobs.published_jobs`)
@@ -143,8 +143,7 @@ func TestHiddenTechPublication(t *testing.T) {
 			var gone bool
 			if err = tx.QueryRow(ctx, `SELECT NOT EXISTS(SELECT FROM jobs.published_jobs WHERE id=2)
  AND NOT EXISTS(SELECT FROM jobs.published_matching_jobs WHERE id=2)
- AND NOT EXISTS(SELECT FROM jobs.published_job_vectors WHERE job_id=2 AND vector IS NOT NULL)
- AND NOT EXISTS(SELECT FROM jobs.published_hold_revision WHERE resolved_digest IS NOT NULL)`).Scan(&gone); err != nil || !gone {
+ AND NOT EXISTS(SELECT FROM jobs.published_job_vectors WHERE job_id=2 AND vector IS NOT NULL)`).Scan(&gone); err != nil || !gone {
 				t.Fatalf("still shown: %v", err)
 			}
 		})

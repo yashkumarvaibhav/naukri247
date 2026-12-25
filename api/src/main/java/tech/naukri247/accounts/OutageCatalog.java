@@ -65,11 +65,10 @@ final class OutageCatalog {
       """
       SELECT id,title,company,domains,apply_url,posted_at,locations,
              experience_min,experience_max,last_checked_at
-      FROM jobs.published_jobs ORDER BY id LIMIT ?
+      FROM jobs.published_jobs WHERE NOT resolved_tech ORDER BY id LIMIT ?
       """;
   private static final String HOLD_REVISION_SQL =
-      "SELECT revision::text || coalesce(':' || resolved_digest, '') FROM"
-          + " jobs.published_hold_revision";
+      "SELECT revision FROM jobs.published_hold_revision";
   private static final String PUBLICATION_FENCE = "publication-fence";
 
   private final JdbcTemplate sql;
@@ -79,13 +78,13 @@ final class OutageCatalog {
   boolean enabled;
   Copy cached;
 
-  private record Fence(String revision, String digest) {}
+  private record Fence(long revision, String digest) {}
 
   record Copy(
       Instant refreshedAt, String digest, byte[] payload, Map<Long, Instant> confirmations) {}
 
   private record Export(
-      Instant refreshedAt, int count, ByteArrayOutputStream rows, String holdRevision) {}
+      Instant refreshedAt, int count, ByteArrayOutputStream rows, long holdRevision) {}
 
   private record SavedJob(
       String id,
@@ -160,13 +159,13 @@ final class OutageCatalog {
   private Export export(Copy current) {
     Instant refreshedAt =
         sql.queryForObject(Jobs.CATALOG_REFRESHED_SQL, (rs, row) -> timestamp(rs, "refreshed_at"));
-    String revision = holdRevision();
+    long revision = holdRevision();
     Fence fence = readFence();
-    String stamped = fence == null ? null : fence.revision();
+    long stamped = fence == null ? -1L : fence.revision();
     // A file written before the fence existed remains usable only while the
     // publication revision is still zero. A later revision withholds it.
-    boolean legacy = "0".equals(revision) && fence == null;
-    boolean holdMoved = current != null && !legacy && !revision.equals(stamped);
+    boolean legacy = revision == 0 && fence == null;
+    boolean holdMoved = current != null && !legacy && stamped != revision;
     if (refreshedAt == null
         || (current != null && !refreshedAt.isAfter(current.refreshedAt()) && !holdMoved))
       return null;
@@ -290,7 +289,7 @@ final class OutageCatalog {
 
   // The fence names the digest of the payload just written. A reader that sees
   // only one of the two files withholds the catalog, including after a restart.
-  private void writeFence(String revision, String digest) throws IOException {
+  private void writeFence(long revision, String digest) throws IOException {
     Path temp =
         Files.createTempFile(
             directory, "fence-", ".tmp", PosixFilePermissions.asFileAttribute(FILE_MODE));
@@ -316,21 +315,22 @@ final class OutageCatalog {
     try {
       String text = Files.readString(directory.resolve(PUBLICATION_FENCE));
       String[] lines = text.split("\n", -1);
-      if (lines.length < 2
-          || !lines[0].matches("[0-9]{1,18}(:[0-9a-f]{64})?")
-          || !lines[1].matches("[0-9a-f]{64}")) return null;
-      return new Fence(lines[0], lines[1]);
+      if (lines.length < 2 || !lines[0].matches("[0-9]{1,18}") || !lines[1].matches("[0-9a-f]{64}"))
+        return null;
+      return new Fence(Long.parseLong(lines[0]), lines[1]);
     } catch (IOException e) {
       return null;
     }
   }
 
-  private String holdRevision() {
-    return Objects.requireNonNull(sql.queryForObject(HOLD_REVISION_SQL, String.class));
+  private long holdRevision() {
+    Long value = sql.queryForObject(HOLD_REVISION_SQL, Long.class);
+    return value == null ? 0L : value;
   }
 
-  private String visibleRevision() {
-    return revisionRead.execute(status -> holdRevision());
+  private long visibleRevision() {
+    Long value = revisionRead.execute(status -> sql.queryForObject(HOLD_REVISION_SQL, Long.class));
+    return value == null ? 0L : value;
   }
 
   synchronized Copy latest() {
@@ -342,18 +342,17 @@ final class OutageCatalog {
       Fence fence = readFence();
       if (fence == null) {
         try {
-          return "0".equals(visibleRevision()) ? copy : null;
+          return visibleRevision() == 0 ? copy : null;
         } catch (DataAccessException ignored) {
           return null;
         }
       }
       if (!fence.digest().equals(copy.digest())) return null;
       try {
-        if (!fence.revision().equals(visibleRevision())) return null;
+        if (visibleRevision() != fence.revision()) return null;
       } catch (DataAccessException ignored) {
-        // A resolved job can lose eligibility without a new crawl. Never
-        // serve a copy containing one without verifying its current set.
-        return fence.revision().contains(":") ? null : copy;
+        // The jobs read failed. The fence-bound file is the last committed export.
+        return copy;
       }
       return copy;
     } catch (Exception e) {

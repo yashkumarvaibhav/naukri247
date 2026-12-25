@@ -60,9 +60,6 @@ func (s *Store) SetHiddenTech(ctx context.Context, enabled bool) error {
  FROM jobs.hidden_tech_picks h WHERE h.id=v.job_id`); err != nil {
 			return err
 		}
-		if _, err = bumpHoldRevision(ctx, tx); err != nil {
-			return err
-		}
 	}
 	return tx.Commit(ctx)
 }

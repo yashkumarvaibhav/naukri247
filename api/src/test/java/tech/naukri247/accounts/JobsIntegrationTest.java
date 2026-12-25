@@ -353,7 +353,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
-  void hiddenTechUsesCurrentFieldsAndFencesTheSavedCopy(@TempDir Path state) throws Exception {
+  void hiddenTechUsesCurrentFieldsButNeverEntersTheSavedCopy(@TempDir Path state) throws Exception {
     Files.setPosixFilePermissions(
         state, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
     var copy = new OutageCatalog(dataSource, manager, true, state.toString());
@@ -380,32 +380,29 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         for (var field : Jobs.DOMAINS)
           assertEquals(Set.of("9001"), found("q=paypal&field=" + field));
         assertTrue(copy.refresh());
-        assertTrue(copy.containsEligible(9001));
+        assertFalse(copy.containsEligible(9001));
+        assertTrue(copy.containsEligible(9002));
+        sql.execute("REVOKE SELECT ON jobs.published_jobs FROM naukri247_api");
         sql.execute("REVOKE SELECT ON jobs.published_hold_revision FROM naukri247_api");
         try {
-          assertNull(copy.latest());
+          var restarted = new OutageCatalog(dataSource, manager, true, state.toString());
+          var saved = restarted.latest();
+          assertNotNull(saved);
+          var body = JSONObjectUtils.parse(new String(saved.payload(), StandardCharsets.UTF_8));
+          assertEquals(23, jobs(body).size());
+          assertFalse(restarted.containsEligible(9001));
+          assertTrue(restarted.containsEligible(9002));
         } finally {
+          sql.execute("GRANT SELECT ON jobs.published_jobs TO naukri247_api");
           sql.execute("GRANT SELECT ON jobs.published_hold_revision TO naukri247_api");
         }
         sql.execute("UPDATE jobs.hidden_tech SET enabled=false");
-        assertNull(new OutageCatalog(dataSource, manager, true, state.toString()).latest());
-        assertTrue(copy.refresh());
-        assertFalse(copy.containsEligible(9001));
-        sql.execute("UPDATE jobs.hidden_tech SET enabled=true");
-        assertTrue(copy.refresh());
-        sql.execute(
-            """
-            INSERT INTO jobs.publication_holds(job_id,reason,batch_id)
-            VALUES (9001,'synthetic hold','hidden-tech-fixture')
-            """);
-        assertNull(copy.latest());
-        assertTrue(copy.refresh());
+        assertNotNull(copy.latest());
         assertFalse(copy.containsEligible(9001));
       } finally {
         sql.execute(
             """
             UPDATE jobs.hidden_tech SET enabled=false;
-            DELETE FROM jobs.publication_holds WHERE batch_id='hidden-tech-fixture';
             DELETE FROM jobs.job_vectors WHERE job_id=9001;
             UPDATE jobs.jobs SET tech_unsure=false WHERE id=9001;
             DELETE FROM jobs.crawl_runs WHERE notes='hidden-tech-fixture'

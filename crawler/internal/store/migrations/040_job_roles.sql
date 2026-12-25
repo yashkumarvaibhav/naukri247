@@ -167,32 +167,6 @@ BEGIN
                    (SELECT cardinality(h.domains) > 0 FROM jobs.hidden_tech_picks h WHERE h.id=p.id)
                ELSE false END;
 
-    -- Only the private fence needs the set digest. It catches read-time
-    -- expiry and moderation even when no crawler transaction advances revision.
-    CREATE OR REPLACE VIEW jobs.published_hold_revision WITH (security_barrier = true) AS
-    SELECT revision, CASE WHEN (SELECT enabled FROM jobs.hidden_tech) THEN (
-        SELECT encode(sha256(convert_to(string_agg(id::text || domains::text, ',' ORDER BY id), 'UTF8')), 'hex')
-        FROM jobs.published_jobs WHERE resolved_tech
-    ) END AS resolved_digest
-    FROM jobs.publication_hold_state;
-
-    -- Invalidation can run inside an old crawler. Fence changes are atomic
-    -- with role removal, including a cascading canonical deletion.
-    CREATE FUNCTION jobs.fence_removed_pick() RETURNS trigger
-    LANGUAGE plpgsql SET search_path = pg_catalog AS $body$
-    BEGIN
-        IF (SELECT enabled FROM jobs.hidden_tech)
-           AND NOT EXISTS (SELECT 1 FROM jobs.jobs WHERE id=OLD.job_id AND NOT tech_unsure) THEN
-            UPDATE jobs.publication_hold_state SET revision=revision+1, changed_at=now();
-        END IF;
-        RETURN NULL;
-    END;
-    $body$;
-    REVOKE ALL ON FUNCTION jobs.fence_removed_pick() FROM PUBLIC;
-    CREATE TRIGGER removed_pick AFTER DELETE ON jobs.job_roles
-    FOR EACH ROW WHEN (OLD.lead >= 0.2 AND OLD.labels IS NOT NULL)
-    EXECUTE FUNCTION jobs.fence_removed_pick();
-
     CREATE OR REPLACE VIEW jobs.catalog_admin_jobs WITH (security_barrier = true) AS
     SELECT j.id,
            j.title,
