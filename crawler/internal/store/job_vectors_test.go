@@ -325,7 +325,8 @@ func TestVectorViewsAreTheOnlyAPIAccess(t *testing.T) {
 		{`SELECT 1 FROM jobs.job_vector_state`, false},
 		{`SELECT nextval('jobs.job_vector_revision')`, false},
 		{`SELECT jobs.job_text_hash('a', '\x00')`, false},
-		{`DELETE FROM jobs.published_job_vectors`, false},
+		{`DELETE FROM jobs.published_job_vectors`, false}, // a view with a join takes no writes at all
+		{`DELETE FROM jobs.published_job_vector_state`, false},
 	} {
 		tx, err := s.pool.Begin(ctx)
 		if err != nil {
@@ -337,7 +338,7 @@ func TestVectorViewsAreTheOnlyAPIAccess(t *testing.T) {
 		_, err = tx.Exec(ctx, tc.sql)
 		_ = tx.Rollback(ctx)
 		var pg *pgconn.PgError
-		if tc.allowed && err != nil || !tc.allowed && (!errors.As(err, &pg) || pg.Code != "42501") {
+		if tc.allowed && err != nil || !tc.allowed && (!errors.As(err, &pg) || pg.Code != "42501" && pg.Code != "55000") {
 			t.Errorf("%s: %v", tc.sql, err)
 		}
 	}
