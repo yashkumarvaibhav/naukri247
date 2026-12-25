@@ -1,7 +1,7 @@
 import { decideAdmin } from "../src/admin-suite.ts";
 import { emptyQuery } from "../src/filter.ts";
 import { JOB_PANEL_SCRIPT } from "../src/panel.ts";
-import { renderAdminSuite, renderJobs, type ListView } from "../src/render.ts";
+import { renderAdminSuite, renderJobPanel, renderJobs, type ListView } from "../src/render.ts";
 import { expect, test } from "./ci-test.ts";
 
 test.skip(process.env.NAUKRI247_ACCOUNT_CI === "1", "Synthetic fixtures for the web run");
@@ -45,9 +45,9 @@ test("job information on personal scores and ranked cards", async ({ page }, inf
       cardInformation: job.cardInformation, ...("judgeMoved" in job ? { judgeMoved: true } : {}),
     }])),
   };
-  await page.route("**/jobs/5?*", route => route.fulfill({ contentType: "text/html",
-    body: '<aside id="job-panel" class="job-panel" data-job-id="5"><h1 tabindex="-1">Software Engineer I</h1>' +
-      '<div class="job-panel-scroll"><div class="detail">A synthetic posting</div></div></aside>' }));
+  await page.route(url => url.pathname === "/jobs/5", route => route.fulfill({
+    contentType: "text/html", body: renderJobPanel(moved, "/jobs", "https://preview.local"),
+  }));
   const chrome = { theme: "dark" as const, returnTo: "/jobs", jobsSession: "fixture" };
   expect(renderJobs(emptyQuery(), view, chrome)).not.toContain("Not enough information:");
   expect(renderJobs(emptyQuery(), view, chrome)).not.toContain('class="meta fact-note judge-line"');
