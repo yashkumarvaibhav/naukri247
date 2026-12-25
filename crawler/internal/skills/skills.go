@@ -13,16 +13,18 @@ import (
 // list is the vocabulary this dictionary was built from. The classifier
 // dictionary and the extraction dictionary are separate lists.
 type Dictionary struct {
-	alias      map[string]string
-	cat        map[string]string
-	amb        map[string]bool
-	maxN       int
-	list       []Skill
-	extraction bool
-	context    map[string]*regexp.Regexp
-	negative   map[string]*regexp.Regexp
-	strict     map[string]bool
-	width      map[string]int
+	alias       map[string]string
+	cat         map[string]string
+	amb         map[string]bool
+	maxN        int
+	list        []Skill
+	extraction  bool
+	jobKind     map[string]string
+	keepLiteral map[string][]string
+	context     map[string]*regexp.Regexp
+	negative    map[string]*regexp.Regexp
+	strict      map[string]bool
+	width       map[string]int
 }
 
 // Skill is one canonical row plus its aliases.

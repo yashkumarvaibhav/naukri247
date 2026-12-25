@@ -12,7 +12,7 @@ import (
 )
 
 // Version advances whenever the persisted experience or skill rules change.
-const Version = 7
+const Version = 8
 
 // Coverage contains the facts that can be refreshed from the stored JD.
 // API-only facts such as compensation and workplace are outside this set.
@@ -34,7 +34,7 @@ type Coverage struct {
 }
 
 func ExtractCoverage(title, text, jobType string) Coverage {
-	return extractCoverage(title, text, jobType, "")
+	return extractCoverage(title, text, jobType, "", "")
 }
 
 // ExtractStoredCoverage refreshes JD-derived facts with the same employer
@@ -42,23 +42,30 @@ func ExtractCoverage(title, text, jobType string) Coverage {
 func ExtractStoredCoverage(title, text, jobType string, details []byte) (Coverage, error) {
 	var previous struct {
 		Structured *strFact `json:"structured_experience"`
+		Role       struct {
+			Primary []struct{ ID string } `json:"primary"`
+		} `json:"role_evidence"`
 	}
 	if len(details) > 0 {
 		if err := json.Unmarshal(details, &previous); err != nil {
 			return Coverage{}, err
 		}
 	}
+	var structured, primary string
 	if previous.Structured != nil && previous.Structured.Source == "api" {
-		return extractCoverage(title, text, jobType, previous.Structured.Value), nil
+		structured = previous.Structured.Value
 	}
-	return ExtractCoverage(title, text, jobType), nil
+	if len(previous.Role.Primary) > 0 {
+		primary = previous.Role.Primary[0].ID
+	}
+	return extractCoverage(title, text, jobType, structured, primary), nil
 }
 
-func extractCoverage(title, text, jobType, structured string) Coverage {
+func extractCoverage(title, text, jobType, structured, primary string) Coverage {
 	secs := jd.Split(text)
 	r, cohort := extractExperience(title, text, jobType, structured, secs)
 	r.Suggested = globalSuggestion(cohort)
-	r.required, r.preferred, r.duties, r.requiredSource, r.skillYears = skillSplit(text)
+	r.required, r.preferred, r.duties, r.requiredSource, r.skillYears = splitRoleSkills(text, primary)
 	return r
 }
 
@@ -136,7 +143,11 @@ var (
 	excludedSkill         = regexp.MustCompile(`(?i)\b(?:not (?:needed|required|necessary|expected)|no (?:prior )?(?:[a-z+#.-]+ ){0,5}experience (?:needed|required|necessary)|will (?:teach|train)|training (?:will be |is )?provided)\b`)
 )
 
-func skillSplit(text string) (required, preferred, duties []string, requiredSource string, years []skillYear) {
+func skillSplit(text string) ([]string, []string, []string, string, []skillYear) {
+	return splitRoleSkills(text, "")
+}
+
+func splitRoleSkills(text, primary string) (required, preferred, duties []string, requiredSource string, years []skillYear) {
 	req, pref := map[string]bool{}, map[string]bool{}
 	var dutiesList []string
 	dutySeen := map[string]bool{}
@@ -153,7 +164,7 @@ func skillSplit(text string) (required, preferred, duties []string, requiredSour
 			}
 			isOpt := optionalSkill.MatchString(cleanClause)
 			isExpReq := explicitRequiredSkill.MatchString(cleanClause)
-			isQual := qualification.MatchString(cleanClause)
+			isQual := qualification.MatchString(cleanClause) || skillListCue.MatchString(cleanClause)
 			var targetKind int
 			switch {
 			case isOpt || (sec.kind == skillSecPref && !isExpReq):
@@ -193,20 +204,51 @@ func skillSplit(text string) (required, preferred, duties []string, requiredSour
 		duties = append([]string(nil), dutiesList...)
 		sort.Strings(duties)
 	}
-	if len(req) > 0 {
-		requiredSource = "rules"
-		for name := range req {
-			delete(pref, name)
-			required = append(required, name)
-		}
-		sort.Strings(required)
-	} else if len(duties) > 0 {
-		requiredSource = "duties"
-		required = append([]string(nil), duties...)
-		for _, name := range required {
+	// Apply the role policy before checking whether any direct requirement
+	// remains. A name in both direct lists counts only once.
+	for name := range req {
+		if coverageSkills.PreferredOnly(name, primary) {
+			delete(req, name)
+			pref[name] = true
+		} else {
 			delete(pref, name)
 		}
 	}
+	if len(req) > 0 {
+		requiredSource = "rules"
+	}
+	// Required names already passed the role policy. Count ordinary
+	// preferences too, but not names forced into preferred for this job.
+	direct := len(req)
+	for name := range pref {
+		if direct >= 3 {
+			break
+		}
+		if !coverageSkills.PreferredOnly(name, primary) {
+			direct++
+		}
+	}
+	thin := direct < 3
+	if len(req) == 0 || thin {
+		for _, name := range duties {
+			// When filling an empty required list with three or more
+			// preferences, leave explicitly preferred names in place.
+			if req[name] || (!thin && pref[name]) {
+				continue
+			}
+			if coverageSkills.PreferredOnly(name, primary) {
+				pref[name] = true
+				continue
+			}
+			requiredSource = "duties"
+			req[name] = true
+			delete(pref, name)
+		}
+	}
+	for name := range req {
+		required = append(required, name)
+	}
+	sort.Strings(required)
 	for name := range pref {
 		preferred = append(preferred, name)
 	}

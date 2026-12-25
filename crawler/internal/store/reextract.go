@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
 )
 
 const MaxReextractBatch = 500
@@ -162,10 +163,11 @@ func formatPrediction(label string, m extract.PredictionMetrics) string {
 }
 
 type reextractFacts struct {
-	Min, Max  *int16
-	Fresher   bool
-	Seniority string
-	Details   []byte
+	UpdatedTitle string
+	Min, Max     *int16
+	Fresher      bool
+	Seniority    string
+	Details      []byte
 }
 
 type reextractRow struct {
@@ -184,6 +186,7 @@ func (row reextractRow) refresh(ladder *extract.CompanyLadder) (facts reextractF
 	}
 	legacy := row.Version < extract.Version
 	if legacy {
+		row.Title = normalize.StoredTitle(row.Title, row.Version)
 		facts, err = reextractPosting(row.Title, row.JobType, row.Description, row.Details)
 		if err != nil {
 			return facts, false, err
@@ -209,7 +212,7 @@ func reextractPosting(title, jobType string, description, details []byte) (reext
 		return reextractFacts{}, err
 	}
 	low, high := facts.YearBounds()
-	return reextractFacts{Min: low, Max: high, Fresher: facts.Fresher, Seniority: facts.Seniority, Details: details}, nil
+	return reextractFacts{UpdatedTitle: title, Min: low, Max: high, Fresher: facts.Fresher, Seniority: facts.Seniority, Details: details}, nil
 }
 
 // The crawler and the backfill take this transaction-scoped lock before
@@ -417,8 +420,8 @@ func (s *Store) queueCoverage(writes *pgx.Batch, id int64, facts reextractFacts,
 	writes.Queue(`
 		UPDATE jobs.jobs SET experience_min = $2, experience_max = $3,
 			fresher_friendly = $4, seniority = $5, details = $6::jsonb, extraction_version = $7,
-			content_hash = COALESCE($8, content_hash), updated_at = now()
-		WHERE id = $1`, id, facts.Min, facts.Max, facts.Fresher, facts.Seniority, string(facts.Details), extract.Version, sum)
+			title = $9, content_hash = COALESCE($8, content_hash), updated_at = now()
+		WHERE id = $1`, id, facts.Min, facts.Max, facts.Fresher, facts.Seniority, string(facts.Details), extract.Version, sum, facts.UpdatedTitle)
 	writes.Queue(`
 		UPDATE jobs.job_search SET experience_min = $2, experience_max = $3,
 			fresher_friendly = $4, seniority = $5, skill_ids = $6

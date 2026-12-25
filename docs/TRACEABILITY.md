@@ -3,6 +3,14 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Fill missing skills · 2026-12-25
+
+| Requirements | Implementation | Evidence |
+|---|---|---|
+| EX-15, MA-1b | `extract/coverage.go`, `extract/skill_sections.go`, `extract/skill_employer.go`, `crawl/convert.go` | `TestFailureAnalysisOwnership`, `TestFillThreshold`, `TestFillManagerRequiresDutyEvidence`, `TestFillPrimaryAndStoredRole`, `TestFillStoredCraftDuties`, `TestFillMissedLines`, `TestFillContexts` |
+| EX-F3, EX-F6, MA-2 | `skills/registry.json`, `skills/registry.go`, generated API profile catalog | `TestUATStageOrEnvironment`, `TestFillGeneralSkillOverlaps`, `TestFillOverlapBands`, `TestFillVocabulary`, `TestFillSpecificWithinField`, `TestLiteralSkillsInsidePhrases`, `TestFillAmbiguousMeanings`, `TestRegistryIntegrity`, `TestClassifierIsolation`, `ProfileCatalogTest` |
+| CR-7, CR-10, CR-16 | `normalize/title.go`, `crawl/convert.go`, `crawl/run.go`, `store/apply.go`, `store/reextract.go`, `store/reextract_hash.go` | `TestIncomingTitleOnce`, `TestTitleBackfillKeepsListing`, `TestCrawlAfterReextract`, `TestCompanyLadderCost/ReextractBatchTrips` |
+
 ## Stored job refresh · 2026-12-24
 
 | Requirements | Implementation | Evidence |

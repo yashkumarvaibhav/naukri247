@@ -37,7 +37,7 @@ func TestRegistryPhrases(t *testing.T) {
 		"Blue Prism, GitHub Copilot, MS SQL": {"Blue Prism", "GitHub Copilot", "SQL Server"},
 		"we can render a bonus scheme, stimulus, backbone, beats, collaborator, cursor position, apex court": {},
 		"CAN bus, Salesforce and Apex, AI editor Cursor":                                                     {"Apex", "CAN bus", "Cursor", "Salesforce"},
-		"API, cloud, database, storage, full stack, backend, product management":                             {},
+		"API, cloud, database, storage, full stack, backend, product management":                             {"Product management"},
 	} {
 		slices.Sort(want)
 		if got := d.Extract(text); !slices.Equal(got, want) {
@@ -109,7 +109,7 @@ func scoreDev(t *testing.T, d *Dictionary) {
 			}
 		}
 	}
-	if scan.Err() != nil || rows != 120 || total != 166 {
+	if scan.Err() != nil || rows != 120 || total != 170 {
 		t.Fatal("invalid sample", scan.Err(), rows, total)
 	}
 	t.Logf("dev clauses=%d must=%d found=%d hits=%d wrong=%d", rows, total, found, hits, wrong)
@@ -274,7 +274,7 @@ func TestLiveAuditFixes(t *testing.T) {
 		"Time Series Forecasting Models (AR, ARMA, ARIMA, Matrix Profile, Prophet)": {"Prophet", "Time series analysis"},
 		"Oracle, MongoDB, Snowflake":                                                        {"MongoDB", "Oracle Database", "Snowflake"},
 		"Experience with Helm and Kustomize":                                                {"Helm", "Kustomize"},
-		"Knowledge of Jira, Postman, or any bug-tracking tool":                              {"Jira", "Postman"},
+		"Knowledge of Jira, Postman, or any bug-tracking tool":                              {"Defect management", "Jira", "Postman"},
 		"Snowflake, DBT, and related orchestration tools (e.g., Fivetran, Airflow, GitHub)": {"Airflow", "Fivetran", "GitHub", "Snowflake", "dbt"},
 		"SAS, Python, PYspark, Scala and Excel":                                             {"Microsoft Excel", "PySpark", "Python", "SAS", "Scala"},
 		"React and Apollo Client":                                                           {"Apollo", "React"},
@@ -332,6 +332,59 @@ func TestIndustryMeanings(t *testing.T) {
 	} {
 		if !slices.Contains(d.Extract(tc.positive), tc.name) || slices.Contains(d.Extract(tc.negative), tc.name) {
 			t.Errorf("%s: positive=%v negative=%v", tc.name, d.Extract(tc.positive), d.Extract(tc.negative))
+		}
+	}
+}
+
+func TestLiteralSkillsInsidePhrases(t *testing.T) {
+	d := LoadExtraction()
+	for text, want := range map[string][]string{
+		"system integration testing": {"Integration testing", "System integration"},
+		"system integration":         {"System integration"},
+		"Lean Six Sigma":             {"Lean", "Six Sigma"},
+		"Six Sigma":                  {"Six Sigma"},
+		"Android SDKs":               {"Android", "Android SDK"},
+		"Linux kernel internals":     {"Linux", "Linux kernel"},
+		"embedded kernel drivers":    {"Linux kernel"},
+		"build REST APIs":            {"API development", "REST"},
+		"API development":            {"API development"},
+		"TCP/IP networking":          {"Computer networking", "TCP/IP"},
+		"computer networks":          {"Computer networking"},
+		"Microsoft SQL Server":       {"SQL Server"},
+	} {
+		if got := d.Extract(text); !slices.Equal(got, want) {
+			t.Errorf("%q: got %q, want %q", text, got, want)
+		}
+	}
+}
+
+func TestFillAmbiguousMeanings(t *testing.T) {
+	d := LoadExtraction()
+	for _, tc := range []struct{ name, yes, no string }{
+		{"Project management", "Own project management plans", "Partner closely with the project management team"},
+		{"Relational databases", "Tune relational databases", "Work with non-relational databases"},
+		{"DRAM", "Tune HBM and DRAM timings", "Our portfolio of DRAM and memory products"},
+		{"Business intelligence", "Build BI dashboards", "Send bi-weekly reporting updates"},
+		{"Computer networking", "Linux networking and DNS", "Professional networking with people in cloud computing"},
+		{"Robotics", "Experience in robotics", "We are a robotics firm"},
+		{"Information security", "Experience with InfoSec", "Complete information security awareness training"},
+		{"Network security", "Design network security controls", "Schedule a network security guard"},
+		{"Payment gateways", "Integrate a payment system", "Receive payment of salaries"},
+		{"Technical support", "Provide technical support", "Contact technical support for help"},
+		{"Root cause analysis", "Conduct RCA on incidents", "Order RCA cables"},
+		{"Product requirements", "Write PRDs", "Deploy to PRD"},
+		{"User acceptance testing", "Conduct UAT", "Use the UAT environment"},
+		{"User acceptance testing", "Run UAT with customers", "Perform UAT and production patching"},
+		{"User acceptance testing", "Lead the UAT phase", "Deploy builds into DEV/UAT/PROD"},
+		{"Go-to-market", "Create a GTM strategy", "Go to market to buy supplies"},
+		{"CDC", "Streaming CDC ingestion", "Follow CDC guidelines"},
+		{"Oracle Database", "Spring, Oracle and JDBC", "Oracle ERP system"},
+		{"Azure Data Factory", "Build pipelines with Azure ADF", "Build screens in Oracle ADF"},
+		{"Lean", "Lean Six Sigma", "Keep meetings lean"},
+		{"Capacitor", "Power capacitors in electrical circuits", "Attend a Capacitor company event"},
+	} {
+		if !slices.Contains(d.Extract(tc.yes), tc.name) || slices.Contains(d.Extract(tc.no), tc.name) {
+			t.Errorf("%s: positive=%q negative=%q", tc.name, d.Extract(tc.yes), d.Extract(tc.no))
 		}
 	}
 }

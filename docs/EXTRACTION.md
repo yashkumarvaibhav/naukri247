@@ -52,7 +52,7 @@ field is empty, not guessed. IDs (EX-…) are referenced by prompts, audits and 
 | EX-F5 | Experience found for only **34%** | More patterns: "minimum/at least N years", "N–M yrs", months, "N+ years of experience in …", "fresher", per-skill years |
 | EX-F6 | Skill list has only **155 skills** | Use the shared registry below with unique aliases and taxonomy sub-domain IDs |
 
-### Skill registry, version 7 (EX-F3, EX-F6, EX-15)
+### Skill registry, version 8 (EX-F3, EX-F6, EX-15)
 
 Edit [registry.json](../crawler/internal/skills/registry.json) to change the vocabulary.
 Keep the assigned ID when renaming a skill. Retain every earlier name of the same skill as
@@ -71,7 +71,12 @@ For prose, qualify ambiguous spellings in Context. Near is an alternative list o
 expressions with up to four intervening tokens. Pattern marks the exact occurrence with
 `@` when order matters. Go, C and R use programming and language-list cues. Explicit
 profile selections use exact normalized lookup without prose checks. Prefer the longest
-non-overlapping phrase. Respect comma and slash boundaries, preserving registered slash
+non-overlapping phrase. A registry row's `KeepLiteral` allows another explicit
+match on overlapping tokens, such as REST in “REST API development” and Integration
+testing in “system integration testing”. Preserve SAP in SAP ECC, SAP PP and SAP Security,
+and Data modeling for “database design” inside “relational database design”. Do not
+infer ERP. Treat UAT in testing and rollout lists as user acceptance testing. Exclude
+environment paths, deployment targets and patching. Respect comma and slash boundaries, preserving registered slash
 terms. For example, `MS SQL` gives SQL Server and `EKS/GKE` gives two services.
 Keep the colon inside official certificate names. Distinguish banking SWIFT from the
 language and the verb “excel” from the spreadsheet. Reject ECR near engineering
@@ -95,10 +100,23 @@ construction cue such as “services in Go” counts in the extraction reader. C
   give required evidence. Other work supplies up to 40 distinct skills in posting order,
   stored sorted in `details.skills_duties`. Keep employer and product descriptions, perks,
   legal and fraud notices, links, degree fields and other teams’ tools out of the lists.
-- If required evidence is empty, copy the duty list into required with source `duties`
-  and medium confidence. Otherwise retain the high-confidence requirements. Recompute
-  all three fields on refresh. Only required and preferred feed the existing skill union.
-  The separate duty field stays internal. The extraction version remains 7.
+- For every three-name threshold, exclude fields and crafts forced to preferred for this job. Count other distinct direct names across both
+  lists. Supplement from duties when no direct requirement remains (including broad-only
+  requirements moved to preferred) or the distinct total is below three. In the first
+  case, if three or more preferences exist, keep each preferred even when repeated in
+  duties. Apply the same field and craft rules to added duties. Keep duties
+  separate when at least one direct requirement and three distinct direct names exist.
+  Use source `duties` and medium confidence only if a duty adds a requirement. A repeated
+  direct requirement alone leaves the list at high confidence. Retain the sorted duty
+  names separately for provenance.
+- Use the job-only `JobKind` on each registry row. Fields are always preferred. Crafts
+  follow the ordinary evidence rules on a primary `product_management` or
+  `technical_program` role and are preferred elsewhere. Specific and unmarked rows
+  use the ordinary rules. No role inference runs in the skill reader.
+- A candidate cue after an inline dash or before a bracketed list can restart the
+  reader after ignored text. Keep employer descriptions and recruitment pitches out.
+  Refresh all three fields together. Only required and preferred feed the skill union.
+  The separate duty field stays internal. The extraction version is 8.
 
 ### Reviewed employer clauses (EX-15)
 

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
 
@@ -533,6 +534,7 @@ func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p P
 		if curVersion > p.ExtractionVersion {
 			return errors.New("stored extraction version is newer than this crawler")
 		}
+		curTitle = normalize.StoredTitle(curTitle, curVersion)
 		facts, err := reextractPosting(curTitle, curType, desc, curDetails)
 		if err != nil {
 			return err

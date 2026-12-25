@@ -36,8 +36,13 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 	if hasPlain {
 		text = plainOf(p)
 	}
+	var primary string
+	if len(d.Primary) > 0 {
+		primary = d.Primary[0].ID
+	}
 	ex := extract.Run(extract.Input{
-		Title: p.Title, Text: text, HTML: p.DescriptionHTML,
+		PrimaryRole: primary,
+		Title:       p.Title, Text: text, HTML: p.DescriptionHTML,
 		Employment: p.Employment, Workplace: p.Workplace, Compensation: p.Compensation,
 		LocationMode: place.WorkMode, Experience: p.Experience,
 	})
@@ -57,7 +62,7 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 	return store.Posting{
 		SourceJobID:       p.SourceJobID,
 		RequisitionID:     p.RequisitionID,
-		Title:             p.Title,
+		Title:             normalize.Title(p.Title),
 		Locations:         place.Cities,
 		CountryCodes:      place.CountryCodes,
 		WorkMode:          mode,

@@ -135,3 +135,17 @@ Employer-funded training as a benefit is compatible with a job.
 Measured on the hand-labelled benchmark `crawler/internal/filter/testdata/labeled_titles.csv` (columns: company,
 platform, title, department, requirements, keep, domains, subdomains), labelled by the orchestrator from real postings:
 keep/drop **precision ≥ 95% and recall ≥ 95%**, domain accuracy ≥ 95%, sub-domain **micro-F1 ≥ 0.90**. CI runs it.
+
+## Job skill weighting (EX-15, MA-1b)
+
+The extraction registry has a job-only `JobKind` in addition to its existing technology,
+practice, certification or standard `Kind`. A field such as data engineering is preferred
+on every job. A craft such as project management is preferred unless the deciding
+`role_evidence.primary` label is `product_management` or `technical_program`. In those
+two roles, use the employer's evidence for crafts. A secondary, co-primary or unknown
+role alone does not establish that exception. A specific skill or an unmarked row uses
+the ordinary rules. Profile lookup accepts all three kinds equally.
+
+The field labels do not create roles. The classifier keeps its frozen dictionary.
+`RDBMS` and `API design` retain their existing IDs and spelling ownership as fields.
+`Relational databases` and `API development` own their remaining spellings.

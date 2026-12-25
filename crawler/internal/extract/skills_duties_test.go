@@ -35,8 +35,8 @@ func parseTestDetails(t *testing.T, raw []byte) testDetails {
 }
 
 func TestSkillsFromDutiesPostings(t *testing.T) {
-	if Version != 7 {
-		t.Fatalf("extract.Version = %d, want 7", Version)
+	if Version != 8 {
+		t.Fatalf("extract.Version = %d, want 8", Version)
 	}
 
 	t.Run("unknown_headings", func(t *testing.T) {
@@ -88,7 +88,7 @@ Knowledge and skills
 - Build data pipelines on Databricks.`
 		d := parseTestDetails(t, Run(Input{Title: "Systems Engineer", Text: text}).DetailsJSON)
 		want := []string{"Data pipelines", "Databricks", "Go", "Microsoft Entra ID", "Microsoft Intune", "gRPC"}
-		if d.SkillsDuties == nil || !slices.Equal(d.SkillsDuties.Value, want) {
+		if d.SkillsDuties == nil || !slices.Equal(d.SkillsDuties.Value, append([]string{"API design"}, want...)) {
 			t.Fatalf("duties = %+v, want %v", d.SkillsDuties, want)
 		}
 		if d.SkillsRequired == nil || !slices.Equal(d.SkillsRequired.Value, want) ||
@@ -140,15 +140,15 @@ Key Responsibilities
 - Build REST APIs with Python.`
 		d := parseTestDetails(t, Run(Input{Title: "Backend Developer", Text: text}).DetailsJSON)
 		want := []string{"Python", "REST"}
-		if d.SkillsDuties == nil || !slices.Equal(d.SkillsDuties.Value, want) {
+		if d.SkillsDuties == nil || !slices.Equal(d.SkillsDuties.Value, []string{"API development", "Python", "REST"}) {
 			t.Fatalf("duties = %+v, want %v", d.SkillsDuties, want)
 		}
 		if d.SkillsRequired == nil || !slices.Equal(d.SkillsRequired.Value, want) ||
 			d.SkillsRequired.Source != "duties" || d.SkillsRequired.Confidence != "medium" {
 			t.Fatalf("required = %+v, want %v duties/medium", d.SkillsRequired, want)
 		}
-		if d.SkillsPreferred != nil {
-			t.Fatalf("unexpected preferred = %+v", d.SkillsPreferred)
+		if d.SkillsPreferred == nil || !slices.Equal(d.SkillsPreferred.Value, []string{"API development"}) {
+			t.Fatalf("preferred = %+v", d.SkillsPreferred)
 		}
 	})
 
@@ -173,16 +173,17 @@ How to stand out from the crowd
 		}
 	})
 
-	t.Run("job_already_has_required_skills_keeps_them", func(t *testing.T) {
+	t.Run("three_direct_skills_keep_duties_separate", func(t *testing.T) {
 		text := `What you'll do
 - Design APIs with Golang and gRPC.
 - Administer Intune.
 
 Required skills & qualifications
-- Python and SQL.`
+- Python and SQL.
+Preferred: Docker.`
 		d := parseTestDetails(t, Run(Input{Title: "Software Engineer", Text: text}).DetailsJSON)
 		wantReq := []string{"Python", "SQL"}
-		wantDuties := []string{"Go", "Microsoft Intune", "gRPC"}
+		wantDuties := []string{"API design", "Go", "Microsoft Intune", "gRPC"}
 		if d.SkillsRequired == nil || !slices.Equal(d.SkillsRequired.Value, wantReq) ||
 			d.SkillsRequired.Source != "rules" || d.SkillsRequired.Confidence != "high" {
 			t.Fatalf("required = %+v, want %v rules/high", d.SkillsRequired, wantReq)
@@ -369,11 +370,11 @@ func TestSkillSectionBoundaries(t *testing.T) {
 		{"after pitch", "About us\nWe use Salesforce.\nYou are likely to succeed if you\nKnow Python",
 			"Python", "", ""},
 		{"unknown boundary", "What we offer\nFree AWS exams\nYour first assignment:\nBuild services with Python.\nExperience with Redis.",
-			"Redis", "", "Python"},
+			"Redis|Python", "", "Python"},
 		{"postfix requirement", "About us\nOur products use Python.\nSQL is required.\nMaintain Linux systems.",
-			"SQL", "", "Linux"},
+			"SQL|Linux", "", "Linux"},
 		{"unheaded restart", "About us\nWe have experience with AWS.\nStrong knowledge of SQL\nDesign dashboards in Tableau.",
-			"SQL", "", "Tableau"},
+			"SQL|Tableau", "", "Tableau"},
 		{"certificate", "Qualifications\nMicrosoft Certified: Azure Data Engineer Associate",
 			"Microsoft Certified Azure Data Engineer", "", ""},
 		{"other team", "Requirements\nPartner with DevOps teams to deploy Python services.",
@@ -390,7 +391,7 @@ func TestSkillSectionBoundaries(t *testing.T) {
 		{"agile teams", "Responsibilities\nExperience working with Kafka and Spark in agile teams",
 			"Agile|Kafka|Spark", "", ""},
 		{"product catalog", "Requirements\nSQL\nOur platform integrates with Jira, Confluence, Kafka, Spark, Redis, Docker and Kubernetes.\nOur products\nPython, PostgreSQL, Azure, AWS\nResponsibilities\nMaintain Linux servers.",
-			"SQL", "", "Linux"},
+			"SQL|Linux", "", "Linux"},
 		{"company subheading", "About us\nOur technology:\nJava, Azure, AWS\nOur customers use Python.\nRequirements: SQL",
 			"SQL", "", ""},
 		{"benefit and warning", "Responsibilities\nWe offer free AWS training.\nBeware of recruitment fraud via Teams.\nBuild with Python.",

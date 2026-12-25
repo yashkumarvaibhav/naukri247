@@ -20,7 +20,11 @@ func LoadExtraction() *Dictionary { return extractionDictionary() }
 
 var extractionDictionary = sync.OnceValue(func() *Dictionary {
 	var doc struct {
-		Skills  []Skill
+		Skills []struct {
+			Skill
+			JobKind     string
+			KeepLiteral []string
+		}
 		Context []struct {
 			Aliases            []string
 			Near, Pattern, Not string
@@ -31,13 +35,24 @@ var extractionDictionary = sync.OnceValue(func() *Dictionary {
 		panic(err)
 	}
 	d := &Dictionary{
-		extraction: true, list: doc.Skills,
+		extraction: true, jobKind: map[string]string{}, keepLiteral: map[string][]string{},
 		cat: map[string]string{}, alias: map[string]string{}, amb: map[string]bool{},
 		context: map[string]*regexp.Regexp{}, negative: map[string]*regexp.Regexp{},
 		strict: map[string]bool{"go": true, "c": true, "r": true},
 		width:  map[string]int{},
 	}
 	for _, s := range doc.Skills {
+		d.list = append(d.list, s.Skill)
+		if len(s.KeepLiteral) != 0 {
+			d.keepLiteral[s.Name] = s.KeepLiteral
+		}
+		switch s.JobKind {
+		case "field", "craft":
+			d.jobKind[s.Name] = s.JobKind
+		case "", "specific":
+		default:
+			panic("unknown job skill kind: " + s.JobKind)
+		}
 		d.cat[s.Name] = s.Category
 		for _, a := range append([]string{s.Name}, s.Aliases...) {
 			key := registryKey(a)
@@ -48,6 +63,13 @@ var extractionDictionary = sync.OnceValue(func() *Dictionary {
 			first, _, _ := strings.Cut(key, " ")
 			d.width[first] = max(d.width[first], 1+strings.Count(key, " "))
 			d.amb[key] = key == "go" || key == "c" || key == "r"
+		}
+	}
+	for owner, names := range d.keepLiteral {
+		for _, name := range names {
+			if d.cat[name] == "" || name == owner {
+				panic("invalid overlapping skill for " + owner + ": " + name)
+			}
 		}
 	}
 	for _, rule := range doc.Context {
@@ -84,6 +106,13 @@ var extractionDictionary = sync.OnceValue(func() *Dictionary {
 	}
 	return d
 })
+
+// PreferredOnly applies to job evidence. Profile selections and the classifier
+// have no weighting policy. Only a primary role can make a craft core work.
+func (d *Dictionary) PreferredOnly(name, primary string) bool {
+	kind := d.jobKind[name]
+	return kind == "field" || kind == "craft" && primary != "product_management" && primary != "technical_program"
+}
 
 // Preserve the punctuation used by ProfileCatalog.norm and profile.ts,
 // including the leading dot in .NET and the slash in PL/SQL.
@@ -421,11 +450,27 @@ func hasSwiftAppleCue(toks []string) bool {
 	return false
 }
 
+// Explicit environment nouns and patching are excluded by the registry first.
+// In a mixed list, use the activity around this occurrence to distinguish
+// acceptance tests from a path through successive deployment environments.
+var (
+	uatPath     = regexp.MustCompile(`(?:^| )(?:qa|test|sit) @ (?:and |to )?(?:prod|production)(?: |$)`)
+	uatActivity = regexp.MustCompile(`(?:^| )(?:(?:testing|sit|participat(?:e|ing) in|perform(?:ing)?|support(?:ing)?|conduct(?:ing)?) (?:\S+ ){0,2}@|@ (?:\S+ ){0,2}(?:support|testing|go live|readiness|rollout|validation|activities|sign off))(?: |$)`)
+)
+
 func (d *Dictionary) rejectSkill(toks []string, boundary []bool, cased []string, key string, h hit, window string) bool {
 	if neg := d.negative[key]; neg != nil && neg.MatchString(window) {
 		return true
 	}
 	switch key {
+	case "uat":
+		// "UAT deployments" names the target. "UAT, deployments"
+		// lists separate tasks even though the window has no punctuation.
+		next := h.i + h.n
+		if next < len(toks) && !boundary[next] && (toks[next] == "deployment" || toks[next] == "deployments") {
+			return true
+		}
+		return uatPath.MatchString(window) && !uatActivity.MatchString(window)
 	case "kong":
 		return h.i > 0 && toks[h.i-1] == "hong"
 	case "ios":
@@ -558,19 +603,25 @@ func (d *Dictionary) registrySkills(line string) map[string]struct{} {
 	}
 	// Resolve overlaps globally, including a longer phrase starting later.
 	slices.SortStableFunc(hits, func(a, b hit) int { return b.n - a.n })
-	covered := make([]bool, len(toks))
+	covered := make([]string, len(toks))
 	found := map[string]struct{}{}
+nextHit:
 	for _, h := range hits {
+		// An overlapping phrase must be explicitly allowed by its owner.
+		// For example, system integration testing includes integration testing.
+		// "Kernel drivers" has no Linux hit and cannot add Linux.
 		span := covered[h.i : h.i+h.n]
-		if slices.Contains(span, true) {
-			continue
+		for _, owner := range span {
+			if owner != "" && !slices.Contains(d.keepLiteral[owner], h.name) {
+				continue nextHit
+			}
 		}
 		if h.amb && !d.acceptContextHit(toks, boundary, cased, hits, h) {
 			continue
 		}
 		found[h.name] = struct{}{}
 		for j := range span {
-			span[j] = true
+			span[j] = h.name
 		}
 	}
 	return found

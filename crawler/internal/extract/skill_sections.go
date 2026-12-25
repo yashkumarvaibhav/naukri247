@@ -29,6 +29,9 @@ type skillHeadingRule struct {
 	re   *regexp.Regexp
 }
 
+// A spaced dash can separate a heading from a list. Keep internal hyphens
+// in headings (Nice-to-have) and skill spellings intact.
+var skillHeadingSeparator = regexp.MustCompile(`:|\s+[-–—]\s+`)
 var skillLeadingMark = regexp.MustCompile(`^((?:\d+|[a-z])[\.\)])\s+`)
 
 var skillHeadings = []skillHeadingRule{
@@ -49,6 +52,7 @@ var skillHeadings = []skillHeadingRule{
 	{skillSecPref, regexp.MustCompile(`(?i)^(?:(?:strongly )?preferred|nice[- ]to[- ]haves?|good[- ]to[- ]haves?|desirable|desired|bonus|plus|recommended|beneficial|optional|extra awesome|strong plus)(?:\s+(?:qualifications?|skills?|requirements?|experience|certifications?|attributes?|education(?:\s*(?:&|and)\s*experience)?|points?|characteristics?|candidate profile|competencies))?(?:\s*(?:&|and|/|,)\s*(?:qualifications?|skills?|requirements?|experience|certifications?|competencies))*$`)},
 	{skillSecPref, regexp.MustCompile(`(?i)^(?:bonus points?(?: for)?|plus points?|(?:how|ways) to stand out(?: from the crowd)?|what will make you stand out(?: \(preferred qualifications\))?|what we would love|who you might be \(nice[- ]to[- ]haves?\)|an ideal candidate also has|(?:especially strong candidates may|it would be great if you|(?:the preferred - )?you might) also have)$`)},
 
+	{skillSecReq, regexp.MustCompile(`(?i)^(?:your |core |key )?(?:technical |professional )?(?:strengths|proficiencies|skill set|know-how|competencies required)$`)},
 	{skillSecReq, regexp.MustCompile(`(?i)^(?:must[- ]haves?|what we(?: are|'re) looking for in you|what you(?:'ll| will)? bring to the table|you are likely to succeed if you|competencies \(skills essential to the role\))$`)},
 
 	{skillSecReq, regexp.MustCompile(`(?i)^(?:(?:required(?: technical)?|must[- ]have|key|technical|soft|cross-org|basic|minimum|essential|core|professional|functional|qualified|candidate|job|other)\s+)?(?:skills?|qualifications?|requirements?|competencies|competency|expertise|certifications?|knowledge|capabilities|training)(?:\s*(?:,|/|&|and)\s*(?:demonstrated\s+)?(?:skills?|qualifications?|requirements?|experience|competencies|expertise|certifications?|knowledge|capabilities|training))*(?:\s+(?:required|recommended|you(?:'ll| will)? need))?$`)},
@@ -91,12 +95,12 @@ func skillSections(text string) []skillLine {
 		} else if cur == skillSecIgnore {
 			body := strings.TrimLeft(line, " •*-–—>·●")
 			switch {
-			case (skillRestart.MatchString(body) || explicitRequiredSkill.MatchString(body)) &&
+			case restartsSkillSection(body) &&
 				!excludedSkill.MatchString(body) && !isIgnoredSkillClause(body):
 				cur = skillSecOther
 			case unknownSkillHeading(line):
+				// A short heading can itself name the skill, e.g. Windows Server.
 				cur = skillSecOther
-				continue
 			}
 		}
 		if cur != skillSecIgnore && line != "" {
@@ -104,6 +108,21 @@ func skillSections(text string) []skillLine {
 		}
 	}
 	return lines
+}
+
+// In flattened descriptions a short, unfamiliar label may precede the
+// candidate cue. Only cross an ignored section on evidence of work or skill.
+var (
+	skillLeadIn  = regexp.MustCompile(`(?i)^(?:depth (?:on|in)|you can|responsible for|participate in|conduct|define|drive|apply|demonstrated|proficient on|go deep (?:in|on))\b`)
+	skillListCue = regexp.MustCompile(`(?i)(?:^|[–—:]\s*|\s-\s+)(?:strong|solid|deep|advanced|expert|hands[- ]on|proven|good|excellent)\s+|\b(?:proficiency|fluency|expertise|knowledge|experience|skills?)\s*(?:[(:–—\[]| - )`)
+)
+
+func restartsSkillSection(body string) bool {
+	if skillRestart.MatchString(body) || explicitRequiredSkill.MatchString(body) || skillLeadIn.MatchString(body) {
+		return true
+	}
+	return !companySubheading.MatchString(body) && skillListCue.MatchString(body) &&
+		len(coverageSkills.Extract(body)) > 0
 }
 
 // Require a heading shape for an unfamiliar section, and keep company
@@ -130,9 +149,9 @@ func skillHeadingKind(line string) (int, string, bool) {
 	})); ok {
 		return kind, "", true
 	}
-	if i := strings.IndexAny(s, ":"); i > 0 {
-		head := strings.TrimSpace(strings.TrimRight(s[:i], " "))
-		rest := strings.TrimSpace(s[i+1:])
+	if sep := skillHeadingSeparator.FindStringIndex(s); sep != nil && sep[0] > 0 {
+		head := strings.TrimSpace(s[:sep[0]])
+		rest := strings.TrimSpace(s[sep[1]:])
 		if kind, ok := matchSkillHeading(head); ok {
 			return kind, rest, true
 		}
@@ -182,7 +201,7 @@ var (
 	skillCompanyPitch       = regexp.MustCompile(`(?i)\b(?:headquartered in|founded in \d{4}|fastest[- ]growing compan(?:y|ies)|empowers? (?:our )?(?:customers|clients|businesses|enterprises|teams)|unifies [^.]{5,80} so businesses)\b`)
 	skillLegalFraud         = regexp.MustCompile(`(?i)\b(?:equal (?:employment )?opportunity|eeo\b|affirmative action|reasonable accommodations?|applicant privacy|privacy policy|privacy notice|personal information you submit|as part of your application|recruitment (?:scams?|fraud)|scam alert|bogus (?:job )?offers?|does not (?:charge|send job offers)|security deposit|free email services?|authenticity of an email|protected characteristic|us immigration and other legal requirements|create your candidate login|official careers page|for more information,? visit|learn (?:more )?about [^.]{2,50}(?:mission|here)|know more about [^.]{2,50} here)\b`)
 	skillRoleSignals        = regexp.MustCompile(`(?i)\b(?:seeking|experience|proficient|knowledge|familiarity|expertise|build|design|develop|maintain|manage|administer|deploy|implement|you will|you['’]ll|this role|the role)\b`)
-	teamBoundary            = regexp.MustCompile(`(?i)\b(?:for|in|on|across|using|within|through|alongside|to|via|by|with the help of|(?:microsoft|ms) teams)\b`)
+	teamBoundary            = regexp.MustCompile(`(?i)(?:^|\s)(?:for|in|on|across|using|within|through|alongside|to|via|by|with the help of|(?:microsoft|ms) teams)\b`)
 	otherTeamRE             = regexp.MustCompile(`(?i)\b(?:partner(?:ing)?|collaborat(?:e|ing)|coordinat(?:e|ing)|liais(?:e|ing)|interfac(?:e|ing)|align(?:ing)?|work(?:ing)?(?:\s+closely)?)\s+with\s+[^.;\n]{1,65}?\bteams?\b`)
 )
 

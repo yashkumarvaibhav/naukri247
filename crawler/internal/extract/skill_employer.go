@@ -5,6 +5,8 @@ import "regexp"
 // Use reviewed digests for company-specific wording. These rules cover
 // conventional introductions and explicit applicant or benefit notices.
 var (
+	companyDescription = regexp.MustCompile(`(?i)^(?:we(?: are|['’]re) (?:a |an )?team of (?:experts|professionals)|[^.!?:]{2,55} (?:is|are) (?:a|an|the) (?:[\w-]+ ){0,5}(?:partner|provider|vendor|company|startup|manufacturer|firm) (?:speciali[sz]ing|offering|selling|providing|serving)|if .{5,400}excites you,? we['’]d love)\b`)
+
 	skillProductPitch = regexp.MustCompile(`(?i)^(?:we (?:offer|provide|have experience|speciali[sz]e|deliver)|our (?:[\w-]+ ){0,2}(?:products?|platforms?|solutions?|customers?|clients?|services?|portfolio|company|technology|tools?) (?:is|are|can|uses?|offers?|builds?|helps?|provides?|supports?|includes?|integrates?|runs?|delivers?|enables?|connects?|combines?|leverages?|relies|rely|spans?|covers?|features?|works?)|(?:the|this) (?:product|platform|solution) (?:supports|uses|integrates|offers|includes)|you(?: will|['’]ll) (?:enjoy|receive|get access to)|(?:free|subsidized|sponsored) (?:access|training|courses?|certifications?))\b`)
 	applicantNotice   = regexp.MustCompile(`(?i)\b(?:(?:recruiters?|recruiting team|hiring team) (?:may|will|never|only) (?:(?:never|not|only) )?(?:contact|ask|request|send|reach)|right to (?:have a copy|access your)|(?:request|requires?|need) (?:an? )?accommodations? (?:to|for|during)|opt out of (?:automated|ai))\b`)
 	hiringNotice      = regexp.MustCompile(`(?i)\b(?:` +
@@ -22,7 +24,7 @@ var (
 )
 
 func employerCopy(s string) bool {
-	return applicantNotice.MatchString(s) || hiringNotice.MatchString(s) || perk.MatchString(s) ||
+	return companyDescription.MatchString(s) || applicantNotice.MatchString(s) || hiringNotice.MatchString(s) || perk.MatchString(s) ||
 		skillProductPitch.MatchString(s) || skillCompanyPitch.MatchString(s) ||
 		skillEmployerIntro.MatchString(s) && !candidateRequest.MatchString(s)
 }
