@@ -1598,3 +1598,16 @@ test("pending Terms take precedence over signed-in pages and onboarding but leav
     assert.doesNotMatch(await response.text(), /id="header-signout"/);
   }
 });
+
+test("bounded outage lists identify a subset only on saved pages", async () => {
+  const payload = outagePayload(new Date(Date.now() - 3_600_000).toISOString());
+  for (const path of ["/jobs", "/jobs/9001"]) {
+    for (const partial of [true, undefined, "yes"]) {
+      const response = await get(path, "", async (input, init) =>
+        new URL(String(input)).pathname === OUTAGE_CATALOG_PATH
+          ? outageResponse({ ...payload, partial }) : jobsAnswer(503)(input, init));
+      assert.equal(response.status, partial === "yes" ? 503 : 200);
+      assert.equal((await response.text()).includes("only the newest jobs that fit"), partial === true);
+    }
+  }
+});

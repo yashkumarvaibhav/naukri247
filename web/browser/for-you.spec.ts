@@ -502,7 +502,7 @@ test("appends the same search, refreshes arrivals, and edits private filters", a
   await expect(cards).toHaveCount(first.jobs.length + next.jobs.length);
   expect((await cards.evaluateAll(items => items.map(card => card.getAttribute("href")))).slice(0, 20)).toEqual(original);
   await expect(page.getByRole("button", { name: "New jobs — refresh" })).toBeVisible();
-  await expect(page.getByText(/ranked the newest 20,000 eligible jobs/)).toBeVisible();
+  await expect(page.getByText(/ranked the newest 1,00,000 eligible jobs/)).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 0));
   await layout(page, info, "new-jobs", "dark");
   await page.getByRole("button", { name: "Light theme" }).click();
