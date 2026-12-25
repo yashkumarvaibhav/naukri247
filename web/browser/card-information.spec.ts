@@ -45,8 +45,12 @@ test("job information on personal scores and ranked cards", async ({ page }, inf
       cardInformation: job.cardInformation, ...("judgeMoved" in job ? { judgeMoved: true } : {}),
     }])),
   };
+  await page.route("**/jobs/5?*", route => route.fulfill({ contentType: "text/html",
+    body: '<aside id="job-panel" class="job-panel" data-job-id="5"><h1 tabindex="-1">Software Engineer I</h1>' +
+      '<div class="job-panel-scroll"><div class="detail">A synthetic posting</div></div></aside>' }));
   const chrome = { theme: "dark" as const, returnTo: "/jobs", jobsSession: "fixture" };
   expect(renderJobs(emptyQuery(), view, chrome)).not.toContain("Not enough information:");
+  expect(renderJobs(emptyQuery(), view, chrome)).not.toContain('class="meta fact-note judge-line"');
   await page.route("**/jobs", route => route.fulfill({ contentType: "text/html",
     body: renderJobs(emptyQuery(), view, { ...chrome, account: true }) }));
   await page.route("**/api/auth/me", route => route.fulfill({ json: {
@@ -83,6 +87,10 @@ test("job information on personal scores and ranked cards", async ({ page }, inf
       }
     }
   }
+  await ranked.first().click();
+  const panel = page.locator("#job-panel:has(.detail) [data-why-this-job]");
+  await expect(panel.locator(".judge-line")).toHaveText([line]);
+  await expect(panel.locator(".match-score")).toHaveText("86% · Good match");
 });
 
 test("Jobs publication hint follows the company in the admin card", async ({ page }, info) => {
