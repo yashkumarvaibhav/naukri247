@@ -3,8 +3,8 @@
 ## Progress
 
 - 2026-12-25 — Design on `task/scoring-f` from `dc430a2`. Default off. No rollout.
-
-- Design pushed in `4af4e94`, crawler in `5377355`, marks in `c46b6f7`, search and alerts in `8330cb6`. Actions verification in progress.
+- Both task workflows passed on the [last code commit](#results-for-1bfac75).
+- Design pushed in `4af4e94`, crawler in `5377355`, marks in `c46b6f7`, search and alerts in `8330cb6`. Measurement fixture in `df5165d`, optimized scorer in `25cfd9a`, final test checks in `1bfac75`.
 
 ## Design
 
@@ -43,3 +43,48 @@ The MA-12 vector dot product and length are floats. Between 0.5 and 1 their floa
 2. Install the crawler, run the regular unrestricted `job-vectors --python <interpreter>` pass, then `job-vectors --check`. Confirm coverage, count non-null `job_level` values in the matching view, and check that a stable rerun reports `roles_written=0`. A winning `none` can still have a level.
 3. Install the API with the switches unset. After owner approval set only `NAUKRI247_SCORING=2` and restart. Wait for the first successful refresh. Compare representative ranked and Browse scores, alert eligibility, coverage and live latency. No change to alert delivery consent or enablement.
 4. To return to MA-1, unset the scoring, meaning and role switches and restart the API first. This clears ranked lists. Leave 039, 040 and the derived rows in place. The previous API can run on this view.
+
+## Verification method and first run
+
+Only GitHub Actions ran builds and tests. Branch pushes use the repository's existing task workflows with PostgreSQL 18. Local commands were source and fixture inspection, edits including `gofmt -w`, Git, `gh run watch`, `gh run download` and `gh api` for Actions evidence. Java formatting came from the workflow's source artifact. No live jobs, actual accounts, outbound alerts, merge, pull request, release or deployment.
+
+- The crawler runs `go vet ./...`, `staticcheck ./...`, `gosec ./...`, `govulncheck ./...`, `go test -race ./...`, the existing verbose cost suite and Linux amd64 and arm64 builds. The timed subtest runs in the race suite and again in `go test -count=1 -v -run '^(TestCompanyLadderCost|TestReclassifyPreviewAndPlan|TestRemoteRelabelBatchPreservesPublicationAndMetadata)$' ./internal/store`. It sets GOMAXPROCS to 2, times through commit and statistics refresh, and repeats with the same inputs. This bounds Go concurrency. The PostgreSQL service runs separately.
+- The API runs `mvn -B -f api/pom.xml -DargLine=-Xmx384m -Drelease.sha="$GITHUB_SHA" verify`, followed by connected browser tests and the formatting comparison. The timing fixture uses the existing 20,000-candidate cap, the same public rows in both modes, stated years, three required skills, Full stack versus Backend and a 9.6-point level deduction. One warm-up per setting precedes six alternating samples each. Compare fastest first pages as in MA-12 and MA-13. The measured path includes eligibility, ranking, card reads and response handling. The background vector refresh finishes before the clock starts.
+- Heap is the additional retained Java heap in decimal MB against off, using the minimum of four readings after GC. The overlap includes 11,024 replaced entries before compaction, one stalled reader, a full replacement held before commit and 64 independent 20,000-entry lists. It excludes native memory and PostgreSQL. The MA-14 sample uses packed cosines instead of cached scores, bands and integer adjustments.
+- [Initial crawler run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51742726968) at `5377355` passed parity but took 11.336490966 seconds for the first fill under the race detector. The 10-second assertion failed. The revised pass prepares unit vectors and title features once, lays out dense weights by outcome for a local sum and splits each batch of at most 256 jobs between two workers. It keeps the same fixture, threshold, lock and write checks. The initial [API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51743147070) at `8330cb6` passed the marks, search and digest suites before the next code push superseded it.
+
+## Results for 1bfac75
+
+Last code commit `1bfac75d4a99dbc9716cac9a03e2f1e01fe08111` on `task/scoring-f`.
+
+[Crawler run 51745240668](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51745240668) passed the race suite, database tests, static checks and both Linux builds. The 60 level examples check all 300 column scores and all 60 final levels to absolute tolerance 0.0005. The original 60 role examples and role selection checks also passed. The database tests cover a missing level, an experience and seniority edit, unchanged inputs, text invalidation, rollback and the final published column.
+
+| 20,000 jobs, GOMAXPROCS=2 | Elapsed | Writes | Limit |
+|---|---:|---:|---:|
+| Roles and levels, initial fill | 2.005834220 s | 20,000 | 10 s |
+| Stable repeat | 1.485929804 s | 0 | 10 s |
+
+These values come from the verbose cost run. The separate race run enforces the same limit and prints no duration for passing subtests.
+
+[API run 51745240673](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51745240673) passed all 306 Surefire tests with zero skips, including 40 matching integration tests, 18 alert integration tests and 5 scoring tests. All 120 supplied cases matched both the exact rounded percentage and the exact displayed percentage. Tests check unrestricted roles, no years, one-sided ranges, absent vectors and levels, the 59 ceiling, both penalty explanations, SQL eligibility, stopped and resumed paging, re-scoring edited cards and recorded off outputs with zero optional column reads. The synthetic digest checks an 89% cutoff against 89% and 83% cards, both Strong.
+
+Maven also passed two verification tests, with zero skips. The two main connected browser invocations reported 266 passed and 52 skipped, then 220 passed and 12 skipped. The connected workflow and the final comparison with the CI Java formatter passed.
+
+| For you at the 20,000-candidate cap | Six first pages in order (ms) | Fastest | Median |
+|---|---|---:|---:|
+| Off | 1957, 1978, 1951, 1947, 1971, 1985 | 1,947 | 1,964 |
+| Scoring 2 | 1078, 1061, 1080, 1083, 1062, 1038 | 1,038 | 1,070 |
+
+The difference between minimums was −909 ms against a maximum increase of 40 ms. The enabled path includes the bounded MA-13 card lookup. These timings compare the whole first page and do not isolate the arithmetic. The fastest enabled result here exceeded 800 ms. This is a synthetic Actions comparison and cannot establish the separate MA-9 live-server goal.
+
+| Extra retained heap under `-Xmx384m` | Measured | Limit |
+|---|---:|---:|
+| Profile table and full vector cache, loaded in 372 ms | 9.7 MB | 15 MB |
+| Cache before compaction | 14.05 MB | 15 MB |
+| MA-14 with simultaneous replacement and 64 full lists | 33.90 MB | 35 MB |
+
+For comparison, the [preceding API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51743939880) at `25cfd9a` measured 874 ms off and 512 ms on, a 362 ms reduction, and 33.98 MB combined. Its Java suites passed before a test-only push superseded it. The [preceding crawler](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51743939936) passed at 2.116 s and 1.551 s. Absolute timings vary by runner.
+
+## Open items
+
+No implementation decision is pending. Owner approval, migration, vector and prediction coverage checks and live timings remain release work. Parity checks agreement with the supplied examples. This task did not measure relevance against independent judgments.
