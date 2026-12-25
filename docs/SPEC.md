@@ -898,6 +898,12 @@ provide a bounded re-extraction plan for previously stored listings.
   control. Effective default search applies the same eligibility for browsing and digests.
 - **SF-6 Unknown location:** jobs without a location are shown by default with a "Location not stated" tag; a
   filter "Hide jobs without a location" removes them.
+  After `ProfileCatalog.norm`, a whole location entry of `anywhere in india`, `anywhere india`,
+  `anywhere`, `india`, `all india`, `all over india`, `across india`, `pan india`, `any city`,
+  `any city in india`, `any location` or `any location in india` matches every stated city.
+  Keep it as one entry. Give the same place credit as a named city in both scoring modes.
+  Prefer the named-city reason when one matches, otherwise use “<City> is in India, as in your search.”
+  Preserve unknown-place, remote, relocation and work-mode rules across For you, All jobs and alerts.
 - **05d API:** `GET /api/search/preferences` loads the profile-derived filters and saved records for the session.
   `PUT` and `DELETE /api/search/default` save or reset the default. `POST`, `PUT` and `DELETE /api/search/saved`
   create, update and remove a named record. Writes require the application origin, session-bound CSRF, and JSON
