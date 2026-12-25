@@ -12,6 +12,7 @@ BEGIN
         gap double precision NOT NULL CHECK (gap >= 0),
         table_version text NOT NULL,
         job_level double precision CHECK (job_level BETWEEN 0 AND 4),
+        lead double precision CHECK (lead > '-Infinity' AND lead < 'Infinity'),
         CHECK ((labels IS NULL AND best = 'none') OR
                (labels IS NOT NULL AND cardinality(labels) BETWEEN 1 AND 2
                 AND array_position(labels, NULL) IS NULL AND NOT ('none' = ANY(labels))
@@ -34,6 +35,200 @@ BEGIN
                        OR OLD.recipe <> NEW.recipe OR OLD.text_hash <> NEW.text_hash)
     EXECUTE FUNCTION jobs.clear_job_roles();
 
+    ALTER TABLE jobs.job_vectors ADD COLUMN text_chars integer CHECK (text_chars >= 0);
+    CREATE TABLE jobs.hidden_tech (
+        singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+        enabled boolean NOT NULL DEFAULT false
+    );
+    INSERT INTO jobs.hidden_tech DEFAULT VALUES;
+
+    -- 037 without the unsure veto. Only the crawler may read this intermediate view.
+    CREATE VIEW jobs.publication_candidates AS
+    SELECT p.*,
+           CASE WHEN j.work_mode IN ('onsite', 'hybrid', 'remote')
+                     AND j.details #>> '{work_mode,value}' = j.work_mode
+                     AND j.details #>> '{work_mode,source}' IN ('api', 'rules')
+                     AND j.details #>> '{work_mode,confidence}' IN ('high', 'medium')
+               THEN j.work_mode END AS published_work_mode,
+           (j.details #>> '{work_mode,source}') IS NOT DISTINCT FROM 'rules'
+               AS work_mode_from_description,
+           COALESCE(j.fresher_friendly, false) AS fresher_friendly,
+           CASE WHEN j.fresher_friendly
+                     AND j.details #>> '{fresher_friendly_reason,value}' IN (
+                         'low_experience_minimum', 'internship', 'early_career_title',
+                         'entry_level_eligibility', 'freshers_can_apply', 'graduate_eligibility',
+                         'eligible_batch', 'apprenticeship', 'no_experience_required'
+                     )
+               THEN j.details #>> '{fresher_friendly_reason,value}' END AS fresher_reason,
+           checked.last_seen_at AS last_checked_at,
+           CASE WHEN j.fresher_friendly THEN
+               CASE j.details #>> '{fresher_friendly_reason,value}'
+                   WHEN 'early_career_title' THEN
+                       CASE WHEN p.title !~* '\m(junior|jr)\M' THEN 'fresher'
+                            WHEN minimum.months = 0 AND p.employer_numeric_experience THEN 'fresher'
+                            WHEN minimum.months IS NULL OR minimum.months <= 12 THEN 'early_career' END
+                   WHEN 'low_experience_minimum' THEN
+                       CASE WHEN minimum.months = 0 THEN 'fresher'
+                            WHEN minimum.months BETWEEN 1 AND 12 THEN 'early_career' END
+                   WHEN 'internship' THEN 'fresher'
+                   WHEN 'apprenticeship' THEN 'fresher'
+                   WHEN 'no_experience_required' THEN 'fresher'
+                   WHEN 'freshers_can_apply' THEN 'fresher'
+                   WHEN 'graduate_eligibility' THEN 'fresher'
+                   WHEN 'entry_level_eligibility' THEN 'fresher'
+                   WHEN 'eligible_batch' THEN 'fresher'
+               END
+           END AS fresher_tier, j.tech_unsure, j.apply_by, j.seniority
+    FROM jobs.published_jobs_facts AS p
+    JOIN jobs.jobs AS j ON j.id = p.id
+    CROSS JOIN LATERAL (
+        SELECT COALESCE(p.experience_months_min, p.experience_min::integer * 12) AS months
+    ) AS minimum
+    CROSS JOIN (SELECT EXISTS (SELECT 1 FROM jobs.last_checked_backfill) AS complete) AS backfill
+    LEFT JOIN LATERAL (
+        SELECT s.last_seen_at
+        FROM jobs.job_sources AS s
+        JOIN jobs.boards AS b ON b.id = s.board_id
+        WHERE backfill.complete AND s.job_id = j.id
+          AND s.last_seen_at >= (((statement_timestamp() AT TIME ZONE 'Asia/Kolkata')::date
+                                  - CASE WHEN b.platform = 'workday' THEN 14 ELSE 7 END)::timestamp
+                                 AT TIME ZONE 'Asia/Kolkata')
+        ORDER BY s.last_seen_at DESC
+        LIMIT 1
+    ) AS checked ON true
+    WHERE (NOT backfill.complete OR checked.last_seen_at IS NOT NULL)
+      AND NOT EXISTS (
+          SELECT 1 FROM jobs.publication_holds AS h
+          WHERE h.job_id = j.id AND h.active
+      );
+
+    -- The 039 hash function is private. As in published_job_vectors, inline it
+    -- here so the API needs no EXECUTE privilege. Never expose the vector itself.
+    CREATE VIEW jobs.hidden_tech_picks AS
+    SELECT j.id, r.labels, r.lead,
+           array_remove(ARRAY[
+             CASE WHEN r.labels && ARRAY['software_general','backend','frontend','full_stack',
+                 'mobile','ai_ml','data_science','data_engineering','data_analytics','devops_cloud',
+                 'qa_test','security','it_systems','product_management','ui_ux','technical_program',
+                 'engineering_management','solutions_architecture','devrel_techwriting','embedded_firmware']
+                  THEN 'software_it' END,
+             CASE WHEN r.labels && ARRAY['hardware_general','asic_digital_design','design_verification',
+                 'physical_design','dft','analog_mixed_signal','post_silicon_validation','fpga',
+                 'embedded_firmware','board_hardware','semiconductor_process','cad_eda']
+                  THEN 'hardware_electronics' END
+           ], NULL) AS domains
+    FROM jobs.jobs j
+    JOIN jobs.job_vectors v ON v.job_id = j.id
+    JOIN jobs.job_roles r ON r.job_id = j.id
+    WHERE j.tech_unsure AND (j.apply_by IS NULL OR j.apply_by >= (statement_timestamp() AT TIME ZONE 'Asia/Kolkata')::date)
+      AND v.model = 'BAAI/bge-small-en-v1.5' AND v.recipe = 'r1'
+      AND v.vector IS NOT NULL AND v.text_chars >= 200
+      AND v.text_hash = sha256(convert_to(j.title, 'UTF8') || '\x00'::bytea || j.description_hash)
+      AND r.labels IS NOT NULL AND r.best <> 'none' AND r.lead >= 0.2;
+
+    REVOKE ALL ON jobs.hidden_tech, jobs.publication_candidates, jobs.hidden_tech_picks FROM PUBLIC;
+
+    -- CASE leaves ordinary reads on the original path. The singleton is an
+    -- uncorrelated initplan. Probe picks by primary key only for unsure jobs.
+    CREATE OR REPLACE VIEW jobs.published_jobs WITH (security_barrier = true) AS
+    SELECT p.id, p.title, p.company,
+           CASE WHEN p.tech_unsure THEN (SELECT h.domains FROM jobs.hidden_tech_picks h WHERE h.id=p.id)
+                ELSE p.domains END AS domains,
+           p.locations, p.experience_min, p.experience_max, p.job_type, p.posted_at, p.listed_at,
+           p.apply_url, p.description, p.pay_min, p.pay_max, p.pay_unit, p.pay_basis,
+           p.stipend_min, p.stipend_max, p.stipend_unit, p.foreign_pay,
+           p.suggested_min, p.suggested_max, p.suggested_label, p.employer_numeric_experience,
+           p.experience_months_min, p.experience_months_max, p.published_work_mode,
+           p.work_mode_from_description, p.fresher_friendly, p.fresher_reason,
+           p.last_checked_at, p.fresher_tier, p.tech_unsure AS resolved_tech
+    FROM jobs.publication_candidates p
+    WHERE CASE WHEN NOT p.tech_unsure THEN true
+               WHEN (SELECT enabled FROM jobs.hidden_tech) THEN
+                   (SELECT cardinality(h.domains) > 0 FROM jobs.hidden_tech_picks h WHERE h.id=p.id)
+               ELSE false END;
+
+    -- Only the private fence needs the set digest. It catches read-time
+    -- expiry and moderation even when no crawler transaction advances revision.
+    CREATE OR REPLACE VIEW jobs.published_hold_revision WITH (security_barrier = true) AS
+    SELECT revision, CASE WHEN (SELECT enabled FROM jobs.hidden_tech) THEN (
+        SELECT encode(sha256(convert_to(string_agg(id::text || domains::text, ',' ORDER BY id), 'UTF8')), 'hex')
+        FROM jobs.published_jobs WHERE resolved_tech
+    ) END AS resolved_digest
+    FROM jobs.publication_hold_state;
+
+    -- Invalidation can run inside an old crawler. Fence changes are atomic
+    -- with role removal, including a cascading canonical deletion.
+    CREATE FUNCTION jobs.fence_removed_pick() RETURNS trigger
+    LANGUAGE plpgsql SET search_path = pg_catalog AS $body$
+    BEGIN
+        IF (SELECT enabled FROM jobs.hidden_tech)
+           AND NOT EXISTS (SELECT 1 FROM jobs.jobs WHERE id=OLD.job_id AND NOT tech_unsure) THEN
+            UPDATE jobs.publication_hold_state SET revision=revision+1, changed_at=now();
+        END IF;
+        RETURN NULL;
+    END;
+    $body$;
+    REVOKE ALL ON FUNCTION jobs.fence_removed_pick() FROM PUBLIC;
+    CREATE TRIGGER removed_pick AFTER DELETE ON jobs.job_roles
+    FOR EACH ROW WHEN (OLD.lead >= 0.2 AND OLD.labels IS NOT NULL)
+    EXECUTE FUNCTION jobs.fence_removed_pick();
+
+    CREATE OR REPLACE VIEW jobs.catalog_admin_jobs WITH (security_barrier = true) AS
+    SELECT j.id,
+           j.title,
+           c.name AS company,
+           c.domain AS company_domain,
+           j.apply_url AS source_apply_url,
+           (m.hidden IS TRUE) AS hidden,
+           m.reason AS moderation_reason,
+           m.changed_at AS moderation_at,
+           o.url AS override_url,
+           o.evidence_url AS override_evidence_url,
+           COALESCE(o.needs_review, false) AS override_needs_review,
+           o.source_apply_url AS override_source_apply_url,
+           (
+             SELECT b.id
+             FROM jobs.job_sources s
+             JOIN jobs.boards b ON b.id = s.board_id
+             WHERE s.job_id = j.id
+             ORDER BY s.id
+             LIMIT 1
+           ) AS board_id,
+           (
+             SELECT b.platform
+             FROM jobs.job_sources s
+             JOIN jobs.boards b ON b.id = s.board_id
+             WHERE s.job_id = j.id
+             ORDER BY s.id
+             LIMIT 1
+           ) AS board_platform,
+           (
+             EXISTS (SELECT 1 FROM jobs.job_sources s WHERE s.job_id = j.id)
+             AND NOT EXISTS (
+               SELECT 1
+               FROM jobs.job_sources s
+               LEFT JOIN jobs.board_quarantine q
+                 ON q.board_id = s.board_id AND q.active
+               WHERE s.job_id = j.id AND q.board_id IS NULL
+             )
+           ) AS quarantined,
+           CASE WHEN p.id IS NULL THEN 'unpublished'
+                WHEN j.tech_unsure THEN 'role_table' ELSE 'rules' END AS publication_reason,
+           CASE WHEN p.id IS NOT NULL AND j.tech_unsure THEN r.lead END AS publication_lead,
+           CASE WHEN p.id IS NOT NULL AND j.tech_unsure THEN array_to_string(r.labels, ', ') END AS publication_roles
+    FROM jobs.jobs j
+    JOIN jobs.companies c ON c.id = j.company_id
+    LEFT JOIN jobs.job_moderation m ON m.job_id = j.id
+    LEFT JOIN jobs.apply_link_overrides o ON o.job_id = j.id
+    LEFT JOIN jobs.published_jobs p ON p.id = j.id
+    LEFT JOIN jobs.job_roles r ON r.job_id = j.id
+    WHERE j.domains && ARRAY['software_it', 'hardware_electronics']::text[]
+      AND (
+        'IN' = ANY (j.country_codes)
+        OR j.remote_scope IN ('india', 'apac', 'worldwide')
+        OR j.location_unknown
+      );
+
     -- Preserve 039's projection, security barrier and grants. The unique left join
     -- can be removed by the planner when a client does not request role_labels.
     CREATE OR REPLACE VIEW jobs.published_matching_jobs WITH (security_barrier = true) AS
@@ -47,7 +242,8 @@ BEGIN
            CASE p.pay_unit WHEN 'INR/year' THEN p.pay_min::bigint
                            WHEN 'INR/month' THEN p.pay_min::bigint * 12 END AS salary_min_inr,
            p.published_work_mode, j.remote_scope, j.first_seen_at,
-           j.subdomains, j.fresher_friendly,
+           CASE WHEN p.resolved_tech THEN (SELECT h.labels FROM jobs.hidden_tech_picks h WHERE h.id=p.id)
+                ELSE j.subdomains END AS subdomains, j.fresher_friendly,
            j.seniority,
            CASE WHEN j.details #>> '{seniority,value}' = j.seniority
                  AND j.details #>> '{seniority,confidence}' IN ('high', 'medium')
