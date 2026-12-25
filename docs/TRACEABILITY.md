@@ -1560,3 +1560,14 @@ Evidence: `docs/reports/match-by-meaning.md`. Off by default.
 | MA-12 job vectors | done (crawler/CI) | `039_job_vectors.sql`, `store/job_vectors.go`, `internal/meaning/run.go`, `cmd/naukri247/job_vectors.go`, `tools/meaning/` | `TestJobVectorsFollowTheJobText`, `TestCompanyLadderCost/ReextractWithVectors`, `TestVectorRevisionsAppearInCommitOrder`, `TestVectorReaderMissesNothingUnderConcurrentWrites`, `TestVectorRunStateCountsPublishedJobs`, `TestHiddenJobsShowOnlyThatTheirVectorIsGone`, `TestVectorMigrationGivesUpQuickly`, `TestEveryWriterOfJobTextTakesTheLock`, `TestStoredJobUpdateClearsOnlyCorrectedTitles`, `TestJobVectorsRunFillsTheDatabase`, `TestRun*`, `TestTheModelGetsNoCredentials`, `TestRecipe` | CI replaces the model with a stand-in. The real model runs only on Mudit's server. |
 | MA-12 score | done (API/CI) | `Meaning`, `JobVectors`, `Matching.scorePrepared`, `MatchingJobs`, `MatchingJobsRead`, `AlertPublisher` | `MeaningTest`, `JobVectorsTest`, `MatchingRankingTest`, `MatchingJobsIntegrationTest` (`meaning*`, `laterPages*`, `switchedOff*`, `aChangedText*`, `deletedAndHidden*`, `aSlowReload*`, `aHalfRead*`, `aNewText*`, `editedJobsUseCurrentFacts*`, `aFullReloadAccepts*`, `aStalledRefresh*`, `aBlockedVectorTable*`, `aHiddenJob*`, `aLoadThatBreaks*`, `tooManyJobs*`), `AlertPublisherIntegrationTest` (`digestsUseTheMovedPercent`, `aBlockedVectorTable*`, `switchedOff*`) | Switched off, no vector query runs and the answers are those recorded from d7387fd. |
 | RL-4 | done (CI) | SELECT on the two 039 views only | `TestVectorViewsAreTheOnlyAPIAccess`, `apiLoginReadsOnlyTheJobsViewsAndCannotWrite`, `ops/verify-api-role.sql` | |
+
+## Role labels · 2026-12-25
+
+[Design, checks and release steps](reports/role-labels.md). API reads default off.
+
+| Requirements | Implementation | Evidence |
+|---|---|---|
+| MA-13, MA-12 completion | `internal/roles/table.go`, `meaning.Run`, `store/job_roles.go`, `cmd/naukri247/job_vectors.go` | `TestParity`, `TestContract`, `TestFailedRolesLeaveFinishedVectors`, `TestRunFillsEveryPendingJobInBatches` |
+| MA-13 storage, CR-6 preservation | `040_job_roles.sql`, `Store.RefreshRoles` | `TestRoleRefresh`, `TestCompanyLadderCost/RoleRefresh` |
+| MA-13, SF-4, MA-1, MA-4 | `RoleLabels`, `MatchingJobsRead`, `Matching`, `MatchingJobs.page` | `RoleLabelsTest`, `rolesControlEligibilityCreditsCardsAndAllJobsWithRuleFallback` |
+| MA-6, MA-7, MA-11, §11 | ranked snapshot, shared browse and alert scoring path | `laterPagesKeepPositionsAndExplainTheNewRoleScore`, `measureRolePages`, `digestsFilterAndScoreTheSameRolesAsForYou`, recorded searches and digests with SQL counters |

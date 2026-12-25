@@ -3,6 +3,20 @@
 _v0.1, 2026-11-03 (D-033). Used by the crawler's classifier (CR-6), search filters (SF-4), profile target roles
 (PR-1) and matching (MA-1). IDs are stable — change names freely, never reuse an ID._
 
+## Which labels count for matching (MA-13)
+
+The rules below decide scope, publication and stored classification. They always own
+`jobs.jobs.domains` and `jobs.jobs.subdomains`. By default these are the matching labels too.
+With `NAUKRI247_READ_ROLES=on`, matching uses the one or two picked roles in
+`published_matching_jobs.role_labels` when present and the rules otherwise. The role table
+uses the text vector, title, skills and rule labels. Its `none` outcome has no taxonomy ID,
+does not change publication and leaves rule labels in use.
+
+A matching card belongs to the union of the fields of its effective labels. In particular
+`embedded_firmware` belongs to both. With the switch on, Full stack is close to Backend
+and Frontend in either direction. This gives filter eligibility and half role credit.
+It adds no extra labels to the job. Backend and Frontend are not close to each other.
+
 ## Rules
 
 1. Every kept job has **one or both domains** and **one or more sub-domains** (multi-label). Example: "ML Engineer —

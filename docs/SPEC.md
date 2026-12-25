@@ -1029,6 +1029,33 @@ provide a bounded re-extraction plan for previously stored listings.
   - **Model process:** separate, started by `job-vectors`, with a time limit for the start and for each batch and a
     size limit for answers. It gets a short list of environment variables and no credentials.
 
+- **MA-13 Role labels (off by default).** Only `NAUKRI247_READ_ROLES=on` enables reads after
+  API restart. Independent of the MA-12 points switch. When off, no API query selects or filters
+  on the new column and MA-1, SF-4 and alerts keep their existing behavior.
+  - **Writer.** After every successful vector pass, including zero pending vectors and limited
+    passes, score all published jobs with a current MA-12 vector. Preserve the MA-12 completion
+    rules and commit the vector work first. A role failure fails the command independently.
+    Use the unit vector, distinct lowercase title tokens and adjacent pairs, distinct skills
+    from required, preferred and duties, and CR-6 labels. See [the recipe](reports/role-labels.md).
+    Retain the best two when their scores differ by less than the fitted gap, otherwise the first.
+    Table order settles ties. A winning `none` gives no replacement and a second-place `none` is omitted.
+  - **Storage.** Migration 040 adds `jobs.job_roles` keyed by job with labels, winner, gap and
+    table version. Only changed predictions or versions are written under (247, 13). Text edits
+    clear roles through 039's vector invalidation in the same transaction. The published matching
+    view appends nullable `role_labels`. Keep the existing publication decisions and rule columns.
+  - **Readers.** When enabled use the replacement labels, falling back to rule labels when null.
+    Use their field union (both fields for embedded firmware), retaining stored fields if no label
+    is known. Apply these labels for SF-4, MA-1, MA-4, ranked cards, MA-11 scores and alert selection.
+    Full stack and Backend, and Full stack and Frontend, are the only near pairs, in either direction.
+    Near roles pass the role filter. For each distinct job label award 1000 for exact, else 500
+    for near, else 0. Divide by the number of labels, discarding the remainder. Keep MA-1's
+    unrestricted and missing-role cases. With only a near match use the real names, for example
+    “Full stack is close to your Backend role.”
+  - **Paging and cost.** Keep MA-6 ranked positions. Refresh cards with current labels and scores
+    while preserving the MA-12 adjustment only for unchanged text. Retain visibility and hard filters.
+    At 20,000 jobs allow at most 25 ms extra per For you page and 10 seconds on two cores for the
+    role pass. A repeat without changes writes zero role rows.
+
 ### MA-C1 · Offline structured scoring comparison (D-161 experiment)
 
 Keep the live contract above. The only order switch lives under API test sources. Given
