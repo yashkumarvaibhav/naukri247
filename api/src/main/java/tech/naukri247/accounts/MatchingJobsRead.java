@@ -190,9 +190,10 @@ final class MatchingJobsRead {
   private List<LiveRow> seek(long[] ids, int start, int count, Where filters, boolean texts) {
     Long[] remaining = new Long[count];
     for (int i = 0; i < count; i++) remaining[i] = ids[start + i];
-    String source = count < ids.length - start
-        ? "LATERAL (SELECT * FROM " + VIEW + " WHERE id = ranked.id LIMIT 1)"
-        : VIEW;
+    String source =
+        count < ids.length - start
+            ? "LATERAL (SELECT * FROM " + VIEW + " WHERE id = ranked.id LIMIT 1)"
+            : VIEW;
     var args = new ArrayList<Object>();
     args.add(new SqlArrayValue("bigint", (Object[]) remaining));
     args.addAll(filters.args);
@@ -308,13 +309,19 @@ final class MatchingJobsRead {
     if (labels.enabled()) {
       if (query.field() != null)
         where.and(
-            "(" + EFFECTIVE + " && ?::text[] OR (NOT (" + EFFECTIVE
+            "("
+                + EFFECTIVE
+                + " && ?::text[] OR (NOT ("
+                + EFFECTIVE
                 + " && ?::text[]) AND domains @> ARRAY[?::text]))",
-            array(labels.inField(query.field())), array(roles), query.field());
+            array(labels.inField(query.field())),
+            array(roles),
+            query.field());
       if (!query.roles().isEmpty())
         where.and(
             "(" + EFFECTIVE + " && ?::text[] OR NOT (" + EFFECTIVE + " && ?::text[]))",
-            array(RoleLabels.includingNear(query.roles())), array(roles));
+            array(RoleLabels.includingNear(query.roles())),
+            array(roles));
     } else {
       if (query.field() != null) where.and("domains @> ARRAY[?::text]", query.field());
       if (!query.roles().isEmpty())

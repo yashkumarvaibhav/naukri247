@@ -1024,7 +1024,8 @@ public class Matching {
     if (!field.equals("software_it") && !field.equals("hardware_electronics")) {
       return fail("field", "Field isn't recognised.");
     }
-    var fields = readRoles() ? labels.fields(opening.subdomains(), opening.domains()) : opening.domains();
+    var fields =
+        readRoles() ? labels.fields(opening.subdomains(), opening.domains()) : opening.domains();
     if (fields.isEmpty()) return unknown("field", "Field not stated.");
     if (fields.contains(field)) return pass("field", "Field matches your search.");
     return fail("field", "Field is outside your search.");
@@ -1343,7 +1344,8 @@ public class Matching {
           if (target == null) continue;
           close++;
           if (nearReason == null)
-            nearReason = roleNames.get(role) + " is close to your " + roleNames.get(target) + " role.";
+            nearReason =
+                roleNames.get(role) + " is close to your " + roleNames.get(target) + " role.";
         }
       }
       overlap = (matched.size() * 1000 + close * HALF) / got.size();

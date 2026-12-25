@@ -124,16 +124,17 @@ func (s *Store) saveRoles(ctx context.Context, version string, changes []roleCha
 		return 0, err
 	}
 	tag, err := tx.Exec(ctx, `
- INSERT INTO jobs.job_roles AS r (job_id,labels,best,gap,table_version)
- SELECT j.id,string_to_array(nullif(n.labels,''),','),n.best,n.gap,$1
- FROM unnest($2::bigint[], $3::bigint[], $4::text[], $5::text[], $6::text[], $7::float8[])
- AS n(id,revision,stamp,labels,best,gap)
- JOIN jobs.jobs j ON j.id=n.id AND j.xmin::text=n.stamp
- JOIN jobs.job_vectors v ON v.job_id=n.id AND v.revision=n.revision AND v.vector IS NOT NULL
- ON CONFLICT(job_id) DO UPDATE SET labels=excluded.labels,best=excluded.best,
- gap=excluded.gap,table_version=excluded.table_version
- WHERE (r.labels,r.best,r.gap,r.table_version) IS DISTINCT FROM
-       (excluded.labels,excluded.best,excluded.gap,excluded.table_version)`,
+		INSERT INTO jobs.job_roles AS r (job_id, labels, best, gap, table_version)
+		SELECT j.id, string_to_array(nullif(n.labels, ''), ','), n.best, n.gap, $1
+		FROM unnest($2::bigint[], $3::bigint[], $4::text[], $5::text[], $6::text[], $7::float8[])
+		    AS n(id, revision, stamp, labels, best, gap)
+		JOIN jobs.jobs j ON j.id = n.id AND j.xmin::text = n.stamp
+		JOIN jobs.job_vectors v ON v.job_id = n.id AND v.revision = n.revision AND v.vector IS NOT NULL
+		ON CONFLICT (job_id) DO UPDATE
+		SET labels = excluded.labels, best = excluded.best,
+		    gap = excluded.gap, table_version = excluded.table_version
+		WHERE (r.labels, r.best, r.gap, r.table_version) IS DISTINCT FROM
+		      (excluded.labels, excluded.best, excluded.gap, excluded.table_version)`,
 		version, ids, revisions, xmins, labels, best, gaps)
 	if err != nil {
 		return 0, err

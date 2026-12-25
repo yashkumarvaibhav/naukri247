@@ -23,8 +23,11 @@ class RoleLabelsTest {
   }
 
   private Matching.Result match(String target, String... job) {
-    var search = Matching.SearchQuery.builder().asOf(LocalDate.of(2026, 12, 25))
-        .roles(target.isEmpty() ? List.of() : List.of(target)).build();
+    var search =
+        Matching.SearchQuery.builder()
+            .asOf(LocalDate.of(2026, 12, 25))
+            .roles(target.isEmpty() ? List.of() : List.of(target))
+            .build();
     var opening = Matching.JobOpening.builder().id(1).subdomains(List.of(job)).build();
     return matching.evaluate(null, search, opening);
   }
@@ -39,17 +42,20 @@ class RoleLabelsTest {
       assertEquals(750, match(side, side, "full_stack").components().role());
       assertEquals(250, match(side, "full_stack", "security").components().role());
     }
-    assertEquals("Full stack is close to your Backend role.",
+    assertEquals(
+        "Full stack is close to your Backend role.",
         match("backend", "full_stack").reasons().role());
-    assertEquals("Frontend is close to your Full stack role.",
+    assertEquals(
+        "Frontend is close to your Full stack role.",
         match("full_stack", "frontend").reasons().role());
     assertEquals(1000, match("", "frontend", "security").components().role());
     assertEquals(1000, match("").components().role());
     assertEquals(500, match("backend").components().role());
     for (var a : catalog.roles) {
       for (var b : catalog.roles) {
-        boolean near = (a.equals("full_stack") && List.of("backend", "frontend").contains(b))
-            || (b.equals("full_stack") && List.of("backend", "frontend").contains(a));
+        boolean near =
+            (a.equals("full_stack") && List.of("backend", "frontend").contains(b))
+                || (b.equals("full_stack") && List.of("backend", "frontend").contains(a));
         assertEquals(a.equals(b) || near, match(a, b).passesFilters(), a + "/" + b);
       }
     }

@@ -14,7 +14,8 @@ final class RoleLabels {
     enabled = "on".equals(env.getProperty("NAUKRI247_READ_ROLES"));
     for (var role : catalog.document.get("roles")) {
       for (var field : role.get("domains")) {
-        byField.computeIfAbsent(field.asText(), key -> new ArrayList<>())
+        byField
+            .computeIfAbsent(field.asText(), key -> new ArrayList<>())
             .add(role.get("id").asText());
       }
     }
@@ -35,9 +36,10 @@ final class RoleLabels {
 
   List<String> fields(List<String> labels, List<String> fallback) {
     var fields = new ArrayList<String>(2);
-    byField.forEach((field, roles) -> {
-      if (!Collections.disjoint(roles, labels)) fields.add(field);
-    });
+    byField.forEach(
+        (field, roles) -> {
+          if (!Collections.disjoint(roles, labels)) fields.add(field);
+        });
     return fields.isEmpty() ? fallback : fields;
   }
 

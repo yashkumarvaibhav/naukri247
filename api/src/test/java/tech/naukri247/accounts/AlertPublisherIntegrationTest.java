@@ -222,15 +222,17 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
       vector(i, 0);
     }
     crawlerSql("UPDATE jobs.jobs SET subdomains='{frontend}' WHERE id=150002");
-    crawlerSql("""
+    crawlerSql(
+        """
         INSERT INTO jobs.job_roles VALUES
           (150001, '{full_stack}', 'full_stack', 0.2, 'v1'),
           (150002, '{full_stack}', 'full_stack', 0.2, 'v1'),
           (150003, '{frontend}', 'frontend', 0.2, 'v1')
         """);
     read.labels.use(true);
-    var page = matchingJobs.search(user.id,
-        filters("{\"includeCompanies\":[\"Synthetic Alert Company\"]}"), null);
+    var page =
+        matchingJobs.search(
+            user.id, filters("{\"includeCompanies\":[\"Synthetic Alert Company\"]}"), null);
     assertEquals(2, page.jobs().size());
     assertEquals(70, score(page, 1));
     assertTrue(((Number) score(page, 2)).intValue() >= 80);
@@ -344,7 +346,8 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
               : List.of("Required0", "Required1", i % 2 == 0 ? "Required2" : "Unmatched0"),
           i % 3 == 0 ? List.of("Preferred0", "Unmatched1") : List.of("Unmatched" + i));
     for (int i = 1; i <= 12; i++) vector(i, i % 2 == 0 ? 15 : -15);
-    crawlerSql("""
+    crawlerSql(
+        """
         INSERT INTO jobs.job_roles
         SELECT job_id, '{frontend}', 'frontend', 0.2, 'off'
         FROM jobs.job_vectors WHERE job_id BETWEEN 150001 AND 150012

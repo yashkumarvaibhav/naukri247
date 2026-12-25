@@ -1145,7 +1145,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       for (int i = 1; i <= 6; i++) job(c, 100000 + i, "Pune", 1, 1, GO);
     }
     vectorsFor(100001, 4, 100002, 4, 100003, 4, 100004, 4, 100005, 4);
-    crawlerSql("""
+    crawlerSql(
+        """
         INSERT INTO jobs.job_roles VALUES
           (100001, '{full_stack}', 'full_stack', 0.2, 'v1'),
           (100002, '{backend,full_stack}', 'backend', 0.1, 'v1'),
@@ -1158,13 +1159,21 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     searchData(200, "PUT", "/default", person, "{\"version\":0,\"filters\":" + filters + "}");
     matchingRead.labels.use(true);
     var ranked = page(person, search(years, null));
-    assertEquals(List.of("100006=62 Good match", "100005=62 Good match",
-        "100002=57 Possible match", "100001=52 Possible match"), percents(ranked));
+    assertEquals(
+        List.of(
+            "100006=62 Good match",
+            "100005=62 Good match",
+            "100002=57 Possible match",
+            "100001=52 Possible match"),
+        percents(ranked));
     assertEquals(List.of("backend"), card(ranked, "100005").get("subdomains"));
     assertEquals(List.of("backend"), card(ranked, "100006").get("subdomains"));
     assertEquals(List.of("full_stack"), card(ranked, "100001").get("subdomains"));
-    assertTrue(card(ranked, "100001").get("reasons").toString()
-        .contains("Full stack is close to your Backend role."));
+    assertTrue(
+        card(ranked, "100001")
+            .get("reasons")
+            .toString()
+            .contains("Full stack is close to your Backend role."));
     var all = browse(person, "/api/jobs?q=Synthetic+engineer");
     for (String id : slugs(ranked)) assertSameScore(all, ranked, id);
     assertEquals(42, browseMatch(all, "100003").path("percent").asInt());
@@ -1173,8 +1182,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     var chips = page(person, search(unrestricted + "\"hardware_electronics\"", null));
     assertEquals(List.of("100004", "100003"), slugs(chips));
     assertEquals(List.of(62, 62), scores(chips));
-    assertEquals(List.of("software_it", "hardware_electronics"),
-        card(chips, "100004").get("domains"));
+    assertEquals(
+        List.of("software_it", "hardware_electronics"), card(chips, "100004").get("domains"));
     assertEquals(List.of("hardware_electronics"), card(chips, "100003").get("domains"));
     var software = page(person, search(unrestricted + "\"software_it\"", null));
     assertEquals(List.of("100006", "100005", "100004", "100002", "100001"), slugs(software));
@@ -1222,8 +1231,9 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     var first = page(person, search(filters, null));
     crawlerSql("INSERT INTO jobs.job_roles VALUES (100003,'{full_stack}','full_stack',0.2,'v2')");
     var tail = page(person, search(filters, (String) first.get("next")));
-    assertEquals(List.of("100003=52 Possible match", "100002=62 Good match",
-        "100001=62 Good match"), percents(tail));
+    assertEquals(
+        List.of("100003=52 Possible match", "100002=62 Good match", "100001=62 Good match"),
+        percents(tail));
     assertNotNull(card(tail, "100003").get("reasons"));
   }
 
@@ -1523,7 +1533,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     turnMeaningOn();
     meaning.use(null);
     vectors.refresh();
-    crawlerSql("""
+    crawlerSql(
+        """
         INSERT INTO jobs.job_roles
         SELECT job_id, '{design_verification}', 'design_verification', 0.2, 'off'
         FROM jobs.job_vectors WHERE job_id BETWEEN 100001 AND 100025
@@ -2029,7 +2040,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     // Include all five newest jobs in the role pass so every timed page proves
     // which score was used. Both settings rank exactly the same candidates.
     vectorsFor(120001, 0, 120002, 0, 120003, 0, 120004, 0, 120005, 0);
-    crawlerSql("""
+    crawlerSql(
+        """
         INSERT INTO jobs.job_roles
         SELECT job_id, '{full_stack}', 'full_stack', 0.2, 'timing'
         FROM jobs.job_vectors WHERE job_id BETWEEN 100001 AND 120005
