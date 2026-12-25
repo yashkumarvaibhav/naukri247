@@ -14,12 +14,12 @@ import (
 
 var (
 	role              = regexp.MustCompile(`(?i)\b(engineers?|developers?|programmers?|architects?|sdets?|testers?|analysts?|scientists?|administrators?|devops|designers?|consultants?|interns?|internship|trainees?|leads?|managers?|executives?|specialists?|associates?|officers?|accountants?|recruiters?|coordinators?|technicians?|writers?|editors?|heads?|directors?|counsel(l?ors?)?|representatives?|assistants?|supervisors?|operators?|full[- ]?stack|sres?|sdes?|qas?|sales reps?|sdrs?)\b`)
-	noise             = regexp.MustCompile(`(?i)^(hire|meet|how|why|what|about|our|become|learn|read|watch|download|contact|book|get|request|experience|working|develop|manage|ensure|build|create|ability|knowledge|minimum|you|we|as|the|for|to|and|is|are|in|looking|collaborate|join|apply|requirements?|responsibilities|qualifications?|must|strong|should|your|developers upgrading|let'?s|let\s+us|select|choose|filter(?:\s+by)?|sort(?:\s+by)?|search(?:\s+by)?|reports?\s+to|reporting\s+to|pick\s+up|built\s+for|urgent\s+hiring)\b|^(?:category|categories|department|departments|location|locations|filter|filters)\s+(?:select|all)\b|^(?:roles?|positions?)\s+(?:of|for|in|at|with|as|like|including|such as)\b|\b(courses?|certifications?|training|case stud\w*|stor(y|ies)|testimonials?|webinars?|blogs?|services|outsourcing|staffing|interview questions?|academy|documentation|portal|community|pricing|login|resources|biography|profile|instructor|you will|must|should|years?\s+(?:of|in)|for (developers|engineers)|(head|branch|registered|corporate|regional|main) office|(?:job |current |career |internship )?(?:openings|opportunities|vacancies)|select\s+(?:category|categories|location|locations|department|departments|role|roles|job\s*type|team|teams|office|offices|country|city|experience|all)|(?:roles|openings|opportunities|vacancies)\s+(?:of|for|in|like|including|such as)|(?:explore|view|see|all|open|current|available|various|multiple|following)\s+roles|shape\s+the\s+future|responsibilities|qualifications?|requirements?|\bof\s+leads\b)\b|\b(?:experience|understanding|knowledge|proficiency|familiarity)\b(?:\s+(?:or|and)\s+\w+)*$|\bguidance$|^internships?$|[.!?]$`)
+	noise             = regexp.MustCompile(`(?i)^(hire|meet|how|why|what|about|our|become|learn|read|watch|download|contact|book|get|request|experience|working|develop|manage|ensure|build|create|ability|knowledge|minimum|you|we|as|the|for|to|and|is|are|in|looking|collaborate|join|apply|requirements?|responsibilities|qualifications?|must|strong|should|your|developers upgrading|let'?s|let\s+us|select|choose|filter(?:\s+by)?|sort(?:\s+by)?|search(?:\s+by)?|reports?\s+to|reporting\s+to|pick\s+up|built\s+for|intern\s+with\s+us$)\b|^(?:category|categories|department|departments|location|locations|filter|filters)\s+(?:select|all)\b|^(?:roles?|positions?)\s+(?:of|for|in|at|with|as|like|including|such as)\b|\b(courses?|certifications?|training|case stud\w*|stor(y|ies)|testimonials?|webinars?|blogs?|services|outsourcing|staffing|interview questions?|academy|documentation|portal|community|pricing|login|resources|biography|profile|instructor|you will|must|should|years?\s+(?:of|in)|for (developers|engineers)|(head|branch|registered|corporate|regional|main) office|(?:job |current |career |internship )?(?:openings|opportunities|vacancies)|select\s+(?:category|categories|location|locations|department|departments|role|roles|job\s*type|team|teams|office|offices|country|city|experience|all)|(?:roles|openings|opportunities|vacancies)\s+(?:of|for|in|like|including|such as)|(?:explore|view|see|all|open|current|available|various|multiple|following)\s+roles|shape\s+the\s+future|\bof\s+leads\b)\b|\b(?:responsibilities(?:\s+include)?|qualifications?|requirements?)$|\b(?:experience|understanding|knowledge|proficiency|familiarity)\b(?:\s+(?:or|and)\s+\w+)*$|\bguidance$|^internships?$|[.!?]$`)
 	pluralServiceLine = regexp.MustCompile(`(?i)\b(developers|designers|programmers|engineers|architects|consultants|testers|specialists|writers|analysts|technicians|administrators|experts|professionals|marketers)\s+in\s+([a-z][a-z .,-]{1,40})$`)
 	nonCityQualifier  = regexp.MustCompile(`(?i)^(test|qa|training|action|residence|charge|house|general|production|operations|finance|healthcare|tech|it|ai|ml|cloud|data|security|java|python|react|angular|node|devops|sales|marketing)$`)
-	prefix            = regexp.MustCompile(`(?i)^(\(?\d{1,6}(?:[).:\-–—/|]\s*|\s+[-–—/|]\s*)|(job )?(position|role|title|post)\s*:\s*)`)
+	prefix            = regexp.MustCompile(`(?i)^(\(?\d{1,6}(?:[).:\-–—/|]\s*|\s+[-–—/|]\s*)|(job )?(position|role|title|post)\s*:\s*|(?:urgent|now)\s+hiring\s*[|:\-–—•]+\s*)`)
 	leadingCount      = regexp.MustCompile(`^(\d{1,3})\s+(\pL)`)
-	trailingMetaChip  = regexp.MustCompile(`(?i)^(?:apply(?: now)?|view (?:role|details|job)|read more|learn more|know more|more details|full[- ]?time|part[- ]?time|work from (?:office|home)|wfh|on[- ]?site|onsite|hybrid|contract|permanent|\d+\s+openings?|urgent hiring|immediate joiners?|fresher hiring|(?:\d+(?:\.\d+)?\s*[-–—]\s*\d+(?:\.\d+)?\s*lpa))$`)
+	trailingMetaChip  = regexp.MustCompile(`(?i)^(?:apply(?: now)?|view (?:role|details|job)|read more|learn more|know more|more details|full[- ]?time|part[- ]?time|work from (?:office|home)|wfh|on[- ]?site|onsite|hybrid|contract|permanent|\d+\s+openings?|urgent hiring|immediate joiners?|fresher hiring|\d+(?:\.\d+)?\s*[-–—]\s*\d+(?:\.\d+)?\s*lpa)$`)
 	trailingParenWork = regexp.MustCompile(`(?i)\(\s*(?:work from (?:office|home)|wfh|on[- ]?site|onsite|hybrid|full[- ]?time|part[- ]?time|contract|permanent)\s*\)(?:\s+\d{1,2})?$`)
 	trailingExpLabel  = regexp.MustCompile(`(?i)(?:^|\s|[-–—,|])(?:experience|exp\.?)\s*[:–—-]\s*(.+)$`)
 	expRangePat       = `(?:\d+(?:\.\d+)?\s*(?:[-–—~]|to)\s*\d+(?:\.\d+)?\+?|\d+(?:\.\d+)?\s*\+?)`
@@ -38,9 +38,15 @@ var (
 	empty             = regexp.MustCompile(`(?i)\b(no (current(ly)? |available |open |active |job )*(jobs?|openings?|positions?|vacancies|roles|opportunities)\b|currently (have )?no openings|not (currently )?hiring)\b`)
 	locationLine      = regexp.MustCompile(`(?im)^\s*(?:(?:job|work|office) )?locations?\s*[:–-]\s*(?:\n\s*)?([^\n]{2,240})`)
 	nonPlaceExact     = regexp.MustCompile(`(?i)^(across\b.*|all\b.*|any\b.*|select\b.*|choose\b.*|various\b.*|multiple\b.*|id:|locations?|city|cities|state|country|place|places|region|work mode|on[- ]?site|onsite|hybrid|full[- ]?time|part[- ]?time|contract|permanent|temporary|in[- ]?office|n/?a|none|null|tbd|tbu|not stated|unknown|others?|anywhere)$`)
-	nonPlaceProse     = regexp.MustCompile(`(?i)\b(we|you|our|your|they|their|roles?|openings?|positions?|apply|click|view|more|hiring|talent|experience|years?|yrs?|willingness|travel\w*|frequently|across|flexible|options?|relocate|immediately|built|actions?|wipe|retire|sync|restart|candidates?|only|leader|operations?|monitor\w*|identify|spirit|collaborate|communication|proficiency|exposure|reviewed|focus|attach|send|department|private limited|pvt\.?\s*ltd)\b`)
+	nonPlaceProse     = regexp.MustCompile(`(?i)\b(we|you|our|your|they|their|roles?|openings?|positions?|apply|click|view|more|hiring|talent|experience|years?|yrs?|flexibility|anywhere|resumes|work\s*timing|business\s*hours)\b`)
+	unnamedProse      = regexp.MustCompile(`(?i)\b(willingness|travel\w*|frequently|across|options?|relocate|immediately|built|actions?|wipe|retire|sync|restart|candidates?|only|leader|operations?|monitor\w*|identify|spirit|collaborate|communication|proficiency|exposure|reviewed|focus|attach|send|department|private limited|pvt\.?\s*ltd|development|guidance)\b`)
+	locLabelPrefix    = regexp.MustCompile(`(?i)^(?:work\s*type|mode\s*of\s*work|job\s*type)\s*[:–-]\s*`)
+	locWorkWrapper    = regexp.MustCompile(`(?i)^(?:on[- ]?site|onsite|hybrid|in[- ]?office)\s*\(([^()]+)\)$`)
+	hybridWorkModel   = regexp.MustCompile(`(?i)\s*\(\s*hybrid\s+working\s+model\s*\)`)
+	remoteWorkPhrase  = regexp.MustCompile(`(?i)\bremote\s+work\b`)
+	usCityState       = regexp.MustCompile(`^[A-Za-z][A-Za-z .'-]{1,40},\s*(?:AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|nj|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)$`)
 	uuidOrDigits      = regexp.MustCompile(`^(?:\d+|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{16,})$`)
-	symbolRepl        = strings.NewReplacer("×", " ", "✕", " ", "✖", " ", "📍", " ", "📌", " ", "🏢", " ", "🌐", " ", "→", " ", "↗", " ", "\u200b", "", "\u200c", "", "\u200d", "", "\ufeff", "", "\u00ad", "")
+	symbolRepl        = strings.NewReplacer("×", " ", "✕", " ", "✖", " ", "📍", " ", "📌", " ", "🏢", " ", "🌐", " ", "→", " ", "↗", " ", "🕓", " ", "🕒", " ", "⏰", " ", "\u200b", "", "\u200c", "", "\u200d", "", "\ufeff", "", "\u00ad", "")
 	bengaloreWord     = regexp.MustCompile(`(?i)\bbengalore\b`)
 	locParenCode      = regexp.MustCompile(`\s*[(\[]([^()\[\]]{1,30})[)\]]`)
 	locCodePrefix     = regexp.MustCompile(`(?i)^(?:code|id|ref)\s*[:#-]`)
@@ -49,71 +55,45 @@ var (
 	multiSlashSep     = regexp.MustCompile(`\s+/\s+`)
 )
 
-type titleInfo struct {
-	title string
-	exp   string
-	place string
-}
+type titleInfo struct{ title, exp, place string }
 
 var cityCanon = map[string]string{
-	"bengaluru": "bengaluru", "bangalore": "bengaluru", "bengalore": "bengaluru",
-	"hyderabad": "hyderabad", "secunderabad": "hyderabad", "hyderbad": "hyderabad",
-	"chennai": "chennai", "madras": "chennai",
-	"pune": "pune", "poona": "pune",
-	"mumbai": "mumbai", "bombay": "mumbai", "navi mumbai": "navi mumbai", "thane": "thane",
-	"gurugram": "gurugram", "gurgaon": "gurugram",
-	"noida": "noida", "greater noida": "noida", "faridabad": "faridabad", "ghaziabad": "ghaziabad",
-	"new delhi": "delhi", "delhi": "delhi", "delhi ncr": "delhi", "ncr": "delhi",
-	"kolkata": "kolkata", "calcutta": "kolkata",
-	"ahmedabad": "ahmedabad", "gandhinagar": "gandhinagar",
-	"coimbatore": "coimbatore",
-	"kochi":      "kochi", "cochin": "kochi", "kakkanad": "kakkanad",
-	"kozhikode": "kozhikode", "calicut": "kozhikode",
-	"thiruvananthapuram": "thiruvananthapuram", "trivandrum": "thiruvananthapuram",
-	"jaipur": "jaipur", "indore": "indore",
-	"vadodara": "vadodara", "baroda": "vadodara",
-	"mysuru": "mysuru", "mysore": "mysuru",
-	"nagpur": "nagpur", "bhubaneswar": "bhubaneswar",
-	"visakhapatnam": "visakhapatnam", "vizag": "visakhapatnam",
-	"chandigarh": "chandigarh", "mohali": "mohali",
-	"surat": "surat", "lucknow": "lucknow", "thrissur": "thrissur",
-	"madurai": "madurai", "nashik": "nashik", "goa": "goa", "panaji": "panaji",
-	"fatorda": "fatorda", "margao": "margao",
-	"vijayawada": "vijayawada", "kolhapur": "kolhapur",
-	"mangaluru": "mangaluru", "mangalore": "mangaluru",
-	"guwahati": "guwahati", "bhopal": "bhopal", "patna": "patna", "ranchi": "ranchi",
-	"dehradun": "dehradun", "hubballi": "hubballi", "hubli": "hubballi",
-	"belagavi": "belagavi", "belgaum": "belagavi", "vellore": "vellore",
-	"tiruchirappalli": "tiruchirappalli", "trichy": "tiruchirappalli", "tirupati": "tirupati",
-	"rajkot": "rajkot", "agra": "agra", "varanasi": "varanasi",
-	"shamshabad": "shamshabad", "alappuzha": "alappuzha", "raipur": "raipur",
-	"london": "london", "new york": "new york", "toronto": "toronto", "berlin": "berlin",
-	"dubai": "dubai", "abu dhabi": "abu dhabi", "singapore": "singapore",
-	"kuala lumpur": "kuala lumpur", "colombo": "colombo", "manila": "manila",
-	"hsinchu": "hsinchu", "tainan": "tainan", "riyadh": "riyadh",
-	"warrenville": "warrenville", "naperville": "naperville",
+	"bengaluru": "bengaluru", "bangalore": "bengaluru", "bengalore": "bengaluru", "hyderabad": "hyderabad", "secunderabad": "hyderabad", "hyderbad": "hyderabad",
+	"chennai": "chennai", "madras": "chennai", "pune": "pune", "poona": "pune", "mumbai": "mumbai", "bombay": "mumbai", "navi mumbai": "navi mumbai", "thane": "thane",
+	"gurugram": "gurugram", "gurgaon": "gurugram", "noida": "noida", "greater noida": "noida", "faridabad": "faridabad", "ghaziabad": "ghaziabad",
+	"new delhi": "delhi", "delhi": "delhi", "delhi ncr": "delhi", "ncr": "delhi", "kolkata": "kolkata", "calcutta": "kolkata",
+	"ahmedabad": "ahmedabad", "gandhinagar": "gandhinagar", "coimbatore": "coimbatore", "kochi": "kochi", "cochin": "kochi", "kakkanad": "kakkanad",
+	"kozhikode": "kozhikode", "calicut": "kozhikode", "thiruvananthapuram": "thiruvananthapuram", "trivandrum": "thiruvananthapuram",
+	"jaipur": "jaipur", "indore": "indore", "vadodara": "vadodara", "baroda": "vadodara", "mysuru": "mysuru", "mysore": "mysuru",
+	"nagpur": "nagpur", "bhubaneswar": "bhubaneswar", "visakhapatnam": "visakhapatnam", "vizag": "visakhapatnam",
+	"chandigarh": "chandigarh", "mohali": "mohali", "surat": "surat", "lucknow": "lucknow", "thrissur": "thrissur",
+	"madurai": "madurai", "nashik": "nashik", "goa": "goa", "panaji": "panaji", "fatorda": "fatorda", "margao": "margao",
+	"vijayawada": "vijayawada", "kolhapur": "kolhapur", "mangaluru": "mangaluru", "mangalore": "mangaluru",
+	"guwahati": "guwahati", "bhopal": "bhopal", "patna": "patna", "ranchi": "ranchi", "dehradun": "dehradun",
+	"hubballi": "hubballi", "hubli": "hubballi", "belagavi": "belagavi", "belgaum": "belagavi", "vellore": "vellore",
+	"tiruchirappalli": "tiruchirappalli", "trichy": "tiruchirappalli", "tirupati": "tirupati", "rajkot": "rajkot", "agra": "agra",
+	"varanasi": "varanasi", "shamshabad": "shamshabad", "alappuzha": "alappuzha", "raipur": "raipur",
+	"london": "london", "new york": "new york", "toronto": "toronto", "berlin": "berlin", "dubai": "dubai", "abu dhabi": "abu dhabi",
+	"singapore": "singapore", "kuala lumpur": "kuala lumpur", "colombo": "colombo", "manila": "manila",
+	"hsinchu": "hsinchu", "tainan": "tainan", "riyadh": "riyadh", "warrenville": "warrenville", "naperville": "naperville",
 }
 
 var stateNames = map[string]bool{
-	"andhra pradesh": true, "arunachal pradesh": true, "assam": true, "bihar": true,
-	"chhattisgarh": true, "goa": true, "gujarat": true, "haryana": true,
-	"himachal pradesh": true, "jharkhand": true, "karnataka": true, "kerala": true,
-	"madhya pradesh": true, "maharashtra": true, "manipur": true, "meghalaya": true,
-	"mizoram": true, "nagaland": true, "odisha": true, "orissa": true, "punjab": true,
-	"rajasthan": true, "sikkim": true, "tamil nadu": true, "telangana": true,
-	"tripura": true, "uttar pradesh": true, "uttarakhand": true, "west bengal": true,
-	"delhi": true, "jammu and kashmir": true, "ladakh": true, "puducherry": true, "pondicherry": true,
+	"andhra pradesh": true, "arunachal pradesh": true, "assam": true, "bihar": true, "chhattisgarh": true, "goa": true,
+	"gujarat": true, "haryana": true, "himachal pradesh": true, "jharkhand": true, "karnataka": true, "kerala": true,
+	"madhya pradesh": true, "maharashtra": true, "manipur": true, "meghalaya": true, "mizoram": true, "nagaland": true,
+	"odisha": true, "orissa": true, "punjab": true, "rajasthan": true, "sikkim": true, "tamil nadu": true,
+	"telangana": true, "tripura": true, "uttar pradesh": true, "uttarakhand": true, "west bengal": true, "delhi": true,
+	"jammu and kashmir": true, "ladakh": true, "puducherry": true, "pondicherry": true,
 }
 
 var countryNames = map[string]bool{
-	"india": true, "bharat": true, "uk": true, "united kingdom": true, "usa": true, "us": true,
-	"united states": true, "canada": true, "singapore": true, "malaysia": true, "sri lanka": true,
-	"philippines": true, "australia": true, "brazil": true, "germany": true, "uae": true,
-	"united arab emirates": true, "france": true, "ireland": true, "netherlands": true,
-	"japan": true, "china": true, "taiwan": true, "saudi arabia": true, "zimbabwe": true,
-	"italy": true, "indonesia": true, "vietnam": true, "thailand": true,
-	"new zealand": true, "poland": true, "sweden": true, "switzerland": true,
-	"israel": true, "south africa": true, "europe": true,
+	"india": true, "bharat": true, "uk": true, "united kingdom": true, "usa": true, "united states": true,
+	"canada": true, "singapore": true, "malaysia": true, "sri lanka": true, "philippines": true, "australia": true,
+	"brazil": true, "germany": true, "uae": true, "united arab emirates": true, "france": true, "ireland": true,
+	"netherlands": true, "japan": true, "china": true, "taiwan": true, "saudi arabia": true, "zimbabwe": true,
+	"italy": true, "indonesia": true, "vietnam": true, "thailand": true, "new zealand": true, "poland": true,
+	"sweden": true, "switzerland": true, "israel": true, "south africa": true, "europe": true,
 }
 
 func clean(s string) string {
@@ -132,22 +112,28 @@ func trimLeadingSigns(s string) string {
 
 func isPluralServiceLine(s string) bool {
 	m := pluralServiceLine.FindStringSubmatch(s)
-	if len(m) < 3 {
-		return false
+	return len(m) >= 3 && !nonCityQualifier.MatchString(strings.TrimSpace(m[2]))
+}
+
+func isPlaceToken(raw string) bool {
+	if raw == "US" || raw == "U.S." || raw == "U.S.A." {
+		return true
 	}
-	return !nonCityQualifier.MatchString(strings.TrimSpace(m[2]))
-}
-
-func isKnownGeoWord(low string) bool {
-	return cityCanon[low] != "" || stateNames[low] || countryNames[low]
-}
-
-func isPlaceToken(low string) bool {
-	return low == "remote" || low == "wfh" || low == "hybrid" || low == "work from home" || isKnownGeoWord(low)
+	low := strings.ToLower(strings.TrimSpace(raw))
+	return low == "remote" || low == "wfh" || low == "hybrid" || low == "work from home" ||
+		cityCanon[low] != "" || stateNames[low] || countryNames[low]
 }
 
 // hasKnownPlace reports whether s is or contains a known city, state, country, or remote marker.
 func hasKnownPlace(s string) bool {
+	if usCityState.MatchString(strings.TrimSpace(s)) {
+		return true
+	}
+	for _, tok := range strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '.' }) {
+		if tok == "US" || tok == "U.S." || tok == "U.S.A." {
+			return true
+		}
+	}
 	words := normWords(s)
 	for i := 0; i < len(words); i++ {
 		for span := 3; span >= 1; span-- {
@@ -155,7 +141,7 @@ func hasKnownPlace(s string) bool {
 				continue
 			}
 			phrase := strings.Join(words[i:i+span], " ")
-			if phrase == "remote" || phrase == "work from home" || isKnownGeoWord(phrase) {
+			if phrase != "us" && isPlaceToken(phrase) {
 				return true
 			}
 		}
@@ -164,17 +150,16 @@ func hasKnownPlace(s string) bool {
 }
 
 func isPlacePart(p string) bool {
-	low := strings.ToLower(strings.TrimSpace(p))
-	if low == "" {
+	trimmed := strings.TrimSpace(p)
+	if trimmed == "" {
 		return false
 	}
-	if isPlaceToken(low) {
+	if isPlaceToken(trimmed) || usCityState.MatchString(trimmed) {
 		return true
 	}
 	for _, sep := range []string{" - ", " – ", " — ", "/"} {
-		if strings.Contains(low, sep) {
-			subs := strings.Split(low, sep)
-			for _, sub := range subs {
+		if strings.Contains(trimmed, sep) {
+			for _, sub := range strings.Split(trimmed, sep) {
 				if !isPlacePart(sub) {
 					return false
 				}
@@ -182,8 +167,7 @@ func isPlacePart(p string) bool {
 			return true
 		}
 	}
-	// Multi-word combinations like "Singapore Singapore" or "Kuala Lumpur Malaysia".
-	words := strings.Fields(low)
+	words := strings.Fields(trimmed)
 	if len(words) >= 2 && len(words) <= 5 {
 		for i := 0; i < len(words); {
 			matched := false
@@ -205,7 +189,7 @@ func isPlacePart(p string) bool {
 
 func isPurePlace(raw string) bool {
 	s := cleanLocation(raw)
-	if s == "" || role.MatchString(s) || duties.MatchString(s) || experienceCue.MatchString(s) || nonPlaceProse.MatchString(s) {
+	if s == "" || role.MatchString(s) || duties.MatchString(s) || experienceCue.MatchString(s) || nonPlaceProse.MatchString(s) || unnamedProse.MatchString(s) {
 		return false
 	}
 	parts := splitMultiPlaceParts(s)
@@ -226,7 +210,7 @@ func hasPrepositionBefore(head string) bool {
 		return false
 	}
 	switch fields[len(fields)-1] {
-	case "of", "for", "to", "from", "in", "at", "across", "and", "&":
+	case "of", "for", "to", "from", "in", "at", "with", "across", "and", "&":
 		return true
 	}
 	return false
@@ -252,23 +236,16 @@ func unmatchedOpenParen(s string) int {
 
 var cutParenTail = regexp.MustCompile(`(?i)^(?:\d|exp\.?\b|experience\b|work from\b|onsite\b|on[- ]?site\b|hybrid\b|full[- ]?time\b|part[- ]?time\b)`)
 
-func fixUnmatchedParen(s string) string {
-	idx := unmatchedOpenParen(s)
-	if idx < 0 {
-		return s
-	}
-	tail := strings.TrimSpace(s[idx+1:])
-	if tail == "" || cutParenTail.MatchString(tail) {
-		return s[:idx]
-	}
-	return s
-}
-
 func trimTrailingTitleDangles(s string) string {
 	for {
 		before := s
 		s = strings.TrimRight(s, " \t-–—|•·→>:,/;(")
-		s = fixUnmatchedParen(s)
+		if idx := unmatchedOpenParen(s); idx >= 0 {
+			tail := strings.TrimSpace(s[idx+1:])
+			if tail == "" || cutParenTail.MatchString(tail) {
+				s = s[:idx]
+			}
+		}
 		s = strings.TrimRight(s, " \t-–—|•·→>:,/;(")
 		for _, word := range []string{" to", " or", " and"} {
 			if idx := len(s) - len(word); idx > 0 && strings.EqualFold(s[idx:], word) {
@@ -281,17 +258,14 @@ func trimTrailingTitleDangles(s string) string {
 	}
 }
 
-func title(s string) string {
-	return parseTitle(s).title
-}
+func title(s string) string { return parseTitle(s).title }
 
 func parseTitle(raw string) titleInfo {
 	s := clean(normalize.Title(raw))
 	if len(s) > 220 {
 		return titleInfo{}
 	}
-	s = trimLeadingSigns(s)
-	s = trimLeadingSigns(prefix.ReplaceAllString(s, ""))
+	s = trimLeadingSigns(prefix.ReplaceAllString(trimLeadingSigns(s), ""))
 	if m := leadingCount.FindStringSubmatchIndex(s); m != nil {
 		if n, err := strconv.Atoi(s[m[2]:m[3]]); err == nil && n < 200 {
 			s = s[m[4]:]
@@ -307,7 +281,6 @@ func parseTitle(raw string) titleInfo {
 		}
 		prev := s
 
-		// 1. Pipe / bullet separated metadata segment at the end.
 		if idx := strings.LastIndexAny(s, "|•·"); idx >= 0 {
 			head := strings.TrimSpace(s[:idx])
 			_, size := utf8.DecodeRuneInString(s[idx:])
@@ -317,8 +290,7 @@ func parseTitle(raw string) titleInfo {
 				continue
 			}
 			if m := trailingExpLabel.FindStringSubmatch(tail); m != nil {
-				val := strings.TrimSpace(m[1])
-				if val != "" && info.exp == "" && !isPlaceholder(val) {
+				if val := strings.TrimSpace(m[1]); val != "" && info.exp == "" && !isPlaceholder(val) {
 					info.exp = val
 				}
 				s = head
@@ -344,33 +316,22 @@ func parseTitle(raw string) titleInfo {
 			}
 		}
 
-		// 2. Trailing Experience: / Location: / CTA / "having ... experience" suffix.
 		if loc := trailingExpLabel.FindStringSubmatchIndex(s); loc != nil && loc[0] > 0 {
-			val := strings.TrimSpace(s[loc[2]:loc[3]])
-			if val != "" && info.exp == "" && !isPlaceholder(val) {
+			if val := strings.TrimSpace(s[loc[2]:loc[3]]); val != "" && info.exp == "" && !isPlaceholder(val) {
 				info.exp = val
 			}
 			s = s[:loc[0]]
 			continue
 		}
-		if loc := trailingLocLabel.FindStringSubmatchIndex(s); loc != nil && loc[0] > 0 {
-			val := strings.TrimSpace(s[loc[2]:loc[3]])
-			if isPurePlace(val) {
-				if info.place == "" {
-					info.place = val
+		for _, re := range []*regexp.Regexp{trailingLocLabel, trailingLocBare} {
+			if loc := re.FindStringSubmatchIndex(s); loc != nil && loc[0] > 0 {
+				if val := strings.TrimSpace(s[loc[2]:loc[3]]); isPurePlace(val) {
+					if info.place == "" {
+						info.place = val
+					}
+					s = s[:loc[0]]
+					goto nextIter
 				}
-				s = s[:loc[0]]
-				continue
-			}
-		}
-		if loc := trailingLocBare.FindStringSubmatchIndex(s); loc != nil && loc[0] > 0 {
-			val := strings.TrimSpace(s[loc[2]:loc[3]])
-			if isPurePlace(val) {
-				if info.place == "" {
-					info.place = val
-				}
-				s = s[:loc[0]]
-				continue
 			}
 		}
 		if loc := trailingCTASuffix.FindStringIndex(s); loc != nil && loc[0] > 0 {
@@ -381,16 +342,13 @@ func parseTitle(raw string) titleInfo {
 			s = s[:loc[0]]
 			continue
 		}
-
-		// 3. Trailing parenthesized work-mode (+ optional count), experience, note, or place.
 		if loc := trailingParenWork.FindStringIndex(s); loc != nil && loc[0] > 0 {
 			s = s[:loc[0]]
 			continue
 		}
 		if strings.HasSuffix(s, ")") {
 			if open := matchingOpenParen(s); open > 0 {
-				inner := strings.TrimSpace(s[open+1 : len(s)-1])
-				head := strings.TrimSpace(s[:open])
+				inner, head := strings.TrimSpace(s[open+1:len(s)-1]), strings.TrimSpace(s[:open])
 				if m := trailingExpParen.FindStringSubmatch(inner); m != nil && role.MatchString(head) {
 					if info.exp == "" {
 						info.exp = strings.TrimSpace(m[1])
@@ -411,11 +369,8 @@ func parseTitle(raw string) titleInfo {
 				}
 			}
 		}
-
-		// 4. Trailing unbracketed experience range/years.
 		if loc := trailingExpBare.FindStringSubmatchIndex(s); loc != nil && loc[0] > 0 {
-			head := strings.TrimSpace(s[:loc[0]])
-			if role.MatchString(head) {
+			if head := strings.TrimSpace(s[:loc[0]]); role.MatchString(head) {
 				if info.exp == "" {
 					info.exp = strings.TrimSpace(s[loc[2]:loc[3]])
 				}
@@ -423,8 +378,6 @@ func parseTitle(raw string) titleInfo {
 				continue
 			}
 		}
-
-		// 5. Trailing place (separated tail or bare city/place tail).
 		if head, place, ok := splitTrailingPlace(s); ok {
 			if info.place == "" {
 				info.place = place
@@ -432,14 +385,13 @@ func parseTitle(raw string) titleInfo {
 			s = head
 			continue
 		}
-
 		if s == prev {
 			break
 		}
+	nextIter:
 	}
 
 	s = trimTrailingTitleDangles(s)
-	// Close an unclosed qualifier bracket (e.g. "CA Trainee (Tax and Regulatory Compliance").
 	if idx := unmatchedOpenParen(s); idx > 0 {
 		s += ")"
 	}
@@ -454,24 +406,20 @@ func isNonJobTitle(s string) bool {
 	if noise.MatchString(s) || isPluralServiceLine(s) {
 		return true
 	}
-	// Leading experience or "City 3-4 years in ..." is an experience filter/note, not a title.
 	if experienceCue.MatchString(s) {
 		loc := experienceCue.FindStringIndex(s)
 		before := strings.TrimSpace(s[:loc[0]])
-		if before == "" || isPurePlace(before) {
+		matched := s[loc[0]:loc[1]]
+		if (before == "" || isPurePlace(before)) && !strings.HasPrefix(strings.ToLower(matched), "fresher") {
 			return true
 		}
 	}
-	// Pure job-type metadata rows like "Full Time | Part Time | Internship".
 	parts := strings.FieldsFunc(s, func(r rune) bool { return r == '|' || r == '/' || r == ',' })
 	if len(parts) >= 2 {
 		allMeta := true
 		for _, part := range parts {
 			p := strings.TrimSpace(part)
-			if p == "" {
-				continue
-			}
-			if !jobTypeCue.MatchString(p) && !trailingMetaChip.MatchString(p) {
+			if p != "" && !jobTypeCue.MatchString(p) && !trailingMetaChip.MatchString(p) {
 				allMeta = false
 				break
 			}
@@ -495,17 +443,14 @@ func splitTrailingPlace(s string) (head, place string, ok bool) {
 		case i > 0 && s[i-1] == ' ' && (strings.HasPrefix(s[i:], "– ") || strings.HasPrefix(s[i:], "— ")):
 			_, sepLen = utf8.DecodeRuneInString(s[i:])
 		case i > 0 && s[i] == ' ' && !hasPrepositionBefore(s[:i]):
-			// Bare place tail without a punctuation separator (only accept when at least 1 geo word is present).
-			tail := strings.TrimSpace(s[i+1:])
-			h := strings.TrimSpace(s[:i])
+			tail, h := strings.TrimSpace(s[i+1:]), strings.TrimSpace(s[:i])
 			if h != "" && role.MatchString(h) && isPurePlace(tail) && hasKnownPlace(tail) {
 				return h, tail, true
 			}
 			continue
 		}
 		if sepLen > 0 {
-			h := strings.TrimSpace(s[:i])
-			tail := strings.TrimSpace(s[i+sepLen:])
+			h, tail := strings.TrimSpace(s[:i]), strings.TrimSpace(s[i+sepLen:])
 			if h != "" && role.MatchString(h) && isPurePlace(tail) {
 				return h, tail, true
 			}
@@ -556,22 +501,24 @@ func capitalizeLeadingPlace(s string) string {
 // cleanLocation strips UI symbols, location codes, PINs, and rejects generic labels or prose.
 func cleanLocation(s string) string {
 	s = symbolClean(symbolRepl.Replace(s))
+	s = locLabelPrefix.ReplaceAllString(clean(s), "")
+	if m := locWorkWrapper.FindStringSubmatch(s); m != nil {
+		s = m[1]
+	}
+	s = hybridWorkModel.ReplaceAllString(s, "")
+	s = remoteWorkPhrase.ReplaceAllString(s, "Remote")
 	s = stripLocationCode(s)
 	s = bengaloreWord.ReplaceAllString(s, "Bengaluru")
 	if strings.ContainsAny(s, "•·") {
-		parts := strings.FieldsFunc(s, func(r rune) bool { return r == '•' || r == '·' })
 		var kept []string
-		for _, part := range parts {
-			part = clean(part)
-			if part == "" || experienceCue.MatchString(part) || jobTypeCue.MatchString(part) {
-				continue
+		for _, part := range strings.FieldsFunc(s, func(r rune) bool { return r == '•' || r == '·' }) {
+			if part = clean(part); part != "" && !experienceCue.MatchString(part) && !jobTypeCue.MatchString(part) {
+				kept = append(kept, part)
 			}
-			kept = append(kept, part)
 		}
 		s = strings.Join(kept, ", ")
 	}
-	s = clean(s)
-	s = strings.Trim(s, " -–—|/:,;•·")
+	s = strings.Trim(clean(s), " -–—|/:,;•·")
 	s = trailingPIN.ReplaceAllString(s, "")
 	s = strings.Trim(s, " -–—|/:,;•·")
 	if len(s) < 2 || len(s) > 90 || len(strings.Fields(s)) > 10 {
@@ -583,10 +530,7 @@ func cleanLocation(s string) string {
 			letters++
 		}
 	}
-	if letters < 2 {
-		return ""
-	}
-	if nonPlaceExact.MatchString(s) || nonPlaceProse.MatchString(s) {
+	if letters < 2 || nonPlaceExact.MatchString(s) || nonPlaceProse.MatchString(s) {
 		return ""
 	}
 	return capitalizeLeadingPlace(s)
@@ -594,15 +538,12 @@ func cleanLocation(s string) string {
 
 func splitMultiPlaceParts(s string) []string {
 	const jkPlaceholder = "Jammu\x00Kashmir"
-	protected := strings.ReplaceAll(s, "Jammu and Kashmir", jkPlaceholder)
-	protected = strings.ReplaceAll(protected, "jammu and kashmir", jkPlaceholder)
+	protected := strings.ReplaceAll(strings.ReplaceAll(s, "Jammu and Kashmir", jkPlaceholder), "jammu and kashmir", jkPlaceholder)
 	protected = multiConjSep.ReplaceAllString(protected, ",")
 	protected = multiSlashSep.ReplaceAllString(protected, ",")
-	rawParts := strings.Split(protected, ",")
 	var parts []string
-	for _, part := range rawParts {
-		part = strings.TrimSpace(strings.ReplaceAll(part, jkPlaceholder, "Jammu and Kashmir"))
-		if part != "" {
+	for _, part := range strings.Split(protected, ",") {
+		if part = strings.TrimSpace(strings.ReplaceAll(part, jkPlaceholder, "Jammu and Kashmir")); part != "" {
 			parts = append(parts, part)
 		}
 	}
@@ -613,63 +554,115 @@ func shouldSplitMultiPlace(seg string) []string {
 	if !strings.Contains(seg, ",") && !multiConjSep.MatchString(seg) && !multiSlashSep.MatchString(seg) {
 		return nil
 	}
+	if usCityState.MatchString(strings.TrimSpace(seg)) {
+		return nil
+	}
+	// Preserve "City, Country" before an alternative like ", or Remote".
+	if m := multiConjSep.Split(seg, -1); len(m) >= 2 && strings.Contains(seg, ",") {
+		allValid := true
+		for _, chunk := range m {
+			chunk = strings.TrimSpace(chunk)
+			if chunk == "" || (!isPlacePart(chunk) && !isPlacePart(strings.ReplaceAll(chunk, ",", ""))) {
+				allValid = false
+				break
+			}
+		}
+		if allValid && !strings.Contains(m[len(m)-1], ",") {
+			if c := cleanLocation(m[0]); c != "" && strings.Contains(c, ",") && !shouldSplitSameKind(m[0]) {
+				var out []string
+				for _, chunk := range m {
+					if cl := cleanLocation(chunk); cl != "" {
+						out = append(out, cl)
+					}
+				}
+				if len(out) >= 2 {
+					return out
+				}
+			}
+		}
+	}
 	parts := splitMultiPlaceParts(seg)
 	if len(parts) < 2 {
 		return nil
 	}
-	citiesSeen := map[string]bool{}
-	statesSeen := map[string]bool{}
-	countriesSeen := map[string]bool{}
+	// Rejoin "City, ST" pairs (e.g. "Silicon Valley, CA").
+	var merged []string
+	for i := 0; i < len(parts); i++ {
+		if i+1 < len(parts) {
+			pair := strings.TrimSpace(parts[i]) + ", " + strings.TrimSpace(parts[i+1])
+			if usCityState.MatchString(pair) {
+				merged = append(merged, pair)
+				i++
+				continue
+			}
+		}
+		merged = append(merged, parts[i])
+	}
+	if len(merged) < 2 {
+		return nil
+	}
+	citiesSeen, statesSeen, countriesSeen := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	var out []string
-	for _, part := range parts {
+	for _, part := range merged {
 		c := cleanLocation(part)
 		if c == "" {
 			return nil
 		}
 		low := strings.ToLower(c)
-		if canon := cityCanon[low]; canon != "" {
-			citiesSeen[canon] = true
+		switch {
+		case usCityState.MatchString(c):
+			citiesSeen[low] = true
 			out = append(out, c)
-			continue
-		}
-		if stateNames[low] {
+		case cityCanon[low] != "":
+			citiesSeen[cityCanon[low]] = true
+			out = append(out, c)
+		case stateNames[low]:
 			statesSeen[low] = true
 			out = append(out, c)
-			continue
-		}
-		if countryNames[low] {
+		case countryNames[low] || c == "US":
 			countriesSeen[low] = true
 			out = append(out, c)
-			continue
-		}
-		if low == "remote" || low == "wfh" || low == "work from home" {
+		case low == "remote" || low == "wfh" || low == "work from home":
 			out = append(out, c)
-			continue
+		case low == "hybrid":
+		default:
+			return nil
 		}
-		if low == "hybrid" {
-			continue
-		}
-		return nil
 	}
-	hasConjunction := multiConjSep.MatchString(seg) || multiSlashSep.MatchString(seg)
+	hasConj := multiConjSep.MatchString(seg) || multiSlashSep.MatchString(seg)
 	if len(out) >= 2 && (len(citiesSeen) >= 2 || len(statesSeen) >= 2 || len(countriesSeen) >= 2 ||
-		(hasConjunction && len(citiesSeen)+len(statesSeen)+len(countriesSeen) >= 1)) {
+		(hasConj && len(citiesSeen)+len(statesSeen)+len(countriesSeen) >= 1)) {
 		return out
 	}
 	return nil
 }
 
+func shouldSplitSameKind(s string) bool {
+	parts := strings.Split(s, ",")
+	if len(parts) < 2 {
+		return false
+	}
+	cities := 0
+	for _, p := range parts {
+		if cityCanon[strings.ToLower(strings.TrimSpace(p))] != "" {
+			cities++
+		}
+	}
+	return cities >= 2
+}
+
+var largeNum = regexp.MustCompile(`\b\d{3,5}\b`)
+
 func isUnnamedPlaceSegment(c string) bool {
-	if c == "" || role.MatchString(c) || duties.MatchString(c) || apply.MatchString(c) || !hasKnownPlace(c) {
+	if c == "" || role.MatchString(c) || duties.MatchString(c) || apply.MatchString(c) || unnamedProse.MatchString(c) || largeNum.MatchString(c) || !hasKnownPlace(c) {
 		return false
 	}
 	if (strings.HasSuffix(c, ".") && len(strings.Fields(c)) >= 4) || (len(strings.Fields(c)) > 5 && !strings.Contains(c, ",")) {
 		return false
 	}
-	// Reject prose lines that happen to mention a country/city (e.g. "Built for India").
 	nonPlaceWords := 0
 	for _, w := range normWords(c) {
-		if isPlaceToken(w) || w == "in" || w == "at" || w == "on" || w == "or" || w == "and" || w == "work" || w == "from" || w == "office" || w == "home" || w == "onsite" || w == "city" || w == "hills" || w == "park" || w == "govt" || w == "cyberpark" || w == "hitec" || w == "ts" || w == "ka" || w == "us" || w == "uk" {
+		if isPlaceToken(w) || w == "us" || w == "in" || w == "at" || w == "on" || w == "or" || w == "and" || w == "work" || w == "from" || w == "office" || w == "home" || w == "onsite" || w == "city" || w == "hills" || w == "park" || w == "govt" || w == "cyberpark" || w == "hitec" || w == "ts" || w == "ka" || w == "uk" {
 			continue
 		}
 		nonPlaceWords++
@@ -677,12 +670,10 @@ func isUnnamedPlaceSegment(c string) bool {
 	return nonPlaceWords <= 3
 }
 
-func splitLocations(raw string) []string {
-	return splitPlaceText(raw, true)
-}
+func splitLocations(raw string) []string { return splitPlaceText(raw, true) }
 
 // splitPlaceText splits multi-place strings while enforcing that unnamed lines only
-// accept known cities, states, countries, or remote markers, and rejecting non-place lists.
+// accept known cities, states, countries, or remote markers.
 func splitPlaceText(raw string, named bool) []string {
 	raw = clean(normalize.Title(symbolRepl.Replace(raw)))
 	if raw == "" {
@@ -694,12 +685,10 @@ func splitPlaceText(raw string, named bool) []string {
 	var out []string
 	seen := map[string]bool{}
 	add := func(v string) {
-		c := cleanLocation(v)
-		if c == "" || seen[c] {
-			return
+		if c := cleanLocation(v); c != "" && !seen[c] {
+			seen[c] = true
+			out = append(out, c)
 		}
-		seen[c] = true
-		out = append(out, c)
 	}
 	for _, seg := range coarse {
 		seg = strings.TrimSpace(seg)
@@ -718,11 +707,7 @@ func splitPlaceText(raw string, named bool) []string {
 			continue
 		}
 		c := cleanLocation(seg)
-		if c == "" {
-			continue
-		}
-		if !named && !isUnnamedPlaceSegment(c) {
-			// When one part of an unnamed line is no place, do not keep non-place parts.
+		if c == "" || (!named && !isUnnamedPlaceSegment(c)) {
 			continue
 		}
 		add(c)
@@ -787,12 +772,10 @@ func titlesMatch(a, b string) bool {
 	if strings.Contains(" "+nb+" ", " "+na+" ") || strings.Contains(" "+na+" ", " "+nb+" ") {
 		return true
 	}
-	sa := map[string]bool{}
+	sa, sb, common := map[string]bool{}, map[string]bool{}, 0
 	for _, w := range wa {
 		sa[w] = true
 	}
-	sb := map[string]bool{}
-	common := 0
 	for _, w := range wb {
 		if !sb[w] {
 			sb[w] = true
@@ -804,9 +787,7 @@ func titlesMatch(a, b string) bool {
 	return common >= 2 && (common*2 >= max(len(sa), len(sb)) || common*3 >= min(len(sa), len(sb))*2)
 }
 
-func isOpaqueID(seg string) bool {
-	return uuidOrDigits.MatchString(seg)
-}
+func isOpaqueID(seg string) bool { return uuidOrDigits.MatchString(seg) }
 
 // slugTitle extracts a candidate role title from a job URL path for link discovery only.
 func slugTitle(rawURL string) string {

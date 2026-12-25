@@ -895,7 +895,7 @@ func TestLiveFix2TitlesAndNotJobs(t *testing.T) {
 		{"Flutter Developer", "", nil},
 		{"Junior Software Tester", "", nil},
 		{"CA Trainee (Tax and Regulatory Compliance)", "", []string{"Gurgaon"}},
-		{"Embedded Firmware Engineer", "", []string{"Fatorda, Margao"}},
+		{"Embedded Firmware Engineer", "", []string{"Fatorda", "Margao"}},
 		{"Frontend/UI Developer(Angular)", "", []string{"New York"}},
 		{"(Sr.) SQA Automation Engineer (Python)", "", []string{"Hsinchu"}},
 		{"React.js Developer - Commerce", "", []string{"Bangalore, India", "Remote"}},
