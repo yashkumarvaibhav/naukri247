@@ -739,10 +739,15 @@ func TestLiveFix2Places(t *testing.T) {
 		<h3>Security Analyst</h3>
 		<p>Noida | Flexibility to Work from Anywhere till Office Reopens</p>
 		<p>Requirements: SIEM</p><button>Apply</button>
+
+		<h3>Support Engineer</h3>
+		<p>WITH US</p>
+		<p>Work From Home</p>
+		<p>Requirements: Linux</p><button>Apply</button>
 	`
 	pr := readPortal(t, "page", "https://careers.harborline.example/jobs", "", pageBody, nil)
-	if len(pr.Postings) != 6 {
-		t.Fatalf("got %d postings, want 6: %+v", len(pr.Postings), pr.Postings)
+	if len(pr.Postings) != 7 {
+		t.Fatalf("got %d postings, want 7: %+v", len(pr.Postings), pr.Postings)
 	}
 	wantLocs := [][]string{
 		nil,
@@ -751,6 +756,7 @@ func TestLiveFix2Places(t *testing.T) {
 		{"Calicut"},
 		{"Gurugram, Haryana"},
 		{"Noida"},
+		{"Work From Home"},
 	}
 	for i, p := range pr.Postings {
 		if got := locationTexts(p); !slices.Equal(got, wantLocs[i]) {
@@ -877,6 +883,7 @@ func TestLiveFix2TitlesAndNotJobs(t *testing.T) {
 		<h3>Dotnet Developer having handson experience in C#,Asp.net and custom module development</h3><p>Requirements: C#</p>
 		<p><strong>UI/UX Designer responsibilities include:</strong></p><p>Requirements: Figma</p>
 		<p><b>Qualification of Leads</b></p><p>Requirements: CRM</p>
+		<p><b>Lead Generation</b></p><p>Requirements: Outreach</p>
 		<p>Full stack development experience or understanding</p><p>Requirements: Web</p>
 		<p>Reporting to: Technical Lead</p><p>Requirements: Java</p>
 		<p>2+ years in lead generation / business development / inside sales (B2B)</p><p>Requirements: Sales</p>
