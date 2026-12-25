@@ -47,20 +47,27 @@ func (s *Store) RefreshRoles(ctx context.Context, model, recipe string) (int, er
 }
 
 func (s *Store) refreshRoles(ctx context.Context, model, recipe string, t *roles.Table) (int, error) {
+	// Drive from the published IDs once. The one-row lateral lookup keeps
+	// PostgreSQL from rescanning the publication view for each vector when
+	// it underestimates the number of rows with matching text hashes.
 	rows, err := s.pool.Query(ctx, `
- SELECT j.id,v.revision,j.xmin::text,v.vector,j.title,j.subdomains,
-        ARRAY(SELECT jsonb_array_elements_text(a)
-              FROM (VALUES (j.details #> '{skills_required,value}'),
-                           (j.details #> '{skills_preferred,value}'),
-                           (j.details #> '{skills_duties,value}')) AS lists(a)
-              WHERE jsonb_typeof(a)='array'),
-        r.labels,coalesce(r.best,''),coalesce(r.gap,0),coalesce(r.table_version,'')
- FROM jobs.published_matching_jobs p
- JOIN jobs.jobs j ON j.id=p.id
- JOIN jobs.job_vectors v ON v.job_id=j.id
- LEFT JOIN jobs.job_roles r ON r.job_id=j.id
- WHERE v.model=$1 AND v.recipe=$2 AND v.vector IS NOT NULL
- AND v.text_hash=jobs.job_text_hash(j.title,j.description_hash)`, model, recipe)
+		SELECT inputs.*
+		FROM jobs.published_matching_jobs AS p
+		CROSS JOIN LATERAL (
+			SELECT j.id, v.revision, j.xmin::text, v.vector, j.title, j.subdomains,
+			       ARRAY(SELECT jsonb_array_elements_text(a)
+			             FROM (VALUES (j.details #> '{skills_required,value}'),
+			                          (j.details #> '{skills_preferred,value}'),
+			                          (j.details #> '{skills_duties,value}')) AS lists(a)
+			             WHERE jsonb_typeof(a) = 'array'),
+			       r.labels, coalesce(r.best, ''), coalesce(r.gap, 0), coalesce(r.table_version, '')
+			FROM jobs.jobs AS j
+			JOIN jobs.job_vectors AS v ON v.job_id = j.id
+			LEFT JOIN jobs.job_roles AS r ON r.job_id = j.id
+			WHERE j.id = p.id AND v.model = $1 AND v.recipe = $2 AND v.vector IS NOT NULL
+			  AND v.text_hash = jobs.job_text_hash(j.title, j.description_hash)
+			LIMIT 1
+		) AS inputs`, model, recipe)
 	if err != nil {
 		return 0, err
 	}

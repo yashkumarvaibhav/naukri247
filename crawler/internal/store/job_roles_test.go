@@ -98,12 +98,16 @@ func measureRoleRefresh(t *testing.T) {
 		t.Fatal(err)
 	}
 	confirmFixtureJobs(t, s, 1)
-	if _, err := s.pool.Exec(ctx, "ANALYZE jobs.job_sources"); err != nil {
+	if _, err := s.pool.Exec(ctx, `ANALYZE jobs.jobs, jobs.companies, jobs.apply_link_overrides, jobs.job_moderation,
+ jobs.job_sources, jobs.board_quarantine, jobs.boards, jobs.last_checked_backfill,
+ jobs.publication_holds, jobs.job_vectors, jobs.job_roles`); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []int{20000, 0} {
 		start := time.Now()
-		n, err := s.RefreshRoles(ctx, testModel, testRecipe)
+		limited, cancel := context.WithTimeout(ctx, 15*time.Second)
+		n, err := s.RefreshRoles(limited, testModel, testRecipe)
+		cancel()
 		elapsed := time.Since(start)
 		t.Logf("role refresh jobs=20000 GOMAXPROCS=2 writes=%d elapsed=%s", n, elapsed)
 		if err != nil || n != want || elapsed > 10*time.Second {
