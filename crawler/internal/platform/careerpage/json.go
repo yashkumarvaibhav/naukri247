@@ -155,10 +155,12 @@ func row(m map[string]any, base string) (platform.Posting, bool) {
 	if f["active"] == false || f["published"] == false || unrelated.MatchString(f.first("type", "kind")) {
 		return p, false
 	}
+	var titleMeta titleInfo
 	for _, k := range []string{"jobtitle", "positiontitle", "positionname", "roletitle", "designation", "position", "rolename", "title", "role", "name", "label", "heading"} {
 		if rawTitle := scalar(f[k]); rawTitle != "" {
-			if cand := title(normalize.Title(htmltext.ToText(rawTitle))); cand != "" {
-				p.Title = cand
+			if info := parseTitle(htmltext.ToText(rawTitle)); info.title != "" {
+				p.Title = info.title
+				titleMeta = info
 				break
 			}
 		}
@@ -184,6 +186,9 @@ func row(m map[string]any, base string) (platform.Posting, bool) {
 			p.Experience += "+"
 		}
 		p.Experience += " years"
+	}
+	if p.Experience == "" && titleMeta.exp != "" {
+		p.Experience = titleMeta.exp
 	}
 	p.PostedAt = parseDate(f.first(
 		"dateposted", "posteddate", "postedat", "publishedat", "publishedon",
@@ -233,7 +238,6 @@ func row(m map[string]any, base string) (platform.Posting, bool) {
 			values = []any{f[k]}
 		}
 		for _, v := range values {
-			loc := cleanLocation(normalize.Title(scalar(v)))
 			country := topCountry
 			if m, ok := v.(map[string]any); ok && country == "" {
 				mf := keys(m)
@@ -243,8 +247,13 @@ func row(m map[string]any, base string) (platform.Posting, bool) {
 					country = cleanLocation(normalize.Title(c))
 				}
 			}
-			if loc != "" || country != "" {
-				p.Locations = append(p.Locations, platform.Location{Text: loc, Country: country})
+			parts := splitLocations(scalar(v))
+			if len(parts) > 0 {
+				for _, part := range parts {
+					p.Locations = append(p.Locations, platform.Location{Text: part, Country: country})
+				}
+			} else if country != "" {
+				p.Locations = append(p.Locations, platform.Location{Country: country})
 			}
 		}
 		if len(p.Locations) > 0 {
@@ -252,7 +261,17 @@ func row(m map[string]any, base string) (platform.Posting, bool) {
 		}
 	}
 	if len(p.Locations) == 0 {
-		locate(&p, location(p.DescriptionPlain))
+		locateAll(&p, locationsFromText(p.DescriptionPlain))
+	}
+	if len(p.Locations) == 0 && titleMeta.place != "" {
+		locateAll(&p, splitLocations(titleMeta.place))
+		if topCountry != "" {
+			for i := range p.Locations {
+				if p.Locations[i].Country == "" {
+					p.Locations[i].Country = topCountry
+				}
+			}
+		}
 	}
 	if len(p.Locations) == 0 && topCountry != "" {
 		p.Locations = []platform.Location{{Country: topCountry}}
