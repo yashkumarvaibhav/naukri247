@@ -264,7 +264,7 @@ func row(m map[string]any, base string) (platform.Posting, bool) {
 		locateAll(&p, locationsFromText(p.DescriptionPlain))
 	}
 	if len(p.Locations) == 0 && titleMeta.place != "" {
-		locateAll(&p, splitLocations(titleMeta.place))
+		locateAll(&p, splitPlaceText(titleMeta.place, true))
 		if topCountry != "" {
 			for i := range p.Locations {
 				if p.Locations[i].Country == "" {

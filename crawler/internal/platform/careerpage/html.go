@@ -24,7 +24,7 @@ var (
 	genericCTA  = regexp.MustCompile(`(?i)\b(apply|detail|details|role|view|know more|learn more|read more|more info|see more)\b`)
 
 	badPath = regexp.MustCompile(`(?i)/(blogs?|news|press|courses?|training|certification|case-stud\w*|stories|story|people|staff|team|services?|solutions?|products?|hire|insights?|events?|webinars?|resources?|privacy|terms|category|tag|author|salaries|interview|testimonials?)(/|-|$)|\.(pdf|jpe?g|png|docx?|zip)$`)
-	chrome  = regexp.MustCompile(`(?i)(^|[ _-])(footer|address|navbar|menu|testimonial[s]?|testi[-_]?box|car_testi|testi-(?:name|role|des|quote|content)|team-member|staff-profile|blog-post|course-card|cookie|breadcrumb|social-share)([ _-]|$)`)
+	chrome  = regexp.MustCompile(`(?i)(^|[ _-])(footer|address|navbar|menu|testimonial[s]?|testi[-_]?box|car_testi|testi-(?:name|role|des|quote|content)|team-member|staff-profile|blog-post|course-card|cookie|breadcrumb|social-share|material-icons|material-symbols)([ _-]|$)`)
 	more    = regexp.MustCompile(`(?i)^(next( page)?|load more( jobs)?|show more( jobs)?|older posts|›|»|→)\s*[›»→]?$|^\d{1,4}$`)
 	totals  = regexp.MustCompile(`(?i)\b(?:\d+\s+of|total(?: jobs)?\s*:?)\s*(\d+)\b|\b(\d+)\s+(?:open )?(?:jobs|openings|positions|roles)\b`)
 	heading = regexp.MustCompile(`^(h[1-6]|summary|button|dt|legend|strong|b|span|div|p|td|a)$`)
@@ -119,8 +119,14 @@ func sections(root *html.Node, split bool) []*section {
 		if n.Type == html.TextNode {
 			if prev := n.PrevSibling; prev != nil && prev.Type == html.ElementNode {
 				switch prev.Data {
-				case "h1", "h2", "h3", "h4", "h5", "h6", "p", "div", "section", "li", "summary":
+				case "h1", "h2", "h3", "h4", "h5", "h6", "p", "div", "section", "li", "summary", "td", "th", "dd":
 					s.body.WriteByte('\n')
+				case "dt":
+					s.body.WriteString(": ")
+				default:
+					if isCellGroup(n.Parent) {
+						s.body.WriteByte('\n')
+					}
 				}
 			}
 			s.body.WriteString(strings.TrimSpace(n.Data))
@@ -129,6 +135,18 @@ func sections(root *html.Node, split bool) []*section {
 		}
 		if n.Type != html.ElementNode {
 			return true
+		}
+		if n.PrevSibling != nil && n.PrevSibling.Type == html.ElementNode {
+			switch n.PrevSibling.Data {
+			case "dt", "th":
+				if n.Data == "dd" || n.Data == "td" {
+					s.body.WriteString(": ")
+				}
+			default:
+				if isCellGroup(n.Parent) && visible(n) != "" && visible(n.PrevSibling) != "" {
+					s.body.WriteByte('\n')
+				}
+			}
 		}
 		if s.place == "" && locationTag.MatchString(attr(n, "class")+" "+attr(n, "itemprop")) {
 			if value := cleanLocation(visible(n)); value != "" {
@@ -154,15 +172,58 @@ func sections(root *html.Node, split bool) []*section {
 			}
 		}
 		switch n.Data {
-		case "br", "p", "div", "li", "section", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "button", "summary":
+		case "br", "p", "div", "li", "section", "tr", "td", "th", "dd", "h1", "h2", "h3", "h4", "h5", "h6", "button", "summary":
 			s.body.WriteByte('\n')
+		case "dt":
+			s.body.WriteString(": ")
 		}
 		return true
 	})
 	return all
 }
 
+var cellMetaClass = regexp.MustCompile(`(?i)(title|role|name|meta|dept|department|team|loc|location|exp|experience|badge|chip|tag|num|count)`)
+
+func isCellGroup(n *html.Node) bool {
+	if n == nil || n.Type != html.ElementNode {
+		return false
+	}
+	nonEmpty := 0
+	hasMeta := false
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == html.TextNode && strings.TrimSpace(c.Data) != "" {
+			return false
+		}
+		if c.Type == html.ElementNode {
+			v := visible(c)
+			if v == "" {
+				continue
+			}
+			nonEmpty++
+			class := attr(c, "class")
+			if cellMetaClass.MatchString(class) || experienceCue.MatchString(v) || jobTypeCue.MatchString(v) || isPurePlace(v) || trailingMetaChip.MatchString(v) || uuidOrDigits.MatchString(v) {
+				hasMeta = true
+			}
+			if !hasMeta {
+				for d := range c.Descendants() {
+					if d.Type == html.ElementNode && cellMetaClass.MatchString(attr(d, "class")) {
+						hasMeta = true
+						break
+					}
+				}
+			}
+		}
+	}
+	if nonEmpty < 2 {
+		return false
+	}
+	return nonEmpty >= 3 || hasMeta
+}
+
 func simple(n *html.Node) bool {
+	if isCellGroup(n) {
+		return false
+	}
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		if c.Type == html.ElementNode {
 			switch c.Data {
@@ -181,32 +242,44 @@ func sectionLocations(text, place, titlePlace string) []string {
 	if locs := locationsFromText(text); len(locs) > 0 {
 		return locs
 	}
-	if locs := splitLocations(place); len(locs) > 0 {
+	if locs := splitPlaceText(place, true); len(locs) > 0 {
 		return locs
 	}
 	for _, line := range strings.Split(text, "\n") {
 		line = clean(line)
-		if line == "" || duties.MatchString(line) || apply.MatchString(line) || locationLine.MatchString(line) || nonPlaceExact.MatchString(line) || experienceCue.MatchString(line) {
+		if line == "" || duties.MatchString(line) || apply.MatchString(line) || locationLine.MatchString(line) || nonPlaceExact.MatchString(line) {
 			continue
 		}
-		if locs := splitLocations(line); len(locs) > 1 && !nonPlaceProse.MatchString(line) && !role.MatchString(line) {
+		if locs := splitPlaceText(line, false); len(locs) > 0 {
 			return locs
-		}
-		if len(line) < 60 && city.MatchString(line) {
-			if !nonPlaceProse.MatchString(line) && !role.MatchString(line) && !jobTypeCue.MatchString(line) {
-				if locs := splitLocations(line); len(locs) > 0 {
-					return locs
-				}
-			}
-			if loc := cleanLocation(city.FindString(line)); loc != "" {
-				return []string{loc}
-			}
 		}
 	}
 	if titlePlace != "" {
-		return splitLocations(titlePlace)
+		return splitPlaceText(titlePlace, true)
 	}
 	return nil
+}
+
+func sectionExperience(text string) string {
+	for i, line := range strings.Split(text, "\n") {
+		if i > 6 {
+			break
+		}
+		line = clean(line)
+		if line == "" {
+			continue
+		}
+		if m := trailingExpLabel.FindStringSubmatch(line); m != nil {
+			val := strings.TrimSpace(m[1])
+			if val != "" && !isPlaceholder(val) && !expNoteParen.MatchString(val) {
+				return val
+			}
+		}
+		if trailingExpParen.MatchString(line) {
+			return line
+		}
+	}
+	return ""
 }
 
 func hasPageApply(parts []*section) bool {
@@ -255,7 +328,11 @@ func inline(body []byte, raw string) (platform.Result, error) {
 			out.Truncated = true
 			continue
 		}
-		p := platform.Posting{Title: s.name, ApplyURL: raw, SharedApply: true, DescriptionPlain: text, Experience: s.exp}
+		exp := s.exp
+		if exp == "" {
+			exp = sectionExperience(text)
+		}
+		p := platform.Posting{Title: s.name, ApplyURL: raw, SharedApply: true, DescriptionPlain: text, Experience: exp}
 		locateAll(&p, locs)
 		identify(&p)
 		out.Postings = append(out.Postings, p)
@@ -434,12 +511,10 @@ func card(n *html.Node, raw, link string) (titleInfo, []string, string, bool) {
 			} else if spanCand.title == "" && v.Data == "span" {
 				spanCand = parseTitle(visible(v))
 			}
-			if len(locs) == 0 && v != titleNode && (v.Data == "span" || v.Data == "p" || v.Data == "small") && simple(v) {
+			if len(locs) == 0 && v != titleNode && (v.Data == "span" || v.Data == "p" || v.Data == "small" || v.Data == "td") && simple(v) {
 				cand := visible(v)
-				if cand != "" && !duties.MatchString(cand) && !apply.MatchString(cand) && !nonPlaceExact.MatchString(cand) && !nonPlaceProse.MatchString(cand) && !role.MatchString(cand) {
-					if split := splitLocations(cand); len(split) > 1 || (len(split) == 1 && city.MatchString(cand) && len(cand) < 90) {
-						locs = split
-					}
+				if split := splitPlaceText(cand, false); len(split) > 0 {
+					locs = split
 				}
 			}
 			return true
@@ -489,15 +564,12 @@ func card(n *html.Node, raw, link string) (titleInfo, []string, string, bool) {
 		}
 	}
 	if len(locs) == 0 && info.place != "" {
-		locs = splitLocations(info.place)
+		locs = splitPlaceText(info.place, true)
 	}
 	if len(locs) == 0 && len(entry) < 180 {
 		rest := strings.TrimSpace(strings.Replace(entry, info.title, "", 1))
-		if rest != "" && !nonPlaceProse.MatchString(rest) && !role.MatchString(rest) {
-			locs = splitLocations(rest)
-		}
-		if len(locs) == 0 {
-			locs = splitLocations(city.FindString(entry))
+		if rest != "" {
+			locs = splitPlaceText(rest, false)
 		}
 	}
 	return info, locs, entry, fromSlug
