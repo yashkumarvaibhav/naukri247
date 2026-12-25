@@ -286,7 +286,7 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 }
 
 // ErrDeferred marks only unusable content from a successful public GET.
-var ErrDeferred = errors.New("Phenom detail deferred")
+var ErrDeferred = errors.New("deferred Phenom detail")
 
 func publicVisibility(v string) bool {
 	return strings.EqualFold(v, "External") || strings.EqualFold(v, "Internal/External")
