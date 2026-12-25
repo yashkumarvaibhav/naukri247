@@ -10,11 +10,17 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
 )
 
-type emptyOracle struct{ enterpriseFixture }
+type emptyOracle struct {
+	enterpriseFixture
+	filtered bool
+}
 
 func (f *emptyOracle) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board) (platform.Result, error) {
 	r, err := f.enterpriseFixture.Fetch(ctx, c, b)
 	r.Postings = r.Postings[:1]
+	if f.filtered {
+		r.Postings[0].Title = "Recruiter"
+	}
 	return r, err
 }
 func (f *emptyOracle) Detail(ctx context.Context, c *httpclient.Client, b platform.Board, p *platform.Posting) error {
@@ -41,6 +47,20 @@ func TestEmptyOracleRefresh(t *testing.T) {
 			}
 			h.sources["0"] = store.SourceInfo{Stored: true, DescriptionEmpty: true, ListSignature: a.last.Postings[0].ListSignature}
 		}
+	}
+}
+
+func TestEmptyOracleExcluded(t *testing.T) {
+	f := &emptyOracle{filtered: true}
+	a := &fakeApply{}
+	h := sourceHistory{excluded: map[string]bool{}}
+	b := seed.Board{Platform: platform.Oracle, Company: "Fable"}
+	for range 2 {
+		r := finish(context.Background(), Options{Applier: a}, b, f, platform.Board{}, 1, 2, h, nil)
+		if len(f.calls) != 1 || len(a.last.Postings) != 0 || len(a.last.ListExcluded) != 1 || a.last.Truncated || len(a.last.DetailWaiting) != 0 {
+			t.Fatalf("%s calls=%v excluded=%v", r.line, f.calls, a.last.ListExcluded)
+		}
+		h.excluded[a.last.ListExcluded[0]] = true
 	}
 }
 
