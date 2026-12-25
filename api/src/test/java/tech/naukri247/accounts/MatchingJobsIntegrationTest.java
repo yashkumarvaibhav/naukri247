@@ -1650,12 +1650,12 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       var reload = threads.submit(() -> vectors.refresh(Duration.ZERO));
       started.await(reload);
       // The first 500 of 2,001 rows are here.
-      assertEquals(
-          1,
+      int reader =
           db.queryForObject(
-              "SELECT count(*) FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND query LIKE"
-                  + " '%published_job_vectors WHERE model%' AND pg_terminate_backend(pid)",
-              Integer.class));
+              "SELECT pid FROM pg_stat_activity WHERE pid <> pg_backend_pid()"
+                  + " AND query LIKE '%published_job_vectors WHERE model%'",
+              Integer.class);
+      assertTrue(db.queryForObject("SELECT pg_terminate_backend(?)", Boolean.class, reader));
       started.open();
       reload.get();
     }
@@ -1799,11 +1799,14 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       var found = page(person, search(filters, null));
       (active ? on : off).add(millisSince(start));
       assertEquals(MatchingJobs.CANDIDATE_CAP, ((Number) found.get("snapshotCount")).intValue());
-      // These made-up vectors are far from every profile, so each job loses the most points. That
-      // shows that no run with the feature on fell back to the plain score.
-      int first = ((Number) JobsIntegrationTest.jobs(found).getFirst().get("matchPercent")).intValue();
-      if (round < 2) percent[round] = first;
-      assertEquals(percent[round % 2], first, "round " + round);
+      // These made-up vectors are far from every profile, so each job loses the most points. Only
+      // the five newest jobs have no vector and come first. That shows that no run with the feature
+      // on fell back to the plain score.
+      var scores = scores(found);
+      if (round < 2) percent[round] = scores.getLast();
+      assertEquals(Collections.nCopies(5, percent[0]), scores.subList(0, 5), "round " + round);
+      assertEquals(
+          Collections.nCopies(15, percent[round % 2]), scores.subList(5, 20), "round " + round);
     }
     assertEquals(percent[0] - rule.most(), percent[1]);
     meaning.use(rule);
@@ -1818,8 +1821,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         int from = round * 1_900;
         while (!search.isDone()) replaceVectors(from, 1_900);
         during.add(millisSince(began));
-        for (var job : JobsIntegrationTest.jobs(search.get()))
-          assertEquals(percent[1], ((Number) job.get("matchPercent")).intValue());
+        assertEquals(
+            Collections.nCopies(15, percent[1]), scores(search.get()).subList(5, 20));
       }
     }
     report("For you during such background steps, ms: %s", during);
@@ -1830,6 +1833,12 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     Collections.sort(on);
     report("For you with 20,000 jobs, ms: off %s, on %s", off, on);
     assertTrue(on.getFirst() - off.getFirst() < 100, "off " + off + " on " + on);
+  }
+
+  private static List<Integer> scores(Map<String, Object> page) {
+    return JobsIntegrationTest.jobs(page).stream()
+        .map(job -> ((Number) job.get("matchPercent")).intValue())
+        .toList();
   }
 
   /** New vectors for some of the 20,000 jobs. Returns the milliseconds of the background step. */
@@ -1910,7 +1919,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
                        jobs.job_text_hash(title, description_hash), ?
                 FROM jobs.jobs WHERE id=?
                 ON CONFLICT (job_id) DO UPDATE SET recipe=EXCLUDED.recipe, vector=EXCLUDED.vector,
-                  revision=nextval('jobs.job_vector_revision')
+                  text_hash=EXCLUDED.text_hash, revision=nextval('jobs.job_vector_revision')
                 """)) {
       for (int i = 0; i < jobsAndPoints.length; i += 2) {
         ps.setBytes(1, MeaningTest.jobVectorFor(profile, jobsAndPoints[i + 1]));

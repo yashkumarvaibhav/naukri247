@@ -25,10 +25,10 @@ const (
 	Recipe = "r1"
 	// BatchSize jobs are sent to the model and written in one short transaction.
 	BatchSize = 200
-	// StartLimit covers loading the model, BatchLimit the answer to one batch. A run that needs
-	// longer is stuck: 200 jobs take about 2 minutes on 2 busy CPU cores.
-	StartLimit = 5 * time.Minute
-	BatchLimit = 10 * time.Minute
+	// StartLimit covers loading the model, BatchLimit the answer to one batch. On 2 busy CPU cores
+	// the start took 4 seconds and a batch of the longest texts 48, so a run at a limit is stuck.
+	StartLimit = 2 * time.Minute
+	BatchLimit = 5 * time.Minute
 	// An answer to a full batch has about 100 KB.
 	answerLimit = 1 << 20
 )
