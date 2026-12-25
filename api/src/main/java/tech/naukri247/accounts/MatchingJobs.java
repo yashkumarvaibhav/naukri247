@@ -62,7 +62,9 @@ final class MatchingJobs {
       boolean experienceOutsideRange,
       String experience,
       String cardInformation,
-      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) Boolean judgeMoved) {}
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+          Boolean judgeMoved) {}
 
   Map<Long, BrowseMatch> browseMatches(long user, Long[] ids) {
     if (ids.length == 0 || ids.length > Jobs.PAGE) return Map.of();
@@ -101,7 +103,7 @@ final class MatchingJobs {
     if (System.nanoTime() - deadline >= 0) return Map.of();
     var matches = new HashMap<Long, BrowseMatch>();
     var points = read.points(prepared, query);
-    var judge = read.judge.load(user,points != null && points.combined(),prepared,query);
+    var judge = read.judge.load(user, points != null && points.combined(), prepared, query);
     for (var row : read.browseOpenings(ids, points != null, points != null && points.combined())) {
       var opening = row.opening();
       var score =
@@ -109,7 +111,7 @@ final class MatchingJobs {
               prepared, query, opening, JobVectors.Signal.of(points, opening.id(), row.text()));
       boolean outsideRange = score.experienceOutsideRange(query);
       String band = outsideRange ? Matching.band(Math.min(score.score(), 59)) : score.band();
-      boolean moved = judge.moved(opening.id(),row.text(),Matching.bandRank(band));
+      boolean moved = judge.moved(opening.id(), row.text(), Matching.bandRank(band));
       matches.put(
           opening.id(),
           new BrowseMatch(
@@ -118,7 +120,8 @@ final class MatchingJobs {
               !score.experienceVerified(),
               outsideRange,
               publicReasons(score.reasons(), query).experience(),
-              Matching.cardInformation(opening, score),moved ? true : null));
+              Matching.cardInformation(opening, score),
+              moved ? true : null));
     }
     return matches;
   }
@@ -184,7 +187,7 @@ final class MatchingJobs {
       jobs.admit("matching-rank:" + user, 8);
       String key = jobs.a.crypto.token();
       snapshot = rank(user, saved.version, inputs, filterKey, prepared, where, now, points, judge);
-      Page page = page(snapshot, key, 0, prepared, query, where, false,judge);
+      Page page = page(snapshot, key, 0, prepared, query, where, false, judge);
       if (page.next != null) snapshots.put(key, snapshot, now);
       return page;
     }
@@ -196,7 +199,8 @@ final class MatchingJobs {
         prepared,
         query,
         where,
-        read.newJobs(where, snapshot.seenThrough),judge);
+        read.newJobs(where, snapshot.seenThrough),
+        judge);
   }
 
   private Snapshot rank(
@@ -207,12 +211,13 @@ final class MatchingJobs {
       Matching.PreparedSkills prepared,
       MatchingJobsRead.Where where,
       Instant now,
-      JobVectors.Points signals, MatchJudge.Decision judge) {
+      JobVectors.Points signals,
+      MatchJudge.Decision judge) {
     var query = inputs.search();
     var ranking = new Ranking(scorer, prepared, inputs, signals);
     boolean moved = signals != null;
     var batch = read.candidates(where, CANDIDATE_CAP, moved, ranking::add);
-    ranking.review(read.judge,user,version,judge);
+    ranking.review(read.judge, user, version, judge);
     var ranked = ranking.sorted();
     long[] ids = new long[ranked.size()];
     // MA-14 always recomputes the card, so its three bytes can all hold the cosine.
@@ -255,7 +260,8 @@ final class MatchingJobs {
       Matching.PreparedSkills prepared,
       Matching.SearchQuery query,
       MatchingJobsRead.Where where,
-      boolean newJobs, MatchJudge.Decision judge) {
+      boolean newJobs,
+      MatchJudge.Decision judge) {
     var live = read.page(snapshot.ids, start, where, snapshot.points != null);
     var cards = new ArrayList<Map<String, Object>>();
     int end = Math.min(Jobs.PAGE, live.size());
@@ -282,9 +288,9 @@ final class MatchingJobs {
       card.put("matchPercent", score);
       int band = currentFacts ? Matching.bandRank(current.band()) : snapshot.bands[job.position()];
       if (!current.experienceVerified()) band = Math.max(band, Matching.bandRank("Possible match"));
-      if(judge.moved(job.opening().id(),job.text(),band)){
+      if (judge.moved(job.opening().id(), job.text(), band)) {
         band = Matching.bandRank("Good match");
-        card.put("judgeMoved",true);
+        card.put("judgeMoved", true);
       }
       card.put("band", Matching.bandAt(band));
       card.put("cardInformation", Matching.cardInformation(job.opening(), current));
@@ -395,19 +401,21 @@ final class MatchingJobs {
       ranked.add(new Ranked(opening.id(), (byte) score.rankPercent(), band, moved, text));
     }
 
-    void review(MatchJudge service,long user,long version, MatchJudge.Decision decision) {
-      if(decision == MatchJudge.Decision.OFF) return;
+    void review(MatchJudge service, long user, long version, MatchJudge.Decision decision) {
+      if (decision == MatchJudge.Decision.OFF) return;
       var needs = new ArrayList<MatchJudge.Need>();
-      for(int i=0;i<ranked.size();i++) {
+      for (int i = 0; i < ranked.size(); i++) {
         var row = ranked.get(i);
-        if(row.band != 0) continue;
-        if(decision.moved(row.id,row.text,row.band)) {
-          ranked.set(i,new Ranked(row.id,row.score,Matching.bandRank("Good match"),row.signal,row.text));
-        } else if(decision.missing(row.id,row.text)) {
-          needs.add(new MatchJudge.Need(new MatchJudge.Job(row.id,row.text),row.score));
+        if (row.band != 0) continue;
+        if (decision.moved(row.id, row.text, row.band)) {
+          ranked.set(
+              i,
+              new Ranked(row.id, row.score, Matching.bandRank("Good match"), row.signal, row.text));
+        } else if (decision.missing(row.id, row.text)) {
+          needs.add(new MatchJudge.Need(new MatchJudge.Job(row.id, row.text), row.score));
         }
       }
-      service.submit(user,version,decision,needs);
+      service.submit(user, version, decision, needs);
     }
 
     List<Ranked> sorted() {

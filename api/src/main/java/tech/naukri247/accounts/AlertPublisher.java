@@ -76,7 +76,8 @@ final class AlertPublisher {
 
   record Claim(long user, UUID consent, UUID id) {}
 
-  private record Window(OffsetDateTime optedIn, long seen, Instant leaseUntil, Timestamp judgeUntil) {}
+  private record Window(
+      OffsetDateTime optedIn, long seen, Instant leaseUntil, Timestamp judgeUntil) {}
 
   /**
    * The recipient and content exist only in the worker that committed authorization. The content is
@@ -87,7 +88,7 @@ final class AlertPublisher {
 
   private record Match(MatchingJobsRead.AlertOpening row, int percent) {}
 
-  private record Scan(long covered, List<Match> matches,boolean pending) {}
+  private record Scan(long covered, List<Match> matches, boolean pending) {}
 
   Claim claim() {
     return accounts.transaction(
@@ -174,7 +175,8 @@ final class AlertPublisher {
                       new Window(
                           row.getObject(1, OffsetDateTime.class),
                           row.getLong(2),
-                          row.getObject(3, OffsetDateTime.class).toInstant(),row.getTimestamp(4)),
+                          row.getObject(3, OffsetDateTime.class).toInstant(),
+                          row.getTimestamp(4)),
                   claim.user,
                   claim.consent,
                   claim.id,
@@ -192,12 +194,16 @@ final class AlertPublisher {
           var scan = scan(claim.user, profile, now, window.optedIn, window.seen, through);
           Instant start = accounts.clock.instant();
           if (!start.isBefore(window.leaseUntil) || !canSendNow(start)) return null;
-          if(scan.pending && window.judgeUntil == null && read.judge.recent(start)){
+          if (scan.pending && window.judgeUntil == null && read.judge.recent(start)) {
             var deadline = Timestamp.from(start.plus(Duration.ofHours(2)));
-            accounts.db.update("""
+            accounts.db.update(
+                """
                 UPDATE app.email_alert_preferences SET judge_until=?,next_check_at=?,
                     claim_id=NULL,claim_until=NULL WHERE user_id=?
-                """,deadline,deadline,claim.user);
+                """,
+                deadline,
+                deadline,
+                claim.user);
             return null;
           }
           if (scan.matches.isEmpty()) {
@@ -306,7 +312,7 @@ final class AlertPublisher {
       OffsetDateTime optedIn,
       long after,
       long through) {
-    if (after == through) return new Scan(through, List.of(),false);
+    if (after == through) return new Scan(through, List.of(), false);
     var query = searches.effectiveDefault(user, profile, utcDay(now)).search();
     var person = Matching.ProfileSignals.fromDocument(profile.document());
     var prepared = matching.prepare(person, query.asOf());
@@ -320,7 +326,7 @@ final class AlertPublisher {
             through,
             SCAN_LIMIT + 1,
             points != null);
-    var judge = read.judge.load(user,points != null && points.combined(),prepared,query);
+    var judge = read.judge.load(user, points != null && points.combined(), prepared, query);
     var needs = new ArrayList<MatchJudge.Need>();
     var matches = new ArrayList<Match>();
     int count = Math.min(rows.size(), SCAN_LIMIT);
@@ -337,8 +343,9 @@ final class AlertPublisher {
           && (query.minimumMatchPercent() == null
               || score.score() >= query.minimumMatchPercent())) {
         long id = row.opening().id();
-        if (judge.moved(id,row.text(),Matching.bandRank(score.band()))) continue;
-        if (judge.missing(id,row.text())) needs.add(new MatchJudge.Need(new MatchJudge.Job(id,row.text()),score.score()));
+        if (judge.moved(id, row.text(), Matching.bandRank(score.band()))) continue;
+        if (judge.missing(id, row.text()))
+          needs.add(new MatchJudge.Need(new MatchJudge.Job(id, row.text()), score.score()));
         matches.add(new Match(row, score.score()));
         if (matches.size() == DIGEST_LIMIT) {
           covered = id;
@@ -346,8 +353,8 @@ final class AlertPublisher {
         }
       }
     }
-    if(!needs.isEmpty()) read.judge.submit(user,profile.version(),judge,needs);
-    return new Scan(covered, matches,!needs.isEmpty());
+    if (!needs.isEmpty()) read.judge.submit(user, profile.version(), judge, needs);
+    return new Scan(covered, matches, !needs.isEmpty());
   }
 
   private void schedule(long user, long through, Instant next, UUID attempt) {
