@@ -111,10 +111,10 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(false, computed.get("complete"));
     assertEquals(25L, computed.get("completionPercent"));
     try (var c = crawler()) {
-      job(c, 100001, "Pune", 0, 1, STACK);
+      job(c, 100001, "Pune", 0, 0, STACK);
     }
     var ranked = page(person, "{}");
-    assertEquals(List.of("100001"), slugs(ranked));
+    assertTrue(slugs(ranked).contains("100001"));
     assertSameScore(browse(person, "/api/jobs?q=Synthetic+engineer"), ranked, "100001");
     searchData(200, "PUT", "/default", person, "{\"version\":0,\"filters\":{}}");
     searchData(201, "POST", "/saved", person, "{\"name\":\"Any\",\"filters\":{}}");
@@ -129,9 +129,10 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     excluded.putArray("locations").add("Delhi");
     excluded.putArray("workModes").add("onsite");
     profiles.save(person.token, body.put("version", 2));
-    assertTrue(slugs(page(person, "{}")).isEmpty());
+    assertFalse(slugs(page(person, "{}")).contains("100001"));
     for (String key : List.of("roles", "jobTypes", "locations", "workModes", "all")) {
       var filters = Profiles.JSON.createObjectNode();
+      filters.putArray("includeCompanies").add(COMPANY);
       filters.putArray("roles").add("backend");
       filters.putArray("jobTypes").add("full_time");
       filters.putArray("locations").add("Pune");

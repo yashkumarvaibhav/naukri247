@@ -896,8 +896,11 @@ test("four and five saved skills show keyboard-accessible next steps", async ({ 
         await page.keyboard.press("Tab");
       await expect(target).toBeFocused();
       await page.keyboard.press("Enter");
-      if (version === 0) await expect(page).toHaveURL("/profile?edit=1");
-      else await expect(page.locator("[data-search-toggle]")).toHaveAttribute("aria-expanded", "true");
+      if (version === 0) {
+        await expect(page).toHaveURL("/profile?edit=1");
+      } else {
+        await expect(page.locator("[data-search-toggle]")).toHaveAttribute("aria-expanded", "true");
+      }
     }
   }
 });
