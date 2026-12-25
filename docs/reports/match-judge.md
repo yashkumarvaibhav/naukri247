@@ -49,6 +49,23 @@ The supplied blind evaluation covered 30 new people and reported 63% to 96.5% go
 
 The first API integration run at f7b13f5 exposed over-restrictive owner privileges on cascade delete and truncate. The migration was corrected before installation anywhere outside CI. Java formatting is taken from Actions' formatted-source artifact. The laptop was used for source edits, Git and Actions evidence only.
 
+## Pilot and multi-search verification
+
+The timed comparison extends `MatchingJobsIntegrationTest.measureCombinedPages`. Both arms keep scoring 2 and the same synthetic account, filters, 20,000 candidates, 400 current answers and 100 below the line. Only the judge switch changes. An initial untimed rank creates the key. Fixture setup and vector refresh finish before measurement. After one warm-up per mode, six samples per mode alternate in the same JVM. Each sample starts a new HTTP search and then follows the returned cursors. Time page 1 and page 16 separately. The intervening pages do not contribute to the page 16 time.
+
+The first and later page assertions check job identities, preserved percentages and bands. With review on, page 16 starts the 100 Good jobs after 300 Strong jobs. With review off, page 16 is still Strong. The existing benchmark compares fastest times. Both differences (on minus off) must be at most 20 ms. Negative observations can reflect runner variance. They do not establish a speedup.
+
+| Commit and page | Off, six samples in ms | On, six samples in ms | Fastest off → on | Extra |
+|---|---|---|---|---|
+| **f1eddee, page 1** | 530, 546, 557, 543, 531, 538 | 534, 538, 533, 521, 530, 525 | **530 → 521** | **−9 ms** |
+| **f1eddee, page 16** | 151, 158, 147, 133, 142, 134 | 149, 151, 140, 138, 141, 138 | **133 → 138** | **+5 ms** |
+| 038fd12, page 1 | 526, 527, 527, 521, 532, 517 | 514, 522, 501, 503, 502, 511 | 517 → 501 | −16 ms |
+| 038fd12, page 16 | 132, 137, 129, 132, 133, 126 | 135, 129, 128, 121, 125, 129 | 126 → 121 | −5 ms |
+
+The earlier pair of measurements came from [the Surefire artifact for 038fd12](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51812286318). Its Java tests completed before the final code push superseded the workflow. The web source was unchanged in this follow-up.
+
+The retention test uses 15 Strong postings and five fact sets. Only 60 requests fit. It answers all of A and one of B, refills E to reach 59, then revisits A and introduces F. Only B is evicted, its outstanding work and answer are gone, A retains all 15 answers, and the total is 60 again. A saved-default write erases every set. The private profile fixture also goes back to the original search after changing relocation and verifies reuse before changing the profile.
+
 ## Earlier verification on 325ff5b6334450ffb89c3f7f3c3b9ded5dc514e8
 
 Triggered by `git push -u origin task/match-judge` for the design, then `git push` for implementation steps. These are existing path-triggered workflows. No workflow, API or web dependencies, scoring formula, vectors, role model or legal pages changed.
