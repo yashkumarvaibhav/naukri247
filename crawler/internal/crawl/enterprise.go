@@ -7,11 +7,12 @@ import (
 	"sync"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/enterprise"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
 )
 
 func enterpriseBoard(b seed.Board) bool {
-	return b.Platform == platform.Oracle || b.Platform == platform.SuccessFactors
+	return enterprise.Supports(b.Platform)
 }
 
 // A domain can have multiple sites and a late retry within the same run.

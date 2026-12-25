@@ -177,3 +177,12 @@ func pages(width, limit int, fetch func(int) (page, error)) (platform.Result, er
 	out.Truncated = n > limit || len(seen) != total
 	return out, nil
 }
+
+// Supports identifies boards sharing the scheduled cohort and detail queue.
+func Supports(kind string) bool {
+	switch kind {
+	case platform.Oracle, platform.SuccessFactors, platform.RippleHire, platform.BambooHR, platform.Breezy, platform.Kula:
+		return true
+	}
+	return false
+}

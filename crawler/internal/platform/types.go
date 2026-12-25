@@ -75,6 +75,10 @@ const (
 	Eightfold       = "eightfold"
 	Oracle          = "oracle"
 	SuccessFactors  = "successfactors"
+	RippleHire      = "ripplehire"
+	BambooHR        = "bamboohr"
+	Breezy          = "breezy"
+	Kula            = "kula"
 	Phenom          = "phenom"
 	Freshteam       = "freshteam"
 	Recruitee       = "recruitee"
@@ -187,6 +191,20 @@ func (b Board) Valid(platform string) bool {
 		return ValidCareerURL(b.Token)
 	case Phenom:
 		return b.Tenant == "" && b.Site == "" && b.WD == "" && validPhenomList(b.Token)
+	case RippleHire, BambooHR, Breezy, Kula:
+		if b.Tenant != "" || b.WD != "" || !enterpriseHost(b.Token) || strings.Count(b.Token, ".") != 2 {
+			return false
+		}
+		switch platform {
+		case RippleHire:
+			return strings.HasSuffix(b.Token, ".ripplehire.com") && smallSite.MatchString(b.Site)
+		case BambooHR:
+			return strings.HasSuffix(b.Token, ".bamboohr.com") && b.Site == ""
+		case Breezy:
+			return strings.HasSuffix(b.Token, ".breezy.hr") && b.Site == ""
+		default:
+			return b.Token == "careers.kula.ai" && smallSite.MatchString(b.Site) && !strings.EqualFold(b.Site, "api")
+		}
 	case Oracle, SuccessFactors:
 		if b.Tenant != "" || b.WD != "" || !enterpriseHost(b.Token) {
 			return false
@@ -300,6 +318,7 @@ type Source interface {
 	Detail(ctx context.Context, c *httpclient.Client, b Board, p *Posting) error
 }
 
+var smallSite = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$`)
 var publicDNS = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
 
 func enterpriseHost(host string) bool {
