@@ -56,6 +56,7 @@ final class JobVectors {
       "SELECT floor(extract(epoch FROM %s + interval '72 hours' - now()) * 1000000) FROM"
           + " jobs.published_job_vector_state WHERE model=? AND recipe=? AND published_jobs > 0 AND"
           + " jobs_with_vector::bigint * 10 >= published_jobs::bigint * 9";
+
   static final String USABLE_SQL = COVERAGE_SQL.formatted("finished_at");
 
   // PostgreSQL LEAST ignores nulls. Both passes must actually have completed.

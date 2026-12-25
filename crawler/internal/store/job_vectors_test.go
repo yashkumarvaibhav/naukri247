@@ -356,7 +356,7 @@ func TestVectorViewsAreTheOnlyAPIAccess(t *testing.T) {
 		allowed bool
 	}{
 		{`SELECT job_id, model, recipe, revision, vector FROM jobs.published_job_vectors`, true},
-		{`SELECT finished_at, published_jobs, jobs_with_vector FROM jobs.published_job_vector_state`, true},
+		{`SELECT finished_at, published_jobs, jobs_with_vector, levels_finished_at, level_published_jobs, jobs_with_level FROM jobs.published_job_vector_state`, true},
 		{`SELECT 1 FROM jobs.job_vectors`, false},
 		{`SELECT role_labels FROM jobs.published_matching_jobs`, true},
 		{`SELECT 1 FROM jobs.job_roles`, false},
