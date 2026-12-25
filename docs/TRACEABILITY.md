@@ -1618,3 +1618,15 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
 |---|---|---|
 | MA-1, MA-3, MA-3a, MA-4, MA-7, MA-11, MA-14 | `Matching.cardInformation` and `MatchingJobs` expose job facts separately from ranking. `for-you.ts`, `live.ts` and `render.ts` share the explanation. | `MatchingTest` covers both scoring modes, required and preferred skills and empty profiles. `MatchingJobsIntegrationTest` compares recorded searches excluding the new field and checks Browse parity. `facts.test.ts`, `for-you.spec.ts` and `card-information.spec.ts` cover compatibility, suggested ranges, signed-out views, all four messages and responsive screenshots. |
 | Admin Jobs publication | `admin-suite.ts` places the hint under the company in both permission paths. | `admin-suite.test.ts` checks published content. `card-information.spec.ts` checks unpublished placement and captures the card. |
+
+## Match judge · MA-15 (2026-12-25)
+
+| Requirement | Implementation | Evidence |
+|---|---|---|
+| MA-15, SE-1, AU-10 | `JudgeFacts`, `MatchJudge`, crawler 041 and API V013 | `JudgeFactsTest`, `judgePrivacyRotationAndVersions`, `ops/verify-api-role.sql` |
+| MA-6, MA-7, MA-11, MA-14, MA-15 | `MatchingJobs.Ranking.review`, `page`, `scoreBrowse`, `JudgeSweep` | `drain387InSevenLooksAndEraseOnDeletion`, recorded off answers |
+| MA-15, SE-2, SE-4 | `Store.RunJudge`, `internal/judge`, `tools/judge/model.py` | `TestJudgeConsumption`, `TestPipe`, `TestPromptParity` |
+| AL-2, AL-3 | `AlertPublisher.scan` and persisted `judge_until` | `judgeWaitsOnceThenOmitsMovedAndSendsUnanswered` |
+| MA-4, MA-11, MA-15 | `for-you.ts`, `live.ts`, `render.ts` | `web/browser/card-information.spec.ts` |
+
+[Design, measurements and release steps](reports/match-judge.md)
