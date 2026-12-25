@@ -26,8 +26,9 @@ export const EMPTY_FILTERS_MESSAGE =
   "No jobs match all of these filters right now. Try widening the experience range or adding remote jobs.";
 
 /** UX-SPEC "Backend down", for the packaged list shown when live jobs can't be read (WE-1). */
-export function savedNotice(savedAt: string, now: number = Date.now()): string {
-  return `We can't reach our servers right now. You're seeing the saved list, updated ${agoLabel(savedAt, now)}.`;
+export function savedNotice(savedAt: string, now: number = Date.now(), partial = false): string {
+  return `We can't reach our servers right now. You're seeing the saved list, updated ${agoLabel(savedAt, now)}.` +
+    (partial ? " This list shows only the newest jobs that fit in the saved copy." : "");
 }
 
 /** One page of the jobs list, live from the API or from the private saved catalog. */
@@ -45,6 +46,7 @@ export interface ListView {
   lastHref: string | null;
   /** Saved list only: when the catalog was exported. */
   savedAt: string | null;
+  partial?: boolean;
   /** Saved list only: a job-type filter was asked for, but the snapshot has no job types. */
   typePaused: boolean;
 }
@@ -344,8 +346,8 @@ function pager(view: ListView): string {
   return `<nav class="pager" aria-label="Pages">${prev}<span class="meta">Page ${formatCount(view.page)} of ${formatCount(Math.max(view.page, view.pageCount))}</span>${next}</nav>`;
 }
 
-function savedBanner(savedAt: string | null): string {
-  return savedAt === null ? "" : `<p class="notice" role="status">${escapeHtml(savedNotice(savedAt))}</p>`;
+function savedBanner(savedAt: string | null, partial = false): string {
+  return savedAt === null ? "" : `<p class="notice" role="status">${escapeHtml(savedNotice(savedAt, Date.now(), partial))}</p>`;
 }
 
 export function renderWaitingFrame(chrome: Chrome, google = false): string {
@@ -387,7 +389,7 @@ export function renderJobs(query: JobQuery, view: ListView, chrome: Chrome, open
           ${jobsViewSwitch()}
           ${showing(view)}
           ${lede}
-          ${savedBanner(view.savedAt)}
+          ${savedBanner(view.savedAt, view.partial)}
           <button class="btn tiny" type="button" data-results-toggle aria-controls="job-results" hidden>Show results</button>
         </div>
         <input class="filters-toggle" id="filters-toggle" type="checkbox"${filtersOpen}>
@@ -582,7 +584,7 @@ function jobPanelHead(job: PreviewJob | null, back: string, origin: string, appl
 }
 
 /** The signed-in job. Title and company lead; Apply sits with them. Share uses the canonical site URL. */
-export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: string, savedAt: string | null = null): string {
+export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: string, savedAt: string | null = null, partial = false): string {
   const apply = employerApplyUrl(job.applyUrl);
   const applyBlock = apply === null
     ? `<p class="apply-missing">This preview doesn't have a verified employer link for this job.</p>`
@@ -603,7 +605,7 @@ export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: 
     const rest = job.descriptionTruncated ? `<p class="meta">The rest of the description is on the company site.</p>` : "";
     about = `<section class="description" aria-labelledby="about-job"><h2 id="about-job">About the job</h2>${body === "" ? `<p class="meta">This posting has no description here. The company site has the details.</p>` : body}${rest}</section>`;
   }
-  const saved = savedAt === null ? "" : `<p class="notice" role="status">${escapeHtml(savedNotice(savedAt))}</p>`;
+  const saved = savedAt === null ? "" : `<p class="notice" role="status">${escapeHtml(savedNotice(savedAt, Date.now(), partial))}</p>`;
   return `<aside id="job-panel" class="job-panel" role="dialog" aria-modal="false" aria-labelledby="job-panel-title" tabindex="-1" data-job-id="${escapeHtml(job.id)}" data-document-title="${escapeHtml(jobDocumentTitle(job))}">
     ${jobPanelHead(job, back, origin, applyBlock)}
     <div class="job-panel-scroll">

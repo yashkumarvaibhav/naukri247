@@ -419,6 +419,7 @@ function savedView(query: JobQuery, snapshot: SavedCatalog, now: number, suppres
     nextHref: result.problem === "none" && query.page < result.pageCount ? at(query.page + 1) : null,
     firstHref: at(1),
     lastHref: at(result.pageCount),
+    partial: snapshot.partial === true,
     savedAt: result.jobs.length > 0 ? snapshot.exportedAt : null,
     typePaused: query.jobType !== "all",
   };
@@ -830,6 +831,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     }
     let job: PreviewJob | LiveJob;
     let savedAt: string | null = null;
+    let partial = false;
     const unavailable = () => respond(renderStatus(null, null, chrome, "Job unavailable right now", "We can't reach our servers right now, and this job isn't in the saved list. Try again in a moment.", `<a class="btn primary" href="/jobs">Browse jobs</a>`), 503);
     if (live.kind === "ok") job = live.value;
     else {
@@ -846,8 +848,9 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
       if (saved === undefined) return unavailable();
       job = saved;
       savedAt = catalog.value.exportedAt;
+      partial = catalog.value.partial === true;
     }
-    const panel = renderJobPanel(job, from, url.origin, savedAt);
+    const panel = renderJobPanel(job, from, url.origin, savedAt, partial);
     const title = jobDocumentTitle(job);
     if (panelOnly) return htmlResponse(`<!DOCTYPE html><html lang="en"><body>${panel}</body></html>`, 200, sessionCookies, true);
     if (url.searchParams.get("layout") === "job") return respond(renderJobFrame(panel, chrome, title, "", "job"), 200);

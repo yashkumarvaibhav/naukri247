@@ -35,7 +35,7 @@ export function forYouTemplate(): string {
     <div class="results">
       ${SEARCH_CONTROLS}
       <div class="match-new" hidden><button type="button" class="btn tiny" data-match-refresh>New jobs — refresh</button></div>
-      <div class="notice match-narrowed" hidden><p>We ranked the newest 20,000 eligible jobs. Narrow the search by posted date or location to see more relevant matches.</p>
+      <div class="notice match-narrowed" hidden><p>We ranked the newest 1,00,000 eligible jobs. Narrow the search by posted date or location to see more relevant matches.</p>
         <button type="button" class="btn tiny" data-match-edit>Narrow search</button></div>
       <div class="jobs-list-status" data-match-pending hidden><p class="job-pending" role="status">Finding matches…</p>
         <div class="list-skeleton" aria-hidden="true"><i></i><i></i><i></i></div></div>

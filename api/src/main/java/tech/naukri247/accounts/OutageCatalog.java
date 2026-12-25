@@ -65,7 +65,7 @@ final class OutageCatalog {
       """
       SELECT id,title,company,domains,apply_url,posted_at,locations,
              experience_min,experience_max,last_checked_at
-      FROM jobs.published_jobs WHERE NOT resolved_tech ORDER BY id LIMIT ?
+      FROM jobs.published_jobs WHERE NOT resolved_tech ORDER BY listed_at DESC, id DESC LIMIT ?
       """;
   private static final String HOLD_REVISION_SQL =
       "SELECT revision FROM jobs.published_hold_revision";
@@ -84,7 +84,7 @@ final class OutageCatalog {
       Instant refreshedAt, String digest, byte[] payload, Map<Long, Instant> confirmations) {}
 
   private record Export(
-      Instant refreshedAt, int count, ByteArrayOutputStream rows, long holdRevision) {}
+      byte[] payload, long holdRevision) {}
 
   private record SavedJob(
       String id,
@@ -171,20 +171,44 @@ final class OutageCatalog {
       return null;
     if (refreshedAt.isAfter(Instant.now())) throw new IllegalArgumentException("future refresh");
 
-    var rows = new ByteArrayOutputStream();
-    int count = 0;
     try (var stream = sql.queryForStream(EXPORT_SQL, (rs, row) -> savedJob(rs), MAX_JOBS + 1)) {
-      var found = stream.iterator();
-      while (found.hasNext()) {
-        if (++count > MAX_JOBS) throw new IllegalArgumentException("catalog row limit");
-        byte[] bytes = JSON.writeValueAsBytes(found.next());
-        if (rows.size() + bytes.length + 1 > MAX_BYTES - 512)
-          throw new IllegalArgumentException("catalog byte limit");
-        if (count > 1) rows.write(',');
-        rows.writeBytes(bytes);
-      }
+      return new Export(bounded(stream.iterator(), Instant.now(), refreshedAt,
+          MAX_JOBS, MAX_BYTES), revision);
     }
-    return new Export(refreshedAt, count, rows, revision);
+  }
+
+  // Keep a prefix in listing order. Include the envelope, separators and UTF-8 bytes
+  // in the limit, and distinguish an exact fit from a discarded lookahead row.
+  static byte[] bounded(Iterator<?> found, Instant exported, Instant refreshed,
+      int maxJobs, int maxBytes) {
+    var rows = new ByteArrayOutputStream();
+    String prefix = "{\"schemaVersion\":1,\"exportedAt\":\"" + exported
+        + "\",\"refreshedAt\":\"" + refreshed + "\",\"jobCount\":";
+    String suffix = ",\"jobs\":[";
+    String marker = ",\"partial\":true";
+    int count = 0;
+    boolean partial = false;
+    while (found.hasNext()) {
+      if (count == maxJobs) {
+        partial = true;
+        break;
+      }
+      byte[] bytes = JSON.writeValueAsBytes(found.next());
+      int header = prefix.length() + Integer.toString(count + 1).length() + suffix.length()
+          + (found.hasNext() ? marker.length() : 0);
+      if (header + rows.size() + (count > 0 ? 1 : 0) + bytes.length + 2 > maxBytes) {
+        partial = true;
+        break;
+      }
+      if (count++ > 0) rows.write(',');
+      rows.writeBytes(bytes);
+    }
+    var body = new ByteArrayOutputStream(rows.size() + 256);
+    body.writeBytes((prefix + count + (partial ? marker : "") + suffix).getBytes(StandardCharsets.UTF_8));
+    body.writeBytes(rows.toByteArray());
+    body.write(']');
+    body.write('}');
+    return body.toByteArray();
   }
 
   private static SavedJob savedJob(ResultSet row) throws SQLException {
@@ -249,17 +273,7 @@ final class OutageCatalog {
   }
 
   private void publish(Export export) throws IOException {
-    Instant exportedAt = Instant.now();
-    var body = new ByteArrayOutputStream(export.rows().size() + 256);
-    body.writeBytes(
-        ("""
-        {"schemaVersion":1,"exportedAt":"%s","refreshedAt":"%s","jobCount":%d,"jobs":[
-        """)
-            .formatted(exportedAt, export.refreshedAt(), export.count())
-            .getBytes(StandardCharsets.UTF_8));
-    export.rows().writeTo(body);
-    body.writeBytes("]}\n".getBytes(StandardCharsets.UTF_8));
-    byte[] payload = body.toByteArray();
+    byte[] payload = export.payload();
     String digest = digest(payload);
     // Validate the same bytes the reader will consume before changing the visible version.
     inspect(payload, digest);
@@ -405,7 +419,9 @@ final class OutageCatalog {
     var rows = root.path("jobs");
     var count = root.path("jobCount");
     if (!root.isObject()
-        || root.size() != 5
+        || (root.has("partial")
+            ? root.size() != 6 || !root.path("partial").isBoolean() || !root.path("partial").asBoolean()
+            : root.size() != 5)
         || !root.path("schemaVersion").isIntegralNumber()
         || !root.path("schemaVersion").canConvertToInt()
         || root.path("schemaVersion").asInt() != 1

@@ -193,6 +193,7 @@ export function visibleSavedJobs(snapshot: { jobs: PreviewJob[] }, now: number):
 }
 
 export interface SavedCatalog {
+  partial?: boolean;
   exportedAt: string;
   jobs: PreviewJob[];
 }
@@ -218,7 +219,8 @@ export function isCatalogId(value: unknown): value is string {
 }
 
 export function parseOutageCatalog(value: unknown, now: number): SavedCatalog {
-  if (!isRecord(value) || !exactKeys(value, CATALOG_KEYS) || value.schemaVersion !== 1 ||
+  if (!isRecord(value) || !(exactKeys(value, CATALOG_KEYS) ||
+      (value.partial === true && exactKeys(value, [...CATALOG_KEYS, "partial"]))) || value.schemaVersion !== 1 ||
       !Array.isArray(value.jobs) || value.jobs.length > MAX_CATALOG_JOBS || value.jobCount !== value.jobs.length)
     throw new SnapshotError("invalid outage catalog envelope");
   const exportedAt = value.exportedAt;
@@ -236,7 +238,7 @@ export function parseOutageCatalog(value: unknown, now: number): SavedCatalog {
     seen.add(job.id);
     return job;
   });
-  return { exportedAt, jobs };
+  return { exportedAt, jobs, ...(value.partial === true ? { partial: true } : {}) };
 }
 
 /** Only fully received, bounded and digest-verified bytes are passed to the schema parser. */
