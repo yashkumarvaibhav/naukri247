@@ -16,7 +16,7 @@ import (
 )
 
 var (
-	nonJobPage  = regexp.MustCompile(`(?i)\b(training (?:course|institute|program|in\b)|(?:&|and) internship program|online course|course (?:curriculum|in\b)|meet (our|the) team|success stor(y|ies)|staff directory|employee spotlight|hire .{0,45}developers?)\b`)
+	nonJobPage  = regexp.MustCompile(`(?i)\b(training (?:course|institute|program|in\b|(?:&|and) internship program)|online course|course (?:curriculum|in\b)|meet (our|the) team|success stor(y|ies)|staff directory|employee spotlight|hire .{0,45}developers?)\b`)
 	locationTag = regexp.MustCompile(`(?i)(^|[ _-])(location|city|joblocation)([ _-]|$)`)
 	markupURL   = regexp.MustCompile(`(?i)"url"\s*:\s*"([^"]+)"`)
 	jobMarkup   = regexp.MustCompile(`(?i)"@type"\s*:\s*(?:\[\s*)?"(?:https?://schema.org/)?JobPosting"`)
