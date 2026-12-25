@@ -14,7 +14,8 @@
 ## Results
 
 Numbers from GitHub at `02d4ea9` (this branch with main `e938545` and the new table), 20,000 jobs in PostgreSQL, API tests under
-`-Xmx384m`, api (task) 51705892900. "Other runs" are 51704520248, 51705367640 and 51705852024 with the same API code.
+`-Xmx384m`, api (task) 51705892900. "Other runs" are 51704520248, 51705367640 and 51705852024 with the same API
+code before the merge. None of the three is green to the end: I stopped the first after the Java suites, the second had a mistake in my test helper.
 
 | What | Limit | Measured |
 |---|---|---|
@@ -23,18 +24,19 @@ Numbers from GitHub at `02d4ea9` (this branch with main `e938545` and the new ta
 | Memory held with the feature on | 25 MB | 9.7 MB: 8.3 for 20,000 job vectors, 1.3 for the profile table |
 | The same after 9,500 replaced vectors | 25 MB | 13.3 MB |
 | The same while a stalled search keeps that state and a full reload builds the next | 25 MB | 21.6 MB |
-| Background step, 1,900 new vectors | | 48 ms, other runs 23 to 46 |
+| Background step, 1,900 new vectors | | 48 ms, other runs 27 to 46 |
 | Full load of 20,000 vectors, after a start and once a day | | 0.3 seconds |
-| Reading vectors through the view, best of 3 | | 9,000: 243 ms, 20,000: 244 ms, other runs 104 to 183 ms. The time goes into checking which jobs the site shows |
-| Stored-job update of 400 jobs, fastest of 3 | not slower | 239 ms without the trigger, 247 ms with it, on the old main 125 and 123. Still 0.45 database trips per job at first, then 0.30 |
+| Reading vectors through the view, best of 3 | | 9,000: 243 ms, 20,000: 244 ms, other runs 119 to 183 ms. The time goes into checking which jobs the site shows |
+| Stored-job update of 400 jobs, fastest of 3 | not slower | 239 ms without the trigger, 247 ms with it, before the merge 125 and 123. Still 0.45 database trips per job at first, then 0.30 |
 
-A paged list with the feature on keeps 5 more bytes per job, 0.1 MB for 20,000 jobs. At most 64 lists are kept, so at most 6.4 MB more on top if
-every one of them had 20,000 jobs.
+A paged list with the feature on keeps 5 more bytes per job, 0.1 MB for 20,000 jobs. At most 64 lists are kept, so at most 6.4 MB more if
+every one of them had 20,000 jobs. All worst cases at the same moment would be 28 MB, normal use stays near 10.
 
-**Runs:** at `02d4ea9` api (task) 51705892900 and crawler (task) 51705892790 are green. They ran on the branch `task/match-by-meaning-try` for the same
-commit. @@RUNS@@ Before the merge, at `493b799`, crawler (task) 51705367484 was green. api (task) 51705852024 passed all Java
+**Runs:** at `02d4ea9`, the last commit with code, api (task) 51708722114 and crawler (task) 51708722085 are green on this branch. The same commit was
+green before on the branch `task/match-by-meaning-try` (51705892900 and 51705892790). Later commits only change documents. Before the merge crawler (task) 51705367484 was green at `ae52a13`, and
+the crawler did not change after that. api (task) 51705852024 at `493b799` passed all Java
 suites, then one browser test failed (`private-jobs.spec.ts`: a job link after an expired login did not lead to the sign-in page). This branch does not
-touch logins or that page, and the same test passed in 51705892900 with the same code, so I take it for an unstable test.
+touch logins or that page, and the same test passed in 51705892900 and 51708722114, so I take it for an unstable test.
 
 **Profile table for the catalog of main `e938545`** (2,630 skills, 31 roles), fitted with the same training as before: on 10,000 made-up
 profiles it was not fitted on, the copy has cosine 0.9812 to the model on average and at least 0.9631 for 95% of them. The limits are
