@@ -35,7 +35,10 @@ func TestFillThreshold(t *testing.T) {
 		{"Required: Data engineering, Project management\nPreferred: SQL, Docker, Redis\nDuties: Use Java and SQL", "Java", "Data engineering|Docker|Project management|Redis|SQL", "duties"},
 		{"Preferred: SQL, Python, Docker\nDuties: Use SQL", "", "Docker|Python|SQL", ""},
 		{"Required: SQL, Python, Docker\nDuties: Use Java", "SQL|Python|Docker", "", "rules"},
-		{"Required: SQL, Data engineering\nPreferred: Docker\nDuties: Use Java", "SQL", "Data engineering|Docker", "rules"},
+		{"Required: SQL, Data engineering\nPreferred: Docker\nDuties: Use Java", "Java|SQL", "Data engineering|Docker", "duties"},
+		{"Required: Python, Ubuntu, Cybersecurity\nDuties: Use Golang and Linux", "Go|Linux|Python|Ubuntu", "Cybersecurity", "duties"},
+		{"Required: Databricks, DevOps\nPreferred: Cloud architecture, Project management\nDuties: Work with AWS and GDPR", "AWS|Databricks|DevOps|GDPR", "Cloud architecture|Project management", "duties"},
+		{"Preferred: SQL, Python, Docker, Cybersecurity\nDuties: Use Java and SQL", "Java", "Cybersecurity|Docker|Python|SQL", "duties"},
 		{"Requirements: SQL, Python\nPreferred: Docker\nDuties: Use Java", "SQL|Python", "Docker", "rules"},
 		{"Requirements: SQL\nDuties: Use SQL", "SQL", "", "rules"},
 		{"Requirements: SQL\nDuties: Work on data engineering", "SQL", "Data engineering", "rules"},
@@ -256,6 +259,21 @@ func TestFailureAnalysisOwnership(t *testing.T) {
 		c := ExtractCoverage("Engineer", "Duties\n"+line, "")
 		if slices.Contains(c.duties, "Failure analysis") != want || slices.Contains(c.preferred, "Failure analysis") != want || slices.Contains(c.required, "Failure analysis") {
 			t.Errorf("%q required=%q preferred=%q duties=%q", line, c.required, c.preferred, c.duties)
+		}
+	}
+}
+
+func TestFillCraftThreshold(t *testing.T) {
+	const text = "Required: SQL, Python\nPreferred: Project management, Data engineering\nDuties: Use Java"
+	for _, primary := range []string{"backend", "product_management", "technical_program"} {
+		req, pref, duties, source, _ := splitRoleSkills(text, primary)
+		want, wantSource := "Python|SQL", "rules"
+		if primary == "backend" {
+			want, wantSource = "Java|Python|SQL", "duties"
+		}
+		if !slices.Equal(req, skillLabels(want)) || source != wantSource ||
+			!slices.Equal(pref, []string{"Data engineering", "Project management"}) || !slices.Equal(duties, []string{"Java"}) {
+			t.Errorf("primary=%q required=%q preferred=%q duties=%q source=%s", primary, req, pref, duties, source)
 		}
 	}
 }
