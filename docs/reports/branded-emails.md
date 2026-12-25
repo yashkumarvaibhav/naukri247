@@ -41,6 +41,37 @@ could not work, and RFC 8058 needs an address the provider can send to. The Work
 
 **Privacy notice mail.** Only a template and a test. No class in `src/main` names it.
 
+## What changed
+
+Java files are in `api/src/main/java/tech/naukri247/accounts/`, tests in the same package.
+
+| Point | Where | Evidence |
+|---|---|---|
+| 1 Every mail | `ResendEmailSender.java:38` (codes), `AdminSuite.java:664` and `:1019`, `AlertPublisher.java:201`, texts in `api/src/main/resources/mail/` | `BrandedMailsTest.theApprovedMockComesBackWithItsOwnValues` compares nine mails with the approved mock |
+| 1 Real purpose | `EmailCodes.java:114` passes the stored purpose, `BrandedMails.java:61` picks the mail | `MailRequestsIntegrationTest.switchedOnEveryMail…` starts at the sign-up, recovery, step-up, admin and alert code |
+| 2 Switch | `Settings.java:78` | `MailRequestsIntegrationTest.switchedOffEveryRequestIsTheRecordedOne`, ten requests, recorded from the code of `f7a7a62` |
+| 3 Templates | `MailTemplate.java:101` to `:131`, links `:38`, last subject check in `Mail.java` | `BrandedMailsTest`: missing, empty, wrong and left-over values, ten refused addresses |
+| 4 Job alert | `AlertPublisher.java:409`, `BrandedMails.java:79` | 20 jobs with the worst names stay below 95,000 bytes (HTML and text together) and keep every job link |
+| 5 Link | `AlertLinks.java:37` and `:53`, `EmailAlerts.java:60`, `AlertLinkController.java:23`, `Security.java:78` | `AlertLinksTest`, `AlertLinkIntegrationTest` |
+| 5 Page, one click | `web/src/alerts-off.ts`, `web/src/http.ts:328`, `web/src/accounts.ts:106`, headers `ResendEmailSender.java:108` | `alerts-off.test.ts`, `browser/alerts-off.spec.ts` |
+| 6 Privacy mail | `mail/privacy-change.html` and `.txt` | A test makes it, another checks that no file in `src/main/java` names it |
+| 7 Nothing logged or loaded | No new log line. The Worker logs the path without the query | Both integration tests search the captured output for codes, addresses, the invite and the key. The browser suite counts zero requests per mail |
+| 8 Screenshots | `browser/branded-emails.spec.ts`, `.github/workflows/api.yml:398` | Artifact `naukri247-branded-emails-<sha>` |
+| 9 Docs | SPEC §3, §9 AU-6, §11 AL-1, AL-4, AL-5, AL-6 · UX-SPEC U-22 · BRAND §8 · TRACEABILITY | |
+
+The prompt calls accounts "part 3" of SPEC. Accounts are §9, so the code mails are described there and the public page in §3.
+
+## Differences from the mock
+
+- The off link has its key in the query (see Design), and "Account settings" links carry `?next=%2Faccounts`, as today's alert does.
+  Without it a signed-out person lands on Jobs after signing in.
+- Long words in job names break, otherwise a 200-letter title pushes the mail off a phone screen.
+- More than three places read "Pune, Mumbai, Delhi and 2 more".
+- Two code mails are new, with my wording: "Confirm turning off two-step verification" and "Confirm new recovery codes". The site
+  doesn't trigger them, a direct API request can.
+- Branded mails show "naukri24x7" as the sender name, unless `NAUKRI247_EMAIL_FROM` already has one.
+- The page has a few texts the mock doesn't show: without script, wrong link, no connection, and "Job alerts are still off".
+
 ## How to switch on
 
 Nothing changes until step 3. Each step needs the owner's OK.
