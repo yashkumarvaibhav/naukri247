@@ -28,8 +28,10 @@ CREATE TABLE jobs.judge_state (
 );
 INSERT INTO jobs.judge_state(singleton) VALUES (true);
 REVOKE ALL ON jobs.judge_requests, jobs.judge_answers, jobs.judge_state FROM PUBLIC;
-REVOKE INSERT, UPDATE, TRUNCATE ON jobs.judge_requests FROM CURRENT_USER;
-REVOKE SELECT, UPDATE, DELETE, TRUNCATE ON jobs.judge_answers FROM CURRENT_USER;
+-- The table owner needs TRUNCATE for catalog resets and DELETE plus job_id for FK cascades.
+REVOKE INSERT, UPDATE ON jobs.judge_requests FROM CURRENT_USER;
+REVOKE SELECT, UPDATE ON jobs.judge_answers FROM CURRENT_USER;
+GRANT SELECT (job_id) ON jobs.judge_answers TO CURRENT_USER;
 DO $$
 BEGIN
     IF to_regrole('naukri247_api') IS NOT NULL THEN
