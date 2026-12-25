@@ -770,10 +770,27 @@ func usesListSignatures(b seed.Board) bool {
 // Keep one detail budget per employer even across a late retry. Verification
 // has no durable history and must prove the jobs it counts from scratch.
 func (opt Options) ownPage(b seed.Board, history sourceHistory) careerpage.Source {
-	source := careerpage.Source{Known: func(p platform.Posting) bool {
+	source := careerpage.Source{Known: func(p *platform.Posting) bool {
 		info, ok := history.sources[p.SourceJobID]
-		return ok && info.Stored && info.ListSignature == p.ListSignature ||
-			history.excluded[p.ListSignature] || history.excluded["location:"+p.ListSignature]
+		if ok && info.Stored && info.ListSignature == p.ListSignature {
+			// The detail may be the only evidence of an Indian worksite.
+			// Restore it before CR-5 runs on this unchanged listing.
+			p.Locations = nil
+			if info.RemoteScope != "" {
+				p.Locations = append(p.Locations, platform.Location{Text: "Remote " + info.RemoteScope})
+			}
+			for _, city := range info.Locations {
+				p.Locations = append(p.Locations, platform.Location{Text: city})
+			}
+			for _, country := range info.CountryCodes {
+				p.Locations = append(p.Locations, platform.Location{Country: country})
+			}
+			p.Workplace = info.WorkMode
+			p.ApplyURL = info.ApplyURL
+			p.SharedApply = info.ApplyNorm == ""
+			return true
+		}
+		return history.excluded[p.ListSignature] || history.excluded["location:"+p.ListSignature]
 	}}
 	if opt.careerDetails != nil {
 		counter, _ := opt.careerDetails.LoadOrStore(strings.ToLower(b.Domain), new(atomic.Int64))
@@ -999,11 +1016,17 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			plain = plainOf(p)
 		}
 		if confirmedWorksite(place, p, plain) {
+			if ownLinks {
+				excluded = append(excluded, locationExclusion)
+			}
 			remember(p.SourceJobID, filter.Decision{Reason: "foreign_worksite", EvidenceStrength: "strong"}, true)
 			dropLoc++
 			continue
 		}
 		if gated := filter.GateOverseas(place, plain); !gated.Keep {
+			if ownLinks {
+				excluded = append(excluded, locationExclusion)
+			}
 			remember(p.SourceJobID, filter.Decision{Reason: gated.Reason, EvidenceStrength: "strong"}, true)
 			dropLoc++
 			continue

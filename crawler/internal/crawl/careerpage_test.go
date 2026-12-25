@@ -37,7 +37,7 @@ func TestCareerPageRefreshAndAdmission(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	b := seed.Board{Company: "Lilac", Domain: "lilac.example", Platform: platform.CareerPage, Site: "links", Token: "https://lilac.example/work", IndiaBased: true}
+	b := seed.Board{Company: "Lilac", Domain: "lilac.example", Platform: platform.CareerPage, Site: "links", Token: "https://lilac.example/work", IndiaBased: false}
 	fake := &fakeApply{known: map[string]store.SourceInfo{}}
 	options := func() Options {
 		return Options{Client: httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000, Sleep: func(context.Context, time.Duration) error { return nil }}), Applier: fake, Out: io.Discard, Seeds: []seed.Board{b}, BaseURL: srv.URL, CountTech: true}
@@ -52,12 +52,13 @@ func TestCareerPageRefreshAndAdmission(t *testing.T) {
 		}
 		p := fake.last.Postings[0]
 		if i == 0 {
-			fake.known[p.SourceJobID] = store.SourceInfo{Stored: true, ListSignature: p.ListSignature, Title: p.Title, Locations: p.Locations, CountryCodes: p.CountryCodes, Domains: p.Domains}
+			fake.known[p.SourceJobID] = store.SourceInfo{Stored: true, ListSignature: p.ListSignature, Title: p.Title, Locations: p.Locations, CountryCodes: p.CountryCodes, Domains: p.Domains, ApplyURL: p.ApplyURL, ApplyNorm: p.ApplyNorm}
 		}
 		if _, ok := fake.known[p.SourceJobID]; !ok {
 			t.Fatal("job identity changed")
 		}
 	}
+	b.IndiaBased = true
 	b.Site = "page"
 	b.Token = "https://lilac.example/jobs"
 	lines, err := Verify(context.Background(), options())

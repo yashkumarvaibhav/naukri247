@@ -20,7 +20,7 @@ const MaxDetails = 40
 
 type Source struct {
 	// Known matches the last proven list signature, including cached exclusions.
-	Known      func(platform.Posting) bool
+	Known      func(*platform.Posting) bool
 	TakeDetail func() bool
 }
 
@@ -51,6 +51,8 @@ func (Source) Detail(context.Context, *httpclient.Client, platform.Board, *platf
 
 type loader func(string) ([]byte, error)
 
+// Read uses only the supplied offline loader. A missing indexed file is
+// incomplete evidence, never an instruction to try the network.
 func Read(b platform.Board, get loader) (platform.Result, error) {
 	return Source{}.read(b, func(u string) ([]byte, error) {
 		data, err := get(u)
@@ -109,6 +111,7 @@ func distinct(r platform.Result) platform.Result {
 func digest(parts ...string) string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(parts, "\x00"))))
 }
+
 func resolve(base, ref string) string {
 	if strings.TrimSpace(ref) == "" {
 		return ""
@@ -143,6 +146,10 @@ func (s Source) links(b platform.Board, body []byte, get loader) (platform.Resul
 		if i > 0 {
 			var err error
 			body, err = get(raw)
+			if errors.Is(err, ErrMissingFile) {
+				out.Truncated = true
+				continue
+			}
 			if err != nil {
 				return platform.Result{}, err
 			}
@@ -170,7 +177,7 @@ func (s Source) links(b platform.Board, body []byte, get loader) (platform.Resul
 				continue
 			}
 			seen[p.SourceJobID] = true
-			if s.Known != nil && s.Known(p) {
+			if s.Known != nil && s.Known(&p) {
 				p.NeedsDetail = true // reuse the stored body in the crawl pipeline
 			} else {
 				if attempts >= MaxDetails || s.TakeDetail != nil && !s.TakeDetail() {

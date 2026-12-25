@@ -2,11 +2,9 @@ package store_test
 
 import (
 	"context"
-
 	"io"
 	"net/http"
 	"net/http/httptest"
-
 	"sync/atomic"
 	"testing"
 	"time"
