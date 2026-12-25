@@ -11,8 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"encoding/json"
-
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	dom "golang.org/x/net/html"
 )
