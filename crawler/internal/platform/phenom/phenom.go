@@ -85,9 +85,16 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 	var out platform.Result
 	seen := map[string]string{}
 	total, offset := 0, 0
-	var overlaps []int
+	// Retry pages containing duplicates first, then the pages where those
+	// IDs were originally seen. A moving row can leave a gap on either side.
+	first := make(map[string]int)
+	var duplicates, originals, retries []int
+	repairing := false
+	width := 0
 	for page := range limit {
-		if offset != 0 {
+		if offset == 0 {
+			q.Del("from")
+		} else {
 			q.Set("from", strconv.Itoa(offset))
 		}
 		request := url.URL{Path: listURL.Path, RawQuery: q.Encode()}
@@ -106,7 +113,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 		if page == 0 {
 			total = *list.Total
 			out.ListedTotal = list.Total
-			overlaps = overlapStarts(n)
+			width = n
 		} else if *list.Total != total {
 			out.Truncated = true
 			break
@@ -123,8 +130,13 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 			}
 			if signature, duplicate := seen[posting.SourceJobID]; duplicate {
 				out.Truncated = out.Truncated || signature != posting.ListSignature
+				if !repairing {
+					duplicates = append(duplicates, offset)
+					originals = append(originals, first[posting.SourceJobID])
+				}
 				continue
 			}
+			first[posting.SourceJobID] = offset
 			seen[posting.SourceJobID] = posting.ListSignature
 			out.Postings = append(out.Postings, posting)
 		}
@@ -135,26 +147,35 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 		if len(seen) >= total {
 			break
 		}
-		offset += n
-		if offset >= total {
-			if out.Truncated || len(overlaps) == 0 {
-				break
+		if !repairing {
+			offset += n
+			if offset < total {
+				continue
 			}
-			offset, overlaps = overlaps[0], overlaps[1:]
+			repairing = true
+			retries = repairOffsets(page+1, width, duplicates, originals)
 		}
+		if out.Truncated || len(retries) == 0 {
+			break
+		}
+		offset, retries = retries[0], retries[1:]
 	}
 	out.Truncated = out.Truncated || len(seen) != total
 	return out, nil
 }
 
-// Offset ranking can move equal results between adjacent pages. After the
-// ordinary pass, read overlapping public pages with different boundaries.
-// The shared page limit also bounds these requests.
-func overlapStarts(width int) []int {
-	middle := width / 2
+func repairOffsets(pages, width int, duplicates, originals []int) []int {
+	// Preserve the existing two-page boundary probe for tiny lists.
+	if pages == 2 && width > 1 && len(duplicates) > 0 {
+		return []int{width / 2}
+	}
+	budget := pages / 4
 	var offsets []int
-	for _, offset := range []int{middle, middle / 2, middle + middle/2} {
-		if offset > 0 && !slices.Contains(offsets, offset) {
+	for _, offset := range append(duplicates, originals...) {
+		if len(offsets) == budget {
+			break
+		}
+		if !slices.Contains(offsets, offset) {
 			offsets = append(offsets, offset)
 		}
 	}
