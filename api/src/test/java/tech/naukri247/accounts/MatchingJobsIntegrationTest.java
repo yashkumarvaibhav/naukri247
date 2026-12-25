@@ -1354,7 +1354,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     vectorsFor(100002, 0, 100003, -4);
     turnMeaningOn();
     assertEquals(2, vectors.size());
-    String filters = ""experienceMin":0,"experienceMax":1";
+    String filters = "\"experienceMin\":0,\"experienceMax\":1";
     var first = page(person, search(filters, null));
     assertEquals("100004=62 Good match", percents(first).getLast());
     crawlerSql(

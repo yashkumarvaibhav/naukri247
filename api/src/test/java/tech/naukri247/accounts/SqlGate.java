@@ -89,7 +89,8 @@ final class SqlGate implements AutoCloseable {
     open();
   }
 
-  private static void pass(String sql, boolean after, Connection owner) throws InterruptedException {
+  private static void pass(String sql, boolean after, Connection owner)
+      throws InterruptedException {
     for (var gate : CLOSED) {
       if (gate.after != after || !sql.contains(gate.part)) continue;
       if (gate.seen.incrementAndGet() != gate.stopAt) continue;

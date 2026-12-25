@@ -53,9 +53,9 @@ final class JobVectors {
 
   /** The safety stop: the last finished run is at most 3 days old and covers 90% of the jobs. */
   static final String USABLE_SQL =
-      "SELECT floor(extract(epoch FROM finished_at + interval '72 hours' - now()) * 1000000)"
-          + " FROM jobs.published_job_vector_state WHERE model=? AND recipe=?"
-          + " AND published_jobs > 0 AND jobs_with_vector::bigint * 10 >= published_jobs::bigint * 9";
+      "SELECT floor(extract(epoch FROM finished_at + interval '72 hours' - now()) * 1000000) FROM"
+          + " jobs.published_job_vector_state WHERE model=? AND recipe=? AND published_jobs > 0 AND"
+          + " jobs_with_vector::bigint * 10 >= published_jobs::bigint * 9";
 
   /** Searches select this column while the feature is on. Without it they must not start to. */
   private static final String TEXT_VERSION_SQL =

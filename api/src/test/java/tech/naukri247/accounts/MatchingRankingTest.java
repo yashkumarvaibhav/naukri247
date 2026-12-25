@@ -21,7 +21,8 @@ class MatchingRankingTest {
   void rankingKeepsBothHalvesOfTheTextVersion() {
     var query = Matching.SearchQuery.builder().asOf(LocalDate.of(2026, 12, 1)).build();
     var inputs = new MatchingFilters(query, true, "best_match", false);
-    var ranking = new MatchingJobs.Ranking(scorer, scorer.prepare(null, query.asOf()), inputs, null);
+    var ranking =
+        new MatchingJobs.Ranking(scorer, scorer.prepare(null, query.asOf()), inputs, null);
     long version = 0x12345678abcdef01L;
     ranking.add(Matching.JobOpening.builder().id(1).build(), version);
     assertEquals(version, ranking.sorted().getFirst().text());

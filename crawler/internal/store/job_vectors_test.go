@@ -478,6 +478,11 @@ func checkVectorMigrationWait(t *testing.T, statement string) {
 		t.Fatalf("expected a two-second lock timeout, took %s", took)
 	}
 	const state = `SELECT to_regclass('jobs.job_vectors') IS NOT NULL,
+		to_regclass('jobs.job_vector_state') IS NOT NULL,
+		to_regclass('jobs.published_job_vectors') IS NOT NULL,
+		to_regclass('jobs.published_job_vector_state') IS NOT NULL,
+		to_regprocedure('jobs.job_text_hash(text,bytea)') IS NOT NULL,
+		to_regprocedure('jobs.clear_job_vector()') IS NOT NULL,
 		to_regclass('jobs.job_vector_revision') IS NOT NULL,
 		EXISTS (SELECT 1 FROM jobs.schema_migrations WHERE version = '039'),
 		EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'jobs.published_matching_jobs'::regclass
@@ -486,9 +491,12 @@ func checkVectorMigrationWait(t *testing.T, statement string) {
 			AND tgname = 'job_vector_text_changed')`
 	check := func(want bool) {
 		t.Helper()
-		var table, sequence, recorded, column, trigger bool
-		if err := s.pool.QueryRow(ctx, state).Scan(&table, &sequence, &recorded, &column, &trigger); err != nil {
+		var table, counts, vectorsView, stateView, hash, clear, sequence, recorded, column, trigger bool
+		if err := s.pool.QueryRow(ctx, state).Scan(&table, &counts, &vectorsView, &stateView, &hash, &clear, &sequence, &recorded, &column, &trigger); err != nil {
 			t.Fatal(err)
+		}
+		if counts != want || vectorsView != want || stateView != want || hash != want || clear != want {
+			t.Fatalf("want all %t: state=%t vector view=%t state view=%t hash=%t clear=%t", want, counts, vectorsView, stateView, hash, clear)
 		}
 		if table != want || sequence != want || recorded != want || column != want || trigger != want {
 			t.Fatalf("want all %t: table=%t sequence=%t recorded=%t column=%t trigger=%t", want, table, sequence, recorded, column, trigger)
