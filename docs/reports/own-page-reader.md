@@ -8,6 +8,7 @@
 - HTML, JSON and bounded link readers implemented. Test-first run 51809461003 failed at vet on missing CareerPage and Read, as expected.
 - Registered the connector in crawl and verification, reused proof by signature and added the offline inspector. Added CI-only mock HTTP refresh, admission, redirect, robots and file tests.
 - Added field and pagination checks, signed request coverage and cached worksite reuse. Final CI pending.
+- Run 51810159204 exposed an existing JSON-LD discovery seed that failed the broader address check. Scoped the expanded exclusion list to careerpage seeds, pagination, details and application links. Kept the shared transport, existing readers, CSVs and tests unchanged.
 
 ## Use
 

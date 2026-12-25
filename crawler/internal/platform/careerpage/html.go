@@ -373,7 +373,7 @@ func proveDetail(p *platform.Posting, body []byte) bool {
 			return false
 		}
 		d := jobs[0]
-		if !strings.EqualFold(clean(d.Title), p.Title) || !duties.MatchString(d.DescriptionPlain) || !platform.ValidCareerURL(d.ApplyURL) {
+		if !strings.EqualFold(clean(d.Title), p.Title) || !duties.MatchString(d.DescriptionPlain) || !platform.ValidOwnPageURL(d.ApplyURL) {
 			return false
 		}
 		// The JSON-LD reader defaults a missing URL to the detail address.

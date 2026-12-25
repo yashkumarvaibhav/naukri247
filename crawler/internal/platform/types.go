@@ -24,12 +24,39 @@ func ValidCareerURL(raw string) bool {
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" || u.Port() != "" {
 		return false
 	}
-	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	host := strings.ToLower(u.Hostname())
 	if net.ParseIP(host) != nil || !strings.Contains(host, ".") || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".localhost") {
 		return false
 	}
-	if httpclient.BannedCareerHost(host) {
+	for _, banned := range []string{"linkedin.com", "indeed.com", "naukri.com"} {
+		if host == banned || strings.HasSuffix(host, "."+banned) {
+			return false
+		}
+	}
+	return true
+}
+
+// ValidOwnPageURL rejects third-party job aggregators for careerpage only.
+// Older discovery files have different source contracts.
+func ValidOwnPageURL(raw string) bool {
+	if !ValidCareerURL(raw) {
 		return false
+	}
+	u, _ := url.Parse(raw)
+	host := strings.ToLower(u.Hostname())
+	if strings.HasSuffix(host, ".") || strings.HasSuffix(u.Host, ":") {
+		return false
+	}
+	for _, domain := range []string{"ycombinator.com", "workatastartup.com", "wellfound.com", "foundit.in", "freshersworld.com", "internshala.com", "shine.com", "timesjobs.com", "apna.co", "myworkdayjobs.com"} {
+		if host == domain || strings.HasSuffix(host, "."+domain) {
+			return false
+		}
+	}
+	for _, label := range strings.Split(host, ".") {
+		switch label {
+		case "", "glassdoor", "hirist", "instahyre", "cutshort":
+			return false
+		}
 	}
 	return true
 }
@@ -150,9 +177,9 @@ func JoinFields(parts ...string) string {
 func (b Board) Valid(platform string) bool {
 	switch platform {
 	case CareerPage:
-		return b.WD == "" && ValidCareerURL(b.Token) &&
+		return b.WD == "" && ValidOwnPageURL(b.Token) &&
 			(((b.Site == "links" || b.Site == "page") && b.Tenant == "") ||
-				(b.Site == "json" && ValidCareerURL(b.Tenant)))
+				(b.Site == "json" && ValidOwnPageURL(b.Tenant)))
 	case JSONLD:
 		return ValidCareerURL(b.Token)
 	case Phenom:

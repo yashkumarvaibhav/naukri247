@@ -125,7 +125,7 @@ func resolve(base, ref string) string {
 		return ""
 	}
 	v.Fragment = ""
-	if !platform.ValidCareerURL(v.String()) {
+	if !platform.ValidOwnPageURL(v.String()) {
 		return ""
 	}
 	return v.String()
