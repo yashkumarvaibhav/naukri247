@@ -11,17 +11,17 @@
 
 ## Results
 
-Numbers from GitHub, 20,000 jobs in PostgreSQL, API tests under `-Xmx384m`: runs 51680118514 (time, all tests and browser
-checks green), 51680118439 (crawler, green) and 51683231892 (memory).
+Numbers from GitHub at `3c49412`, 20,000 jobs in PostgreSQL, API tests under `-Xmx384m`. All green: api (task) 51688675088,
+crawler (task) 51688675064, web (task) 51688675007.
 
 | What | Limit | Measured |
 |---|---|---|
-| Extra time for a For you page, fastest of 6 each, alternating | 100 ms | 11 ms (2,244 without, 2,255 with, both with JIT) |
-| All 20,000 points of one search | | 4 to 8 ms |
+| Extra time for a For you page, fastest of 6 each, alternating | 100 ms | 15 ms (939 without, 954 with) |
+| All 20,000 points of one search | | 4 ms |
 | Memory held with the feature on | 25 MB | 9.5 MB: 8.2 for 20,000 job vectors, 1.3 for the profile table |
-| Reading vectors from PostgreSQL, best of 3 | | 9,000: 19 to 42 ms. 20,000: 19 to 41 ms. The 9,000 come first and include the warm-up |
-| Load after a start, 20,000 vectors | | 0.2 to 0.5 seconds |
-| Stored-job update of 400 jobs, fastest of 3 | not slower | 144 ms with and without the trigger. Still 0.45 database trips per job at first, then 0.30 |
+| Reading vectors from PostgreSQL, best of 3 | | 9,000: 39 ms. 20,000: 23 ms. The 9,000 come first and include the warm-up. Earlier runs: 19 to 42 ms |
+| Load after a start, 20,000 vectors | | 0.3 seconds |
+| Stored-job update of 400 jobs, fastest of 3 | not slower | 149 ms without the trigger, 151 ms with it. Still 0.45 database trips per job at first, then 0.30 |
 
 **Profile table for today's catalog** (2,563 skills, 31 roles): on 10,000 made-up profiles it was not fitted on, the copy
 has cosine 0.981 to the model on average and at least 0.962 for 95% of them. My limits are 0.98 and 0.96, so there is little
