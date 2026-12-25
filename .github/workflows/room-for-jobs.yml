@@ -59,7 +59,9 @@ jobs:
       - name: Compare identical stored catalogues with and without projection triggers
         if: inputs.suite == 'writes' || github.event.head_commit.message == 'Measure matching writes'
         run: |
-          psql postgresql://naukri247_test:ephemeral-ci-only@127.0.0.1:5432/postgres -X -v ON_ERROR_STOP=1 -c 'CREATE DATABASE room_control TEMPLATE naukri247_test OWNER naukri247admin'
+          for db in room_off_10000 room_on_10000 room_off_100000 room_on_100000; do
+            psql postgresql://naukri247_test:ephemeral-ci-only@127.0.0.1:5432/postgres -X -v ON_ERROR_STOP=1 -c "CREATE DATABASE $db TEMPLATE naukri247_test OWNER naukri247admin"
+          done
           cp tools/room_writes_test.go crawler/internal/store/
           cd crawler
           GOMAXPROCS=2 go test -count=1 -timeout=15m -v -run '^TestMeasureMatchingWrites$' ./internal/store
