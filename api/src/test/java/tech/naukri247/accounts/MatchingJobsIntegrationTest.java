@@ -1139,6 +1139,101 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void nationwideEntriesAgreeInJavaAndSql() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      job(c, 100001, "Madurai", 1, 1, GO);
+      job(c, 100002, "Pune", 1, 1, GO);
+    }
+    crawlerSql("UPDATE jobs.jobs SET locations='{}' WHERE id=100002");
+    var profile = Matching.ProfileSignals.empty();
+    for (String phrase :
+        List.of(
+            "Anywhere   in INDIA",
+            "anywhere india",
+            "anywhere",
+            "india",
+            "all india",
+            "all over india",
+            "across india",
+            "PAN INDIA",
+            "any city",
+            "any city in india",
+            "any location",
+            "any location in india",
+            "Indiranagar",
+            "Indiana",
+            "not anywhere in india")) {
+      boolean nationwide =
+          !Set.of("Indiranagar", "Indiana", "not anywhere in india").contains(phrase);
+      for (boolean hide : List.of(false, true)) {
+        var query =
+            Matching.SearchQuery.builder()
+                .locations(List.of(phrase))
+                .hideUnknownLocation(hide)
+                .build();
+        var where = matchingRead.filters(person.id, query, profile);
+        assertEquals(nationwide, !where.sql.toString().contains("strpos(actual,wanted)"), phrase);
+        if (nationwide && !hide) assertFalse(where.sql.toString().contains("unnest(locations)"));
+        var rows =
+            matchingRead.alertCandidates(
+                where, OffsetDateTime.parse("2000-01-01T00:00:00Z"), 100000, 100002, 20, false);
+        var ids = rows.stream().map(row -> row.opening().id()).toList();
+        assertEquals(nationwide, ids.contains(100001L), phrase);
+        assertEquals(!hide, ids.contains(100002L), phrase);
+        for (String city : List.of("Madurai", "")) {
+          var job = Matching.JobOpening.builder().locations(List.of(city)).build();
+          assertEquals(
+              ids.contains(city.isEmpty() ? 100002L : 100001L),
+              scorer.evaluate(profile, query, job).passesFilters(),
+              phrase);
+        }
+      }
+    }
+  }
+
+  @Test
+  void nationwideDefaultKeepsCityCreditAcrossPagesAndBrowseOnBothScales() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      for (long id = 100001; id <= 100021; id++) {
+        job(c, id, id == 100021 ? "Pune" : "Madurai", 1, 1, GO);
+      }
+    }
+    String places =
+        "\"locations\":[\"Bengaluru\",\"Pune\",\"Anywhere   in India\"],\"remoteIndia\":false";
+    var filters = Profiles.JSON.readTree(search(places, null)).path("filters");
+    var saved =
+        searchData(200, "PUT", "/default", person, "{\"version\":0,\"filters\":" + filters + "}");
+    var locations = saved.path("filters").path("locations");
+    assertEquals(3, locations.size());
+    assertEquals("anywhere in india", locations.get(0).asText());
+    for (boolean combined : List.of(false, true)) {
+      if (combined) {
+        vectorsFor(100020, 16, 100021, 16);
+        turnCombinedOn();
+      }
+      var first = page(person, search(places, null));
+      assertEquals(21, ((Number) first.get("snapshotCount")).intValue());
+      assertEquals(20, slugs(first).size());
+      var tail = page(person, search(places, (String) first.get("next")));
+      assertEquals(List.of("100001"), slugs(tail));
+      assertNull(tail.get("next"));
+      var pune = card(first, "100021");
+      var madurai = card(first, "100020");
+      assertEquals(pune.get("matchPercent"), madurai.get("matchPercent"));
+      assertTrue(pune.get("reasons").toString().contains("Pune matches your locations."));
+      assertTrue(
+          madurai.get("reasons").toString().contains("Madurai is in India, as in your search."));
+      var all = browse(person, "/api/jobs?q=Synthetic+engineer");
+      assertSameScore(all, first, "100020");
+      assertSameScore(all, first, "100021");
+    }
+  }
+
+  @Test
   void combinedScoreDrivesCardsOrderBandsMinimumAndBrowse() throws Exception {
     var person = user(true);
     save(person, 0, "Go");

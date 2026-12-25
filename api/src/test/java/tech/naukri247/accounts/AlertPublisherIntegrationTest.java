@@ -267,6 +267,25 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void nationwideDefaultIncludesMaduraiInTheDigest() throws Exception {
+    var user = user("nationwide", true);
+    optIn(user);
+    accounts.transaction(
+        () ->
+            searches.saveDefault(
+                user.id,
+                0,
+                filters(
+                    """
+                    {"locations":["Bengaluru","Pune","Anywhere in India"],"minimumMatchPercent":78}
+                    """)));
+    clock.advance(Duration.ofMinutes(1));
+    job(1, "Madurai", clock.instant(), STRONG, List.of());
+    dispatch(publisher);
+    assertEquals(List.of(BASE + 1), mail.ids(0));
+  }
+
+  @Test
   void combinedDigestUsesTheSameCutoffAsForYouAndBrowse() throws Exception {
     var user = user("combined", true);
     optIn(user);

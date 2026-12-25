@@ -791,6 +791,25 @@ class MatchingTest {
   }
 
   @Test
+  void nationwideKeepsNamedCityPriorityAndRemoteRules() {
+    var person = Matching.ProfileSignals.empty();
+    var places = List.of("ANYWHERE IN INDIA", "Pune");
+    var search = query().locations(places).workModes(List.of("remote")).build();
+    var mixed = job().locations(List.of("Madurai", "Pune")).workMode("remote").build();
+    var result = score(person, search, mixed);
+    assertEquals(1000, result.components().location());
+    assertEquals("Pune matches your locations. Work mode is remote.", result.reasons().location());
+    var onsite = job().locations(List.of("Madurai")).workMode("onsite").build();
+    assertFalse(matching.evaluate(person, search, onsite).passesFilters());
+    var remote = job().workMode("remote").remoteScope("india").build();
+    assertFalse(matching.evaluate(person, search, remote).passesFilters());
+    var optedIn = query().locations(places).remoteIndia(true).hideUnknownLocation(true).build();
+    assertTrue(matching.evaluate(person, optedIn, remote).passesFilters());
+    assertTrue(score(person, optedIn, remote).reasons().location().startsWith("Remote, open"));
+    assertEquals(500, score(person, search, job().build()).components().location());
+  }
+
+  @Test
   void filtersDistinguishMissingEvidenceFromAKnownMiss() {
     var person = recent("Kubernetes", "Java");
     var bengaluru = query().locations(List.of("Bengaluru")).build();
