@@ -351,6 +351,11 @@ func TestHiddenJobsShowOnlyThatTheirVectorIsGone(t *testing.T) {
 	in := vectorBoard(t, s, 3)
 	fillVectors(t, s, 7)
 	manifest := HoldManifest{BatchID: "vector-hold", Jobs: []HoldJob{{JobID: 1, Action: "hold", Reason: "synthetic hold"}}}
+	plan, err := s.PlanPublicationHolds(ctx, manifest)
+	if err != nil || len(plan.Jobs) != 1 {
+		t.Fatalf("plan: %+v %v", plan, err)
+	}
+	manifest.Jobs[0].Basis = &plan.Jobs[0].Basis
 	if _, err := s.ApplyPublicationHolds(ctx, manifest); err != nil {
 		t.Fatal(err)
 	}
