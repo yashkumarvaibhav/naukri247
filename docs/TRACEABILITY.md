@@ -1571,3 +1571,14 @@ Evidence: `docs/reports/match-by-meaning.md`. Off by default.
 | MA-13 storage, CR-6 preservation | `040_job_roles.sql`, `Store.RefreshRoles` | `TestRoleRefresh`, `TestCompanyLadderCost/RoleRefresh` |
 | MA-13, SF-4, MA-1, MA-4 | `RoleLabels`, `MatchingJobsRead`, `Matching`, `MatchingJobs.page` | `RoleLabelsTest`, `rolesControlEligibilityCreditsCardsAndAllJobsWithRuleFallback` |
 | MA-6, MA-7, MA-11, §11 | ranked snapshot, shared browse and alert scoring path | `laterPagesKeepPositionsAndExplainTheNewRoleScore`, `measureRolePages`, `digestsFilterAndScoreTheSameRolesAsForYou`, recorded searches and digests with SQL counters |
+
+## Combined scoring · 2026-12-25
+
+[Design, measurements and release steps](reports/scoring-f.md). Default off.
+
+| Requirements | Implementation | Evidence |
+|---|---|---|
+| MA-14 job level, MA-13 write rules | `roles/level.go`, `roles/table.go`, `store/job_roles.go`, `040_job_roles.sql` | `TestLevelParity`, `TestRoleRefresh`, `TestRoleInvalidationRollsBackWithText`, `TestCompanyLadderCost/RoleRefresh` |
+| MA-14, MA-1, MA-3, MA-3a, MA-4, SF-4 | `ScoringF`, `Matching.scorePrepared`, `Meaning`, `RoleLabels`, `MatchingJobsRead` | `ScoringFTest`, `combinedScoreDrivesCardsOrderBandsMinimumAndBrowse` |
+| MA-6, MA-7, MA-12 safety stop and MA-14 paging | `JobVectors`, `MatchingJobs.Ranking`, `MatchingJobs.Snapshot`, `MatchingJobs.page` | `combinedPagesKeepTheirScaleAcrossSafetyStopAndRecovery`, `meaningStaysWithinItsLimitsForTwentyThousandJobs`, `measureCombinedPages` |
+| MA-11, AL-2, MA-14 off | `MatchingJobs.scoreBrowse`, `AlertPublisher.scan` | `combinedDigestUsesTheSameCutoffAsForYouAndBrowse`, recorded `switchedOffEveryAnswerIsTheOneFromBeforeTheFeature` and `switchedOffTheDigestsAreTheOnesFromBeforeTheFeature` with SQL counters |
