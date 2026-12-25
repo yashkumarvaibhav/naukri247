@@ -356,12 +356,13 @@ function forYouClient(
     button.addEventListener("click", click);
     return button;
   }
-  function needsProfile(): void {
+  function needsProfile(needsSkills: boolean): void {
     clear();
     browse!.setAttribute("data-profile-needed", "");
-    const link = element("a", "btn tiny primary", "Finish profile");
+    const link = element("a", "btn tiny primary", needsSkills ? "Add skills" : "Finish profile");
     link.href = "/profile?edit=1";
-    message("Finish your profile to see jobs matched to your skills and preferences.", link);
+    message(needsSkills ? "Add at least 5 skills to your profile to see your matches."
+      : "Finish your profile to see jobs matched to your skills and preferences.", link);
     workspace.changed(true);
   }
   function retry(append: boolean): HTMLButtonElement {
@@ -407,7 +408,7 @@ function forYouClient(
     } else if (response.status === 409 && (code === "profile_prompt" || code === "username_required")) {
       workspace.leave("/accounts/welcome?next=%2Fjobs");
     } else if (response.status === 409 && code === "matching_profile_required") {
-      needsProfile();
+      needsProfile(response.headers.get("x-matching-needs-skills") === "1");
     } else return false;
     return true;
   }
