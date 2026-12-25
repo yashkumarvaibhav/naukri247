@@ -110,6 +110,7 @@ class ScoringFTest {
     var upper = scorer.scorePrepared(null, maximum, job, signal);
     assertEquals(40, lower.score());
     assertEquals(lower.score(), upper.score());
-    assertTrue(lower.reasons().experience().contains("The work looks more junior than your years."));
+    assertTrue(
+        lower.reasons().experience().contains("The work looks more junior than your years."));
   }
 }

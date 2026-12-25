@@ -83,9 +83,9 @@ func TestRoleRefresh(t *testing.T) {
 		t.Fatalf("stale write %d: %v", n, err)
 	}
 	var rows, labeled int
-	if err := s.pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM jobs.job_roles), count(role_labels)
- FROM jobs.published_matching_jobs`).Scan(&rows, &labeled); err != nil || rows != 1 || labeled != 1 {
-		t.Fatalf("rows %d labeled %d: %v", rows, labeled, err)
+	if err := s.pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM jobs.job_roles), count(role_labels), count(job_level)
+ FROM jobs.published_matching_jobs`).Scan(&rows, &labeled, &levels); err != nil || rows != 1 || labeled != 1 || levels != 1 {
+		t.Fatalf("rows %d labeled %d levels %d: %v", rows, labeled, levels, err)
 	}
 }
 
