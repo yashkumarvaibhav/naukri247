@@ -201,20 +201,23 @@ func hasPageApply(parts []*section) bool {
 		if s.action {
 			return true
 		}
-		prevNonJob := false
+		nonJobCooldown := 0
 		for _, line := range strings.Split(s.body.String(), "\n") {
 			trimmed := strings.TrimSpace(line)
 			if trimmed == "" {
 				continue
 			}
 			if nonJobPage.MatchString(trimmed) {
-				prevNonJob = true
+				nonJobCooldown = 2
 				continue
 			}
-			if !prevNonJob && apply.MatchString(trimmed) {
+			if nonJobCooldown > 0 {
+				nonJobCooldown--
+				continue
+			}
+			if apply.MatchString(trimmed) {
 				return true
 			}
-			prevNonJob = false
 		}
 	}
 	return false

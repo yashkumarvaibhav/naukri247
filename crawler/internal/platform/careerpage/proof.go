@@ -57,7 +57,7 @@ func cleanLocation(s string) string {
 		s = strings.Join(kept, ", ")
 	}
 	s = clean(s)
-	s = strings.Trim(s, " -–—|/:,;•·()[]")
+	s = strings.Trim(s, " -–—|/:,;•·")
 	if len(s) < 2 || len(s) > 90 || len(strings.Fields(s)) > 10 {
 		return ""
 	}
