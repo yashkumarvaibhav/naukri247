@@ -76,7 +76,7 @@ final class AlertPublisher {
 
   record Claim(long user, UUID consent, UUID id) {}
 
-  private record Window(OffsetDateTime optedIn, long seen, Instant leaseUntil) {}
+  private record Window(OffsetDateTime optedIn, long seen, Instant leaseUntil, Timestamp judgeUntil) {}
 
   /**
    * The recipient and content exist only in the worker that committed authorization. The content is
@@ -87,7 +87,7 @@ final class AlertPublisher {
 
   private record Match(MatchingJobsRead.AlertOpening row, int percent) {}
 
-  private record Scan(long covered, List<Match> matches) {}
+  private record Scan(long covered, List<Match> matches,boolean pending) {}
 
   Claim claim() {
     return accounts.transaction(
@@ -167,14 +167,14 @@ final class AlertPublisher {
           var windows =
               accounts.db.query(
                   """
-                  SELECT opted_in_at,seen_through_id,claim_until FROM app.email_alert_preferences
+                  SELECT opted_in_at,seen_through_id,claim_until,judge_until FROM app.email_alert_preferences
                   WHERE user_id=? AND consent_id=? AND claim_id=? AND claim_until>?
                   """,
                   (row, i) ->
                       new Window(
                           row.getObject(1, OffsetDateTime.class),
                           row.getLong(2),
-                          row.getObject(3, OffsetDateTime.class).toInstant()),
+                          row.getObject(3, OffsetDateTime.class).toInstant(),row.getTimestamp(4)),
                   claim.user,
                   claim.consent,
                   claim.id,
@@ -192,6 +192,14 @@ final class AlertPublisher {
           var scan = scan(claim.user, profile, now, window.optedIn, window.seen, through);
           Instant start = accounts.clock.instant();
           if (!start.isBefore(window.leaseUntil) || !canSendNow(start)) return null;
+          if(scan.pending && window.judgeUntil == null && read.judge.recent(start)){
+            var deadline = Timestamp.from(start.plus(Duration.ofHours(2)));
+            accounts.db.update("""
+                UPDATE app.email_alert_preferences SET judge_until=?,next_check_at=?,
+                    claim_id=NULL,claim_until=NULL WHERE user_id=?
+                """,deadline,deadline,claim.user);
+            return null;
+          }
           if (scan.matches.isEmpty()) {
             schedule(claim.user, scan.covered, nextDay(start), null);
             return null;
@@ -298,7 +306,7 @@ final class AlertPublisher {
       OffsetDateTime optedIn,
       long after,
       long through) {
-    if (after == through) return new Scan(through, List.of());
+    if (after == through) return new Scan(through, List.of(),false);
     var query = searches.effectiveDefault(user, profile, utcDay(now)).search();
     var person = Matching.ProfileSignals.fromDocument(profile.document());
     var prepared = matching.prepare(person, query.asOf());
@@ -312,8 +320,11 @@ final class AlertPublisher {
             through,
             SCAN_LIMIT + 1,
             points != null);
+    var judge = read.judge.load(user,points != null && points.combined(),prepared,query);
+    var needs = new ArrayList<MatchJudge.Need>();
     var matches = new ArrayList<Match>();
     int count = Math.min(rows.size(), SCAN_LIMIT);
+    long covered = rows.size() > SCAN_LIMIT ? rows.get(count - 1).opening().id() : through;
     for (int i = 0; i < count; i++) {
       var row = rows.get(i);
       var score =
@@ -325,18 +336,24 @@ final class AlertPublisher {
       if ("Strong match".equals(score.band())
           && (query.minimumMatchPercent() == null
               || score.score() >= query.minimumMatchPercent())) {
+        long id = row.opening().id();
+        if (judge.moved(id,row.text(),Matching.bandRank(score.band()))) continue;
+        if (judge.missing(id,row.text())) needs.add(new MatchJudge.Need(new MatchJudge.Job(id,row.text()),score.score()));
         matches.add(new Match(row, score.score()));
-        if (matches.size() == DIGEST_LIMIT) return new Scan(row.opening().id(), matches);
+        if (matches.size() == DIGEST_LIMIT) {
+          covered = id;
+          break;
+        }
       }
     }
-    return new Scan(
-        rows.size() > SCAN_LIMIT ? rows.get(count - 1).opening().id() : through, matches);
+    if(!needs.isEmpty()) read.judge.submit(user,profile.version(),judge,needs);
+    return new Scan(covered, matches,!needs.isEmpty());
   }
 
   private void schedule(long user, long through, Instant next, UUID attempt) {
     accounts.db.update(
         """
-        UPDATE app.email_alert_preferences SET seen_through_id=?,next_check_at=?,checkpoint_attempt_id=?,
+        UPDATE app.email_alert_preferences SET seen_through_id=?,next_check_at=?,checkpoint_attempt_id=?,judge_until=NULL,
             claim_id=NULL,claim_until=NULL WHERE user_id=?
         """,
         through,

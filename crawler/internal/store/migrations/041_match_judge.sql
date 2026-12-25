@@ -6,11 +6,10 @@ CREATE TABLE jobs.judge_requests (
     text_version bigint NOT NULL,
     judge_version text NOT NULL,
     facts text NOT NULL CHECK (octet_length(facts) BETWEEN 1 AND 65536),
-    priority smallint NOT NULL CHECK (priority BETWEEN 80 AND 100),
-    queued_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    queued_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     PRIMARY KEY (token, job_id)
 );
-CREATE INDEX judge_queue ON jobs.judge_requests (queued_at, priority DESC);
+CREATE INDEX judge_queue ON jobs.judge_requests (queued_at);
 CREATE INDEX judge_request_job ON jobs.judge_requests (job_id);
 CREATE TABLE jobs.judge_answers (
     token uuid NOT NULL,

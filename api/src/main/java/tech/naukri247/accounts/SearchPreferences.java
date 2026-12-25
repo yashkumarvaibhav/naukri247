@@ -130,19 +130,20 @@ final class SearchPreferences {
     return profile;
   }
 
-  record MatchingProfile(JsonNode document, double years) {}
+  record MatchingProfile(JsonNode document, double years, long version) {}
 
   MatchingProfile matchingProfile(long user, LocalDate today) {
+    record SavedProfile(JsonNode doc, long version) {}
     var docs =
         accounts.db.query(
-            "SELECT document::text FROM app.profiles WHERE user_id=?",
-            (rs, i) -> Profiles.JSON.readTree(rs.getString(1)),
+            "SELECT document::text,version FROM app.profiles WHERE user_id=?",
+            (rs, i) -> new SavedProfile(Profiles.JSON.readTree(rs.getString(1)),rs.getLong(2)),
             user);
     if (docs.isEmpty()) return null;
-    var profile = docs.getFirst();
+    var profile = docs.getFirst().doc();
     var computed = profiles.computed(profile, today);
     if (!Boolean.TRUE.equals(computed.get("complete"))) return null;
-    return new MatchingProfile(profile, ((Number) computed.get("effectiveYears")).doubleValue());
+    return new MatchingProfile(profile, ((Number) computed.get("effectiveYears")).doubleValue(),docs.getFirst().version());
   }
 
   MatchingFilters effectiveDefault(long user, MatchingProfile profile, LocalDate today) {

@@ -37,7 +37,10 @@ final class MatchingJobsRead {
   private final List<String> roles;
   private final Map<String, List<String>> skillAliases = new HashMap<>();
 
-  MatchingJobsRead(Jobs jobs, ProfileCatalog catalog, JobVectors vectors, RoleLabels labels) {
+  final MatchJudge judge;
+
+  MatchingJobsRead(Jobs jobs, ProfileCatalog catalog, JobVectors vectors, RoleLabels labels, MatchJudge judge) {
+    this.judge = judge;
     this.labels = labels;
     this.vectors = vectors;
     read = new JdbcTemplate(Objects.requireNonNull(jobs.read.getDataSource()));
