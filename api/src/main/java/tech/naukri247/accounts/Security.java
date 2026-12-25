@@ -72,10 +72,14 @@ public class Security {
                         .equalsIgnoreCase(
                             Objects.toString(req.getContentType(), "").split(";")[0].strip()))
                       throw new ApiError(415, "json_required");
-                    accounts.csrfCheck(
-                        cookie(req, "__Host-naukri247_session"),
-                        cookie(req, "__Host-naukri247_preauth"),
-                        req.getHeader("X-CSRF-Token"));
+                    // The key from a mail is the proof there. It uses no session, so a bound
+                    // token has nothing to protect (AL-5).
+                    if (!(req.getMethod().equals("POST")
+                        && req.getRequestURI().equals(AlertLinkController.PATH)))
+                      accounts.csrfCheck(
+                          cookie(req, "__Host-naukri247_session"),
+                          cookie(req, "__Host-naukri247_preauth"),
+                          req.getHeader("X-CSRF-Token"));
                   }
                   String session = cookie(req, "__Host-naukri247_session");
                   if (session != null

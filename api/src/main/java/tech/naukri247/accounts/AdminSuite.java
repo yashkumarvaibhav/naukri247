@@ -35,6 +35,7 @@ class AdminSuite {
   private final AccountSettings settings;
   private final EmailSender sender;
   private final Settings config;
+  private final BrandedMails mails;
   private final Map<String, ApprovalExecutor> executors;
   private final JsonMapper json = JsonMapper.builder().build();
 
@@ -54,6 +55,7 @@ class AdminSuite {
     this.settings = settings;
     this.sender = sender;
     this.config = config;
+    mails = BrandedMails.of(config);
     var map = new LinkedHashMap<String, ApprovalExecutor>();
     for (var executor : executors) map.put(executor.type(), executor);
     this.executors = Map.copyOf(map);
@@ -657,12 +659,16 @@ class AdminSuite {
       EmailContext.run(
           accountId,
           "verification",
-          () ->
+          () -> {
+            String email = (String) user.get("email");
+            if (mails != null) sender.sendMail(email, mails.emailConfirmed());
+            else
               sender.sendText(
-                  (String) user.get("email"),
+                  email,
                   "Your naukri247 email",
                   "Your naukri247 account email is confirmed. If you did not ask for this, you can"
-                      + " ignore it."));
+                      + " ignore it.");
+          });
     } catch (RuntimeException e) {
       audit.terminal(
           ctx,
@@ -1007,7 +1013,12 @@ class AdminSuite {
             + ". This invite expires in 7 days. Turn on two-step first.";
     try {
       EmailContext.run(
-          accountId, "staff_invite", () -> sender.sendText(email, "naukri247 admin invite", text));
+          accountId,
+          "staff_invite",
+          () -> {
+            if (mails != null) sender.sendMail(email, mails.adminInvite(token));
+            else sender.sendText(email, "naukri247 admin invite", text);
+          });
     } catch (RuntimeException e) {
       throw new ApiError(503, "email_unavailable");
     }

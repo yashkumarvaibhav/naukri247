@@ -219,6 +219,15 @@ public class CiServer {
             throw new IllegalStateException("catalog freshness fixture failed");
           }
         };
+    PROVIDERS.alertLink =
+        email ->
+            context
+                .getBean(EmailAlerts.class)
+                .offAddress(
+                    context
+                        .getBean(org.springframework.jdbc.core.JdbcTemplate.class)
+                        .queryForObject(
+                            "SELECT id FROM app.users WHERE email=?", Long.class, email));
     PROVIDERS.epoch = () -> CLOCK.instant().getEpochSecond();
     PROVIDERS.advance = seconds -> CLOCK.offset.addAndGet(seconds);
     var usageFlags = new java.util.HashMap<String, Object>();

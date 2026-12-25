@@ -3,6 +3,7 @@ package tech.naukri247.accounts;
 import java.sql.Timestamp;
 import java.time.*;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -35,6 +36,7 @@ final class AlertPublisher {
   private final AdminFlags flags;
   private final Environment environment;
   private final TransactionTemplate handoff;
+  private final BrandedMails mails;
 
   AlertPublisher(
       Accounts accounts,
@@ -57,6 +59,7 @@ final class AlertPublisher {
     this.environment = environment;
     handoff = new TransactionTemplate(accounts.tx.getTransactionManager());
     handoff.setTimeout(3);
+    mails = BrandedMails.of(settings);
   }
 
   @Scheduled(fixedRateString = "PT15S", initialDelayString = "PT30S")
@@ -75,10 +78,16 @@ final class AlertPublisher {
 
   private record Window(OffsetDateTime optedIn, long seen, Instant leaseUntil) {}
 
-  /** The recipient and body exist only in the worker that committed authorization. */
-  record Attempt(Claim claim, Instant authorizedAt, long after, String address, String body) {}
+  /**
+   * The recipient and content exist only in the worker that committed authorization. The content is
+   * the plain body, or the mail while branded mails are on.
+   */
+  record Attempt(
+      Claim claim, Instant authorizedAt, long after, String address, String body, Mail mail) {}
 
-  private record Scan(long covered, List<MatchingJobsRead.AlertOpening> matches) {}
+  private record Match(MatchingJobsRead.AlertOpening row, int percent) {}
+
+  private record Scan(long covered, List<Match> matches) {}
 
   Claim claim() {
     return accounts.transaction(
@@ -188,7 +197,8 @@ final class AlertPublisher {
             return null;
           }
 
-          String body = text(scan.matches);
+          String body = mails == null ? text(scan.matches) : null;
+          Mail mail = mails == null ? null : mail(scan.matches, claim.user);
           if (!charge(start)) {
             schedule(claim.user, window.seen, start.plus(ATTEMPT_SPACING), null);
             return null;
@@ -206,7 +216,7 @@ final class AlertPublisher {
           Instant next = nextDay(start);
           if (next.isBefore(start.plus(ATTEMPT_SPACING))) next = start.plus(ATTEMPT_SPACING);
           schedule(claim.user, scan.covered, next, claim.id);
-          return new Attempt(claim, start, window.seen, address, body);
+          return new Attempt(claim, start, window.seen, address, body, mail);
         });
   }
 
@@ -233,7 +243,11 @@ final class AlertPublisher {
     EmailContext.run(
         claim.user(),
         "digest",
-        () -> result[0] = sender.sendDigest(attempt.address, attempt.body, claim.id));
+        () ->
+            result[0] =
+                attempt.mail == null
+                    ? sender.sendDigest(attempt.address, attempt.body, claim.id)
+                    : sender.sendDigest(attempt.address, attempt.mail, claim.id));
     finish(
         attempt,
         switch (result[0]) {
@@ -298,7 +312,7 @@ final class AlertPublisher {
             through,
             SCAN_LIMIT + 1,
             points != null);
-    var matches = new ArrayList<MatchingJobsRead.AlertOpening>();
+    var matches = new ArrayList<Match>();
     int count = Math.min(rows.size(), SCAN_LIMIT);
     for (int i = 0; i < count; i++) {
       var row = rows.get(i);
@@ -311,7 +325,7 @@ final class AlertPublisher {
       if ("Strong match".equals(score.band())
           && (query.minimumMatchPercent() == null
               || score.score() >= query.minimumMatchPercent())) {
-        matches.add(row);
+        matches.add(new Match(row, score.score()));
         if (matches.size() == DIGEST_LIMIT) return new Scan(row.opening().id(), matches);
       }
     }
@@ -391,9 +405,31 @@ final class AlertPublisher {
     return LocalDate.ofInstant(now, ZoneOffset.UTC);
   }
 
-  private String text(List<MatchingJobsRead.AlertOpening> matches) {
+  /** The same matches as the plain digest, best first, with the facts the site shows on a card. */
+  private Mail mail(List<Match> matches, long user) {
+    return mails.jobAlert(
+        matches.stream()
+            .sorted(Comparator.comparingInt(Match::percent).reversed())
+            .map(
+                match -> {
+                  var job = match.row.opening();
+                  return new BrandedMails.Match(
+                      job.id(),
+                      match.row.title(),
+                      match.row.company(),
+                      job.locations(),
+                      job.experienceMin(),
+                      job.experienceMax(),
+                      match.percent);
+                })
+            .toList(),
+        alerts.offAddress(user));
+  }
+
+  private String text(List<Match> matches) {
     var text = new StringBuilder("New Strong matches from your default search\n\n");
-    for (var row : matches) {
+    for (var match : matches) {
+      var row = match.row;
       text.append(singleLine(row.title()))
           .append(" at ")
           .append(singleLine(row.company()))

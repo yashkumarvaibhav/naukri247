@@ -37,6 +37,7 @@ public class FakeProviders implements AutoCloseable {
   volatile java.util.function.Supplier<Map<String, Object>> usageCanary;
   volatile java.util.function.Supplier<Map<String, Object>> usageCounts;
   volatile java.util.function.Function<String, Map<String, Object>> adminGallerySeed;
+  volatile java.util.function.UnaryOperator<String> alertLink;
   volatile String name;
   volatile String email = "google@example.test", sub = "google-stable-sub", mode = "valid";
 
@@ -150,6 +151,12 @@ public class FakeProviders implements AutoCloseable {
             }
             statusChange.accept(p.get("email"), status);
             reply(e, 200, "{}");
+          });
+      server.createContext(
+          "/alert-link",
+          e -> {
+            String email = params(e.getRequestURI().getRawQuery()).get("email");
+            reply(e, 200, JSONObjectUtils.toJSONString(Map.of("url", alertLink.apply(email))));
           });
       server.createContext(
           "/ready",

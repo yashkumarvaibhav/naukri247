@@ -187,7 +187,7 @@ public class Accounts {
     return user;
   }
 
-  private boolean suspended(long id) {
+  boolean suspended(long id) {
     try {
       return Boolean.TRUE.equals(
           db.queryForObject(
