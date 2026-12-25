@@ -11,7 +11,8 @@
 - Run 51810159204 exposed an existing JSON-LD discovery seed that failed the broader address check. Scoped the expanded exclusion list to careerpage seeds, pagination, details and application links. Kept the shared transport, existing readers, CSVs and tests unchanged.
 - Code commit `3faab5f` passed the reader, crawler, inspector and seed packages. Three existing store tests require an exact migration list ending at 040. Awaiting the owner's decision on the fixture exception.
 - Added `041` to `crawler/internal/store/extraction_migrate_test.go:12`, measured against the 72 visible saved portals via `check-visible.sh`, and improved `links`, `page`, `json` and location parsing in `78d0c94`.
-- `links` rose from 13/54 to 49/54 (90.7%), `page` from 8/117 to 104/117 (88.9%), and `json` from 5/80 to 80/80 (100.0%, 0 extra). All empty/trap `none` portals stayed at 0 except `125` (1 placeholder `Tech Lead` card) and `137` (4 genuine inline job cards flagged in the table below). Extra titles on `page` reflect genuine jobs on `057`, `059`, `069`, `071` omitted from the sampled `expected.json`.
+- Merged `origin/task/enterprise-readers` (`2914cb4`) in `f9c659c`, resolving conflicts across `crawl`, `seed`, `cmd/`, `docs/` and moving careerpage's migration to `044_platform_careerpage.sql` so it dynamically extends `boards_platform_check` alongside `041` (`judge`) and `042` (`oracle`, `successfactors`). Updated `crawler/internal/store/extraction_migrate_test.go` to expect `040,041,042,044` and test storing `oracle`, `successfactors`, and `careerpage` boards after migrations (`assertNewPlatformsStored`).
+- In `87e25f0`, broadened JSON parsing (`json.go`: `>=200`-char descriptions with duties/skills/experience words count as 2 fields; expanded date keys/formats including `"Dec 2025"`, `updatedAt`, `modified`, `created`, `post date`; kept rows with unusable apply URLs like banned/HTTP external hosts, `mailto:`, or bare form names by falling back to the public career page; tried `positionName`/`jobTitle`/alt title keys in order; raised recursion depth to 16 for nested `pageData`/`content`/`job_openings`; extracted object/list `department`/`category`/`location`; avoided rejecting `"category"` values via `unrelated`) and cleaned page title parsing (`proof.go`/`html.go`: stripped leading IDs like `16265 - ` and signs like `↡ `, retained plural/bracketed/trailing `( ASET )` roles, rejected SEO plural-role+city service lines and standalone `"Internship"`, and decoded HTML entities via `normalize.Title` everywhere including JSON-LD `proveDetail`). Re-verified on `check-visible.sh`: `links` 49/54 (90.7%), `page` 104/117 (88.9%), `json` 80/80 (100.0%, 0 extra), `none` 6 extra (`125`, `137`).
 
 ## Use
 
@@ -67,32 +68,37 @@ An inferred title from the URL, a service description and an employee story are 
 ## Implementation and limits
 
 - `crawler/internal/platform/types.go:41,179` validates token, tenant and mode. The expanded
-  exclusions apply to this platform. `crawler/internal/store/migrations/041_platform_careerpage.sql:2`
-  retains every platform from 027. No columns or existing migration files changed.
-- `crawler/internal/platform/careerpage/reader.go:19,115,137` uses the shared HTTP client and a fixed
+  exclusions apply to this platform. `crawler/internal/store/migrations/044_platform_careerpage.sql`
+  dynamically extends `boards_platform_check` with `'careerpage'` on top of `042_enterprise_readers.sql`
+  (`oracle`, `successfactors`). No columns or existing migration files changed.
+- `crawler/internal/platform/careerpage/reader.go` uses the shared HTTP client and a fixed
   origin. All redirects are refused, including same-origin redirects and robots redirects.
   Use a final list URL; `resolve` upgrades same-host `http` links on an `https` base to `https`.
   Additional pages must be explicitly linked. A missing or rejected detail makes a partial list
   incomplete. If no candidate survives, the reader fails the board.
-- `html.go:42,112,165,226,335,525` keeps `html`/`body`/`main` out of `chrome` filtering, checks
+- `html.go` keeps `html`/`body`/`main` out of `chrome` filtering, checks
   all descendants in `simple` without treating `<li>` as a job heading, accepts page-wide apply
   evidence (ignoring search/filter forms and training-banner CTAs) alongside section duties or
   experience/job-type/location, allows address-only slug finding with detail-page title verification,
-  groups opaque ID subpaths, checks `<aside>` apply CTAs on detail pages, and falls back to plain
-  HTML when JobPosting JSON-LD is missing, broken or multi-posting.
-- `json.go:65,88,226` parses a single JSON document, handles timezone-less ISO timestamps, and
-  accepts rows with a valid title and at least two of the eight job fields without requiring duties
-  text, falling back to the public career page when no job-specific apply address exists.
-- `proof.go:14,45,118,155` removes singular `resource`/`service` false rejections while rejecting
-  office-address/section headings, matches titles by containment or word agreement, extracts
-  discovery-only slug candidates, and cleans/validates locations (rejecting `"×"`, `"Across India"`,
-  filter labels and prose while preserving balanced parentheses).
-- `crawler/internal/store/extraction_migrate_test.go:12` adds `041` to `crawlerMigrationVersions`.
-- `crawler/internal/platform/careerpage/reader_test.go:74,134,164,214-289` updates the three old
-  strict assertions (`TestReject` cross-section apply, `TestLocalEvidence` two-field JSON row,
-  `TestNoSlugOrPortalHandoff` slug discovery) and adds `TestLinksTitleMatchingAndMarkupFallback`,
-  `TestPageSectionsPageWideApplyAndEvidence`, `TestJSONTwoFieldsWithoutDuties` and
-  `TestLocationCleaning`.
+  groups opaque ID subpaths, checks `<aside>` apply CTAs on detail pages, decodes entities on
+  JSON-LD `JobPosting` titles in `proveDetail`, and falls back to plain HTML when JobPosting JSON-LD
+  is missing, broken or multi-posting.
+- `json.go` parses a single JSON document (up to depth 16 for nested `pageData`/`content`/`job_openings`),
+  handles ISO/text/epoch timestamps (`updatedAt`, `updated`, `modified`, `created`, `post date`, `"Dec 2025"`),
+  accepts object/list-of-object `department`/`category`/`location`, tries candidate title keys in order,
+  counts `>=200`-char descriptions containing duties/skills/experience cues as 2 fields, and falls back
+  to the public career page (keeping the row) when an apply address is absent or unusable (`mailto:`,
+  banned/HTTP external host, bare form name), while still rejecting menus, staff, products, courses, and emoji.
+- `proof.go` removes singular `resource`/`service` false rejections while rejecting office-address/section headings,
+  SEO plural-role + city service lines, and standalone `"Internship"`, strips leading symbols (`↡`) and
+  numeric ID prefixes (`16265 - `), decodes HTML entities (`&#8211;`), retains plurals and bracketed
+  suffixes (`Developers`, `Tester (QA)`, `( ASET )`), matches titles by containment or word agreement,
+  extracts discovery-only slug candidates, and cleans/validates locations.
+- `crawler/internal/store/extraction_migrate_test.go` expects `040,041,042,044` in `crawlerMigrationVersions`
+  and tests storing `oracle`, `successfactors`, and `careerpage` boards after migrations via `assertNewPlatformsStored`.
+- `crawler/internal/platform/careerpage/reader_test.go` includes `TestLinksTitleMatchingAndMarkupFallback`,
+  `TestPageSectionsPageWideApplyAndEvidence`, `TestJSONTwoFieldsWithoutDuties`, `TestLocationCleaning`,
+  `TestJSONExtendedPatterns`, and `TestPageTitlesPrefixesEntitiesAndServices`.
 - `crawler/internal/crawl/run.go:772,1340` shares the 40-detail budget by employer domain across
   boards and retries. A matching stored signature reuses the description and worksite. The budget
   counts detail fetches, with the normal HTTP client's retry policy. Verification starts without a
@@ -111,14 +117,14 @@ An inferred title from the URL, a service description and an employee story are 
   pagination or total cannot reveal a silently omitted page. Shared or ambiguous sections may be
   omitted. No claim of measured coverage is possible from reading alone.
 
-## Visible measurement (`78d0c94`, 2026-12-25)
+## Visible measurement (`87e25f0`, 2026-12-25)
 
 Measured via `check-visible.sh` on the 72 visible portals:
 
 | Mode | Wanted | Found | Given | Extra | Notes |
 |---|---:|---:|---:|---:|---|
 | `links` | 54 | 49 (90.7%) | 53 | 4 | Misses: `001` truncated detail (`1`), `003` page title `— India` vs slug `chennai` (`3`), `043` full `<h1>` vs abbreviated expected (`1`). |
-| `page` | 117 | 104 (88.9%) | 200 | 67 | Misses: `061`/`081` bullet lines (`2`), `063` testimonial (`1`), `071`/`073` HTML comments (`6`), `075` story (`1`), `077` product (`1`), `079` course (`2`). Extras are real jobs omitted by `expected.json` (`059`: 47, `057`: 10, `069`: 7, `071`: 4, `049`/`065`/`067`). |
+| `page` | 117 | 104 (88.9%) | 201 | 68 | Misses: `061`/`081` bullet lines (`2`), `063` testimonial (`1`), `071`/`073` HTML comments (`6`), `075` story (`1`), `077` product (`1`), `079` course (`2`). Extras are real jobs omitted by `expected.json` (`059`: 47, `057`: 10, `069`: 7, `071`: 4, `049`/`065`/`067`). |
 | `json` | 80 | 80 (100.0%) | 79 | 0 | All 80 wanted titles matched; 0 extra. |
 | `none` | 0 | 0 | 6 | 6 | `125` (`Tech Lead` template card + resume drop) and `137` (4 inline job cards with `mailto:`); all 13 empty/trap/unbacked portals gave 0. |
 
