@@ -22,27 +22,14 @@ func (r *FoldedCompany) project(group []storedEntry) {
 	r.Entries += len(group)
 	r.Today++
 	r.Titles = append(r.Titles, group[0].canonical)
-	anchor := keeper(group)
-	groups := []storedEntry{group[anchor]}
-	for i, e := range group {
+	for _, e := range group {
 		if e.label == "" && len(group) > 1 {
 			r.Unknown++
 		}
-		if i == anchor {
-			continue
-		}
-		found := false
-		for _, g := range groups {
-			if belongs(e, g) {
-				found = true
-				break
-			}
-		}
-		if !found {
-			groups = append(groups, e)
-		}
 	}
-	for _, g := range groups {
+	groups := partition(group)
+	for _, part := range groups {
+		g := part[0]
 		title := g.label
 		if title == "" {
 			title = g.canonical

@@ -272,7 +272,7 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
 		       j.experience_min, j.experience_max,
 		       j.salary_min, j.salary_max, j.salary_currency, j.salary_period,
 		       j.department, j.team,
-		       j.locations, j.country_codes, j.work_mode, j.remote_scope, j.location_unknown,
+		       COALESCE(s.source_locations,j.locations), j.country_codes, j.work_mode, j.remote_scope, j.location_unknown,
 		       s.requisition_id, s.apply_url, s.apply_url_norm,
 		       j.seniority, j.office_days, j.shift, j.education_level, j.min_cgpa,
 		       j.batch_years, j.notice_period_max_days, j.stipend_min, j.stipend_max,

@@ -140,6 +140,13 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 			p.PostedAt = move.posted
 		}
 		if ex, ok := existing[p.SourceJobID]; ok && !moving {
+			if anchor, split := catalog.repair[ex.JobID]; split && anchor.board == in.BoardID && anchor.id == p.SourceJobID {
+				// Its own hash may still match even when a sibling overwrote the job.
+				ex.Hash = nil
+				if p.PostedAt == nil {
+					p.PostedAt = ex.PostedAt
+				}
+			}
 			changed, err := s.touchSource(ctx, tx, ex, p, cities, in.Ladder, in.Platform)
 			if err != nil {
 				return ApplyResult{}, err
@@ -188,6 +195,9 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 			}
 		}
 		res.New++
+	}
+	if err := catalog.restore(ctx, tx); err != nil {
+		return ApplyResult{}, err
 	}
 	// One write per board, including unchanged and newly ineligible sources.
 	// No source is created for a filtered listing.

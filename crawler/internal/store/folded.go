@@ -65,30 +65,50 @@ func readEntry(rows pgx.Rows) (int64, string, storedEntry, error) {
 
 // Prefer the title the user saw, then the link, then the oldest source.
 // The input is ordered by first observation and row ID.
-func keeper(group []storedEntry) int {
-	best, score := 0, -1
-	for i, e := range group {
-		n := 0
-		if e.title == titleKey(e.canonical) {
+func affinity(e storedEntry) int {
+	n := 0
+	if e.title == titleKey(e.canonical) {
+		n += 8
+		if e.label == e.canonical {
 			n += 4
-			if e.label != "" {
-				n++
-			}
 		}
-		if e.url != "" && e.url == e.link {
-			n += 2
-		}
-		if n > score {
-			best, score = i, n
+		if e.label != "" {
+			n++
 		}
 	}
-	return best
+	if e.url != "" && e.url == e.link {
+		n += 2
+	}
+	return n
+}
+
+// A shared requisition from a third board must not bridge two titles on
+// the same board. Check every member before admitting another source.
+func partition(group []storedEntry) [][]storedEntry {
+	slices.SortStableFunc(group, func(a, b storedEntry) int { return affinity(b) - affinity(a) })
+	var parts [][]storedEntry
+	for _, e := range group {
+		selected := -1
+		for i, part := range parts {
+			if belongs(e, part[0]) && !slices.ContainsFunc(part, func(other storedEntry) bool { return !e.compatible(other.identity) }) {
+				selected = i
+				break
+			}
+		}
+		if selected < 0 {
+			parts = append(parts, []storedEntry{e})
+		} else {
+			parts[selected] = append(parts[selected], e)
+		}
+	}
+	return parts
 }
 
 type catalog struct {
 	byKey   map[string][]identity
 	members map[int64][]identity
 	moved   map[string]storedEntry
+	repair  map[int64]storedEntry
 }
 
 func (c *catalog) add(a identity) {
@@ -116,7 +136,10 @@ func loadCatalog(ctx context.Context, tx pgx.Tx, in ApplyInput) (*catalog, error
 	for _, id := range in.PresentSourceIDs {
 		present[id] = true
 	}
-	c := &catalog{map[string][]identity{}, map[int64][]identity{}, map[string]storedEntry{}}
+	c := &catalog{
+		byKey: map[string][]identity{}, members: map[int64][]identity{},
+		moved: map[string]storedEntry{}, repair: map[int64]storedEntry{},
+	}
 	var group []storedEntry
 	for rows.Next() {
 		_, _, e, err := readEntry(rows)
@@ -131,6 +154,9 @@ func loadCatalog(ctx context.Context, tx pgx.Tx, in ApplyInput) (*catalog, error
 			if p, ok := current[e.id]; ok {
 				e.identity = identify(in.BoardID, e.job, p)
 				e.label = p.Title
+				if p.PostedAt != nil {
+					e.posted = p.PostedAt
+				}
 			} else if !in.Truncated {
 				e.absent = !present[e.id]
 			}
@@ -165,15 +191,20 @@ func belongs(e, anchor storedEntry) bool {
 }
 
 func (c *catalog) plan(group []storedEntry, board int64, current map[string]Posting) {
-	anchor := group[keeper(group)]
-	for _, e := range group {
-		_, seen := current[e.id]
-		if e.board == board && seen && (e.board != anchor.board || e.id != anchor.id) &&
-			!belongs(e, anchor) {
-			c.moved[e.id] = e
-			continue
+	if len(group) == 1 {
+		c.add(group[0].identity)
+		return
+	}
+	parts := partition(group)
+	for i, part := range parts {
+		for _, e := range part {
+			if _, seen := current[e.id]; i != 0 && e.board == board && seen {
+				c.moved[e.id] = e
+				c.repair[e.job] = parts[0][0]
+				continue
+			}
+			c.add(e.identity)
 		}
-		c.add(e.identity)
 	}
 }
 
@@ -219,7 +250,7 @@ func (c *catalog) findDup(ctx context.Context, tx pgx.Tx, board int64, p Posting
 	}
 	checked := map[int64]bool{}
 	for _, b := range c.byKey["t"+a.title] {
-		if checked[b.job] || !c.accepts(a, b.job) {
+		if checked[b.job] {
 			continue
 		}
 		if a.req != "" && b.req != "" && a.req != b.req {
@@ -229,6 +260,9 @@ func (c *catalog) findDup(ctx context.Context, tx pgx.Tx, board int64, p Posting
 			continue
 		}
 		checked[b.job] = true
+		if !c.accepts(a, b.job) {
+			continue
+		}
 		var desc []byte
 		if err := tx.QueryRow(ctx, "SELECT description FROM jobs.jobs WHERE id=$1", b.job).Scan(&desc); err != nil {
 			return 0, err
@@ -247,4 +281,31 @@ func (c *catalog) accepts(a identity, job int64) bool {
 		}
 	}
 	return true
+}
+
+// Restore the dates of the retained job as well as the new rows. The source
+// timestamps predate the split and remain attached to the original source IDs.
+func (c *catalog) restore(ctx context.Context, tx pgx.Tx) error {
+	for job, anchor := range c.repair {
+		if _, err := tx.Exec(ctx, `UPDATE jobs.jobs SET first_seen_at=(
+    SELECT min(first_seen_at) FROM jobs.job_sources WHERE job_id=$1
+  ) WHERE id=$1`, job); err != nil {
+			return err
+		}
+		if anchor.posted != nil {
+			if err := writePublicationDate(ctx, tx, job, anchor.posted); err != nil {
+				return err
+			}
+		}
+		changed, err := reconcileJob(ctx, tx, job)
+		if err != nil {
+			return err
+		}
+		if changed {
+			if _, err := bumpHoldRevision(ctx, tx); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

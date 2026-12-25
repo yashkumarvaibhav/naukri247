@@ -43,7 +43,7 @@ func TestDistinctQuillLinks(t *testing.T) {
 	in := quillBoard(t, s, "greenhouse")
 	var rows []Posting
 	for i := 1; i <= 63; i++ {
-		rows = append(rows, quillJob(i, "Engineer "+strconv.Itoa(i)))
+		rows = append(rows, quillJob(i, "Engineer"))
 	}
 	if r := applyQuill(t, s, in, rows...); r.New != 63 {
 		t.Fatal(r)
@@ -78,6 +78,9 @@ func TestQuillCitiesAndReplacement(t *testing.T) {
 	if r := applyQuill(t, s, in, rows...); r.New != 1 || r.Merged != 4 {
 		t.Fatal(r)
 	}
+	if r := applyQuill(t, s, in, rows...); r.Unchanged != 5 {
+		t.Fatal(r)
+	}
 	if r := applyQuill(t, s, in, quillJob(6, "Cloud Engineer")); r.Merged != 1 {
 		t.Fatal(r)
 	}
@@ -107,6 +110,7 @@ func TestHealQuillSavedJob(t *testing.T) {
 	q.PostedAt = &posted
 	for i := 0; i < 2; i++ {
 		applyQuill(t, s, in, q, p)
+		q.PostedAt = nil
 		var ok bool
 		err := s.pool.QueryRow(ctx, `SELECT count(*)=2 AND bool_and(CASE WHEN s.source_job_id='1' THEN j.id=$1 AND j.title=$2 AND j.id IN (SELECT job_id FROM jobs.quill_saved)
  ELSE j.id<>$1 AND j.title=$3 AND j.posted_at=$4 AND j.first_seen_at=s.first_seen_at END)
@@ -143,5 +147,27 @@ func TestQuillPreviewAndCrossBoardText(t *testing.T) {
 	q.Title = "Editor"
 	if r := applyQuill(t, s, b, q, senior); r.New != 1 {
 		t.Fatal(r)
+	}
+}
+
+func TestQuillBoardBridge(t *testing.T) {
+	group := []storedEntry{
+		{identity: identity{board: 2, title: "editor", req: "R"}, canonical: "Engineer", label: "Editor"},
+		{identity: identity{board: 1, title: "engineer", req: "R", url: "a"}, canonical: "Engineer", label: "Engineer", link: "a"},
+		{identity: identity{board: 2, title: "engineer", req: "R"}, canonical: "Engineer", label: "Engineer"},
+	}
+	if parts := partition(group); len(parts) != 2 || len(parts[0]) != 2 || parts[1][0].label != "Editor" {
+		t.Fatal(parts)
+	}
+}
+
+func TestQuillNearText(t *testing.T) {
+	var words []string
+	for i := 0; i < 100; i++ {
+		words = append(words, "task"+strconv.Itoa(i))
+	}
+	body := strings.Join(words, " ")
+	if !similarBody(body, body+" updated") || similarBody(body, strings.Repeat("Other duties ", 100)) {
+		t.Fatal("unexpected near-text verdict")
 	}
 }
