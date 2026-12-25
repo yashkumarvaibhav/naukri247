@@ -30,6 +30,7 @@ test("opening the link asks nobody and changes nothing, whoever opens it", async
     assert.equal(response.headers.get("x-robots-tag"), "noindex");
     assert.equal(response.headers.has("set-cookie"), false);
     assert.match(main(html), new RegExp(`<form method="post" action="/alerts/off\\?key=${KEY}"><input type="hidden" name="alerts" value="off"><button class="btn" type="submit">Turn off job alerts</button></form>`));
+    assert.equal(html.match(/<link rel="preload" href="\/fonts\/[a-z-]+\.woff2" [^>]* referrerpolicy="no-referrer">/g)?.length, 2);
     // The key is in the forms of this page and in no link or theme field.
     assert.equal(html.split(KEY).length - 1, 2);
   }

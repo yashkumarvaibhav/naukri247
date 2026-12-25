@@ -81,6 +81,8 @@ function shell(options: {
   main: string;
   /** D-064 preview only. og:description is the company name, not the job description. */
   openGraph?: { title: string; description: string; url: string };
+  /** More head elements, fixed markup only. */
+  head?: string;
   signInHref?: string;
   signUpHref?: string;
 }): string {
@@ -165,6 +167,7 @@ function shell(options: {
   ${openGraph}
   <title>${escapeHtml(options.title)}</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  ${options.head ?? ""}
   <style>${SITE_CSS}${home ? LANDING_CSS : options.current === "admin" ? ADMIN_CSS : TRACKER_CSS}${options.current === "coverage" ? COVERAGE_CSS : ""}</style>
 </head>
 <body${home ? ' class="landing-page"' : ""}>
@@ -639,7 +642,11 @@ export function renderAccounts(snapshot: PreviewSnapshot | null, meta: SnapshotM
 }
 
 export function renderAlertsOff(chrome: Chrome, main: string): string {
-  return shell({ title: "Job alerts — naukri24x7", chrome, current: "other", snapshot: null, meta: null, main });
+  // The address of this page holds a key. Chromium sends the full address when an inline stylesheet asks for a
+  // font, whatever the page's referrer policy says. These requests come first and send none.
+  const head = ["bricolage-grotesque", "dm-sans"].map((font) =>
+    `<link rel="preload" href="/fonts/${font}.woff2" as="font" type="font/woff2" crossorigin referrerpolicy="no-referrer">`).join("\n  ");
+  return shell({ title: "Job alerts — naukri24x7", chrome, current: "other", snapshot: null, meta: null, main, head });
 }
 
 export function renderAccountDeleted(chrome: Chrome): string {
