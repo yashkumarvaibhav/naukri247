@@ -19,7 +19,10 @@ test("privacy is public during API outages and linked from the footer", async ({
   await expect(page.locator("article")).not.toContainText("Separate R2 backups");
   await expect(page.locator("article")).not.toContainText("kept on the API server");
   await expect(page.locator("article")).toContainText("a private copy in Cloudflare R2 in Asia-Pacific only when private storage is configured");
-  await expect(page.locator("article")).toContainText("Updated 2026-12-13");
+  await expect(page.locator("article")).toContainText("Updated 2026-12-25");
+  await expect(page.locator("article")).toContainText("How we double-check Strong matches");
+  await expect(page.locator("article")).toContainText("gets only the facts named in");
+  await expect(page.locator("article")).not.toContainText("never goes to our shared crawl server");
   await expect(page.locator("article")).toContainText("The site owner can view your saved profile, including your contact details, to run this pilot: answering support requests, checking safety and abuse, and checking job matches. Staff can't see it, every view is logged, and we never sell or share it.");
   await expect(page.locator("article")).not.toContainText("Your profile is private to your account in this pilot.");
   await expect(page.locator("article")).toContainText("Your tracker, including application notes and referrals, is private to your account.");

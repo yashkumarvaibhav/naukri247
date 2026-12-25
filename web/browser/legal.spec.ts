@@ -9,7 +9,7 @@ test("all footer destinations resolve and both notices fit", async ({ page }) =>
       await expect(page.locator("article h2")).toHaveCount(16);
       await expect(page.locator("article")).toContainText("Last updated: 2026-12-13");
     }
-    if (path === "/privacy") await expect(page.locator(".purposes tbody tr")).toHaveCount(9);
+    if (path === "/privacy") await expect(page.locator(".purposes tbody tr")).toHaveCount(10);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     const footer = page.locator(path === "/signin" ? ".auth-links" : "footer");
     await expect(footer.locator('a[href="/terms"]')).toHaveText(path === "/" ? "Terms" : "Terms of Use");

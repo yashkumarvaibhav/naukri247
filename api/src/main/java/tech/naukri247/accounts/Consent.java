@@ -6,7 +6,7 @@ final class Consent {
   private Consent() {}
 
   static final LocalDate TERMS = LocalDate.parse("2026-12-13");
-  static final LocalDate PRIVACY = LocalDate.parse("2026-12-13");
+  static final LocalDate PRIVACY = LocalDate.parse("2026-12-25");
 
   static void require(Object accepted) {
     if (!Boolean.TRUE.equals(accepted)) throw new ApiError(400, "acceptance_required");
