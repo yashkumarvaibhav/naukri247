@@ -12,6 +12,8 @@ export const test = base.extend({
   context: async ({ context }, use) => {
     await onlyLoopback(context);
     await use(context);
+    // A request may still be on its way when a test ends.
+    await context.unrouteAll({ behavior: "ignoreErrors" });
   },
 });
 export { expect };
