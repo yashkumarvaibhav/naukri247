@@ -99,11 +99,11 @@ final class MatchingJobs {
     if (System.nanoTime() - deadline >= 0) return Map.of();
     var matches = new HashMap<Long, BrowseMatch>();
     var points = read.points(prepared, query);
-    for (var row : read.browseOpenings(ids, points != null)) {
+    for (var row : read.browseOpenings(ids, points != null, points != null && points.combined())) {
       var opening = row.opening();
       var score =
           scorer.scorePrepared(
-              prepared, query, opening, points == null ? 0 : points.of(opening.id(), row.text()));
+              prepared, query, opening, JobVectors.Signal.of(points, opening.id(), row.text()));
       boolean outsideRange = score.experienceOutsideRange(query);
       matches.put(
           opening.id(),
@@ -168,11 +168,15 @@ final class MatchingJobs {
     var query = inputs.search();
     var person = Matching.ProfileSignals.fromDocument(saved.doc);
     var prepared = scorer.prepare(person, query.asOf());
-    var where = read.filters(user, query, person);
+    // Pin the policy before constructing even the first SQL predicate. A continuation uses
+    // its original scale even if a refresh has paused or resumed scoring since the ranking.
+    var points = snapshot == null ? read.points(prepared, query) : null;
+    boolean combined = snapshot == null ? points != null && points.combined() : snapshot.combined();
+    var where = read.filters(user, query, person, combined);
     if (snapshot == null) {
       jobs.admit("matching-rank:" + user, 8);
       String key = jobs.a.crypto.token();
-      snapshot = rank(user, saved.version, inputs, filterKey, prepared, where, now);
+      snapshot = rank(user, saved.version, inputs, filterKey, prepared, where, now, points);
       Page page = page(snapshot, key, 0, prepared, query, where, false);
       if (page.next != null) snapshots.put(key, snapshot, now);
       return page;
@@ -195,24 +199,30 @@ final class MatchingJobs {
       String filterKey,
       Matching.PreparedSkills prepared,
       MatchingJobsRead.Where where,
-      Instant now) {
+      Instant now,
+      JobVectors.Points signals) {
     var query = inputs.search();
-    var ranking = new Ranking(scorer, prepared, inputs, read.points(prepared, query));
-    boolean moved = ranking.points != null;
+    var ranking = new Ranking(scorer, prepared, inputs, signals);
+    boolean moved = signals != null;
     var batch = read.candidates(where, CANDIDATE_CAP, moved, ranking::add);
     var ranked = ranking.sorted();
     long[] ids = new long[ranked.size()];
-    byte[] scores = new byte[ranked.size()];
-    byte[] bands = new byte[ranked.size()];
-    byte[] points = moved ? new byte[ranked.size()] : null;
+    // MA-14 always recomputes the card, so its three bytes can all hold the cosine.
+    byte[] scores = where.combined ? null : new byte[ranked.size()];
+    byte[] bands = where.combined ? null : new byte[ranked.size()];
+    byte[] points = moved ? new byte[ranked.size() * (where.combined ? 3 : 1)] : null;
     long[] texts = moved ? new long[ranked.size()] : null;
     for (int i = 0; i < ranked.size(); i++) {
-      ids[i] = ranked.get(i).id;
-      scores[i] = ranked.get(i).score;
-      bands[i] = (byte) ranked.get(i).band;
-      if (!moved) continue;
-      points[i] = ranked.get(i).points;
-      texts[i] = ranked.get(i).text;
+      var row = ranked.get(i);
+      ids[i] = row.id;
+      if (where.combined) {
+        ScoringF.store(points, i, row.signal.cosine());
+      } else {
+        scores[i] = row.score;
+        bands[i] = (byte) row.band;
+        if (moved) points[i] = (byte) row.signal.points();
+      }
+      if (moved) texts[i] = row.text;
     }
     return new Snapshot(
         user,
@@ -243,20 +253,15 @@ final class MatchingJobs {
     int end = Math.min(Jobs.PAGE, live.size());
     for (int i = 0; i < end; i++) {
       var job = live.get(i);
-      // The points of the ranking stay, also when a vector arrives while the user scrolls. But they
-      // belong to the text of that moment. A job with a new text keeps its place in the list and
-      // gets the score of its current facts without points.
-      int points = snapshot.points == null ? 0 : snapshot.points[job.position()];
-      boolean newText = snapshot.texts != null && snapshot.texts[job.position()] != job.text();
-      var current = scorer.scorePrepared(prepared, query, job.opening(), newText ? 0 : points);
-      // Role updates can change the score without changing text. Refresh the card in
-      // its ranked position, retaining only the original, text-bound MA-12 adjustment.
-      boolean currentFacts = newText || read.labels.enabled();
+      var current = scorer.scorePrepared(
+          prepared, query, job.opening(), snapshot.signal(job.position(), job.text()));
+      boolean currentFacts = where.combined || read.labels.enabled()
+          || (snapshot.texts != null && snapshot.texts[job.position()] != job.text());
       int score = currentFacts ? current.score() : snapshot.scores[job.position()];
       var card = job.card();
       var labels = job.opening().subdomains();
       card.put("subdomains", labels);
-      if (read.labels.enabled()) {
+      if (where.combined || read.labels.enabled()) {
         var fields = read.labels.fields(labels, List.of());
         if (!fields.isEmpty()) card.put("domains", fields);
       }
@@ -294,7 +299,7 @@ final class MatchingJobs {
         reasons
             .experience()
             .replace("your " + Matching.searchYears(query), "your search")
-            .replaceFirst(", [0-9]+ years? outside your search\\.$", ", outside your search.");
+            .replaceFirst("(?m), [0-9]+ years? outside your search\\.$", ", outside your search.");
     String location = reasons.location().replace("; you're open to relocate", "");
     return new Matching.Reasons(
         reasons.matchedSkills(), reasons.missingSkills(), experience, location, reasons.role());
@@ -336,7 +341,7 @@ final class MatchingJobs {
   private record Saved(long version, JsonNode doc) {}
 
   /** {@code text} is the full version of the text the points belong to. */
-  record Ranked(long id, byte score, int band, byte points, long text) {}
+  record Ranked(long id, byte score, int band, JobVectors.Signal signal, long text) {}
 
   /** Feed candidates in SQL order (listed_at DESC, id DESC) before the stable sort. */
   static final class Ranking {
@@ -361,7 +366,7 @@ final class MatchingJobs {
 
     void add(Matching.JobOpening opening, long text) {
       var query = inputs.search();
-      int moved = points == null ? 0 : points.of(opening.id(), text);
+      var moved = JobVectors.Signal.of(points, opening.id(), text);
       var score = scorer.scorePrepared(prepared, query, opening, moved);
       if (query.minimumMatchPercent() != null && score.score() < query.minimumMatchPercent())
         return;
@@ -370,7 +375,7 @@ final class MatchingJobs {
         showMore = true;
         return;
       }
-      ranked.add(new Ranked(opening.id(), (byte) score.score(), band, (byte) moved, text));
+      ranked.add(new Ranked(opening.id(), (byte) score.score(), band, moved, text));
     }
 
     List<Ranked> sorted() {
@@ -397,7 +402,19 @@ final class MatchingJobs {
       byte[] points,
       long[] texts,
       boolean narrowed,
-      boolean hasShowMore) {}
+      boolean hasShowMore) {
+    boolean combined() {
+      return scores == null;
+    }
+
+    JobVectors.Signal signal(int index, long text) {
+      if (texts == null) return JobVectors.Signal.PLAIN;
+      boolean same = texts[index] == text;
+      if (combined())
+        return new JobVectors.Signal(0, true, same ? ScoringF.restore(points, index) : Double.NaN);
+      return new JobVectors.Signal(same ? points[index] : 0, false, Double.NaN);
+    }
+  }
 
   /**
    * Private process memory. Payload is at most 64 × 20,000 entries of one long and two bytes. With

@@ -241,6 +241,44 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void combinedDigestUsesTheSameCutoffAsForYouAndBrowse() throws Exception {
+    var user = user("combined", true);
+    optIn(user);
+    clock.advance(Duration.ofMinutes(1));
+    for (int i = 1; i <= 2; i++) {
+      job(i, "Bengaluru", clock.instant(), STRONG, List.of());
+      vector(i, 16);
+    }
+    crawlerSql(
+        """
+        INSERT INTO jobs.job_roles VALUES
+          (150001, '{full_stack}', 'full_stack', 0.2, 'v1', 3.6),
+          (150002, '{full_stack}', 'full_stack', 0.2, 'v1', 2.5)
+        """);
+    crawlerSql(
+        """
+        INSERT INTO jobs.job_vector_state
+          (model, recipe, finished_at, published_jobs, jobs_with_vector)
+        VALUES ('BAAI/bge-small-en-v1.5', 'r1', now(), 2, 2)
+        """);
+    try {
+      meaning.use(ScoringF.RULE);
+      vectors.refresh();
+      var page = matchingJobs.search(user.id, filters("{\"includeCompanies\":[\"Synthetic Alert Company\"]}"), null);
+      assertEquals(89, score(page, 1));
+      assertEquals(83, score(page, 2));
+      var browse = matchingJobs.browseMatches(user.id, new Long[] {BASE + 1, BASE + 2});
+      for (int i = 1; i <= 2; i++) assertEquals(score(page, i), browse.get(BASE + i).percent());
+      accounts.transaction(
+          () -> searches.saveDefault(user.id, 0, filters("{\"minimumMatchPercent\":89}")));
+      dispatch(publisher);
+      assertEquals(List.of(BASE + 1), mail.ids(0));
+    } finally {
+      switchMeaningOff();
+    }
+  }
+
+  @Test
   void digestsUseTheMovedPercent() throws Exception {
     var user = twoJobsWithVectors();
     try {
@@ -325,9 +363,10 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
 
   @Test
   void switchedOffTheDigestsAreTheOnesFromBeforeTheFeature() throws Exception {
-    try (var reads = SqlGate.counter("role_labels")) {
+    try (var reads = SqlGate.counter("role_labels"); var levels = SqlGate.counter("job_level")) {
       assertAsBeforeMeaning("digests-before-meaning.json", answersForFixedDigests());
       assertEquals(0, reads.seen());
+      assertEquals(0, levels.seen());
     }
   }
 

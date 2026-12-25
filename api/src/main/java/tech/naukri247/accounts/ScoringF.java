@@ -43,4 +43,21 @@ final class ScoringF {
     if (years <= 5) return 2.4;
     return years <= 8 ? 3.0 : 3.6;
   }
+
+  // Loaded.cosine divides two floats. Between 0.5 and 1 each float is an exact multiple of
+  // 2^-24. Outside that interval either role setting saturates. Zero encodes no vector.
+  // Retain every significant bit in the three bytes previously used for score, band and points.
+  static void store(byte[] bytes, int index, double cosine) {
+    int code = Double.isNaN(cosine) ? 0 : 1 + (int) ((Math.clamp(cosine, 0.5, 1) - 0.5) * (1 << 24));
+    int offset = 3 * index;
+    bytes[offset] = (byte) (code >>> 16);
+    bytes[offset + 1] = (byte) (code >>> 8);
+    bytes[offset + 2] = (byte) code;
+  }
+
+  static double restore(byte[] bytes, int index) {
+    int offset = 3 * index;
+    int code = (bytes[offset] & 255) << 16 | (bytes[offset + 1] & 255) << 8 | (bytes[offset + 2] & 255);
+    return code == 0 ? Double.NaN : 0.5 + (code - 1) / 16777216.0;
+  }
 }

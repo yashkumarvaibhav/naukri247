@@ -70,7 +70,8 @@ final class MatchingJobsRead {
     void accept(Matching.JobOpening opening, long text);
   }
 
-  private String facts(boolean texts) {
+  private String facts(boolean texts, boolean combined) {
+    if (combined) return ROLE_FACTS + ",text_version,job_level";
     String columns = labels.enabled() ? ROLE_FACTS : SCORER_FACTS;
     return texts ? columns + ",text_version" : columns;
   }
@@ -95,14 +96,14 @@ final class MatchingJobsRead {
           int[] count = {0};
           read.query(
               "SELECT id,locations,experience_min,experience_max,"
-                  + facts(texts)
+                  + facts(texts, filters.combined)
                   + " FROM "
                   + VIEW
                   + filters.sql
                   + " ORDER BY listed_at DESC, id DESC LIMIT ?",
               (RowCallbackHandler)
                   rs -> {
-                    if (count[0]++ < cap) score.accept(opening(rs), text(rs, texts));
+                    if (count[0]++ < cap) score.accept(opening(rs, filters.combined), text(rs, texts));
                   },
               args.toArray());
           return new Batch(watermark, count[0] > cap);
@@ -135,14 +136,18 @@ final class MatchingJobsRead {
   record BrowseOpening(Matching.JobOpening opening, long text) {}
 
   List<BrowseOpening> browseOpenings(Long[] ids, boolean texts) {
+    return browseOpenings(ids, texts, false);
+  }
+
+  List<BrowseOpening> browseOpenings(Long[] ids, boolean texts, boolean combined) {
     if (ids.length == 0 || ids.length > Jobs.PAGE) return List.of();
     return read.query(
         "SELECT id,locations,experience_min,experience_max,"
-            + facts(texts)
+            + facts(texts, combined)
             + " FROM "
             + VIEW
             + " WHERE id = ANY (?::bigint[])",
-        (rs, i) -> new BrowseOpening(opening(rs), text(rs, texts)),
+        (rs, i) -> new BrowseOpening(opening(rs, combined), text(rs, texts)),
         new SqlArrayValue("bigint", (Object[]) ids));
   }
 
@@ -159,14 +164,14 @@ final class MatchingJobsRead {
     return read.query(
         "SELECT id, left(title,200) AS title, left(company,160) AS company,"
             + " locations,experience_min,experience_max,"
-            + facts(texts)
+            + facts(texts, filters.combined)
             + " FROM "
             + VIEW
             + filters.sql
             + " ORDER BY id LIMIT ?",
         (rs, i) ->
             new AlertOpening(
-                opening(rs), text(rs, texts), rs.getString("title"), rs.getString("company")),
+                opening(rs, filters.combined), text(rs, texts), rs.getString("title"), rs.getString("company")),
         args.toArray());
   }
 
@@ -180,7 +185,7 @@ final class MatchingJobsRead {
     // window by primary key for the cards, including a lookahead. If too many jobs
     // disappeared, use the original full seek in one statement for a consistent page.
     int window = 2 * Jobs.PAGE;
-    if (labels.enabled() && ids.length - start > window) {
+    if ((filters.combined || labels.enabled()) && ids.length - start > window) {
       var nearby = seek(ids, start, window, filters, texts);
       if (nearby.size() > Jobs.PAGE) return nearby;
     }
@@ -203,7 +208,7 @@ final class MatchingJobsRead {
             + Jobs.CARD_COLUMNS
             + ",published.fresher_reason,published.last_checked_at"
             + ","
-            + facts(texts)
+            + facts(texts, filters.combined)
             + ",pay_min,pay_max,pay_unit,pay_basis,"
             + "stipend_min,stipend_max,stipend_unit,ranked.ord"
             + " FROM unnest(?::bigint[]) WITH ORDINALITY AS ranked(id, ord)"
@@ -218,7 +223,7 @@ final class MatchingJobsRead {
             new LiveRow(
                 start + rs.getInt("ord") - 1,
                 Jobs.card(rs),
-                opening(rs),
+                opening(rs, filters.combined),
                 text(rs, texts),
                 pay(rs, "pay"),
                 pay(rs, "stipend")),
@@ -246,11 +251,12 @@ final class MatchingJobsRead {
             prefix.equals("pay") ? rs.getString("pay_basis") : null);
   }
 
-  private static Matching.JobOpening opening(ResultSet rs) throws SQLException {
+  private static Matching.JobOpening opening(ResultSet rs, boolean combined) throws SQLException {
     Integer min = rs.getObject("experience_min", Integer.class);
     Integer max = rs.getObject("experience_max", Integer.class);
     return Matching.JobOpening.builder()
         .id(rs.getLong("id"))
+        .jobLevel(combined ? rs.getObject("job_level", Double.class) : null)
         .fresherTier(rs.getString("fresher_tier"))
         .subdomains(strings(rs, "subdomains"))
         .seniority(rs.getString("seniority"))
@@ -294,6 +300,16 @@ final class MatchingJobsRead {
   }
 
   static final class Where {
+    final boolean combined;
+
+    Where() {
+      this(false);
+    }
+
+    Where(boolean combined) {
+      this.combined = combined;
+    }
+
     final StringBuilder sql = new StringBuilder(" WHERE true");
     final List<Object> args = new ArrayList<>();
 
@@ -304,9 +320,14 @@ final class MatchingJobsRead {
   }
 
   Where filters(long user, Matching.SearchQuery query, Matching.ProfileSignals profile) {
-    var where = new Where();
+    return filters(user, query, profile, false);
+  }
+
+  Where filters(
+      long user, Matching.SearchQuery query, Matching.ProfileSignals profile, boolean combined) {
+    var where = new Where(combined);
     where.and(Tracker.visibleJob("id"), user);
-    if (labels.enabled()) {
+    if (combined || labels.enabled()) {
       if (query.field() != null)
         where.and(
             "("
