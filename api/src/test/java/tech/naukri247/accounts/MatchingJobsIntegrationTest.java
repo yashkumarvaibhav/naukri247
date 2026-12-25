@@ -1157,9 +1157,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     String years = "\"experienceMin\":0,\"experienceMax\":1";
     var filters = Profiles.JSON.readTree(search(years, null)).path("filters");
     searchData(200, "PUT", "/default", person, "{\"version\":0,\"filters\":" + filters + "}");
-    turnMeaningOn();
-    meaning.use(ScoringF.RULE);
-    vectors.refresh();
+    turnCombinedOn();
     var ranked = page(person, search(years, null));
     assertEquals(
         List.of(
@@ -1212,9 +1210,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
           (100003, '{backend}', 'backend', 0.2, 'v1', 3.6125),
           (100004, '{full_stack}', 'full_stack', 0.2, 'v1', 4)
         """);
-    turnMeaningOn();
-    meaning.use(ScoringF.RULE);
-    vectors.refresh();
+    turnCombinedOn();
     String years = "\"experienceMin\":0,\"experienceMax\":1";
     var expected =
         List.of(
@@ -1224,14 +1220,74 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             "100004=58 Possible match");
     assertEquals(expected, percents(page(person, search(years, null))));
     assertEquals(
-        List.of(),
-        slugs(page(person, search(years + ",\"minimumMatchPercent\":60", null))));
+        List.of("100004", "100003", "100002", "100001"),
+        slugs(page(person, search(years + ",\"sort\":\"newest\"", null))));
+    assertEquals(
+        List.of(), slugs(page(person, search(years + ",\"minimumMatchPercent\":60", null))));
     try (var c = crawler()) {
       for (int i = 5; i <= 24; i++) job(c, 100000 + i, "Pune", 1, 1, STACK);
     }
     var first = page(person, search(years, null));
     assertEquals(Collections.nCopies(20, 74), scores(first));
     assertEquals(expected, percents(page(person, search(years, (String) first.get("next")))));
+  }
+
+  @Test
+  void combinedNeedsFreshLevelCoverageButStandaloneMeaningDoesNot() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      job(c, 100001, "Pune", 1, 1, GO);
+      job(c, 100002, "Pune", 1, 1, GO);
+    }
+    vectorsFor(100001, 16, 100002, 16);
+    crawlerSql(
+        """
+        INSERT INTO jobs.job_roles VALUES
+          (100001, '{full_stack}', 'full_stack', 0.2, 'v1', 1.2),
+          (100002, '{frontend}', 'frontend', 0.2, 'v1', 1.2)
+        """);
+    turnMeaningOn();
+    assertEquals(List.of(77, 77), scores(page(person, search("\"experienceMax\":1", null))));
+    var plain = List.of("100002=62 Good match", "100001=62 Good match");
+    meaning.use(ScoringF.RULE);
+    vectors.refresh();
+    assertEquals(plain, meaningPercents(person)); // No level pass yet.
+    crawlerSql(
+        """
+        UPDATE jobs.job_vector_state SET levels_finished_at=now()-interval '73 hours',
+          level_published_jobs=100, jobs_with_level=100
+        """);
+    vectors.refresh();
+    assertEquals(plain, meaningPercents(person));
+    crawlerSql("UPDATE jobs.job_vector_state SET levels_finished_at=now(), jobs_with_level=89");
+    vectors.refresh();
+    assertEquals(plain, meaningPercents(person));
+    crawlerSql("UPDATE jobs.job_vector_state SET jobs_with_level=90");
+    vectors.refresh();
+    var active = List.of("100001=72 Good match");
+    assertEquals(active, meaningPercents(person));
+    crawlerSql("UPDATE jobs.job_vector_state SET levels_finished_at=now()-interval '4 days'");
+    // No request-time state read. Only the background refresh changes availability.
+    assertEquals(active, meaningPercents(person));
+    vectors.refresh();
+    assertEquals(plain, meaningPercents(person));
+    crawlerSql("UPDATE jobs.job_vector_state SET levels_finished_at=now()");
+    vectors.refresh();
+    assertEquals(active, meaningPercents(person));
+
+    var time = new AtomicLong();
+    var cache = new JobVectors(jobs, meaning, 3, JobVectors.PAUSE, time::get);
+    for (String column : List.of("levels_finished_at", "finished_at")) {
+      crawlerSql(
+          "UPDATE jobs.job_vector_state SET " + column + "=now()-interval '71 hours 58 minutes'");
+      cache.refresh();
+      time.addAndGet(Duration.ofMinutes(1).toNanos());
+      assertEquals(2, cache.size());
+      time.addAndGet(Duration.ofMinutes(1).toNanos());
+      assertEquals(0, cache.size());
+      crawlerSql("UPDATE jobs.job_vector_state SET " + column + "=now()");
+    }
   }
 
   @Test
@@ -1252,9 +1308,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     String years = "\"experienceMin\":0,\"experienceMax\":1";
     meaning.use(ScoringF.RULE);
     assertEquals(Collections.nCopies(20, 85), scores(page(person, search(years, null))));
-    turnMeaningOn();
-    meaning.use(ScoringF.RULE);
-    vectors.refresh();
+    turnCombinedOn();
     var first = page(person, search(years, null));
     assertEquals(Collections.nCopies(20, 94), scores(first));
     crawlerSql("UPDATE jobs.job_vector_state SET jobs_with_vector=8");
@@ -2220,6 +2274,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         WHERE id BETWEEN 100001 AND 120005
         """);
     crawlerSql("UPDATE jobs.job_roles SET job_level=2.4 WHERE job_id BETWEEN 100001 AND 120005");
+    recordLevels();
     try (var c = crawler()) {
       JobSeed.analyzePublishedJobs(c);
     }
@@ -2360,6 +2415,21 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     return JobsIntegrationTest.jobs(page).stream()
         .map(job -> job.get("slug") + "=" + job.get("matchPercent") + " " + job.get("band"))
         .toList();
+  }
+
+  private static void recordLevels() throws Exception {
+    crawlerSql(
+        """
+        UPDATE jobs.job_vector_state SET levels_finished_at=now(),
+          level_published_jobs=published_jobs, jobs_with_level=published_jobs
+        """);
+  }
+
+  private void turnCombinedOn() throws Exception {
+    turnMeaningOn();
+    recordLevels();
+    meaning.use(ScoringF.RULE);
+    vectors.refresh();
   }
 
   /** The feature as the running API sees it after a finished vector run. */

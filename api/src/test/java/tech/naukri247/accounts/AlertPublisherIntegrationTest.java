@@ -258,8 +258,9 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     crawlerSql(
         """
         INSERT INTO jobs.job_vector_state
-          (model, recipe, finished_at, published_jobs, jobs_with_vector)
-        VALUES ('BAAI/bge-small-en-v1.5', 'r1', now(), 2, 2)
+          (model, recipe, finished_at, published_jobs, jobs_with_vector,
+           levels_finished_at, level_published_jobs, jobs_with_level)
+        VALUES ('BAAI/bge-small-en-v1.5', 'r1', now(), 2, 2, now(), 2, 2)
         """);
     try {
       meaning.use(ScoringF.RULE);
