@@ -1,0 +1,142 @@
+[ {
+  "method" : "POST",
+  "uri" : "https://api.resend.com/emails",
+  "timeout" : "PT10S",
+  "headers" : {
+    "Authorization" : "Bearer synthetic-test-key",
+    "Content-Type" : "application/json"
+  },
+  "body" : {
+    "subject" : "Your naukri24x7 sign-in code",
+    "text" : "Your naukri24x7 code is CODE. It works for 10 minutes. If you did not ask for this, ignore this email.",
+    "from" : "no-reply@naukri247.tech",
+    "to" : [ "mail-ci-signup@example.test" ]
+  }
+}, {
+  "method" : "POST",
+  "uri" : "https://api.resend.com/emails",
+  "timeout" : "PT10S",
+  "headers" : {
+    "Authorization" : "Bearer synthetic-test-key",
+    "Content-Type" : "application/json"
+  },
+  "body" : {
+    "subject" : "Your naukri24x7 sign-in code",
+    "text" : "Your naukri24x7 code is CODE. It works for 10 minutes. If you did not ask for this, ignore this email.",
+    "from" : "no-reply@naukri247.tech",
+    "to" : [ "mail-ci-reset@example.test" ]
+  }
+}, {
+  "method" : "POST",
+  "uri" : "https://api.resend.com/emails",
+  "timeout" : "PT10S",
+  "headers" : {
+    "Authorization" : "Bearer synthetic-test-key",
+    "Content-Type" : "application/json"
+  },
+  "body" : {
+    "subject" : "Your naukri24x7 sign-in code",
+    "text" : "Your naukri24x7 code is CODE. It works for 10 minutes. If you did not ask for this, ignore this email.",
+    "from" : "no-reply@naukri247.tech",
+    "to" : [ "mail-ci-member@example.test" ]
+  }
+}, {
+  "method" : "POST",
+  "uri" : "https://api.resend.com/emails",
+  "timeout" : "PT10S",
+  "headers" : {
+    "Authorization" : "Bearer synthetic-test-key",
+    "Content-Type" : "application/json"
+  },
+  "body" : {
+    "subject" : "Your naukri24x7 sign-in code",
+    "text" : "Your naukri24x7 code is CODE. It works for 10 minutes. If you did not ask for this, ignore this email.",
+    "from" : "no-reply@naukri247.tech",
+    "to" : [ "mail-ci-member@example.test" ]
+  }
+}, {
+  "method" : "POST",
+  "uri" : "https://api.resend.com/emails",
+  "timeout" : "PT10S",
+  "headers" : {
+    "Authorization" : "Bearer synthetic-test-key",
+    "Content-Type" : "application/json"
+  },
+  "body" : {
+    "subject" : "Your naukri24x7 sign-in code",
+    "text" : "Your naukri24x7 code is CODE. It works for 10 minutes. If you did not ask for this, ignore this email.",
+    "from" : "no-reply@naukri247.tech",
+    "to" : [ "mail-ci-member@example.test" ]
+  }
+}, {
+  "method" : "POST",
+  "uri" : "https://api.resend.com/emails",
+  "timeout" : "PT10S",
+  "headers" : {
+    "Authorization" : "Bearer synthetic-test-key",
+    "Content-Type" : "application/json"
+  },
+  "body" : {
+    "subject" : "Your naukri24x7 sign-in code",
+    "text" : "Your naukri24x7 code is CODE. It works for 10 minutes. If you did not ask for this, ignore this email.",
+    "from" : "no-reply@naukri247.tech",
+    "to" : [ "mail-ci-member@example.test" ]
+  }
+}, {
+  "method" : "POST",
+  "uri" : "https://api.resend.com/emails",
+  "timeout" : "PT10S",
+  "headers" : {
+    "Authorization" : "Bearer synthetic-test-key",
+    "Content-Type" : "application/json"
+  },
+  "body" : {
+    "subject" : "Your naukri24x7 sign-in code",
+    "text" : "Your naukri24x7 code is CODE. It works for 10 minutes. If you did not ask for this, ignore this email.",
+    "from" : "no-reply@naukri247.tech",
+    "to" : [ "mail-ci-member@example.test" ]
+  }
+}, {
+  "method" : "POST",
+  "uri" : "https://api.resend.com/emails",
+  "timeout" : "PT10S",
+  "headers" : {
+    "Authorization" : "Bearer synthetic-test-key",
+    "Content-Type" : "application/json"
+  },
+  "body" : {
+    "subject" : "Your naukri247 email",
+    "text" : "Your naukri247 account email is confirmed. If you did not ask for this, you can ignore it.",
+    "from" : "no-reply@naukri247.tech",
+    "to" : [ "mail-ci-member@example.test" ]
+  }
+}, {
+  "method" : "POST",
+  "uri" : "https://api.resend.com/emails",
+  "timeout" : "PT10S",
+  "headers" : {
+    "Authorization" : "Bearer synthetic-test-key",
+    "Content-Type" : "application/json"
+  },
+  "body" : {
+    "subject" : "naukri247 admin invite",
+    "text" : "You are invited to help run naukri247. Open https://naukri247.test/admin and accept invite TOKEN. This invite expires in 7 days. Turn on two-step first.",
+    "from" : "no-reply@naukri247.tech",
+    "to" : [ "mail-ci-member@example.test" ]
+  }
+}, {
+  "method" : "POST",
+  "uri" : "https://api.resend.com/emails",
+  "timeout" : "PT10S",
+  "headers" : {
+    "Authorization" : "Bearer synthetic-test-key",
+    "Content-Type" : "application/json",
+    "Idempotency-Key" : "digest/ATTEMPT"
+  },
+  "body" : {
+    "subject" : "New Strong matches on naukri24x7",
+    "text" : "New Strong matches from your default search\n\nBackend Engineer, Payments at Synthetic Mail Company\nhttps://naukri247.test/jobs/151000\n\nLead <b>Engineer</b> & \"Platform\" at Synthetic Mail Company\nhttps://naukri247.test/jobs/151001\n\nManage or turn off Email alerts in Account settings\nhttps://naukri247.test/accounts?next=%2Faccounts\n",
+    "from" : "no-reply@naukri247.tech",
+    "to" : [ "mail-ci-member@example.test" ]
+  }
+} ]
