@@ -1747,7 +1747,7 @@ class AccountIntegrationTest {
     var row = db.queryForMap("SELECT * FROM app.account_consent");
     assertEquals("password", row.get("method"));
     assertEquals("2026-12-13", row.get("terms_version").toString());
-    assertEquals("2026-12-13", row.get("privacy_version").toString());
+    assertEquals("2026-12-25", row.get("privacy_version").toString());
     assertEquals(at, row.get("accepted_at"));
     b.logout();
     db.execute("TRUNCATE app.account_consent");
