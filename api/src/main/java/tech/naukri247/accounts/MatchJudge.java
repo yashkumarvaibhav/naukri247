@@ -188,18 +188,29 @@ final class MatchJudge {
     // The account lock serializes touches, eviction and the shared queue budget.
     // A read can refresh an existing key without allocating an empty one.
     if (top.isEmpty()) {
-      a.db.update("UPDATE app.judge_keys SET last_used=DEFAULT WHERE user_id=? AND fingerprint=?",user,fingerprint);
+      a.db.update(
+          "UPDATE app.judge_keys SET last_used=DEFAULT WHERE user_id=? AND fingerprint=?",
+          user,
+          fingerprint);
       return;
     }
-    var token = a.db.queryForObject("""
-        INSERT INTO app.judge_keys(user_id,fingerprint) VALUES (?,?)
-        ON CONFLICT(user_id,fingerprint) DO UPDATE SET last_used=excluded.last_used
-        RETURNING token
-        """,UUID.class,user,fingerprint);
-    a.db.update("""
+    var token =
+        a.db.queryForObject(
+            """
+            INSERT INTO app.judge_keys(user_id,fingerprint) VALUES (?,?)
+            ON CONFLICT(user_id,fingerprint) DO UPDATE SET last_used=excluded.last_used
+            RETURNING token
+            """,
+            UUID.class,
+            user,
+            fingerprint);
+    a.db.update(
+        """
         DELETE FROM app.judge_keys WHERE token IN (
           SELECT token FROM app.judge_keys WHERE user_id=? ORDER BY last_used DESC OFFSET ?)
-        """,user,MAX_KEYS);
+        """,
+        user,
+        MAX_KEYS);
     a.db.update(
         """
         DELETE FROM jobs.judge_requests r USING app.judge_keys k

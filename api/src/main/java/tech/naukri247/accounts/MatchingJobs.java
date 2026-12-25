@@ -206,7 +206,8 @@ final class MatchingJobs {
       return page;
     }
 
-    read.judge.submit(user, new MatchJudge.Source(saved.version, saved.preference), judge, List.of(), null);
+    read.judge.submit(
+        user, new MatchJudge.Source(saved.version, saved.preference), judge, List.of(), null);
     return page(
         snapshot,
         position.key,
