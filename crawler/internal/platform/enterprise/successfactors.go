@@ -87,7 +87,7 @@ func modern(data []byte, origin string) (page, error) {
 		id := string(r.ID)
 		p := platform.Posting{SourceJobID: id, RequisitionID: id, Title: html.UnescapeString(r.UnifiedStandardTitle), ApplyURL: origin + "/job/" + url.PathEscape(slug) + "/" + id + "-en_US", Employment: strings.Join(r.CustEmploymentLevel, " "), Workplace: platform.JoinFields(strings.Join(r.CustWorkFlexibility, " "), r.Shift), PostedAt: date(r.UnifiedStandardStart)}
 		for _, loc := range r.JobLocationShort {
-			addLocation(&p, loc)
+			modernPlaces(&p, loc)
 		}
 		sign(&p, "")
 		out.rows = append(out.rows, p)
@@ -282,11 +282,15 @@ func htmlDetail(data []byte, p *platform.Posting) error {
 		return err
 	}
 	var desc strings.Builder
+	var posted, visible *time.Time
 	for n := range doc.Descendants() {
 		if n.Type != dom.ElementNode {
 			continue
 		}
 		key := strings.ToLower(attr(n, "itemprop"))
+		if p.PostedAt == nil && posted == nil && n.Data == "script" && attr(n, "type") == "application/ld+json" && n.FirstChild != nil {
+			posted = jobPostingDate(n.FirstChild.Data)
+		}
 		if slices.Contains(strings.Fields(attr(n, "class")), "joblayouttoken-label") {
 			label := strings.ToLower(strings.TrimSuffix(text(n), ":"))
 			next := n.NextSibling
@@ -296,6 +300,10 @@ func htmlDetail(data []byte, p *platform.Posting) error {
 			if next != nil {
 				if v := text(next); v != "" {
 					switch label {
+					case "date", "date posted", "posting date", "posted on":
+						if visible == nil {
+							visible = date(v)
+						}
 					case "employment type", "position type", "job type", "contract type":
 						p.Employment = v
 					case "place of work", "work model", "workplace type", "work arrangement":
@@ -321,8 +329,15 @@ func htmlDetail(data []byte, p *platform.Posting) error {
 				desc.WriteByte('\n')
 			}
 		case "dateposted":
-			if t := date(platform.JoinFields(attr(n, "content"), text(n))); t != nil {
-				p.PostedAt = t
+			for _, v := range []string{attr(n, "content"), attr(n, "datetime"), text(n)} {
+				if t := date(v); t != nil {
+					posted = t
+					break
+				}
+			}
+		case "date", "postingdate":
+			if visible == nil {
+				visible = date(text(n))
 			}
 		case "employmenttype", "jobtype":
 			p.Employment = platform.JoinFields(attr(n, "content"), text(n))
@@ -338,7 +353,45 @@ func htmlDetail(data []byte, p *platform.Posting) error {
 	if m := reqLabel.FindStringSubmatch(text(doc)); m != nil && p.RequisitionID == "" && strings.ContainsAny(m[1], "0123456789") {
 		p.RequisitionID = m[1]
 	}
+	if p.PostedAt == nil {
+		p.PostedAt = posted
+		if p.PostedAt == nil {
+			p.PostedAt = visible
+		}
+	}
 	p.DescriptionHTML = desc.String()
 	p.NeedsDetail = false
+	return nil
+}
+
+// Only JobPosting datePosted is publication evidence. A page can also
+// describe the company, a breadcrumb trail or an unrelated article.
+func jobPostingDate(raw string) *time.Time {
+	type item struct {
+		Type       string `json:"@type"`
+		DatePosted string
+		Graph      []item `json:"@graph"`
+	}
+	var nodes []item
+	if strings.HasPrefix(strings.TrimSpace(raw), "[") {
+		if json.Unmarshal([]byte(raw), &nodes) != nil {
+			return nil
+		}
+	} else {
+		var root item
+		if json.Unmarshal([]byte(raw), &root) != nil {
+			return nil
+		}
+		nodes = append(nodes, root)
+	}
+	for len(nodes) > 0 {
+		n := nodes[0]
+		nodes = append(nodes[1:], n.Graph...)
+		if n.Type == "JobPosting" {
+			if t := date(n.DatePosted); t != nil {
+				return t
+			}
+		}
+	}
 	return nil
 }
