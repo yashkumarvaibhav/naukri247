@@ -11,6 +11,14 @@ the code is and which tests prove it. Auditors check it against the code._
 | CR-8 | `internal/normalize/url.go`, `internal/store/{folded,apply}.go`, `internal/store/migrations/045_source_facts.sql` | `TestJobNumbers`, `TestDistinctQuillLinks`, `TestQuillTitles`, `TestQuillBoardBridge`, `TestQuillNearText`, `TestQuillCitiesAndReplacement`, `TestHealQuillSavedJob` |
 | CR-8 preview | `cmd/naukri247/main.go`, `internal/store/folded_preview.go` | `TestQuillPreviewAndCrossBoardText` and [report](reports/folded-jobs.md) |
 
+## Small readers · 2026-12-25
+
+| Requirements | Implementation under `crawler/` | Evidence |
+|---|---|---|
+| CR-1, CR-5, CR-7, CR-8 | `internal/platform/enterprise/{ripple,boards,kula,small_inspect}.go`, `cmd/naukri247-inspect/main.go`, `internal/seed/seed.go`, `internal/crawl/convert.go` | `TestRipplePages`, `TestSmallLists`, `TestSmallDetails`, `TestSparseRippleCapture` |
+| CR-2 | `internal/platform/types.go`, `internal/httpclient/{public,enterprise,transport,client}.go`, `internal/platform/careerpage/reader.go` | `TestSmallGates`, `TestCareerPagePrivatePeer`, `TestSignedAndPaced`, `TestEnterpriseGuards`, `TestSmallIncomplete` |
+| CR-3, CR-4, CR-6, CR-8 | `internal/platform/enterprise/source.go`, `internal/crawl/{enterprise,cohorts,run}.go`, `internal/store/migrations/046_small_readers.sql` | `TestSmallVerificationRouting`, `TestRippleBacklog`, `TestRipplePages`, `TestSmallIncomplete`, `TestFreshExtractionMigration` |
+
 ## Enterprise readers · 2026-12-25
 
 | Requirements | Implementation under `crawler/` | Evidence |

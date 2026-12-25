@@ -621,9 +621,10 @@ func selectBoards(all []seed.Board, platformName, board string, limit int) []see
 }
 
 func connector(name string) (platform.Source, bool) {
-	switch name {
-	case platform.Oracle, platform.SuccessFactors:
+	if enterprise.Supports(name) {
 		return enterprise.Source(name), true
+	}
+	switch name {
 	case platform.Greenhouse:
 		return greenhouse.Source{}, true
 	case platform.Lever:
@@ -769,10 +770,13 @@ func publicationDateNeedsDetail(platformName string, p platform.Posting) bool {
 }
 
 func usesListSignatures(b seed.Board) bool {
+	if enterpriseBoard(b) {
+		return true
+	}
 	switch b.Platform {
 	case platform.CareerPage:
 		return b.Site == "links"
-	case platform.Oracle, platform.SuccessFactors, platform.Workday, platform.Eightfold, platform.Phenom, platform.Freshteam:
+	case platform.Workday, platform.Eightfold, platform.Phenom, platform.Freshteam:
 		return true
 	case platform.JSONLD:
 		return b.Site == platform.RadancySite || b.Site == platform.ParadoxSite
