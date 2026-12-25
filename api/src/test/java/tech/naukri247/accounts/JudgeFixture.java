@@ -8,20 +8,19 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 final class JudgeFixture implements AutoCloseable {
   private final String prior = System.getProperty("NAUKRI247_JUDGE");
-  private final String owner = System.getProperty(OwnerId.PROPERTY);
+  private final String accounts = System.getProperty("NAUKRI247_JUDGE_ACCOUNTS");
 
   JudgeFixture() {
     System.setProperty("NAUKRI247_JUDGE", "on");
   }
 
   void on() {
-    System.clearProperty(OwnerId.PROPERTY);
     System.setProperty("NAUKRI247_JUDGE", "on");
   }
 
-  void owner(long id) {
-    System.setProperty(OwnerId.PROPERTY, Long.toString(id));
-    System.setProperty("NAUKRI247_JUDGE", "owner");
+  void pilot(long id) {
+    System.setProperty("NAUKRI247_JUDGE_ACCOUNTS", Long.toString(id));
+    System.setProperty("NAUKRI247_JUDGE", "pilot");
   }
 
   private void restore(String name, String previous) {
@@ -31,7 +30,7 @@ final class JudgeFixture implements AutoCloseable {
 
   public void close() {
     restore("NAUKRI247_JUDGE", prior);
-    restore(OwnerId.PROPERTY, owner);
+    restore("NAUKRI247_JUDGE_ACCOUNTS", accounts);
   }
 
   static UUID pending(JdbcTemplate db, long user, int count) throws Exception {

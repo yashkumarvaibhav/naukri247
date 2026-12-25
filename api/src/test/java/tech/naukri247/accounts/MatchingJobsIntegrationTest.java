@@ -1266,14 +1266,12 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         db.queryForObject(
             "SELECT count(*) FROM app.judge_keys WHERE user_id=?", Integer.class, person.id));
     try (var fixture = new JudgeFixture()) {
-      fixture.owner(person.id + 1);
+      fixture.pilot(person.id + 1);
       assertEquals(percents(plain), percents(page(person, request)));
       assertFalse(matchingRead.judge.enabled(person.id));
-      fixture.owner(person.id);
+      fixture.pilot(person.id);
       assertTrue(matchingRead.judge.enabled(person.id));
-      // AS-1b still blocks the owner on all job-seeker routes.
-      error(post(person, request), 403, "admin_only_account");
-      fixture.on();
+      assertFalse(accounts.adminOnly(person.id));
       assertEquals(percents(plain), percents(page(person, request)));
       UUID token = JudgeFixture.pending(db, person.id, 4);
       try (var c = crawler();
@@ -1378,7 +1376,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     vectorsFor(100001, 16);
     turnCombinedOn();
     try (var fixture = new JudgeFixture()) {
-      fixture.owner(person.id);
+      fixture.pilot(person.id);
       crawlerSql(
           "INSERT INTO jobs.crawl_runs(started_at,finished_at,catalog_refreshed_at,notes)"
               + " VALUES(now(),now(),now(),'judge-fixture')");

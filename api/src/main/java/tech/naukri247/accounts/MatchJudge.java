@@ -16,6 +16,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 final class MatchJudge {
   static final String VERSION = "qwen3-8b-awq/facts-1";
+  static final double LINE = 2.0;
   static final int LIMIT = 60;
   private final Accounts a;
   private final ProfileCatalog catalog;
@@ -47,12 +48,31 @@ final class MatchJudge {
     writer.shutdownNow();
   }
 
+  boolean allAccounts() {
+    return "on".equals(env.getProperty("NAUKRI247_JUDGE"));
+  }
+
+  Set<Long> pilots() {
+    if (!"pilot".equals(env.getProperty("NAUKRI247_JUDGE"))) return Set.of();
+    return parsePilots(env.getProperty("NAUKRI247_JUDGE_ACCOUNTS", ""));
+  }
+
+  // Validate the entire setting before admitting anyone. Never log its value.
+  static Set<Long> parsePilots(String raw) {
+    var ids = new HashSet<Long>();
+    try {
+      for (String part : raw.split(",", -1)) {
+        if (!part.matches("[1-9][0-9]{0,18}")) return Set.of();
+        ids.add(Long.parseLong(part));
+      }
+    } catch (NumberFormatException ignored) {
+      return Set.of();
+    }
+    return Set.copyOf(ids);
+  }
+
   boolean enabled(long user) {
-    return switch (env.getProperty("NAUKRI247_JUDGE", "off")) {
-      case "on" -> true;
-      case "owner" -> OwnerId.matches(env.getProperty(OwnerId.PROPERTY), user);
-      default -> false;
-    };
+    return allAccounts() || pilots().contains(user);
   }
 
   // Read the preference revision alongside the profile, before scoring. A delayed
@@ -73,7 +93,7 @@ final class MatchJudge {
     boolean moved(long id, long text, int band) {
       if (band != 0 || this == OFF) return false;
       Double grade = grades.get(new Job(id, text));
-      return grade != null && grade + 1e-9 < 2;
+      return grade != null && grade + 1e-9 < LINE;
     }
 
     boolean missing(long id, long text) {

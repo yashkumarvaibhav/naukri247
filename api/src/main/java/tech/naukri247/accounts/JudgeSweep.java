@@ -6,6 +6,7 @@ import java.time.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.core.env.Environment;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -57,8 +58,9 @@ final class JudgeSweep {
   }
 
   void sweep() {
-    Long owner = OwnerId.parse(env.getProperty(OwnerId.PROPERTY));
-    if (!read.judge.enabled(owner == null ? 0 : owner)) return;
+    boolean all = read.judge.allAccounts();
+    var pilots = read.judge.pilots();
+    if (!all && pilots.isEmpty()) return;
     Timestamp stamp = a.db.queryForObject(Jobs.CATALOG_REFRESHED_SQL, Timestamp.class);
     if (stamp == null || stamp.equals(completed)) return;
     long after = 0;
@@ -69,7 +71,7 @@ final class JudgeSweep {
           a.db.queryForList(
               """
               SELECT u.id FROM app.users u JOIN app.profiles p ON p.user_id=u.id
-              WHERE u.status='active' AND u.id>? AND (? OR u.id=?)
+              WHERE u.status='active' AND u.id>? AND (? OR u.id=ANY(?))
                 AND (u.last_login_at>=? OR EXISTS(SELECT FROM app.sessions s WHERE s.user_id=u.id AND s.last_seen_at>=?)
                   OR EXISTS(SELECT FROM app.email_alert_preferences e WHERE e.user_id=u.id))
               AND NOT EXISTS(SELECT FROM app.judge_refresh j WHERE j.user_id=u.id AND j.refreshed_at>=?)
@@ -77,8 +79,8 @@ final class JudgeSweep {
               """,
               Long.class,
               after,
-              read.judge.enabled(0),
-              owner,
+              all,
+              new SqlArrayValue("bigint", pilots.toArray()),
               cutoff,
               cutoff,
               stamp);

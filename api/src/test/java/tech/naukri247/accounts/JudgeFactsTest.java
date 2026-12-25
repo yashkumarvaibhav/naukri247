@@ -10,6 +10,15 @@ import tools.jackson.databind.JsonNode;
 
 class JudgeFactsTest {
   @Test
+  void pilotConfigurationIsAllOrNothing() {
+    assertEquals(Set.of(1L, 23L, Long.MAX_VALUE), MatchJudge.parsePilots("1,23,23," + Long.MAX_VALUE));
+    for (String raw : List.of("", " ", ",", "1,", ",1", "1,,2", "1, 2", "1,02", "1,+2", "1,0",
+        "1,-2", "1,2x", "1,9223372036854775808")) {
+      assertTrue(MatchJudge.parsePilots(raw).isEmpty());
+    }
+  }
+
+  @Test
   void fortyPrompts() throws Exception {
     var catalog = new ProfileCatalog();
     var cases =
