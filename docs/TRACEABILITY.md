@@ -3,6 +3,13 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## SuccessFactors sitemap and changing totals · 2026-12-26
+
+| Requirements | Implementation under `crawler/` | Evidence |
+|---|---|---|
+| CR-1, CR-2, CR-5 | `internal/platform/enterprise/{sitemap,successfactors,inspect}.go`, `internal/filter/location.go`, `internal/httpclient/{client,enterprise,transport}.go` | `TestSuccessFactorsRobotsForbidsServices`, `TestSitemapAddressTriageChinesePostcodeAndBrand`, `TestSitemapHalfMissingAndLimits`, `TestInspectSitemapFolder`, `TestSFSitemapForeignPageIndianAddress`, `TestSFSitemapVerifyCountTech` |
+| CR-3, CR-4, CR-8 | `internal/platform/enterprise/source.go`, `internal/platform/types.go`, `internal/crawl/{enterprise,run,admission}.go`, `internal/store/store.go` | `TestPagesChangingTotal`, `TestRipplePages`, `TestSFSitemap6000AddressesMultiRun`, `TestSFSitemapGonePageTwoMisses`, `TestSFSitemapHalfMissingClosesNothing` and [report](reports/sf-sitemap.md) |
+
 ## Robots cache · 2026-12-26
 
 | Requirement | Implementation under `crawler/internal/httpclient/` | Evidence |

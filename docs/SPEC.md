@@ -335,10 +335,18 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   SuccessFactors uses the employer's careers host as token with an empty site. Look for
   HTML job links at `/search/?q=&locationsearch=India` and advance startrow by the
   main results range or the observed first-page width. Ignore featured sub-lists.
-  Distinguish result counts from page counts. For the newer layout POST the India search
-  to `/services/recruiting/v1/jobs` with zero-based pages of ten. Expand Indian state
-  codes, remove markup and postcodes, and check every location. When the modern list
-  lacks a start date, use a posting date from the job page or leave it unset.
+  Distinguish result counts from page counts. When `/search/` shows no jobs of its own,
+  read `GET https://<host>/sitemap.xml` (accepting only seed-host `/job/...` or
+  `/<brand>/job/...` addresses, capped at 20 MB, 50,000 addresses, and a sitemap index
+  of at most 10 same-host files; `lastmod` is not a change signal). Triage addresses by
+  India cues (`IND`, `India`, listed Indian cities, or an Indian state code paired with a
+  fitting 6-digit Indian postcode) plus the title step, then placeless sure-tech
+  addresses if the 300-page company budget allows. Extract title, places, date, number,
+  and description strictly from the job page, and let the page decide India and tech.
+  In every run check up to 40 stored open jobs of the company on their own page, longest
+  unchecked first, inside the budget of 300; a 404/410, redirect away from the job,
+  unavailable notice, or disappearance from the sitemap counts as one miss (two misses
+  close it). An empty, broken, or >50%-shrunk sitemap is incomplete and closes nothing.
   Use the public link ID
   for identity and read any employer requisition separately. Apply CR-5 to actual locations
   on both platforms. An India search can match an unrelated word in a foreign posting.
@@ -544,9 +552,11 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   BambooHR and Breezy return a single list. An explicit empty array is valid. Check
   any declared count against distinct IDs. A cut-off Kula document, a further page
   or a malformed card cannot prove absence. RippleHire starts at page zero, requests
-  ten jobs and measures the returned width. Require a stable total and matching
-  distinct source IDs on paginated boards. If rows shift, reread suspect pages first
-  and then any other pages once
+  ten jobs and measures the returned width. Require the newest declared total and matching
+  distinct source IDs on paginated boards (continuing with the newest total when it changes
+  mid-run and keeping the newer read if a row's list text changes; incomplete when distinct
+  IDs do not match the newest total or any page is missing). If rows shift, reread suspect
+  pages first and then any other pages once
   until the gap closes. Stop at 1,000 initial pages. A partial or failed observation cannot
   count as a miss. A complete list confirms presence even for a deferred detail.
   Apply title triage and list signatures before spending up to 300 detail reads per
