@@ -6,8 +6,8 @@
 - 2026-12-25: approved with corrections. The corrections are worked into the text below.
 - 2026-12-25: built. Crawler command, migration, API, tests, SPEC MA-12 and TRACEABILITY are done, switched off.
 - 2026-12-25: main `d7387fd` merged (small fixes and the stable 20,000-job setup).
-- **Still open:** (1) merge main again when the 67 new skills are there. (2) Run `refit.sh` again after the new skills and commit the table. (3) Put that table into the
-  lab's `./score` for the repeated hidden test.
+- 2026-12-25: a second reader found four blocking faults and eleven others. All are answered, see "After the review".
+@@PROGRESS@@
 
 ## Results
 
@@ -28,8 +28,8 @@ has cosine 0.981 to the model on average and at least 0.962 for 95% of them. My 
 room. By number of skills: 0.984 for 1-3, 0.985 for 4-9, 0.980 for 10-20, 0.971 for 21-45. On the lab's grades it gives right
 order 0.7762, the tested lab table 0.7775. 5 of 1,116 graded pairs differ by more than 3 points.
 
-**The real model step** ran on Mudit's server with 200 lab jobs through the command's own input and output format: lowest
-cosine 0.9999 to the lab vectors, on the CPU and on the GPU. 36 seconds on 8 CPU cores, 6 seconds on GPU 0.
+**The real model step** ran on Mudit's server through the command's own input and output format: lowest cosine 0.9999 to the
+lab vectors, on the CPU and on the GPU. Times are under "New jobs after each crawl".
 
 **The flipping test** `narrowsTheFullTwentyThousandCandidatePathAfterSqlFilters`: the orchestrator found the main cause and fixed
 the setup on main. PostgreSQL still had statistics from nearly empty tables, expected 20 rows and got 20,032. My first
@@ -37,13 +37,51 @@ explanation, the JIT compiler, was only part of it: in run 51676640030 it added 
 tests, like on the live database. My own 20,000-job test uses the new setup. For the same reason the `job-vectors` command runs
 `ANALYZE` on its table at the end of each run, because the first fill turns an empty table into a full one within minutes.
 
+## After the review
+
+**The rule that replaces most of the old machinery:** points belong to one version of a job's text. Every job row now brings
+`text_version`, one number made from its title and description hash. A vector in memory carries the number of the text it was made
+from. It counts only when both are equal. So a state in memory may be old, but it can never give a changed job its old points.
+
+The review and the task suggested a private overlay: each search asks for newer changes and keeps them for itself. I did not
+build that, because with the text version no search needs to ask. Then there is nothing to overlay, nothing to wait for and no
+shared state that a search could touch. The price: a new vector counts after the next background step, within about a minute.
+A changed text counts at once, as before.
+
+| # | Finding | What was done |
+|---|---|---|
+| 1, 2 | Reloads and parallel searches could bring back an old vector | Only the background step changes the shared state. It reads everything it needs in one repeatable-read snapshot, builds the next state on the side and publishes it complete, one step at a time and never an older state. Searches take the published state once and never write |
+| 3 | An edited job kept its old points in a list | The list remembers the text version behind each job's points. If the text changed, on any page including the first, the card shows today's score and band of its current facts. The order stays. A new vector for the same text changes nothing |
+| 4 | A slow vector query cost All jobs its scores and alerts their transaction | No search, page, All jobs request or alert queries the vector tables any more. With the tables locked they answer at normal speed with the same points. The background step gives up on a lock after 2 seconds, then today's scores apply until it succeeds |
+| 5 | The limit of 40,000 held only for full loads | Checked for every state before it is published, for jobs and for places of replaced vectors. Above it the feature pauses for 6 hours before it loads again |
+| 6 | One changed row rebuilt a tree of all jobs | Changes are merged into the sorted arrays: @@ONEROW@@ for one row among 20,000. All changes of a step are merged once. Places of replaced vectors are tidied up in memory at 1.5 times the jobs. More than 2,000 changes become a full load |
+| 7 | A hanging model blocked the command for good | 2 minutes for the start, 5 for each batch, 1 MB for an answer, 10 seconds for releasing the lock. Then the process is ended, finished batches stay and the next run continues |
+| 8 | The model process saw the database address | It gets 12 named variables for paths, caches and threads and nothing else. Tried with the real model on the server, CPU and GPU |
+| 9 | The API could read vectors of hidden jobs | The view shows bytes only for jobs the site shows and only while they belong to the current text. The row of a hidden job stays, so a text that changes in the meantime is still announced |
+| 10 | Commit order rests on a lock that writers must take | No lock in the trigger. The rule is in the migration comment, and a test finds all writers of title or text in our source and follows their callers up to the lock. A writer without the lock could now delay a new vector until the daily reload, but not cause a wrong score |
+| 11 | `--limit` renewed the safety stop | A run cut short prints its counts and leaves the time of the last finished run alone |
+| 12 | Migration 039 could wait without end | It gives up after 2 seconds, changes nothing and says "Run migrate again when no crawl is running". The gap in the migration runner (applied but not recorded) is older and not part of this |
+| 13 | A damaged profile table was only half checked | Every vector, scale and number is checked when it is read. One bad value switches the feature off until the next start, with one warning. The refit refuses a quality that is not a number |
+| 14 | The switched-off feature still runs an empty step each minute | No change, as decided |
+| 15 | 8 cores in the scheduled line | 2 cores, measured again. The first fill and the refit are started by hand and may use 8 |
+| A | The switch-off test compared the new code with itself | 20 answers for two people and the mails of three days, recorded with the code of `d7387fd` on GitHub (run 51702329388), are now fixed data |
+| B, C | No test ran two searches at once | A barrier at the SQL statement lets tests stop one search or reload at a chosen point. The two races of the review run in exactly that order |
+| D | No slow or broken reads were tested | Locked tables for For you, All jobs and alerts, a connection cut in the middle of a full load, a reload during an edit |
+| E | Paging never met an edited text | Title and description edits on the first and on a later page |
+| F | The command was cancelled before the model ran | The model takes a batch and stays silent, then the run is cancelled or hits its limit |
+| G | Memory and time only in the best case | Replaced vectors, a second full state beside a held one, searches during background steps, and a check that every timed search really used the points |
+
+**The tests fail on the old code:** run 51703740242 has the new tests on the production code of `a75d51d`. Both races, the edited job
+and both blocked-table tests fail there. The blocked alert lost its whole mail to the 3-second limit. The two tests with the recorded
+answers pass there too. The crawler tests on the same old code (run 51702726236) fail for credentials, `--limit`, hidden jobs and the migration.
+
 ## What was not checked
 
 - The command as a whole with the real model and a real database. CI uses a stand-in model, Mudit's server had no
   database for me.
 - Time and plans on the live database (B1ms) and memory on the live 1 GB server.
-- The peak while the daily reload holds the old and the new vectors: about 16 MB for 20,000 jobs by arithmetic, not measured.
-- More than 40,000 jobs: the API then logs a warning and keeps today's scores.
+- More than 40,000 real jobs. The limit is tested with made-up states and with a limit of 3 jobs.
+- A model process that cannot even be killed, for example one stuck in a GPU driver. The outer `timeout` does not help there either.
 - The scheduled crawl script. I have not read it.
 
 ## Read-only timing for the live server
@@ -56,14 +94,14 @@ The others need migration 039 and the first fill. `psql` receives text, so it is
 \o /dev/null
 BEGIN READ ONLY;
 SELECT g, g, decode(repeat(md5(g::text), 24), 'hex') FROM generate_series(1, 9000) AS g;
--- all vectors at once
-SELECT job_id, revision, vector FROM jobs.published_job_vectors ORDER BY revision LIMIT 9000;
--- what one search adds when nothing is new
-SELECT job_id, revision, vector FROM jobs.published_job_vectors
-WHERE revision > (SELECT max(revision) FROM jobs.published_job_vectors) ORDER BY revision LIMIT 2000;
--- the load after a start and once a day
-SELECT job_id, vector FROM jobs.published_job_vectors
-WHERE vector IS NOT NULL AND job_id IN (SELECT id FROM jobs.published_matching_jobs) LIMIT 40001;
+-- the background step when nothing is new, once a minute
+SELECT job_id, text_version, vector, revision FROM jobs.published_job_vectors
+WHERE revision > (SELECT max(revision) FROM jobs.published_job_vectors) ORDER BY revision LIMIT 2001;
+-- the full load after a start and once a day
+SELECT job_id, text_version, vector FROM jobs.published_job_vectors WHERE model = 'BAAI/bge-small-en-v1.5' AND recipe = 'r1';
+-- what a search adds: the text versions
+SELECT count(id) FROM jobs.published_matching_jobs;
+SELECT count(text_version) FROM jobs.published_matching_jobs;
 ROLLBACK;
 ```
 
@@ -82,7 +120,8 @@ Bands stay at 80 and 60. Unverified years still cap the band at 59. The feature 
 | `jobs.job_vectors` | `job_id` (primary key, deleted with the job), `model`, `recipe`, `text_hash` (SHA-256 of title and `description_hash`), `vector` (384 bytes, one per number, or null), `revision` (rising number, indexed) |
 | Trigger on `jobs.jobs` | `AFTER UPDATE OF title, description_hash`, and only `WHEN` one of the two really differs. The same transaction then sets `vector` to null and gives the row a new `revision`, so a changed job never keeps its old vector. The stored-job update (`reextract`) names neither column, so the trigger never runs for it |
 | `jobs.job_vector_state` | One row: time of the last finished run, published jobs, jobs with a vector |
-| `jobs.published_job_vectors`, `jobs.published_job_vector_state` | Views. The API login gets SELECT on these two only |
+| `jobs.published_job_vectors`, `jobs.published_job_vector_state` | Views. The API login gets SELECT on these two only. Vector bytes only for jobs the site shows, a hidden job keeps an empty row |
+| `text_version` in `jobs.published_matching_jobs` and `jobs.published_job_vectors` | One number from title and description hash, worked out while reading, never stored |
 
 20,000 jobs need about 10 MB in the database.
 
@@ -96,10 +135,10 @@ The profile vector is added up in memory for each search. It is never stored, lo
 |---|---|
 | `Matching.java` | `scorePrepared` gets a second form with `points`. The existing form passes 0, so its result is the same as today |
 | `Meaning.java` (new) | Settings, profile table, profile vector, points for one job |
-| `JobVectors.java` (new) | Job vectors in memory. Loads all in the background after start and once a day, in between only rows with a higher `revision` |
-| `MatchingJobs.java` | For you and All jobs pass the points. The snapshot keeps them (1 byte per job), so later pages and reasons agree with the first page |
-| `MatchingJobsRead.java` | One extra small query for new revisions, in the same transaction as the jobs. The existing queries stay as they are |
-| `AlertPublisher.java` | Uses the same points |
+| `JobVectors.java` (new) | Job vectors in memory. One background step a minute loads all after the start and once a day, in between only rows with a higher `revision` |
+| `MatchingJobs.java` | For you and All jobs pass the points. The snapshot keeps them (1 byte per job, 4 for the text version), so later pages and reasons agree with the first page |
+| `MatchingJobsRead.java` | With the feature on, the existing queries also select `text_version`. No extra query. With it off they stay as they are |
+| `AlertPublisher.java` | Uses the same points, from memory |
 | `crawler/internal/store/job_vectors.go`, `crawler/internal/meaning/run.go`, `crawler/cmd/naukri247/job_vectors.go` (new) | Command `job-vectors`: finds published jobs without a current vector, starts the model, checks and writes the answers |
 | `crawler/tools/meaning/` (new) | `recipe.py` (text rules from the lab), `embed.py` (text in, numbers out, no database access), `fit_table.py` and `refit.sh` |
 
@@ -113,13 +152,16 @@ There are no built-in numbers. If the switch is not `true`, or a number is missi
 Add this line to the scheduled script after the crawl command and after `source env.sh`. I have not read that script.
 
 ```sh
-(cd "$N247_HOME/app/main/crawler" && NAUKRI247_ENV_FILE="$N247_HOME/config/crawler.env" nice -n 19 taskset -c 0-7 timeout 900 "$N247_HOME/bin/naukri247-crawler" job-vectors --python "$N247_HOME/venvs/vllm-cu128/bin/python") >> "$N247_HOME/logs/job-vectors.log" 2>&1 || echo "job-vectors failed, see logs/job-vectors.log"
+(cd "$N247_HOME/app/main/crawler" && NAUKRI247_ENV_FILE="$N247_HOME/config/crawler.env" nice -n 19 taskset -c 0-1 timeout 900 "$N247_HOME/bin/naukri247-crawler" job-vectors --python "$N247_HOME/venvs/vllm-cu128/bin/python") >> "$N247_HOME/logs/job-vectors.log" 2>&1 || echo "job-vectors failed, see logs/job-vectors.log"
 ```
 
-- **Time:** the model step took 41 seconds for 200 jobs on 8 cores and 57 seconds on 4, start included, with 2 GB of memory (measured on 2026-12-25, server load 40). Database time comes on top.
-- **First fill:** the same command with `--device cuda` on GPU 0. The lab needed about 12 seconds of model time for 8,928 jobs. On the CPU it would be about 30 minutes.
+- **Time on 2 cores** (2026-12-25, server load 16 to 20): 4 seconds to start, then 27 seconds for 200 public postings from our test data
+  and 48 seconds for 200 texts of the greatest length the model reads. So 900 seconds are enough for about 3,500 jobs. On 8 cores the longest
+  texts took 32 seconds, on GPU 0 a normal batch took half a second. Memory is about 2 GB. Database time comes on top.
+- **First fill:** by hand, the same command with `--device cuda` on GPU 0. The lab needed about 12 seconds of model time for 8,928 jobs. On 2 cores
+  it would be 20 to 40 minutes, so without the GPU take `taskset -c 0-7` and a longer `timeout`.
 - **Writing:** batches of 200 under the crawler's existing job-write lock, so it cannot deadlock with a crawl. Finished batches stay. A second copy started at the same time exits. The command does not touch the crawl lock file.
-- **Order of revisions:** the trigger and the command both take their revision numbers while holding that lock, which PostgreSQL frees only after the commit. So a lower number can never appear after a higher one. The daily full reload is the safety net.
+- **Rule for writers:** everything that changes `title` or `description_hash` or writes a vector first takes the job-write lock (247, 13). PostgreSQL frees it only after the commit, so a lower revision never appears after a higher one. The daily full load is the safety net.
 - **If it fails:** the crawl result is not affected, and the next run picks up what is missing.
 
 ## Refit when skills are added
@@ -133,22 +175,26 @@ A GitHub test fails and names the skills if more than 1% of the catalog has no v
 | Failure | Result |
 |---|---|
 | Switch off, or a setting wrong or missing | Today's score. No vector query runs and no vector is loaded |
-| Migration missing, view not readable, vector query fails | Today's score for that request. A savepoint keeps the search itself working. The load is tried again every minute |
+| Profile table damaged | Today's score until the next start, one warning |
+| Migration missing, view not readable, vector table locked, connection lost, load broken half way | Today's score for all jobs until a background step succeeds, tried every minute. Searches never notice the failure itself |
 | API just started, vectors still loading | Today's score for all jobs until everything is loaded, never a half-loaded mix |
-| One job has no vector, or its text just changed | Today's score for that job |
+| One job has no vector | Today's score for that job |
+| A job's text changes | Today's score for that job at once, in new searches, in lists that are already open, in All jobs and in alerts |
 | A skill has no vector | It is left out. With no known skill and no role: today's score |
-| Vector step dead for days | Today's score for all jobs while the last finished run is older than 3 days or fewer than 90% of published jobs have a vector. The API reads this state in the background, at most once a minute |
+| Vector step dead for days | Today's score for all jobs while the last finished run is older than 3 days or fewer than 90% of published jobs have a vector |
+| More than 40,000 jobs with a vector | Today's score for all jobs, the next attempt after 6 hours |
 | Job deleted or hidden in the database | It never reaches the scorer, and its vector leaves the memory at the next daily reload. A job shown again after that keeps today's score until the reload after it |
 | Model or recipe differs between API and database | Those vectors are ignored, so today's score |
-| Wrong length, broken numbers or missing answers from the model | Nothing from that batch is written, exit code 1 |
+| Wrong length, broken numbers, missing or endless answers from the model, or none at all | Nothing from that batch is written, exit code 1 |
 
 An email alert looks at each new job once. If it runs between the crawl and the vector step, that job gets today's score.
 
 ## Tests, written first, all on GitHub
 
-- **Switch off:** a fixed set of profiles and jobs gives the same scores, order and JSON as code from `77af26e`, and no query touches the new views.
+- **Switch off:** the same scores, order and JSON as recorded from the code of `d7387fd`, with vectors present, and no query touches the new views.
 - **Switch on:** For you, All jobs and alerts give the same percent for the same job. Each failure in the table has a test.
-- **Text change:** updating a title or description clears the vector in the same transaction, and the next search does not use the old one.
+- **Text change:** updating a title or description clears the vector in the same transaction, and no search, page or mail uses the old one.
+- **Order of events:** a barrier stops a search or a reload at a chosen SQL statement, see "After the review".
 - **Java and Python agree:** 20 made-up profiles from the refit give the same points, at most 1 apart.
 - **Limits with 20,000 jobs under `-Xmx384m`:** extra memory at most 25 MB, extra time for a For you page at most 100 ms. The run also prints the time to read 9,000 and 20,000 vectors from PostgreSQL.
 - **Crawler:** command and migration against PostgreSQL with a fake model, recipe tests in Python. The real model runs only on Mudit's server.
@@ -158,7 +204,7 @@ GitHub's database is faster than the live one, so the live read time stays unkno
 
 ## What you do at the release
 
-1. Release the crawler and run `migrate`. Release the API with the switch off. The order does not matter, because the API does not touch the new objects while it is off.
+1. Release the crawler and run `migrate` while no crawl runs. If it says that the table was in use, run it again. Release the API with the switch off. The order does not matter, because the API does not touch the new objects while it is off.
 2. Run the first fill on GPU 0, then `job-vectors --check`. It prints jobs with, without and with outdated vectors.
 3. Add the crawl line.
 4. On the API server, run the read-only timing above.
