@@ -69,7 +69,7 @@ func TestSFForwardQueue(t *testing.T) {
 			t.Errorf("waiting=%v present=%v %s", mem.waiting, in.PresentSourceIDs, out.String())
 		}
 		p := mem.sources["1"].info
-		if len(mem.sources) != 2 || !mem.sources["6"].info.Stored || p.ApplyURL != "https://jobs.fable.test"+final || p.RequisitionID != "987" || baseSig(p.ListSignature) == "" || i > 0 && baseSig(p.ListSignature) != sig {
+		if len(mem.sources) != 2 || !mem.sources["6"].info.Stored || p.ApplyURL != "https://jobs.fable.test"+final || p.ApplyNorm != "https://jobs.fable.test/blue/job/Bangalore-Software-Engineer-KA-560001/1" || p.RequisitionID != "987" || baseSig(p.ListSignature) == "" || i > 0 && baseSig(p.ListSignature) != sig {
 			t.Errorf("run %d stored=%d link=%q req=%q sig=%q", i, len(mem.sources), p.ApplyURL, p.RequisitionID, p.ListSignature)
 		}
 		sig = baseSig(p.ListSignature)

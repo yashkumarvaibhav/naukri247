@@ -362,13 +362,13 @@ func readLoc(loc Loc, companyIndia bool) signal {
 		s.recognized = true
 		if structured == "IN" {
 			s.cities = append(s.cities, findCities(low)...)
-			if c := canonCity(loc.City); c != "" {
+			if c := IndiaCity(loc.City); c != "" {
 				s.cities = appendUniq(s.cities, c)
 			}
 		}
 	} else {
 		s.cities = findCities(low)
-		if c := canonCity(loc.City); c != "" {
+		if c := IndiaCity(loc.City); c != "" {
 			s.cities = appendUniq(s.cities, c)
 		}
 		if len(s.cities) > 0 || stateIndia(low) || containsTerm(low, "india") || containsTerm(low, "bharat") {
@@ -600,7 +600,8 @@ func findCities(low string) []string {
 	return out
 }
 
-func canonCity(city string) string {
+// IndiaCity returns the canonical name for an exact city alias.
+func IndiaCity(city string) string {
 	c := strings.ToLower(strings.TrimSpace(city))
 	if c == "" {
 		return ""

@@ -220,5 +220,8 @@ func applyIdentity(p platform.Posting) string {
 	if p.SharedApply {
 		return ""
 	}
+	if p.SFListURL != "" {
+		return normalize.ApplyURL(p.SFListURL)
+	}
 	return normalize.ApplyURL(p.ApplyURL)
 }

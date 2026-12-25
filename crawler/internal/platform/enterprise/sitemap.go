@@ -133,7 +133,7 @@ func successFactorsSitemap(b platform.Board, read request) (platform.Result, err
 		PresentIDs:   make([]string, 0, len(entries)),
 		Truncated:    b.PrevSitemapCount > 0 && len(entries)*2 < b.PrevSitemapCount,
 	}
-	var tier1, tier2 []platform.Posting
+	var sure, unclear []platform.Posting
 	for _, e := range entries {
 		res.PresentIDs = append(res.PresentIDs, e.id)
 		sig := sfSitemapSignature(e.url)
@@ -142,19 +142,19 @@ func successFactorsSitemap(b platform.Board, read request) (platform.Result, err
 			continue
 		}
 		p := platform.Posting{
-			SourceJobID:      e.id,
-			ApplyURL:         e.url,
-			NeedsDetail:      true,
-			ListSignature:    sig,
-			SitemapPlaceless: tier == 2,
+			SourceJobID:    e.id,
+			ApplyURL:       e.url,
+			NeedsDetail:    true,
+			ListSignature:  sig,
+			SitemapUnclear: tier == 2,
 		}
 		if tier == 1 {
-			tier1 = append(tier1, p)
+			sure = append(sure, p)
 		} else {
-			tier2 = append(tier2, p)
+			unclear = append(unclear, p)
 		}
 	}
-	res.Postings = append(tier1, tier2...)
+	res.Postings = append(sure, unclear...)
 	total := len(res.Postings)
 	res.ListedTotal = &total
 	return res, nil
@@ -297,9 +297,8 @@ func xmlTrailingOK(dec *xml.Decoder) bool {
 	}
 }
 
-// triageSitemapSlug decides whether a sitemap URL should proceed to a page
-// read: tier 1 (speaks for India + passes title step), tier 2 (no place +
-// title step is sure), or false (skip).
+// Tier 1 is sure tech, including placeless roles. Only India cues
+// qualify an unclear title for a tier 2 detail read.
 func triageSitemapSlug(slug string) (tier int, keep bool) {
 	unescaped, err := url.PathUnescape(slug)
 	if err != nil {
@@ -321,7 +320,10 @@ func triageSitemapSlug(slug string) (tier int, keep bool) {
 	if speaksForIndia(rawTokens, words, slugText) {
 		titleText := stripTrailingPlaceTokens(words)
 		d := filter.ClassifyListing(titleText, "")
-		if d.Keep || d.NeedsJD {
+		if d.NeedsJD {
+			return 2, true
+		}
+		if d.Keep {
 			return 1, true
 		}
 		return 0, false
@@ -331,7 +333,7 @@ func triageSitemapSlug(slug string) (tier int, keep bool) {
 	}
 	d := filter.ClassifyListing(slugText, "")
 	if d.Keep && !d.NeedsJD {
-		return 2, true
+		return 1, true
 	}
 	return 0, false
 }

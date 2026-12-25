@@ -434,17 +434,17 @@ func htmlDetail(data []byte, p *platform.Posting) error {
 			return errInvalid
 		}
 		if p.Title == "" && pageTitle == "" {
-			return ErrJobGone
+			return errInvalid
 		}
 		if p.Title == "" && pageID == "" && !matchesEmptyJob(&platform.Posting{Title: pageTitle, SourceJobID: p.SourceJobID, ApplyURL: p.ApplyURL}, pageTitle, pageID, canonical) {
-			return ErrJobGone
+			return errInvalid
 		}
 	}
 	if pageTitle != "" {
 		p.Title = pageTitle
 	}
 	if strings.TrimSpace(p.Title) == "" {
-		return ErrJobGone
+		return errInvalid
 	}
 	if pageID != "" {
 		p.RequisitionID = pageID

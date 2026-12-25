@@ -33,7 +33,7 @@ var errMissingPage = errors.New("page absent from capture")
 // from the job, or explicitly stated the job is no longer available.
 var ErrJobGone = fmt.Errorf("job no longer available: %w", errInvalid)
 
-func (s Source) live(ctx context.Context, c *httpclient.Client, b platform.Board) request {
+func (s Source) live(ctx context.Context, c *httpclient.Client, b platform.Board, final *string) request {
 	origin := "https://" + b.Token
 	base := platform.BaseURL(ctx, origin)
 	override, err := url.Parse(platform.BaseURL(ctx, ""))
@@ -75,13 +75,10 @@ func (s Source) live(ctx context.Context, c *httpclient.Client, b platform.Board
 		if res.Status != 200 {
 			return nil, &httpclient.StatusError{Status: res.Status}
 		}
-		if s == platform.SuccessFactors && isSFJobURL(origURL, origin) && res.FinalURL != "" {
-			fin := res.FinalURL
-			if base != origin && strings.HasPrefix(fin, base) {
-				fin = origin + strings.TrimPrefix(fin, base)
-			}
-			if sfRedirectedAway(origURL, fin) {
-				return nil, ErrJobGone
+		if final != nil && res.FinalURL != "" {
+			*final = res.FinalURL
+			if base != origin && strings.HasPrefix(*final, base+"/") {
+				*final = origin + strings.TrimPrefix(*final, base)
 			}
 		}
 		return res.Body, nil
@@ -100,18 +97,8 @@ func isSFJobURL(raw, origin string) bool {
 	return ok
 }
 
-func sfRedirectedAway(requestedURL, finalURL string) bool {
-	reqU, err1 := url.Parse(requestedURL)
-	finU, err2 := url.Parse(finalURL)
-	if err1 != nil || err2 != nil || finU.Scheme != reqU.Scheme || !strings.EqualFold(finU.Host, reqU.Host) {
-		return true
-	}
-	reqID, _, ok1 := sfJobPathParts(reqU.Path)
-	finID, _, ok2 := sfJobPathParts(finU.Path)
-	return !ok1 || !ok2 || finID != reqID
-}
 func (s Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board) (platform.Result, error) {
-	return list(string(s), b, s.live(ctx, c, b))
+	return list(string(s), b, s.live(ctx, c, b, nil))
 }
 func list(kind string, b platform.Board, read request) (platform.Result, error) {
 	if !b.Valid(kind) {
@@ -134,7 +121,11 @@ func list(kind string, b platform.Board, read request) (platform.Result, error) 
 	return platform.Result{}, errInvalid
 }
 func (s Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board, p *platform.Posting) error {
-	return detail(string(s), b, p, s.live(ctx, c, b))
+	if s != platform.SuccessFactors {
+		return detail(string(s), b, p, s.live(ctx, c, b, nil))
+	}
+	final := p.ApplyURL
+	return sfDetail(b, p, s.live(ctx, c, b, &final), &final)
 }
 func detail(kind string, b platform.Board, p *platform.Posting, read request) error {
 	if !b.Valid(kind) || !validID.MatchString(p.SourceJobID) {
@@ -152,14 +143,8 @@ func detail(kind string, b platform.Board, p *platform.Posting, read request) er
 	if kind == platform.Oracle {
 		return oracleDetail(b, p, read)
 	}
-	if !isSFJobURL(p.ApplyURL, "https://"+b.Token) {
-		return errInvalid
-	}
-	data, err := read(p.ApplyURL, nil)
-	if err != nil {
-		return err
-	}
-	return htmlDetail(data, p)
+	final := p.ApplyURL
+	return sfDetail(b, p, read, &final)
 }
 func sign(p *platform.Posting, extra string) {
 	p.NeedsDetail = true

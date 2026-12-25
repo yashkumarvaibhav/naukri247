@@ -61,15 +61,15 @@ type waitingStore interface {
 }
 
 // Stable sort keeps publisher order within the current day's arrivals,
-// while placing placeless sitemap candidates strictly after India candidates.
+// while keeping waiting IDs ahead of arrivals only within their title group.
 func waitingFirst(posts []platform.Posting, waiting []string) {
 	order := make(map[string]int, len(waiting))
 	for i, id := range waiting {
 		order[id] = i - len(waiting)
 	}
 	sort.SliceStable(posts, func(i, j int) bool {
-		if posts[i].SitemapPlaceless != posts[j].SitemapPlaceless {
-			return !posts[i].SitemapPlaceless
+		if posts[i].SitemapUnclear != posts[j].SitemapUnclear {
+			return !posts[i].SitemapUnclear
 		}
 		return order[posts[i].SourceJobID] < order[posts[j].SourceJobID]
 	})
