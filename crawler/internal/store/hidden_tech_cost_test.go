@@ -128,7 +128,6 @@ func measureHiddenTech(t *testing.T, s *Store) {
 				gate = scan + " " + strings.TrimSpace(line)
 			} else if gate != "" && strings.Contains(line, "Rows Removed by Filter: 2900") {
 				gate += " " + strings.TrimSpace(line)
-
 			}
 		}
 		if err := rows.Err(); err != nil {
@@ -183,22 +182,32 @@ func measureHiddenTech(t *testing.T, s *Store) {
 		}
 		exec("UPDATE jobs.hidden_tech SET enabled=false")
 		t.Logf("hidden-tech %s ms baseline=%.3f off=%.3f on=%.3f", q.name, best[0], best[1], best[2])
-		allowed := max(20, 0.05*best[0])
-		if isAdmin {
-			allowed = 300
+		// Off always compares with main. Only the enabled candidate search
+		// scores 20,500 instead of 20,000 rows before its result limit.
+		offBase, onBase := best[0], best[0]
+		if q.name == "search" {
+			onBase = best[0] * 20500 / 20000
 		}
-		if max(best[1], best[2]) > best[0]+allowed {
-			plan(q.name+" baseline", base, false)
-			for i, mode := range []string{"off", "on"} {
-				if best[i+1] > best[0]+allowed {
-					if i == 1 {
-						exec("UPDATE jobs.hidden_tech SET enabled=true")
-					}
-					plan(q.name+" "+mode, q.query, false)
-				}
+		ceiling := func(base float64) float64 {
+			if isAdmin {
+				return base + 300
 			}
-			exec("UPDATE jobs.hidden_tech SET enabled=false")
-			t.Errorf("%s exceeds %.3fms allowance", q.name, allowed)
+			return base + max(20, 0.05*base)
+		}
+		offLimit, onLimit := ceiling(offBase), ceiling(onBase)
+		t.Logf("hidden-tech %s limits ms off=%.3f on=%.3f", q.name, offLimit, onLimit)
+		if best[1] > offLimit || best[2] > onLimit {
+			plan(q.name+" baseline", base, false)
+			if best[1] > offLimit {
+				plan(q.name+" off", q.query, false)
+				t.Errorf("%s off %.3fms exceeds %.3fms", q.name, best[1], offLimit)
+			}
+			if best[2] > onLimit {
+				exec("UPDATE jobs.hidden_tech SET enabled=true")
+				plan(q.name+" on", q.query, false)
+				exec("UPDATE jobs.hidden_tech SET enabled=false")
+				t.Errorf("%s on %.3fms exceeds %.3fms", q.name, best[2], onLimit)
+			}
 		}
 	}
 }
