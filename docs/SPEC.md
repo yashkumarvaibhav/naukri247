@@ -615,10 +615,23 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   text, keep line breaks and bullets, compressed), description hash, **skills found** (from the skill dictionary,
   MA-2), `fresher_friendly` (MA-5), **`domains[]`, `subdomains[]`, `tech_unsure`** (CR-6; replaces the single
   `tech_category`).
-- **CR-8 Dedup (layers 1–2 now):** same board + source job ID → update in place; same company + requisition ID or
-  same normalised apply URL (lower-case host, no trailing slash, strip `utm_*`, `gh_src`, `lever-source`,
-  `source`, `ref`, `src` and similar) → another source of the same canonical job. One job in 5 cities = one job.
-  Later layers: near-duplicate text (MinHash) and agency reposts. Each live source keeps its own scope
+- **CR-8 Dedup.** Match by board and source ID first. Within a company, another source can match
+  by nonempty requisition or normalized apply URL. Lowercase the host, remove fragments, trailing
+  slashes, `utm_*`, `gh_src`, `lever-source`, `lever-origin`, `source`, `ref` and `src`. Keep
+  `gh_jid`, `jid`, `job_id`, `jobId`, `id`, `req`, `reqid`, `requisitionId` and `posting` unless
+  the same value is a full path component. Compare keys case-insensitively.
+  Two different source IDs on one board require matching title words even for a shared key.
+  Across boards a shared key can establish identity. Text alone always requires matching title
+  words, including seniority and numbers, ignoring case, order and punctuation except + and #.
+  Check long, similar descriptions for alternate boards, city copies and replacements of absent
+  sources. Keep the city union. Agency repost matching remains future work.
+  On a full observation, partition shared jobs using fresh source facts before updating the job.
+  Prefer the closest title to the existing job, then its link and oldest source. Retain that job ID
+  for saved and tracked references. Move incompatible sources with their first-seen dates and
+  known publication dates. Migration 045 retains source titles, dates and locations going forward.
+  Rules version 5 invalidates older list validators once. Legacy shared sources need fresh details.
+  `naukri247 folded-jobs --dry-run` estimates splits from stored sources and flags missing titles.
+  Each live source keeps its own scope
   decision, separate from source presence. When those decisions disagree, the canonical labels come from
   the eligible source with the stronger evidence and then the lower board and source id. Rejecting one
   source does not erase another source's keep or create an expiry. An identical repeat does not rewrite
