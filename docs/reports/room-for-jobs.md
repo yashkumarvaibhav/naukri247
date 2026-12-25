@@ -7,6 +7,18 @@
 - [Web 51817380540](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51817380540) passed. [API 51817731148](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51817731148) passed all 50 matching tests and 23 alert tests. The new exact-fit test caught a short final row smaller than the partial marker. Fixed in b93e8d6, preserving the assertion.
 - [One synthetic benchmark 51817985167](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51817985167) passed on 2497755. Filter plans informed the final 043 indexes. No production database or deployment.
 
+- Last code commit [2e2a6dde39656efae27b2d63f4091260a01ce51c](https://github.com/yashkumarvaibhav/naukri247/commit/2e2a6dde39656efae27b2d63f4091260a01ce51c). Verified all three workflow conclusions and head SHAs. The last push after this commit updates documentation only.
+
+## Final verification
+
+| Workflow on 2e2a6dd | Result |
+|---|---|
+| [Crawler 51819066433](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51819066433) | Passed vet, staticcheck, gosec, govulncheck, `go test -race ./...`, classifier, extraction, publication and calibration checks, and Linux amd64 and arm64 builds. Includes `TestMatchingDeadlinesWithoutAnotherCrawl`, two independent crawler pools, re-extraction and both hidden-tech switch directions. |
+| [API 51819065917](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51819065917) | Passed `mvn -B -f api/pom.xml -DargLine=-Xmx384m -Drelease.sha="$GITHUB_SHA" verify` with 358 tests plus 2 packaged integration tests, zero skips or failures. Includes 50 matching and 23 alert tests. Schema isolation, ready column grants and formatting passed. Connected browser runs passed 276 (56 skipped) and production 230 (12 skipped). Jobs-down runs each passed 10 (2 skipped). Refresh, stopped-API and privacy checks passed. |
+| [Web 51819065969](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51819065969) | Passed all 179 unit tests, 81 preview browser tests (251 skipped in preview), 4 production fallback checks, landing performance and release gate probe. The two unrelated branch-only galleries were skipped. |
+
+Every build, test, SQL plan and measurement ran on GitHub Actions. Local work used file editing, Git, `git diff --check 90664bf..HEAD`, `gh run list`, `gh run view`, `gh api` for job logs and `gh run download` for formatted source. Watched the final runs with `gh run watch 51819066433 --interval 60 --exit-status`, `gh run watch 51819065917 --interval 60 --exit-status` and `gh run watch 51819065969 --interval 60 --exit-status`. Earlier superseded pushes canceled some intermediate runs. No old assertion was disabled. No open implementation decision. Live latency and total VM memory remain unmeasured.
+
 ## Read and write paths
 
 043 copies the typed output of `jobs.published_matching_jobs` into a private table keyed by ID. This reuses the publication, extraction and role rules. Changes committed by an older crawler or by staff SQL run the same statement triggers as new writes. Transition tables collect both previous and current IDs. Company renames and platform changes follow affected jobs, as do quarantine, moderation, holds and role changes. The hidden-tech switch affects resolved jobs. The confirmation backfill changes the whole visibility rule.
@@ -44,7 +56,7 @@ The ready broad plan used a parallel sequential scan with an external merge sort
 | 10,000 | 40.83 | 10.05 | 64 | 12.50 | 63.38 | 67.63 |
 | 100,000 | 50.11 | 42.79 | 12 | 28.77 | 121.67 | 163.12 |
 
-Decimal MB of retained Java heap, minimum of four forced-GC readings. The baseline includes Spring, the test harness and ordinary page caches. Combined lists retain eight-byte IDs, eight-byte text versions and three-byte packed cosines. The shared budget is 1,280,000 entries and 64 lists, at most four per account. The extra independent list cache was kept reachable while the background reload was held just before commit. The 163.12 MB reading is below the 300 MB target. It is not peak allocation, process RSS or a measurement of all services on the 944 MB machine.
+Decimal MB of retained Java heap, minimum of four forced-GC readings. The baseline includes Spring, the test harness and ordinary page caches. Combined lists retain eight-byte IDs, eight-byte text versions and three-byte packed cosines. The shared budget is 1,280,000 entries and 64 lists, at most four per account. The extra independent list cache was kept reachable while the background reload was held just before commit. The 163.12 MB reading is below the 300 MB target. Peak allocation, process RSS and other services on the 944 MB machine are outside this measurement.
 
 ## Test boundaries
 

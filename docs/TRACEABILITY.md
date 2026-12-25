@@ -1639,7 +1639,7 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
 
 | Requirements | Implementation | Evidence |
 |---|---|---|
-| CR-7, LJ-1, LJ-11, SF-2…6, MA-6 | Migration 043, statement triggers, private typed projection and inclusive IST dates, crawler `check-matching` and scheduled repair | `TestReadyMatchingPublication`, `TestMatchingCheckAndRepair` |
+| CR-7, LJ-1, LJ-11, SF-2…6, MA-6 | Migration 043, statement triggers, private typed projection and inclusive IST dates, crawler `check-matching` and scheduled repair | `TestReadyMatchingPublication`, `TestMatchingDeadlinesWithoutAnotherCrawl`, `TestMatchingCheckAndRepair`, `ReadyAccessTest` |
 | MA-1…7, MA-11…15, AL-2 | `MatchingJobsRead` selection and fallback, original scorer and judge | `readyRankingTracksChangesAndFallsBackWithoutMixingPartialRows`, `readyRecordedSearchesAndBrowse`, `readyRecordedDigests`, `readyJudgeKeepsAllPrivacyAndVersionChecks`, `readyJudgeDigest` |
 | MA-6, MA-7, MA-9, MA-12 | `MatchingJobs` entry budget, `JobVectors`, `for-you.ts` | `ReadyLimitsTest`, `JobVectorsTest`, `MatchingSnapshotsTest`, connected For you browser test, manual `tools/RoomBenchmark.java` |
 | LJ-13 | `OutageCatalog`, `snapshot.ts`, `http.ts`, `render.ts` | `BoundedCatalogTest`, `JobsIntegrationTest`, `http.test.ts` |
