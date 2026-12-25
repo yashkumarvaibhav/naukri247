@@ -547,9 +547,12 @@ beside the current list (full screen below 960px). From 960px a labelled divider
     takes the job-write lock and announces vector changes to the background reader. The switch
     and prediction changes leave the hold revision alone.
   - **Cost.** At 20,000 shown jobs plus 2,900 unsure, compare both settings to main in the same
-    transaction with JIT disabled. Filter unsure rows at the canonical job scan when off. Allow
-    at most 20 ms or 5% extra for each public reader and 300 ms extra for the staff catalog list
-    and counts. See the [report](reports/hidden-tech.md).
+    transaction with JIT disabled. Filter unsure rows at the canonical job scan when off. For
+    search with the switch off, use main's time as the baseline. With it on, use main's time
+    multiplied by 20,500 / 20,000 for the additional candidates processed before the limit.
+    Allow the greater of 20 ms or 5% over the respective baseline. All other public readers
+    use unscaled main with the same allowance in both modes. The staff list and counts each
+    allow 300 ms over unscaled main. See the [report](reports/hidden-tech.md).
 - **CR-7 Job fields (full list and methods in `docs/EXTRACTION.md`, EX-0…EX-35 + fixes EX-F1…F6):** title, company, locations (normalised list), country codes, work mode
   (onsite/hybrid/remote), remote scope, **job type** (full-time / internship / contract / part-time / unknown),
   **experience range** in years from an employer's numeric statement ("2–4 years", "0–1 yrs", "3+ years",
