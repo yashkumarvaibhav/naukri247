@@ -64,6 +64,13 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	robotsHost, _ := ctx.Value(robotsRequestKey{}).(string)
 	workday := family == &c.workday || (robotsHost != "" && c.isWorkdayHost(robotsHost))
 	wire, via, err := t.wire(workday)
+	if ctx.Value(enterpriseKey{}) == true {
+		wire = c.public
+		family = &h.enterprise
+		if inHostFamily(strings.ToLower(req.URL.Hostname()), "oraclecloud.com") {
+			family = &c.oracle
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -295,8 +302,9 @@ func (c *Client) host(host string) *hostCtl {
 		return h
 	}
 	h := &hostCtl{
-		lim: rate.NewLimiter(rate.Limit(c.hostRPS), 1),
-		sem: make(chan struct{}, c.hostN),
+		enterprise: newFamilyGate("successfactors", time.Second),
+		lim:        rate.NewLimiter(rate.Limit(c.hostRPS), 1),
+		sem:        make(chan struct{}, c.hostN),
 	}
 	c.hosts[host] = h
 	return h

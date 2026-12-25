@@ -48,6 +48,8 @@ const (
 	Keka            = "keka"
 	ZohoRecruit     = "zohorecruit"
 	Eightfold       = "eightfold"
+	Oracle          = "oracle"
+	SuccessFactors  = "successfactors"
 	Phenom          = "phenom"
 	Freshteam       = "freshteam"
 	Recruitee       = "recruitee"
@@ -154,6 +156,14 @@ func (b Board) Valid(platform string) bool {
 		return ValidCareerURL(b.Token)
 	case Phenom:
 		return b.Tenant == "" && b.Site == "" && b.WD == "" && validPhenomList(b.Token)
+	case Oracle, SuccessFactors:
+		if b.Tenant != "" || b.WD != "" || !enterpriseHost(b.Token) {
+			return false
+		}
+		if platform == Oracle {
+			return strings.HasSuffix(b.Token, ".oraclecloud.com") && safeToken.MatchString(b.Site)
+		}
+		return b.Site == ""
 	case Eightfold:
 		return validCareerOrigin(b.Token) && validCareerOrigin("https://"+b.Site) && b.Tenant == "" && b.WD == ""
 	case Freshteam:
@@ -256,4 +266,18 @@ type Result struct {
 type Source interface {
 	Fetch(ctx context.Context, c *httpclient.Client, b Board) (Result, error)
 	Detail(ctx context.Context, c *httpclient.Client, b Board, p *Posting) error
+}
+
+var publicDNS = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
+
+func enterpriseHost(host string) bool {
+	if len(host) > 253 || !publicDNS.MatchString(host) || !ValidCareerURL("https://"+host) {
+		return false
+	}
+	for _, suffix := range []string{".internal", ".lan", ".home", ".arpa", ".myworkdayjobs.com"} {
+		if strings.HasSuffix(host, suffix) {
+			return false
+		}
+	}
+	return true
 }
