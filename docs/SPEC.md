@@ -296,6 +296,37 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 
 - **CR-1 Sources (v0):** Greenhouse, Lever, Ashby, SmartRecruiters and Workday (endpoints in `AGENTS.md`),
   Workable and schema.org `JobPosting` JSON-LD. Never LinkedIn, Indeed or Naukri pages.
+  **Employer career pages (044).** A `careerpage` seed uses the full public HTTPS list address
+  (including its query) in `token`. Set `site` to `links`, `page` or `json`. Only JSON requires
+  `tenant`, the public careers page. Leave `wd` blank. Read at most five additional same-origin
+  list pages linked from HTML in links mode and at most 40 new or changed details per employer
+  per run. Reuse a matching proven list signature. Prefer JobPosting on the detail. Inline
+  sections end at the next job heading. JSON fields belong to one row. Require a source title,
+  duties or requirements and an application route. Take location only from the job, then apply
+  CR-5. Use a detail address, row ID or stable title and location hash. A shared landing page
+  cannot establish a CR-8 match. Apply CR-2 and refuse redirects. Only explicit vacancy-free
+  notices count as empty. Unreadable lists fail and incomplete observations cannot confirm absence.
+
+  **Oracle Recruiting and SAP SuccessFactors.** Migration 042 admits `oracle` and
+  `successfactors`. Oracle seeds use a host under `oraclecloud.com` as token and the public
+  site number as site. Read the locations facet first. A valid facet without India is a
+  complete empty list. Otherwise request the selected India facet in batches of 25 and
+  check that each response echoes the selection. Use the requisition number as source ID
+  and link to `/hcmUI/CandidateExperience/en/sites/<site>/job/<Id>`.
+  SuccessFactors uses the employer's careers host as token with an empty site. Look for
+  HTML job links at `/search/?q=&locationsearch=India` and advance startrow by the
+  main results range or the observed first-page width. Ignore featured sub-lists.
+  Distinguish result counts from page counts. For the newer layout POST the India search
+  to `/services/recruiting/v1/jobs` with zero-based pages of ten. Expand Indian state
+  codes, remove markup and postcodes, and check every location. When the modern list
+  lacks a start date, use a posting date from the job page or leave it unset.
+  Use the public link ID
+  for identity and read any employer requisition separately. Apply CR-5 to actual locations
+  on both platforms. An India search can match an unrelated word in a foreign posting.
+  CR-2 applies to every hop including robots. Reject private peers and off-origin redirects.
+  Space requests at least one second apart per host and serialize the Oracle family with
+  the same minimum gap.
+
   **02c-5 Ashby posting date (D-112):** Use the public Ashby board's `publishedAt` as the source's
   last-publication time. A missing or invalid source date remains unstated. Keep first-seen and
   last-confirmed dates separate. A valid full refresh can fill existing null dates without changing
@@ -472,6 +503,17 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   of stable list metadata with each Workday source after its detail succeeds. It also stores signatures on the
   board for postings filtered out after reading their description. Existing sources establish their signature
   on the next eligible fetch. The signature reflects list-visible edits and excludes relative posting age.
+  **Enterprise cohorts and details.** Oracle and SuccessFactors share Workday’s daily
+  company slot. Read the list before details. Require a stable total and matching distinct
+  source IDs. If rows shift, reread suspect pages first and then any other pages once
+  until the gap closes. Stop at 1,000 initial pages. A partial or failed observation cannot
+  count as a miss. A complete list confirms presence even for a deferred detail.
+  Apply title triage and list signatures before spending up to 300 detail reads per
+  company per run. Use migration 042’s ordered board queue to process previously deferred
+  IDs before new arrivals. Report `waiting=N` in the board line. A changed list signature
+  permits a fresh detail. Edits visible only in the description do not trigger one.
+  Verification marks a capped sample incomplete. Offline inspection reports list coverage
+  separately from the number of missing descriptions.
 - **CR-5 India / remote filter:** keep a posting if it has an Indian location, or is remote and open to India
   (scope India, APAC/Asia, or worldwide/anywhere). Plain "Remote" with no country: keep only if the company is
   India-based or a structured field says India. Prefer structured location/country fields over text. Normalise

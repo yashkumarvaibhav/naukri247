@@ -36,6 +36,31 @@ func ValidCareerURL(raw string) bool {
 	return true
 }
 
+// ValidOwnPageURL rejects third-party job aggregators for careerpage only.
+// Older discovery files have different source contracts.
+func ValidOwnPageURL(raw string) bool {
+	if !ValidCareerURL(raw) {
+		return false
+	}
+	u, _ := url.Parse(raw)
+	host := strings.ToLower(u.Hostname())
+	if strings.HasSuffix(host, ".") || strings.HasSuffix(u.Host, ":") {
+		return false
+	}
+	for _, domain := range []string{"ycombinator.com", "workatastartup.com", "wellfound.com", "foundit.in", "freshersworld.com", "internshala.com", "shine.com", "timesjobs.com", "apna.co", "myworkdayjobs.com"} {
+		if host == domain || strings.HasSuffix(host, "."+domain) {
+			return false
+		}
+	}
+	for _, label := range strings.Split(host, ".") {
+		switch label {
+		case "", "glassdoor", "hirist", "instahyre", "cutshort":
+			return false
+		}
+	}
+	return true
+}
+
 // Names of the supported sources.
 const (
 	Greenhouse      = "greenhouse"
@@ -48,9 +73,12 @@ const (
 	Keka            = "keka"
 	ZohoRecruit     = "zohorecruit"
 	Eightfold       = "eightfold"
+	Oracle          = "oracle"
+	SuccessFactors  = "successfactors"
 	Phenom          = "phenom"
 	Freshteam       = "freshteam"
 	Recruitee       = "recruitee"
+	CareerPage      = "careerpage"
 	Teamtailor      = "teamtailor"
 )
 
@@ -115,6 +143,7 @@ type Board struct {
 	// AdmissionIssue is set only during full verification. Some readers
 	// coalesce source rows before returning the list to the verifier.
 	AdmissionIssue func(string)
+	AllowDetail    func() bool
 }
 
 // CheckDuplicate preserves the normal source merge while rejecting conflicting
@@ -150,10 +179,22 @@ func JoinFields(parts ...string) string {
 // Valid reports whether the board identifiers are safe to put in a URL.
 func (b Board) Valid(platform string) bool {
 	switch platform {
+	case CareerPage:
+		return b.WD == "" && ValidOwnPageURL(b.Token) &&
+			(((b.Site == "links" || b.Site == "page") && b.Tenant == "") ||
+				(b.Site == "json" && ValidOwnPageURL(b.Tenant)))
 	case JSONLD:
 		return ValidCareerURL(b.Token)
 	case Phenom:
 		return b.Tenant == "" && b.Site == "" && b.WD == "" && validPhenomList(b.Token)
+	case Oracle, SuccessFactors:
+		if b.Tenant != "" || b.WD != "" || !enterpriseHost(b.Token) {
+			return false
+		}
+		if platform == Oracle {
+			return strings.HasSuffix(b.Token, ".oraclecloud.com") && safeToken.MatchString(b.Site)
+		}
+		return b.Site == ""
 	case Eightfold:
 		return validCareerOrigin(b.Token) && validCareerOrigin("https://"+b.Site) && b.Tenant == "" && b.WD == ""
 	case Freshteam:
@@ -229,6 +270,7 @@ type Posting struct {
 	Team             string
 	Locations        []Location
 	ApplyURL         string
+	SharedApply      bool // A public list or common form is not a CR-8 job identity.
 	PostedAt         *time.Time
 	DescriptionHTML  string
 	DescriptionPlain string
@@ -256,4 +298,18 @@ type Result struct {
 type Source interface {
 	Fetch(ctx context.Context, c *httpclient.Client, b Board) (Result, error)
 	Detail(ctx context.Context, c *httpclient.Client, b Board, p *Posting) error
+}
+
+var publicDNS = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
+
+func enterpriseHost(host string) bool {
+	if len(host) > 253 || !publicDNS.MatchString(host) || !ValidCareerURL("https://"+host) {
+		return false
+	}
+	for _, suffix := range []string{".internal", ".lan", ".home", ".arpa", ".myworkdayjobs.com"} {
+		if strings.HasSuffix(host, suffix) {
+			return false
+		}
+	}
+	return true
 }
