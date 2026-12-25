@@ -249,14 +249,22 @@ final class MatchingJobs {
       int points = snapshot.points == null ? 0 : snapshot.points[job.position()];
       boolean newText = snapshot.texts != null && snapshot.texts[job.position()] != job.text();
       var current = scorer.scorePrepared(prepared, query, job.opening(), newText ? 0 : points);
-      int score = newText ? current.score() : snapshot.scores[job.position()];
+      // Role updates can change the score without changing text. Refresh the card in
+      // its ranked position, retaining only the original, text-bound MA-12 adjustment.
+      boolean currentFacts = newText || read.labels.enabled();
+      int score = currentFacts ? current.score() : snapshot.scores[job.position()];
       var card = job.card();
-      card.put("subdomains", job.opening().subdomains());
+      var labels = job.opening().subdomains();
+      card.put("subdomains", labels);
+      if (read.labels.enabled()) {
+        var fields = read.labels.fields(labels, List.of());
+        if (!fields.isEmpty()) card.put("domains", fields);
+      }
       card.put("workMode", job.opening().workMode().isEmpty() ? null : job.opening().workMode());
       card.put("pay", job.pay());
       card.put("stipend", job.stipend());
       card.put("matchPercent", score);
-      int band = newText ? Matching.bandRank(current.band()) : snapshot.bands[job.position()];
+      int band = currentFacts ? Matching.bandRank(current.band()) : snapshot.bands[job.position()];
       if (!current.experienceVerified()) band = Math.max(band, Matching.bandRank("Possible match"));
       card.put("band", Matching.bandAt(band));
       card.put("experienceUnverified", !current.experienceVerified());

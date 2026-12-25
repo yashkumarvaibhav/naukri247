@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -61,13 +62,25 @@ public class Matching {
   private final ProfileCatalog catalog;
   private final Map<String, String> roleNames;
 
+  private final RoleLabels labels;
+
   public Matching(ProfileCatalog catalog) {
+    this(catalog, null);
+  }
+
+  @Autowired
+  Matching(ProfileCatalog catalog, RoleLabels labels) {
+    this.labels = labels;
     this.catalog = catalog;
     var names = new LinkedHashMap<String, String>();
     for (var role : catalog.document.get("roles")) {
       names.put(role.get("id").asText(), role.get("name").asText());
     }
     roleNames = Collections.unmodifiableMap(names);
+  }
+
+  private boolean readRoles() {
+    return labels != null && labels.enabled();
   }
 
   /** Hard filters only. The minimum-match check is applied in {@link #evaluate} after scoring. */
@@ -1011,8 +1024,9 @@ public class Matching {
     if (!field.equals("software_it") && !field.equals("hardware_electronics")) {
       return fail("field", "Field isn't recognised.");
     }
-    if (opening.domains().isEmpty()) return unknown("field", "Field not stated.");
-    if (opening.domains().contains(field)) return pass("field", "Field matches your search.");
+    var fields = readRoles() ? labels.fields(opening.subdomains(), opening.domains()) : opening.domains();
+    if (fields.isEmpty()) return unknown("field", "Field not stated.");
+    if (fields.contains(field)) return pass("field", "Field matches your search.");
     return fail("field", "Field is outside your search.");
   }
 
@@ -1022,6 +1036,10 @@ public class Matching {
     List<String> got = knownRoles(opening.subdomains());
     if (got.isEmpty()) return unknown("roles", "Job roles not stated.");
     for (String role : got) if (wanted.contains(role)) return pass("roles", "A role matches.");
+    if (readRoles()) {
+      for (String role : got)
+        if (RoleLabels.nearTarget(role, wanted) != null) return pass("roles", "A role is close.");
+    }
     return fail("roles", "No overlap with your roles.");
   }
 
@@ -1315,11 +1333,22 @@ public class Matching {
     } else {
       var matched = new ArrayList<String>();
       var selected = new HashSet<>(wanted);
-      for (String role : got)
-        if (selected.contains(role)) matched.add(roleNames.getOrDefault(role, role));
-      overlap = matched.size() * 1000 / got.size();
+      int close = 0;
+      String nearReason = null;
+      for (String role : got) {
+        if (selected.contains(role)) {
+          matched.add(roleNames.get(role));
+        } else if (readRoles()) {
+          String target = RoleLabels.nearTarget(role, selected);
+          if (target == null) continue;
+          close++;
+          if (nearReason == null)
+            nearReason = roleNames.get(role) + " is close to your " + roleNames.get(target) + " role.";
+        }
+      }
+      overlap = (matched.size() * 1000 + close * HALF) / got.size();
       evidence = "known";
-      if (matched.isEmpty()) base = "No overlap with your roles.";
+      if (matched.isEmpty()) base = nearReason == null ? "No overlap with your roles." : nearReason;
       else if (matched.size() == 1) base = matched.get(0) + " matches your roles.";
       else if (matched.size() == 2)
         base = matched.get(0) + " and " + matched.get(1) + " match your roles.";

@@ -30,10 +30,15 @@ final class MatchingJobsRead {
   private final JdbcTemplate read;
   private final TransactionTemplate snapshotRead;
   private final JobVectors vectors;
+  private static final String EFFECTIVE = "COALESCE(role_labels,subdomains)";
+  private static final String ROLE_FACTS =
+      SCORER_FACTS.replace("subdomains", EFFECTIVE + " AS subdomains");
+  final RoleLabels labels;
   private final List<String> roles;
   private final Map<String, List<String>> skillAliases = new HashMap<>();
 
-  MatchingJobsRead(Jobs jobs, ProfileCatalog catalog, JobVectors vectors) {
+  MatchingJobsRead(Jobs jobs, ProfileCatalog catalog, JobVectors vectors, RoleLabels labels) {
+    this.labels = labels;
     this.vectors = vectors;
     read = new JdbcTemplate(Objects.requireNonNull(jobs.read.getDataSource()));
     read.setQueryTimeout(jobs.read.getQueryTimeout());
@@ -65,8 +70,9 @@ final class MatchingJobsRead {
     void accept(Matching.JobOpening opening, long text);
   }
 
-  private static String facts(boolean texts) {
-    return texts ? SCORER_FACTS + ",text_version" : SCORER_FACTS;
+  private String facts(boolean texts) {
+    String columns = labels.enabled() ? ROLE_FACTS : SCORER_FACTS;
+    return texts ? columns + ",text_version" : columns;
   }
 
   private static long text(ResultSet rs, boolean texts) throws SQLException {
@@ -284,12 +290,24 @@ final class MatchingJobsRead {
   Where filters(long user, Matching.SearchQuery query, Matching.ProfileSignals profile) {
     var where = new Where();
     where.and(Tracker.visibleJob("id"), user);
-    if (query.field() != null) where.and("domains @> ARRAY[?::text]", query.field());
-    if (!query.roles().isEmpty())
-      where.and(
-          "(NOT (subdomains && ?::text[]) OR subdomains && ?::text[])",
-          array(roles),
-          array(query.roles()));
+    if (labels.enabled()) {
+      if (query.field() != null)
+        where.and(
+            "(" + EFFECTIVE + " && ?::text[] OR (NOT (" + EFFECTIVE
+                + " && ?::text[]) AND domains @> ARRAY[?::text]))",
+            array(labels.inField(query.field())), array(roles), query.field());
+      if (!query.roles().isEmpty())
+        where.and(
+            "(" + EFFECTIVE + " && ?::text[] OR NOT (" + EFFECTIVE + " && ?::text[]))",
+            array(RoleLabels.includingNear(query.roles())), array(roles));
+    } else {
+      if (query.field() != null) where.and("domains @> ARRAY[?::text]", query.field());
+      if (!query.roles().isEmpty())
+        where.and(
+            "(NOT (subdomains && ?::text[]) OR subdomains && ?::text[])",
+            array(roles),
+            array(query.roles()));
+    }
     if (!query.jobTypes().isEmpty()) {
       var types = query.jobTypes().stream().map(type -> type.replace('_', '-')).toList();
       where.and(
