@@ -113,3 +113,58 @@ func TestContract(t *testing.T) {
 		}
 	}
 }
+
+func TestLevelParity(t *testing.T) {
+	l, err := LoadLevels()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile("testdata/level-parity.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var jobs []struct {
+		Title  string
+		Vector []byte
+		Skills []string
+		Rules  []string `json:"rule_labels"`
+		Scores []float64
+		Level  float64
+	}
+	if err := json.Unmarshal(raw, &jobs); err != nil || len(jobs) != 60 {
+		t.Fatalf("level jobs %d: %v", len(jobs), err)
+	}
+	for i, j := range jobs {
+		scores, err := l.fit.scores(j.Vector, j.Title, j.Skills, j.Rules)
+		if err != nil || len(j.Scores) != 5 {
+			t.Fatalf("job %d scores: %v", i, err)
+		}
+		for k, want := range j.Scores {
+			if math.Abs(scores[k]-want) > 0.0005 {
+				t.Errorf("job %d column %d got %g want %g", i, k, scores[k], want)
+			}
+		}
+		var years *int
+		var seniority *string
+		for _, rule := range j.Rules {
+			if strings.HasPrefix(rule, "y") && rule != "y?" {
+				var y int
+				if _, err := fmt.Sscanf(rule, "y%d", &y); err != nil {
+					t.Fatal(err)
+				}
+				if y == 12 {
+					y = 15
+				}
+				years = &y
+			}
+			if strings.HasPrefix(rule, "l_") && rule != "l_none" {
+				value := rule[2:]
+				seniority = &value
+			}
+		}
+		got, err := l.Predict(j.Vector, j.Title, j.Skills, years, seniority)
+		if err != nil || math.Abs(got-j.Level) > 0.0005 {
+			t.Errorf("job %d got level %g want %g: %v", i, got, j.Level, err)
+		}
+	}
+}

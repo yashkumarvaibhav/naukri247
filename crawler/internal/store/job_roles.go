@@ -33,6 +33,7 @@ func (s *Store) CheckVectorsAndRoles(ctx context.Context, model, recipe string) 
 type roleChange struct {
 	id, revision int64
 	xmin         string
+	level        float64
 	roles.Prediction
 }
 
@@ -47,11 +48,15 @@ func (s *Store) RefreshRoles(ctx context.Context, model, recipe string) (int, er
 }
 
 func (s *Store) refreshRoles(ctx context.Context, model, recipe string, t *roles.Table) (int, error) {
+	levels, err := roles.LoadLevels()
+	if err != nil {
+		return 0, err
+	}
 	// Drive from the published IDs once. The one-row lateral lookup keeps
 	// PostgreSQL from rescanning the publication view for each vector when
 	// it underestimates the number of rows with matching text hashes.
 	rows, err := s.pool.Query(ctx, `
-		SELECT inputs.*
+		SELECT p.experience_min, p.seniority, inputs.*
 		FROM jobs.published_matching_jobs AS p
 		CROSS JOIN LATERAL (
 			SELECT j.id, v.revision, j.xmin::text, v.vector, j.title, j.subdomains,
@@ -60,7 +65,7 @@ func (s *Store) refreshRoles(ctx context.Context, model, recipe string, t *roles
 			                          (j.details #> '{skills_preferred,value}'),
 			                          (j.details #> '{skills_duties,value}')) AS lists(a)
 			             WHERE jsonb_typeof(a) = 'array'),
-			       r.labels, coalesce(r.best, ''), coalesce(r.gap, 0), coalesce(r.table_version, '')
+			       r.labels, coalesce(r.best, ''), coalesce(r.gap, 0), coalesce(r.table_version, ''), coalesce(r.job_level, -1)
 			FROM jobs.jobs AS j
 			JOIN jobs.job_vectors AS v ON v.job_id = j.id
 			LEFT JOIN jobs.job_roles AS r ON r.job_id = j.id
@@ -79,14 +84,21 @@ func (s *Store) refreshRoles(ctx context.Context, model, recipe string, t *roles
 		var title, version string
 		var rules, skills []string
 		var old roles.Prediction
-		if err := rows.Scan(&c.id, &c.revision, &c.xmin, &vector, &title, &rules, &skills, &old.Labels, &old.Best, &old.Gap, &version); err != nil {
+		var years *int
+		var seniority *string
+		var oldLevel float64
+		if err := rows.Scan(&years, &seniority, &c.id, &c.revision, &c.xmin, &vector, &title, &rules, &skills, &old.Labels, &old.Best, &old.Gap, &version, &oldLevel); err != nil {
 			return 0, err
 		}
 		p, err := t.Predict(vector, title, skills, rules)
 		if err != nil {
 			return 0, fmt.Errorf("job %d: %w", c.id, err)
 		}
-		if version != t.Version || old.Best != p.Best || old.Gap != p.Gap || !slices.Equal(old.Labels, p.Labels) {
+		c.level, err = levels.Predict(vector, title, skills, years, seniority)
+		if err != nil {
+			return 0, fmt.Errorf("job %d level: %w", c.id, err)
+		}
+		if oldLevel != c.level || version != t.Version || old.Best != p.Best || old.Gap != p.Gap || !slices.Equal(old.Labels, p.Labels) {
 			c.Prediction = p
 			changes = append(changes, c)
 		}
@@ -107,8 +119,9 @@ func (s *Store) refreshRoles(ctx context.Context, model, recipe string, t *roles
 func (s *Store) saveRoles(ctx context.Context, version string, changes []roleChange) (int, error) {
 	ids, revisions := make([]int64, len(changes)), make([]int64, len(changes))
 	xmins, labels, best := make([]string, len(changes)), make([]string, len(changes)), make([]string, len(changes))
-	gaps := make([]float64, len(changes))
+	gaps, levels := make([]float64, len(changes)), make([]float64, len(changes))
 	for i, c := range changes {
+		levels[i] = c.level
 		ids[i], revisions[i], xmins[i] = c.id, c.revision, c.xmin
 		labels[i], best[i], gaps[i] = strings.Join(c.Labels, ","), c.Best, c.Gap
 	}
@@ -124,18 +137,18 @@ func (s *Store) saveRoles(ctx context.Context, version string, changes []roleCha
 		return 0, err
 	}
 	tag, err := tx.Exec(ctx, `
-		INSERT INTO jobs.job_roles AS r (job_id, labels, best, gap, table_version)
-		SELECT j.id, string_to_array(nullif(n.labels, ''), ','), n.best, n.gap, $1
-		FROM unnest($2::bigint[], $3::bigint[], $4::text[], $5::text[], $6::text[], $7::float8[])
-		    AS n(id, revision, stamp, labels, best, gap)
+		INSERT INTO jobs.job_roles AS r (job_id, labels, best, gap, table_version, job_level)
+		SELECT j.id, string_to_array(nullif(n.labels, ''), ','), n.best, n.gap, $1, n.level
+		FROM unnest($2::bigint[], $3::bigint[], $4::text[], $5::text[], $6::text[], $7::float8[], $8::float8[])
+		    AS n(id, revision, stamp, labels, best, gap, level)
 		JOIN jobs.jobs j ON j.id = n.id AND j.xmin::text = n.stamp
 		JOIN jobs.job_vectors v ON v.job_id = n.id AND v.revision = n.revision AND v.vector IS NOT NULL
 		ON CONFLICT (job_id) DO UPDATE
 		SET labels = excluded.labels, best = excluded.best,
-		    gap = excluded.gap, table_version = excluded.table_version
-		WHERE (r.labels, r.best, r.gap, r.table_version) IS DISTINCT FROM
-		      (excluded.labels, excluded.best, excluded.gap, excluded.table_version)`,
-		version, ids, revisions, xmins, labels, best, gaps)
+		    gap = excluded.gap, table_version = excluded.table_version, job_level = excluded.job_level
+		WHERE (r.labels, r.best, r.gap, r.table_version, r.job_level) IS DISTINCT FROM
+		      (excluded.labels, excluded.best, excluded.gap, excluded.table_version, excluded.job_level)`,
+		version, ids, revisions, xmins, labels, best, gaps, levels)
 	if err != nil {
 		return 0, err
 	}

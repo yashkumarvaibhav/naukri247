@@ -57,14 +57,21 @@ func Load() (*Table, error) {
 }
 
 func decode(f file) (*Table, error) {
-	n := len(columns)
-	inputs := Dimensions + len(f.Title) + len(f.Skills) + len(f.Rules)
 	rules := slices.DeleteFunc(slices.Clone(columns), func(s string) bool { return s == none })
-	if !slices.Equal(f.Roles, columns) || !slices.Equal(f.Rules, rules) || len(f.Base) != n ||
-		len(f.Weights) != 2*n*inputs || f.Scale <= 0 || f.Gap <= 0 {
+	if f.Gap <= 0 {
+		return nil, fmt.Errorf("invalid role gap")
+	}
+	return decodeFit(f, data, columns, rules)
+}
+
+func decodeFit(f file, raw []byte, outcomes, rules []string) (*Table, error) {
+	n := len(outcomes)
+	inputs := Dimensions + len(f.Title) + len(f.Skills) + len(f.Rules)
+	if !slices.Equal(f.Roles, outcomes) || !slices.Equal(f.Rules, rules) || len(f.Base) != n ||
+		len(f.Weights) != 2*n*inputs || f.Scale <= 0 {
 		return nil, fmt.Errorf("role table does not match the input dimensions or role order")
 	}
-	t := &Table{Version: fmt.Sprintf("%x", sha256.Sum256(data)), base: f.Base, gap: f.Gap, rows: make([][]float64, inputs)}
+	t := &Table{Version: fmt.Sprintf("%x", sha256.Sum256(raw)), base: f.Base, gap: f.Gap, rows: make([][]float64, inputs)}
 	for i := range t.rows {
 		row := make([]float64, n)
 		for j := range row {

@@ -11,6 +11,7 @@ BEGIN
         best text NOT NULL,
         gap double precision NOT NULL CHECK (gap >= 0),
         table_version text NOT NULL,
+        job_level double precision CHECK (job_level BETWEEN 0 AND 4),
         CHECK ((labels IS NULL AND best = 'none') OR
                (labels IS NOT NULL AND cardinality(labels) BETWEEN 1 AND 2
                 AND array_position(labels, NULL) IS NULL AND NOT ('none' = ANY(labels))
@@ -87,7 +88,7 @@ BEGIN
                 THEN (j.details #>> '{suggested_experience,evidence_posts}')::integer END AS suggested_posts,
            p.fresher_tier,
            hashtextextended(j.title, hashtextextended(encode(j.description_hash, 'hex'), 0)) AS text_version,
-           r.labels AS role_labels
+           r.labels AS role_labels, r.job_level
     FROM jobs.published_jobs AS p
     JOIN jobs.jobs AS j ON p.id = j.id
     LEFT JOIN jobs.job_roles AS r ON r.job_id = j.id

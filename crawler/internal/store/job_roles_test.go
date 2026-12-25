@@ -34,6 +34,15 @@ func TestRoleRefresh(t *testing.T) {
 	fillVectors(t, s, 7)
 	refresh(3)
 	refresh(0)
+	if _, err := s.pool.Exec(ctx, "UPDATE jobs.job_roles SET job_level=NULL WHERE job_id=1"); err != nil {
+		t.Fatal(err)
+	}
+	refresh(1)
+	refresh(0)
+	var levels int
+	if err := s.pool.QueryRow(ctx, "SELECT count(job_level) FROM jobs.published_matching_jobs").Scan(&levels); err != nil || levels != 3 {
+		t.Fatalf("levels %d: %v", levels, err)
+	}
 	original := table.Version
 	table.Version = "replacement"
 	refresh(3)
@@ -109,7 +118,7 @@ func measureRoleRefresh(t *testing.T) {
 		n, err := s.RefreshRoles(limited, testModel, testRecipe)
 		cancel()
 		elapsed := time.Since(start)
-		t.Logf("role refresh jobs=20000 GOMAXPROCS=2 writes=%d elapsed=%s", n, elapsed)
+		t.Logf("role and level refresh jobs=20000 GOMAXPROCS=2 writes=%d elapsed=%s", n, elapsed)
 		if err != nil || n != want || elapsed > 10*time.Second {
 			t.Fatalf("expected %d writes within 10s: %v", want, err)
 		}
@@ -182,7 +191,7 @@ func TestRoleInvalidationRollsBackWithText(t *testing.T) {
  UPDATE jobs.jobs SET description_hash=sha256('new'::bytea) WHERE id=2`); err != nil {
 		t.Fatal(err)
 	}
-	const counts = `SELECT count(v.vector),count(r.job_id) FROM jobs.job_vectors v
+	const counts = `SELECT count(v.vector),count(r.job_level) FROM jobs.job_vectors v
  LEFT JOIN jobs.job_roles r ON r.job_id=v.job_id`
 	var vectors, labels int
 	if err := tx.QueryRow(ctx, counts).Scan(&vectors, &labels); err != nil || vectors != 0 || labels != 0 {
