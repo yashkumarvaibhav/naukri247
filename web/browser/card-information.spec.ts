@@ -32,13 +32,17 @@ const jobs = [
 }));
 
 test("job information on personal scores and ranked cards", async ({ page }, info) => {
+  const line = "The skills add up, but the full post looks like a weaker fit";
+  const moved = { ...jobs[1]!, id: "5", slug: "5", band: "Good match" as const,
+    matchPercent: 86, cardInformation: "complete", judgeMoved: true };
+  const items = [moved, ...jobs];
   const view: ListView = {
-    live: true, jobs, page: 1, total: jobs.length, pageCount: 1, problem: "none", savedAt: null,
+    live: true, jobs: items, page: 1, total: items.length, pageCount: 1, problem: "none", savedAt: null,
     firstHref: "/jobs", prevHref: null, nextHref: null, lastHref: null, typePaused: false,
-    matches: new Map(jobs.map(job => [job.id, {
+    matches: new Map(items.map(job => [job.id, {
       percent: job.matchPercent, band: job.band, experience: job.reasons.experience,
       experienceOutsideRange: false, experienceUnverified: job.experienceUnverified,
-      cardInformation: job.cardInformation,
+      cardInformation: job.cardInformation, ...("judgeMoved" in job ? { judgeMoved: true } : {}),
     }])),
   };
   const chrome = { theme: "dark" as const, returnTo: "/jobs", jobsSession: "fixture" };
@@ -52,13 +56,17 @@ test("job information on personal scores and ranked cards", async ({ page }, inf
     profileFilters: {}, profileExperienceYears: 2, defaultSearch: null, saved: [], roles: [],
   } }));
   await page.route("**/api/matching/jobs", route => route.fulfill({ json: {
-    jobs, next: null, snapshotCount: jobs.length,
+    jobs: items, next: null, snapshotCount: items.length,
   } }));
   await page.goto("/jobs");
+  await expect(page.locator(".judge-line")).toHaveText([line]);
   await expect(page.locator(".match-information")).toHaveText(notes);
   await page.addScriptTag({ content: JOB_PANEL_SCRIPT });
   await page.locator('[data-jobs-view="ranked"]').click();
-  const cards = page.locator("[data-match-cards] .card");
+  const ranked = page.locator("[data-match-cards] .card");
+  await expect(ranked.locator(".judge-line")).toHaveText([line]);
+  await expect(ranked.first()).toContainText("86% · Good match");
+  const cards = page.locator('[aria-labelledby="match-band-2"] .card');
   await expect(cards.locator(".match-information")).toHaveText(notes);
   await expect(cards.nth(2)).not.toContainText("Experience not stated");
   await expect(cards.nth(1)).toContainText("Employer asks for 0–2 years");

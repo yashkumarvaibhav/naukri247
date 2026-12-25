@@ -20,6 +20,7 @@ export interface BrowseMatch {
   experience: string;
   experienceUnverified: boolean;
   cardInformation?: string;
+  judgeMoved?: boolean;
   experienceOutsideRange: boolean;
 }
 
@@ -167,7 +168,8 @@ function parseBrowseMatch(value: unknown): BrowseMatch | null {
   if (typeof percent !== "number" || !Number.isInteger(percent) || percent < 0 || percent > 100
     || !band || !experience || typeof experienceUnverified !== "boolean" || typeof experienceOutsideRange !== "boolean") return null;
   const cardInformation = text(value.cardInformation, 32) ?? undefined;
-  return { percent, band, experience, experienceUnverified, experienceOutsideRange, cardInformation };
+  return { percent, band, experience, experienceUnverified, experienceOutsideRange, cardInformation,
+    ...(value.judgeMoved === true ? { judgeMoved: true } : {}) };
 }
 
 /** Title and company only (D-064). Any other key is refused so it cannot be rendered. */

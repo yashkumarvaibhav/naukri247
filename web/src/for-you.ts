@@ -5,6 +5,7 @@ import { WAIT_DELAY_MS } from "./waiting.ts";
 import type { FresherReason, JobType } from "./types.ts";
 
 const PATH = "/api/matching/jobs";
+export const JUDGE_LINE = "The skills add up, but the full post looks like a weaker fit";
 export const BANDS = ["Strong match", "Good match", "Possible match", "Other matches"] as const;
 export function informationLine(code: string | undefined, unverified: boolean | undefined, experience?: string): string {
   if (code === "unclear_years" || (!code && unverified && experience?.startsWith("Experience range isn't usable."))) {
@@ -76,6 +77,7 @@ interface RankedCard {
   matchPercent: number;
   experienceUnverified?: boolean;
   cardInformation?: string;
+  judgeMoved?: boolean;
   band: Band | "Show more";
   reasons: Reasons | null;
 }
@@ -117,6 +119,7 @@ function forYouClient(
   age: typeof checkedAge,
   checked: typeof checkedLabel,
   information: typeof informationLine,
+  judgeLine: string,
 ) {
   const template = root.querySelector<HTMLTemplateElement>("#for-you-template");
   if (!template) return null;
@@ -273,6 +276,7 @@ function forYouClient(
     if (stipend) append(link, element("p", "meta", stipend + " stipend"));
     if (suggestion) append(link, element("p", "meta fact-note", suggestion));
     const { note, detail } = explanation(job);
+    if (job.judgeMoved === true) append(link, element("p", "meta fact-note judge-line", judgeLine));
     if (note) append(link, element("p", "meta fact-note match-information", note));
     const matched = strings(job.reasons?.matchedSkills, 3);
     const missing = strings(job.reasons?.missingSkills, 2);
@@ -326,6 +330,7 @@ function forYouClient(
     append(top, heading, badge(job));
     append(section, top);
     const list = element("ul");
+    if (job.judgeMoved === true) append(list, element("li", "judge-line", judgeLine));
     const matched = strings(job.reasons?.matchedSkills, 3);
     const missing = strings(job.reasons?.missingSkills, 2);
     if (matched.length) append(list, element("li", "", "Matched skills · " + matched.join(", ")));
@@ -607,5 +612,5 @@ export const FOR_YOU_CONFIG = [
   JSON.stringify(PATH), JSON.stringify(BANDS), JSON.stringify(FRESHER_LABELS),
   experienceInterval.toString(), jobTypeLabel.toString(), String(WAIT_DELAY_MS), SEARCH_PREFERENCES_CONFIG,
   checkedAge.toString(), checkedLabel.toString(),
-  informationLine.toString(),
+  informationLine.toString(), JSON.stringify(JUDGE_LINE),
 ].join(",");
