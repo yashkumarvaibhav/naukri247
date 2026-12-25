@@ -213,6 +213,32 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void aResolvedJobAboveTheAlertCheckpointIsNotNew() throws Exception {
+    var user = user("recovered", true);
+    optIn(user);
+    clock.advance(Duration.ofMinutes(1));
+    job(1, "Bengaluru", clock.instant(), STRONG, List.of());
+    job(2, "Bengaluru", clock.instant(), STRONG, List.of());
+    vector(2, 0);
+    crawlerSql("UPDATE jobs.jobs SET tech_unsure=true WHERE id=150002");
+    crawlerSql("UPDATE jobs.job_vectors SET text_chars=200 WHERE job_id=150002");
+    crawlerSql(
+        """
+        INSERT INTO jobs.job_roles(job_id,labels,best,gap,table_version,lead)
+        VALUES (150002,'{backend}','backend',0.2,'fixture',0.2)
+        """);
+    try {
+      crawlerSql("UPDATE jobs.hidden_tech SET enabled=true");
+      assertEquals(BASE + 2, read.alertHighId());
+      dispatch(publisher);
+      assertEquals(List.of(BASE + 1), mail.ids(0));
+      assertEquals(BASE + 2, checkpoint(user));
+    } finally {
+      crawlerSql("UPDATE jobs.hidden_tech SET enabled=false");
+    }
+  }
+
+  @Test
   void digestsFilterAndScoreTheSameRolesAsForYou() throws Exception {
     var user = user("roles", true);
     optIn(user);

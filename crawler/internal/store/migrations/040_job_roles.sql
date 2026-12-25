@@ -13,12 +13,37 @@ BEGIN
         table_version text NOT NULL,
         job_level double precision CHECK (job_level BETWEEN 0 AND 4),
         lead double precision CHECK (lead > '-Infinity' AND lead < 'Infinity'),
+        eligible_text boolean NOT NULL DEFAULT false,
         CHECK ((labels IS NULL AND best = 'none') OR
                (labels IS NOT NULL AND cardinality(labels) BETWEEN 1 AND 2
                 AND array_position(labels, NULL) IS NULL AND NOT ('none' = ANY(labels))
                 AND best = labels[1]))
     );
     REVOKE ALL ON jobs.job_roles FROM PUBLIC;
+
+    ALTER TABLE jobs.job_vectors ADD COLUMN text_chars integer CHECK (text_chars >= 0);
+
+    -- Searches must work even with an exclusive lock on job_vectors. Certify
+    -- the text at prediction time. The FK and the invalidation trigger below
+    -- remove this certificate on every change to any input of this check.
+    CREATE FUNCTION jobs.check_role_text() RETURNS trigger
+    LANGUAGE plpgsql SET search_path = pg_catalog AS $body$
+    BEGIN
+        NEW.eligible_text := false;
+        IF NEW.lead >= 0.2 AND NEW.labels IS NOT NULL THEN
+            NEW.eligible_text := EXISTS (
+                SELECT 1 FROM jobs.job_vectors v JOIN jobs.jobs j ON j.id=v.job_id
+                WHERE v.job_id=NEW.job_id AND v.model='BAAI/bge-small-en-v1.5' AND v.recipe='r1'
+                  AND v.vector IS NOT NULL AND v.text_chars >= 200
+                  AND v.text_hash=jobs.job_text_hash(j.title,j.description_hash)
+            );
+        END IF;
+        RETURN NEW;
+    END;
+    $body$;
+    REVOKE ALL ON FUNCTION jobs.check_role_text() FROM PUBLIC;
+    CREATE TRIGGER check_role_text BEFORE INSERT OR UPDATE ON jobs.job_roles
+    FOR EACH ROW EXECUTE FUNCTION jobs.check_role_text();
 
     -- 039 clears vector on title or description_hash edits in the same transaction.
     -- Also forget predictions if an older writer replaces the embedding.
@@ -32,10 +57,10 @@ BEGIN
     REVOKE ALL ON FUNCTION jobs.clear_job_roles() FROM PUBLIC;
     CREATE TRIGGER job_roles_vector_changed AFTER UPDATE ON jobs.job_vectors
     FOR EACH ROW WHEN (OLD.vector IS DISTINCT FROM NEW.vector OR OLD.model <> NEW.model
-                       OR OLD.recipe <> NEW.recipe OR OLD.text_hash <> NEW.text_hash)
+                       OR OLD.recipe <> NEW.recipe OR OLD.text_hash <> NEW.text_hash
+                       OR OLD.text_chars IS DISTINCT FROM NEW.text_chars)
     EXECUTE FUNCTION jobs.clear_job_roles();
 
-    ALTER TABLE jobs.job_vectors ADD COLUMN text_chars integer CHECK (text_chars >= 0);
     CREATE TABLE jobs.hidden_tech (
         singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
         enabled boolean NOT NULL DEFAULT false
@@ -102,8 +127,7 @@ BEGIN
           WHERE h.job_id = j.id AND h.active
       );
 
-    -- The 039 hash function is private. As in published_job_vectors, inline it
-    -- here so the API needs no EXECUTE privilege. Never expose the vector itself.
+    -- Shared by preview and publication. No read of the embedding table.
     CREATE VIEW jobs.hidden_tech_picks AS
     SELECT j.id, r.labels, r.lead,
            array_remove(ARRAY[
@@ -118,13 +142,9 @@ BEGIN
                   THEN 'hardware_electronics' END
            ], NULL) AS domains
     FROM jobs.jobs j
-    JOIN jobs.job_vectors v ON v.job_id = j.id
     JOIN jobs.job_roles r ON r.job_id = j.id
     WHERE j.tech_unsure AND (j.apply_by IS NULL OR j.apply_by >= (statement_timestamp() AT TIME ZONE 'Asia/Kolkata')::date)
-      AND v.model = 'BAAI/bge-small-en-v1.5' AND v.recipe = 'r1'
-      AND v.vector IS NOT NULL AND v.text_chars >= 200
-      AND v.text_hash = sha256(convert_to(j.title, 'UTF8') || '\x00'::bytea || j.description_hash)
-      AND r.labels IS NOT NULL AND r.best <> 'none' AND r.lead >= 0.2;
+      AND r.eligible_text AND r.labels IS NOT NULL AND r.best <> 'none' AND r.lead >= 0.2;
 
     REVOKE ALL ON jobs.hidden_tech, jobs.publication_candidates, jobs.hidden_tech_picks FROM PUBLIC;
 
@@ -284,7 +304,7 @@ BEGIN
                 THEN (j.details #>> '{suggested_experience,evidence_posts}')::integer END AS suggested_posts,
            p.fresher_tier,
            hashtextextended(j.title, hashtextextended(encode(j.description_hash, 'hex'), 0)) AS text_version,
-           r.labels AS role_labels, r.job_level
+           r.labels AS role_labels, r.job_level, p.resolved_tech
     FROM jobs.published_jobs AS p
     JOIN jobs.jobs AS j ON p.id = j.id
     LEFT JOIN jobs.job_roles AS r ON r.job_id = j.id

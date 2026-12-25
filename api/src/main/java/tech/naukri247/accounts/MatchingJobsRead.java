@@ -120,7 +120,7 @@ final class MatchingJobsRead {
             "SELECT EXISTS (SELECT 1 FROM "
                 + VIEW
                 + filters.sql
-                + " AND (first_seen_at > ? OR id > ?))",
+                + " AND NOT resolved_tech AND (first_seen_at > ? OR id > ?))",
             Boolean.class,
             args.toArray()));
   }
@@ -159,7 +159,9 @@ final class MatchingJobsRead {
       long throughId,
       int limit,
       boolean texts) {
-    filters.and("id > ? AND id <= ? AND first_seen_at > ?", afterId, throughId, optedIn);
+    // An old unsure job can have a higher ID than every previously visible job.
+    filters.and(
+        "NOT resolved_tech AND id > ? AND id <= ? AND first_seen_at > ?", afterId, throughId, optedIn);
     var args = new ArrayList<>(filters.args);
     args.add(limit);
     return read.query(
