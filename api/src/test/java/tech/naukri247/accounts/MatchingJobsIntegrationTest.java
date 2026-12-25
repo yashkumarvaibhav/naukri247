@@ -2073,6 +2073,81 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void readyRecordedSearchesAndBrowse() throws Exception {
+    try (var ready = SqlGate.counter(" FROM jobs.published_ready_matching_jobs")) {
+      matchingRead.configureReady("on");
+      switchedOffEveryAnswerIsTheOneFromBeforeTheFeature();
+      assertTrue(ready.seen() > 0);
+    } finally {
+      matchingRead.configureReady("off");
+    }
+  }
+
+  @Test
+  void readyJudgeKeepsAllPrivacyAndVersionChecks() throws Exception {
+    matchingRead.configureReady("on");
+    try {
+      judgePrivacyRotationAndVersions();
+    } finally {
+      matchingRead.configureReady("off");
+    }
+  }
+
+  @Test
+  void readyRankingTracksChangesAndFallsBackWithoutMixingPartialRows() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    var filters = search("\"experienceMin\":null,\"experienceMax\":null,\"locations\":[],\"remoteIndia\":false", null);
+    try (var c = crawler(); var s = c.createStatement()) {
+      job(c, 100001, "Pune", 2, 4, STACK);
+      job(c, 100002, "Mumbai", 2, 4, GO);
+      List<String> changes = List.of(
+          "UPDATE jobs.jobs SET title='Different' WHERE id=100001",
+          "INSERT INTO jobs.publication_holds(job_id,reason,batch_id) VALUES (100001,'fixture','room')",
+          "UPDATE jobs.publication_holds SET active=false,released_at=now() WHERE job_id=100001",
+          "UPDATE jobs.jobs SET apply_by='2000-01-01' WHERE id=100001",
+          "UPDATE jobs.jobs SET apply_by=NULL WHERE id=100001",
+          "UPDATE jobs.job_sources SET last_seen_at=now()-interval '8 days' WHERE job_id=100001",
+          "UPDATE jobs.job_sources SET last_seen_at=now() WHERE job_id=100001",
+          "DELETE FROM jobs.jobs WHERE id=100002");
+      for (String change : changes) {
+        s.execute(change);
+        clock.advance(Duration.ofSeconds(61));
+        matchingRead.configureReady("off");
+        var expected = withoutTimesAndCursors((ObjectNode) Profiles.JSON.readTree(post(person, filters).body()));
+        matchingRead.configureReady("on");
+        try (var gate = SqlGate.counter("FROM jobs.published_ready_matching_jobs WHERE true")) {
+          assertEquals(expected, withoutTimesAndCursors((ObjectNode) Profiles.JSON.readTree(post(person, filters).body())), change);
+          assertEquals(1, gate.seen(), change);
+        }
+      }
+      job(c, 100002, "Mumbai", 2, 4, GO);
+      for (String damage : List.of(
+          "ALTER VIEW jobs.published_ready_matching_jobs RENAME TO unavailable_matching",
+          "DELETE FROM jobs.ready_matching WHERE id=100001",
+          "UPDATE jobs.ready_matching SET title='damaged' WHERE id=100001",
+          "TRUNCATE jobs.ready_matching")) {
+        clock.advance(Duration.ofSeconds(61));
+        s.execute(damage);
+        try (var old = SqlGate.counter("FROM jobs.published_matching_jobs WHERE true")) {
+          var result = page(person, filters);
+          assertEquals(Set.of("100001", "100002"), Set.copyOf(slugs(result)));
+          assertEquals("Synthetic engineer", card(result, "100002").get("title"));
+          assertEquals("Different", card(result, "100001").get("title"));
+          assertEquals(1, old.seen(), damage);
+        } finally {
+          if (damage.startsWith("ALTER"))
+            s.execute("ALTER VIEW jobs.unavailable_matching RENAME TO published_ready_matching_jobs");
+          else
+            s.execute("DELETE FROM jobs.ready_matching; INSERT INTO jobs.ready_matching SELECT * FROM jobs.matching_expected; UPDATE jobs.matching_state SET complete=true");
+        }
+      }
+    } finally {
+      matchingRead.configureReady("off");
+    }
+  }
+
+  @Test
   void switchedOffEveryAnswerIsTheOneFromBeforeTheFeature() throws Exception {
     fixedJobs();
     vectorsFor(

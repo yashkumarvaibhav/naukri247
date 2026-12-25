@@ -16,6 +16,42 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 final class MatchingJobsRead {
   private static final String VIEW = "jobs.published_matching_jobs";
+  private static final String READY = "jobs.published_ready_matching_jobs";
+  private static final String COMPLETE = "SELECT complete FROM jobs.published_matching_status";
+
+  @org.springframework.beans.factory.annotation.Value("${NAUKRI247_READY_MATCHING:off}")
+  void configureReady(String value) {
+    ready = "on".equals(value);
+  }
+
+  private volatile boolean ready;
+
+  // Probe without referencing a missing relation, even inside an alert transaction.
+  // Keep the original grant a prerequisite on both paths.
+  private boolean installed() {
+    return ready && Boolean.TRUE.equals(read.queryForObject(
+        """
+        SELECT has_table_privilege(current_user,'jobs.published_matching_jobs','SELECT')
+          AND has_any_column_privilege(current_user,to_regclass('jobs.published_ready_matching_jobs'),'SELECT')
+          AND has_any_column_privilege(current_user,to_regclass('jobs.published_matching_status'),'SELECT')
+          AND to_regclass('jobs.ready_matching') IS NOT NULL
+        """, Boolean.class));
+  }
+
+  // A large scan uses one repeatable-read snapshot for the choice, watermark and rows.
+  private String rankingView() {
+    return installed() && Boolean.TRUE.equals(read.queryForObject(COMPLETE, Boolean.class))
+        ? READY : VIEW;
+  }
+
+  // Short reads may be part of an existing READ COMMITTED transaction. Make
+  // the choice in the same statement. The ready view itself requires complete.
+  private String currentView() {
+    if (!installed()) return VIEW;
+    return "(SELECT * FROM " + READY + " UNION ALL SELECT * FROM " + VIEW
+        + " WHERE NOT (" + COMPLETE + "))";
+  }
+
   private static final String SCORER_FACTS =
       "fresher_tier,subdomains,seniority,seniority_confidence,published_work_mode,remote_scope,"
           + "skills_required,skills_preferred,"
@@ -46,7 +82,7 @@ final class MatchingJobsRead {
     this.vectors = vectors;
     read = new JdbcTemplate(Objects.requireNonNull(jobs.read.getDataSource()));
     read.setQueryTimeout(jobs.read.getQueryTimeout());
-    read.setFetchSize(128);
+    read.setFetchSize(1024);
     snapshotRead = new TransactionTemplate(jobs.a.tx.getTransactionManager());
     snapshotRead.setReadOnly(true);
     snapshotRead.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -88,10 +124,11 @@ final class MatchingJobsRead {
   Batch candidates(Where filters, int cap, boolean texts, Candidate score) {
     return snapshotRead.execute(
         status -> {
+          String source = rankingView();
           Watermark watermark =
               read.queryForObject(
                   "SELECT statement_timestamp(), COALESCE((SELECT id FROM "
-                      + VIEW
+                      + source
                       + " ORDER BY id DESC LIMIT 1), 0)",
                   (rs, index) ->
                       new Watermark(rs.getObject(1, OffsetDateTime.class), rs.getLong(2)));
@@ -102,7 +139,7 @@ final class MatchingJobsRead {
               "SELECT id,locations,experience_min,experience_max,"
                   + facts(texts, filters.combined)
                   + " FROM "
-                  + VIEW
+                  + source
                   + filters.sql
                   + " ORDER BY listed_at DESC, id DESC LIMIT ?",
               (RowCallbackHandler)
@@ -122,7 +159,7 @@ final class MatchingJobsRead {
     return Boolean.TRUE.equals(
         read.queryForObject(
             "SELECT EXISTS (SELECT 1 FROM "
-                + VIEW
+                + currentView()
                 + filters.sql
                 + " AND NOT resolved_tech AND (first_seen_at > ? OR id > ?))",
             Boolean.class,
@@ -133,7 +170,7 @@ final class MatchingJobsRead {
     // Canonical inserts allocate IDs under the crawler's serialized job-writes lock.
     // An insert that commits after this read will have a higher ID.
     return read.queryForObject(
-        "SELECT COALESCE((SELECT id FROM " + VIEW + " ORDER BY id DESC LIMIT 1), 0)", Long.class);
+        "SELECT COALESCE((SELECT id FROM " + currentView() + " ORDER BY id DESC LIMIT 1), 0)", Long.class);
   }
 
   record AlertOpening(Matching.JobOpening opening, long text, String title, String company) {}
@@ -150,7 +187,7 @@ final class MatchingJobsRead {
         "SELECT id,locations,experience_min,experience_max,"
             + facts(texts, combined)
             + " FROM "
-            + VIEW
+            + currentView()
             + " WHERE id = ANY (?::bigint[])",
         (rs, i) -> new BrowseOpening(opening(rs, combined), text(rs, texts)),
         new SqlArrayValue("bigint", (Object[]) ids));
@@ -176,7 +213,7 @@ final class MatchingJobsRead {
             + " locations,experience_min,experience_max,"
             + facts(texts, filters.combined)
             + " FROM "
-            + VIEW
+            + currentView()
             + filters.sql
             + " ORDER BY id LIMIT ?",
         (rs, i) ->
@@ -198,7 +235,7 @@ final class MatchingJobsRead {
     // window by primary key for the cards, including a lookahead. If too many jobs
     // disappeared, use the original full seek in one statement for a consistent page.
     int window = 2 * Jobs.PAGE;
-    if ((filters.combined || labels.enabled()) && ids.length - start > window) {
+    if ((ready || filters.combined || labels.enabled()) && ids.length - start > window) {
       var nearby = seek(ids, start, window, filters, texts);
       if (nearby.size() > Jobs.PAGE) return nearby;
     }
@@ -208,10 +245,11 @@ final class MatchingJobsRead {
   private List<LiveRow> seek(long[] ids, int start, int count, Where filters, boolean texts) {
     Long[] remaining = new Long[count];
     for (int i = 0; i < count; i++) remaining[i] = ids[start + i];
+    String view = currentView();
     String source =
         count < ids.length - start
-            ? "LATERAL (SELECT * FROM " + VIEW + " WHERE id = ranked.id LIMIT 1)"
-            : VIEW;
+            ? "LATERAL (SELECT * FROM " + view + " WHERE id = ranked.id LIMIT 1)"
+            : view;
     var args = new ArrayList<Object>();
     args.add(new SqlArrayValue("bigint", (Object[]) remaining));
     args.addAll(filters.args);

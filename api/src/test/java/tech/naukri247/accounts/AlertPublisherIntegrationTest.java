@@ -450,6 +450,27 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void readyRecordedDigests() throws Exception {
+    try (var ready = SqlGate.counter(" FROM jobs.published_ready_matching_jobs")) {
+      read.configureReady("on");
+      switchedOffTheDigestsAreTheOnesFromBeforeTheFeature();
+      assertTrue(ready.seen() > 0);
+    } finally {
+      read.configureReady("off");
+    }
+  }
+
+  @Test
+  void readyJudgeDigest() throws Exception {
+    read.configureReady("on");
+    try {
+      judgeWaitsOnceThenOmitsMovedAndSendsUnanswered();
+    } finally {
+      read.configureReady("off");
+    }
+  }
+
+  @Test
   void switchedOffTheDigestsAreTheOnesFromBeforeTheFeature() throws Exception {
     try (var reads = SqlGate.counter("role_labels");
         var levels = SqlGate.counter("job_level")) {
