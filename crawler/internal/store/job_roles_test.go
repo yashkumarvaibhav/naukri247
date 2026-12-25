@@ -208,8 +208,16 @@ func TestRoleInvalidationRollsBackWithText(t *testing.T) {
 	if _, err := s.pool.Exec(ctx, "UPDATE jobs.jobs SET tech_unsure=true WHERE id=1; DELETE FROM jobs.job_roles"); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := s.RefreshRoles(ctx, testModel, testRecipe); err != nil || n != 1 {
-		t.Fatalf("expected only published job, got %d: %v", n, err)
+	if n, err := s.RefreshRoles(ctx, testModel, testRecipe); err != nil || n != 2 {
+		t.Fatalf("expected both predictions, got %d: %v", n, err)
+	}
+	if _, err := s.FinishVectorRun(ctx, testModel, testRecipe); err != nil {
+		t.Fatal(err)
+	}
+	var shownOnly bool
+	if err := s.pool.QueryRow(ctx, `SELECT published_jobs=1 AND jobs_with_vector=1
+		AND level_published_jobs=1 AND jobs_with_level=1 FROM jobs.job_vector_state`).Scan(&shownOnly); err != nil || !shownOnly {
+		t.Fatalf("both safety stops must count just the shown job: %v", err)
 	}
 }
 
