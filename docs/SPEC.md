@@ -296,6 +296,25 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 
 - **CR-1 Sources (v0):** Greenhouse, Lever, Ashby, SmartRecruiters and Workday (endpoints in `AGENTS.md`),
   Workable and schema.org `JobPosting` JSON-LD. Never LinkedIn, Indeed or Naukri pages.
+
+  **RippleHire, BambooHR, Breezy and Kula (046).** Use one employer label under
+  `ripplehire.com`, `bamboohr.com` or `breezy.hr` as the bare host in `token`. For
+  `ripplehire`, set `site` to the public career site ID. Leave it blank for `bamboohr`
+  and `breezy`. For `kula`, use `careers.kula.ai` with the employer path segment in
+  `site`. Leave `tenant` and `wd` blank. Apply CR-2 including robots, signing and
+  refusal handling. Check the resolved peer before connecting on every fresh connection,
+  including employer career pages. Keep redirects on the seed origin. Serialize the
+  RippleHire family and each other host with a minimum one-second gap.
+
+  RippleHire requests JSON with a form POST to `/candidate/candidatejobsearch`. Project
+  only `jobVO` from the detail response. Retain the fragment in the public link and use
+  `jobSeq` as the source ID. Exclude the shared pre-fragment URL from CR-8 matching.
+  Use `jobCode` as the requisition. Treat IND as India and 0–0 years as unspecified.
+  BambooHR uses `/careers/list` and `/careers/<id>/detail`. Check both location fields.
+  Breezy reads `/json` and retains all work locations. Kula uses only the employer HTML
+  page and its job pages, never `/api/`. Reject Kula redirects. Read JobPosting data
+  on Breezy and Kula detail pages.
+
   **Employer career pages (044).** A `careerpage` seed uses the full public HTTPS list address
   (including its query) in `token`. Set `site` to `links`, `page` or `json`. Only JSON requires
   `tenant`, the public careers page. Leave `wd` blank. Read at most five additional same-origin
@@ -503,9 +522,14 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   of stable list metadata with each Workday source after its detail succeeds. It also stores signatures on the
   board for postings filtered out after reading their description. Existing sources establish their signature
   on the next eligible fetch. The signature reflects list-visible edits and excludes relative posting age.
-  **Enterprise cohorts and details.** Oracle and SuccessFactors share Workday’s daily
-  company slot. Read the list before details. Require a stable total and matching distinct
-  source IDs. If rows shift, reread suspect pages first and then any other pages once
+  **Enterprise cohorts and details.** Oracle, SuccessFactors, RippleHire, BambooHR,
+  Breezy and Kula share Workday’s daily company slot. Read the list before details.
+  BambooHR and Breezy return a single list. An explicit empty array is valid. Check
+  any declared count against distinct IDs. A cut-off Kula document, a further page
+  or a malformed card cannot prove absence. RippleHire starts at page zero, requests
+  ten jobs and measures the returned width. Require a stable total and matching
+  distinct source IDs on paginated boards. If rows shift, reread suspect pages first
+  and then any other pages once
   until the gap closes. Stop at 1,000 initial pages. A partial or failed observation cannot
   count as a miss. A complete list confirms presence even for a deferred detail.
   Apply title triage and list signatures before spending up to 300 detail reads per
