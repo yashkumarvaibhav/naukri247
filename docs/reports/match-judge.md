@@ -2,7 +2,7 @@
 
 ## Progress
 
-Design pushed first at f60b3b1 on task/match-judge. API, migrations, command, web and synthetic tests implemented. Actions verification in progress. No rollout.
+Design pushed first at f60b3b1 on task/match-judge. API, migrations, command, web and synthetic tests implemented. All three task workflows passed on code commit 325ff5b. No pull request, merge, live data or rollout.
 
 ## Design
 
@@ -34,3 +34,32 @@ Use a single advisory-locked crawler with bounded batches and a durable daily co
 The supplied blind evaluation covered 30 new people and reported 63% to 96.5% good among Strong jobs, with 22 clearly wrong jobs falling to zero. The supplied GPU observation was about 40 seconds to start, 5–6 pairs per second and about 17 GB. Those figures are input evidence. This branch uses only invented fixtures and a fake process. It does not measure relevance or GPU performance.
 
 The first API integration run at f7b13f5 exposed over-restrictive owner privileges on cascade delete and truncate. The migration was corrected before installation anywhere outside CI. Java formatting is taken from Actions' formatted-source artifact. The laptop was used for source edits, Git and Actions evidence only.
+
+## Verification on 325ff5b6334450ffb89c3f7f3c3b9ded5dc514e8
+
+Triggered by `git push -u origin task/match-judge` for the design, then `git push` for implementation steps. These are existing path-triggered workflows. No workflow, API or web dependencies, scoring formula, vectors, role model or legal pages changed.
+
+| Check | Result |
+|---|---|
+| [API 51808335812](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51808335812) | 346 Surefire and two verification tests, zero failures, errors or skips. Includes 46 matching tests, 21 alert tests and 2 judge fact and boundary tests. The API isolation script ran under the restricted login. |
+| Connected browser suites | 276 passed and 56 skipped in the connected run. The production Worker invocation reported 230 passed and 12 skipped. The outage, admin gallery and final source formatting steps passed. |
+| [Crawler 51808335790](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51808335790) | Static checks, race suite, PostgreSQL tests and Linux amd64 and arm64 builds passed. The judge package took 1.562 s and the store package 192.371 s in the race run. |
+| Facts and version checks | 40 exact four-line examples in 0.073 s. The private profile fixture checked serialized request rows, owner exclusion, current grades 1.9999 and 2, old text and model versions, relocation rotation and profile invalidation in 0.224 s. |
+| Queue and deletion | 387 answers in six groups of 60 and a final 27. The highest score was in the first batch. After the drain, the test requeued one job and deleted the account with both kinds of row present. All three keyed counts reached zero. Whole fixture 0.804 s. |
+| Digest | A recent run delayed one digest without spending budget. It was still ineligible at minute 119. At 120 only the unanswered Strong job was sent to the fake sender. The 24-hour cutoff was stale. Whole fixture 0.139 s. |
+| Existing MA-14 comparison | With the judge disabled, the fastest of six first pages at 20,000 candidates was 920 ms for ordinary scoring and 534 ms for scoring 2. This does not measure enabled judge overhead. |
+| [Web 51808335823](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51808335823) | 177 unit tests passed. Main browser run 81 passed and 251 skipped under the preview configuration. Four cold fallback checks and one release measurement passed. The synthetic moved card and Why this job panel ran on both desktop and mobile. |
+
+Times above include synthetic setup and assertions. The 387-job test uses SQL stand-in answers, not model throughput. The prior web panel fixture omitted the toolbar needed for navigation. The final check renders the complete panel. The prior queue fixture needed real synthetic source links for all 387 postings. AS-1b returned 403 to the configured owner as designed. Tests now check that refusal, owner eligibility for internal work and ordinary authenticated HTTP behavior separately.
+
+### Reproduction
+
+* API Actions ran `mvn -B -f api/pom.xml -DargLine=-Xmx384m -Drelease.sha="$GITHUB_SHA" verify` with PostgreSQL 18. The Java tests use the same generated role credentials as the existing fixtures. The SQL privilege assertion is `psql "$CI_API_URL" -v ON_ERROR_STOP=1 -f ops/verify-api-role.sql`.
+* Crawler Actions runs `go vet ./...`, `staticcheck ./...`, `gosec ./...`, `govulncheck ./...`, `go test -race ./...`, the existing benchmark and extraction commands and both Linux builds from `crawler/`. The judge package invokes `python3 -B ../../tools/judge/parity_test.py` from its package directory. The tests use a standard-library tokenizer double for the supplied text, a separate 2,100-token cut case and a fake model over real pipes. No downloads of model weights or real inference.
+* Web Actions runs `npm test` and `npm run test:browser` from `web/`, with separate production fallback and paint checks. The connected browser suites run in API Actions. Evidence came from `gh run list`, `gh run watch`, `gh run view`, `gh run download` and `gh api` for the job logs. Local edits included Go formatting and the Java source returned by CI.
+
+### Limits and open decisions
+
+* The caller's blind-test numbers were not re-measured. No real weights, GPU, server namespaces, production timeouts or production job distribution were exercised. Python tests cover text and protocol with doubles. The actual interpreter needs the pinned local files, Python 3.11+ for file hashing, vLLM 0.11 and working unprivileged user and network namespaces. Startup fails closed if unavailable.
+* Owner mode deliberately does not override AS-1b. A personal owner browser pilot remains an access decision. No account or admin rules changed.
+* The 387-item case covers a catalog pass and subsequent fresh rankings. A frozen cursor keeps its original positions. The UI gets no numeric grade, raw facts or opaque key. API reads current grades with a one-second statement timeout outside existing transaction timeouts. Writes use a separate background queue.
