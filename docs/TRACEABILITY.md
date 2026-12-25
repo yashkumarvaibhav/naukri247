@@ -1659,8 +1659,10 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
   the existing filters. `crawl/convert.go` excludes shared destinations from URL matching.
   `TestSections`, `TestRows`, `TestLinks`, `TestReject`, `TestLocalEvidence`, `TestNoSlugOrPortalHandoff`,
   `TestLinksTitleMatchingAndMarkupFallback`, `TestPageSectionsPageWideApplyAndEvidence`,
-  `TestJSONTwoFieldsWithoutDuties`, `TestLocationCleaning` and `store/TestCareerPageClosesOnlyComplete`
-  cover proof, fields, identity and expiry. `crawler/internal/store/extraction_migrate_test.go:12`
+  `TestJSONTwoFieldsWithoutDuties`, `TestLocationCleaning`, `TestLiveFixTitlesAndCutMetadata`,
+  `TestLiveFixNotJobs`, `TestLiveFixPlaces`, `TestLiveFix2Places`, `TestLiveFix2CellBordersAndRowIdentity`,
+  `TestLiveFix2TitlesAndNotJobs`, and `store/TestCareerPageClosesOnlyComplete`
+  cover proof, cell borders, places, title cleanup, identity, and expiry. `crawler/internal/store/extraction_migrate_test.go:12`
   expects migrations `040,041,042,044`. `cmd/naukri247-inspect/TestInspectCareerFiles` covers rooted
   offline replay and Unicode output. See [implementation report](reports/own-page-reader.md).
 
