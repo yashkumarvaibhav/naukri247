@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -25,8 +26,8 @@ import (
 const maxPages = 100
 
 var (
-	searchField = regexp.MustCompile(`"eagerLoadRefineSearch"\s*:\s*`)
-	detailField = regexp.MustCompile(`"jobDetail"\s*:\s*`)
+	searchField = regexp.MustCompile(`"eagerLoadRefineSearch"\s*:\s*\{`)
+	detailField = regexp.MustCompile(`"jobDetail"\s*:\s*\{`)
 	jobID       = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,100}$`)
 )
 
@@ -194,7 +195,7 @@ func decodeEmbedded(body []byte, field *regexp.Regexp, dst any) error {
 			if match == nil {
 				continue
 			}
-			if err := json.NewDecoder(bytes.NewReader(raw[match[1]:])).Decode(dst); err != nil {
+			if err := json.NewDecoder(bytes.NewReader(raw[match[1]-1:])).Decode(dst); err != nil {
 				return fmt.Errorf("%w: malformed Phenom embedded data", platform.ErrInvalidPortal)
 			}
 			return nil
@@ -211,7 +212,7 @@ func (j job) posting(detail string) (platform.Posting, bool) {
 	id, req := string(j.ID), string(j.Requisition)
 	title := strings.TrimSpace(j.Title)
 	if !jobID.MatchString(id) || !jobID.MatchString(req) || title == "" ||
-		(j.Visibility != "" && !strings.EqualFold(j.Visibility, "External")) {
+		(j.Visibility != "" && !publicVisibility(j.Visibility)) {
 		return platform.Posting{}, false
 	}
 	j.Locations = slices.Clone(j.Locations)
@@ -257,46 +258,47 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	if err != nil {
 		return err
 	}
-	postings, broken := jsonld.ParseJobPostings(string(body), detailURL, time.Now())
-	if len(postings) == 0 && !bytes.Contains(body, []byte(`"JobPosting"`)) {
-		return embeddedDetail(body, p)
+	if err := applyDetail(body, detailURL, p); err != nil {
+		return fmt.Errorf("%w: %w", ErrDeferred, err)
 	}
-	if broken || len(postings) != 1 || postings[0].RequisitionID != p.RequisitionID || postings[0].DescriptionPlain == "" {
-		return fmt.Errorf("%w: Phenom JobPosting identity or description unavailable", platform.ErrInvalidPortal)
-	}
-	detail := postings[0]
-	p.DescriptionHTML, p.DescriptionPlain = detail.DescriptionHTML, detail.DescriptionPlain
-	if detail.Employment != "" {
-		p.Employment = detail.Employment
-	}
-	p.NeedsDetail = false
 	return nil
 }
 
-// Some current public Phenom pages omit JobPosting. The same HTML carries
-// signed-out job data with an explicit posting status and both identities.
-func embeddedDetail(body []byte, p *platform.Posting) error {
-	var detail struct {
-		Status int `json:"status"`
-		Data   struct {
-			Job struct {
-				ID          platform.FlexID `json:"jobId"`
-				Requisition platform.FlexID `json:"reqId"`
-				Status      string          `json:"postingStatus"`
-				Visibility  string          `json:"visibilityType"`
-				Description string          `json:"description"`
-				Employment  string          `json:"type"`
-				PostingEnd  string          `json:"jobPostingEndDate"`
-			} `json:"job"`
-		} `json:"data"`
+// ErrDeferred marks only unusable content from a successful public GET.
+var ErrDeferred = errors.New("Phenom detail deferred")
+
+func publicVisibility(v string) bool {
+	return strings.EqualFold(v, "External") || strings.EqualFold(v, "Internal/External")
+}
+
+func applyDetail(body []byte, page string, p *platform.Posting) error {
+	postings, _ := jsonld.ParseJobPostings(string(body), page, time.Now())
+	var anonymous *platform.Posting
+	for i := range postings {
+		detail := &postings[i]
+		if detail.DescriptionPlain == "" {
+			continue
+		}
+		if detail.RequisitionID == p.RequisitionID && p.RequisitionID != "" {
+			return useDetail(p, detail)
+		}
+		if detail.RequisitionID == "" {
+			anonymous = detail
+		}
 	}
+	// A page-level identity cannot disambiguate multiple anonymous descriptions
+	// or override an explicit identifier for another vacancy.
+	if len(postings) > 1 || len(postings) == 1 && anonymous == nil {
+		return fmt.Errorf("%w: Phenom JobPosting identity unavailable", platform.ErrInvalidPortal)
+	}
+	var detail embedded
 	if err := decodeEmbedded(body, detailField, &detail); err != nil {
 		return err
 	}
 	j := detail.Data.Job
-	plain := htmltext.ToText(j.Description)
-	if detail.Status != http.StatusOK || j.Status != "OPEN" || j.Visibility != "External" ||
-		string(j.ID) != p.SourceJobID || string(j.Requisition) != p.RequisitionID || plain == "" {
+	if detail.Status != http.StatusOK || (j.Status != "" && j.Status != "OPEN") ||
+		(j.Visibility != "" && !publicVisibility(j.Visibility)) || (j.Requisition != "" && string(j.Requisition) != p.RequisitionID) ||
+		(string(j.ID) != p.SourceJobID && string(j.Sequence) != p.SourceJobID) {
 		return fmt.Errorf("%w: Phenom embedded detail identity or status unavailable", platform.ErrInvalidPortal)
 	}
 	if j.PostingEnd != "" {
@@ -305,12 +307,88 @@ func embeddedDetail(body []byte, p *platform.Posting) error {
 			return fmt.Errorf("%w: Phenom embedded posting is no longer current", platform.ErrInvalidPortal)
 		}
 	}
-	p.DescriptionHTML, p.DescriptionPlain = j.Description, plain
-	if j.Employment != "" {
-		p.Employment = j.Employment
+	if anonymous != nil && canonicalMatches(body, page, string(j.ID), string(j.Sequence)) {
+		return useDetail(p, anonymous)
+	}
+	// Embedded-only descriptions still require explicit public, open status.
+	plain := htmltext.ToText(j.Description)
+	if len(postings) != 0 || bytes.Contains(body, []byte(`"JobPosting"`)) || j.Status != "OPEN" || !publicVisibility(j.Visibility) ||
+		string(j.ID) != p.SourceJobID || string(j.Requisition) != p.RequisitionID || plain == "" {
+		return fmt.Errorf("%w: Phenom description unavailable", platform.ErrInvalidPortal)
+	}
+	return useDetail(p, &platform.Posting{DescriptionHTML: j.Description, DescriptionPlain: plain, Employment: j.Employment})
+}
+
+func useDetail(p, detail *platform.Posting) error {
+	p.DescriptionHTML, p.DescriptionPlain = detail.DescriptionHTML, detail.DescriptionPlain
+	if detail.Employment != "" {
+		p.Employment = detail.Employment
 	}
 	p.NeedsDetail = false
 	return nil
+}
+
+type embedded struct {
+	Status int `json:"status"`
+	Data   struct {
+		Job struct {
+			Sequence    platform.FlexID `json:"jobSeqNo"`
+			ID          platform.FlexID `json:"jobId"`
+			Requisition platform.FlexID `json:"reqId"`
+			Status      string          `json:"postingStatus"`
+			Visibility  string          `json:"visibilityType"`
+			Description string          `json:"description"`
+			Employment  string          `json:"type"`
+			PostingEnd  string          `json:"jobPostingEndDate"`
+		} `json:"job"`
+	} `json:"data"`
+}
+
+// Match the whole job segment on the requested locale and origin. Slugs
+// following the number are descriptive and do not establish identity.
+func canonicalMatches(body []byte, page, id, sequence string) bool {
+	base, err := url.Parse(page)
+	if err != nil {
+		return false
+	}
+	prefix, _, _ := strings.Cut(base.EscapedPath(), "/job/")
+	prefix += "/job/"
+	tokens := html.NewTokenizer(bytes.NewReader(body))
+	matched := false
+	for {
+		switch tokens.Next() {
+		case html.ErrorToken:
+			return matched
+		case html.StartTagToken, html.SelfClosingTagToken:
+			name, more := tokens.TagName()
+			if string(name) != "link" {
+				continue
+			}
+			var rel, href string
+			for more {
+				var k, v []byte
+				k, v, more = tokens.TagAttr()
+				switch string(k) {
+				case "rel":
+					rel = string(v)
+				case "href":
+					href = string(v)
+				}
+			}
+			if !strings.EqualFold(rel, "canonical") {
+				continue
+			}
+			u, err := base.Parse(href)
+			if err != nil || href == "" || u.Scheme != base.Scheme || u.Host != base.Host || u.User != nil || !strings.HasPrefix(u.EscapedPath(), prefix) {
+				return false
+			}
+			number, _, _ := strings.Cut(strings.TrimPrefix(u.EscapedPath(), prefix), "/")
+			if !jobID.MatchString(number) || (number != id && number != sequence) {
+				return false
+			}
+			matched = true
+		}
+	}
 }
 
 func read(ctx context.Context, c *httpclient.Client, rawURL string) ([]byte, error) {

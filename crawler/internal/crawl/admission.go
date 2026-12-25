@@ -2,6 +2,7 @@ package crawl
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/parse"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/phenom"
 )
 
 // AdmissionVersion 2 requires both location decisions and available Greenhouse
@@ -184,6 +186,11 @@ func (line *VerifyLine) countSample(ctx context.Context, c *httpclient.Client, s
 				break
 			}
 			if detailErr = src.Detail(ctx, c, pb, &p); detailErr != nil {
+				if errors.Is(detailErr, phenom.ErrDeferred) {
+					s.flag("incomplete_detail")
+					detailErr = nil
+					continue
+				}
 				s.flag("detail_failed")
 				break // Still classify the observed prefix for diagnostics.
 			}
