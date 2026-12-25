@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
@@ -54,6 +55,27 @@ func TestEnterpriseBacklog(t *testing.T) {
 		h.waiting = a.last.DetailWaiting
 		for _, p := range a.last.Postings {
 			h.sources[p.SourceJobID] = store.SourceInfo{ListSignature: p.ListSignature}
+		}
+	}
+}
+
+func TestEnterpriseCohortAndLimit(t *testing.T) {
+	boards := []seed.Board{{Platform: platform.Workday, Domain: "fable.test"}, {Platform: platform.Oracle, Domain: "fable.test"}, {Platform: platform.SuccessFactors, Domain: "fable.test"}}
+	count := 0
+	for _, hour := range []int{0, 8, 16} {
+		selected := selectScheduledCohorts(boards, time.Date(2026, 12, 24, hour, 0, 0, 0, time.UTC))
+		if len(selected) != 0 && len(selected) != 3 {
+			t.Fatal(selected)
+		}
+		count += len(selected)
+	}
+	if count != 3 {
+		t.Fatal(count)
+	}
+	var budget detailBudget
+	for i := range 301 {
+		if budget.take(boards[1+i%2]) != (i < 300) {
+			t.Fatal(i)
 		}
 	}
 }

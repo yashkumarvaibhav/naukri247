@@ -58,9 +58,10 @@ func modern(data []byte, origin string) (page, error) {
 		TotalJobs       *int
 		JobSearchResult []struct {
 			Response struct {
-				ID                                                                           platform.FlexID
-				UnifiedURLTitle, URLTitle, UnifiedStandardTitle, UnifiedStandardStart, Shift string
-				JobLocationShort, CustEmploymentLevel, CustWorkFlexibility                   []string
+				ID                                                         platform.FlexID
+				UnifiedURLTitle, URLTitle                                  string
+				UnifiedStandardTitle, UnifiedStandardStart, Shift          string
+				JobLocationShort, CustEmploymentLevel, CustWorkFlexibility []string
 			}
 		}
 	}
@@ -159,10 +160,12 @@ func classic(data []byte, origin string, offset int) (page, error) {
 		return page{}, err
 	}
 	var out page
-	labels := text(doc)
+	var labels strings.Builder
+	labels.WriteString(text(doc))
 	for n := range doc.Descendants() {
 		if label := attr(n, "aria-label"); label != "" {
-			labels += " " + label
+			labels.WriteByte(' ')
+			labels.WriteString(label)
 		}
 		if n.Type != dom.ElementNode || n.Data != "tr" {
 			continue
@@ -175,13 +178,16 @@ func classic(data []byte, origin string, offset int) (page, error) {
 					return page{}, invalid
 				}
 				parts := strings.Split(strings.TrimRight(u.Path, "/"), "/")
+				if len(parts) < 4 {
+					return page{}, invalid
+				}
 				p.SourceJobID = strings.TrimSuffix(parts[len(parts)-1], "-en_US")
 				p.ApplyURL = origin + u.EscapedPath()
 				p.Title = text(c)
 			}
 			classes := strings.Fields(attr(c, "class"))
 			switch {
-			case slices.Contains(classes, "jobLocation") && len(classes) == 1:
+			case slices.Contains(classes, "jobLocation"):
 				addLocation(&p, text(c))
 			case slices.Contains(classes, "jobDate"):
 				p.PostedAt = date(text(c))
@@ -196,12 +202,15 @@ func classic(data []byte, origin string, offset int) (page, error) {
 			out.rows = append(out.rows, p)
 		}
 	}
-	if m := results.FindStringSubmatch(labels); m != nil {
+	if m := results.FindStringSubmatch(labels.String()); m != nil {
 		out.total = number(m[3])
+		if out.total == 0 && len(out.rows) > 0 {
+			return page{}, invalid
+		}
 		if out.total != 0 && (number(m[1]) != offset+1 || number(m[2]) != min(offset+25, out.total)) {
 			return page{}, invalid
 		}
-	} else if m := pageCount.FindStringSubmatch(labels); m != nil && number(m[1]) == offset/25+1 && number(m[2]) > 0 {
+	} else if m := pageCount.FindStringSubmatch(labels.String()); m != nil && number(m[1]) == offset/25+1 && number(m[2]) > 0 {
 		out.pagesOnly = true
 		out.total = 25 * number(m[2])
 	} else {

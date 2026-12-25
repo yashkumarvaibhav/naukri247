@@ -103,6 +103,7 @@ func pages(width, limit int, fetch func(int) (page, error)) (platform.Result, er
 	only := false
 	declared := -1
 	var suspect, other []int
+	repairing := false
 	read := func(i int) error {
 		p, err := fetch(i * width)
 		if err != nil {
@@ -146,6 +147,9 @@ func pages(width, limit int, fetch func(int) (page, error)) (platform.Result, er
 			seen[row.SourceJobID] = row.ListSignature
 			out.Postings = append(out.Postings, row)
 		}
+		if repairing {
+			return nil
+		}
 		if gap {
 			suspect = append(suspect, i)
 		} else {
@@ -159,6 +163,7 @@ func pages(width, limit int, fetch func(int) (page, error)) (platform.Result, er
 		}
 	}
 	if n <= limit && len(seen) < total {
+		repairing = true
 		for _, i := range append(suspect, other...) {
 			if err := read(i); err != nil {
 				return out, err

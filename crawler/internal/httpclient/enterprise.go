@@ -19,14 +19,16 @@ func WithEnterpriseRequests(ctx context.Context) context.Context {
 // before connect, including each address tried by Happy Eyeballs.
 func publicTransport(base *http.Transport) *http.Transport {
 	tr := base.Clone()
-	dialer := net.Dialer{Control: func(_, addr string, _ syscall.RawConn) error {
-		peer, err := netip.ParseAddrPort(addr)
-		ip := peer.Addr().Unmap()
-		if err != nil || !ip.IsGlobalUnicast() || ip.IsPrivate() || netip.MustParsePrefix("100.64.0.0/10").Contains(ip) {
-			return ErrCareerRequest
-		}
-		return nil
-	}}
+	dialer := net.Dialer{Control: checkEnterprisePeer}
 	tr.DialContext = dialer.DialContext
 	return tr
+}
+
+func checkEnterprisePeer(_, addr string, _ syscall.RawConn) error {
+	peer, err := netip.ParseAddrPort(addr)
+	ip := peer.Addr().Unmap()
+	if err != nil || !ip.IsGlobalUnicast() || ip.IsPrivate() || netip.MustParsePrefix("100.64.0.0/10").Contains(ip) {
+		return ErrCareerRequest
+	}
+	return nil
 }

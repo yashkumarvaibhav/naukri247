@@ -1096,11 +1096,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	if opt.Applier != nil {
 		if limited && res.Truncated {
 			// Missing IDs on a partial list retain their original priority.
-			for _, id := range history.waiting {
-				if _, ok := seenSrc[id]; !ok {
-					waiting = append(waiting, id)
-				}
-			}
+			waiting = retainWaiting(history.waiting, waiting, seenSrc)
 			for signature := range history.excluded {
 				excluded = append(excluded, signature)
 			}

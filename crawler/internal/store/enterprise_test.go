@@ -19,6 +19,7 @@ func TestEnterpriseConfirmation(t *testing.T) {
 			t.Fatal(err)
 		}
 		in := ApplyInput{CompanyID: company, BoardID: board, Company: "Fable", Platform: kind, Postings: []Posting{sample("a", "https://"+token+"/job/a", "")}, DetailWaiting: []string{"c", "b"}}
+		in.Postings[0].ApplyNorm = in.Postings[0].ApplyURL
 		for i := range 2 {
 			r, err := s.ApplyBoard(ctx, in)
 			if err != nil || r.New != 1-i {

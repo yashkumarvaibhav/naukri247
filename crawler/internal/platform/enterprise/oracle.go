@@ -3,6 +3,7 @@ package enterprise
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
@@ -11,11 +12,14 @@ import (
 const rest = "/hcmRestApi/resources/latest/recruitingCEJobRequisition"
 
 type requisition struct {
-	ID                                                                                                      platform.FlexID
-	Title, PostedDate, PrimaryLocation, PrimaryLocationCountry                                              string
-	SecondaryLocations                                                                                      []struct{ Name, CountryCode string }
-	JobSchedule, JobType, ContractType, WorkplaceType, ShortDescriptionStr                                  string
-	ExternalPostedStartDate, ExternalDescriptionStr, ExternalQualificationsStr, ExternalResponsibilitiesStr string
+	ID                                                     platform.FlexID
+	Title, PostedDate                                      string
+	PrimaryLocation, PrimaryLocationCountry                string
+	SecondaryLocations                                     []struct{ Name, CountryCode string }
+	JobSchedule, JobType, ContractType                     string
+	WorkplaceType, ShortDescriptionStr                     string
+	ExternalPostedStartDate, ExternalDescriptionStr        string
+	ExternalQualificationsStr, ExternalResponsibilitiesStr string
 }
 
 func (r requisition) posting(b platform.Board) platform.Posting {
@@ -68,6 +72,7 @@ func oracle(b platform.Board, read request) (platform.Result, error) {
 			var resp struct {
 				Items []struct {
 					SelectedLocationsFacet platform.FlexID
+					SiteNumber             string
 					Offset, TotalJobsCount *int
 					RequisitionList        []requisition
 				}
@@ -76,7 +81,7 @@ func oracle(b platform.Board, read request) (platform.Result, error) {
 				return page{}, invalid
 			}
 			x := resp.Items[0]
-			if x.SelectedLocationsFacet != f.ID || x.TotalJobsCount == nil || x.RequisitionList == nil || x.Offset != nil && *x.Offset != offset {
+			if x.SiteNumber != "" && x.SiteNumber != b.Site || x.SelectedLocationsFacet != f.ID || x.TotalJobsCount == nil || x.RequisitionList == nil || x.Offset != nil && *x.Offset != offset {
 				return page{}, invalid
 			}
 			p := page{total: *x.TotalJobsCount}
@@ -114,8 +119,10 @@ func oracleDetail(b platform.Board, p *platform.Posting, read request) error {
 	if t := platform.ParseTime(r.ExternalPostedStartDate); t != nil {
 		p.PostedAt = t
 	}
-	if len(info.Locations) > len(p.Locations) {
-		p.Locations = info.Locations
+	for _, loc := range info.Locations {
+		if !slices.Contains(p.Locations, loc) {
+			p.Locations = append(p.Locations, loc)
+		}
 	}
 	p.DescriptionHTML = desc
 	p.NeedsDetail = false

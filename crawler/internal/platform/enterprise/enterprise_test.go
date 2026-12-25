@@ -79,3 +79,41 @@ func TestModernRefusal(t *testing.T) {
 		t.Fatal(calls, err)
 	}
 }
+
+func TestSuccessFactorsPaging(t *testing.T) {
+	for _, jsonLayout := range []bool{false, true} {
+		calls := 0
+		res, err := list(platform.SuccessFactors, platform.Board{Token: "jobs.fable.test"}, func(u string, body []byte) ([]byte, error) {
+			calls++
+			if jsonLayout {
+				if calls == 1 {
+					return []byte("<html></html>"), nil
+				}
+				if !strings.HasSuffix(u, jobs) || !strings.Contains(string(body), fmt.Sprintf(`"pageNumber":%d`, calls-2)) || !strings.Contains(string(body), `"location":"India"`) {
+					t.Fatal(u, string(body))
+				}
+				var rows []string
+				for i := (calls - 2) * 10; i < min((calls-1)*10, 26); i++ {
+					rows = append(rows, fmt.Sprintf(`{"response":{"id":"%d","unifiedUrlTitle":"Developer","unifiedStandardTitle":"Software Engineer","jobLocationShort":["Pune, IND ","London, GB"],"unifiedStandardStart":"12/11/26"}}`, i+1))
+				}
+				return []byte(`{"totalJobs":26,"jobSearchResult":[` + strings.Join(rows, ",") + "]}"), nil
+			}
+			if calls == 2 && !strings.HasSuffix(u, search+"&startrow=25") {
+				t.Fatal(u)
+			}
+			var page strings.Builder
+			fmt.Fprintf(&page, "Page %d of 2<table>", calls)
+			for i := (calls - 1) * 25; i < min(calls*25, 26); i++ {
+				fmt.Fprintf(&page, `<tr><td><a href="/job/Developer/%d/">Software Engineer</a><span class="jobLocation">Pune, IN, 411001</span><span class="jobDate">Dec 11, 2026</span></td></tr>`, i+1)
+			}
+			return []byte(page.String() + "</table>"), nil
+		})
+		if err != nil || res.Truncated || len(res.Postings) != 26 || res.ListedTotal == nil || *res.ListedTotal != 26 {
+			t.Fatal(calls, err, res.ListedTotal)
+		}
+		p := res.Postings[25]
+		if p.SourceJobID != "26" || p.PostedAt == nil || p.Locations[0].Country != "IN" || jsonLayout && len(p.Locations) != 2 {
+			t.Fatal(p)
+		}
+	}
+}

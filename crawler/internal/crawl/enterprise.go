@@ -49,3 +49,24 @@ func waitingFirst(posts []platform.Posting, waiting []string) {
 	}
 	sort.SliceStable(posts, func(i, j int) bool { return order[posts[i].SourceJobID] < order[posts[j].SourceJobID] })
 }
+
+// Preserve unseen IDs in place when the current list has holes.
+func retainWaiting(previous, current []string, seen map[string]struct{}) []string {
+	pending := make(map[string]bool, len(current))
+	for _, id := range current {
+		pending[id] = true
+	}
+	out := []string{}
+	for _, id := range previous {
+		if _, present := seen[id]; !present || pending[id] {
+			out = append(out, id)
+		}
+		delete(pending, id)
+	}
+	for _, id := range current {
+		if pending[id] {
+			out = append(out, id)
+		}
+	}
+	return out
+}
