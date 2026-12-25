@@ -124,6 +124,7 @@ func measureRoleRefresh(t *testing.T) {
 			t.Fatalf("expected %d writes within 10s: %v", want, err)
 		}
 	}
+	t.Run("HiddenTech", func(t *testing.T) { measureHiddenTech(t, s) })
 }
 
 func TestRoleMigrationLeavesOldReadersWorking(t *testing.T) {
