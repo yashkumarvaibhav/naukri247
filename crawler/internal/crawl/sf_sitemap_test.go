@@ -286,11 +286,22 @@ func TestSFSitemapGonePageTwoMisses(t *testing.T) {
 		case "/search/":
 			_, _ = w.Write([]byte("<html></html>"))
 		case "/sitemap.xml":
+			if mode.Load() == 1 {
+				// 405 disappears from the sitemap; 401..403 remain in the sitemap.
+				_, _ = w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+					<url><loc>https://jobs.fable.test/job/Pune-Software-Engineer/401/</loc></url>
+					<url><loc>https://jobs.fable.test/job/Pune-Backend-Developer/402/</loc></url>
+					<url><loc>https://jobs.fable.test/job/Pune-Platform-Engineer/403/</loc></url>
+					<url><loc>https://jobs.fable.test/job/Pune-Cloud-Engineer/404/</loc></url>
+				</urlset>`))
+				return
+			}
 			_, _ = w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 				<url><loc>https://jobs.fable.test/job/Pune-Software-Engineer/401/</loc></url>
 				<url><loc>https://jobs.fable.test/job/Pune-Backend-Developer/402/</loc></url>
 				<url><loc>https://jobs.fable.test/job/Pune-Platform-Engineer/403/</loc></url>
 				<url><loc>https://jobs.fable.test/job/Pune-Cloud-Engineer/404/</loc></url>
+				<url><loc>https://jobs.fable.test/job/Pune-Data-Engineer/405/</loc></url>
 			</urlset>`))
 		case "/job/Pune-Software-Engineer/401/":
 			if mode.Load() == 1 {
@@ -300,7 +311,7 @@ func TestSFSitemapGonePageTwoMisses(t *testing.T) {
 			_, _ = w.Write([]byte(`<html><body><h1><span itemprop="title">Software Engineer</span></h1><span class="joblayouttoken-label">Job Location:</span><span>India - Pune</span><span itemprop="description">Build Go APIs.</span></body></html>`))
 		case "/job/Pune-Backend-Developer/402/":
 			if mode.Load() == 1 {
-				http.Redirect(w, r, "/search/", http.StatusFound)
+				http.Redirect(w, r, "/job/Pune-Cloud-Engineer/404/", http.StatusFound)
 				return
 			}
 			_, _ = w.Write([]byte(`<html><body><h1><span itemprop="title">Backend Developer</span></h1><span class="joblayouttoken-label">Job Location:</span><span>India - Pune</span><span itemprop="description">Build Go APIs.</span></body></html>`))
@@ -312,6 +323,8 @@ func TestSFSitemapGonePageTwoMisses(t *testing.T) {
 			_, _ = w.Write([]byte(`<html><body><h1><span itemprop="title">Platform Engineer</span></h1><span class="joblayouttoken-label">Job Location:</span><span>India - Pune</span><span itemprop="description">Build Go APIs.</span></body></html>`))
 		case "/job/Pune-Cloud-Engineer/404/":
 			_, _ = w.Write([]byte(`<html><body><h1><span itemprop="title">Cloud Engineer</span></h1><span class="joblayouttoken-label">Job Location:</span><span>India - Pune</span><span itemprop="description">Build Go APIs.</span></body></html>`))
+		case "/job/Pune-Data-Engineer/405/":
+			_, _ = w.Write([]byte(`<html><body><h1><span itemprop="title">Data Engineer</span></h1><span class="joblayouttoken-label">Job Location:</span><span>India - Pune</span><span itemprop="description">Build Go pipelines.</span></body></html>`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -329,20 +342,20 @@ func TestSFSitemapGonePageTwoMisses(t *testing.T) {
 		return sum
 	}
 
-	// Run 1: all 4 stored
-	if s := run(); s.New != 4 || len(mem.sources) != 4 {
+	// Run 1: all 5 stored
+	if s := run(); s.New != 5 || len(mem.sources) != 5 {
 		t.Fatalf("run1: %+v sources=%d", s, len(mem.sources))
 	}
 
-	// Run 2: 401 (404), 402 (redirect), 403 (unavailable) get 1 miss -> still open!
+	// Run 2: 401 (404), 402 (redirect), 403 (unavailable), 405 (dropped from sitemap) get 1 miss -> still open!
 	mode.Store(1)
-	if s := run(); s.Expired != 0 || len(mem.sources) != 4 {
+	if s := run(); s.Expired != 0 || len(mem.sources) != 5 {
 		t.Fatalf("run2 expected 0 expired, got %+v", s)
 	}
 
-	// Run 3: 2nd miss -> 401, 402, 403 closed! 404 remains open.
-	if s := run(); s.Expired != 3 || len(mem.sources) != 1 {
-		t.Fatalf("run3 expected 3 expired, got %+v sources=%d", s, len(mem.sources))
+	// Run 3: 2nd miss -> 401, 402, 403, 405 closed! 404 remains open.
+	if s := run(); s.Expired != 4 || len(mem.sources) != 1 {
+		t.Fatalf("run3 expected 4 expired, got %+v sources=%d", s, len(mem.sources))
 	}
 	if _, ok := mem.sources["404"]; !ok {
 		t.Fatalf("expected 404 to stay open, sources=%+v", mem.sources)

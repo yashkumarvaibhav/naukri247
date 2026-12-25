@@ -49,6 +49,7 @@ func (s Source) live(ctx context.Context, c *httpclient.Client, b platform.Board
 		if !strings.HasPrefix(u, origin+"/") {
 			return nil, errInvalid
 		}
+		origURL := u
 		u = base + strings.TrimPrefix(u, origin)
 		var res httpclient.Response
 		var err error
@@ -68,18 +69,18 @@ func (s Source) live(ctx context.Context, c *httpclient.Client, b platform.Board
 		if err != nil {
 			return nil, err
 		}
-		if (res.Status == http.StatusNotFound || res.Status == http.StatusGone) && s == platform.SuccessFactors && isSFJobURL(u, origin) {
+		if (res.Status == http.StatusNotFound || res.Status == http.StatusGone) && s == platform.SuccessFactors && isSFJobURL(origURL, origin) {
 			return nil, fmt.Errorf("%w: %w", ErrJobGone, &httpclient.StatusError{Status: res.Status})
 		}
 		if res.Status != 200 {
 			return nil, &httpclient.StatusError{Status: res.Status}
 		}
-		if s == platform.SuccessFactors && isSFJobURL(u, origin) && res.FinalURL != "" {
+		if s == platform.SuccessFactors && isSFJobURL(origURL, origin) && res.FinalURL != "" {
 			fin := res.FinalURL
 			if base != origin && strings.HasPrefix(fin, base) {
 				fin = origin + strings.TrimPrefix(fin, base)
 			}
-			if sfRedirectedAway(u, fin) {
+			if sfRedirectedAway(origURL, fin) {
 				return nil, ErrJobGone
 			}
 		}
