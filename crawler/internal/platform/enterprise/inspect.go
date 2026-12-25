@@ -56,6 +56,9 @@ func Inspect(kind, folder string, rows, receipt io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if Supports(kind) && kind != platform.Oracle && kind != platform.SuccessFactors {
+		return inspectSmall(kind, root, data, rows, receipt)
+	}
 	var index []capture
 	if json.Unmarshal(data, &index) != nil || len(index) == 0 {
 		return errInvalid
