@@ -5,7 +5,11 @@
 - 2026-12-25 — Design on task/role-labels from f7a7a62. Reads default off. No deployment.
 - Initial design pushed in `92dd3af`. Implementation and CI checks pushed through `d2a1ea2`.
 - [First database run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51728117872) at `b8a885f` passed the Go parity package, then the store suite timed out. The dump put the 20,000-job role test at 9m44s in pgx reading the SELECT. No plan was captured. The revised query drives one bounded lookup per published ID. The fixture refreshes statistics for the publication tables after loading as in JobSeed, and an individual pass has a 15s test cancellation deadline in addition to the unchanged 10s assertion.
-- Awaiting the two workflows at the latest code commit.
+- [Crawler run at d2a1ea2](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51729963673) passed in 927 ms for the role fill and 602 ms on the repeat. [API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51729963716) failed the 25 ms check. The quickest of six pages took 986 ms off and 1,029 ms on, an extra 43 ms. The other 296 tests passed.
+- `acbeafb` bounds the page read after ranking and adds a disappearing-window test and a trigger rollback test. The workload and timing limits are unchanged.
+
+- The [API check for acbeafb](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51730900104) passed all tests including timing (1,476 ms off and 722 ms on), then failed the final source formatting comparison. The [crawler](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51730900133) passed. Applied the Java source from the CI formatting artifact and aligned the SQL in the crawler in `539f977`. Earlier superseded runs were cancelled by the task workflows.
+- Final code `539f977` passed both workflows. No release or live evaluation. See the results below.
 
 ## Design
 
@@ -37,6 +41,8 @@ Only the exact environment value `on` enables MA-13 at startup. Off keeps the pr
 
 Each job label earns 1000 for an exact target or 500 for a neighbor, otherwise zero. Divide the sum by the number of distinct known labels with integer truncation. Multiple near targets still count once. An unrestricted search earns 1000, and an opening without known roles keeps MA-1's 500 when a target is set. The reason names the first near pair when no exact pair exists. No synthetic tag is added. Fresh reads of a ranked page retain ID order, reapply visibility and hard filters and update surviving cards with the current labels, reasons, score and band. MA-12 keeps the original points for the same text, otherwise zero.
 
+For a large enabled list, the page read now joins at most 40 ranked IDs to their current rows by primary key first. If at least 21 survive, those include the complete page and its lookahead. Otherwise the read discards the partial answer and seeks through the remaining IDs in one statement. This avoids rejoining roles for the entire ranking to show 20 cards in the common case. The candidate cap, full ranking, cursor positions, filters and disabled read are unchanged.
+
 ## Release and way back
 
 These steps are for a later approved release. No migration, crawl, API change or setting was applied to a live system.
@@ -53,3 +59,27 @@ All execution is on GitHub Actions using its ephemeral PostgreSQL service. The l
 - Branch pushes run the unchanged task workflows. Crawler checks include `go vet ./...`, `staticcheck ./...`, `gosec ./...`, `govulncheck ./...`, `go test -race ./...`, the existing verbose samples and Linux amd64/arm64 builds. The verbose measurement runs in the existing `go test -count=1 -v -run '^(TestCompanyLadderCost|TestReclassifyPreviewAndPlan|TestRemoteRelabelBatchPreservesPublicationAndMetadata)$' ./internal/store` step. The RoleRefresh subtest sets GOMAXPROCS to 2 and times the full read, Go computation, guarded writes, commit and statistics refresh, then repeats. This limits Go concurrency. It does not pin the separate database service.
 - API verification uses `mvn -B -f api/pom.xml -DargLine=-Xmx384m -Drelease.sha="$GITHUB_SHA" verify` followed by the existing connected browser checks. Role timing follows the MA-12 comparison. After one warm-up for each mode, alternate six fresh first-page searches per mode against the same 20,000 candidates. Every round checks the count and all 20 card scores. The timed roles are Full stack against Backend, worth ten percentage points less than the exact rules. MA-12 points are off during this measurement. Compare the fastest times and keep all samples visible.
 - The parity check compares 1,920 scores at absolute tolerance 0.0005, the ordered picks before removing `none`, and the published labels. Contract tests check the taxonomy, role column order, input order including vocabulary rows not exercised by the examples, vector length and weight dimensions. Missing canonical skill names are nonfatal test logs. On a refit, replace the table and parity examples together and review the ordered vocabulary digest in `TestContract` if its inputs changed.
+
+## Results for the last code commit
+
+Commit `539f9779dc74ea92854d81ee37b19ea19fa73ad5` on `task/role-labels`.
+
+[GitHub Actions crawler](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51734607035) passed, including parity, race tests, database tests, static checks and both builds. On 20,000 synthetic published jobs with `GOMAXPROCS=2`, the verbose role test measured the following.
+
+| Pass | Elapsed | Role rows written |
+|---|---:|---:|
+| First | 1.361600 s | 20,000 |
+| Unchanged repeat | 0.933117 s | 0 |
+
+[GitHub Actions API](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51734606976) passed, including the final committed-source format check. Maven reported 298 tests plus 2 verification tests, zero failures, errors or skips. The two main connected browser invocations reported 266 passed / 52 skipped and 220 passed / 12 skipped. These workflow totals include the existing conditional browser tests. The new switch-on cases run in the Java suite.
+
+| For you, 20,000 candidates | Six first-page times in order (ms) | Fastest (ms) | Median (ms) |
+|---|---|---:|---:|
+| Off | 805, 821, 808, 818, 795, 829 | 795 | 813 |
+| On | 413, 405, 404, 404, 387, 392 | 387 | 404 |
+
+The fastest enabled page took 408 ms less than the fastest disabled page. All six enabled samples were faster. This comparison includes the bounded page lookup as well as the role read and scoring. It does not isolate the cost of the join. The acceptance limit was at most 25 ms extra. Both role passes were below 10 s and the repeat wrote nothing.
+
+## Open questions and limits
+
+No implementation decision is pending. These are CI results on synthetic database fixtures and supplied parity examples. The 60 examples establish agreement with the supplied table. No independent accuracy study or live timing was run. No next fit was supplied. The production decision to enable reads and any later refit remain with the owner.
