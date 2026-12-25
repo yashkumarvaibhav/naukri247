@@ -123,6 +123,7 @@ final class MatchingJobs {
               Matching.cardInformation(opening, score),
               moved ? true : null));
     }
+    read.judge.submit(user, profile.source(), judge, List.of(), null);
     return matches;
   }
 
@@ -205,6 +206,7 @@ final class MatchingJobs {
       return page;
     }
 
+    read.judge.submit(user, new MatchJudge.Source(saved.version, saved.preference), judge, List.of(), null);
     return page(
         snapshot,
         position.key,

@@ -18,6 +18,7 @@ final class MatchJudge {
   static final String VERSION = "qwen3-8b-awq/facts-1";
   static final double LINE = 2.0;
   static final int LIMIT = 60;
+  static final int MAX_KEYS = 5;
   private final Accounts a;
   private final ProfileCatalog catalog;
   private final Environment env;
@@ -184,21 +185,29 @@ final class MatchJudge {
                 user,
                 refresh)
             == 0) return;
-    a.db.update("DELETE FROM app.judge_keys WHERE user_id=? AND fingerprint<>?", user, fingerprint);
-    if (top.isEmpty()) return;
-    a.db.update(
-        "INSERT INTO app.judge_keys(user_id,fingerprint) VALUES (?,?) ON CONFLICT DO NOTHING",
-        user,
-        fingerprint);
-    var token =
-        a.db.queryForObject("SELECT token FROM app.judge_keys WHERE user_id=?", UUID.class, user);
+    // The account lock serializes touches, eviction and the shared queue budget.
+    // A read can refresh an existing key without allocating an empty one.
+    if (top.isEmpty()) {
+      a.db.update("UPDATE app.judge_keys SET last_used=DEFAULT WHERE user_id=? AND fingerprint=?",user,fingerprint);
+      return;
+    }
+    var token = a.db.queryForObject("""
+        INSERT INTO app.judge_keys(user_id,fingerprint) VALUES (?,?)
+        ON CONFLICT(user_id,fingerprint) DO UPDATE SET last_used=excluded.last_used
+        RETURNING token
+        """,UUID.class,user,fingerprint);
+    a.db.update("""
+        DELETE FROM app.judge_keys WHERE token IN (
+          SELECT token FROM app.judge_keys WHERE user_id=? ORDER BY last_used DESC OFFSET ?)
+        """,user,MAX_KEYS);
     a.db.update(
         """
-        DELETE FROM jobs.judge_requests r WHERE token=? AND
-          (judge_version<>? OR NOT EXISTS (SELECT FROM jobs.published_matching_jobs p
+        DELETE FROM jobs.judge_requests r USING app.judge_keys k
+        WHERE k.user_id=? AND k.token=r.token AND
+          (r.judge_version<>? OR NOT EXISTS (SELECT FROM jobs.published_matching_jobs p
           WHERE p.id=r.job_id AND p.text_version=r.text_version))
         """,
-        token,
+        user,
         VERSION);
     // One statement snapshot sees each racing consumption as either a request or an answer.
     a.db.update(
@@ -209,7 +218,8 @@ final class MatchJudge {
         WHERE NOT EXISTS (SELECT FROM jobs.judge_requests r WHERE r.token=? AND r.job_id=n.id)
           AND NOT EXISTS (SELECT FROM jobs.judge_answers j WHERE j.token=? AND j.job_id=n.id
             AND j.text_version=n.txt AND j.judge_version=?)
-        ORDER BY n.ord LIMIT (SELECT greatest(0,? - count(token)) FROM jobs.judge_requests WHERE token=?)
+        ORDER BY n.ord LIMIT (SELECT greatest(0,? - count(r.token))
+          FROM app.judge_keys k JOIN jobs.judge_requests r USING(token) WHERE k.user_id=?)
         ON CONFLICT DO NOTHING
         """,
         token,
@@ -221,7 +231,7 @@ final class MatchJudge {
         token,
         VERSION,
         LIMIT,
-        token);
+        user);
   }
 
   boolean recent(Instant now) {

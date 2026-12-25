@@ -1332,10 +1332,62 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       page(person, search(filter + ",\"relocate\":true", null));
       var rotated = JudgeFixture.pending(db, person.id, 4);
       assertNotEquals(token, rotated);
-      assertErased(token);
+      assertEquals(percents(ranked), percents(page(person, request)));
       JudgeFixture.answer(rotated, "job_id=100001", "0");
       save(person, 1, "Python");
       assertErased(rotated);
+      assertErased(token);
+    }
+  }
+
+  private UUID useJudgeSearch(User person, int upper) throws Exception {
+    long prior=db.queryForObject("SELECT coalesce(max(last_used),0) FROM app.judge_keys WHERE user_id=?",Long.class,person.id);
+    var ranked=page(person,search("\"experienceMin\":0,\"experienceMax\":"+upper,null));
+    assertEquals(15,slugs(ranked).size());
+    long until=System.nanoTime()+Duration.ofSeconds(5).toNanos();
+    do {
+      var rows=db.queryForList("SELECT token FROM app.judge_keys WHERE user_id=? AND last_used>?",UUID.class,person.id,prior);
+      if(!rows.isEmpty())return rows.getFirst();
+      Thread.sleep(20);
+    }while(System.nanoTime()<until);
+    return fail("Missing judge key touch");
+  }
+
+  private int queuedFor(User person){
+    return db.queryForObject("""
+        SELECT count(r.token) FROM app.judge_keys k JOIN jobs.judge_requests r USING(token)
+        WHERE k.user_id=?
+        """,Integer.class,person.id);
+  }
+
+  @Test
+  void fiveSearchesShareOneBudgetAndEvictOnlyLeastRecentlyUsed() throws Exception {
+    var person=user(true);
+    save(person,0,"Go");
+    try(var c=crawler()){
+      for(int i=1;i<=15;i++) job(c,100000+i,"Pune",1,1,STACK);
+    }
+    vectorsFor(100001,16);
+    turnCombinedOn();
+    try(var fixture=new JudgeFixture()){
+      fixture.pilot(person.id);
+      var keys=new ArrayList<UUID>();
+      for(int i=1;i<=5;i++)keys.add(useJudgeSearch(person,i));
+      assertEquals(5,new HashSet<>(keys).size());
+      assertEquals(60,queuedFor(person));
+      JudgeFixture.answer(keys.get(0),"true","2");
+      JudgeFixture.answer(keys.get(1),"job_id=100001","1");
+      assertEquals(keys.get(4),useJudgeSearch(person,5));
+      assertEquals(59,queuedFor(person));
+      // Fully answered A still counts as used. B is now the oldest.
+      assertEquals(keys.get(0),useJudgeSearch(person,1));
+      keys.add(useJudgeSearch(person,6));
+      assertErased(keys.get(1));
+      assertEquals(60,queuedFor(person));
+      assertEquals(15,db.queryForObject("SELECT count(*) FROM jobs.judge_answers WHERE token=?",Integer.class,keys.get(0)));
+      assertEquals(5,db.queryForObject("SELECT count(*) FROM app.judge_keys WHERE user_id=?",Integer.class,person.id));
+      accounts.transaction(()->searches.saveDefault(person.id,0,Profiles.JSON.createObjectNode().put("experienceMax",3)));
+      for(var token:keys)assertErased(token);
     }
   }
 

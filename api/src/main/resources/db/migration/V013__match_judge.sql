@@ -1,7 +1,9 @@
 CREATE TABLE app.judge_keys (
-    user_id bigint PRIMARY KEY REFERENCES app.users(id) ON DELETE CASCADE,
+    user_id bigint NOT NULL REFERENCES app.users(id) ON DELETE CASCADE,
     token uuid UNIQUE NOT NULL DEFAULT gen_random_uuid(),
-    fingerprint text NOT NULL
+    fingerprint text NOT NULL,
+    last_used bigserial NOT NULL,
+    PRIMARY KEY (user_id, fingerprint)
 );
 REVOKE ALL ON app.judge_keys FROM PUBLIC;
 ALTER TABLE app.email_alert_preferences ADD COLUMN judge_until timestamptz;

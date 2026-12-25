@@ -366,7 +366,7 @@ final class AlertPublisher {
         }
       }
     }
-    if (!needs.isEmpty()) read.judge.submit(user, profile.source(), judge, needs, null);
+    read.judge.submit(user, profile.source(), judge, needs, null);
     return new Scan(covered, matches, !needs.isEmpty());
   }
 
