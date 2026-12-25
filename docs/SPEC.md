@@ -1074,14 +1074,25 @@ provide a bounded re-extraction plan for previously stored listings.
     250 × (cosine − 0.73), limited to ±30. Subtract 16 × max(0, job − person − 0.6)
     and 12 × max(0, person − job − 0.6). Subtract 13, round half up once and bound to
     0–100. Cap the displayed percentage itself at 59 without employer-stated years.
-    Use this same percentage for MA-3 bands, minimum match, Show more, MA-6 ordering,
-    MA-7 cards, MA-11 personal scores and §11 alert eligibility. Keep Browse order unchanged.
+    Use the shown percentage for MA-3 bands, minimum match, Show more, MA-7 cards,
+    MA-11 personal scores and §11 alert eligibility. Within a band, MA-6 Best match
+    compares the rounded percentage before the 59 cap, then listing time and ID.
+    Keep Newest, Browse order and ranked positions on later pages unchanged.
   - **Reasons.** Preserve MA-4 evidence. At a level cost of at least five points append
     “The work looks more senior than your years.” or “The work looks more junior than your
     years.” according to the deduction. No search years or no job level means no deduction
     and no such reason. A missing current job vector gives zero meaning. Keep the shift.
-  - **Availability and paging.** Require MA-12 readiness, a usable profile vector and the
-    extended view. Otherwise use MA-1 and rule filters throughout a new search. Keep the
+  - **Level coverage.** Extend 039's state table and published state view with
+    `levels_finished_at`, `level_published_jobs` and `jobs_with_level`. After each successful
+    role and level pass, even with zero changes, record completion and both counts from
+    one snapshot. A failed pass preserves the previous level record. A limited vector run
+    cannot renew vector completion. `job-vectors --check` reports current `with_level`.
+  - **Availability and paging.** Require MA-12 readiness, a usable profile vector, the
+    extended view and a completed level pass within 72 hours covering at least 90% of
+    published jobs at that pass. Check both records only in the background. The in-memory
+    deadline is the earliest of the two 72-hour expiries and MA-12's ten-minute refresh
+    deadline. Standalone MA-12 and MA-13 have no level requirement. If either combined
+    check fails, use MA-1 and rule filters throughout a new search. Keep the
     chosen scale and order for the whole list across a stop or recovery. Refresh facts,
     labels, level and reasons on each page. Keep the ranked cosine only for matching full
     text versions. A changed text gets zero meaning at its original position. Keep MA-13's
