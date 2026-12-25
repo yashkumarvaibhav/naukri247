@@ -26,6 +26,9 @@ type Source struct {
 
 func (s Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board) (platform.Result, error) {
 	ctx = httpclient.WithCareerRequestsNoRedirects(ctx)
+	if platform.BaseURL(ctx, "") == "" {
+		ctx = httpclient.WithPublicPeers(ctx)
+	}
 	return s.read(b, func(raw string) ([]byte, error) {
 		u, err := url.Parse(raw)
 		if err != nil {

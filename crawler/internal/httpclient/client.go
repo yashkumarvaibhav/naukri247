@@ -150,6 +150,7 @@ type Client struct {
 	sleep         func(ctx context.Context, d time.Duration) error
 	workday       familyGate
 	oracle        familyGate
+	ripple        familyGate
 	public        *http.Transport
 	eightfold     familyGate
 	keka          familyGate
@@ -291,6 +292,7 @@ func New(opt Options) *Client {
 		robots:         map[string]*robotsEntry{},
 		workday:        newFamilyGate("workday", opt.WorkdayGap),
 		oracle:         newFamilyGate("oracle", time.Second),
+		ripple:         newFamilyGate("ripplehire", time.Second),
 		public:         publicTransport(tr),
 		eightfold:      newFamilyGate("eightfold", opt.EightfoldGap),
 		keka:           newFamilyGate("keka", FamilyMinGap),
