@@ -2,6 +2,8 @@
 
 ## Progress
 
+**2026-12-25 follow-up.** [Test-only run 51694728392](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51694728392) reproduced nine UAT errors and six missing skill overlaps. The reader now distinguishes testing stages and comma-separated tasks from deployment targets, environment lists and patching. It retains SAP once alongside SAP ECC, SAP PP or SAP Security without adding ERP, and retains Data modeling for “relational database design”. The existing rule already reads the candidate’s own failure analysis and excludes another team’s specialty. [Crawler run 51695500466](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51695500466) passed all 21 UAT cases, nine overlap cases and four ownership cases. Imported the catalog from [Actions run 51695500502](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51695500502) unchanged. Only the two registry source hashes moved. The live UAT count was not remeasured.
+
 - Started from `d7387fd` on `task/fill-skills`. Added regression coverage before implementation for the supplied lines and vocabulary, duty threshold, primary role, and title handling.
 - [Test-only crawler run 51683534148](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51683534148) failed in the race suite at `92b2982`. Lint completed first.
 - Collected the version 8 title and hash changes, threshold and role handling, registry additions, profile resolver checks and section changes for one push. The API workflow checks the old catalog against its fresh export, then uploads the result even on a mismatch.

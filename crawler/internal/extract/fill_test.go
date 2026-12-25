@@ -254,3 +254,18 @@ func TestFailureAnalysisOwnership(t *testing.T) {
 		}
 	}
 }
+
+func TestFillOverlapBands(t *testing.T) {
+	for _, tc := range []struct{ text, primary, required, preferred string }{
+		{"Required: SAP PP\nPreferred: SAP Security", "", "SAP|SAP PP", "SAP Security"},
+		{"Required: SAP\nPreferred: SAP ECC", "", "SAP", "SAP ECC"},
+		{"Duties: Own relational database design", "", "Data modeling", "Relational databases"},
+		{"Required: SIT, UAT, production support", "technical_program", "Production support|User acceptance testing", ""},
+		{"Preferred: UAT, deployments and production activities", "product_management", "", "User acceptance testing"},
+	} {
+		req, pref, _, _, _ := splitRoleSkills(tc.text, tc.primary)
+		if !slices.Equal(req, skillLabels(tc.required)) || !slices.Equal(pref, skillLabels(tc.preferred)) {
+			t.Errorf("%q primary=%q required=%q preferred=%q", tc.text, tc.primary, req, pref)
+		}
+	}
+}
