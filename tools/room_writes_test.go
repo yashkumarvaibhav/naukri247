@@ -170,8 +170,24 @@ func (f *writeFixture) run(name string, round int) float64 {
 	if (name == "confirm" || name == "tomorrow") && after[3] != 800 {
 		f.t.Fatalf("expected 800 confirmations, got %v", after)
 	}
-	if !f.on && after[0]+after[1]+after[2] != 0 {
-		f.t.Fatal("control wrote projection")
+	want := [3]int64{}
+	if f.on {
+		switch name {
+		case "tomorrow":
+			want[1] = 800
+		case "edit", "editday":
+			want[0], want[2] = 100, 100
+			if name == "editday" {
+				want[1] = 300
+			}
+		case "new":
+			want[0] = 200
+		case "role":
+			want[0], want[2] = 2000, 2000
+		}
+	}
+	if [3]int64(after[:3]) != want {
+		f.t.Fatalf("case=%s on=%t projection writes %v want %v", name, f.on, after[:3], want)
 	}
 	f.t.Logf("WRITE size=%d case=%s round=%d on=%t ms=%.3f ins=%d upd=%d del=%d sources=%d", f.size, name, round, f.on, ms, after[0], after[1], after[2], after[3])
 	if name == "new" {
@@ -215,7 +231,9 @@ func (f *writeFixture) vacuum() {
 	start := time.Now()
 	runs, peak := stats()
 	dead := peak
-	for runs <= base && time.Since(start) < 130*time.Second {
+	// A vacuum started during setup can finish just as the burst commits.
+	// Do not count that as cleanup while the burst is still visible.
+	for (runs <= base || dead > int64(threshold)) && time.Since(start) < 130*time.Second {
 		time.Sleep(2 * time.Second)
 		runs, dead = stats()
 	}
