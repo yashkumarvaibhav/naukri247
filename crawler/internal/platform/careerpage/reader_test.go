@@ -72,7 +72,7 @@ func TestSections(t *testing.T) {
 }
 
 func TestReject(t *testing.T) {
-	bad := map[string][]string{"page": {"", "Loading", "<h2>Backend Engineer</h2>Apply", "<h2>Backend Engineer</h2>Requirements: Go", "<h2>Backend Engineer</h2>Requirements: Go<h2>Data Engineer</h2>Apply"}, "json": {"[]", "{}", "[{\"title\":\"Data Engineer\"}]"}}
+	bad := map[string][]string{"page": {"", "Loading", "<h2>Backend Engineer</h2>Apply", "<h2>Backend Engineer</h2>Requirements: Go"}, "json": {"[]", "{}", "[{\"title\":\"Data Engineer\"}]", "[{\"title\":\"Data Engineer\",\"createdAt\":\"2026-01-01\"}]"}}
 	for _, s := range []string{"Hire React developers", "Java Developer Training", "Developer Course", "Meet our Engineers", "Engineer Stories", "Designer Blog", "Software Engineer Services", "Engineer Certification"} {
 		bad["page"] = append(bad["page"], "<h3>"+s+"</h3>"+proof)
 	}
@@ -136,7 +136,6 @@ func TestLocalEvidence(t *testing.T) {
 		{"page", "<h1>React Training Course</h1><h2>Frontend Developer</h2>Requirements: HTML. Apply now"},
 		{"page", "<article class='team-member'><h2>Backend Engineer</h2>Requirements: Go. Apply</article>"},
 		{"page", "<h2>Software Engineer</h2><p>Requirements: Python</p><footer>Apply now</footer>"},
-		{"json", `{"jobs":[{"title":"Software Engineer","location":"Delhi","description":"Requirements: SQL"},{"title":"Data Engineer","applyUrl":"/apply"}]}`},
 		{"json", `[{"title":"Backend Engineer","price":1,"description":"You will learn Go. Apply"}]`},
 		{"json", `{"jobs":[{"title":"Software Engineer","applyUrl":"/apply","description":"Requirements: Go"}]} trailing`},
 	} {
@@ -145,8 +144,12 @@ func TestLocalEvidence(t *testing.T) {
 			t.Errorf("accepted %s", tc.body)
 		}
 	}
+	r := parse(t, "json", `{"jobs":[{"title":"Software Engineer","location":"Delhi","description":"Requirements: SQL"},{"title":"Data Engineer","applyUrl":"/apply"}]}`, nil)
+	if !r.Truncated || len(r.Postings) != 1 || r.Postings[0].Title != "Software Engineer" || !r.Postings[0].SharedApply || r.Postings[0].ApplyURL != "https://lilac.example/careers" {
+		t.Fatal(r)
+	}
 	body := `<h2>Software Engineer</h2><span class="location">Oslo</span><p>Requirements: SQL</p><button>Apply</button><button>Load more</button>`
-	r := parse(t, "page", body, nil)
+	r = parse(t, "page", body, nil)
 	if !r.Truncated || len(r.Postings[0].Locations) != 1 || r.Postings[0].Locations[0].Text != "Oslo" {
 		t.Fatal(r)
 	}
@@ -158,7 +161,7 @@ func TestLocalEvidence(t *testing.T) {
 }
 
 func TestNoSlugOrPortalHandoff(t *testing.T) {
-	for _, link := range []string{`<a href="/jobs/go-developer">Details</a>`, `<a href="https://other.example/jobs/1">Go Developer</a>`, `<a href="/blog/jobs/1">Go Developer</a>`} {
+	for _, link := range []string{`<a href="https://other.example/jobs/1">Go Developer</a>`, `<a href="/blog/jobs/1">Go Developer</a>`} {
 		_, err := Read(board("links"), func(u string) ([]byte, error) {
 			if u != base {
 				t.Fatal(u)
@@ -168,6 +171,22 @@ func TestNoSlugOrPortalHandoff(t *testing.T) {
 		if !errors.Is(err, platform.ErrInvalidPortal) {
 			t.Fatal(err)
 		}
+	}
+	// Address-only link finds the page, rejects if the title is not on the page, and shows the page's title when proved.
+	_, err := Read(board("links"), func(u string) ([]byte, error) {
+		if u == base {
+			return []byte(`<a href="/jobs/go-developer">Details</a>`), nil
+		}
+		return []byte(proof), nil
+	})
+	if !errors.Is(err, platform.ErrInvalidPortal) {
+		t.Fatal(err)
+	}
+	r := parse(t, "links", `<a href="/jobs/go-developer"></a>`, map[string]string{
+		"https://jobs.lilac.example/jobs/go-developer": `<h1>Senior Go Developer</h1>` + proof,
+	})
+	if len(r.Postings) != 1 || r.Postings[0].Title != "Senior Go Developer" {
+		t.Fatal(r)
 	}
 }
 
@@ -188,5 +207,82 @@ func TestSharedFormAndPartialRows(t *testing.T) {
 	r := parse(t, "json", body, nil)
 	if len(r.Postings) != 2 || !r.Truncated || !r.Postings[0].SharedApply || r.Postings[0].SourceJobID == r.Postings[1].SourceJobID {
 		t.Fatal(r)
+	}
+}
+
+func TestLinksTitleMatchingAndMarkupFallback(t *testing.T) {
+	const origin = "https://jobs.lilac.example"
+	body := `<body class="has-menu-search page-template-elementor_header_footer">
+		<a href="/jobs/1">Data Engineer Location Pune 3-5 years</a>
+		<a href="/jobs/2">Sr System Engineer Team Leader</a>
+		<a href="/jobs/3">Human Resource Executive</a>
+		<a href="/jobs/4">QA Engineer</a>
+	</body>`
+	details := map[string]string{
+		origin + "/jobs/1": `<script type="application/ld+json">{"@type":"JobPosting","title":"Data Engineer","description":"Requirements: SQL","validThrough":"0000000000"}</script><h1>Data Engineer</h1><p>Location: Pune</p><p>Requirements: SQL</p><form><input type="file" name="cv"></form>`,
+		origin + "/jobs/2": `<script type="application/ld+json">[{"@type":"JobPosting","title":"Other"},{"@type":"JobPosting","title":"Senior System Engineer - Team Leader"}]</script><h1>Senior System Engineer - Team Leader</h1><p>Requirements: Linux</p><a href="mailto:hr@lilac.example">Email</a>`,
+		origin + "/jobs/3": `<h1>Human Resource Executive</h1><p>5+ years of experience</p><p>Location: Kochi</p><input type="file" name="resume">`,
+		origin + "/jobs/4": `<script type="application/ld+json">{"@type":"JobPosting","title":"QA Engineer","datePosted":"2026-01-01"}</script><h1>QA Engineer</h1><p>Requirements: Testing</p><button>Apply now</button>`,
+	}
+	r := parse(t, "links", body, details)
+	if r.Truncated || len(r.Postings) != 4 {
+		t.Fatalf("got %d postings (truncated=%v): %+v", len(r.Postings), r.Truncated, r.Postings)
+	}
+	if r.Postings[0].Title != "Data Engineer" || r.Postings[1].Title != "Senior System Engineer - Team Leader" || r.Postings[2].Title != "Human Resource Executive" || r.Postings[3].Title != "QA Engineer" {
+		t.Fatalf("titles: %+v", r.Postings)
+	}
+}
+
+func TestPageSectionsPageWideApplyAndEvidence(t *testing.T) {
+	body := `<body class="fixed-footer">
+		<div class="testi-box"><h3>Lead Software Engineer</h3><p>Working here is an enriching experience.</p></div>
+		<h3>Backend Engineer</h3><p>Experience: 3-5 years</p>
+		<h3>Frontend Developer</h3><p>Full-time</p>
+		<h3>Data Analyst</h3><p>Pune</p>
+		<form class="apply-form"><input type="file" name="resume"><button>Send application</button></form>
+	</body>`
+	r := parse(t, "page", body, nil)
+	if r.Truncated || len(r.Postings) != 3 {
+		t.Fatalf("got %d postings (truncated=%v): %+v", len(r.Postings), r.Truncated, r.Postings)
+	}
+	if r.Postings[2].Locations[0].Text != "Pune" {
+		t.Fatalf("expected Pune, got %+v", r.Postings[2].Locations)
+	}
+}
+
+func TestJSONTwoFieldsWithoutDuties(t *testing.T) {
+	const body = `{"data":[
+		{"title":"Backend Engineer","location":"Bengaluru","created_at":"2026-12-18T11:52:28.917500"},
+		{"title":"Product Designer","department":"Design","employmentType":"Full-time","openings":2,"description":"Shape UI systems"},
+		{"title":"Data Engineer","createdAt":"2026-01-01"}
+	]}`
+	r := parse(t, "json", body, nil)
+	if !r.Truncated || len(r.Postings) != 2 {
+		t.Fatalf("got %d postings (truncated=%v): %+v", len(r.Postings), r.Truncated, r.Postings)
+	}
+	if r.Postings[0].ApplyURL != "https://lilac.example/careers" || !r.Postings[0].SharedApply || r.Postings[0].PostedAt == nil {
+		t.Fatalf("posting 0: %+v", r.Postings[0])
+	}
+}
+
+func TestLocationCleaning(t *testing.T) {
+	body := `
+		<h3>Backend Engineer</h3><p>Location: ×</p><p>Requirements: Go</p><button>Apply</button>
+		<h3>Frontend Engineer</h3><p>Location: Across India</p><p>Requirements: React</p><button>Apply</button>
+		<h3>Data Engineer</h3><p>Location: Bengaluru ×</p><p>Requirements: SQL</p><button>Apply</button>
+	`
+	r := parse(t, "page", body, nil)
+	if len(r.Postings) != 3 {
+		t.Fatal(r)
+	}
+	if len(r.Postings[0].Locations) != 0 || len(r.Postings[1].Locations) != 0 {
+		t.Fatalf("expected noisy locations rejected: %+v %+v", r.Postings[0].Locations, r.Postings[1].Locations)
+	}
+	if len(r.Postings[2].Locations) != 1 || r.Postings[2].Locations[0].Text != "Bengaluru" {
+		t.Fatalf("expected Bengaluru, got %+v", r.Postings[2].Locations)
+	}
+	jr := parse(t, "json", `{"jobs":[{"title":"ML Engineer","location":"Infopark, Kochi • 3-6 Years","openings":1}]}`, nil)
+	if len(jr.Postings) != 1 || len(jr.Postings[0].Locations) != 1 || jr.Postings[0].Locations[0].Text != "Infopark, Kochi" {
+		t.Fatalf("json cleaned location: %+v", jr.Postings)
 	}
 }

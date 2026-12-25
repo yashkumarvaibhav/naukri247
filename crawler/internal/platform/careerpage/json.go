@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
@@ -35,8 +36,8 @@ func scalar(v any) string {
 	case json.Number:
 		return x.String()
 	case map[string]any:
-		for _, k := range []string{"rendered", "name", "label", "city", "value", "url"} {
-			if s, ok := x[k].(string); ok {
+		for _, k := range []string{"rendered", "name", "label", "city", "location_str", "displayName", "text", "value", "url"} {
+			if s, ok := x[k].(string); ok && strings.TrimSpace(s) != "" {
 				return clean(s)
 			}
 		}
@@ -51,6 +52,37 @@ func (f fields) first(names ...string) string {
 		}
 	}
 	return ""
+}
+
+func isPlaceholder(s string) bool {
+	switch strings.ToLower(clean(s)) {
+	case "", "none", "null", "n/a", "na", "tbu", "tbd", "-":
+		return true
+	}
+	return false
+}
+
+func parseDate(s string) *time.Time {
+	if t := platform.ParseTime(s); t != nil {
+		return t
+	}
+	s = strings.TrimSpace(s)
+	for _, layout := range []string{"2006-01-02T15:04:05.999999999", "2006-01-02T15:04:05", "2006-01-02 15:04:05"} {
+		if t, err := time.Parse(layout, s); err == nil && t.Year() >= 2 {
+			return &t
+		}
+	}
+	return nil
+}
+
+func hasPositiveCount(s string) bool {
+	if isPlaceholder(s) {
+		return false
+	}
+	if n, err := strconv.Atoi(strings.TrimSpace(s)); err == nil {
+		return n > 0
+	}
+	return false
 }
 
 func row(m map[string]any, base string) (platform.Posting, bool) {
@@ -74,19 +106,25 @@ func row(m map[string]any, base string) (platform.Posting, bool) {
 		return p, false
 	}
 	p.SourceJobID = f.first("id", "jobid", "postingid", "requisitionid", "uuid", "jobcode")
-	p.Department = f.first("department", "departmentname", "team")
-	p.Employment = f.first("employmenttype", "jobtype")
-	p.Experience = f.first("experience", "experiencelevel", "jobexperience", "experiencerequired", "requiredexperience")
-	if p.Experience == "" && f.first("minexp") != "" {
+	if dept := f.first("department", "departmentname", "team", "jobcategory"); !isPlaceholder(dept) {
+		p.Department = dept
+	}
+	if emp := f.first("employmenttype", "jobtype", "etdesc", "employment"); !isPlaceholder(emp) {
+		p.Employment = emp
+	}
+	if exp := f.first("experience", "experiencelevel", "jobexperience", "experiencerequired", "requiredexperience"); !isPlaceholder(exp) {
+		p.Experience = exp
+	}
+	if p.Experience == "" && !isPlaceholder(f.first("minexp")) {
 		p.Experience = f.first("minexp")
-		if upper := f.first("maxexp"); upper != "" {
+		if upper := f.first("maxexp"); !isPlaceholder(upper) {
 			p.Experience += "-" + upper
 		} else {
 			p.Experience += "+"
 		}
 		p.Experience += " years"
 	}
-	p.PostedAt = platform.ParseTime(f.first("dateposted", "posteddate", "postedat", "publishedat", "publishedon", "createdat", "date"))
+	p.PostedAt = parseDate(f.first("dateposted", "posteddate", "postedat", "publishedat", "publishedon", "createdat", "date", "startdate"))
 	p.DescriptionHTML = f.first("jobdescription", "description", "content", "jd", "details", "desc")
 	var description strings.Builder
 	description.WriteString(htmltext.ToText(p.DescriptionHTML))
@@ -111,26 +149,32 @@ func row(m map[string]any, base string) (platform.Posting, bool) {
 	if address != "" && p.ApplyURL == "" {
 		return p, false
 	}
-	if !duties.MatchString(p.DescriptionPlain) {
-		return p, false
-	}
+	rowEmail := f.first("applyemail", "applicationemail", "contactmail", "pocemail")
+	hasApplyAddr := (p.ApplyURL != "" && normalize.ApplyURL(p.ApplyURL) != normalize.ApplyURL(base)) || !isPlaceholder(rowEmail)
 	if p.ApplyURL == "" || normalize.ApplyURL(p.ApplyURL) == normalize.ApplyURL(base) {
-		if !apply.MatchString(p.DescriptionPlain) && !apply.MatchString(f.first("applyemail", "applicationemail", "contactmail")) {
-			return p, false
-		}
 		p.ApplyURL = base
 		p.SharedApply = true
 	} else if p.SourceJobID == "" && f.first("joburl", "url", "link") != "" {
 		p.SourceJobID = normalize.ApplyURL(p.ApplyURL)
 	}
-	for _, k := range []string{"joblocations", "locations", "joblocation", "location", "city", "worklocation"} {
+	topCountry := cleanLocation(f.first("country"))
+	for _, k := range []string{"joblocations", "locations", "joblocation", "location", "city", "worklocation", "state"} {
 		values, ok := f[k].([]any)
 		if !ok {
 			values = []any{f[k]}
 		}
 		for _, v := range values {
-			if loc := scalar(v); loc != "" {
-				p.Locations = append(p.Locations, platform.Location{Text: loc, Country: f.first("country")})
+			loc := cleanLocation(scalar(v))
+			country := topCountry
+			if m, ok := v.(map[string]any); ok && country == "" {
+				if c, ok := m["country"].(string); ok {
+					country = cleanLocation(c)
+				} else if c, ok := m["countryName"].(string); ok {
+					country = cleanLocation(c)
+				}
+			}
+			if loc != "" || country != "" {
+				p.Locations = append(p.Locations, platform.Location{Text: loc, Country: country})
 			}
 		}
 		if len(p.Locations) > 0 {
@@ -140,9 +184,39 @@ func row(m map[string]any, base string) (platform.Posting, bool) {
 	if len(p.Locations) == 0 {
 		locate(&p, location(p.DescriptionPlain))
 	}
-	if len(p.Locations) == 0 && f.first("country") != "" {
-		p.Locations = []platform.Location{{Country: f.first("country")}}
+	if len(p.Locations) == 0 && topCountry != "" {
+		p.Locations = []platform.Location{{Country: topCountry}}
 	}
+
+	fieldCount := 0
+	if len(p.Locations) > 0 {
+		fieldCount++
+	}
+	if p.Experience != "" {
+		fieldCount++
+	}
+	if p.Department != "" {
+		fieldCount++
+	}
+	if p.Employment != "" {
+		fieldCount++
+	}
+	if p.PostedAt != nil {
+		fieldCount++
+	}
+	if len(p.DescriptionPlain) >= 4 && !isPlaceholder(p.DescriptionPlain) {
+		fieldCount++
+	}
+	if hasPositiveCount(f.first("openings", "numberofopenings", "vacancies", "noofopenings", "headcount")) {
+		fieldCount++
+	}
+	if hasApplyAddr {
+		fieldCount++
+	}
+	if fieldCount < 2 {
+		return p, false
+	}
+
 	identify(&p)
 	return p, true
 }

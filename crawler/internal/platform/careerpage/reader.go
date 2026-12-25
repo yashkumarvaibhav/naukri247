@@ -194,7 +194,7 @@ func (s Source) links(b platform.Board, body []byte, get loader) (platform.Resul
 					}
 					return platform.Result{}, err
 				}
-				if !proveDetail(&p, detail) {
+				if !proveDetail(&p, detail, list.fromSlug[p.SourceJobID]) {
 					out.Truncated = true
 					continue
 				}
