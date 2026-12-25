@@ -136,28 +136,31 @@ func successFactorsSitemap(b platform.Board, read request) (platform.Result, err
 		PresentIDs:   make([]string, 0, len(entries)),
 		Truncated:    issue != "" || b.PrevSitemapCount > 0 && len(entries)*2 < b.PrevSitemapCount,
 	}
-	var sure, unclear []platform.Posting
-	for _, e := range entries {
+	// Keep geographic groups for list consumers. The detail queue uses
+	// the publisher position independently of these groups.
+	var india, placeless []platform.Posting
+	for position, e := range entries {
 		res.PresentIDs = append(res.PresentIDs, e.id)
 		sig := sfSitemapSignature(e.url)
-		tier, keep := triageSitemapSlug(e.slug)
-		if !keep {
+		group := triageSitemapSlug(e.slug)
+		if group == sfSkip {
 			continue
 		}
 		p := platform.Posting{
-			SourceJobID:    e.id,
-			ApplyURL:       e.url,
-			NeedsDetail:    true,
-			ListSignature:  sig,
-			SitemapUnclear: tier == 2,
+			SourceJobID:     e.id,
+			ApplyURL:        e.url,
+			NeedsDetail:     true,
+			ListSignature:   sig,
+			SitemapUnclear:  group == sfUnclear,
+			SitemapPosition: position,
 		}
-		if tier == 1 {
-			sure = append(sure, p)
+		if group == sfPlaceless {
+			placeless = append(placeless, p)
 		} else {
-			unclear = append(unclear, p)
+			india = append(india, p)
 		}
 	}
-	res.Postings = append(sure, unclear...)
+	res.Postings = append(india, placeless...)
 	total := len(res.Postings)
 	res.ListedTotal = &total
 	return res, nil
@@ -306,9 +309,16 @@ func xmlTrailingOK(dec *xml.Decoder) bool {
 	}
 }
 
-// Tier 1 is sure tech, including placeless roles. Only India cues
-// qualify an unclear title for a tier 2 detail read.
-func triageSitemapSlug(slug string) (tier int, keep bool) {
+type sfGroup int
+
+const (
+	sfSkip sfGroup = iota
+	sfSure
+	sfUnclear
+	sfPlaceless // only sure tech qualifies without an India cue
+)
+
+func triageSitemapSlug(slug string) sfGroup {
 	unescaped, err := url.PathUnescape(slug)
 	if err != nil {
 		unescaped = slug
@@ -322,7 +332,7 @@ func triageSitemapSlug(slug string) (tier int, keep bool) {
 		}
 	}
 	if len(words) == 0 {
-		return 0, false
+		return sfSkip
 	}
 	slugText := strings.Join(words, " ")
 
@@ -330,21 +340,21 @@ func triageSitemapSlug(slug string) (tier int, keep bool) {
 		titleText := stripTrailingPlaceTokens(words)
 		d := filter.ClassifyListing(titleText, "")
 		if d.NeedsJD {
-			return 2, true
+			return sfUnclear
 		}
 		if d.Keep {
-			return 1, true
+			return sfSure
 		}
-		return 0, false
+		return sfSkip
 	}
 	if hasForeignPlace(rawTokens, words, slugText) {
-		return 0, false
+		return sfSkip
 	}
 	d := filter.ClassifyListing(slugText, "")
 	if d.Keep && !d.NeedsJD {
-		return 1, true
+		return sfPlaceless
 	}
-	return 0, false
+	return sfSkip
 }
 
 func speaksForIndia(rawTokens, words []string, slugText string) bool {

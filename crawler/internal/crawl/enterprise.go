@@ -71,7 +71,11 @@ func waitingFirst(posts []platform.Posting, waiting []string) {
 		if posts[i].SitemapUnclear != posts[j].SitemapUnclear {
 			return !posts[i].SitemapUnclear
 		}
-		return order[posts[i].SourceJobID] < order[posts[j].SourceJobID]
+		a, b := order[posts[i].SourceJobID], order[posts[j].SourceJobID]
+		if a != b {
+			return a < b
+		}
+		return posts[i].SitemapPosition < posts[j].SitemapPosition
 	})
 }
 

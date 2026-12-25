@@ -298,11 +298,12 @@ type Posting struct {
 	Workplace        string
 	Compensation     string
 	// Experience is the source's own structured experience field, e.g. "3 - 5 Years" or "5+".
-	Experience     string
-	NeedsDetail    bool
-	ListSignature  string // Stable source list metadata used to decide when a detail needs refreshing.
-	SFListURL      string `json:"-"` // pre-redirect URL used for deduplication
-	SitemapUnclear bool   `json:"-"`
+	Experience      string
+	NeedsDetail     bool
+	ListSignature   string // Stable source list metadata used to decide when a detail needs refreshing.
+	SFListURL       string `json:"-"` // pre-redirect URL used for deduplication
+	SitemapPosition int    `json:"-"`
+	SitemapUnclear  bool   `json:"-"`
 }
 
 // Result is one board fetch.

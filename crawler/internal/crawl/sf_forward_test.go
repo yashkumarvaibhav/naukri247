@@ -80,11 +80,14 @@ func TestSFQueue700(t *testing.T) {
 	var xml strings.Builder
 	xml.WriteString("<urlset>")
 	for i := 1; i <= 700; i++ {
-		title := "Consultant"
+		title := "Pune-Consultant"
 		if i%2 == 0 {
-			title = "Software-Engineer"
+			title = "Pune-Software-Engineer"
 		}
-		fmt.Fprintf(&xml, "<url><loc>https://jobs.fable.test/job/Pune-%s/%d/</loc></url>", title, i)
+		if i%4 == 0 {
+			title = "Backend-Developer"
+		}
+		fmt.Fprintf(&xml, "<url><loc>https://jobs.fable.test/job/%s/%d/</loc></url>", title, i)
 	}
 	xml.WriteString("</urlset>")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

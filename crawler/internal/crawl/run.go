@@ -1632,6 +1632,9 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine)
 		line.Detail = status + ": " + msg
 		return line
 	}
+	if res.SitemapCount > 0 {
+		waitingFirst(res.Postings, nil)
+	}
 	line.Total = len(res.Postings)
 	line.DiscoveryLinks = res.DiscoveryLinks
 	line.BoardName = res.BoardName
