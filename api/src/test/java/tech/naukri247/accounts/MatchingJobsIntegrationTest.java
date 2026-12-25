@@ -1123,6 +1123,79 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         List.of(), slugs(page(person, search(filter + ",\"minimumMatchPercent\":40", null))));
   }
 
+  @Test
+  void recordsFixedSearches() throws Exception {
+    assertAsBeforeMeaning("searches-before-meaning.json", answersForFixedSearches());
+  }
+
+  /**
+   * Every answer for two people, 25 jobs and a fixed list of searches, page by page, then All jobs.
+   * Left out: cursors and the times of the search and of the last check, which differ in every run.
+   */
+  private JsonNode answersForFixedSearches() throws Exception {
+    String[] facts = {GO, STACK, PYTHON, SUGGESTION, "{}"};
+    String[] cities = {"Pune", "Mumbai", "Pune", "Bengaluru"};
+    try (var c = crawler();
+        var s = c.createStatement()) {
+      for (int i = 0; i < 25; i++) {
+        Integer years = i % 4 == 3 ? null : Integer.valueOf(i % 7);
+        Integer most = years == null || i % 5 == 0 ? null : Integer.valueOf(years + i % 3);
+        job(c, 100001 + i, cities[i % 4], years, most, facts[i % 5]);
+      }
+      s.executeUpdate(
+          """
+          UPDATE jobs.jobs SET posted_at=posted_at - id % 9 * interval '1 day',
+            subdomains=CASE WHEN id % 8 = 0 THEN '{frontend}'::text[] ELSE subdomains END
+          WHERE id BETWEEN 100001 AND 100025
+          """);
+    }
+    String years = "\"experienceMin\":0,\"experienceMax\":3";
+    String anywhere =
+        "\"experienceMin\":null,\"experienceMax\":null,\"locations\":[],\"remoteIndia\":false";
+    var searches =
+        List.of(
+            search(years, null),
+            search(years, null).replace("\"showMore\":true", "\"showMore\":false"),
+            search(anywhere, null),
+            search(anywhere + ",\"sort\":\"newest\"", null),
+            search(anywhere + ",\"minimumMatchPercent\":60", null),
+            search(anywhere + ",\"useEstimatedExperience\":true,\"roles\":[\"frontend\"]", null));
+    var answers = Profiles.JSON.createArrayNode();
+    for (var skill : List.of("Go", "Python")) {
+      var person = user(true);
+      save(person, 0, skill, skill.equals("Go") ? 2 : 6);
+      for (String search : searches) {
+        clock.advance(Duration.ofSeconds(61));
+        String cursor = "";
+        do {
+          String body = search.substring(0, search.length() - 1) + cursor + "}";
+          var page = (ObjectNode) Profiles.JSON.readTree(post(person, body).body());
+          var next = page.path("next");
+          cursor = next.isString() ? ",\"cursor\":\"" + next.asText() + "\"" : "";
+          answers.add(withoutTimesAndCursors(page));
+        } while (!cursor.isEmpty());
+      }
+      var saved = Profiles.JSON.readTree(searches.get(2)).path("filters");
+      searchData(200, "PUT", "/default", person, "{\"version\":0,\"filters\":" + saved + "}");
+      String after = "";
+      do {
+        String path = "/api/jobs?q=Synthetic+engineer" + after;
+        var page = (ObjectNode) Profiles.JSON.readTree(get(person, path).body());
+        var next = page.path("next");
+        after = next.isString() ? "&after=" + next.asText() : "";
+        answers.add(withoutTimesAndCursors(page));
+      } while (!after.isEmpty());
+    }
+    return answers;
+  }
+
+  private static ObjectNode withoutTimesAndCursors(ObjectNode page) {
+    assertTrue(page.path("jobs").isArray(), page.toString());
+    for (String varies : List.of("next", "prev", "snapshotAt")) page.remove(varies);
+    for (var card : page.path("jobs")) ((ObjectNode) card).remove("lastCheckedAt");
+    return page;
+  }
+
   private record User(long id, String token) {}
 
   private User user(boolean acknowledged) {

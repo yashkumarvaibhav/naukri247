@@ -607,6 +607,36 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     assertEquals(List.of(BASE + AlertPublisher.DIGEST_LIMIT), mail.ids(1));
   }
 
+  @Test
+  void recordsFixedDigests() throws Exception {
+    assertAsBeforeMeaning("digests-before-meaning.json", answersForFixedDigests());
+  }
+
+  /** The mails and checkpoints of two days for twelve jobs with rising matches. */
+  private JsonNode answersForFixedDigests() throws Exception {
+    var user = user("recorded", true);
+    optIn(user);
+    clock.advance(Duration.ofMinutes(1));
+    for (int i = 1; i <= 12; i++)
+      job(
+          i,
+          i % 5 == 0 ? "Pune" : "Bengaluru",
+          clock.instant(),
+          List.of("Required0", "Required1", i % 2 == 0 ? "Required2" : "Unmatched0"),
+          i % 3 == 0 ? List.of("Preferred0", "Unmatched1") : List.of("Unmatched" + i));
+    var answers = Profiles.JSON.createArrayNode();
+    dispatch(publisher);
+    answers.addObject().put("mail", mail.messages.get(0).text).put("seen", checkpoint(user));
+    accounts.transaction(
+        () -> searches.saveDefault(user.id, 0, filters("{\"minimumMatchPercent\":85}")));
+    clock.advance(Duration.ofDays(1));
+    job(13, "Bengaluru", clock.instant(), List.of("Required0", "Required1"), List.of());
+    job(14, "Bengaluru", clock.instant(), STRONG, List.of());
+    dispatch(publisher);
+    answers.addObject().put("mail", mail.messages.get(1).text).put("seen", checkpoint(user));
+    return answers;
+  }
+
   private record User(long id, String token, String email) {}
 
   private User user(String suffix, boolean ready) {
