@@ -26,21 +26,26 @@ func successFactors(b platform.Board, read request) (platform.Result, error) {
 		return platform.Result{}, err
 	}
 	if jobLink.Match(first) || bytes.Contains(first, []byte("paginationLabel")) {
-		return pages(25, b.PageCap, func(offset int) (page, error) {
-			data := first
-			first = nil
-			if data == nil {
-				u := origin + search
-				if offset != 0 {
-					u += fmt.Sprintf("&startrow=%d", offset)
-				}
-				var err error
-				data, err = read(u, nil)
-				if err != nil {
-					return page{}, err
-				}
+		initial, err := classic(first, origin, 0)
+		if err != nil {
+			return platform.Result{}, err
+		}
+		width := initial.width
+		cached := true
+		return pages(width, b.PageCap, func(offset int) (page, error) {
+			if cached {
+				cached = false
+				return initial, nil
 			}
-			return classic(data, origin, offset)
+			u := origin + search
+			if offset != 0 {
+				u += fmt.Sprintf("&startrow=%d", offset)
+			}
+			data, err := read(u, nil)
+			if err != nil {
+				return page{}, err
+			}
+			return classicPage(data, origin, offset, width)
 		})
 	}
 	return pages(10, b.PageCap, func(offset int) (page, error) {
@@ -155,11 +160,18 @@ func number(s string) int {
 	return n
 }
 func classic(data []byte, origin string, offset int) (page, error) {
+	return classicPage(data, origin, offset, 0)
+}
+
+// Use the main results table when featured jobs or other sub-lists precede it.
+func classicPage(data []byte, origin string, offset, width int) (page, error) {
 	doc, err := dom.Parse(bytes.NewReader(data))
 	if err != nil {
 		return page{}, err
 	}
 	var out page
+	var tables []*dom.Node
+	groups := map[*dom.Node][]platform.Posting{}
 	var labels strings.Builder
 	labels.WriteString(text(doc))
 	for n := range doc.Descendants() {
@@ -199,23 +211,66 @@ func classic(data []byte, origin string, offset int) (page, error) {
 		}
 		if p.SourceJobID != "" {
 			sign(&p, text(n))
-			out.rows = append(out.rows, p)
+			table := n.Parent
+			for table != nil && table.Data != "table" {
+				table = table.Parent
+			}
+			if _, exists := groups[table]; !exists {
+				tables = append(tables, table)
+			}
+			groups[table] = append(groups[table], p)
 		}
 	}
-	if m := results.FindStringSubmatch(labels.String()); m != nil {
-		out.total = number(m[3])
-		if out.total == 0 && len(out.rows) > 0 {
-			return page{}, errInvalid
+	for _, table := range tables {
+		if table != nil && (strings.EqualFold(attr(table, "id"), "searchresults") || slices.Contains(strings.Fields(attr(table, "class")), "searchResults")) {
+			out.rows = groups[table]
+			break
 		}
-		if out.total != 0 && (number(m[1]) != offset+1 || number(m[2]) != min(offset+25, out.total)) {
-			return page{}, errInvalid
+		if len(groups[table]) > len(out.rows) {
+			out.rows = groups[table]
 		}
-	} else if m := pageCount.FindStringSubmatch(labels.String()); m != nil && number(m[1]) == offset/25+1 && number(m[2]) > 0 {
-		out.pagesOnly = true
-		out.total = 25 * number(m[2])
-	} else {
+	}
+	// A range describes rows, while a page label counts pages. Prefer an
+	// explicit matching range and retain the first width on a short last page.
+	var end, count int
+	for _, m := range results.FindAllStringSubmatch(labels.String(), -1) {
+		lo, hi, total := number(m[1]), number(m[2]), number(m[3])
+		if total == 0 && lo == 0 && hi == 0 && len(out.rows) == 0 && offset == 0 {
+			return page{width: 1}, nil
+		}
+		if lo != offset+1 || hi < lo || hi > total || width > 0 && hi != min(offset+width, total) {
+			continue
+		}
+		// Ignore a sub-list's range when the main table has an exact match.
+		exact := hi-offset == len(out.rows)
+		if !exact && end-offset == len(out.rows) && end > 0 {
+			continue
+		}
+		if exact && end-offset != len(out.rows) || hi > end || hi == end && total > count {
+			end, count = hi, total
+		}
+	}
+	if width == 0 {
+		width = max(end, len(out.rows))
+	}
+	if width <= 0 {
 		return page{}, errInvalid
 	}
+	out.width = width
+	if end > 0 && end-offset >= len(out.rows) {
+		out.total = count
+		return out, nil
+	}
+	for _, m := range pageCount.FindAllStringSubmatch(labels.String(), -1) {
+		if number(m[1]) == offset/width+1 {
+			out.total = max(out.total, number(m[2]))
+		}
+	}
+	if out.total <= 0 || out.total > 10000000/width {
+		return page{}, errInvalid
+	}
+	out.pagesOnly = true
+	out.total *= width
 	return out, nil
 }
 

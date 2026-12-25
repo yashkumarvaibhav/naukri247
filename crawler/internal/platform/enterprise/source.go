@@ -17,6 +17,7 @@ import (
 type Source string
 type request func(string, []byte) ([]byte, error)
 type page struct {
+	width     int // measured HTML page size
 	total     int
 	rows      []platform.Posting
 	pagesOnly bool
