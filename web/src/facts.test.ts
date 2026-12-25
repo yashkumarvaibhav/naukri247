@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { informationLine } from "./for-you.ts";
 import { SUGGESTED_EXPERIENCE_LABEL, experienceLabel, fresherLabel, groupInr, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
-import { parseJobFacts, parseLiveCard, parseLiveJob, parseSharedPreview } from "./live.ts";
+import { parseJobFacts, parseLiveCard, parseLiveJob, parseLiveList, parseSharedPreview } from "./live.ts";
 import { renderJobPanel, renderSharedJob } from "./render.ts";
 import type { LiveJob, PreviewJob } from "./types.ts";
 
@@ -224,4 +224,16 @@ test("older scores without cardInformation never imply missing skills", () => {
     "Not enough information: the post gives no years of experience");
   assert.equal(informationLine(undefined, true, "Experience range isn't usable."),
     "Not enough information: the years in the post aren't clear");
+});
+
+test("only a personal true flag carries a judge explanation through Browse", () => {
+  const match = { percent: 86, band: "Good match", experience: "Employer asks for two years.",
+    experienceUnverified: false, experienceOutsideRange: false };
+  for (const judgeMoved of [true, false, "true", undefined, null]) {
+    const page = parseLiveList({ jobs: [{ ...base, match: { ...match, judgeMoved } }], total: 1 });
+    const personal = page?.matches.get(base.slug);
+    assert.equal(personal?.percent, 86);
+    assert.equal(personal?.judgeMoved, judgeMoved === true ? true : undefined);
+    assert.ok(page && !("judgeMoved" in page.jobs[0]!));
+  }
 });

@@ -1,7 +1,7 @@
 import { decideAdmin } from "../src/admin-suite.ts";
 import { emptyQuery } from "../src/filter.ts";
 import { JOB_PANEL_SCRIPT } from "../src/panel.ts";
-import { renderAdminSuite, renderJobs, type ListView } from "../src/render.ts";
+import { renderAdminSuite, renderJobPanel, renderJobs, type ListView } from "../src/render.ts";
 import { expect, test } from "./ci-test.ts";
 
 test.skip(process.env.NAUKRI247_ACCOUNT_CI === "1", "Synthetic fixtures for the web run");
@@ -32,17 +32,25 @@ const jobs = [
 }));
 
 test("job information on personal scores and ranked cards", async ({ page }, info) => {
+  const line = "The skills add up, but the full post looks like a weaker fit";
+  const moved = { ...jobs[1]!, id: "5", slug: "5", band: "Good match" as const,
+    matchPercent: 86, cardInformation: "complete", judgeMoved: true };
+  const items = [moved, ...jobs];
   const view: ListView = {
-    live: true, jobs, page: 1, total: jobs.length, pageCount: 1, problem: "none", savedAt: null,
+    live: true, jobs: items, page: 1, total: items.length, pageCount: 1, problem: "none", savedAt: null,
     firstHref: "/jobs", prevHref: null, nextHref: null, lastHref: null, typePaused: false,
-    matches: new Map(jobs.map(job => [job.id, {
+    matches: new Map(items.map(job => [job.id, {
       percent: job.matchPercent, band: job.band, experience: job.reasons.experience,
       experienceOutsideRange: false, experienceUnverified: job.experienceUnverified,
-      cardInformation: job.cardInformation,
+      cardInformation: job.cardInformation, ...("judgeMoved" in job ? { judgeMoved: true } : {}),
     }])),
   };
+  await page.route(url => url.pathname === "/jobs/5", route => route.fulfill({
+    contentType: "text/html", body: renderJobPanel(moved, "/jobs", "https://preview.local"),
+  }));
   const chrome = { theme: "dark" as const, returnTo: "/jobs", jobsSession: "fixture" };
   expect(renderJobs(emptyQuery(), view, chrome)).not.toContain("Not enough information:");
+  expect(renderJobs(emptyQuery(), view, chrome)).not.toContain('class="meta fact-note judge-line"');
   await page.route("**/jobs", route => route.fulfill({ contentType: "text/html",
     body: renderJobs(emptyQuery(), view, { ...chrome, account: true }) }));
   await page.route("**/api/auth/me", route => route.fulfill({ json: {
@@ -52,13 +60,17 @@ test("job information on personal scores and ranked cards", async ({ page }, inf
     profileFilters: {}, profileExperienceYears: 2, defaultSearch: null, saved: [], roles: [],
   } }));
   await page.route("**/api/matching/jobs", route => route.fulfill({ json: {
-    jobs, next: null, snapshotCount: jobs.length,
+    jobs: items, next: null, snapshotCount: items.length,
   } }));
   await page.goto("/jobs");
+  await expect(page.locator(".judge-line")).toHaveText([line]);
   await expect(page.locator(".match-information")).toHaveText(notes);
   await page.addScriptTag({ content: JOB_PANEL_SCRIPT });
   await page.locator('[data-jobs-view="ranked"]').click();
-  const cards = page.locator("[data-match-cards] .card");
+  const ranked = page.locator("[data-match-cards] .card");
+  await expect(ranked.locator(".judge-line")).toHaveText([line]);
+  await expect(ranked.first()).toContainText("86% · Good match");
+  const cards = page.locator('[aria-labelledby="match-band-2"] .card');
   await expect(cards.locator(".match-information")).toHaveText(notes);
   await expect(cards.nth(2)).not.toContainText("Experience not stated");
   await expect(cards.nth(1)).toContainText("Employer asks for 0–2 years");
@@ -75,6 +87,10 @@ test("job information on personal scores and ranked cards", async ({ page }, inf
       }
     }
   }
+  await ranked.first().click();
+  const panel = page.locator("#job-panel:has(.detail) [data-why-this-job]");
+  await expect(panel.locator(".judge-line")).toHaveText([line]);
+  await expect(panel.locator(".match-score")).toHaveText("86% · Good match");
 });
 
 test("Jobs publication hint follows the company in the admin card", async ({ page }, info) => {

@@ -24,7 +24,7 @@ Everything runs on free tiers.
 
 | Part | Where | Notes |
 |---|---|---|
-| Crawler (public job data only) | Mudit's server, inside `~/Crypto_Paper_2/naukri247/` | Outbound only. May disappear any time: nothing user-facing depends on it. |
+| Crawler (public jobs, plus the limited MA-15 projection for match-judge only) | Mudit's server, inside `~/Crypto_Paper_2/naukri247/` | Outbound only. May disappear any time: nothing user-facing depends on it. |
 | Database | Azure Database for PostgreSQL 18, free tier (B1ms: 1 vCore, 2 GB RAM, 32 GB) | Region East Asia (Hong Kong). D-061 (2026-11-06): launch from here; no India move before launch (revisited only if a free Oracle Hyderabad server lands; DPDP cross-border rules re-checked at the launch gate). See QUESTIONS Q-01. |
 | API — Spring Boot (accounts, profile, resume parsing, matching, tracker) | Azure free Arm VM (B2pts v2, 2 vCPU, 1 GB) behind a Cloudflare Tunnel — proposed, QUESTIONS Q-02 | No open web ports. |
 | Website | Cloudflare Workers + static assets on `naukri247.tech` | Job data is gated by live API session validation; generic landing remains available during auth outages. |
@@ -1184,6 +1184,43 @@ provide a bounded re-extraction plan for previously stored listings.
     full snapshots under `-Xmx384m`. Allow 10 seconds for the two-core role and level pass.
     See [measurements and rollout](reports/scoring-f.md).
 
+- **MA-15 Strong match review (off by default).** Only active MA-14 rankings qualify.
+  `NAUKRI247_JUDGE` accepts `off` (default), `pilot` and `on`. Missing and unknown
+  values disable review. In pilot mode require membership in `NAUKRI247_JUDGE_ACCOUNTS`,
+  a comma-separated list of positive decimal account IDs in canonical signed 64-bit range.
+  Empty lists, empty entries, spaces, signs, leading zeros, overflow or any malformed item
+  disable the whole list. Never log pilot IDs. Use the same gate for search, background
+  work and alerts. Disabled accounts create no keys or requests. AS-1b remains unchanged.
+  - Keep up to five fact sets per account in app. Reuse the same random key and answers
+    on return to a retained set. Using it again refreshes its recency even when all answers
+    are present. A sixth set evicts the least recently used one with its requests and answers.
+    A profile or saved-default change or account deletion erases all sets and related work.
+    No common identifier, account link, usage order or fingerprint enters jobs.
+  - Apply the same decision in For you, All jobs, Why this job and AL-2. A Strong result
+    with a current `qwen3-8b-awq/facts-1` grade plus 1e-9 below 2 becomes Good.
+    Require a matching private facts fingerprint, opaque key and MA-12 text version.
+    Keep every percentage, hard filter, minimum match, sort within each band, Browse order
+    and existing snapshot positions. A missing or obsolete grade has no effect.
+    Only a moved card has `judgeMoved: true`. Show “The skills add up, but the full post
+    looks like a weaker fit” on that card and under Why this job.
+  - After ranking, queue unanswered Strong jobs in descending percentage order with at most
+    60 requests outstanding per person across all keys. Subsequent rankings fill the next vacancies.
+    Never wait for the writer or inference. Retry dropped work on a later ranking.
+    Once per qualifying catalog refresh also rank the effective default for active accounts
+    with alerts or a login or session visit in the preceding 30 days. This is a bounded
+    exception to MA-6. Skip incomplete profiles and MA-14 fallback.
+  - `naukri247 match-judge --python PATH --adapter DIR` takes a single database lock,
+    starts no model without work, uses an offline process on GPU 0 and writes numeric
+    grades in batches of 32. Limit startup to 3 minutes, batches to 1 minute, a run to
+    10 minutes and commits to 10,000 answers per UTC day. Before taking work check
+    GPU 0 used memory. Above 15,000 MiB or on an unreadable measurement, return success
+    with only `judge waits: GPU busy`. Preserve the entire queue and last run timestamp.
+    Consume the current request
+    atomically with its answer. See [design and release steps](reports/match-judge.md).
+  - On the MA-14 benchmark with 20,000 jobs, 400 current answers and 100 below the
+    line, allow at most 20 ms extra on both the first and a later page. Keep scoring 2
+    on in both arms and compare the fastest of six alternating samples after warm-up.
+
 ### MA-C1 · Offline structured scoring comparison (D-161 experiment)
 
 Keep the live contract above. The only order switch lives under API test sources. Given
@@ -1309,7 +1346,7 @@ Sign up and sign in are separate. The account identity remains the normalized **
 - **AU-10 Delete account:** after step-up and exact username confirmation, delete the user and their
   account data in one transaction. This includes the profile, resume metadata, default and named searches,
   tracker entries, snapshots, status history and job actions, sessions, sign-in methods (including Google), security records, two-step and
-  recovery data, and pending codes. A schema test enumerates every foreign key referencing `app.users` and
+  recovery data, pending codes and MA-15 keys, refresh markers, requests and answers. A schema test enumerates every foreign key referencing `app.users` and
   requires a cascade or a tested explicit delete. Clear the browser session and open the deletion confirmation
   page. The username becomes available again, with no tombstone.
   Queue resume object keys in the same transaction and delete them from private R2. The retry queue holds
@@ -1369,7 +1406,10 @@ Sign up and sign in are separate. The account identity remains the normalized **
   (80% and up), and respect hidden, not-interested, closed and unpublished jobs. Include only jobs newly
   seen in the eligible catalog since the account's opt-in or last covered delivery window. A change to
   an old posting is not a new job. A digest with zero matches produces no email. This is MA-10's
-  bounded opt-in exception to MA-6's on-demand scoring.
+  bounded opt-in exception to MA-6's on-demand scoring. Exclude every job moved by MA-15.
+  With missing Strong answers and a successful judge run less than 24 hours old, defer
+  the digest once for up to two hours. Preserve its checkpoint and provider budget.
+  Re-evaluate before sending and use ordinary scores for answers still missing.
 - **AL-3 Delivery.** Schedule at most one digest per opted-in account per IST day, with bounded
   work and a separate delivery guard so digest traffic leaves room for account security email.
   Record delivery state on the primary database and make runs safe to retry or overlap. Prevent
@@ -1512,7 +1552,16 @@ account list, no catalog row, no write action and no new cookie.
 
 ## 13. Privacy and security
 
-- **SE-1** Users' personal data never goes to Mudit's server; only Azure, Cloudflare (R2/KV) hold it.
+- **SE-1** Account and profile data stay on Azure and Cloudflare. The sole MA-15 projection
+  outside app is canonical registry skills, known role names, searched years, cities from
+  our own list, supported work modes and remote preference. Relocation may distinguish
+  facts but is kept inside the private fingerprint for facts-1. Never send unknown typed
+  skills or places, free text, names, contacts, links, employers, colleges, resumes or account
+  identifiers. Keep the random per-person, per-facts key mapping in app only. Erase evicted keys
+  and their work transactionally. Erase all keys and work on profile or saved-default
+  changes and account deletion. Pass only
+  projected facts and public posting fields over stdin. No credentials, external network,
+  prompt files or input logging. Never include judge rows in a public job export.
 - **SE-2** Secrets only in env files / platform secrets; never in git or logs.
 - **SE-3** India DPDP Act: consent notice at sign-up, privacy page, deletion (AU-10), breach plan, before launch; Terms page, grievance officer and recorded sign-up consent (D-174, UX-SPEC U-21, `docs/legal/`)
   (main duties from 2027-05-13).
@@ -1532,7 +1581,7 @@ account list, no catalog row, no write action and no new cookie.
   the operator bumps the generation or confirms a fresh opt-in, and confirms the Worker route.
   Optional private resume copies live
   in their own R2 bucket and are removed under AU-10. **Never** copied to Mudit's server.
-- **BK-3 Job data (`jobs` schema, public):** nightly compressed dump from Mudit's server into
+- **BK-3 Public job data** (exclude MA-15 request and answer data from jobs dumps) — nightly compressed dump from Mudit's server into
   `~/Crypto_Paper_2/naukri247/backups/` (keep 7) **and** weekly to R2. Job data can also be rebuilt by re-crawling.
 - **BK-4 Restore drill:** monthly, restore the latest dumps into a scratch database and compare row counts; also
   the scripted move to Oracle (or any new Postgres) uses exactly these dumps.
