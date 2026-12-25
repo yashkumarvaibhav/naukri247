@@ -287,10 +287,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   the response. Before publishing, validate the complete Worker row contract. Use a shared Unicode
   whitespace rule for text, default blank required labels and omit blank locations. Signed-out previews retain the separate LJ-9 response. Public landing statistics
   and coverage use only their permitted aggregate or directory fields.
-  Migration 040 binds saved copies containing resolved jobs to the hold revision and a digest of
-  the current resolved IDs and fields. Require a successful match on every fallback read, including
-  after a restart. A change to this set permits a fresh export at the same LJ-7 timestamp. Ordinary
-  copies retain the existing digest-bound fallback when the revision cannot be read.
+  From migration 040 onward, export only rows with `NOT resolved_tech`. This excludes every
+  job shown through the hidden tech switch even while the switch is on. Keep the normal hold
+  revision and file digest checks, including fallback to a validated, fence-bound copy during
+  simultaneous jobs and revision read failures. Authentication and hidden-ID checks still apply.
 
 ## 4. Crawler (milestone M1)
 
@@ -544,7 +544,12 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   - `naukri247 hidden-tech status|preview|on|off` reads or changes the setting without a release.
     Preview lists the eligible set regardless of switch position, groups counts by field and role,
     and creates a review file (`--out PATH`). It does not write the database. A change of setting
-    takes the job-write lock and advances the publication revision. See the [report](reports/hidden-tech.md).
+    takes the job-write lock and announces vector changes to the background reader. The switch
+    and prediction changes leave the hold revision alone.
+  - **Cost.** At 20,000 shown jobs plus 2,900 unsure, compare both settings to main in the same
+    transaction with JIT disabled. Filter unsure rows at the canonical job scan when off. Allow
+    at most 20 ms or 5% extra for each public reader and 300 ms extra for the staff catalog list
+    and counts. See the [report](reports/hidden-tech.md).
 - **CR-7 Job fields (full list and methods in `docs/EXTRACTION.md`, EX-0…EX-35 + fixes EX-F1…F6):** title, company, locations (normalised list), country codes, work mode
   (onsite/hybrid/remote), remote scope, **job type** (full-time / internship / contract / part-time / unknown),
   **experience range** in years from an employer's numeric statement ("2–4 years", "0–1 yrs", "3+ years",
