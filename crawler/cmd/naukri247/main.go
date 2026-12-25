@@ -51,6 +51,8 @@ func main() {
 		os.Exit(runSeeds(os.Args[2:]))
 	case "controls":
 		os.Exit(runControls(os.Args[2:]))
+	case "folded-jobs":
+		os.Exit(runFoldedJobs(os.Args[2:]))
 	case "hidden-tech":
 		os.Exit(runHiddenTech(os.Args[2:]))
 	case "match-judge":
@@ -77,6 +79,7 @@ func usage() {
   naukri247 reextract [--dry-run [--calibration-report]] [--batch-size N]
   naukri247 seeds verify [--seed PATH] [--keep PATH] [--report PATH] [--count-tech] [--checkpoint PATH]
   naukri247 controls
+  naukri247 folded-jobs --dry-run
   naukri247 hidden-tech status|on|off|preview [--out PATH]
   naukri247 match-judge --python PATH --adapter DIR
   naukri247 job-vectors --python PATH [--device cpu|cuda] [--limit N] | --check
@@ -606,4 +609,24 @@ func ping(rawURL string, signer *httpclient.WebBotAuth) {
 	if err := resp.Body.Close(); err != nil || resp.StatusCode >= 300 {
 		fmt.Fprintln(os.Stderr, "healthchecks ping failed")
 	}
+}
+
+func runFoldedJobs(args []string) int {
+	if len(args) != 1 || args[0] != "--dry-run" {
+		usage()
+		return 2
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	_, st, err := openDBContext(ctx)
+	if err == nil {
+		defer st.Close()
+		enc := json.NewEncoder(os.Stdout)
+		err = st.FoldedJobs(ctx, func(r store.FoldedCompany) error { return enc.Encode(r) })
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return 0
 }

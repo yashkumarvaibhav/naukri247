@@ -116,3 +116,32 @@ func TestHealQuillSavedJob(t *testing.T) {
 		}
 	}
 }
+
+func TestQuillPreviewAndCrossBoardText(t *testing.T) {
+	s := testStore(t)
+	a, b := quillBoard(t, s, "greenhouse"), quillBoard(t, s, "lever")
+	p := quillJob(1, "Cloud Engineer")
+	q := quillJob(2, "ENGINEER, Cloud")
+	senior := quillJob(3, "Senior Cloud Engineer")
+	applyQuill(t, s, a, p)
+	if r := applyQuill(t, s, b, q, senior); r.New != 1 || r.Merged != 1 {
+		t.Fatal(r)
+	}
+	ctx := context.Background()
+	if _, err := s.pool.Exec(ctx, `UPDATE jobs.job_sources SET source_title='Editor' WHERE source_job_id='2'`); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		var got []FoldedCompany
+		if err := s.FoldedJobs(ctx, func(r FoldedCompany) error { got = append(got, r); return nil }); err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 1 || got[0].Entries != 3 || got[0].Today != 2 || got[0].After != 3 || got[0].Projected[1] != "Editor" {
+			t.Fatalf("%+v", got)
+		}
+	}
+	q.Title = "Editor"
+	if r := applyQuill(t, s, b, q, senior); r.New != 1 {
+		t.Fatal(r)
+	}
+}
