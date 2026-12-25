@@ -14,11 +14,20 @@ import (
 )
 
 func TestParity(t *testing.T) {
+	checkParity(t, "testdata/role-parity.json", false)
+}
+
+func TestLeadParity(t *testing.T) {
+	checkParity(t, "testdata/lead-parity.json", true)
+}
+
+func checkParity(t *testing.T, path string, checkLead bool) {
+	t.Helper()
 	table, err := Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile("testdata/role-parity.json")
+	raw, err := os.ReadFile(path) // #nosec G304 G122 -- committed parity fixtures
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,6 +37,8 @@ func TestParity(t *testing.T) {
 		Skills, Labels []string
 		Rules          []string `json:"rule_labels"`
 		Scores         []float64
+		Lead           *float64
+		LeadReaches    *bool `json:"lead_reaches"`
 	}
 	if err := json.Unmarshal(raw, &jobs); err != nil || len(jobs) != 60 {
 		t.Fatalf("parity jobs %d: %v", len(jobs), err)
@@ -52,7 +63,7 @@ func TestParity(t *testing.T) {
 			want = append(want, columns[b])
 		}
 		if !slices.Equal(want, j.Labels) {
-			t.Errorf("job %d picked %v want %v", i, want, j.Labels)
+			t.Fatalf("job %d picked %v want %v", i, want, j.Labels)
 		}
 		p := table.Predict(job, j.Rules)
 		real := math.Inf(-1)
@@ -63,6 +74,17 @@ func TestParity(t *testing.T) {
 		}
 		if p.Lead != real-scores[slices.Index(columns, none)] {
 			t.Errorf("job %d lead %g", i, p.Lead)
+		}
+		if checkLead {
+			if j.Lead == nil || j.LeadReaches == nil {
+				t.Fatalf("job %d missing lead or lead_reaches", i)
+			}
+			if !(math.Abs(p.Lead-*j.Lead) <= 0.0005) {
+				t.Errorf("job %d lead %g want %g", i, p.Lead, *j.Lead)
+			}
+			if reaches := p.Lead >= 0.2; reaches != *j.LeadReaches {
+				t.Errorf("job %d lead_reaches %t want %t", i, reaches, *j.LeadReaches)
+			}
 		}
 		if j.Labels[0] == none {
 			want = nil
@@ -82,7 +104,7 @@ func TestContract(t *testing.T) {
 	}
 	// Pin even vocabulary rows that none of the parity jobs happen to use.
 	// Update only with a reviewed new ordered vocabulary and parity fixture.
-	const vocabulary = "603f00dfd54905bdceb1cf244339f723ba7d318154dcde31fa74746a32c90aab"
+	const vocabulary = "0a576b8eb6a8a85d3e06a17620053a7df0df8bd2a5066c3c8c222cbd64d7db18"
 	namesInOrder := strings.Join(f.Title, "\n") + "\x00" + strings.Join(f.Skills, "\n")
 	if got := fmt.Sprintf("%x", sha256.Sum256([]byte(namesInOrder))); got != vocabulary {
 		t.Errorf("title or skill row count, name or order changed: %s", got)
