@@ -29,27 +29,36 @@ final class MatchingJobsRead {
   // Probe without referencing a missing relation, even inside an alert transaction.
   // Keep the original grant a prerequisite on both paths.
   private boolean installed() {
-    return ready && Boolean.TRUE.equals(read.queryForObject(
-        """
-        SELECT has_table_privilege(current_user,'jobs.published_matching_jobs','SELECT')
-          AND has_any_column_privilege(current_user,to_regclass('jobs.published_ready_matching_jobs'),'SELECT')
-          AND has_any_column_privilege(current_user,to_regclass('jobs.published_matching_status'),'SELECT')
-          AND to_regclass('jobs.ready_matching') IS NOT NULL
-        """, Boolean.class));
+    return ready
+        && Boolean.TRUE.equals(
+            read.queryForObject(
+                """
+                SELECT has_table_privilege(current_user,'jobs.published_matching_jobs','SELECT')
+                  AND has_any_column_privilege(current_user,to_regclass('jobs.published_ready_matching_jobs'),'SELECT')
+                  AND has_any_column_privilege(current_user,to_regclass('jobs.published_matching_status'),'SELECT')
+                  AND to_regclass('jobs.ready_matching') IS NOT NULL
+                """,
+                Boolean.class));
   }
 
   // A large scan uses one repeatable-read snapshot for the choice, watermark and rows.
   private String rankingView() {
     return installed() && Boolean.TRUE.equals(read.queryForObject(COMPLETE, Boolean.class))
-        ? READY : VIEW;
+        ? READY
+        : VIEW;
   }
 
   // Short reads may be part of an existing READ COMMITTED transaction. Make
   // the choice in the same statement. The ready view itself requires complete.
   private String currentView() {
     if (!installed()) return VIEW;
-    return "(SELECT * FROM " + READY + " UNION ALL SELECT * FROM " + VIEW
-        + " WHERE NOT (" + COMPLETE + "))";
+    return "(SELECT * FROM "
+        + READY
+        + " UNION ALL SELECT * FROM "
+        + VIEW
+        + " WHERE NOT ("
+        + COMPLETE
+        + "))";
   }
 
   private static final String SCORER_FACTS =
@@ -170,7 +179,8 @@ final class MatchingJobsRead {
     // Canonical inserts allocate IDs under the crawler's serialized job-writes lock.
     // An insert that commits after this read will have a higher ID.
     return read.queryForObject(
-        "SELECT COALESCE((SELECT id FROM " + currentView() + " ORDER BY id DESC LIMIT 1), 0)", Long.class);
+        "SELECT COALESCE((SELECT id FROM " + currentView() + " ORDER BY id DESC LIMIT 1), 0)",
+        Long.class);
   }
 
   record AlertOpening(Matching.JobOpening opening, long text, String title, String company) {}
