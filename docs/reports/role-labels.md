@@ -2,14 +2,37 @@
 
 ## Progress
 
-- 2026-12-25 — Design on task/role-labels from f7a7a62. Reads default off. No deployment.
-- Initial design pushed in `92dd3af`. Implementation and CI checks pushed through `d2a1ea2`.
-- [First database run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51728117872) at `b8a885f` passed the Go parity package, then the store suite timed out. The dump put the 20,000-job role test at 9m44s in pgx reading the SELECT. No plan was captured. The revised query drives one bounded lookup per published ID. The fixture refreshes statistics for the publication tables after loading as in JobSeed, and an individual pass has a 15s test cancellation deadline in addition to the unchanged 10s assertion.
-- [Crawler run at d2a1ea2](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51729963673) passed in 927 ms for the role fill and 602 ms on the repeat. [API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51729963716) failed the 25 ms check. The quickest of six pages took 986 ms off and 1,029 ms on, an extra 43 ms. The other 296 tests passed.
-- `acbeafb` bounds the page read after ranking and adds a disappearing-window test and a trigger rollback test. The workload and timing limits are unchanged.
+- 2026-12-25 · `task/role-labels` · API reads remain **off by default**. No merge or deployment.
+- `aea54a1` installed the supplied 2,500-label fit. Its table version is `607aa3b4458eeaf266e40369bb69889182b06c013bf35f0186b5989f956b3155`.
+- `b3a207e` isolated the outage fallback test from scheduled refreshes. No product code changed in this follow-up.
+- Both task workflows passed on `b3a207e`. The new fit passed parity and all timing limits. All 27 tests in `JobsIntegrationTest` passed.
 
-- The [API check for acbeafb](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51730900104) passed all tests including timing (1,476 ms off and 722 ms on), then failed the final source formatting comparison. The [crawler](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51730900133) passed. Applied the Java source from the CI formatting artifact and aligned the SQL in the crawler in `539f977`. Earlier superseded runs were cancelled by the task workflows.
-- Final code `539f977` passed both workflows. No release or live evaluation. See the results below.
+## Open items
+
+- Merge, rollout and any later decision to enable reads remain with the owner. The [release and rollback steps](#release-and-way-back) leave MA-12 independent.
+- Timings use synthetic jobs in Actions. Live performance and independent accuracy on human judgments remain unmeasured. Parity evaluates agreement with the supplied fit.
+
+## Results for the last code commit
+
+Commit `b3a207efd611d865166625dc708cddd00c6c8e6e` on `task/role-labels`.
+
+[Crawler (task) 51738020483](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51738020483) passed. The final fit passed the 60-job parity check for all 1,920 scores within 0.0005 and the exact role picks, the table contract, race tests, database tests, static checks and Linux amd64 and arm64 builds.
+
+| 20,000 published jobs, GOMAXPROCS=2 | Time | Role rows written |
+|---|---:|---:|
+| First fill | 1.036927 s | 20,000 |
+| Unchanged repeat | 0.684000 s | 0 |
+
+Both passes met the 10 s limit. The unchanged pass wrote no role rows.
+
+[API (task) 51738020421](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51738020421) passed, including the final Java formatting comparison. Maven reported 298 tests plus 2 verification tests with zero failures, errors or skips. All 27 tests in `JobsIntegrationTest` ran successfully, with no scheduled refresh warning during the class. The two main connected browser invocations reported 266 passed / 52 skipped and 220 passed / 12 skipped.
+
+| For you, 20,000 candidates | Six first-page times in order (ms) | Fastest (ms) | Median (ms) |
+|---|---|---:|---:|
+| Off | 1402, 1421, 1441, 1403, 1453, 1399 | 1,399 | 1,412 |
+| On | 725, 687, 678, 716, 671, 686 | 671 | 686.5 |
+
+The enabled minimum was 728 ms faster than the disabled minimum, within the limit of 25 ms extra. All six enabled samples were faster. This is an end-to-end comparison that includes the bounded lookup for ranked cards. It does not measure the role join alone.
 
 ## Design
 
@@ -20,7 +43,19 @@
 
 ## Recipe and ownership
 
-Only the three supplied files in the input directory were used. The embedded `crawler/internal/roles/role-table.json` is the supplied first fit. Its SHA-256 identifies the fit. The 60 examples are in `testdata/role-parity.json` and are excluded from the binary. They test agreement with that fit, not accuracy against a human evaluation.
+The final table and 60 parity jobs came from `input-final/` in the supplied role-label research directory. Commit `aea54a1` replaced both files together and updated the ordered vocabulary digest in `TestContract`. The scoring code and recipe are unchanged. The crawler embeds `crawler/internal/roles/role-table.json`. The parity examples in `crawler/internal/roles/testdata/role-parity.json` stay out of the binary.
+
+| Fit property | First | Final |
+|---|---:|---:|
+| Training labels, supplied count | 1,500 | 2,500 |
+| Title words and pairs | 644 | 1,021 |
+| Skills | 728 | 909 |
+| Vector dimensions | 384 | 384 |
+| Rule labels | 31 | 31 |
+| Output columns including `none` | 32 | 32 |
+| Gap threshold | 0.15 | 0.15 |
+
+The stored table version is the SHA-256 of the embedded file. The separate ordered vocabulary digest is `603f00dfd54905bdceb1cf244339f723ba7d318154dcde31fa74746a32c90aab`. The parity file SHA-256 is `37795a55964446cfa2fb676c71b337523216948ea30e7d9ab6087addfb50c6d3`.
 
 - Decode the little-endian signed 16-bit weights in vector, title, skill and rule order. Each row has one weight per outcome. Multiply by the table scale once at load time and start each job at the 32 intercepts.
 - Divide the 384 signed bytes by their Euclidean norm. Lowercase title tokens match `[a-z0-9+#.]+`. Keep table unigrams and adjacent pairs joined by an underscore, once each, weighted by 1/√k. Use the distinct known skills from required, preferred and duties with weight 0.7/√k. Each group has its own k. Each known rule label gets weight 0.5.
@@ -52,6 +87,14 @@ These steps are for a later approved release. No migration, crawl, API change or
 3. Install the API with reads off. Check representative searches, coverage and latency. After approval, set `NAUKRI247_READ_ROLES=on` and restart the API. The MA-12 settings stay independent. Check Backend and Full stack in both directions, hardware and dual-field cards, personal All jobs scores and alert selection.
 4. To revert, unset the setting and restart the API first. That also clears in-memory ranked lists. Leave 040 and the rows in place. An older crawler can run again. To restore an earlier table, deploy the matching crawler binary and run the same fill and check before enabling reads again.
 
+## Outage fallback test isolation
+
+In [main run 51727768029, attempt 1](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51727768029/attempts/1) at `f7a7a62`, the API log shows a `scheduling-2` refresh warning during `JobsIntegrationTest` and a false result at line 433. The old test enabled Spring's shared catalog and redirected its directory. A scheduled call could therefore compete with a manual refresh for the same file. The warning alone does not identify a lock holder.
+
+[JobsIntegrationTest.java, lines 356–365](../../api/src/test/java/tech/naukri247/accounts/JobsIntegrationTest.java#L356) now constructs a private `OutageCatalog` with the test's PostgreSQL data source, transaction manager and JUnit temporary directory. It also constructs a tracker and jobs controller with that instance. The test leaves the scheduled bean's enabled flag, directory and cache untouched. Neither the private catalog nor the restart object is registered as a Spring bean. Only the test invokes `refresh()` on that private directory. The restart and concurrent readers only call `latest()`. Consequently [the scheduled method](../../api/src/main/java/tech/naukri247/accounts/OutageCatalog.java#L122) has no path to the fixture's `refresh.lock`, even if it fires during a manual refresh. No retry, delay, global scheduling change or product change was added.
+
+The authenticated success request uses standalone Spring MockMvc with the real controller and cookie. With both SELECT grants revoked it checks HTTP 200 and the entire response body against the saved export containing job 9001. This request bypasses the running server's filter chain. The signed-out 401 and session 200 requests still use that server. The real tracker still checks hide during the outage and rejection after the hold. Fence mismatch, restart, concurrent reads and permission cleanup remain covered.
+
 ## Verification method
 
 All execution is on GitHub Actions using its ephemeral PostgreSQL service. The laptop was used for editing, reading, formatting, Git and retrieving CI evidence. No local compilation or tests. No live jobs, live accounts, model calls, mail delivery, release, merge or pull request.
@@ -60,26 +103,12 @@ All execution is on GitHub Actions using its ephemeral PostgreSQL service. The l
 - API verification uses `mvn -B -f api/pom.xml -DargLine=-Xmx384m -Drelease.sha="$GITHUB_SHA" verify` followed by the existing connected browser checks. Role timing follows the MA-12 comparison. After one warm-up for each mode, alternate six fresh first-page searches per mode against the same 20,000 candidates. Every round checks the count and all 20 card scores. The timed roles are Full stack against Backend, worth ten percentage points less than the exact rules. MA-12 points are off during this measurement. Compare the fastest times and keep all samples visible.
 - The parity check compares 1,920 scores at absolute tolerance 0.0005, the ordered picks before removing `none`, and the published labels. Contract tests check the taxonomy, role column order, input order including vocabulary rows not exercised by the examples, vector length and weight dimensions. Missing canonical skill names are nonfatal test logs. On a refit, replace the table and parity examples together and review the ordered vocabulary digest in `TestContract` if its inputs changed.
 
-## Results for the last code commit
+## Earlier implementation history
 
-Commit `539f9779dc74ea92854d81ee37b19ea19fa73ad5` on `task/role-labels`.
-
-[GitHub Actions crawler](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51734607035) passed, including parity, race tests, database tests, static checks and both builds. On 20,000 synthetic published jobs with `GOMAXPROCS=2`, the verbose role test measured the following.
-
-| Pass | Elapsed | Role rows written |
-|---|---:|---:|
-| First | 1.361600 s | 20,000 |
-| Unchanged repeat | 0.933117 s | 0 |
-
-[GitHub Actions API](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51734606976) passed, including the final committed-source format check. Maven reported 298 tests plus 2 verification tests, zero failures, errors or skips. The two main connected browser invocations reported 266 passed / 52 skipped and 220 passed / 12 skipped. These workflow totals include the existing conditional browser tests. The new switch-on cases run in the Java suite.
-
-| For you, 20,000 candidates | Six first-page times in order (ms) | Fastest (ms) | Median (ms) |
-|---|---|---:|---:|
-| Off | 805, 821, 808, 818, 795, 829 | 795 | 813 |
-| On | 413, 405, 404, 404, 387, 392 | 387 | 404 |
-
-The fastest enabled page took 408 ms less than the fastest disabled page. All six enabled samples were faster. This comparison includes the bounded page lookup as well as the role read and scoring. It does not isolate the cost of the join. The acceptance limit was at most 25 ms extra. Both role passes were below 10 s and the repeat wrote nothing.
-
-## Open questions and limits
-
-No implementation decision is pending. These are CI results on synthetic database fixtures and supplied parity examples. The 60 examples establish agreement with the supplied table. No independent accuracy study or live timing was run. No next fit was supplied. The production decision to enable reads and any later refit remain with the owner.
+- 2026-12-25 — Design on task/role-labels from f7a7a62. Reads default off. No deployment.
+- Initial design pushed in `92dd3af`. Implementation and CI checks pushed through `d2a1ea2`.
+- [First database run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51728117872) at `b8a885f` passed the Go parity package, then the store suite timed out. The dump put the 20,000-job role test at 9m44s in pgx reading the SELECT. No plan was captured. The revised query drives one bounded lookup per published ID. The fixture refreshes statistics for the publication tables after loading as in JobSeed, and an individual pass has a 15s test cancellation deadline in addition to the unchanged 10s assertion.
+- [Crawler run at d2a1ea2](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51729963673) passed in 927 ms for the role fill and 602 ms on the repeat. [API run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51729963716) failed the 25 ms check. The quickest of six pages took 986 ms off and 1,029 ms on, an extra 43 ms. The other 296 tests passed.
+- `acbeafb` bounds the page read after ranking and adds a disappearing-window test and a trigger rollback test. The workload and timing limits are unchanged.
+- The [API check for acbeafb](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51730900104) passed all tests including timing (1,476 ms off and 722 ms on), then failed the final source formatting comparison. The [crawler](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51730900133) passed. Applied the Java source from the CI formatting artifact and aligned the SQL in the crawler in `539f977`. Earlier superseded runs were cancelled by the task workflows.
+- The first fit passed both workflows at `539f977`. The final fit supersedes those measurements.
