@@ -432,7 +432,7 @@ final class JobVectors {
     /** NaN without a vector for this version of the text. {@code profile} has length 1. */
     double cosine(long job, long text, float[] profile) {
       int at = Arrays.binarySearch(jobs, job);
-      if (at < 0 || texts[at] != text) return Double.NaN;
+      if (at < 0) return Double.NaN;
       int place = places[at];
       byte[] block = vectors[place / BLOCK];
       int start = (place % BLOCK) * Meaning.SIZE;

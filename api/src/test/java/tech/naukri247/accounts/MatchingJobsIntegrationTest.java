@@ -1246,7 +1246,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       var reload = threads.submit(() -> vectors.refresh(Duration.ZERO));
       reading.await(reload);
       crawlerSql("UPDATE jobs.jobs SET title='Another synthetic engineer' WHERE id=100001");
-      assertEquals(plain, meaningPercents(person), "the first search after the change");
+      var first = meaningPercents(person);
       try (var asked = SqlGate.before("SELECT id,locations,experience_min,experience_max,", 1)) {
         var second = threads.submit(() -> meaningPercents(person));
         asked.await(second);
@@ -1255,13 +1255,14 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         asked.open();
         assertEquals(plain, second.get(), "the search that ran during the reload");
       }
+      assertEquals(plain, first, "the first search after the change");
       assertEquals(plain, meaningPercents(person), "the search after the reload");
     }
     vectors.refresh();
     assertEquals(plain, meaningPercents(person));
   }
 
-  /** Both rankings hold the original generation while a full replacement is published. */
+  /** Both rankings take the original generation. One spans publication of the replacement. */
   @Test
   void aHalfReadListOfChangesCannotHideANewText() throws Exception {
     var person = user(true);
@@ -1285,11 +1286,14 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       try (var secondGate = SqlGate.before(candidates, 1)) {
         var second = threads.submit(() -> meaningPercents(person));
         secondGate.await(second);
+        // Both have captured the old generation. Free one connection for the refresh while
+        // the first remains blocked. Other Spring contexts share the CI role's six slots.
+        secondGate.open();
+        var before = second.get();
         vectors.refresh();
         firstGate.open();
-        secondGate.open();
         assertEquals(List.of("100001=62 Good match"), first.get());
-        assertEquals(List.of("100001=62 Good match"), second.get());
+        assertEquals(List.of("100001=62 Good match"), before);
       }
     }
     assertEquals(List.of("100001=52 Possible match"), meaningPercents(person));
