@@ -1,0 +1,333 @@
+package careerpage
+
+import (
+	"bytes"
+	"net/url"
+	"path"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/jsonld"
+	"golang.org/x/net/html"
+)
+
+var (
+	badPath = regexp.MustCompile(`(?i)/(blogs?|news|press|courses?|training|certification|case-stud\w*|stories|story|people|staff|team|services?|solutions?|products?|hire|insights?|events?|webinars?|resources?|privacy|terms|category|tag|author|salaries|interview|testimonials?)(/|-|$)|\.(pdf|jpe?g|png|docx?|zip)$`)
+	chrome  = regexp.MustCompile(`(?i)(^|[ _-])(footer|address|navbar|menu|testimonial[s]?|team-member|staff-profile|blog-post|course-card|cookie|breadcrumb|social-share)([ _-]|$)`)
+	more    = regexp.MustCompile(`(?i)^(next( page)?|load more( jobs)?|show more( jobs)?|older posts|›|»|→)\s*[›»→]?$|^\d{1,4}$`)
+	totals  = regexp.MustCompile(`(?i)\b(?:of|total(?: jobs)?\s*:?)\s*(\d+)\b|\b(\d+)\s+(?:open )?(?:jobs|openings|positions|roles)\b`)
+	heading = regexp.MustCompile(`^(h[1-6]|summary|button|dt|legend|strong|b|span|div|p|td|li|a)$`)
+)
+
+func attr(n *html.Node, k string) string {
+	for _, a := range n.Attr {
+		if a.Key == k {
+			return strings.TrimSpace(a.Val)
+		}
+	}
+	return ""
+}
+func ignored(n *html.Node) bool {
+	if n.Type != html.ElementNode {
+		return false
+	}
+	switch n.Data {
+	case "script", "style", "svg", "noscript", "footer", "address", "nav", "head", "template", "aside":
+		return true
+	}
+	return chrome.MatchString(attr(n, "class") + " " + attr(n, "id") + " " + attr(n, "role"))
+}
+func walk(n *html.Node, visit func(*html.Node) bool) {
+	if !visit(n) {
+		return
+	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		walk(c, visit)
+	}
+}
+
+func visible(n *html.Node) string {
+	var buf strings.Builder
+	walk(n, func(v *html.Node) bool {
+		if ignored(v) {
+			return false
+		}
+		if v.Type == html.TextNode {
+			buf.WriteString(v.Data)
+			buf.WriteByte(' ')
+		}
+		return true
+	})
+	return clean(buf.String())
+}
+
+// Emit text in document order. Heading boundaries are recorded before proof,
+// so a section missing an apply action cannot use the next section's action.
+type section struct {
+	name   string
+	body   strings.Builder
+	action bool
+}
+
+func sections(root *html.Node, split bool) []*section {
+	s := &section{}
+	all := []*section{s}
+	walk(root, func(n *html.Node) bool {
+		if ignored(n) {
+			return false
+		}
+		if n.Type == html.TextNode {
+			s.body.WriteString(clean(n.Data))
+			s.body.WriteByte(' ')
+			return false
+		}
+		if n.Type != html.ElementNode {
+			return true
+		}
+		if split && heading.MatchString(n.Data) && simple(n) {
+			if t := title(visible(n)); t != "" {
+				s = &section{name: t}
+				all = append(all, s)
+				return false
+			}
+		}
+		switch n.Data {
+		case "a":
+			if strings.HasPrefix(attr(n, "href"), "mailto:") {
+				s.action = true
+			}
+		case "input":
+			if apply.MatchString(attr(n, "value")) {
+				s.action = true
+			}
+		case "br", "p", "div", "li", "section", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "button", "summary":
+			s.body.WriteByte('\n')
+		}
+		return true
+	})
+	return all
+}
+func simple(n *html.Node) bool {
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == html.ElementNode {
+			switch c.Data {
+			case "div", "section", "article", "p", "ul", "li", "table", "h1", "h2", "h3", "h4", "h5", "h6", "br", "button", "summary":
+				return false
+			}
+		}
+	}
+	return true
+}
+func inline(body []byte, raw string) (platform.Result, error) {
+	var out platform.Result
+	root, _ := html.Parse(bytes.NewReader(body))
+	parts := sections(root, true)
+	for _, s := range parts[1:] {
+		text := strings.TrimSpace(s.body.String())
+		if !duties.MatchString(text) || (!s.action && !apply.MatchString(text)) {
+			out.Truncated = true
+			continue
+		}
+		p := platform.Posting{Title: s.name, ApplyURL: raw, SharedApply: true, DescriptionPlain: text}
+		loc := location(text)
+		if loc == "" {
+			loc = city.FindString(s.name)
+		}
+		locate(&p, loc)
+		identify(&p)
+		out.Postings = append(out.Postings, p)
+	}
+	if len(out.Postings) == 0 && (len(parts) > 1 || !empty.MatchString(parts[0].body.String())) {
+		return out, platform.ErrInvalidPortal
+	}
+	meta := pagination(root, raw)
+	out.Truncated = out.Truncated || meta.partial || len(meta.next) > 0 || meta.total > len(out.Postings)
+	return out, nil
+}
+
+type listing struct {
+	jobs           []platform.Posting
+	next           []string
+	total          int
+	partial, empty bool
+}
+
+func pagination(root *html.Node, raw string) listing {
+	var l listing
+	base, _ := url.Parse(raw)
+	text := visible(root)
+	l.empty = empty.MatchString(text)
+	for _, m := range totals.FindAllStringSubmatch(text, -1) {
+		count, _ := strconv.Atoi(m[1] + m[2])
+		l.total = max(l.total, count)
+	}
+	walk(root, func(n *html.Node) bool {
+		if n.Type != html.ElementNode {
+			return true
+		}
+		if n.Data == "script" || n.Data == "footer" {
+			return false
+		}
+		if n.Data != "a" && n.Data != "button" && n.Data != "link" {
+			return true
+		}
+		label := visible(n)
+		if label == "" {
+			label = attr(n, "aria-label")
+		}
+		if !strings.EqualFold(attr(n, "rel"), "next") && !more.MatchString(label) {
+			return true
+		}
+		u := resolve(raw, attr(n, "href"))
+		if u == raw {
+			return true
+		}
+		v, _ := url.Parse(u)
+		if u == "" || v.Host != base.Host || badPath.MatchString(v.Path) {
+			l.partial = true
+		} else {
+			l.next = append(l.next, u)
+		}
+		return true
+	})
+	return l
+}
+
+func jobLinks(body []byte, raw string) listing {
+	root, _ := html.Parse(bytes.NewReader(body))
+	l := pagination(root, raw)
+	base, _ := url.Parse(raw)
+	groups := map[string][]platform.Posting{}
+	seen := map[string]bool{}
+	walk(root, func(n *html.Node) bool {
+		if ignored(n) {
+			return false
+		}
+		if n.Type != html.ElementNode || n.Data != "a" {
+			return true
+		}
+		link := resolve(raw, attr(n, "href"))
+		if link == "" || link == raw || seen[link] {
+			return false
+		}
+		u, _ := url.Parse(link)
+		if badPath.MatchString(u.Path) {
+			return false
+		}
+		t, loc, entry := card(n)
+		if t == "" {
+			return false
+		}
+		if !strings.EqualFold(u.Host, base.Host) {
+			l.partial = true
+			return false
+		}
+		seen[link] = true
+		folder := path.Dir(strings.TrimRight(u.Path, "/"))
+		if u.RawQuery != "" {
+			folder = u.Path
+		}
+		p := platform.Posting{Title: t, ApplyURL: link, SourceJobID: normalize.ApplyURL(link), ListSignature: digest(link, t, loc, entry)}
+		locate(&p, loc)
+		groups[folder] = append(groups[folder], p)
+		if len(groups[folder]) > len(l.jobs) {
+			l.jobs = groups[folder]
+		}
+		return false
+	})
+	return l
+}
+
+// Prefer a dedicated title inside a card. For a generic "view role" link
+// accept a nearby heading only if the container describes one opening.
+func card(n *html.Node) (string, string, string) {
+	entry := visible(n)
+	t := title(entry)
+	var name, loc string
+	inspect := func(root *html.Node) {
+		walk(root, func(v *html.Node) bool {
+			if ignored(v) {
+				return false
+			}
+			if v.Type != html.ElementNode {
+				return true
+			}
+			class := strings.ToLower(attr(v, "class"))
+			if loc == "" && strings.Contains(class, "location") {
+				loc = visible(v)
+			}
+			if name == "" && (strings.HasPrefix(v.Data, "h") || strings.Contains(class, "title") || v.Data == "strong" || v.Data == "span") {
+				name = title(visible(v))
+			}
+			return true
+		})
+	}
+	inspect(n)
+	if t == "" && name == "" {
+		if !apply.MatchString(entry) && !strings.Contains(strings.ToLower(entry), "detail") && !strings.Contains(strings.ToLower(entry), "role") {
+			return "", "", ""
+		}
+	}
+	for parent, i := n.Parent, 0; parent != nil && i < 3; parent, i = parent.Parent, i+1 {
+		if parent.Data == "body" || parent.Data == "main" {
+			break
+		}
+		links := 0
+		walk(parent, func(v *html.Node) bool {
+			if v.Data == "a" {
+				links++
+			}
+			return links < 2
+		})
+		if links != 1 {
+			break
+		}
+		entry = visible(parent)
+		inspect(parent)
+		if name != "" || loc != "" {
+			break
+		}
+	}
+	if name != "" {
+		t = name
+	}
+	if loc == "" {
+		loc = city.FindString(entry)
+	}
+	return t, loc, entry
+}
+
+func proveDetail(p *platform.Posting, body []byte) bool {
+	raw := string(body)
+	root, _ := html.Parse(bytes.NewReader(body))
+	s := sections(root, false)[0]
+	text := strings.TrimSpace(s.body.String())
+	if strings.Contains(strings.ToLower(raw), "jobposting") {
+		jobs, broken := jsonld.ParseJobPostings(raw, p.ApplyURL, time.Now())
+		if broken || len(jobs) != 1 {
+			return false
+		}
+		d := jobs[0]
+		if !strings.EqualFold(clean(d.Title), p.Title) || !duties.MatchString(d.DescriptionPlain) || !platform.ValidCareerURL(d.ApplyURL) {
+			return false
+		}
+		d.SourceJobID, d.ListSignature = p.SourceJobID, p.ListSignature
+		if len(d.Locations) == 0 {
+			d.Locations = p.Locations
+		}
+		*p = d
+	} else {
+		if !duties.MatchString(text) || (!apply.MatchString(text) && !s.action) {
+			return false
+		}
+		p.DescriptionPlain = text
+	}
+	if loc := location(p.DescriptionPlain); loc != "" {
+		locate(p, loc)
+	}
+	return true
+}
