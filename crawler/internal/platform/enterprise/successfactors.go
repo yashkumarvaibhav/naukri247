@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html"
 	"net/url"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -276,16 +277,46 @@ func classicPage(data []byte, origin string, offset, width int) (page, error) {
 
 var reqLabel = regexp.MustCompile(`(?i)\b(?:requisition|req\.?|job)\s*(?:id|number|no\.?|#)\s*:?\s*([a-z0-9_-]+)\b`)
 
+// Modern rows already carry a requisition ID. Require independent evidence
+// from the page before accepting a job without a description.
+func matchesEmptyJob(p *platform.Posting, title, id, canonical string) bool {
+	if title == "" || !strings.EqualFold(title, strings.Join(strings.Fields(p.Title), " ")) {
+		return false
+	}
+	if canonical == "" {
+		return id != "" && id == p.SourceJobID
+	}
+	// Public link IDs can differ from employer requisition numbers.
+	expected, err := url.Parse(p.ApplyURL)
+	if err != nil || expected.Host == "" {
+		return false
+	}
+	actual, err := url.Parse(canonical)
+	if err != nil || !strings.HasPrefix(actual.Path, "/job/") {
+		return false
+	}
+	actual = expected.ResolveReference(actual)
+	return actual.Scheme == expected.Scheme && actual.Host == expected.Host &&
+		strings.TrimSuffix(path.Base(actual.Path), "-en_US") == p.SourceJobID
+}
+
 func htmlDetail(data []byte, p *platform.Posting) error {
 	doc, err := dom.Parse(bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
 	var desc strings.Builder
+	var pageTitle, pageID, canonical string
 	var posted, visible *time.Time
 	for n := range doc.Descendants() {
 		if n.Type != dom.ElementNode {
 			continue
+		}
+		if n.Data == "link" && strings.EqualFold(attr(n, "rel"), "canonical") {
+			canonical = attr(n, "href")
+		}
+		if n.Data == "h1" && pageTitle == "" {
+			pageTitle = text(n)
 		}
 		key := strings.ToLower(attr(n, "itemprop"))
 		if p.PostedAt == nil && posted == nil && n.Data == "script" && attr(n, "type") == "application/ld+json" && n.FirstChild != nil {
@@ -309,7 +340,7 @@ func htmlDetail(data []byte, p *platform.Posting) error {
 					case "place of work", "work model", "workplace type", "work arrangement":
 						p.Workplace = v
 					case "requisition number", "requisition id", "job id", "req id":
-						p.RequisitionID = v
+						pageID = v
 					}
 				}
 			}
@@ -321,6 +352,8 @@ func htmlDetail(data []byte, p *platform.Posting) error {
 			}
 		}
 		switch key {
+		case "title", "jobtitle":
+			pageTitle = text(n)
 		case "description":
 			if text(n) != "" {
 				if err := dom.Render(&desc, n); err != nil {
@@ -343,15 +376,18 @@ func htmlDetail(data []byte, p *platform.Posting) error {
 			p.Employment = platform.JoinFields(attr(n, "content"), text(n))
 		case "joblocationtype", "workplacetype":
 			p.Workplace = platform.JoinFields(attr(n, "content"), text(n))
-		case "requisitionid", "jobreqid":
-			p.RequisitionID = text(n)
+		case "requisitionid", "jobreqid", "jobid":
+			pageID = text(n)
 		}
 	}
-	if desc.Len() == 0 {
+	if m := reqLabel.FindStringSubmatch(text(doc)); m != nil && pageID == "" && (p.RequisitionID == "" || desc.Len() == 0) && strings.ContainsAny(m[1], "0123456789") {
+		pageID = m[1]
+	}
+	if desc.Len() == 0 && !matchesEmptyJob(p, pageTitle, pageID, canonical) {
 		return errInvalid
 	}
-	if m := reqLabel.FindStringSubmatch(text(doc)); m != nil && p.RequisitionID == "" && strings.ContainsAny(m[1], "0123456789") {
-		p.RequisitionID = m[1]
+	if pageID != "" {
+		p.RequisitionID = pageID
 	}
 	if p.PostedAt == nil {
 		p.PostedAt = posted

@@ -1134,7 +1134,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 		writeDecision(p, d, plain)
 		if !d.Keep {
-			if listSignature != "" && plain != "" {
+			if listSignature != "" && (plain != "" || (limited && hasPlain)) {
 				excluded = append(excluded, listSignature)
 			}
 			remember(p.SourceJobID, d, false)

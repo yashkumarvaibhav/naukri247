@@ -189,7 +189,7 @@ func (line *VerifyLine) countSample(ctx context.Context, c *httpclient.Client, s
 			}
 		}
 		plain := plainOf(p)
-		if fetch && (p.NeedsDetail || plain == "" || p.SourceJobID != id) {
+		if fetch && (p.NeedsDetail || (plain == "" && !enterpriseBoard(line.Board)) || p.SourceJobID != id) {
 			s.flag("incomplete_detail")
 			continue
 		}
