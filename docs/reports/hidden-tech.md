@@ -8,6 +8,28 @@
 - `3f88c44` restricts the saved copy to ordinary jobs. `5831ed4` filters unsure jobs at the canonical scan. `0b84def` pins JIT off and measures staff reads.
 - `a318449` installs the supplied fit and parity sets. `2342eb6` scales only the enabled search baseline. `29a37ce` checks that the staff catalog shows both picked roles and their lead.
 
+## Final Actions measurements
+
+Last code commit `29a37cef37d9b5be151b1abbe93e3b1a6069ff73`. Local work was limited to source and fixture inspection, editing, Git and collecting CI evidence. The following checks ran on GitHub Actions.
+
+- [Crawler 51769758992](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51769758992) passed static checks, `go test -race ./...`, the verbose cost suite and Linux amd64 and arm64 builds. Both parity suites passed all 3,840 score comparisons, 120 ordered picks and published labels, 60 leads and 60 exact threshold decisions. The two-core role and level refresh at 20,000 jobs took **2.055746 s** for 20,000 writes and **1.430840 s** for zero writes, each below 10 s.
+- [API 51769758955](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51769758955) passed Maven verification with 335 tests plus 2 verification tests, no failures, errors or skips. This includes 42 matching, 28 jobs and 19 alert integration tests. The two main connected browser invocations reported 276 passed / 52 skipped and 230 passed / 12 skipped. The jobs-only outage step and the Java formatting comparison passed.
+- [Web 51769758973](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51769758973) passed all 175 unit tests, including the two-role staff display. Its main browser run reported 78 passes and 250 skips. The follow-up browser checks passed 4 and 1.
+
+The verbose `TestCompanyLadderCost/RoleRefresh/HiddenTech` run reported JIT off. All four public comparisons matched main while off. Their canonical scans each removed all 2,900 unsure jobs and returned 20,000 rows. The enabled count was 20,500. **All seven readers passed both budgets.** Times are milliseconds.
+
+| Reader | Main | Off | Off ceiling | On | On ceiling |
+|---|---:|---:|---:|---:|---:|
+| Public counts | 142.486 | 143.369 | 162.486 | 148.815 | 162.486 |
+| Field-filtered list | 156.881 | 157.381 | 176.881 | 159.440 | 176.881 |
+| Search candidates | 362.939 | 359.933 | 382.939 | 367.863 | 392.012 |
+| Alert candidates | 283.837 | 280.138 | 303.837 | 281.205 | 303.837 |
+| Staff list | 169.863 | 339.861 | 469.863 | 343.950 | 469.863 |
+| Staff total | 11.312 | 160.332 | 311.312 | 165.091 | 311.312 |
+| Staff Published count | 42.650 | 160.371 | 342.650 | 166.136 | 342.650 |
+
+Enabled search used a scaled baseline of 372.012 ms and finished 24.149 ms under its ceiling. The largest staff increase was 174.087 ms on the enabled list, so the staff view retains the publication reason. These synthetic measurements do not estimate the number or accuracy of live returns.
+
 ## Final role table
 
 The supplied fit includes 500 additional hidden training examples. The binary embeds only the fit. Both parity files remain under `crawler/internal/roles/testdata`. The role order, 384-vector inputs, 0.15 second-label gap and 0.2 publication threshold stay unchanged.
@@ -26,7 +48,7 @@ The supplied fit includes 500 additional hidden training examples. The binary em
 
 Use the existing Actions PostgreSQL fixture with 20,000 shown jobs and 2,900 synthetic unsure jobs. Exactly 500 qualify. Reconstruct main's Browse and matching projections from 037, 039 and the original 040 join, plus 033 for staff. Run `SET LOCAL jit = off` and assert `SHOW jit` in one transaction for all comparisons, then roll it back.
 
-Compare ordered public answers while off. Alternate the three modes after a warm-up and take the minimum of five planning plus execution times from `EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON)`. The list reads 21 rows, alerts read 200 and staff reads 51 with lookahead. Search processes all matching rows before its 20,001-row result limit.
+Compare ordered public answers while off. Alternate the three modes after a warm-up and take the minimum of five planning plus execution times from `EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON)`. The list reads 21 rows, alerts read 200 and staff reads 51 with lookahead. Search sorts all matching rows before its 20,001-row result limit.
 
 | Reader | Off ceiling | On ceiling |
 |---|---|---|
@@ -73,10 +95,10 @@ The API fixture publishes 24 synthetic jobs including a resolved embedded firmwa
 
 The API still sees only the granted projections. Prediction data on the staff view is limited to the reason, roles and lead for published returns. The catalog distinguishes unpublished jobs from explicit staff hides, which have a separate restore action. Neither the candidate view nor the switch is granted to the API.
 
-## Operator guide for a later approved release
+## Release and way back
 
 1. Keep the switch off. Confirm that 039 and 040 are absent. Outside a crawl run `naukri247 migrate` through the normal crawler login. The two-second migration lock timeout leaves no partial 040. Verify `naukri247 hidden-tech status`.
-2. Install the corresponding crawler, API and Worker while off. Keep all existing mail and scoring settings. Run the unrestricted `naukri247 job-vectors --python <interpreter>`, then `naukri247 job-vectors --check`. Check both safety records. Repeat the unrestricted pass on stable inputs and check for zero changed role rows.
+2. Install the corresponding crawler, API and Worker while off. Keep all existing mail and scoring settings. Run the unrestricted `naukri247 job-vectors --python <interpreter>`, then `naukri247 job-vectors --check`. Check both safety records for positive denominators, at least 90% coverage and completion within 72 hours. Repeat the unrestricted pass on stable inputs and check for zero changed role rows.
 3. Run `naukri247 hidden-tech preview --out <new-private-file.json>`. Review the counts and the UTF-8 JSON array of IDs, titles, companies, roles, fields and leads. The file is created mode 0600 and the command refuses to overwrite it. It always describes the full qualifying set regardless of current setting. Jobs can count in multiple groups. Keep the file outside Git.
 4. Only after separate approval run `naukri247 hidden-tech on`. Recheck status, coverage, software and hardware filters, the staff reason, dates and the next private export. Allow existing homepage and coverage caches to expire. Recheck vector and level coverage at the next unrestricted pass. Verify live latency separately.
 5. For an immediate rollback run `naukri247 hidden-tech off` and verify status. The committed views immediately withdraw returned jobs. The saved copy already omits them. If reverting binaries, disable the switch before reinstalling an earlier API that lacks the export condition. Leave the additive schema and predictions in place. No rescoring switch or mail setting needs to change.
