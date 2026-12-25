@@ -217,12 +217,7 @@ final class JobVectors {
       LOG.warn("More than {} job vectors, match by meaning pauses for {}", limit, pause);
       return;
     }
-    if (latest != null && next.state.revision < latest.revision) {
-      // Only a database that went back in time does this. Start again from nothing.
-      latest = published = null;
-      LOG.warn("The job vectors are older than the ones in memory, loading all in a minute");
-      return;
-    }
+    // A full snapshot is authoritative. Deleting the highest revision lowers max(revision).
     latest = published = next.state;
     if (!next.all) return;
     loadedAt = start;

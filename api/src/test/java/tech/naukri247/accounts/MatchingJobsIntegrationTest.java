@@ -1636,6 +1636,27 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void aFullReloadAcceptsALowerMaximumAfterDeletion() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      job(c, 100001, "Pune", 1, 1, GO);
+      job(c, 100002, "Pune", 1, 1, GO);
+    }
+    vectorsFor(100001, 10, 100002, -10);
+    turnMeaningOn();
+    assertEquals(2, vectors.size());
+    crawlerSql(
+        """
+        DELETE FROM jobs.jobs WHERE id=(
+          SELECT job_id FROM jobs.job_vectors ORDER BY revision DESC LIMIT 1)
+        """);
+    vectors.refresh(Duration.ZERO);
+    assertEquals(1, vectors.size());
+    assertEquals(List.of("100001=72 Good match"), meaningPercents(person));
+  }
+
+  @Test
   void aHiddenJobNeverComesBackWithTheVectorOfItsOldText() throws Exception {
     var person = user(true);
     save(person, 0, "Go");
