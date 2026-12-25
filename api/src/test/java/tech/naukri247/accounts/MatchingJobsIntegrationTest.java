@@ -1402,6 +1402,10 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
           387,
           db.queryForObject(
               "SELECT count(*) FROM jobs.judge_answers WHERE token=?", Integer.class, token));
+      // Delete with both a pending request and committed answers.
+      db.update("DELETE FROM jobs.judge_answers WHERE token=? AND job_id=100001", token);
+      page(person, request);
+      assertEquals(token, JudgeFixture.pending(db, person.id, 1));
       db.update("DELETE FROM app.sessions WHERE user_id=?", person.id);
       db.update("DELETE FROM app.security_log WHERE user_id=?", person.id);
       db.update("DELETE FROM app.users WHERE id=?", person.id);

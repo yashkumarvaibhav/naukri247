@@ -84,7 +84,13 @@ final class AlertPublisher {
    * the plain body, or the mail while branded mails are on.
    */
   record Attempt(
-      Claim claim, Instant authorizedAt, long after, String address, String body, Mail mail,Timestamp judgeUntil) {}
+      Claim claim,
+      Instant authorizedAt,
+      long after,
+      String address,
+      String body,
+      Mail mail,
+      Timestamp judgeUntil) {}
 
   private record Match(MatchingJobsRead.AlertOpening row, int percent) {}
 
@@ -214,10 +220,13 @@ final class AlertPublisher {
           String body = mails == null ? text(scan.matches) : null;
           Mail mail = mails == null ? null : mail(scan.matches, claim.user);
           if (!charge(start)) {
-            accounts.db.update("""
+            accounts.db.update(
+                """
                 UPDATE app.email_alert_preferences SET next_check_at=?, claim_id=NULL,claim_until=NULL
                 WHERE user_id=?
-                """,Timestamp.from(start.plus(ATTEMPT_SPACING)),claim.user);
+                """,
+                Timestamp.from(start.plus(ATTEMPT_SPACING)),
+                claim.user);
             return null;
           }
           accounts.db.update(
@@ -233,7 +242,7 @@ final class AlertPublisher {
           Instant next = nextDay(start);
           if (next.isBefore(start.plus(ATTEMPT_SPACING))) next = start.plus(ATTEMPT_SPACING);
           schedule(claim.user, scan.covered, next, claim.id);
-          return new Attempt(claim, start, window.seen, address, body, mail,window.judgeUntil);
+          return new Attempt(claim, start, window.seen, address, body, mail, window.judgeUntil);
         });
   }
 
@@ -357,7 +366,7 @@ final class AlertPublisher {
         }
       }
     }
-    if (!needs.isEmpty()) read.judge.submit(user, profile.source(), judge, needs,null);
+    if (!needs.isEmpty()) read.judge.submit(user, profile.source(), judge, needs, null);
     return new Scan(covered, matches, !needs.isEmpty());
   }
 

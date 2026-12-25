@@ -80,7 +80,8 @@ final class JudgeSweep {
               read.judge.enabled(0),
               owner,
               cutoff,
-              cutoff,stamp);
+              cutoff,
+              stamp);
       if (people.isEmpty()) {
         if (!retry) completed = stamp;
         return;
@@ -106,7 +107,7 @@ final class JudgeSweep {
               MatchingJobs.CANDIDATE_CAP,
               true,
               ranking::add);
-          ranking.review(read.judge, user, profile.source(), decision,stamp);
+          ranking.review(read.judge, user, profile.source(), decision, stamp);
         } catch (RuntimeException ignored) {
           retry = true;
         }

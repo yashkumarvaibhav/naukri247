@@ -136,17 +136,20 @@ final class SearchPreferences {
     record SavedProfile(JsonNode doc, MatchJudge.Source source) {}
     var docs =
         accounts.db.query(
-            "SELECT document::text,version,"+MatchJudge.DEFAULT_VERSION+" FROM app.profiles p WHERE user_id=?",
-            (rs, i) -> new SavedProfile(Profiles.JSON.readTree(rs.getString(1)), new MatchJudge.Source(rs.getLong(2),rs.getLong(3))),
+            "SELECT document::text,version,"
+                + MatchJudge.DEFAULT_VERSION
+                + " FROM app.profiles p WHERE user_id=?",
+            (rs, i) ->
+                new SavedProfile(
+                    Profiles.JSON.readTree(rs.getString(1)),
+                    new MatchJudge.Source(rs.getLong(2), rs.getLong(3))),
             user);
     if (docs.isEmpty()) return null;
     var profile = docs.getFirst().doc();
     var computed = profiles.computed(profile, today);
     if (!Boolean.TRUE.equals(computed.get("complete"))) return null;
     return new MatchingProfile(
-        profile,
-        ((Number) computed.get("effectiveYears")).doubleValue(),
-        docs.getFirst().source());
+        profile, ((Number) computed.get("effectiveYears")).doubleValue(), docs.getFirst().source());
   }
 
   MatchingFilters effectiveDefault(long user, MatchingProfile profile, LocalDate today) {

@@ -6,6 +6,7 @@ import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
 import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
@@ -19,6 +20,7 @@ final class MatchJudge {
   private final Accounts a;
   private final ProfileCatalog catalog;
   private final Environment env;
+  private final JdbcTemplate answers;
   private final TransactionTemplate write;
   private final ExecutorService writer =
       new ThreadPoolExecutor(
@@ -34,6 +36,8 @@ final class MatchJudge {
     this.a = a;
     this.catalog = catalog;
     this.env = env;
+    answers = new JdbcTemplate(Objects.requireNonNull(a.db.getDataSource()));
+    answers.setQueryTimeout(1);
     write = new TransactionTemplate(a.tx.getTransactionManager());
     write.setTimeout(4);
   }
@@ -54,7 +58,8 @@ final class MatchJudge {
   // Read the preference revision alongside the profile, before scoring. A delayed
   // writer must never recreate requests erased by a default reset.
   static final String DEFAULT_VERSION =
-      "(SELECT COALESCE(max(s.version),0) FROM app.search_preferences s WHERE s.user_id=p.user_id AND s.name IS NULL)";
+      "(SELECT COALESCE(max(s.version),0) FROM app.search_preferences s WHERE s.user_id=p.user_id"
+          + " AND s.name IS NULL)";
 
   record Source(long profile, long preference) {}
 
@@ -83,7 +88,7 @@ final class MatchJudge {
       String facts = JudgeFacts.render(catalog, skills, query);
       String fingerprint = a.crypto.mac("judge:" + query.relocate() + ":" + facts);
       Map<Job, Double> grades = new HashMap<>();
-      a.db.query(
+      answers.query(
           """
           SELECT job_id,text_version,grade FROM app.judge_keys k
           JOIN jobs.judge_answers j USING(token)
@@ -109,23 +114,29 @@ final class MatchJudge {
             .toList();
     String facts = decision.facts;
     String fingerprint = decision.fingerprint;
-    if(refresh != null) {
+    if (refresh != null) {
       // Already on the dedicated sweep thread. Apply backpressure here, never on HTTP.
-      write.executeWithoutResult(status -> refill(user,source,fingerprint,facts,top,refresh));
+      write.executeWithoutResult(status -> refill(user, source, fingerprint, facts, top, refresh));
       return;
     }
     writer.execute(
         () -> {
           try {
             write.executeWithoutResult(
-                status -> refill(user, source, fingerprint, facts, top,null));
+                status -> refill(user, source, fingerprint, facts, top, null));
           } catch (RuntimeException ignored) {
             // A later ranking retries. Never print SQL parameters or facts.
           }
         });
   }
 
-  private void refill(long user, Source source, String fingerprint, String facts, List<Job> top,Timestamp refresh) {
+  private void refill(
+      long user,
+      Source source,
+      String fingerprint,
+      String facts,
+      List<Job> top,
+      Timestamp refresh) {
     if (!enabled(user)
         || a.db
             .queryForList(
@@ -135,16 +146,24 @@ final class MatchJudge {
             .isEmpty()
         || a.db
             .queryForList(
-                "SELECT user_id FROM app.profiles p WHERE user_id=? AND version=? AND "+DEFAULT_VERSION+"=?",
+                "SELECT user_id FROM app.profiles p WHERE user_id=? AND version=? AND "
+                    + DEFAULT_VERSION
+                    + "=?",
                 Long.class,
                 user,
-                source.profile,source.preference)
+                source.profile,
+                source.preference)
             .isEmpty()) return;
-    if(refresh!=null && a.db.update("""
-        INSERT INTO app.judge_refresh(user_id,refreshed_at) VALUES(?,?)
-        ON CONFLICT(user_id) DO UPDATE SET refreshed_at=excluded.refreshed_at
-        WHERE app.judge_refresh.refreshed_at<excluded.refreshed_at
-        """,user,refresh)==0) return;
+    if (refresh != null
+        && a.db.update(
+                """
+                INSERT INTO app.judge_refresh(user_id,refreshed_at) VALUES(?,?)
+                ON CONFLICT(user_id) DO UPDATE SET refreshed_at=excluded.refreshed_at
+                WHERE app.judge_refresh.refreshed_at<excluded.refreshed_at
+                """,
+                user,
+                refresh)
+            == 0) return;
     a.db.update("DELETE FROM app.judge_keys WHERE user_id=? AND fingerprint<>?", user, fingerprint);
     if (top.isEmpty()) return;
     a.db.update(
