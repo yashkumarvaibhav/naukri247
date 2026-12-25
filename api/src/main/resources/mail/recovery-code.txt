@@ -1,0 +1,17 @@
+{{text:code}}
+
+This code works for 10 minutes.
+
+Enter this code to choose a new password
+========================================
+
+Someone asked for a new naukri24x7 password for this address. Type the
+code on the page where you asked for it.
+
+Wasn't you? Ignore this mail. Your password stays the same.
+
+We never ask for this code by phone, chat or mail. Please don't share
+it.
+--
+You got this mail because someone chose "Forgot password" for this
+address.

@@ -1,0 +1,38 @@
+naukri24x7
+
+You're invited to help run naukri24x7
+=====================================
+
+The owner of naukri24x7 wants to give your account access to the admin
+area. The invite works for 7 days and only once.
+
+Sign in with this address
+The invite only works for the account that got this mail.
+
+Turn on two-step verification
+You find it in Account settings (https://naukri247.tech/accounts). Admin
+access needs it.
+
+Open the invite and accept
+You see what you're accepting before you say yes.
+
+Open the invite:
+https://naukri247.tech/admin/invite#EXAMPLE_invite_code_this_one_opens_nothing0
+
+Button not working? Open naukri247.tech/admin/invite and paste this
+invite code:
+
+EXAMPLE_invite_code_this_one_opens_nothing0
+
+Didn't expect this? Ignore this mail. Nothing changes on your account
+unless you accept.
+
+--
+You got this mail because the owner of naukri24x7 invited the account
+with this address.
+
+Sent by naukri24x7, job search for India. Nobody reads replies to this
+address. Write to support@naukri247.tech instead.
+
+https://naukri247.tech
+Privacy notice: https://naukri247.tech/privacy

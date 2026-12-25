@@ -1,0 +1,19 @@
+{{text:code}}
+
+This code works for 10 minutes.
+
+Enter this code to get new recovery codes
+=========================================
+
+You asked for this in Account settings. New recovery codes replace the
+old ones.
+
+Wasn't you? Someone may be signed in to your account. Nothing has
+changed yet. Open Account settings ({{link:settings}}),
+choose Sign out everywhere else, then set a new password.
+
+We never ask for this code by phone, chat or mail. Please don't share
+it.
+--
+You got this mail because new recovery codes were asked for in your
+Account settings.

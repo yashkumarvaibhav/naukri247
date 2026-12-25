@@ -1,0 +1,5 @@
+{{text:title}}
+{{text:company}}
+{{text:place}}, {{text:years}}
+{{text:percent}}% match
+{{link:job}}

@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 public class Settings {
   final String origin, pepper, gatewayKey, clientId, clientSecret, issuer, authorize, token, jwks;
   final String resendKey, from, totpKey;
-  final boolean production, emailAlertDelivery;
+  final boolean production, emailAlertDelivery, brandedMails;
   final List<String> crawlScheduleIst;
 
   public Settings(Environment env) {
@@ -75,6 +75,7 @@ public class Settings {
     emailAlertDelivery =
         env.getProperty("NAUKRI247_EMAIL_ALERT_DELIVERY", Boolean.class, false)
             && !resendKey.isBlank();
+    brandedMails = "on".equalsIgnoreCase(env.getProperty("NAUKRI247_BRANDED_MAILS", "").strip());
     crawlScheduleIst = crawlSchedule(env.getProperty("NAUKRI247_CRAWL_SCHEDULE_IST", ""));
   }
 

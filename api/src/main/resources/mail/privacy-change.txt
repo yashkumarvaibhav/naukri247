@@ -1,0 +1,12 @@
+We've updated our privacy notice
+================================
+
+Please accept it to keep using your account. See what changed
+({{link:site}}/privacy#what-changed)
+
+Continue and accept:
+{{link:site}}/signin?next=%2Faccept
+
+Until you accept, nothing changes for your profile.
+--
+You got this mail because you have a naukri24x7 account.

@@ -1,0 +1,29 @@
+You're invited to help run naukri24x7
+=====================================
+
+The owner of naukri24x7 wants to give your account access to the admin
+area. The invite works for 7 days and only once.
+
+Sign in with this address
+The invite only works for the account that got this mail.
+
+Turn on two-step verification
+You find it in Account settings ({{link:settings}}). Admin
+access needs it.
+
+Open the invite and accept
+You see what you're accepting before you say yes.
+
+Open the invite:
+{{link:invite}}
+
+Button not working? Open naukri247.tech/admin/invite and paste this
+invite code:
+
+{{text:token}}
+
+Didn't expect this? Ignore this mail. Nothing changes on your account
+unless you accept.
+--
+You got this mail because the owner of naukri24x7 invited the account
+with this address.

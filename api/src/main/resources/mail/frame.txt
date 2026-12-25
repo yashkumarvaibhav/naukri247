@@ -1,0 +1,12 @@
+naukri24x7
+
+{{part:body}}
+
+--
+{{part:footer}}
+
+Sent by naukri24x7, job search for India. Nobody reads replies to this
+address. Write to support@naukri247.tech instead.
+
+{{link:site}}
+Privacy notice: {{link:site}}/privacy

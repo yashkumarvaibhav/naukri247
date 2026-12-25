@@ -1,0 +1,14 @@
+Your email is confirmed
+=======================
+
+The email address of your naukri24x7 account is confirmed. You can sign
+in with it and use it if you forget your password. There's nothing you
+need to do.
+
+Go to naukri24x7:
+{{link:site}}/signin
+
+Didn't ask about this? You can ignore this mail. Something looks wrong?
+Write to support@naukri247.tech.
+--
+You got this mail because our support team sent you this confirmation.
