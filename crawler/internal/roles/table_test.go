@@ -1,7 +1,9 @@
 package roles
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"slices"
@@ -64,6 +66,13 @@ func TestContract(t *testing.T) {
 	var f file
 	if err := json.Unmarshal(data, &f); err != nil {
 		t.Fatal(err)
+	}
+	// Pin even vocabulary rows that none of the parity jobs happen to use.
+	// Update only with a reviewed new ordered vocabulary and parity fixture.
+	const vocabulary = "c964b7db77e56ddf2b46fc722ea7f0c7311b19e6889fda99379cab47662ccea6"
+	namesInOrder := strings.Join(f.Title, "\n") + "\x00" + strings.Join(f.Skills, "\n")
+	if got := fmt.Sprintf("%x", sha256.Sum256([]byte(namesInOrder))); got != vocabulary {
+		t.Errorf("title or skill row count, name or order changed: %s", got)
 	}
 	taxonomy, err := os.ReadFile("../../../docs/TAXONOMY.md")
 	if err != nil {

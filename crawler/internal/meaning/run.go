@@ -62,8 +62,8 @@ type Options struct {
 	Start, Batch           time.Duration
 }
 
-// Result counts what a run found and stored. Partial means that Limit left jobs behind. Counts is
-// not set when the run failed.
+// Result counts what a run found and stored. Partial means that Limit left jobs behind. Counts remain
+// available when only the final role pass failed.
 type Result struct {
 	Pending, Saved, RolesWritten int
 	Partial                      bool

@@ -9,12 +9,25 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/roles"
 )
 
-// CountRoles counts actual replacement labels. A stored "none" uses the rules.
-func (s *Store) CountRoles(ctx context.Context, version string) (int, error) {
-	var n int
-	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.published_matching_jobs p
- JOIN jobs.job_roles r ON r.job_id=p.id WHERE r.table_version=$1 AND r.labels IS NOT NULL`, version).Scan(&n)
-	return n, err
+// CheckVectorsAndRoles uses one snapshot for all the denominators, including
+// during a crawl. A stored "none" uses the rules and has no replacement labels.
+func (s *Store) CheckVectorsAndRoles(ctx context.Context, model, recipe string) (VectorCounts, int, error) {
+	table, err := roles.Load()
+	if err != nil {
+		return VectorCounts{}, 0, err
+	}
+	var c VectorCounts
+	var labeled int
+	err = s.pool.QueryRow(ctx, `
+		SELECT count(*), count(*) FILTER (WHERE current_vector),
+		       count(*) FILTER (WHERE current_vector AND has_labels)
+		FROM (
+			SELECT `+currentVector+` AS current_vector,
+			       r.labels IS NOT NULL AND r.table_version = $3 AS has_labels
+			FROM jobs.published_matching_jobs p
+			LEFT JOIN jobs.job_roles r ON r.job_id = p.id
+		) coverage`, model, recipe, table.Version).Scan(&c.Published, &c.WithVector, &labeled)
+	return c, labeled, err
 }
 
 type roleChange struct {

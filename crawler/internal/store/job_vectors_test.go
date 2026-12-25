@@ -358,6 +358,8 @@ func TestVectorViewsAreTheOnlyAPIAccess(t *testing.T) {
 		{`SELECT job_id, model, recipe, revision, vector FROM jobs.published_job_vectors`, true},
 		{`SELECT finished_at, published_jobs, jobs_with_vector FROM jobs.published_job_vector_state`, true},
 		{`SELECT 1 FROM jobs.job_vectors`, false},
+		{`SELECT role_labels FROM jobs.published_matching_jobs`, true},
+		{`SELECT 1 FROM jobs.job_roles`, false},
 		{`SELECT 1 FROM jobs.job_vector_state`, false},
 		{`SELECT nextval('jobs.job_vector_revision')`, false},
 		{`SELECT jobs.job_text_hash('a', '\x00')`, false},

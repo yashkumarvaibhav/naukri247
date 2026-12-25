@@ -2,11 +2,15 @@ package store
 
 import (
 	"context"
+	"io/fs"
 	"runtime"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/roles"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store/migrations"
 )
 
 func TestRoleRefresh(t *testing.T) {
@@ -30,9 +34,15 @@ func TestRoleRefresh(t *testing.T) {
 	fillVectors(t, s, 7)
 	refresh(3)
 	refresh(0)
+	original := table.Version
 	table.Version = "replacement"
 	refresh(3)
 	refresh(0)
+	if counts, n, err := s.CheckVectorsAndRoles(ctx, testModel, testRecipe); err != nil || counts.WithVector != 3 || n != 0 {
+		t.Fatalf("outdated labels counted %+v %d: %v", counts, n, err)
+	}
+	table.Version = original
+	refresh(3)
 	for _, stmt := range []string{
 		`UPDATE jobs.jobs SET subdomains='{backend}' WHERE id=1`,
 		`UPDATE jobs.jobs SET details=details||'{"skills_duties":{"value":["Kubernetes","Kubernetes"]}}' WHERE id=2`,
@@ -51,7 +61,7 @@ func TestRoleRefresh(t *testing.T) {
  UPDATE jobs.job_roles SET best='backend',labels='{backend}' WHERE job_id>1`); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := s.CountRoles(ctx, table.Version); err != nil || n != 2 {
+	if counts, n, err := s.CheckVectorsAndRoles(ctx, testModel, testRecipe); err != nil || n != 2 || counts.Published != 3 || counts.WithVector != 3 {
 		t.Fatalf("with labels %d: %v", n, err)
 	}
 	in.Postings[0].Title = "Backend Engineer"
@@ -75,12 +85,12 @@ func measureRoleRefresh(t *testing.T) {
 	s := testStore(t)
 	ctx := context.Background()
 	_, err := s.pool.Exec(ctx, `
+ SELECT pg_advisory_xact_lock(247,13);
  INSERT INTO jobs.companies(name,domain) VALUES('Fixture','roles.test');
  INSERT INTO jobs.jobs(company_id,title,work_mode,job_type,country_codes,domains,subdomains,description_hash,content_hash,details)
  SELECT 1,'Senior Backend Software Engineer '||n,'onsite','full-time','{IN}','{software_it}','{backend}',
  ''::bytea,''::bytea,'{"skills_required":{"value":["Java","Python","SQL"]},"skills_preferred":{"value":["Kafka"]},"skills_duties":{"value":["Go","Docker"]}}'
  FROM generate_series(1,20000) n;
- SELECT pg_advisory_xact_lock(247,13);
  INSERT INTO jobs.job_vectors(job_id,model,recipe,text_hash,vector)
  SELECT id,'test-model','test-recipe',jobs.job_text_hash(title,description_hash),decode(repeat(md5(id::text),24),'hex') FROM jobs.jobs;
  ANALYZE jobs.jobs; ANALYZE jobs.job_vectors;`)
@@ -99,5 +109,48 @@ func measureRoleRefresh(t *testing.T) {
 		if err != nil || n != want || elapsed > 10*time.Second {
 			t.Fatalf("expected %d writes within 10s: %v", want, err)
 		}
+	}
+}
+
+func TestRoleMigrationLeavesOldReadersWorking(t *testing.T) {
+	ctx := context.Background()
+	s := testStore(t)
+	names, err := fs.Glob(migrations.FS, "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	installMigrationFixture(t, ctx, s, slices.DeleteFunc(names, func(name string) bool { return name >= "040" }))
+	t.Cleanup(func() {
+		if err := s.Migrate(ctx); err != nil {
+			t.Error(err)
+		}
+	})
+	const oldRead = "SELECT id, subdomains, text_version FROM jobs.published_matching_jobs LIMIT 1"
+	holder, err := s.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(ctx) }()
+	if _, err := holder.Exec(ctx, oldRead); err != nil {
+		t.Fatal(err)
+	}
+	limited, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	err = s.Migrate(limited)
+	if err == nil || !strings.Contains(err.Error(), "migration 040 changed nothing") {
+		t.Fatalf("expected 040 timeout: %v", err)
+	}
+	var clean bool
+	if err := s.pool.QueryRow(ctx, "SELECT to_regclass('jobs.job_roles') IS NULL").Scan(&clean); err != nil || !clean {
+		t.Fatalf("partial migration: %v", err)
+	}
+	if err := holder.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, oldRead); err != nil {
+		t.Fatal(err)
 	}
 }

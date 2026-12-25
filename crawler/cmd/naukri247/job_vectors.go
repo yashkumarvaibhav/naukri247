@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/meaning"
-	"github.com/yashkumarvaibhav/naukri247/crawler/internal/roles"
 )
 
 // runJobVectors does not take the crawl lock file: the scheduled script holds it while it runs.
@@ -41,17 +40,7 @@ func runJobVectors(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if *check {
-		counts, err := st.CountVectors(ctx, meaning.Model, meaning.Recipe)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "job-vectors check failed; is migration 040 applied?", err)
-			return 1
-		}
-		table, err := roles.Load()
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return 1
-		}
-		labeled, err := st.CountRoles(ctx, table.Version)
+		counts, labeled, err := st.CheckVectorsAndRoles(ctx, meaning.Model, meaning.Recipe)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "role check failed; is migration 040 applied?", err)
 			return 1
