@@ -155,7 +155,8 @@ public class Matching {
       PreparedSkills prepared, SearchQuery search, JobOpening opening, JobVectors.Signal signal) {
     SearchQuery query = search == null ? SearchQuery.off(null) : search;
     JobOpening job = opening == null ? JobOpening.empty() : opening;
-    var skills = skillPart(new Indexed(prepared == null ? Map.of() : prepared.strength()), job);
+    var index = new Indexed(prepared == null ? Map.of() : prepared.strength());
+    var skills = skillPart(index, job, signal.combined());
     var roles = rolePart(query, job, signal.combined() || readRoles());
     var experience = experiencePart(query, job);
     var location = locationPart(query, job);
@@ -1312,7 +1313,7 @@ public class Matching {
   private static final SkillPart EMPTY_JOB =
       new SkillPart(NO_JOB_SKILLS, "missing", List.of(), List.of());
 
-  private SkillPart skillPart(Indexed index, JobOpening opening) {
+  private SkillPart skillPart(Indexed index, JobOpening opening, boolean combined) {
     boolean emptyProfile = index.strength.isEmpty();
     if (opening.skillsRequired().isEmpty() && opening.skillsPreferred().isEmpty()) {
       return emptyProfile ? EMPTY_PROFILE : EMPTY_JOB;
@@ -1330,7 +1331,8 @@ public class Matching {
       Integer strength = index.strength.get(skill.key);
       if (strength == null) misses.add(new Hit(skill.name, skill.required, 0));
       else {
-        weighted += (long) skill.weight * strength;
+        // MA-14 gives full credit while MA-4 still orders hits by actual strength.
+        weighted += (long) skill.weight * (combined ? 1000 : strength);
         hits.add(new Hit(skill.name, skill.required, strength));
       }
     }

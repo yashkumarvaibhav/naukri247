@@ -272,6 +272,36 @@ class MatchingTest {
   }
 
   @Test
+  void combinedGivesFullCreditForHeldSkillsButKeepsReasonOrder() {
+    var job = fitJob(List.of("Java", "Python"), List.of("Go")).build();
+    var search = fitSearch();
+    var used = recent("Java", "Python", "Go");
+    var listed =
+        new Matching.ProfileSignals(used.skills(), List.of(), List.of(), "", "", "", null);
+    var mixed =
+        new Matching.ProfileSignals(
+            used.skills(),
+            List.of(use("Python", DAY.minusYears(3), true)),
+            List.of(),
+            "",
+            "",
+            "",
+            null);
+    var combined = new JobVectors.Signal(0, true, Double.NaN);
+    var full = matching.scorePrepared(matching.prepare(used, DAY), search, job, combined);
+    assertEquals(777, full.components().skills()); // (3 + 3 + 1) / 9
+    for (var profile : List.of(listed, mixed)) {
+      var score = matching.scorePrepared(matching.prepare(profile, DAY), search, job, combined);
+      assertEquals(full.components().skills(), score.components().skills());
+      assertEquals(full.score(), score.score());
+    }
+    var reasons = matching.scorePrepared(matching.prepare(mixed, DAY), search, job, combined);
+    assertEquals(List.of("Python", "Java", "Go"), reasons.reasons().matchedSkills());
+    assertEquals(544, score(listed, search, job).components().skills());
+    assertTrue(score(listed, search, job).score() < score(used, search, job).score());
+  }
+
+  @Test
   void recentUseOutranksListedAndStaleUse() {
     var search = query().build();
     var opening = job().skillsRequired(List.of("Python")).build();

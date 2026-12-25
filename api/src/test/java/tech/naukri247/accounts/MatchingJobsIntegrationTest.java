@@ -1258,10 +1258,10 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(
         List.of(
             "100004=100 Strong match",
-            "100003=96 Strong match",
-            "100001=94 Strong match",
-            "100005=74 Good match",
-            "100002=68 Good match",
+            "100003=100 Strong match",
+            "100001=100 Strong match",
+            "100005=87 Strong match",
+            "100002=82 Strong match",
             "100006=59 Possible match",
             "100007=12 Show more"),
         percents(ranked));
@@ -1295,7 +1295,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       job(c, 100004, "Pune", 1, 1, STACK);
     }
     vectorsFor(100001, 16, 100002, 16, 100003, 16, 100004, 16);
-    // Full marks 91 minus 6, 21 and 29. The stated near match earns 93.5 minus 35.2.
+    // Full marks 104.5 minus 6, 21 and 29. The stated near match earns 107 minus 35.2.
     crawlerSql(
         """
         UPDATE jobs.jobs SET posted_at=posted_at+(id-100001)*interval '1 hour'
@@ -1310,21 +1310,21 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     String years = "\"experienceMin\":0,\"experienceMax\":1";
     var expected =
         List.of(
+            "100004=72 Good match",
             "100001=59 Possible match",
             "100002=59 Possible match",
-            "100003=59 Possible match",
-            "100004=58 Possible match");
+            "100003=59 Possible match");
     assertEquals(expected, percents(page(person, search(years, null))));
     assertEquals(
         List.of("100004", "100003", "100002", "100001"),
         slugs(page(person, search(years + ",\"sort\":\"newest\"", null))));
     assertEquals(
-        List.of(), slugs(page(person, search(years + ",\"minimumMatchPercent\":60", null))));
+        List.of("100004"), slugs(page(person, search(years + ",\"minimumMatchPercent\":60", null))));
     try (var c = crawler()) {
       for (int i = 5; i <= 24; i++) job(c, 100000 + i, "Pune", 1, 1, STACK);
     }
     var first = page(person, search(years, null));
-    assertEquals(Collections.nCopies(20, 74), scores(first));
+    assertEquals(Collections.nCopies(20, 87), scores(first));
     assertEquals(expected, percents(page(person, search(years, (String) first.get("next")))));
   }
 
@@ -1361,7 +1361,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(plain, meaningPercents(person));
     crawlerSql("UPDATE jobs.job_vector_state SET jobs_with_level=90");
     vectors.refresh();
-    var active = List.of("100001=72 Good match");
+    var active = List.of("100001=77 Good match");
     assertEquals(active, meaningPercents(person));
     crawlerSql("UPDATE jobs.job_vector_state SET levels_finished_at=now()-interval '4 days'");
     // No request-time state read. Only the background refresh changes availability.
@@ -1406,7 +1406,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(Collections.nCopies(20, 85), scores(page(person, search(years, null))));
     turnCombinedOn();
     var first = page(person, search(years, null));
-    assertEquals(Collections.nCopies(20, 94), scores(first));
+    assertEquals(Collections.nCopies(20, 100), scores(first));
     crawlerSql("UPDATE jobs.job_vector_state SET jobs_with_vector=8");
     vectors.refresh();
     assertEquals(0, vectors.size());
@@ -1414,7 +1414,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     crawlerSql("UPDATE jobs.job_roles SET job_level=4 WHERE job_id=100002");
     var tail = page(person, search(years, (String) first.get("next")));
     assertEquals(
-        List.of("100003=74 Good match", "100002=58 Possible match", "100001=94 Strong match"),
+        List.of("100003=87 Strong match", "100002=72 Good match", "100001=100 Strong match"),
         percents(tail));
     assertFalse(card(tail, "100003").get("reasons").toString().contains("Full stack"));
     assertTrue(card(tail, "100002").get("reasons").toString().contains("more senior"));

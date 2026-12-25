@@ -287,7 +287,8 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
 
   @Test
   void combinedDigestUsesTheSameCutoffAsForYouAndBrowse() throws Exception {
-    var user = user("combined", true);
+    var user = user("combined", false);
+    complete(user, false);
     optIn(user);
     clock.advance(Duration.ofMinutes(1));
     for (int i = 1; i <= 2; i++) {
@@ -881,6 +882,10 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
   }
 
   private void complete(User user) {
+    complete(user, true);
+  }
+
+  private void complete(User user, boolean recentUse) {
     var p = Profiles.JSON.createObjectNode();
     p.putObject("basics")
         .put("name", "Private synthetic profile")
@@ -906,6 +911,7 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
         skills.addObject().put("name", name).put("custom", true);
         use.addObject().put("name", name).put("custom", true);
       }
+    if (!recentUse) p.remove("projects");
     var saved =
         profiles.save(
             user.token, Profiles.JSON.createObjectNode().put("version", 0).set("profile", p));
