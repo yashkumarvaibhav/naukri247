@@ -290,11 +290,12 @@ test("every rebuilt section renders controls, badges and AU-2 copy safely", asyn
     "/api/admin/invites": json({ items: [{ id: "3f1c2d4e-5a6b-4789-8abc-def012345678", email: "ya***@g***.com", expiresAt: ABSOLUTE, used: false, revoked: false }], next: null }),
     "/api/admin/privacy-requests": json({ items: [{ id: "3f1c2d4e-5a6b-4789-8abc-def012345678", accountId: 42, type: "export", channel: "email", status: "received", recordedAt: IDLE, note: "hidden@example.test" }], next: null }),
     "/api/admin/catalog/jobs": json({ items: [
-      { id: 1042, title: "Platform engineer", company: "Example", board: "greenhouse", state: "visible" },
+      { id: 1042, title: "Platform engineer", company: "Example", board: "greenhouse", state: "visible", publicationReason: "role_table", publicationRoles: "embedded_firmware", publicationLead: 0.2 },
       { id: 1043, title: "Junior tester", company: "Fresh Co", board: "greenhouse", state: "hidden" },
     ], next: "1043" }),
     "/api/admin/catalog/jobs/1042": json({
       id: 1042, title: "Platform engineer", company: "Example", board: "greenhouse", state: "needs_review",
+      publicationReason: "role_table", publicationRoles: "embedded_firmware", publicationLead: 0.2,
       evidence: [{ label: "Apply link (greenhouse)", url: "https://boards.greenhouse.io/example/jobs/1042" }],
       moderation: null,
       override: { url: "https://example.com/apply", evidenceUrl: "https://example.com/jobs", needsReview: true, sourceApplyUrl: "https://boards.greenhouse.io/example/jobs/1042" },
@@ -337,6 +338,7 @@ test("every rebuilt section renders controls, badges and AU-2 copy safely", asyn
     assert.equal(page.main.includes("<script"), false, section);
     assert.match(page.main, /<h1 /, section);
     assertNamed(page.main);
+    if (section === "jobs") assert.match(page.main, /Published by the role table · embedded_firmware · lead 0\.2/);
     if (section === "sessions") assert.match(page.main, /Chrome · Linux/);
     if (section === "approvals") {
       assert.match(page.main, /abab…abab/);

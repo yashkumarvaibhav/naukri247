@@ -68,7 +68,8 @@ final class OutageCatalog {
       FROM jobs.published_jobs ORDER BY id LIMIT ?
       """;
   private static final String HOLD_REVISION_SQL =
-      "SELECT revision::text || coalesce(':' || resolved_digest, '') FROM jobs.published_hold_revision";
+      "SELECT revision::text || coalesce(':' || resolved_digest, '') FROM"
+          + " jobs.published_hold_revision";
   private static final String PUBLICATION_FENCE = "publication-fence";
 
   private final JdbcTemplate sql;
@@ -315,8 +316,9 @@ final class OutageCatalog {
     try {
       String text = Files.readString(directory.resolve(PUBLICATION_FENCE));
       String[] lines = text.split("\n", -1);
-      if (lines.length < 2 || !lines[0].matches("[0-9]{1,18}(:[0-9a-f]{64})?") || !lines[1].matches("[0-9a-f]{64}"))
-        return null;
+      if (lines.length < 2
+          || !lines[0].matches("[0-9]{1,18}(:[0-9a-f]{64})?")
+          || !lines[1].matches("[0-9a-f]{64}")) return null;
       return new Fence(lines[0], lines[1]);
     } catch (IOException e) {
       return null;

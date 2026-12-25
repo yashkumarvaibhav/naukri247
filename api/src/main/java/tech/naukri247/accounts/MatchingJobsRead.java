@@ -161,7 +161,10 @@ final class MatchingJobsRead {
       boolean texts) {
     // An old unsure job can have a higher ID than every previously visible job.
     filters.and(
-        "NOT resolved_tech AND id > ? AND id <= ? AND first_seen_at > ?", afterId, throughId, optedIn);
+        "NOT resolved_tech AND id > ? AND id <= ? AND first_seen_at > ?",
+        afterId,
+        throughId,
+        optedIn);
     var args = new ArrayList<>(filters.args);
     args.add(limit);
     return read.query(

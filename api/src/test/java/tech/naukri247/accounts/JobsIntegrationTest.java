@@ -377,7 +377,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         sql.execute("UPDATE jobs.hidden_tech SET enabled=true");
         assertEquals(24, count(sql, Jobs.STATS_COUNTS_SQL));
         assertEquals(24, count(sql, Jobs.HERO_SNAPSHOT_SQL));
-        for (var field : Jobs.DOMAINS) assertEquals(Set.of("9001"), found("q=paypal&field=" + field));
+        for (var field : Jobs.DOMAINS)
+          assertEquals(Set.of("9001"), found("q=paypal&field=" + field));
         assertTrue(copy.refresh());
         assertTrue(copy.containsEligible(9001));
         sql.execute("REVOKE SELECT ON jobs.published_hold_revision FROM naukri247_api");

@@ -638,6 +638,7 @@ function stateChip(raw: unknown): string {
         accepted: "Accepted", resolved: "Resolved",
       } as Record<string, string>)[s] ?? s)}</span>`;
     case "hidden":
+    case "unpublished":
     case "disabled":
     case "expired":
     case "ended":
@@ -647,7 +648,7 @@ function stateChip(raw: unknown): string {
     case "dismissed":
     case "other":
       return `<span class="adm-chip">${esc(({
-        hidden: "Hidden", disabled: "Disabled", expired: "Expired", ended: "Ended",
+        hidden: "Hidden", unpublished: "Unpublished", disabled: "Disabled", expired: "Expired", ended: "Ended",
         cancelled: "Cancelled", draft: "Draft", staged: "Draft", dismissed: "Dismissed", other: "Other",
       } as Record<string, string>)[s] ?? s)}</span>`;
     case "quarantined":
@@ -2251,7 +2252,11 @@ function renderJobsSection(list: Slot | undefined, detail: Slot | undefined, ses
           : "",
       })
       : `<section class="adm-card"><h2 class="adm-h1" style="font-size:22px">${cell(detailItem.title)}</h2><p class="adm-lbl" style="margin-top:6px">${cell(detailItem.company)}</p></section>`;
-    sideHtml = hideBtn;
+    const publication = detailItem.publicationReason === "role_table"
+      ? `Published by the role table · ${cell(detailItem.publicationRoles)} · lead ${cell(String(detailItem.publicationLead ?? ""))}`
+      : detailItem.publicationReason === "rules" ? "Published by the classification rules"
+      : detailItem.publicationReason === "unpublished" ? "This job is currently unpublished." : "";
+    sideHtml = (publication ? `<p class="adm-hint">${publication}</p>` : "") + hideBtn;
   }
 
   return `<p class="adm-eb">CATALOG</p>
@@ -2261,7 +2266,7 @@ function renderJobsSection(list: Slot | undefined, detail: Slot | undefined, ses
       <section class="adm-split-main">
         <form class="adm-filters" data-admin-filter data-admin-section="jobs">
           <div class="adm-filter-item adm-filter-grow"><label class="adm-fl-sm" for="jq">Search jobs</label><input id="jq" class="adm-fld" name="q" maxlength="80" placeholder="Search by title or company" value="${esc(query.get("q") ?? "")}"></div>
-          <div class="adm-filter-item"><label class="adm-fl-sm" for="jst">Status</label><select id="jst" class="adm-fld" name="state">${[["", "All statuses"], ["visible", "Published"], ["hidden", "Hidden"], ["quarantined", "Quarantined"], ["needs_review", "Needs review"]].map(([v, l]) => `<option value="${v}"${(query.get("state") ?? "") === v ? " selected" : ""}>${l}</option>`).join("")}</select></div>
+          <div class="adm-filter-item"><label class="adm-fl-sm" for="jst">Status</label><select id="jst" class="adm-fld" name="state">${[["", "All statuses"], ["visible", "Published"], ["unpublished", "Unpublished"], ["hidden", "Hidden"], ["quarantined", "Quarantined"], ["needs_review", "Needs review"]].map(([v, l]) => `<option value="${v}"${(query.get("state") ?? "") === v ? " selected" : ""}>${l}</option>`).join("")}</select></div>
           <button type="submit" class="adm-btn pri">Show</button>
         </form>
         ${rows === null ? degradedBlock("Jobs", "jobs") : `<div class="adm-table-wrap"><table class="adm-table">

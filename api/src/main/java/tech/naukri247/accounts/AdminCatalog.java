@@ -50,7 +50,7 @@ class AdminCatalog {
         new StringBuilder(
             """
             SELECT id, title, company, board_id, board_platform, hidden, quarantined,
-                   override_needs_review
+                   override_needs_review, publication_reason, publication_roles, publication_lead
             FROM jobs.catalog_admin_jobs WHERE id < ?
             """);
     var args = new ArrayList<Object>();
@@ -909,12 +909,18 @@ class AdminCatalog {
     item.put("company", row.get("company"));
     item.put("board", row.get("board_platform"));
     item.put("state", jobState(row));
+    item.put("publicationReason", row.get("publication_reason"));
+    if ("role_table".equals(row.get("publication_reason"))) {
+      item.put("publicationRoles", row.get("publication_roles"));
+      item.put("publicationLead", row.get("publication_lead"));
+    }
     return item;
   }
 
   private static String jobState(Map<String, Object> row) {
     if (Boolean.TRUE.equals(row.get("hidden"))) return "hidden";
     if (Boolean.TRUE.equals(row.get("quarantined"))) return "quarantined";
+    if ("unpublished".equals(row.get("publication_reason"))) return "unpublished";
     if (Boolean.TRUE.equals(row.get("override_needs_review"))) return "needs_review";
     return "visible";
   }
@@ -1057,7 +1063,9 @@ class AdminCatalog {
     if (state == null) return "";
     return switch (state) {
       case "hidden" -> " AND hidden";
-      case "visible" -> " AND NOT hidden AND NOT quarantined";
+      case "visible" -> " AND publication_reason <> 'unpublished'";
+      case "unpublished" ->
+          " AND publication_reason = 'unpublished' AND NOT hidden AND NOT quarantined";
       case "quarantined" -> " AND quarantined";
       case "needs_review" -> " AND override_needs_review";
       default -> {
