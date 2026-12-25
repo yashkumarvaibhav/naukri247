@@ -1879,8 +1879,11 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     for (int round = 0; round < 12; round++) {
       clock.advance(Duration.ofSeconds(61));
       boolean active = round % 2 == 1;
-      if (active) meaning.use(rule);
-      else meaning.use(null);
+      meaning.use(active ? rule : null);
+      // A scheduled refresh can clear the cache during an off round. Start every timed
+      // search with the same completed background step as after a real settings restart.
+      vectors.refresh();
+      assertEquals(active ? 20_000 : 0, vectors.size());
       start = System.nanoTime();
       var found = page(person, search(filters, null));
       (active ? on : off).add(millisSince(start));
@@ -1959,6 +1962,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             scorer.prepare(Matching.ProfileSignals.empty(), LocalDate.now()), List.of("backend"));
     assertNotNull(stalled);
     long worn = JobVectorsTest.used() - before;
+    assertTrue(worn <= 15_000_000, "before compaction " + worn);
     try (var threads = Executors.newVirtualThreadPerTaskExecutor();
         var gate = SqlGate.beforeCommit("published_job_vectors WHERE model")) {
       var reload = threads.submit(() -> vectors.refresh(Duration.ZERO));
