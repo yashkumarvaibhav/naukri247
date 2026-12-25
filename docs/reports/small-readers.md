@@ -2,6 +2,8 @@
 
 ## Progress
 
+- 2026-12-26. Last code commit `c55f41345270160f53b83241d6843052fd76add7` passed [crawler (task) 51828154662](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51828154662). Verified the run SHA with `gh run view 51828154662 --json headSha,workflowName,conclusion,url`. Subsequent commits change documentation only.
+
 - 2026-12-25. Reviewed the supplied capture formats and existing enterprise and careerpage readers. Added invented fixtures before implementing the readers.
 - The first test push was superseded. Crawler [run 51826527710](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51826527710) failed in vet at `small_test.go:20` with `undefined: rippleList` before the parser was added.
 - Added the shared transport selection, migration 046, reader registration, detail queue integration, four readers and offline inspection. Commit `9c7c31d` passed [crawler run 51826914894](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51826914894).
@@ -41,6 +43,8 @@ For separately authorized online verification, use `naukri247 seeds verify --see
 - Used file inspection, `gofmt -w` on edited Go files, `git diff --check`, small commits, `git push`, `gh run list`, `gh run view` and `gh api repos/yashkumarvaibhav/naukri247/actions/jobs/160225295289/logs`. Watched the first successful implementation with `gh run watch 51826914894 --interval 30 --exit-status`.
 - The paging fixture requests 50 and receives ten per full page. The live path always requests ten. The backlog fixture reverses publisher order and expects 300, 300, 300, 300 and 238 detail attempts, then zero on a sixth unchanged run. Other fixtures cover changing counts, refusal, XML, India, unstated experience, excluded company fields, sparse replay, dual-country jobs, empty lists and private peers.
 - No laptop build, test, database, live job request, real capture replay or live verification. No API, web, workflow, scoring or skills changes. No dependency change, PR, merge or release.
+- Watched `gh run watch 51828154662 --interval 30 --exit-status`. Vet, staticcheck, gosec, govulncheck, `go test -race ./...`, classifier benchmark, extraction sample, publication preview, company calibration and Linux amd64 and arm64 builds all passed.
+- Migration commit `b8a9fa2` also triggered [api (task) 51826527653](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51826527653). It passed. Watched with `gh run watch 51826527653 --interval 15 --exit-status`. Actions reported existing runtime deprecation warnings. Workflows were left untouched.
 
 ## Open questions
 
