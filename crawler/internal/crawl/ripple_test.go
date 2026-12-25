@@ -23,7 +23,7 @@ func (f *rippleFixture) Fetch(context.Context, *httpclient.Client, platform.Boar
 	r := platform.Result{Truncated: f.partial}
 	for i := range 1438 {
 		id := fmt.Sprint(i)
-		r.Postings = append(r.Postings, platform.Posting{SourceJobID: id, Title: "Software Engineer", ApplyURL: "https://jobs.fable.test/job/" + id, Locations: []platform.Location{{Text: "Pune, India", Country: "IN"}}, ListSignature: "sig" + id, NeedsDetail: true})
+		r.Postings = append(r.Postings, platform.Posting{SourceJobID: id, Title: "Software Engineer", ApplyURL: "https://fable.ripplehire.com/candidate/?token=Garden&source=CAREERSITE#detail/job/" + id, SharedApply: true, Locations: []platform.Location{{Text: "Pune, India", Country: "IN"}}, ListSignature: "sig" + id, NeedsDetail: true})
 	}
 	if f.reverse {
 		slices.Reverse(r.Postings)
@@ -53,7 +53,32 @@ func TestRippleBacklog(t *testing.T) {
 		}
 		h.waiting = a.last.DetailWaiting
 		for _, p := range a.last.Postings {
+			if p.ApplyNorm != "" || !strings.HasSuffix(p.ApplyURL, "#detail/job/"+p.SourceJobID) {
+				t.Fatal("shared fragment used as a URL alias or lost")
+			}
 			h.sources[p.SourceJobID] = store.SourceInfo{ListSignature: p.ListSignature}
+		}
+	}
+}
+
+func TestSmallVerificationRouting(t *testing.T) {
+	for _, b := range []seed.Board{
+		{Platform: platform.RippleHire, Token: "fern.ripplehire.com", Site: "Garden"},
+		{Platform: platform.Kula, Token: "careers.kula.ai", Site: "fern"},
+		{Platform: platform.BambooHR, Token: "fern.bamboohr.com"},
+		{Platform: platform.Breezy, Token: "fern.breezy.hr"},
+	} {
+		b.Domain, b.Company = "fern.test", "Fern"
+		src, ok := connector(b.Platform)
+		if !ok || b.Valid() != nil || !usesListSignatures(b) || !enterpriseBoard(b) {
+			t.Fatal(b.Platform)
+		}
+		// A rejected title must return before touching the nil HTTP client.
+		p := platform.Posting{Title: "Branch Sales Manager", NeedsDetail: true, Locations: []platform.Location{{Text: "Pune, India", Country: "IN"}}}
+		pb := boardOf(b, Options{})
+		pb.AllowDetail = func() bool { return false }
+		if typ, err := verifyPosting(context.Background(), nil, src, pb, b, p); err != nil || typ != "" {
+			t.Fatal(b.Platform, err)
 		}
 	}
 }

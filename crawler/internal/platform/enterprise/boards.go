@@ -36,9 +36,10 @@ func single(rows []platform.Posting, total *int) (platform.Result, error) {
 
 type bambooPlace struct{ City, State, Province, Country, AddressCountry string }
 type bambooJob struct {
-	ID                                                                                                                     platform.FlexID
-	JobOpeningName, DepartmentLabel, EmploymentStatusLabel, Description, DatePosted, MinimumExperience, JobOpeningShareURL string
-	Location, ATSLocation                                                                                                  bambooPlace
+	ID                                                             platform.FlexID
+	JobOpeningName, DepartmentLabel, EmploymentStatusLabel         string
+	Description, DatePosted, MinimumExperience, JobOpeningShareURL string
+	Location, ATSLocation                                          bambooPlace
 }
 
 func (j bambooJob) places(p *platform.Posting) {

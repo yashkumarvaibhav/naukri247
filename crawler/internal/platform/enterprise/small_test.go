@@ -89,3 +89,56 @@ func TestSmallLists(t *testing.T) {
 		}
 	}
 }
+
+func TestSmallDetails(t *testing.T) {
+	const ld = `<script type="application/ld+json">{"@type":"JobPosting","title":"Developer","description":"<p>Design APIs</p>","datePosted":"2026-12-01","url":"https://outside.test/apply"}</script>`
+	for _, tc := range []struct{ kind, host, site, path, job, body, detail string }{
+		{"kula", "careers.kula.ai", "fern", "/fern", "/fern/45-dev", `<div><span><span>Tech</span><div><p>Developer</p></div><div><p>Pune, India</p><p>Full time • Remote</p></div><a href="/fern/45-dev"><span>Apply Now</span></a></span></div>`, ld},
+		{"breezy", "fern.breezy.hr", "", "/json", "/p/abc-dev", `[{"id":"abc","name":"Developer","url":"https://fern.breezy.hr/p/abc-dev","locations":[{"city":"Boston","country":{"id":"US"}},{"city":"Pune","country":{"id":"IN"}}]}]`, ld},
+		{"bamboohr", "fern.bamboohr.com", "", "/careers/list", "/careers/5/detail", `{"meta":{"totalCount":1},"result":[{"id":5,"jobOpeningName":"Developer","location":{},"atsLocation":{}}]}`, `{"result":{"jobOpening":{"description":"Design APIs","datePosted":"2026-12-01","location":{"city":"Pune"}}}}`},
+	} {
+		b := platform.Board{Token: tc.host, Site: tc.site}
+		calls := 0
+		read := func(u string, _ []byte) ([]byte, error) {
+			calls++
+			if calls == 1 && u == "https://"+tc.host+tc.path {
+				return []byte(tc.body), nil
+			}
+			if calls == 2 && u == "https://"+tc.host+tc.job {
+				return []byte(tc.detail), nil
+			}
+			t.Fatalf("%s unexpected request", tc.kind)
+			return nil, errInvalid
+		}
+		r, err := list(tc.kind, b, read)
+		if err != nil || r.Truncated || len(r.Postings) != 1 || calls != 1 {
+			t.Fatal(tc.kind, err)
+		}
+		p := r.Postings[0]
+		sig := p.ListSignature
+		if !p.NeedsDetail || sig == "" {
+			t.Fatal("missing list signature")
+		}
+		if err := detail(tc.kind, b, &p, read); err != nil || p.NeedsDetail || sig != p.ListSignature || p.PostedAt == nil || !strings.Contains(p.DescriptionPlain, "Design APIs") || !strings.HasPrefix(p.ApplyURL, "https://"+tc.host+"/") || len(p.Locations) == 0 {
+			t.Fatal(tc.kind, err)
+		}
+		if tc.kind == "breezy" && (len(p.Locations) != 2 || p.Locations[1].Country != "IN") {
+			t.Fatal("lost second location")
+		}
+	}
+}
+
+func TestSmallIncomplete(t *testing.T) {
+	for _, tc := range []struct{ kind, host, site, body string }{
+		{"kula", "careers.kula.ai", "fern", `<html><body><div><p>Developer</p><p>Pune</p><a href="/fern/45-dev">Apply Now</a></div>`},
+		{"kula", "careers.kula.ai", "fern", `<div><p>Developer</p><p>Pune</p><a href="/fern/45-dev">Apply Now</a></div><button>Load more</button>`},
+		{"kula", "careers.kula.ai", "fern", `<a href="/api/45">Apply Now</a>`},
+		{"bamboohr", "fern.bamboohr.com", "", `{"meta":{"totalCount":2},"result":[]}`},
+		{"breezy", "fern.breezy.hr", "", `[{"id":"abc","name":"Developer","url":"https://tree.breezy.hr/p/abc-dev"}]`},
+	} {
+		r, err := list(tc.kind, platform.Board{Token: tc.host, Site: tc.site}, func(_ string, _ []byte) ([]byte, error) { return []byte(tc.body), nil })
+		if err == nil && !r.Truncated {
+			t.Fatalf("accepted incomplete %s", tc.kind)
+		}
+	}
+}

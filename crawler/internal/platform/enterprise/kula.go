@@ -25,7 +25,10 @@ func kula(b platform.Board, read request) (platform.Result, error) {
 		return platform.Result{}, errInvalid
 	}
 	var rows []platform.Posting
-	more := false
+	// html.Parse repairs missing end tags. A cut-off document can still
+	// contain whole cards, which are useful evidence of presence only.
+	lower := bytes.ToLower(data)
+	more := bytes.Contains(lower, []byte("<html")) && !bytes.Contains(lower, []byte("</html>"))
 	for n := range doc.Descendants() {
 		if n.Type != html.ElementNode || n.Data != "a" && n.Data != "button" {
 			continue

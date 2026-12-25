@@ -33,8 +33,15 @@ func (j rippleJob) fields(p *platform.Posting) {
 		p.PostedAt = d
 	}
 	exp := strings.TrimSpace(j.JobReqExp)
-	if exp == "" && j.JobMinExp != "" && j.JobMaxExp != "" {
-		exp = string(j.JobMinExp) + " - " + string(j.JobMaxExp) + " Years"
+	if exp == "" {
+		switch {
+		case j.JobMinExp != "" && j.JobMaxExp != "":
+			exp = string(j.JobMinExp) + " - " + string(j.JobMaxExp) + " Years"
+		case j.JobMinExp != "" && j.JobMinExp != "0":
+			exp = string(j.JobMinExp) + "+ Years"
+		case j.JobMaxExp != "" && j.JobMaxExp != "0":
+			exp = "Up to " + string(j.JobMaxExp) + " Years"
+		}
 	}
 	if exp != "" && !strings.EqualFold(strings.ReplaceAll(exp, " ", ""), "0-0Years") {
 		p.Experience = exp
