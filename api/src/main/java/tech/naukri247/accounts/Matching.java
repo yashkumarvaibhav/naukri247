@@ -1498,7 +1498,8 @@ public class Matching {
       placeScore = 0;
       place = displayCity(opening) + " is outside your locations.";
     }
-    int modeScore = wanted.isEmpty() || wanted.contains(actual) ? 1000 : actual.isEmpty() ? HALF : 0;
+    int modeScore =
+        wanted.isEmpty() || wanted.contains(actual) ? 1000 : actual.isEmpty() ? HALF : 0;
     return new LocPart(
         (placeScore + modeScore) / 2, missing ? "missing" : "known", place + " " + modeLine);
   }

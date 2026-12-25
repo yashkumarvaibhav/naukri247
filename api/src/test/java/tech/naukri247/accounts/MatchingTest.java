@@ -144,7 +144,8 @@ class MatchingTest {
     assertTrue(neutral.reasons().missingSkills().isEmpty());
     assertEquals("Experience not stated.", neutral.reasons().experience());
     assertEquals(
-        "You chose no city, so any place fits. Work mode not stated.", neutral.reasons().location());
+        "You chose no city, so any place fits. Work mode not stated.",
+        neutral.reasons().location());
     assertEquals("Roles not stated.", neutral.reasons().role());
   }
 

@@ -858,6 +858,24 @@ test("four and five saved skills show keyboard-accessible next steps", async ({ 
       await page.goto("/jobs");
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       const tab = page.getByRole("button", { name: "For you", exact: true });
+      const note = page.locator("[data-search-any]");
+      const noteLayout = () => note.evaluate(el => {
+        const years = document.querySelector("[data-search-experience]")!;
+        const style = getComputedStyle(el);
+        const reference = getComputedStyle(years);
+        return {
+          offset: el.getBoundingClientRect().top - years.getBoundingClientRect().top,
+          sameStyle: style.color === reference.color && style.lineHeight === reference.lineHeight,
+        };
+      });
+      let loading: Awaited<ReturnType<typeof noteLayout>> | undefined;
+      if (version === 1) {
+        await page.evaluate(() => document.fonts.ready);
+        await page.route(MATCH_ROUTE, async route => {
+          loading = await noteLayout();
+          await route.continue();
+        }, { times: 1 });
+      }
       await tab.focus();
       await page.keyboard.press("Enter");
       const target = version === 0 ? page.getByRole("link", { name: "Add skills" })
@@ -866,7 +884,13 @@ test("four and five saved skills show keyboard-accessible next steps", async ({ 
         : "Showing any role, place and work mode. Choose yours in Edit search.";
       await expect(page.getByText(text, { exact: true })).toBeVisible();
       await expect(target).toBeVisible();
-      if (version === 1) await expect(page.locator("[data-match-count]")).toHaveText(/match(es)?$/);
+      if (version === 1) {
+        await expect(page.locator("[data-match-count]")).toHaveText(/match(es)?$/);
+        const loaded = await noteLayout();
+        expect(loaded.sameStyle).toBe(true);
+        expect(loaded.offset).toBeGreaterThan(0);
+        expect(loaded).toEqual(loading);
+      }
       await layout(page, info, version === 0 ? "add-skills" : "any-preference", theme);
       for (let i = 0; i < 30 && !await target.evaluate(el => el === document.activeElement); i++)
         await page.keyboard.press("Tab");

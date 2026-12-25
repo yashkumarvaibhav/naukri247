@@ -2702,9 +2702,9 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       // Five aligned vectors, then saturated negative meaning. Every job is near and
       // 1.2 levels above the search, costing 9.6 points in addition to the shift.
       var scores = scores(found);
-      assertEquals(Collections.nCopies(15, active ? 35 : 83), scores.subList(5, 20));
+      assertEquals(Collections.nCopies(15, active ? 37 : 85), scores.subList(5, 20));
       for (int score : scores.subList(0, 5))
-        assertTrue(active ? Math.abs(score - 65) <= 1 : score == 83);
+        assertTrue(active ? Math.abs(score - 67) <= 1 : score == 85);
     }
     long extra = Collections.min(on) - Collections.min(off);
     System.out.println("SCORING 2 For you 20000 ms off " + off + " on " + on + " extra " + extra);

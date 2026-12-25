@@ -276,7 +276,7 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     optIn(user);
     clock.advance(Duration.ofMinutes(1));
     job(1, "Madurai", clock.instant(), STRONG, List.of());
-    crawlerSql("UPDATE jobs.jobs SET experience_min=0 WHERE id=150001");
+    crawlerSql("UPDATE jobs.jobs SET experience_min=0,experience_max=1 WHERE id=150001");
     dispatch(publisher);
     assertEquals(List.of(BASE + 1), mail.ids(0));
   }
