@@ -445,14 +445,14 @@ func splitTrailingPlace(s string) (head, place string, ok bool) {
 		case i > 0 && s[i] == ' ' && !hasPrepositionBefore(s[:i]):
 			tail, h := strings.TrimSpace(s[i+1:]), strings.TrimSpace(s[:i])
 			if h != "" && role.MatchString(h) && isPurePlace(tail) && hasKnownPlace(tail) {
-				return h, tail, true
+				return h, cleanLocation(tail), true
 			}
 			continue
 		}
 		if sepLen > 0 {
 			h, tail := strings.TrimSpace(s[:i]), strings.TrimSpace(s[i+sepLen:])
 			if h != "" && role.MatchString(h) && isPurePlace(tail) {
-				return h, tail, true
+				return h, cleanLocation(tail), true
 			}
 		}
 	}
@@ -560,8 +560,8 @@ func shouldSplitMultiPlace(seg string) []string {
 	// Preserve "City, Country" before an alternative like ", or Remote".
 	if m := multiConjSep.Split(seg, -1); len(m) >= 2 && strings.Contains(seg, ",") {
 		allValid := true
-		for _, chunk := range m {
-			chunk = strings.TrimSpace(chunk)
+		for _, rawChunk := range m {
+			chunk := cleanLocation(rawChunk)
 			if chunk == "" || (!isPlacePart(chunk) && !isPlacePart(strings.ReplaceAll(chunk, ",", ""))) {
 				allValid = false
 				break
@@ -570,8 +570,8 @@ func shouldSplitMultiPlace(seg string) []string {
 		if allValid && !strings.Contains(m[len(m)-1], ",") {
 			if c := cleanLocation(m[0]); c != "" && strings.Contains(c, ",") && !shouldSplitSameKind(m[0]) {
 				var out []string
-				for _, chunk := range m {
-					if cl := cleanLocation(chunk); cl != "" {
+				for _, rawChunk := range m {
+					if cl := cleanLocation(rawChunk); cl != "" {
 						out = append(out, cl)
 					}
 				}
@@ -651,10 +651,13 @@ func shouldSplitSameKind(s string) bool {
 	return cities >= 2
 }
 
-var largeNum = regexp.MustCompile(`\b\d{3,5}\b`)
+var (
+	largeNum          = regexp.MustCompile(`\b\d{3,5}\b`)
+	unnamedLeadPhrase = regexp.MustCompile(`(?i)^(?:with|for|at|by|from|to|in|on|of|join|grow|work|build|partner|connect)\s+`)
+)
 
 func isUnnamedPlaceSegment(c string) bool {
-	if c == "" || role.MatchString(c) || duties.MatchString(c) || apply.MatchString(c) || unnamedProse.MatchString(c) || largeNum.MatchString(c) || !hasKnownPlace(c) {
+	if c == "" || role.MatchString(c) || duties.MatchString(c) || apply.MatchString(c) || unnamedProse.MatchString(c) || unnamedLeadPhrase.MatchString(c) || largeNum.MatchString(c) || !hasKnownPlace(c) {
 		return false
 	}
 	if (strings.HasSuffix(c, ".") && len(strings.Fields(c)) >= 4) || (len(strings.Fields(c)) > 5 && !strings.Contains(c, ",")) {
