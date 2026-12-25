@@ -44,6 +44,7 @@ type Table struct {
 	Version              string
 	base                 []float64
 	gap                  float64
+	dense                [][Dimensions]float64
 	rows                 [][]float64
 	title, skills, rules map[string]int
 }
@@ -72,13 +73,22 @@ func decodeFit(f file, raw []byte, outcomes, rules []string) (*Table, error) {
 		return nil, fmt.Errorf("role table does not match the input dimensions or role order")
 	}
 	t := &Table{Version: fmt.Sprintf("%x", sha256.Sum256(raw)), base: f.Base, gap: f.Gap, rows: make([][]float64, inputs)}
+	// Store the dense vector coefficients contiguously per outcome. The sparse
+	// title, skill and rule features are still accessed one input row at a time.
+	t.dense = make([][Dimensions]float64, n)
 	for i := range t.rows {
 		row := make([]float64, n)
 		for j := range row {
 			weight := int16(binary.LittleEndian.Uint16(f.Weights[2*(i*n+j):])) // #nosec G115 -- signed two's complement
 			row[j] = float64(weight) * f.Scale
 		}
-		t.rows[i] = row
+		if i < Dimensions {
+			for j, w := range row {
+				t.dense[j][i] = w
+			}
+		} else {
+			t.rows[i] = row
+		}
 	}
 	offset := Dimensions
 	for _, group := range []struct {
@@ -104,11 +114,8 @@ type Prediction struct {
 	Gap    float64
 }
 
-func (t *Table) Predict(vector []byte, title string, skills, rules []string) (Prediction, error) {
-	scores, err := t.scores(vector, title, skills, rules)
-	if err != nil {
-		return Prediction{}, err
-	}
+func (t *Table) Predict(job *Features, rules []string) Prediction {
+	scores := t.scores(job, rules)
 	best, second := top(scores)
 	p := Prediction{Best: columns[best], Gap: scores[best] - scores[second]}
 	if p.Best != none {
@@ -117,7 +124,7 @@ func (t *Table) Predict(vector []byte, title string, skills, rules []string) (Pr
 			p.Labels = append(p.Labels, columns[second])
 		}
 	}
-	return p, nil
+	return p
 }
 
 // Strict comparisons preserve column order on ties.
@@ -136,7 +143,13 @@ func top(scores []float64) (int, int) {
 	return a, b
 }
 
-func (t *Table) scores(vector []byte, title string, skills, rules []string) ([]float64, error) {
+// Features are shared by the two fits. Each keeps its own vocabulary.
+type Features struct {
+	unit          [Dimensions]float64
+	words, skills []string
+}
+
+func Prepare(vector []byte, title string, skills []string) (*Features, error) {
 	if len(vector) != Dimensions {
 		return nil, fmt.Errorf("role vector length %d", len(vector))
 	}
@@ -149,14 +162,26 @@ func (t *Table) scores(vector []byte, title string, skills, rules []string) ([]f
 		return nil, fmt.Errorf("zero role vector")
 	}
 	norm = math.Sqrt(norm)
-	scores := slices.Clone(t.base)
-	add := func(i int, x float64) {
-		for j, w := range t.rows[i] {
-			scores[j] += x * w
-		}
+	words := tokens.FindAllString(strings.ToLower(title), -1)
+	for i, n := 1, len(words); i < n; i++ {
+		words = append(words, words[i-1]+"_"+words[i])
 	}
+	job := &Features{words: words, skills: skills}
 	for i, v := range vector {
-		add(i, float64(int8(v))/norm) // #nosec G115 -- signed vector bytes
+		job.unit[i] = float64(int8(v)) / norm // #nosec G115 -- signed vector bytes
+	}
+	return job, nil
+}
+
+func (t *Table) scores(job *Features, rules []string) []float64 {
+	scores := make([]float64, len(t.base))
+	for j := range t.dense {
+		sum := t.base[j]
+		weights := &t.dense[j]
+		for i := range job.unit {
+			sum += job.unit[i] * weights[i]
+		}
+		scores[j] = sum
 	}
 	features := func(names []string, index map[string]int, weight float64, normalize bool) {
 		var kept []int
@@ -171,15 +196,13 @@ func (t *Table) scores(vector []byte, title string, skills, rules []string) ([]f
 		// Stable even if the stored lists are reordered.
 		slices.Sort(kept)
 		for _, i := range kept {
-			add(i, weight)
+			for j, w := range t.rows[i] {
+				scores[j] += weight * w
+			}
 		}
 	}
-	words := tokens.FindAllString(strings.ToLower(title), -1)
-	for i, n := 1, len(words); i < n; i++ {
-		words = append(words, words[i-1]+"_"+words[i])
-	}
-	features(words, t.title, 1, true)
-	features(skills, t.skills, 0.7, true)
+	features(job.words, t.title, 1, true)
+	features(job.skills, t.skills, 0.7, true)
 	features(rules, t.rules, 0.5, false)
-	return scores, nil
+	return scores
 }

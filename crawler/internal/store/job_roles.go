@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/roles"
 )
@@ -77,34 +78,62 @@ func (s *Store) refreshRoles(ctx context.Context, model, recipe string, t *roles
 		return 0, err
 	}
 	defer rows.Close()
-	var changes []roleChange
-	for rows.Next() {
-		var c roleChange
-		var vector []byte
-		var title, version string
-		var rules, skills []string
-		var old roles.Prediction
-		var years *int
-		var seniority *string
-		var oldLevel float64
-		if err := rows.Scan(&years, &seniority, &c.id, &c.revision, &c.xmin, &vector, &title, &rules, &skills, &old.Labels, &old.Best, &old.Gap, &version, &oldLevel); err != nil {
-			return 0, err
-		}
-		p, err := t.Predict(vector, title, skills, rules)
-		if err != nil {
-			return 0, fmt.Errorf("job %d: %w", c.id, err)
-		}
-		c.level, err = levels.Predict(vector, title, skills, years, seniority)
-		if err != nil {
-			return 0, fmt.Errorf("job %d level: %w", c.id, err)
-		}
-		if oldLevel != c.level || version != t.Version || old.Best != p.Best || old.Gap != p.Gap || !slices.Equal(old.Labels, p.Labels) {
-			c.Prediction = p
-			changes = append(changes, c)
+	// Process bounded batches on at most two cores. Only this goroutine reads
+	// pgx rows and collects changes. Neither worker touches the other half.
+	type input struct {
+		change    roleChange
+		features  *roles.Features
+		rules     []string
+		years     *int
+		seniority *string
+		old       roles.Prediction
+		version   string
+		oldLevel  float64
+	}
+	predict := func(batch []input) {
+		for i := range batch {
+			r := &batch[i]
+			r.change.Prediction = t.Predict(r.features, r.rules)
+			r.change.level = levels.Predict(r.features, r.years, r.seniority)
 		}
 	}
-	if err := rows.Err(); err != nil {
-		return 0, err
+	var changes []roleChange
+	batch := make([]input, 0, 256)
+	for {
+		batch = batch[:0]
+		for len(batch) < cap(batch) && rows.Next() {
+			var r input
+			var title string
+			var skills []string
+			var vector []byte
+			c := &r.change
+			if err := rows.Scan(&r.years, &r.seniority, &c.id, &c.revision, &c.xmin, &vector, &title, &r.rules, &skills,
+				&r.old.Labels, &r.old.Best, &r.old.Gap, &r.version, &r.oldLevel); err != nil {
+				return 0, err
+			}
+			r.features, err = roles.Prepare(vector, title, skills)
+			if err != nil {
+				return 0, fmt.Errorf("job %d: %w", c.id, err)
+			}
+			batch = append(batch, r)
+		}
+		if err := rows.Err(); err != nil {
+			return 0, err
+		}
+		if len(batch) == 0 {
+			break
+		}
+		mid := len(batch) / 2
+		var wg sync.WaitGroup
+		wg.Go(func() { predict(batch[:mid]) })
+		predict(batch[mid:])
+		wg.Wait()
+		for _, r := range batch {
+			c := r.change
+			if r.oldLevel != c.level || r.version != t.Version || r.old.Best != c.Best || r.old.Gap != c.Gap || !slices.Equal(r.old.Labels, c.Labels) {
+				changes = append(changes, c)
+			}
+		}
 	}
 	if len(changes) == 0 {
 		return 0, nil

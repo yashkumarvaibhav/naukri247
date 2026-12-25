@@ -54,6 +54,7 @@ func TestRoleRefresh(t *testing.T) {
 	refresh(3)
 	for _, stmt := range []string{
 		`UPDATE jobs.jobs SET subdomains='{backend}' WHERE id=1`,
+		`UPDATE jobs.jobs SET experience_min=12,experience_max=NULL,seniority='lead/staff' WHERE id=1`,
 		`UPDATE jobs.jobs SET details=details||'{"skills_duties":{"value":["Kubernetes","Kubernetes"]}}' WHERE id=2`,
 	} {
 		if _, err := s.pool.Exec(ctx, stmt); err != nil {

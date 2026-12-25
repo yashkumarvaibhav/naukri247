@@ -28,7 +28,7 @@ func LoadLevels() (*Levels, error) {
 	return &Levels{fit}, nil
 }
 
-func (l *Levels) Predict(vector []byte, title string, skills []string, minimum *int, seniority *string) (float64, error) {
+func (l *Levels) Predict(job *Features, minimum *int, seniority *string) float64 {
 	years, rule := "y?", "l_none"
 	if minimum != nil {
 		years = "y" + strconv.Itoa(min(*minimum, 12))
@@ -36,10 +36,7 @@ func (l *Levels) Predict(vector []byte, title string, skills []string, minimum *
 	if seniority != nil && *seniority != "" {
 		rule = "l_" + *seniority
 	}
-	scores, err := l.fit.scores(vector, title, skills, []string{years, rule})
-	if err != nil {
-		return 0, err
-	}
+	scores := l.fit.scores(job, []string{years, rule})
 	best := slices.Max(scores)
 	var total, weighted float64
 	// Fitted column order is entry, intern, lead, mid, senior.
@@ -48,5 +45,5 @@ func (l *Levels) Predict(vector []byte, title string, skills []string, minimum *
 		total += weight
 		weighted += level * weight
 	}
-	return weighted / total, nil
+	return weighted / total
 }

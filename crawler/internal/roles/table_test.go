@@ -33,9 +33,13 @@ func TestParity(t *testing.T) {
 		t.Fatalf("parity jobs %d: %v", len(jobs), err)
 	}
 	for i, j := range jobs {
-		scores, err := table.scores(j.Vector, j.Title, j.Skills, j.Rules)
-		if err != nil || len(scores) != len(j.Scores) {
-			t.Fatalf("job %d scores: %v", i, err)
+		job, err := Prepare(j.Vector, j.Title, j.Skills)
+		if err != nil {
+			t.Fatal(err)
+		}
+		scores := table.scores(job, j.Rules)
+		if len(scores) != len(j.Scores) {
+			t.Fatalf("job %d score count %d", i, len(scores))
 		}
 		for k, want := range j.Scores {
 			if !(math.Abs(scores[k]-want) <= 0.0005) {
@@ -50,14 +54,14 @@ func TestParity(t *testing.T) {
 		if !slices.Equal(want, j.Labels) {
 			t.Errorf("job %d picked %v want %v", i, want, j.Labels)
 		}
-		p, err := table.Predict(j.Vector, j.Title, j.Skills, j.Rules)
+		p := table.Predict(job, j.Rules)
 		if j.Labels[0] == none {
 			want = nil
 		} else {
 			want = slices.DeleteFunc(want, func(s string) bool { return s == none })
 		}
-		if err != nil || p.Best != j.Labels[0] || !slices.Equal(p.Labels, want) {
-			t.Errorf("job %d published %+v: %v", i, p, err)
+		if p.Best != j.Labels[0] || !slices.Equal(p.Labels, want) {
+			t.Errorf("job %d published %+v", i, p)
 		}
 	}
 }
@@ -135,9 +139,13 @@ func TestLevelParity(t *testing.T) {
 		t.Fatalf("level jobs %d: %v", len(jobs), err)
 	}
 	for i, j := range jobs {
-		scores, err := l.fit.scores(j.Vector, j.Title, j.Skills, j.Rules)
-		if err != nil || len(j.Scores) != 5 {
-			t.Fatalf("job %d scores: %v", i, err)
+		job, err := Prepare(j.Vector, j.Title, j.Skills)
+		if err != nil {
+			t.Fatal(err)
+		}
+		scores := l.fit.scores(job, j.Rules)
+		if len(j.Scores) != 5 || len(scores) != len(j.Scores) {
+			t.Fatalf("job %d score count %d", i, len(scores))
 		}
 		for k, want := range j.Scores {
 			if math.Abs(scores[k]-want) > 0.0005 {
@@ -162,9 +170,9 @@ func TestLevelParity(t *testing.T) {
 				seniority = &value
 			}
 		}
-		got, err := l.Predict(j.Vector, j.Title, j.Skills, years, seniority)
-		if err != nil || math.Abs(got-j.Level) > 0.0005 {
-			t.Errorf("job %d got level %g want %g: %v", i, got, j.Level, err)
+		got := l.Predict(job, years, seniority)
+		if math.Abs(got-j.Level) > 0.0005 {
+			t.Errorf("job %d got level %g want %g", i, got, j.Level)
 		}
 	}
 }
