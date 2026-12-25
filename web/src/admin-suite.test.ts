@@ -262,6 +262,26 @@ test("decideAdmin follows role landing, expiry, lock and degraded boundaries", a
   if (degraded.kind === "fragment") assert.equal(degraded.status, 503);
 });
 
+test("the staff catalog shows both picked roles and the full lead on a resolved job", async () => {
+  const job = {
+    id: 1042, title: "Platform engineer", company: "Example", board: "greenhouse", state: "visible",
+    publicationReason: "role_table", publicationRoles: "it_systems, frontend", publicationLead: 0.2135,
+  };
+  const page = await decideAdmin({
+    section: "jobs", fragment: false, query: new URLSearchParams("id=1042"), now: NOW,
+    read: reader({
+      "/api/admin/session": open([], true),
+      "/api/admin/summary": json({}),
+      "/api/admin/catalog/jobs": json({ items: [job], next: null }),
+      "/api/admin/catalog/jobs/1042": json(job),
+    }),
+  });
+  assert.equal(page.kind, "page");
+  if (page.kind === "page") {
+    assert.match(page.main, /Published by the role table · it_systems, frontend · lead 0\.2135/);
+  }
+});
+
 test("every rebuilt section renders controls, badges and AU-2 copy safely", async () => {
   const routes: Record<string, Response> = {
     "/api/admin/session": open([], true),
