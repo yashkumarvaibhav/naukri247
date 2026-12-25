@@ -11,7 +11,8 @@ import tools.jackson.databind.JsonNode;
 /** On-demand ranking and private, single-process pagination. */
 @Service
 final class MatchingJobs {
-  static final int CANDIDATE_CAP = 20_000;
+  static final int CANDIDATE_CAP = 100_000;
+  int candidateCap = CANDIDATE_CAP;
   static final int MAX_SNAPSHOTS = 64;
   static final int SNAPSHOTS_PER_USER = 4;
   static final Duration TTL = Duration.ofMinutes(30);
@@ -232,7 +233,7 @@ final class MatchingJobs {
     var query = inputs.search();
     var ranking = new Ranking(scorer, prepared, inputs, signals);
     boolean moved = signals != null;
-    var batch = read.candidates(where, CANDIDATE_CAP, moved, ranking::add);
+    var batch = read.candidates(where, candidateCap, moved, ranking::add);
     ranking.review(read.judge, user, source, judge, null);
     var ranked = ranking.sorted();
     long[] ids = new long[ranked.size()];
@@ -478,11 +479,12 @@ final class MatchingJobs {
   }
 
   /**
-   * Private process memory. Payload is at most 64 × 20,000 entries of one long and two bytes. With
+   * Private process memory. Up to 64 lists share 1,280,000 entries of one long and two bytes. With
    * matching by meaning one byte for the points and one long for the text version come on top.
    * Account, version, and filter MAC stay internal. No profile documents, cards, or explanations.
    */
   static final class Snapshots {
+    static final int MAX_ENTRIES = 1_280_000;
     private final SequencedMap<String, Snapshot> entries = new LinkedHashMap<>();
 
     synchronized Snapshot get(String key, Instant now) {
@@ -500,7 +502,11 @@ final class MatchingJobs {
               .map(Map.Entry::getKey)
               .toList();
       if (owned.size() >= SNAPSHOTS_PER_USER) entries.remove(owned.getFirst());
-      if (entries.size() >= MAX_SNAPSHOTS) entries.pollFirstEntry();
+      int total = snapshot.ids.length;
+      for (var value : entries.values()) total += value.ids.length;
+      while (entries.size() >= MAX_SNAPSHOTS || total > MAX_ENTRIES) {
+        total -= entries.pollFirstEntry().getValue().ids.length;
+      }
       entries.put(key, snapshot);
     }
 

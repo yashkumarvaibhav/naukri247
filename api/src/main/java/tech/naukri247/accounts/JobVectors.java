@@ -36,7 +36,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 final class JobVectors {
-  static final int MAX_JOBS = 40_000;
+  static final int MAX_JOBS = 100_000;
 
   /** More changes than this, for example after the first fill, are read as a full load. */
   static final int MAX_CHANGES = 2_000;

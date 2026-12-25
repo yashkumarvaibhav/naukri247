@@ -99,15 +99,15 @@ class JobVectorsTest {
 
   @Test
   void noStateHoldsMoreJobsOrPlacesThanTheLimit() {
-    var state = loaded(39_900);
-    assertNull(state.with(plain(100_000, 2_000, 2), MANY), "41,900 jobs");
-    assertNull(state.with(plain(100_000, 101, 2), MANY), "40,001 jobs");
+    var state = loaded(MANY - 100);
+    assertNull(state.with(plain(100_000, 2_000, 2), MANY), "above limit");
+    assertNull(state.with(plain(100_000, 101, 2), MANY), "one above limit");
     assertEquals(MANY, state.with(plain(100_000, 100, 2), MANY).size());
 
     // The same jobs with new vectors are fine for any number of rounds.
     for (int round = 0; round < 30; round++) {
       state = state.with(plain(round * 1_000, 2_000, 3 + round), MANY);
-      assertEquals(39_900, state.size());
+      assertEquals(MANY - 100, state.size());
       assertTrue(state.used() <= MANY, "places " + state.used());
     }
     var small = loaded(2_500);

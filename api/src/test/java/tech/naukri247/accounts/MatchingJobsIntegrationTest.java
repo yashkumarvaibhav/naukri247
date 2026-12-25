@@ -67,6 +67,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   @Autowired SearchPreferences searches;
   @Autowired Jobs jobs;
   @Autowired MatchingJobsRead matchingRead;
+  @Autowired MatchingJobs matchingJobs;
+  private static final int FIXTURE_CAP = 20_000;
   @Autowired Matching scorer;
   @Autowired JdbcTemplate db;
   @Autowired Meaning meaning;
@@ -81,6 +83,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   @AfterEach
   void clearJobs() throws Exception {
     matchingRead.labels.use(false);
+    matchingJobs.candidateCap = MatchingJobs.CANDIDATE_CAP;
     meaning.use(null);
     vectors.refresh();
     try (var c = crawler();
@@ -1074,6 +1077,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
 
   @Test
   void narrowsTheFullTwentyThousandCandidatePathAfterSqlFilters() throws Exception {
+    matchingJobs.candidateCap = FIXTURE_CAP;
     assertEquals("off", jobs.read.queryForObject("SHOW jit", String.class));
     var person = user(true);
     save(person, 0, "Go");
@@ -1099,7 +1103,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     System.out.println(
         "20k broad page ms: " + Duration.ofNanos(System.nanoTime() - start).toMillis());
     assertEquals(true, broad.get("narrowed"));
-    assertEquals(MatchingJobs.CANDIDATE_CAP, ((Number) broad.get("snapshotCount")).intValue());
+    assertEquals(FIXTURE_CAP, ((Number) broad.get("snapshotCount")).intValue());
     assertEquals("120005", slugs(broad).getFirst());
     assertNotNull(broad.get("next"));
     var narrow =
@@ -2464,6 +2468,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   /** Memory and time with 20,000 jobs. The numbers go to the report. */
   @Test
   void meaningStaysWithinItsLimitsForTwentyThousandJobs() throws Exception {
+    matchingJobs.candidateCap = FIXTURE_CAP;
     try {
       measureTwentyThousandJobs();
     } finally {
@@ -2551,7 +2556,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       start = System.nanoTime();
       var found = page(person, search(filters, null));
       (active ? on : off).add(millisSince(start));
-      assertEquals(MatchingJobs.CANDIDATE_CAP, ((Number) found.get("snapshotCount")).intValue());
+      assertEquals(FIXTURE_CAP, ((Number) found.get("snapshotCount")).intValue());
       // These made-up vectors are far from every profile, so each job loses the most points. Only
       // the five newest jobs have no vector and come first. That shows that no run with the feature
       // on fell back to the plain score.
@@ -2613,7 +2618,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       var found = page(person, search(filters, null));
       long took = millisSince(start);
       if (round >= 2) (active ? on : off).add(took);
-      assertEquals(MatchingJobs.CANDIDATE_CAP, ((Number) found.get("snapshotCount")).intValue());
+      assertEquals(FIXTURE_CAP, ((Number) found.get("snapshotCount")).intValue());
       if (round == 0) plain = scores(found).getFirst();
       assertEquals(Collections.nCopies(20, active ? plain - 10 : plain), scores(found));
     }
@@ -2650,7 +2655,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       var found = page(person, search(filters, null));
       long took = millisSince(start);
       if (round >= 2) (active ? on : off).add(took);
-      assertEquals(MatchingJobs.CANDIDATE_CAP, ((Number) found.get("snapshotCount")).intValue());
+      assertEquals(FIXTURE_CAP, ((Number) found.get("snapshotCount")).intValue());
       // Five aligned vectors, then saturated negative meaning. Every job is near and
       // 1.2 levels above the search, costing 9.6 points in addition to the shift.
       var scores = scores(found);
@@ -2752,7 +2757,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   private static long heapWithFullLists(boolean enabled, boolean combined) {
     var lists = new MatchingJobs.Snapshots();
     var now = Instant.now();
-    int count = MatchingJobs.CANDIDATE_CAP;
+    int count = FIXTURE_CAP;
     for (int user = 1; user <= MatchingJobs.MAX_SNAPSHOTS; user++) {
       lists.put(
           "list" + user,
