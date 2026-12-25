@@ -2,6 +2,20 @@
 
 ## Progress
 
+Latest state (2026-12-25) — Pushed `task/branded-emails` with `git push origin HEAD`. All GitHub Actions runs passed on the last code commit `84efa7a0461e04e4255a1f299a2a7b1f7e358006` — [API](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51756684770) (27m34s), [web](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51756684829) (2m38s) and [crawler](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51756684780) (6m39s). Verified the uploaded [naukri247-branded-emails-84efa7a0461e04e4255a1f299a2a7b1f7e358006](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51756684770/artifacts/17837663710) screenshot artifact via the Actions API. Branded mail remains off by default. No local tests, real mail, PR or release.
+
+- 2026-12-25 — Merged origin/main `418fe7a` in `130898f`. Kept both additions in TRACEABILITY. `AlertPublisher.java:319–328,412–423` passes the job signal and carries `score.score()` into the mail. `Matching.java:165–179` returns the displayed percentage first and the ranking percentage separately.
+- `00cd313` isolates expiry in `web/browser/private-jobs.spec.ts:44–55`. Save signed-in state, close the jobs page, advance the server clock and open the job from that snapshot in a fresh loopback-only context. The first visit still has to redirect with the exact return path and show no job content. No product change, retry or longer timeout.
+- `84efa7a` changes the line below the heading in both job-alert templates. `BrandedMails.java:117–118` selects “It fits” for one match and “They fit” for several. `BrandedMailsTest.java:187–196` checks the full sentence in HTML and plain text for one and three matches.
+
+### Expiry evidence
+
+API jobs [51749151510](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51749151510) and [51705852024](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51705852024) both recorded the browser still at `/jobs/9001` at the old line 46. The logs establish the URL only. They do not identify the request order or prove which page body appeared.
+
+The open jobs page can recheck the session on focus or visibility changes (`web/src/for-you.ts:541–555,357–362`). A 401 can navigate to sign-in (`web/src/panel.ts:1073`). The cookie deletion happens during sign-in bootstrap (`web/src/accounts.ts:513`, `AccountController.java:75–84`), not in `/auth/me` itself. The Worker forwards Set-Cookie (`web/src/accounts.ts:197`). With a stale cookie the job route redirects, while without a cookie it can serve the shared preview (`web/src/http.ts:670–686,800–811`). The snapshot prevents even an in-flight response from changing the cookies used for the assertion.
+
+### Original implementation
+
 - 2026-12-25: design, from main `f7a7a62`, branch `task/branded-emails`.
 - 2026-12-25: today's requests recorded from the untouched code (`2f4e9a7`, run 51741363151, red on purpose: nothing to compare with yet).
 - 2026-12-25: built, switched off. Templates, sender, mail link, page, tests and specs are in place.
