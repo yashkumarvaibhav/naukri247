@@ -1,4 +1,4 @@
-// Package enterprise reads Oracle Recruiting and SAP SuccessFactors boards.
+// Package enterprise reads boards with a shared scheduled detail queue.
 package enterprise
 
 import (
@@ -27,7 +27,7 @@ var validID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$`)
 var errInvalid = platform.ErrInvalidPortal
 var errMissingPage = errors.New("page absent from capture")
 
-func live(ctx context.Context, c *httpclient.Client, b platform.Board) request {
+func (s Source) live(ctx context.Context, c *httpclient.Client, b platform.Board) request {
 	origin := "https://" + b.Token
 	base := platform.BaseURL(ctx, origin)
 	ctx = httpclient.WithEnterpriseRequests(ctx)
@@ -38,7 +38,15 @@ func live(ctx context.Context, c *httpclient.Client, b platform.Board) request {
 		u = base + strings.TrimPrefix(u, origin)
 		var res httpclient.Response
 		var err error
-		if body == nil {
+		if s == platform.RippleHire {
+			headers := map[string]string{"Accept": "application/json"}
+			if body == nil {
+				res, err = c.Get(ctx, u, headers)
+			} else {
+				headers["Content-Type"] = "application/x-www-form-urlencoded"
+				res, err = c.Do(ctx, "POST", u, body, headers)
+			}
+		} else if body == nil {
 			res, err = c.Get(ctx, u, nil)
 		} else {
 			res, err = c.PostJSON(ctx, u, body, nil)
@@ -53,13 +61,15 @@ func live(ctx context.Context, c *httpclient.Client, b platform.Board) request {
 	}
 }
 func (s Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board) (platform.Result, error) {
-	return list(string(s), b, live(ctx, c, b))
+	return list(string(s), b, s.live(ctx, c, b))
 }
 func list(kind string, b platform.Board, read request) (platform.Result, error) {
 	if !b.Valid(kind) {
 		return platform.Result{}, errInvalid
 	}
 	switch kind {
+	case platform.RippleHire:
+		return rippleList(b, read, 10)
 	case platform.Oracle:
 		return oracle(b, read)
 	case platform.SuccessFactors:
@@ -68,11 +78,14 @@ func list(kind string, b platform.Board, read request) (platform.Result, error) 
 	return platform.Result{}, errInvalid
 }
 func (s Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board, p *platform.Posting) error {
-	return detail(string(s), b, p, live(ctx, c, b))
+	return detail(string(s), b, p, s.live(ctx, c, b))
 }
 func detail(kind string, b platform.Board, p *platform.Posting, read request) error {
 	if !b.Valid(kind) || !validID.MatchString(p.SourceJobID) {
 		return errInvalid
+	}
+	if kind == platform.RippleHire {
+		return rippleDetail(b, p, read)
 	}
 	if kind == platform.Oracle {
 		return oracleDetail(b, p, read)
