@@ -66,3 +66,32 @@ func TestReadyMatchingPublication(t *testing.T) {
 	exec("UPDATE jobs.job_sources SET last_seen_at=now(); DELETE FROM jobs.jobs WHERE id=2")
 	check(1)
 }
+
+func TestMatchingCheckAndRepair(t *testing.T) {
+	s := testStore(t)
+	ctx := t.Context()
+	vectorBoard(t, s, 4)
+	for _, damage := range []string{
+		"DELETE FROM jobs.ready_matching WHERE id<=2",
+		"UPDATE jobs.ready_matching SET title='wrong' WHERE id<=2",
+		"UPDATE jobs.ready_matching SET apply_by=current_date+5 WHERE id<=2",
+		"TRUNCATE jobs.ready_matching",
+	} {
+		if _, err := s.pool.Exec(ctx, damage); err != nil {
+			t.Fatal(err)
+		}
+		n := 2
+		if damage == "TRUNCATE jobs.ready_matching" {
+			n = 4
+		}
+		for _, repair := range []bool{false, true} {
+			d, err := s.CheckMatching(ctx, repair)
+			if err != nil || d.Total() != n || d.Complete {
+				t.Fatalf("%s repair=%t: %+v %v", damage, repair, d, err)
+			}
+		}
+		if d, err := s.CheckMatching(ctx, false); err != nil || d.Total() != 0 || !d.Complete {
+			t.Fatalf("after repair: %+v %v", d, err)
+		}
+	}
+}

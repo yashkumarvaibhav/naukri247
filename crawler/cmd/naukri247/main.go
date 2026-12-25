@@ -31,6 +31,8 @@ func main() {
 		os.Exit(2)
 	}
 	switch os.Args[1] {
+	case "check-matching":
+		os.Exit(runCheckMatching(os.Args[2:]))
 	case "migrate":
 		os.Exit(runMigrate())
 	case "crawl":
@@ -68,6 +70,7 @@ func main() {
 func usage() {
 	fmt.Fprintf(os.Stderr, `naukri247 %s
   naukri247 migrate
+  naukri247 check-matching [--apply]
   naukri247 crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] [--seed PATH] [--decisions PATH] [--recover-publication-dates]
   naukri247 stats
   naukri247 web-bot-auth public-key|probe [--key-file PATH]
@@ -82,6 +85,36 @@ func usage() {
   naukri247 job-vectors --python PATH [--device cpu|cuda] [--limit N] | --check
 
 `, version.Version)
+}
+
+func runCheckMatching(args []string) int {
+	fs := flag.NewFlagSet("check-matching", flag.ContinueOnError)
+	apply := fs.Bool("apply", false, "rebuild and verify the projection if incomplete or different")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
+		return 2
+	}
+	_, st, err := openDB()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "database connection failed")
+		return 1
+	}
+	defer st.Close()
+	return checkMatching(context.Background(), st, *apply)
+}
+
+func checkMatching(ctx context.Context, st *store.Store, apply bool) int {
+	diff, err := st.CheckMatching(ctx, apply)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "matching check failed")
+		return 1
+	}
+	dirty := diff.Total() != 0 || !diff.Complete
+	fmt.Printf("matching differences=%d missing=%d extra=%d dates=%d facts=%d complete=%t repaired=%t\n",
+		diff.Total(), diff.Missing, diff.Extra, diff.Dates, diff.Facts, diff.Complete, dirty && apply)
+	if dirty && !apply {
+		return 1
+	}
+	return 0
 }
 
 func runMigrate() int {
@@ -348,7 +381,14 @@ func runCrawl(args []string) int {
 		wait: waitForDatabase,
 		work: func(opt crawl.Options) int {
 			opt.Client = newClient(cfg, signer)
-			return finishCrawl(ctx, opt, *report)
+			status := finishCrawl(ctx, opt, *report)
+			if opt.ScheduledCohorts && ctx.Err() == nil {
+				st, ok := opt.Applier.(*store.Store)
+				if !ok || checkMatching(ctx, st, true) != 0 {
+					return 1
+				}
+			}
+			return status
 		},
 		ping: func() { ping(cfg.HealthchecksURL, signer) },
 	}
