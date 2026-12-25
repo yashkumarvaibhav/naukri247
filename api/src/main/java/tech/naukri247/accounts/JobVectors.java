@@ -117,7 +117,8 @@ final class JobVectors {
 
     static Signal of(Points points, long job, long text) {
       if (points == null) return PLAIN;
-      if (points.combined()) return new Signal(0, true, points.jobs.cosine(job, text, points.profile));
+      if (points.combined())
+        return new Signal(0, true, points.jobs.cosine(job, text, points.profile));
       return new Signal(points.of(job, text), false, Double.NaN);
     }
   }

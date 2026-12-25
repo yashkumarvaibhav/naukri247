@@ -253,10 +253,13 @@ final class MatchingJobs {
     int end = Math.min(Jobs.PAGE, live.size());
     for (int i = 0; i < end; i++) {
       var job = live.get(i);
-      var current = scorer.scorePrepared(
-          prepared, query, job.opening(), snapshot.signal(job.position(), job.text()));
-      boolean currentFacts = where.combined || read.labels.enabled()
-          || (snapshot.texts != null && snapshot.texts[job.position()] != job.text());
+      var current =
+          scorer.scorePrepared(
+              prepared, query, job.opening(), snapshot.signal(job.position(), job.text()));
+      boolean currentFacts =
+          where.combined
+              || read.labels.enabled()
+              || (snapshot.texts != null && snapshot.texts[job.position()] != job.text());
       int score = currentFacts ? current.score() : snapshot.scores[job.position()];
       var card = job.card();
       var labels = job.opening().subdomains();

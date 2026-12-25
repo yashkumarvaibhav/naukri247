@@ -264,7 +264,9 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     try {
       meaning.use(ScoringF.RULE);
       vectors.refresh();
-      var page = matchingJobs.search(user.id, filters("{\"includeCompanies\":[\"Synthetic Alert Company\"]}"), null);
+      var page =
+          matchingJobs.search(
+              user.id, filters("{\"includeCompanies\":[\"Synthetic Alert Company\"]}"), null);
       assertEquals(89, score(page, 1));
       assertEquals(83, score(page, 2));
       var browse = matchingJobs.browseMatches(user.id, new Long[] {BASE + 1, BASE + 2});
@@ -363,7 +365,8 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
 
   @Test
   void switchedOffTheDigestsAreTheOnesFromBeforeTheFeature() throws Exception {
-    try (var reads = SqlGate.counter("role_labels"); var levels = SqlGate.counter("job_level")) {
+    try (var reads = SqlGate.counter("role_labels");
+        var levels = SqlGate.counter("job_level")) {
       assertAsBeforeMeaning("digests-before-meaning.json", answersForFixedDigests());
       assertEquals(0, reads.seen());
       assertEquals(0, levels.seen());

@@ -147,7 +147,8 @@ public class Matching {
    */
   Scored scorePrepared(
       PreparedSkills prepared, SearchQuery search, JobOpening opening, int points) {
-    return scorePrepared(prepared, search, opening, new JobVectors.Signal(points, false, Double.NaN));
+    return scorePrepared(
+        prepared, search, opening, new JobVectors.Signal(points, false, Double.NaN));
   }
 
   Scored scorePrepared(
@@ -164,7 +165,8 @@ public class Matching {
     if (signal.combined()) {
       var years = query.experienceMax() == null ? query.experienceMin() : query.experienceMax();
       var marks =
-          ScoringF.marks(components, signal.cosine(), !query.roles().isEmpty(), job.jobLevel(), years);
+          ScoringF.marks(
+              components, signal.cosine(), !query.roles().isEmpty(), job.jobLevel(), years);
       percentage = marks.shown("employer".equals(experience.provenance));
       if (!marks.reason().isEmpty()) line += "\n" + marks.reason();
     } else {

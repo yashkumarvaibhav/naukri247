@@ -1172,15 +1172,22 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             "100007=12 Show more"),
         percents(ranked));
     assertTrue(card(ranked, "100001").get("reasons").toString().contains("Full stack is close"));
-    assertTrue(card(ranked, "100002").get("reasons").toString().contains(
-        "The work looks more senior than your years."));
-    assertTrue(card(ranked, "100003").get("reasons").toString().contains(
-        "The work looks more junior than your years."));
+    assertTrue(
+        card(ranked, "100002")
+            .get("reasons")
+            .toString()
+            .contains("The work looks more senior than your years."));
+    assertTrue(
+        card(ranked, "100003")
+            .get("reasons")
+            .toString()
+            .contains("The work looks more junior than your years."));
     var all = browse(person, "/api/jobs?q=Synthetic+engineer");
     for (String id : slugs(ranked)) assertSameScore(all, ranked, id);
     var minimum = page(person, search(years + ",\"minimumMatchPercent\":94", null));
     assertEquals(List.of("100004", "100003", "100001"), slugs(minimum));
-    var hidden = page(person, search(years, null).replace("\"showMore\":true", "\"showMore\":false"));
+    var hidden =
+        page(person, search(years, null).replace("\"showMore\":true", "\"showMore\":false"));
     assertEquals(true, hidden.get("hasShowMore"));
     assertEquals(slugs(ranked).subList(0, 6), slugs(hidden));
   }
@@ -1192,7 +1199,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     try (var c = crawler()) {
       for (int i = 1; i <= 23; i++) job(c, 100000 + i, "Pune", 1, 1, STACK);
     }
-    vectorsFor(LongStream.range(0, 46).mapToInt(i -> i % 2 == 0 ? 100001 + (int) i / 2 : 16).toArray());
+    vectorsFor(
+        LongStream.range(0, 46).mapToInt(i -> i % 2 == 0 ? 100001 + (int) i / 2 : 16).toArray());
     crawlerSql(
         """
         INSERT INTO jobs.job_roles
@@ -1213,7 +1221,9 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     crawlerSql("UPDATE jobs.jobs SET title='Edited' WHERE id=100003");
     crawlerSql("UPDATE jobs.job_roles SET job_level=4 WHERE job_id=100002");
     var tail = page(person, search(years, (String) first.get("next")));
-    assertEquals(List.of("100003=74 Good match", "100002=58 Possible match", "100001=94 Strong match"), percents(tail));
+    assertEquals(
+        List.of("100003=74 Good match", "100002=58 Possible match", "100001=94 Strong match"),
+        percents(tail));
     assertFalse(card(tail, "100003").get("reasons").toString().contains("Full stack"));
     assertTrue(card(tail, "100002").get("reasons").toString().contains("more senior"));
     var plain = page(person, search(years, null));
@@ -1221,7 +1231,9 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     crawlerSql("UPDATE jobs.job_vector_state SET jobs_with_vector=10");
     vectors.refresh();
     assertTrue(vectors.size() > 0);
-    assertEquals(Collections.nCopies(3, 85), scores(page(person, search(years, (String) plain.get("next")))));
+    assertEquals(
+        Collections.nCopies(3, 85),
+        scores(page(person, search(years, (String) plain.get("next")))));
   }
 
   @Test
@@ -1626,7 +1638,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         SELECT job_id, '{design_verification}', 'design_verification', 0.2, 'off'
         FROM jobs.job_vectors WHERE job_id BETWEEN 100001 AND 100025
         """);
-    try (var reads = SqlGate.counter("role_labels"); var levels = SqlGate.counter("job_level")) {
+    try (var reads = SqlGate.counter("role_labels");
+        var levels = SqlGate.counter("job_level")) {
       assertAsBeforeMeaning("searches-before-meaning.json", answersForFixedSearches());
       assertEquals(0, reads.seen());
       assertEquals(0, levels.seen());
@@ -2046,7 +2059,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     }
 
     // Off since the last test, so neither the table nor any vector is in memory yet.
-    long plainLists = heapWithFullLists(false);
+    long plainLists = heapWithFullLists(false, false);
     long before = JobVectorsTest.used();
     long start = System.nanoTime();
     assertEquals(Meaning.SIZE, meaning.table().skills.values().iterator().next().length);
@@ -2120,6 +2133,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     report("For you with 20,000 jobs, ms: off %s, on %s", off, on);
     assertTrue(on.getFirst() - off.getFirst() < 100, "off " + off + " on " + on);
     measureRolePages(person, filters);
+    measureCombinedPages(person);
   }
 
   private void measureRolePages(User person, String filters) throws Exception {
@@ -2155,8 +2169,48 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertTrue(extra <= 25, "extra " + extra + " ms");
   }
 
+  private void measureCombinedPages(User person) throws Exception {
+    matchingRead.labels.use(false);
+    crawlerSql(
+        """
+        UPDATE jobs.jobs SET experience_min=1, experience_max=1,
+          details=details || '{"skills_required":{"value":["golang","Java","React"]}}'::jsonb
+        WHERE id BETWEEN 100001 AND 120005
+        """);
+    crawlerSql("UPDATE jobs.job_roles SET job_level=2.4 WHERE job_id BETWEEN 100001 AND 120005");
+    try (var c = crawler()) {
+      JobSeed.analyzePublishedJobs(c);
+    }
+    crawlerSql("ANALYZE jobs.job_roles");
+    String filters =
+        "\"experienceMin\":0,\"experienceMax\":1,\"locations\":[],\"remoteIndia\":false";
+    var off = new ArrayList<Long>();
+    var on = new ArrayList<Long>();
+    for (int round = 0; round < 14; round++) {
+      clock.advance(Duration.ofSeconds(61));
+      boolean active = round % 2 == 1;
+      meaning.use(active ? ScoringF.RULE : null);
+      vectors.refresh();
+      assertEquals(active ? 20_005 : 0, vectors.size());
+      long start = System.nanoTime();
+      var found = page(person, search(filters, null));
+      long took = millisSince(start);
+      if (round >= 2) (active ? on : off).add(took);
+      assertEquals(MatchingJobs.CANDIDATE_CAP, ((Number) found.get("snapshotCount")).intValue());
+      // Five aligned vectors, then saturated negative meaning. Every job is near and
+      // 1.2 levels above the search, costing 9.6 points in addition to the shift.
+      var scores = scores(found);
+      assertEquals(Collections.nCopies(15, active ? 21 : 83), scores.subList(5, 20));
+      for (int score : scores.subList(0, 5))
+        assertTrue(active ? Math.abs(score - 51) <= 1 : score == 83);
+    }
+    long extra = Collections.min(on) - Collections.min(off);
+    System.out.println("SCORING 2 For you 20000 ms off " + off + " on " + on + " extra " + extra);
+    assertTrue(extra <= 40, "extra " + extra + " ms");
+  }
+
   /** Compare full lists with full lists. Each user owns one independent maximum-size snapshot. */
-  private static long heapWithFullLists(boolean enabled) {
+  private static long heapWithFullLists(boolean enabled, boolean combined) {
     var lists = new MatchingJobs.Snapshots();
     var now = Instant.now();
     int count = MatchingJobs.CANDIDATE_CAP;
@@ -2171,9 +2225,9 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
               new MatchingJobsRead.Watermark(now.atOffset(ZoneOffset.UTC), 42),
               now,
               new long[count],
-              new byte[count],
-              new byte[count],
-              enabled ? new byte[count] : null,
+              combined ? null : new byte[count],
+              combined ? null : new byte[count],
+              enabled ? new byte[combined ? 3 * count : count] : null,
               enabled ? new long[count] : null,
               false,
               false),
@@ -2199,7 +2253,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         var gate = SqlGate.beforeCommit("published_job_vectors WHERE model")) {
       var reload = threads.submit(() -> vectors.refresh(Duration.ZERO));
       gate.await(reload);
-      long peak = heapWithFullLists(true) - plainLists;
+      long peak = heapWithFullLists(true, false) - plainLists;
+      long combined = heapWithFullLists(true, true) - plainLists;
       java.lang.ref.Reference.reachabilityFence(stalled);
       gate.open();
       reload.get();
@@ -2208,6 +2263,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       report(
           "held after 11,024 replacements: %.2f MB, with reload and 64 full lists: %.2f MB",
           worn / 1e6, peak / 1e6);
+      report("scoring 2 with reload and 64 full lists: %.2f MB", combined / 1e6);
+      assertTrue(combined <= 35_000_000, "scoring 2 heap delta " + combined);
       assertTrue(peak <= 35_000_000, "combined heap delta " + peak);
     }
   }

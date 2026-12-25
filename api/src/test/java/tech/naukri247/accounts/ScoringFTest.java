@@ -71,4 +71,45 @@ class ScoringFTest {
         "The work looks more junior than your years.",
         ScoringF.marks(full, 0.73, true, 0.0, 10).reason());
   }
+
+  @Test
+  void pagingPreservesFractionalMeaningAndMissingVectors() {
+    float[] values = {Float.NaN, -1, 0, 0.5f, Math.nextUp(0.5f), 0.6132f, 0.73f, 0.8401f, 1};
+    var packed = new byte[values.length * 3];
+    for (int i = 0; i < values.length; i++) ScoringF.store(packed, i, values[i]);
+    var parts = new Matching.Components(700, 500, 1000, 1000);
+    for (int i = 0; i < values.length; i++) {
+      double restored = ScoringF.restore(packed, i);
+      if (!(values[i] < 0.5)) assertEquals((double) values[i], restored);
+      for (boolean roles : new boolean[] {true, false}) {
+        assertEquals(
+            ScoringF.marks(parts, values[i], roles, 2.35, 1),
+            ScoringF.marks(parts, restored, roles, 2.35, 1));
+      }
+    }
+  }
+
+  @Test
+  void unrestrictedRolesAndOneSidedYearsReachTheScorer() {
+    var scorer = new Matching(new ProfileCatalog());
+    var job =
+        Matching.JobOpening.builder()
+            .employerExperience(true)
+            .experienceMin(9)
+            .jobLevel(0.0)
+            .build();
+    var signal = new JobVectors.Signal(0, true, 0.73);
+    var unbounded = Matching.SearchQuery.builder().build();
+    var score = scorer.scorePrepared(null, unbounded, job, signal);
+    assertEquals(1000, score.components().role());
+    assertEquals(64, score.score());
+    assertFalse(score.reasons().experience().contains("The work looks"));
+    var minimum = Matching.SearchQuery.builder().experience(9, null).build();
+    var maximum = Matching.SearchQuery.builder().experience(0, 9).build();
+    var lower = scorer.scorePrepared(null, minimum, job, signal);
+    var upper = scorer.scorePrepared(null, maximum, job, signal);
+    assertEquals(40, lower.score());
+    assertEquals(lower.score(), upper.score());
+    assertTrue(lower.reasons().experience().contains("The work looks more junior than your years."));
+  }
 }

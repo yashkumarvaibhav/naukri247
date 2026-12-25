@@ -103,7 +103,8 @@ final class MatchingJobsRead {
                   + " ORDER BY listed_at DESC, id DESC LIMIT ?",
               (RowCallbackHandler)
                   rs -> {
-                    if (count[0]++ < cap) score.accept(opening(rs, filters.combined), text(rs, texts));
+                    if (count[0]++ < cap)
+                      score.accept(opening(rs, filters.combined), text(rs, texts));
                   },
               args.toArray());
           return new Batch(watermark, count[0] > cap);
@@ -171,7 +172,10 @@ final class MatchingJobsRead {
             + " ORDER BY id LIMIT ?",
         (rs, i) ->
             new AlertOpening(
-                opening(rs, filters.combined), text(rs, texts), rs.getString("title"), rs.getString("company")),
+                opening(rs, filters.combined),
+                text(rs, texts),
+                rs.getString("title"),
+                rs.getString("company")),
         args.toArray());
   }
 
