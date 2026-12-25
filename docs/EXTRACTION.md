@@ -73,7 +73,10 @@ expressions with up to four intervening tokens. Pattern marks the exact occurren
 profile selections use exact normalized lookup without prose checks. Prefer the longest
 non-overlapping phrase. A registry row's `KeepLiteral` allows another explicit
 match on overlapping tokens, such as REST in “REST API development” and Integration
-testing in “system integration testing”. It never supplies an absent word. Respect comma and slash boundaries, preserving registered slash
+testing in “system integration testing”. Preserve SAP in SAP ECC, SAP PP and SAP Security,
+and Data modeling for “database design” inside “relational database design”. Do not
+infer ERP. Treat UAT in testing and rollout lists as user acceptance testing. Exclude
+environment paths, deployment targets and patching. Respect comma and slash boundaries, preserving registered slash
 terms. For example, `MS SQL` gives SQL Server and `EKS/GKE` gives two services.
 Keep the colon inside official certificate names. Distinguish banking SWIFT from the
 language and the verb “excel” from the spreadsheet. Reject ECR near engineering

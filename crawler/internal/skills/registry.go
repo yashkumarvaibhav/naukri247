@@ -450,11 +450,27 @@ func hasSwiftAppleCue(toks []string) bool {
 	return false
 }
 
+// Explicit environment nouns and patching are excluded by the registry first.
+// In a mixed list, use the activity around this occurrence to distinguish
+// acceptance tests from a path through successive deployment environments.
+var (
+	uatPath     = regexp.MustCompile(`(?:^| )(?:qa|test|sit) @ (?:and |to )?(?:prod|production)(?: |$)`)
+	uatActivity = regexp.MustCompile(`(?:^| )(?:(?:testing|sit|participat(?:e|ing) in|perform(?:ing)?|support(?:ing)?|conduct(?:ing)?) (?:\S+ ){0,2}@|@ (?:\S+ ){0,2}(?:support|testing|go live|readiness|rollout|validation|activities|sign off))(?: |$)`)
+)
+
 func (d *Dictionary) rejectSkill(toks []string, boundary []bool, cased []string, key string, h hit, window string) bool {
 	if neg := d.negative[key]; neg != nil && neg.MatchString(window) {
 		return true
 	}
 	switch key {
+	case "uat":
+		// "UAT deployments" names the target. "UAT, deployments"
+		// lists separate tasks even though the window has no punctuation.
+		next := h.i + h.n
+		if next < len(toks) && !boundary[next] && (toks[next] == "deployment" || toks[next] == "deployments") {
+			return true
+		}
+		return uatPath.MatchString(window) && !uatActivity.MatchString(window)
 	case "kong":
 		return h.i > 0 && toks[h.i-1] == "hong"
 	case "ios":
