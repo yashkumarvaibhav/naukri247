@@ -9,7 +9,7 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/jd"
-	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
+
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/parse"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
@@ -200,7 +200,7 @@ func (line *VerifyLine) countSample(ctx context.Context, c *httpclient.Client, s
 		}
 		// Different IDs sharing a canonical identity cannot prove distinct jobs.
 		checkAlias("req:", strings.TrimSpace(p.RequisitionID))
-		checkAlias("url:", normalize.ApplyURL(p.ApplyURL))
+		checkAlias("url:", applyIdentity(p))
 		line.India++
 		if !initial.Keep && !initial.NeedsJD {
 			s.Other++

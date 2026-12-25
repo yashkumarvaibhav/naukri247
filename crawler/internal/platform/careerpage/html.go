@@ -81,7 +81,13 @@ func sections(root *html.Node, split bool) []*section {
 			return false
 		}
 		if n.Type == html.TextNode {
-			s.body.WriteString(clean(n.Data))
+			if prev := n.PrevSibling; prev != nil && prev.Type == html.ElementNode {
+				switch prev.Data {
+				case "h1", "h2", "h3", "h4", "h5", "h6", "p", "div", "section", "li", "summary":
+					s.body.WriteByte('\n')
+				}
+			}
+			s.body.WriteString(strings.TrimSpace(n.Data))
 			s.body.WriteByte(' ')
 			return false
 		}

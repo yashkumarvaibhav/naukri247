@@ -77,7 +77,7 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 		SalaryPeriod:      period,
 		PostedAt:          p.PostedAt,
 		ApplyURL:          p.ApplyURL,
-		ApplyNorm:         normalize.ApplyURL(p.ApplyURL),
+		ApplyNorm:         applyIdentity(p),
 		Plain:             text,
 		HasPlain:          hasPlain,
 		Department:        p.Department,
@@ -212,4 +212,13 @@ func clamp32(n int) int32 {
 		return 2_000_000_000
 	}
 	return int32(n)
+}
+
+// A shared application destination is useful to applicants but cannot
+// establish that two postings are the same job.
+func applyIdentity(p platform.Posting) string {
+	if p.SharedApply {
+		return ""
+	}
+	return normalize.ApplyURL(p.ApplyURL)
 }
