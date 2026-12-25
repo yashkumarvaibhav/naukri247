@@ -342,3 +342,105 @@ func TestVectorViewsAreTheOnlyAPIAccess(t *testing.T) {
 		}
 	}
 }
+
+// The API may read the vectors of jobs the site shows, and nothing of the others but the news
+// that a vector is gone.
+func TestHiddenJobsShowOnlyThatTheirVectorIsGone(t *testing.T) {
+	ctx := context.Background()
+	s := testStore(t)
+	in := vectorBoard(t, s, 3)
+	fillVectors(t, s, 7)
+	manifest := HoldManifest{BatchID: "vector-hold", Jobs: []HoldJob{{JobID: 1, Action: "hold", Reason: "synthetic hold"}}}
+	if _, err := s.ApplyPublicationHolds(ctx, manifest); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE jobs.jobs SET tech_unsure = true WHERE id = 2`); err != nil {
+		t.Fatal(err)
+	}
+	hidden := readVectors(t, s, 0)
+	if len(hidden) != 3 || hidden[1].vector != nil || hidden[2].vector != nil || !bytes.Equal(hidden[3].vector, vectorOf(7)) {
+		t.Fatalf("vectors while two jobs are hidden: 1=%d 2=%d 3=%d bytes", len(hidden[1].vector), len(hidden[2].vector), len(hidden[3].vector))
+	}
+
+	// The text changes while the job is hidden. A reader learns that right away, not only when the
+	// job is back.
+	highest := max(hidden[1].revision, hidden[2].revision, hidden[3].revision)
+	in.Postings[0].Title = "Backend Engineer"
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	if news := readVectors(t, s, highest); len(news) != 1 || news[1].revision == 0 || news[1].vector != nil {
+		t.Fatalf("news about the hidden job: %+v", news)
+	}
+	if _, err := s.RollbackPublicationHolds(ctx, "vector-hold"); err != nil {
+		t.Fatal(err)
+	}
+	if back := readVectors(t, s, 0); back[1].vector != nil {
+		t.Error("a job came back with the vector of its old text")
+	}
+	// Unchanged while it was hidden: the vector is right again.
+	if _, err := s.pool.Exec(ctx, `UPDATE jobs.jobs SET tech_unsure = false WHERE id = 2`); err != nil {
+		t.Fatal(err)
+	}
+	if back := readVectors(t, s, 0); !bytes.Equal(back[2].vector, vectorOf(7)) {
+		t.Error("an unchanged job came back without its vector")
+	}
+}
+
+// A crawl holds the jobs table for a moment. The migration must not wait behind it, and with it
+// everyone who comes later.
+func TestVectorMigrationGivesUpQuickly(t *testing.T) {
+	ctx := context.Background()
+	s := testStore(t)
+	undo039(t, s)
+	t.Cleanup(func() {
+		if err := s.Migrate(ctx); err != nil {
+			t.Error(err)
+		}
+	})
+	writer, err := s.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = writer.Rollback(ctx) }()
+	if _, err := writer.Exec(ctx, `LOCK TABLE jobs.jobs IN ROW EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	began := time.Now()
+	limited, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	err = s.Migrate(limited)
+	if err == nil || !strings.Contains(err.Error(), "migration 039 changed nothing") || !strings.Contains(err.Error(), "Run migrate again") {
+		t.Fatalf("after %s: %v", time.Since(began).Round(time.Millisecond), err)
+	}
+	if took := time.Since(began); took > 10*time.Second {
+		t.Errorf("gave up after %s", took)
+	}
+	var left bool
+	if err := s.pool.QueryRow(ctx, `SELECT to_regclass('jobs.job_vectors') IS NOT NULL
+		OR EXISTS (SELECT 1 FROM jobs.schema_migrations WHERE version = '039')`).Scan(&left); err != nil || left {
+		t.Fatalf("something was left behind: %t %v", left, err)
+	}
+	if err := writer.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatalf("second try: %v", err)
+	}
+	if err := s.pool.QueryRow(ctx, `SELECT to_regclass('jobs.job_vectors') IS NOT NULL`).Scan(&left); err != nil || !left {
+		t.Fatalf("the second try did not create the table: %v", err)
+	}
+}
+
+func undo039(t *testing.T, s *Store) {
+	t.Helper()
+	if _, err := s.pool.Exec(context.Background(), `
+		DROP VIEW jobs.published_job_vectors, jobs.published_job_vector_state;
+		DROP TRIGGER job_vector_text_changed ON jobs.jobs;
+		DROP FUNCTION jobs.clear_job_vector(), jobs.job_text_hash(text, bytea);
+		DROP TABLE jobs.job_vectors, jobs.job_vector_state;
+		DROP SEQUENCE jobs.job_vector_revision;
+		DELETE FROM jobs.schema_migrations WHERE version = '039'`); err != nil {
+		t.Fatal(err)
+	}
+}

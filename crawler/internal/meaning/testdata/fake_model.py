@@ -4,6 +4,7 @@ import argparse
 import base64
 import hashlib
 import json
+import os
 import sys
 
 parser = argparse.ArgumentParser()
@@ -11,6 +12,12 @@ parser.add_argument("--device")
 # The tests choose what goes wrong through the only argument the real script has.
 mode = parser.parse_args().device
 
+if mode == "environment":
+    # Python itself may add LC_CTYPE.
+    allowed = {"PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "XDG_CACHE_HOME", "LD_LIBRARY_PATH", "OMP_NUM_THREADS",
+               "HF_HOME", "HUGGINGFACE_HUB_CACHE", "TORCH_HOME", "CUDA_CACHE_PATH"}
+    if set(os.environ) - allowed or os.environ.get("HF_HOME") != "/models":
+        sys.exit("wrong environment: " + " ".join(sorted(os.environ)))
 if mode == "crash":
     sys.exit("model files are missing")
 print(json.dumps({"model": "BAAI/bge-small-en-v1.5", "recipe": "old" if mode == "recipe" else "r1", "size": 384}), flush=True)

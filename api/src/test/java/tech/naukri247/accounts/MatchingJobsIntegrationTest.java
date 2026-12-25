@@ -9,6 +9,7 @@ import java.sql.Connection;
 import java.sql.Statement;
 import java.time.*;
 import java.util.*;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
@@ -1218,6 +1219,259 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     for (String slug : slugs(tail)) assertNotNull(card(tail, slug).get("reasons"));
   }
 
+  /**
+   * A daily reload reads the old vector and is slow. Meanwhile the text changes, one search notices
+   * it, and a second search is under way when the reload publishes what it read.
+   */
+  @Test
+  void aSlowReloadCannotBringBackTheVectorOfAnOlderText() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      job(c, 100001, "Pune", 1, 1, GO);
+    }
+    vectorsFor(100001, 10);
+    turnMeaningOn();
+    var plain = List.of("100001=62 Good match");
+    assertEquals(List.of("100001=72 Good match"), meaningPercents(person));
+
+    try (var threads = Executors.newVirtualThreadPerTaskExecutor();
+        var reading = SqlGate.before("published_job_vectors WHERE model", 1)) {
+      var reload = threads.submit(() -> vectors.refresh(Duration.ZERO));
+      reading.await(reload);
+      crawlerSql("UPDATE jobs.jobs SET title='Another synthetic engineer' WHERE id=100001");
+      assertEquals(plain, meaningPercents(person), "the first search after the change");
+      try (var asked = SqlGate.after("published_job_vectors WHERE revision >")) {
+        var second = threads.submit(() -> meaningPercents(person));
+        asked.await(second);
+        reading.open();
+        reload.get();
+        asked.open();
+        assertEquals(plain, second.get(), "the search that ran during the reload");
+      }
+      assertEquals(plain, meaningPercents(person), "the search after the reload");
+    }
+    vectors.refresh();
+    assertEquals(plain, meaningPercents(person));
+  }
+
+  /**
+   * The first search has read that the text changed, but has not used it yet. The new vector is
+   * written after 2,000 other changes, so a second search sees them first and the change of this
+   * job only on its next page.
+   */
+  @Test
+  void aHalfReadListOfChangesCannotHideANewText() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      job(c, 100001, "Pune", 1, 1, GO);
+    }
+    otherJobs(2_000);
+    vectorsFor(100001, 10);
+    turnMeaningOn();
+    assertEquals(List.of("100001=72 Good match"), meaningPercents(person));
+    crawlerSql("UPDATE jobs.jobs SET title='Another synthetic engineer' WHERE id=100001");
+
+    try (var threads = Executors.newVirtualThreadPerTaskExecutor();
+        var asked = SqlGate.after("published_job_vectors WHERE revision >");
+        var nextPage = SqlGate.before("published_job_vectors WHERE revision >", 3)) {
+      var first = threads.submit(() -> meaningPercents(person));
+      asked.await(first);
+      otherVectors();
+      vectorsFor(100001, -10);
+      var second = threads.submit(() -> meaningPercents(person));
+      nextPage.await(second);
+      asked.open();
+      assertEquals(List.of("100001=62 Good match"), first.get());
+      nextPage.open();
+      // Before or after the new vector, but never the 72 of the old text.
+      assertTrue(
+          Set.of("100001=62 Good match", "100001=52 Possible match")
+              .contains(second.get().getFirst()),
+          second.get().toString());
+    }
+    vectors.refresh();
+    assertEquals(List.of("100001=52 Possible match"), meaningPercents(person));
+  }
+
+  /** Points belong to a version of the text. The order of the list stays. */
+  @Test
+  void aNewTextLosesItsPointsOnEveryPage() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    var points = new ArrayList<Integer>();
+    try (var c = crawler()) {
+      for (int id = 100001; id <= 100024; id++) {
+        job(c, id, "Pune", 1, 1, GO);
+        points.addAll(List.of(id, id % 2 == 0 ? 4 : -4));
+      }
+    }
+    vectorsFor(points.stream().mapToInt(Integer::intValue).toArray());
+    turnMeaningOn();
+    String filters = "\"experienceMin\":0,\"experienceMax\":1";
+    try (var threads = Executors.newVirtualThreadPerTaskExecutor();
+        var reading = SqlGate.before("WITH ORDINALITY AS ranked", 1)) {
+      // The text changes after the ranking and before the cards of the first page are read.
+      var search = threads.submit(() -> page(person, search(filters, null)));
+      reading.await(search);
+      crawlerSql("UPDATE jobs.jobs SET title='Another synthetic engineer' WHERE id=100024");
+      crawlerSql("UPDATE jobs.jobs SET description_hash=sha256('new') WHERE id=100009");
+      reading.open();
+      var first = search.get();
+      assertEquals(
+          List.of("100024=62 Good match", "100022=66 Good match"), percents(first).subList(0, 2));
+      assertEquals(
+          List.of("100011=58 Possible match", "100009=62 Good match"),
+          percents(first).subList(18, 20));
+      for (String slug : slugs(first)) assertNotNull(card(first, slug).get("reasons"));
+
+      crawlerSql("UPDATE jobs.jobs SET title='Another synthetic engineer' WHERE id=100007");
+      crawlerSql("UPDATE jobs.jobs SET description_hash=sha256('new') WHERE id=100005");
+      // Neither a vector for the new text nor another one for the old text changes this list.
+      vectorsFor(100005, 15, 100003, 15);
+      vectors.refresh();
+      var tail = page(person, search(filters, (String) first.get("next")));
+      assertEquals(
+          List.of(
+              "100007=62 Good match",
+              "100005=62 Good match",
+              "100003=58 Possible match",
+              "100001=58 Possible match"),
+          percents(tail));
+      for (String slug : slugs(tail)) assertNotNull(card(tail, slug).get("reasons"));
+    }
+  }
+
+  /** Nobody can read the vectors. All other queries work. */
+  @Test
+  void aBlockedVectorTableCostsNoSearchItsScores() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      job(c, 100001, "Pune", 1, 1, STACK);
+      job(c, 100002, "Pune", 1, 1, GO);
+    }
+    String years = "\"experienceMin\":0,\"experienceMax\":1";
+    var filters = Profiles.JSON.readTree(search(years, null)).path("filters");
+    searchData(200, "PUT", "/default", person, "{\"version\":0,\"filters\":" + filters + "}");
+    String path = "/api/jobs?q=Synthetic+engineer";
+    vectorsFor(100001, -10, 100002, 15);
+    turnMeaningOn();
+    var moved = List.of("100002=77 Good match", "100001=75 Good match");
+    var plain = List.of("100001=85 Strong match", "100002=62 Good match");
+    assertEquals(moved, meaningPercents(person));
+    try (var c = crawler();
+        var s = c.createStatement()) {
+      c.setAutoCommit(false);
+      s.execute("LOCK TABLE jobs.job_vectors, jobs.job_vector_state IN ACCESS EXCLUSIVE MODE");
+      long start = System.nanoTime();
+      var ranked = page(person, search(years, null));
+      long forYou = millisSince(start);
+      for (int i = 0; i < 3; i++) {
+        var all = browse(person, path);
+        for (String slug : slugs(ranked)) assertSameScore(all, ranked, slug);
+      }
+      assertEquals(moved, percents(ranked));
+      assertTrue(forYou < 1_000, "For you took " + forYou + " ms");
+
+      // The background step gives up after its own short limit, and today's scores take over.
+      start = System.nanoTime();
+      vectors.refresh();
+      long refresh = millisSince(start);
+      assertTrue(refresh < 4_000, "the background step held a connection for " + refresh + " ms");
+      clock.advance(Duration.ofSeconds(61));
+      ranked = page(person, search(years, null));
+      assertEquals(plain, percents(ranked));
+      var all = browse(person, path);
+      for (String slug : slugs(ranked)) assertSameScore(all, ranked, slug);
+      c.rollback();
+    }
+    vectors.refresh();
+    assertEquals(moved, meaningPercents(person));
+  }
+
+  @Test
+  void switchedOffEveryAnswerIsTheOneFromBeforeTheFeature() throws Exception {
+    fixedJobs();
+    vectorsFor(LongStream.range(0, 50).mapToInt(i -> i % 2 == 0 ? 100001 + (int) i / 2 : i % 4 == 1 ? 15 : -15).toArray());
+    turnMeaningOn();
+    meaning.use(null);
+    vectors.refresh();
+    assertAsBeforeMeaning("searches-before-meaning.json", answersForFixedSearches());
+  }
+
+  private void fixedJobs() throws Exception {
+    String[] facts = {GO, STACK, PYTHON, SUGGESTION, "{}"};
+    String[] cities = {"Pune", "Mumbai", "Pune", "Bengaluru"};
+    try (var c = crawler();
+        var s = c.createStatement()) {
+      for (int i = 0; i < 25; i++) {
+        Integer years = i % 4 == 3 ? null : Integer.valueOf(i % 7);
+        Integer most = years == null || i % 5 == 0 ? null : Integer.valueOf(years + i % 3);
+        job(c, 100001 + i, cities[i % 4], years, most, facts[i % 5]);
+      }
+      s.executeUpdate(
+          """
+          UPDATE jobs.jobs SET posted_at=posted_at - id % 9 * interval '1 day',
+            subdomains=CASE WHEN id % 8 = 0 THEN '{frontend}'::text[] ELSE subdomains END
+          WHERE id BETWEEN 100001 AND 100025
+          """);
+    }
+  }
+
+  /**
+   * Every answer for two people, the fixed jobs and a list of searches, page by page, then All jobs.
+   * Left out: cursors and the times of the search and of the last check, which differ in every run.
+   */
+  private JsonNode answersForFixedSearches() throws Exception {
+    String years = "\"experienceMin\":0,\"experienceMax\":3";
+    String anywhere =
+        "\"experienceMin\":null,\"experienceMax\":null,\"locations\":[],\"remoteIndia\":false";
+    var searches =
+        List.of(
+            search(years, null),
+            search(anywhere, null),
+            search(anywhere, null).replace("\"showMore\":true", "\"showMore\":false"),
+            search(anywhere + ",\"sort\":\"newest\"", null),
+            search(anywhere + ",\"minimumMatchPercent\":60", null),
+            search(anywhere + ",\"useEstimatedExperience\":true,\"roles\":[\"frontend\"]", null));
+    var answers = Profiles.JSON.createArrayNode();
+    for (var skill : List.of("Go", "Python")) {
+      var person = user(true);
+      save(person, 0, skill, skill.equals("Go") ? 2 : 6);
+      for (String search : searches) {
+        clock.advance(Duration.ofSeconds(61));
+        String cursor = "";
+        do {
+          String body = search.substring(0, search.length() - 1) + cursor + "}";
+          var page = (ObjectNode) Profiles.JSON.readTree(post(person, body).body());
+          var next = page.path("next");
+          cursor = next.isString() ? ",\"cursor\":\"" + next.asText() + "\"" : "";
+          answers.add(withoutTimesAndCursors(page));
+        } while (!cursor.isEmpty());
+      }
+      var saved = Profiles.JSON.readTree(searches.get(1)).path("filters");
+      searchData(200, "PUT", "/default", person, "{\"version\":0,\"filters\":" + saved + "}");
+      String after = "";
+      do {
+        String path = "/api/jobs?q=Synthetic+engineer" + after;
+        var page = (ObjectNode) Profiles.JSON.readTree(get(person, path).body());
+        var next = page.path("next");
+        after = next.isString() ? "&after=" + next.asText() : "";
+        answers.add(withoutTimesAndCursors(page));
+      } while (!after.isEmpty());
+    }
+    return answers;
+  }
+
+  private static ObjectNode withoutTimesAndCursors(ObjectNode page) {
+    assertTrue(page.path("jobs").isArray(), page.toString());
+    for (String varies : List.of("next", "prev", "snapshotAt")) page.remove(varies);
+    for (var card : page.path("jobs")) ((ObjectNode) card).remove("lastCheckedAt");
+    return page;
+  }
+
   @Test
   void switchedOffTheVectorsAreNeitherReadNorNoticed() throws Exception {
     var person = user(true);
@@ -1507,6 +1761,41 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         assertEquals(1, ps.executeUpdate());
       }
     }
+  }
+
+  private static void crawlerSql(String sql) throws Exception {
+    try (var c = crawler();
+        var s = c.createStatement()) {
+      s.executeUpdate(sql);
+    }
+  }
+
+  /** Copies of job 100001 from 100002 on. The site does not show them, the vector table does. */
+  private static void otherJobs(int count) throws Exception {
+    crawlerSql(
+        """
+        INSERT INTO jobs.jobs
+          (id, company_id, title, locations, country_codes, work_mode, job_type, posted_at,
+           first_seen_at, description_hash, content_hash, domains, subdomains, tech_unsure)
+        OVERRIDING SYSTEM VALUE
+        SELECT g, company_id, 'Hidden engineer ' || g, locations, country_codes, work_mode, job_type,
+          posted_at, first_seen_at, description_hash, content_hash, domains, subdomains, true
+        FROM jobs.jobs CROSS JOIN generate_series(100002, 100001 + %d) AS g WHERE id=100001
+        """
+            .formatted(count));
+  }
+
+  /** One new vector for each of {@link #otherJobs}, in one statement. */
+  private static void otherVectors() throws Exception {
+    crawlerSql(
+        """
+        INSERT INTO jobs.job_vectors (job_id, model, recipe, text_hash, vector)
+        SELECT id, 'BAAI/bge-small-en-v1.5', 'r1', jobs.job_text_hash(title, description_hash),
+               decode(repeat(md5(id::text), 24), 'hex')
+        FROM jobs.jobs WHERE id > 100001 AND tech_unsure
+        ON CONFLICT (job_id) DO UPDATE SET vector=EXCLUDED.vector,
+          revision=nextval('jobs.job_vector_revision')
+        """);
   }
 
   private record User(long id, String token) {}

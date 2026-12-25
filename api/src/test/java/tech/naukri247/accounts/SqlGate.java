@@ -1,0 +1,115 @@
+package tech.naukri247.accounts;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+import java.sql.*;
+import java.util.List;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.sql.DataSource;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
+
+/**
+ * A barrier for tests. It stops the first thread that runs a chosen SQL statement, right before or
+ * right after it, so that searches, reloads and edits meet in a fixed order instead of by luck.
+ */
+final class SqlGate implements AutoCloseable {
+  private static final long PATIENCE = TimeUnit.SECONDS.toNanos(20);
+  private static final List<SqlGate> CLOSED = new CopyOnWriteArrayList<>();
+
+  private final String part;
+  private final boolean after;
+  private final int stopAt;
+  private final AtomicInteger seen = new AtomicInteger();
+  private final CountDownLatch reached = new CountDownLatch(1);
+  private final CountDownLatch open = new CountDownLatch(1);
+
+  private SqlGate(String part, boolean after, int stopAt) {
+    this.part = part;
+    this.after = after;
+    this.stopAt = stopAt;
+    CLOSED.add(this);
+  }
+
+  /** Stops the thread that is about to run the {@code number}th statement containing this text. */
+  static SqlGate before(String part, int number) {
+    return new SqlGate(part, false, number);
+  }
+
+  /** Stops the thread that has just run a statement containing this text. */
+  static SqlGate after(String part) {
+    return new SqlGate(part, true, 1);
+  }
+
+  /** Stops nobody. */
+  static SqlGate counter(String part) {
+    return new SqlGate(part, false, 0);
+  }
+
+  int seen() {
+    return seen.get();
+  }
+
+  /** Returns when a thread stands at the gate, or when the work ends without ever passing it. */
+  void await(Future<?> work) throws InterruptedException {
+    long start = System.nanoTime();
+    while (!reached.await(5, TimeUnit.MILLISECONDS) && !work.isDone())
+      assertTrue(System.nanoTime() - start < PATIENCE, "nobody ran: " + part);
+  }
+
+  void open() {
+    open.countDown();
+  }
+
+  @Override
+  public void close() {
+    CLOSED.remove(this);
+    open();
+  }
+
+  private static void pass(String sql, boolean after) throws InterruptedException {
+    for (var gate : CLOSED) {
+      if (gate.after != after || !sql.contains(gate.part)) continue;
+      if (gate.seen.incrementAndGet() != gate.stopAt) continue;
+      gate.reached.countDown();
+      assertTrue(gate.open.await(PATIENCE, TimeUnit.NANOSECONDS), "never opened: " + gate.part);
+    }
+  }
+
+  static DataSource watch(DataSource source) {
+    return new DelegatingDataSource(source) {
+      @Override
+      public Connection getConnection() throws SQLException {
+        return watch(Connection.class, super.getConnection(), null);
+      }
+    };
+  }
+
+  private static <T> T watch(Class<T> type, T target, String prepared) {
+    return type.cast(
+        Proxy.newProxyInstance(
+            SqlGate.class.getClassLoader(),
+            new Class<?>[] {type},
+            (self, method, args) -> {
+              String name = method.getName();
+              if (name.equals("equals")) return self == args[0];
+              String text = args != null && args[0] instanceof String first ? first : prepared;
+              boolean runs = name.startsWith("execute") && text != null;
+              if (runs) pass(text, false);
+              Object result;
+              try {
+                result = method.invoke(target, args);
+              } catch (InvocationTargetException e) {
+                throw e.getCause();
+              }
+              if (runs) pass(text, true);
+              if (name.equals("prepareStatement"))
+                return watch(PreparedStatement.class, (PreparedStatement) result, text);
+              if (name.equals("createStatement"))
+                return watch(Statement.class, (Statement) result, null);
+              return result;
+            }));
+  }
+}

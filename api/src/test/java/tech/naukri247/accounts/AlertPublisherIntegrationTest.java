@@ -212,35 +212,7 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
 
   @Test
   void digestsUseTheMovedPercent() throws Exception {
-    var user = user("meaning", true);
-    optIn(user);
-    clock.advance(Duration.ofMinutes(1));
-    // 79 and 80 by the rules alone, so only the second one would be Strong.
-    job(
-        1,
-        "Bengaluru",
-        clock.instant(),
-        List.of("Required0", "Required1", "Unmatched0"),
-        List.of("Preferred0", "Unmatched1", "Unmatched2"));
-    job(2, "Bengaluru", clock.instant(), STRONG, List.of());
-    // This profile has custom skills only. Its vector comes from the target role.
-    float[] profile = meaning.table().profile(List.of(), List.of("backend"));
-    for (int number : new int[] {1, 2}) {
-      var vector = MeaningTest.jobVectorFor(profile, number == 1 ? 1 : -1);
-      crawlerSql(
-          """
-          INSERT INTO jobs.job_vectors (job_id, model, recipe, text_hash, vector)
-          SELECT id, 'BAAI/bge-small-en-v1.5', 'r1', jobs.job_text_hash(title, description_hash),
-                 decode('%s', 'hex') FROM jobs.jobs WHERE id=%d
-          """
-              .formatted(HexFormat.of().formatHex(vector), BASE + number));
-    }
-    crawlerSql(
-        """
-        INSERT INTO jobs.job_vector_state
-          (model, recipe, finished_at, published_jobs, jobs_with_vector)
-        VALUES ('BAAI/bge-small-en-v1.5', 'r1', now(), 10, 10)
-        """);
+    var user = twoJobsWithVectors();
     try {
       meaning.use(MeaningTest.RULE);
       vectors.refresh();
@@ -252,10 +224,115 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
       dispatch(publisher);
       assertEquals(List.of(BASE + 1), mail.ids(0));
     } finally {
-      meaning.use(null);
-      vectors.refresh();
-      crawlerSql("DELETE FROM jobs.job_vector_state");
+      switchMeaningOff();
     }
+  }
+
+  @Test
+  void aBlockedVectorTableNeitherDelaysNorChangesTheDigest() throws Exception {
+    var user = twoJobsWithVectors();
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement()) {
+      meaning.use(MeaningTest.RULE);
+      vectors.refresh();
+      c.setAutoCommit(false);
+      s.execute("LOCK TABLE jobs.job_vectors, jobs.job_vector_state IN ACCESS EXCLUSIVE MODE");
+      long start = System.nanoTime();
+      dispatch(publisher);
+      long took = Duration.ofNanos(System.nanoTime() - start).toMillis();
+      c.rollback();
+      assertEquals(List.of(BASE + 1), mail.ids(0));
+      assertEquals("accepted", outcome(user));
+      assertEquals(BASE + 2, checkpoint(user));
+      assertTrue(took < 1_000, "took " + took + " ms");
+    } finally {
+      switchMeaningOff();
+    }
+  }
+
+  /** 79 and 80 by the rules alone, so only the second job is Strong. The vectors swap them. */
+  private User twoJobsWithVectors() throws Exception {
+    var user = user("meaning", true);
+    optIn(user);
+    clock.advance(Duration.ofMinutes(1));
+    job(
+        1,
+        "Bengaluru",
+        clock.instant(),
+        List.of("Required0", "Required1", "Unmatched0"),
+        List.of("Preferred0", "Unmatched1", "Unmatched2"));
+    job(2, "Bengaluru", clock.instant(), STRONG, List.of());
+    vector(1, 1);
+    vector(2, -1);
+    crawlerSql(
+        """
+        INSERT INTO jobs.job_vector_state
+          (model, recipe, finished_at, published_jobs, jobs_with_vector)
+        VALUES ('BAAI/bge-small-en-v1.5', 'r1', now(), 10, 10)
+        """);
+    return user;
+  }
+
+  /** This profile has custom skills only. Its vector comes from the target role. */
+  private void vector(int number, int points) throws Exception {
+    float[] profile = meaning.table().profile(List.of(), List.of("backend"));
+    crawlerSql(
+        """
+        INSERT INTO jobs.job_vectors (job_id, model, recipe, text_hash, vector)
+        SELECT id, 'BAAI/bge-small-en-v1.5', 'r1', jobs.job_text_hash(title, description_hash),
+               decode('%s', 'hex') FROM jobs.jobs WHERE id=%d
+        """
+            .formatted(
+                HexFormat.of().formatHex(MeaningTest.jobVectorFor(profile, points)),
+                BASE + number));
+  }
+
+  private void switchMeaningOff() throws Exception {
+    meaning.use(null);
+    vectors.refresh();
+    crawlerSql("DELETE FROM jobs.job_vector_state");
+  }
+
+  @Test
+  void switchedOffTheDigestsAreTheOnesFromBeforeTheFeature() throws Exception {
+    assertAsBeforeMeaning("digests-before-meaning.json", answersForFixedDigests());
+  }
+
+  /** The mails and checkpoints of three days, the last two with a minimum match. */
+  private JsonNode answersForFixedDigests() throws Exception {
+    var user = user("recorded", true);
+    optIn(user);
+    clock.advance(Duration.ofMinutes(1));
+    for (int i = 1; i <= 12; i++)
+      job(
+          i,
+          i % 5 == 0 ? "Pune" : "Bengaluru",
+          clock.instant(),
+          i % 4 == 0
+              ? List.of("Required0", "Unmatched0", "Unmatched1")
+              : List.of("Required0", "Required1", i % 2 == 0 ? "Required2" : "Unmatched0"),
+          i % 3 == 0 ? List.of("Preferred0", "Unmatched1") : List.of("Unmatched" + i));
+    for (int i = 1; i <= 12; i++) vector(i, i % 2 == 0 ? 15 : -15);
+    var answers = Profiles.JSON.createArrayNode();
+    dispatch(publisher);
+    answers.addObject().put("mails", mail.messages.size()).put("seen", checkpoint(user));
+    long version = 0;
+    int number = 13;
+    for (int minimum : new int[] {78, 81}) {
+      String search = "{\"minimumMatchPercent\":" + minimum + "}";
+      long known = version;
+      version =
+          accounts
+              .transaction(() -> searches.saveDefault(user.id, known, filters(search)))
+              .version();
+      clock.advance(Duration.ofDays(1));
+      job(number++, "Bengaluru", clock.instant(), REQUIRED.subList(0, 5), KNOWN_PREFERRED);
+      job(number++, "Bengaluru", clock.instant(), STRONG, List.of());
+      dispatch(publisher);
+      answers.addObject().put("mails", mail.messages.size()).put("seen", checkpoint(user));
+    }
+    for (var sent : mail.messages) answers.add(sent.text);
+    return answers;
   }
 
   @Test

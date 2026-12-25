@@ -105,6 +105,14 @@ func TestRunHonoursTheLimitAndASecondCopy(t *testing.T) {
 	if result, err := Run(t.Context(), m, opt); err != nil || result.Pending != 9 || result.Saved != 4 || m.vectors[9] == nil || m.vectors[1] != nil {
 		t.Fatalf("limit: %+v %v", result, err)
 	}
+	// Five jobs are left, so this was not a finished run and must not feed the API's safety stop.
+	if m.finished != 0 {
+		t.Error("a run cut short by the limit counts as finished")
+	}
+	opt.Limit = 5
+	if result, err := Run(t.Context(), m, opt); err != nil || result.Saved != 5 || m.finished != 1 {
+		t.Fatalf("a limit that leaves nothing behind: %+v %v finished=%d", result, err, m.finished)
+	}
 	busy := newMemoryStore(3)
 	busy.busy = true
 	if _, err := Run(t.Context(), busy, options("cpu")); !errors.Is(err, ErrRunning) || busy.finished != 0 || busy.saves != 0 {
@@ -134,6 +142,18 @@ func TestRunKeepsFinishedBatchesWhenLaterOnesFail(t *testing.T) {
 	lost.failSave = 2
 	if result, err := Run(t.Context(), lost, options("cpu")); err == nil || result.Saved != BatchSize || lost.finished != 0 {
 		t.Fatalf("database lost: %+v %v", result, err)
+	}
+}
+
+// The fake model fails when it finds a variable outside its own short list.
+func TestTheModelGetsNoCredentials(t *testing.T) {
+	for _, name := range []string{"DATABASE_URL", "NAUKRI247_ENV_FILE", "NAUKRI247_R2_SECRET", "PGPASSWORD", "AWS_SECRET_ACCESS_KEY", "HTTPS_PROXY"} {
+		t.Setenv(name, "postgres://user:synthetic-secret@db.example/jobs")
+	}
+	t.Setenv("HF_HOME", "/models")
+	m := newMemoryStore(3)
+	if result, err := Run(t.Context(), m, options("environment")); err != nil || result.Saved != 3 {
+		t.Fatalf("%+v %v", result, err)
 	}
 }
 
