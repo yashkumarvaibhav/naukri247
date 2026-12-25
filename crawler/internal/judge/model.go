@@ -49,7 +49,7 @@ func (m *Model) launch(ctx context.Context) error {
 	}
 	cmd := exec.CommandContext(ctx, m.Python, "-I", "-B", script, "--adapter", m.Adapter) // #nosec G204 -- operator-supplied interpreter and model path only
 	cmd.Env = []string{"CUDA_VISIBLE_DEVICES=0", "HF_HUB_OFFLINE=1", "TRANSFORMERS_OFFLINE=1", "VLLM_NO_USAGE_STATS=1", "DO_NOT_TRACK=1", "VLLM_LOGGING_LEVEL=ERROR", "VLLM_HOST_IP=127.0.0.1", "TOKENIZERS_PARALLELISM=false", "OMP_NUM_THREADS=2"}
-	for _, key := range []string{"PATH", "HOME", "LANG", "TMPDIR", "LD_LIBRARY_PATH", "HF_HOME", "HF_HUB_CACHE", "HUGGINGFACE_HUB_CACHE", "XDG_CACHE_HOME", "CUDA_CACHE_PATH", "TORCH_HOME", "VLLM_CACHE_ROOT"} {
+	for _, key := range []string{"PATH", "HOME", "LANG", "TMPDIR", "LD_LIBRARY_PATH", "HF_HOME", "HF_HUB_CACHE", "HUGGINGFACE_HUB_CACHE", "XDG_CACHE_HOME", "CUDA_CACHE_PATH", "TORCH_HOME", "VLLM_CACHE_ROOT", "TRITON_HOME", "TRITON_CACHE_DIR", "FLASHINFER_WORKSPACE_BASE", "TORCHINDUCTOR_CACHE_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME"} {
 		if value, ok := os.LookupEnv(key); ok {
 			cmd.Env = append(cmd.Env, key+"="+value)
 		}

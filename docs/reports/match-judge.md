@@ -41,7 +41,7 @@ Use a single advisory-locked crawler with bounded batches and a durable daily co
 | Weight or tokenizer pins | Change `PINS` and, for a new base snapshot, `REVISION` at the top of `crawler/tools/judge/model.py`. Supply the new adapter directory to the command. If the base family changes, update the cache directory and inference configuration in `run`. A change in file count also needs the count checks in `verify` and `parity_test.py`. |
 | Prompt or facts | Update `JudgeFacts.java`, `model.py` and `crawler/tools/judge/parity.json` as applicable. Check both parity suites and the synthetic request expectations. Update SPEC MA-15 and this report with the new contract. |
 
-For changed weights, tokenizer, prompt or grade semantics, bump the version. Stop the previous worker, keep review disabled during installation, deploy compatible components and repeat the pilot. Prior-version grades cannot affect the new decision. The next refill drops obsolete requests across the retained keys.
+For changed weights, tokenizer, prompt or grade semantics, bump the version. Stop the previous worker, keep review disabled during installation, deploy compatible components and repeat the pilot. Prior-version grades cannot affect the new decision. The next refill drops obsolete requests across the retained keys. The two adapter pins were swapped in the first version and corrected on 2026-12-25 after the real model refused to start.
 
 ## Evidence
 
