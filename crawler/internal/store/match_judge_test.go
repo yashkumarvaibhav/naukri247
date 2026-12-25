@@ -3,13 +3,15 @@ package store
 import (
 	"context"
 	"errors"
-	"github.com/yashkumarvaibhav/naukri247/crawler/internal/judge"
 	"testing"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/judge"
 )
 
 type testJudge func([]judge.Input) ([]float64, error)
 
-func (testJudge) Close()                                                          {}
+func (testJudge) Close() {}
+
 func (fn testJudge) Grade(_ context.Context, in []judge.Input) ([]float64, error) { return fn(in) }
 
 func TestJudgeConsumption(t *testing.T) {

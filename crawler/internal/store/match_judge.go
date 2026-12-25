@@ -3,9 +3,10 @@ package store
 import (
 	"context"
 	"errors"
+	"time"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/judge"
-	"time"
 )
 
 const JudgeDaily = 10000
@@ -115,20 +116,34 @@ func publishGrades(ctx context.Context, db *pgx.Conn, day time.Time, keys []judg
 		if err := tx.QueryRow(ctx, `SELECT (now() AT TIME ZONE 'UTC')::date=$1`, day).Scan(&same); err != nil || !same {
 			return err
 		}
+		// Consume exactly this batch. Never publish after the corresponding
+		// request disappeared, even if inference started before account deletion.
+		tokens := make([]string, len(keys))
+		ids := make([]int64, len(keys))
+		texts := make([]int64, len(keys))
 		for i, k := range keys {
-			tag, err := tx.Exec(ctx, `WITH taken AS (
- DELETE FROM jobs.judge_requests WHERE token=$1 AND job_id=$2 AND text_version=$3 AND judge_version=$4
- RETURNING token,job_id,text_version,judge_version)
- INSERT INTO jobs.judge_answers(token,job_id,text_version,judge_version,grade)
- SELECT t.token,t.job_id,t.text_version,t.judge_version,$5 FROM taken t
- JOIN jobs.published_matching_jobs p ON p.id=t.job_id AND p.text_version=t.text_version
- ON CONFLICT DO NOTHING`, k.token, k.job, k.text, judge.Version, grades[i])
-			if err != nil {
-				return err
-			}
-			count += int(tag.RowsAffected())
+			tokens[i], ids[i], texts[i] = k.token, k.job, k.text
 		}
-		_, err := tx.Exec(ctx, `UPDATE jobs.judge_state SET last_run=now(),utc_day=$1,answered=
+		tag, err := tx.Exec(ctx, `
+            WITH batch AS (
+                SELECT token::uuid, job_id, text_version, grade
+                FROM unnest($1::text[], $2::bigint[], $3::bigint[], $4::float8[])
+                    b(token,job_id,text_version,grade)
+            ), taken AS (
+                DELETE FROM jobs.judge_requests r USING batch b
+                WHERE r.token=b.token AND r.job_id=b.job_id AND r.text_version=b.text_version
+                  AND r.judge_version=$5
+                RETURNING r.token,r.job_id,r.text_version,r.judge_version,b.grade
+            )
+            INSERT INTO jobs.judge_answers(token,job_id,text_version,judge_version,grade)
+            SELECT t.token,t.job_id,t.text_version,t.judge_version,t.grade FROM taken t
+            JOIN jobs.published_matching_jobs p ON p.id=t.job_id AND p.text_version=t.text_version
+            ON CONFLICT DO NOTHING`, tokens, ids, texts, grades, judge.Version)
+		if err != nil {
+			return err
+		}
+		count = int(tag.RowsAffected())
+		_, err = tx.Exec(ctx, `UPDATE jobs.judge_state SET last_run=now(),utc_day=$1,answered=
  CASE WHEN utc_day=$1 THEN answered ELSE 0 END + $2`, day, count)
 		return err
 	})

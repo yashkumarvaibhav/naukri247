@@ -32,6 +32,7 @@ type Model struct {
 	Python, Adapter string
 	cmd             *exec.Cmd
 	in              io.WriteCloser
+	pipe            io.ReadCloser
 	out             *bufio.Reader
 	sequence        int
 	// Tests use a stand-in without needing user namespaces or GPUs on the CI host.
@@ -73,7 +74,7 @@ func (m *Model) launch(ctx context.Context) error {
 	if err = cmd.Start(); err != nil {
 		return errModel
 	}
-	m.cmd, m.in, m.out = cmd, in, bufio.NewReaderSize(out, 8192)
+	m.cmd, m.in, m.pipe, m.out = cmd, in, out, bufio.NewReaderSize(out, 8192)
 	if m.start == 0 {
 		m.start = 3 * time.Minute
 	}
@@ -108,6 +109,8 @@ func (m *Model) within(ctx context.Context, d time.Duration, fn func() error) er
 		return err
 	case <-wait.Done():
 		_ = m.cmd.Cancel()
+		_ = m.in.Close()
+		_ = m.pipe.Close()
 		<-done
 		return errModel
 	}
