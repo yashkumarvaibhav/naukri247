@@ -134,6 +134,7 @@ type Response struct {
 	Header        http.Header
 	Body          []byte
 	ETag          string
+	FinalURL      string
 	familyRetryAt time.Time
 }
 
@@ -541,6 +542,9 @@ func (c *Client) onceWithClient(ctx context.Context, client *http.Client, method
 	}
 	defer resp.Body.Close()
 	out := Response{Status: resp.StatusCode, Header: resp.Header.Clone(), ETag: resp.Header.Get("ETag")}
+	if resp.Request != nil && resp.Request.URL != nil {
+		out.FinalURL = resp.Request.URL.String()
+	}
 	if retryable(out.Status) {
 		if body, ok := resp.Body.(*limitedBody); ok {
 			out.familyRetryAt = body.rateLimitedUntil

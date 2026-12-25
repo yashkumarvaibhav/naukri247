@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 
@@ -26,6 +28,10 @@ type page struct {
 var validID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$`)
 var errInvalid = platform.ErrInvalidPortal
 var errMissingPage = errors.New("page absent from capture")
+
+// ErrJobGone reports a job detail page that returned 404/410, redirected away
+// from the job, or explicitly stated the job is no longer available.
+var ErrJobGone = fmt.Errorf("job no longer available: %w", errInvalid)
 
 func (s Source) live(ctx context.Context, c *httpclient.Client, b platform.Board) request {
 	origin := "https://" + b.Token
@@ -57,11 +63,46 @@ func (s Source) live(ctx context.Context, c *httpclient.Client, b platform.Board
 		if err != nil {
 			return nil, err
 		}
+		if (res.Status == http.StatusNotFound || res.Status == http.StatusGone) && s == platform.SuccessFactors && isSFJobURL(u, origin) {
+			return nil, fmt.Errorf("%w: %w", ErrJobGone, &httpclient.StatusError{Status: res.Status})
+		}
 		if res.Status != 200 {
 			return nil, &httpclient.StatusError{Status: res.Status}
 		}
+		if s == platform.SuccessFactors && isSFJobURL(u, origin) && res.FinalURL != "" {
+			fin := res.FinalURL
+			if base != origin && strings.HasPrefix(fin, base) {
+				fin = origin + strings.TrimPrefix(fin, base)
+			}
+			if sfRedirectedAway(u, fin) {
+				return nil, ErrJobGone
+			}
+		}
 		return res.Body, nil
 	}
+}
+
+func isSFJobURL(raw, origin string) bool {
+	if !strings.HasPrefix(raw, origin+"/") {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	_, _, ok := sfJobPathParts(u.Path)
+	return ok
+}
+
+func sfRedirectedAway(requestedURL, finalURL string) bool {
+	reqU, err1 := url.Parse(requestedURL)
+	finU, err2 := url.Parse(finalURL)
+	if err1 != nil || err2 != nil || finU.Scheme != reqU.Scheme || !strings.EqualFold(finU.Host, reqU.Host) {
+		return true
+	}
+	reqID, _, ok1 := sfJobPathParts(reqU.Path)
+	finID, _, ok2 := sfJobPathParts(finU.Path)
+	return !ok1 || !ok2 || finID != reqID
 }
 func (s Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board) (platform.Result, error) {
 	return list(string(s), b, s.live(ctx, c, b))
@@ -105,7 +146,7 @@ func detail(kind string, b platform.Board, p *platform.Posting, read request) er
 	if kind == platform.Oracle {
 		return oracleDetail(b, p, read)
 	}
-	if !strings.HasPrefix(p.ApplyURL, "https://"+b.Token+"/job/") {
+	if !isSFJobURL(p.ApplyURL, "https://"+b.Token) {
 		return errInvalid
 	}
 	data, err := read(p.ApplyURL, nil)
@@ -127,10 +168,12 @@ func pages(width, limit int, fetch func(int) (page, error)) (platform.Result, er
 		limit = 1000
 	}
 	var out platform.Result
-	seen := map[string]string{}
+	seen := map[string]int{}
+	fetched := map[int]bool{}
 	total, n := -1, 1
 	only := false
 	declared := -1
+	lastConfirmed := false
 	var suspect, other []int
 	repairing := false
 	read := func(i int) error {
@@ -141,39 +184,52 @@ func pages(width, limit int, fetch func(int) (page, error)) (platform.Result, er
 		if p.total < 0 || p.total > 10000000 {
 			return errInvalid
 		}
+		fetched[i] = true
 		if total < 0 {
 			declared = p.total
 			total, only = p.total, p.pagesOnly
 			n = max(1, (total+width-1)/width)
 			if !only {
-				out.ListedTotal = &total
+				t := total
+				out.ListedTotal = &t
 			}
-		} else if only != p.pagesOnly || declared != p.total {
-			return errInvalid
+		} else {
+			if only != p.pagesOnly {
+				return errInvalid
+			}
+			if p.total != declared {
+				declared = p.total
+				n = max(1, (p.total+width-1)/width)
+				total = p.total
+				if !only {
+					t := total
+					out.ListedTotal = &t
+				} else {
+					out.ListedTotal = nil
+					lastConfirmed = false
+				}
+			}
 		}
 		if only && i == n-1 {
 			if len(p.rows) == 0 || len(p.rows) > width {
 				return errInvalid
 			}
-			if out.ListedTotal != nil && total != i*width+len(p.rows) {
-				return errInvalid
-			}
 			total = i*width + len(p.rows)
-			out.ListedTotal = &total
+			t := total
+			out.ListedTotal = &t
+			lastConfirmed = true
 		}
-		gap := len(p.rows) != min(width, total-i*width)
+		gap := len(p.rows) != min(width, max(0, total-i*width))
 		for _, row := range p.rows {
 			if !validID.MatchString(row.SourceJobID) || strings.TrimSpace(row.Title) == "" {
 				return errInvalid
 			}
-			if sig, ok := seen[row.SourceJobID]; ok {
-				if sig != row.ListSignature {
-					return errInvalid
-				}
+			if idx, ok := seen[row.SourceJobID]; ok {
+				out.Postings[idx] = row
 				gap = true
 				continue
 			}
-			seen[row.SourceJobID] = row.ListSignature
+			seen[row.SourceJobID] = len(out.Postings)
 			out.Postings = append(out.Postings, row)
 		}
 		if repairing {
@@ -191,18 +247,42 @@ func pages(width, limit int, fetch func(int) (page, error)) (platform.Result, er
 			return out, err
 		}
 	}
-	if n <= limit && len(seen) < total {
-		repairing = true
-		for _, i := range append(suspect, other...) {
-			if err := read(i); err != nil {
-				return out, err
+	missingPage := func() bool {
+		for i := 0; i < min(n, limit); i++ {
+			if !fetched[i] {
+				return true
 			}
-			if len(seen) >= total {
-				break
+		}
+		return false
+	}
+	if n <= limit && (len(seen) < total || missingPage()) {
+		repairing = true
+		for i := 0; i < min(n, limit); i++ {
+			if !fetched[i] {
+				if err := read(i); err != nil {
+					return out, err
+				}
+			}
+		}
+		if len(seen) < total {
+			for _, i := range append(suspect, other...) {
+				if err := read(i); err != nil {
+					return out, err
+				}
+				for j := 0; j < min(n, limit); j++ {
+					if !fetched[j] {
+						if err := read(j); err != nil {
+							return out, err
+						}
+					}
+				}
+				if n > limit || (len(seen) >= total && !missingPage()) {
+					break
+				}
 			}
 		}
 	}
-	out.Truncated = n > limit || len(seen) != total
+	out.Truncated = n > limit || missingPage() || len(seen) != total || (only && !lastConfirmed)
 	return out, nil
 }
 

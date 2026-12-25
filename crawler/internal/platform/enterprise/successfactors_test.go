@@ -43,12 +43,11 @@ func TestClassicPageWidths(t *testing.T) {
 	}
 }
 func TestModernPlaces(t *testing.T) {
-	data := []byte(`{"totalJobs":1,"jobSearchResult":[{"response":{"id":"8","urlTitle":"Developer","unifiedStandardTitle":"Developer","jobLocationShort":["London, GB","Bengaluru, IND-29, IND, 560035<br/>","IND-27, IND","Chennai, IND-33, IND<br>Hyderabad, IND-36, IND","IND-07, IND"]}}]}`)
-	pg, err := modern(data, "https://jobs.fable.test")
-	if err != nil || len(pg.rows) != 1 {
-		t.Fatal(err)
+	var p platform.Posting
+	for _, raw := range []string{"London, GB", "Bengaluru, IND-29, IND, 560035<br/>", "IND-27, IND", "Chennai, IND-33, IND<br>Hyderabad, IND-36, IND", "IND-07, IND"} {
+		modernPlaces(&p, raw)
 	}
-	locs := pg.rows[0].Locations
+	locs := p.Locations
 	want := []string{"London, GB", "Bengaluru, Karnataka, India", "Maharashtra, India", "Chennai, Tamil Nadu, India", "Hyderabad, Telangana, India", "Delhi, India"}
 	if len(locs) != len(want) {
 		t.Fatal(locs)
@@ -71,15 +70,7 @@ func TestModernDateFallback(t *testing.T) {
 		{"", `<script type="application/ld+json">{"@type":"JobPosting","datePosted":"2026-10-02"}</script>`, "2026-10-02"},
 		{"", "", ""}, {"12/04/26", `<meta itemprop="datePosted" content="2026-11-01">`, "2026-12-04"},
 	} {
-		raw := `{"totalJobs":1,"jobSearchResult":[{"response":{"id":"7","urlTitle":"Engineer","unifiedStandardTitle":"Engineer"`
-		if tc.start != "" {
-			raw += `,"unifiedStandardStart":"` + tc.start + `"`
-		}
-		pg, err := modern([]byte(raw+"}}]}"), "https://jobs.fable.test")
-		if err != nil {
-			t.Fatal(err)
-		}
-		p := pg.rows[0]
+		p := platform.Posting{SourceJobID: "7", Title: "Engineer", PostedAt: date(tc.start)}
 		if err := htmlDetail([]byte(tc.detail+`<span itemprop="description">Build APIs</span>`), &p); err != nil {
 			t.Fatal(err)
 		}

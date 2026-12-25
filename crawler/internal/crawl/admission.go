@@ -13,6 +13,7 @@ import (
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/parse"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/enterprise"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/phenom"
 )
 
@@ -169,16 +170,23 @@ func (line *VerifyLine) countSample(ctx context.Context, c *httpclient.Client, s
 		}
 		seen[id] = i
 		s.Distinct++
-		if id != p.SourceJobID || strings.TrimSpace(p.Title) == "" {
+		sitemapRow := p.Title == "" && p.NeedsDetail
+		if id != p.SourceJobID || (!sitemapRow && strings.TrimSpace(p.Title) == "") {
 			s.flag("ambiguous_posting")
 			continue
 		}
-		place, eligible := s.admissionPlace(p, line.Board.IndiaBased)
-		if !eligible {
-			continue
+		var place filter.Place
+		var initial filter.Decision
+		fetch := p.NeedsDetail
+		if !sitemapRow {
+			var eligible bool
+			place, eligible = s.admissionPlace(p, line.Board.IndiaBased)
+			if !eligible {
+				continue
+			}
+			initial = filter.ClassifyListing(p.Title, platform.JoinFields(p.Department, p.Team))
+			fetch = (initial.Keep || initial.NeedsJD) && p.NeedsDetail
 		}
-		initial := filter.ClassifyListing(p.Title, platform.JoinFields(p.Department, p.Team))
-		fetch := (initial.Keep || initial.NeedsJD) && p.NeedsDetail
 		if fetch {
 			if pb.AllowDetail != nil && !pb.AllowDetail() {
 				line.Truncated = true
@@ -186,6 +194,11 @@ func (line *VerifyLine) countSample(ctx context.Context, c *httpclient.Client, s
 				break
 			}
 			if detailErr = src.Detail(ctx, c, pb, &p); detailErr != nil {
+				if sitemapRow && errors.Is(detailErr, enterprise.ErrJobGone) {
+					s.OutsideIndia++
+					detailErr = nil
+					continue
+				}
 				if errors.Is(detailErr, phenom.ErrDeferred) {
 					s.flag("incomplete_detail")
 					detailErr = nil
@@ -196,14 +209,18 @@ func (line *VerifyLine) countSample(ctx context.Context, c *httpclient.Client, s
 			}
 		}
 		plain := plainOf(p)
-		if fetch && (p.NeedsDetail || (plain == "" && !enterpriseBoard(line.Board)) || p.SourceJobID != id) {
+		if fetch && (p.NeedsDetail || (plain == "" && !enterpriseBoard(line.Board)) || p.SourceJobID != id || strings.TrimSpace(p.Title) == "") {
 			s.flag("incomplete_detail")
 			continue
 		}
 		if fetch {
+			var eligible bool
 			place, eligible = s.admissionPlace(p, line.Board.IndiaBased)
 			if !eligible {
 				continue
+			}
+			if sitemapRow {
+				initial = filter.ClassifyListing(p.Title, platform.JoinFields(p.Department, p.Team))
 			}
 		}
 		if confirmedWorksite(place, p, plain) || !filter.GateOverseas(place, plain).Keep {

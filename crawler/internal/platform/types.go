@@ -148,6 +148,8 @@ type Board struct {
 	// coalesce source rows before returning the list to the verifier.
 	AdmissionIssue func(string)
 	AllowDetail    func() bool
+	// PrevSitemapCount is the last complete sitemap address count for >50% drop detection.
+	PrevSitemapCount int
 }
 
 // CheckDuplicate preserves the normal source merge while rejecting conflicting
@@ -296,9 +298,10 @@ type Posting struct {
 	Workplace        string
 	Compensation     string
 	// Experience is the source's own structured experience field, e.g. "3 - 5 Years" or "5+".
-	Experience    string
-	NeedsDetail   bool
-	ListSignature string // Stable source list metadata used to decide when a detail needs refreshing.
+	Experience       string
+	NeedsDetail      bool
+	ListSignature    string // Stable source list metadata used to decide when a detail needs refreshing.
+	SitemapPlaceless bool   `json:"-"`
 }
 
 // Result is one board fetch.
@@ -310,6 +313,8 @@ type Result struct {
 	ListedTotal    *int     // publisher's first-page count, when available
 	DiscoveryLinks []string // public links observed on career pages; never fetched implicitly
 	BoardName      string   // the board's own public title, when it states one (seed curation only)
+	SitemapCount   int      // total job addresses seen in a sitemap feed
+	PresentIDs     []string // all source IDs observed in a sitemap feed
 }
 
 // Source fetches a board and, when needed, one posting's description.

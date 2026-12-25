@@ -31,23 +31,32 @@ func TestRipplePages(t *testing.T) {
 				return []byte("<jobs/>"), nil
 			}
 			total := 1438
-			if calls == 3 {
-				if mode == "changed" {
-					total++
-				}
-				if mode == "refused" {
-					return nil, refused
-				}
+			if mode == "changed" && calls >= 3 {
+				total++
+			}
+			if calls == 3 && mode == "refused" {
+				return nil, refused
 			}
 			var jobs []string
-			for i := params.Page * 10; i < min(total, params.Page*10+10); i++ {
+			for i := params.Page * 10; i < min(1438, params.Page*10+10); i++ {
 				jobs = append(jobs, fmt.Sprintf(`{"jobSeq":%d,"jobTitle":"Developer","jobLocation":"IND","jobReqExp":"0 - 0 Years","jobMinExp":"0","jobMaxExp":"0"}`, i+1))
 			}
 			return []byte(fmt.Sprintf(`{"totalJobCount":%d,"jobVoList":[%s]}`, total, strings.Join(jobs, ","))), nil
 		}, 50)
 		if mode != "complete" {
-			if err == nil || mode == "refused" && (!errors.Is(err, refused) || calls != 3) {
-				t.Fatal(mode, err)
+			switch mode {
+			case "changed":
+				if err != nil || !r.Truncated {
+					t.Fatalf("%s: err=%v truncated=%v", mode, err, r.Truncated)
+				}
+			case "refused":
+				if !errors.Is(err, refused) || calls != 3 {
+					t.Fatalf("%s: err=%v calls=%d", mode, err, calls)
+				}
+			default:
+				if err == nil {
+					t.Fatalf("%s: expected error", mode)
+				}
 			}
 			continue
 		}

@@ -613,6 +613,26 @@ func canonCity(city string) string {
 	return ""
 }
 
+// HasIndiaCity reports whether text names an Indian city from the place list.
+func HasIndiaCity(text string) bool {
+	return len(findCities(strings.ToLower(text))) > 0
+}
+
+// HasIndiaStateName reports whether text names an Indian state or union territory.
+func HasIndiaStateName(text string) bool {
+	return explicitIndiaState(strings.ToLower(text))
+}
+
+// HasForeignCountry reports whether text names a non-India country from the place list.
+func HasForeignCountry(text string) bool {
+	for _, code := range findCountries(strings.ToLower(text)) {
+		if code != "IN" {
+			return true
+		}
+	}
+	return false
+}
+
 func canonicalCountry(v string) string {
 	v = strings.TrimSpace(v)
 	if v == "" {
@@ -642,6 +662,26 @@ func canonicalCountry(v string) string {
 		return up
 	}
 	return ""
+}
+
+// HasIndiaCity reports whether text names an Indian city from the place list.
+func HasIndiaCity(text string) bool {
+	return len(findCities(strings.ToLower(text))) > 0
+}
+
+// HasIndiaStateName reports whether text names an Indian state or union territory.
+func HasIndiaStateName(text string) bool {
+	return explicitIndiaState(strings.ToLower(text))
+}
+
+// HasForeignCountry reports whether text names a non-India country from the place list.
+func HasForeignCountry(text string) bool {
+	for _, code := range findCountries(strings.ToLower(text)) {
+		if code != "IN" {
+			return true
+		}
+	}
+	return false
 }
 
 func hybridIsWorkplace(low string) bool {
@@ -793,4 +833,24 @@ func worksiteCountry(place string) string {
 		}
 	}
 	return ""
+}
+
+// HasIndiaCity reports whether text names an Indian city from the place list.
+func HasIndiaCity(text string) bool {
+	return len(findCities(strings.ToLower(text))) > 0
+}
+
+// HasIndiaStateName reports whether text names an Indian state or union territory.
+func HasIndiaStateName(text string) bool {
+	return explicitIndiaState(strings.ToLower(text))
+}
+
+// HasForeignCountry reports whether text names a non-India country from the place list.
+func HasForeignCountry(text string) bool {
+	for _, code := range findCountries(strings.ToLower(text)) {
+		if code != "IN" {
+			return true
+		}
+	}
+	return false
 }

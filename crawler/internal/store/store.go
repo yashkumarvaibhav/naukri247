@@ -252,6 +252,7 @@ type SourceInfo struct {
 	Details           []byte
 	// PostedMissing is true when the canonical job has no publication date.
 	PostedMissing bool
+	Missed        int
 }
 
 var emptyDescHash = sha256.Sum256(nil)
@@ -277,7 +278,7 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
 		       j.seniority, j.office_days, j.shift, j.education_level, j.min_cgpa,
 		       j.batch_years, j.notice_period_max_days, j.stipend_min, j.stipend_max,
 		       j.bond_months, j.via_agency, j.apply_by, j.details, j.extraction_version,
-		       j.posted_at IS NULL, s.scope_geo
+		       j.posted_at IS NULL, s.scope_geo, s.missed_runs
 		FROM jobs.job_sources s
 		JOIN jobs.jobs j ON j.id = s.job_id
         CROSS JOIN LATERAL (SELECT s.source_title IS NULL AND EXISTS (
@@ -303,7 +304,7 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
 			&info.Seniority, &info.OfficeDays, &info.Shift, &info.EducationLevel, &info.MinCGPA,
 			&info.BatchYears, &info.NoticeDays, &info.StipendMin, &info.StipendMax,
 			&info.BondMonths, &info.ViaAgency, &info.ApplyBy, &info.Details, &info.ExtractionVersion,
-			&info.PostedMissing, &info.GeoRejected,
+			&info.PostedMissing, &info.GeoRejected, &info.Missed,
 		); err != nil {
 			return nil, err
 		}

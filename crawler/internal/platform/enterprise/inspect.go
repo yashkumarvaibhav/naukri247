@@ -26,7 +26,7 @@ func captureKey(raw string, post []byte) (string, error) {
 	if err != nil || u.Scheme != "https" || u.User != nil || u.Host == "" {
 		return "", errInvalid
 	}
-	if strings.HasPrefix(u.Path, "/job/") {
+	if _, _, ok := sfJobPathParts(u.Path); ok {
 		return u.Host + "/job/" + path.Base(u.Path), nil
 	}
 	raw = strings.TrimSuffix(raw, ",sortBy=POSTING_DATES_DESC")
@@ -99,6 +99,12 @@ func Inspect(kind, folder string, rows, receipt io.Writer) error {
 		return root.ReadFile(names[0])
 	}
 	res, err := list(kind, b, read)
+	if kind == platform.SuccessFactors {
+		origin := "https://" + b.Token
+		if len(files[origin+search]) == 0 && len(files[origin+"/sitemap.xml"]) > 0 {
+			res, err = successFactorsSitemap(b, read)
+		}
+	}
 	if err != nil && !errors.Is(err, errMissingPage) {
 		return err
 	}

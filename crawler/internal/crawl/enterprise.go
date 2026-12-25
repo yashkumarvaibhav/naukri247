@@ -35,20 +35,44 @@ func (d *detailBudget) take(b seed.Board) bool {
 	return true
 }
 
+const sfRecheckLimit = 40
+
+type recheckBudget struct {
+	mu   sync.Mutex
+	used map[string]int
+}
+
+func (r *recheckBudget) take(b seed.Board) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.used == nil {
+		r.used = map[string]int{}
+	}
+	key := strings.ToLower(b.Domain)
+	if r.used[key] >= sfRecheckLimit {
+		return false
+	}
+	r.used[key]++
+	return true
+}
+
 type waitingStore interface {
 	DetailWaiting(context.Context, int64) ([]string, error)
 }
 
-// Stable sort keeps publisher order within the current day's arrivals.
+// Stable sort keeps publisher order within the current day's arrivals,
+// while placing placeless sitemap candidates strictly after India candidates.
 func waitingFirst(posts []platform.Posting, waiting []string) {
-	if len(waiting) == 0 {
-		return
-	}
 	order := make(map[string]int, len(waiting))
 	for i, id := range waiting {
 		order[id] = i - len(waiting)
 	}
-	sort.SliceStable(posts, func(i, j int) bool { return order[posts[i].SourceJobID] < order[posts[j].SourceJobID] })
+	sort.SliceStable(posts, func(i, j int) bool {
+		if posts[i].SitemapPlaceless != posts[j].SitemapPlaceless {
+			return !posts[i].SitemapPlaceless
+		}
+		return order[posts[i].SourceJobID] < order[posts[j].SourceJobID]
+	})
 }
 
 // Preserve unseen IDs in place when the current list has holes.

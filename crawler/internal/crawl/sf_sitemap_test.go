@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -218,7 +219,7 @@ func TestSFSitemap6000AddressesMultiRun(t *testing.T) {
 		t.Fatalf("run1 calls=%d ok=%d stored=%d waiting=%d", len(log1), sum1.BoardsOK, len(mem.sources), len(mem.waiting))
 	}
 	for _, id := range log1 {
-		if id > "500" && len(id) == 3 && id >= "501" {
+		if n, err := strconv.Atoi(id); err == nil && n > 500 {
 			t.Fatalf("run1 fetched Tier 2 placeless before Tier 1 exhausted: %s", id)
 		}
 	}
