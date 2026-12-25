@@ -149,6 +149,11 @@ def closeness(torch, cosines, profiles):
             "lowest": round(float(ordered[0]), 4), "mean_by_skill_count": by_count}
 
 
+def close_enough(check):
+    """Asked this way round, so a result that is not a number is never good enough."""
+    return check["mean"] >= MEAN_AT_LEAST and check["lowest_5_percent"] >= LOWEST_5_PERCENT_AT_LEAST
+
+
 def text64(torch, row):
     return base64.b64encode(row.to(torch.int8).numpy().tobytes()).decode()
 
@@ -178,7 +183,7 @@ def main():
     truth = model([recipe.profile_text(*p) for p in unseen], batch=512).double()
     check = closeness(torch, (copies * truth).sum(1), unseen)
     print(json.dumps(check), flush=True)
-    if check["mean"] < MEAN_AT_LEAST or check["lowest_5_percent"] < LOWEST_5_PERCENT_AT_LEAST:
+    if not close_enough(check):
         raise SystemExit("the copy is not close enough, nothing written")
 
     document = {

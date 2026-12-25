@@ -249,13 +249,13 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         var sql = crawler.createStatement()) {
       assertEquals(
           1,
-          matchingRead.alertCandidates(new MatchingJobsRead.Where(), since, 9000, 9001, 1).size());
+          matchingRead.alertCandidates(new MatchingJobsRead.Where(), since, 9000, 9001, 1, false).size());
       tracker.act(token, "9001", save);
       try {
         sql.execute("UPDATE jobs.jobs SET tech_unsure = true WHERE id = 9001");
         assertTrue(
             matchingRead
-                .alertCandidates(new MatchingJobsRead.Where(), since, 9000, 9001, 1)
+                .alertCandidates(new MatchingJobsRead.Where(), since, 9000, 9001, 1, false)
                 .isEmpty());
         assertEquals(404, get("/api/jobs/9001", token).statusCode());
         assertEquals(404, get("/api/jobs/9001/preview", null).statusCode());

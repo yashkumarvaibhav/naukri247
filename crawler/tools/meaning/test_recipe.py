@@ -9,6 +9,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
+import fit_table
 import recipe
 
 POSTING = """About Acme
@@ -69,6 +70,12 @@ class RecipeTest(unittest.TestCase):
         for broken in ([0.0] * recipe.SIZE, [float("nan")] * recipe.SIZE, [1.0], [float("inf")] + [0.0] * 383):
             with self.assertRaises(ValueError):
                 recipe.pack(broken)
+
+    def test_the_refit_accepts_only_real_numbers_at_the_limits(self):
+        nan = float("nan")
+        for mean, lowest, good in ((0.98, 0.96, True), (0.9799, 0.97, False), (0.99, 0.9599, False),
+                                   (nan, 0.97, False), (0.99, nan, False)):
+            self.assertEqual(fit_table.close_enough({"mean": mean, "lowest_5_percent": lowest}), good)
 
 
 if __name__ == "__main__":

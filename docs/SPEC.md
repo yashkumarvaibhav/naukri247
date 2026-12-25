@@ -986,17 +986,30 @@ provide a bounded re-extraction plan for previously stored listings.
   - **Job vectors:** migration 039 stores 384 signed bytes per job with model, recipe, text hash and a rising
     `revision`. The crawler command `job-vectors` fills them on Mudit's server from title, duties and
     requirements (`crawler/tools/meaning/recipe.py`). A trigger clears the vector in the transaction that changes
-    `title` or `description_hash`. Trigger and command take revisions under the job-write lock (247, 13), so they
-    appear in commit order.
+    `title` or `description_hash`. Every writer of these two columns or of a vector first takes the job-write lock
+    (247, 13), so revisions appear in commit order. The API login sees vector bytes only of jobs the site shows. A
+    hidden job keeps its row without them, so a text that changes in the meantime is still announced.
+  - **Text version:** points belong to one version of a job's text. `jobs.published_matching_jobs` and
+    `jobs.published_job_vectors` carry the same `text_version`, a number made from title and description hash. A
+    vector counts only when its number is the one of the job row that is being scored.
   - **Profile vector:** a weighted sum of ready-made vectors for canonical skills and target roles
     (`meaning-table.json`, written by `crawler/tools/meaning/refit.sh`). It exists only during a search and is
     never stored, logged or sent. Custom skills and catalog skills without a vector are left out. CI fails when
     more than 1% of the catalog has none.
-  - **In the API:** job vectors are held in memory, read in full at the start and once a day, and by higher
-    `revision` in every search. A paged search keeps the points of its first page.
+  - **In the API:** job vectors are held in memory, at most 40,000 jobs. One background step a minute reads them:
+    all at the start and once a day, otherwise those with a higher `revision`. It builds the next state from one
+    database snapshot and publishes it when it is complete. Searches, All jobs and alerts take the published state
+    and never query the vector tables. So a new vector counts within about a minute, a changed text at once.
+  - **Paging:** a list keeps its order and the points of its ranking while the job texts stay the same, also when
+    vectors arrive or go. A job whose text changed after the ranking, on any page including the first, keeps its
+    place and shows the MA-1 score and band of its current facts.
   - **Safety stop:** the API uses the signal only while the last finished `job-vectors` run is at most 3 days old and
-    covers at least 90% of the published jobs. It reads that record in the background, at most once a minute.
-  - **Failure:** no vector, a changed text, a failed read or a paused feature give the MA-1 score, never an error.
+    covers at least 90% of the published jobs. It reads that record in the background, at most once a minute. A run
+    cut short by `--limit` does not count as finished. Above 40,000 jobs the feature pauses for 6 hours at a time.
+  - **Failure:** no vector, a changed text, a failed read, an unusable profile table or a paused feature give the MA-1
+    score, never an error and never a missing score.
+  - **Model process:** separate, started by `job-vectors`, with a time limit for the start and for each batch and a
+    size limit for answers. It gets a short list of environment variables and no credentials.
 
 ### MA-C1 · Offline structured scoring comparison (D-161 experiment)
 
