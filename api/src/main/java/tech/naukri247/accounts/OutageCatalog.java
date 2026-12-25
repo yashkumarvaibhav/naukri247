@@ -83,8 +83,7 @@ final class OutageCatalog {
   record Copy(
       Instant refreshedAt, String digest, byte[] payload, Map<Long, Instant> confirmations) {}
 
-  private record Export(
-      byte[] payload, long holdRevision) {}
+  private record Export(byte[] payload, long holdRevision) {}
 
   private record SavedJob(
       String id,
@@ -172,21 +171,27 @@ final class OutageCatalog {
     if (refreshedAt.isAfter(Instant.now())) throw new IllegalArgumentException("future refresh");
 
     try (var stream = sql.queryForStream(EXPORT_SQL, (rs, row) -> savedJob(rs), MAX_JOBS + 1)) {
-      return new Export(bounded(stream.iterator(), Instant.now(), refreshedAt,
-          MAX_JOBS, MAX_BYTES), revision);
+      return new Export(
+          bounded(stream.iterator(), Instant.now(), refreshedAt, MAX_JOBS, MAX_BYTES), revision);
     }
   }
 
   // Keep a prefix in listing order. Include the envelope, separators and UTF-8 bytes
   // in the limit, and distinguish an exact fit from a discarded lookahead row.
-  static byte[] bounded(Iterator<?> found, Instant exported, Instant refreshed,
-      int maxJobs, int maxBytes) {
+  static byte[] bounded(
+      Iterator<?> found, Instant exported, Instant refreshed, int maxJobs, int maxBytes) {
     var rows = new ByteArrayOutputStream();
-    String prefix = "{\"schemaVersion\":1,\"exportedAt\":\"" + exported
-        + "\",\"refreshedAt\":\"" + refreshed + "\",\"jobCount\":";
+    String prefix =
+        "{\"schemaVersion\":1,\"exportedAt\":\""
+            + exported
+            + "\",\"refreshedAt\":\""
+            + refreshed
+            + "\",\"jobCount\":";
     String suffix = ",\"jobs\":[";
     String marker = ",\"partial\":true";
     int count = 0;
+    int prefixCount = 0;
+    int prefixBytes = 0;
     boolean partial = false;
     while (found.hasNext()) {
       if (count == maxJobs) {
@@ -194,18 +199,32 @@ final class OutageCatalog {
         break;
       }
       byte[] bytes = JSON.writeValueAsBytes(found.next());
-      int header = prefix.length() + Integer.toString(count + 1).length() + suffix.length()
-          + (found.hasNext() ? marker.length() : 0);
-      if (header + rows.size() + (count > 0 ? 1 : 0) + bytes.length + 2 > maxBytes) {
+      int size =
+          prefix.length()
+              + Integer.toString(count + 1).length()
+              + suffix.length()
+              + rows.size()
+              + (count > 0 ? 1 : 0)
+              + bytes.length
+              + 2;
+      if (size > maxBytes) {
         partial = true;
         break;
       }
       if (count++ > 0) rows.write(',');
       rows.writeBytes(bytes);
+      // A short final row may cost less than the subset marker. Continue
+      // looking for a complete fit while remembering the last marked fit.
+      if (size + marker.length() <= maxBytes) {
+        prefixCount = count;
+        prefixBytes = rows.size();
+      }
     }
-    var body = new ByteArrayOutputStream(rows.size() + 256);
-    body.writeBytes((prefix + count + (partial ? marker : "") + suffix).getBytes(StandardCharsets.UTF_8));
-    body.writeBytes(rows.toByteArray());
+    int length = partial ? prefixBytes : rows.size();
+    String header = prefix + (partial ? prefixCount + marker : Integer.toString(count)) + suffix;
+    var body = new ByteArrayOutputStream(header.length() + length + 2);
+    body.writeBytes(header.getBytes(StandardCharsets.UTF_8));
+    body.write(rows.toByteArray(), 0, length);
     body.write(']');
     body.write('}');
     return body.toByteArray();
@@ -420,7 +439,9 @@ final class OutageCatalog {
     var count = root.path("jobCount");
     if (!root.isObject()
         || (root.has("partial")
-            ? root.size() != 6 || !root.path("partial").isBoolean() || !root.path("partial").asBoolean()
+            ? root.size() != 6
+                || !root.path("partial").isBoolean()
+                || !root.path("partial").asBoolean()
             : root.size() != 5)
         || !root.path("schemaVersion").isIntegralNumber()
         || !root.path("schemaVersion").canConvertToInt()

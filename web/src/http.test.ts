@@ -5,7 +5,7 @@ import test from "node:test";
 import { parseJobQuery, queryJobs } from "./filter.ts";
 import { handleRequest, jobSignInReturn, renderFailure, safeAdminNext, safeListReturn, safeNext, safeJobNext } from "./http.ts";
 import { EMPTY_FILTERS_MESSAGE, FOOTER_DISCLAIMER } from "./render.ts";
-import { loadPreview } from "./snapshot.ts";
+import { loadPreview, parseOutageCatalog } from "./snapshot.ts";
 import { OUTAGE_CATALOG_PATH } from "./live.ts";
 import type { PreviewJob } from "./types.ts";
 
@@ -1610,4 +1610,17 @@ test("bounded outage lists identify a subset only on saved pages", async () => {
       assert.equal((await response.text()).includes("only the newest jobs that fit"), partial === true);
     }
   }
+});
+
+test("a subset still requires a complete, counted envelope within the row limit", () => {
+  const now = Date.now();
+  const exported = new Date(now - 60_000).toISOString();
+  const row = outageRows(exported)[0]!;
+  const rows = Array.from({ length: 20_000 }, (_, i) => ({ ...row, id: String(i + 1) }));
+  const full = { ...outagePayload(exported, rows), partial: true };
+  assert.equal(parseOutageCatalog(full, now).jobs.length, 20_000);
+  assert.throws(() => parseOutageCatalog({ ...full, jobCount: 20_001 }, now));
+  assert.throws(() => parseOutageCatalog({ ...full, partial: false }, now));
+  rows.push({ ...row, id: "20001" });
+  assert.throws(() => parseOutageCatalog({ ...full, jobCount: 20_001 }, now));
 });
