@@ -474,10 +474,17 @@ final class MatchingJobsRead {
         "(published_work_mode IS NOT DISTINCT FROM 'remote'"
             + " AND remote_scope IN ('india','apac','worldwide'))";
     String known = "EXISTS (SELECT FROM unnest(locations) AS city WHERE " + CITY + " <> '')";
+    boolean nationwide = Matching.anywhereInIndia(query.locations());
+    if (nationwide && !query.remoteIndia() && query.workModes().contains("remote")) {
+      // Remote mode alone does not opt into cityless India-open jobs.
+      if (query.hideUnknownLocation()) where.and(known);
+      else where.and("NOT (" + remote + " AND NOT " + known + ")");
+      return;
+    }
     if (query.remoteIndia() || query.workModes().contains("remote"))
       known = "(" + known + " OR " + remote + ")";
     if (query.hideUnknownLocation()) where.and(known);
-    if (!placeFilter) return;
+    if (!placeFilter || nationwide) return;
     var matches = new ArrayList<String>();
     var args = new ArrayList<Object>();
     if (!query.locations().isEmpty()) {

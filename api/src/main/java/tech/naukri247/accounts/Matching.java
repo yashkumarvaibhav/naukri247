@@ -1146,7 +1146,9 @@ public class Matching {
       if (search.hideUnknownLocation()) return pass("location", "Location is stated.");
       return na("location", "Location filter is off.");
     }
-    if (cityMatch(search.locations(), opening.locations()) || (search.remoteIndia() && remote)) {
+    if ((cities && anywhereInIndia(search.locations()))
+        || cityMatch(search.locations(), opening.locations())
+        || (search.remoteIndia() && remote)) {
       return pass("location", "Location matches your search.");
     }
     if (unknown) return unknown("location", "Location not stated.");
@@ -1467,6 +1469,9 @@ public class Matching {
     if (cityMatch(search.locations(), opening.locations())) {
       placeScore = 1000;
       place = matchedCity(search.locations(), opening.locations()) + " matches your locations.";
+    } else if (cities && anywhereInIndia(search.locations())) {
+      placeScore = 1000;
+      place = displayCity(opening) + " is in India, as in your search.";
     } else if (remote) {
       placeScore = 1000;
       place = "Remote, open to India.";
@@ -1693,6 +1698,28 @@ public class Matching {
     };
   }
 
+  private static final Set<String> INDIA_WIDE =
+      Set.of(
+          "anywhere in india",
+          "anywhere india",
+          "anywhere",
+          "india",
+          "all india",
+          "all over india",
+          "across india",
+          "pan india",
+          "any city",
+          "any city in india",
+          "any location",
+          "any location in india");
+
+  static boolean anywhereInIndia(List<String> locations) {
+    for (String location : locations) {
+      if (INDIA_WIDE.contains(ProfileCatalog.norm(location))) return true;
+    }
+    return false;
+  }
+
   private static boolean hasCity(List<String> locations) {
     for (String location : locations) {
       if (location != null && !ProfileCatalog.norm(location).isEmpty()) return true;
@@ -1703,7 +1730,7 @@ public class Matching {
   private static boolean cityMatch(List<String> wanted, List<String> stated) {
     for (String city : wanted) {
       String left = ProfileCatalog.norm(city);
-      if (left.isEmpty()) continue;
+      if (left.isEmpty() || INDIA_WIDE.contains(left)) continue;
       for (String location : stated) {
         String right = ProfileCatalog.norm(location);
         if (right.isEmpty()) continue;
