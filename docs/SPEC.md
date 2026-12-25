@@ -104,6 +104,9 @@ from authenticated users by the saved snapshot only after current session valida
 Mudit's server is never in the path of a user request. Future cached personalized lists (MA-8)
 cannot bypass this authentication gate.
 
+The page behind a mail's "Turn off job alerts" link (`/alerts/off`, AL-5) is public. The Worker draws it without
+asking the API or looking at a session. If the API can't be reached, the page says so and offers another try.
+
 ## 3a. Live jobs, lite (LJ-) — D-068, added 2026-11-06
 
 Today's jobs UI reads live from the database. LJ-13 supplies the private outage catalog. The signed-in job panel and
@@ -1129,6 +1132,9 @@ Sign up and sign in are separate. The account identity remains the normalized **
   and per IP, stored hashed, one active code per purpose. Mail from `no-reply@naukri247.tech` via **Resend** (free plan
   to start) behind a small interface so the provider can be swapped; SPF, DKIM and DMARC set on the domain. Messages
   never reveal whether an account exists ("If this email can be used, we've sent a code").
+  With branded mails on (AL-6), each code mail names the purpose stored with its code: sign-up, recovery, password,
+  two-step on, two-step off, new recovery codes or account deletion. An unknown purpose sends nothing. The code is
+  never in the subject or the inbox preview line.
 - **AU-7 Sessions:** Secure, HttpOnly, SameSite=Lax cookie; 30-day sliding expiry in cookie and database;
   list and sign out individual sessions or every other session; CSRF protection on every state-changing request, including signup,
   anonymous login initiation and onboarding. Email verification and optional TOTP completion/skip must precede
@@ -1202,6 +1208,7 @@ Sign up and sign in are separate. The account identity remains the normalized **
 ## 11. Email alerts (milestone M7)
 
 - **AL-1 Consent.** Email alerts default off. A signed-in account can opt in or out in Account settings.
+  The link in an alert mail can opt out, and opt in again on the same page (AL-5).
   Use the account's current verified email and a complete matching profile. Pause delivery when a
   prerequisite is missing or the account is unavailable. Use the existing private account session,
   origin and CSRF rules. Account deletion removes alert preferences and account-bound delivery records.
@@ -1218,9 +1225,29 @@ Sign up and sign in are separate. The account identity remains the normalized **
   work visible to retry under the documented policy. Recheck consent and the current eligible
   verified address before sending. Keep live delivery disabled by default until approved.
 - **AL-4 Email content.** The digest can show the public listing title and company and link to the
-  canonical site. Link to Account settings for opt-out. Keep addresses, profile details, filters,
-  delivery credentials and email payloads out of logs, public artifacts and URLs. Named-search
-  alert selection and web push are outside this slice.
+  canonical site. With branded mails on it also shows the place, the years as the site words them and the match
+  percent, best match first. A missing fact is named ("Experience not stated"), never guessed. The whole mail stays
+  below 100 KB. Long names are shortened if needed, a match is never dropped. Link to Account settings for
+  opt-out. Keep addresses, profile details, filters, delivery credentials and email payloads out of logs, public
+  artifacts and URLs. Named-search alert selection and web push are outside this slice.
+- **AL-5 Turning alerts off from the mail (D-208).** Every branded alert mail has a link that works without signing in.
+  Its key holds the account number and an expiry time 60 days ahead, encrypted and authenticated (AES-256-GCM) with a
+  key derived from the auth pepper for this purpose only. It opens nothing but this switch.
+  - Mail scanners open links, so `GET /alerts/off?key=…` changes nothing. The page's script then sends the
+    change, once per opening and not on a reload. Without script there is a button.
+  - The same address accepts the mail provider's one-click `POST` (RFC 8058). The mail names it in `List-Unsubscribe`
+    and sets `List-Unsubscribe-Post`.
+  - "Turn them on again" is on that page. It needs what Account settings needs: an active account, a verified
+    address, a complete profile and the current Terms. Otherwise the page points to Account settings.
+  - Old, changed, foreign and deleted accounts' links get one identical answer that points to Account settings.
+  - The key stays in the query, because the Worker's request logs redact the query and keep the path. The page
+    sends `Referrer-Policy: strict-origin`, and the Worker passes the key to the API in a request body.
+- **AL-6 Branded mails (D-208).** `NAUKRI247_BRANDED_MAILS=on` sends every mail as HTML with a plain-text version of
+  the same content. Off by default: subjects, texts and provider requests are then exactly those from before.
+  - Mails are template files in the API's resources. Every value is escaped, links are http or https only, and a
+    missing, empty or left-over value stops the mail. A subject can't hold a line break or control character.
+  - No pictures, no tracking, nothing loaded from outside. Light and dark colours, see `docs/BRAND.md` §8.
+  - The "We've updated our privacy notice" mail exists as a template only. Nothing sends it.
 
 ## 11a. Owner dashboard (AD-1)
 

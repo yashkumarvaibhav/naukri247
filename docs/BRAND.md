@@ -143,3 +143,18 @@ remain naukri247. Keep both `naukri247` and `naukri24x7` reserved as usernames.
 Dark by default. The header theme control still stores `naukri247_theme` as `light` or `dark` and applies it
 on the next page. Light surfaces are the neutral grays in §2, with `#9a3412` for orange text and `#ff7438`
 for orange fills (user request, 2026-11-04, colours updated by D-072).
+
+## 8. Mails (D-208, 2026-12-25)
+
+- One column, at most 560 px: the wordmark as text, one white card, small print below it. Works from 360 px.
+- The orange block means "here is a code" and nothing else uses it. The six digits stay one word, so a double click or a
+  long press copies all of them.
+- One heading per mail that says what to do. The first line of small print says why the person got the mail.
+- No pictures, no web fonts, nothing loaded from outside. Bricolage Grotesque, DM Sans and DM Mono come first in the
+  font lists, system fonts follow.
+- Light colours sit inline: page `#f4f4f5`, card `#ffffff`, text `#18181b`, muted `#5c5c66`, links `#9a3412`. Dark ones replace them
+  by class: `#101012`, `#18181b`, `#f4f4f5`, `#b4b4bc`, `#ff7438`. The orange block and button stay `#ff7438` with `#101012` text.
+- Subjects are short, name the purpose and never hold a code or anything personal.
+- The plain-text version says the same, with typewriter quotes and full addresses.
+- The files are in `api/src/main/resources/mail/`. `BrandedMailsTest` compares them with the approved mock, so change
+  the approved copy in `api/src/test/resources/mail-approved/` only after the owner has approved a new design.

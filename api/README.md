@@ -100,6 +100,7 @@ Use environment/platform secrets, never markdown/git values; names are in `.env.
   email, nonce and stable sub are validated. Access tokens are discarded.
 - `NAUKRI247_RESEND_KEY`, optional `NAUKRI247_EMAIL_FROM`: production sender interface uses
   Resend; absent configuration fails closed. Domain verification/SPF/DKIM/DMARC remain rollout work.
+- `NAUKRI247_BRANDED_MAILS`: `on` sends the branded HTML mails (SPEC AL-6). Off by default. Release the Worker first.
 - `NAUKRI247_GATEWAY_KEY`: shared random secret with Worker. Default ignores all forwarded IPs
   and uses socket peer (safe, stricter shared limits). When configured, exact authenticated
   `X-Naukri247-Gateway` admits `X-Naukri247-Client-IP`. Worker strips supplied forwarding headers

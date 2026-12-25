@@ -1560,3 +1560,16 @@ Evidence: `docs/reports/match-by-meaning.md`. Off by default.
 | MA-12 job vectors | done (crawler/CI) | `039_job_vectors.sql`, `store/job_vectors.go`, `internal/meaning/run.go`, `cmd/naukri247/job_vectors.go`, `tools/meaning/` | `TestJobVectorsFollowTheJobText`, `TestCompanyLadderCost/ReextractWithVectors`, `TestVectorRevisionsAppearInCommitOrder`, `TestVectorReaderMissesNothingUnderConcurrentWrites`, `TestVectorRunStateCountsPublishedJobs`, `TestHiddenJobsShowOnlyThatTheirVectorIsGone`, `TestVectorMigrationGivesUpQuickly`, `TestEveryWriterOfJobTextTakesTheLock`, `TestStoredJobUpdateClearsOnlyCorrectedTitles`, `TestJobVectorsRunFillsTheDatabase`, `TestRun*`, `TestTheModelGetsNoCredentials`, `TestRecipe` | CI replaces the model with a stand-in. The real model runs only on Mudit's server. |
 | MA-12 score | done (API/CI) | `Meaning`, `JobVectors`, `Matching.scorePrepared`, `MatchingJobs`, `MatchingJobsRead`, `AlertPublisher` | `MeaningTest`, `JobVectorsTest`, `MatchingRankingTest`, `MatchingJobsIntegrationTest` (`meaning*`, `laterPages*`, `switchedOff*`, `aChangedText*`, `deletedAndHidden*`, `aSlowReload*`, `aHalfRead*`, `aNewText*`, `editedJobsUseCurrentFacts*`, `aFullReloadAccepts*`, `aStalledRefresh*`, `aBlockedVectorTable*`, `aHiddenJob*`, `aLoadThatBreaks*`, `tooManyJobs*`), `AlertPublisherIntegrationTest` (`digestsUseTheMovedPercent`, `aBlockedVectorTable*`, `switchedOff*`) | Switched off, no vector query runs and the answers are those recorded from d7387fd. |
 | RL-4 | done (CI) | SELECT on the two 039 views only | `TestVectorViewsAreTheOnlyAPIAccess`, `apiLoginReadsOnlyTheJobsViewsAndCannotWrite`, `ops/verify-api-role.sql` | |
+
+## Branded emails (D-208) · 2026-12-25
+
+Evidence: `docs/reports/branded-emails.md`. Off by default.
+
+| ID | Status | Code | Tests | Notes |
+|---|---|---|---|---|
+| AL-6 switch | done (CI) | `Settings.brandedMails`, `ResendEmailSender`, `AdminSuite`, `AlertPublisher` | `MailRequestsIntegrationTest.switchedOffEveryRequestIsTheRecordedOne` against `mail-requests-before-branding.json` | Recorded from `f7a7a62` code |
+| AL-6 templates | done (CI) | `resources/mail/`, `MailTemplate`, `BrandedMails`, `Mail` | `BrandedMailsTest`, `branded-emails.spec.ts` | Real mail apps not tested |
+| AU-6 purpose | done (CI) | `EmailCodes.send`, `EmailSender.sendCode`, `BrandedMails.code` | `BrandedMailsTest`, `MailRequestsIntegrationTest.switchedOnEveryMailHasItsPurposeAndTheSameContentTwice` | |
+| AL-4 content and size | done (CI) | `AlertPublisher.mail`, `BrandedMails.jobAlert` | `BrandedMailsTest.theBiggestAlertStaysBelowTheLimitWithEveryJob`, `MailRequestsIntegrationTest` | Same matches as the plain digest |
+| AL-5 link and API | done (CI) | `AlertLinks`, `EmailAlerts.change`, `AlertLinkController`, `Security` | `AlertLinksTest`, `AlertLinkIntegrationTest` | No database change |
+| AL-5 / U-22 page and one click | done (CI) | `web/src/alerts-off.ts`, `http.ts` `alertsOff`, `accounts.ts` `changeAlerts` | `alerts-off.test.ts`, `alerts-off.spec.ts` | A provider's real one-click request not tested |

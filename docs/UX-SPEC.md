@@ -66,6 +66,7 @@ the export time as a fresh source crawl. Later signed-in screens and matching be
 | U-19 | Coverage | Public `/coverage` with collection policy, catalog totals and a searchable company directory |
 | U-20 | Owner dashboard (superseded for `/admin` by `docs/ADMIN-UX.md`, 2026-12-10) | Unlisted `/admin`: KPI totals, a 30-day IST signup chart and boards by hiring system. Ordinary accounts see no metrics |
 | U-21 | Terms of Use and sign-up consent | Public `/terms`, the consent checkbox on the details and Google username steps, and a one-time accept screen for existing accounts (D-174) |
+| U-22 | Job alerts from a mail | Public `/alerts/off`, reached from an alert mail: alerts off without signing in, and on again |
 
 ### U-1 public home (landing v2, D-173, 2026-12-12)
 
@@ -558,6 +559,23 @@ default search. Default off. Show the current state and an inline result for sav
 save. When an account lacks a verified email or a complete matching profile, explain the missing
 step and link to the existing place to complete it. Keep opt-out reachable. The digest links back
 to Account settings to manage alerts.
+
+### Job alerts from a mail (U-22, AL-5)
+
+"Turn off job alerts" in an alert mail opens `/alerts/off`. The page has the signed-out header, one heading, one
+sentence and one button, in both themes and from 360 px. It works without signing in and without script.
+
+| State | Heading | Text | Button |
+|---|---|---|---|
+| Opened without script, or reloaded | Turn off job alerts? | You won’t get job alert mails any more. You can turn them on again here. | Turn off job alerts |
+| Off (after opening, automatic) | Job alerts are off | We won’t send you job alert mails any more. | Turn them on again |
+| On | Job alerts are on | You get at most one mail a day, only when there are new Strong matches. | Turn them off |
+| Can't be turned on here | Job alerts are still off | Please turn them on in Account settings. Something there needs a look first. | Account settings |
+| Old, changed or unknown link | This link doesn’t work | It may be old or incomplete. You can turn job alerts on or off in Account settings. | Account settings |
+| No connection | That didn’t go through | Please try again in a moment. | Try again |
+
+While the change is on its way the heading says "Turning off job alerts". After a click the focus goes to the new
+heading. The page never shows an address or a name.
 
 ### Jobs activity (U-20, AD-2)
 
