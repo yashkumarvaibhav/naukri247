@@ -1673,3 +1673,10 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
 | MA-4, MA-11, MA-15 | `for-you.ts`, `live.ts`, `render.ts` | `web/browser/card-information.spec.ts` |
 
 [Design, measurements and release steps](reports/match-judge.md)
+
+### Phenom detail and list recovery
+
+- CR-1, CR-2, CR-4 — `internal/platform/phenom` and `internal/crawl` use the existing
+  HTTP client and waiting queue. `TestDetailEvidence`, `TestPhenomWaitsForOneDetail`
+  and `TestBoundedPageRepair` cover identity, per-job deferral, HTTP failure and list
+  completeness. See [Phenom recovery](reports/phenom-fix.md).

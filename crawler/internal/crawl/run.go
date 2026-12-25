@@ -705,7 +705,7 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) (
 		if err != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("known sources: %w", err))
 		}
-		if queue, ok := opt.Applier.(waitingStore); ok && enterpriseBoard(b) {
+		if queue, ok := opt.Applier.(waitingStore); ok && (enterpriseBoard(b) || b.Platform == platform.Phenom) {
 			history.waiting, err = queue.DetailWaiting(ctx, boardID)
 			if err != nil {
 				return failBoard(ctx, opt, boardID, b, err)
@@ -854,13 +854,14 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	confirmPartial := b.Platform == platform.Phenom && res.ListedTotal != nil && *res.ListedTotal > 0 &&
 		len(res.Postings) >= *res.ListedTotal-*res.ListedTotal/20
 	limited := enterpriseBoard(b)
+	queueDetails := limited || b.Platform == platform.Phenom
 	var waiting []string
-	if limited {
+	if queueDetails {
 		waiting = []string{}
 		waitingFirst(res.Postings, history.waiting)
-		if opt.budget == nil {
-			opt.budget = &detailBudget{}
-		}
+	}
+	if limited && opt.budget == nil {
+		opt.budget = &detailBudget{}
 	}
 	careerList := ownLinks || limited || b.Platform == platform.JSONLD && usesListSignatures(b)
 	if usesListSignatures(b) {
@@ -1006,6 +1007,13 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				continue
 			}
 			if err := src.Detail(ctx, opt.Client, pb, &p); err != nil {
+				if b.Platform == platform.Phenom {
+					if ctx.Err() != nil || !errors.Is(err, phenom.ErrDeferred) {
+						return failBoard(ctx, opt, boardID, b, err)
+					}
+					waiting = append(waiting, p.SourceJobID)
+					continue
+				}
 				// A protection/rate response stops the entire board, including
 				// detail calls. It must never become a successful missing-job pass.
 				if ctx.Err() != nil || blocksBoard(err) {
@@ -1152,9 +1160,11 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	}
 	applied := store.ApplyResult{}
 	if opt.Applier != nil {
-		if limited && res.Truncated {
+		if queueDetails && res.Truncated {
 			// Missing IDs on a partial list retain their original priority.
 			waiting = retainWaiting(history.waiting, waiting, seenSrc)
+		}
+		if limited && res.Truncated {
 			for signature := range history.excluded {
 				excluded = append(excluded, signature)
 			}
@@ -1409,6 +1419,9 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine)
 			checked[p.SourceJobID] = true
 			jobType, err := verifyPosting(ctx, opt.Client, src, pb, b, p)
 			if err != nil {
+				if errors.Is(err, phenom.ErrDeferred) {
+					continue
+				}
 				witnessErr = err
 				return true
 			}
