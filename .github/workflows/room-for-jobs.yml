@@ -1,16 +1,21 @@
 name: Room for jobs benchmark
 on:
   workflow_dispatch:
+    inputs:
+      suite:
+        type: choice
+        options: [reads, writes]
+        default: reads
   # A new workflow cannot be dispatched until it exists on the default
   # branch. On the task branch require a deliberate benchmark-only push.
   push:
     branches: [task/room-for-jobs]
-    paths: ['.github/workflows/room-for-jobs.yml', 'tools/RoomBenchmark.java']
+    paths: ['.github/workflows/room-for-jobs.yml', 'tools/RoomBenchmark.java', 'tools/room_writes_test.go']
 permissions:
   contents: read
 jobs:
   measure:
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Measure room for jobs'
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Measure room for jobs' || github.event.head_commit.message == 'Measure matching writes'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -51,7 +56,15 @@ jobs:
           (cd crawler && go run ./cmd/naukri247 migrate)
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f ops/api-catalog-grants.sql
           psql "$DATABASE_URL" -X -c 'SHOW work_mem'
+      - name: Compare identical stored catalogues with and without projection triggers
+        if: inputs.suite == 'writes' || github.event.head_commit.message == 'Measure matching writes'
+        run: |
+          psql postgresql://naukri247_test:ephemeral-ci-only@127.0.0.1:5432/postgres -X -v ON_ERROR_STOP=1 -c 'CREATE DATABASE room_control TEMPLATE naukri247_test OWNER naukri247admin'
+          cp tools/room_writes_test.go crawler/internal/store/
+          cd crawler
+          GOMAXPROCS=2 go test -count=1 -timeout=15m -v -run '^TestMeasureMatchingWrites$' ./internal/store
       - name: Compare both paths with synthetic jobs and a 384 MB heap
+        if: inputs.suite == 'reads' || github.event.head_commit.message == 'Measure room for jobs'
         run: |
           cp tools/RoomBenchmark.java api/src/test/java/tech/naukri247/accounts/
           mvn -B -f api/pom.xml -DargLine=-Xmx384m -Drelease.sha="$GITHUB_SHA" -Dtest=RoomBenchmark test
