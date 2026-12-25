@@ -1597,3 +1597,14 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
 | MA-11, AL-2, MA-14 off | `MatchingJobs.scoreBrowse`, `AlertPublisher.scan` | `combinedDigestUsesTheSameCutoffAsForYouAndBrowse`, recorded `switchedOffEveryAnswerIsTheOneFromBeforeTheFeature` and `switchedOffTheDigestsAreTheOnesFromBeforeTheFeature` with SQL counters |
 | MA-14, MA-3a, MA-6 pre-cap Best match order | `Matching.Scored.rankPercent`, `MatchingJobs.Ranking.add` | `bestMatchOrdersCappedJobsByFullFitEvenOnLaterPages` checks 85/70/62 shown at 59, stated 58, Newest, minimum 60 and continuation |
 | MA-14 level coverage, independent MA-12 deadline | `039_job_vectors.sql`, `Store.RefreshRoles`, `CheckVectorsAndRoles`, `job-vectors --check`, `JobVectors.next` | `TestLevelCompletionSurvivesFailure`, `combinedNeedsFreshLevelCoverageButStandaloneMeaningDoesNot` cover missing, expired, 89%, 90%, failure, recovery and both earlier deadlines |
+
+## Hidden tech publication
+
+[Design, measurements and release steps](reports/hidden-tech.md). Migration 040 defaults off.
+
+| Requirement | Implementation | Checks |
+|---|---|---|
+| CR-6, MA-12 to MA-14 | `roles.Table.Predict`, `meaning.Run`, `Store.PendingVectors`, `RefreshRoles`, `040_job_roles.sql` | `TestParity`, `TestHiddenTechPublication`, `TestHiddenTechDuringCrawl`, `TestLevelCompletionSurvivesFailure` |
+| CR-12, SF-4, LJ-1, LJ-11, holds | `hidden-tech`, `PreviewHiddenTech`, `SetHiddenTech`, private candidates and picks, published views | `TestHiddenTechFile`, `TestHiddenTechPublication`, `TestHiddenTechDuringCrawl` |
+| LJ-8, LJ-12, LJ-13, AD-1, staff catalog | `published_jobs`, `published_hold_revision`, `OutageCatalog`, `AdminCatalog`, `admin-suite.ts` | `hiddenTechUsesCurrentFieldsAndFencesTheSavedCopy`, `outageFallbackServesAFenceBoundExportWhenJobsReadsFail`, `admin-suite.test.ts` |
+| MA-6, AL-2, recorded answers and cost | `MatchingJobsRead.newJobs`, `alertCandidates`, `published_matching_jobs` | `aResolvedJobAboveTheAlertCheckpointIsNotNew`, recorded matching and digest tests, `TestCompanyLadderCost/RoleRefresh/HiddenTech` |

@@ -287,6 +287,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   the response. Before publishing, validate the complete Worker row contract. Use a shared Unicode
   whitespace rule for text, default blank required labels and omit blank locations. Signed-out previews retain the separate LJ-9 response. Public landing statistics
   and coverage use only their permitted aggregate or directory fields.
+  Migration 040 binds saved copies containing resolved jobs to the hold revision and a digest of
+  the current resolved IDs and fields. Require a successful match on every fallback read, including
+  after a restart. A change to this set permits a fresh export at the same LJ-7 timestamp. Ordinary
+  copies retain the existing digest-bound fallback when the revision cannot be read.
 
 ## 4. Crawler (milestone M1)
 
@@ -504,7 +508,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   sub-domains are refined from strong JD signals. Scope comes from the main duties and mandatory qualifications.
   A weak department or board placeholder (bare platform, engineering, helpdesk, analytics, security, or AI)
   supplies supporting evidence. When observed role evidence is insufficient, retain the posting as
-  `tech_unsure` with the appropriate general sub-domain. Keep it unpublished until a later resolver decides (D-180).
+  `tech_unsure` with the appropriate general sub-domain. Keep it unpublished unless the resolver below accepts it (D-180).
   For the business occupations in TAXONOMY, require core software or systems duties to override
   the title. Tools alone cannot do so. Request duties for sales and pre-sales engineers. Exclude
   voice or language-led L1 desk trainees and paid course or simulated placement listings.
@@ -523,6 +527,24 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   ≥ 95%, sub-domain micro-F1 ≥ 0.90 — checked in CI; no one-off words fitted to single titles. The same bar
   is checked on the separate mixed-board holdout in `crawler/internal/filter/testdata/catalog_relevance/`.
   Log drops per reason.
+- **CR-6 Hidden tech resolver (040, off by default).** The single row in `jobs.hidden_tech`
+  controls publication independently of API scoring settings. Only `tech_unsure` may be resolved.
+  Require the ordinary domain, India or eligible remote or unknown location, source confirmation,
+  moderation, quarantine and hold checks. Also require an absent or unexpired apply-by date
+  in IST, even for Browse. Keep ordinary publication unchanged.
+  - Require at least 200 Unicode characters of stored description, a current MA-12 vector, picked
+    MA-13 labels and **lead ≥ 0.2** before rounding. Lead is the highest real role score minus the
+    score of `none`. A winning `none` cannot qualify. Use the picked labels and their field union
+    for every published reader, including SF-4 with all scoring settings off. Preserve all CR-6
+    columns. A title or description hash edit invalidates the vector and prediction transactionally.
+  - Keep first seen, posted and listed timestamps. Return to the original Newest position. Exclude
+    resolved jobs from the MA-6 new jobs prompt and AL-2 even when their IDs exceed the checkpoint.
+    LJ-8, LJ-12 and the admin overview count them normally. The staff catalog identifies the decision,
+    picked roles and lead while keeping moderator actions separate.
+  - `naukri247 hidden-tech status|preview|on|off` reads or changes the setting without a release.
+    Preview lists the eligible set regardless of switch position, groups counts by field and role,
+    and creates a review file (`--out PATH`). It does not write the database. A change of setting
+    takes the job-write lock and advances the publication revision. See the [report](reports/hidden-tech.md).
 - **CR-7 Job fields (full list and methods in `docs/EXTRACTION.md`, EX-0…EX-35 + fixes EX-F1…F6):** title, company, locations (normalised list), country codes, work mode
   (onsite/hybrid/remote), remote scope, **job type** (full-time / internship / contract / part-time / unknown),
   **experience range** in years from an employer's numeric statement ("2–4 years", "0–1 yrs", "3+ years",
@@ -1036,7 +1058,10 @@ provide a bounded re-extraction plan for previously stored listings.
   API restart. Independent of the MA-12 points switch. When off, no API query selects or filters
   on the new column and MA-1, SF-4 and alerts keep their existing behavior.
   - **Writer.** After every successful vector pass, including zero pending vectors and limited
-    passes, score all published jobs with a current MA-12 vector. Preserve the MA-12 completion
+    passes, score all published jobs with a current MA-12 vector. The vector, label and level
+    passes also process otherwise eligible unsure jobs after ordinary jobs, even with publication
+    off. Use the stored rule labels as inputs. Count only published matching jobs in both safety
+    records and in `job-vectors --check`. Preserve the MA-12 completion
     rules and commit the vector work first. A role failure fails the command independently.
     Use the unit vector, distinct lowercase title tokens and adjacent pairs, distinct skills
     from required, preferred and duties, and CR-6 labels. See [the recipe](reports/role-labels.md).
@@ -1045,7 +1070,8 @@ provide a bounded re-extraction plan for previously stored listings.
   - **Storage.** Migration 040 adds `jobs.job_roles` keyed by job with labels, winner, gap and
     table version. Only changed predictions or versions are written under (247, 13). Text edits
     clear roles through 039's vector invalidation in the same transaction. The published matching
-    view appends nullable `role_labels`. Keep the existing publication decisions and rule columns.
+    view supplies nullable `role_labels`. The prediction also stores lead and whether its vector
+    and text meet CR-6. Only the separate hidden tech switch may affect publication.
   - **Readers.** When enabled use the replacement labels, falling back to rule labels when null.
     Use their field union (both fields for embedded firmware), retaining stored fields if no label
     is known. Apply these labels for SF-4, MA-1, MA-4, ranked cards, MA-11 scores and alert selection.

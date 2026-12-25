@@ -5,17 +5,29 @@ _v0.1, 2026-11-03 (D-033). Used by the crawler's classifier (CR-6), search filte
 
 ## Which labels count for matching (MA-13)
 
-The rules below decide scope, publication and stored classification. They always own
+The rules below decide scope and stored classification. They always own
 `jobs.jobs.domains` and `jobs.jobs.subdomains`. By default these are the matching labels too.
 With `NAUKRI247_READ_ROLES=on`, matching uses the one or two picked roles in
 `published_matching_jobs.role_labels` when present and the rules otherwise. The role table
 uses the text vector, title, skills and rule labels. Its `none` outcome has no taxonomy ID,
-does not change publication and leaves rule labels in use.
+leaves ordinary rule labels in use and cannot resolve an unsure job.
 
 A matching card belongs to the union of the fields of its effective labels. In particular
 `embedded_firmware` belongs to both. With the switch on, Full stack is close to Backend
 and Frontend in either direction. This gives filter eligibility and half role credit.
 It adds no extra labels to the job. Backend and Frontend are not close to each other.
+
+## Resolving retained tech jobs (CR-6)
+
+The database switch defaults off. Only a job otherwise publishable, including its apply-by
+date, can return. It needs 200 or more characters of description, a current vector and a
+real winning label. The best real role must beat `none` by at least 0.2. Compare the full
+scores. This is separate from the fitted gap between first and second used to pick labels.
+
+A returned job has the picked roles in all published results, including when MA-13 reads are
+off. Derive fields from both tables below. A mixed pair and `embedded_firmware` each qualify
+in both filters while counting once in the catalog. Never feed the picked roles back into
+classification. The stored uncertainty and general rule labels remain available for review.
 
 ## Rules
 
@@ -45,7 +57,7 @@ It adds no extra labels to the job. Backend and Frontend are not close to each o
 3. A job whose domain is clear but sub-domain isn't (e.g. "Software Engineer" with no specialty) gets
    `software_general` / `hardware_general` — not "unsure".
 4. **`tech_unsure`** retains an observed posting when the title and duties provide insufficient relevant
-   evidence. Keep it unpublished until a later resolver decides (D-180).
+   evidence. Keep it unpublished unless the resolver below accepts it (D-180).
    A weak or empty description is eligible for this fallback. Use `software_general` or
    `hardware_general` according to the available domain context. Engineering, Technology, R&D and similar
    placeholders supply no specialty evidence. Non IT supplies no IT signal. Generic or preferred tools
