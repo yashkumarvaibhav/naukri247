@@ -6,7 +6,14 @@ import type { FresherReason, JobType } from "./types.ts";
 
 const PATH = "/api/matching/jobs";
 export const BANDS = ["Strong match", "Good match", "Possible match", "Other matches"] as const;
-export const EXPERIENCE_UNVERIFIED = "Experience fit unverified";
+export function informationLine(code: string | undefined, unverified: boolean | undefined, experience?: string): string {
+  if (code === "unclear_years" || (!code && unverified && experience?.startsWith("Experience range isn't usable."))) {
+    return "Not enough information: the years in the post aren't clear";
+  }
+  if (code === "no_years_or_skills") return "Not enough information: the post gives no years or skills";
+  if (code === "no_skills") return "Not enough information: the post names no skills";
+  return unverified ? "Not enough information: the post gives no years of experience" : "";
+}
 export type Band = (typeof BANDS)[number];
 const VIEW_LABELS = ["All jobs", "For you"] as const;
 
@@ -68,6 +75,7 @@ interface RankedCard {
   fresherTier?: "fresher" | "early_career" | null;
   matchPercent: number;
   experienceUnverified?: boolean;
+  cardInformation?: string;
   band: Band | "Show more";
   reasons: Reasons | null;
 }
@@ -108,7 +116,7 @@ function forYouClient(
   searchLimit: number,
   age: typeof checkedAge,
   checked: typeof checkedLabel,
-  unverified: string,
+  information: typeof informationLine,
 ) {
   const template = root.querySelector<HTMLTemplateElement>("#for-you-template");
   if (!template) return null;
@@ -231,6 +239,14 @@ function forYouClient(
     const basis = value.basis === "ctc" ? " CTC" : value.basis === "fixed" ? " fixed" : "";
     return range + (value.unit === "INR/year" ? " a year" : " a month") + basis;
   }
+  function explanation(job: RankedCard) {
+    const raw = job.reasons?.experience ?? "";
+    const note = information(job.cardInformation, job.experienceUnverified, raw);
+    const detail = job.experienceUnverified
+      ? raw.replace(/^(Experience not stated|Experience range isn't usable)\.\s*/, "")
+      : raw;
+    return { note, detail };
+  }
   function card(job: RankedCard): HTMLAnchorElement {
     const link = element("a", "card");
     // The panel navigator reads the original relative href, including its list return context.
@@ -256,13 +272,14 @@ function forYouClient(
     if (pay) append(link, element("p", "meta", pay));
     if (stipend) append(link, element("p", "meta", stipend + " stipend"));
     if (suggestion) append(link, element("p", "meta fact-note", suggestion));
-    if (job.experienceUnverified) append(link, element("p", "meta fact-note", unverified));
+    const { note, detail } = explanation(job);
+    if (note) append(link, element("p", "meta fact-note match-information", note));
     const matched = strings(job.reasons?.matchedSkills, 3);
     const missing = strings(job.reasons?.missingSkills, 2);
     if (matched.length) append(link, element("p", "meta match-skills", "Matches " + matched.join(", ")));
     if (missing.length) append(link, element("p", "meta", "Also asks for " + missing.join(", ")));
-    if (!matched.length && !missing.length && !suggestion && job.reasons?.experience) {
-      append(link, element("p", "meta", job.reasons.experience));
+    if (!matched.length && !missing.length && !suggestion && detail) {
+      append(link, element("p", "meta", detail));
     }
     const chips = element("div", "chips");
     const type = job.jobType && job.jobType !== "not-stated" ? typeLabel(job.jobType) : "";
@@ -313,8 +330,9 @@ function forYouClient(
     const missing = strings(job.reasons?.missingSkills, 2);
     if (matched.length) append(list, element("li", "", "Matched skills · " + matched.join(", ")));
     if (missing.length) append(list, element("li", "", "Also asks for · " + missing.join(", ")));
-    if (job.experienceUnverified) append(list, element("li", "", unverified));
-    if (job.reasons?.experience) append(list, element("li", "", job.reasons.experience));
+    const { note, detail } = explanation(job);
+    if (note) append(list, element("li", "match-information", note));
+    if (detail) append(list, element("li", "", detail));
     if (job.reasons?.location) append(list, element("li", "", job.reasons.location));
     if (list.childElementCount) append(section, list);
     else append(section, element("p", "meta", "The explanation is unavailable for this listing."));
@@ -589,5 +607,5 @@ export const FOR_YOU_CONFIG = [
   JSON.stringify(PATH), JSON.stringify(BANDS), JSON.stringify(FRESHER_LABELS),
   experienceInterval.toString(), jobTypeLabel.toString(), String(WAIT_DELAY_MS), SEARCH_PREFERENCES_CONFIG,
   checkedAge.toString(), checkedLabel.toString(),
-  JSON.stringify(EXPERIENCE_UNVERIFIED),
+  informationLine.toString(),
 ].join(",");

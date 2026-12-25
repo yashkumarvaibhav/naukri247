@@ -838,6 +838,7 @@ input[type="search"], input[type="text"], input[type="number"] {
 .match-score { font-weight:600; max-width:100%; }
 .match-score[data-band="0"], .match-skills { color:var(--ok); }
 .match-score[data-band="1"] { color:var(--info); }
+.match-information { color:var(--text); }
 .match-why { padding:12px 14px; margin:0 0 12px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
 .match-why h2 { font-size:16px; margin:0; }
 .match-why ul { margin:8px 0 0; padding-left:20px; font-size:14px; }

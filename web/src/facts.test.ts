@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { informationLine } from "./for-you.ts";
 import { SUGGESTED_EXPERIENCE_LABEL, experienceLabel, fresherLabel, groupInr, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
 import { parseJobFacts, parseLiveCard, parseLiveJob, parseSharedPreview } from "./live.ts";
 import { renderJobPanel, renderSharedJob } from "./render.ts";
@@ -214,4 +215,13 @@ test("private detail prefers original months and keeps open bounds and explicit 
     suggestedLabel: SUGGESTED_EXPERIENCE_LABEL,
   }, null, null);
   assert.equal(facts.suggestedLabel, null);
+});
+
+test("older scores without cardInformation never imply missing skills", () => {
+  assert.equal(informationLine(undefined, false), "");
+  assert.equal(informationLine(undefined, undefined), "");
+  assert.equal(informationLine(undefined, true, "Naukri24x7 suggested 5–7 years"),
+    "Not enough information: the post gives no years of experience");
+  assert.equal(informationLine(undefined, true, "Experience range isn't usable."),
+    "Not enough information: the years in the post aren't clear");
 });

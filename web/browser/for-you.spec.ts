@@ -162,12 +162,12 @@ test("shows and restores the years source and opts into labelled experience esti
   const unknown = cards.filter({ hasText: "Safe Co" });
   const stated = cards.filter({ hasText: "Junior Tester" });
   await expect(estimated.getByText(/Naukri24x7 suggested 5–7 years/)).toBeVisible();
-  await expect(estimated.getByText("Experience fit unverified", { exact: true })).toBeVisible();
+  await expect(estimated.getByText("Not enough information: the post gives no years of experience", { exact: true })).toBeVisible();
   await expect(stated).toBeVisible();
-  await expect(stated.getByText("Experience fit unverified", { exact: true })).toHaveCount(0);
+  await expect(stated.getByText("Not enough information: the post gives no years of experience", { exact: true })).toHaveCount(0);
   await unknown.click();
   const reasons = page.getByRole("region", { name: "Why this job" });
-  await expect(reasons.getByText("Experience fit unverified", { exact: true })).toBeVisible();
+  await expect(reasons.getByText("Not enough information: the post gives no years of experience", { exact: true })).toBeVisible();
   await expect(reasons.locator(".match-score")).not.toHaveText(/Good match|Strong match/);
   await page.keyboard.press("Escape");
 
@@ -233,14 +233,14 @@ test("shows employer years without an uncertainty label for a saved Any years se
   const unknown = cards.filter({ hasText: "Safe Co" });
   const estimate = cards.filter({ hasText: "AI Scientist" });
   await expect(stated).toBeVisible();
-  await expect(stated.getByText("Experience fit unverified", { exact: true })).toHaveCount(0);
-  await expect(unknown.getByText("Experience fit unverified", { exact: true })).toBeVisible();
-  await expect(estimate.getByText("Experience fit unverified", { exact: true })).toBeVisible();
+  await expect(stated.getByText("Not enough information: the post gives no years of experience", { exact: true })).toHaveCount(0);
+  await expect(unknown.getByText("Not enough information: the post gives no years of experience", { exact: true })).toBeVisible();
+  await expect(estimate.getByText("Not enough information: the post gives no years of experience", { exact: true })).toBeVisible();
   await expect(estimate.getByText(/Naukri24x7 suggested 5–7 years/)).toBeVisible();
   await stated.click();
   const reasons = page.getByRole("region", { name: "Why this job" });
   await expect(reasons.getByText("Employer asks for up to 2 years. Experience range not in this search.", { exact: true })).toBeVisible();
-  await expect(reasons.getByText("Experience fit unverified", { exact: true })).toHaveCount(0);
+  await expect(reasons.getByText("Not enough information: the post gives no years of experience", { exact: true })).toHaveCount(0);
 });
 
 test("switches sort snapshots, restores each saved sort, and opens the editor on demand", async ({ page, request }, info) => {
@@ -692,11 +692,11 @@ test("All jobs scores the same opening as For you and keeps its own page and fil
   const allScore = await badge.innerText();
   const evidence = estimate.getByText(/^Naukri24x7 suggested 5–7 years/);
   const allEvidence = await evidence.innerText();
-  await expect(estimate.getByText("Experience fit unverified", { exact: true })).toBeVisible();
+  await expect(estimate.getByText("Not enough information: the post gives no years of experience", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "For you", exact: true }).click();
   await expect(badge).toHaveText(allScore);
   await expect(evidence).toHaveText(allEvidence);
-  await expect(estimate.getByText("Experience fit unverified", { exact: true })).toBeVisible();
+  await expect(estimate.getByText("Not enough information: the post gives no years of experience", { exact: true })).toBeVisible();
   await expect(cisco).toHaveCount(0);
 
   await page.getByRole("button", { name: "Use profile years", exact: true }).click();
@@ -728,7 +728,7 @@ test("All jobs scores the same opening as For you and keeps its own page and fil
   await page.getByRole("link", { name: "Previous", exact: true }).click();
   await expect(browse.first()).toHaveAttribute("href", first!);
   const storage = await page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]));
-  expect(storage).not.toMatch(/Experience fit unverified|matchPercent|Naukri24x7 suggested/);
+  expect(storage).not.toMatch(/Not enough information: the post gives no years of experience|matchPercent|Naukri24x7 suggested/);
 });
 
 test("All jobs updates visible scores after a Profile save and clears them on session loss and sign-out", async ({ page, request }, info) => {

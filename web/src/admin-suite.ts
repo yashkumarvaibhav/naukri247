@@ -2234,7 +2234,12 @@ function renderJobsSection(list: Slot | undefined, detail: Slot | undefined, ses
     const id = ident(detailItem.id) ?? "";
     const isHidden = detailItem.state === "hidden";
     const mod = isRecord(detailItem.moderation) ? detailItem.moderation : null;
-    const hideBtn = allowed(session, "catalog.jobs.hide")
+    const publication = detailItem.publicationReason === "role_table"
+      ? `Published by the role table · ${cell(detailItem.publicationRoles)} · lead ${cell(String(detailItem.publicationLead ?? ""))}`
+      : detailItem.publicationReason === "rules" ? "Published by the classification rules"
+      : detailItem.publicationReason === "unpublished" ? "This job is currently unpublished." : "";
+    const hint = publication ? `<p class="adm-hint">${publication}</p>` : "";
+    sideHtml = allowed(session, "catalog.jobs.hide")
       ? changeForm({
         id: "job-mod-form",
         action: `/api/admin/catalog/jobs/${id}/${isHidden ? "restore" : "hide"}`,
@@ -2244,19 +2249,15 @@ function renderJobsSection(list: Slot | undefined, detail: Slot | undefined, ses
         submit: isHidden ? "Restore job" : "Hide job",
         fields: `<p class="adm-eb" style="margin-bottom:8px">${isHidden ? "RESTORE JOB" : "HIDE JOB"}</p>
           <h2 class="adm-h1" style="font-size:22px;line-height:1.2">${cell(detailItem.title)}</h2>
-          <p class="adm-lbl" style="margin:6px 0 14px">${cell(detailItem.company)}</p>
+          <p class="adm-lbl" style="margin:6px 0 14px">${cell(detailItem.company)}</p>${hint}
           <p class="adm-subcard" style="font-size:14px;line-height:1.5">${isHidden ? "It returns to Browse, For you, its job page and alerts if the job is still open." : "It leaves Browse, For you, its job page, alerts and the outage copy. Trackers keep their saved snapshot. You can restore it any time."}</p>
           ${mod?.reason ? `<p class="adm-hint" style="margin-top:8px">Last reason: ${esc(noteText(mod.reason) || "Recorded")}</p>` : ""}`,
         extraButtons: allowed(session, "catalog.apply_override")
           ? `<a class="adm-btn" href="${sectionHref("jobs", `job=${encodeURIComponent(id)}&panel=apply-link`)}" data-admin-section="jobs" data-admin-query="${esc(`job=${id}&panel=apply-link`)}">Apply link</a>`
           : "",
       })
-      : `<section class="adm-card"><h2 class="adm-h1" style="font-size:22px">${cell(detailItem.title)}</h2><p class="adm-lbl" style="margin-top:6px">${cell(detailItem.company)}</p></section>`;
-    const publication = detailItem.publicationReason === "role_table"
-      ? `Published by the role table · ${cell(detailItem.publicationRoles)} · lead ${cell(String(detailItem.publicationLead ?? ""))}`
-      : detailItem.publicationReason === "rules" ? "Published by the classification rules"
-      : detailItem.publicationReason === "unpublished" ? "This job is currently unpublished." : "";
-    sideHtml = (publication ? `<p class="adm-hint">${publication}</p>` : "") + hideBtn;
+      : `<section class="adm-card"><h2 class="adm-h1" style="font-size:22px">${cell(detailItem.title)}</h2><p class="adm-lbl" style="margin-top:6px">${cell(detailItem.company)}</p>${hint}</section>`;
+
   }
 
   return `<p class="adm-eb">CATALOG</p>

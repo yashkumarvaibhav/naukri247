@@ -4,7 +4,7 @@ import { ACCOUNT_MAIN } from "./accounts.ts";
 import { employerApplyUrl } from "./apply.ts";
 import type { CoverageView } from "./coverage.ts";
 import { jobsHref, PAGE_SIZE } from "./filter.ts";
-import { BANDS, EXPERIENCE_UNVERIFIED, forYouTemplate, jobsViewSwitch } from "./for-you.ts";
+import { BANDS, informationLine, forYouTemplate, jobsViewSwitch } from "./for-you.ts";
 import type { BrowseMatch } from "./live.ts";
 import { canonicalJobUrl, shareDestinations } from "./share.ts";
 import { experienceInterval, experienceLabel, fieldLabel, fresherLabel, jobTypeLabel, locationLabel, moneyAmount, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
@@ -206,14 +206,16 @@ function jobCard(job: PreviewJob, href: string, selected: boolean, match?: Brows
     .map((domain) => `<span class="chip">${escapeHtml(domain === "software_it" ? "Software & IT" : "Chips & Electronics")}</span>`)
     .join("");
   const score = match ? `<span class="chip match-score" data-browse-match data-band="${BANDS.indexOf(match.band)}">${match.percent}% · ${match.band}</span>` : "";
-  const notes = match ? [
-    match.experienceOutsideRange || match.experience.startsWith("Naukri24x7 suggested") ? match.experience : "",
-    match.experienceUnverified ? EXPERIENCE_UNVERIFIED : "",
-  ].filter(Boolean).map(note => `<p class="meta fact-note" data-browse-match>${escapeHtml(note)}</p>`).join("") : "";
+  const note = match && informationLine(match.cardInformation, match.experienceUnverified, match.experience);
+  const notes = (match && (match.experienceOutsideRange || match.experience.startsWith("Naukri24x7 suggested"))
+    ? `<p class="meta fact-note" data-browse-match>${escapeHtml(match.experience)}</p>` : "")
+    + (note ? `<p class="meta fact-note match-information" data-browse-match>${escapeHtml(note)}</p>` : "");
+  const years = match?.experienceUnverified && job.experienceMin === null && job.experienceMax === null
+    ? "" : ` · ${escapeHtml(experienceLabel(job))}`;
   return `<a class="card" href="${escapeHtml(href)}" data-location="${escapeHtml(locationLabel(job))}" data-years="${escapeHtml(experienceLabel(job))}"${selected ? ' aria-current="page"' : ""}>
     <p class="meta">${escapeHtml(job.company)}</p>
     <h2>${escapeHtml(job.title)}</h2>
-    <p class="meta">${escapeHtml(locationLabel(job))} · ${escapeHtml(experienceLabel(job))} · ${escapeHtml(postedLabel(job.postedAt))}</p>
+    <p class="meta">${escapeHtml(locationLabel(job))}${years} · ${escapeHtml(postedLabel(job.postedAt))}</p>
     ${lastCheckedNote(job)}
     <div class="chips">${score}${chips}</div>
     ${notes}

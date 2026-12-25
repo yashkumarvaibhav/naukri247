@@ -33,12 +33,18 @@ class MatchingTest {
       var signal = new JobVectors.Signal(0, combined, Double.NaN);
       var cases =
           java.util.Map.of(
-              preferred, "no_years",
-              required, "no_years",
-              stated, "no_skills",
-              unclear, "unclear_years",
-              complete.build(), "complete",
-              job().build(), "no_years_or_skills");
+              preferred,
+              "no_years",
+              required,
+              "no_years",
+              stated,
+              "no_skills",
+              unclear,
+              "unclear_years",
+              complete.build(),
+              "complete",
+              job().build(),
+              "no_years_or_skills");
       cases.forEach(
           (opening, expected) -> {
             var score = matching.scorePrepared(null, fitSearch(), opening, signal);
