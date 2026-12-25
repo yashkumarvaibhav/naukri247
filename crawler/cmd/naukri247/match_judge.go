@@ -23,7 +23,9 @@ func runMatchJudge(args []string) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	_, st, err := openDB()
+	ctx, cancel := context.WithTimeout(ctx, store.JudgeRunLimit)
+	defer cancel()
+	_, st, err := openDBContext(ctx)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "judge database unavailable")
 		return 1

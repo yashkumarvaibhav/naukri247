@@ -17,7 +17,7 @@ func TestPromptParity(t *testing.T) {
 func TestPipe(t *testing.T) {
 	t.Setenv("DATABASE_URL", "forbidden")
 	t.Setenv("NAUKRI247_DATABASE_URL", "forbidden")
-	for _, mode := range []string{"ok", "start", "batch", "junk", "large", "null", "-1", "3.01", "1,2", "true"} {
+	for _, mode := range []string{"ok", "start", "batch", "version", "sequence", "junk", "large", "null", "-1", "3.01", "1,2", "true"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()

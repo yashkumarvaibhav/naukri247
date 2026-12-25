@@ -10,6 +10,7 @@ import (
 )
 
 const JudgeDaily = 10000
+const JudgeRunLimit = 30 * time.Minute
 
 type JudgeModel interface {
 	Grade(context.Context, []judge.Input) ([]float64, error)
@@ -24,7 +25,7 @@ type judgeKey struct {
 // RunJudge holds the advisory lock on the connection that does all the work.
 // No open transaction or row locks while waiting for inference.
 func (s *Store) RunJudge(ctx context.Context, model JudgeModel, daily int) (int, error) {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, JudgeRunLimit)
 	defer cancel()
 	conn, err := s.pool.Acquire(ctx)
 	if err != nil {
@@ -45,7 +46,7 @@ func (s *Store) RunJudge(ctx context.Context, model JudgeModel, daily int) (int,
 	if daily <= 0 || daily > JudgeDaily {
 		return 0, errors.New("invalid daily limit")
 	}
-	if _, err = db.Exec(ctx, `DELETE FROM jobs.judge_requests r WHERE judge_version<>$1 OR NOT EXISTS (
+	if _, err = db.Exec(ctx, `DELETE FROM jobs.judge_requests r WHERE judge_version=$1 AND NOT EXISTS (
  SELECT FROM jobs.published_matching_jobs p WHERE p.id=r.job_id AND p.text_version=r.text_version)`, judge.Version); err != nil {
 		return 0, err
 	}

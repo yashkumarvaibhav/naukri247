@@ -549,6 +549,10 @@ func screenedCandidates(lines []crawl.VerifyLine, now time.Time) []seed.Board {
 }
 
 func openDB() (config.Config, *store.Store, error) {
+	return openDBContext(context.Background())
+}
+
+func openDBContext(ctx context.Context) (config.Config, *store.Store, error) {
 	cfg, err := config.Load()
 	if err != nil {
 		return cfg, nil, err
@@ -556,7 +560,7 @@ func openDB() (config.Config, *store.Store, error) {
 	if err := cfg.RequireDatabase(); err != nil {
 		return cfg, nil, err
 	}
-	st, err := store.Open(context.Background(), cfg.DatabaseURL)
+	st, err := store.Open(ctx, cfg.DatabaseURL)
 	return cfg, st, err
 }
 

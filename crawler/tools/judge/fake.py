@@ -9,7 +9,7 @@ assert not any(k in os.environ for k in ("DATABASE_URL", "PGPASSWORD", "NAUKRI24
 assert "TitleCanary" not in str(sys.argv) and "Skills:" not in str(sys.argv)
 if mode == "start":
     time.sleep(60)
-print("qwen3-8b-awq/facts-1", flush=True)
+print("old" if mode == "version" else "qwen3-8b-awq/facts-1", flush=True)
 for line in sys.stdin:
     data = json.loads(line)
     for row in data["Inputs"]:
@@ -20,7 +20,9 @@ for line in sys.stdin:
             assert forbidden not in line
     if mode == "batch":
         time.sleep(60)
-    if mode == "ok":
+    if mode == "sequence":
+        print(json.dumps({"Batch": 0, "Grades": [1.99]}), flush=True)
+    elif mode == "ok":
         print(json.dumps({"Batch": data["Batch"], "Grades": [1.99] * len(data["Inputs"])}), flush=True)
     else:
         print({"junk": "nonsense", "large": "x" * 8200}.get(mode, '{"Batch":1,"Grades":[' + mode + ']}'), flush=True)
