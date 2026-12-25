@@ -9,6 +9,12 @@ import (
 func TestQuillSharedApply(t *testing.T) {
 	ctx := context.Background()
 	s := testStore(t)
+	// The migration-gap fixture can leave the platform check at 027 while
+	// 044 is marked applied. Start this careerpage test on a fresh schema.
+	installMigrationFixture(t, ctx, s, nil)
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
 	const link = "https://quill.test/work"
 	company, board, err := s.EnsureBoard(ctx, "Quill Orchard", "quill.test", "careerpage", link, "", "page", "", true)
 	if err != nil {
