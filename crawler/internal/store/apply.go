@@ -320,11 +320,7 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 	if p.PostedAt == nil {
 		p.PostedAt = ex.SourceDate
 	}
-	if p.Title != ex.SourceTitle || !slices.Equal(p.Locations, ex.SourceLocations) || (p.PostedAt != nil && (ex.SourceDate == nil || !p.PostedAt.Truncate(time.Microsecond).Equal(*ex.SourceDate))) {
-		if _, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET source_title=$2,source_posted_at=$3,source_locations=$4 WHERE id=$1`, ex.RowID, p.Title, p.PostedAt, p.Locations); err != nil {
-			return false, err
-		}
-	}
+	sourceDate := p.PostedAt
 	// A later list can omit the publication date. Keep a date already stored, and
 	// let a newly parsed date fill only a null. Ashby still replaces a changed
 	// publishedAt; that rule is unchanged.
@@ -360,6 +356,13 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 		p.ListSignature = ex.ListSignature
 	}
 	if unchanged {
+		// A source date can change independently of the content hash.
+		dateChanged := sourceDate != nil && (ex.SourceDate == nil || !sourceDate.Truncate(time.Microsecond).Equal(*ex.SourceDate))
+		if p.Title != ex.SourceTitle || !slices.Equal(p.Locations, ex.SourceLocations) || dateChanged {
+			if _, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET source_title=$2,source_posted_at=$3,source_locations=$4 WHERE id=$1`, ex.RowID, p.Title, sourceDate, p.Locations); err != nil {
+				return false, err
+			}
+		}
 		if err := noteApplyOverride(ctx, tx, ex.JobID, p.ApplyURL); err != nil {
 			return false, err
 		}
@@ -386,10 +389,11 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 			requisition_id = $2, apply_url = $3, apply_url_norm = $4, content_hash = $5, missed_runs = 0, list_signature = $6,
 			scope_decision = 'keep', scope_domains = $7, scope_subdomains = $8, scope_unsure = $9,
 			scope_evidence = $10::jsonb, scope_country_codes = $11, scope_remote_scope = $12,
-			scope_location_unknown = $13, scope_work_mode = $14, scope_geo = false
+			scope_location_unknown = $13, scope_work_mode = $14, scope_geo = false,
+			source_title = $15, source_posted_at = $16, source_locations = $17
 		WHERE id = $1`, ex.RowID, p.RequisitionID, p.ApplyURL, p.ApplyNorm, sum, p.ListSignature,
 		textSlice(p.Domains), textSlice(p.Subdomains), p.TechUnsure, string(scopeEvidence(p.Details)),
-		textSlice(p.CountryCodes), p.RemoteScope, p.LocationUnknown, p.WorkMode)
+		textSlice(p.CountryCodes), p.RemoteScope, p.LocationUnknown, p.WorkMode, p.Title, sourceDate, p.Locations)
 	if err := updateJob(ctx, tx, &writes, ex.JobID, p, desc, descHash, sum, skillIDs, cities); err != nil {
 		return false, err
 	}
