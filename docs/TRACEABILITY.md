@@ -7,6 +7,7 @@ the code is and which tests prove it. Auditors check it against the code._
 
 | Requirements | Implementation under `crawler/` | Evidence |
 |---|---|---|
+| CR-1, CR-2, CR-3, CR-4, CR-5, CR-8 | `internal/platform/enterprise/{sf_detail,sf_read,source,successfactors,sitemap}.go`, `internal/filter/location.go`, `internal/crawl/{run,admission,convert,enterprise}.go` | `TestSFForwardQueue`, `TestSFForwardTitle`, `TestSFQueue700`, `TestSFListTransport`, `TestSFListStops` and [follow-up](reports/sf-sitemap.md#progress) |
 | CR-1, CR-2, CR-5 | `internal/platform/enterprise/{sitemap,successfactors,inspect}.go`, `internal/filter/location.go`, `internal/httpclient/{client,enterprise,transport}.go` | `TestSuccessFactorsRobotsForbidsServices`, `TestSitemapAddressTriageChinesePostcodeAndBrand`, `TestSitemapHalfMissingAndLimits`, `TestInspectSitemapFolder`, `TestSFSitemapForeignPageIndianAddress`, `TestSFSitemapVerifyCountTech` |
 | CR-3, CR-4, CR-8 | `internal/platform/enterprise/source.go`, `internal/platform/types.go`, `internal/crawl/{enterprise,run,admission}.go`, `internal/store/store.go` | `TestPagesChangingTotal`, `TestRipplePages`, `TestSFSitemap6000AddressesMultiRun`, `TestSFSitemapGonePageTwoMisses`, `TestSFSitemapHalfMissingClosesNothing` and [report](reports/sf-sitemap.md) |
 

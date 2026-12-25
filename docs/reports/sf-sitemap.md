@@ -2,6 +2,28 @@
 
 ## Progress
 
+### 2026-12-26 follow-up on the signed file crawl
+
+Last code commit `01b2a62db62a5fb196f4fb0437fb46201e938c7a` passed [crawler task #406, run 51865320645](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51865320645). Watched with `gh run watch 51865320645 --interval 30 --exit-status` and verified the SHA with `gh run view 51865320645 --json headSha,conclusion,number,url`. Vet, staticcheck, gosec, govulncheck, `go test -race ./...`, classifier benchmark, extraction sample, publication preview and company calibration, and both Linux builds passed.
+
+The original implementation notes below describe the earlier branch. This follow-up supersedes the rules about redirects, place fallback, empty pages and queue order.
+
+- `crawler/internal/platform/enterprise/source.go:127` and `sf_detail.go:14–86` use the final same-origin job path as the applicant link. For a changed number, require the page title to agree with the original slug after removing a known Indian city prefix, state and PIN suffixes and punctuation. Keep C++ and C# distinct. The page requisition wins, with the forwarded number as fallback. The public ID, list signature and normalized deduplication URL stay tied to the list (`crawler/internal/crawl/convert.go:219`).
+- `sf_detail.go:40–56` uses a known city prefix only when no place was extracted from the sitemap job page. `crawler/internal/filter/location.go:604` exposes the existing alias lookup. A mismatch or an unreadable shell remains present and waits. A 404, 410, non-job redirect or unavailable notice counts as a miss.
+- `sitemap.go:139–164,312–358` preserves the geographic list groups and records file position. `crawler/internal/crawl/enterprise.go:65` and `run.go:894,1636` schedule sure tech first, including eligible placeless titles. Waiting IDs take precedence within their group, followed by new arrivals in file order. The existing recheck and 300-read budgets remain.
+- `sf_read.go:17–56`, `successfactors.go:20–54`, `source.go:161–290` and `sitemap.go:171–221` retry list transport failures once. A missing subsequent page or sitemap child leaves the available rows usable and blocks expiry. The initial search response and root sitemap remain necessary to determine what to read. Refusals, challenges and rate limits propagate.
+- `crawler/internal/crawl/run.go:1115–1144,1355–1363,1392–1396` queues an unreadable job without marking the list incomplete and reports safe labels such as `detail_issue=timeout`, `list_issue=connection` and `too_large`. The shared HTTP size error retains its previous text. Verification continues past unreadable SF details but records an incomplete sample.
+- Read-only inspection covered saved BASF, Worldline and Indegene markup and original URLs. No company requests, local tests, migration, deployment, PR or merge. The saved files were neither edited nor committed. No rerun of the signed 22-company crawl. The run-wide deadline is unchanged.
+
+#### Regression evidence
+
+- Test-only `f4940be` stopped at staticcheck in [51863011759](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51863011759) because of numeric redirect constants. With named constants, `ed1baa0` failed [51863346166](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51863346166) in exactly `TestSFForwardQueue` (zero stored, mismatch absent and list truncated), `TestSFQueue700` (queue started at 297) and `TestSFListTransport` (one attempt, two rows).
+- Implementation commits were `2197c05` and `dca2c3c`. In `f08ae7a`, the one existing assertion directly covering the new different-title rule changed in `TestSFSitemapGonePageTwoMisses` (`crawler/internal/crawl/sf_sitemap_test.go:345–364`). It now requires 402 to remain open with no misses and to wait. The same fixture still expires 401, 403 and 405. All unrelated tests are unchanged.
+- [51864272098](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51864272098) failed only the existing raw-list ordering assertion in `TestSitemapAddressTriageChinesePostcodeAndBrand`. Commit `01b2a62` moved prioritization to detail scheduling and mixed placeless and India-cued sure titles into the 700-address queue test.
+- Reproduce using the crawler task workflow on the code commit. The new fixtures use invented jobs and loopback servers, including a handler that waits for request cancellation. The 700-address test checks the entire 400-ID queue after the first 300 reads.
+
+### Original implementation
+
 - 2026-12-26. Removed `POST /services/recruiting/v1/jobs` completely and replaced the newer-layout fallback with `GET https://<host>/sitemap.xml` (plus sitemap index support) when `/search/?q=&locationsearch=India` shows no jobs of its own. Updated `pages()` to continue with the newest total and keep the newer row when list text changes. Added no DB migration (046 remains latest).
 - Test-first commit `8f19a62` failed as expected in [crawler run 51852624049](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51852624049).
 - Last code commit `2408524908cecd618fd4ac58d69ef8ba4a8e5df3` passed [crawler run 51856221165](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51856221165) (watched with `gh run watch 51856221165 --interval 30 --exit-status`): `go vet ./...`, `staticcheck ./...`, `gosec ./...`, `govulncheck ./...`, `go test -race ./...`, classifier benchmark, extraction sample, publication preview, company calibration, and `linux/amd64` + `linux/arm64` builds all passed.
@@ -47,4 +69,5 @@ All CI checks ran on GitHub Actions against synthetic fixtures only; no builds, 
 
 ## Open questions
 
-None.
+- The signed run did not capture enough detail to identify the original Alstom failure. Whether BASF finishes within the overall run deadline remains unmeasured. Synthetic tests cover individual slow or broken responses.
+- The follow-up request changes the older page-only and placeless-last wording in `docs/SPEC.md:341–345`. This report documents the requested behavior. The spec itself was left unchanged.
