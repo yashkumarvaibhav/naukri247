@@ -483,14 +483,19 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   no-rules policy for 4xx other than 403 and 429 are cached across invocations for up to 24 h, shortened by
   `Cache-Control` / `Age`. `ROBOTS_CACHE_DIR` defaults to `out/robots-cache` under `N247_HOME` when set,
   otherwise under the working directory. A robots 503 may retry robots only. An unresolved fetch
-  failure disallows jobs for that origin and supplies no reusable policy. After all first-pass boards finish,
+  failure without usable prior rules disallows jobs for that origin and supplies no reusable policy. After all first-pass boards finish,
   the existing 429 late pass also gives each board blocked by a robots `tls`, `connection`, `dns` or `timeout`
   failure one more attempt within the run deadline and stop controls. Boards sharing an origin
   share one fresh robots lookup. Apply the returned policy before jobs. Keep certificate checks,
   identity, spacing and host limits unchanged. HTTP answers, challenges, cooldowns, HTML, disallow,
   cancellation and unknown errors do not qualify for this transport retry. The existing 429 path
   still rechecks origins held by a 429 family cooldown and excludes challenged hosts.
-  A fresh successful fetch is required after an expired policy. No bot-protection workarounds.
+  Within a run, keep usable rules in memory for at least one hour after reading them, capped at
+  24 hours from the original fetch. This floor never extends disk freshness or permits storing a
+  no-store response. If a refresh fails with TLS, connection, DNS, timeout or HTTP 5xx, record the
+  failure and retention in the finding and enforce the previous rules until the run ends or the
+  original 24-hour limit is reached. A new disallow or bot check applies immediately. Without usable
+  prior rules or at the 24-hour limit, require a successful fetch. No bot-protection workarounds.
   **Own career sources.** Eightfold, Phenom and JSON-LD reject Workday hosts, `/wday/cxs/` and the retired
   Eightfold `/api/apply/v2/jobs` path before any request or redirect, including robots redirects.
   An ordinary 403 or 429 also closes that host to career requests for the run. A recognizable HTML

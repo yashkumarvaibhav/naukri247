@@ -125,3 +125,35 @@ func TestRobotsRefreshFloor(t *testing.T) {
 		})
 	}
 }
+
+func TestRobotsShortDiskLifetime(t *testing.T) {
+	dir := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		calls := 0
+		client := func() *Client {
+			c := New(Options{RobotsCacheDir: dir})
+			c.http.Transport = fakeWires(c, func(req *http.Request) (*http.Response, error) {
+				if req.URL.Path != "/robots.txt" {
+					t.Fatal("blocked path reached")
+				}
+				calls++
+				return &http.Response{StatusCode: 200, Header: http.Header{"Cache-Control": {"max-age=120"}, "Age": {"60"}}, Body: io.NopCloser(strings.NewReader("User-agent: *\nDisallow: /jobs\n"))}, nil
+			})
+			return c
+		}
+		check := func(c *Client, want int) {
+			t.Helper()
+			if _, err := c.Get(context.Background(), "https://board.invalid/jobs", nil); !errors.Is(err, ErrRobotsDisallowed) || calls != want {
+				t.Fatalf("calls=%d want=%d err=%v", calls, want, err)
+			}
+		}
+		first := client()
+		check(first, 1)
+		second := client()
+		check(second, 1)
+		time.Sleep(time.Minute)
+		check(first, 1)
+		check(second, 1)
+		check(client(), 2)
+	})
+}

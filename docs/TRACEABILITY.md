@@ -3,6 +3,12 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Robots cache · 2026-12-26
+
+| Requirement | Implementation under `crawler/internal/httpclient/` | Evidence |
+|---|---|---|
+| CR-2 | `robots_cache.go` | `TestRobotsNoStoreRedirectFloor`, `TestRobotsRefreshFloor`, `TestRobotsShortDiskLifetime` and [report](reports/robots-floor.md) |
+
 ## Folded jobs · 2026-12-25
 
 | Requirements | Implementation under `crawler/` | Evidence |
