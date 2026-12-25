@@ -266,7 +266,8 @@ func (s *Store) ListExclusions(ctx context.Context, boardID int64) ([]string, er
 // KnownSources returns source ids already stored for a board.
 func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]SourceInfo, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT s.source_job_id, s.list_signature, j.description_hash = $2, j.title, j.job_type,
+		SELECT s.source_job_id, CASE WHEN legacy.shared THEN '' ELSE s.list_signature END,
+               legacy.shared OR j.description_hash = $2, COALESCE(s.source_title,j.title), j.job_type,
 		       j.domains, j.subdomains, j.tech_unsure, j.fresher_friendly,
 		       j.experience_min, j.experience_max,
 		       j.salary_min, j.salary_max, j.salary_currency, j.salary_period,
@@ -279,6 +280,9 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
 		       j.posted_at IS NULL, s.scope_geo
 		FROM jobs.job_sources s
 		JOIN jobs.jobs j ON j.id = s.job_id
+        CROSS JOIN LATERAL (SELECT s.source_title IS NULL AND EXISTS (
+            SELECT FROM jobs.job_sources sibling WHERE sibling.job_id=s.job_id AND sibling.id<>s.id
+        ) AS shared) legacy
 		WHERE s.board_id = $1`, boardID, emptyDescHash[:])
 	if err != nil {
 		return nil, err

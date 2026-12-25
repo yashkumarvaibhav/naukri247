@@ -17,23 +17,26 @@ import (
 )
 
 type existingSource struct {
-	RowID         int64
-	CompanyID     int64
-	SourceID      string
-	JobID         int64
-	Missed        int
-	Hash          []byte
-	ListSignature string
-	Req           string
-	ApplyNorm     string
-	ApplyURL      string
-	Title         string
-	PostedAt      *time.Time
-	Version       int
-	Desc          []byte
-	DescHash      []byte
-	Details       []byte
-	SkillIDs      []int32
+	RowID           int64
+	CompanyID       int64
+	SourceID        string
+	JobID           int64
+	Missed          int
+	Hash            []byte
+	ListSignature   string
+	Req             string
+	ApplyNorm       string
+	ApplyURL        string
+	Title           string
+	PostedAt        *time.Time
+	Version         int
+	Desc            []byte
+	DescHash        []byte
+	Details         []byte
+	SkillIDs        []int32
+	SourceTitle     string
+	SourceDate      *time.Time
+	SourceLocations []string
 }
 
 // ApplyBoard merges one successful board observation. It is the only writer of job rows.
@@ -114,6 +117,10 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 	if err != nil {
 		return ApplyResult{}, err
 	}
+	catalog, err := loadCatalog(ctx, tx, in)
+	if err != nil {
+		return ApplyResult{}, err
+	}
 	var res ApplyResult
 	seen := map[string]struct{}{}
 	cities := map[string]int16{}
@@ -128,7 +135,11 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 			continue
 		}
 		seen[p.SourceJobID] = struct{}{}
-		if ex, ok := existing[p.SourceJobID]; ok {
+		move, moving := catalog.moved[p.SourceJobID]
+		if moving && p.PostedAt == nil {
+			p.PostedAt = move.posted
+		}
+		if ex, ok := existing[p.SourceJobID]; ok && !moving {
 			changed, err := s.touchSource(ctx, tx, ex, p, cities, in.Ladder, in.Platform)
 			if err != nil {
 				return ApplyResult{}, err
@@ -140,31 +151,41 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 			}
 			continue
 		}
-		blocked, err := s.fingerprinted(ctx, tx, in.Company, in.Platform, p)
+		if !moving {
+			blocked, err := s.fingerprinted(ctx, tx, in.Company, in.Platform, p)
+			if err != nil {
+				return ApplyResult{}, err
+			}
+			if blocked {
+				res.SkippedFingerprint++
+				continue
+			}
+		}
+		dupID, err := catalog.findDup(ctx, tx, in.BoardID, p)
 		if err != nil {
 			return ApplyResult{}, err
 		}
-		if blocked {
-			res.SkippedFingerprint++
-			continue
-		}
-		dupID, ok, err := findDup(ctx, tx, in.CompanyID, p)
-		if err != nil {
-			return ApplyResult{}, err
-		}
-		if ok {
+		if dupID != 0 {
 			if err := s.attach(ctx, tx, in.BoardID, dupID, p, cities, in.Ladder); err != nil {
 				return ApplyResult{}, err
 			}
 			res.Updated++
+			catalog.add(identify(in.BoardID, dupID, p))
 			res.Merged++
 			continue
 		}
 		if err := calibratePosting(&p, in.Ladder, in.CompanyID, nil, nil); err != nil {
 			return ApplyResult{}, err
 		}
-		if err := s.insertJob(ctx, tx, in, p, cities); err != nil {
+		jobID, err := s.insertJob(ctx, tx, in, p, cities)
+		if err != nil {
 			return ApplyResult{}, err
+		}
+		catalog.add(identify(in.BoardID, jobID, p))
+		if moving {
+			if _, err := tx.Exec(ctx, "UPDATE jobs.jobs SET first_seen_at=$2 WHERE id=$1", jobID, move.first); err != nil {
+				return ApplyResult{}, err
+			}
 		}
 		res.New++
 	}
@@ -257,7 +278,7 @@ func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]exis
 	rows, err := tx.Query(ctx, `
 		SELECT s.id, j.company_id, s.source_job_id, s.job_id, s.missed_runs,
 		       CASE WHEN NOT s.scope_geo THEN s.content_hash END, s.list_signature,
-		       s.requisition_id, s.apply_url_norm, s.apply_url,
+		       s.requisition_id, s.apply_url_norm, s.apply_url,COALESCE(s.source_title,''),s.source_posted_at,s.source_locations,
 		       j.title, j.posted_at, j.extraction_version, j.description, j.description_hash, j.details,
 		       COALESCE((SELECT array_agg(skill_id ORDER BY skill_id) FROM jobs.job_skills js WHERE js.job_id = j.id), '{}')
 		FROM jobs.job_sources s
@@ -271,7 +292,7 @@ func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]exis
 	for rows.Next() {
 		var ex existingSource
 		if err := rows.Scan(&ex.RowID, &ex.CompanyID, &ex.SourceID, &ex.JobID, &ex.Missed, &ex.Hash, &ex.ListSignature,
-			&ex.Req, &ex.ApplyNorm, &ex.ApplyURL, &ex.Title, &ex.PostedAt, &ex.Version, &ex.Desc, &ex.DescHash, &ex.Details, &ex.SkillIDs); err != nil {
+			&ex.Req, &ex.ApplyNorm, &ex.ApplyURL, &ex.SourceTitle, &ex.SourceDate, &ex.SourceLocations, &ex.Title, &ex.PostedAt, &ex.Version, &ex.Desc, &ex.DescHash, &ex.Details, &ex.SkillIDs); err != nil {
 			return nil, err
 		}
 		if ex.SkillIDs == nil {
@@ -285,6 +306,14 @@ func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]exis
 func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p Posting, cities map[string]int16, ladder *extract.CompanyLadder, platformName string) (bool, error) {
 	if p.ExtractionVersion > 0 && ex.Version > p.ExtractionVersion {
 		return false, errors.New("stored extraction version is newer than this crawler")
+	}
+	if p.PostedAt == nil {
+		p.PostedAt = ex.SourceDate
+	}
+	if p.Title != ex.SourceTitle || !slices.Equal(p.Locations, ex.SourceLocations) || (p.PostedAt != nil && (ex.SourceDate == nil || !p.PostedAt.Truncate(time.Microsecond).Equal(*ex.SourceDate))) {
+		if _, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET source_title=$2,source_posted_at=$3,source_locations=$4 WHERE id=$1`, ex.RowID, p.Title, p.PostedAt, p.Locations); err != nil {
+			return false, err
+		}
 	}
 	// A later list can omit the publication date. Keep a date already stored, and
 	// let a newly parsed date fill only a null. Ashby still replaces a changed
@@ -464,7 +493,7 @@ func updateJob(ctx context.Context, tx pgx.Tx, writes *pgx.Batch, jobID int64, p
 	return writeSearch(ctx, tx, writes, jobID, p, locs, skillIDs, cities)
 }
 
-func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posting, cities map[string]int16) error {
+func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posting, cities map[string]int16) (int64, error) {
 	desc, descHash, skillIDs := s.materialize(p, nil)
 	sum := hashPosting(p, descHash, skillIDs)
 	var jobID int64
@@ -487,14 +516,14 @@ func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posti
 		p.NoticeDays, p.StipendMin, p.StipendMax, p.BondMonths, p.ViaAgency, p.ApplyBy,
 		string(extract.CanonicalDetails(p.Details)), p.ExtractionVersion).Scan(&jobID)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if err := insertSource(ctx, tx, in.BoardID, jobID, p, sum); err != nil {
-		return err
+		return 0, err
 	}
 	var writes pgx.Batch
 	queueSkills(&writes, jobID, skillIDs)
-	return writeSearch(ctx, tx, &writes, jobID, p, p.Locations, skillIDs, cities)
+	return jobID, writeSearch(ctx, tx, &writes, jobID, p, p.Locations, skillIDs, cities)
 }
 
 func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Posting, cities map[string]int16, ladder *extract.CompanyLadder) error {
@@ -593,11 +622,19 @@ func insertSource(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Postin
 		INSERT INTO jobs.job_sources (
 			job_id, board_id, source_job_id, requisition_id, apply_url, apply_url_norm, content_hash, list_signature,
 			scope_decision, scope_domains, scope_subdomains, scope_unsure, scope_evidence,
-			scope_country_codes, scope_remote_scope, scope_location_unknown, scope_work_mode, scope_geo)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'keep',$9,$10,$11,$12::jsonb,$13,$14,$15,$16,false)`,
+			scope_country_codes, scope_remote_scope, scope_location_unknown, scope_work_mode, scope_geo,source_title,source_posted_at,source_locations)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'keep',$9,$10,$11,$12::jsonb,$13,$14,$15,$16,false,$17,$18,$19)
+ ON CONFLICT (board_id,source_job_id) DO UPDATE SET
+ job_id=excluded.job_id,requisition_id=excluded.requisition_id,apply_url=excluded.apply_url,
+ apply_url_norm=excluded.apply_url_norm,content_hash=excluded.content_hash,list_signature=excluded.list_signature,
+ missed_runs=0,source_title=excluded.source_title,source_posted_at=excluded.source_posted_at,
+ source_locations=excluded.source_locations,scope_decision='keep',scope_domains=excluded.scope_domains,
+ scope_subdomains=excluded.scope_subdomains,scope_unsure=excluded.scope_unsure,scope_evidence=excluded.scope_evidence,
+ scope_country_codes=excluded.scope_country_codes,scope_remote_scope=excluded.scope_remote_scope,
+ scope_location_unknown=excluded.scope_location_unknown,scope_work_mode=excluded.scope_work_mode,scope_geo=false`,
 		jobID, boardID, p.SourceJobID, p.RequisitionID, p.ApplyURL, p.ApplyNorm, sum, p.ListSignature,
 		textSlice(p.Domains), textSlice(p.Subdomains), p.TechUnsure, string(scopeEvidence(p.Details)),
-		textSlice(p.CountryCodes), p.RemoteScope, p.LocationUnknown, p.WorkMode)
+		textSlice(p.CountryCodes), p.RemoteScope, p.LocationUnknown, p.WorkMode, p.Title, p.PostedAt, p.Locations)
 	return err
 }
 
@@ -973,30 +1010,6 @@ func (s *Store) fingerprinted(ctx context.Context, tx pgx.Tx, company, platform 
 			  )
 		)`, company, platform, p.SourceJobID, p.RequisitionID, urlHash).Scan(&hit)
 	return hit, err
-}
-
-func findDup(ctx context.Context, tx pgx.Tx, companyID int64, p Posting) (int64, bool, error) {
-	if p.RequisitionID == "" && p.ApplyNorm == "" {
-		return 0, false, nil
-	}
-	var id int64
-	err := tx.QueryRow(ctx, `
-		SELECT s.job_id
-		FROM jobs.job_sources s
-		JOIN jobs.jobs j ON j.id = s.job_id
-		WHERE j.company_id = $1
-		  AND (
-		    ($2 <> '' AND s.requisition_id = $2)
-		    OR ($3 <> '' AND s.apply_url_norm = $3)
-		  )
-		LIMIT 1`, companyID, p.RequisitionID, p.ApplyNorm).Scan(&id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, false, nil
-	}
-	if err != nil {
-		return 0, false, err
-	}
-	return id, true, nil
 }
 
 func unionStrings(a, b []string) []string {
