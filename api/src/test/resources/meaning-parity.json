@@ -16,15 +16,15 @@
    "roles": [],
    "skills": [
     "ARM TrustZone",
-    "DFT",
+    "Denodo",
     "goose"
    ],
    "cosines": [
-    0.510991,
-    0.530681,
-    0.470735,
-    0.486396,
-    0.440648
+    0.480299,
+    0.498375,
+    0.419554,
+    0.461484,
+    0.416959
    ],
    "points": [
     -15,
@@ -42,11 +42,11 @@
    ],
    "skills": [],
    "cosines": [
-    0.601646,
-    0.603445,
-    0.589041,
-    0.607386,
-    0.581844
+    0.602275,
+    0.60395,
+    0.588669,
+    0.607166,
+    0.581719
    ],
    "points": [
     -15,
@@ -66,18 +66,18 @@
     "Siemens Calibre",
     "Synopsys PrimeTime",
     "NAND",
-    "Spring Cloud",
-    "Dapr"
+    "Rails",
+    "Apache Tomcat"
    ],
    "cosines": [
-    0.658518,
-    0.646743,
-    0.664804,
-    0.578926,
-    0.581459
+    0.677061,
+    0.652277,
+    0.666382,
+    0.581893,
+    0.570799
    ],
    "points": [
-    -9,
+    -7,
     -10,
     -8,
     -15,
@@ -95,11 +95,11 @@
     "AMD Vivado"
    ],
    "cosines": [
-    0.552041,
-    0.567088,
-    0.558652,
-    0.524682,
-    0.50106
+    0.551276,
+    0.565559,
+    0.556527,
+    0.524109,
+    0.499806
    ],
    "points": [
     -15,
@@ -114,17 +114,17 @@
     "devrel_techwriting"
    ],
    "skills": [
-    "Vaex",
-    "Azure Data Explorer",
+    "Time series analysis",
+    "Azure Cosmos DB",
     "Leiningen",
-    "Detox",
+    "DeepSource",
     "Reactive programming",
     "Bouncy Castle",
     "Joi",
     "CUDA C++",
     "AWK",
     "Pipenv",
-    "Chart.js",
+    "Certified Tester",
     "PostCSS",
     "Eclipse IDE",
     "Object-oriented analysis",
@@ -137,27 +137,27 @@
     "Turbo",
     "Struts",
     "NuGet",
-    "WAF",
+    "User stories",
     "Wolfram Language",
     "JSON Schema",
-    "CircleCI",
-    "Power Pages",
+    "Chromatic",
+    "Playwright",
     "Internationalization",
-    "Platform Designer"
+    "PEFT"
    ],
    "cosines": [
-    0.648335,
-    0.651741,
-    0.623722,
-    0.61885,
-    0.651164
+    0.640884,
+    0.655434,
+    0.615769,
+    0.623985,
+    0.670449
    ],
    "points": [
-    -10,
-    -10,
-    -13,
+    -11,
+    -9,
     -14,
-    -10
+    -13,
+    -7
    ]
   },
   {
@@ -165,23 +165,23 @@
     "data_analytics"
    ],
    "skills": [
-    "Looker Studio",
-    "Spotfire",
+    "Google Tag Manager",
+    "Qlik Sense",
     "Alteryx"
    ],
    "cosines": [
-    0.573693,
-    0.61046,
-    0.503799,
-    0.599458,
-    0.654101
+    0.608164,
+    0.618143,
+    0.52408,
+    0.610538,
+    0.67907
    ],
    "points": [
     -15,
+    -14,
     -15,
     -15,
-    -15,
-    -9
+    -6
    ]
   },
   {
@@ -192,14 +192,14 @@
    "skills": [
     "Anomaly detection",
     "Ansys Medini",
-    "eLearnSecurity eJPT"
+    "ECharts"
    ],
    "cosines": [
-    0.547583,
-    0.51319,
-    0.492641,
-    0.576457,
-    0.582428
+    0.553068,
+    0.515576,
+    0.497313,
+    0.550969,
+    0.589787
    ],
    "points": [
     -15,
@@ -217,11 +217,11 @@
     "Statistics"
    ],
    "cosines": [
-    0.512845,
-    0.52006,
-    0.461363,
-    0.534972,
-    0.800069
+    0.514549,
+    0.519802,
+    0.462032,
+    0.536411,
+    0.801932
    ],
    "points": [
     -15,
@@ -236,375 +236,158 @@
     "solutions_architecture"
    ],
    "skills": [
-    "Prompt Flow",
-    "AWS Cloud9",
-    "AWS FinSpace",
-    "Google Persistent Disk",
-    "Azure Quantum",
-    "Google Professional Data Engineer",
-    "AWS Glue DataBrew",
-    "Data pipelines",
-    "Spinnaker",
-    "RHCSA",
-    "Argo CD",
-    "MFC",
-    "Azure DNS",
-    "AWS Lambda",
-    "Virtualization",
-    "LDO",
-    "Hex Technologies",
-    "AWS Systems Manager",
-    "Microsoft Certified Azure AI Engineer",
-    "AWS Resilience Hub",
-    "HashiCorp Consul",
-    "K3s",
-    "Azure Static Web Apps",
-    "AJAX",
-    "AWS ECR",
-    "pgvector",
-    "Harness",
-    "Disaster recovery",
-    "Azure AI Foundry",
-    "Microsoft Certified Azure Administrator"
-   ],
-   "cosines": [
-    0.677823,
-    0.688088,
-    0.600334,
-    0.637307,
-    0.620629
-   ],
-   "points": [
-    -7,
-    -5,
-    -15,
-    -12,
-    -14
-   ]
-  },
-  {
-   "roles": [
-    "dft"
-   ],
-   "skills": [
-    "ATPG",
-    "DFT",
-    "LBIST",
-    "MBIST",
-    "Scan compression",
-    "AWS EKS",
-    "Boundary scan",
-    "MongoDB",
-    "Espresso",
-    "Scan insertion",
-    "LMDB",
-    "Vector PREEvision",
-    "isort",
-    "SAP Business Warehouse",
-    "Caching",
-    "Modin",
-    "React Context API",
-    "Boto3",
-    "CST",
-    "ThoughtSpot"
-   ],
-   "cosines": [
-    0.635164,
-    0.635662,
-    0.641285,
-    0.60113,
-    0.585784
-   ],
-   "points": [
-    -12,
-    -12,
-    -11,
-    -15,
-    -15
-   ]
-  },
-  {
-   "roles": [
-    "backend"
-   ],
-   "skills": [
-    "SolrCloud",
-    "Apache Sling",
-    "MQTT",
-    "Google Cloud Dataproc",
-    "Segment Protocols",
-    "Retrofit",
-    "Protocol Buffers",
-    "IBM MQ",
-    "Redis",
-    "C++",
-    "Express",
-    "Spring Data",
-    "Azure Bastion",
-    "SQLite",
-    "Symfony"
-   ],
-   "cosines": [
-    0.78661,
-    0.700232,
-    0.605954,
-    0.601397,
-    0.636702
-   ],
-   "points": [
-    7,
-    -4,
-    -15,
-    -15,
-    -12
-   ]
-  },
-  {
-   "roles": [
-    "backend"
-   ],
-   "skills": [
-    "Oracle Exadata",
-    "Synopsys CustomSim",
-    "SSE",
-    "BigQuery",
-    "LINQ",
-    "Oracle RAC"
-   ],
-   "cosines": [
-    0.778351,
-    0.65988,
-    0.568473,
-    0.599731,
-    0.613857
-   ],
-   "points": [
-    6,
-    -9,
-    -15,
-    -15,
-    -15
-   ]
-  },
-  {
-   "roles": [
-    "engineering_management"
-   ],
-   "skills": [
-    "Release management",
-    "HTTP",
-    "WebSphere",
-    "Kafka",
-    "Apache Tomcat",
-    "OSGi",
-    "SOAP",
-    "Ansys Medini",
-    "Django REST Framework",
-    "JPA",
-    "Machine Learning",
-    "Verilog-AMS",
-    "DB2",
-    "Agile",
-    "Nginx",
-    "Requirements gathering",
-    "OpenVINO",
-    "MFC",
+    "Oracle Cloud Infrastructure",
+    "AWS Cloud Development Kit",
+    "AWS EventBridge",
+    "Google Error Reporting",
+    "Azure Private DNS",
+    "Google Professional Cloud Database Engineer",
+    "AWS Global Accelerator",
+    "Dart",
+    "Slurm",
+    "YOLO",
+    "AWS Data Pipeline",
+    "Apache Avro",
+    "Azure DevTest Labs",
+    "AWS Kinesis",
     "Terramate",
-    "pg_partman",
-    "Apache Solr",
-    "Cortex",
-    "Oracle RAC",
-    "Milvus",
-    "Laravel"
+    "Ktor",
+    "Azure Policy",
+    "AWS Keyspaces",
+    "Helm",
+    "AWS Aurora",
+    "AWS Certified SAP on AWS Specialty",
+    "Azure Web Application Firewall",
+    "AWS PrivateLink",
+    "API development",
+    "Microsoft Entra ID Governance",
+    "Istio",
+    "Red Hat Certified Architect",
+    "AWS ECR",
+    "AWS Control Tower Account Factory",
+    "Microsoft Defender for Cloud"
    ],
    "cosines": [
-    0.678353,
-    0.648226,
-    0.586057,
-    0.604027,
-    0.596198
+    0.659026,
+    0.6784,
+    0.577359,
+    0.637145,
+    0.589728
    ],
    "points": [
+    -9,
     -6,
-    -10,
-    -15,
-    -15,
-    -15
-   ]
-  },
-  {
-   "roles": [
-    "analog_mixed_signal"
-   ],
-   "skills": [
-    "PLL",
-    "Cadence Virtuoso",
-    "RF design",
-    "Keysight ADS",
-    "Qlik Replicate"
-   ],
-   "cosines": [
-    0.561206,
-    0.54663,
-    0.630666,
-    0.520363,
-    0.522784
-   ],
-   "points": [
-    -15,
     -15,
     -12,
+    -15
+   ]
+  },
+  {
+   "roles": [
+    "post_silicon_validation"
+   ],
+   "skills": [
+    "AArch64",
+    "Computer architecture",
+    "KLayout"
+   ],
+   "cosines": [
+    0.534799,
+    0.535692,
+    0.521545,
+    0.542498,
+    0.53484
+   ],
+   "points": [
+    -15,
+    -15,
+    -15,
     -15,
     -15
    ]
   },
   {
    "roles": [
-    "ui_ux",
-    "security",
     "engineering_management"
    ],
    "skills": [
-    "Django REST Framework",
-    "Apache Tomcat",
-    "Microsoft Certified Security Operations Analyst",
-    "Filebeat",
-    "REST",
-    "Responsive design",
-    "NoSQL",
-    "Webhooks",
-    "SSE",
-    "IBM MQ",
-    "HTTP",
-    "Embedded Coder",
-    "ASP.NET",
-    "VPN",
-    "ISACA CGEIT",
-    "SSCP",
-    "Miro",
-    "Sketch",
-    "Algorithms",
-    "ISO 22301",
-    "JPA",
-    "JSON Schema",
-    "pgvector",
-    "Django",
-    "WCAG"
+    "SoC Blockset",
+    "Root cause analysis",
+    "RabbitMQ",
+    "Time series databases",
+    "Elasticsearch",
+    "Spring"
    ],
    "cosines": [
-    0.696177,
-    0.690289,
-    0.627635,
-    0.690058,
-    0.608127
+    0.625582,
+    0.589938,
+    0.585602,
+    0.607332,
+    0.643083
    ],
    "points": [
-    -4,
-    -5,
     -13,
-    -5,
-    -15
+    -15,
+    -15,
+    -15,
+    -11
    ]
   },
   {
    "roles": [
-    "security"
+    "devrel_techwriting",
+    "dft",
+    "mobile",
+    "ui_ux"
    ],
    "skills": [
-    "Vulnerability assessment"
+    "WCAG",
+    "SAP Basis",
+    "GoldenGate",
+    "WAI-ARIA",
+    "Swift",
+    "High-level design",
+    "LBIST",
+    "UX design",
+    "Kotlin Coroutines"
    ],
    "cosines": [
-    0.49485,
-    0.511144,
-    0.45573,
-    0.650794,
-    0.495159
+    0.630714,
+    0.635477,
+    0.647362,
+    0.551466,
+    0.575222
    ],
    "points": [
-    -15,
-    -15,
-    -15,
+    -12,
+    -12,
     -10,
-    -15
-   ]
-  },
-  {
-   "roles": [
-    "backend",
-    "software_general",
-    "qa_test"
-   ],
-   "skills": [
-    "API testing",
-    "JUnit",
-    "Windows Server",
-    "MFC",
-    "Zig",
-    "SOLID principles",
-    "OSGi",
-    "MBIST"
-   ],
-   "cosines": [
-    0.682578,
-    0.612082,
-    0.527981,
-    0.548715,
-    0.549378
-   ],
-   "points": [
-    -6,
     -15,
-    -15,
-    -15,
-    -15
-   ]
-  },
-  {
-   "roles": [
-    "security"
-   ],
-   "skills": [
-    "GIAC GCIA",
-    "Fortinet FortiGate",
-    "Microsoft Certified Cybersecurity Architect",
-    "Okta",
-    "Microsoft Certified Identity and Access Administrator",
-    "SOAR",
-    "Data modeling"
-   ],
-   "cosines": [
-    0.557053,
-    0.557957,
-    0.521944,
-    0.68154,
-    0.548903
-   ],
-   "points": [
-    -15,
-    -15,
-    -15,
-    -6,
     -15
    ]
   },
   {
    "roles": [
     "physical_design",
-    "hardware_general",
     "semiconductor_process"
    ],
    "skills": [
-    "FMEA",
-    "Floorplanning",
     "Clock gating",
-    "Functional safety"
+    "Physical design",
+    "LEF",
+    "Power gating",
+    "SPC",
+    "LVS",
+    "React",
+    "MSA",
+    "FMEA"
    ],
    "cosines": [
-    0.595863,
-    0.533795,
-    0.597454,
-    0.574293,
-    0.541636
+    0.584092,
+    0.536972,
+    0.577836,
+    0.54701,
+    0.53349
    ],
    "points": [
     -15,
@@ -616,50 +399,206 @@
   },
   {
    "roles": [
-    "ai_ml",
-    "data_analytics",
-    "it_systems"
+    "hardware_general"
    ],
    "skills": [
-    "Matplotlib",
-    "Alteryx",
-    "Power BI Desktop",
-    "PWM",
-    "Power Query",
-    "Boomi",
-    "Retention",
-    "Power Automate",
-    "Apache Oozie",
-    "Magento",
-    "Azure Update Manager",
-    "Immuta",
-    "AWS SageMaker",
-    "Amplitude",
-    "Edalize",
-    "Tableau Server",
-    "Conga",
-    "Hugging Face",
-    "Azure RBAC",
-    "MFC",
-    "Dynamics 365",
-    "Google Sheets",
-    "Anthropic API",
-    "XGBoost",
-    "Starlette"
+    "mypy",
+    "WebdriverIO",
+    "ASPICE",
+    "Microsoft 365",
+    "dSPACE",
+    "Stanza",
+    "MISRA C"
    ],
    "cosines": [
-    0.632109,
-    0.656944,
-    0.55665,
-    0.592235,
-    0.680872
+    0.66493,
+    0.643754,
+    0.627306,
+    0.594838,
+    0.605361
    ],
    "points": [
-    -12,
+    -8,
+    -11,
+    -13,
+    -15,
+    -15
+   ]
+  },
+  {
+   "roles": [
+    "solutions_architecture"
+   ],
+   "skills": [
+    "Container orchestration",
+    "API development",
+    "AWS Detective",
+    "Ignite",
+    "Incident management",
+    "HTTP",
+    "OData",
+    "GraphQL"
+   ],
+   "cosines": [
+    0.654964,
+    0.671801,
+    0.585656,
+    0.627797,
+    0.607422
+   ],
+   "points": [
     -9,
+    -7,
+    -15,
+    -13,
+    -15
+   ]
+  },
+  {
+   "roles": [
+    "frontend",
+    "devops_cloud",
+    "backend"
+   ],
+   "skills": [
+    "Gosu",
+    "D3.js",
+    "Meteor",
+    "Nuxt",
+    "Azure IoT Central"
+   ],
+   "cosines": [
+    0.738427,
+    0.67645,
+    0.558851,
+    0.574055,
+    0.585943
+   ],
+   "points": [
+    1,
+    -7,
     -15,
     -15,
-    -6
+    -15
+   ]
+  },
+  {
+   "roles": [
+    "ai_ml"
+   ],
+   "skills": [
+    "OCR",
+    "Speech recognition",
+    "Go test",
+    "JAX",
+    "Fine-tuning",
+    "Image processing",
+    "Spring Batch",
+    "LLMOps",
+    "TokuDB",
+    "Model deployment"
+   ],
+   "cosines": [
+    0.572579,
+    0.599168,
+    0.530955,
+    0.553369,
+    0.615754
+   ],
+   "points": [
+    -15,
+    -15,
+    -15,
+    -15,
+    -14
+   ]
+  },
+  {
+   "roles": [
+    "physical_design",
+    "embedded_firmware",
+    "semiconductor_process",
+    "asic_digital_design"
+   ],
+   "skills": [
+    "LVS",
+    "DDR",
+    "Lerna",
+    "Electromigration",
+    "CPLD",
+    "codespell"
+   ],
+   "cosines": [
+    0.595773,
+    0.581989,
+    0.619309,
+    0.539226,
+    0.520041
+   ],
+   "points": [
+    -15,
+    -15,
+    -14,
+    -15,
+    -15
+   ]
+  },
+  {
+   "roles": [
+    "devrel_techwriting"
+   ],
+   "skills": [
+    "Pydantic",
+    "Exception handling",
+    "Bazel",
+    "Deno",
+    "Rockset",
+    "Prototyping",
+    "JSON Schema",
+    "Laravel Vapor",
+    "Apache Drill",
+    "AWS Signer",
+    "Bluespec",
+    "Idris"
+   ],
+   "cosines": [
+    0.611972,
+    0.634186,
+    0.590227,
+    0.567661,
+    0.575311
+   ],
+   "points": [
+    -15,
+    -12,
+    -15,
+    -15,
+    -15
+   ]
+  },
+  {
+   "roles": [
+    "technical_program"
+   ],
+   "skills": [
+    "Stakeholder management",
+    "Process mapping",
+    "PMP",
+    "Product analytics"
+   ],
+   "cosines": [
+    0.524674,
+    0.523782,
+    0.50104,
+    0.539868,
+    0.544767
+   ],
+   "points": [
+    -15,
+    -15,
+    -15,
+    -15,
+    -15
    ]
   }
  ]
