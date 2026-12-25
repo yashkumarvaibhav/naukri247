@@ -95,6 +95,41 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void fiveSkillsAloneUnlockRankingBrowseAndSearches() throws Exception {
+    var person = user(true);
+    var body = Profiles.JSON.createObjectNode().put("version", 0);
+    var skills = body.putObject("profile").putArray("skills");
+    for (String name : List.of("Go", "React", "Java", "Docker"))
+      skills.addObject().put("name", name);
+    profiles.save(person.token, body);
+    error(post(person, "{}"), 409, "matching_profile_required");
+    error(searchCall("GET", "/preferences", person, null, true), 409, "matching_profile_required");
+
+    skills.addObject().put("name", "Python");
+    var saved = profiles.save(person.token, body.put("version", 1));
+    var computed = (Map<?, ?>) saved.get("computed");
+    assertEquals(false, computed.get("complete"));
+    assertEquals(25L, computed.get("completionPercent"));
+    try (var c = crawler()) {
+      job(c, 100001, "Pune", 0, 1, STACK);
+    }
+    var ranked = page(person, "{}");
+    assertEquals(List.of("100001"), slugs(ranked));
+    assertSameScore(browse(person, "/api/jobs?q=Synthetic+engineer"), ranked, "100001");
+    searchData(200, "PUT", "/default", person, "{\"version\":0,\"filters\":{}}");
+    searchData(201, "POST", "/saved", person, "{\"name\":\"Any\",\"filters\":{}}");
+    assertEquals(1, searchData(200, "GET", "/preferences", person, null).path("saved").size());
+
+    save(person, 2, "Go");
+    for (String key : List.of("roles", "jobTypes", "locations", "workModes", "all")) {
+      var filters = Profiles.JSON.createObjectNode().put("remoteIndia", false);
+      for (String field : List.of("roles", "jobTypes", "locations", "workModes"))
+        if (key.equals("all") || key.equals(field)) filters.putArray(field);
+      assertEquals(List.of("100001"), slugs(page(person, "{\"filters\":" + filters + "}")), key);
+    }
+  }
+
+  @Test
   void requiresAnActiveSessionAndReadyProfileAndRejectsUnrecognizedInputs() throws Exception {
     String anon = accounts.newPreauth();
     error(post(PATH, "__Host-naukri247_preauth", anon, "{}"), 401, "signed_out");

@@ -840,3 +840,38 @@ test("For you score clears company and title at every card density", async ({ pa
     await page.getByRole("link", { name: "Back to results" }).click();
   }
 });
+
+test("four and five saved skills show keyboard-accessible next steps", async ({ page, request }, info) => {
+  const width = info.project.name === "mobile-360" ? 390 : 1280;
+  await page.setViewportSize({ width, height: 900 });
+  for (const theme of ["dark", "light"]) {
+    await isolatedSession(page, request, `skills-${width}-${theme}`);
+    await page.context().addCookies([{ name: "naukri247_theme", value: theme, url: ORIGIN }]);
+    for (const version of [0, 1]) {
+      const me = await (await page.request.get("/api/auth/me")).json();
+      const save = await page.request.put("/api/profile", {
+        headers: { origin: ORIGIN, "x-csrf-token": me.csrf },
+        data: { version, profile: { skills: CLIENT_PROFILE.skills.slice(0, 4 + version) } },
+      });
+      expect(save.status(), await save.text()).toBe(200);
+      await page.goto("/jobs");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      const tab = page.getByRole("button", { name: "For you", exact: true });
+      await tab.focus();
+      await page.keyboard.press("Enter");
+      const target = version === 0 ? page.getByRole("link", { name: "Add skills" })
+        : page.getByRole("button", { name: "Edit search", exact: true });
+      const text = version === 0 ? "Add at least 5 skills to your profile to see your matches."
+        : "Showing any role, place and work mode. Choose yours in Edit search.";
+      await expect(page.getByText(text, { exact: true })).toBeVisible();
+      await expect(target).toBeVisible();
+      await layout(page, info, version === 0 ? "add-skills" : "any-preference", theme);
+      for (let i = 0; i < 30 && !await target.evaluate(el => el === document.activeElement); i++)
+        await page.keyboard.press("Tab");
+      await expect(target).toBeFocused();
+      await page.keyboard.press("Enter");
+      if (version === 0) await expect(page).toHaveURL("/profile?edit=1");
+      else await expect(target).toHaveAttribute("aria-expanded", "true");
+    }
+  }
+});

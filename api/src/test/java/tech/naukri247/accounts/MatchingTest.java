@@ -396,6 +396,34 @@ class MatchingTest {
   }
 
   @Test
+  void unrestrictedPlaceAndModeEarnFullCreditInBothScorers() {
+    var prepared = matching.prepare(recent("Java"), DAY);
+    var city = List.of("Pune");
+    var hybrid = List.of("hybrid");
+    for (boolean combined : List.of(false, true)) {
+      var signal = new JobVectors.Signal(0, combined, Double.NaN);
+      for (boolean stated : List.of(false, true)) {
+        var opening = stated ? job().locations(city).workMode("hybrid").build() : job().build();
+        var any = matching.scorePrepared(prepared, query().build(), opening, signal);
+        assertEquals(1000, any.components().location());
+        assertTrue(any.reasons().location().startsWith("You chose no city, so any place fits."));
+        var byMode = query().workModes(hybrid).build();
+        var byCity = query().locations(city).build();
+        for (var search : List.of(byMode, byCity)) {
+          var result = matching.scorePrepared(prepared, search, opening, signal);
+          assertEquals(stated ? 1000 : 750, result.components().location());
+        }
+        var both = query().locations(city).workModes(hybrid).build();
+        var chosen = matching.scorePrepared(prepared, both, opening, signal);
+        assertEquals(stated ? 1000 : 500, chosen.components().location());
+        var remote = query().workModes(List.of("remote")).build();
+        var restricted = matching.scorePrepared(prepared, remote, opening, signal);
+        assertEquals(stated ? 250 : 500, restricted.components().location());
+      }
+    }
+  }
+
+  @Test
   void unknownLocationIsHalfAndUnknownModeBeatsAKnownMiss() {
     var search = query().locations(List.of("Bengaluru")).workModes(List.of("remote")).build();
     var remote = score(Matching.ProfileSignals.empty(), search, job().workMode("remote").build());
