@@ -112,12 +112,18 @@ type Prediction struct {
 	Labels []string
 	Best   string
 	Gap    float64
+	Lead   float64 // Best real role minus none, including when none wins.
 }
 
 func (t *Table) Predict(job *Features, rules []string) Prediction {
 	scores := t.scores(job, rules)
 	best, second := top(scores)
 	p := Prediction{Best: columns[best], Gap: scores[best] - scores[second]}
+	real := best
+	if p.Best == none {
+		real = second
+	}
+	p.Lead = scores[real] - scores[slices.Index(columns, none)]
 	if p.Best != none {
 		p.Labels = []string{p.Best}
 		if p.Gap < t.gap && columns[second] != none {

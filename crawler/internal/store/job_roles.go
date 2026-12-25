@@ -68,12 +68,14 @@ func (s *Store) refreshRoles(ctx context.Context, model, recipe string, t *roles
 	if err != nil {
 		return 0, err
 	}
-	// Drive from the published IDs once. The one-row lateral lookup keeps
+	// Drive from the eligible IDs once. The one-row lateral lookup keeps
 	// PostgreSQL from rescanning the publication view for each vector when
 	// it underestimates the number of rows with matching text hashes.
 	rows, err := s.pool.Query(ctx, `
-		SELECT p.experience_min, p.seniority, inputs.*
-		FROM jobs.published_matching_jobs AS p
+		SELECT CASE WHEN p.experience_min BETWEEN 0 AND 60 AND
+		              (p.employer_numeric_experience OR p.experience_min <> 0 OR p.experience_max IS DISTINCT FROM 1)
+		            THEN p.experience_min END, p.seniority, inputs.*
+		FROM jobs.publication_candidates AS p
 		CROSS JOIN LATERAL (
 			SELECT j.id, v.revision, j.xmin::text, v.vector, j.title, j.subdomains,
 			       ARRAY(SELECT jsonb_array_elements_text(a)
@@ -81,14 +83,16 @@ func (s *Store) refreshRoles(ctx context.Context, model, recipe string, t *roles
 			                          (j.details #> '{skills_preferred,value}'),
 			                          (j.details #> '{skills_duties,value}')) AS lists(a)
 			             WHERE jsonb_typeof(a) = 'array'),
-			       r.labels, coalesce(r.best, ''), coalesce(r.gap, 0), coalesce(r.table_version, ''), coalesce(r.job_level, -1)
+			       r.labels, coalesce(r.best, ''), coalesce(r.gap, 0), coalesce(r.table_version, ''), coalesce(r.job_level, -1), coalesce(r.lead, '-Infinity')
 			FROM jobs.jobs AS j
 			JOIN jobs.job_vectors AS v ON v.job_id = j.id
 			LEFT JOIN jobs.job_roles AS r ON r.job_id = j.id
 			WHERE j.id = p.id AND v.model = $1 AND v.recipe = $2 AND v.vector IS NOT NULL
 			  AND v.text_hash = jobs.job_text_hash(j.title, j.description_hash)
 			LIMIT 1
-		) AS inputs`, model, recipe)
+		) AS inputs
+		WHERE p.apply_by IS NULL OR p.apply_by >= (statement_timestamp() AT TIME ZONE 'Asia/Kolkata')::date
+		ORDER BY p.tech_unsure`, model, recipe)
 	if err != nil {
 		return 0, err
 	}
@@ -123,7 +127,7 @@ func (s *Store) refreshRoles(ctx context.Context, model, recipe string, t *roles
 			var vector []byte
 			c := &r.change
 			if err := rows.Scan(&r.years, &r.seniority, &c.id, &c.revision, &c.xmin, &vector, &title, &r.rules, &skills,
-				&r.old.Labels, &r.old.Best, &r.old.Gap, &r.version, &r.oldLevel); err != nil {
+				&r.old.Labels, &r.old.Best, &r.old.Gap, &r.version, &r.oldLevel, &r.old.Lead); err != nil {
 				return 0, err
 			}
 			r.features, err = roles.Prepare(vector, title, skills)
@@ -145,7 +149,7 @@ func (s *Store) refreshRoles(ctx context.Context, model, recipe string, t *roles
 		wg.Wait()
 		for _, r := range batch {
 			c := r.change
-			if r.oldLevel != c.level || r.version != t.Version || r.old.Best != c.Best || r.old.Gap != c.Gap || !slices.Equal(r.old.Labels, c.Labels) {
+			if r.oldLevel != c.level || r.version != t.Version || r.old.Best != c.Best || r.old.Gap != c.Gap || r.old.Lead != c.Lead || !slices.Equal(r.old.Labels, c.Labels) {
 				changes = append(changes, c)
 			}
 		}
@@ -164,7 +168,9 @@ func (s *Store) saveRoles(ctx context.Context, version string, changes []roleCha
 	ids, revisions := make([]int64, len(changes)), make([]int64, len(changes))
 	xmins, labels, best := make([]string, len(changes)), make([]string, len(changes)), make([]string, len(changes))
 	gaps, levels := make([]float64, len(changes)), make([]float64, len(changes))
+	leads := make([]float64, len(changes))
 	for i, c := range changes {
+		leads[i] = c.Lead
 		levels[i] = c.level
 		ids[i], revisions[i], xmins[i] = c.id, c.revision, c.xmin
 		labels[i], best[i], gaps[i] = strings.Join(c.Labels, ","), c.Best, c.Gap
@@ -181,20 +187,35 @@ func (s *Store) saveRoles(ctx context.Context, version string, changes []roleCha
 		return 0, err
 	}
 	tag, err := tx.Exec(ctx, `
-		INSERT INTO jobs.job_roles AS r (job_id, labels, best, gap, table_version, job_level)
-		SELECT j.id, string_to_array(nullif(n.labels, ''), ','), n.best, n.gap, $1, n.level
-		FROM unnest($2::bigint[], $3::bigint[], $4::text[], $5::text[], $6::text[], $7::float8[], $8::float8[])
-		    AS n(id, revision, stamp, labels, best, gap, level)
+		INSERT INTO jobs.job_roles AS r (job_id, labels, best, gap, table_version, job_level, lead)
+		SELECT j.id, string_to_array(nullif(n.labels, ''), ','), n.best, n.gap, $1, n.level, n.lead
+		FROM unnest($2::bigint[], $3::bigint[], $4::text[], $5::text[], $6::text[], $7::float8[], $8::float8[], $9::float8[])
+		    AS n(id, revision, stamp, labels, best, gap, level, lead)
 		JOIN jobs.jobs j ON j.id = n.id AND j.xmin::text = n.stamp
 		JOIN jobs.job_vectors v ON v.job_id = n.id AND v.revision = n.revision AND v.vector IS NOT NULL
 		ON CONFLICT (job_id) DO UPDATE
 		SET labels = excluded.labels, best = excluded.best,
-		    gap = excluded.gap, table_version = excluded.table_version, job_level = excluded.job_level
-		WHERE (r.labels, r.best, r.gap, r.table_version, r.job_level) IS DISTINCT FROM
-		      (excluded.labels, excluded.best, excluded.gap, excluded.table_version, excluded.job_level)`,
-		version, ids, revisions, xmins, labels, best, gaps, levels)
+		    gap = excluded.gap, table_version = excluded.table_version, job_level = excluded.job_level, lead = excluded.lead
+		WHERE (r.labels, r.best, r.gap, r.table_version, r.job_level, r.lead) IS DISTINCT FROM
+		      (excluded.labels, excluded.best, excluded.gap, excluded.table_version, excluded.job_level, excluded.lead)`,
+		version, ids, revisions, xmins, labels, best, gaps, levels, leads)
 	if err != nil {
 		return 0, err
+	}
+	if tag.RowsAffected() > 0 {
+		// A previously hidden vector may already be behind the API's cursor.
+		bumped, err := tx.Exec(ctx, `
+			UPDATE jobs.job_vectors v SET revision = nextval('jobs.job_vector_revision')
+			FROM jobs.jobs j WHERE v.job_id=j.id AND j.tech_unsure AND v.job_id=ANY($1)
+			  AND (SELECT enabled FROM jobs.hidden_tech)`, ids)
+		if err != nil {
+			return 0, err
+		}
+		if bumped.RowsAffected() > 0 {
+			if _, err := bumpHoldRevision(ctx, tx); err != nil {
+				return 0, err
+			}
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return 0, err

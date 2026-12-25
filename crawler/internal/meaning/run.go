@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"time"
+	"unicode/utf8"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
 )
@@ -70,7 +71,7 @@ type Result struct {
 	Counts                       store.VectorCounts
 }
 
-// Run gives every published job without a current vector a new one. Finished batches stay when a
+// Run gives every published job and otherwise eligible unsure job without a current vector a new one. Finished batches stay when a
 // later one fails, and the next run continues with the rest. Only a run that went through all
 // pending jobs renews the time of the last finished run, which the API's safety stop looks at.
 func Run(ctx context.Context, st Store, opt Options) (Result, error) {
@@ -268,7 +269,7 @@ func (p *process) embed(texts []store.VectorText) ([]store.JobVector, error) {
 		if len(vector) != store.VectorSize || bytes.Count(vector, []byte{0}) == len(vector) {
 			return nil, fmt.Errorf("unusable answer for job %d", texts[i].ID)
 		}
-		vectors[i] = store.JobVector{ID: texts[i].ID, Hash: texts[i].Hash, Vector: vector}
+		vectors[i] = store.JobVector{ID: texts[i].ID, Hash: texts[i].Hash, Vector: vector, TextChars: utf8.RuneCountInString(texts[i].Text)}
 	}
 	return vectors, nil
 }

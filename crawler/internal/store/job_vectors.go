@@ -22,6 +22,7 @@ type VectorText struct {
 type JobVector struct {
 	ID           int64
 	Hash, Vector []byte
+	TextChars    int
 }
 
 // VectorCounts compares published jobs with usable vectors.
@@ -56,23 +57,24 @@ func (s *Store) LockVectorRun(ctx context.Context) (release func(), ok bool, err
 	}, true, nil
 }
 
-// PendingVectors lists published jobs without a vector for their current text, newest first.
+// PendingVectors lists shown jobs first, then unresolved jobs. Within each group newest IDs win.
 func (s *Store) PendingVectors(ctx context.Context, model, recipe string) ([]int64, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT p.id FROM jobs.published_matching_jobs AS p
-		WHERE NOT `+currentVector+` ORDER BY p.id DESC`, model, recipe)
+		SELECT p.id FROM jobs.publication_candidates AS p
+		WHERE (p.apply_by IS NULL OR p.apply_by >= (statement_timestamp() AT TIME ZONE 'Asia/Kolkata')::date)
+		  AND NOT `+currentVector+` ORDER BY p.tech_unsure, p.id DESC`, model, recipe)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[int64])
 }
 
-// VectorTexts reads the text of the given jobs, newest first. Jobs that are gone or whose stored
+// VectorTexts reads text in pending order, including at a batch boundary. Jobs that are gone or whose stored
 // text cannot be unpacked are left out, so one bad row cannot stop the others.
 func (s *Store) VectorTexts(ctx context.Context, ids []int64) ([]VectorText, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, title, description, jobs.job_text_hash(title, description_hash)
-		FROM jobs.jobs WHERE id = ANY($1) ORDER BY id DESC`, ids)
+		FROM jobs.jobs WHERE id = ANY($1) ORDER BY tech_unsure, id DESC`, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -112,11 +114,13 @@ func (s *Store) SaveVectors(ctx context.Context, model, recipe string, vectors [
 // writeVectors takes its revision numbers under the job-write lock, like the trigger does.
 func writeVectors(ctx context.Context, tx pgx.Tx, model, recipe string, vectors []JobVector) (int, error) {
 	ids := make([]int64, len(vectors))
+	chars := make([]int, len(vectors))
 	hashes, values := make([][]byte, len(vectors)), make([][]byte, len(vectors))
 	for i, v := range vectors {
 		if len(v.Vector) != VectorSize {
 			return 0, fmt.Errorf("vector of job %d has %d numbers, want %d", v.ID, len(v.Vector), VectorSize)
 		}
+		chars[i] = v.TextChars
 		ids[i], hashes[i], values[i] = v.ID, v.Hash, v.Vector
 	}
 	if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '60s'`); err != nil {
@@ -126,15 +130,15 @@ func writeVectors(ctx context.Context, tx pgx.Tx, model, recipe string, vectors 
 		return 0, err
 	}
 	tag, err := tx.Exec(ctx, `
-		INSERT INTO jobs.job_vectors (job_id, model, recipe, text_hash, vector)
-		SELECT j.id, $1, $2, n.text_hash, n.vector
-		FROM unnest($3::bigint[], $4::bytea[], $5::bytea[]) AS n(job_id, text_hash, vector)
+		INSERT INTO jobs.job_vectors (job_id, model, recipe, text_hash, vector, text_chars)
+		SELECT j.id, $1, $2, n.text_hash, n.vector, n.chars
+		FROM unnest($3::bigint[], $4::bytea[], $5::bytea[], $6::int[]) AS n(job_id, text_hash, vector, chars)
 		JOIN jobs.jobs AS j ON j.id = n.job_id
 		WHERE n.text_hash = jobs.job_text_hash(j.title, j.description_hash)
 		ON CONFLICT (job_id) DO UPDATE
 		SET model = EXCLUDED.model, recipe = EXCLUDED.recipe, text_hash = EXCLUDED.text_hash,
-		    vector = EXCLUDED.vector, revision = nextval('jobs.job_vector_revision')`,
-		model, recipe, ids, hashes, values)
+		    vector = EXCLUDED.vector, text_chars = EXCLUDED.text_chars, revision = nextval('jobs.job_vector_revision')`,
+		model, recipe, ids, hashes, values, chars)
 	if err != nil {
 		return 0, err
 	}

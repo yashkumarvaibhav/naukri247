@@ -55,6 +55,15 @@ func TestParity(t *testing.T) {
 			t.Errorf("job %d picked %v want %v", i, want, j.Labels)
 		}
 		p := table.Predict(job, j.Rules)
+		real := math.Inf(-1)
+		for k, name := range columns {
+			if name != none {
+				real = max(real, scores[k])
+			}
+		}
+		if p.Lead != real-scores[slices.Index(columns, none)] {
+			t.Errorf("job %d lead %g", i, p.Lead)
+		}
 		if j.Labels[0] == none {
 			want = nil
 		} else {
