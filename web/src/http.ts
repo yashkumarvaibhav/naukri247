@@ -2,7 +2,8 @@ import { PROFILE_SCRIPT } from "./profile.ts";
 import { TRACKER_SCRIPT } from "./tracker.ts";
 import { JOB_PANEL_SCRIPT } from "./panel.ts";
 import { WAIT_DELAY_MS, WAIT_SCRIPT, waitMarkup } from "./waiting.ts";
-import { ACCOUNT_SCRIPT, canonicalOriginResponse, forwardAccount, readApi } from "./accounts.ts";
+import { ACCOUNT_SCRIPT, boundedBody, canonicalOriginResponse, changeAlerts, forwardAccount, readApi } from "./accounts.ts";
+import { ALERTS_OFF_PATH, ALERTS_OFF_SCRIPT, alertsChoice, alertsKey, alertsMain, alertsPanel, type AlertsState } from "./alerts-off.ts";
 import { decideAdmin, renderLocked, type AdminHeaderMeta } from "./admin-suite.ts";
 import { ADMIN_SCRIPT, ANNOUNCEMENT_SCRIPT, REPORT_SCRIPT } from "./admin-script.ts";
 import type { AccountEnv } from "./accounts.ts";
@@ -25,6 +26,7 @@ import {
   renderProfile,
   renderPrivacy, renderTerms,
   renderAccountDeleted,
+  renderAlertsOff,
   renderBot,
   renderCoverage,
   renderAccounts,
@@ -244,7 +246,7 @@ function htmlResponse(body: string, status: number, cookies: string[] = [], frag
   const announcement = body.includes('class="adm-page"') ? "" : ANNOUNCEMENT_SCRIPT;
   const scripts = (body.includes('class="landing-page"')
     ? PAGE_SCRIPT + LANDING_SCRIPT + catalog
-    : WAIT_SCRIPT + PAGE_SCRIPT + jobsPanel + (body.includes('id="account-panel"') ? ACCOUNT_SCRIPT : "") + profile + tracker + adminScript + reportScript) + announcement;
+    : WAIT_SCRIPT + PAGE_SCRIPT + jobsPanel + (body.includes('id="account-panel"') ? ACCOUNT_SCRIPT : "") + profile + tracker + adminScript + reportScript + (body.includes("data-alerts-off") ? ALERTS_OFF_SCRIPT : "")) + announcement;
   const html = fragment ? body : body.replace("</body>", () => `<script nonce="${nonce}">${scripts}</script></body>`);
   return new Response(html, { status, headers: htmlHeaders(nonce, cookies) });
 }
@@ -320,6 +322,31 @@ function themeOf(cookies: Map<string, string>): "dark" | "light" {
 
 function chromeOf(cookies: Map<string, string>, returnTo: string): Chrome {
   return { theme: themeOf(cookies), returnTo };
+}
+
+/** The page and the one-click address of a job alert mail. It never looks at the visitor's session. */
+async function alertsOff(request: Request, env: AccountEnv, upstream: typeof fetch, url: URL, theme: "dark" | "light"): Promise<Response> {
+  const key = alertsKey(url);
+  const scripted = request.method === "POST" && request.headers.get("x-naukri247-alerts") === "1";
+  const answer = (state: AlertsState, status: number, choice: "on" | "off" = "off") => {
+    const response = scripted
+      ? new Response(alertsPanel(state, key, choice), { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store", "x-content-type-options": "nosniff", "x-naukri247-alerts": "1" } })
+      : htmlResponse(renderAlertsOff({ theme, returnTo: "/" }, alertsMain(state, key, choice)), status);
+    // The address holds the key. Requests from this page may name the site, never the address.
+    response.headers.set("referrer-policy", "strict-origin");
+    return response;
+  };
+  if (key === null) return answer("invalid", 404);
+  if (request.method === "GET" || request.method === "HEAD") return answer("ask", 200);
+  if (request.method !== "POST") return answer("failed", 405);
+  let choice: "on" | "off" | null = null;
+  try {
+    const body = request.body === null ? null : await boundedBody(request.body, 4096);
+    if (body !== null) choice = alertsChoice(await new Response(body, { headers: { "content-type": request.headers.get("content-type") ?? "" } }).formData());
+  } catch { /* not a form */ }
+  if (choice === null) return answer("failed", 400);
+  const state = await changeAlerts(request, env, upstream, key, choice);
+  return answer(state, { on: 200, off: 200, settings: 409, invalid: 404, failed: 503 }[state], choice);
 }
 
 function pageReturn(path: string, url: URL): string {
@@ -480,6 +507,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   }
 
   const cookies = readCookies(request.headers.get("cookie"));
+  if (path === ALERTS_OFF_PATH) return alertsOff(request, env, accountFetch, url, themeOf(cookies));
   const chrome = chromeOf(cookies, pageReturn(path, url));
   const secure = url.protocol === "https:";
   const intended = intendedJob(url, cookies);

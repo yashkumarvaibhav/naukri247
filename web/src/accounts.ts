@@ -86,6 +86,41 @@ function apiHeaders(request: Request, env: AccountEnv, copy: readonly string[]):
   }
   return headers;
 }
+/** The body, or null when it is larger than the limit. */
+export async function boundedBody(stream: ReadableStream<Uint8Array>, limit: number): Promise<Uint8Array<ArrayBuffer> | null> {
+  const reader = stream.getReader();
+  // A fixed buffer bounds memory even when an untrusted stream supplies tiny chunks.
+  const buffer = new Uint8Array(limit); let length = 0;
+  for (;;) {
+    const part = await reader.read(); if (part.done) break;
+    if (length + part.value.length > limit) { await reader.cancel(); return null; }
+    buffer.set(part.value, length); length += part.value.length;
+  }
+  return buffer.subarray(0, length);
+}
+
+/**
+ * Job alerts on or off with the key from a mail (AL-5). No visitor cookie goes along, and the key
+ * travels in the body. Not a browser route: the API path is absent from the forwarding allowlist.
+ */
+export async function changeAlerts(request: Request, env: AccountEnv, upstream: typeof fetch, key: string, choice: "on" | "off"): Promise<"on" | "off" | "settings" | "invalid" | "failed"> {
+  const origin = apiOrigin(env);
+  if (origin === null) return "failed";
+  const headers = apiHeaders(request, env, []);
+  headers.set("content-type", "application/json");
+  headers.set("origin", new URL(request.url).origin);
+  try {
+    const response = await upstream(new URL("/api/alerts/link", origin), {
+      method: "POST", headers, body: JSON.stringify({ key, enabled: choice === "on" }), redirect: "manual", signal: AbortSignal.timeout(10000),
+    });
+    const answer = await response.json() as { enabled?: unknown; code?: unknown };
+    if (response.status === 200 && answer.enabled === (choice === "on")) return choice;
+    if (response.status === 409 && answer.code === "settings_required") return "settings";
+    if (response.status === 404 && answer.code === "invalid_link") return "invalid";
+  } catch { /* an unreachable or unexpected API is a failed try */ }
+  return "failed";
+}
+
 /** Gateway-only reads that don't send a visitor cookie. */
 export function anonymousRead(pathAndQuery: string): boolean {
   return pathAndQuery === "/api/stats" || pathAndQuery === "/api/coverage" || /^\/api\/jobs\/[A-Za-z0-9_-]{1,64}\/preview$/.test(pathAndQuery);
@@ -146,15 +181,9 @@ export async function forwardAccount(request: Request, env: AccountEnv, upstream
   let body: Uint8Array<ArrayBuffer> | undefined;
   if (request.body) {
     const limit = url.pathname === "/api/profile/resume" && request.method === "POST" ? 2097152 : url.pathname === "/api/profile" && request.method === "PUT" ? 262144 : tracker ? 49152 : url.pathname.startsWith("/api/admin") ? 65536 : 8192;
-    const reader = request.body.getReader();
-    // A fixed buffer bounds memory even when an untrusted stream supplies tiny chunks.
-    const buffer = new Uint8Array(limit); let length = 0;
-    for (;;) {
-      const part = await reader.read(); if (part.done) break;
-      if (length + part.value.length > limit) { await reader.cancel(); return new Response(null, { status: 413, headers: { "cache-control": "private, no-store" } }); }
-      buffer.set(part.value, length); length += part.value.length;
-    }
-    body = buffer.subarray(0, length);
+    const read = await boundedBody(request.body, limit);
+    if (read === null) return new Response(null, { status: 413, headers: { "cache-control": "private, no-store" } });
+    body = read;
   }
   try {
     const response = await upstream(new URL(url.pathname + url.search, origin), { method: request.method, headers, body, redirect: "manual", signal: AbortSignal.timeout(15000) });

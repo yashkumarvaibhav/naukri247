@@ -1,4 +1,8 @@
 export const SITE_CSS = `
+.alerts-off { display:grid; align-content:center; min-height:58vh; }
+.alerts-off h1 { max-width:12ch; margin:0; font-size:clamp(42px,5vw,72px); font-weight:600; line-height:1; letter-spacing:-.045em; }
+.alerts-off h1:focus { outline:none; }
+.alerts-off p { max-width:46ch; margin:20px 0 28px; color:var(--muted); font-size:18px; }
 article.legal { max-width: 76ch; min-width:0; margin-inline:auto; overflow-wrap:anywhere; line-height:1.65 }
 .legal h2 { margin-top:1.6em; line-height:1.2 }
 .legal li { margin-block:.6em }

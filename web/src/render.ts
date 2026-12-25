@@ -638,6 +638,10 @@ export function renderAccounts(snapshot: PreviewSnapshot | null, meta: SnapshotM
   return shell({ title: "Account settings — naukri24x7", chrome, current: "accounts", snapshot, meta, main: ACCOUNT_MAIN.replace('id="account-panel"', 'id="account-panel" data-next="' + escapeHtml(intended) + '"') });
 }
 
+export function renderAlertsOff(chrome: Chrome, main: string): string {
+  return shell({ title: "Job alerts — naukri24x7", chrome, current: "other", snapshot: null, meta: null, main });
+}
+
 export function renderAccountDeleted(chrome: Chrome): string {
   return shell({
     title: "Your account was deleted — naukri24x7", chrome, current: "other",
