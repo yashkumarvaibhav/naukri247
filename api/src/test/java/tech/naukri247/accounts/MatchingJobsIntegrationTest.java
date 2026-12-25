@@ -1343,6 +1343,33 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     }
   }
 
+  @Test
+  void editedJobsUseCurrentFactsEvenWithZeroPointsOrNoVector() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      for (int id = 100001; id <= 100023; id++) job(c, id, "Pune", 1, 1, GO);
+    }
+    // 100002 has a neutral vector, 100001 none, and the negative moves 100003 behind both.
+    vectorsFor(100002, 0, 100003, -4);
+    turnMeaningOn();
+    assertEquals(2, vectors.size());
+    String filters = ""experienceMin":0,"experienceMax":1";
+    var first = page(person, search(filters, null));
+    assertEquals("100004=62 Good match", percents(first).getLast());
+    crawlerSql(
+        """
+        UPDATE jobs.jobs SET description_hash=sha256('new requirements'),
+          details=details || '%s'::jsonb WHERE id BETWEEN 100001 AND 100003
+        """
+            .formatted(STACK));
+    var tail = page(person, search(filters, (String) first.get("next")));
+    assertEquals(
+        List.of("100002=85 Strong match", "100001=85 Strong match", "100003=85 Strong match"),
+        percents(tail));
+    for (String slug : slugs(tail)) assertNotNull(card(tail, slug).get("reasons"));
+  }
+
   /** Nobody can read the vectors. All other queries work. */
   @Test
   void aBlockedVectorTableCostsNoSearchItsScores() throws Exception {

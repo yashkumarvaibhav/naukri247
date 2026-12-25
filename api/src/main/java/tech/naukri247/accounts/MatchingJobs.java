@@ -205,7 +205,7 @@ final class MatchingJobs {
     byte[] scores = new byte[ranked.size()];
     byte[] bands = new byte[ranked.size()];
     byte[] points = moved ? new byte[ranked.size()] : null;
-    int[] texts = moved ? new int[ranked.size()] : null;
+    long[] texts = moved ? new long[ranked.size()] : null;
     for (int i = 0; i < ranked.size(); i++) {
       ids[i] = ranked.get(i).id;
       scores[i] = ranked.get(i).score;
@@ -247,7 +247,7 @@ final class MatchingJobs {
       // belong to the text of that moment. A job with a new text keeps its place in the list and
       // gets the score of its current facts without points.
       int points = snapshot.points == null ? 0 : snapshot.points[job.position()];
-      boolean newText = points != 0 && snapshot.texts[job.position()] != Long.hashCode(job.text());
+      boolean newText = snapshot.texts != null && snapshot.texts[job.position()] != job.text();
       var current = scorer.scorePrepared(prepared, query, job.opening(), newText ? 0 : points);
       int score = newText ? current.score() : snapshot.scores[job.position()];
       var card = job.card();
@@ -327,8 +327,8 @@ final class MatchingJobs {
 
   private record Saved(long version, JsonNode doc) {}
 
-  /** {@code text} is the hash code of the text version the points belong to. */
-  record Ranked(long id, byte score, int band, byte points, int text) {}
+  /** {@code text} is the full version of the text the points belong to. */
+  record Ranked(long id, byte score, int band, byte points, long text) {}
 
   /** Feed candidates in SQL order (listed_at DESC, id DESC) before the stable sort. */
   static final class Ranking {
@@ -362,8 +362,7 @@ final class MatchingJobs {
         showMore = true;
         return;
       }
-      ranked.add(
-          new Ranked(opening.id(), (byte) score.score(), band, (byte) moved, Long.hashCode(text)));
+      ranked.add(new Ranked(opening.id(), (byte) score.score(), band, (byte) moved, text));
     }
 
     List<Ranked> sorted() {
@@ -388,13 +387,13 @@ final class MatchingJobs {
       byte[] scores,
       byte[] bands,
       byte[] points,
-      int[] texts,
+      long[] texts,
       boolean narrowed,
       boolean hasShowMore) {}
 
   /**
    * Private process memory. Payload is at most 64 × 20,000 entries of one long and two bytes. With
-   * matching by meaning one byte for the points and one int for the text version come on top.
+   * matching by meaning one byte for the points and one long for the text version come on top.
    * Account, version, and filter MAC stay internal. No profile documents, cards, or explanations.
    */
   static final class Snapshots {
