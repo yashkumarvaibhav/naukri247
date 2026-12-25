@@ -6,7 +6,29 @@ Branch `task/folded-jobs` started at `2914cb4`. Tests came first in `e78a2bf`.
 The URL and validator changes are in `e32c206`, storage and healing in `8d53f83`,
 preview in `550e20a` and shared partitioning and date restoration in `2f7c46a`.
 `d7e05e3` puts source facts into the existing rewrite batch.
-No production connection, deployment, PR or merge.
+Merged `origin/main` at `78f48cb` into this branch in `e8eeed9`. The only conflict was
+`internal/store/extraction_migrate_test.go:12`, resolved with `041,042,044,045`.
+Shared-link tests landed in `8dc45d2` before the fix in `e0397ef`.
+No production connection, deployment, PR or merge to main.
+
+## Shared career-page links
+
+- `internal/store/folded.go:47–65` reads `s.apply_url_norm`. An empty stored identity leaves
+  both the source identity and canonical link comparison empty. The raw application link
+  stays available. The post-045 preview uses that query and the pre-045 query in
+  `internal/store/folded_preview.go:54–56` supplies the same column to the same scanner.
+- Checked all `normalize.ApplyURL` calls. `internal/crawl/convert.go:177–180` already guards
+  `reuseStoredBody` with `info.ApplyNorm != ""`. Lines 219–223 respect `SharedApply` on intake.
+  `internal/crawl/run.go:803–804` restores it on detail reuse. The remaining reader calls
+  identify page links, detect shared destinations or verify Greenhouse details.
+- `TestQuillSharedApply` in `internal/store/folded_shared_test.go:9–100` exercises the store
+  contract with six titles sharing one URL over two observations. Both preview queries
+  project six jobs. A seventh entry with the same title and text in Pune keeps one job
+  with Bengaluru and Pune. A Lever posting with another title and the identical address
+  as a real job link stays separate. The preview then shows eight entries and seven jobs
+  before and after projection.
+
+Cause 2. The original matcher had no text comparison, so the audit attributes the 29 mixed-title groups to shared requisition numbers. `TestQuillTitles` covers that collision.
 
 ## What changed
 
@@ -17,10 +39,10 @@ Paths below are relative to `crawler/` unless stated otherwise.
   remaining exclusions are attribution fields `gh_src`, `lever-source`, `lever-origin`,
   `source`, `ref`, `src` and `utm_*`. The existing `normalize/url_test.go:6` repeats
   1 in the path, so its expectation stands. No existing duplicate test was edited.
-- `internal/store/folded.go:15–108,123–208,213–310` compares title words, selects a keeper
+- `internal/store/folded.go:15–115,130–215,220–317` compares title words, selects a keeper
   before any job changes and looks up company candidates by requisition, URL and title.
   Even a shared key cannot link conflicting titles on one board. Across boards, an exact
-  key still works when title wording varies. Lookups recompute stored identities from raw links
+  key still works when title wording varies. Lookups recompute nonempty stored identities from raw links
   so a stale normalized link on an unrefreshed board cannot cause a new fold.
 - The checkout's old `findDup` contained only requisition and URL matching. CR-8 described
   MinHash as future work. I added a conservative text fallback for alternate boards, different
@@ -71,6 +93,19 @@ were not run against live data.
 
 ## Verification
 
+- Last code commit `499505a0f88577b60f76168b1357208461a388aa` passed
+  [crawler run 51824721771](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51824721771).
+  `gh run watch 51824721771 --interval 30 --exit-status` returned zero. All static checks,
+  race-enabled tests including `TestQuillSharedApply`, benchmarks, publication and calibration
+  checks and Linux amd64 and arm64 builds passed. Confirmed the SHA with `gh run view`.
+
+- After the merge, newer pushes superseded crawler runs 51823682563 and 51823756341.
+  Run 51823794093 failed setting up the careerpage board. The earlier migration-gap test
+  restored the platform constraint through 027 while leaving 044 marked applied.
+  `499505a` uses the existing fresh-schema test helper and runs migrations before creating
+  the board. The legacy-preview subtest temporarily hides the 045 marker in the CI fixture
+  to exercise the older SELECT. No production migrations or readers changed in this fix.
+
 - Reviewed the local specs, `git grep` results for `ApplyURL(`, `apply_url_norm`, `gh_jid`,
   `ApplyNorm` and API link handling. Checked `git fetch origin main` and searched the
   implementation and history for an existing near-text matcher. Used `gofmt -w` on edited Go
@@ -83,7 +118,7 @@ were not run against live data.
   job log from `gh api repos/yashkumarvaibhav/naukri247/actions/jobs/160202296901/logs`
   showed three trips per warm rewrite against the existing limit of two. The follow-up
   commit removes the separate update on the rewrite path. No limits were relaxed.
-- Last code commit `d7e05e38254edc02a1fbf0a04fe32255cf8df975` passed
+- Pre-merge code commit `d7e05e38254edc02a1fbf0a04fe32255cf8df975` passed
   [crawler run 51820479443](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51820479443).
   `gh run watch 51820479443 --interval 20 --exit-status` completed. CI ran
   `go vet ./...`, `staticcheck ./...`, `gosec ./...`, `govulncheck ./...`, `go test -race ./...`,
@@ -98,7 +133,6 @@ were not run against live data.
 
 ## Open questions
 
-The reported live near-text implementation was absent from this branch. Which revision
-produced the observed folds? Only a later authorized board refresh can establish the count
+Only a later authorized board refresh can establish the count
 restored or supply missing source dates and titles. The dry-run cannot reconstruct those
 facts from a single canonical record. No production count is claimed.
