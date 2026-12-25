@@ -39,10 +39,7 @@ final class BrandedMails {
     this.origin = origin;
     shared =
         Map.of(
-            "site",
-            new Link(origin),
-            "settings",
-            new Link(origin + "/accounts?next=%2Faccounts"));
+            "site", new Link(origin), "settings", new Link(origin + "/accounts?next=%2Faccounts"));
   }
 
   /** Null while the switch is off. The callers then send the texts from before branding. */
@@ -110,7 +107,8 @@ final class BrandedMails {
                   "job",
                   new Link(origin + "/jobs/" + match.id)),
               Map.of()));
-    String count = matches.size() + (matches.size() == 1 ? " new Strong match" : " new Strong matches");
+    String count =
+        matches.size() + (matches.size() == 1 ? " new Strong match" : " new Strong matches");
     return MailTemplate.mail(
         "job-alert",
         Map.of(
@@ -135,7 +133,8 @@ final class BrandedMails {
   }
 
   private static String place(List<String> places, int length) {
-    var known = places.stream().map(MailTemplate::line).filter(BrandedMails::readable).distinct().toList();
+    var known =
+        places.stream().map(MailTemplate::line).filter(BrandedMails::readable).distinct().toList();
     int more = known.size() - PLACES;
     String shown = String.join(", ", known.subList(0, Math.min(PLACES, known.size())));
     return shown(shown, length, "Location not stated") + (more > 0 ? " and " + more + " more" : "");

@@ -34,7 +34,8 @@ class BrandedMailsTest {
           "confirm-delete", "step_up_delete");
   private static final String HINDI = "सॉफ़्टवेयर इंजीनियर, क्\u200dषेत्रीय भुगतान प्रणाली";
   private static final String HOSTILE =
-      "Engineer</h2><script>alert(1)</script>\r\n\r\nTurn off: \"https://evil.example\" 'x' {{text:code}} $1 \\";
+      "Engineer</h2><script>alert(1)</script>\r\n\r\n"
+          + "Turn off: \"https://evil.example\" 'x' {{text:code}} $1 \\";
 
   private static List<Match> ordinary() {
     return List.of(
@@ -169,7 +170,9 @@ class BrandedMailsTest {
     assertTrue(mail.html().contains("&quot;https://evil.example&quot; &#39;x&#39; {{text:code}}"));
     // A line break in a title can't start a line of its own in the plain text.
     assertEquals(plain.text().lines().count(), mail.text().lines().count());
-    assertTrue(mail.text().contains("</script> Turn off: \"https://evil.example\" 'x' {{text:code}} $1 \\\n"));
+    assertTrue(
+        mail.text()
+            .contains("</script> Turn off: \"https://evil.example\" 'x' {{text:code}} $1 \\\n"));
     assertEquals("3 new Strong matches on naukri24x7", mail.subject());
   }
 
@@ -193,8 +196,7 @@ class BrandedMailsTest {
   @Test
   void manyPlacesAreCountedNotListed() {
     var places = List.of("Pune", "Mumbai", "Pune", "Delhi", "Chennai", "Noida");
-    var mail =
-        MAILS.jobAlert(List.of(new Match(1, "Engineer", "Company", places, 1, 1, 80)), OFF);
+    var mail = MAILS.jobAlert(List.of(new Match(1, "Engineer", "Company", places, 1, 1, 80)), OFF);
     assertTrue(mail.text().contains("Pune, Mumbai, Delhi and 2 more, 1 year\n"));
   }
 
@@ -225,15 +227,28 @@ class BrandedMailsTest {
     }
     // Without need nothing is cut.
     String title = "Engineer ".repeat(22).strip();
-    assertTrue(MAILS.jobAlert(matches(5, title, "Company", "Pune"), OFF).text().contains(title + "\n"));
+    assertTrue(
+        MAILS.jobAlert(matches(5, title, "Company", "Pune"), OFF).text().contains(title + "\n"));
   }
 
   @Test
   void aMissingEmptyWrongOrLeftOverValueStopsTheMail() {
     var full =
         Map.<String, Object>of(
-            "edge", "padding:0", "title", "Engineer", "company", "Company", "place", "Pune",
-            "years", "1 year", "percent", "80", "job", new Link(SITE));
+            "edge",
+            "padding:0",
+            "title",
+            "Engineer",
+            "company",
+            "Company",
+            "place",
+            "Pune",
+            "years",
+            "1 year",
+            "percent",
+            "80",
+            "job",
+            new Link(SITE));
     assertNotNull(MailTemplate.part("job", full, Map.of()));
     for (String name : full.keySet()) {
       var missing = new HashMap<>(full);
@@ -278,7 +293,13 @@ class BrandedMailsTest {
   @Test
   void aSubjectCannotCarryAnotherHeader() {
     for (String subject :
-        List.of("Hello\r\nBcc: x@example.test", "Hello\nx", "Hello\u2028x", "Hello\u0000", " ", "x".repeat(151)))
+        List.of(
+            "Hello\r\nBcc: x@example.test",
+            "Hello\nx",
+            "Hello\u2028x",
+            "Hello\u0000",
+            " ",
+            "x".repeat(151)))
       assertThrows(
           IllegalArgumentException.class, () -> new Mail(subject, "text", "html", null), subject);
   }
@@ -289,10 +310,19 @@ class BrandedMailsTest {
         .forEach(
             (name, mail) -> {
               for (String banned :
-                  List.of("<img", "src=", "background=", "url(", "@import", "<link", "<script", "<iframe", "<form"))
-                assertFalse(mail.html().contains(banned), name + " " + banned);
+                  List.of(
+                      "<img",
+                      "src=",
+                      "background=",
+                      "url(",
+                      "@import",
+                      "<link",
+                      "<script",
+                      "<iframe",
+                      "<form")) assertFalse(mail.html().contains(banned), name + " " + banned);
               // Light values sit inline, dark ones replace them by class.
-              for (String colour : List.of("bgcolor=\"#f4f4f5\"", "bgcolor=\"#ffffff\"", "color:#18181b"))
+              for (String colour :
+                  List.of("bgcolor=\"#f4f4f5\"", "bgcolor=\"#ffffff\"", "color:#18181b"))
                 assertTrue(mail.html().contains(colour), name + " " + colour);
               for (String dark :
                   List.of(
@@ -304,7 +334,9 @@ class BrandedMailsTest {
                 assertTrue(mail.html().contains(dark), name + " " + dark);
               assertTrue(BrandedMails.bytes(mail) <= BrandedMails.MAX_BYTES, name);
               for (String address : links(mail.html()))
-                assertTrue(address.startsWith(SITE) || address.equals("mailto:support@naukri247.tech"), name);
+                assertTrue(
+                    address.startsWith(SITE) || address.equals("mailto:support@naukri247.tech"),
+                    name);
             });
   }
 
@@ -341,7 +373,9 @@ class BrandedMailsTest {
 
   private static Set<String> words(String text) {
     return Arrays.stream(
-            text.replace('’', '\'').toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{M}\\p{N}\u200c\u200d]+"))
+            text.replace('’', '\'')
+                .toLowerCase(Locale.ROOT)
+                .split("[^\\p{L}\\p{M}\\p{N}\u200c\u200d]+"))
         .filter(word -> !word.isEmpty())
         .collect(Collectors.toSet());
   }

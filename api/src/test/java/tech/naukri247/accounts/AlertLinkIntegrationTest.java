@@ -74,8 +74,7 @@ class AlertLinkIntegrationTest extends JobsIntegrationSupport {
   @Test
   void oldChangedForeignAndDeletedLinksGetOneAnswer() throws Exception {
     String changed = (key.startsWith("B") ? "C" : "B") + key.substring(1);
-    String foreign =
-        new AlertLinks(new Crypto(RecordedProvider.settings()), clock).create(user);
+    String foreign = new AlertLinks(new Crypto(RecordedProvider.settings()), clock).create(user);
     long gone = user("gone");
     String deleted = key(gone);
     db.update("DELETE FROM app.users WHERE id=?", gone);
@@ -114,7 +113,8 @@ class AlertLinkIntegrationTest extends JobsIntegrationSupport {
     String off = body(key, false);
     assertEquals(403, post("/api/alerts/link", off, null, "application/json").statusCode());
     assertEquals(
-        403, post("/api/alerts/link", off, "https://evil.example", "application/json").statusCode());
+        403,
+        post("/api/alerts/link", off, "https://evil.example", "application/json").statusCode());
     String form = "application/x-www-form-urlencoded";
     assertEquals(415, post("/api/alerts/link", "a=b", RecordedProvider.ORIGIN, form).statusCode());
     assertEquals(
@@ -202,18 +202,21 @@ class AlertLinkIntegrationTest extends JobsIntegrationSupport {
   private long insert(String suffix) {
     String name = "link-ci-" + suffix;
     return db.queryForObject(
-            """
-            INSERT INTO app.users(email,email_verified_at,username,full_name,created_at,last_login_at,profile_prompt_ack_at)
-            VALUES (?,now(),?,'Private synthetic profile',now(),now(),now()) RETURNING id
-            """,
-            Long.class,
-            name + "@example.test",
-            name);
+        """
+        INSERT INTO app.users(email,email_verified_at,username,full_name,created_at,last_login_at,profile_prompt_ack_at)
+        VALUES (?,now(),?,'Private synthetic profile',now(),now(),now()) RETURNING id
+        """,
+        Long.class,
+        name + "@example.test",
+        name);
   }
 
   private void complete(long id) {
     var p = Profiles.JSON.createObjectNode();
-    p.putObject("basics").put("name", "Private profile").put("headline", "Engineer").put("city", "Pune");
+    p.putObject("basics")
+        .put("name", "Private profile")
+        .put("headline", "Engineer")
+        .put("city", "Pune");
     p.put("experienceOverride", 4);
     var preferences = p.putObject("preferences");
     preferences.putArray("roles").add("backend");

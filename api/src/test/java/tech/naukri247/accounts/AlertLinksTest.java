@@ -42,7 +42,14 @@ class AlertLinksTest {
     assertNull(links("another-test-pepper-000000000000000000").read(link));
     for (String bad :
         new String[] {
-          null, "", "A".repeat(60), link + "A", link.substring(1), link + "=", " " + link, "1234567890123"
+          null,
+          "",
+          "A".repeat(60),
+          link + "A",
+          link.substring(1),
+          link + "=",
+          " " + link,
+          "1234567890123"
         }) assertNull(links.read(bad));
   }
 
@@ -53,8 +60,7 @@ class AlertLinksTest {
       String link = links.create(ACCOUNT);
       assertTrue(link.matches("[A-Za-z0-9_-]{60}"));
       assertTrue(seen.add(link), "the same person gets a new link each time");
-      String raw =
-          new String(Base64.getUrlDecoder().decode(link), StandardCharsets.ISO_8859_1);
+      String raw = new String(Base64.getUrlDecoder().decode(link), StandardCharsets.ISO_8859_1);
       assertFalse(link.contains(Long.toString(ACCOUNT)));
       assertFalse(raw.contains(Long.toString(ACCOUNT)));
       assertFalse(

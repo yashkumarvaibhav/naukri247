@@ -110,7 +110,8 @@ public class EmailCodes {
     Long account = accountId(issued.email);
     String type = "signup".equals(issued.purpose) ? "verification" : "other";
     try {
-      EmailContext.run(account, type, () -> a.sender.sendCode(issued.email, issued.purpose, issued.code));
+      EmailContext.run(
+          account, type, () -> a.sender.sendCode(issued.email, issued.purpose, issued.code));
     } catch (Exception e) {
       a.db.update(
           "UPDATE app.email_codes SET state='failed' WHERE request_id=? AND state='pending'",

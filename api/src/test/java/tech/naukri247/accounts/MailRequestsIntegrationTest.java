@@ -170,8 +170,7 @@ class MailRequestsIntegrationTest extends JobsIntegrationSupport {
 
     var headers = digest.path("headers");
     assertEquals(2, headers.size());
-    assertEquals(
-        "List-Unsubscribe=One-Click", headers.path("List-Unsubscribe-Post").asString());
+    assertEquals("List-Unsubscribe=One-Click", headers.path("List-Unsubscribe-Post").asString());
     String off = headers.path("List-Unsubscribe").asString();
     assertTrue(off.matches("<https://naukri247\\.test/alerts/off\\?key=[A-Za-z0-9_-]{60}>"));
     off = off.substring(1, off.length() - 1);
@@ -222,8 +221,7 @@ class MailRequestsIntegrationTest extends JobsIntegrationSupport {
     when(guard.authorize(any(), anyString(), anyBoolean(), anyString())).thenReturn(context);
     when(guard.reason(any(), any(), anyString())).thenReturn("recorded for the test");
     var admin =
-        new AdminSuite(
-            a, guard, mock(AdminAudit.class), flags, null, sender, settings, List.of());
+        new AdminSuite(a, guard, mock(AdminAudit.class), flags, null, sender, settings, List.of());
     admin.resendVerification(null, user.id, Map.of());
     var invite = admin.invite(null, Map.of("email", user.email, "roles", List.of("catalog")));
     masks.put(invite.get("token").toString(), "TOKEN");

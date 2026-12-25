@@ -20,7 +20,8 @@ import javax.crypto.spec.SecretKeySpec;
 final class AlertLinks {
   static final Duration LIFETIME = Duration.ofDays(60);
   private static final byte VERSION = 1;
-  private static final byte[] PURPOSE = "naukri247:job-alert-link:1".getBytes(StandardCharsets.UTF_8);
+  private static final byte[] PURPOSE =
+      "naukri247:job-alert-link:1".getBytes(StandardCharsets.UTF_8);
   private static final int NONCE = 12;
   private static final int BYTES = 1 + NONCE + 2 * Long.BYTES + 16;
   private final SecretKeySpec key;
@@ -42,8 +43,7 @@ final class AlertLinks {
       byte[] sealed = cipher(Cipher.ENCRYPT_MODE, nonce).doFinal(body);
       return Base64.getUrlEncoder()
           .withoutPadding()
-          .encodeToString(
-              ByteBuffer.allocate(BYTES).put(VERSION).put(nonce).put(sealed).array());
+          .encodeToString(ByteBuffer.allocate(BYTES).put(VERSION).put(nonce).put(sealed).array());
     } catch (GeneralSecurityException e) {
       throw new IllegalStateException("Alert link unavailable");
     }

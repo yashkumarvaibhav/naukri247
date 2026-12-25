@@ -16,8 +16,8 @@ import org.springframework.web.util.HtmlUtils;
 /**
  * Mails as files in {@code resources/mail}, each as HTML and as plain text. A placeholder names its
  * kind: {@code text} is escaped, {@code link} is a checked web address and {@code part} is the
- * output of another template. A value that is missing, empty, left over or of another kind stops the
- * mail.
+ * output of another template. A value that is missing, empty, left over or of another kind stops
+ * the mail.
  */
 final class MailTemplate {
   private static final Pattern PLACE = Pattern.compile("\\{\\{(text|link|part):([a-z]+)}}");
