@@ -24,14 +24,12 @@ func ValidCareerURL(raw string) bool {
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" || u.Port() != "" {
 		return false
 	}
-	host := strings.ToLower(u.Hostname())
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
 	if net.ParseIP(host) != nil || !strings.Contains(host, ".") || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".localhost") {
 		return false
 	}
-	for _, banned := range []string{"linkedin.com", "indeed.com", "naukri.com"} {
-		if host == banned || strings.HasSuffix(host, "."+banned) {
-			return false
-		}
+	if httpclient.BannedCareerHost(host) {
+		return false
 	}
 	return true
 }
@@ -51,6 +49,7 @@ const (
 	Phenom          = "phenom"
 	Freshteam       = "freshteam"
 	Recruitee       = "recruitee"
+	CareerPage      = "careerpage"
 	Teamtailor      = "teamtailor"
 )
 
@@ -150,6 +149,10 @@ func JoinFields(parts ...string) string {
 // Valid reports whether the board identifiers are safe to put in a URL.
 func (b Board) Valid(platform string) bool {
 	switch platform {
+	case CareerPage:
+		return b.WD == "" && ValidCareerURL(b.Token) &&
+			(((b.Site == "links" || b.Site == "page") && b.Tenant == "") ||
+				(b.Site == "json" && ValidCareerURL(b.Tenant)))
 	case JSONLD:
 		return ValidCareerURL(b.Token)
 	case Phenom:
@@ -229,6 +232,7 @@ type Posting struct {
 	Team             string
 	Locations        []Location
 	ApplyURL         string
+	SharedApply      bool // A public list or common form is not a CR-8 job identity.
 	PostedAt         *time.Time
 	DescriptionHTML  string
 	DescriptionPlain string

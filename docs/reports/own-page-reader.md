@@ -4,3 +4,4 @@
 
 - Read CR-1 through CR-8, the three reference connectors and permitted saved material. No live crawl.
 - Contract tests first. CI should fail until the reader and platform registration exist.
+- Seed validation, banned host guards and additive migration 041 added. Reader implementation in progress.
