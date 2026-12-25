@@ -596,11 +596,11 @@ func identify(p *platform.Posting) {
 	if p.SourceJobID != "" {
 		return
 	}
-	loc := ""
-	if len(p.Locations) > 0 {
-		loc = platform.JoinFields(p.Locations[0].Text, p.Locations[0].Country)
+	locParts := make([]string, 0, len(p.Locations))
+	for _, l := range p.Locations {
+		locParts = append(locParts, platform.JoinFields(l.Text, l.Country))
 	}
-	p.SourceJobID = digest(strings.ToLower(p.Title), strings.ToLower(loc))
+	p.SourceJobID = digest(strings.ToLower(p.Title), strings.ToLower(strings.Join(locParts, "|")))
 }
 
 func normWords(s string) []string {
