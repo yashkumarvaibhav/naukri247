@@ -31,6 +31,9 @@ func (s Source) live(ctx context.Context, c *httpclient.Client, b platform.Board
 	origin := "https://" + b.Token
 	base := platform.BaseURL(ctx, origin)
 	ctx = httpclient.WithEnterpriseRequests(ctx)
+	if s == platform.Kula {
+		ctx = httpclient.WithCareerRequestsNoRedirects(ctx)
+	}
 	return func(u string, body []byte) ([]byte, error) {
 		if !strings.HasPrefix(u, origin+"/") {
 			return nil, errInvalid
@@ -68,6 +71,12 @@ func list(kind string, b platform.Board, read request) (platform.Result, error) 
 		return platform.Result{}, errInvalid
 	}
 	switch kind {
+	case platform.BambooHR:
+		return bamboo(b, read)
+	case platform.Breezy:
+		return breezy(b, read)
+	case platform.Kula:
+		return kula(b, read)
 	case platform.RippleHire:
 		return rippleList(b, read, 10)
 	case platform.Oracle:
@@ -83,6 +92,12 @@ func (s Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Boa
 func detail(kind string, b platform.Board, p *platform.Posting, read request) error {
 	if !b.Valid(kind) || !validID.MatchString(p.SourceJobID) {
 		return errInvalid
+	}
+	switch kind {
+	case platform.BambooHR:
+		return bambooDetail(b, p, read)
+	case platform.Breezy, platform.Kula:
+		return structuredDetail(kind, b, p, read)
 	}
 	if kind == platform.RippleHire {
 		return rippleDetail(b, p, read)
