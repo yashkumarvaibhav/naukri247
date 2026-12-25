@@ -25,7 +25,7 @@ func successFactors(b platform.Board, read request) (platform.Result, error) {
 	if err != nil {
 		return platform.Result{}, err
 	}
-	if bytes.Contains(first, []byte("/job/")) || bytes.Contains(first, []byte("paginationLabel")) {
+	if jobLink.Match(first) || bytes.Contains(first, []byte("paginationLabel")) {
 		return pages(25, b.PageCap, func(offset int) (page, error) {
 			data := first
 			first = nil
@@ -142,6 +142,7 @@ func text(n *dom.Node) string {
 	return strings.Join(strings.Fields(buf.String()), " ")
 }
 
+var jobLink = regexp.MustCompile(`(?i)href\s*=\s*["']/job/`)
 var results = regexp.MustCompile(`(?i)results\s+([0-9,]+)\s*(?:[-–—]|to)\s*([0-9,]+)\s+of\s+([0-9,]+)`)
 var pageCount = regexp.MustCompile(`(?i)page\s+([0-9,]+)\s+of\s+([0-9,]+)`)
 
@@ -222,8 +223,30 @@ func htmlDetail(data []byte, p *platform.Posting) error {
 			continue
 		}
 		key := strings.ToLower(attr(n, "itemprop"))
+		if slices.Contains(strings.Fields(attr(n, "class")), "joblayouttoken-label") {
+			label := strings.ToLower(strings.TrimSuffix(text(n), ":"))
+			next := n.NextSibling
+			for next != nil && next.Type != dom.ElementNode {
+				next = next.NextSibling
+			}
+			if next != nil {
+				if v := text(next); v != "" {
+					switch label {
+					case "employment type", "position type", "job type", "contract type":
+						p.Employment = v
+					case "place of work", "work model", "workplace type", "work arrangement":
+						p.Workplace = v
+					case "requisition number", "requisition id", "job id", "req id":
+						p.RequisitionID = v
+					}
+				}
+			}
+		}
 		if key == "" {
 			key = strings.ToLower(attr(n, "data-careersite-propertyid"))
+			if key == "" && slices.Contains(strings.Fields(attr(n, "class")), "jobdescription") && desc.Len() == 0 {
+				key = "description"
+			}
 		}
 		switch key {
 		case "description":
@@ -248,7 +271,7 @@ func htmlDetail(data []byte, p *platform.Posting) error {
 	if desc.Len() == 0 {
 		return invalid
 	}
-	if m := reqLabel.FindStringSubmatch(text(doc)); m != nil {
+	if m := reqLabel.FindStringSubmatch(text(doc)); m != nil && p.RequisitionID == "" && strings.ContainsAny(m[1], "0123456789") {
 		p.RequisitionID = m[1]
 	}
 	p.DescriptionHTML = desc.String()
