@@ -184,6 +184,19 @@ class BrandedMailsTest {
   }
 
   @Test
+  void alertIntroductionAgreesWithTheNumberOfMatches() {
+    var matches = ordinary();
+    for (int count : List.of(1, 3)) {
+      var mail = MAILS.jobAlert(matches.subList(0, count), OFF);
+      String expected =
+          (count == 1 ? "It fits" : "They fit")
+              + " your profile and your default search. A Strong match is 80% or more.";
+      assertTrue(mail.html().contains(expected));
+      assertTrue(mail.text().replace('\n', ' ').contains(expected));
+    }
+  }
+
+  @Test
   void aNameWithoutLettersIsNamedAsMissing() {
     var match = new Match(1, "\u200d\u200d", "--", List.of(" ", "\u200c"), 5, null, 80);
     var mail = MAILS.jobAlert(List.of(match), OFF);

@@ -1,7 +1,7 @@
 {{text:matches}}
 {{text:underline}}
 
-They fit your profile and your default search. A Strong match is 80% or
+{{text:fit}} your profile and your default search. A Strong match is 80% or
 more.
 
 {{part:jobs}}

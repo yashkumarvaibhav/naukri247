@@ -114,6 +114,8 @@ final class BrandedMails {
         Map.of(
             "matches",
             count,
+            "fit",
+            matches.size() == 1 ? "It fits" : "They fit",
             "underline",
             "=".repeat(count.length()),
             "jobs",
