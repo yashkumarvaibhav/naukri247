@@ -5,12 +5,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store/migrations"
 )
 
 const (
@@ -429,57 +432,74 @@ func TestHiddenJobsShowOnlyThatTheirVectorIsGone(t *testing.T) {
 // A crawl holds the jobs table for a moment. The migration must not wait behind it, and with it
 // everyone who comes later.
 func TestVectorMigrationGivesUpQuickly(t *testing.T) {
+	t.Run("crawl", func(t *testing.T) {
+		checkVectorMigrationWait(t, "LOCK TABLE jobs.jobs IN ROW EXCLUSIVE MODE")
+	})
+	t.Run("matching reader", func(t *testing.T) {
+		// Keep the ordinary search's AccessShareLock until the transaction ends.
+		checkVectorMigrationWait(t, "SELECT id, title FROM jobs.published_matching_jobs LIMIT 1")
+	})
+}
+
+func checkVectorMigrationWait(t *testing.T, statement string) {
+	t.Helper()
 	ctx := context.Background()
 	s := testStore(t)
-	undo039(t, s)
+	names, err := fs.Glob(migrations.FS, "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Dropping just the new tables would leave the new column in the matching view.
+	installMigrationFixture(t, ctx, s, slices.DeleteFunc(names, func(name string) bool {
+		return name >= "039"
+	}))
 	t.Cleanup(func() {
 		if err := s.Migrate(ctx); err != nil {
 			t.Error(err)
 		}
 	})
-	writer, err := s.pool.Begin(ctx)
+	holder, err := s.pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = writer.Rollback(ctx) }()
-	if _, err := writer.Exec(ctx, `LOCK TABLE jobs.jobs IN ROW EXCLUSIVE MODE`); err != nil {
+	defer func() { _ = holder.Rollback(ctx) }()
+	if _, err := holder.Exec(ctx, statement); err != nil {
 		t.Fatal(err)
 	}
 	began := time.Now()
-	limited, cancel := context.WithTimeout(ctx, 20*time.Second)
+	limited, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	err = s.Migrate(limited)
 	if err == nil || !strings.Contains(err.Error(), "migration 039 changed nothing") || !strings.Contains(err.Error(), "Run migrate again") {
 		t.Fatalf("after %s: %v", time.Since(began).Round(time.Millisecond), err)
 	}
-	if took := time.Since(began); took > 10*time.Second {
-		t.Errorf("gave up after %s", took)
+	// Allow for the runner's migration ledger reads and CI scheduling around the 2s lock wait.
+	if took := time.Since(began); took < 1900*time.Millisecond || took > 4*time.Second {
+		t.Fatalf("expected a two-second lock timeout, took %s", took)
 	}
-	var left bool
-	if err := s.pool.QueryRow(ctx, `SELECT to_regclass('jobs.job_vectors') IS NOT NULL
-		OR EXISTS (SELECT 1 FROM jobs.schema_migrations WHERE version = '039')`).Scan(&left); err != nil || left {
-		t.Fatalf("something was left behind: %t %v", left, err)
+	const state = `SELECT to_regclass('jobs.job_vectors') IS NOT NULL,
+		to_regclass('jobs.job_vector_revision') IS NOT NULL,
+		EXISTS (SELECT 1 FROM jobs.schema_migrations WHERE version = '039'),
+		EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'jobs.published_matching_jobs'::regclass
+			AND attname = 'text_version' AND NOT attisdropped),
+		EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'jobs.jobs'::regclass
+			AND tgname = 'job_vector_text_changed')`
+	check := func(want bool) {
+		t.Helper()
+		var table, sequence, recorded, column, trigger bool
+		if err := s.pool.QueryRow(ctx, state).Scan(&table, &sequence, &recorded, &column, &trigger); err != nil {
+			t.Fatal(err)
+		}
+		if table != want || sequence != want || recorded != want || column != want || trigger != want {
+			t.Fatalf("want all %t: table=%t sequence=%t recorded=%t column=%t trigger=%t", want, table, sequence, recorded, column, trigger)
+		}
 	}
-	if err := writer.Rollback(ctx); err != nil {
+	check(false)
+	if err := holder.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Migrate(ctx); err != nil {
 		t.Fatalf("second try: %v", err)
 	}
-	if err := s.pool.QueryRow(ctx, `SELECT to_regclass('jobs.job_vectors') IS NOT NULL`).Scan(&left); err != nil || !left {
-		t.Fatalf("the second try did not create the table: %v", err)
-	}
-}
-
-func undo039(t *testing.T, s *Store) {
-	t.Helper()
-	if _, err := s.pool.Exec(context.Background(), `
-		DROP VIEW jobs.published_job_vectors, jobs.published_job_vector_state;
-		DROP TRIGGER job_vector_text_changed ON jobs.jobs;
-		DROP FUNCTION jobs.clear_job_vector(), jobs.job_text_hash(text, bytea);
-		DROP TABLE jobs.job_vectors, jobs.job_vector_state;
-		DROP SEQUENCE jobs.job_vector_revision;
-		DELETE FROM jobs.schema_migrations WHERE version = '039'`); err != nil {
-		t.Fatal(err)
-	}
+	check(true)
 }
