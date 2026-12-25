@@ -179,3 +179,78 @@ func TestFillManagerRequiresDutyEvidence(t *testing.T) {
 		t.Fatalf("required=%q duties=%q source=%s", c.required, c.duties, c.requiredSource)
 	}
 }
+
+func TestUATStageOrEnvironment(t *testing.T) {
+	const skill = "User acceptance testing"
+	for _, tc := range []struct {
+		want  bool
+		lines []string
+	}{
+		{true, []string{
+			"SIT, UAT, production support",
+			"unit testing, SIT, UAT, deployment",
+			"testing, UAT, and go-live",
+			"UAT, deployments and production activities",
+			"Participate in QA, UAT and production support",
+			"Support SIT and UAT, production rollout and hypercare",
+			"Perform regression testing, UAT, deployments",
+			"Participate in UAT, deployment and go-live",
+			"Coordinate SIT/UAT/production readiness reviews",
+			"Validate changes in DEV/UAT/PROD and perform UAT with customers",
+		}},
+		{false, []string{
+			"DEV, TEST, UAT, and PROD environments",
+			"Dev > UAT > Production",
+			"in UAT/Production environments",
+			"UAT and Production patching",
+			"Perform UAT and production patching",
+			"Support QA/UAT/PROD servers",
+			"Deploy releases to UAT",
+			"Manage UAT deployments",
+			"Testing in the UAT environment",
+			"Patch DEV, TEST, UAT and PROD",
+			"Refresh SIT, UAT and production databases",
+		}},
+	} {
+		for _, line := range tc.lines {
+			got := ExtractCoverage("Engineer", "Responsibilities\n"+line, "")
+			if slices.Contains(got.preferred, skill) != tc.want || slices.Contains(got.required, skill) ||
+				!tc.want && slices.Contains(got.duties, skill) {
+				t.Errorf("%q want UAT=%t, required=%q preferred=%q duties=%q", line, tc.want, got.required, got.preferred, got.duties)
+			}
+		}
+	}
+}
+
+func TestFillGeneralSkillOverlaps(t *testing.T) {
+	for _, tc := range []struct{ line, required, preferred string }{
+		{"SAP ECC", "SAP|SAP ECC", ""},
+		{"SAP PP", "SAP|SAP PP", ""},
+		{"SAP Security", "SAP|SAP Security", ""},
+		{"SAP GRC, SAP ECC and SAP PP", "SAP|SAP ECC|SAP PP|SAP Security", ""},
+		{"SAP, SAP PP and SAP Security", "SAP|SAP PP|SAP Security", ""},
+		{"SAP ERP Central Component", "SAP|SAP ECC", ""},
+		{"Relational database design", "Data modeling", "Relational databases"},
+		{"Relational databases", "", "Relational databases"},
+		{"Database design", "Data modeling", ""},
+	} {
+		c := ExtractCoverage("Engineer", "Required skills: "+tc.line, "")
+		if !slices.Equal(c.required, skillLabels(tc.required)) || !slices.Equal(c.preferred, skillLabels(tc.preferred)) {
+			t.Errorf("%q required=%q preferred=%q", tc.line, c.required, c.preferred)
+		}
+	}
+}
+
+func TestFailureAnalysisOwnership(t *testing.T) {
+	for line, want := range map[string]bool{
+		"Partner with reliability and failure analysis teams to diagnose and resolve component failures": false,
+		"Perform failure analysis to diagnose and resolve component failures":                            true,
+		"Conduct failure analyses on returned boards":                                                    true,
+		"Partner with reliability teams to perform failure analysis on components":                       true,
+	} {
+		c := ExtractCoverage("Engineer", "Duties\n"+line, "")
+		if slices.Contains(c.duties, "Failure analysis") != want || slices.Contains(c.preferred, "Failure analysis") != want || slices.Contains(c.required, "Failure analysis") {
+			t.Errorf("%q required=%q preferred=%q duties=%q", line, c.required, c.preferred, c.duties)
+		}
+	}
+}
