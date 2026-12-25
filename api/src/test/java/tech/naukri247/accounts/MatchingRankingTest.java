@@ -26,7 +26,8 @@ class MatchingRankingTest {
             .minimumMatchPercent(minimum)
             .build();
     var inputs = new MatchingFilters(search, more, sort, false);
-    var ranking = new MatchingJobs.Ranking(scorer, scorer.prepare(null, search.asOf()), inputs, null);
+    var ranking =
+        new MatchingJobs.Ranking(scorer, scorer.prepare(null, search.asOf()), inputs, null);
     // In SQL order: 40, 50, 50, 50 and 30. An empty profile gets half even on job 4.
     ranking.add(Matching.JobOpening.builder().id(3).subdomains(List.of("frontend")).build(), 0);
     ranking.add(Matching.JobOpening.builder().id(2).build(), 0);

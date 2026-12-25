@@ -1400,7 +1400,10 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   @Test
   void switchedOffEveryAnswerIsTheOneFromBeforeTheFeature() throws Exception {
     fixedJobs();
-    vectorsFor(LongStream.range(0, 50).mapToInt(i -> i % 2 == 0 ? 100001 + (int) i / 2 : i % 4 == 1 ? 15 : -15).toArray());
+    vectorsFor(
+        LongStream.range(0, 50)
+            .mapToInt(i -> i % 2 == 0 ? 100001 + (int) i / 2 : i % 4 == 1 ? 15 : -15)
+            .toArray());
     turnMeaningOn();
     meaning.use(null);
     vectors.refresh();
@@ -1427,8 +1430,9 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   /**
-   * Every answer for two people, the fixed jobs and a list of searches, page by page, then All jobs.
-   * Left out: cursors and the times of the search and of the last check, which differ in every run.
+   * Every answer for two people, the fixed jobs and a list of searches, page by page, then All
+   * jobs. Left out: cursors and the times of the search and of the last check, which differ in
+   * every run.
    */
   private JsonNode answersForFixedSearches() throws Exception {
     String years = "\"experienceMin\":0,\"experienceMax\":3";
@@ -1625,8 +1629,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     vectors.refresh();
     assertEquals(2, vectors.size(), "the text of one hidden job changed");
     crawlerSql("UPDATE jobs.jobs SET tech_unsure=false WHERE id IN (100001, 100002)");
-    var back =
-        List.of("100003=67 Good match", "100001=62 Good match", "100002=52 Possible match");
+    var back = List.of("100003=67 Good match", "100001=62 Good match", "100002=52 Possible match");
     assertEquals(back, meaningPercents(person));
     vectors.refresh(Duration.ZERO);
     assertEquals(back, meaningPercents(person));
@@ -1759,25 +1762,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     report("20,000 vectors loaded in %d ms, held with the table: %.1f MB", load, held / 1e6);
     assertTrue(held < 25_000_000, "held " + held);
 
-    // The worst case for memory: every other place holds a replaced vector, a stalled search keeps
-    // that state, and the daily reload builds the next one beside it.
-    var changes = new ArrayList<Long>();
-    for (int round = 0; round < 5; round++) changes.add(replaceVectors(round * 1_900, 1_900));
-    var stalled =
-        vectors.points(
-            scorer.prepare(Matching.ProfileSignals.empty(), LocalDate.now()), List.of("backend"));
-    long worn = JobVectorsTest.used() - before;
-    start = System.nanoTime();
-    vectors.refresh(Duration.ZERO);
-    long reload = millisSince(start);
-    long both = JobVectorsTest.used() - before;
-    assertEquals(20_000, vectors.size());
-    java.lang.ref.Reference.reachabilityFence(stalled);
-    report("background step after 1,900 new vectors, ms: %s. Daily reload: %d ms", changes, reload);
-    report(
-        "held after 9,500 replacements: %.1f MB, with a second full state: %.1f MB",
-        worn / 1e6, both / 1e6);
-    assertTrue(both < 25_000_000, "held " + both);
+    measureWorstMemory(before);
     // More changes than the step takes one by one: a full load.
     report("background step after 5,000 new vectors: %d ms", replaceVectors(0, 5_000));
 
@@ -1821,8 +1806,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         int from = round * 1_900;
         while (!search.isDone()) replaceVectors(from, 1_900);
         during.add(millisSince(began));
-        assertEquals(
-            Collections.nCopies(15, percent[1]), scores(search.get()).subList(5, 20));
+        assertEquals(Collections.nCopies(15, percent[1]), scores(search.get()).subList(5, 20));
       }
     }
     report("For you during such background steps, ms: %s", during);
@@ -1833,6 +1817,30 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     Collections.sort(on);
     report("For you with 20,000 jobs, ms: off %s, on %s", off, on);
     assertTrue(on.getFirst() - off.getFirst() < 100, "off " + off + " on " + on);
+  }
+
+  /**
+   * Every third place holds a replaced vector, a stalled search keeps that state, and the daily
+   * reload builds the next one beside it. A method of its own, so nothing stays reachable later.
+   */
+  private void measureWorstMemory(long before) throws Exception {
+    var changes = new ArrayList<Long>();
+    for (int round = 0; round < 5; round++) changes.add(replaceVectors(round * 1_900, 1_900));
+    var stalled =
+        vectors.points(
+            scorer.prepare(Matching.ProfileSignals.empty(), LocalDate.now()), List.of("backend"));
+    long worn = JobVectorsTest.used() - before;
+    long start = System.nanoTime();
+    vectors.refresh(Duration.ZERO);
+    long reload = millisSince(start);
+    long both = JobVectorsTest.used() - before;
+    assertEquals(20_000, vectors.size());
+    java.lang.ref.Reference.reachabilityFence(stalled);
+    report("background step after 1,900 new vectors, ms: %s. Daily reload: %d ms", changes, reload);
+    report(
+        "held after 9,500 replacements: %.1f MB, with a second full state: %.1f MB",
+        worn / 1e6, both / 1e6);
+    assertTrue(both < 25_000_000, "held " + both);
   }
 
   private static List<Integer> scores(Map<String, Object> page) {

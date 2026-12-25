@@ -114,8 +114,8 @@ final class Meaning {
   }
 
   /**
-   * What {@code crawler/tools/meaning/fit_table.py} wrote: one signed byte per number. Everything in
-   * it is checked when it is read. One bad vector or number makes the whole table unusable.
+   * What {@code crawler/tools/meaning/fit_table.py} wrote: one signed byte per number. Everything
+   * in it is checked when it is read. One bad vector or number makes the whole table unusable.
    */
   static final class Table {
     final String model;

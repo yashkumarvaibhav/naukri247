@@ -247,8 +247,7 @@ final class MatchingJobs {
       // belong to the text of that moment. A job with a new text keeps its place in the list and
       // gets the score of its current facts without points.
       int points = snapshot.points == null ? 0 : snapshot.points[job.position()];
-      boolean newText =
-          points != 0 && snapshot.texts[job.position()] != Long.hashCode(job.text());
+      boolean newText = points != 0 && snapshot.texts[job.position()] != Long.hashCode(job.text());
       var current = scorer.scorePrepared(prepared, query, job.opening(), newText ? 0 : points);
       int score = newText ? current.score() : snapshot.scores[job.position()];
       var card = job.card();
@@ -257,8 +256,7 @@ final class MatchingJobs {
       card.put("pay", job.pay());
       card.put("stipend", job.stipend());
       card.put("matchPercent", score);
-      int band =
-          newText ? Matching.bandRank(current.band()) : snapshot.bands[job.position()];
+      int band = newText ? Matching.bandRank(current.band()) : snapshot.bands[job.position()];
       if (!current.experienceVerified()) band = Math.max(band, Matching.bandRank("Possible match"));
       card.put("band", Matching.bandAt(band));
       card.put("experienceUnverified", !current.experienceVerified());
@@ -365,8 +363,7 @@ final class MatchingJobs {
         return;
       }
       ranked.add(
-          new Ranked(
-              opening.id(), (byte) score.score(), band, (byte) moved, Long.hashCode(text)));
+          new Ranked(opening.id(), (byte) score.score(), band, (byte) moved, Long.hashCode(text)));
     }
 
     List<Ranked> sorted() {

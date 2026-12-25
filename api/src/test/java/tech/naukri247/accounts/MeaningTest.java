@@ -101,7 +101,8 @@ class MeaningTest {
     broken.put("no Base64", t -> ((ObjectNode) t.path("skills")).put("Java", "not a vector"));
     broken.put("a number", t -> ((ObjectNode) t.path("skills")).put("Java", 5));
     broken.put("empty bias", t -> t.put("bias", zeros));
-    broken.put("role without its second part", t -> ((ObjectNode) t.path("roles")).putArray("backend"));
+    broken.put(
+        "role without its second part", t -> ((ObjectNode) t.path("roles")).putArray("backend"));
     broken.put("no skills", t -> t.putObject("skills"));
     broken.put("no roles", t -> t.putObject("roles"));
     broken.put("scale 0", t -> ((ObjectNode) t.path("scales")).put("skill", 0));
