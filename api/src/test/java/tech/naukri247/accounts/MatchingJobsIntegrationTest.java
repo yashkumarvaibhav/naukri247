@@ -1844,6 +1844,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     }
 
     // Off since the last test, so neither the table nor any vector is in memory yet.
+    long plainLists = heapWithFullLists(false);
     long before = JobVectorsTest.used();
     long start = System.nanoTime();
     assertEquals(Meaning.SIZE, meaning.table().skills.values().iterator().next().length);
@@ -1856,9 +1857,9 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(20_000, vectors.size());
     long held = JobVectorsTest.used() - before;
     report("20,000 vectors loaded in %d ms, held with the table: %.1f MB", load, held / 1e6);
-    assertTrue(held < 25_000_000, "held " + held);
+    assertTrue(held <= 15_000_000, "held " + held);
 
-    measureWorstMemory(before);
+    measureWorstMemory(before, plainLists);
     // More changes than the step takes one by one: a full load.
     report("background step after 5,000 new vectors: %d ms", replaceVectors(0, 5_000));
 
@@ -1915,28 +1916,60 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertTrue(on.getFirst() - off.getFirst() < 100, "off " + off + " on " + on);
   }
 
-  /**
-   * Every third place holds a replaced vector, a stalled search keeps that state, and the daily
-   * reload builds the next one beside it. A method of its own, so nothing stays reachable later.
-   */
-  private void measureWorstMemory(long before) throws Exception {
+  /** Compare full lists with full lists. Each user owns one independent maximum-size snapshot. */
+  private static long heapWithFullLists(boolean enabled) {
+    var lists = new MatchingJobs.Snapshots();
+    var now = Instant.now();
+    int count = MatchingJobs.CANDIDATE_CAP;
+    for (int user = 1; user <= MatchingJobs.MAX_SNAPSHOTS; user++) {
+      lists.put(
+          "list" + user,
+          new MatchingJobs.Snapshot(
+              user,
+              1,
+              "synthetic",
+              LocalDate.ofInstant(now, ZoneOffset.UTC),
+              new MatchingJobsRead.Watermark(now.atOffset(ZoneOffset.UTC), 42),
+              now,
+              new long[count],
+              new byte[count],
+              new byte[count],
+              enabled ? new byte[count] : null,
+              enabled ? new long[count] : null,
+              false,
+              false),
+          now);
+    }
+    long heap = JobVectorsTest.used();
+    java.lang.ref.Reference.reachabilityFence(lists);
+    return heap;
+  }
+
+  private void measureWorstMemory(long before, long plainLists) throws Exception {
+    // Reach the last occupied place before compaction at 1.5 * 20,000 + BLOCK.
     var changes = new ArrayList<Long>();
     for (int round = 0; round < 5; round++) changes.add(replaceVectors(round * 1_900, 1_900));
+    replaceVectors(9_500, 500 + JobVectors.Loaded.BLOCK);
     var stalled =
         vectors.points(
             scorer.prepare(Matching.ProfileSignals.empty(), LocalDate.now()), List.of("backend"));
+    assertNotNull(stalled);
     long worn = JobVectorsTest.used() - before;
-    long start = System.nanoTime();
-    vectors.refresh(Duration.ZERO);
-    long reload = millisSince(start);
-    long both = JobVectorsTest.used() - before;
-    assertEquals(20_000, vectors.size());
-    java.lang.ref.Reference.reachabilityFence(stalled);
-    report("background step after 1,900 new vectors, ms: %s. Daily reload: %d ms", changes, reload);
-    report(
-        "held after 9,500 replacements: %.1f MB, with a second full state: %.1f MB",
-        worn / 1e6, both / 1e6);
-    assertTrue(both < 25_000_000, "held " + both);
+    try (var threads = Executors.newVirtualThreadPerTaskExecutor();
+        var gate = SqlGate.beforeCommit("published_job_vectors WHERE model")) {
+      var reload = threads.submit(() -> vectors.refresh(Duration.ZERO));
+      gate.await(reload);
+      long peak = heapWithFullLists(true) - plainLists;
+      java.lang.ref.Reference.reachabilityFence(stalled);
+      gate.open();
+      reload.get();
+      assertEquals(20_000, vectors.size());
+      report("background step after 1,900 new vectors, ms: %s", changes);
+      report(
+          "held after 11,024 replacements: %.2f MB, with reload and 64 full lists: %.2f MB",
+          worn / 1e6, peak / 1e6);
+      assertTrue(peak <= 35_000_000, "combined heap delta " + peak);
+    }
   }
 
   private static List<Integer> scores(Map<String, Object> page) {

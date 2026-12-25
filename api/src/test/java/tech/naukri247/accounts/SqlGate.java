@@ -32,31 +32,38 @@ final class SqlGate implements AutoCloseable {
 
   private final String part;
   private final boolean after;
+  private final boolean atCommit;
   private final int stopAt;
   private final AtomicInteger seen = new AtomicInteger();
   private final CountDownLatch reached = new CountDownLatch(1);
   private final CountDownLatch open = new CountDownLatch(1);
 
-  private SqlGate(String part, boolean after, int stopAt) {
+  private SqlGate(String part, boolean after, int stopAt, boolean atCommit) {
     this.part = part;
     this.after = after;
+    this.atCommit = atCommit;
     this.stopAt = stopAt;
     CLOSED.add(this);
   }
 
   /** Stops the thread that is about to run the {@code number}th statement containing this text. */
   static SqlGate before(String part, int number) {
-    return new SqlGate(part, false, number);
+    return new SqlGate(part, false, number, false);
   }
 
   /** Stops the thread that has just run a statement containing this text. */
   static SqlGate after(String part) {
-    return new SqlGate(part, true, 1);
+    return new SqlGate(part, true, 1, false);
+  }
+
+  /** The query result is built, but its transaction has not committed or published it yet. */
+  static SqlGate beforeCommit(String part) {
+    return new SqlGate(part, true, 1, true);
   }
 
   /** Stops nobody. */
   static SqlGate counter(String part) {
-    return new SqlGate(part, false, 0);
+    return new SqlGate(part, false, 0, false);
   }
 
   int seen() {
@@ -87,9 +94,13 @@ final class SqlGate implements AutoCloseable {
       if (gate.after != after || !sql.contains(gate.part)) continue;
       if (gate.seen.incrementAndGet() != gate.stopAt) continue;
       gate.held = owner;
-      gate.reached.countDown();
-      assertTrue(gate.open.await(PATIENCE, TimeUnit.NANOSECONDS), "never opened: " + gate.part);
+      if (!gate.atCommit) gate.stop();
     }
+  }
+
+  private void stop() throws InterruptedException {
+    reached.countDown();
+    assertTrue(open.await(PATIENCE, TimeUnit.NANOSECONDS), "never opened: " + part);
   }
 
   static DataSource watch(DataSource source) {
@@ -109,6 +120,8 @@ final class SqlGate implements AutoCloseable {
             new Class<?>[] {type},
             (self, method, args) -> {
               String name = method.getName();
+              if (name.equals("commit"))
+                for (var gate : CLOSED) if (gate.atCommit && gate.held == self) gate.stop();
               if (name.equals("close") && type == Connection.class) {
                 for (var gate : CLOSED)
                   if (gate.held == self && !gate.held.isClosed())
