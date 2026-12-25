@@ -1460,15 +1460,26 @@ public class Matching {
   }
 
   private LocPart locationPart(SearchQuery search, JobOpening opening) {
-    String modeLine = modeSentence(mode(opening.workMode()), normalizeModes(search.workModes()));
+    String actual = mode(opening.workMode());
+    List<String> wanted = normalizeModes(search.workModes());
+    String modeLine = modeSentence(actual, wanted);
+    boolean anyPlace = search.locations().isEmpty() && !wantsRemote(search);
     boolean remote = remoteOpen(opening) && wantsRemote(search);
     boolean cities = hasCity(opening.locations());
-    if (!cities && !remote) {
+    boolean missing = !cities && !remote;
+    // Keep the original unknown-location score when both preferences are active.
+    if (missing && !anyPlace && !wanted.isEmpty()) {
       return new LocPart(HALF, "missing", "Location not stated. " + modeLine);
     }
     int placeScore;
     String place;
-    if (cityMatch(search.locations(), opening.locations())) {
+    if (anyPlace) {
+      placeScore = 1000;
+      place = "You chose no city, so any place fits.";
+    } else if (missing) {
+      placeScore = HALF;
+      place = "Location not stated.";
+    } else if (cityMatch(search.locations(), opening.locations())) {
       placeScore = 1000;
       place = matchedCity(search.locations(), opening.locations()) + " matches your locations.";
     } else if (cities && anywhereInIndia(search.locations())) {
@@ -1487,11 +1498,9 @@ public class Matching {
       placeScore = 0;
       place = displayCity(opening) + " is outside your locations.";
     }
-    String actual = mode(opening.workMode());
-    List<String> wanted = normalizeModes(search.workModes());
-    int modeScore =
-        wanted.isEmpty() || actual.isEmpty() ? HALF : wanted.contains(actual) ? 1000 : 0;
-    return new LocPart((placeScore + modeScore) / 2, "known", place + " " + modeLine);
+    int modeScore = wanted.isEmpty() || wanted.contains(actual) ? 1000 : actual.isEmpty() ? HALF : 0;
+    return new LocPart(
+        (placeScore + modeScore) / 2, missing ? "missing" : "known", place + " " + modeLine);
   }
 
   private Indexed index(ProfileSignals profile, LocalDate asOf) {

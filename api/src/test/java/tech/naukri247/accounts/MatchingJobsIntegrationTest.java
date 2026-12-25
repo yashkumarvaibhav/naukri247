@@ -120,9 +120,22 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     searchData(201, "POST", "/saved", person, "{\"name\":\"Any\",\"filters\":{}}");
     assertEquals(1, searchData(200, "GET", "/preferences", person, null).path("saved").size());
 
-    save(person, 2, "Go");
+    // Explicit clears must override even a conflicting saved preference.
+    var preferences = body.putObject("profile");
+    preferences.set("skills", skills);
+    var excluded = preferences.putObject("preferences");
+    excluded.putArray("roles").add("frontend");
+    excluded.putArray("jobTypes").add("internship");
+    excluded.putArray("locations").add("Delhi");
+    excluded.putArray("workModes").add("onsite");
+    profiles.save(person.token, body.put("version", 2));
+    assertTrue(slugs(page(person, "{}")).isEmpty());
     for (String key : List.of("roles", "jobTypes", "locations", "workModes", "all")) {
-      var filters = Profiles.JSON.createObjectNode().put("remoteIndia", false);
+      var filters = Profiles.JSON.createObjectNode();
+      filters.putArray("roles").add("backend");
+      filters.putArray("jobTypes").add("full_time");
+      filters.putArray("locations").add("Pune");
+      filters.putArray("workModes").add("hybrid");
       for (String field : List.of("roles", "jobTypes", "locations", "workModes"))
         if (key.equals("all") || key.equals(field)) filters.putArray(field);
       assertEquals(List.of("100001"), slugs(page(person, "{\"filters\":" + filters + "}")), key);

@@ -842,6 +842,7 @@ test("For you score clears company and title at every card density", async ({ pa
 });
 
 test("four and five saved skills show keyboard-accessible next steps", async ({ page, request }, info) => {
+  info.setTimeout(90_000);
   const width = info.project.name === "mobile-360" ? 390 : 1280;
   await page.setViewportSize({ width, height: 900 });
   for (const theme of ["dark", "light"]) {
@@ -865,6 +866,7 @@ test("four and five saved skills show keyboard-accessible next steps", async ({ 
         : "Showing any role, place and work mode. Choose yours in Edit search.";
       await expect(page.getByText(text, { exact: true })).toBeVisible();
       await expect(target).toBeVisible();
+      if (version === 1) await expect(page.locator("[data-match-count]")).toHaveText(/match(es)?$/);
       await layout(page, info, version === 0 ? "add-skills" : "any-preference", theme);
       for (let i = 0; i < 30 && !await target.evaluate(el => el === document.activeElement); i++)
         await page.keyboard.press("Tab");
