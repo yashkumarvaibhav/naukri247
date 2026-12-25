@@ -429,8 +429,7 @@ func TestHiddenJobsShowOnlyThatTheirVectorIsGone(t *testing.T) {
 	}
 }
 
-// A crawl holds the jobs table for a moment. The migration must not wait behind it, and with it
-// everyone who comes later.
+// Neither a crawl nor an active search should leave other clients queued behind 039.
 func TestVectorMigrationGivesUpQuickly(t *testing.T) {
 	t.Run("crawl", func(t *testing.T) {
 		checkVectorMigrationWait(t, "LOCK TABLE jobs.jobs IN ROW EXCLUSIVE MODE")
@@ -503,6 +502,9 @@ func checkVectorMigrationWait(t *testing.T, statement string) {
 		}
 	}
 	check(false)
+	if _, err := s.pool.Exec(ctx, "SELECT id, title FROM jobs.published_matching_jobs LIMIT 1"); err != nil {
+		t.Fatalf("old view is unusable after lock timeout: %v", err)
+	}
 	if err := holder.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -510,4 +512,7 @@ func checkVectorMigrationWait(t *testing.T, statement string) {
 		t.Fatalf("second try: %v", err)
 	}
 	check(true)
+	if _, err := s.pool.Exec(ctx, "SELECT id, title, text_version FROM jobs.published_matching_jobs LIMIT 1"); err != nil {
+		t.Fatalf("upgraded view is unusable after retry: %v", err)
+	}
 }
