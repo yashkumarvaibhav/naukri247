@@ -1,0 +1,215 @@
+// Package careerpage reads employer lists without executing scripts.
+package careerpage
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+)
+
+const MaxDetails = 40
+
+type Source struct {
+	// Known matches the last proven list signature, including cached exclusions.
+	Known      func(*platform.Posting) bool
+	TakeDetail func() bool
+}
+
+func (s Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board) (platform.Result, error) {
+	ctx = httpclient.WithCareerRequestsNoRedirects(ctx)
+	return s.read(b, func(raw string) ([]byte, error) {
+		u, err := url.Parse(raw)
+		if err != nil {
+			return nil, err
+		}
+		base := platform.BaseURL(ctx, "https://"+u.Host)
+		c.MinimumHostDelay(base, time.Second)
+		res, err := c.Get(ctx, base+u.RequestURI(), nil)
+		if err != nil {
+			return nil, err
+		}
+		if res.Status != http.StatusOK {
+			return nil, &httpclient.StatusError{Status: res.Status, Path: u.Path}
+		}
+		return res.Body, nil
+	})
+}
+
+// Details are proved before exposing the result to either admission or expiry.
+func (Source) Detail(context.Context, *httpclient.Client, platform.Board, *platform.Posting) error {
+	return platform.ErrInvalidPortal
+}
+
+type loader func(string) ([]byte, error)
+
+// Read uses only the supplied offline loader. A missing indexed file is
+// incomplete evidence, never an instruction to try the network.
+func Read(b platform.Board, get loader) (platform.Result, error) {
+	return Source{}.read(b, func(u string) ([]byte, error) {
+		data, err := get(u)
+		if err != nil && u != b.Token {
+			return nil, fmt.Errorf("%w: %v", ErrMissingFile, err)
+		}
+		return data, err
+	})
+}
+
+func (s Source) read(b platform.Board, get loader) (platform.Result, error) {
+	var out platform.Result
+	if !b.Valid(platform.CareerPage) {
+		return out, platform.ErrInvalidPortal
+	}
+	body, err := get(b.Token)
+	if err != nil {
+		return out, err
+	}
+	switch b.Site {
+	case "links":
+		return s.links(b, body, get)
+	case "json":
+		out, err = rows(body, b.Tenant)
+	case "page":
+		out, err = inline(body, b.Token)
+	}
+	if err != nil {
+		return platform.Result{}, err
+	}
+	return distinct(out), nil
+}
+
+func distinct(r platform.Result) platform.Result {
+	seen := map[string]bool{}
+	urls := map[string]int{}
+	result := r.Postings[:0]
+	for _, p := range r.Postings {
+		if seen[p.SourceJobID] {
+			r.Truncated = true
+			continue
+		}
+		seen[p.SourceJobID] = true
+		urls[normalize.ApplyURL(p.ApplyURL)]++
+		result = append(result, p)
+	}
+	for i, p := range result {
+		if urls[normalize.ApplyURL(p.ApplyURL)] > 1 {
+			result[i].SharedApply = true
+		}
+	}
+	r.Postings = result
+	return r
+}
+
+func digest(parts ...string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(parts, "\x00"))))
+}
+
+func resolve(base, ref string) string {
+	if strings.TrimSpace(ref) == "" {
+		return ""
+	}
+	u, err := url.Parse(base)
+	if err != nil {
+		return ""
+	}
+	v, err := u.Parse(strings.TrimSpace(ref))
+	if err != nil {
+		return ""
+	}
+	v.Fragment = ""
+	if u.Scheme == "https" && v.Scheme == "http" && strings.EqualFold(v.Host, u.Host) {
+		v.Scheme = "https"
+	}
+	if !platform.ValidOwnPageURL(v.String()) {
+		return ""
+	}
+	return v.String()
+}
+
+func (s Source) links(b platform.Board, body []byte, get loader) (platform.Result, error) {
+	var out platform.Result
+	limit := 6
+	if b.PageCap > 0 {
+		limit = min(limit, b.PageCap)
+	}
+	pages := []string{b.Token}
+	queued := map[string]bool{b.Token: true}
+	seen := map[string]bool{}
+	total, attempts := 0, 0
+	for i := 0; i < len(pages); i++ {
+		raw := pages[i]
+		if i > 0 {
+			var err error
+			body, err = get(raw)
+			if errors.Is(err, ErrMissingFile) {
+				out.Truncated = true
+				continue
+			}
+			if err != nil {
+				return platform.Result{}, err
+			}
+		}
+		list := jobLinks(body, raw)
+		if len(list.jobs) == 0 && (!list.empty || i != 0) {
+			return platform.Result{}, platform.ErrInvalidPortal
+		}
+		total = max(total, list.total)
+		out.Truncated = out.Truncated || list.partial
+		for _, next := range list.next {
+			if queued[next] {
+				continue
+			}
+			if len(pages) >= limit {
+				out.Truncated = true
+				break
+			}
+			queued[next] = true
+			pages = append(pages, next)
+		}
+		for _, p := range list.jobs {
+			if seen[p.SourceJobID] {
+				out.Truncated = true
+				continue
+			}
+			seen[p.SourceJobID] = true
+			if s.Known != nil && s.Known(&p) {
+				p.NeedsDetail = true // reuse the stored body in the crawl pipeline
+			} else {
+				if attempts >= MaxDetails || s.TakeDetail != nil && !s.TakeDetail() {
+					out.Truncated = true
+					continue
+				}
+				attempts++
+				detail, err := get(p.ApplyURL)
+				if err != nil {
+					var status *httpclient.StatusError
+					if errors.As(err, &status) && (status.Status == 404 || status.Status == 410) || errors.Is(err, ErrMissingFile) {
+						out.Truncated = true
+						continue
+					}
+					return platform.Result{}, err
+				}
+				if !proveDetail(&p, detail, list.fromSlug[p.SourceJobID]) {
+					out.Truncated = true
+					continue
+				}
+			}
+			out.Postings = append(out.Postings, p)
+		}
+	}
+	if len(out.Postings) == 0 && len(seen) > 0 {
+		return platform.Result{}, platform.ErrInvalidPortal
+	}
+	out.Truncated = out.Truncated || total > len(out.Postings)
+	return distinct(out), nil
+}
+
+var ErrMissingFile = errors.New("detail absent from saved files")

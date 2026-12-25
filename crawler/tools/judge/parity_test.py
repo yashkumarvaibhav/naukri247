@@ -39,6 +39,10 @@ class Parity(unittest.TestCase):
 
     def test_pins(self):
         self.assertEqual(len(model.PINS), 7)
+        self.assertTrue(
+            model.PINS["adapter_model.safetensors"].startswith("0ed7ecdb")
+            and model.PINS["adapter_config.json"].startswith("a803aa15")
+        )
         for digest in model.PINS.values():
             self.assertRegex(digest, r"^[a-f0-9]{64}$")
         with patch.object(Path, "open", return_value=BytesIO(b"wrong weights")):

@@ -3,6 +3,14 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Enterprise readers · 2026-12-25
+
+| Requirements | Implementation under `crawler/` | Evidence |
+|---|---|---|
+| CR-1, CR-5, CR-7, CR-8 | `internal/platform/enterprise/{oracle,successfactors,places,inspect}.go`, `cmd/naukri247-inspect/main.go`, `internal/seed/seed.go` | `TestOracleFacet`, `TestOracleIdentity`, `TestClassic`, `TestSuccessFactorsPaging`, `TestClassicPageWidths`, `TestModernPlaces`, `TestModernDateFallback`, `TestInspectLocalOnly` |
+| CR-2 | `internal/platform/types.go`, `internal/httpclient/{enterprise,client,transport}.go` | `TestSeedBoundaries`, `TestEnterpriseGuards`, `TestModernRefusal` |
+| CR-3, CR-4, CR-6, CR-8 | `internal/platform/enterprise/source.go`, `internal/crawl/{cohorts,enterprise,run,admission}.go`, `internal/store/{apply,store}.go`, `internal/store/migrations/042_enterprise_readers.sql` | `TestEnterprisePages`, `TestEnterpriseCohortAndLimit`, `TestEnterpriseBacklog`, `TestEnterpriseConfirmation` |
+
 ## Fill missing skills · 2026-12-25
 
 | Requirements | Implementation | Evidence |
@@ -1618,6 +1626,21 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
 |---|---|---|
 | MA-1, MA-3, MA-3a, MA-4, MA-7, MA-11, MA-14 | `Matching.cardInformation` and `MatchingJobs` expose job facts separately from ranking. `for-you.ts`, `live.ts` and `render.ts` share the explanation. | `MatchingTest` covers both scoring modes, required and preferred skills and empty profiles. `MatchingJobsIntegrationTest` compares recorded searches excluding the new field and checks Browse parity. `facts.test.ts`, `for-you.spec.ts` and `card-information.spec.ts` cover compatibility, suggested ranges, signed-out views, all four messages and responsive screenshots. |
 | Admin Jobs publication | `admin-suite.ts` places the hint under the company in both permission paths. | `admin-suite.test.ts` checks published content. `card-information.spec.ts` checks unpublished placement and captures the card. |
+
+## Employer career pages (044)
+
+- **CR-1, CR-2, CR-3.** `crawler/internal/platform/careerpage` reads links, inline sections and
+  JSON. Seed checks live in `platform/types.go` and `seed/seed.go`. Migration 044 extends the board
+  check. `TestSeeds`, `TestSignedAndPaced`, `TestLimits` and `TestCareerPageRefreshAndAdmission`
+  cover allowlisting, signed and paced requests, caps, redirects, robots and signature reuse.
+- **CR-5, CR-6, CR-7, CR-8, CR-9.** `crawl/run.go` and `crawl/admission.go` pass proven jobs through
+  the existing filters. `crawl/convert.go` excludes shared destinations from URL matching.
+  `TestSections`, `TestRows`, `TestLinks`, `TestReject`, `TestLocalEvidence`, `TestNoSlugOrPortalHandoff`,
+  `TestLinksTitleMatchingAndMarkupFallback`, `TestPageSectionsPageWideApplyAndEvidence`,
+  `TestJSONTwoFieldsWithoutDuties`, `TestLocationCleaning` and `store/TestCareerPageClosesOnlyComplete`
+  cover proof, fields, identity and expiry. `crawler/internal/store/extraction_migrate_test.go:12`
+  expects migrations `040,041,042,044`. `cmd/naukri247-inspect/TestInspectCareerFiles` covers rooted
+  offline replay and Unicode output. See [implementation report](reports/own-page-reader.md).
 
 ## Match judge · MA-15 (2026-12-25)
 

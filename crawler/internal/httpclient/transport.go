@@ -64,6 +64,9 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	robotsHost, _ := ctx.Value(robotsRequestKey{}).(string)
 	workday := family == &c.workday || (robotsHost != "" && c.isWorkdayHost(robotsHost))
 	wire, via, err := t.wire(workday)
+	if ctx.Value(enterpriseKey{}) == true {
+		wire = c.public
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -200,6 +203,13 @@ func newFamilyGate(name string, gap time.Duration) familyGate {
 }
 
 func (c *Client) requestFamily(ctx context.Context, hostname string) *familyGate {
+	if ctx.Value(enterpriseKey{}) == true {
+		hostname = strings.ToLower(hostname)
+		if inHostFamily(hostname, "oraclecloud.com") {
+			return &c.oracle
+		}
+		return &c.host(hostname).enterprise
+	}
 	if ctx.Value(eightfoldRequestsKey{}) == true {
 		return &c.eightfold
 	}
@@ -295,8 +305,9 @@ func (c *Client) host(host string) *hostCtl {
 		return h
 	}
 	h := &hostCtl{
-		lim: rate.NewLimiter(rate.Limit(c.hostRPS), 1),
-		sem: make(chan struct{}, c.hostN),
+		enterprise: newFamilyGate("successfactors", time.Second),
+		lim:        rate.NewLimiter(rate.Limit(c.hostRPS), 1),
+		sem:        make(chan struct{}, c.hostN),
 	}
 	c.hosts[host] = h
 	return h

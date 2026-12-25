@@ -9,8 +9,8 @@ import sys
 VERSION = "qwen3-8b-awq/facts-1"
 REVISION = "4da05a8edb55c6046cce958586c33b61da07bb79"
 PINS = {
-    "adapter_model.safetensors": "a803aa156f44632bc2eda006ea0dad583dd7bd08f883e6f57f123108413d64d4",
-    "adapter_config.json": "0ed7ecdbf22dfcc376db35b55a4de40efec67ccd3ffd004f534bf0742c3f419a",
+    "adapter_model.safetensors": "0ed7ecdbf22dfcc376db35b55a4de40efec67ccd3ffd004f534bf0742c3f419a",
+    "adapter_config.json": "a803aa156f44632bc2eda006ea0dad583dd7bd08f883e6f57f123108413d64d4",
     "model-00001-of-00002.safetensors": "6e112429856bc65e3837a9f38d6f6b71ffdda832cb46299a12f4fa8f6352516e",
     "model-00002-of-00002.safetensors": "20c2d6366ab85c90786ccdd829cd2b9e7d30ef3b2ebbb998280e7e4014b542ff",
     "config.json": "7457674d8044143cd4159e47deecf28fd6698a9826569094b60d7bead8f351ee",

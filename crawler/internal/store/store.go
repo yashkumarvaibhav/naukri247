@@ -165,7 +165,8 @@ type ApplyInput struct {
 	Ladder      *extract.CompanyLadder
 	// ListExcluded holds signatures for detail-checked, filtered postings.
 	// Nil leaves the previous observation untouched; an empty slice clears it.
-	ListExcluded []string
+	ListExcluded  []string
+	DetailWaiting []string
 	// ConfirmedPartialIDs are individually validated postings in a near-complete
 	// Phenom pass. They can refresh without confirming the board or any absence.
 	ConfirmedPartialIDs []string
@@ -639,4 +640,11 @@ func day(p *time.Time) string {
 func isDenied(err error) bool {
 	var pg *pgconn.PgError
 	return errors.As(err, &pg) && pg.Code == "42501"
+}
+
+// DetailWaiting returns source IDs in first-deferred order for one site.
+func (s *Store) DetailWaiting(ctx context.Context, boardID int64) ([]string, error) {
+	var ids []string
+	err := s.pool.QueryRow(ctx, "SELECT detail_waiting FROM jobs.boards WHERE id=$1", boardID).Scan(&ids)
+	return ids, err
 }

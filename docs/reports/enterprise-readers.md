@@ -1,0 +1,53 @@
+# Enterprise readers
+
+## Progress
+
+- Last code commit `3b8cd6c817220640d2e3bc5214cb6c2fe65d0674` passed [crawler run 51816466396](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51816466396). Watched with `gh run watch 51816466396 --interval 30 --exit-status`. All lint and security checks, race-enabled tests, classifier and extraction samples, publication preview, company calibration and Linux amd64 and arm64 builds passed.
+
+- Follow-up. Added variable-width HTML paging, normalized modern Indian locations, and filled missing start dates from the detail page. Added 042 to the expected migration list with owner approval. The previous 040 expectation conflict is resolved.
+
+- 2026-12-25. Read the reference readers and supplied capture formats. Reserved 042 because both match judge and careerpage branches use 041. Added synthetic regression cases before implementation.
+- Actions 51813178150 failed before implementation at the missing classic parser. Added the two readers and shared distinct-ID pagination.
+- Added the shared daily cohort and per-domain detail budget. Migration 042 stores the ordered source IDs on each board. The inspector now replays GET and POST records without loading network configuration.
+- Added coverage for a reversed 700-row list, page-only HTML, modern POST numbering, private peers, robots redirects, migration persistence and two complete misses. Corrected the database fixture to give each platform a distinct normalized URL.
+
+## What changed
+
+- Oracle Recruiting uses the public site number and host. The reader discovers the India facet, checks its echo and reads groups of 25. Secondary locations count even when the primary office is overseas. The human link and requisition use the public ID.
+- SuccessFactors reads server-rendered rows or the ten-row search service. It treats the final URL component as the source ID. A labelled employer requisition can differ. A country code before a postcode still supplies the country.
+- Both use the normal robots, signer, challenge and refusal handling. The enterprise transport checks the resolved peer before connect and requires the original HTTPS origin even on robots redirects. Oracle hosts share a single slot. SuccessFactors uses a per-host slot. Minimum spacing is one second.
+- The shared pager counts distinct IDs before filtering. On a shortfall it retries affected offsets first, then other offsets once if necessary. Changing totals, lost Oracle selection, conflicting duplicates and malformed responses cannot establish absence. The initial pass has a safety bound of 1,000 pages.
+- Scheduled runs use the Workday company slot. A complete list confirms existing IDs including those waiting on details. New and changed candidates pass the existing location and title gates before details. The first 300 detail attempts per company domain share a budget across sites and late retries. Waiting order is durable per board, with publisher order breaking ties. Separate boards for one company can compete for that budget. A failed required detail suppresses misses. A refusal aborts the board before applying it.
+- Migration 042 extends the installed platform constraint and adds an empty-by-default text array. The existing crawler can continue to write its old boards. Both `origin/task/own-page-reader` and `origin/task/match-judge` contain a 041. Coordinate their numbering and apply platform migrations in order before a combined rollout.
+
+## Operator commands
+
+From `crawler/` on an authorized machine with the commands installed, replay a single saved directory without credentials or network access.
+
+```sh
+naukri247-inspect oracle --folder "$ORACLE_CAPTURE"
+naukri247-inspect successfactors --folder "$SF_CAPTURE"
+```
+
+Standard output has one JSON object per distinct observed list row including foreign matches, with `india` and list `complete` flags. Standard error has the list receipt, even for an empty list. `NeedsDetail` and `details_missing` distinguish missing or unusable details from missing pages. The inspector reads indexed files under the supplied root only. It does not create a client.
+
+For a separately authorized online verification, use `naukri247 seeds verify --seed "$SEEDS" --count-tech`. The seed token is a bare lower-case DNS host. Set site only for Oracle. Verification reports a capped sample as incomplete. Verification has no stored crawl history.
+
+## Verification
+
+- Used read-only file inspection, Git branch and migration inspection, `gofmt -w` on edited Go files, `git diff --check`, small commits and `git push`. No local build or test, live job request, live database, or capture upload. Inspected the supplied examples as text. The actual inspector runs in CI against synthetic inputs only.
+- The first test-only push was superseded. Run 51813178150 reported the missing parser. Superseded run 51813917184 reported Staticcheck ST1012. Renamed the error variables.
+- Earlier code commit `a5186b66a0b6702724d386b311852474e8a79a35`. Watched with `gh run watch 51814388099 --interval 30 --exit-status`. Read the failed job via `gh api repos/yashkumarvaibhav/naukri247/actions/jobs/160186670962/logs`. [Crawler run 51814388099](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51814388099) passed `go vet ./...`, `staticcheck ./...`, `gosec ./...` and `govulncheck ./...`. In `go test -race ./...` the enterprise, crawl and HTTP packages passed. Only the store package failed. No new test failed. The workflow skipped subsequent benchmarks and both architecture builds.
+
+- The owner approved the change to `crawler/internal/store/extraction_migrate_test.go:12`. Commit `7f485e4` appends only `,042` to the shared expected list. Migration 042 itself is unchanged.
+- The earlier migration push also triggered [API run 51813178111](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51813178111) on `80461da`. Its mobile sign-in waiting test failed at `browser/waiting.spec.ts:127`. No API, website or workflow files changed.
+
+## Follow-up coverage
+
+- `TestClassicPageWidths` covers 7, 10 and 40 rows, short final pages, page-only counts and an extra first-page table. The original 25-row regression remains.
+- `TestModernPlaces` covers foreign and Indian places on the same job, HTML breaks, postcodes, state-only locations, Karnataka, Maharashtra, Delhi, Telangana and Tamil Nadu.
+- `TestModernDateFallback` covers the visible date field, microdata, JobPosting JSON-LD, list precedence and an absent date in both sources.
+
+## Open issues
+
+The owner will reconcile parallel migration numbers at merge. Ordering is per board with a shared company limit. Redirects stay on the exact seed host, including for robots. No employer was enrolled. Real saved files were inspected read-only and were never committed or run through the binary on the laptop.
