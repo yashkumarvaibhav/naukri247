@@ -125,6 +125,9 @@ func resolve(base, ref string) string {
 		return ""
 	}
 	v.Fragment = ""
+	if u.Scheme == "https" && v.Scheme == "http" && strings.EqualFold(v.Host, u.Host) {
+		v.Scheme = "https"
+	}
 	if !platform.ValidOwnPageURL(v.String()) {
 		return ""
 	}

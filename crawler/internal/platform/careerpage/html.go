@@ -16,7 +16,7 @@ import (
 )
 
 var (
-	nonJobPage  = regexp.MustCompile(`(?i)\b(training (course|institute|program)|online course|course curriculum|meet (our|the) team|success stor(y|ies)|staff directory|employee spotlight|hire .{0,45}developers?)\b`)
+	nonJobPage  = regexp.MustCompile(`(?i)\b(training (?:course|institute|program|in\b)|(?:&|and) internship program|online course|course (?:curriculum|in\b)|meet (our|the) team|success stor(y|ies)|staff directory|employee spotlight|hire .{0,45}developers?)\b`)
 	locationTag = regexp.MustCompile(`(?i)(^|[ _-])(location|city|joblocation)([ _-]|$)`)
 	markupURL   = regexp.MustCompile(`(?i)"url"\s*:\s*"([^"]+)"`)
 	jobMarkup   = regexp.MustCompile(`(?i)"@type"\s*:\s*(?:\[\s*)?"(?:https?://schema.org/)?JobPosting"`)
@@ -27,7 +27,7 @@ var (
 	chrome  = regexp.MustCompile(`(?i)(^|[ _-])(footer|address|navbar|menu|testimonial[s]?|testi[-_]?box|car_testi|testi-(?:name|role|des|quote|content)|team-member|staff-profile|blog-post|course-card|cookie|breadcrumb|social-share)([ _-]|$)`)
 	more    = regexp.MustCompile(`(?i)^(next( page)?|load more( jobs)?|show more( jobs)?|older posts|›|»|→)\s*[›»→]?$|^\d{1,4}$`)
 	totals  = regexp.MustCompile(`(?i)\b(?:\d+\s+of|total(?: jobs)?\s*:?)\s*(\d+)\b|\b(\d+)\s+(?:open )?(?:jobs|openings|positions|roles)\b`)
-	heading = regexp.MustCompile(`^(h[1-6]|summary|button|dt|legend|strong|b|span|div|p|td|li|a)$`)
+	heading = regexp.MustCompile(`^(h[1-6]|summary|button|dt|legend|strong|b|span|div|p|td|a)$`)
 )
 
 func attr(n *html.Node, k string) string {
@@ -161,7 +161,10 @@ func simple(n *html.Node) bool {
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		if c.Type == html.ElementNode {
 			switch c.Data {
-			case "div", "section", "article", "p", "ul", "li", "table", "h1", "h2", "h3", "h4", "h5", "h6", "br", "button", "summary":
+			case "div", "section", "article", "p", "ul", "ol", "li", "table", "tr", "td", "th", "h1", "h2", "h3", "h4", "h5", "h6", "br", "hr", "button", "summary", "dl", "dt", "dd", "form", "fieldset", "blockquote":
+				return false
+			}
+			if !simple(c) {
 				return false
 			}
 		}
@@ -178,19 +181,31 @@ func sectionLocation(text, place, headingName string) string {
 	}
 	for _, line := range strings.Split(text, "\n") {
 		line = clean(line)
-		if line == "" || len(line) >= 60 || duties.MatchString(line) || apply.MatchString(line) {
+		if line == "" || len(line) >= 60 || duties.MatchString(line) || apply.MatchString(line) || locationLine.MatchString(line) || nonPlaceExact.MatchString(line) {
 			continue
 		}
 		if loc := cleanLocation(city.FindString(line)); loc != "" {
 			return loc
 		}
 	}
-	if len(text) < 260 {
-		if loc := cleanLocation(city.FindString(text)); loc != "" {
-			return loc
+	return cleanLocation(city.FindString(headingName))
+}
+
+func hasPageApply(parts []*section) bool {
+	for _, s := range parts {
+		if s.action {
+			return true
+		}
+		for _, line := range strings.Split(s.body.String(), "\n") {
+			if nonJobPage.MatchString(line) {
+				continue
+			}
+			if apply.MatchString(line) {
+				return true
+			}
 		}
 	}
-	return cleanLocation(city.FindString(headingName))
+	return false
 }
 
 func inline(body []byte, raw string) (platform.Result, error) {
@@ -203,13 +218,7 @@ func inline(body []byte, raw string) (platform.Result, error) {
 		return out, platform.ErrInvalidPortal
 	}
 	parts := sections(root, true)
-	pageApply := false
-	for _, s := range parts {
-		if s.action || apply.MatchString(s.body.String()) {
-			pageApply = true
-			break
-		}
-	}
+	pageApply := hasPageApply(parts)
 	for _, s := range parts[1:] {
 		text := strings.TrimSpace(s.body.String())
 		loc := sectionLocation(text, s.place, s.name)
@@ -477,6 +486,27 @@ func detailTitle(root *html.Node, listTitle string) string {
 	return ""
 }
 
+func asideHasAction(root *html.Node) bool {
+	found := false
+	walk(root, func(n *html.Node) bool {
+		if found || n.Type != html.ElementNode {
+			return !found
+		}
+		if n.Data == "aside" {
+			walk(n, func(v *html.Node) bool {
+				if v.Type == html.ElementNode && (hasAction(v) || (v.Data == "a" && apply.MatchString(visible(v)))) {
+					found = true
+					return false
+				}
+				return true
+			})
+			return false
+		}
+		return true
+	})
+	return found
+}
+
 func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
 	raw := string(body)
 	root, err := html.Parse(bytes.NewReader(body))
@@ -488,13 +518,14 @@ func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
 	}
 	s := sections(root, false)[0]
 	text := strings.TrimSpace(s.body.String())
+	hasDetailApply := apply.MatchString(text) || s.action || asideHasAction(root)
 	if jobMarkup.MatchString(raw) {
 		jobs, broken := jsonld.ParseJobPostings(raw, p.ApplyURL, time.Now())
 		if !broken && len(jobs) == 1 {
 			d := jobs[0]
 			dt := clean(d.Title)
 			if dt != "" && titlesMatch(dt, p.Title) && duties.MatchString(d.DescriptionPlain) && platform.ValidOwnPageURL(d.ApplyURL) &&
-				(apply.MatchString(text) || s.action || apply.MatchString(d.DescriptionPlain) || explicitJobURL(root, p.ApplyURL, d.ApplyURL)) {
+				(hasDetailApply || apply.MatchString(d.DescriptionPlain) || explicitJobURL(root, p.ApplyURL, d.ApplyURL)) {
 				d.Title = dt
 				d.SourceJobID, d.ListSignature = p.SourceJobID, p.ListSignature
 				var locs []platform.Location
@@ -517,10 +548,11 @@ func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
 			}
 		}
 	}
-	if !apply.MatchString(text) && !s.action {
+	if !hasDetailApply {
 		return false
 	}
-	if !duties.MatchString(text) && !(experienceCue.MatchString(text) && (len(text) > 120 || s.place != "")) {
+	loc := sectionLocation(text, s.place, p.Title)
+	if !duties.MatchString(text) && !(experienceCue.MatchString(text) && (len(text) > 120 || loc != "")) {
 		return false
 	}
 	dt := detailTitle(root, p.Title)
@@ -531,7 +563,7 @@ func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
 		p.Title = dt
 	}
 	p.DescriptionPlain = text
-	if loc := sectionLocation(p.DescriptionPlain, s.place, p.Title); loc != "" {
+	if loc != "" {
 		locate(p, loc)
 	}
 	return true
