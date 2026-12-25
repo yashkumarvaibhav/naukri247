@@ -57,6 +57,7 @@ func init() {
 		{"kozhikode", "Kozhikode"},
 		{"bangalore", "Bengaluru"},
 		{"bengaluru", "Bengaluru"},
+		{"bengalore", "Bengaluru"},
 		{"hyderabad", "Hyderabad"},
 		{"gurugram", "Gurugram"},
 		{"gurgaon", "Gurugram"},
