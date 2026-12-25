@@ -42,3 +42,22 @@ func TestSuccessFactorsEmptyDetail(t *testing.T) {
 		}
 	}
 }
+
+func TestOracleReadFailure(t *testing.T) {
+	p := platform.Posting{SourceJobID: "7", NeedsDetail: true}
+	failed := errors.New("HTTP 503")
+	err := oracleDetail(platform.Board{Token: "fable.fa.oraclecloud.com", Site: "CX_1"}, &p, func(string, []byte) ([]byte, error) { return nil, failed })
+	if !errors.Is(err, failed) || !p.NeedsDetail {
+		t.Fatal(err, p)
+	}
+}
+
+func TestSuccessFactorsPublicLinkIdentity(t *testing.T) {
+	for _, id := range []string{"7", "8"} {
+		p := platform.Posting{Title: "Software Engineer", SourceJobID: "7", ApplyURL: "https://jobs.fable.test/job/Engineer/7/", NeedsDetail: true}
+		err := htmlDetail([]byte(`<link rel="canonical" href="https://jobs.fable.test/job/Engineer/`+id+`/"><h1>Software Engineer</h1><span itemprop="requisitionid">R42</span>`), &p)
+		if (err == nil) != (id == "7") || err == nil && p.RequisitionID != "R42" {
+			t.Fatal(id, p, err)
+		}
+	}
+}
