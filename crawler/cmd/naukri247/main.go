@@ -53,6 +53,8 @@ func main() {
 		os.Exit(runControls(os.Args[2:]))
 	case "hidden-tech":
 		os.Exit(runHiddenTech(os.Args[2:]))
+	case "match-judge":
+		os.Exit(runMatchJudge(os.Args[2:]))
 	case "job-vectors":
 		os.Exit(runJobVectors(os.Args[2:]))
 	case "-h", "--help", "help":
@@ -76,6 +78,7 @@ func usage() {
   naukri247 seeds verify [--seed PATH] [--keep PATH] [--report PATH] [--count-tech] [--checkpoint PATH]
   naukri247 controls
   naukri247 hidden-tech status|on|off|preview [--out PATH]
+  naukri247 match-judge --python PATH --adapter DIR
   naukri247 job-vectors --python PATH [--device cpu|cuda] [--limit N] | --check
 
 `, version.Version)
