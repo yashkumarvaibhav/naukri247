@@ -23,6 +23,31 @@ class MatchingTest {
   }
 
   @Test
+  void cardInformationUsesTheOpeningEvenWithAnEmptyProfile() {
+    var preferred = job().skillsPreferred(List.of("Go")).build();
+    var required = job().skillsRequired(List.of("Go")).build();
+    var stated = job().employerExperience(true).experienceMin(1).build();
+    var unclear = job().employerExperience(true).experienceMin(5).experienceMax(2).build();
+    var complete = job().employerExperience(true).experienceMin(1).skillsPreferred(List.of("Go"));
+    for (boolean combined : List.of(false, true)) {
+      var signal = new JobVectors.Signal(0, combined, Double.NaN);
+      var cases =
+          java.util.Map.of(
+              preferred, "no_years",
+              required, "no_years",
+              stated, "no_skills",
+              unclear, "unclear_years",
+              complete.build(), "complete",
+              job().build(), "no_years_or_skills");
+      cases.forEach(
+          (opening, expected) -> {
+            var score = matching.scorePrepared(null, fitSearch(), opening, signal);
+            assertEquals(expected, Matching.cardInformation(opening, score));
+          });
+    }
+  }
+
+  @Test
   void mergedNamesMatchWithoutFamilyOrImplicationCredit() {
     var legacy = fitJob(List.of("AWS Redshift", "Redshift"), List.of("AWS Redshift")).build();
     var same = score(recent("Redshift"), fitSearch(), legacy);

@@ -60,7 +60,8 @@ final class MatchingJobs {
       String band,
       boolean experienceUnverified,
       boolean experienceOutsideRange,
-      String experience) {}
+      String experience,
+      String cardInformation) {}
 
   Map<Long, BrowseMatch> browseMatches(long user, Long[] ids) {
     if (ids.length == 0 || ids.length > Jobs.PAGE) return Map.of();
@@ -112,7 +113,8 @@ final class MatchingJobs {
               outsideRange ? Matching.band(Math.min(score.score(), 59)) : score.band(),
               !score.experienceVerified(),
               outsideRange,
-              publicReasons(score.reasons(), query).experience()));
+              publicReasons(score.reasons(), query).experience(),
+              Matching.cardInformation(opening, score)));
     }
     return matches;
   }
@@ -275,6 +277,7 @@ final class MatchingJobs {
       int band = currentFacts ? Matching.bandRank(current.band()) : snapshot.bands[job.position()];
       if (!current.experienceVerified()) band = Math.max(band, Matching.bandRank("Possible match"));
       card.put("band", Matching.bandAt(band));
+      card.put("cardInformation", Matching.cardInformation(job.opening(), current));
       card.put("experienceUnverified", !current.experienceVerified());
       // A listing can be edited during paging. Only explain a score supported by its current facts.
       card.put(

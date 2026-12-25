@@ -1603,6 +1603,13 @@ public class Matching {
     return new YearRange(opening.experienceMin(), opening.experienceMax());
   }
 
+  static String cardInformation(JobOpening job, Scored score) {
+    boolean noSkills = job.skillsRequired().isEmpty() && job.skillsPreferred().isEmpty();
+    if (score.experienceVerified()) return noSkills ? "no_skills" : "complete";
+    if (explicitEmployer(job)) return "unclear_years";
+    return noSkills ? "no_years_or_skills" : "no_years";
+  }
+
   private static boolean explicitEmployer(JobOpening opening) {
     return opening.employerExperience()
         && (opening.experienceMin() != null || opening.experienceMax() != null);

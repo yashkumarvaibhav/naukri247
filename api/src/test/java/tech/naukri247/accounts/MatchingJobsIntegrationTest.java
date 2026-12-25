@@ -887,6 +887,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     var right = Profiles.JSON.valueToTree(card(ranked, id));
     assertEquals(right.path("matchPercent"), left.path("percent"), id);
     assertEquals(right.path("band"), left.path("band"), id);
+    assertEquals(right.path("cardInformation"), left.path("cardInformation"), id);
     assertEquals(right.path("experienceUnverified"), left.path("experienceUnverified"), id);
     assertEquals(right.path("reasons").path("experience"), left.path("experience"), id);
   }
@@ -1810,7 +1811,14 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   private static ObjectNode withoutTimesAndCursors(ObjectNode page) {
     assertTrue(page.path("jobs").isArray(), page.toString());
     for (String varies : List.of("next", "prev", "snapshotAt")) page.remove(varies);
-    for (var card : page.path("jobs")) ((ObjectNode) card).remove("lastCheckedAt");
+    for (var card : page.path("jobs")) {
+      ((ObjectNode) card).remove("lastCheckedAt");
+      var score = card.path("match").isObject() ? card.path("match") : card;
+      if (score.has("experienceUnverified")) {
+        assertTrue(score.path("cardInformation").isString());
+        ((ObjectNode) score).remove("cardInformation");
+      }
+    }
     return page;
   }
 
