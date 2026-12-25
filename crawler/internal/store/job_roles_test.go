@@ -211,3 +211,59 @@ func TestRoleInvalidationRollsBackWithText(t *testing.T) {
 		t.Fatalf("expected only published job, got %d: %v", n, err)
 	}
 }
+
+func TestLevelCompletionSurvivesFailure(t *testing.T) {
+	s := testStore(t)
+	ctx := t.Context()
+	vectorBoard(t, s, 3)
+	fillVectors(t, s, 7)
+	refresh := func(want int) {
+		t.Helper()
+		if n, err := s.RefreshRoles(ctx, testModel, testRecipe); err != nil || n != want {
+			t.Fatalf("level writes %d want %d: %v", n, want, err)
+		}
+	}
+	record := func(want int) time.Time {
+		t.Helper()
+		var finished time.Time
+		var published, levels int
+		if err := s.pool.QueryRow(ctx, `SELECT levels_finished_at, level_published_jobs, jobs_with_level
+			FROM jobs.published_job_vector_state`).Scan(&finished, &published, &levels); err != nil || published != 3 || levels != want {
+			t.Fatalf("level record %v %d/%d: %v", finished, levels, published, err)
+		}
+		return finished
+	}
+	refresh(3)
+	before := record(3)
+	var pending bool
+	if err := s.pool.QueryRow(ctx, "SELECT finished_at IS NULL FROM jobs.job_vector_state").Scan(&pending); err != nil || !pending {
+		t.Fatalf("levels claimed a finished vector run: %v", err)
+	}
+	// A full vector pass can commit before a bad input fails level scoring.
+	if _, err := s.pool.Exec(ctx, `SELECT pg_advisory_xact_lock(247,13);
+		UPDATE jobs.job_vectors SET vector=decode(repeat('00',384),'hex') WHERE job_id=1`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.FinishVectorRun(ctx, testModel, testRecipe); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RefreshRoles(ctx, testModel, testRecipe); err == nil {
+		t.Fatal("accepted zero vector")
+	}
+	if !record(3).Equal(before) {
+		t.Fatal("failed pass moved level completion")
+	}
+	if c, _, err := s.CheckVectorsAndRoles(ctx, testModel, testRecipe); err != nil || c.WithLevel != 2 {
+		t.Fatalf("live levels %+v: %v", c, err)
+	}
+	if _, err := s.pool.Exec(ctx, "DELETE FROM jobs.job_vectors WHERE job_id=1"); err != nil {
+		t.Fatal(err)
+	}
+	refresh(0)
+	if !record(2).After(before) {
+		t.Fatal("unchanged pass did not update level completion")
+	}
+	fillVectors(t, s, 8)
+	refresh(1)
+	record(3)
+}

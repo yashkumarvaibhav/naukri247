@@ -45,8 +45,8 @@ func runJobVectors(args []string) int {
 			fmt.Fprintln(os.Stderr, "role check failed; is migration 040 applied?", err)
 			return 1
 		}
-		fmt.Printf("job-vectors check published=%d with_vector=%d missing_or_outdated=%d with_roles=%d without_roles=%d\n",
-			counts.Published, counts.WithVector, counts.Published-counts.WithVector, labeled, counts.Published-labeled)
+		fmt.Printf("job-vectors check published=%d with_vector=%d missing_or_outdated=%d with_roles=%d without_roles=%d with_level=%d\n",
+			counts.Published, counts.WithVector, counts.Published-counts.WithVector, labeled, counts.Published-labeled, counts.WithLevel)
 		return 0
 	}
 	began := time.Now()

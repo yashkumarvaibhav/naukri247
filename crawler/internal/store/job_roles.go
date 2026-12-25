@@ -21,13 +21,13 @@ func (s *Store) CheckVectorsAndRoles(ctx context.Context, model, recipe string) 
 	var labeled int
 	err = s.pool.QueryRow(ctx, `
 		SELECT count(*), count(*) FILTER (WHERE current_vector),
-		       count(*) FILTER (WHERE current_vector AND has_labels)
+		       count(*) FILTER (WHERE current_vector AND has_labels), count(job_level)
 		FROM (
-			SELECT `+currentVector+` AS current_vector,
+			SELECT `+currentVector+` AS current_vector, p.job_level,
 			       r.labels IS NOT NULL AND r.table_version = $3 AS has_labels
 			FROM jobs.published_matching_jobs p
 			LEFT JOIN jobs.job_roles r ON r.job_id = p.id
-		) coverage`, model, recipe, table.Version).Scan(&c.Published, &c.WithVector, &labeled)
+		) coverage`, model, recipe, table.Version).Scan(&c.Published, &c.WithVector, &labeled, &c.WithLevel)
 	return c, labeled, err
 }
 
@@ -45,7 +45,22 @@ func (s *Store) RefreshRoles(ctx context.Context, model, recipe string) (int, er
 	if err != nil {
 		return 0, err
 	}
-	return s.refreshRoles(ctx, model, recipe, t)
+	written, err := s.refreshRoles(ctx, model, recipe, t)
+	if err != nil {
+		return written, err
+	}
+	// Record both counts in one snapshot, including on a no-change pass. A
+	// failed refresh must leave the previous level measurement intact.
+	_, err = s.pool.Exec(ctx, `
+		INSERT INTO jobs.job_vector_state AS state
+		    (model, recipe, published_jobs, jobs_with_vector, levels_finished_at, level_published_jobs, jobs_with_level)
+		SELECT $1, $2, 0, 0, clock_timestamp(), count(*), count(job_level)
+		FROM jobs.published_matching_jobs
+		ON CONFLICT (singleton) DO UPDATE
+		SET levels_finished_at = EXCLUDED.levels_finished_at,
+		    level_published_jobs = EXCLUDED.level_published_jobs, jobs_with_level = EXCLUDED.jobs_with_level
+		WHERE state.model = $1 AND state.recipe = $2`, model, recipe)
+	return written, err
 }
 
 func (s *Store) refreshRoles(ctx context.Context, model, recipe string, t *roles.Table) (int, error) {
