@@ -52,11 +52,13 @@ final class SqlGate implements AutoCloseable {
     return seen.get();
   }
 
-  /** Returns when a thread stands at the gate, or when the work ends without ever passing it. */
+  /** A completed task that missed the gate did not exercise the intended interleaving. */
   void await(Future<?> work) throws InterruptedException {
     long start = System.nanoTime();
-    while (!reached.await(5, TimeUnit.MILLISECONDS) && !work.isDone())
+    while (!reached.await(5, TimeUnit.MILLISECONDS)) {
+      assertFalse(work.isDone() && reached.getCount() != 0, "work missed gate: " + part);
       assertTrue(System.nanoTime() - start < PATIENCE, "nobody ran: " + part);
+    }
   }
 
   void open() {

@@ -1247,7 +1247,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       reading.await(reload);
       crawlerSql("UPDATE jobs.jobs SET title='Another synthetic engineer' WHERE id=100001");
       assertEquals(plain, meaningPercents(person), "the first search after the change");
-      try (var asked = SqlGate.after("published_job_vectors WHERE revision >")) {
+      try (var asked = SqlGate.before("SELECT id,locations,experience_min,experience_max,", 1)) {
         var second = threads.submit(() -> meaningPercents(person));
         asked.await(second);
         reading.open();
@@ -1261,11 +1261,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(plain, meaningPercents(person));
   }
 
-  /**
-   * The first search has read that the text changed, but has not used it yet. The new vector is
-   * written after 2,000 other changes, so a second search sees them first and the change of this
-   * job only on its next page.
-   */
+  /** Both rankings hold the original generation while a full replacement is published. */
   @Test
   void aHalfReadListOfChangesCannotHideANewText() throws Exception {
     var person = user(true);
@@ -1279,25 +1275,23 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(List.of("100001=72 Good match"), meaningPercents(person));
     crawlerSql("UPDATE jobs.jobs SET title='Another synthetic engineer' WHERE id=100001");
 
+    String candidates = "SELECT id,locations,experience_min,experience_max,";
     try (var threads = Executors.newVirtualThreadPerTaskExecutor();
-        var asked = SqlGate.after("published_job_vectors WHERE revision >");
-        var nextPage = SqlGate.before("published_job_vectors WHERE revision >", 3)) {
+        var firstGate = SqlGate.before(candidates, 1)) {
       var first = threads.submit(() -> meaningPercents(person));
-      asked.await(first);
+      firstGate.await(first);
       otherVectors();
       vectorsFor(100001, -10);
-      var second = threads.submit(() -> meaningPercents(person));
-      nextPage.await(second);
-      asked.open();
-      assertEquals(List.of("100001=62 Good match"), first.get());
-      nextPage.open();
-      // Before or after the new vector, but never the 72 of the old text.
-      assertTrue(
-          Set.of("100001=62 Good match", "100001=52 Possible match")
-              .contains(second.get().getFirst()),
-          second.get().toString());
+      try (var secondGate = SqlGate.before(candidates, 1)) {
+        var second = threads.submit(() -> meaningPercents(person));
+        secondGate.await(second);
+        vectors.refresh();
+        firstGate.open();
+        secondGate.open();
+        assertEquals(List.of("100001=62 Good match"), first.get());
+        assertEquals(List.of("100001=62 Good match"), second.get());
+      }
     }
-    vectors.refresh();
     assertEquals(List.of("100001=52 Possible match"), meaningPercents(person));
   }
 

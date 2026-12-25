@@ -9,7 +9,8 @@
 - 2026-12-25: a second reader found four blocking faults and eleven others. All are answered, see "After the review".
 - 2026-12-25: main `e938545` merged (67 new skills, corrected titles), profile table fitted again for 2,630 skills. It is next to `./score`
   in the lab for the repeated hidden test.
-- **Open:** the hidden test, the review of this version, the release.
+- Hidden evaluation passed. task/meaning-ready is addressing the second review.
+- **Open:** review fixes, GitHub Actions verification and release with the feature off.
 
 ## Results
 
