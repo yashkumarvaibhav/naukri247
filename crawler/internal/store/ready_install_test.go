@@ -99,6 +99,16 @@ func TestReadyConfirmationWritesOnlyChangedDeadlines(t *testing.T) {
 		return v
 	}
 	before := stamps()
+	// Neither a crawler bookkeeping write nor a change to a private
+	// source field should replace the published facts.
+	if _, err := s.pool.Exec(ctx, `
+		UPDATE jobs.jobs SET updated_at=clock_timestamp();
+		UPDATE jobs.job_sources SET raw_location='India'`); err != nil {
+		t.Fatal(err)
+	}
+	if current := stamps(); !slices.Equal(before, current) {
+		t.Errorf("identical projection rewritten: %v -> %v", before, current)
+	}
 	in.NotModified, in.Postings = true, nil
 	if _, err := s.ApplyBoard(ctx, in); err != nil {
 		t.Fatal(err)

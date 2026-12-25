@@ -53,6 +53,7 @@ DECLARE
     affected bigint[];
     key_column text := TG_ARGV[0];
     changes text;
+    advances_only boolean := false;
 BEGIN
     IF to_regclass('jobs.ready_matching') IS NULL THEN
         UPDATE jobs.matching_state SET complete=false WHERE complete;
@@ -82,7 +83,34 @@ BEGIN
         INSERT INTO jobs.ready_matching SELECT * FROM jobs.matching_expected;
         RETURN NULL;
     END IF;
-    IF TG_TABLE_NAME='boards' THEN
+    -- The matching projection depends on source membership and the IST date,
+    -- never the sub-day timestamp or any of the per-source content fields.
+    -- Card reads still get the actual confirmation time from published_jobs.
+    IF TG_TABLE_NAME='job_sources' AND TG_OP='UPDATE' THEN
+        SELECT array_agg(DISTINCT k) FILTER (WHERE k IS NOT NULL),
+               bool_and(o.job_id IS NOT DISTINCT FROM n.job_id
+                    AND o.board_id IS NOT DISTINCT FROM n.board_id
+                    AND n.last_seen_at IS NOT NULL
+                    AND (o.last_seen_at IS NULL OR n.last_seen_at >= o.last_seen_at))
+        INTO keys, advances_only
+        FROM old_rows o FULL JOIN new_rows n USING(id)
+        CROSS JOIN LATERAL (VALUES(o.job_id),(n.job_id)) AS ids(k)
+        WHERE (o.job_id,o.board_id,(o.last_seen_at AT TIME ZONE 'Asia/Kolkata')::date)
+           IS DISTINCT FROM
+              (n.job_id,n.board_id,(n.last_seen_at AT TIME ZONE 'Asia/Kolkata')::date);
+    ELSIF TG_TABLE_NAME='jobs' AND TG_OP='INSERT'
+          AND EXISTS (SELECT FROM jobs.last_checked_backfill) THEN
+        -- A new job cannot be published until its first confirmed source.
+        -- The source insert/confirmation also covers data-modifying CTEs.
+        RETURN NULL;
+    ELSIF TG_TABLE_NAME='job_sources' AND TG_OP='INSERT'
+          AND EXISTS (SELECT FROM jobs.last_checked_backfill) THEN
+        -- A new unconfirmed source can still unquarantine a multi-source job.
+        SELECT array_agg(n.job_id) INTO keys FROM new_rows n
+        WHERE n.last_seen_at IS NOT NULL OR EXISTS (
+            SELECT FROM jobs.job_sources s WHERE s.job_id=n.job_id AND s.last_seen_at IS NOT NULL
+        );
+    ELSIF TG_TABLE_NAME='boards' THEN
         SELECT array_agg(n.id) INTO keys FROM new_rows n JOIN old_rows o USING(id)
         WHERE n.platform IS DISTINCT FROM o.platform;
     ELSIF TG_TABLE_NAME='companies' THEN
@@ -98,7 +126,22 @@ BEGIN
     END IF;
     IF keys IS NULL THEN RETURN NULL; END IF;
     PERFORM pg_advisory_xact_lock(247,43);
-    IF TG_TABLE_NAME='companies' THEN
+    IF advances_only THEN
+        IF NOT EXISTS (SELECT FROM jobs.last_checked_backfill) THEN RETURN NULL; END IF;
+        -- If membership is unchanged and timestamps only advanced, no existing
+        -- deadline can shrink. Keep a later deadline from any other source.
+        UPDATE jobs.ready_matching r SET seen_until=d.until_day
+        FROM (
+            SELECT n.job_id, max((n.last_seen_at AT TIME ZONE 'Asia/Kolkata')::date
+                       + CASE WHEN b.platform='workday' THEN 14 ELSE 7 END) AS until_day
+            FROM new_rows n JOIN jobs.boards b ON b.id=n.board_id
+            GROUP BY n.job_id
+        ) d
+        WHERE r.id=d.job_id AND r.seen_until < d.until_day;
+        -- Newly confirmed or previously absent jobs still need full eligibility.
+        SELECT array_agg(k) INTO affected FROM unnest(keys) k
+        WHERE NOT EXISTS (SELECT FROM jobs.ready_matching r WHERE r.id=k);
+    ELSIF TG_TABLE_NAME='companies' THEN
         SELECT array_agg(id) INTO affected FROM jobs.jobs WHERE company_id=ANY(keys);
     ELSIF TG_TABLE_NAME IN ('boards','board_quarantine') THEN
         SELECT array_agg(job_id) INTO affected FROM jobs.job_sources WHERE board_id=ANY(keys);
@@ -106,10 +149,26 @@ BEGIN
         affected := keys;
     END IF;
     IF affected IS NULL THEN RETURN NULL; END IF;
-    DELETE FROM jobs.ready_matching WHERE id=ANY(affected);
-    IF TG_TABLE_NAME <> 'jobs' OR TG_OP <> 'DELETE' THEN
-        INSERT INTO jobs.ready_matching SELECT * FROM jobs.matching_expected WHERE id=ANY(affected);
+    IF TG_TABLE_NAME='jobs' AND TG_OP='DELETE' THEN
+        DELETE FROM jobs.ready_matching WHERE id=ANY(affected);
+        RETURN NULL;
     END IF;
+    -- Compare complete typed rows, including future deadlines. The CTEs
+    -- share the pre-write snapshot. RETURNING orders replacement after
+    -- deletion, and a metadata-only change leaves the old tuple untouched.
+    WITH wanted AS MATERIALIZED (
+        SELECT * FROM jobs.matching_expected WHERE id=ANY(affected)
+    ), previous AS MATERIALIZED (
+        SELECT * FROM jobs.ready_matching WHERE id=ANY(affected)
+    ), removed AS (
+        DELETE FROM jobs.ready_matching r
+        USING previous p LEFT JOIN wanted w USING(id)
+        WHERE r.id=p.id AND p IS DISTINCT FROM w
+        RETURNING r.id
+    )
+    INSERT INTO jobs.ready_matching
+    SELECT w.* FROM wanted w LEFT JOIN previous p USING(id) LEFT JOIN removed d USING(id)
+    WHERE p.id IS NULL OR d.id IS NOT NULL;
     RETURN NULL;
 END $$;
 
