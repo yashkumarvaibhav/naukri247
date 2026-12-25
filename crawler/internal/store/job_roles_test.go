@@ -158,3 +158,46 @@ func TestRoleMigrationLeavesOldReadersWorking(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// An old crawler updates only the job. The 039 and 040 triggers have to agree
+// inside the transaction, including when that transaction rolls back.
+func TestRoleInvalidationRollsBackWithText(t *testing.T) {
+	s := testStore(t)
+	ctx := t.Context()
+	vectorBoard(t, s, 2)
+	fillVectors(t, s, 5)
+	if n, err := s.RefreshRoles(ctx, testModel, testRecipe); err != nil || n != 2 {
+		t.Fatalf("fill %d: %v", n, err)
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockJobWrites(ctx, tx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `
+ UPDATE jobs.jobs SET title='New title' WHERE id=1;
+ UPDATE jobs.jobs SET description_hash=sha256('new'::bytea) WHERE id=2`); err != nil {
+		t.Fatal(err)
+	}
+	const counts = `SELECT count(v.vector),count(r.job_id) FROM jobs.job_vectors v
+ LEFT JOIN jobs.job_roles r ON r.job_id=v.job_id`
+	var vectors, labels int
+	if err := tx.QueryRow(ctx, counts).Scan(&vectors, &labels); err != nil || vectors != 0 || labels != 0 {
+		t.Fatalf("inside edit %d %d: %v", vectors, labels, err)
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.pool.QueryRow(ctx, counts).Scan(&vectors, &labels); err != nil || vectors != 2 || labels != 2 {
+		t.Fatalf("after rollback %d %d: %v", vectors, labels, err)
+	}
+	if _, err := s.pool.Exec(ctx, "UPDATE jobs.jobs SET tech_unsure=true WHERE id=1; DELETE FROM jobs.job_roles"); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.RefreshRoles(ctx, testModel, testRecipe); err != nil || n != 1 {
+		t.Fatalf("expected only published job, got %d: %v", n, err)
+	}
+}

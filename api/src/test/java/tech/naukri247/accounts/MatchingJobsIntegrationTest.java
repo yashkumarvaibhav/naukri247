@@ -1190,6 +1190,26 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void rolePageLooksPastAnEntireWindowOfDisappearedJobs() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      for (int i = 1; i <= 83; i++) job(c, 100000 + i, "Pune", 1, 1, GO);
+    }
+    matchingRead.labels.use(true);
+    String filters = "\"experienceMin\":0,\"experienceMax\":1";
+    var first = page(person, search(filters, null));
+    assertEquals("100064", slugs(first).getLast());
+    crawlerSql("DELETE FROM jobs.jobs WHERE id BETWEEN 100024 AND 100063");
+    var middle = page(person, search(filters, (String) first.get("next")));
+    assertEquals("100023", slugs(middle).getFirst());
+    assertEquals("100004", slugs(middle).getLast());
+    var last = page(person, search(filters, (String) middle.get("next")));
+    assertEquals(List.of("100003", "100002", "100001"), slugs(last));
+    assertNull(last.get("next"));
+  }
+
+  @Test
   void laterPagesKeepPositionsAndExplainTheNewRoleScore() throws Exception {
     var person = user(true);
     save(person, 0, "Go");

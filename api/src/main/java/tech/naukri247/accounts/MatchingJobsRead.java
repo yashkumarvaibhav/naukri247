@@ -176,8 +176,23 @@ final class MatchingJobsRead {
    */
   List<LiveRow> page(long[] ids, int start, Where filters, boolean texts) {
     if (start == ids.length) return List.of();
-    Long[] remaining = new Long[ids.length - start];
-    for (int i = 0; i < remaining.length; i++) remaining[i] = ids[start + i];
+    // The role join and filters already ran for the whole ranking. Recheck a small
+    // window by primary key for the cards, including a lookahead. If too many jobs
+    // disappeared, use the original full seek in one statement for a consistent page.
+    int window = 2 * Jobs.PAGE;
+    if (labels.enabled() && ids.length - start > window) {
+      var nearby = seek(ids, start, window, filters, texts);
+      if (nearby.size() > Jobs.PAGE) return nearby;
+    }
+    return seek(ids, start, ids.length - start, filters, texts);
+  }
+
+  private List<LiveRow> seek(long[] ids, int start, int count, Where filters, boolean texts) {
+    Long[] remaining = new Long[count];
+    for (int i = 0; i < count; i++) remaining[i] = ids[start + i];
+    String source = count < ids.length - start
+        ? "LATERAL (SELECT * FROM " + VIEW + " WHERE id = ranked.id LIMIT 1)"
+        : VIEW;
     var args = new ArrayList<Object>();
     args.add(new SqlArrayValue("bigint", (Object[]) remaining));
     args.addAll(filters.args);
@@ -192,7 +207,7 @@ final class MatchingJobsRead {
             + "stipend_min,stipend_max,stipend_unit,ranked.ord"
             + " FROM unnest(?::bigint[]) WITH ORDINALITY AS ranked(id, ord)"
             + " JOIN "
-            + VIEW
+            + source
             + " AS p USING (id)"
             + " CROSS JOIN LATERAL (SELECT fresher_reason,last_checked_at"
             + " FROM jobs.published_jobs WHERE id=p.id LIMIT 1) AS published"
