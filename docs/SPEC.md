@@ -1010,12 +1010,20 @@ provide a bounded re-extraction plan for previously stored listings.
     all at the start and once a day, otherwise those with a higher `revision`. It builds the next state from one
     database snapshot and publishes it when it is complete. Searches, All jobs and alerts take the published state
     and never query the vector tables. So a new vector counts within about a minute, a changed text at once.
-  - **Paging:** a list keeps its order and the points of its ranking while the job texts stay the same, also when
+  - **Paging:** retain the full 64-bit text version for every ranked job when meaning is active.
+    A list keeps its order and the points of its ranking while the job texts stay the same, also when
     vectors arrive or go. A job whose text changed after the ranking, on any page including the first, keeps its
-    place and shows the MA-1 score and band of its current facts.
+    place and shows the MA-1 score and band of its current facts, including when the previous
+    adjustment was zero or the job had no vector.
   - **Safety stop:** the API uses the signal only while the last finished `job-vectors` run is at most 3 days old and
     covers at least 90% of the published jobs. It reads that record in the background, at most once a minute. A run
     cut short by `--limit` does not count as finished. Above 40,000 jobs the feature pauses for 6 hours at a time.
+    Each new search checks the published state's monotonic deadline in memory. It expires 72 hours after
+    the last finished run or 10 minutes after the last successful refresh, whichever is earlier. A stalled
+    refresh cannot renew it. Only the refresh connection gets a 65-second network timeout, restored before
+    return to the pool. A complete reload may lower the highest revision after deletion.
+  - **Rollback:** switch meaning off and restart the API first. Only then remove anything from the database.
+    An API restart discards paged lists that still need the text version. No database removal is required.
   - **Failure:** no vector, a changed text, a failed read, an unusable profile table or a paused feature give the MA-1
     score, never an error and never a missing score.
   - **Model process:** separate, started by `job-vectors`, with a time limit for the start and for each batch and a
