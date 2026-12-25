@@ -2,8 +2,8 @@ package enterprise
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
-	"html"
 	"net/url"
 	"regexp"
 	"slices"
