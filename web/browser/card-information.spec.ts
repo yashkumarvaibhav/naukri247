@@ -1,0 +1,100 @@
+import { decideAdmin } from "../src/admin-suite.ts";
+import { emptyQuery } from "../src/filter.ts";
+import { JOB_PANEL_SCRIPT } from "../src/panel.ts";
+import { renderAdminSuite, renderJobs, type ListView } from "../src/render.ts";
+import { expect, test } from "./ci-test.ts";
+
+test.skip(process.env.NAUKRI247_ACCOUNT_CI === "1", "Synthetic fixtures for the web run");
+
+const notes = [
+  "Not enough information: the post gives no years of experience",
+  "Not enough information: the post names no skills",
+  "Not enough information: the post gives no years or skills",
+  "Not enough information: the years in the post aren't clear",
+];
+const jobs = [
+  ["Ledgerline", "Backend Engineer", "Bengaluru", "hybrid", "no_years"],
+  ["Northwind Labs", "Software Engineer I", "Pune", "onsite", "no_skills"],
+  ["Brightpath", "Associate Developer", "Hyderabad", "", "no_years_or_skills"],
+  ["Example", "Developer", "Pune", "", "unclear_years"],
+].map(([company, title, city, workMode, cardInformation], i) => ({
+  id: String(i + 1), slug: String(i + 1), company: company!, title: title!, locations: [city!], workMode,
+  domains: ["software_it" as const], jobType: "full-time" as const, applyUrl: "https://example.com",
+  postedAt: "2026-12-" + [22, 23, 21, 20][i] + "T00:00:00Z",
+  experienceMin: i === 1 ? 0 : null, experienceMax: i === 1 ? 2 : null,
+  matchPercent: [59, 52, 44, 42][i]!, band: "Possible match" as const,
+  experienceUnverified: i !== 1, cardInformation,
+  reasons: {
+    matchedSkills: i ? [] : ["Java", "Spring Boot", "PostgreSQL"], missingSkills: i ? [] : ["Kafka"],
+    experience: i === 1 ? "Employer asks for 0–2 years, inside your 0-2 year search."
+      : i === 3 ? "Experience range isn't usable." : "Experience not stated.",
+  },
+}));
+
+test("job information on personal scores and ranked cards", async ({ page }, info) => {
+  const view: ListView = {
+    live: true, jobs, page: 1, total: jobs.length, pageCount: 1, problem: "none", savedAt: null,
+    firstHref: "/jobs", prevHref: null, nextHref: null, lastHref: null, typePaused: false,
+    matches: new Map(jobs.map(job => [job.id, {
+      percent: job.matchPercent, band: job.band, experience: job.reasons.experience,
+      experienceOutsideRange: false, experienceUnverified: job.experienceUnverified,
+      cardInformation: job.cardInformation,
+    }])),
+  };
+  const chrome = { theme: "dark" as const, returnTo: "/jobs", jobsSession: "fixture" };
+  expect(renderJobs(emptyQuery(), view, chrome)).not.toContain("Not enough information:");
+  await page.route("**/jobs", route => route.fulfill({ contentType: "text/html",
+    body: renderJobs(emptyQuery(), view, { ...chrome, account: true }) }));
+  await page.route("**/api/auth/me", route => route.fulfill({ json: {
+    authenticated: true, profilePrompt: false, sessionId: "fixture", csrf: "fixture",
+  } }));
+  await page.route("**/api/search/preferences", route => route.fulfill({ json: {
+    profileFilters: {}, profileExperienceYears: 2, defaultSearch: null, saved: [], roles: [],
+  } }));
+  await page.route("**/api/matching/jobs", route => route.fulfill({ json: {
+    jobs, next: null, snapshotCount: jobs.length,
+  } }));
+  await page.goto("/jobs");
+  await expect(page.locator(".match-information")).toHaveText(notes);
+  await page.addScriptTag({ content: JOB_PANEL_SCRIPT });
+  await page.locator('[data-jobs-view="ranked"]').click();
+  const cards = page.locator("[data-match-cards] .card");
+  await expect(cards.locator(".match-information")).toHaveText(notes);
+  await expect(cards.nth(2)).not.toContainText("Experience not stated");
+  await expect(cards.nth(1)).toContainText("Employer asks for 0–2 years");
+  for (const width of info.project.name === "mobile-360" ? [320, 390] : [1440]) {
+    await page.setViewportSize({ width, height: 960 });
+    await page.evaluate(() => document.fonts.ready);
+    for (const theme of ["dark", "light"]) {
+      await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
+      for (const [index, job] of jobs.slice(0, 3).entries()) {
+        const card = cards.nth(index);
+        expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        const path = info.outputPath(`card-information-${job.cardInformation}-${theme}-${width}.png`);
+        await card.screenshot({ path, animations: "disabled" });
+      }
+    }
+  }
+});
+
+test("Jobs publication hint follows the company in the admin card", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1280");
+  const job = { id: 1042, title: "Platform engineer", company: "Example", state: "unpublished",
+    publicationReason: "unpublished" };
+  const now = Date.parse("2026-12-09T03:00:00Z");
+  const routes: Record<string, unknown> = {
+    "/api/admin/session": { mode: "open", owner: true, roles: ["owner"], permissions: [], twoStepOn: true,
+      idleExpiresAt: "2026-12-09T03:15:00Z", expiresAt: "2026-12-09T11:00:00Z", stepUpUntil: null },
+    "/api/admin/summary": {},
+    "/api/admin/catalog/jobs": { items: [job], next: null },
+    "/api/admin/catalog/jobs/1042": job,
+  };
+  const result = await decideAdmin({ section: "jobs", fragment: false, query: new URLSearchParams("id=1042"),
+    now, read: async path => routes[path] ? Response.json(routes[path]) : null });
+  if (result.kind !== "page") throw Error(result.kind);
+  await page.goto("/jobs");
+  await page.setContent(renderAdminSuite({ theme: "dark", returnTo: "/admin" }, "Jobs", result.main,
+    { mode: "open", owner: true, roles: ["owner"] }));
+  await expect(page.locator(".adm-card .adm-lbl + .adm-hint")).toHaveText("This job is currently unpublished.");
+  await page.screenshot({ path: info.outputPath("card-information-admin-jobs.png"), animations: "disabled" });
+});
