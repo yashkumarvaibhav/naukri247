@@ -287,3 +287,94 @@ func TestLocationCleaning(t *testing.T) {
 		t.Fatalf("json cleaned location: %+v", jr.Postings)
 	}
 }
+
+func TestJSONExtendedPatterns(t *testing.T) {
+	longDesc := strings.Repeat("Build scalable backend services with Go and Postgres. ", 4) + "Experience with distributed systems and cloud skills required."
+	if len(longDesc) < 200 {
+		t.Fatalf("expected >=200 chars, got %d", len(longDesc))
+	}
+	nested := fmt.Sprintf(`{"pageData":{"sections":[{"content":{"job_openings":[
+		{"title":"REQ-901","positionName":"Backend &#8211; Engineer","description":%q},
+		{"title":"Notice","jobTitle":"Platform Engineer","location":{"city":"Pune","country":{"name":"India"}},"post date":"Dec 2025","applyUrl":"mailto:hr@lilac.example"},
+		{"title":"DevOps Engineer","department":[{"name":"Cloud"},{"name":"Infra"}],"category":{"name":"Products"},"locations":[{"name":"Bengaluru"},{"name":"Mumbai"}],"updatedAt":"2026-01-15T10:00:00","applyUrl":"applyForm"},
+		{"title":"QA Engineer","department":{"name":"Engineering"},"updated":"Dec 2025","applyUrl":"http://other.example/jobs/qa"}
+	]}}]}}`, longDesc)
+	r := parse(t, "json", nested, nil)
+	if r.Truncated || len(r.Postings) != 4 {
+		t.Fatalf("got %d postings (truncated=%v): %+v", len(r.Postings), r.Truncated, r.Postings)
+	}
+	if r.Postings[0].Title != "Backend – Engineer" {
+		t.Fatalf("expected decoded entity title, got %q", r.Postings[0].Title)
+	}
+	if r.Postings[1].Title != "Platform Engineer" || r.Postings[1].ApplyURL != "https://lilac.example/careers" || !r.Postings[1].SharedApply || r.Postings[1].PostedAt == nil || r.Postings[1].Locations[0].Text != "Pune" || r.Postings[1].Locations[0].Country != "India" {
+		t.Fatalf("posting 1: %+v", r.Postings[1])
+	}
+	if r.Postings[2].Department != "Cloud, Infra" || len(r.Postings[2].Locations) != 2 || r.Postings[2].ApplyURL != "https://lilac.example/careers" || !r.Postings[2].SharedApply {
+		t.Fatalf("posting 2: %+v", r.Postings[2])
+	}
+	if r.Postings[3].ApplyURL != "https://lilac.example/careers" || !r.Postings[3].SharedApply || r.Postings[3].PostedAt == nil {
+		t.Fatalf("posting 3: %+v", r.Postings[3])
+	}
+
+	// Menus, staff, products, courses, emoji, and 200+ char fluff without duties/skills/experience remain rejected.
+	fluff := strings.Repeat("We collaborate together across teams to deliver value every day. ", 4)
+	for _, body := range []string{
+		fmt.Sprintf(`{"menu":[{"title":"Software Engineer","description":%q}]}`, longDesc),
+		fmt.Sprintf(`{"staff":[{"title":"Backend Engineer","description":%q}]}`, longDesc),
+		fmt.Sprintf(`{"products":[{"title":"Developer Portal","description":%q}]}`, longDesc),
+		fmt.Sprintf(`{"courses":[{"title":"Python Developer","description":%q}]}`, longDesc),
+		fmt.Sprintf(`{"emoji":[{"title":"Software Engineer","description":%q}]}`, longDesc),
+		fmt.Sprintf(`{"jobs":[{"title":"Software Engineer","description":%q}]}`, fluff),
+	} {
+		if _, err := Read(board("json"), func(string) ([]byte, error) { return []byte(body), nil }); !errors.Is(err, platform.ErrInvalidPortal) {
+			t.Errorf("expected rejection for %s", body)
+		}
+	}
+}
+
+func TestPageTitlesPrefixesEntitiesAndServices(t *testing.T) {
+	body := `
+		<h3>16265 - Team lead/Junior Project Manager</h3><p>Experience: 2-4 years</p>
+		<h3>↡ Python Developer</h3><p>Location: Bengaluru</p>
+		<h3>Developers</h3><p>Full-time</p>
+		<h3>Tester (QA)</h3><p>Location: Pune</p>
+		<h3>Associate Engineer ( ASET )</h3><p>Full-time</p>
+		<h3>Senior Engineer &amp;#8211; Backend</h3><p>Location: Hyderabad</p>
+		<h3>Software Engineering Internship</h3><p>Location: Noida</p>
+		<h3>website designers in Hyderabad</h3><p>Experience: 2+ years</p>
+		<h3>web designers in Vizag</h3><p>Location: Vizag</p>
+		<h3>Internship</h3><p>Location: Delhi</p>
+		<form class="apply-form"><button>Apply</button></form>
+	`
+	r := parse(t, "page", body, nil)
+	var got []string
+	for _, p := range r.Postings {
+		got = append(got, p.Title)
+	}
+	want := []string{
+		"Team lead/Junior Project Manager",
+		"Python Developer",
+		"Developers",
+		"Tester (QA)",
+		"Associate Engineer ( ASET )",
+		"Senior Engineer – Backend",
+		"Software Engineering Internship",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("title[%d]: got %q, want %q", i, got[i], want[i])
+		}
+	}
+
+	// JSON-LD detail title entity decoding.
+	const origin = "https://jobs.lilac.example"
+	lr := parse(t, "links", `<a href="/job/1">Senior Engineer – Backend</a>`, map[string]string{
+		origin + "/job/1": `<script type="application/ld+json">{"@type":"JobPosting","title":"Senior Engineer &#8211; Backend","description":"Requirements: Go","url":"/job/1"}</script><button>Apply</button>`,
+	})
+	if len(lr.Postings) != 1 || lr.Postings[0].Title != "Senior Engineer – Backend" {
+		t.Fatalf("links JSON-LD decoded title: %+v", lr.Postings)
+	}
+}

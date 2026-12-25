@@ -538,7 +538,7 @@ func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
 		jobs, broken := jsonld.ParseJobPostings(raw, p.ApplyURL, time.Now())
 		if !broken && len(jobs) == 1 {
 			d := jobs[0]
-			dt := clean(d.Title)
+			dt := clean(normalize.Title(d.Title))
 			if dt != "" && titlesMatch(dt, p.Title) && duties.MatchString(d.DescriptionPlain) && platform.ValidOwnPageURL(d.ApplyURL) &&
 				(hasDetailApply || apply.MatchString(d.DescriptionPlain) || explicitJobURL(root, p.ApplyURL, d.ApplyURL)) {
 				d.Title = dt
