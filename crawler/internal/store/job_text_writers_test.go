@@ -93,7 +93,7 @@ func TestEveryWriterOfJobTextTakesTheLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := slices.Sorted(maps.Keys(writers)); !slices.Equal(got, []string{"attach", "insertJob", "updateJob"}) {
+	if got := slices.Sorted(maps.Keys(writers)); !slices.Equal(got, []string{"attach", "insertJob", "queueCoverage", "updateJob"}) {
 		t.Errorf("writers of title or text: %v. A new one must take lockJobWrites first, then add it here", got)
 	}
 	for name, path := range writers {

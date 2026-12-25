@@ -214,9 +214,42 @@ func TestVectorRunStateCountsPublishedJobs(t *testing.T) {
 	}
 }
 
-// The stored-job update rewrites every job without a new title or text. It must not fire the
-// trigger, clear a vector or get slower. TestCompanyLadderCost runs this beside the count of its
-// database trips, because CI prints that test's numbers.
+// Since version 8 the stored-job update decodes HTML references in old titles. Only those jobs have
+// a new text, so only their vectors go.
+func TestStoredJobUpdateClearsOnlyCorrectedTitles(t *testing.T) {
+	ctx := context.Background()
+	s := testStore(t)
+	vectorBoard(t, s, 3)
+	if _, err := s.pool.Exec(ctx, `UPDATE jobs.jobs SET extraction_version = 7,
+		title = CASE WHEN id = 2 THEN 'R&amp;D Engineer' ELSE title END`); err != nil {
+		t.Fatal(err)
+	}
+	fillVectors(t, s, 7)
+	before := readVectors(t, s, 0)
+	if result, err := s.Reextract(ctx, false, false, 100); err != nil || result.Updated != 3 {
+		t.Fatalf("stored-job update: %+v %v", result.Updated, err)
+	}
+	after := readVectors(t, s, 0)
+	var title string
+	if err := s.pool.QueryRow(ctx, `SELECT title FROM jobs.jobs WHERE id = 2`).Scan(&title); err != nil || title != "R&D Engineer" {
+		t.Fatalf("title %q: %v", title, err)
+	}
+	if after[2].vector != nil || after[2].revision <= before[3].revision {
+		t.Error("a corrected title kept the vector of the old one")
+	}
+	for _, id := range []int64{1, 3} {
+		if !bytes.Equal(after[id].vector, vectorOf(7)) || after[id].revision != before[id].revision {
+			t.Errorf("job %d lost its vector without a new text", id)
+		}
+	}
+	if ids, err := s.PendingVectors(ctx, testModel, testRecipe); err != nil || len(ids) != 1 || ids[0] != 2 {
+		t.Errorf("pending: %v %v", ids, err)
+	}
+}
+
+// The stored-job update rewrites every job, usually without a new title or text. Then it must not
+// clear a vector, take a revision or get slower. TestCompanyLadderCost runs this beside the count of
+// its database trips, because CI prints that test's numbers.
 func measureStoredJobUpdateWithVectors(t *testing.T) {
 	ctx := context.Background()
 	s := testStore(t)
