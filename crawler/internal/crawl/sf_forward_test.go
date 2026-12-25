@@ -37,11 +37,11 @@ func TestSFForwardQueue(t *testing.T) {
 		default:
 			switch {
 			case strings.HasSuffix(r.URL.Path, "/1/"):
-				http.Redirect(w, r, final, 302)
+				http.Redirect(w, r, final, http.StatusFound)
 			case strings.HasSuffix(r.URL.Path, "/2/"):
-				http.Redirect(w, r, "/job/Other/988/", 302)
+				http.Redirect(w, r, "/job/Other/988/", http.StatusFound)
 			case strings.HasSuffix(r.URL.Path, "/3/"):
-				http.Redirect(w, r, "/search/", 302)
+				http.Redirect(w, r, "/search/", http.StatusFound)
 			case strings.HasSuffix(r.URL.Path, "/4/"):
 				<-r.Context().Done()
 			case strings.HasSuffix(r.URL.Path, "/5/"):
