@@ -52,7 +52,7 @@ func (s *Store) FoldedJobs(ctx context.Context, emit func(FoldedCompany) error) 
 		return err
 	}
 	const legacy = `SELECT j.company_id,c.name,j.id,j.title,j.apply_url,s.board_id,s.source_job_id,
- ''::text,s.requisition_id,s.apply_url,j.locations,NULL::timestamptz,s.first_seen_at,s.missed_runs>0
+ ''::text,s.requisition_id,s.apply_url,s.apply_url_norm,j.locations,NULL::timestamptz,s.first_seen_at,s.missed_runs>0
  FROM jobs.jobs j JOIN jobs.companies c ON c.id=j.company_id JOIN jobs.job_sources s ON s.job_id=j.id `
 	const order = " ORDER BY c.name,j.company_id,j.id,s.first_seen_at,s.id"
 	var rows pgx.Rows

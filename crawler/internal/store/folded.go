@@ -45,17 +45,24 @@ type storedEntry struct {
 }
 
 const entrySQL = `SELECT j.company_id,c.name,j.id,j.title,j.apply_url,s.board_id,s.source_job_id,
- COALESCE(s.source_title,''),s.requisition_id,s.apply_url,COALESCE(s.source_locations,j.locations),
+ COALESCE(s.source_title,''),s.requisition_id,s.apply_url,s.apply_url_norm,COALESCE(s.source_locations,j.locations),
  s.source_posted_at,s.first_seen_at,s.missed_runs>0
  FROM jobs.jobs j JOIN jobs.companies c ON c.id=j.company_id JOIN jobs.job_sources s ON s.job_id=j.id `
 
 func readEntry(rows pgx.Rows) (int64, string, storedEntry, error) {
 	var e storedEntry
 	var company int64
-	var name string
-	err := rows.Scan(&company, &name, &e.job, &e.canonical, &e.link, &e.board, &e.id, &e.label, &e.req, &e.url, &e.locations, &e.posted, &e.first, &e.absent)
-	e.url = normalize.ApplyURL(e.url)
-	e.link = normalize.ApplyURL(e.link)
+	var name, storedNorm string
+	err := rows.Scan(&company, &name, &e.job, &e.canonical, &e.link, &e.board, &e.id, &e.label, &e.req, &e.url, &storedNorm, &e.locations, &e.posted, &e.first, &e.absent)
+	// An empty identity marks a shared destination. It supplies neither
+	// duplicate evidence nor a canonical-link tie breaker.
+	if storedNorm == "" {
+		e.url, e.link = "", ""
+	} else {
+		// Refresh nonempty identities written before job parameters were retained.
+		e.url = normalize.ApplyURL(e.url)
+		e.link = normalize.ApplyURL(e.link)
+	}
 	e.title = titleKey(e.label)
 	if e.label == "" {
 		e.title = titleKey(e.canonical)
