@@ -361,6 +361,7 @@ func TestVectorViewsAreTheOnlyAPIAccess(t *testing.T) {
 		{`SELECT role_labels FROM jobs.published_matching_jobs`, true},
 		{`SELECT 1 FROM jobs.job_roles`, false},
 		{`SELECT 1 FROM jobs.publication_candidates`, false},
+		{`SELECT 1 FROM jobs.hidden_tech_roles`, false},
 		{`SELECT 1 FROM jobs.hidden_tech_picks`, false},
 		{`UPDATE jobs.hidden_tech SET enabled=true`, false},
 		{`SELECT 1 FROM jobs.job_vector_state`, false},

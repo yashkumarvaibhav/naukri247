@@ -103,7 +103,7 @@ BEGIN
                    WHEN 'entry_level_eligibility' THEN 'fresher'
                    WHEN 'eligible_batch' THEN 'fresher'
                END
-           END AS fresher_tier, j.tech_unsure, j.apply_by, j.seniority
+           END AS fresher_tier, j.tech_unsure, j.apply_by, j.seniority, j.id AS canonical_id
     FROM jobs.published_jobs_facts AS p
     JOIN jobs.jobs AS j ON j.id = p.id
     CROSS JOIN LATERAL (
@@ -128,8 +128,8 @@ BEGIN
       );
 
     -- Shared by preview and publication. No read of the embedding table.
-    CREATE VIEW jobs.hidden_tech_picks AS
-    SELECT j.id, r.labels, r.lead,
+    CREATE VIEW jobs.hidden_tech_roles AS
+    SELECT r.job_id AS id, r.labels, r.lead,
            array_remove(ARRAY[
              CASE WHEN r.labels && ARRAY['software_general','backend','frontend','full_stack',
                  'mobile','ai_ml','data_science','data_engineering','data_analytics','devops_cloud',
@@ -141,18 +141,24 @@ BEGIN
                  'embedded_firmware','board_hardware','semiconductor_process','cad_eda']
                   THEN 'hardware_electronics' END
            ], NULL) AS domains
-    FROM jobs.jobs j
-    JOIN jobs.job_roles r ON r.job_id = j.id
-    WHERE j.tech_unsure AND (j.apply_by IS NULL OR j.apply_by >= (statement_timestamp() AT TIME ZONE 'Asia/Kolkata')::date)
-      AND r.eligible_text AND r.labels IS NOT NULL AND r.best <> 'none' AND r.lead >= 0.2;
+    FROM jobs.job_roles r
+    WHERE r.eligible_text AND r.labels IS NOT NULL AND r.best <> 'none' AND r.lead >= 0.2;
 
-    REVOKE ALL ON jobs.hidden_tech, jobs.publication_candidates, jobs.hidden_tech_picks FROM PUBLIC;
+    CREATE VIEW jobs.hidden_tech_picks AS
+    SELECT h.* FROM jobs.hidden_tech_roles h
+    JOIN jobs.jobs j ON j.id = h.id
+    WHERE j.tech_unsure AND cardinality(h.domains) > 0
+      AND (j.apply_by IS NULL OR j.apply_by >= (statement_timestamp() AT TIME ZONE 'Asia/Kolkata')::date);
 
-    -- CASE leaves ordinary reads on the original path. The singleton is an
-    -- uncorrelated initplan. Probe picks by primary key only for unsure jobs.
+    REVOKE ALL ON jobs.hidden_tech, jobs.publication_candidates,
+        jobs.hidden_tech_roles, jobs.hidden_tech_picks FROM PUBLIC;
+
+    -- Both terms reference the same jobs scan. The noncorrelated IN can
+    -- hash the qualifying IDs once, skipping the picks entirely when off.
+    -- Only a returning row needs the keyed field or label projection.
     CREATE OR REPLACE VIEW jobs.published_jobs WITH (security_barrier = true) AS
     SELECT p.id, p.title, p.company,
-           CASE WHEN p.tech_unsure THEN (SELECT h.domains FROM jobs.hidden_tech_picks h WHERE h.id=p.id)
+           CASE WHEN p.tech_unsure THEN (SELECT h.domains FROM jobs.hidden_tech_roles h WHERE h.id=p.canonical_id)
                 ELSE p.domains END AS domains,
            p.locations, p.experience_min, p.experience_max, p.job_type, p.posted_at, p.listed_at,
            p.apply_url, p.description, p.pay_min, p.pay_max, p.pay_unit, p.pay_basis,
@@ -162,10 +168,9 @@ BEGIN
            p.work_mode_from_description, p.fresher_friendly, p.fresher_reason,
            p.last_checked_at, p.fresher_tier, p.tech_unsure AS resolved_tech
     FROM jobs.publication_candidates p
-    WHERE CASE WHEN NOT p.tech_unsure THEN true
-               WHEN (SELECT enabled FROM jobs.hidden_tech) THEN
-                   (SELECT cardinality(h.domains) > 0 FROM jobs.hidden_tech_picks h WHERE h.id=p.id)
-               ELSE false END;
+    WHERE NOT p.tech_unsure OR p.canonical_id IN (
+        SELECT id FROM jobs.hidden_tech_picks WHERE (SELECT enabled FROM jobs.hidden_tech)
+    );
 
     CREATE OR REPLACE VIEW jobs.catalog_admin_jobs WITH (security_barrier = true) AS
     SELECT j.id,
@@ -236,7 +241,7 @@ BEGIN
            CASE p.pay_unit WHEN 'INR/year' THEN p.pay_min::bigint
                            WHEN 'INR/month' THEN p.pay_min::bigint * 12 END AS salary_min_inr,
            p.published_work_mode, j.remote_scope, j.first_seen_at,
-           CASE WHEN p.resolved_tech THEN (SELECT h.labels FROM jobs.hidden_tech_picks h WHERE h.id=p.id)
+           CASE WHEN p.resolved_tech THEN (SELECT h.labels FROM jobs.job_roles h WHERE h.job_id=p.id)
                 ELSE j.subdomains END AS subdomains, j.fresher_friendly,
            j.seniority,
            CASE WHEN j.details #>> '{seniority,value}' = j.seniority

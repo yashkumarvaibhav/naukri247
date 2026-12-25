@@ -29,7 +29,6 @@ func (s *Store) PreviewHiddenTech(ctx context.Context) ([]HiddenTechPick, error)
  SELECT p.id,p.title,p.company,h.labels,h.domains,h.lead
  FROM jobs.publication_candidates p
  JOIN jobs.hidden_tech_picks h ON h.id=p.id
- WHERE p.tech_unsure AND cardinality(h.domains)>0
  ORDER BY p.id`)
 	if err != nil {
 		return nil, err
