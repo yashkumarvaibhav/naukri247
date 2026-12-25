@@ -22,3 +22,13 @@ Push to task/robots-floor triggers the crawler workflow. It runs go test -race .
 from crawler. The new tests use fake transports and testing/synctest. No local
 tests or live crawls. Used gh run watch 51833132556 --interval 15 --exit-status
 and gh api repos/yashkumarvaibhav/naukri247/actions/jobs/160246359779/logs.
+
+## Implementation run
+
+Code 068997f, watched with `gh run watch 51834407890 --exit-status --interval 20`.
+The race suite passed internal/httpclient in 46.199 seconds. Only internal/seed
+failed, at company_names_test.go:73 for onsemi.com. The same failure is present
+in base 57b4ed1 run 51833001776. Verified with `gh run view` and
+`gh api repos/yashkumarvaibhav/naukri247/actions/jobs/{id}/logs` for jobs
+160250413497 and 160246359779 and the base run's test job. No green workflow
+run yet. Seed data and validation are outside this change.
