@@ -10,9 +10,12 @@ import (
 )
 
 const JudgeDaily = 10000
-const JudgeRunLimit = 30 * time.Minute
+const JudgeRunLimit = 10 * time.Minute
+
+var ErrGPUBusy = errors.New("judge waits: GPU busy")
 
 type JudgeModel interface {
+	GPUReady(context.Context) bool
 	Grade(context.Context, []judge.Input) ([]float64, error)
 	Close()
 }
@@ -46,10 +49,7 @@ func (s *Store) RunJudge(ctx context.Context, model JudgeModel, daily int) (int,
 	if daily <= 0 || daily > JudgeDaily {
 		return 0, errors.New("invalid daily limit")
 	}
-	if _, err = db.Exec(ctx, `DELETE FROM jobs.judge_requests r WHERE judge_version=$1 AND NOT EXISTS (
- SELECT FROM jobs.published_matching_jobs p WHERE p.id=r.job_id AND p.text_version=r.text_version)`, judge.Version); err != nil {
-		return 0, err
-	}
+	checked := false
 	saved := 0
 	for {
 		var limit int
@@ -60,6 +60,25 @@ func (s *Store) RunJudge(ctx context.Context, model JudgeModel, daily int) (int,
 		}
 		if limit <= 0 {
 			return saved, nil
+		}
+		if !checked {
+			var pending bool
+			if err = db.QueryRow(ctx, `SELECT EXISTS(SELECT FROM jobs.judge_requests WHERE judge_version=$1)`, judge.Version).Scan(&pending); err != nil {
+				return 0, err
+			}
+			if !pending {
+				_, err = db.Exec(ctx, `UPDATE jobs.judge_state SET last_run=now()`)
+				return 0, err
+			}
+			// Check before even removing obsolete work. A busy GPU leaves no trace.
+			if !model.GPUReady(ctx) {
+				return 0, ErrGPUBusy
+			}
+			checked = true
+			if _, err = db.Exec(ctx, `DELETE FROM jobs.judge_requests r WHERE judge_version=$1 AND NOT EXISTS (
+ SELECT FROM jobs.published_matching_jobs p WHERE p.id=r.job_id AND p.text_version=r.text_version)`, judge.Version); err != nil {
+				return 0, err
+			}
 		}
 		keys, inputs, err := judgeInputs(ctx, db, min(limit, judge.BatchSize))
 		if err != nil {

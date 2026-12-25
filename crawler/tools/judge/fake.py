@@ -1,6 +1,7 @@
 """Synthetic pipe peer only, never imported by the real model."""
 import json
 import os
+import runpy
 import sys
 import time
 
@@ -9,7 +10,8 @@ assert not any(k in os.environ for k in ("DATABASE_URL", "PGPASSWORD", "NAUKRI24
 assert "TitleCanary" not in str(sys.argv) and "Skills:" not in str(sys.argv)
 if mode == "start":
     time.sleep(60)
-print("old" if mode == "version" else "qwen3-8b-awq/facts-1", flush=True)
+version = runpy.run_path(os.path.join(os.path.dirname(__file__), "model.py"))["VERSION"]
+print("old" if mode == "version" else version, flush=True)
 for line in sys.stdin:
     data = json.loads(line)
     for row in data["Inputs"]:

@@ -10,7 +10,12 @@ import (
 
 type testJudge func([]judge.Input) ([]float64, error)
 
-func (testJudge) Close() {}
+func (testJudge) Close()                        {}
+func (testJudge) GPUReady(context.Context) bool { return true }
+
+type busyJudge struct{ testJudge }
+
+func (busyJudge) GPUReady(context.Context) bool { return false }
 
 func (fn testJudge) Grade(_ context.Context, in []judge.Input) ([]float64, error) { return fn(in) }
 
@@ -34,8 +39,16 @@ func TestJudgeConsumption(t *testing.T) {
 	}
 	run(unexpected, 3, 0)
 	sql(`INSERT INTO jobs.judge_requests(token,job_id,text_version,judge_version,facts)
- SELECT gen_random_uuid(),id,text_version,'qwen3-8b-awq/facts-1','Skills: Python'
+ SELECT gen_random_uuid(),id,text_version,'` + judge.Version + `','Skills: Python'
  FROM jobs.published_matching_jobs`)
+	sql("UPDATE jobs.judge_state SET last_run=NULL")
+	if saved, err := s.RunJudge(ctx, busyJudge{unexpected}, 3); saved != 0 || !errors.Is(err, ErrGPUBusy) || err.Error() != "judge waits: GPU busy" {
+		t.Fatal("busy result")
+	}
+	var untouched bool
+	if err := s.pool.QueryRow(ctx, `SELECT last_run IS NULL AND answered=0 AND (SELECT count(*) FROM jobs.judge_requests)=4 FROM jobs.judge_state`).Scan(&untouched); err != nil || !untouched {
+		t.Fatal("busy probe changed queue or heartbeat", err)
+	}
 	if _, err := s.RunJudge(ctx, testJudge(func([]judge.Input) ([]float64, error) { return nil, errors.New("no answer") }), 3); err == nil {
 		t.Fatal("expected failure")
 	}
@@ -60,7 +73,7 @@ func TestJudgeConsumption(t *testing.T) {
 	})
 	run(model, 3, 3)
 	sql(`INSERT INTO jobs.judge_requests(token,job_id,text_version,judge_version,facts)
- SELECT gen_random_uuid(),id,text_version,'qwen3-8b-awq/facts-1','Skills: Python'
+ SELECT gen_random_uuid(),id,text_version,'` + judge.Version + `','Skills: Python'
  FROM jobs.published_matching_jobs LIMIT 1`)
 	run(unexpected, 3, 0)
 	sql("UPDATE jobs.judge_state SET utc_day=utc_day-1")
@@ -70,7 +83,7 @@ func TestJudgeConsumption(t *testing.T) {
 		t.Fatal("lost or resurrected work", err)
 	}
 	sql(`INSERT INTO jobs.judge_requests(token,job_id,text_version,judge_version,facts)
- SELECT gen_random_uuid(),id,text_version+1,'qwen3-8b-awq/facts-1','Skills: Python' FROM jobs.published_matching_jobs`)
+ SELECT gen_random_uuid(),id,text_version+1,'` + judge.Version + `','Skills: Python' FROM jobs.published_matching_jobs`)
 	run(unexpected, 3, 0)
 	sql("UPDATE jobs.judge_state SET answered=0, last_run=NULL")
 }

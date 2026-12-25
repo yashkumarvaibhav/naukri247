@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -32,6 +33,10 @@ func runMatchJudge(args []string) int {
 	}
 	defer st.Close()
 	saved, err := st.RunJudge(ctx, &model, store.JudgeDaily)
+	if errors.Is(err, store.ErrGPUBusy) {
+		fmt.Println(store.ErrGPUBusy)
+		return 0
+	}
 	fmt.Printf("match-judge saved=%d\n", saved)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "judge stopped; uncommitted work will retry")
