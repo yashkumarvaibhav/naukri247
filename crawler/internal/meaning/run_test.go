@@ -18,13 +18,15 @@ import (
 
 // memoryStore keeps jobs and answers in maps. Saving can fail like a lost database would.
 type memoryStore struct {
-	texts    map[int64]store.VectorText
-	vectors  map[int64][]byte
-	busy     bool
-	released bool
-	finished int
-	saves    int
-	failSave int
+	texts     map[int64]store.VectorText
+	vectors   map[int64][]byte
+	busy      bool
+	released  bool
+	finished  int
+	saves     int
+	failSave  int
+	roleRuns  int
+	roleError error
 }
 
 func newMemoryStore(n int) *memoryStore {
@@ -81,6 +83,20 @@ func (m *memoryStore) FinishVectorRun(ctx context.Context, model, recipe string)
 	return m.CountVectors(ctx, model, recipe)
 }
 
+func (m *memoryStore) RefreshRoles(context.Context, string, string) (int, error) {
+	m.roleRuns++
+	return 0, m.roleError
+}
+
+func TestFailedRolesLeaveFinishedVectors(t *testing.T) {
+	m := newMemoryStore(2)
+	m.roleError = errors.New("role table unavailable")
+	result, err := Run(t.Context(), m, options("cpu"))
+	if !errors.Is(err, m.roleError) || result.Saved != 2 || m.finished != 1 || len(m.vectors) != 2 || !m.released {
+		t.Fatalf("result %+v, error %v", result, err)
+	}
+}
+
 func options(mode string) Options {
 	return Options{Python: "python3", Script: "testdata/fake_model.py", Device: mode}
 }
@@ -102,7 +118,7 @@ func TestRunFillsEveryPendingJobInBatches(t *testing.T) {
 
 	// Nothing pending: the model is not started, the run still counts as finished.
 	result, err = Run(t.Context(), m, Options{Python: "/does/not/exist"})
-	if err != nil || result.Pending != 0 || m.finished != 2 {
+	if err != nil || result.Pending != 0 || m.finished != 2 || m.roleRuns != 2 {
 		t.Fatalf("idle run: %+v %v", result, err)
 	}
 }
