@@ -1,0 +1,106 @@
+package roles
+
+import (
+	"encoding/json"
+	"math"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/skills"
+)
+
+func TestParity(t *testing.T) {
+	table, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile("testdata/role-parity.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var jobs []struct {
+		Title          string
+		Vector         []byte
+		Skills, Labels []string
+		Rules          []string `json:"rule_labels"`
+		Scores         []float64
+	}
+	if err := json.Unmarshal(raw, &jobs); err != nil || len(jobs) != 60 {
+		t.Fatalf("parity jobs %d: %v", len(jobs), err)
+	}
+	for i, j := range jobs {
+		scores, err := table.scores(j.Vector, j.Title, j.Skills, j.Rules)
+		if err != nil || len(scores) != len(j.Scores) {
+			t.Fatalf("job %d scores: %v", i, err)
+		}
+		for k, want := range j.Scores {
+			if !(math.Abs(scores[k]-want) <= 0.0005) {
+				t.Errorf("job %d %s got %g want %g", i, columns[k], scores[k], want)
+			}
+		}
+		a, b := top(scores)
+		want := []string{columns[a]}
+		if scores[a]-scores[b] < table.gap {
+			want = append(want, columns[b])
+		}
+		if !slices.Equal(want, j.Labels) {
+			t.Errorf("job %d picked %v want %v", i, want, j.Labels)
+		}
+		p, err := table.Predict(j.Vector, j.Title, j.Skills, j.Rules)
+		if j.Labels[0] == none {
+			want = nil
+		} else {
+			want = slices.DeleteFunc(want, func(s string) bool { return s == none })
+		}
+		if err != nil || p.Best != j.Labels[0] || !slices.Equal(p.Labels, want) {
+			t.Errorf("job %d published %+v: %v", i, p, err)
+		}
+	}
+}
+
+func TestContract(t *testing.T) {
+	var f file
+	if err := json.Unmarshal(data, &f); err != nil {
+		t.Fatal(err)
+	}
+	taxonomy, err := os.ReadFile("../../../docs/TAXONOMY.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, line := range strings.Split(string(taxonomy), "\n") {
+		if strings.HasPrefix(line, "| `") {
+			names = append(names, strings.Split(line, "`")[1])
+		}
+	}
+	slices.Sort(names)
+	if !slices.Equal(names, f.Rules) {
+		t.Errorf("role names disagree with taxonomy: %v", names)
+	}
+	for _, list := range [][]string{f.Roles, f.Rules} {
+		list[0], list[1] = list[1], list[0]
+		if _, err := decode(f); err == nil {
+			t.Fatal("accepted reordered roles")
+		}
+		list[0], list[1] = list[1], list[0]
+	}
+	f.Weights = f.Weights[2:]
+	if _, err := decode(f); err == nil {
+		t.Fatal("accepted short table")
+	}
+	a, b := top([]float64{1, 2, 2, 2})
+	if a != 1 || b != 2 {
+		t.Fatal(a, b)
+	}
+	known := map[string]bool{}
+	for _, s := range skills.LoadExtraction().Skills() {
+		known[s.Name] = true
+	}
+	for _, s := range f.Skills {
+		if !known[s] {
+			t.Logf("role table skill no longer in registry: %s", s)
+		}
+	}
+}
