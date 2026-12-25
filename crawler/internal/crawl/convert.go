@@ -176,7 +176,7 @@ func reuseStoredBody(row store.Posting, info store.SourceInfo) store.Posting {
 	}
 	if info.ApplyNorm != "" {
 		row.ApplyURL = info.ApplyURL
-		row.ApplyNorm = info.ApplyNorm
+		row.ApplyNorm = normalize.ApplyURL(info.ApplyURL)
 	}
 	if info.JobType != "" && info.JobType != "unknown" {
 		row.JobType = info.JobType
