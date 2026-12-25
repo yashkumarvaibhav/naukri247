@@ -388,6 +388,18 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   If a page omits JobPosting, its embedded Phenom detail must identify the same posting and requisition,
   explicitly mark it open and external, and include a current description. Migration 020 admits
   `phenom` boards.
+
+  **Phenom detail and list recovery.** Check all JSON-LD blocks for the matching requisition.
+  A single unidentified JobPosting requires matching embedded job data and a same-origin
+  canonical job address with the exact job or sequence number. Accept external and combined
+  internal/external listings. Defer unusable successful responses individually and preserve
+  list presence. HTTP failures, refusals and challenges stop the board. With a stable total and
+  a shortfall, retry duplicate-bearing offsets first, then the original offsets, once each within
+  one quarter of the first pass (rounded down) and the board page cap. Preserve the existing
+  two-page midpoint probe. Stop at the declared distinct count. Changed totals, conflicting
+  signatures and unresolved gaps leave the observation incomplete.
+
+
   **02c-3 (D-093).** The Freshteam connector accepts a tenant hostname in `token` and reads its
   signed-out `GET /jobs` HTML and linked `/jobs/{id}/{slug}` JobPosting detail pages. Migration 021
   admits `freshteam`. **D-094** authorizes promotion of verified Freshteam boards as a Freshteam-only
