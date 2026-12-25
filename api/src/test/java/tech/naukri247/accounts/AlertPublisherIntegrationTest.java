@@ -612,7 +612,7 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     assertAsBeforeMeaning("digests-before-meaning.json", answersForFixedDigests());
   }
 
-  /** The mails and checkpoints of two days for twelve jobs with rising matches. */
+  /** The mails and checkpoints of three days, the last two with a minimum match. */
   private JsonNode answersForFixedDigests() throws Exception {
     var user = user("recorded", true);
     optIn(user);
@@ -626,14 +626,23 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
           i % 3 == 0 ? List.of("Preferred0", "Unmatched1") : List.of("Unmatched" + i));
     var answers = Profiles.JSON.createArrayNode();
     dispatch(publisher);
-    answers.addObject().put("mail", mail.messages.get(0).text).put("seen", checkpoint(user));
-    accounts.transaction(
-        () -> searches.saveDefault(user.id, 0, filters("{\"minimumMatchPercent\":85}")));
-    clock.advance(Duration.ofDays(1));
-    job(13, "Bengaluru", clock.instant(), List.of("Required0", "Required1"), List.of());
-    job(14, "Bengaluru", clock.instant(), STRONG, List.of());
-    dispatch(publisher);
-    answers.addObject().put("mail", mail.messages.get(1).text).put("seen", checkpoint(user));
+    answers.addObject().put("mails", mail.messages.size()).put("seen", checkpoint(user));
+    long version = 0;
+    int number = 13;
+    for (int minimum : new int[] {78, 81}) {
+      String search = "{\"minimumMatchPercent\":" + minimum + "}";
+      long known = version;
+      version =
+          accounts
+              .transaction(() -> searches.saveDefault(user.id, known, filters(search)))
+              .version();
+      clock.advance(Duration.ofDays(1));
+      job(number++, "Bengaluru", clock.instant(), REQUIRED.subList(0, 5), KNOWN_PREFERRED);
+      job(number++, "Bengaluru", clock.instant(), STRONG, List.of());
+      dispatch(publisher);
+      answers.addObject().put("mails", mail.messages.size()).put("seen", checkpoint(user));
+    }
+    for (var sent : mail.messages) answers.add(sent.text);
     return answers;
   }
 

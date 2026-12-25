@@ -1155,8 +1155,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     var searches =
         List.of(
             search(years, null),
-            search(years, null).replace("\"showMore\":true", "\"showMore\":false"),
             search(anywhere, null),
+            search(anywhere, null).replace("\"showMore\":true", "\"showMore\":false"),
             search(anywhere + ",\"sort\":\"newest\"", null),
             search(anywhere + ",\"minimumMatchPercent\":60", null),
             search(anywhere + ",\"useEstimatedExperience\":true,\"roles\":[\"frontend\"]", null));
@@ -1175,7 +1175,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
           answers.add(withoutTimesAndCursors(page));
         } while (!cursor.isEmpty());
       }
-      var saved = Profiles.JSON.readTree(searches.get(2)).path("filters");
+      var saved = Profiles.JSON.readTree(searches.get(1)).path("filters");
       searchData(200, "PUT", "/default", person, "{\"version\":0,\"filters\":" + saved + "}");
       String after = "";
       do {
