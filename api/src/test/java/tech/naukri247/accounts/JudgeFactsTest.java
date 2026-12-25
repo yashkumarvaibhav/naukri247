@@ -11,11 +11,31 @@ import tools.jackson.databind.JsonNode;
 class JudgeFactsTest {
   @Test
   void pilotConfigurationIsAllOrNothing() {
-    assertEquals(Set.of(1L, 23L, Long.MAX_VALUE), MatchJudge.parsePilots("1,23,23," + Long.MAX_VALUE));
-    for (String raw : List.of("", " ", ",", "1,", ",1", "1,,2", "1, 2", "1,02", "1,+2", "1,0",
-        "1,-2", "1,2x", "1,9223372036854775808")) {
+    assertEquals(
+        Set.of(1L, 23L, Long.MAX_VALUE), MatchJudge.parsePilots("1,23,23," + Long.MAX_VALUE));
+    for (String raw :
+        List.of(
+            "",
+            " ",
+            ",",
+            "1,",
+            ",1",
+            "1,,2",
+            "1, 2",
+            "1,02",
+            "1,+2",
+            "1,0",
+            "1,-2",
+            "1,2x",
+            "1,9223372036854775808")) {
       assertTrue(MatchJudge.parsePilots(raw).isEmpty());
     }
+  }
+
+  @Test
+  void versionAgreesWithThePinnedModel() throws Exception {
+    var script = Files.readString(Path.of("../crawler/tools/judge/model.py"));
+    assertTrue(script.contains("VERSION = \"" + MatchJudge.VERSION + "\""));
   }
 
   @Test

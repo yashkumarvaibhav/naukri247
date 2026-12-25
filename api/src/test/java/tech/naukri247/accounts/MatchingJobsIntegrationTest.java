@@ -1341,53 +1341,74 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   private UUID useJudgeSearch(User person, int upper) throws Exception {
-    long prior=db.queryForObject("SELECT coalesce(max(last_used),0) FROM app.judge_keys WHERE user_id=?",Long.class,person.id);
-    var ranked=page(person,search("\"experienceMin\":0,\"experienceMax\":"+upper,null));
-    assertEquals(15,slugs(ranked).size());
-    long until=System.nanoTime()+Duration.ofSeconds(5).toNanos();
+    long prior =
+        db.queryForObject(
+            "SELECT coalesce(max(last_used),0) FROM app.judge_keys WHERE user_id=?",
+            Long.class,
+            person.id);
+    var ranked = page(person, search("\"experienceMin\":0,\"experienceMax\":" + upper, null));
+    assertEquals(15, slugs(ranked).size());
+    long until = System.nanoTime() + Duration.ofSeconds(5).toNanos();
     do {
-      var rows=db.queryForList("SELECT token FROM app.judge_keys WHERE user_id=? AND last_used>?",UUID.class,person.id,prior);
-      if(!rows.isEmpty())return rows.getFirst();
+      var rows =
+          db.queryForList(
+              "SELECT token FROM app.judge_keys WHERE user_id=? AND last_used>?",
+              UUID.class,
+              person.id,
+              prior);
+      if (!rows.isEmpty()) return rows.getFirst();
       Thread.sleep(20);
-    }while(System.nanoTime()<until);
+    } while (System.nanoTime() < until);
     return fail("Missing judge key touch");
   }
 
-  private int queuedFor(User person){
-    return db.queryForObject("""
+  private int queuedFor(User person) {
+    return db.queryForObject(
+        """
         SELECT count(r.token) FROM app.judge_keys k JOIN jobs.judge_requests r USING(token)
         WHERE k.user_id=?
-        """,Integer.class,person.id);
+        """,
+        Integer.class,
+        person.id);
   }
 
   @Test
   void fiveSearchesShareOneBudgetAndEvictOnlyLeastRecentlyUsed() throws Exception {
-    var person=user(true);
-    save(person,0,"Go");
-    try(var c=crawler()){
-      for(int i=1;i<=15;i++) job(c,100000+i,"Pune",1,1,STACK);
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      for (int i = 1; i <= 15; i++) job(c, 100000 + i, "Pune", 1, 1, STACK);
     }
-    vectorsFor(100001,16);
+    vectorsFor(100001, 16);
     turnCombinedOn();
-    try(var fixture=new JudgeFixture()){
+    try (var fixture = new JudgeFixture()) {
       fixture.pilot(person.id);
-      var keys=new ArrayList<UUID>();
-      for(int i=1;i<=5;i++)keys.add(useJudgeSearch(person,i));
-      assertEquals(5,new HashSet<>(keys).size());
-      assertEquals(60,queuedFor(person));
-      JudgeFixture.answer(keys.get(0),"true","2");
-      JudgeFixture.answer(keys.get(1),"job_id=100001","1");
-      assertEquals(keys.get(4),useJudgeSearch(person,5));
-      assertEquals(59,queuedFor(person));
+      var keys = new ArrayList<UUID>();
+      for (int i = 1; i <= 5; i++) keys.add(useJudgeSearch(person, i));
+      assertEquals(5, new HashSet<>(keys).size());
+      assertEquals(60, queuedFor(person));
+      JudgeFixture.answer(keys.get(0), "true", "2");
+      JudgeFixture.answer(keys.get(1), "job_id=100001", "1");
+      assertEquals(keys.get(4), useJudgeSearch(person, 5));
+      assertEquals(59, queuedFor(person));
       // Fully answered A still counts as used. B is now the oldest.
-      assertEquals(keys.get(0),useJudgeSearch(person,1));
-      keys.add(useJudgeSearch(person,6));
+      assertEquals(keys.get(0), useJudgeSearch(person, 1));
+      keys.add(useJudgeSearch(person, 6));
       assertErased(keys.get(1));
-      assertEquals(60,queuedFor(person));
-      assertEquals(15,db.queryForObject("SELECT count(*) FROM jobs.judge_answers WHERE token=?",Integer.class,keys.get(0)));
-      assertEquals(5,db.queryForObject("SELECT count(*) FROM app.judge_keys WHERE user_id=?",Integer.class,person.id));
-      accounts.transaction(()->searches.saveDefault(person.id,0,Profiles.JSON.createObjectNode().put("experienceMax",3)));
-      for(var token:keys)assertErased(token);
+      assertEquals(60, queuedFor(person));
+      assertEquals(
+          15,
+          db.queryForObject(
+              "SELECT count(*) FROM jobs.judge_answers WHERE token=?", Integer.class, keys.get(0)));
+      assertEquals(
+          5,
+          db.queryForObject(
+              "SELECT count(*) FROM app.judge_keys WHERE user_id=?", Integer.class, person.id));
+      accounts.transaction(
+          () ->
+              searches.saveDefault(
+                  person.id, 0, Profiles.JSON.createObjectNode().put("experienceMax", 3)));
+      for (var token : keys) assertErased(token);
     }
   }
 
@@ -2640,78 +2661,90 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     long extra = Collections.min(on) - Collections.min(off);
     System.out.println("SCORING 2 For you 20000 ms off " + off + " on " + on + " extra " + extra);
     assertTrue(extra <= 40, "extra " + extra + " ms");
-    measureJudgePages(person,filters);
+    measureJudgePages(person, filters);
   }
 
   /** Keep MA-14 active for both arms. Page 16 crosses the 300 remaining Strong jobs. */
-  private void measureJudgePages(User person,String filters) throws Exception {
+  private void measureJudgePages(User person, String filters) throws Exception {
     // Align exactly the 400 newest synthetic jobs and restore the benchmark labels
     // invalidated by replacing their embeddings. All setup is outside the clocks.
     int[] pairs = new int[800];
-    for (int i=0;i<400;i++){
-      pairs[2*i]=120005-i;
-      pairs[2*i+1]=16;
+    for (int i = 0; i < 400; i++) {
+      pairs[2 * i] = 120005 - i;
+      pairs[2 * i + 1] = 16;
     }
     vectorsFor(pairs);
-    crawlerSql("""
+    crawlerSql(
+        """
         INSERT INTO jobs.job_roles(job_id,labels,best,gap,table_version,job_level)
         SELECT job_id,'{full_stack}','full_stack',0.2,'timing',2.4
         FROM jobs.job_vectors WHERE job_id BETWEEN 119606 AND 120005
         ON CONFLICT DO NOTHING
         """);
     vectors.refresh(Duration.ZERO);
-    String firstRequest=search(filters,null);
-    try(var fixture=new JudgeFixture()){
+    String firstRequest = search(filters, null);
+    try (var fixture = new JudgeFixture()) {
       clock.advance(Duration.ofSeconds(61));
-      page(person,firstRequest);
-      var key=JudgeFixture.pending(db,person.id,60);
-      crawlerSql("""
+      page(person, firstRequest);
+      var key = JudgeFixture.pending(db, person.id, 60);
+      crawlerSql(
+          """
           INSERT INTO jobs.judge_answers
           SELECT '%s',id,text_version,'%s', CASE WHEN id>119905 THEN 1 ELSE 2 END
           FROM jobs.published_matching_jobs WHERE id BETWEEN 119606 AND 120005
-          """.formatted(key,MatchJudge.VERSION));
-      db.update("DELETE FROM jobs.judge_requests WHERE token=?",key);
-      assertEquals(400,db.queryForObject("SELECT count(*) FROM jobs.judge_answers WHERE token=?",Integer.class,key));
-      assertEquals(100,db.queryForObject("SELECT count(*) FROM jobs.judge_answers WHERE token=? AND grade<?",Integer.class,key,MatchJudge.LINE));
-      var firstOff=new ArrayList<Long>();
-      var firstOn=new ArrayList<Long>();
-      var laterOff=new ArrayList<Long>();
-      var laterOn=new ArrayList<Long>();
-      for(int round=0;round<14;round++){
+          """
+              .formatted(key, MatchJudge.VERSION));
+      db.update("DELETE FROM jobs.judge_requests WHERE token=?", key);
+      assertEquals(
+          400,
+          db.queryForObject(
+              "SELECT count(*) FROM jobs.judge_answers WHERE token=?", Integer.class, key));
+      assertEquals(
+          100,
+          db.queryForObject(
+              "SELECT count(*) FROM jobs.judge_answers WHERE token=? AND grade<?",
+              Integer.class,
+              key,
+              MatchJudge.LINE));
+      var firstOff = new ArrayList<Long>();
+      var firstOn = new ArrayList<Long>();
+      var laterOff = new ArrayList<Long>();
+      var laterOn = new ArrayList<Long>();
+      for (int round = 0; round < 14; round++) {
         clock.advance(Duration.ofSeconds(61));
-        boolean active=round%2==1;
-        System.setProperty("NAUKRI247_JUDGE",active?"on":"off");
-        long start=System.nanoTime();
-        var found=page(person,firstRequest);
-        long first=millisSince(start);
-        assertEquals(20000,((Number)found.get("snapshotCount")).intValue());
-        assertEquals(active?"119905":"120005",slugs(found).getFirst());
-        var firstScores=scores(found);
-        assertTrue(firstScores.getFirst()>=80);
-        for(int number=2;number<16;number++){
-          found=page(person,search(filters,(String)found.get("next")));
+        boolean active = round % 2 == 1;
+        System.setProperty("NAUKRI247_JUDGE", active ? "on" : "off");
+        long start = System.nanoTime();
+        var found = page(person, firstRequest);
+        long first = millisSince(start);
+        assertEquals(20000, ((Number) found.get("snapshotCount")).intValue());
+        assertEquals(active ? "119905" : "120005", slugs(found).getFirst());
+        var firstScores = scores(found);
+        assertTrue(firstScores.getFirst() >= 80);
+        for (int number = 2; number < 16; number++) {
+          found = page(person, search(filters, (String) found.get("next")));
         }
-        var request=search(filters,(String)found.get("next"));
-        start=System.nanoTime();
-        var later=page(person,request);
-        long took=millisSince(start);
-        assertEquals(firstScores,scores(later));
-        assertEquals(active?"120005":"119705",slugs(later).getFirst());
-        for(var job:JobsIntegrationTest.jobs(later)){
-          assertEquals(active?"Good match":"Strong match",job.get("band"));
-          assertEquals(active,Boolean.TRUE.equals(job.get("judgeMoved")));
+        var request = search(filters, (String) found.get("next"));
+        start = System.nanoTime();
+        var later = page(person, request);
+        long took = millisSince(start);
+        assertEquals(firstScores, scores(later));
+        assertEquals(active ? "120005" : "119705", slugs(later).getFirst());
+        for (var job : JobsIntegrationTest.jobs(later)) {
+          assertEquals(active ? "Good match" : "Strong match", job.get("band"));
+          assertEquals(active, Boolean.TRUE.equals(job.get("judgeMoved")));
         }
-        if(round>=2){
-          (active?firstOn:firstOff).add(first);
-          (active?laterOn:laterOff).add(took);
+        if (round >= 2) {
+          (active ? firstOn : firstOff).add(first);
+          (active ? laterOn : laterOff).add(took);
         }
       }
-      long extraFirst=Collections.min(firstOn)-Collections.min(firstOff);
-      long extraLater=Collections.min(laterOn)-Collections.min(laterOff);
-      report("JUDGE 20000/400/100 page 1 ms off %s on %s extra %d",firstOff,firstOn,extraFirst);
-      report("JUDGE 20000/400/100 page 16 ms off %s on %s extra %d",laterOff,laterOn,extraLater);
-      assertTrue(extraFirst<=20,"first page extra "+extraFirst+" ms");
-      assertTrue(extraLater<=20,"page 16 extra "+extraLater+" ms");
+      long extraFirst = Collections.min(firstOn) - Collections.min(firstOff);
+      long extraLater = Collections.min(laterOn) - Collections.min(laterOff);
+      report("JUDGE 20000/400/100 page 1 ms off %s on %s extra %d", firstOff, firstOn, extraFirst);
+      report("JUDGE 20000/400/100 page 16 ms off %s on %s extra %d", laterOff, laterOn, extraLater);
+      assertTrue(extraFirst <= 20, "first page extra " + extraFirst + " ms");
+      assertTrue(extraLater <= 20, "page 16 extra " + extraLater + " ms");
     }
   }
 

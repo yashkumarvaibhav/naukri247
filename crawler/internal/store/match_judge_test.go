@@ -41,12 +41,17 @@ func TestJudgeConsumption(t *testing.T) {
 	sql(`INSERT INTO jobs.judge_requests(token,job_id,text_version,judge_version,facts)
  SELECT gen_random_uuid(),id,text_version,'` + judge.Version + `','Skills: Python'
  FROM jobs.published_matching_jobs`)
-	sql("UPDATE jobs.judge_state SET last_run=NULL")
+	// Even a stale item that normal startup would prune survives GPU deferral.
+	sql(`INSERT INTO jobs.judge_requests(token,job_id,text_version,judge_version,facts)
+ SELECT gen_random_uuid(),id,text_version+1,'` + judge.Version + `','Skills: Python'
+ FROM jobs.published_matching_jobs LIMIT 1`)
+	sql("UPDATE jobs.judge_state SET last_run='2026-12-01 01:00:00+00'")
 	if saved, err := s.RunJudge(ctx, busyJudge{unexpected}, 3); saved != 0 || !errors.Is(err, ErrGPUBusy) || err.Error() != "judge waits: GPU busy" {
 		t.Fatal("busy result")
 	}
 	var untouched bool
-	if err := s.pool.QueryRow(ctx, `SELECT last_run IS NULL AND answered=0 AND (SELECT count(*) FROM jobs.judge_requests)=4 FROM jobs.judge_state`).Scan(&untouched); err != nil || !untouched {
+	if err := s.pool.QueryRow(ctx, `SELECT last_run='2026-12-01 01:00:00+00' AND answered=0
+    AND (SELECT count(*) FROM jobs.judge_requests)=5 FROM jobs.judge_state`).Scan(&untouched); err != nil || !untouched {
 		t.Fatal("busy probe changed queue or heartbeat", err)
 	}
 	if _, err := s.RunJudge(ctx, testJudge(func([]judge.Input) ([]float64, error) { return nil, errors.New("no answer") }), 3); err == nil {

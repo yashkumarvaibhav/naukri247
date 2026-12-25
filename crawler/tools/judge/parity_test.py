@@ -1,7 +1,9 @@
 """Standard library only. The supplied cases fit without token truncation."""
+from io import BytesIO
 import json
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 import model
 
@@ -34,7 +36,14 @@ class Parity(unittest.TestCase):
             self.assertAlmostEqual(model.grade(case["shares"]), case["grade"])
         long = dict(fixture["examples"][0]["job"], text=" ".join(map(str, range(2100))))
         self.assertIn("1499 1600", model.message("facts", long, Tokens()))
+
+    def test_pins(self):
         self.assertEqual(len(model.PINS), 7)
+        for digest in model.PINS.values():
+            self.assertRegex(digest, r"^[a-f0-9]{64}$")
+        with patch.object(Path, "open", return_value=BytesIO(b"wrong weights")):
+            with self.assertRaises(ValueError):
+                model.verify(Path("base"), Path("adapter"))
         with self.assertRaises(FileNotFoundError):
             model.verify(Path("missing"), Path("missing"))
 
