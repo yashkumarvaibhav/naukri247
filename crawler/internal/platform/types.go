@@ -307,6 +307,7 @@ type Posting struct {
 
 // Result is one board fetch.
 type Result struct {
+	SFListIssue    string `json:"-"` // incomplete SuccessFactors page, safe for the board line
 	Postings       []Posting
 	ETag           string
 	NotModified    bool

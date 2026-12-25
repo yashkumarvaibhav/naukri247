@@ -31,6 +31,7 @@ const EightfoldMinGap = 5 * time.Second
 
 // Errors returned to callers. Boards stop on ErrForbidden and ErrRobotsDisallowed.
 var (
+	ErrResponseTooLarge  = errors.New("response larger than")
 	ErrRobotsDisallowed  = errors.New("robots.txt disallows this path")
 	ErrRobotsUnavailable = errors.New("robots.txt unavailable")
 	ErrForbidden         = errors.New("http 403")
@@ -566,7 +567,7 @@ func (c *Client) onceWithClient(ctx context.Context, client *http.Client, method
 		return Response{}, err
 	}
 	if len(wire) > limit {
-		return Response{}, fmt.Errorf("response larger than %d bytes from %s", limit, u.Host)
+		return Response{}, fmt.Errorf("%w %d bytes from %s", ErrResponseTooLarge, limit, u.Host)
 	}
 	c.addBytes(int64(len(wire)))
 	payload := wire
@@ -582,7 +583,7 @@ func (c *Client) onceWithClient(ctx context.Context, client *http.Client, method
 		}
 	}
 	if len(payload) > limit {
-		return Response{}, fmt.Errorf("decoded response larger than %d bytes from %s", limit, u.Host)
+		return Response{}, fmt.Errorf("decoded %w %d bytes from %s", ErrResponseTooLarge, limit, u.Host)
 	}
 	out.Body = payload
 	return out, nil

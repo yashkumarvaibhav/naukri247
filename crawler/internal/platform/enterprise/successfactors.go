@@ -18,6 +18,7 @@ import (
 const search = "/search/?q=&locationsearch=India"
 
 func successFactors(b platform.Board, read request) (platform.Result, error) {
+	read = sfListReader(read)
 	origin := "https://" + b.Token
 	first, err := read(origin+search, nil)
 	if err != nil {
@@ -40,10 +41,14 @@ func successFactors(b platform.Board, read request) (platform.Result, error) {
 				u += fmt.Sprintf("&startrow=%d", offset)
 			}
 			data, err := read(u, nil)
-			if err != nil {
-				return page{}, err
+			var next page
+			if err == nil {
+				next, err = classicPage(data, origin, offset, width)
 			}
-			return classicPage(data, origin, offset, width)
+			if issue := SFPageIssue(err); issue != "" {
+				return page{sfIssue: issue}, nil
+			}
+			return next, err
 		})
 	}
 	return successFactorsSitemap(b, read)
@@ -303,7 +308,7 @@ func htmlDetail(data []byte, p *platform.Posting) error {
 		return err
 	}
 	var desc strings.Builder
-	var pageTitle, pageID, canonical string
+	var pageTitle, pageID, canonical, plainLocation string
 	var posted, visible *time.Time
 	var scripts strings.Builder
 	var layoutTokens []*dom.Node
@@ -368,6 +373,9 @@ func htmlDetail(data []byte, p *platform.Posting) error {
 		}
 		if key == "" {
 			key = strings.ToLower(attr(n, "data-careersite-propertyid"))
+			if key == "" && slices.Contains(strings.Fields(attr(n, "class")), "jobLocation") {
+				key = "joblocation"
+			}
 			if key == "" && slices.Contains(strings.Fields(attr(n, "class")), "jobdescription") && desc.Len() == 0 {
 				key = "description"
 			}
@@ -406,12 +414,17 @@ func htmlDetail(data []byte, p *platform.Posting) error {
 		case "streetaddress", "addresslocality", "addressregion", "addresscountry", "location", "joblocation", "city", "state", "country", "primarylocation":
 			if v := strings.TrimSpace(attr(n, "content")); v != "" {
 				addLocation(p, v)
-			} else if v := text(n); v != "" && key != "joblocation" {
+			} else if key == "joblocation" {
+				plainLocation = text(n)
+			} else if v := text(n); v != "" {
 				addLocation(p, v)
 			}
 		}
 	}
 	applyTokenConfig(scripts.String(), layoutTokens, p, &pageID)
+	if len(p.Locations) == 0 {
+		addLocation(p, plainLocation)
+	}
 	bodyText := text(doc)
 	if desc.Len() == 0 && hasUnavailablePhrase(bodyText) {
 		return ErrJobGone

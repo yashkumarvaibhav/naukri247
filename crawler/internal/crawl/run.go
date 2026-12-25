@@ -983,6 +983,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 	}()
 	var dropLoc, dropTech int
+	var detailIssues []string
 	seenSrc := map[string]struct{}{}
 	var present []string
 	presentSet := map[string]bool{}
@@ -1127,6 +1128,19 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				// detail calls. It must never become a successful missing-job pass.
 				if ctx.Err() != nil || blocksBoard(err) {
 					return failBoard(ctx, opt, boardID, b, err)
+				}
+				if b.Platform == platform.SuccessFactors {
+					// The list still proves presence. A detail failure cannot
+					// erase that evidence or invalidate other jobs' observations.
+					issue := enterprise.SFPageIssue(err)
+					if issue == "" {
+						return failBoard(ctx, opt, boardID, b, err)
+					}
+					if !slices.Contains(detailIssues, issue) {
+						detailIssues = append(detailIssues, issue)
+					}
+					waiting = append(waiting, p.SourceJobID)
+					continue
 				}
 				// An optional date read can fail without discarding a complete
 				// list. A required description read still leaves the board truncated,
@@ -1305,7 +1319,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			waiting = retainWaiting(history.waiting, waiting, seenSrc)
 		}
 		if res.SitemapCount > 0 {
-			if pb.PrevSitemapCount > 0 && res.SitemapCount*2 < pb.PrevSitemapCount {
+			if res.SFListIssue != "" || pb.PrevSitemapCount > 0 && res.SitemapCount*2 < pb.PrevSitemapCount {
 				excluded = append(excluded, fmt.Sprintf("sf-sitemap-count:%d", pb.PrevSitemapCount))
 			} else {
 				excluded = append(excluded, fmt.Sprintf("sf-sitemap-count:%d", res.SitemapCount))
@@ -1338,6 +1352,12 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	if res.Truncated {
 		trunc = " truncated=1"
 	}
+	if res.SFListIssue != "" {
+		trunc += " list_issue=" + res.SFListIssue
+	}
+	if len(detailIssues) > 0 {
+		trunc += " detail_issue=" + strings.Join(detailIssues, ",")
+	}
 	if limited {
 		trunc += fmt.Sprintf(" waiting=%d", len(waiting))
 	}
@@ -1369,6 +1389,11 @@ func failedResult(b seed.Board, status, reason string) boardResult {
 
 func failBoard(ctx context.Context, opt Options, boardID int64, b seed.Board, err error) boardResult {
 	status, msg := classify(err)
+	if b.Platform == platform.SuccessFactors && status == "error" {
+		if issue := enterprise.SFPageIssue(err); issue != "" {
+			status, msg = issue, issue
+		}
+	}
 	reason := status
 	if status == "forbidden" {
 		reason = "http_403"
@@ -1569,6 +1594,10 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine)
 			checked[p.SourceJobID] = true
 			jobType, err := verifyPosting(ctx, opt.Client, src, pb, b, p)
 			if err != nil {
+				if b.Platform == platform.SuccessFactors && ctx.Err() == nil && enterprise.SFPageIssue(err) != "" {
+					line.Truncated = true
+					continue
+				}
 				if errors.Is(err, phenom.ErrDeferred) {
 					continue
 				}

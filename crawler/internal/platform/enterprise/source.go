@@ -19,7 +19,8 @@ import (
 type Source string
 type request func(string, []byte) ([]byte, error)
 type page struct {
-	width     int // measured HTML page size
+	sfIssue   string // unavailable SF page after any transport retry
+	width     int    // measured HTML page size
 	total     int
 	rows      []platform.Posting
 	pagesOnly bool
@@ -46,6 +47,9 @@ func (s Source) live(ctx context.Context, c *httpclient.Client, b platform.Board
 		ctx = httpclient.WithCareerRequestsNoRedirects(ctx)
 	}
 	return func(u string, body []byte) ([]byte, error) {
+		if s == platform.SuccessFactors && ctx.Err() != nil {
+			return nil, errors.Join(ctx.Err(), context.Canceled)
+		}
 		if !strings.HasPrefix(u, origin+"/") {
 			return nil, errInvalid
 		}
@@ -172,6 +176,12 @@ func pages(width, limit int, fetch func(int) (page, error)) (platform.Result, er
 		if err != nil {
 			return err
 		}
+		if p.sfIssue != "" {
+			fetched[i] = true // exhausted this offset, including during a repair pass
+			out.SFListIssue = p.sfIssue
+			out.Truncated = true
+			return nil
+		}
 		if p.total < 0 || p.total > 10000000 {
 			return errInvalid
 		}
@@ -246,6 +256,10 @@ func pages(width, limit int, fetch func(int) (page, error)) (platform.Result, er
 		}
 		return false
 	}
+	// A known hole cannot be repaired by rereading unrelated pages.
+	if out.SFListIssue != "" {
+		return out, nil
+	}
 	if n <= limit && (len(seen) < total || missingPage()) {
 		repairing = true
 		for i := 0; i < min(n, limit); i++ {
@@ -273,7 +287,7 @@ func pages(width, limit int, fetch func(int) (page, error)) (platform.Result, er
 			}
 		}
 	}
-	out.Truncated = n > limit || missingPage() || len(seen) != total || (only && !lastConfirmed)
+	out.Truncated = out.Truncated || n > limit || missingPage() || len(seen) != total || (only && !lastConfirmed)
 	return out, nil
 }
 

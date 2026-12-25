@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
 
@@ -104,7 +105,8 @@ func successFactorsSitemap(b platform.Board, read request) (platform.Result, err
 	if err != nil {
 		return platform.Result{}, err
 	}
-	locs, err := collectSitemapURLs(data, origin, b.Token, read)
+	var issue string
+	locs, err := collectSitemapURLs(data, origin, b.Token, read, &issue)
 	if err != nil {
 		return platform.Result{}, err
 	}
@@ -126,12 +128,13 @@ func successFactorsSitemap(b platform.Board, read request) (platform.Result, err
 		entries = append(entries, entry{id: id, slug: slug, url: origin + u.EscapedPath()})
 	}
 	if len(entries) == 0 {
-		return platform.Result{Truncated: true}, nil
+		return platform.Result{Truncated: true, SFListIssue: issue}, nil
 	}
 	res := platform.Result{
+		SFListIssue:  issue,
 		SitemapCount: len(entries),
 		PresentIDs:   make([]string, 0, len(entries)),
-		Truncated:    b.PrevSitemapCount > 0 && len(entries)*2 < b.PrevSitemapCount,
+		Truncated:    issue != "" || b.PrevSitemapCount > 0 && len(entries)*2 < b.PrevSitemapCount,
 	}
 	var sure, unclear []platform.Posting
 	for _, e := range entries {
@@ -165,9 +168,9 @@ func sfSitemapSignature(rawURL string) string {
 	return fmt.Sprintf("sf1:%x", sum)
 }
 
-func collectSitemapURLs(data []byte, origin, host string, read request) ([]string, error) {
+func collectSitemapURLs(data []byte, origin, host string, read request, issue *string) ([]string, error) {
 	if len(data) > sfMaxSitemapBytes {
-		return nil, errInvalid
+		return nil, httpclient.ErrResponseTooLarge
 	}
 	root, locs, err := parseSitemapXML(data)
 	if err != nil {
@@ -193,15 +196,21 @@ func collectSitemapURLs(data []byte, origin, host string, read request) ([]strin
 		}
 		subURL := origin + u.RequestURI()
 		subData, err := read(subURL, nil)
+		if reason := SFPageIssue(err); reason != "" {
+			*issue = reason
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
 		if len(subData) > sfMaxSitemapBytes {
-			return nil, errInvalid
+			*issue = "too_large"
+			continue
 		}
 		subRoot, subLocs, err := parseSitemapXML(subData)
 		if err != nil || subRoot != "urlset" {
-			return nil, errInvalid
+			*issue = "invalid_page"
+			continue
 		}
 		if len(all)+len(subLocs) > sfMaxSitemapURLs {
 			return nil, errInvalid

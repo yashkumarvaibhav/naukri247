@@ -199,7 +199,7 @@ func (line *VerifyLine) countSample(ctx context.Context, c *httpclient.Client, s
 					detailErr = nil
 					continue
 				}
-				if errors.Is(detailErr, phenom.ErrDeferred) {
+				if errors.Is(detailErr, phenom.ErrDeferred) || line.Board.Platform == platform.SuccessFactors && ctx.Err() == nil && enterprise.SFPageIssue(detailErr) != "" {
 					s.flag("incomplete_detail")
 					detailErr = nil
 					continue

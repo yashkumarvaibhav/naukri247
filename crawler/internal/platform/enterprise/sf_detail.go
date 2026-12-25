@@ -33,8 +33,8 @@ func sfDetail(b platform.Board, p *platform.Posting, read request, final *string
 	publicID, slug, _ := sfJobPathParts(original.Path)
 	row := *p
 	if id != publicID {
-		row.Title = ""
-	} // require a heading from the destination itself
+		row.Title = "" // Require a heading from the destination itself.
+	}
 	if err := htmlDetail(data, &row); err != nil {
 		return err
 	}

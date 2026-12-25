@@ -28,7 +28,11 @@ func TestSFListTransport(t *testing.T) {
 			}
 			return fmt.Appendf(nil, `Page %d of 7<table><tr><td><a href="/job/Engineer/%d/">Software Engineer</a></td></tr></table>`, i, i), nil
 		})
-		if err != nil || attempts != 2 || res.Truncated != persistent || len(res.Postings) != 7-map[bool]int{true: 1}[persistent] {
+		want := 7
+		if persistent {
+			want--
+		}
+		if err != nil || attempts != 2 || res.Truncated != persistent || len(res.Postings) != want {
 			t.Errorf("persistent=%t err=%v attempts=%d truncated=%t rows=%d", persistent, err, attempts, res.Truncated, len(res.Postings))
 		}
 	}
