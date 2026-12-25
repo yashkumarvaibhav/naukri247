@@ -82,12 +82,13 @@ final class SqlGate implements AutoCloseable {
     return new DelegatingDataSource(source) {
       @Override
       public Connection getConnection() throws SQLException {
-        return watch(Connection.class, super.getConnection(), null);
+        return watch(Connection.class, super.getConnection(), null, null);
       }
     };
   }
 
-  private static <T> T watch(Class<T> type, T target, String prepared) {
+  /** Statements hand out the watched connection, because Spring compares it with its own. */
+  private static <T> T watch(Class<T> type, T target, String prepared, Connection owner) {
     return type.cast(
         Proxy.newProxyInstance(
             SqlGate.class.getClassLoader(),
@@ -95,6 +96,7 @@ final class SqlGate implements AutoCloseable {
             (self, method, args) -> {
               String name = method.getName();
               if (name.equals("equals")) return self == args[0];
+              if (name.equals("getConnection")) return owner;
               String text = args != null && args[0] instanceof String first ? first : prepared;
               boolean runs = name.startsWith("execute") && text != null;
               if (runs) pass(text, false);
@@ -106,9 +108,10 @@ final class SqlGate implements AutoCloseable {
               }
               if (runs) pass(text, true);
               if (name.equals("prepareStatement"))
-                return watch(PreparedStatement.class, (PreparedStatement) result, text);
+                return watch(
+                    PreparedStatement.class, (PreparedStatement) result, text, (Connection) self);
               if (name.equals("createStatement"))
-                return watch(Statement.class, (Statement) result, null);
+                return watch(Statement.class, (Statement) result, null, (Connection) self);
               return result;
             }));
   }
