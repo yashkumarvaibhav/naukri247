@@ -21,7 +21,7 @@ const enabled = async (page: Page): Promise<boolean> => (await (await page.reque
 
 /** Another browser, without the person's session. */
 async function stranger(browser: Browser, options: BrowserContextOptions = {}): Promise<Page> {
-  const context = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 360, height: 800 }, ...options });
+  const context = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 360, height: 800 }, reducedMotion: "reduce", ...options });
   await onlyLoopback(context);
   return context.newPage();
 }
@@ -31,7 +31,9 @@ async function capture(page: Page, info: TestInfo, name: string): Promise<void> 
   const width = widthOf(info);
   await page.setViewportSize({ width, height: 800 });
   for (const theme of ["dark", "light"]) {
-    await page.locator("html").evaluate((html, value) => html.setAttribute("data-theme", value), theme);
+    if (await page.locator("html").getAttribute("data-theme") !== theme) await page.getByRole("button", { name: /theme$/ }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await page.mouse.move(0, 0);
     await page.evaluate(() => document.fonts.ready);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: info.outputPath(`branded-page-${name}-${width}-${theme}.png`), fullPage: true });
@@ -46,7 +48,7 @@ test("a scanner that only opens the link changes nothing, the page itself does",
 
   const visitor = await stranger(browser);
   const sent: string[] = [];
-  visitor.on("request", (seen) => { if (seen.method() === "POST") sent.push(new URL(seen.url()).pathname); });
+  visitor.on("request", (seen) => { if (seen.method() === "POST" && !seen.url().endsWith("/theme")) sent.push(new URL(seen.url()).pathname); });
   // The headers as they leave the browser. The address holds the key and must not travel with other requests.
   const network = await visitor.context().newCDPSession(visitor);
   const paths = new Map<string, string>(), referrers: { id: string; from: string }[] = [];
@@ -132,26 +134,5 @@ test("old and changed links show one calm page, a lost connection offers another
   await visitor.goto(link);
   await expect(wrong).toBeVisible();
   expect(await visitor.locator("main").innerText()).toBe(text);
-  await visitor.context().close();
-});
-
-// TEMPORARY, removed before handoff: shows which requests name the full address without the preloads.
-test("control without the font preloads", async ({ page, request, browser }, info) => {
-  const link = await subscribed(page, request, `control-${info.project.name}`);
-  const visitor = await stranger(browser);
-  await visitor.route("**/alerts/off?*", async (route) => {
-    if (route.request().method() !== "GET") return route.continue();
-    const response = await route.fetch();
-    await route.fulfill({ response, body: (await response.text()).replace(/<link rel="preload"[^>]+>/g, "") });
-  });
-  const network = await visitor.context().newCDPSession(visitor);
-  const paths = new Map<string, string>(), seen: { id: string; from: string }[] = [];
-  network.on("Network.requestWillBeSent", ({ requestId, request: sent }) => paths.set(requestId, new URL(sent.url).pathname + " planned " + (sent.headers["Referer"] ?? "none").replace(/key=.*/, "KEY") + " " + sent.referrerPolicy));
-  network.on("Network.requestWillBeSentExtraInfo", ({ requestId, headers }) => seen.push({ id: requestId, from: (headers["Referer"] ?? headers["referer"] ?? "none").replace(/key=.*/, "KEY") }));
-  await network.send("Network.enable");
-  await visitor.goto(link);
-  await expect(visitor.getByRole("heading", { name: "Job alerts are off" })).toBeVisible();
-  await visitor.waitForTimeout(500);
-  for (const { id, from } of seen) console.log(`CONTROL ${paths.get(id)} | sent ${from}`);
   await visitor.context().close();
 });

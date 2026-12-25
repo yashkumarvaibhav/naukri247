@@ -1241,7 +1241,8 @@ Sign up and sign in are separate. The account identity remains the normalized **
     address, a complete profile and the current Terms. Otherwise the page points to Account settings.
   - Old, changed, foreign and deleted accounts' links get one identical answer that points to Account settings.
   - The key stays in the query, because the Worker's request logs redact the query and keep the path. The page
-    sends `Referrer-Policy: strict-origin`, and the Worker passes the key to the API in a request body.
+    sends `Referrer-Policy: strict-origin` and preloads its fonts without a referrer, because Chromium otherwise names the
+    full address in the font requests of an inline stylesheet. The Worker passes the key to the API in a request body.
 - **AL-6 Branded mails (D-208).** `NAUKRI247_BRANDED_MAILS=on` sends every mail as HTML with a plain-text version of
   the same content. Off by default: subjects, texts and provider requests are then exactly those from before.
   - Mails are template files in the API's resources. Every value is escaped, links are http or https only, and a
