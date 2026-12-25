@@ -204,31 +204,38 @@ func splitRoleSkills(text, primary string) (required, preferred, duties []string
 		duties = append([]string(nil), dutiesList...)
 		sort.Strings(duties)
 	}
-	// Count the distinct direct evidence once, before adding any duties.
+	// Apply the role policy before checking whether any direct requirement
+	// remains. A name in both direct lists counts only once.
 	for name := range req {
-		delete(pref, name)
+		if coverageSkills.PreferredOnly(name, primary) {
+			delete(req, name)
+			pref[name] = true
+		} else {
+			delete(pref, name)
+		}
 	}
 	if len(req) > 0 {
 		requiredSource = "rules"
 	}
-	if len(req)+len(pref) < 3 {
+	thin := len(req)+len(pref) < 3
+	if len(req) == 0 || thin {
 		for _, name := range duties {
-			if !req[name] && !coverageSkills.PreferredOnly(name, primary) {
-				requiredSource = "duties"
+			// When filling an empty required list with three or more
+			// preferences, leave explicitly preferred names in place.
+			if req[name] || (!thin && pref[name]) {
+				continue
 			}
+			if coverageSkills.PreferredOnly(name, primary) {
+				pref[name] = true
+				continue
+			}
+			requiredSource = "duties"
 			req[name] = true
 			delete(pref, name)
 		}
 	}
 	for name := range req {
-		if coverageSkills.PreferredOnly(name, primary) {
-			pref[name] = true
-		} else {
-			required = append(required, name)
-		}
-	}
-	if len(required) == 0 {
-		requiredSource = ""
+		required = append(required, name)
 	}
 	sort.Strings(required)
 	for name := range pref {

@@ -100,10 +100,15 @@ construction cue such as “services in Go” counts in the extraction reader. C
   give required evidence. Other work supplies up to 40 distinct skills in posting order,
   stored sorted in `details.skills_duties`. Keep employer and product descriptions, perks,
   legal and fraud notices, links, degree fields and other teams’ tools out of the lists.
-- Below three distinct direct names across required and preferred, add duties to required.
-  Otherwise keep duties separate. Give the combined list source `duties` and medium
-  confidence if a duty added a requirement. A repeated direct requirement alone leaves
-  the list at high confidence. Retain the sorted duty names separately for provenance.
+- Apply the job and role rules below before counting distinct direct names across both
+  lists. Supplement from duties when no direct requirement remains (including broad-only
+  requirements moved to preferred) or the distinct total is below three. In the first
+  case, if three or more preferences exist, keep each preferred even when repeated in
+  duties. Apply the same field and craft rules to added duties. Keep duties
+  separate when at least one direct requirement and three distinct direct names exist.
+  Use source `duties` and medium confidence only if a duty adds a requirement. A repeated
+  direct requirement alone leaves the list at high confidence. Retain the sorted duty
+  names separately for provenance.
 - Use the job-only `JobKind` on each registry row. Fields are always preferred. Crafts
   follow the ordinary evidence rules on a primary `product_management` or
   `technical_program` role and are preferred elsewhere. Specific and unmarked rows
