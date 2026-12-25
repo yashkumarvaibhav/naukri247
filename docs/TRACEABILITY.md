@@ -1627,7 +1627,9 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
   cover allowlisting, signed and paced requests, caps, redirects, robots and signature reuse.
 - **CR-5, CR-6, CR-7, CR-8, CR-9.** `crawl/run.go` and `crawl/admission.go` pass proven jobs through
   the existing filters. `crawl/convert.go` excludes shared destinations from URL matching.
-  `TestSections`, `TestRows`, `TestLinks`, `TestReject`, `TestLocalEvidence`, `TestNoSlugOrPortalHandoff`
-  and `store/TestCareerPageClosesOnlyComplete` cover proof, fields, identity and expiry.
-  `cmd/naukri247-inspect/TestInspectCareerFiles` covers rooted offline replay and Unicode output.
-  See [implementation report](reports/own-page-reader.md).
+  `TestSections`, `TestRows`, `TestLinks`, `TestReject`, `TestLocalEvidence`, `TestNoSlugOrPortalHandoff`,
+  `TestLinksTitleMatchingAndMarkupFallback`, `TestPageSectionsPageWideApplyAndEvidence`,
+  `TestJSONTwoFieldsWithoutDuties`, `TestLocationCleaning` and `store/TestCareerPageClosesOnlyComplete`
+  cover proof, fields, identity and expiry. `crawler/internal/store/extraction_migrate_test.go:12`
+  expects migration `041`. `cmd/naukri247-inspect/TestInspectCareerFiles` covers rooted offline
+  replay and Unicode output. See [implementation report](reports/own-page-reader.md).

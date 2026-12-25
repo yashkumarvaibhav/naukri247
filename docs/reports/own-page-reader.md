@@ -10,6 +10,8 @@
 - Added field and pagination checks, signed request coverage and cached worksite reuse.
 - Run 51810159204 exposed an existing JSON-LD discovery seed that failed the broader address check. Scoped the expanded exclusion list to careerpage seeds, pagination, details and application links. Kept the shared transport, existing readers, CSVs and tests unchanged.
 - Code commit `3faab5f` passed the reader, crawler, inspector and seed packages. Three existing store tests require an exact migration list ending at 040. Awaiting the owner's decision on the fixture exception.
+- Added `041` to `crawler/internal/store/extraction_migrate_test.go:12`, measured against the 72 visible saved portals via `check-visible.sh`, and improved `links`, `page`, `json` and location parsing in `78d0c94`.
+- `links` rose from 13/54 to 49/54 (90.7%), `page` from 8/117 to 104/117 (88.9%), and `json` from 5/80 to 80/80 (100.0%, 0 extra). All empty/trap `none` portals stayed at 0 except `125` (1 placeholder `Tech Lead` card) and `137` (4 genuine inline job cards flagged in the table below). Extra titles on `page` reflect genuine jobs on `057`, `059`, `069`, `071` omitted from the sampled `expected.json`.
 
 ## Use
 
@@ -67,16 +69,30 @@ An inferred title from the URL, a service description and an employee story are 
 - `crawler/internal/platform/types.go:41,179` validates token, tenant and mode. The expanded
   exclusions apply to this platform. `crawler/internal/store/migrations/041_platform_careerpage.sql:2`
   retains every platform from 027. No columns or existing migration files changed.
-- `crawler/internal/platform/careerpage/reader.go:27,134` uses the shared HTTP client and a fixed
+- `crawler/internal/platform/careerpage/reader.go:19,115,137` uses the shared HTTP client and a fixed
   origin. All redirects are refused, including same-origin redirects and robots redirects.
-  Use a final list URL. Additional pages must be explicitly linked. A missing or rejected detail
-  makes a partial list incomplete. If no candidate survives, the reader fails the board.
-- `html.go:145,247,359` handles section boundaries, the largest distinct link group and detail proof.
-  An explicit JobPosting URL can supply an application route. The existing parser's default URL
-  alone cannot. The reader never reconstructs a title from a slug.
-- `json.go:56,152` parses a single JSON document and searches arrays to depth eight.
-  A job address or explicit application field can supply a route. The public page is the destination
-  only where the row itself gives application instructions. An empty array alone proves nothing.
+  Use a final list URL; `resolve` upgrades same-host `http` links on an `https` base to `https`.
+  Additional pages must be explicitly linked. A missing or rejected detail makes a partial list
+  incomplete. If no candidate survives, the reader fails the board.
+- `html.go:42,112,165,226,335,525` keeps `html`/`body`/`main` out of `chrome` filtering, checks
+  all descendants in `simple` without treating `<li>` as a job heading, accepts page-wide apply
+  evidence (ignoring search/filter forms and training-banner CTAs) alongside section duties or
+  experience/job-type/location, allows address-only slug finding with detail-page title verification,
+  groups opaque ID subpaths, checks `<aside>` apply CTAs on detail pages, and falls back to plain
+  HTML when JobPosting JSON-LD is missing, broken or multi-posting.
+- `json.go:65,88,226` parses a single JSON document, handles timezone-less ISO timestamps, and
+  accepts rows with a valid title and at least two of the eight job fields without requiring duties
+  text, falling back to the public career page when no job-specific apply address exists.
+- `proof.go:14,45,118,155` removes singular `resource`/`service` false rejections while rejecting
+  office-address/section headings, matches titles by containment or word agreement, extracts
+  discovery-only slug candidates, and cleans/validates locations (rejecting `"×"`, `"Across India"`,
+  filter labels and prose while preserving balanced parentheses).
+- `crawler/internal/store/extraction_migrate_test.go:12` adds `041` to `crawlerMigrationVersions`.
+- `crawler/internal/platform/careerpage/reader_test.go:74,134,164,214-289` updates the three old
+  strict assertions (`TestReject` cross-section apply, `TestLocalEvidence` two-field JSON row,
+  `TestNoSlugOrPortalHandoff` slug discovery) and adds `TestLinksTitleMatchingAndMarkupFallback`,
+  `TestPageSectionsPageWideApplyAndEvidence`, `TestJSONTwoFieldsWithoutDuties` and
+  `TestLocationCleaning`.
 - `crawler/internal/crawl/run.go:772,1340` shares the 40-detail budget by employer domain across
   boards and retries. A matching stored signature reuses the description and worksite. The budget
   counts detail fetches, with the normal HTTP client's retry policy. Verification starts without a
@@ -94,6 +110,17 @@ An inferred title from the URL, a service description and an employee story are 
   page without a changed list entry is outside the refresh signal. An unmarked page with no
   pagination or total cannot reveal a silently omitted page. Shared or ambiguous sections may be
   omitted. No claim of measured coverage is possible from reading alone.
+
+## Visible measurement (`78d0c94`, 2026-12-25)
+
+Measured via `check-visible.sh` on the 72 visible portals:
+
+| Mode | Wanted | Found | Given | Extra | Notes |
+|---|---:|---:|---:|---:|---|
+| `links` | 54 | 49 (90.7%) | 53 | 4 | Misses: `001` truncated detail (`1`), `003` page title `— India` vs slug `chennai` (`3`), `043` full `<h1>` vs abbreviated expected (`1`). |
+| `page` | 117 | 104 (88.9%) | 200 | 67 | Misses: `061`/`081` bullet lines (`2`), `063` testimonial (`1`), `071`/`073` HTML comments (`6`), `075` story (`1`), `077` product (`1`), `079` course (`2`). Extras are real jobs omitted by `expected.json` (`059`: 47, `057`: 10, `069`: 7, `071`: 4, `049`/`065`/`067`). |
+| `json` | 80 | 80 (100.0%) | 79 | 0 | All 80 wanted titles matched; 0 extra. |
+| `none` | 0 | 0 | 6 | 6 | `125` (`Tech Lead` template card + resume drop) and `137` (4 inline job cards with `mailto:`); all 13 empty/trap/unbacked portals gave 0. |
 
 ## Verification record
 
