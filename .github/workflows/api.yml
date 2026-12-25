@@ -184,8 +184,251 @@ jobs:
       - name: Build production Worker with generated page scripts
         working-directory: web
         run: npm run build
-      - name: Repeat connected sign-in on both projects
+      - name: Cold homepage recovers through the production Worker
         working-directory: web
         env:
           NAUKRI247_ACCOUNT_CI: '1'
-        run: npx playwright test browser/waiting.spec.ts --grep "password sign-in and the Google callback" --repeat-each=500
+          NAUKRI247_WORKER_BUILD: production
+          NAUKRI247_COLD_CATALOG: '1'
+          CI_BROWSER_CRAWLER_URL: postgresql://naukri247_crawler:ephemeral-ci-crawler-only@127.0.0.1:5432/naukri247_browser
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/cold-catalog
+        run: |
+          # First browser step. The API process has not served /api/stats yet, and this Worker
+          # has no edge entry, so a revoked read renders the saved list.
+          set +e
+          npx playwright test browser/stats-home.spec.ts --grep "stored lease" --project=desktop-1280 --output=test-results/cold-catalog
+          code=$?
+          set -e
+          psql "$CI_BROWSER_CRAWLER_URL" -X -q -v ON_ERROR_STOP=1 -c "GRANT SELECT ON jobs.published_jobs, jobs.catalog_status, jobs.catalog_activity TO naukri247_api"
+          psql "$CI_BROWSER_CRAWLER_URL" -X -q -v ON_ERROR_STOP=1 -c "DELETE FROM jobs.catalog_leases WHERE run_id = '44444444-4444-4444-8444-444444444444'"
+          exit "$code"
+      - name: Production tracker flow and screenshots at 360px and 1440px
+        working-directory: web
+        env:
+          NAUKRI247_ACCOUNT_CI: '1'
+          NAUKRI247_WORKER_BUILD: production
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/production-tracker
+        run: npx playwright test browser/tracker.spec.ts --output=test-results/production-tracker
+      - uses: actions/upload-artifact@v4
+        with:
+          name: naukri247-tracker-${{ github.sha }}
+          retention-days: 30
+          path: web/test-results/production-tracker/**/tracker-*-*-*.png
+          if-no-files-found: error
+      - name: Connected Worker-to-API account flows at 360px and desktop
+        working-directory: web
+        env:
+          NAUKRI247_ACCOUNT_CI: '1'
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/connected
+        run: npm run test:browser -- --output=test-results/connected
+      - name: Production Worker connected accounts, profile, private jobs and privacy (no skipped tests)
+        working-directory: web
+        env:
+          NAUKRI247_ACCOUNT_CI: '1'
+          NAUKRI247_WORKER_BUILD: production
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/production-connected
+        run: npx playwright test browser/resume.spec.ts browser/accounts.spec.ts browser/profile.spec.ts browser/profile-view.spec.ts browser/private-jobs.spec.ts browser/live-jobs.spec.ts browser/panel-interaction.spec.ts browser/workspace.spec.ts browser/waiting.spec.ts browser/job-facts.spec.ts browser/owner-walkthrough.spec.ts browser/shared-preview.spec.ts browser/origin-alias.spec.ts browser/preview.spec.ts browser/privacy.spec.ts browser/theme-palette.spec.ts browser/stats-home.spec.ts browser/landing.spec.ts browser/polish.spec.ts browser/fresher-filter.spec.ts browser/for-you.spec.ts browser/last-checked.spec.ts browser/coverage.spec.ts browser/admin-dashboard.spec.ts browser/usage-intake.spec.ts browser/owner-admin-only.spec.ts browser/alerts-off.spec.ts browser/branded-emails.spec.ts --output=test-results/production-connected
+      - name: Production Worker admin UI rebuild gallery and assertions at 1440px and 390px
+        working-directory: web
+        env:
+          NAUKRI247_ACCOUNT_CI: '1'
+          NAUKRI247_WORKER_BUILD: production
+          NAUKRI247_ADMIN_GALLERY: '1'
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/admin-gallery
+        run: npx playwright test browser/admin-gallery.spec.ts --project=desktop-1280 --output=test-results/admin-gallery
+      - name: Refresh the private catalog twice without a release, then exercise a jobs-only outage
+        working-directory: web
+        env:
+          CI_BROWSER_CRAWLER_URL: postgresql://naukri247_crawler:ephemeral-ci-crawler-only@127.0.0.1:5432/naukri247_browser
+        run: |
+          catalog="$RUNNER_TEMP/naukri247-outage-catalog/outage-catalog.v1"
+          test ! -e "$catalog"
+          for version in Initial Current; do
+            before=$(stat -c %i "$catalog" 2>/dev/null || true)
+            psql "$CI_BROWSER_CRAWLER_URL" -X -q -v ON_ERROR_STOP=1 -v title="Outage CI $version Private Row" <<'SQL'
+            BEGIN;
+            UPDATE jobs.jobs
+               SET title = :'title', locations = ARRAY[chr(160), chr(8239), chr(65279),
+                   chr(160) || 'Bengaluru Unicode Fixture' || chr(12288)]
+             WHERE id = 9024;
+            INSERT INTO jobs.companies (name, domain) VALUES (chr(8239) || chr(65279), 'unicode-outage-fixture.example')
+            ON CONFLICT (domain) DO NOTHING;
+            UPDATE jobs.jobs SET title = chr(160) || chr(12288), locations = ARRAY[chr(160)],
+                   company_id = (SELECT id FROM jobs.companies WHERE domain = 'unicode-outage-fixture.example')
+             WHERE id = 9023;
+            INSERT INTO jobs.crawl_runs (started_at, finished_at, catalog_refreshed_at, notes)
+            VALUES (now(), now(), now(), 'browser-outage-fixture');
+            COMMIT;
+          SQL
+            for attempt in $(seq 1 30); do
+              after=$(stat -c %i "$catalog" 2>/dev/null || true)
+              if [[ -n "$after" && "$after" != "$before" ]]; then break; fi
+              sleep 1
+            done
+            test -n "$after" && test "$after" != "$before"
+          done
+          test "$(stat -c %a "$catalog")" = 600
+          # A newer qualifying candidate with a future confirmation must reach the publisher's
+          # validation and leave the Worker-readable bytes from the previous refresh in place.
+          sha256sum "$catalog" > "$RUNNER_TEMP/naukri247-outage-valid.sha256"
+          log="$RUNNER_TEMP/naukri247-ci-api.log"
+          failures=$(grep -Fc 'Outage catalog refresh failed' "$log" || true)
+          psql "$CI_BROWSER_CRAWLER_URL" -X -q -v ON_ERROR_STOP=1 <<'SQL'
+          BEGIN;
+          UPDATE jobs.job_sources SET last_seen_at = now() + interval '2 days' WHERE job_id = 9024;
+          INSERT INTO jobs.crawl_runs (started_at, finished_at, catalog_refreshed_at, notes)
+          VALUES (now(), now(), now(), 'browser-outage-invalid-fixture');
+          COMMIT;
+          SQL
+          for attempt in $(seq 1 30); do
+            failed=$(grep -Fc 'Outage catalog refresh failed' "$log" || true)
+            if (( failed > failures )); then break; fi
+            sleep 1
+          done
+          (( failed > failures ))
+          sha256sum --check --status "$RUNNER_TEMP/naukri247-outage-valid.sha256"
+          psql "$CI_BROWSER_CRAWLER_URL" -X -v ON_ERROR_STOP=1 -c 'REVOKE SELECT ON jobs.published_jobs FROM naukri247_api'
+          NAUKRI247_ACCOUNT_CI=1 NAUKRI247_JOBS_DOWN=1 PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/jobs-down npx playwright test browser/jobs-fallback.spec.ts browser/theme-palette.spec.ts --output=test-results/jobs-down
+          NAUKRI247_WORKER_BUILD=production NAUKRI247_ACCOUNT_CI=1 NAUKRI247_JOBS_DOWN=1 PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/production-jobs-down npx playwright test browser/jobs-fallback.spec.ts browser/theme-palette.spec.ts --output=test-results/production-jobs-down
+          # Restore the standard live fixture before validating the session for the stopped-API drill.
+          NAUKRI247_CI_CRAWLER_PASSWORD=ephemeral-ci-crawler-only java \
+            -cp "../api/target/test-classes:../api/target/classes:$(cat ../api/target/ci-classpath)" \
+            tech.naukri247.accounts.JobSeed jdbc:postgresql://127.0.0.1:5432/naukri247_browser
+          psql "$CI_BROWSER_CRAWLER_URL" -X -q -v ON_ERROR_STOP=1 <<'SQL'
+          BEGIN;
+          DELETE FROM jobs.crawl_runs WHERE notes IN ('browser-outage-fixture', 'browser-outage-invalid-fixture');
+          GRANT SELECT ON jobs.published_jobs TO naukri247_api;
+          COMMIT;
+          SQL
+          if grep -Fq 'Outage CI Current Private Row' "$RUNNER_TEMP/naukri247-ci-api.log" ||
+             grep -RFq 'Outage CI Current Private Row' .cloudflare/output/v0 data; then
+            echo 'Private catalog marker was written to logs or build input/output'
+            exit 1
+          fi
+      - name: Save a valid account session, then prove the stopped API fails closed
+        working-directory: web
+        run: |
+          PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/outage-setup NAUKRI247_ACCOUNT_CI=1 NAUKRI247_OUTAGE_SETUP=1 NAUKRI247_OUTAGE_SAVE="$RUNNER_TEMP/naukri247-outage-state.json" npx playwright test browser/outage-session.spec.ts --project=desktop-1280 --output=test-results/outage-setup
+          NAUKRI247_WORKER_BUILD=production PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/production-outage-setup NAUKRI247_ACCOUNT_CI=1 NAUKRI247_OUTAGE_SETUP=1 NAUKRI247_OUTAGE_SAVE="$RUNNER_TEMP/naukri247-outage-state.json" npx playwright test browser/outage-session.spec.ts --project=desktop-1280 --output=test-results/production-outage-setup
+          kill "$(cat "$RUNNER_TEMP/naukri247-ci-api.pid")"
+          for i in $(seq 1 20); do
+            if ! curl -fsS http://127.0.0.1:8788/api/auth/bootstrap > /dev/null; then break; fi
+            sleep 1
+          done
+          PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/outage NAUKRI247_OUTAGE_STORAGE="$RUNNER_TEMP/naukri247-outage-state.json" npx playwright test browser/account-unavailable.spec.ts --output=test-results/outage
+          NAUKRI247_WORKER_BUILD=production PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/production-outage NAUKRI247_OUTAGE_STORAGE="$RUNNER_TEMP/naukri247-outage-state.json" npx playwright test browser/account-unavailable.spec.ts browser/privacy.spec.ts --grep-invert 'signup states' --output=test-results/production-outage
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: naukri247-accounts-browser-${{ github.sha }}
+          retention-days: 7
+          path: |
+            web/test-results/
+            web/playwright-report/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: naukri247-job-facts-${{ github.sha }}
+          retention-days: 7
+          path: |
+            web/test-results/production-connected/**/facts-*-mobile-360.png
+            web/test-results/production-connected/**/facts-*-desktop-1280.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: naukri247-owner-walkthrough-${{ github.sha }}
+          retention-days: 7
+          path: |
+            web/test-results/production-connected/**/walkthrough-*-1280.png
+            web/test-results/production-connected/**/walkthrough-*-1440.png
+            web/test-results/production-connected/**/walkthrough-*-1920.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: naukri247-release-review-${{ github.sha }}
+          retention-days: 7
+          path: |
+            web/test-results/production-connected/**/resume-*.png
+            web/test-results/production-connected/**/privacy-*.png
+            web/test-results/production-connected/**/profile-01-unsaved-basics-*.png
+            web/test-results/production-connected/**/profile-09-saved-student-*.png
+            web/test-results/production-connected/**/profile-15-load-unavailable-*.png
+            web/test-results/production-connected/**/profile-16-revoked-scrubbed-*.png
+            web/test-results/production-connected/**/profile-view-*.png
+            web/test-results/production-outage/**/account-unavailable-*.png
+            web/test-results/production-connected/**/live-*.png
+            web/test-results/production-connected/**/shared-*.png
+            web/test-results/production-connected/**/theme-*.png
+            web/test-results/production-connected/**/panel-*.png
+            web/test-results/production-jobs-down/**/theme-*.png
+            web/test-results/production-jobs-down/**/fallback-*.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: naukri247-polish-${{ github.sha }}
+          retention-days: 7
+          path: web/test-results/production-connected/**/polish-*.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: naukri247-fresher-filter-${{ github.sha }}
+          retention-days: 7
+          path: web/test-results/production-connected/**/fresher-*.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: naukri247-for-you-${{ github.sha }}
+          retention-days: 7
+          path: web/test-results/production-connected/**/for-you-*.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: naukri247-search-preferences-${{ github.sha }}
+          retention-days: 7
+          path: web/test-results/production-connected/**/search-preferences-*.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: naukri247-account-settings-${{ github.sha }}
+          retention-days: 7
+          path: web/test-results/production-connected/**/account-settings-*.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: naukri247-branded-emails-${{ github.sha }}
+          retention-days: 30
+          path: web/test-results/production-connected/**/branded-*.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: naukri247-last-checked-${{ github.sha }}
+          retention-days: 7
+          path: web/test-results/production-connected/**/last-checked-*.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: naukri247-coverage-${{ github.sha }}
+          retention-days: 30
+          path: web/test-results/production-connected/**/coverage-*-*.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: naukri247-admin-dashboard-${{ github.sha }}
+          retention-days: 30
+          path: web/test-results/production-connected/**/admin-dashboard-*.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: naukri247-admin-gallery-${{ github.sha }}
+          retention-days: 14
+          path: web/test-results/admin-gallery/gallery/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: naukri247-landing-${{ github.sha }}
+          retention-days: 30
+          path: web/test-results/production-connected/**/landing-*-*.png
+          if-no-files-found: error
+      - name: Committed Java source matches CI formatting
+        run: git diff --exit-code -- api/src
