@@ -23,6 +23,12 @@ func measureHiddenTech(t *testing.T, s *Store) {
 			t.Fatal(err)
 		}
 	}
+	exec("SET LOCAL jit = off")
+	var jit string
+	if err := tx.QueryRow(ctx, "SHOW jit").Scan(&jit); err != nil || jit != "off" {
+		t.Fatalf("expected jit off, got %q: %v", jit, err)
+	}
+	t.Logf("hidden-tech SHOW jit=%s", jit)
 	if err = lockJobWrites(ctx, tx); err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +64,8 @@ func measureHiddenTech(t *testing.T, s *Store) {
 	match = strings.Replace(match, "FROM jobs.published_jobs AS p", "FROM jobs.baseline_jobs AS p", 1)
 	match = strings.Replace(match, "JOIN jobs.jobs AS j ON p.id = j.id", "JOIN jobs.jobs AS j ON p.id = j.id LEFT JOIN jobs.job_roles r ON r.job_id=j.id", 1)
 	exec("CREATE VIEW jobs.baseline_matching_jobs" + match)
-	queries := []struct{ name, query string }{
+	type reader struct{ name, query string }
+	queries := []reader{
 		{"counts", `SELECT count(*),count(DISTINCT company),count(*) FILTER (WHERE job_type='full-time'),
  count(*) FILTER (WHERE job_type='internship') FROM jobs.published_jobs`},
 		{"list", `SELECT id,title,company,domains,locations,experience_min,experience_max,job_type,posted_at,listed_at,fresher_friendly
@@ -70,6 +77,21 @@ func measureHiddenTech(t *testing.T, s *Store) {
 		{"alerts", `SELECT id,title,company,locations,experience_min,experience_max,subdomains,skills_required,skills_preferred
  FROM jobs.published_matching_jobs WHERE NOT resolved_tech AND id>0 AND id<=22900 AND first_seen_at>'2020-01-01' ORDER BY id LIMIT 200`},
 	}
+	// Keep the exact projection on main for the admin comparison. Its
+	// Published filter only inspected staff hides and board quarantine.
+	oldAdmin, err := migrations.FS.ReadFile("033_admin_catalog_views.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, _, _ := strings.Cut(string(oldAdmin), "CREATE VIEW jobs.catalog_admin_sources")
+	exec(strings.Replace(admin, "VIEW jobs.catalog_admin_jobs ", "VIEW jobs.baseline_admin_jobs ", 1))
+	queries = append(queries,
+		reader{"admin-list", `SELECT id,title,company,board_id,board_platform,hidden,quarantined,
+ override_needs_review,publication_reason,publication_roles,publication_lead
+ FROM jobs.catalog_admin_jobs WHERE id<9223372036854775807 ORDER BY id DESC LIMIT 51`},
+		reader{"admin-count", "SELECT count(*) FROM jobs.catalog_admin_jobs"},
+		reader{"admin-published", "SELECT count(*) FROM jobs.catalog_admin_jobs WHERE publication_reason <> 'unpublished'"},
+	)
 	timing := func(query string) float64 {
 		var raw []byte
 		if err := tx.QueryRow(ctx, "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) "+query).Scan(&raw); err != nil {
@@ -84,12 +106,56 @@ func measureHiddenTech(t *testing.T, s *Store) {
 		}
 		return plans[0].Time + plans[0].Planning
 	}
+	plan := func(name, query string, checkScan bool) {
+		rows, err := tx.Query(ctx, "EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF) "+query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var lines []string
+		var scan, gate string
+		for rows.Next() {
+			var line string
+			if err := rows.Scan(&line); err != nil {
+				t.Fatal(err)
+			}
+			lines = append(lines, line)
+			if strings.Contains(line, "Scan ") {
+				scan = line
+			}
+			if strings.Contains(line, "Filter:") && strings.Contains(line, "tech_unsure") && strings.Contains(line, "NOT ") &&
+				strings.Contains(scan, " on jobs ") && !strings.Contains(line, "Join Filter:") {
+				gate = scan + " " + strings.TrimSpace(line)
+			} else if gate != "" && strings.Contains(line, "Rows Removed by Filter: 2900") {
+				gate += " " + strings.TrimSpace(line)
+
+			}
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		if checkScan && gate != "" && (name != "counts" || strings.Contains(gate, "Rows Removed by Filter: 2900")) {
+			t.Logf("hidden-tech %s off scan %s", name, strings.TrimSpace(gate))
+			return
+		}
+		t.Logf("hidden-tech plan %s\n%s", name, strings.Join(lines, "\n"))
+		if checkScan {
+			t.Errorf("%s has no unsure gate on the jobs scan", name)
+		}
+	}
 	for _, q := range queries {
 		base := strings.ReplaceAll(q.query, "jobs.published_", "jobs.baseline_")
 		base = strings.Replace(base, "NOT resolved_tech AND ", "", 1)
-		var equal bool
-		if err := tx.QueryRow(ctx, "SELECT ARRAY(SELECT to_jsonb(a) FROM ("+base+") a) = ARRAY(SELECT to_jsonb(b) FROM ("+q.query+") b)").Scan(&equal); err != nil || !equal {
-			t.Fatalf("%s off differs: %v", q.name, err)
+		isAdmin := strings.HasPrefix(q.name, "admin-")
+		base = strings.Replace(base, "jobs.catalog_admin_jobs", "jobs.baseline_admin_jobs", 1)
+		base = strings.Replace(base, ",publication_reason,publication_roles,publication_lead", "", 1)
+		base = strings.Replace(base, "publication_reason <> 'unpublished'", "NOT hidden AND NOT quarantined", 1)
+		if !isAdmin {
+			plan(q.name, q.query, true)
+			var equal bool
+			if err := tx.QueryRow(ctx, "SELECT ARRAY(SELECT to_jsonb(a) FROM ("+base+") a) = ARRAY(SELECT to_jsonb(b) FROM ("+q.query+") b)").Scan(&equal); err != nil || !equal {
+				t.Fatalf("%s off differs: %v", q.name, err)
+			}
 		}
 		var best [3]float64
 		for round := 0; round <= 5; round++ {
@@ -117,8 +183,22 @@ func measureHiddenTech(t *testing.T, s *Store) {
 		}
 		exec("UPDATE jobs.hidden_tech SET enabled=false")
 		t.Logf("hidden-tech %s ms baseline=%.3f off=%.3f on=%.3f", q.name, best[0], best[1], best[2])
-		if max(best[1], best[2]) > best[0]+max(20, 0.05*best[0]) {
-			t.Errorf("%s exceeds 20ms or 5%%", q.name)
+		allowed := max(20, 0.05*best[0])
+		if isAdmin {
+			allowed = 300
+		}
+		if max(best[1], best[2]) > best[0]+allowed {
+			plan(q.name+" baseline", base, false)
+			for i, mode := range []string{"off", "on"} {
+				if best[i+1] > best[0]+allowed {
+					if i == 1 {
+						exec("UPDATE jobs.hidden_tech SET enabled=true")
+					}
+					plan(q.name+" "+mode, q.query, false)
+				}
+			}
+			exec("UPDATE jobs.hidden_tech SET enabled=false")
+			t.Errorf("%s exceeds %.3fms allowance", q.name, allowed)
 		}
 	}
 }
