@@ -347,15 +347,18 @@ func TestSFSitemapGonePageTwoMisses(t *testing.T) {
 		t.Fatalf("run1: %+v sources=%d", s, len(mem.sources))
 	}
 
-	// Run 2: 401 (404), 402 (redirect), 403 (unavailable), 405 (dropped from sitemap) get 1 miss -> still open!
+	// Run 2: 401, 403 and 405 get one miss. The different-title redirect for 402 waits.
 	mode.Store(1)
 	if s := run(); s.Expired != 0 || len(mem.sources) != 5 {
 		t.Fatalf("run2 expected 0 expired, got %+v", s)
 	}
 
-	// Run 3: 2nd miss -> 401, 402, 403, 405 closed! 404 remains open.
-	if s := run(); s.Expired != 4 || len(mem.sources) != 1 {
-		t.Fatalf("run3 expected 4 expired, got %+v sources=%d", s, len(mem.sources))
+	// Run 3: Only confirmed misses expire. The mismatch stays present alongside 404.
+	if s := run(); s.Expired != 3 || len(mem.sources) != 2 {
+		t.Fatalf("run3 expected 3 expired, got %+v sources=%d", s, len(mem.sources))
+	}
+	if job, ok := mem.sources["402"]; !ok || job.missed != 0 || len(mem.waiting) != 1 || mem.waiting[0] != "402" {
+		t.Fatalf("mismatched redirect should wait without a miss: stored=%t misses=%d queue=%v", ok, job.missed, mem.waiting)
 	}
 	if _, ok := mem.sources["404"]; !ok {
 		t.Fatalf("expected 404 to stay open, sources=%+v", mem.sources)
