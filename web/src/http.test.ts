@@ -1617,7 +1617,10 @@ test("a subset still requires a complete, counted envelope within the row limit"
   const exported = new Date(now - 60_000).toISOString();
   const row = outageRows(exported)[0]!;
   const rows = Array.from({ length: 20_000 }, (_, i) => ({ ...row, id: String(i + 1) }));
-  const full = { ...outagePayload(exported, rows), partial: true };
+  const legacy = outagePayload(exported, rows);
+  assert.equal(parseOutageCatalog(legacy, now).jobs.length, 20_000);
+  assert.equal(parseOutageCatalog(legacy, now).partial, undefined);
+  const full = { ...legacy, partial: true };
   assert.equal(parseOutageCatalog(full, now).jobs.length, 20_000);
   assert.throws(() => parseOutageCatalog({ ...full, jobCount: 20_001 }, now));
   assert.throws(() => parseOutageCatalog({ ...full, partial: false }, now));

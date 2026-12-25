@@ -19,7 +19,9 @@ FROM jobs.published_matching_jobs p JOIN jobs.jobs j ON j.id=p.id;
 
 CREATE TABLE jobs.ready_matching AS SELECT * FROM jobs.matching_expected WITH NO DATA;
 ALTER TABLE jobs.ready_matching ADD PRIMARY KEY (id);
-CREATE INDEX ready_matching_listed ON jobs.ready_matching (listed_at DESC,id DESC);
+-- Only the two selective bitmap scans observed in the manual 100k plans.
+CREATE INDEX ready_matching_posted ON jobs.ready_matching (posted_at);
+CREATE INDEX ready_matching_mode ON jobs.ready_matching (published_work_mode);
 CREATE TABLE jobs.matching_state (
     singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
     complete boolean NOT NULL DEFAULT false
@@ -54,6 +56,24 @@ DECLARE
 BEGIN
     IF to_regclass('jobs.ready_matching') IS NULL THEN
         UPDATE jobs.matching_state SET complete=false WHERE complete;
+        RETURN NULL;
+    END IF;
+    -- Toggling hidden tech only adds or removes resolved jobs. Rewriting
+    -- the ordinary catalogue here would amplify every switch and rollback.
+    IF TG_TABLE_NAME='hidden_tech' THEN
+        IF TG_OP='UPDATE' THEN
+            IF NOT EXISTS (SELECT FROM new_rows n CROSS JOIN old_rows o
+                           WHERE n.enabled IS DISTINCT FROM o.enabled) THEN RETURN NULL; END IF;
+        END IF;
+        PERFORM pg_advisory_xact_lock(247,43);
+        DELETE FROM jobs.ready_matching WHERE resolved_tech;
+        IF (SELECT enabled FROM jobs.hidden_tech) THEN
+            SELECT array_agg(id) INTO keys FROM jobs.hidden_tech_picks;
+            IF keys IS NOT NULL THEN
+                INSERT INTO jobs.ready_matching
+                SELECT * FROM jobs.matching_expected WHERE id=ANY(keys) AND resolved_tech;
+            END IF;
+        END IF;
         RETURN NULL;
     END IF;
     IF TG_OP='TRUNCATE' OR key_column='all' THEN
