@@ -25,6 +25,7 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/parse"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/ashby"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/careerpage"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/eightfold"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/enterprise"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/freshteam"
@@ -62,14 +63,15 @@ type Applier interface {
 
 // Options is one crawl or verify invocation.
 type Options struct {
-	Client    *httpclient.Client
-	Applier   Applier
-	Seeds     []seed.Board
-	Platform  string
-	Board     string
-	Limit     int
-	JSONL     string
-	Decisions string
+	careerDetails *sync.Map // company domain -> *atomic.Int64, shared across boards and retries
+	Client        *httpclient.Client
+	Applier       Applier
+	Seeds         []seed.Board
+	Platform      string
+	Board         string
+	Limit         int
+	JSONL         string
+	Decisions     string
 	// RecoverPublicationDates is an explicit bounded pass. It omits
 	// If-None-Match and may read one detail page for an already stored
 	// Freshteam or Zoho listing whose publication date is null. A normal
@@ -225,6 +227,7 @@ func (p *PlatformSummary) countLate(out io.Writer, r boardOutcome, category stri
 
 // Run fetches every selected board, keeps India tech jobs, and stores them.
 func Run(ctx context.Context, opt Options) (Summary, error) {
+	opt.careerDetails = new(sync.Map)
 	if opt.Out == nil {
 		opt.Out = os.Stdout
 	}
@@ -633,6 +636,8 @@ func connector(name string) (platform.Source, bool) {
 		return workday.Source{}, true
 	case platform.Workable:
 		return workable.Source{}, true
+	case platform.CareerPage:
+		return careerpage.Source{}, true
 	case platform.JSONLD:
 		return jsonld.Source{}, true
 	case platform.Eightfold:
@@ -734,7 +739,7 @@ func boardOf(b seed.Board, opt Options) platform.Board {
 		pb.PageCap = opt.WorkdayPages
 	case platform.SmartRecruiters:
 		pb.PageCap = opt.SRPages
-	case platform.JSONLD, platform.Freshteam, platform.Teamtailor:
+	case platform.JSONLD, platform.Freshteam, platform.Teamtailor, platform.CareerPage:
 		pb.PageCap = opt.CareerPages
 	}
 	return pb
@@ -765,6 +770,8 @@ func publicationDateNeedsDetail(platformName string, p platform.Posting) bool {
 
 func usesListSignatures(b seed.Board) bool {
 	switch b.Platform {
+	case platform.CareerPage:
+		return b.Site == "links"
 	case platform.Oracle, platform.SuccessFactors, platform.Workday, platform.Eightfold, platform.Phenom, platform.Freshteam:
 		return true
 	case platform.JSONLD:
@@ -774,8 +781,44 @@ func usesListSignatures(b seed.Board) bool {
 	}
 }
 
+// Keep one detail budget per employer even across a late retry. Verification
+// has no durable history and must prove the jobs it counts from scratch.
+func (opt Options) ownPage(b seed.Board, history sourceHistory) careerpage.Source {
+	source := careerpage.Source{Known: func(p *platform.Posting) bool {
+		info, ok := history.sources[p.SourceJobID]
+		if ok && info.Stored && info.ListSignature == p.ListSignature {
+			// The detail may be the only evidence of an Indian worksite.
+			// Restore it before CR-5 runs on this unchanged listing.
+			p.Locations = nil
+			if info.RemoteScope != "" {
+				p.Locations = append(p.Locations, platform.Location{Text: "Remote " + info.RemoteScope})
+			}
+			for _, city := range info.Locations {
+				p.Locations = append(p.Locations, platform.Location{Text: city})
+			}
+			for _, country := range info.CountryCodes {
+				p.Locations = append(p.Locations, platform.Location{Country: country})
+			}
+			p.Workplace = info.WorkMode
+			p.ApplyURL = info.ApplyURL
+			p.SharedApply = info.ApplyNorm == ""
+			return true
+		}
+		return history.excluded[p.ListSignature] || history.excluded["location:"+p.ListSignature]
+	}}
+	if opt.careerDetails != nil {
+		counter, _ := opt.careerDetails.LoadOrStore(strings.ToLower(b.Domain), new(atomic.Int64))
+		source.TakeDetail = func() bool { return counter.(*atomic.Int64).Add(1) <= careerpage.MaxDetails }
+	}
+	return source
+}
+
 func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source, pb platform.Board, companyID, boardID int64, history sourceHistory, enc *lockedJSON) (result boardResult) {
 	label := boardLabel(b)
+	ownLinks := b.Platform == platform.CareerPage && b.Site == "links"
+	if ownLinks {
+		src = opt.ownPage(b, history)
+	}
 	res, err := src.Fetch(ctx, opt.Client, pb)
 	if err != nil {
 		return failBoard(ctx, opt, boardID, b, err)
@@ -815,7 +858,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			opt.budget = &detailBudget{}
 		}
 	}
-	careerList := limited || b.Platform == platform.JSONLD && usesListSignatures(b)
+	careerList := ownLinks || limited || b.Platform == platform.JSONLD && usesListSignatures(b)
 	if usesListSignatures(b) {
 		excluded = []string{}
 	}
@@ -891,6 +934,9 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 		place := filter.DecidePosting(p.Title, toLocs(p.Locations), b.IndiaBased)
 		if !place.Keep {
+			if ownLinks {
+				excluded = append(excluded, "location:"+p.ListSignature)
+			}
 			remember(p.SourceJobID, filter.Decision{Reason: place.Reason, EvidenceStrength: "strong"}, true)
 			dropLoc++
 			continue
@@ -898,6 +944,9 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		dept := platform.JoinFields(p.Department, p.Team)
 		d := filter.ClassifyListing(p.Title, dept)
 		if !d.Keep && !d.NeedsJD {
+			if ownLinks {
+				excluded = append(excluded, p.ListSignature)
+			}
 			dropTech++
 			remember(p.SourceJobID, d, false)
 			noteAttachment(plainOf(p), p.DescriptionHTML)
@@ -906,13 +955,13 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 		listSignature := p.ListSignature
 		locationExclusion := "location:" + listSignature
-		if careerList && (limited || opt.Decisions == "") && history.excluded[locationExclusion] {
+		if careerList && (ownLinks || limited || opt.Decisions == "") && history.excluded[locationExclusion] {
 			remember(p.SourceJobID, filter.Decision{Reason: "drop_location", EvidenceStrength: "strong"}, true)
 			excluded = append(excluded, locationExclusion)
 			dropLoc++
 			continue
 		}
-		if (limited || opt.Decisions == "") && history.excluded[listSignature] {
+		if (ownLinks || limited || opt.Decisions == "") && history.excluded[listSignature] {
 			excluded = append(excluded, listSignature)
 			dropTech++
 			continue
@@ -942,6 +991,11 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			wantText = true
 		}
 		hasPlain := !p.NeedsDetail
+		if ownLinks {
+			// Fetch already proved new/changed entries. Unchanged entries reuse
+			// the stored description even on a decisions export.
+			wantText = false
+		}
 		if wantText {
 			if limited && !opt.budget.take(b) {
 				waiting = append(waiting, p.SourceJobID)
@@ -997,7 +1051,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			plain = plainOf(p)
 		}
 		if confirmedWorksite(place, p, plain) {
-			if limited {
+			if ownLinks || limited {
 				excluded = append(excluded, locationExclusion)
 			}
 			remember(p.SourceJobID, filter.Decision{Reason: "foreign_worksite", EvidenceStrength: "strong"}, true)
@@ -1005,7 +1059,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			continue
 		}
 		if gated := filter.GateOverseas(place, plain); !gated.Keep {
-			if limited {
+			if ownLinks || limited {
 				excluded = append(excluded, locationExclusion)
 			}
 			remember(p.SourceJobID, filter.Decision{Reason: gated.Reason, EvidenceStrength: "strong"}, true)
@@ -1268,6 +1322,7 @@ type VerifyLine struct {
 // Verify requires an India tech witness using the crawl's unchanged filters.
 // It never writes the database. Counts cover the fetched list, which may be capped.
 func Verify(ctx context.Context, opt Options) ([]VerifyLine, error) {
+	opt.careerDetails = new(sync.Map)
 	if opt.BaseURL != "" {
 		ctx = platform.WithBaseURL(ctx, opt.BaseURL)
 	}
@@ -1330,6 +1385,9 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine)
 		return line
 	}
 	pb := boardOf(b, opt)
+	if b.Platform == platform.CareerPage {
+		src = opt.ownPage(b, sourceHistory{})
+	}
 	if enterpriseBoard(b) {
 		if opt.budget == nil {
 			opt.budget = &detailBudget{}

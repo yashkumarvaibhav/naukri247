@@ -296,6 +296,17 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 
 - **CR-1 Sources (v0):** Greenhouse, Lever, Ashby, SmartRecruiters and Workday (endpoints in `AGENTS.md`),
   Workable and schema.org `JobPosting` JSON-LD. Never LinkedIn, Indeed or Naukri pages.
+  **Employer career pages (044).** A `careerpage` seed uses the full public HTTPS list address
+  (including its query) in `token`. Set `site` to `links`, `page` or `json`. Only JSON requires
+  `tenant`, the public careers page. Leave `wd` blank. Read at most five additional same-origin
+  list pages linked from HTML in links mode and at most 40 new or changed details per employer
+  per run. Reuse a matching proven list signature. Prefer JobPosting on the detail. Inline
+  sections end at the next job heading. JSON fields belong to one row. Require a source title,
+  duties or requirements and an application route. Take location only from the job, then apply
+  CR-5. Use a detail address, row ID or stable title and location hash. A shared landing page
+  cannot establish a CR-8 match. Apply CR-2 and refuse redirects. Only explicit vacancy-free
+  notices count as empty. Unreadable lists fail and incomplete observations cannot confirm absence.
+
   **Oracle Recruiting and SAP SuccessFactors.** Migration 042 admits `oracle` and
   `successfactors`. Oracle seeds use a host under `oraclecloud.com` as token and the public
   site number as site. Read the locations facet first. A valid facet without India is a
@@ -315,6 +326,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   CR-2 applies to every hop including robots. Reject private peers and off-origin redirects.
   Space requests at least one second apart per host and serialize the Oracle family with
   the same minimum gap.
+
   **02c-5 Ashby posting date (D-112):** Use the public Ashby board's `publishedAt` as the source's
   last-publication time. A missing or invalid source date remains unstated. Keep first-seen and
   last-confirmed dates separate. A valid full refresh can fill existing null dates without changing

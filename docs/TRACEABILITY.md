@@ -1635,6 +1635,21 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
 | MA-1, MA-3, MA-3a, MA-4, MA-7, MA-11, MA-14 | `Matching.cardInformation` and `MatchingJobs` expose job facts separately from ranking. `for-you.ts`, `live.ts` and `render.ts` share the explanation. | `MatchingTest` covers both scoring modes, required and preferred skills and empty profiles. `MatchingJobsIntegrationTest` compares recorded searches excluding the new field and checks Browse parity. `facts.test.ts`, `for-you.spec.ts` and `card-information.spec.ts` cover compatibility, suggested ranges, signed-out views, all four messages and responsive screenshots. |
 | Admin Jobs publication | `admin-suite.ts` places the hint under the company in both permission paths. | `admin-suite.test.ts` checks published content. `card-information.spec.ts` checks unpublished placement and captures the card. |
 
+## Employer career pages (044)
+
+- **CR-1, CR-2, CR-3.** `crawler/internal/platform/careerpage` reads links, inline sections and
+  JSON. Seed checks live in `platform/types.go` and `seed/seed.go`. Migration 044 extends the board
+  check. `TestSeeds`, `TestSignedAndPaced`, `TestLimits` and `TestCareerPageRefreshAndAdmission`
+  cover allowlisting, signed and paced requests, caps, redirects, robots and signature reuse.
+- **CR-5, CR-6, CR-7, CR-8, CR-9.** `crawl/run.go` and `crawl/admission.go` pass proven jobs through
+  the existing filters. `crawl/convert.go` excludes shared destinations from URL matching.
+  `TestSections`, `TestRows`, `TestLinks`, `TestReject`, `TestLocalEvidence`, `TestNoSlugOrPortalHandoff`,
+  `TestLinksTitleMatchingAndMarkupFallback`, `TestPageSectionsPageWideApplyAndEvidence`,
+  `TestJSONTwoFieldsWithoutDuties`, `TestLocationCleaning` and `store/TestCareerPageClosesOnlyComplete`
+  cover proof, fields, identity and expiry. `crawler/internal/store/extraction_migrate_test.go:12`
+  expects migrations `040,041,042,044`. `cmd/naukri247-inspect/TestInspectCareerFiles` covers rooted
+  offline replay and Unicode output. See [implementation report](reports/own-page-reader.md).
+
 ## Match judge · MA-15 (2026-12-25)
 
 | Requirement | Implementation | Evidence |

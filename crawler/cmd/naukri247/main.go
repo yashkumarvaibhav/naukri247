@@ -288,7 +288,7 @@ func readHoldManifest(path string) (store.HoldManifest, error) {
 
 func runCrawl(args []string) int {
 	fs := flag.NewFlagSet("crawl", flag.ContinueOnError)
-	platformName := fs.String("platform", "", "greenhouse, lever, ashby, smartrecruiters, workday, workable, jsonld, keka, zohorecruit, oracle, successfactors, eightfold, phenom, freshteam, recruitee, or teamtailor")
+	platformName := fs.String("platform", "", "greenhouse, lever, ashby, smartrecruiters, workday, workable, jsonld, keka, zohorecruit, oracle, successfactors, eightfold, phenom, freshteam, recruitee, teamtailor, or careerpage")
 	careerPages := fs.Int("career-pages", 100, "career page limit per run (JSON-LD cap 200, Freshteam cap 40, Teamtailor cap 50)")
 	board := fs.String("board", "", "token, tenant, or company")
 	limit := fs.Int("limit", 0, "max boards")
