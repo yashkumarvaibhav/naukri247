@@ -41,10 +41,16 @@ test("server session gates jobs, onboarding, intended paths, revocation and expi
   expect((await page.request.post("/api/auth/signout", { data: {}, headers: { Origin: "http://127.0.0.1:4173", "X-CSRF-Token": me.csrf } })).status()).toBe(200);
   await oldPage.goBack(); await expect(oldPage).toHaveURL(/\/signin\?/); await expect(oldPage.locator(".detail")).toHaveCount(0); await other.close();
   await page.goto("/signin"); await page.getByLabel("Username or email").fill(actor.username); await page.getByLabel("Password", { exact: true }).fill(FIXTURE_PASSWORD); await page.getByRole("button", { name: "Sign in", exact: true }).click(); await expect(page).toHaveURL(/\/jobs$/);
+  // Freeze the signed-in cookies before advancing. No page can update this copy in flight.
+  const signedIn = await context.storageState();
+  await page.close();
   await request.get("http://127.0.0.1:8799/advance?seconds=2678400");
-  // Check the job while the expired cookie is still presented. Landing on sign-in runs bootstrap, which clears it, and a later visit is the public preview.
-  await page.goto("/jobs/9001"); await expect(page).toHaveURL(/\/signin\?/);
-  expect(new URL(page.url()).searchParams.get("next")).toBe("/jobs/9001");
-  await expect(page.locator(".shared-preview, .detail, .cards .card")).toHaveCount(0);
-  await page.goto("/jobs"); await expect(page).toHaveURL(/\/signin\?/); await expect(page.locator(".cards .card")).toHaveCount(0);
+  const expired = await browser.newContext({ storageState: signedIn, baseURL: "http://127.0.0.1:4173" });
+  await onlyLoopback(expired);
+  const expiredPage = await expired.newPage();
+  await expiredPage.goto("/jobs/9001"); await expect(expiredPage).toHaveURL(/\/signin\?/);
+  expect(new URL(expiredPage.url()).searchParams.get("next")).toBe("/jobs/9001");
+  await expect(expiredPage.locator(".shared-preview, .detail, .cards .card")).toHaveCount(0);
+  await expiredPage.goto("/jobs"); await expect(expiredPage).toHaveURL(/\/signin\?/); await expect(expiredPage.locator(".cards .card")).toHaveCount(0);
+  await expired.close();
 });
