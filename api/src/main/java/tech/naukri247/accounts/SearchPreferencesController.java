@@ -142,6 +142,7 @@ final class SearchPreferencesController {
   ResponseEntity<?> expected(ApiError e) {
     var reply = ResponseEntity.status(e.status);
     if (e.retryAfter > 0) reply.header("Retry-After", Long.toString(e.retryAfter));
+    if (e instanceof Profiles.SkillsRequired) reply.header("X-Matching-Needs-Skills", "1");
     return reply.body(Map.of("code", e.code));
   }
 
