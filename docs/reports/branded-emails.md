@@ -37,7 +37,8 @@ from the auth pepper for this purpose only. Nothing about the person can be read
 
 **Why the key is in the query and not after a `#` as in the mock.** Without script a page can't read the part after `#`, so the button
 could not work, and RFC 8058 needs an address the provider can send to. The Worker's Cloudflare logs keep the path but have
-`redactQueryString` on, so the key belongs in the query, not in the path.
+`redactQueryString` on, so the key belongs in the query, not in the path
+([Cloudflare docs](https://github.com/cloudflare/cloudflare-docs/blob/production/src/content/docs/workers/observability/logs/workers-logs.mdx)).
 
 **Privacy notice mail.** Only a template and a test. No class in `src/main` names it.
 
@@ -60,6 +61,10 @@ Java files are in `api/src/main/java/tech/naukri247/accounts/`, tests in the sam
 | 9 Docs | SPEC §3, §9 AU-6, §11 AL-1, AL-4, AL-5, AL-6 · UX-SPEC U-22 · BRAND §8 · TRACEABILITY | |
 
 The prompt calls accounts "part 3" of SPEC. Accounts are §9, so the code mails are described there and the public page in §3.
+
+**Found by the browser suite.** Chromium named the full address of the page, key included, in its two font requests, in spite of the page's
+referrer policy. A control without the fix showed it in the headers as sent (run 51745277412). The page now preloads both fonts without a
+referrer (`web/src/render.ts`, `renderAlertsOff`), and the test reads the real headers of every request.
 
 ## Differences from the mock
 
@@ -89,6 +94,13 @@ Nothing changes until step 3. Each step needs the owner's OK.
 Empty `NAUKRI247_BRANDED_MAILS` and restart the API. The old texts are back at once. Links in mails that are already out keep working,
 because neither the page nor its API address looks at the switch. An older API or Worker build can come back the same way, there is no data to undo.
 After going back to an older Worker, those links open the general "not found" page until the new one returns. Changing the auth pepper makes all open links old.
+
+## Open questions
+
+1. Are the texts of the two extra code mails fine (see above)? Or should the API refuse those two requests while two-step is off?
+2. The alert lists the best match first, as in the mock. Today's plain alert lists the oldest first. Fine?
+3. `privacy-change` links to `/privacy#what-changed` and `/signin?next=%2Faccept`. The first anchor doesn't exist yet. It comes with the new notice.
+4. The alert budget is still ten mails a day for the whole site (`AlertPublisher.DAILY_ATTEMPTS`). Too few if alerts become on by default.
 
 ## What could not be tested
 
