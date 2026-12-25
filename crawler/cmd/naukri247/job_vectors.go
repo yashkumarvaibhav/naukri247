@@ -61,5 +61,8 @@ func runJobVectors(args []string) int {
 	}
 	fmt.Printf("job-vectors pending=%d saved=%d published=%d with_vector=%d seconds=%.0f\n",
 		result.Pending, result.Saved, result.Counts.Published, result.Counts.WithVector, time.Since(began).Seconds())
+	if result.Partial {
+		fmt.Println("job-vectors stopped at --limit, so the time of the last finished run stays as it was")
+	}
 	return 0
 }

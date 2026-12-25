@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import sys
+import time
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--device")
@@ -20,11 +21,22 @@ if mode == "environment":
         sys.exit("wrong environment: " + " ".join(sorted(os.environ)))
 if mode == "crash":
     sys.exit("model files are missing")
+if mode == "hangs-at-start":
+    time.sleep(600)
+if mode == "babbles":
+    while True:
+        sys.stdout.write("x" * 65536)
 print(json.dumps({"model": "BAAI/bge-small-en-v1.5", "recipe": "old" if mode == "recipe" else "r1", "size": 384}), flush=True)
 for number, line in enumerate(sys.stdin):
     jobs = json.loads(line)["jobs"]
     if mode == "dies-later" and number == 1:
         sys.exit(3)
+    if mode == "hangs-later" and number == 1:
+        time.sleep(600)
+    if mode.startswith("hangs:"):
+        with open(mode[len("hangs:"):], "w") as file:
+            print(os.getpid(), file=file)
+        time.sleep(600)
     vectors = [hashlib.sha256((job["title"] + "|" + job["text"]).encode()).digest() * 12 for job in jobs]
     if mode == "short":
         vectors = vectors[:-1]

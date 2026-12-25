@@ -5,8 +5,13 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
 )
@@ -67,9 +72,13 @@ func (m *memoryStore) SaveVectors(_ context.Context, _, _ string, vectors []stor
 	return len(vectors), nil
 }
 
-func (m *memoryStore) FinishVectorRun(context.Context, string, string) (store.VectorCounts, error) {
-	m.finished++
+func (m *memoryStore) CountVectors(context.Context, string, string) (store.VectorCounts, error) {
 	return store.VectorCounts{Published: len(m.texts), WithVector: len(m.vectors)}, nil
+}
+
+func (m *memoryStore) FinishVectorRun(ctx context.Context, model, recipe string) (store.VectorCounts, error) {
+	m.finished++
+	return m.CountVectors(ctx, model, recipe)
 }
 
 func options(mode string) Options {
@@ -102,7 +111,7 @@ func TestRunHonoursTheLimitAndASecondCopy(t *testing.T) {
 	m := newMemoryStore(9)
 	opt := options("cpu")
 	opt.Limit = 4
-	if result, err := Run(t.Context(), m, opt); err != nil || result.Pending != 9 || result.Saved != 4 || m.vectors[9] == nil || m.vectors[1] != nil {
+	if result, err := Run(t.Context(), m, opt); err != nil || !result.Partial || result.Pending != 9 || result.Saved != 4 || result.Counts.WithVector != 4 || m.vectors[9] == nil || m.vectors[1] != nil {
 		t.Fatalf("limit: %+v %v", result, err)
 	}
 	// Five jobs are left, so this was not a finished run and must not feed the API's safety stop.
@@ -110,7 +119,7 @@ func TestRunHonoursTheLimitAndASecondCopy(t *testing.T) {
 		t.Error("a run cut short by the limit counts as finished")
 	}
 	opt.Limit = 5
-	if result, err := Run(t.Context(), m, opt); err != nil || result.Saved != 5 || m.finished != 1 {
+	if result, err := Run(t.Context(), m, opt); err != nil || result.Partial || result.Saved != 5 || m.finished != 1 {
 		t.Fatalf("a limit that leaves nothing behind: %+v %v finished=%d", result, err, m.finished)
 	}
 	busy := newMemoryStore(3)
@@ -154,6 +163,76 @@ func TestTheModelGetsNoCredentials(t *testing.T) {
 	m := newMemoryStore(3)
 	if result, err := Run(t.Context(), m, options("environment")); err != nil || result.Saved != 3 {
 		t.Fatalf("%+v %v", result, err)
+	}
+}
+
+// A model that never says hello, one that takes a batch and stays silent, and one that never stops
+// talking. The run ends, finished batches stay, the lock is free and the next run does the rest.
+func TestRunEndsWhenTheModelHangs(t *testing.T) {
+	for _, tc := range []struct {
+		mode, message string
+		start, batch  time.Duration
+		saved         int
+	}{
+		{"hangs-at-start", "no answer from the model within 1s", time.Second, 0, 0},
+		{"hangs-later", "no answer from the model within 3s", 0, 3 * time.Second, BatchSize},
+		{"babbles", "more than 1048576 bytes", 0, 0, 0},
+	} {
+		m := newMemoryStore(BatchSize + 5)
+		opt := options(tc.mode)
+		opt.Start, opt.Batch = tc.start, tc.batch
+		began := time.Now()
+		result, err := Run(t.Context(), m, opt)
+		if err == nil || !strings.Contains(err.Error(), tc.message) || time.Since(began) > 30*time.Second {
+			t.Errorf("%s: %v after %s", tc.mode, err, time.Since(began).Round(time.Millisecond))
+		}
+		if result.Saved != tc.saved || m.finished != 0 || !m.released {
+			t.Errorf("%s: saved=%d finished=%d released=%t", tc.mode, result.Saved, m.finished, m.released)
+		}
+		if result, err := Run(t.Context(), m, options("cpu")); err != nil || result.Saved != BatchSize+5-tc.saved || m.finished != 1 {
+			t.Errorf("%s, next run: %+v %v", tc.mode, result, err)
+		}
+	}
+}
+
+// The run is stopped while the model works on a batch.
+func TestRunStopsARunningModel(t *testing.T) {
+	received := filepath.Join(t.TempDir(), "received")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	m := newMemoryStore(3)
+	done := make(chan error, 1)
+	go func() {
+		_, err := Run(ctx, m, options("hangs:"+received))
+		done <- err
+	}()
+	var pid int
+	for range 400 {
+		if raw, err := os.ReadFile(received); err == nil && strings.HasSuffix(string(raw), "\n") { // #nosec G304 -- written by the fake model
+			if pid, err = strconv.Atoi(strings.TrimSpace(string(raw))); err != nil {
+				t.Fatal(err)
+			}
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if pid == 0 {
+		t.Fatal("the model never got the batch")
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("cancelled run: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the run goes on after it was cancelled")
+	}
+	if err := syscall.Kill(pid, 0); !errors.Is(err, syscall.ESRCH) {
+		t.Errorf("the model process is still there: %v", err)
+	}
+	if m.saves != 0 || m.finished != 0 || !m.released {
+		t.Errorf("saves=%d finished=%d released=%t", m.saves, m.finished, m.released)
 	}
 }
 

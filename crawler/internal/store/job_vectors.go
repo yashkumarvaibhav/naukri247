@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -44,7 +45,13 @@ func (s *Store) LockVectorRun(ctx context.Context) (release func(), ok bool, err
 		return nil, false, err
 	}
 	return func() {
-		_, _ = conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock(247, 39)`)
+		// Also after a cancelled run, but never for long. A connection that cannot answer is closed,
+		// and that frees the lock as well.
+		limited, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		if _, err := conn.Exec(limited, `SELECT pg_advisory_unlock(247, 39)`); err != nil {
+			_ = conn.Conn().Close(limited)
+		}
 		conn.Release()
 	}, true, nil
 }

@@ -3,6 +3,7 @@ package store_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/meaning"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
@@ -59,8 +60,37 @@ func TestJobVectorsRunFillsTheDatabase(t *testing.T) {
 	if _, err := meaning.Run(ctx, s, broken); err == nil {
 		t.Fatal("a short answer was accepted")
 	}
+	// Neither does a model that hangs, and the lock is free again afterwards.
+	hanging := opt
+	hanging.Device, hanging.Start = "hangs-at-start", time.Second
+	if _, err := meaning.Run(ctx, s, hanging); err == nil || errors.Is(err, meaning.ErrRunning) {
+		t.Fatalf("hanging model: %v", err)
+	}
 	if result, err = meaning.Run(ctx, s, opt); err != nil || result.Pending != 1 || result.Counts.WithVector != 3 {
 		t.Fatalf("second run: %+v %v", result, err)
+	}
+	// A run cut short by its limit leaves the time of the last finished run alone.
+	in.Postings[0].Title, in.Postings[2].Title = "Backend Engineer 1", "Backend Engineer 3"
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	var before, after time.Time
+	if err := pool.QueryRow(ctx, `SELECT finished_at FROM jobs.job_vector_state`).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	limited := opt
+	limited.Limit = 1
+	if result, err := meaning.Run(ctx, s, limited); err != nil || !result.Partial || result.Saved != 1 || result.Counts.WithVector != 2 {
+		t.Fatalf("limited run: %+v %v", result, err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT finished_at FROM jobs.job_vector_state`).Scan(&after); err != nil || !after.Equal(before) {
+		t.Fatalf("the limited run moved the time from %s to %s: %v", before, after, err)
+	}
+	if result, err := meaning.Run(ctx, s, opt); err != nil || result.Partial || result.Saved != 1 {
+		t.Fatalf("run without a limit: %+v %v", result, err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT finished_at FROM jobs.job_vector_state`).Scan(&after); err != nil || !after.After(before) {
+		t.Fatalf("the finished run did not move the time: %v", err)
 	}
 	var distinct, finished int
 	if err := pool.QueryRow(ctx, `SELECT count(DISTINCT vector), (SELECT jobs_with_vector FROM jobs.job_vector_state)

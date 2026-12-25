@@ -1,10 +1,12 @@
 // Package meaning fills the job vectors for matching by meaning. The model runs in a separate
-// Python process that sees public job texts only and has no access to the database.
+// Python process that gets public job texts only, neither the address of the database nor any
+// credentials.
 package meaning
 
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +14,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
 )
@@ -22,7 +25,20 @@ const (
 	Recipe = "r1"
 	// BatchSize jobs are sent to the model and written in one short transaction.
 	BatchSize = 200
+	// StartLimit covers loading the model, BatchLimit the answer to one batch. A run that needs
+	// longer is stuck: 200 jobs take about 2 minutes on 2 busy CPU cores.
+	StartLimit = 5 * time.Minute
+	BatchLimit = 10 * time.Minute
+	// An answer to a full batch has about 100 KB.
+	answerLimit = 1 << 20
 )
+
+// modelEnvironment is everything the model process may see of this process's environment: where
+// Python, its libraries, the model files and the caches are.
+var modelEnvironment = []string{
+	"PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "XDG_CACHE_HOME", "LD_LIBRARY_PATH", "OMP_NUM_THREADS",
+	"HF_HOME", "HUGGINGFACE_HUB_CACHE", "TORCH_HOME", "CUDA_CACHE_PATH",
+}
 
 // ErrRunning means that another job-vectors command is at work.
 var ErrRunning = errors.New("another job-vectors run is active")
@@ -33,23 +49,29 @@ type Store interface {
 	PendingVectors(ctx context.Context, model, recipe string) ([]int64, error)
 	VectorTexts(ctx context.Context, ids []int64) ([]store.VectorText, error)
 	SaveVectors(ctx context.Context, model, recipe string, vectors []store.JobVector) (int, error)
+	CountVectors(ctx context.Context, model, recipe string) (store.VectorCounts, error)
 	FinishVectorRun(ctx context.Context, model, recipe string) (store.VectorCounts, error)
 }
 
-// Options name the model process. Limit 0 means all pending jobs.
+// Options name the model process. Limit 0 means all pending jobs. The two times are for tests, 0
+// means StartLimit and BatchLimit.
 type Options struct {
 	Python, Script, Device string
 	Limit                  int
+	Start, Batch           time.Duration
 }
 
-// Result counts what a run found and stored. Counts is set only by a finished run.
+// Result counts what a run found and stored. Partial means that Limit left jobs behind. Counts is
+// not set when the run failed.
 type Result struct {
 	Pending, Saved int
+	Partial        bool
 	Counts         store.VectorCounts
 }
 
 // Run gives every published job without a current vector a new one. Finished batches stay when a
-// later one fails, and the next run continues with the rest.
+// later one fails, and the next run continues with the rest. Only a run that went through all
+// pending jobs renews the time of the last finished run, which the API's safety stop looks at.
 func Run(ctx context.Context, st Store, opt Options) (Result, error) {
 	var result Result
 	release, ok, err := st.LockVectorRun(ctx)
@@ -67,13 +89,18 @@ func Run(ctx context.Context, st Store, opt Options) (Result, error) {
 	result.Pending = len(ids)
 	if opt.Limit > 0 && len(ids) > opt.Limit {
 		ids = ids[:opt.Limit]
+		result.Partial = true
 	}
 	if len(ids) > 0 {
 		if err := fill(ctx, st, opt, ids, &result); err != nil {
 			return result, err
 		}
 	}
-	result.Counts, err = st.FinishVectorRun(ctx, Model, Recipe)
+	if result.Partial {
+		result.Counts, err = st.CountVectors(ctx, Model, Recipe)
+	} else {
+		result.Counts, err = st.FinishVectorRun(ctx, Model, Recipe)
+	}
 	return result, err
 }
 
@@ -107,37 +134,40 @@ func fill(ctx context.Context, st Store, opt Options, ids []int64, result *Resul
 }
 
 type process struct {
-	cancel context.CancelFunc
+	ctx    context.Context
+	cancel context.CancelCauseFunc
 	cmd    *exec.Cmd
 	in     io.WriteCloser
+	pipe   io.ReadCloser
 	out    *bufio.Reader
+	batch  time.Duration
 }
 
 func start(ctx context.Context, opt Options) (*process, error) {
-	ctx, cancel := context.WithCancel(ctx)
-	cmd := exec.CommandContext(ctx, opt.Python, "-I", "-B", opt.Script, "--device", opt.Device) // #nosec G204 -- the operator's own flags
-	cmd.Stderr = os.Stderr
-	p := &process{cancel: cancel, cmd: cmd}
+	p := &process{batch: cmp.Or(opt.Batch, BatchLimit)}
+	p.ctx, p.cancel = context.WithCancelCause(ctx)
+	p.cmd = exec.CommandContext(p.ctx, opt.Python, "-I", "-B", opt.Script, "--device", opt.Device) // #nosec G204 -- the operator's own flags
+	p.cmd.Stderr = os.Stderr
+	p.cmd.Env = environment()
 	var err error
-	if p.in, err = cmd.StdinPipe(); err != nil {
-		cancel()
+	if p.in, err = p.cmd.StdinPipe(); err != nil {
+		p.cancel(nil)
 		return nil, err
 	}
-	out, err := cmd.StdoutPipe()
-	if err != nil {
-		cancel()
+	if p.pipe, err = p.cmd.StdoutPipe(); err != nil {
+		p.cancel(nil)
 		return nil, err
 	}
-	p.out = bufio.NewReader(out)
-	if err := cmd.Start(); err != nil {
-		cancel()
+	p.out = bufio.NewReader(p.pipe)
+	if err := p.cmd.Start(); err != nil {
+		p.cancel(nil)
 		return nil, fmt.Errorf("start the model: %w", err)
 	}
 	var hello struct {
 		Model, Recipe string
 		Size          int
 	}
-	if err := p.read(&hello); err != nil {
+	if err := p.within(cmp.Or(opt.Start, StartLimit), func() error { return p.read(&hello) }); err != nil {
 		p.stop()
 		return nil, err
 	}
@@ -149,18 +179,55 @@ func start(ctx context.Context, opt Options) (*process, error) {
 	return p, nil
 }
 
+// environment is never nil, because a nil list would hand over everything.
+func environment() []string {
+	env := []string{}
+	for _, name := range modelEnvironment {
+		if value, ok := os.LookupEnv(name); ok {
+			env = append(env, name+"="+value)
+		}
+	}
+	return env
+}
+
+// within ends the process when the step takes longer than the limit or the run is cancelled.
+// Closing the pipes also ends a read or write that some child of the process would keep waiting.
+func (p *process) within(limit time.Duration, step func() error) error {
+	timer := time.AfterFunc(limit, func() { p.cancel(fmt.Errorf("no answer from the model within %s", limit)) })
+	defer timer.Stop()
+	defer context.AfterFunc(p.ctx, func() {
+		_ = p.in.Close()
+		_ = p.pipe.Close()
+	})()
+	err := step()
+	if err != nil && p.ctx.Err() != nil {
+		return context.Cause(p.ctx)
+	}
+	return err
+}
+
 func (p *process) stop() {
 	_ = p.in.Close()
-	p.cancel()
+	p.cancel(nil)
 	_ = p.cmd.Wait()
 }
 
+// read takes one line of at most answerLimit bytes.
 func (p *process) read(into any) error {
-	line, err := p.out.ReadBytes('\n')
-	if err != nil {
-		return fmt.Errorf("the model step stopped: %w", err)
+	var line []byte
+	for {
+		part, err := p.out.ReadSlice('\n')
+		line = append(line, part...)
+		if len(line) > answerLimit {
+			return fmt.Errorf("the model step sent more than %d bytes in one answer", answerLimit)
+		}
+		if err == nil {
+			return json.Unmarshal(line, into)
+		}
+		if !errors.Is(err, bufio.ErrBufferFull) {
+			return fmt.Errorf("the model step stopped: %w", err)
+		}
 	}
-	return json.Unmarshal(line, into)
 }
 
 func (p *process) embed(texts []store.VectorText) ([]store.JobVector, error) {
@@ -174,11 +241,14 @@ func (p *process) embed(texts []store.VectorText) ([]store.JobVector, error) {
 	for i, text := range texts {
 		question.Jobs[i] = job{text.Title, text.Text}
 	}
-	if err := json.NewEncoder(p.in).Encode(question); err != nil {
-		return nil, fmt.Errorf("ask the model: %w", err)
-	}
 	var answer struct{ Vectors [][]byte }
-	if err := p.read(&answer); err != nil {
+	err := p.within(p.batch, func() error {
+		if err := json.NewEncoder(p.in).Encode(question); err != nil {
+			return fmt.Errorf("ask the model: %w", err)
+		}
+		return p.read(&answer)
+	})
+	if err != nil {
 		return nil, err
 	}
 	if len(answer.Vectors) != len(texts) {
