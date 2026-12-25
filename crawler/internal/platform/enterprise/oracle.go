@@ -1,0 +1,123 @@
+package enterprise
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+)
+
+const rest = "/hcmRestApi/resources/latest/recruitingCEJobRequisition"
+
+type requisition struct {
+	ID                                                                                                      platform.FlexID
+	Title, PostedDate, PrimaryLocation, PrimaryLocationCountry                                              string
+	SecondaryLocations                                                                                      []struct{ Name, CountryCode string }
+	JobSchedule, JobType, ContractType, WorkplaceType, ShortDescriptionStr                                  string
+	ExternalPostedStartDate, ExternalDescriptionStr, ExternalQualificationsStr, ExternalResponsibilitiesStr string
+}
+
+func (r requisition) posting(b platform.Board) platform.Posting {
+	id := string(r.ID)
+	p := platform.Posting{SourceJobID: id, RequisitionID: id, Title: r.Title, PostedAt: platform.ParseTime(r.PostedDate), Employment: platform.JoinFields(r.JobSchedule, r.JobType, r.ContractType), Workplace: r.WorkplaceType,
+		ApplyURL: "https://" + b.Token + "/hcmUI/CandidateExperience/en/sites/" + b.Site + "/job/" + id}
+	if r.PrimaryLocation != "" || r.PrimaryLocationCountry != "" {
+		p.Locations = append(p.Locations, platform.Location{Text: r.PrimaryLocation, Country: r.PrimaryLocationCountry})
+	}
+	for _, l := range r.SecondaryLocations {
+		p.Locations = append(p.Locations, platform.Location{Text: l.Name, Country: l.CountryCode})
+	}
+	sign(&p, r.ShortDescriptionStr)
+	return p
+}
+func oracle(b platform.Board, read request) (platform.Result, error) {
+	base := "https://" + b.Token + rest + "s?onlyData=true&expand=requisitionList.secondaryLocations,flexFieldsFacet.values&finder=findReqs;siteNumber=" + b.Site + ",facetsList=LOCATIONS%3BTITLES%3BCATEGORIES,limit=25"
+	const order = ",sortBy=POSTING_DATES_DESC"
+	data, err := read(base+order, nil)
+	if err != nil {
+		return platform.Result{}, err
+	}
+	var first struct {
+		Items []struct {
+			LocationsFacet []struct {
+				Name string
+				ID   platform.FlexID
+			}
+		}
+	}
+	if json.Unmarshal(data, &first) != nil || len(first.Items) != 1 || first.Items[0].LocationsFacet == nil {
+		return platform.Result{}, invalid
+	}
+	for _, f := range first.Items[0].LocationsFacet {
+		if !strings.EqualFold(strings.TrimSpace(f.Name), "India") {
+			continue
+		}
+		if !validID.MatchString(string(f.ID)) {
+			return platform.Result{}, invalid
+		}
+		return pages(25, b.PageCap, func(offset int) (page, error) {
+			u := base + ",selectedLocationsFacet=" + string(f.ID) + order
+			if offset > 0 {
+				u += fmt.Sprintf(",offset=%d", offset)
+			}
+			data, err := read(u, nil)
+			if err != nil {
+				return page{}, err
+			}
+			var resp struct {
+				Items []struct {
+					SelectedLocationsFacet platform.FlexID
+					Offset, TotalJobsCount *int
+					RequisitionList        []requisition
+				}
+			}
+			if json.Unmarshal(data, &resp) != nil || len(resp.Items) != 1 {
+				return page{}, invalid
+			}
+			x := resp.Items[0]
+			if x.SelectedLocationsFacet != f.ID || x.TotalJobsCount == nil || x.RequisitionList == nil || x.Offset != nil && *x.Offset != offset {
+				return page{}, invalid
+			}
+			p := page{total: *x.TotalJobsCount}
+			for _, r := range x.RequisitionList {
+				p.rows = append(p.rows, r.posting(b))
+			}
+			return p, nil
+		})
+	}
+	zero := 0
+	return platform.Result{ListedTotal: &zero}, nil
+}
+func oracleDetail(b platform.Board, p *platform.Posting, read request) error {
+	u := "https://" + b.Token + rest + "Details?expand=all&onlyData=true&finder=ById;Id=%22" + p.SourceJobID + "%22,siteNumber=" + b.Site
+	data, err := read(u, nil)
+	if err != nil {
+		return err
+	}
+	var d struct{ Items []requisition }
+	if json.Unmarshal(data, &d) != nil || len(d.Items) != 1 || string(d.Items[0].ID) != p.SourceJobID {
+		return invalid
+	}
+	r := d.Items[0]
+	desc := strings.TrimSpace(strings.Join([]string{r.ExternalDescriptionStr, r.ExternalResponsibilitiesStr, r.ExternalQualificationsStr}, "\n"))
+	if desc == "" {
+		return invalid
+	}
+	info := r.posting(b)
+	if info.Employment != "" {
+		p.Employment = info.Employment
+	}
+	if info.Workplace != "" {
+		p.Workplace = info.Workplace
+	}
+	if t := platform.ParseTime(r.ExternalPostedStartDate); t != nil {
+		p.PostedAt = t
+	}
+	if len(info.Locations) > len(p.Locations) {
+		p.Locations = info.Locations
+	}
+	p.DescriptionHTML = desc
+	p.NeedsDetail = false
+	return nil
+}
