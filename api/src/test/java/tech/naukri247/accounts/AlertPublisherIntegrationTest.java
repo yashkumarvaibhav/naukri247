@@ -622,7 +622,9 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
           i,
           i % 5 == 0 ? "Pune" : "Bengaluru",
           clock.instant(),
-          List.of("Required0", "Required1", i % 2 == 0 ? "Required2" : "Unmatched0"),
+          i % 4 == 0
+              ? List.of("Required0", "Unmatched0", "Unmatched1")
+              : List.of("Required0", "Required1", i % 2 == 0 ? "Required2" : "Unmatched0"),
           i % 3 == 0 ? List.of("Preferred0", "Unmatched1") : List.of("Unmatched" + i));
     var answers = Profiles.JSON.createArrayNode();
     dispatch(publisher);
