@@ -66,7 +66,7 @@ func modern(data []byte, origin string) (page, error) {
 		}
 	}
 	if json.Unmarshal(data, &d) != nil || d.TotalJobs == nil || d.JobSearchResult == nil {
-		return page{}, invalid
+		return page{}, errInvalid
 	}
 	out := page{total: *d.TotalJobs}
 	for _, row := range d.JobSearchResult {
@@ -77,7 +77,7 @@ func modern(data []byte, origin string) (page, error) {
 		}
 		slug = html.UnescapeString(slug)
 		if slug == "" || strings.ContainsAny(slug, "/\\?#") || slug == "." || slug == ".." {
-			return page{}, invalid
+			return page{}, errInvalid
 		}
 		id := string(r.ID)
 		p := platform.Posting{SourceJobID: id, RequisitionID: id, Title: html.UnescapeString(r.UnifiedStandardTitle), ApplyURL: origin + "/job/" + url.PathEscape(slug) + "/" + id + "-en_US", Employment: strings.Join(r.CustEmploymentLevel, " "), Workplace: platform.JoinFields(strings.Join(r.CustWorkFlexibility, " "), r.Shift), PostedAt: date(r.UnifiedStandardStart)}
@@ -175,11 +175,11 @@ func classic(data []byte, origin string, offset int) (page, error) {
 			if href := attr(c, "href"); c.Data == "a" && strings.HasPrefix(href, "/job/") && p.SourceJobID == "" {
 				u, e := url.Parse(href)
 				if e != nil || strings.Contains(u.Path, "..") || strings.Contains(u.Path, "\\") {
-					return page{}, invalid
+					return page{}, errInvalid
 				}
 				parts := strings.Split(strings.TrimRight(u.Path, "/"), "/")
 				if len(parts) < 4 {
-					return page{}, invalid
+					return page{}, errInvalid
 				}
 				p.SourceJobID = strings.TrimSuffix(parts[len(parts)-1], "-en_US")
 				p.ApplyURL = origin + u.EscapedPath()
@@ -205,16 +205,16 @@ func classic(data []byte, origin string, offset int) (page, error) {
 	if m := results.FindStringSubmatch(labels.String()); m != nil {
 		out.total = number(m[3])
 		if out.total == 0 && len(out.rows) > 0 {
-			return page{}, invalid
+			return page{}, errInvalid
 		}
 		if out.total != 0 && (number(m[1]) != offset+1 || number(m[2]) != min(offset+25, out.total)) {
-			return page{}, invalid
+			return page{}, errInvalid
 		}
 	} else if m := pageCount.FindStringSubmatch(labels.String()); m != nil && number(m[1]) == offset/25+1 && number(m[2]) > 0 {
 		out.pagesOnly = true
 		out.total = 25 * number(m[2])
 	} else {
-		return page{}, invalid
+		return page{}, errInvalid
 	}
 	return out, nil
 }
@@ -278,7 +278,7 @@ func htmlDetail(data []byte, p *platform.Posting) error {
 		}
 	}
 	if desc.Len() == 0 {
-		return invalid
+		return errInvalid
 	}
 	if m := reqLabel.FindStringSubmatch(text(doc)); m != nil && p.RequisitionID == "" && strings.ContainsAny(m[1], "0123456789") {
 		p.RequisitionID = m[1]

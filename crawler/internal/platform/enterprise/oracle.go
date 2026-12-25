@@ -51,14 +51,14 @@ func oracle(b platform.Board, read request) (platform.Result, error) {
 		}
 	}
 	if json.Unmarshal(data, &first) != nil || len(first.Items) != 1 || first.Items[0].LocationsFacet == nil {
-		return platform.Result{}, invalid
+		return platform.Result{}, errInvalid
 	}
 	for _, f := range first.Items[0].LocationsFacet {
 		if !strings.EqualFold(strings.TrimSpace(f.Name), "India") {
 			continue
 		}
 		if !validID.MatchString(string(f.ID)) {
-			return platform.Result{}, invalid
+			return platform.Result{}, errInvalid
 		}
 		return pages(25, b.PageCap, func(offset int) (page, error) {
 			u := base + ",selectedLocationsFacet=" + string(f.ID) + order
@@ -78,11 +78,11 @@ func oracle(b platform.Board, read request) (platform.Result, error) {
 				}
 			}
 			if json.Unmarshal(data, &resp) != nil || len(resp.Items) != 1 {
-				return page{}, invalid
+				return page{}, errInvalid
 			}
 			x := resp.Items[0]
 			if x.SiteNumber != "" && x.SiteNumber != b.Site || x.SelectedLocationsFacet != f.ID || x.TotalJobsCount == nil || x.RequisitionList == nil || x.Offset != nil && *x.Offset != offset {
-				return page{}, invalid
+				return page{}, errInvalid
 			}
 			p := page{total: *x.TotalJobsCount}
 			for _, r := range x.RequisitionList {
@@ -102,12 +102,12 @@ func oracleDetail(b platform.Board, p *platform.Posting, read request) error {
 	}
 	var d struct{ Items []requisition }
 	if json.Unmarshal(data, &d) != nil || len(d.Items) != 1 || string(d.Items[0].ID) != p.SourceJobID {
-		return invalid
+		return errInvalid
 	}
 	r := d.Items[0]
 	desc := strings.TrimSpace(strings.Join([]string{r.ExternalDescriptionStr, r.ExternalResponsibilitiesStr, r.ExternalQualificationsStr}, "\n"))
 	if desc == "" {
-		return invalid
+		return errInvalid
 	}
 	info := r.posting(b)
 	if info.Employment != "" {

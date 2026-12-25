@@ -3,6 +3,14 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Enterprise readers · 2026-12-25
+
+| Requirements | Implementation under `crawler/` | Evidence |
+|---|---|---|
+| CR-1, CR-5, CR-7, CR-8 | `internal/platform/enterprise/{oracle,successfactors,inspect}.go`, `cmd/naukri247-inspect/main.go`, `internal/seed/seed.go` | `TestOracleFacet`, `TestOracleIdentity`, `TestClassic`, `TestSuccessFactorsPaging`, `TestInspectLocalOnly` |
+| CR-2 | `internal/platform/types.go`, `internal/httpclient/{enterprise,client,transport}.go` | `TestSeedBoundaries`, `TestEnterpriseGuards`, `TestModernRefusal` |
+| CR-3, CR-4, CR-6, CR-8 | `internal/platform/enterprise/source.go`, `internal/crawl/{cohorts,enterprise,run,admission}.go`, `internal/store/{apply,store}.go`, `internal/store/migrations/042_enterprise_readers.sql` | `TestEnterprisePages`, `TestEnterpriseCohortAndLimit`, `TestEnterpriseBacklog`, `TestEnterpriseConfirmation` |
+
 ## Fill missing skills · 2026-12-25
 
 | Requirements | Implementation | Evidence |

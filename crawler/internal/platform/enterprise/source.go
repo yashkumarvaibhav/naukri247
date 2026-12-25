@@ -23,8 +23,8 @@ type page struct {
 }
 
 var validID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$`)
-var invalid = platform.ErrInvalidPortal
-var missing = errors.New("page absent from capture")
+var errInvalid = platform.ErrInvalidPortal
+var errMissingPage = errors.New("page absent from capture")
 
 func live(ctx context.Context, c *httpclient.Client, b platform.Board) request {
 	origin := "https://" + b.Token
@@ -32,7 +32,7 @@ func live(ctx context.Context, c *httpclient.Client, b platform.Board) request {
 	ctx = httpclient.WithEnterpriseRequests(ctx)
 	return func(u string, body []byte) ([]byte, error) {
 		if !strings.HasPrefix(u, origin+"/") {
-			return nil, invalid
+			return nil, errInvalid
 		}
 		u = base + strings.TrimPrefix(u, origin)
 		var res httpclient.Response
@@ -56,7 +56,7 @@ func (s Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Boar
 }
 func list(kind string, b platform.Board, read request) (platform.Result, error) {
 	if !b.Valid(kind) {
-		return platform.Result{}, invalid
+		return platform.Result{}, errInvalid
 	}
 	switch kind {
 	case platform.Oracle:
@@ -64,20 +64,20 @@ func list(kind string, b platform.Board, read request) (platform.Result, error) 
 	case platform.SuccessFactors:
 		return successFactors(b, read)
 	}
-	return platform.Result{}, invalid
+	return platform.Result{}, errInvalid
 }
 func (s Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board, p *platform.Posting) error {
 	return detail(string(s), b, p, live(ctx, c, b))
 }
 func detail(kind string, b platform.Board, p *platform.Posting, read request) error {
 	if !b.Valid(kind) || !validID.MatchString(p.SourceJobID) {
-		return invalid
+		return errInvalid
 	}
 	if kind == platform.Oracle {
 		return oracleDetail(b, p, read)
 	}
 	if !strings.HasPrefix(p.ApplyURL, "https://"+b.Token+"/job/") {
-		return invalid
+		return errInvalid
 	}
 	data, err := read(p.ApplyURL, nil)
 	if err != nil {
@@ -110,7 +110,7 @@ func pages(width, limit int, fetch func(int) (page, error)) (platform.Result, er
 			return err
 		}
 		if p.total < 0 || p.total > 10000000 {
-			return invalid
+			return errInvalid
 		}
 		if total < 0 {
 			declared = p.total
@@ -120,14 +120,14 @@ func pages(width, limit int, fetch func(int) (page, error)) (platform.Result, er
 				out.ListedTotal = &total
 			}
 		} else if only != p.pagesOnly || declared != p.total {
-			return invalid
+			return errInvalid
 		}
 		if only && i == n-1 {
 			if len(p.rows) == 0 || len(p.rows) > width {
-				return invalid
+				return errInvalid
 			}
 			if out.ListedTotal != nil && total != i*width+len(p.rows) {
-				return invalid
+				return errInvalid
 			}
 			total = i*width + len(p.rows)
 			out.ListedTotal = &total
@@ -135,11 +135,11 @@ func pages(width, limit int, fetch func(int) (page, error)) (platform.Result, er
 		gap := len(p.rows) != min(width, total-i*width)
 		for _, row := range p.rows {
 			if !validID.MatchString(row.SourceJobID) || strings.TrimSpace(row.Title) == "" {
-				return invalid
+				return errInvalid
 			}
 			if sig, ok := seen[row.SourceJobID]; ok {
 				if sig != row.ListSignature {
-					return invalid
+					return errInvalid
 				}
 				gap = true
 				continue

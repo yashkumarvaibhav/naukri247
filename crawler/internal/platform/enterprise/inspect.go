@@ -24,7 +24,7 @@ type capture struct {
 func captureKey(raw string, post []byte) (string, error) {
 	u, err := url.Parse(html.UnescapeString(raw))
 	if err != nil || u.Scheme != "https" || u.User != nil || u.Host == "" {
-		return "", invalid
+		return "", errInvalid
 	}
 	if strings.HasPrefix(u.Path, "/job/") {
 		return u.Host + "/job/" + path.Base(u.Path), nil
@@ -33,7 +33,7 @@ func captureKey(raw string, post []byte) (string, error) {
 	if len(post) > 0 && string(post) != "null" {
 		var obj map[string]any
 		if json.Unmarshal(post, &obj) != nil {
-			return "", invalid
+			return "", errInvalid
 		}
 		key, err := json.Marshal(obj)
 		if err != nil {
@@ -58,7 +58,7 @@ func Inspect(kind, folder string, rows, receipt io.Writer) error {
 	}
 	var index []capture
 	if json.Unmarshal(data, &index) != nil || len(index) == 0 {
-		return invalid
+		return errInvalid
 	}
 	files := map[string][]string{}
 	var b platform.Board
@@ -79,7 +79,7 @@ func Inspect(kind, folder string, rows, receipt io.Writer) error {
 			}
 		}
 		if u.Host != b.Token {
-			return invalid
+			return errInvalid
 		}
 		files[key] = append(files[key], entry.File)
 	}
@@ -90,13 +90,13 @@ func Inspect(kind, folder string, rows, receipt io.Writer) error {
 		}
 		names := files[key]
 		if len(names) == 0 {
-			return nil, missing
+			return nil, errMissingPage
 		}
 		files[key] = names[1:]
 		return root.ReadFile(names[0])
 	}
 	res, err := list(kind, b, read)
-	if err != nil && !errors.Is(err, missing) {
+	if err != nil && !errors.Is(err, errMissingPage) {
 		return err
 	}
 	complete := err == nil && !res.Truncated
@@ -104,7 +104,7 @@ func Inspect(kind, folder string, rows, receipt io.Writer) error {
 	unavailable := 0
 	for _, p := range res.Postings {
 		if err := detail(kind, b, &p, read); err != nil {
-			if !errors.Is(err, missing) && !errors.Is(err, invalid) {
+			if !errors.Is(err, errMissingPage) && !errors.Is(err, errInvalid) {
 				return err
 			}
 			unavailable++
