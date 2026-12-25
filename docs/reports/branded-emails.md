@@ -3,6 +3,8 @@
 ## Progress
 
 - 2026-12-25: design, from main `f7a7a62`, branch `task/branded-emails`.
+- 2026-12-25: today's requests recorded from the untouched code (`2f4e9a7`, run 51741363151, red on purpose: nothing to compare with yet).
+- 2026-12-25: built, switched off. Templates, sender, mail link, page, tests and specs are in place.
 
 ## Design
 
@@ -38,3 +40,29 @@ could not work, and RFC 8058 needs an address the provider can send to. The Work
 `redactQueryString` on, so the key belongs in the query, not in the path.
 
 **Privacy notice mail.** Only a template and a test. No class in `src/main` names it.
+
+## How to switch on
+
+Nothing changes until step 3. Each step needs the owner's OK.
+
+1. Release the Worker. The mails link to its `/alerts/off` page, so it has to be there first. On its own it changes nothing.
+2. Release the API with `NAUKRI247_BRANDED_MAILS` empty. No migration, V013 is unused.
+3. Set `NAUKRI247_BRANDED_MAILS=on` in the API's env file and restart the API.
+4. Send test mails to your own accounts first: a recovery code to Gmail, Outlook and an iPhone, light and dark.
+5. For alerts, check in Gmail that "Unsubscribe" appears beside the sender and that one click turns alerts off in Account settings.
+
+`NAUKRI247_EMAIL_ALERT_DELIVERY` still decides alone whether alerts are sent at all.
+
+## How to go back
+
+Empty `NAUKRI247_BRANDED_MAILS` and restart the API. The old texts are back at once. Links in mails that are already out keep working,
+because neither the page nor its API address looks at the switch. An older API or Worker build can come back the same way, there is no data to undo.
+After going back to an older Worker, those links open the general "not found" page until the new one returns. Changing the auth pepper makes all open links old.
+
+## What could not be tested
+
+- Real mail apps. Gmail makes its own dark colours, Outlook on Windows ignores rounded corners and web fonts. CI looks at the mails in Chromium only.
+- A real one-click request from Gmail or Yahoo, and whether Resend signs the two unsubscribe headers (RFC 8058 asks for that).
+- Whether Cloudflare lets a provider's one-click `POST` through without a challenge.
+- A mail scanner that runs the page's script. It would turn alerts off, because the page sends the change by itself, as approved.
+- Safari, Firefox, a real phone and a screen reader.
