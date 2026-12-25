@@ -58,6 +58,7 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
 
   @AfterEach
   void clean() throws Exception {
+    read.labels.use(false);
     db.update(
         "DELETE FROM app.security_log WHERE user_id IN (SELECT id FROM app.users WHERE username"
             + " LIKE 'alert-ci-%')");
@@ -212,6 +213,75 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void digestsFilterAndScoreTheSameRolesAsForYou() throws Exception {
+    var user = user("roles", true);
+    optIn(user);
+    clock.advance(Duration.ofMinutes(1));
+    for (int i = 1; i <= 3; i++) {
+      job(i, "Bengaluru", clock.instant(), i == 1 ? STRONG : REQUIRED.subList(0, 3), List.of());
+      vector(i, 0);
+    }
+    crawlerSql("UPDATE jobs.jobs SET subdomains='{frontend}' WHERE id=150002");
+    crawlerSql(
+        """
+        INSERT INTO jobs.job_roles VALUES
+          (150001, '{full_stack}', 'full_stack', 0.2, 'v1'),
+          (150002, '{full_stack}', 'full_stack', 0.2, 'v1'),
+          (150003, '{frontend}', 'frontend', 0.2, 'v1')
+        """);
+    read.labels.use(true);
+    var page =
+        matchingJobs.search(
+            user.id, filters("{\"includeCompanies\":[\"Synthetic Alert Company\"]}"), null);
+    assertEquals(2, page.jobs().size());
+    assertEquals(70, score(page, 1));
+    assertTrue(((Number) score(page, 2)).intValue() >= 80);
+    dispatch(publisher);
+    assertEquals(List.of(BASE + 2), mail.ids(0));
+  }
+
+  @Test
+  void combinedDigestUsesTheSameCutoffAsForYouAndBrowse() throws Exception {
+    var user = user("combined", true);
+    optIn(user);
+    clock.advance(Duration.ofMinutes(1));
+    for (int i = 1; i <= 2; i++) {
+      job(i, "Bengaluru", clock.instant(), STRONG, List.of());
+      vector(i, 16);
+    }
+    crawlerSql(
+        """
+        INSERT INTO jobs.job_roles VALUES
+          (150001, '{full_stack}', 'full_stack', 0.2, 'v1', 3.6),
+          (150002, '{full_stack}', 'full_stack', 0.2, 'v1', 2.5)
+        """);
+    crawlerSql(
+        """
+        INSERT INTO jobs.job_vector_state
+          (model, recipe, finished_at, published_jobs, jobs_with_vector,
+           levels_finished_at, level_published_jobs, jobs_with_level)
+        VALUES ('BAAI/bge-small-en-v1.5', 'r1', now(), 2, 2, now(), 2, 2)
+        """);
+    try {
+      meaning.use(ScoringF.RULE);
+      vectors.refresh();
+      var page =
+          matchingJobs.search(
+              user.id, filters("{\"includeCompanies\":[\"Synthetic Alert Company\"]}"), null);
+      assertEquals(89, score(page, 1));
+      assertEquals(83, score(page, 2));
+      var browse = matchingJobs.browseMatches(user.id, new Long[] {BASE + 1, BASE + 2});
+      for (int i = 1; i <= 2; i++) assertEquals(score(page, i), browse.get(BASE + i).percent());
+      accounts.transaction(
+          () -> searches.saveDefault(user.id, 0, filters("{\"minimumMatchPercent\":89}")));
+      dispatch(publisher);
+      assertEquals(List.of(BASE + 1), mail.ids(0));
+    } finally {
+      switchMeaningOff();
+    }
+  }
+
+  @Test
   void digestsUseTheMovedPercent() throws Exception {
     var user = twoJobsWithVectors();
     try {
@@ -296,7 +366,12 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
 
   @Test
   void switchedOffTheDigestsAreTheOnesFromBeforeTheFeature() throws Exception {
-    assertAsBeforeMeaning("digests-before-meaning.json", answersForFixedDigests());
+    try (var reads = SqlGate.counter("role_labels");
+        var levels = SqlGate.counter("job_level")) {
+      assertAsBeforeMeaning("digests-before-meaning.json", answersForFixedDigests());
+      assertEquals(0, reads.seen());
+      assertEquals(0, levels.seen());
+    }
   }
 
   /** The mails and checkpoints of three days, the last two with a minimum match. */
@@ -314,6 +389,12 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
               : List.of("Required0", "Required1", i % 2 == 0 ? "Required2" : "Unmatched0"),
           i % 3 == 0 ? List.of("Preferred0", "Unmatched1") : List.of("Unmatched" + i));
     for (int i = 1; i <= 12; i++) vector(i, i % 2 == 0 ? 15 : -15);
+    crawlerSql(
+        """
+        INSERT INTO jobs.job_roles
+        SELECT job_id, '{frontend}', 'frontend', 0.2, 'off'
+        FROM jobs.job_vectors WHERE job_id BETWEEN 150001 AND 150012
+        """);
     var answers = Profiles.JSON.createArrayNode();
     dispatch(publisher);
     answers.addObject().put("mails", mail.messages.size()).put("seen", checkpoint(user));

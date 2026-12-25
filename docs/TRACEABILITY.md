@@ -1573,3 +1573,27 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
 | AL-4 content and size | done (CI) | `AlertPublisher.mail`, `BrandedMails.jobAlert` | `BrandedMailsTest.theBiggestAlertStaysBelowTheLimitWithEveryJob`, `MailRequestsIntegrationTest` | Same matches as the plain digest |
 | AL-5 link and API | done (CI) | `AlertLinks`, `EmailAlerts.change`, `AlertLinkController`, `Security` | `AlertLinksTest`, `AlertLinkIntegrationTest` | No database change |
 | AL-5 / U-22 page and one click | done (CI) | `web/src/alerts-off.ts`, `http.ts` `alertsOff`, `accounts.ts` `changeAlerts` | `alerts-off.test.ts`, `alerts-off.spec.ts` | A provider's real one-click request not tested |
+
+## Role labels · 2026-12-25
+
+[Design, checks and release steps](reports/role-labels.md). API reads default off.
+
+| Requirements | Implementation | Evidence |
+|---|---|---|
+| MA-13, MA-12 completion | `internal/roles/table.go`, `meaning.Run`, `store/job_roles.go`, `cmd/naukri247/job_vectors.go` | `TestParity`, `TestContract`, `TestFailedRolesLeaveFinishedVectors`, `TestRunFillsEveryPendingJobInBatches` |
+| MA-13 storage, CR-6 preservation | `040_job_roles.sql`, `Store.RefreshRoles` | `TestRoleRefresh`, `TestCompanyLadderCost/RoleRefresh` |
+| MA-13, SF-4, MA-1, MA-4 | `RoleLabels`, `MatchingJobsRead`, `Matching`, `MatchingJobs.page` | `RoleLabelsTest`, `rolesControlEligibilityCreditsCardsAndAllJobsWithRuleFallback` |
+| MA-6, MA-7, MA-11, §11 | ranked snapshot, shared browse and alert scoring path | `laterPagesKeepPositionsAndExplainTheNewRoleScore`, `measureRolePages`, `digestsFilterAndScoreTheSameRolesAsForYou`, recorded searches and digests with SQL counters |
+
+## Combined scoring · 2026-12-25
+
+[Design, measurements and release steps](reports/scoring-f.md). Default off.
+
+| Requirements | Implementation | Evidence |
+|---|---|---|
+| MA-14 job level, MA-13 write rules | `roles/level.go`, `roles/table.go`, `store/job_roles.go`, `040_job_roles.sql` | `TestLevelParity`, `TestRoleRefresh`, `TestRoleInvalidationRollsBackWithText`, `TestCompanyLadderCost/RoleRefresh` |
+| MA-14, MA-1, MA-3, MA-3a, MA-4, SF-4 | `ScoringF`, `Matching.scorePrepared`, `Meaning`, `RoleLabels`, `MatchingJobsRead` | `ScoringFTest`, `combinedScoreDrivesCardsOrderBandsMinimumAndBrowse` |
+| MA-6, MA-7, MA-12 safety stop and MA-14 paging | `JobVectors`, `MatchingJobs.Ranking`, `MatchingJobs.Snapshot`, `MatchingJobs.page` | `combinedPagesKeepTheirScaleAcrossSafetyStopAndRecovery`, `meaningStaysWithinItsLimitsForTwentyThousandJobs`, `measureCombinedPages` |
+| MA-11, AL-2, MA-14 off | `MatchingJobs.scoreBrowse`, `AlertPublisher.scan` | `combinedDigestUsesTheSameCutoffAsForYouAndBrowse`, recorded `switchedOffEveryAnswerIsTheOneFromBeforeTheFeature` and `switchedOffTheDigestsAreTheOnesFromBeforeTheFeature` with SQL counters |
+| MA-14, MA-3a, MA-6 pre-cap Best match order | `Matching.Scored.rankPercent`, `MatchingJobs.Ranking.add` | `bestMatchOrdersCappedJobsByFullFitEvenOnLaterPages` checks 85/70/62 shown at 59, stated 58, Newest, minimum 60 and continuation |
+| MA-14 level coverage, independent MA-12 deadline | `039_job_vectors.sql`, `Store.RefreshRoles`, `CheckVectorsAndRoles`, `job-vectors --check`, `JobVectors.next` | `TestLevelCompletionSurvivesFailure`, `combinedNeedsFreshLevelCoverageButStandaloneMeaningDoesNot` cover missing, expired, 89%, 90%, failure, recovery and both earlier deadlines |

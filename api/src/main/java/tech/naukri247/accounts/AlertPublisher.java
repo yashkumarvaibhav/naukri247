@@ -306,7 +306,7 @@ final class AlertPublisher {
     var points = read.points(prepared, query);
     var rows =
         read.alertCandidates(
-            read.filters(user, query, person),
+            read.filters(user, query, person, points != null && points.combined()),
             optedIn,
             after,
             through,
@@ -321,7 +321,7 @@ final class AlertPublisher {
               prepared,
               query,
               row.opening(),
-              points == null ? 0 : points.of(row.opening().id(), row.text()));
+              JobVectors.Signal.of(points, row.opening().id(), row.text()));
       if ("Strong match".equals(score.band())
           && (query.minimumMatchPercent() == null
               || score.score() >= query.minimumMatchPercent())) {

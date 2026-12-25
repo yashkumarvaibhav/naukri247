@@ -50,6 +50,7 @@ type Store interface {
 	VectorTexts(ctx context.Context, ids []int64) ([]store.VectorText, error)
 	SaveVectors(ctx context.Context, model, recipe string, vectors []store.JobVector) (int, error)
 	CountVectors(ctx context.Context, model, recipe string) (store.VectorCounts, error)
+	RefreshRoles(ctx context.Context, model, recipe string) (int, error)
 	FinishVectorRun(ctx context.Context, model, recipe string) (store.VectorCounts, error)
 }
 
@@ -61,12 +62,12 @@ type Options struct {
 	Start, Batch           time.Duration
 }
 
-// Result counts what a run found and stored. Partial means that Limit left jobs behind. Counts is
-// not set when the run failed.
+// Result counts what a run found and stored. Partial means that Limit left jobs behind. Counts remain
+// available when only the final role pass failed.
 type Result struct {
-	Pending, Saved int
-	Partial        bool
-	Counts         store.VectorCounts
+	Pending, Saved, RolesWritten int
+	Partial                      bool
+	Counts                       store.VectorCounts
 }
 
 // Run gives every published job without a current vector a new one. Finished batches stay when a
@@ -101,7 +102,15 @@ func Run(ctx context.Context, st Store, opt Options) (Result, error) {
 	} else {
 		result.Counts, err = st.FinishVectorRun(ctx, Model, Recipe)
 	}
-	return result, err
+	if err != nil {
+		return result, err
+	}
+	// Leave the run record committed even when the independent role pass fails.
+	result.RolesWritten, err = st.RefreshRoles(ctx, Model, Recipe)
+	if err != nil {
+		return result, fmt.Errorf("role refresh after vector pass: %w", err)
+	}
+	return result, nil
 }
 
 func fill(ctx context.Context, st Store, opt Options, ids []int64, result *Result) error {

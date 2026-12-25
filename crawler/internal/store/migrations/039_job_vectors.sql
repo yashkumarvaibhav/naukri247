@@ -110,9 +110,13 @@ CREATE TABLE jobs.job_vector_state (
     singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
     model text NOT NULL,
     recipe text NOT NULL,
-    finished_at timestamptz NOT NULL,
+    -- A first limited pass can finish levels before any full vector run.
+    finished_at timestamptz,
     published_jobs integer NOT NULL,
-    jobs_with_vector integer NOT NULL
+    jobs_with_vector integer NOT NULL,
+    levels_finished_at timestamptz,
+    level_published_jobs integer,
+    jobs_with_level integer
 );
 
 -- What the vector was made from. description_hash already is the SHA-256 of the stored text.
@@ -151,7 +155,9 @@ SELECT v.job_id, v.model, v.recipe, v.revision,
 FROM jobs.job_vectors AS v JOIN jobs.jobs AS j ON j.id = v.job_id;
 
 CREATE VIEW jobs.published_job_vector_state WITH (security_barrier = true) AS
-SELECT model, recipe, finished_at, published_jobs, jobs_with_vector FROM jobs.job_vector_state;
+SELECT model, recipe, finished_at, published_jobs, jobs_with_vector,
+       levels_finished_at, level_published_jobs, jobs_with_level
+FROM jobs.job_vector_state;
 
 REVOKE ALL ON SEQUENCE jobs.job_vector_revision FROM PUBLIC;
 REVOKE ALL ON FUNCTION jobs.job_text_hash(text, bytea), jobs.clear_job_vector() FROM PUBLIC;

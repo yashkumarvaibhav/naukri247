@@ -30,10 +30,15 @@ final class MatchingJobsRead {
   private final JdbcTemplate read;
   private final TransactionTemplate snapshotRead;
   private final JobVectors vectors;
+  private static final String EFFECTIVE = "COALESCE(role_labels,subdomains)";
+  private static final String ROLE_FACTS =
+      SCORER_FACTS.replace("subdomains", EFFECTIVE + " AS subdomains");
+  final RoleLabels labels;
   private final List<String> roles;
   private final Map<String, List<String>> skillAliases = new HashMap<>();
 
-  MatchingJobsRead(Jobs jobs, ProfileCatalog catalog, JobVectors vectors) {
+  MatchingJobsRead(Jobs jobs, ProfileCatalog catalog, JobVectors vectors, RoleLabels labels) {
+    this.labels = labels;
     this.vectors = vectors;
     read = new JdbcTemplate(Objects.requireNonNull(jobs.read.getDataSource()));
     read.setQueryTimeout(jobs.read.getQueryTimeout());
@@ -65,8 +70,10 @@ final class MatchingJobsRead {
     void accept(Matching.JobOpening opening, long text);
   }
 
-  private static String facts(boolean texts) {
-    return texts ? SCORER_FACTS + ",text_version" : SCORER_FACTS;
+  private String facts(boolean texts, boolean combined) {
+    if (combined) return ROLE_FACTS + ",text_version,job_level";
+    String columns = labels.enabled() ? ROLE_FACTS : SCORER_FACTS;
+    return texts ? columns + ",text_version" : columns;
   }
 
   private static long text(ResultSet rs, boolean texts) throws SQLException {
@@ -89,14 +96,15 @@ final class MatchingJobsRead {
           int[] count = {0};
           read.query(
               "SELECT id,locations,experience_min,experience_max,"
-                  + facts(texts)
+                  + facts(texts, filters.combined)
                   + " FROM "
                   + VIEW
                   + filters.sql
                   + " ORDER BY listed_at DESC, id DESC LIMIT ?",
               (RowCallbackHandler)
                   rs -> {
-                    if (count[0]++ < cap) score.accept(opening(rs), text(rs, texts));
+                    if (count[0]++ < cap)
+                      score.accept(opening(rs, filters.combined), text(rs, texts));
                   },
               args.toArray());
           return new Batch(watermark, count[0] > cap);
@@ -129,14 +137,18 @@ final class MatchingJobsRead {
   record BrowseOpening(Matching.JobOpening opening, long text) {}
 
   List<BrowseOpening> browseOpenings(Long[] ids, boolean texts) {
+    return browseOpenings(ids, texts, false);
+  }
+
+  List<BrowseOpening> browseOpenings(Long[] ids, boolean texts, boolean combined) {
     if (ids.length == 0 || ids.length > Jobs.PAGE) return List.of();
     return read.query(
         "SELECT id,locations,experience_min,experience_max,"
-            + facts(texts)
+            + facts(texts, combined)
             + " FROM "
             + VIEW
             + " WHERE id = ANY (?::bigint[])",
-        (rs, i) -> new BrowseOpening(opening(rs), text(rs, texts)),
+        (rs, i) -> new BrowseOpening(opening(rs, combined), text(rs, texts)),
         new SqlArrayValue("bigint", (Object[]) ids));
   }
 
@@ -153,14 +165,17 @@ final class MatchingJobsRead {
     return read.query(
         "SELECT id, left(title,200) AS title, left(company,160) AS company,"
             + " locations,experience_min,experience_max,"
-            + facts(texts)
+            + facts(texts, filters.combined)
             + " FROM "
             + VIEW
             + filters.sql
             + " ORDER BY id LIMIT ?",
         (rs, i) ->
             new AlertOpening(
-                opening(rs), text(rs, texts), rs.getString("title"), rs.getString("company")),
+                opening(rs, filters.combined),
+                text(rs, texts),
+                rs.getString("title"),
+                rs.getString("company")),
         args.toArray());
   }
 
@@ -170,8 +185,24 @@ final class MatchingJobsRead {
    */
   List<LiveRow> page(long[] ids, int start, Where filters, boolean texts) {
     if (start == ids.length) return List.of();
-    Long[] remaining = new Long[ids.length - start];
-    for (int i = 0; i < remaining.length; i++) remaining[i] = ids[start + i];
+    // The role join and filters already ran for the whole ranking. Recheck a small
+    // window by primary key for the cards, including a lookahead. If too many jobs
+    // disappeared, use the original full seek in one statement for a consistent page.
+    int window = 2 * Jobs.PAGE;
+    if ((filters.combined || labels.enabled()) && ids.length - start > window) {
+      var nearby = seek(ids, start, window, filters, texts);
+      if (nearby.size() > Jobs.PAGE) return nearby;
+    }
+    return seek(ids, start, ids.length - start, filters, texts);
+  }
+
+  private List<LiveRow> seek(long[] ids, int start, int count, Where filters, boolean texts) {
+    Long[] remaining = new Long[count];
+    for (int i = 0; i < count; i++) remaining[i] = ids[start + i];
+    String source =
+        count < ids.length - start
+            ? "LATERAL (SELECT * FROM " + VIEW + " WHERE id = ranked.id LIMIT 1)"
+            : VIEW;
     var args = new ArrayList<Object>();
     args.add(new SqlArrayValue("bigint", (Object[]) remaining));
     args.addAll(filters.args);
@@ -181,12 +212,12 @@ final class MatchingJobsRead {
             + Jobs.CARD_COLUMNS
             + ",published.fresher_reason,published.last_checked_at"
             + ","
-            + facts(texts)
+            + facts(texts, filters.combined)
             + ",pay_min,pay_max,pay_unit,pay_basis,"
             + "stipend_min,stipend_max,stipend_unit,ranked.ord"
             + " FROM unnest(?::bigint[]) WITH ORDINALITY AS ranked(id, ord)"
             + " JOIN "
-            + VIEW
+            + source
             + " AS p USING (id)"
             + " CROSS JOIN LATERAL (SELECT fresher_reason,last_checked_at"
             + " FROM jobs.published_jobs WHERE id=p.id LIMIT 1) AS published"
@@ -196,7 +227,7 @@ final class MatchingJobsRead {
             new LiveRow(
                 start + rs.getInt("ord") - 1,
                 Jobs.card(rs),
-                opening(rs),
+                opening(rs, filters.combined),
                 text(rs, texts),
                 pay(rs, "pay"),
                 pay(rs, "stipend")),
@@ -224,11 +255,12 @@ final class MatchingJobsRead {
             prefix.equals("pay") ? rs.getString("pay_basis") : null);
   }
 
-  private static Matching.JobOpening opening(ResultSet rs) throws SQLException {
+  private static Matching.JobOpening opening(ResultSet rs, boolean combined) throws SQLException {
     Integer min = rs.getObject("experience_min", Integer.class);
     Integer max = rs.getObject("experience_max", Integer.class);
     return Matching.JobOpening.builder()
         .id(rs.getLong("id"))
+        .jobLevel(combined ? rs.getObject("job_level", Double.class) : null)
         .fresherTier(rs.getString("fresher_tier"))
         .subdomains(strings(rs, "subdomains"))
         .seniority(rs.getString("seniority"))
@@ -272,6 +304,16 @@ final class MatchingJobsRead {
   }
 
   static final class Where {
+    final boolean combined;
+
+    Where() {
+      this(false);
+    }
+
+    Where(boolean combined) {
+      this.combined = combined;
+    }
+
     final StringBuilder sql = new StringBuilder(" WHERE true");
     final List<Object> args = new ArrayList<>();
 
@@ -282,14 +324,37 @@ final class MatchingJobsRead {
   }
 
   Where filters(long user, Matching.SearchQuery query, Matching.ProfileSignals profile) {
-    var where = new Where();
+    return filters(user, query, profile, false);
+  }
+
+  Where filters(
+      long user, Matching.SearchQuery query, Matching.ProfileSignals profile, boolean combined) {
+    var where = new Where(combined);
     where.and(Tracker.visibleJob("id"), user);
-    if (query.field() != null) where.and("domains @> ARRAY[?::text]", query.field());
-    if (!query.roles().isEmpty())
-      where.and(
-          "(NOT (subdomains && ?::text[]) OR subdomains && ?::text[])",
-          array(roles),
-          array(query.roles()));
+    if (combined || labels.enabled()) {
+      if (query.field() != null)
+        where.and(
+            "("
+                + EFFECTIVE
+                + " && ?::text[] OR (NOT ("
+                + EFFECTIVE
+                + " && ?::text[]) AND domains @> ARRAY[?::text]))",
+            array(labels.inField(query.field())),
+            array(roles),
+            query.field());
+      if (!query.roles().isEmpty())
+        where.and(
+            "(" + EFFECTIVE + " && ?::text[] OR NOT (" + EFFECTIVE + " && ?::text[]))",
+            array(RoleLabels.includingNear(query.roles())),
+            array(roles));
+    } else {
+      if (query.field() != null) where.and("domains @> ARRAY[?::text]", query.field());
+      if (!query.roles().isEmpty())
+        where.and(
+            "(NOT (subdomains && ?::text[]) OR subdomains && ?::text[])",
+            array(roles),
+            array(query.roles()));
+    }
     if (!query.jobTypes().isEmpty()) {
       var types = query.jobTypes().stream().map(type -> type.replace('_', '-')).toList();
       where.and(

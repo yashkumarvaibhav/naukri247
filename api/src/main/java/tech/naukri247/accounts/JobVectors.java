@@ -52,10 +52,19 @@ final class JobVectors {
   private static final Logger LOG = LoggerFactory.getLogger(JobVectors.class);
 
   /** The safety stop: the last finished run is at most 3 days old and covers 90% of the jobs. */
-  static final String USABLE_SQL =
-      "SELECT floor(extract(epoch FROM finished_at + interval '72 hours' - now()) * 1000000) FROM"
+  private static final String COVERAGE_SQL =
+      "SELECT floor(extract(epoch FROM %s + interval '72 hours' - now()) * 1000000) FROM"
           + " jobs.published_job_vector_state WHERE model=? AND recipe=? AND published_jobs > 0 AND"
           + " jobs_with_vector::bigint * 10 >= published_jobs::bigint * 9";
+
+  static final String USABLE_SQL = COVERAGE_SQL.formatted("finished_at");
+
+  // PostgreSQL LEAST ignores nulls. Both passes must actually have completed.
+  private static final String COMBINED_SQL =
+      COVERAGE_SQL.formatted("least(finished_at, levels_finished_at)")
+          + " AND finished_at IS NOT NULL AND levels_finished_at IS NOT NULL"
+          + " AND level_published_jobs > 0"
+          + " AND jobs_with_level::bigint * 10 >= level_published_jobs::bigint * 9";
 
   /** Searches select this column while the feature is on. Without it they must not start to. */
   private static final String TEXT_VERSION_SQL =
@@ -111,6 +120,18 @@ final class JobVectors {
     this.nanos = nanos;
   }
 
+  /** The old adjustment is integral. MA-14 needs the original cosine, even on later pages. */
+  record Signal(int points, boolean combined, double cosine) {
+    static final Signal PLAIN = new Signal(0, false, Double.NaN);
+
+    static Signal of(Points points, long job, long text) {
+      if (points == null) return PLAIN;
+      if (points.combined())
+        return new Signal(0, true, points.jobs.cosine(job, text, points.profile));
+      return new Signal(points.of(job, text), false, Double.NaN);
+    }
+  }
+
   /** Points for the jobs of one search. */
   static final class Points {
     private final Meaning.Rule rule;
@@ -121,6 +142,10 @@ final class JobVectors {
       this.rule = rule;
       this.profile = profile;
       this.jobs = jobs;
+    }
+
+    boolean combined() {
+      return rule.combined();
     }
 
     /** 0 for a job without a vector for this version of its text. */
@@ -198,12 +223,18 @@ final class JobVectors {
 
   private Next next(JdbcTemplate read, Meaning.Table table, Loaded base) {
     read.execute("SET LOCAL lock_timeout = '2s'");
+    boolean combined = meaning.rule().combined();
+    String coverage = combined ? COMBINED_SQL : USABLE_SQL;
     long left =
-        read.query(USABLE_SQL, (rs, i) -> rs.getLong(1), table.model, table.recipe).stream()
+        read.query(coverage, (rs, i) -> rs.getLong(1), table.model, table.recipe).stream()
             .findFirst()
             .orElse(0L);
     if (left <= 0) return new Next(false, false, null, 0);
-    read.query(TEXT_VERSION_SQL, (RowCallbackHandler) rs -> {});
+    read.query(
+        combined
+            ? "SELECT text_version,role_labels,job_level FROM jobs.published_matching_jobs LIMIT 0"
+            : TEXT_VERSION_SQL,
+        (RowCallbackHandler) rs -> {});
     if (base != null) {
       var changes =
           read.query(

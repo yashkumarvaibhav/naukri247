@@ -3,6 +3,7 @@ package tech.naukri247.accounts;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.nimbusds.jose.util.JSONObjectUtils;
+import jakarta.servlet.http.Cookie;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.*;
@@ -21,6 +22,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -34,7 +37,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   @Autowired JdbcTemplate db;
   @Autowired javax.sql.DataSource dataSource;
   @Autowired PlatformTransactionManager manager;
-  @Autowired OutageCatalog liveCatalog;
+  @Autowired Settings settings;
+  @Autowired MatchingJobs matching;
   @Autowired Tracker tracker;
   @Autowired MatchingJobsRead matchingRead;
   final HttpClient http = HttpClient.newHttpClient();
@@ -353,12 +357,12 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
       throws Exception {
     Files.setPosixFilePermissions(
         state, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
-    Path previous = liveCatalog.directory;
-    boolean wasEnabled = liveCatalog.enabled;
-    var previousCache = liveCatalog.cached;
-    liveCatalog.directory = state;
-    liveCatalog.enabled = true;
-    liveCatalog.cached = null;
+    // Keep the scheduled bean disabled. Only this unscheduled catalog and its
+    // restart below know the temporary directory containing refresh.lock.
+    var testCatalog = new OutageCatalog(dataSource, manager, true, state.toString());
+    var testTracker = new Tracker(a, jobs, testCatalog);
+    var controller = new JobsController(jobs, settings, testCatalog, matching);
+    var mvc = MockMvcBuilders.standaloneSetup(controller).build();
     String database = System.getenv("NAUKRI247_DATABASE_URL");
     var at = Instant.now().truncatedTo(ChronoUnit.SECONDS).minus(2, ChronoUnit.DAYS);
     long revisionBefore = 0;
@@ -379,21 +383,23 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         insert.setTimestamp(3, stamp);
         insert.executeUpdate();
       }
-      assertTrue(liveCatalog.refresh());
+      assertTrue(testCatalog.refresh());
       byte[] good = Files.readAllBytes(state.resolve(OutageCatalog.FILE));
       assertTrue(
-          new String(liveCatalog.latest().payload(), StandardCharsets.UTF_8).contains("\"9001\""));
+          new String(testCatalog.latest().payload(), StandardCharsets.UTF_8).contains("\"9001\""));
       sql.execute("REVOKE SELECT ON jobs.published_jobs FROM naukri247_api");
       sql.execute("REVOKE SELECT ON jobs.published_hold_revision FROM naukri247_api");
       try {
-        assertNotNull(liveCatalog.latest());
-        assertTrue(liveCatalog.containsEligible(9001));
-        var catalog = get("/api/jobs/outage/catalog", token);
-        assertEquals(200, catalog.statusCode(), catalog.body());
-        assertTrue(catalog.body().contains("\"9001\""));
+        assertNotNull(testCatalog.latest());
+        assertTrue(testCatalog.containsEligible(9001));
+        var request = MockMvcRequestBuilders.get("/api/jobs/outage/catalog");
+        request.cookie(new Cookie("__Host-naukri247_session", token));
+        var response = mvc.perform(request).andReturn().getResponse();
+        assertEquals(200, response.getStatus(), response.getContentAsString());
+        assertArrayEquals(testCatalog.latest().payload(), response.getContentAsByteArray());
         assertEquals(401, get("/api/jobs/outage/catalog", null).statusCode());
         assertEquals(200, get("/api/auth/me", token).statusCode());
-        assertEquals("hidden", tracker.act(token, "9001", hide).get("visibility"));
+        assertEquals("hidden", testTracker.act(token, "9001", hide).get("visibility"));
       } finally {
         sql.execute("GRANT SELECT ON jobs.published_jobs TO naukri247_api");
         sql.execute("GRANT SELECT ON jobs.published_hold_revision TO naukri247_api");
@@ -410,42 +416,39 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
           """);
       sql.execute(
           "UPDATE jobs.publication_hold_state SET revision = revision + 1, changed_at = now()");
-      assertNull(liveCatalog.latest());
-      assertTrue(liveCatalog.refresh());
+      assertNull(testCatalog.latest());
+      assertTrue(testCatalog.refresh());
       assertEquals(
           refreshed,
           count(sql, "SELECT count(*) FROM jobs.crawl_runs WHERE notes = 'fallback-fixture'"));
       assertFalse(
-          new String(liveCatalog.latest().payload(), StandardCharsets.UTF_8).contains("\"9001\""));
+          new String(testCatalog.latest().payload(), StandardCharsets.UTF_8).contains("\"9001\""));
       Files.write(state.resolve(OutageCatalog.FILE), good);
       Files.setPosixFilePermissions(
           state.resolve(OutageCatalog.FILE),
           java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
-      liveCatalog.cached = null;
-      assertNull(liveCatalog.latest());
-      assertFalse(liveCatalog.containsEligible(9001));
+      testCatalog.cached = null;
+      assertNull(testCatalog.latest());
+      assertFalse(testCatalog.containsEligible(9001));
       var restarted = new OutageCatalog(dataSource, manager, true, state.toString());
       assertNull(restarted.latest());
       Files.writeString(
           state.resolve("publication-fence"), "0\n" + "0123456789abcdef".repeat(4) + "\n");
-      liveCatalog.cached = null;
-      assertNull(liveCatalog.latest());
-      assertTrue(liveCatalog.refresh());
+      testCatalog.cached = null;
+      assertNull(testCatalog.latest());
+      assertTrue(testCatalog.refresh());
       var pool = Executors.newFixedThreadPool(2);
       try {
-        var left = pool.submit(() -> liveCatalog.latest());
-        var right = pool.submit(() -> liveCatalog.latest());
+        var left = pool.submit(() -> testCatalog.latest());
+        var right = pool.submit(() -> testCatalog.latest());
         assertFalse(new String(left.get().payload(), StandardCharsets.UTF_8).contains("\"9001\""));
         assertFalse(new String(right.get().payload(), StandardCharsets.UTF_8).contains("\"9001\""));
       } finally {
         pool.shutdownNow();
       }
-      var missing = assertThrows(ApiError.class, () -> tracker.act(token, "9001", hide));
+      var missing = assertThrows(ApiError.class, () -> testTracker.act(token, "9001", hide));
       assertEquals(404, missing.status);
     } finally {
-      liveCatalog.directory = previous;
-      liveCatalog.enabled = wasEnabled;
-      liveCatalog.cached = previousCache;
       try (var crawler = JobSeed.crawler(database);
           var sql = crawler.createStatement()) {
         sql.execute("GRANT SELECT ON jobs.published_jobs TO naukri247_api");

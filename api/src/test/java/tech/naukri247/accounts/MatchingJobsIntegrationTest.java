@@ -80,6 +80,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
 
   @AfterEach
   void clearJobs() throws Exception {
+    matchingRead.labels.use(false);
     meaning.use(null);
     vectors.refresh();
     try (var c = crawler();
@@ -1137,6 +1138,301 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void combinedScoreDrivesCardsOrderBandsMinimumAndBrowse() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      for (int i = 1; i <= 5; i++) job(c, 100000 + i, "Pune", 1, 1, STACK);
+      job(c, 100006, "Pune", null, null, STACK);
+      job(c, 100007, "Pune", 1, 1, PYTHON);
+    }
+    vectorsFor(100001, 16, 100002, 16, 100003, 16, 100004, 16, 100006, 16, 100007, -16);
+    crawlerSql(
+        """
+        INSERT INTO jobs.job_roles VALUES
+          (100001, '{full_stack}', 'full_stack', 0.2, 'v1', 1.2),
+          (100002, '{backend}', 'backend', 0.2, 'v1', 4),
+          (100003, '{backend}', 'backend', 0.2, 'v1', 0)
+        """);
+    String years = "\"experienceMin\":0,\"experienceMax\":1";
+    var filters = Profiles.JSON.readTree(search(years, null)).path("filters");
+    searchData(200, "PUT", "/default", person, "{\"version\":0,\"filters\":" + filters + "}");
+    turnCombinedOn();
+    var ranked = page(person, search(years, null));
+    assertEquals(
+        List.of(
+            "100004=100 Strong match",
+            "100003=96 Strong match",
+            "100001=94 Strong match",
+            "100005=74 Good match",
+            "100002=68 Good match",
+            "100006=59 Possible match",
+            "100007=12 Show more"),
+        percents(ranked));
+    assertTrue(card(ranked, "100001").get("reasons").toString().contains("Full stack is close"));
+    assertTrue(
+        card(ranked, "100002")
+            .get("reasons")
+            .toString()
+            .contains("The work looks more senior than your years."));
+    assertTrue(
+        card(ranked, "100003")
+            .get("reasons")
+            .toString()
+            .contains("The work looks more junior than your years."));
+    var all = browse(person, "/api/jobs?q=Synthetic+engineer");
+    for (String id : slugs(ranked)) assertSameScore(all, ranked, id);
+    var minimum = page(person, search(years + ",\"minimumMatchPercent\":94", null));
+    assertEquals(List.of("100004", "100003", "100001"), slugs(minimum));
+    var hidden =
+        page(person, search(years, null).replace("\"showMore\":true", "\"showMore\":false"));
+    assertEquals(true, hidden.get("hasShowMore"));
+    assertEquals(slugs(ranked).subList(0, 6), slugs(hidden));
+  }
+
+  @Test
+  void bestMatchOrdersCappedJobsByFullFitEvenOnLaterPages() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      for (int i = 1; i <= 3; i++) job(c, 100000 + i, "Pune", null, null, STACK);
+      job(c, 100004, "Pune", 1, 1, STACK);
+    }
+    vectorsFor(100001, 16, 100002, 16, 100003, 16, 100004, 16);
+    // Full marks 91 minus 6, 21 and 29. The stated near match earns 93.5 minus 35.2.
+    crawlerSql(
+        """
+        UPDATE jobs.jobs SET posted_at=posted_at+(id-100001)*interval '1 hour'
+        WHERE id BETWEEN 100001 AND 100004;
+        INSERT INTO jobs.job_roles VALUES
+          (100001, '{backend}', 'backend', 0.2, 'v1', 2.175),
+          (100002, '{backend}', 'backend', 0.2, 'v1', 3.1125),
+          (100003, '{backend}', 'backend', 0.2, 'v1', 3.6125),
+          (100004, '{full_stack}', 'full_stack', 0.2, 'v1', 4)
+        """);
+    turnCombinedOn();
+    String years = "\"experienceMin\":0,\"experienceMax\":1";
+    var expected =
+        List.of(
+            "100001=59 Possible match",
+            "100002=59 Possible match",
+            "100003=59 Possible match",
+            "100004=58 Possible match");
+    assertEquals(expected, percents(page(person, search(years, null))));
+    assertEquals(
+        List.of("100004", "100003", "100002", "100001"),
+        slugs(page(person, search(years + ",\"sort\":\"newest\"", null))));
+    assertEquals(
+        List.of(), slugs(page(person, search(years + ",\"minimumMatchPercent\":60", null))));
+    try (var c = crawler()) {
+      for (int i = 5; i <= 24; i++) job(c, 100000 + i, "Pune", 1, 1, STACK);
+    }
+    var first = page(person, search(years, null));
+    assertEquals(Collections.nCopies(20, 74), scores(first));
+    assertEquals(expected, percents(page(person, search(years, (String) first.get("next")))));
+  }
+
+  @Test
+  void combinedNeedsFreshLevelCoverageButStandaloneMeaningDoesNot() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      job(c, 100001, "Pune", 1, 1, GO);
+      job(c, 100002, "Pune", 1, 1, GO);
+    }
+    vectorsFor(100001, 16, 100002, 16);
+    crawlerSql(
+        """
+        INSERT INTO jobs.job_roles VALUES
+          (100001, '{full_stack}', 'full_stack', 0.2, 'v1', 1.2),
+          (100002, '{frontend}', 'frontend', 0.2, 'v1', 1.2)
+        """);
+    turnMeaningOn();
+    assertEquals(List.of(77, 77), scores(page(person, search("\"experienceMax\":1", null))));
+    var plain = List.of("100002=62 Good match", "100001=62 Good match");
+    meaning.use(ScoringF.RULE);
+    vectors.refresh();
+    assertEquals(plain, meaningPercents(person)); // No level pass yet.
+    crawlerSql(
+        """
+        UPDATE jobs.job_vector_state SET levels_finished_at=now()-interval '73 hours',
+          level_published_jobs=100, jobs_with_level=100
+        """);
+    vectors.refresh();
+    assertEquals(plain, meaningPercents(person));
+    crawlerSql("UPDATE jobs.job_vector_state SET levels_finished_at=now(), jobs_with_level=89");
+    vectors.refresh();
+    assertEquals(plain, meaningPercents(person));
+    crawlerSql("UPDATE jobs.job_vector_state SET jobs_with_level=90");
+    vectors.refresh();
+    var active = List.of("100001=72 Good match");
+    assertEquals(active, meaningPercents(person));
+    crawlerSql("UPDATE jobs.job_vector_state SET levels_finished_at=now()-interval '4 days'");
+    // No request-time state read. Only the background refresh changes availability.
+    assertEquals(active, meaningPercents(person));
+    vectors.refresh();
+    assertEquals(plain, meaningPercents(person));
+    crawlerSql("UPDATE jobs.job_vector_state SET levels_finished_at=now()");
+    vectors.refresh();
+    assertEquals(active, meaningPercents(person));
+
+    var time = new AtomicLong();
+    var cache = new JobVectors(jobs, meaning, 3, JobVectors.PAUSE, time::get);
+    for (String column : List.of("levels_finished_at", "finished_at")) {
+      crawlerSql(
+          "UPDATE jobs.job_vector_state SET " + column + "=now()-interval '71 hours 58 minutes'");
+      cache.refresh();
+      time.addAndGet(Duration.ofMinutes(1).toNanos());
+      assertEquals(2, cache.size());
+      time.addAndGet(Duration.ofMinutes(1).toNanos());
+      assertEquals(0, cache.size());
+      crawlerSql("UPDATE jobs.job_vector_state SET " + column + "=now()");
+    }
+  }
+
+  @Test
+  void combinedPagesKeepTheirScaleAcrossSafetyStopAndRecovery() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      for (int i = 1; i <= 23; i++) job(c, 100000 + i, "Pune", 1, 1, STACK);
+    }
+    vectorsFor(
+        LongStream.range(0, 46).mapToInt(i -> i % 2 == 0 ? 100001 + (int) i / 2 : 16).toArray());
+    crawlerSql(
+        """
+        INSERT INTO jobs.job_roles
+        SELECT job_id, '{full_stack}', 'full_stack', 0.2, 'v1', 1.2
+        FROM jobs.job_vectors WHERE job_id BETWEEN 100001 AND 100023
+        """);
+    String years = "\"experienceMin\":0,\"experienceMax\":1";
+    meaning.use(ScoringF.RULE);
+    assertEquals(Collections.nCopies(20, 85), scores(page(person, search(years, null))));
+    turnCombinedOn();
+    var first = page(person, search(years, null));
+    assertEquals(Collections.nCopies(20, 94), scores(first));
+    crawlerSql("UPDATE jobs.job_vector_state SET jobs_with_vector=8");
+    vectors.refresh();
+    assertEquals(0, vectors.size());
+    crawlerSql("UPDATE jobs.jobs SET title='Edited' WHERE id=100003");
+    crawlerSql("UPDATE jobs.job_roles SET job_level=4 WHERE job_id=100002");
+    var tail = page(person, search(years, (String) first.get("next")));
+    assertEquals(
+        List.of("100003=74 Good match", "100002=58 Possible match", "100001=94 Strong match"),
+        percents(tail));
+    assertFalse(card(tail, "100003").get("reasons").toString().contains("Full stack"));
+    assertTrue(card(tail, "100002").get("reasons").toString().contains("more senior"));
+    var plain = page(person, search(years, null));
+    assertEquals(Collections.nCopies(20, 85), scores(plain));
+    crawlerSql("UPDATE jobs.job_vector_state SET jobs_with_vector=10");
+    vectors.refresh();
+    assertTrue(vectors.size() > 0);
+    assertEquals(
+        Collections.nCopies(3, 85),
+        scores(page(person, search(years, (String) plain.get("next")))));
+  }
+
+  @Test
+  void rolesControlEligibilityCreditsCardsAndAllJobsWithRuleFallback() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      for (int i = 1; i <= 6; i++) job(c, 100000 + i, "Pune", 1, 1, GO);
+    }
+    vectorsFor(100001, 4, 100002, 4, 100003, 4, 100004, 4, 100005, 4);
+    crawlerSql(
+        """
+        INSERT INTO jobs.job_roles VALUES
+          (100001, '{full_stack}', 'full_stack', 0.2, 'v1'),
+          (100002, '{backend,full_stack}', 'backend', 0.1, 'v1'),
+          (100003, '{design_verification}', 'design_verification', 0.2, 'v1'),
+          (100004, '{embedded_firmware}', 'embedded_firmware', 0.2, 'v1'),
+          (100005, NULL, 'none', 0.2, 'v1')
+        """);
+    String years = "\"experienceMin\":0,\"experienceMax\":1";
+    var filters = Profiles.JSON.readTree(search(years, null)).path("filters");
+    searchData(200, "PUT", "/default", person, "{\"version\":0,\"filters\":" + filters + "}");
+    matchingRead.labels.use(true);
+    var ranked = page(person, search(years, null));
+    assertEquals(
+        List.of(
+            "100006=62 Good match",
+            "100005=62 Good match",
+            "100002=57 Possible match",
+            "100001=52 Possible match"),
+        percents(ranked));
+    assertEquals(List.of("backend"), card(ranked, "100005").get("subdomains"));
+    assertEquals(List.of("backend"), card(ranked, "100006").get("subdomains"));
+    assertEquals(List.of("full_stack"), card(ranked, "100001").get("subdomains"));
+    assertTrue(
+        card(ranked, "100001")
+            .get("reasons")
+            .toString()
+            .contains("Full stack is close to your Backend role."));
+    var all = browse(person, "/api/jobs?q=Synthetic+engineer");
+    for (String id : slugs(ranked)) assertSameScore(all, ranked, id);
+    assertEquals(42, browseMatch(all, "100003").path("percent").asInt());
+
+    String unrestricted = years + ",\"roles\":[],\"field\":";
+    var chips = page(person, search(unrestricted + "\"hardware_electronics\"", null));
+    assertEquals(List.of("100004", "100003"), slugs(chips));
+    assertEquals(List.of(62, 62), scores(chips));
+    assertEquals(
+        List.of("software_it", "hardware_electronics"), card(chips, "100004").get("domains"));
+    assertEquals(List.of("hardware_electronics"), card(chips, "100003").get("domains"));
+    var software = page(person, search(unrestricted + "\"software_it\"", null));
+    assertEquals(List.of("100006", "100005", "100004", "100002", "100001"), slugs(software));
+    var reverse = page(person, search(years + ",\"roles\":[\"full_stack\"]", null));
+    assertEquals(List.of("100001", "100002", "100006", "100005"), slugs(reverse));
+    assertEquals(List.of(62, 57, 52, 52), scores(reverse));
+    turnMeaningOn();
+    assertEquals(56, scores(page(person, search(years, null))).getLast());
+    crawlerSql("UPDATE jobs.jobs SET title='Edited role' WHERE id=100001");
+    var changed = page(person, search(years, null));
+    assertEquals(List.of("backend"), card(changed, "100001").get("subdomains"));
+    assertEquals(62, ((Number) card(changed, "100001").get("matchPercent")).intValue());
+  }
+
+  @Test
+  void rolePageLooksPastAnEntireWindowOfDisappearedJobs() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      for (int i = 1; i <= 83; i++) job(c, 100000 + i, "Pune", 1, 1, GO);
+    }
+    matchingRead.labels.use(true);
+    String filters = "\"experienceMin\":0,\"experienceMax\":1";
+    var first = page(person, search(filters, null));
+    assertEquals("100064", slugs(first).getLast());
+    crawlerSql("DELETE FROM jobs.jobs WHERE id BETWEEN 100024 AND 100063");
+    var middle = page(person, search(filters, (String) first.get("next")));
+    assertEquals("100023", slugs(middle).getFirst());
+    assertEquals("100004", slugs(middle).getLast());
+    var last = page(person, search(filters, (String) middle.get("next")));
+    assertEquals(List.of("100003", "100002", "100001"), slugs(last));
+    assertNull(last.get("next"));
+  }
+
+  @Test
+  void laterPagesKeepPositionsAndExplainTheNewRoleScore() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      for (int i = 1; i <= 23; i++) job(c, 100000 + i, "Pune", 1, 1, GO);
+    }
+    vectorsFor(100003, 0);
+    matchingRead.labels.use(true);
+    String filters = "\"experienceMin\":0,\"experienceMax\":1";
+    var first = page(person, search(filters, null));
+    crawlerSql("INSERT INTO jobs.job_roles VALUES (100003,'{full_stack}','full_stack',0.2,'v2')");
+    var tail = page(person, search(filters, (String) first.get("next")));
+    assertEquals(
+        List.of("100003=52 Possible match", "100002=62 Good match", "100001=62 Good match"),
+        percents(tail));
+    assertNotNull(card(tail, "100003").get("reasons"));
+  }
+
+  @Test
   void meaningMovesForYouAllJobsAndTheMinimumAlike() throws Exception {
     var person = user(true);
     save(person, 0, "Go");
@@ -1432,7 +1728,18 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     turnMeaningOn();
     meaning.use(null);
     vectors.refresh();
-    assertAsBeforeMeaning("searches-before-meaning.json", answersForFixedSearches());
+    crawlerSql(
+        """
+        INSERT INTO jobs.job_roles
+        SELECT job_id, '{design_verification}', 'design_verification', 0.2, 'off'
+        FROM jobs.job_vectors WHERE job_id BETWEEN 100001 AND 100025
+        """);
+    try (var reads = SqlGate.counter("role_labels");
+        var levels = SqlGate.counter("job_level")) {
+      assertAsBeforeMeaning("searches-before-meaning.json", answersForFixedSearches());
+      assertEquals(0, reads.seen());
+      assertEquals(0, levels.seen());
+    }
   }
 
   private void fixedJobs() throws Exception {
@@ -1848,7 +2155,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     }
 
     // Off since the last test, so neither the table nor any vector is in memory yet.
-    long plainLists = heapWithFullLists(false);
+    long plainLists = heapWithFullLists(false, false);
     long before = JobVectorsTest.used();
     long start = System.nanoTime();
     assertEquals(Meaning.SIZE, meaning.table().skills.values().iterator().next().length);
@@ -1921,10 +2228,86 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     Collections.sort(on);
     report("For you with 20,000 jobs, ms: off %s, on %s", off, on);
     assertTrue(on.getFirst() - off.getFirst() < 100, "off " + off + " on " + on);
+    measureRolePages(person, filters);
+    measureCombinedPages(person);
+  }
+
+  private void measureRolePages(User person, String filters) throws Exception {
+    meaning.use(null);
+    vectors.refresh();
+    // Include all five newest jobs in the role pass so every timed page proves
+    // which score was used. Both settings rank exactly the same candidates.
+    vectorsFor(120001, 0, 120002, 0, 120003, 0, 120004, 0, 120005, 0);
+    crawlerSql(
+        """
+        INSERT INTO jobs.job_roles
+        SELECT job_id, '{full_stack}', 'full_stack', 0.2, 'timing'
+        FROM jobs.job_vectors WHERE job_id BETWEEN 100001 AND 120005
+        """);
+    crawlerSql("ANALYZE jobs.job_roles");
+    var off = new ArrayList<Long>();
+    var on = new ArrayList<Long>();
+    int plain = 0;
+    for (int round = 0; round < 14; round++) {
+      clock.advance(Duration.ofSeconds(61));
+      boolean active = round % 2 == 1;
+      matchingRead.labels.use(active);
+      long start = System.nanoTime();
+      var found = page(person, search(filters, null));
+      long took = millisSince(start);
+      if (round >= 2) (active ? on : off).add(took);
+      assertEquals(MatchingJobs.CANDIDATE_CAP, ((Number) found.get("snapshotCount")).intValue());
+      if (round == 0) plain = scores(found).getFirst();
+      assertEquals(Collections.nCopies(20, active ? plain - 10 : plain), scores(found));
+    }
+    long extra = Collections.min(on) - Collections.min(off);
+    System.out.println("ROLE LABELS For you 20000 ms off " + off + " on " + on + " extra " + extra);
+    assertTrue(extra <= 25, "extra " + extra + " ms");
+  }
+
+  private void measureCombinedPages(User person) throws Exception {
+    matchingRead.labels.use(false);
+    crawlerSql(
+        """
+        UPDATE jobs.jobs SET experience_min=1, experience_max=1,
+          details=details || '{"skills_required":{"value":["golang","Java","React"]}}'::jsonb
+        WHERE id BETWEEN 100001 AND 120005
+        """);
+    crawlerSql("UPDATE jobs.job_roles SET job_level=2.4 WHERE job_id BETWEEN 100001 AND 120005");
+    recordLevels();
+    try (var c = crawler()) {
+      JobSeed.analyzePublishedJobs(c);
+    }
+    crawlerSql("ANALYZE jobs.job_roles");
+    String filters =
+        "\"experienceMin\":0,\"experienceMax\":1,\"locations\":[],\"remoteIndia\":false";
+    var off = new ArrayList<Long>();
+    var on = new ArrayList<Long>();
+    for (int round = 0; round < 14; round++) {
+      clock.advance(Duration.ofSeconds(61));
+      boolean active = round % 2 == 1;
+      meaning.use(active ? ScoringF.RULE : null);
+      vectors.refresh();
+      assertEquals(active ? 20_005 : 0, vectors.size());
+      long start = System.nanoTime();
+      var found = page(person, search(filters, null));
+      long took = millisSince(start);
+      if (round >= 2) (active ? on : off).add(took);
+      assertEquals(MatchingJobs.CANDIDATE_CAP, ((Number) found.get("snapshotCount")).intValue());
+      // Five aligned vectors, then saturated negative meaning. Every job is near and
+      // 1.2 levels above the search, costing 9.6 points in addition to the shift.
+      var scores = scores(found);
+      assertEquals(Collections.nCopies(15, active ? 21 : 83), scores.subList(5, 20));
+      for (int score : scores.subList(0, 5))
+        assertTrue(active ? Math.abs(score - 51) <= 1 : score == 83);
+    }
+    long extra = Collections.min(on) - Collections.min(off);
+    System.out.println("SCORING 2 For you 20000 ms off " + off + " on " + on + " extra " + extra);
+    assertTrue(extra <= 40, "extra " + extra + " ms");
   }
 
   /** Compare full lists with full lists. Each user owns one independent maximum-size snapshot. */
-  private static long heapWithFullLists(boolean enabled) {
+  private static long heapWithFullLists(boolean enabled, boolean combined) {
     var lists = new MatchingJobs.Snapshots();
     var now = Instant.now();
     int count = MatchingJobs.CANDIDATE_CAP;
@@ -1939,9 +2322,9 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
               new MatchingJobsRead.Watermark(now.atOffset(ZoneOffset.UTC), 42),
               now,
               new long[count],
-              new byte[count],
-              new byte[count],
-              enabled ? new byte[count] : null,
+              combined ? null : new byte[count],
+              combined ? null : new byte[count],
+              enabled ? new byte[combined ? 3 * count : count] : null,
               enabled ? new long[count] : null,
               false,
               false),
@@ -1967,7 +2350,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         var gate = SqlGate.beforeCommit("published_job_vectors WHERE model")) {
       var reload = threads.submit(() -> vectors.refresh(Duration.ZERO));
       gate.await(reload);
-      long peak = heapWithFullLists(true) - plainLists;
+      long peak = heapWithFullLists(true, false) - plainLists;
+      long combined = heapWithFullLists(true, true) - plainLists;
       java.lang.ref.Reference.reachabilityFence(stalled);
       gate.open();
       reload.get();
@@ -1976,6 +2360,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       report(
           "held after 11,024 replacements: %.2f MB, with reload and 64 full lists: %.2f MB",
           worn / 1e6, peak / 1e6);
+      report("scoring 2 with reload and 64 full lists: %.2f MB", combined / 1e6);
+      assertTrue(combined <= 35_000_000, "scoring 2 heap delta " + combined);
       assertTrue(peak <= 35_000_000, "combined heap delta " + peak);
     }
   }
@@ -2029,6 +2415,21 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     return JobsIntegrationTest.jobs(page).stream()
         .map(job -> job.get("slug") + "=" + job.get("matchPercent") + " " + job.get("band"))
         .toList();
+  }
+
+  private static void recordLevels() throws Exception {
+    crawlerSql(
+        """
+        UPDATE jobs.job_vector_state SET levels_finished_at=now(),
+          level_published_jobs=published_jobs, jobs_with_level=published_jobs
+        """);
+  }
+
+  private void turnCombinedOn() throws Exception {
+    turnMeaningOn();
+    recordLevels();
+    meaning.use(ScoringF.RULE);
+    vectors.refresh();
   }
 
   /** The feature as the running API sees it after a finished vector run. */

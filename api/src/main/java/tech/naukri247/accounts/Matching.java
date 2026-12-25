@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -61,13 +62,25 @@ public class Matching {
   private final ProfileCatalog catalog;
   private final Map<String, String> roleNames;
 
+  private final RoleLabels labels;
+
   public Matching(ProfileCatalog catalog) {
+    this(catalog, null);
+  }
+
+  @Autowired
+  Matching(ProfileCatalog catalog, RoleLabels labels) {
+    this.labels = labels;
     this.catalog = catalog;
     var names = new LinkedHashMap<String, String>();
     for (var role : catalog.document.get("roles")) {
       names.put(role.get("id").asText(), role.get("name").asText());
     }
     roleNames = Collections.unmodifiableMap(names);
+  }
+
+  private boolean readRoles() {
+    return labels != null && labels.enabled();
   }
 
   /** Hard filters only. The minimum-match check is applied in {@link #evaluate} after scoring. */
@@ -134,20 +147,40 @@ public class Matching {
    */
   Scored scorePrepared(
       PreparedSkills prepared, SearchQuery search, JobOpening opening, int points) {
+    return scorePrepared(
+        prepared, search, opening, new JobVectors.Signal(points, false, Double.NaN));
+  }
+
+  Scored scorePrepared(
+      PreparedSkills prepared, SearchQuery search, JobOpening opening, JobVectors.Signal signal) {
     SearchQuery query = search == null ? SearchQuery.off(null) : search;
     JobOpening job = opening == null ? JobOpening.empty() : opening;
     var skills = skillPart(new Indexed(prepared == null ? Map.of() : prepared.strength()), job);
-    var roles = rolePart(query, job);
+    var roles = rolePart(query, job, signal.combined() || readRoles());
     var experience = experiencePart(query, job);
     var location = locationPart(query, job);
     var components = new Components(skills.milli, roles.milli, experience.milli, location.milli);
-    int percentage = Math.max(0, Math.min(100, percentage(components) + points));
+    int percentage, rankPercent;
+    String line = experience.line;
+    if (signal.combined()) {
+      var years = query.experienceMax() == null ? query.experienceMin() : query.experienceMax();
+      var marks =
+          ScoringF.marks(
+              components, signal.cosine(), !query.roles().isEmpty(), job.jobLevel(), years);
+      rankPercent = marks.percent();
+      percentage = marks.shown("employer".equals(experience.provenance));
+      if (!marks.reason().isEmpty()) line += "\n" + marks.reason();
+    } else {
+      percentage = Math.max(0, Math.min(100, percentage(components) + signal.points()));
+      rankPercent = percentage;
+    }
     return new Scored(
         percentage,
+        rankPercent,
         band("employer".equals(experience.provenance) ? percentage : Math.min(percentage, 59)),
         components,
         new Evidence(skills.evidence, roles.evidence, experience.evidence, location.evidence),
-        new Reasons(skills.matched, skills.missing, experience.line, location.line, roles.line),
+        new Reasons(skills.matched, skills.missing, line, location.line, roles.line),
         experience.provenance,
         experience.stated,
         experience.suggested);
@@ -559,7 +592,8 @@ public class Matching {
       List<Integer> batchYears,
       Integer salaryMinInr,
       Instant postedAt,
-      SuggestedExperience suggestion) {
+      SuggestedExperience suggestion,
+      Double jobLevel) {
     public JobOpening {
       title = title == null ? "" : title.strip();
       company = company == null ? "" : company.strip();
@@ -652,7 +686,8 @@ public class Matching {
           readBatchYears(details),
           salary,
           postedAt,
-          employer ? null : readSuggestion(details));
+          employer ? null : readSuggestion(details),
+          null);
     }
 
     public static final class Builder {
@@ -823,6 +858,13 @@ public class Matching {
         return this;
       }
 
+      private Double jobLevel;
+
+      Builder jobLevel(Double value) {
+        jobLevel = value;
+        return this;
+      }
+
       public JobOpening build() {
         return new JobOpening(
             id,
@@ -851,7 +893,8 @@ public class Matching {
             batchYears,
             salaryMinInr,
             postedAt,
-            suggestion);
+            suggestion,
+            jobLevel);
       }
     }
   }
@@ -966,6 +1009,7 @@ public class Matching {
 
   public record Scored(
       int score,
+      int rankPercent,
       String band,
       Components components,
       Evidence evidence,
@@ -1011,8 +1055,10 @@ public class Matching {
     if (!field.equals("software_it") && !field.equals("hardware_electronics")) {
       return fail("field", "Field isn't recognised.");
     }
-    if (opening.domains().isEmpty()) return unknown("field", "Field not stated.");
-    if (opening.domains().contains(field)) return pass("field", "Field matches your search.");
+    var fields =
+        readRoles() ? labels.fields(opening.subdomains(), opening.domains()) : opening.domains();
+    if (fields.isEmpty()) return unknown("field", "Field not stated.");
+    if (fields.contains(field)) return pass("field", "Field matches your search.");
     return fail("field", "Field is outside your search.");
   }
 
@@ -1022,6 +1068,10 @@ public class Matching {
     List<String> got = knownRoles(opening.subdomains());
     if (got.isEmpty()) return unknown("roles", "Job roles not stated.");
     for (String role : got) if (wanted.contains(role)) return pass("roles", "A role matches.");
+    if (readRoles()) {
+      for (String role : got)
+        if (RoleLabels.nearTarget(role, wanted) != null) return pass("roles", "A role is close.");
+    }
     return fail("roles", "No overlap with your roles.");
   }
 
@@ -1298,7 +1348,7 @@ public class Matching {
     return new SkillPart(marks, "known", names(hits, 3), names(misses, 2));
   }
 
-  private RolePart rolePart(SearchQuery search, JobOpening opening) {
+  private RolePart rolePart(SearchQuery search, JobOpening opening, boolean near) {
     List<String> wanted = knownRoles(search.roles());
     List<String> got = knownRoles(opening.subdomains());
     String base;
@@ -1315,11 +1365,23 @@ public class Matching {
     } else {
       var matched = new ArrayList<String>();
       var selected = new HashSet<>(wanted);
-      for (String role : got)
-        if (selected.contains(role)) matched.add(roleNames.getOrDefault(role, role));
-      overlap = matched.size() * 1000 / got.size();
+      int close = 0;
+      String nearReason = null;
+      for (String role : got) {
+        if (selected.contains(role)) {
+          matched.add(roleNames.get(role));
+        } else if (near) {
+          String target = RoleLabels.nearTarget(role, selected);
+          if (target == null) continue;
+          close++;
+          if (nearReason == null)
+            nearReason =
+                roleNames.get(role) + " is close to your " + roleNames.get(target) + " role.";
+        }
+      }
+      overlap = (matched.size() * 1000 + close * HALF) / got.size();
       evidence = "known";
-      if (matched.isEmpty()) base = "No overlap with your roles.";
+      if (matched.isEmpty()) base = nearReason == null ? "No overlap with your roles." : nearReason;
       else if (matched.size() == 1) base = matched.get(0) + " matches your roles.";
       else if (matched.size() == 2)
         base = matched.get(0) + " and " + matched.get(1) + " match your roles.";

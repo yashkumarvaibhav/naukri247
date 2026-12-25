@@ -876,7 +876,7 @@ provide a bounded re-extraction plan for previously stored listings.
   Names, IDs, versions, filter values, sort and cursors stay out of URLs and browser storage. The ranked session keeps
   its working copy in memory. Search rows are private app data on the primary database.
 
-## 8. Matching v1 — rules, plus an optional text signal that is off by default (milestone M5)
+## 8. Matching — rules by default and optional signals (milestone M5)
 
 - **MA-1 Score** (0–100) for each job that passes the hard filters:
   skills 50% (MA-1b), role fit 20%, experience fit 20% (full inside the search range,
@@ -990,9 +990,9 @@ provide a bounded re-extraction plan for previously stored listings.
 - **MA-10 Later:** AI resume parsing when there is budget (Q-05). Alerts (§11) score only users who opted in,
   once a day. Text embeddings are MA-12.
 - **MA-12 Match by meaning (off by default).** Adds STEP x (cosine - ZERO) points to the MA-1 percentage, at most
-  MOST either way, then limits it to 0-100. The cosine compares a job vector with a profile vector. The tested
-  numbers are 125, 0.73 and 15. Bands (MA-3), the MA-3a limit, the minimum-match filter, Show more, the order,
-  All jobs (MA-11) and alerts all use the moved percentage. Reasons (MA-4) and API fields stay as they are.
+  MOST either way, then limits it to 0-100. The cosine compares a job vector with a profile vector. The standalone
+  tested numbers are 125, 0.73 and 15. MA-14 replaces these with 250, 0.73 and 30 and rounds only at the end.
+  Bands (MA-3), the MA-3a limit, the minimum-match filter, Show more, the order, All jobs (MA-11) and alerts all use the moved percentage. Reasons (MA-4) and API fields stay as they are.
   - **Settings:** `NAUKRI247_MEANING_MATCH` (`true` switches it on), `NAUKRI247_MEANING_STEP` (0-400),
     `NAUKRI247_MEANING_ZERO` (0-1) and `NAUKRI247_MEANING_MOST` (whole number, 0-30). There are no built-in
     numbers. Anything missing or wrong means off, with one log line at the start. A restart applies a change.
@@ -1031,6 +1031,79 @@ provide a bounded re-extraction plan for previously stored listings.
     score, never an error and never a missing score.
   - **Model process:** separate, started by `job-vectors`, with a time limit for the start and for each batch and a
     size limit for answers. It gets a short list of environment variables and no credentials.
+
+- **MA-13 Role labels (off by default).** Outside MA-14, only `NAUKRI247_READ_ROLES=on` enables reads after
+  API restart. Independent of the MA-12 points switch. When off, no API query selects or filters
+  on the new column and MA-1, SF-4 and alerts keep their existing behavior.
+  - **Writer.** After every successful vector pass, including zero pending vectors and limited
+    passes, score all published jobs with a current MA-12 vector. Preserve the MA-12 completion
+    rules and commit the vector work first. A role failure fails the command independently.
+    Use the unit vector, distinct lowercase title tokens and adjacent pairs, distinct skills
+    from required, preferred and duties, and CR-6 labels. See [the recipe](reports/role-labels.md).
+    Retain the best two when their scores differ by less than the fitted gap, otherwise the first.
+    Table order settles ties. A winning `none` gives no replacement and a second-place `none` is omitted.
+  - **Storage.** Migration 040 adds `jobs.job_roles` keyed by job with labels, winner, gap and
+    table version. Only changed predictions or versions are written under (247, 13). Text edits
+    clear roles through 039's vector invalidation in the same transaction. The published matching
+    view appends nullable `role_labels`. Keep the existing publication decisions and rule columns.
+  - **Readers.** When enabled use the replacement labels, falling back to rule labels when null.
+    Use their field union (both fields for embedded firmware), retaining stored fields if no label
+    is known. Apply these labels for SF-4, MA-1, MA-4, ranked cards, MA-11 scores and alert selection.
+    Full stack and Backend, and Full stack and Frontend, are the only near pairs, in either direction.
+    Near roles pass the role filter. For each distinct job label award 1000 for exact, else 500
+    for near, else 0. Divide by the number of labels, discarding the remainder. Keep MA-1's
+    unrestricted and missing-role cases. With only a near match use the real names, for example
+    “Full stack is close to your Backend role.”
+  - **Paging and cost.** Keep MA-6 ranked positions. Refresh cards with current labels and scores
+    while preserving the MA-12 adjustment only for unchanged text. Retain visibility and hard filters.
+    At 20,000 jobs allow at most 25 ms extra per For you page and 10 seconds on two cores for the
+    role pass. A repeat without changes writes zero role rows.
+
+- **MA-14 Combined scoring (off by default).** Only `NAUKRI247_SCORING=2` selects it at API
+  startup. It owns both MA-12 and MA-13, ignoring their settings even during fallback. With
+  all three off, use MA-1 and omit the optional columns and vector reads. With MA-14 off,
+  the standalone MA-12 and MA-13 switches retain their earlier behavior.
+  - **Job level.** Extend migration 040 with nullable `job_roles.job_level` (0–4) and append
+    it to `published_matching_jobs`. Score every published current vector on the MA-13 pass,
+    even a winning `none`. Share its locks, invalidation, change detection and feature weights.
+    Use the embedded level fit with two rule inputs, the stated minimum year bucket (0–12,
+    capped at 12, or unknown) and rule seniority (or none). Map intern, entry, mid, senior
+    and lead to 0 through 4. Average these numbers with weights exp(6 × (score − best)).
+  - **Search level.** Use the maximum search years, otherwise the minimum. For 0, 1, 2–3,
+    4–5, 6–8 and 9+ years use 0.7, 1.2, 1.7, 2.4, 3.0 and 3.6 respectively.
+  - **Percentage.** Use MA-13 roles for SF-4 and score components. Multiply MA-1 per-mille
+    skills, role, years and place by 45, 20, 25 and 10 respectively and divide the sum by
+    1000. Without chosen roles first replace cosine with 0.86 × cosine + 0.169. Add
+    250 × (cosine − 0.73), limited to ±30. Subtract 16 × max(0, job − person − 0.6)
+    and 12 × max(0, person − job − 0.6). Subtract 13, round half up once and bound to
+    0–100. Cap the displayed percentage itself at 59 without employer-stated years.
+    Use the shown percentage for MA-3 bands, minimum match, Show more, MA-7 cards,
+    MA-11 personal scores and §11 alert eligibility. Within a band, MA-6 Best match
+    compares the rounded percentage before the 59 cap, then listing time and ID.
+    Keep Newest, Browse order and ranked positions on later pages unchanged.
+  - **Reasons.** Preserve MA-4 evidence. At a level cost of at least five points append
+    “The work looks more senior than your years.” or “The work looks more junior than your
+    years.” according to the deduction. No search years or no job level means no deduction
+    and no such reason. A missing current job vector gives zero meaning. Keep the shift.
+  - **Level coverage.** Extend 039's state table and published state view with
+    `levels_finished_at`, `level_published_jobs` and `jobs_with_level`. After each successful
+    role and level pass, even with zero changes, record completion and both counts from
+    one snapshot. A failed pass preserves the previous level record. A limited vector run
+    cannot renew vector completion. `job-vectors --check` reports current `with_level`.
+  - **Availability and paging.** Require MA-12 readiness, a usable profile vector, the
+    extended view and a completed level pass within 72 hours covering at least 90% of
+    published jobs at that pass. Check both records only in the background. The in-memory
+    deadline is the earliest of the two 72-hour expiries and MA-12's ten-minute refresh
+    deadline. Standalone MA-12 and MA-13 have no level requirement. If either combined
+    check fails, use MA-1 and rule filters throughout a new search. Keep the
+    chosen scale and order for the whole list across a stop or recovery. Refresh facts,
+    labels, level and reasons on each page. Keep the ranked cosine only for matching full
+    text versions. A changed text gets zero meaning at its original position. Keep MA-13's
+    40-ID first lookup and full seek if there is insufficient lookahead.
+  - **Budget.** At 20,000 jobs allow 40 ms extra per For you page over off, 15 MB retained
+    for vectors and profile table and 35 MB total extra with a simultaneous reload and 64
+    full snapshots under `-Xmx384m`. Allow 10 seconds for the two-core role and level pass.
+    See [measurements and rollout](reports/scoring-f.md).
 
 ### MA-C1 · Offline structured scoring comparison (D-161 experiment)
 

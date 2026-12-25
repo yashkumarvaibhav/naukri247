@@ -26,7 +26,7 @@ type JobVector struct {
 
 // VectorCounts compares published jobs with usable vectors.
 type VectorCounts struct {
-	Published, WithVector int
+	Published, WithVector, WithLevel int
 }
 
 const currentVector = `EXISTS (
@@ -164,10 +164,11 @@ func (s *Store) FinishVectorRun(ctx context.Context, model, recipe string) (Vect
 		return c, err
 	}
 	_, err = s.pool.Exec(ctx, `
-		INSERT INTO jobs.job_vector_state (model, recipe, finished_at, published_jobs, jobs_with_vector)
+		INSERT INTO jobs.job_vector_state AS old (model, recipe, finished_at, published_jobs, jobs_with_vector)
 		VALUES ($1, $2, clock_timestamp(), $3, $4)
 		ON CONFLICT (singleton) DO UPDATE
-		SET model = EXCLUDED.model, recipe = EXCLUDED.recipe, finished_at = EXCLUDED.finished_at,
+		SET levels_finished_at = CASE WHEN (old.model, old.recipe) = ($1, $2) THEN old.levels_finished_at END,
+		    model = EXCLUDED.model, recipe = EXCLUDED.recipe, finished_at = EXCLUDED.finished_at,
 		    published_jobs = EXCLUDED.published_jobs, jobs_with_vector = EXCLUDED.jobs_with_vector`,
 		model, recipe, c.Published, c.WithVector)
 	return c, err
