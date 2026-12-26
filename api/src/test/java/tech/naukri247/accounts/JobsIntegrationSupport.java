@@ -23,6 +23,8 @@ abstract class JobsIntegrationSupport {
   static final AccountIntegrationTest.TestClock clock = new AccountIntegrationTest.TestClock();
 
   static volatile EmailSender mailDelegate;
+  static volatile ResumeStorage resumeStorageDelegate;
+  static volatile java.util.function.LongPredicate alertEntitlementRule;
 
   static class Fixtures {
     @Bean
@@ -61,6 +63,51 @@ abstract class JobsIntegrationSupport {
           var d = mailDelegate;
           if (d != null) d.sendMail(email, mail, idempotencyKey);
           else EmailDeliveryLog.observe("accepted", null);
+        }
+      };
+    }
+
+    @Bean
+    @Primary
+    ResumeStorage testResumeStorage() {
+      ResumeStorage none = new ResumeStorage.None();
+      return new ResumeStorage() {
+        @Override
+        public boolean enabled() {
+          var d = resumeStorageDelegate;
+          return d != null ? d.enabled() : none.enabled();
+        }
+
+        @Override
+        public void put(String key, byte[] bytes, String type) {
+          var d = resumeStorageDelegate;
+          if (d != null) d.put(key, bytes, type);
+          else none.put(key, bytes, type);
+        }
+
+        @Override
+        public byte[] get(String key) {
+          var d = resumeStorageDelegate;
+          return d != null ? d.get(key) : none.get(key);
+        }
+
+        @Override
+        public void delete(String key) {
+          var d = resumeStorageDelegate;
+          if (d != null) d.delete(key);
+          else none.delete(key);
+        }
+      };
+    }
+
+    @Bean
+    @Primary
+    AlertEntitlement testAlertEntitlement() {
+      return new AlertEntitlement() {
+        @Override
+        boolean mayReceiveAlert(long accountId) {
+          var rule = alertEntitlementRule;
+          return rule == null || rule.test(accountId);
         }
       };
     }
