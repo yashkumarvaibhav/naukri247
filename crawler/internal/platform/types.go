@@ -297,8 +297,7 @@ type Posting struct {
 	PostedAt         *time.Time
 	LegacyDate       *time.Time `json:"-"` // audit only, never emitted as publication
 	DateEvidence     string     `json:"-"`
-	dateOnly         bool
-	DateConflict     bool `json:"-"`
+	DateConflict     bool       `json:"-"`
 	DescriptionHTML  string
 	DescriptionPlain string
 	Employment       string

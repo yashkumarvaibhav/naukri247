@@ -244,9 +244,10 @@ func (j job) posting(detail string) (platform.Posting, bool) {
 		SourceJobID: id, RequisitionID: req, Title: title, ApplyURL: detail + id,
 		Department: platform.JoinFields(j.Department, j.Category),
 		Employment: j.Employment, Workplace: strings.TrimSpace(j.RemoteType),
-		PostedAt: platform.PublicationTime(j.PostedDate), NeedsDetail: true,
+		NeedsDetail:   true,
 		ListSignature: fmt.Sprintf("%x", sha256.Sum256(metadata)),
 	}
+	posting.OfferDate("phenom.postedDate", j.PostedDate)
 	j.ApplyDates(&posting)
 	primary := platform.Location{Text: j.Location, City: j.City, Region: j.State, Country: j.Country}
 	if strings.EqualFold(posting.Workplace, "Remote") || string(j.Remote) == "true" || strings.EqualFold(string(j.Remote), `"yes"`) {
@@ -325,6 +326,7 @@ func applyDetail(body []byte, page string, p *platform.Posting) error {
 			return fmt.Errorf("%w: Phenom embedded posting is no longer current", platform.ErrInvalidPortal)
 		}
 	}
+	p.OfferDate("phenom.postedDate", j.PostedDate)
 	j.ApplyDates(p)
 	if anonymous != nil && canonicalMatches(body, page, string(j.ID), string(j.Sequence)) {
 		return useDetail(p, anonymous)
@@ -335,7 +337,7 @@ func applyDetail(body []byte, page string, p *platform.Posting) error {
 		string(j.ID) != p.SourceJobID || string(j.Requisition) != p.RequisitionID || plain == "" {
 		return fmt.Errorf("%w: Phenom description unavailable", platform.ErrInvalidPortal)
 	}
-	return useDetail(p, &platform.Posting{PostedAt: platform.PublicationTime(j.PostedDate), DescriptionHTML: j.Description, DescriptionPlain: plain, Employment: j.Employment})
+	return useDetail(p, &platform.Posting{DescriptionHTML: j.Description, DescriptionPlain: plain, Employment: j.Employment})
 }
 
 func useDetail(p, detail *platform.Posting) error {

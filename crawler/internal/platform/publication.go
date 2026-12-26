@@ -45,13 +45,17 @@ func PublicationTime(raw string) *time.Time {
 	return nil
 }
 
+// A creation stamp is only a lower bound. Page metadata and an
+// unlabelled heading day are weaker than an explicit publication field.
 func evidenceRank(kind string) int {
 	switch {
 	case strings.HasPrefix(kind, "original."):
 		return 5
+	case kind == "careerpage.createdAt" || kind == "lever.createdAt":
+		return -1
 	case strings.HasPrefix(kind, "page."):
 		return 0
-	case kind == "heading.date" || kind == "lever.createdAt":
+	case kind == "heading.date":
 		return 1
 	case kind == "label" || kind == "posted.element":
 		return 2
@@ -67,61 +71,65 @@ func civilDay(t time.Time) time.Time {
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 
-// OfferDate reconciles only evidence from one identified role. Two civil
-// days may straddle midnight if either is date-only or offsets differ.
 func (p *Posting) OfferDate(kind, raw string) {
-	t := PublicationTime(raw)
-	if t == nil {
-		return
+	if raw != "" {
+		p.OfferTime(kind, PublicationTime(raw))
 	}
-	_, numericErr := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
-	dayOnly := numericErr != nil && (!strings.Contains(raw, ":") || (!strings.HasSuffix(raw, "Z") && len(raw) >= 10 && !strings.ContainsAny(raw[10:], "+-") && !strings.HasSuffix(raw, "UTC") && !strings.HasSuffix(raw, "GMT")))
-	rank, old := evidenceRank(kind), evidenceRank(p.DateEvidence)
-	if p.PostedAt != nil || p.DateConflict {
-		// Original publication takes precedence over reposts. Page timestamps
-		// may only fill an otherwise unknown value.
-		if rank != old && (rank == 5 || old == 5 || rank == 0 || old == 0) {
-			if rank < old {
-				return
-			}
-			p.PostedAt, p.DateConflict = nil, false
-		}
-	}
-	if p.DateConflict {
-		return
-	}
-	if p.PostedAt != nil {
-		prev := *p.PostedAt
-		delta := civilDay(*t).Sub(civilDay(prev)).Abs()
-		_, a := t.Zone()
-		_, b := prev.Zone()
-		if !t.Equal(prev) && delta != 0 && (delta > 24*time.Hour || !p.dateOnly && !dayOnly && a == b) {
-			p.PostedAt = nil
-			p.DateConflict = true
-			p.DateEvidence += "+" + kind
-			return
-		}
-		earlier := civilDay(*t).Before(civilDay(prev)) || delta == 0 && t.Before(prev)
-		if rank < old || rank == old && !earlier {
-			return
-		}
-	}
-	p.PostedAt, p.DateEvidence, p.dateOnly = t, kind, dayOnly
 }
 
-// MergeDate preserves day precision when moving from a list to a detail.
+// OfferTime is for observations already bound to this job. Never pass a
+// stored date here. A second distinct publication day establishes a repost,
+// regardless of which document arrived first. Keep that flag across merges.
+func (p *Posting) OfferTime(kind string, t *time.Time) {
+	if t == nil || p.DateEvidence == "ashby.publishedAt" {
+		return
+	}
+	const suffix = "+reposted"
+	incoming := strings.TrimSuffix(kind, suffix)
+	current := strings.TrimSuffix(p.DateEvidence, suffix)
+	rank, old := evidenceRank(incoming), evidenceRank(current)
+	if p.DateConflict {
+		if rank <= old {
+			return
+		}
+		p.DateConflict = false
+	}
+	if p.PostedAt == nil || incoming == "ashby.publishedAt" {
+		p.PostedAt, p.DateEvidence = t, kind
+		return
+	}
+	// Fallbacks never establish a second publication, even if they are older.
+	if rank < 2 || old < 2 {
+		if rank > old || rank == old && t.Before(*p.PostedAt) {
+			p.PostedAt, p.DateEvidence = t, kind
+		}
+		return
+	}
+	a, b := civilDay(*t), civilDay(*p.PostedAt)
+	repost := incoming != kind || current != p.DateEvidence
+	if !a.Equal(b) && !t.Equal(*p.PostedAt) {
+		repost = true
+		if a.Before(b) {
+			p.PostedAt, current = t, incoming
+		}
+	} else if rank > old || rank == old && t.Before(*p.PostedAt) {
+		p.PostedAt, current = t, incoming
+	}
+	if repost {
+		current += suffix
+	}
+	p.DateEvidence = current
+}
+
+// MergeDate keeps the winning instant, including its original UTC offset.
 func (p *Posting) MergeDate(other Posting) {
 	if other.DateConflict {
-		if evidenceRank(other.DateEvidence) >= evidenceRank(p.DateEvidence) || p.PostedAt == nil || evidenceRank(p.DateEvidence) < 5 && evidenceRank(other.DateEvidence) > 0 {
+		if p.PostedAt == nil || evidenceRank(p.DateEvidence) < 2 {
 			p.PostedAt, p.DateEvidence, p.DateConflict = nil, other.DateEvidence, true
 		}
-	} else if other.PostedAt != nil {
-		format := time.RFC3339Nano
-		if other.dateOnly {
-			format = time.DateOnly
-		}
-		p.OfferDate(other.DateEvidence, other.PostedAt.Format(format))
+		return
 	}
+	p.OfferTime(other.DateEvidence, other.PostedAt)
 }
 
 const calendarPattern = `(?:\d{4}-\d{2}-\d{2}|\d{1,2}[ -][a-z]{3,9}[ -]\d{4}|[a-z]{3,9} \d{1,2}, \d{4})`
