@@ -141,3 +141,10 @@ func TestReorderedEqualCards(t *testing.T) {
 		t.Fatal(r, err)
 	}
 }
+
+func TestSiblingListDates(t *testing.T) {
+	r := parse(t, "links", `<article><a href="/job/1">Backend Engineer</a><time itemprop="datePosted" datetime="2021-03-02"></time></article><article><a href="/job/2">Data Scientist</a></article>`, map[string]string{"https://jobs.lilac.example/job/1": proof, "https://jobs.lilac.example/job/2": proof})
+	if len(r.Postings) != 2 || r.Postings[0].PostedAt == nil || r.Postings[0].PostedAt.Year() != 2021 || r.Postings[1].PostedAt != nil {
+		t.Fatal(r)
+	}
+}

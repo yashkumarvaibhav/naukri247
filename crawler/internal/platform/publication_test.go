@@ -105,3 +105,18 @@ func TestExplicitAliases(t *testing.T) {
 		}
 	}
 }
+
+func TestUnboundPageCannotDateJob(t *testing.T) {
+	for _, body := range []string{
+		`<meta property="article:published_time" content="2024-04-12"><h1>News</h1>`,
+		`<h1>Data Engineer</h1><section><div>Similar jobs</div><p>Posted: 2022-02-02</p></section>`,
+		`<h1>Data Engineer</h1><section><h2>Related vacancies</h2><meta name="datePosted" content="2022-02-02"></section>`,
+		`<h1>Data Engineer</h1><p>Published: 2020-01-01</p><p>Posted: 2020-02-03</p><meta property="article:published_time" content="2022-03-04">`,
+	} {
+		p := Posting{Title: "Data Engineer"}
+		p.DetailDates([]byte(body))
+		if p.PostedAt != nil {
+			t.Errorf("borrowed %v from %s", p.PostedAt, body)
+		}
+	}
+}
