@@ -78,6 +78,8 @@ func TestOptionalDetailProofAndCache(t *testing.T) {
 	}{
 		{fullRole("Data Engineer"), nil, true, 1},
 		{"<form><input type=file>Apply now</form>", nil, false, 1},
+		{"<h1>Data Engineer</h1><h2>Job Description</h2><form><label>Requirements</label><input type=file></form>", nil, false, 1},
+		{"<h1>Data Engineer</h1><p>Responsibilities: Operate the river pipeline.</p>", nil, true, 1},
 		{"<h1>Data Engineer</h1><button>Apply</button>", nil, false, 1},
 		{fullRole("Data Engineer II"), nil, false, 2},
 		{"", errors.New("temporary failure"), false, 2},
