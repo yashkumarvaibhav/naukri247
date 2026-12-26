@@ -257,9 +257,9 @@ func confirmSources(ctx context.Context, tx pgx.Tx, boardID int64, ids []string,
 			FROM jobs.boards WHERE id = $1
 		)
 		UPDATE jobs.job_sources AS s
-		SET last_seen_at = observation.checked
+		SET last_seen_at = observation.checked, missed_runs = 0
 		FROM observation
-		WHERE s.board_id = observation.id AND s.missed_runs = 0
+		WHERE s.board_id = observation.id AND ($3 OR s.missed_runs = 0)
 		  AND ($2::text[] IS NULL OR s.source_job_id = ANY ($2))
 		  AND (s.last_seen_at IS NULL OR s.last_seen_at < observation.checked)`, boardID, ids, partial)
 	return err

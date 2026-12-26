@@ -167,8 +167,8 @@ type ApplyInput struct {
 	// Nil leaves the previous observation untouched; an empty slice clears it.
 	ListExcluded  []string
 	DetailWaiting []string
-	// ConfirmedPartialIDs are individually validated postings in a near-complete
-	// Phenom pass. They can refresh without confirming the board or any absence.
+	// ConfirmedPartialIDs are retained list rows with fresh or reused text.
+	// They confirm only themselves, never board success or any absence.
 	ConfirmedPartialIDs []string
 	// PresentSourceIDs were in this complete response, including postings that
 	// failed scope. They must not accrue absence misses. Nil leaves miss
