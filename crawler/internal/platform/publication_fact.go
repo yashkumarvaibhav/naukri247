@@ -27,7 +27,7 @@ func factText(n *html.Node) string {
 	var text strings.Builder
 	var add func(*html.Node, int) bool
 	add = func(v *html.Node, depth int) bool {
-		if depth > 5 || text.Len() > 180 {
+		if depth > 10 || text.Len() > 180 {
 			return false
 		}
 		switch v.Type {
@@ -52,8 +52,23 @@ func factText(n *html.Node) string {
 					return true
 				}
 			case "span", "strong", "b", "small", "em", "time", "label", "font", "abbr":
+			case "ul", "ol":
+				// Only a single nested list item can be a wrapper around one fact.
+				items := 0
+				for c := v.FirstChild; c != nil; c = c.NextSibling {
+					if c.Type == html.CommentNode || c.Type == html.TextNode && strings.TrimSpace(c.Data) == "" {
+						continue
+					}
+					if c.Type != html.ElementNode || c.Data != "li" {
+						return false
+					}
+					items++
+				}
+				if items != 1 {
+					return false
+				}
 			case "div", "p", "h1", "h2", "h3", "h4", "h5", "h6", "dt", "dd", "td", "th", "li":
-				if depth > 0 && (v.Data == "li" || v.Data == "td" || v.Data == "th" || v.Data == "dt" || v.Data == "dd") {
+				if depth > 0 && (v.Data == "li" && v.Parent.Data != "ul" && v.Parent.Data != "ol" || v.Data == "td" || v.Data == "th" || v.Data == "dt" || v.Data == "dd") {
 					return false
 				}
 			default:
@@ -65,7 +80,7 @@ func factText(n *html.Node) string {
 		for c := v.FirstChild; c != nil; c = c.NextSibling {
 			if c.Type == html.ElementNode {
 				switch c.Data {
-				case "div", "p", "h1", "h2", "h3", "h4", "h5", "h6":
+				case "div", "p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol":
 					if factSibling(c, false) != nil || factSibling(c, true) != nil {
 						return false
 					}
