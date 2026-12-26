@@ -808,7 +808,7 @@ func usesListSignatures(b seed.Board) bool {
 	}
 	switch b.Platform {
 	case platform.CareerPage:
-		return b.Site == "links"
+		return b.Site == "links" || b.Site == "page"
 	case platform.Workday, platform.Eightfold, platform.Phenom, platform.Freshteam:
 		return true
 	case platform.JSONLD:
@@ -852,7 +852,7 @@ func (opt Options) ownPage(b seed.Board, history sourceHistory) careerpage.Sourc
 
 func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source, pb platform.Board, companyID, boardID int64, history sourceHistory, enc *lockedJSON) (result boardResult) {
 	label := boardLabel(b)
-	ownLinks := b.Platform == platform.CareerPage && b.Site == "links"
+	ownLinks := b.Platform == platform.CareerPage && usesListSignatures(b)
 	if ownLinks {
 		src = opt.ownPage(b, history)
 	}
@@ -1047,7 +1047,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		if !isSitemapRow {
 			place = postingPlace(b, p)
 			if !place.Keep {
-				if ownLinks {
+				if ownLinks && listSignature != "" {
 					excluded = append(excluded, locationExclusion)
 				}
 				remember(p.SourceJobID, filter.Decision{Reason: place.Reason, EvidenceStrength: "strong"}, true)
@@ -1057,7 +1057,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			dept := platform.JoinFields(p.Department, p.Team)
 			d = filter.ClassifyListing(p.Title, dept)
 			if !d.Keep && !d.NeedsJD {
-				if ownLinks {
+				if ownLinks && listSignature != "" {
 					excluded = append(excluded, listSignature)
 				}
 				dropTech++

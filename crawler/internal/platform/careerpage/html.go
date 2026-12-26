@@ -79,6 +79,8 @@ func visible(n *html.Node) string {
 // Emit text in document order. Heading boundaries are recorded before proof,
 // so a section missing an apply action cannot use the next section's action.
 type section struct {
+	card                         jobCard
+	dates                        platform.Posting
 	name, exp, place, titlePlace string
 	body                         strings.Builder
 	action                       bool
@@ -109,7 +111,7 @@ func hasAction(n *html.Node) bool {
 	return false
 }
 
-func sections(root *html.Node, split bool) []*section {
+func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*section {
 	s := &section{}
 	all := []*section{s}
 	walk(root, func(n *html.Node) bool {
@@ -157,9 +159,14 @@ func sections(root *html.Node, split bool) []*section {
 			s.action = true
 		}
 		if split && heading.MatchString(n.Data) && simple(n) {
-			if info := parseTitle(visible(n)); info.title != "" {
+			info := parseTitle(visible(n))
+			c := cards[n]
+			if c.heading != nil {
+				info = c.info
+			}
+			if info.title != "" {
 				prevAction := s.action
-				s = &section{name: info.title, exp: info.exp, titlePlace: info.place}
+				s = &section{card: c, name: info.title, exp: info.exp, titlePlace: info.place}
 				for v := range n.Descendants() {
 					if v.Type == html.ElementNode && hasAction(v) {
 						if prevAction || v != n {
@@ -167,9 +174,13 @@ func sections(root *html.Node, split bool) []*section {
 						}
 					}
 				}
+				s.dates.HeadingDate(n)
 				all = append(all, s)
 				return false
 			}
+		}
+		if split {
+			s.dates.PublicationNode(n)
 		}
 		switch n.Data {
 		case "br", "p", "div", "li", "section", "tr", "td", "th", "dd", "h1", "h2", "h3", "h4", "h5", "h6", "button", "summary":
@@ -309,7 +320,7 @@ func hasPageApply(parts []*section) bool {
 	return false
 }
 
-func inline(body []byte, raw string) (platform.Result, error) {
+func (src Source) inline(body []byte, raw string, get loader) (platform.Result, error) {
 	var out platform.Result
 	root, err := html.Parse(bytes.NewReader(body))
 	if err != nil {
@@ -318,13 +329,16 @@ func inline(body []byte, raw string) (platform.Result, error) {
 	if nonCareer(root) {
 		return out, platform.ErrInvalidPortal
 	}
-	parts := sections(root, true)
+	parts := sections(root, true, pageCards(root, raw))
 	pageApply := hasPageApply(parts)
+	attempts := 0
+	seen := map[string]bool{}
 	for _, s := range parts[1:] {
 		text := strings.TrimSpace(s.body.String())
 		locs := sectionLocations(text, s.place, s.titlePlace)
 		hasEvidence := duties.MatchString(text) || experienceCue.MatchString(text) || jobTypeCue.MatchString(text) || len(locs) > 0
-		if !hasEvidence || (!pageApply && !s.action && !apply.MatchString(text)) {
+		linked := s.card.heading != nil && !duties.MatchString(text) && len(text) < 500
+		if !linked && (!hasEvidence || (!pageApply && !s.action && !apply.MatchString(text))) {
 			out.Truncated = true
 			continue
 		}
@@ -332,9 +346,29 @@ func inline(body []byte, raw string) (platform.Result, error) {
 		if exp == "" {
 			exp = sectionExperience(text)
 		}
-		p := platform.Posting{Title: s.name, ApplyURL: raw, SharedApply: true, DescriptionPlain: text, Experience: exp}
+		p := s.dates
+		p.Title, p.ApplyURL, p.SharedApply, p.DescriptionPlain, p.Experience = s.name, raw, true, text, exp
+		p.LabelledDates(text)
 		locateAll(&p, locs)
 		identify(&p)
+		if linked {
+			link := s.card.link
+			if link == "" || seen[link] {
+				out.Truncated = true
+				continue
+			}
+			seen[link] = true
+			p.ApplyURL, p.SharedApply, p.DescriptionPlain = link, false, ""
+			p.ListSignature = digest(link, p.SourceJobID, visible(s.card.root))
+			ok, err := src.loadDetail(&p, true, get, &attempts)
+			if err != nil {
+				return platform.Result{}, err
+			}
+			if !ok {
+				out.Truncated = true
+				continue
+			}
+		}
 		out.Postings = append(out.Postings, p)
 	}
 	if len(out.Postings) == 0 && (len(parts) > 1 || !empty.MatchString(parts[0].body.String())) {
@@ -450,7 +484,22 @@ func jobLinks(body []byte, raw string) listing {
 		if badPath.MatchString(u.Path) {
 			return false
 		}
-		info, locs, entry, fromSlug := card(n, raw, link)
+		c := findCard(n, raw)
+		var info titleInfo
+		var locs []string
+		var entry string
+		var fromSlug bool
+		if c.heading != nil {
+			if c.link == "" {
+				l.partial = true
+				return false
+			}
+			info, entry, fromSlug = c.info, visible(c.root), true
+			local := sections(c.root, false, nil)[0]
+			locs = sectionLocations(local.body.String(), local.place, info.place)
+		} else {
+			info, locs, entry, fromSlug = card(n, raw, link)
+		}
 		if info.title == "" {
 			return false
 		}
@@ -470,6 +519,11 @@ func jobLinks(body []byte, raw string) listing {
 			SourceJobID:   id,
 			Experience:    info.exp,
 			ListSignature: digest(link, info.title, strings.Join(locs, ";"), entry),
+		}
+		if c.root != nil {
+			p.JobDates(c.root)
+		} else {
+			p.JobDates(n)
 		}
 		locateAll(&p, locs)
 		groups[folder] = append(groups[folder], p)
@@ -607,6 +661,9 @@ func detailTitleInfo(root *html.Node, listTitle string) titleInfo {
 	})
 	for _, group := range [][]string{primary, secondary, docTitle, strongs} {
 		for _, raw := range group {
+			if shortTitle.MatchString(listTitle) && strings.EqualFold(clean(raw), listTitle) {
+				return titleInfo{title: listTitle}
+			}
 			if cand := parseTitle(raw); cand.title != "" && titlesMatch(cand.title, listTitle) {
 				return cand
 			}
@@ -645,7 +702,7 @@ func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
 	if nonCareer(root) {
 		return false
 	}
-	s := sections(root, false)[0]
+	s := sections(root, false, nil)[0]
 	text := strings.TrimSpace(s.body.String())
 	hasDetailApply := apply.MatchString(text) || s.action || asideHasAction(root)
 	if jobMarkup.MatchString(raw) {
@@ -667,7 +724,10 @@ func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
 			d := jobs[0]
 			dtInfo := parseTitle(d.Title)
 			dt := dtInfo.title
-			if dt != "" && titlesMatch(dt, p.Title) && duties.MatchString(d.DescriptionPlain) && platform.ValidOwnPageURL(d.ApplyURL) &&
+			if dt == "" && shortTitle.MatchString(p.Title) && strings.EqualFold(d.Title, p.Title) {
+				dt = p.Title
+			}
+			if dt != "" && (!fromSlug || strings.EqualFold(dt, p.Title) || slugTitle(p.ApplyURL) != "") && titlesMatch(dt, p.Title) && duties.MatchString(d.DescriptionPlain) && platform.ValidOwnPageURL(d.ApplyURL) &&
 				(hasDetailApply || apply.MatchString(d.DescriptionPlain) || explicitJobURL(root, p.ApplyURL, d.ApplyURL)) {
 				d.Title = dt
 				if d.Experience == "" {
@@ -704,6 +764,17 @@ func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
 				} else {
 					d.Locations = p.Locations
 				}
+				d.ApplyURL = p.ApplyURL
+				if p.DateConflict {
+					d.DateConflict, d.DateEvidence, d.PostedAt = true, p.DateEvidence, nil
+				} else if p.PostedAt != nil {
+					d.OfferDate(p.DateEvidence, p.PostedAt.Format(time.RFC3339Nano))
+				}
+				d.JobDates(root)
+				d.LabelledDates(text)
+				if d.Experience == "" {
+					d.Experience = sectionExperience(text)
+				}
 				*p = d
 				return true
 			}
@@ -717,7 +788,7 @@ func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
 		return false
 	}
 	dtInfo := detailTitleInfo(root, p.Title)
-	if fromSlug && dtInfo.title == "" {
+	if fromSlug && (dtInfo.title == "" || !duties.MatchString(text) || slugTitle(p.ApplyURL) == "" && !strings.EqualFold(dtInfo.title, p.Title)) {
 		return false
 	}
 	if dtInfo.title != "" {
@@ -726,6 +797,11 @@ func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
 	if p.Experience == "" && dtInfo.exp != "" {
 		p.Experience = dtInfo.exp
 	}
+	if exp := sectionExperience(text); exp != "" {
+		p.Experience = exp
+	}
+	p.JobDates(root)
+	p.LabelledDates(text)
 	p.DescriptionPlain = text
 	if len(locs) > 0 {
 		locateAll(p, locs)

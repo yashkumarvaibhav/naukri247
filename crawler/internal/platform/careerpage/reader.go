@@ -83,7 +83,7 @@ func (s Source) read(b platform.Board, get loader) (platform.Result, error) {
 	case "json":
 		out, err = rows(body, b.Tenant)
 	case "page":
-		out, err = inline(body, b.Token)
+		out, err = s.inline(body, b.Token, get)
 	}
 	if err != nil {
 		return platform.Result{}, err
@@ -185,27 +185,13 @@ func (s Source) links(b platform.Board, body []byte, get loader) (platform.Resul
 				continue
 			}
 			seen[p.SourceJobID] = true
-			if s.Known != nil && s.Known(&p) {
-				p.NeedsDetail = true // reuse the stored body in the crawl pipeline
-			} else {
-				if attempts >= MaxDetails || s.TakeDetail != nil && !s.TakeDetail() {
-					out.Truncated = true
-					continue
-				}
-				attempts++
-				detail, err := get(p.ApplyURL)
-				if err != nil {
-					var status *httpclient.StatusError
-					if errors.As(err, &status) && (status.Status == 404 || status.Status == 410) || errors.Is(err, ErrMissingFile) {
-						out.Truncated = true
-						continue
-					}
-					return platform.Result{}, err
-				}
-				if !proveDetail(&p, detail, list.fromSlug[p.SourceJobID]) {
-					out.Truncated = true
-					continue
-				}
+			ok, err := s.loadDetail(&p, list.fromSlug[p.SourceJobID], get, &attempts)
+			if err != nil {
+				return platform.Result{}, err
+			}
+			if !ok {
+				out.Truncated = true
+				continue
 			}
 			out.Postings = append(out.Postings, p)
 		}
@@ -218,3 +204,23 @@ func (s Source) links(b platform.Board, body []byte, get loader) (platform.Resul
 }
 
 var ErrMissingFile = errors.New("detail absent from saved files")
+
+func (s Source) loadDetail(p *platform.Posting, strict bool, get loader, attempts *int) (bool, error) {
+	if s.Known != nil && s.Known(p) {
+		p.NeedsDetail = true
+		return true, nil
+	}
+	if *attempts >= MaxDetails || s.TakeDetail != nil && !s.TakeDetail() {
+		return false, nil
+	}
+	*attempts++
+	body, err := get(p.ApplyURL)
+	if err != nil {
+		var status *httpclient.StatusError
+		if errors.As(err, &status) && (status.Status == 404 || status.Status == 410) || errors.Is(err, ErrMissingFile) {
+			return false, nil
+		}
+		return false, err
+	}
+	return proveDetail(p, body, strict), nil
+}
