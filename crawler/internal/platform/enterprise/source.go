@@ -230,6 +230,7 @@ func pages(width, limit int, fetch func(int) (page, error)) (platform.Result, er
 				return errInvalid
 			}
 			if idx, ok := seen[row.SourceJobID]; ok {
+				row.MergeRepeatedDate(out.Postings[idx])
 				out.Postings[idx] = row
 				gap = true
 				continue

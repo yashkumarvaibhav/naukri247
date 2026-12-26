@@ -43,7 +43,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 	if limit <= 0 || limit > maxPages {
 		limit = maxPages
 	}
-	seen := map[string]bool{}
+	seen := map[string]int{}
 	var out platform.Result
 	for page := 1; page <= limit; page++ {
 		body, err := get(ctx, c, base+pageURL.RequestURI())
@@ -58,12 +58,13 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 			out.BoardName = name
 		}
 		for _, p := range postings {
-			if seen[p.SourceJobID] {
+			if idx, ok := seen[p.SourceJobID]; ok {
+				out.Postings[idx].MergeRepeatedDate(p)
 				out.Truncated = true
 				continue
 			}
 			out.Postings = append(out.Postings, p)
-			seen[p.SourceJobID] = true
+			seen[p.SourceJobID] = len(out.Postings) - 1
 		}
 		if b.ShouldStop != nil && b.ShouldStop(out.Postings) {
 			out.Truncated = true

@@ -89,9 +89,9 @@ func parseJobs(body []byte, base string, b platform.Board) (platform.Result, err
 			return platform.Result{}, fmt.Errorf("keka job missing id or title")
 		}
 		if i, ok := byID[id]; ok {
-			if b.AdmissionIssue != nil {
-				b.CheckDuplicate(out.Postings[i], j.posting(id, base), true)
-			}
+			next := j.posting(id, base)
+			b.CheckDuplicate(out.Postings[i], next, true)
+			out.Postings[i].MergeRepeatedDate(next)
 			out.Postings[i].Locations = append(out.Postings[i].Locations, j.locations()...)
 			continue
 		}

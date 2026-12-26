@@ -168,3 +168,15 @@ func (p *Posting) LabelledDates(text string) {
 		}
 	}
 }
+
+// MergeRepeatedDate is only for readers already coalescing duplicate keys.
+// A key reused for a different title or requisition cannot supply evidence.
+func (p *Posting) MergeRepeatedDate(other Posting) {
+	if p.SourceJobID == "" || p.SourceJobID != other.SourceJobID || !strings.EqualFold(strings.TrimSpace(p.Title), strings.TrimSpace(other.Title)) {
+		return
+	}
+	if p.RequisitionID != "" && other.RequisitionID != "" && p.RequisitionID != other.RequisitionID {
+		return
+	}
+	p.MergeDate(other)
+}

@@ -84,7 +84,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 		limit = maxPages
 	}
 	var out platform.Result
-	seen := map[string]string{}
+	seen := map[string]int{}
 	total, offset := 0, 0
 	// Retry pages containing duplicates first, then the pages where those
 	// IDs were originally seen. A moving row can leave a gap on either side.
@@ -129,7 +129,9 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 				out.Truncated = true
 				continue
 			}
-			if signature, duplicate := seen[posting.SourceJobID]; duplicate {
+			if idx, duplicate := seen[posting.SourceJobID]; duplicate {
+				signature := out.Postings[idx].ListSignature
+				out.Postings[idx].MergeRepeatedDate(posting)
 				out.Truncated = out.Truncated || signature != posting.ListSignature
 				if !repairing {
 					duplicates = append(duplicates, offset)
@@ -138,7 +140,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 				continue
 			}
 			first[posting.SourceJobID] = offset
-			seen[posting.SourceJobID] = posting.ListSignature
+			seen[posting.SourceJobID] = len(out.Postings)
 			out.Postings = append(out.Postings, posting)
 		}
 		if b.ShouldStop != nil && b.ShouldStop(out.Postings) {

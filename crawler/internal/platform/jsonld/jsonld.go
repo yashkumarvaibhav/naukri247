@@ -141,6 +141,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 			}
 			if i, found := ids[p.SourceJobID]; found {
 				b.CheckDuplicate(out.Postings[i], p, false)
+				out.Postings[i].MergeRepeatedDate(p)
 			} else {
 				ids[p.SourceJobID] = len(out.Postings)
 				out.Postings = append(out.Postings, p)

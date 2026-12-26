@@ -58,7 +58,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 		}
 	}
 	var all []platform.Posting
-	seenPath := map[string]struct{}{}
+	seenPath := map[string]int{}
 	page := first
 	offset := 0
 	for n := 0; n < capPages; n++ {
@@ -71,10 +71,11 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 		for _, j := range page.JobPostings {
 			p := j.posting(b)
 			if p.SourceJobID != "" {
-				if _, dup := seenPath[p.SourceJobID]; dup {
+				if idx, dup := seenPath[p.SourceJobID]; dup {
+					all[idx].MergeRepeatedDate(p)
 					continue
 				}
-				seenPath[p.SourceJobID] = struct{}{}
+				seenPath[p.SourceJobID] = len(all)
 			}
 			all = append(all, p)
 		}

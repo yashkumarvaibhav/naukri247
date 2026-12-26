@@ -164,9 +164,9 @@ func parseJobs(body []byte, base, portal string, b platform.Board) (platform.Res
 			continue
 		}
 		if i, ok := seen[id]; ok {
-			if b.AdmissionIssue != nil {
-				b.CheckDuplicate(out.Postings[i], j.posting(id, title, base, portal), false)
-			}
+			next := j.posting(id, title, base, portal)
+			b.CheckDuplicate(out.Postings[i], next, false)
+			out.Postings[i].MergeRepeatedDate(next)
 			continue
 		}
 		if len(out.Postings) >= MaxJobs {
