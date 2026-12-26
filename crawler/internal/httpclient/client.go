@@ -461,6 +461,14 @@ func (c *Client) Do(ctx context.Context, method, rawURL string, body []byte, hea
 	return c.fetch(ctx, method, u, body, headers, false)
 }
 
+type streamKey struct{}
+
+// WithResponseStream passes a successful response to consume before closing it.
+// Use for one GET only. Robots and non-200 responses retain normal handling.
+func WithResponseStream(ctx context.Context, consume func(io.Reader) error) context.Context {
+	return context.WithValue(ctx, streamKey{}, consume)
+}
+
 type attemptKey struct{}
 type robotsRequestKey struct{}
 
@@ -561,6 +569,24 @@ func (c *Client) onceWithClient(ctx context.Context, client *http.Client, method
 	limit := maxBody
 	if robotsHost, _ := ctx.Value(robotsRequestKey{}).(string); robotsHost != "" {
 		limit = maxRobotsBody
+	} else if consume, ok := ctx.Value(streamKey{}).(func(io.Reader) error); ok && out.Status == http.StatusOK {
+		wire := &io.LimitedReader{R: resp.Body, N: maxBody + 1}
+		var stream io.Reader = wire
+		if strings.EqualFold(resp.Header.Get("Content-Encoding"), "gzip") {
+			zr, err := gzip.NewReader(wire)
+			if err != nil {
+				return Response{}, err
+			}
+			defer zr.Close()
+			stream = zr
+		}
+		decoded := &io.LimitedReader{R: stream, N: maxBody + 1}
+		err := consume(decoded)
+		c.addBytes(maxBody + 1 - wire.N)
+		if wire.N == 0 || decoded.N == 0 {
+			return Response{}, ErrResponseTooLarge
+		}
+		return out, err
 	}
 	wire, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
 	if err != nil {

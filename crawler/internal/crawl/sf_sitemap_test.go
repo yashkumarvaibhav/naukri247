@@ -1,6 +1,7 @@
 package crawl
 
 import (
+	"compress/gzip"
 	"context"
 	"fmt"
 	"net/http"
@@ -520,7 +521,12 @@ func TestSFFeedSwitch(t *testing.T) {
 		case "/search/":
 			fmt.Fprint(w, "<html></html>")
 		case "/sitemap.xml":
-			fmt.Fprint(w, doc.Load().(string))
+			w.Header().Set("Content-Encoding", "gzip")
+			z := gzip.NewWriter(w)
+			fmt.Fprint(z, doc.Load().(string))
+			if err := z.Close(); err != nil {
+				t.Error(err)
+			}
 		case "/job/Pune-Software-Engineer/71/":
 			details.Add(1)
 			fmt.Fprint(w, `<h1><span itemprop="title">Software Engineer</span></h1><span class="joblayouttoken-label">Job Location:</span><span>India - Pune</span><span itemprop="description">Build Go APIs and PostgreSQL backends.</span>`)
@@ -552,7 +558,10 @@ func TestSFFeedSwitch(t *testing.T) {
 	run(1)
 	doc.Store(feed + "<broken>")
 	for range 2 {
-		_, _ = Run(context.Background(), opt)
+		before := len(mem.applied)
+		if _, err := Run(context.Background(), opt); err != nil || len(mem.applied) != before+1 || !mem.applied[before].Truncated {
+			t.Fatalf("malformed feed did not yield an incomplete observation: %v", err)
+		}
 	}
 	if len(mem.sources) != 1 || mem.sources["71"].missed != 0 || details.Load() != 1 {
 		t.Fatal("partial feed lost a job or opened a page")

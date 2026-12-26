@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -102,7 +103,15 @@ func isSFJobURL(raw, origin string) bool {
 }
 
 func (s Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board) (platform.Result, error) {
-	return list(string(s), b, s.live(ctx, c, b, nil))
+	read := s.live(ctx, c, b, nil)
+	if s == platform.SuccessFactors && b.Valid(platform.SuccessFactors) {
+		return sfSearch(b, read, func(raw string, consume func(io.Reader) error) error {
+			stream := s.live(httpclient.WithResponseStream(ctx, consume), c, b, nil)
+			_, err := sfListReader(stream)(raw, nil)
+			return err
+		})
+	}
+	return list(string(s), b, read)
 }
 func list(kind string, b platform.Board, read request) (platform.Result, error) {
 	if !b.Valid(kind) {
