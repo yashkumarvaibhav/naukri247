@@ -12,17 +12,13 @@ import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ContextConfiguration;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import tools.jackson.databind.JsonNode;
 
-@ContextConfiguration(classes = PublicProfilesIntegrationTest.StorageConfig.class)
 class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
   private static final String ORIGIN = "https://naukri247.test";
   private static final String SWITCH = "NAUKRI247_PUBLIC_PROFILES";
@@ -32,32 +28,24 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
   private static final List<String> STRONG =
       List.of("Required0", "Required1", "Required2", "Unmatched0", "Unmatched1");
 
-  static class StorageConfig {
-    @Bean(destroyMethod = "close")
-    FakeResumeS3 publicProfileS3() {
-      return new FakeResumeS3();
-    }
+  static final FakeResumeS3 s3 = new FakeResumeS3();
+  static ResumeStorage s3Storage;
 
-    @Bean
-    @Primary
-    ResumeStorage publicProfileResumeStorage(FakeResumeS3 s3) {
-      return s3.storage();
-    }
-
-    @Bean
-    @Primary
-    AlertEntitlement testAlertEntitlement() {
-      return new TestAlertEntitlement();
-    }
+  @BeforeAll
+  static void startStorage() {
+    s3Storage = s3.storage();
   }
 
-  static final class TestAlertEntitlement extends AlertEntitlement {
-    volatile java.util.function.LongPredicate rule = id -> true;
-
-    @Override
-    boolean mayReceiveAlert(long accountId) {
-      return rule.test(accountId);
+  @AfterAll
+  static void stopStorage() {
+    resumeStorageDelegate = null;
+    if (s3Storage instanceof AutoCloseable closeable) {
+      try {
+        closeable.close();
+      } catch (Exception ignored) {
+      }
     }
+    s3.close();
   }
 
   record SentMail(String to, String subject, String html, String text, String idempotencyKey) {}
@@ -96,7 +84,6 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
   @Autowired Accounts accounts;
   @Autowired JdbcTemplate db;
   @Autowired ConfigurableEnvironment environment;
-  @Autowired FakeResumeS3 s3;
   @Autowired AlertEntitlement entitlement;
   @Autowired AlertPublisher publisher;
   @Autowired AlertPublisherIntegrationTest.FakeDigestSender digestSender;
@@ -126,7 +113,8 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     overrides.clear();
     System.clearProperty(OwnerId.PROPERTY);
     System.clearProperty(SWITCH);
-    ((TestAlertEntitlement) entitlement).rule = id -> true;
+    alertEntitlementRule = id -> true;
+    resumeStorageDelegate = s3Storage;
     mailDelegate = RECORDING_SENDER;
     SENT_MAILS.clear();
     mailDelegate = null;
@@ -160,8 +148,9 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     environment.getPropertySources().remove("public-profiles-test");
     System.clearProperty(OwnerId.PROPERTY);
     System.clearProperty(SWITCH);
-    ((TestAlertEntitlement) entitlement).rule = id -> true;
     mailDelegate = null;
+    resumeStorageDelegate = null;
+    alertEntitlementRule = null;
     NEXT_MAIL_ERROR = null;
     BEFORE_MAIL_SEND = null;
     db.update(
@@ -1293,7 +1282,7 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
             Integer.class,
             staleDefault.id));
     // Verify the JudgeSweep query skips staleDefault while still not touching existing behavior.
-    ((TestAlertEntitlement) entitlement).rule = id -> false;
+    alertEntitlementRule = id -> false;
     var eligible = judgeSweep.candidates(0, true, List.of(), Timestamp.from(clock.instant().minus(Duration.ofDays(30))), Timestamp.from(clock.instant()));
     assertFalse(eligible.contains(staleDefault.id));
   }
@@ -1306,16 +1295,16 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     clock.advance(Duration.ofMinutes(2));
     seedStrongJob(1);
     // Flip entitlement to false -> claim/authorize/dispatch must not send.
-    ((TestAlertEntitlement) entitlement).rule = id -> false;
+    alertEntitlementRule = id -> false;
     var blockedClaim = publisher.claim();
     assertNull(blockedClaim);
     assertEquals(0, digestSender.messages.size());
 
     // Now test re-check right before send: allow during claim/authorize, deny right before dispatch!
-    ((TestAlertEntitlement) entitlement).rule = id -> true;
+    alertEntitlementRule = id -> true;
     var claim = publisher.claim();
     assertNotNull(claim);
-    ((TestAlertEntitlement) entitlement).rule = id -> false;
+    alertEntitlementRule = id -> false;
     publisher.dispatch(claim);
     assertEquals(0, digestSender.messages.size());
     assertEquals(
@@ -1324,7 +1313,7 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
             "SELECT outcome FROM app.email_alert_deliveries WHERE id=?", String.class, claim.id()));
 
     // 70/day cap and oldest-waiter-first fairness.
-    ((TestAlertEntitlement) entitlement).rule = id -> true;
+    alertEntitlementRule = id -> true;
     db.update("DELETE FROM app.email_alert_deliveries WHERE user_id=?", one.id);
     db.update(
         "UPDATE app.email_alert_budget SET utc_day=?, attempts=69, next_attempt_at='-infinity'",
