@@ -125,3 +125,23 @@ func scopeDetail(root *html.Node, title string) bool {
 	}
 	return valid
 }
+
+// A title link may have a sibling publication time. Stop at the smallest
+// semantic card and require its only link to be this one.
+func listDateRoot(a *html.Node) *html.Node {
+	for n, depth := a.Parent, 0; n != nil && depth < 4; n, depth = n.Parent, depth+1 {
+		if n.Data == "body" || n.Data == "main" || n.Data == "html" {
+			break
+		}
+		if n.Data != "article" && n.Data != "li" && n.Data != "tr" && !strings.Contains(strings.ToLower(attr(n, "class")), "card") {
+			continue
+		}
+		for v := range n.Descendants() {
+			if v.Type == html.ElementNode && v != a && v.Data == "a" {
+				return a
+			}
+		}
+		return n
+	}
+	return a
+}

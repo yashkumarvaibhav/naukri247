@@ -53,6 +53,10 @@ func OtherJobs(n *html.Node, title string) bool {
 			continue
 		}
 		switch c.Data {
+		case "div", "span", "p":
+			if c.FirstChild == c.LastChild && c.FirstChild != nil && c.FirstChild.Type == html.TextNode && otherJobs.MatchString(dateText(c)) {
+				return true
+			}
 		case "h1", "h2", "h3", "h4", "strong", "a":
 			text := dateText(c)
 			if otherJobs.MatchString(text) || roleHeading.MatchString(text) && !strings.EqualFold(text, title) && len(text) < 110 {
@@ -141,6 +145,8 @@ func (p *Posting) JobDates(root *html.Node) {
 	var flight strings.Builder
 	var weak Posting
 	single := root.Type == html.DocumentNode
+	matched := false
+	headings := 0
 	var visit func(*html.Node)
 	visit = func(n *html.Node) {
 		if n.Type == html.ElementNode {
@@ -187,7 +193,11 @@ func (p *Posting) JobDates(root *html.Node) {
 				}
 				return
 			case "h1", "h2", "h3":
+				if n.Data == "h1" {
+					headings++
+				}
 				if strings.EqualFold(dateText(n), p.Title) {
+					matched = true
 					p.HeadingDate(n)
 				}
 			}
@@ -202,7 +212,7 @@ func (p *Posting) JobDates(root *html.Node) {
 	}
 	visit(root)
 	p.flightDates(flight.String())
-	if single && p.PostedAt == nil && !p.DateConflict {
+	if single && matched && headings <= 1 && p.PostedAt == nil && !p.DateConflict {
 		p.MergeDate(weak)
 	}
 }

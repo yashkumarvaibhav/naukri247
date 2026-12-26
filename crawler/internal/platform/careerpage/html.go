@@ -565,7 +565,7 @@ func jobLinks(body []byte, raw string) listing {
 		if c.root != nil {
 			p.JobDates(c.root)
 		} else {
-			p.JobDates(n)
+			p.JobDates(listDateRoot(n))
 		}
 		locateAll(&p, locs)
 		groups[folder] = append(groups[folder], p)
