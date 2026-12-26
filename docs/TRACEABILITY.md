@@ -3,6 +3,15 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Public profiles — Part 1 · 2026-12-26
+
+| Requirements | Implementation | Evidence |
+|---|---|---|
+| PP-1, PP-3, PP-4 | `api/src/main/resources/db/migration/V014__public_profiles.sql`, `PublicProfiles.java`, `PublicProfilesController.java`, `ResumeStorage.java`, `ResumeStorageConfig.java`, `Resumes.java`, `api/.env.example` | `PublicProfilesIntegrationTest.{switchOffBehavesExactlyAsToday,publicProfileRespectsAll32SwitchCombinationsAndNeverLeaksPrivateFields,sixNotFoundCasesShareStatusBodyHeadersAndSameDbWork,publicResumeServesOnlyChosenCopyAndStopsImmediately,publicLimiterBoundsPerIpAndTotal}`, `AccountIntegrationTest.freshMigrationsAndLegacyPasswordlessRoutesFailClosed`, `GatewaySecurityTest` |
+| PP-2 | `Consent.java`, `Security.java`, `AccountStepUp.java`, `V014__public_profiles.sql` (`app.account_privacy_consent`) | `PublicProfilesIntegrationTest.{accepted20261225AloneIsPendingAndNotPublic,sameTermsWithNewPrivacyVersionRecordsAppendOnlyWithoutChangingOldRow,switchOnThenOffThenOnHandlesAccountsCreatedInEveryPhase,pendingAccountBlockedOnEveryRegisteredSignedInRouteForOrdinaryStaffAndOwner}`; `web/src/legal.test.ts` preserved verbatim |
+| PP-5, AL-1, AL-3 | `AlertEntitlement.java`, `EmailAlerts.java`, `EmailAlertsController.java`, `AlertPublisher.java`, `JudgeSweep.java`, `V014__public_profiles.sql` (`app.email_alert_choices`, `app.email_alert_default_schedule`, `app.email_alert_budget` 0..70) | `PublicProfilesIntegrationTest.{alertThreeStatesBeforeAndAfterAcceptingAndJudgeSweepSkipsInactiveDefaults,entitlementCheckedAgainRightBeforeSendingAnd70DayFairCap}` |
+| PP-6, AL-6 | `PrivacyMailCampaign.java`, `AdminApi.java`, `BrandedMails.java`, `EmailSender.java`, `ResendEmailSender.java`, `V014__public_profiles.sql` (`app.privacy_mail_campaign`, `app.privacy_mail_deliveries`) | `PublicProfilesIntegrationTest.privacyMailCampaignRequiresOwnerTwoStepCountsFirstCapsAt40AndNeverSendsTwice`, `BrandedMailsTest`, [report](reports/public-profiles.md) |
+
 ## Radancy · 2026-12-26
 
 | Requirements | Implementation under `crawler/` | Evidence |

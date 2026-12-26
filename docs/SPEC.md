@@ -1537,7 +1537,9 @@ Sign up and sign in are separate. The account identity remains the normalized **
 
 ## 11. Email alerts (milestone M7)
 
-- **AL-1 Consent.** Email alerts default off. A signed-in account can opt in or out in Account settings.
+- **AL-1 Consent.** When `NAUKRI247_PUBLIC_PROFILES` is unset/off, email alerts default off. When
+  `NAUKRI247_PUBLIC_PROFILES=on`, see §11b (default-on with 3-state choice, separate default schedule,
+  single entitlement gate and fair 70/day cap). A signed-in account can opt in or out in Account settings.
   The link in an alert mail can opt out, and opt in again on the same page (AL-5).
   Use the account's current verified email and a profile ready for matching under PR-5. Pause delivery when a
   prerequisite is missing or the account is unavailable. Use the existing private account session,
@@ -1581,7 +1583,8 @@ Sign up and sign in are separate. The account identity remains the normalized **
   - Mails are template files in the API's resources. Every value is escaped, links are http or https only, and a
     missing, empty or left-over value stops the mail. A subject can't hold a line break or control character.
   - No pictures, no tracking, nothing loaded from outside. Light and dark colours, see `docs/BRAND.md` §8.
-  - The "We've updated our privacy notice" mail exists as a template only. Nothing sends it.
+  - The "We've updated our privacy notice" mail (`privacy-change`) is sent only by the owner-only, two-step
+    admin campaign in §11b when `NAUKRI247_PUBLIC_PROFILES=on`. Nothing sends it automatically.
 
 ## 11a. Owner dashboard (AD-1)
 
@@ -1674,6 +1677,70 @@ account list, no catalog row, no write action and no new cookie.
   the account or catalog aggregates. The payload has no account id, email, username or search text.
   `/admin` shows the four figures outside the running account KPI grid. Missing is "Not measured".
   Measured zero is "0". A zero MAU shows DAU/MAU as "Undefined".
+
+## 11b. Public profiles, updated consent and default alerts (PP-, Part 1 API)
+
+Everything in this section sits behind `NAUKRI247_PUBLIC_PROFILES` (`on` enables; unset or any other
+value preserves the previous pages, responses, versions and mail behavior verbatim).
+
+- **PP-1 Visibility settings.** Each account has an optional row in `app.profile_visibility`
+  (`page_public` default `true`; `show_phone`, `show_email`, `show_city`, `show_links`, `show_resume`
+  default `false`; `public_resume_id` referencing `app.resume_uploads(id, user_id)` with
+  `ON DELETE SET NULL`). Signed-in `GET` and versioned `PUT /api/profile/visibility` manage these
+  settings (returning `404` when the switch is off). Deleting the account cascades all visibility
+  and consent rows. Deleting or replacing the chosen resume immediately clears public serving
+  (`Resumes.delete` clears `public_resume_id` and sets `show_resume=false`).
+- **PP-2 Consent gating and rollback.** `Consent.java` keeps the live `TERMS` (`2026-12-13`) and
+  `PRIVACY` (`2026-12-25`) constants verbatim (checked by `web/src/legal.test.ts`). With the switch
+  on, `PUBLIC_PROFILES_TERMS` and `PUBLIC_PROFILES_PRIVACY` apply (placeholder `2027-01-15`, updated
+  at launch alongside Part 2's legal page text). An account is pending unless it has accepted at least
+  both active versions; accepting records version, time and method once in append-only
+  `app.account_consent` (PK `(user_id, terms_version)` preserved for older API compatibility) and
+  append-only `app.account_privacy_consent` (PK `(user_id, terms_version, privacy_version)` with
+  immutable trigger `protect_account_privacy_consent()`). While pending, every signed-in route
+  returns `403 consent_required` (including admin-only and staff accounts for their own acceptance),
+  except `GET /api/auth/me`, `GET /api/auth/bootstrap`, `POST /api/auth/accept`,
+  `POST /api/auth/signout`, `DELETE /api/account`, and `POST /api/account/step-up/email` and
+  `POST /api/account/step-up/verify` with `purpose="delete"` only. Turning the switch off restores
+  legacy `403 acceptance_required` and `TERMS >= 2026-12-13`, so accounts created or accepted while
+  on are not locked out or asked again.
+- **PP-3 Public profile read.** `GET /api/public/profiles/{username}` requires no sign-in (viewer
+  cookies are ignored; gateway key still applies) and returns `Cache-Control: no-store`,
+  `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`. A profile is public only when
+  account is active, not suspended, not admin-only, has accepted the active terms and privacy
+  versions, has `page_public=true`, and has a saved profile. Output is built from a fixed allowlist:
+  `name`, `username`, `headline`, `summary`, `education`, `work`, `projects`, `skills`,
+  `achievements`, `certifications`, `publications`; optional `phone`, `email` (`basics.contactEmail`
+  only, never login email), `city`, `links` (`basics.links`), and `hasResume` only when switched on
+  and non-blank/available. All URLs are filtered to `http`/`https` only. Unknown, hidden, pending,
+  suspended, deleted, admin-only and no-profile usernames return identical `404 {"code":"not_found"}`,
+  identical headers, and execute the same single SQL query (`PublicProfiles.PUBLIC_READ_SQL`).
+  No endpoint lists or searches profiles. Bounded per-IP and total fixed-minute limiters guard
+  against scraping (`30`/min per IP, `300`/min total for profiles; `10`/min per IP, `100`/min total
+  for resumes).
+- **PP-4 Public resume file.** `GET /api/public/profiles/{username}/resume` serves only the chosen
+  `stored` kept resume when both `page_public` and `show_resume` are `true` and storage is enabled,
+  with `Content-Disposition: attachment; filename="resume.pdf"` (or `.docx`, no personal data),
+  `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`. All
+  other cases return the same `404 {"code":"not_found"}` with the same single SQL query.
+- **PP-5 Default-on alerts, 3-state choice, entitlement gate and fair 70/day cap.** With the switch on,
+  `app.email_alert_choices` stores each account's own choice (`unset`, `on`, `off`, versioned via
+  `PUT /api/account/email-alerts`). New accounts and existing accounts that accept the new versions
+  start receiving default alerts via `app.email_alert_default_schedule` (separate from
+  `app.email_alert_preferences`, so rollback and `JudgeSweep` never touch default-only inactive >30d
+  accounts). Accounts that turned alerts off before V014 stay `off` (backfilled from
+  `app.email_alert_deliveries` and `jobs.email_delivery_events` with `type='digest'`). `AlertEntitlement.mayReceiveAlert(long)`
+  is the single entitlement gate (currently `true` for all), checked in `claim()`, `authorize()`,
+  and again immediately before sending in `dispatch()`. The daily budget cap is widened to `70`
+  when the switch is on (`10` when off), ordered fairly by `next_check_at ASC, last_sent_at ASC NULLS FIRST, user_id ASC`.
+- **PP-6 Privacy-change mail campaign.** Admin routes `GET /api/admin/privacy-mail` and two-step
+  `POST /api/admin/privacy-mail/{start,stop,resume}` require `owner` and `privacy.approve`
+  (`stepUp=true` and audit-logged reason on writes). The campaign never sends automatically, targets
+  only active, non-suspended, verified, non-canary pending accounts with no prior row in
+  `app.privacy_mail_deliveries`, sends at most once per account (keeping failed rows permanently),
+  caps at `40` mails per IST day, uses `BrandedMails.privacyChange()` with idempotency key
+  `privacy-change/<attemptId>`, stops immediately when stopped or when `NAUKRI247_PUBLIC_PROFILES`
+  is off, and persists state across restarts in `app.privacy_mail_campaign`.
 
 ## 12. Web app quality
 
