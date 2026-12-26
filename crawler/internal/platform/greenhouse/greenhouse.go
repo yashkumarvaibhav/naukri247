@@ -123,6 +123,7 @@ type ghJob struct {
 	ID             platform.FlexID `json:"id"`
 	Title          string          `json:"title"`
 	AbsoluteURL    string          `json:"absolute_url"`
+	UpdatedAt      string          `json:"updated_at"`
 	FirstPublished string          `json:"first_published"`
 	PublishedAt    string          `json:"published_at"`
 	RequisitionID  string          `json:"requisition_id"`
@@ -156,6 +157,7 @@ func (j ghJob) posting() platform.Posting {
 		DescriptionPlain: htmltext.Normalize(j.Content),
 		NeedsDetail:      strings.TrimSpace(j.Content) == "",
 	}
+	p.LegacyDate = platform.ParseTime(j.UpdatedAt)
 	p.OfferDate("published_at", j.PublishedAt)
 	p.OfferDate("original.first_published", j.FirstPublished)
 	p.OfferDate("original.first_published_at", firstMeta(j.Metadata, "first published", "original posting date"))

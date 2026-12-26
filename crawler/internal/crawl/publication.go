@@ -1,0 +1,75 @@
+package crawl
+
+import (
+	"context"
+	"errors"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/careerpage"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
+)
+
+// PublicationBatch deliberately does not call Run, EnsureBoard or ApplyBoard.
+// It reuses normal readers and their network guards, without a list validator.
+// The only optional write is the final compare-and-set date transaction.
+func PublicationBatch(ctx context.Context, st *store.Store, opt Options, b seed.Board, board, after int64, limit int, apply bool) ([]store.PublicationRow, error) {
+	rows, err := st.PublicationWindow(ctx, b, board, after, limit)
+	if err != nil || len(rows) == 0 {
+		return rows, err
+	}
+	block, err := st.BoardCrawlBlock(ctx, b.Platform, b.Token, b.Tenant, b.Site)
+	if err != nil || block != "" {
+		return nil, errors.New("board unavailable for publication audit")
+	}
+	src, ok := connector(b.Platform)
+	if !ok || b.Platform == platform.SmartRecruiters {
+		return nil, errors.New("unavailable reader")
+	}
+	if opt.BaseURL != "" {
+		ctx = platform.WithBaseURL(ctx, opt.BaseURL)
+	}
+	selected := map[string]*store.PublicationRow{}
+	for i := range rows {
+		selected[rows[i].SourceJobID] = &rows[i]
+	}
+	if b.Platform == platform.CareerPage {
+		src = careerpage.Source{Known: func(p *platform.Posting) bool { return selected[p.SourceJobID] == nil }}
+	}
+	pb := boardOf(b, opt)
+	result, err := src.Fetch(ctx, opt.Client, pb)
+	if err != nil {
+		return nil, err
+	}
+	if result.NotModified {
+		return nil, errors.New("no list evidence")
+	}
+	seen := map[string]bool{}
+	for _, p := range result.Postings {
+		r := selected[p.SourceJobID]
+		if r == nil {
+			continue
+		}
+		if seen[p.SourceJobID] {
+			r.Status = "duplicate"
+			continue
+		}
+		seen[p.SourceJobID] = true
+		if b.Platform != platform.CareerPage && (p.NeedsDetail || b.Platform == platform.ZohoRecruit && p.PostedAt == nil) {
+			if err := src.Detail(ctx, opt.Client, pb, &p); err != nil {
+				if ctx.Err() != nil || blocksBoard(err) {
+					return nil, err
+				}
+				r.Status = "detail_failed"
+				continue
+			}
+		}
+		r.Assess(b.Platform, p)
+	}
+	if apply {
+		if err := st.ApplyPublicationWindow(ctx, rows); err != nil {
+			return nil, err
+		}
+	}
+	return rows, nil
+}
