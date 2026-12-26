@@ -19,11 +19,15 @@ import (
 
 func TestCareerPageRefreshAndAdmission(t *testing.T) {
 	var details, revision atomic.Int32
+	var partial atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/robots.txt":
 			_, _ = io.WriteString(w, "User-agent: *\nDisallow: /blocked\n")
 		case "/work":
+			if partial.Load() {
+				_, _ = io.WriteString(w, `<button rel="next">More jobs</button>`)
+			}
 			_, _ = fmt.Fprintf(w, `<a href="/jobs/1">Backend Engineer <span>Apply %d</span></a>`, revision.Load())
 		case "/jobs/1":
 			details.Add(1)
@@ -57,6 +61,19 @@ func TestCareerPageRefreshAndAdmission(t *testing.T) {
 		if _, ok := fake.known[p.SourceJobID]; !ok {
 			t.Fatal("job identity changed")
 		}
+	}
+	partial.Store(true)
+	fake.known = map[string]store.SourceInfo{}
+	for pass := range 2 {
+		sum, err := Run(context.Background(), options())
+		if err != nil || sum.BoardsTruncated != 1 || len(fake.last.Postings) != 1 || len(fake.last.ConfirmedPartialIDs) != 1 || details.Load() != 3 {
+			t.Fatalf("partial links pass %d: %+v details=%d err=%v", pass, sum, details.Load(), err)
+		}
+		p := fake.last.Postings[0]
+		if fake.last.ConfirmedPartialIDs[0] != p.SourceJobID {
+			t.Fatal("confirmed a different listing")
+		}
+		fake.known[p.SourceJobID] = store.SourceInfo{Stored: true, ListSignature: p.ListSignature, Title: p.Title, Locations: p.Locations, CountryCodes: p.CountryCodes, Domains: p.Domains, ApplyURL: p.ApplyURL, ApplyNorm: p.ApplyNorm}
 	}
 	b.IndiaBased = true
 	b.Site = "page"
