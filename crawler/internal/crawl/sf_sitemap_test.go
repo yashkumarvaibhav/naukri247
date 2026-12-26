@@ -506,3 +506,55 @@ func TestSFSitemapTitleOnlyWaiting(t *testing.T) {
 		waiting = pending
 	}
 }
+
+func TestSFFeedSwitch(t *testing.T) {
+	const link = "https://jobs.fable.test/job/Pune-Software-Engineer/71/"
+	const feed = `<rss xmlns:g="http://base.google.com/ns/1.0"><channel><item><title>Software Engineer (Pune, IN)</title><link>` + link + `?src=rss</link><g:location>Pune, IN</g:location><description><![CDATA[&lt;p&gt;Build Go APIs and PostgreSQL backends.&lt;/p&gt;]]></description></item></channel></rss>`
+	var doc atomic.Value
+	doc.Store("<urlset><url><loc>" + link + "</loc></url></urlset>")
+	var details atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			fmt.Fprint(w, "User-agent: *\nAllow: /\n")
+		case "/search/":
+			fmt.Fprint(w, "<html></html>")
+		case "/sitemap.xml":
+			fmt.Fprint(w, doc.Load().(string))
+		case "/job/Pune-Software-Engineer/71/":
+			details.Add(1)
+			fmt.Fprint(w, `<h1><span itemprop="title">Software Engineer</span></h1><span class="joblayouttoken-label">Job Location:</span><span>India - Pune</span><span itemprop="description">Build Go APIs and PostgreSQL backends.</span>`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	mem := newSFMemApplier()
+	opt := Options{Client: sfTestClient(), Applier: mem, BaseURL: srv.URL, Seeds: []seed.Board{{Company: "Fable", Domain: "fable.test", Platform: platform.SuccessFactors, Token: "jobs.fable.test"}}}
+	run := func(writes int) {
+		t.Helper()
+		sum, err := Run(context.Background(), opt)
+		if err != nil || sum.BoardsOK != 1 || len(mem.sources) != 1 || mem.sources["71"].info.ApplyURL != link || len(mem.expired) != 0 || details.Load() != 1 || len(mem.applied[len(mem.applied)-1].Postings) != writes {
+			t.Fatalf("err=%v summary=%+v details=%d writes wanted=%d", err, sum, details.Load(), writes)
+		}
+	}
+	run(1)
+	doc.Store(feed)
+	opt.CountTech = true
+	lines, err := Verify(context.Background(), opt)
+	if err != nil || len(lines) != 1 || lines[0].Tech != 1 || lines[0].India != 1 || lines[0].Sample == nil || !lines[0].Sample.Complete {
+		t.Fatalf("%v %+v", err, lines)
+	}
+	opt.CountTech = false
+	run(1)
+	run(0)
+	doc.Store(strings.Replace(feed, "Build", "Design", 1))
+	run(1)
+	doc.Store(feed + "<broken>")
+	for range 2 {
+		_, _ = Run(context.Background(), opt)
+	}
+	if len(mem.sources) != 1 || mem.sources["71"].missed != 0 || details.Load() != 1 {
+		t.Fatal("partial feed lost a job or opened a page")
+	}
+}

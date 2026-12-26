@@ -347,3 +347,73 @@ func TestSitemapTitleOnly(t *testing.T) {
 		})
 	}
 }
+
+const feedStart = `<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>Fable</title>`
+const feedEnd = "</channel></rss>"
+
+func feedItem(id, place string) string {
+	return fmt.Sprintf(`<item><title>Software Engineer (Go) (%s)</title>
+<description><![CDATA[&lt;p&gt;Build APIs &amp;amp; tools.&lt;/p&gt;]]></description>
+<link>https://jobs.fable.test/cloud/job/Software-Engineer/%s/?utm_medium=rss&amp;source=test</link>
+<guid>other</guid><g:id>999</g:id><g:expiration_date>2027-01-01</g:expiration_date><g:location>%s</g:location></item>`, place, id, place)
+}
+
+func TestSFFeed(t *testing.T) {
+	read := func(doc string, prev int) platform.Result {
+		t.Helper()
+		res, err := successFactorsSitemap(platform.Board{Token: "jobs.fable.test", PrevSitemapCount: prev}, func(string, []byte) ([]byte, error) { return []byte(doc), nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	one := feedItem("71", "Pune, Maharashtra, IN, 411 013")
+	doc := feedStart + one + feedItem("72", "Hebron, Indiana, US, 46341") + feedItem("73", "Beech Grove, IN, US, 46107") + feedItem("74", "Berlin, DE, 10115") + feedItem("75", "Hyderabad, IN, 500 008") + feedItem("76", "Bangalore, KA, IN, 560066") + feedEnd
+	got := read(doc, 12)
+	if got.Truncated || got.SitemapCount != 6 || len(got.Postings) != 3 {
+		t.Fatalf("%+v", got)
+	}
+	for i, id := range []string{"71", "75", "76"} {
+		p := got.Postings[i]
+		if p.NeedsDetail || p.Title != "Software Engineer (Go)" || p.SourceJobID != id || p.ApplyURL != "https://jobs.fable.test/cloud/job/Software-Engineer/"+id+"/" || p.PostedAt != nil || p.DescriptionHTML != "<p>Build APIs &amp; tools.</p>" || len(p.Locations) != 1 || p.Locations[0].Country != "IN" || p.ListSignature == "" {
+			t.Fatalf("%+v", p)
+		}
+	}
+	if !read(doc, 13).Truncated {
+		t.Fatal("lost more than half")
+	}
+	for _, word := range []string{"Pune", "Build", "Go"} {
+		if read(strings.ReplaceAll(doc, word, "Other"), 0).Postings[0].ListSignature == got.Postings[0].ListSignature {
+			t.Errorf("unchanged signature after editing %s", word)
+		}
+	}
+	for _, bad := range []string{feedStart + feedEnd, feedStart + one + "<item><title>cut", doc + "<extra/>", feedStart + one + "</rss>", strings.Replace(doc, "jobs.fable.test", "elsewhere.test", 1)} {
+		if !read(bad, 0).Truncated {
+			t.Error("accepted incomplete feed")
+		}
+	}
+}
+
+func TestSFFeedInspect(t *testing.T) {
+	dir := t.TempDir()
+	for name, data := range map[string]string{"index.json": `[{"file":"00.xml","url":"https://jobs.fable.test/sitemap.xml"}]`, "00.xml": feedStart + feedItem("71", "Pune, IN") + feedEnd} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var rows, summary bytes.Buffer
+	if err := Inspect(platform.SuccessFactors, dir, &rows, &summary); err != nil || !strings.Contains(rows.String(), "Build APIs") || !strings.Contains(summary.String(), `"details_missing":0`) || !strings.Contains(summary.String(), `"complete":true`) {
+		t.Fatalf("%v %s %s", err, rows.String(), summary.String())
+	}
+}
+
+func TestSFFeedLimit(t *testing.T) {
+	doc := feedStart + feedItem("71", "Pune, IN") + feedEnd
+	for _, size := range []int{25 << 20, 25<<20 + 1} {
+		data := []byte(doc + strings.Repeat(" ", size-len(doc)))
+		res, err := successFactorsSitemap(platform.Board{Token: "jobs.fable.test"}, func(string, []byte) ([]byte, error) { return data, nil })
+		if err != nil || res.Truncated != (size > 25<<20) {
+			t.Fatalf("size=%d err=%v incomplete=%v", size, err, res.Truncated)
+		}
+	}
+}
