@@ -34,7 +34,9 @@ var tradeWork = rx(`(?i)\b(?:` +
 	`|(?:executive|personal) assistants?|secretar(?:y|ial)|administrative (?:associates?|managers?)|admin (?:managers?|associates?|staff|trainees?)` +
 	`|facilit(?:y|ies) (?:executives?|managers?|supervisors?|coordinators?)` +
 	`|sales(?: (?:executives?|officers?|managers?|representatives?))?[\s,(/:–-]+(?:on[- ]?)?(?:field|outdoor|territory|direct)|(?:area|territory|regional|outdoor|outside|direct|retail|door[- ]to[- ]door|branch|channel) sales|sales (?:officers?|representatives?|promoters?|associates?)|field (?:relationship (?:officers?|managers?)|executives?|officers?|marketing|business development|representatives?|agents?)|business development executives?` +
-	`|billing|invoicing|invoice (?:processing|clerks?|executives?)|cashiers?|clerks?|clerical|typists?|stenographers?` +
+	`|(?:billing|invoicing) (?:assistants?|executives?|officers?|managers?|clerks?|coordinators?|operators?|specialists?|analysts?|associates?|engineers?|supervisors?|staff|in[- ]?charge|operations?|administrators?)` +
+	`|(?:assistants?|executives?|officers?|managers?|clerks?|coordinators?|operators?|specialists?|analysts?|associates?|engineers?|supervisors?|heads?)[\s,/:–-]+(?:billing|invoicing)` +
+	`|(?:medical|hospital|retail|counter) billing|bill (?:processing|collectors?)|invoice (?:processing|clerks?|executives?)|cashiers?|clerks?|clerical|typists?|stenographers?` +
 	`|computer operators?|data[- ]entry|document control(?:lers?)?|accounts? (?:assistants?|executives?|officers?|payable|receivable)` +
 	`|book[- ]?keepers?` +
 	`|workshops?|shop[- ]?floor|machine shop|fabrication shop|assembly line|factory|supplier quality|quality (?:inspectors?|inspection|control)` +
@@ -47,17 +49,18 @@ var tradeWork = rx(`(?i)\b(?:` +
 	`)\b`)
 
 var (
-	guardWork      = rx(`(?i)\b(?:vigilance|guarding|physical security|security guards?)\b`)
-	moduleWork     = rx(`(?i)\b(?:gis|geospatial|oracle (?:fusion|ebs|erp|scm|hcm|financials|functional|cloud|wms|modules?))\b`)
-	factoryQuality = rx(`(?i)\b(?:manufacturing|industrial|production|plant|vendor|incoming|outgoing|in[- ]process|automotive|fabrication|welding|machining|assembly|factory)\b`)
-	qualityTitle   = rx(`(?i)\b(?:qa|qc|quality)\b`)
-	bareTest       = rx(`(?i)^(?:(?:sr\.?|jr\.?|senior|junior|lead|staff|principal|associate) +)*test engineer(?: +(?:i{1,3}|iv|[1-9]))?$`)
+	guardWork         = rx(`(?i)\b(?:vigilance|guarding|physical security|security guards?)\b`)
+	moduleWork        = rx(`(?i)\b(?:gis|geospatial|oracle (?:fusion|ebs|erp|scm|hcm|financials|functional|cloud|wms|modules?))\b`)
+	physicalTestTitle = rx(`(?i)\b(?:mechanical|concrete|materials?|soil|weld|structural|hydraulic) test(?:ing)?\b`)
+	factoryQuality    = rx(`(?i)\b(?:manufacturing|industrial|production|plant|vendor|incoming|outgoing|in[- ]process|automotive|fabrication|welding|machining|assembly|factory)\b`)
+	qualityTitle      = rx(`(?i)\b(?:qa|qc|quality)\b`)
+	bareTest          = rx(`(?i)^(?:(?:sr\.?|jr\.?|senior|junior|lead|staff|principal|associate) +)*test engineer(?: +(?:i{1,3}|iv|[1-9]))?$`)
 
 	// A named role is stronger than a platform or tool in the title.
 	tradeTech = rx(`(?i)\b(?:developers?|programmers?|software (?:development|engineering|quality assurance|engineers?|architects?|test(?:ers?|ing)?|products?|qa)` +
 		`|saas|apis?|data (?:science|scientist|analytics|architect|platform|analyst|engineer(?:ing)?|management|visuali[sz]ation)|wms|robotics|electronics|eda|vlsi|semiconductors?|silicon|chips?|cyber|infosec|front[- ]?end|machine learning|sde|swe|sdet|automation testing|test automation|network (?:engineer|administrator)|information (?:security|systems)|it (?:infrastructure|systems|security|operations)|business intelligence|cybersecurity|database|digital products?|applications? support|it support|product (?:owners?|managers?|management)|ux|ui|devops|sre|appsec|cloud architect|solutions? architect|technical program|(?:sap|salesforce|servicenow|workday|erp) (?:functional |technical )?(?:consultants?|analysts?|administrators?|engineers?))\b`)
 	mixedTitle = rx(`(?i)\b(?:automation|automated|software|technology|it|systems? integration|security operations|cloud|trading` +
-		`|(?:front|back)[- ]?office (?:analysts?|technology|engineer(?:ing)?|quants?|qa|support)|environments?|applications?|implementation|technical services|product engineering|digital engineering|systems? (?:engineers?|analysts?|consultants?|administrators?|specialists?|support)|support (?:analysts?|engineers?|specialists?)|product design(?:ers?)?|digital|platforms?|(?:test|validation|integration) (?:engineers?|leads?|analysts?)|technical (?:consultants?|leads?|support|specialists?|analysts?)|analytics|oracle|sap|erp|configuration|coding|scripting|python|dynamo|computational design(?:ers?)?|informat(?:ics|ion technology))\b`)
+		`|(?:front|back)[- ]?office (?:analysts?|technology|engineer(?:ing)?|quants?|qa|support)|environments?|applications?|implementation|tech leads?|technical services|product engineering|digital engineering|systems? (?:engineers?|analysts?|consultants?|administrators?|specialists?|support)|support (?:analysts?|engineers?|specialists?)|product design(?:ers?)?|digital|platforms?|(?:test|validation|integration) (?:engineers?|leads?|analysts?)|technical (?:consultants?|leads?|support|specialists?|analysts?)|analytics|oracle|sap|erp|configuration|coding|scripting|python|dynamo|computational design(?:ers?)?|informat(?:ics|ion technology))\b`)
 )
 
 func isTrade(title string) bool {
@@ -84,7 +87,9 @@ func tradeDecision(title string) (Decision, bool) {
 		}
 		return kept(StageTitle, roles, false), true
 	}
-	if mixedTitle.MatchString(title) {
+	// A physical test names the task itself. Only a separate hint should
+	// send it to duties, where analysing measurements can resemble data work.
+	if mixedTitle.MatchString(physicalTestTitle.ReplaceAllString(title, " ")) {
 		return Decision{NeedsJD: true}, true
 	}
 	return Decision{Stage: StageTitle, DropReason: "excluded"}, true

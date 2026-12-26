@@ -54,7 +54,7 @@ func TestPhysicalAndOfficeRoles(t *testing.T) {
 		"Project Controls Associate", "Pipe Stress Specialist", "Senior Engineer - Civil Works",
 		"Assistant Manager - Sales (On Field)", "Sales Executive – Outdoor", "Field Relationship Officer",
 		"Manager - Administration", "Admin Assistant", "Assistant Manager - Accounts",
-		"Production Quality Inspector", "Machining Supervisor", "Stores Incharge", "Resident Site Engineer", "Senior Quantity Surveyor",
+		"Mechanical Test Engineer II", "Production Quality Inspector", "Machining Supervisor", "Stores Incharge", "Resident Site Engineer", "Senior Quantity Surveyor",
 		"Geotechnical Design Associate", "Town Planner", "Utility Relocation Engineer",
 		"Distribution Line Inspector", "Senior Engineer – Power Transmission", "Piping Designer",
 		"Assistant Manager – Front Office", "Back-office Executive", "Office Coordinator",
@@ -123,6 +123,7 @@ func TestTechnicalDomainsInTradeTitles(t *testing.T) {
 
 func TestTradeActionObjects(t *testing.T) {
 	for _, tc := range []struct{ title, work string }{
+		{"Billing Tech Lead - Subscriptions", "Build software applications and deploy APIs."},
 		{"QA Lead - Test Environments", "Manage software testing and releases."},
 		{"Front Office Engineer", "Configure and deploy trading systems."},
 		{"BIM Coordinator - Automation", "Build custom tools with the design API."},

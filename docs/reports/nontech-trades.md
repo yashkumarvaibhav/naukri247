@@ -2,9 +2,25 @@
 
 ## Progress
 
-2026-12-27 follow-up. Added synthetic title, duty and technical-domain regressions before changing the filter. Run 52023642813 failed at the race test step. Added further action-object checks and a stored-text parity test. Implementation ready for CI.
+2026-12-27 follow-up. Added synthetic title, duty and technical-domain regressions before changing the filter. Run 52023642813 failed at the race test step. Added further action-object checks and a stored-text parity test. Run 52024827053 on 3472652 exposed physical testing and billing-domain regressions. Added synthetic coverage and narrowed both rules. CI pending.
 
-Synthetic regressions and benchmark rows pushed first. Rules and stored-job preview passed CI on 567700a. No release.
+Original work on 2026-12-26. Synthetic regressions and benchmark rows pushed first. Rules and stored-job preview passed CI on 567700a. No release.
+
+## Follow-up · 2026-12-27
+
+The earlier trade gate decided from a single match in either direction. It could reject a trading application because of its business area or keep an unrelated role because the title mentioned software. Bare testing could also depend on a department or a count of tools.
+
+- `crawler/internal/filter/trades.go` recognizes construction and utility disciplines, office operations, field sales, billing and clerical occupations, workshop and factory quality, purchasing and stock handling. A named technical role can establish scope independently of the trade. An environment suffix alone no longer names an occupation.
+- `tech.go` and `occupations.go` route ambiguous listings to duties. The observed path removes employer boilerplate and uses the JD splitter. It checks the object of testing, configuration, support, UI design, coding and automation. Seniority alone cannot turn bare testing into software QA. A bare test role without enough evidence remains unsure.
+- `trades_test.go` uses invented descriptions and titles. `internal/store/mixed_duties_test.go` compares complete fresh and stored decisions through the existing compressed-text preview helper, including drops. No changes to preview, incomplete-list handling, migrations, thresholds or benchmark fixtures.
+
+### Reproduction and limits
+
+Use the existing crawler task workflow on a crawler push. The race suite runs `go test -race ./...` in `crawler/`, followed by the existing benchmark, extraction, preview and calibration steps and both Linux builds. Local checks were source review, formatting and `git diff --check`. The only external project input examined was the permitted titles CSV. No external workspace logs or independent audit inputs were used. Failed test diagnostics came from this branch’s GitHub Actions job.
+
+Both paths classify the same text with the same rules. The preview remains read-only. Version 6 is unchanged on this unreleased branch. A new version would invalidate board ETags. Existing excluded signatures and stored detail-only postings can skip a new decision in `crawl/run.go` when no description is read. No page re-request or stored-label rewrite was added. Re-evaluating every such row during a warm crawl would require work outside this change.
+
+The independent unseen set was unavailable within scope. Its 87% exclusion and zero technical loss targets still require independent verification. The synthetic regressions and existing benchmark cannot measure those rates. Live catalog impact remains unmeasured.
 
 ## Why the eight examples could appear
 
@@ -29,7 +45,7 @@ The trade gate runs before occupation scoring and description refinement. Explic
 
 Before rollout, run `naukri247 publication-preview > preview.jsonl` with a configured database and check the exit status before reviewing the file. It streams one row per jobs.jobs ID, including hidden and unchanged rows. Compare old and new decision (keep, unsure or drop), reason, domains and subdomains. Published is current visibility. Old comes from stored labels and uncertainty, with legacy for missing reasons. New uses stored text, worksite checks and the same published employer cohorts as reclassify dry-run. Previously discarded listings absent from jobs.jobs cannot be compared. No live database, site, or employer requests were made.
 
-## Verification
+## Original verification · 2026-12-26
 
 Only GitHub Actions ran tests. Used `git push` and `gh run watch RUN_ID --interval 30 --exit-status` (20 seconds for the first run), with job logs from `gh api repos/yashkumarvaibhav/naukri247/actions/jobs/JOB_ID/logs`. Locally used `git diff --check`.
 
