@@ -357,10 +357,17 @@ func (src Source) inline(body []byte, raw string, get loader) (platform.Result, 
 	if nonCareer(root) {
 		return out, platform.ErrInvalidPortal
 	}
-	parts := sections(root, true, pageCards(root, raw))
+	cards := pageCards(root, raw)
+	parts := sections(root, true, cards)
+	// An old URL reserves an ID only if that card is still in this list.
+	present := map[string]bool{}
+	for _, c := range cards {
+		if c.link != "" {
+			present[normalize.ApplyURL(c.link)] = true
+		}
+	}
 	pageApply := hasPageApply(parts)
 	attempts := 0
-	seen := map[string]bool{}
 	identities := map[string]bool{}
 	for _, s := range parts[1:] {
 		text := strings.TrimSpace(s.body.String())
@@ -397,25 +404,22 @@ func (src Source) inline(body []byte, raw string, get loader) (platform.Result, 
 				p.CareerDates(script)
 			}
 		}
-		if s.card.optional && s.card.link != "" {
+		link := s.card.link
+		if link != "" && (linked || s.card.optional) {
+			norm := normalize.ApplyURL(link)
+			if prior := src.byURL[norm]; prior != "" {
+				p.SourceJobID = prior
+			} else if identities[p.SourceJobID] || present[src.byID[p.SourceJobID]] {
+				p.SourceJobID = digest(p.SourceJobID, norm)
+			}
+			identities[p.SourceJobID] = true
+		}
+		if s.card.optional && link != "" {
 			if err := src.optionalDetail(&p, s.card, get, &attempts); err != nil {
 				return platform.Result{}, err
 			}
 		}
 		if linked {
-			link := s.card.link
-			if link == "" || seen[normalize.ApplyURL(link)] {
-				out.Truncated = true
-				continue
-			}
-			seen[normalize.ApplyURL(link)] = true
-			norm := normalize.ApplyURL(link)
-			if prior := src.byURL[norm]; prior != "" {
-				p.SourceJobID = prior
-			} else if identities[p.SourceJobID] || src.byID[p.SourceJobID] != "" && src.byID[p.SourceJobID] != norm {
-				p.SourceJobID = digest(p.SourceJobID, norm)
-			}
-			identities[p.SourceJobID] = true
 			p.ApplyURL, p.SharedApply, p.DescriptionPlain = link, false, ""
 			p.ListSignature = digest(link, p.SourceJobID, visible(s.card.root))
 			p.CareerDates(s.card.root)

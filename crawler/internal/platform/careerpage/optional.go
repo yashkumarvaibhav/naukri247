@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
-	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
+
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"golang.org/x/net/html"
 )
@@ -15,10 +15,6 @@ import (
 // The card is already a usable inline job. Probe a copy so unproved
 // content, dates and locations never replace the original listing.
 func (s Source) optionalDetail(inline *platform.Posting, card jobCard, get loader, attempts *int) error {
-	norm := normalize.ApplyURL(card.link)
-	if prior := s.byURL[norm]; prior != "" {
-		inline.SourceJobID = prior
-	}
 	candidate := *inline
 	candidate.ApplyURL, candidate.SharedApply, candidate.DescriptionPlain = card.link, false, ""
 	candidate.ListSignature = digest("optional", card.link, inline.SourceJobID, visible(card.root), inline.DescriptionPlain)
