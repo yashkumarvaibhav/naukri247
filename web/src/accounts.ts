@@ -193,6 +193,8 @@ export async function forwardAccount(request: Request, env: AccountEnv, upstream
       const value = response.headers.get(name);
       if (value && value.length <= 200 && !/[\r\n]/.test(value)) out.set(name, value);
     }
+    if (response.status === 409 && response.headers.get("x-matching-needs-skills") === "1")
+      out.set("x-matching-needs-skills", "1");
     // __Host-n247_admin is already Path=/. Leave Set-Cookie unchanged.
     for (const cookie of response.headers.getSetCookie()) out.append("set-cookie", cookie);
     if (response.headers.has("location")) {

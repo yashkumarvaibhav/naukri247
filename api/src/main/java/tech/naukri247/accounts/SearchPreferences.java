@@ -125,7 +125,7 @@ final class SearchPreferences {
   }
 
   private MatchingProfile requireProfile(long user, LocalDate today) {
-    var profile = matchingProfile(user, today);
+    var profile = loadProfile(user, today, true);
     if (profile == null) throw new ApiError(409, "matching_profile_required");
     return profile;
   }
@@ -133,6 +133,10 @@ final class SearchPreferences {
   record MatchingProfile(JsonNode document, double years, MatchJudge.Source source) {}
 
   MatchingProfile matchingProfile(long user, LocalDate today) {
+    return loadProfile(user, today, false);
+  }
+
+  private MatchingProfile loadProfile(long user, LocalDate today, boolean required) {
     record SavedProfile(JsonNode doc, MatchJudge.Source source) {}
     var docs =
         accounts.db.query(
@@ -146,8 +150,11 @@ final class SearchPreferences {
             user);
     if (docs.isEmpty()) return null;
     var profile = docs.getFirst().doc();
+    if (!Profiles.readyForMatching(profile)) {
+      if (required) throw new Profiles.SkillsRequired();
+      return null;
+    }
     var computed = profiles.computed(profile, today);
-    if (!Boolean.TRUE.equals(computed.get("complete"))) return null;
     return new MatchingProfile(
         profile, ((Number) computed.get("effectiveYears")).doubleValue(), docs.getFirst().source());
   }
