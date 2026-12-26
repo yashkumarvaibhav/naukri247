@@ -2,7 +2,7 @@
 
 ## Progress
 
-2026-12-27 follow-up. Added synthetic title, duty and technical-domain regressions before changing the filter. CI pending.
+2026-12-27 follow-up. Added synthetic title, duty and technical-domain regressions before changing the filter. Run 52023642813 failed at the race test step. Added further action-object checks and a stored-text parity test. Implementation ready for CI.
 
 Synthetic regressions and benchmark rows pushed first. Rules and stored-job preview passed CI on 567700a. No release.
 

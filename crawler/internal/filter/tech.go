@@ -281,6 +281,9 @@ func classify(title, department, plain string, boilerplate jd.Boilerplate, obser
 		return finish(Decision{Stage: StageTitle, DropReason: "language_support_desk"})
 	}
 	if d, ok := tradeDecision(title); ok {
+		if d.NeedsJD && observed {
+			d = mixedDecision(title, department, jd.Split(boilerplate.Remove(plain)))
+		}
 		d.DepartmentSupport = support
 		return finish(d)
 	}
@@ -320,6 +323,13 @@ func classify(title, department, plain string, boilerplate jd.Boilerplate, obser
 					if duties == "" && (automationRole.MatchString(title) || strongAnalyticsTitle.MatchString(title)) {
 						duties = actions
 					}
+				}
+			}
+			if automationRole.MatchString(title) {
+				if sub := technicalDuty(actions); sub != "" {
+					d = kept(StageJD, []string{sub}, false)
+					d.DepartmentSupport = support
+					return finish(d)
 				}
 			}
 			if detailed, ok := dutyDecision(title, department, duties, actions); ok {
@@ -402,7 +412,7 @@ func fromTitle(title, department string) (Decision, bool) {
 		return Decision{Stage: StageTitle, DropReason: "excluded"}, true
 	}
 	roles := titleSubdomains(title)
-	if bareTest.MatchString(title) || electricalTitle.MatchString(title) && !hasHardwareRole(roles) && !explicitTechTitle.MatchString(title) {
+	if electricalTitle.MatchString(title) && !hasHardwareRole(roles) && !explicitTechTitle.MatchString(title) {
 		return Decision{}, false
 	}
 	weak := !explicitTechTitle.MatchString(title) && !hasHardwareRole(roles) &&
