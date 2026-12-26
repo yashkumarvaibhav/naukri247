@@ -263,7 +263,7 @@ func TestJSONTwoFieldsWithoutDuties(t *testing.T) {
 	if !r.Truncated || len(r.Postings) != 2 {
 		t.Fatalf("got %d postings (truncated=%v): %+v", len(r.Postings), r.Truncated, r.Postings)
 	}
-	if r.Postings[0].ApplyURL != "https://lilac.example/careers" || !r.Postings[0].SharedApply || r.Postings[0].PostedAt != nil {
+	if r.Postings[0].ApplyURL != "https://lilac.example/careers" || !r.Postings[0].SharedApply || r.Postings[0].PostedAt == nil {
 		t.Fatalf("posting 0: %+v", r.Postings[0])
 	}
 }

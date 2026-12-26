@@ -79,13 +79,13 @@ func TestCardProgress(t *testing.T) {
 }
 
 func TestJobDateBoundaries(t *testing.T) {
-	for _, bad := range []string{"updatedAt", "startDate", "modified", "date", "created_at"} {
+	for _, bad := range []string{"updatedAt", "startDate", "modified", "date", "created", "createdOn"} {
 		r := parse(t, "json", fmt.Sprintf(`[{"title":"Data Engineer","description":"Requirements: Go and SQL. Apply now","%s":"2025-04-02"}]`, bad), nil)
 		if r.Postings[0].PostedAt != nil {
 			t.Error(bad)
 		}
 	}
-	for _, body := range []string{`<p>Posted: 03/04/2024</p>`, `<p>Apply by <time datetime="2024-04-03"></time></p>`, `<p>Posted on 2024-02-01</p><p>Posted on 2024-03-01</p>`} {
+	for _, body := range []string{`<p>Posted: 03/04/2024</p>`, `<p>Apply by <time datetime="2024-04-03"></time></p>`} {
 		r := parse(t, "page", "<h2>Data Engineer</h2>"+body+"<p>"+proof+"</p>", nil)
 		if r.Postings[0].PostedAt != nil {
 			t.Error(body)
@@ -146,5 +146,47 @@ func TestSiblingListDates(t *testing.T) {
 	r := parse(t, "links", `<article><a href="/job/1">Backend Engineer</a><time itemprop="datePosted" datetime="2021-03-02"></time></article><article><a href="/job/2">Data Scientist</a></article>`, map[string]string{"https://jobs.lilac.example/job/1": proof, "https://jobs.lilac.example/job/2": proof})
 	if len(r.Postings) != 2 || r.Postings[0].PostedAt == nil || r.Postings[0].PostedAt.Year() != 2021 || r.Postings[1].PostedAt != nil {
 		t.Fatal(r)
+	}
+}
+
+func TestOwnCreationFallback(t *testing.T) {
+	for _, key := range []string{"createdAt", "created_at"} {
+		for _, publication := range []bool{false, true} {
+			extra, want := "", "2015-08-06"
+			if publication {
+				extra = `,"datePosted":"2016-03-04"`
+				want = "2016-03-04"
+			}
+			obj := fmt.Sprintf(`{"title":"Data Engineer","slug":"data-engineer","location":"Pune","description":"Requirements: Go. Apply now","%s":"2015-08-06","updated_at":"2026-01-01"%s}`, key, extra)
+			for _, r := range []platform.Result{
+				parse(t, "json", "["+obj+"]", nil),
+				parse(t, "links", `<a href="/jobs/data-engineer">Data Engineer</a>`, map[string]string{"https://jobs.lilac.example/jobs/data-engineer": "<h1>Data Engineer</h1><p>" + proof + "</p>" + `<script type="application/json">` + obj + "</script>"}),
+			} {
+				p := r.Postings[0]
+				if p.PostedAt == nil || p.PostedAt.Format("2006-01-02") != want || strings.Contains(p.DateEvidence, "created") == publication || strings.Contains(p.DateEvidence, "reposted") {
+					t.Errorf("%s %+v", key, p)
+				}
+			}
+		}
+	}
+}
+func TestNeighbourDatesStayLocal(t *testing.T) {
+	body := `<article><h2>Data Engineer</h2><div><h5>Job Post Date</h5><p>August 6, 2015</p></div><p>Requirements: Go. Apply now</p></article>
+ <article><h2>Backend Engineer</h2><div class="w"><h2>Posted date:</h2></div><div class="w"><span>21 July 2026</span></div><p>Requirements: Java. Apply now</p></article>
+ <article><h2>QA Engineer</h2><p>Requirements: tests. Apply now</p><span>Posted:</span></article>
+ <article><h2>Software Engineer</h2><p>2025-02-04</p><p>Requirements: SQL. Apply now</p></article>`
+	r := parse(t, "page", body, nil)
+	if len(r.Postings) != 4 || r.Truncated {
+		t.Fatal(r)
+	}
+	for i, want := range []string{"2015-08-06", "2026-07-21", "", "2025-02-04"} {
+		p := r.Postings[i]
+		got := ""
+		if p.PostedAt != nil {
+			got = p.PostedAt.Format("2006-01-02")
+		}
+		if got != want {
+			t.Errorf("%d %s got %s want %s", i, p.Title, got, want)
+		}
 	}
 }

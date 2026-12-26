@@ -250,3 +250,14 @@ func TestOverlappingPagesRecoverUnstableBoundaries(t *testing.T) {
 		t.Fatalf("result=%+v offsets=%v err=%v", result, offsets, err)
 	}
 }
+
+func TestRepostedPhenom(t *testing.T) {
+	p, ok := (job{ID: "R-700", Requisition: "R-700", Title: "Data Engineer", PostedDate: "2026-09-29"}).posting("https://larkpond.example/job/")
+	if !ok {
+		t.Fatal("list row")
+	}
+	err := applyDetail([]byte(`<script type="application/ld+json">{"@type":"JobPosting","identifier":"R-700","title":"Data Engineer","description":"Build cloud tooling","datePosted":"2026-11-25"}</script>`), p.ApplyURL, &p)
+	if err != nil || p.PostedAt == nil || p.PostedAt.Format("2006-01-02") != "2026-09-29" || !strings.Contains(p.DateEvidence, "reposted") {
+		t.Fatal(err, p)
+	}
+}

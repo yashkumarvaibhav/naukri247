@@ -19,7 +19,7 @@ func TestPublicationEvidence(t *testing.T) {
 		t.Fatal(p)
 	}
 	p.LabelledDates("Posted: 2024-03-04")
-	if !p.DateConflict || p.PostedAt != nil {
+	if p.DateConflict || p.PostedAt == nil || p.PostedAt.Format(time.DateOnly) != "2024-03-01" || !strings.Contains(p.DateEvidence, "reposted") {
 		t.Fatal(p)
 	}
 	p.OfferDate("original.firstPublished", "2016-02-29")
@@ -37,7 +37,7 @@ func TestScopedHTMLDates(t *testing.T) {
 		{`<aside>Posted on 2023-01-01</aside><p>Closing date: 2023-11-01</p><time datetime="2023-06-01">Apply by</time>`, ""},
 		{`<h1>Other Engineer</h1><div class="metadata"><span>2022-03-04</span></div>`, ""},
 		{`<h1>Data Engineer</h1><div class="metadata"><span>2022-03-04</span></div>`, "2022-03-04"},
-		{`<meta name="datePosted" content="2024-10-01"><p>Posted: 2023-10-03</p>`, ""},
+		{`<meta name="datePosted" content="2024-10-01"><p>Posted: 2023-10-03</p>`, "2023-10-03"},
 	} {
 		p := Posting{Title: "Data Engineer", SourceJobID: "42", ApplyURL: "https://jobs.example/jobs/42"}
 		p.DetailDates([]byte(tc.body))
@@ -57,6 +57,7 @@ func TestJobPageSources(t *testing.T) {
 	for _, tc := range []struct{ body, want string }{
 		{h + `<p class="text-sm mb-6">2026-08-19</p><div>Category</div>`, "2026-08-19"},
 		{h + "<p>Starts 2026-08-19</p><p>2026-08-19</p>", ""},
+		{h + `<p>Published: 2020-01-01</p><p>Posted: 2020-02-03</p><meta property="article:published_time" content="2022-03-04">`, "2020-01-01"},
 		{h + pushes, "2026-08-19"},
 		{h + strings.ReplaceAll(pushes, "data-engineer", "other-job"), ""},
 		{h + `<section><h2>Recent jobs</h2><h3>QA Engineer</h3><p>Posted: 2026-01-01</p></section>`, ""},
@@ -80,13 +81,13 @@ func TestAdjacentPublicationDays(t *testing.T) {
 	for _, tc := range []struct{ a, b, want string }{
 		{"2025-03-01", "2025-02-28", "2025-02-28"},
 		{"2025-03-01T00:30:00+05:30", "2025-02-28T21:00:00Z", "2025-02-28"},
-		{"2025-03-01T02:30:00Z", "2025-02-28T21:00:00Z", ""},
-		{"2025-03-01", "2025-02-27", ""},
+		{"2025-03-01T02:30:00Z", "2025-02-28T21:00:00Z", "2025-02-28"},
+		{"2025-03-01", "2025-02-27", "2025-02-27"},
 	} {
 		p := Posting{}
 		p.OfferDate("label", tc.a)
 		p.OfferDate("label", tc.b)
-		if tc.want == "" && (!p.DateConflict || p.PostedAt != nil) || tc.want != "" && (p.PostedAt == nil || p.PostedAt.Format(time.DateOnly) != tc.want) {
+		if p.DateConflict || p.PostedAt == nil || p.PostedAt.Format(time.DateOnly) != tc.want {
 			t.Errorf("%+v got %+v", tc, p)
 		}
 	}
@@ -111,12 +112,55 @@ func TestUnboundPageCannotDateJob(t *testing.T) {
 		`<meta property="article:published_time" content="2024-04-12"><h1>News</h1>`,
 		`<h1>Data Engineer</h1><section><div>Similar jobs</div><p>Posted: 2022-02-02</p></section>`,
 		`<h1>Data Engineer</h1><section><h2>Related vacancies</h2><meta name="datePosted" content="2022-02-02"></section>`,
-		`<h1>Data Engineer</h1><p>Published: 2020-01-01</p><p>Posted: 2020-02-03</p><meta property="article:published_time" content="2022-03-04">`,
 	} {
 		p := Posting{Title: "Data Engineer"}
 		p.DetailDates([]byte(body))
 		if p.PostedAt != nil {
 			t.Errorf("borrowed %v from %s", p.PostedAt, body)
+		}
+	}
+}
+
+func TestLocalPublicationLabels(t *testing.T) {
+	for _, tc := range []struct{ body, day string }{
+		{`<h5>Job Post Date</h5><p>August 6, 2015</p>`, "2015-08-06"},
+		{`<div class="w"><h2>Posted date:</h2></div><div class="w"><span>21 July 2026</span></div>`, "2026-07-21"},
+		{`<div class="posted"><i class="icon"></i> Posted date : 2026-11-25</div>`, "2026-11-25"},
+		{`<span><svg></svg>Post Date: <!-- -->22-Dec-2026</span>`, "2026-12-22"},
+		{`<p><span>Petal Park, Kochi</span><span>Posted on 2026-11-19</span></p>`, "2026-11-19"},
+		{`<p>Posted On: 28/10/2026</p>`, "2026-10-28"},
+		{`<p>Published On - 10/28/2026</p>`, "2026-10-28"},
+		{`<p>Publication date 08/08/2026</p>`, "2026-08-08"},
+		{`<p>Posted on 10/09/2026</p>`, ""},
+		{`<p>Posted on 10/09/2026</p><time itemprop="datePosted" datetime="2026-09-10"></time>`, "2026-09-10"},
+		{`<p>Posted on 31/02/2026</p>`, ""},
+	} {
+		p := Posting{Title: "Data Engineer"}
+		p.DetailDates([]byte("<h1>Data Engineer</h1>" + tc.body))
+		got := ""
+		if p.PostedAt != nil {
+			got = p.PostedAt.Format(time.DateOnly)
+		}
+		if got != tc.day {
+			t.Errorf("%s got %s want %s", tc.body, got, tc.day)
+		}
+	}
+	for _, label := range []string{"post date", "posting date", "posted date", "date posted", "posted", "posted on", "published", "published on", "publication date", "advertised on"} {
+		for _, prefix := range []string{"", "Job "} {
+			for _, sep := range []string{" : ", " - ", " "} {
+				p := Posting{}
+				p.LabelledDates(prefix + label + sep + "22-Dec-2026")
+				if p.PostedAt == nil || p.PostedAt.Format(time.DateOnly) != "2026-12-22" {
+					t.Errorf("%s%s%s", prefix, label, sep)
+				}
+			}
+		}
+	}
+	for _, label := range []string{"closing date", "last date", "updated", "joining date", "walk-in", "valid through", "last posted", "last updated", "application deadline"} {
+		p := Posting{}
+		p.DetailDates([]byte(`<h1>Data Engineer</h1><div class="posted"><span>Posted:</span><span>` + label + `</span><time datetime="2026-01-02">2026-01-02</time></div>`))
+		if p.PostedAt != nil {
+			t.Errorf("%s borrowed %v", label, p.PostedAt)
 		}
 	}
 }
