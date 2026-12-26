@@ -92,23 +92,7 @@ func (p *Posting) PublicationNode(n *html.Node) {
 			p.OfferDate(key+"."+attribute(n, key), v)
 		}
 	}
-	if dateClass.MatchString(attribute(n, "class")) || n.Data == "time" && n.Parent != nil && dateClass.MatchString(attribute(n.Parent, "class")) {
-		v := attribute(n, "datetime")
-		if v == "" {
-			v = dateText(n)
-		}
-		p.OfferDate("posted.element", v)
-	}
-	if n.Data == "time" && n.PrevSibling != nil {
-		label := n.PrevSibling.Data
-		if n.PrevSibling.Type == html.ElementNode {
-			label = dateText(n.PrevSibling)
-		}
-		p.LabelledDates(label + " " + attribute(n, "datetime"))
-	}
-	if n.FirstChild != nil && n.FirstChild == n.LastChild && n.FirstChild.Type == html.TextNode {
-		p.LabelledDates(n.FirstChild.Data)
-	}
+	p.publicationFact(n)
 }
 
 // HeadingDate accepts only the whole date in the very next sibling.

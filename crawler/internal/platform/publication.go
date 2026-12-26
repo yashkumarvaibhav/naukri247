@@ -20,6 +20,9 @@ func Publication(t time.Time) *time.Time {
 // inputs stay on that day in UTC. Never guess month/day order or a missing day.
 func PublicationTime(raw string) *time.Time {
 	s := strings.TrimSpace(raw)
+	if len(s) >= 8 && len(s) <= 10 && strings.Count(s, "/") == 2 && strings.IndexByte(s, '/') <= 2 {
+		return slashDay(s)
+	}
 	if t := ParseTime(s); t != nil {
 		return Publication(*t)
 	}
@@ -132,9 +135,26 @@ func (p *Posting) MergeDate(other Posting) {
 	p.OfferTime(other.DateEvidence, other.PostedAt)
 }
 
-const calendarPattern = `(?:\d{4}-\d{2}-\d{2}|\d{1,2}[ -][a-z]{3,9}[ -]\d{4}|[a-z]{3,9} \d{1,2}, \d{4})`
+// A unique valid order, or two identical interpretations, is safe without
+// a locale. Ambiguous text supplies no independent vote. Another bound
+// absolute date can still establish the day.
+func slashDay(raw string) *time.Time {
+	dmy, de := time.Parse("2/1/2006", raw)
+	mdy, me := time.Parse("1/2/2006", raw)
+	switch {
+	case de == nil && (me != nil || dmy.Equal(mdy)):
+		return Publication(dmy)
+	case me == nil && de != nil:
+		return Publication(mdy)
+	}
+	return nil
+}
 
-var labelledDay = regexp.MustCompile(`(?i)^(?:job )?(originally |first )?(?:posted|published|advertised|date posted|date published|posting date|posted date|publication date|published date)(?: on)?\s*[:–-]?\s*(` + calendarPattern + `)(?:$|[ |·•,])`)
+const calendarPattern = `(?:\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{4}|\d{1,2}[ -][a-z]{3,9}[ -]\d{4}|[a-z]{3,9} \d{1,2}, \d{4})`
+const publicationLabel = `(?:job )?(originally |first )?(?:post date|posting date|posted date|date posted|posted(?: on)?|published(?: on)?|publication date|advertised on|date published|published date)`
+
+var labelOnly = regexp.MustCompile(`(?i)^` + publicationLabel + `\s*[:–—-]?$`)
+var labelledDay = regexp.MustCompile(`(?i)^` + publicationLabel + `(?:\s*[:–—-]\s*|\s+)(` + calendarPattern + `)(?:$|[ |·•,])`)
 
 // LabelledDates takes job-local lines, never the flattened text of a board.
 func (p *Posting) LabelledDates(text string) {

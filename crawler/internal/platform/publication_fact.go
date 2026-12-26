@@ -1,0 +1,121 @@
+package platform
+
+import (
+	"strings"
+
+	"golang.org/x/net/html"
+)
+
+// factText flattens one short fact, never a container of cards. Ignore
+// icon and comment nodes. A single wrapper may surround a label or value.
+func factText(n *html.Node) string {
+	var text strings.Builder
+	var add func(*html.Node, int) bool
+	add = func(v *html.Node, depth int) bool {
+		if depth > 5 || text.Len() > 180 {
+			return false
+		}
+		switch v.Type {
+		case html.TextNode:
+			if len(v.Data) > 180 {
+				return false
+			}
+			text.WriteString(v.Data)
+			text.WriteByte(' ')
+			return true
+		case html.CommentNode:
+			return true
+		case html.ElementNode:
+			switch v.Data {
+			case "svg", "img":
+				return true
+			case "i":
+				if strings.Contains(strings.ToLower(attribute(v, "class")), "icon") {
+					return true
+				}
+			case "span", "strong", "b", "small", "em", "time", "label", "font", "abbr":
+			case "div", "p", "h1", "h2", "h3", "h4", "h5", "h6", "dt", "dd", "td", "th", "li":
+				if depth > 0 && (v.Data == "li" || v.Data == "td" || v.Data == "th" || v.Data == "dt" || v.Data == "dd") {
+					return false
+				}
+			default:
+				return false
+			}
+		default:
+			return false
+		}
+		for c := v.FirstChild; c != nil; c = c.NextSibling {
+			if c.Type == html.ElementNode {
+				switch c.Data {
+				case "div", "p", "h1", "h2", "h3", "h4", "h5", "h6":
+					if factSibling(c, false) != nil || factSibling(c, true) != nil {
+						return false
+					}
+				}
+			}
+			if !add(c, depth+1) {
+				return false
+			}
+		}
+		return true
+	}
+	if !add(n, 0) {
+		return ""
+	}
+	return strings.Join(strings.Fields(text.String()), " ")
+}
+
+// Do not climb ancestors here. Wrappers are inspected independently by the
+// normal walk, so a trailing label cannot take a value from the next card.
+func factSibling(n *html.Node, next bool) *html.Node {
+	for {
+		if next {
+			n = n.NextSibling
+		} else {
+			n = n.PrevSibling
+		}
+		if n == nil {
+			return nil
+		}
+		if n.Type == html.CommentNode || n.Type == html.TextNode && strings.TrimSpace(n.Data) == "" {
+			continue
+		}
+		return n
+	}
+}
+
+func (p *Posting) publicationFact(n *html.Node) {
+	if n.FirstChild == nil && n.Data != "time" {
+		return
+	}
+	text := factText(n)
+	if text != "" {
+		p.LabelledDates(text)
+		if labelOnly.MatchString(text) {
+			if next := factSibling(n, true); next != nil {
+				value := factText(next)
+				if fullDay.MatchString(value) {
+					p.LabelledDates(text + " " + value)
+				}
+			}
+		}
+	}
+	if n.Data == "time" {
+		stamp := attribute(n, "datetime")
+		if prev := factSibling(n, false); prev != nil {
+			label := factText(prev)
+			if labelOnly.MatchString(label) {
+				p.OfferDate("label", stamp)
+			}
+		} else if n.Parent != nil && dateClass.MatchString(attribute(n.Parent, "class")) {
+			p.OfferDate("posted.element", stamp)
+		}
+	}
+	if dateClass.MatchString(attribute(n, "class")) {
+		if stamp := attribute(n, "datetime"); stamp != "" {
+			p.OfferDate("posted.element", stamp)
+		} else if fullDay.MatchString(text) {
+			p.OfferDate("posted.element", text)
+		}
+	}
+}
