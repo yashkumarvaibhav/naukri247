@@ -1088,8 +1088,15 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		isRecheck := recheckSet[p.SourceJobID]
 		// Presence alone preserves detail-only fields on a warm observation.
 		if limited && seen && !isRecheck && listSignature != "" && listSignature == baseSig(info.ListSignature) {
-			confirmStored(p.SourceJobID, info)
-			continue
+			// A plain signature predates office extraction. Revisit a bounded
+			// batch once, including when a detail ultimately has no office.
+			isRecheck = b.Platform == platform.Oracle && info.Stored && !info.GeoRejected &&
+				info.ListSignature == listSignature && len(info.Locations) == 0 &&
+				enterprise.OracleListCountry(p.Locations) != "" && opt.recheck.take(b)
+			if !isRecheck {
+				confirmStored(p.SourceJobID, info)
+				continue
+			}
 		}
 		// Descriptions are fetched for new India postings that are kept or still
 		// ambiguous (CR-3). A decisions run also refetches stored descriptions so
@@ -1305,6 +1312,8 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		if hasPlain {
 			if strings.HasPrefix(listSignature, "sf1:") {
 				row.ListSignature = fmt.Sprintf("%s@%d", listSignature, stampBase+int64(idx))
+			} else if b.Platform == platform.Oracle && listSignature != "" {
+				row.ListSignature = listSignature + "@office"
 			} else {
 				row.ListSignature = listSignature
 			}

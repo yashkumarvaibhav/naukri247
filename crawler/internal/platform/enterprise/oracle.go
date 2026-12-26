@@ -7,12 +7,18 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
 
 const rest = "/hcmRestApi/resources/latest/recruitingCEJobRequisition"
 
+type oracleOffice struct {
+	Country, TownOrCity string
+}
+
 type requisition struct {
+	WorkLocation, OtherWorkLocations                       []oracleOffice
 	ID                                                     platform.FlexID
 	Title, PostedDate                                      string
 	PrimaryLocation, PrimaryLocationCountry                string
@@ -168,6 +174,35 @@ func oracleSummary(raw string) string {
 	return strings.Join(kept, " ")
 }
 
+func oracleCountry(value string) string {
+	value = strings.TrimSpace(value)
+	if len(value) == 2 {
+		return strings.ToUpper(value)
+	}
+	return filter.CountryNameCode(value)
+}
+
+// OracleListCountry returns a country only when the job names that country
+// alone. A named town or a conflicting country makes office data ambiguous.
+func OracleListCountry(locations []platform.Location) string {
+	var country string
+	for _, loc := range locations {
+		code := oracleCountry(loc.Country)
+		if strings.TrimSpace(loc.Text) != "" {
+			name := oracleCountry(loc.Text)
+			if name == "" || code != "" && code != name {
+				return ""
+			}
+			code = name
+		}
+		if code == "" || country != "" && country != code || loc.City != "" || loc.Region != "" {
+			return ""
+		}
+		country = code
+	}
+	return country
+}
+
 func oracleDetail(b platform.Board, p *platform.Posting, read request) error {
 	u := "https://" + b.Token + rest + "Details?expand=all&onlyData=true&finder=ById;Id=%22" + p.SourceJobID + "%22,siteNumber=" + b.Site
 	data, err := read(u, nil)
@@ -196,6 +231,20 @@ func oracleDetail(b platform.Board, p *platform.Posting, read request) error {
 	for _, loc := range info.Locations {
 		if !slices.Contains(p.Locations, loc) {
 			p.Locations = append(p.Locations, loc)
+		}
+	}
+	if country := OracleListCountry(p.Locations); country != "" {
+		for _, offices := range [][]oracleOffice{r.WorkLocation, r.OtherWorkLocations} {
+			for _, office := range offices {
+				town := strings.TrimSpace(office.TownOrCity)
+				if town == "" || oracleCountry(office.Country) != country {
+					continue
+				}
+				loc := platform.Location{City: town, Country: country}
+				if !slices.Contains(p.Locations, loc) {
+					p.Locations = append(p.Locations, loc)
+				}
+			}
 		}
 	}
 	p.DescriptionHTML = desc
