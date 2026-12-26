@@ -3,6 +3,14 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Radancy · 2026-12-26
+
+| Requirements | Implementation under `crawler/` | Evidence |
+|---|---|---|
+| CR-1, CR-2, CR-8 | `internal/platform/{types,enterprise/source,enterprise/radancy}.go`, `internal/seed/seed.go`, `internal/store/migrations/047_radancy.sql` | `TestRadancyLayout`, `TestRadancyRobots`, `TestFreshExtractionMigration` |
+| CR-3, CR-4, CR-5, CR-6 | `internal/platform/enterprise/radancy.go`, `internal/crawl/{run,enterprise,admission}.go` | `TestRadancyPages`, `TestRadancyCountTech`, shared `TestRippleBacklog` |
+| CR-5, CR-7, CR-8 | `internal/platform/enterprise/{radancy,small_inspect}.go`, `cmd/naukri247-inspect/main.go` | `TestRadancyDetail`, `TestRadancyInspect`, [report](reports/radancy.md) |
+
 ## For you with five saved skills · 2026-12-26
 
 | Requirements | Implementation | Evidence |

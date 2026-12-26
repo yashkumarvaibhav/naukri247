@@ -297,6 +297,18 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 - **CR-1 Sources (v0):** Greenhouse, Lever, Ashby, SmartRecruiters and Workday (endpoints in `AGENTS.md`),
   Workable and schema.org `JobPosting` JSON-LD. Never LinkedIn, Indeed or Naukri pages.
 
+  **Radancy / TalentBrew (047).** For `radancy`, use the bare lowercase careers host
+  as `token` and the numeric company ID as `site`, optionally prefixed by a two-letter
+  lowercase language and slash (e.g. `en/77`). Leave tenant and wd blank. Under that
+  language prefix GET `/location/india-jobs/{id}/1269750/2`, then append `/2`, `/3`
+  and so on. Never use `/search-jobs/`. Apply CR-2 and reject redirects. Count distinct
+  final job URL IDs only within `section#search-results`. Follow updated page bounds.
+  Changed totals or page counts, missing pages and count mismatches prevent closure.
+  Use the enterprise daily slot, title triage, signatures, ordered queue and 300-detail
+  company budget. Require an explicit India or IN job address. Keep the job page as the
+  application URL. Project only JobPosting title, datePosted, identifier (requisition),
+  employmentType, jobLocation and description. See [reader report](reports/radancy.md).
+
   **RippleHire, BambooHR, Breezy and Kula (046).** Use one employer label under
   `ripplehire.com`, `bamboohr.com` or `breezy.hr` as the bare host in `token`. For
   `ripplehire`, set `site` to the public career site ID. Leave it blank for `bamboohr`

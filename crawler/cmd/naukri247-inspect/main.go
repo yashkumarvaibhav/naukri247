@@ -28,7 +28,7 @@ func main() {
 	}
 	if len(os.Args) > 1 && enterprise.Supports(os.Args[1]) {
 		if len(os.Args) != 4 || os.Args[2] != "--folder" {
-			fmt.Fprintln(os.Stderr, "usage: naukri247-inspect oracle|successfactors|ripplehire|bamboohr|breezy|kula --folder DIRECTORY")
+			fmt.Fprintln(os.Stderr, "usage: naukri247-inspect oracle|successfactors|ripplehire|bamboohr|breezy|kula|radancy --folder DIRECTORY")
 			os.Exit(2)
 		}
 		if err := enterprise.Inspect(os.Args[1], os.Args[3], os.Stdout, os.Stderr); err != nil {

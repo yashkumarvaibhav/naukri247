@@ -179,10 +179,12 @@ func (line *VerifyLine) countSample(ctx context.Context, c *httpclient.Client, s
 		var initial filter.Decision
 		fetch := p.NeedsDetail
 		if !sitemapRow {
-			var eligible bool
-			place, eligible = s.admissionPlace(p, line.Board.IndiaBased)
-			if !eligible {
-				continue
+			if line.Board.Platform != platform.Radancy {
+				var eligible bool
+				place, eligible = s.admissionPlace(p, line.Board.IndiaBased)
+				if !eligible {
+					continue
+				}
 			}
 			initial = filter.ClassifyListing(p.Title, platform.JoinFields(p.Department, p.Team))
 			fetch = (initial.Keep || initial.NeedsJD) && p.NeedsDetail
@@ -211,6 +213,10 @@ func (line *VerifyLine) countSample(ctx context.Context, c *httpclient.Client, s
 		plain := plainOf(p)
 		if fetch && (p.NeedsDetail || (plain == "" && !enterpriseBoard(line.Board)) || p.SourceJobID != id || strings.TrimSpace(p.Title) == "") {
 			s.flag("incomplete_detail")
+			continue
+		}
+		if line.Board.Platform == platform.Radancy && !hasIndianAddress(p) {
+			s.OutsideIndia++
 			continue
 		}
 		if fetch {

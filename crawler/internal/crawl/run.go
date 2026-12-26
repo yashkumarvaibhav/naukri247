@@ -1035,7 +1035,9 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			for _, loc := range p.Locations {
 				parts = append(parts, platform.JoinFields(loc.Text, loc.City, loc.Region, loc.Country))
 			}
-			rawLocations[p.SourceJobID] = strings.Join(parts, " | ")
+			if b.Platform != platform.Radancy {
+				rawLocations[p.SourceJobID] = strings.Join(parts, " | ")
+			}
 		}
 		listSignature := p.ListSignature
 		locationExclusion := "location:" + listSignature
@@ -1043,7 +1045,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		var place filter.Place
 		var d filter.Decision
 		if !isSitemapRow {
-			place = filter.DecidePosting(p.Title, toLocs(p.Locations), b.IndiaBased)
+			place = postingPlace(b, p)
 			if !place.Keep {
 				if ownLinks {
 					excluded = append(excluded, locationExclusion)
@@ -1167,7 +1169,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				}
 			} else {
 				hasPlain = true
-				if isSitemapRow && p.SourceJobID != "" {
+				if (isSitemapRow || b.Platform == platform.Radancy) && p.SourceJobID != "" {
 					var parts []string
 					for _, loc := range p.Locations {
 						parts = append(parts, platform.JoinFields(loc.Text, loc.City, loc.Region, loc.Country))
@@ -1175,7 +1177,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 					rawLocations[p.SourceJobID] = strings.Join(parts, " | ")
 				}
 				if careerList {
-					place = filter.DecidePosting(p.Title, toLocs(p.Locations), b.IndiaBased)
+					place = postingPlace(b, p)
 					if !place.Keep {
 						remember(p.SourceJobID, filter.Decision{Reason: "drop_location", EvidenceStrength: "strong"}, true)
 						excluded = append(excluded, locationExclusion)
@@ -1674,10 +1676,33 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine)
 	return line
 }
 
+// The Radancy country list qualifies a title for triage only. Never use
+// company or remote defaults in place of an explicit Indian job address.
+func postingPlace(b seed.Board, p platform.Posting) filter.Place {
+	if b.Platform == platform.Radancy {
+		if p.NeedsDetail {
+			return filter.Place{Keep: true}
+		}
+		if !hasIndianAddress(p) {
+			return filter.Place{Reason: "drop_location", WorkMode: "unknown"}
+		}
+	}
+	return filter.DecidePosting(p.Title, toLocs(p.Locations), b.IndiaBased)
+}
+
+func hasIndianAddress(p platform.Posting) bool {
+	for _, loc := range p.Locations {
+		if strings.EqualFold(loc.Country, "India") || strings.EqualFold(loc.Country, "IN") {
+			return true
+		}
+	}
+	return false
+}
+
 func verifyPosting(ctx context.Context, c *httpclient.Client, src platform.Source, pb platform.Board, b seed.Board, p platform.Posting) (string, error) {
 	sitemapRow := p.Title == "" && p.NeedsDetail
 	if !sitemapRow {
-		if !filter.DecidePosting(p.Title, toLocs(p.Locations), b.IndiaBased).Keep {
+		if !postingPlace(b, p).Keep {
 			return "", nil
 		}
 		d := filter.ClassifyListing(p.Title, platform.JoinFields(p.Department, p.Team))
@@ -1698,7 +1723,7 @@ func verifyPosting(ctx context.Context, c *httpclient.Client, src platform.Sourc
 	}
 	plain := plainOf(p)
 	d := filter.ClassifyWithBoilerplate(p.Title, platform.JoinFields(p.Department, p.Team), plain, nil)
-	place := filter.DecidePosting(p.Title, toLocs(p.Locations), b.IndiaBased)
+	place := postingPlace(b, p)
 	if place.Keep && !confirmedWorksite(place, p, plain) && d.Keep && !d.Unsure && !extract.ExplicitInternalOnly(p.Title, plain) {
 		return parse.JobType(p.Employment, p.Title, plain), nil
 	}
