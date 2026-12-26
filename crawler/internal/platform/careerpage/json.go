@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"io"
 	"maps"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
@@ -91,7 +93,27 @@ func hasPositiveCount(s string) bool {
 	return false
 }
 
-func row(m map[string]any, base string) (platform.Posting, bool) {
+// A bare "date" has publication semantics only on a WordPress REST
+// collection with the fields of a published post. Use the original row,
+// never attributes flattened from an unrelated nested object.
+func wordpressPublication(p *platform.Posting, m map[string]any) {
+	field := func(k string) string { v, _ := m[k].(string); return strings.TrimSpace(v) }
+	if field("status") != "publish" || field("type") == "" || field("date") == "" || field("modified") == "" || field("link") == "" {
+		return
+	}
+	// WordPress date_gmt is UTC even when serialized without a zone.
+	gmt := field("date_gmt")
+	if _, err := time.Parse("2006-01-02T15:04:05", gmt); err == nil {
+		gmt += "Z"
+	}
+	if t := platform.PublicationTime(gmt); t != nil {
+		p.OfferTime("wordpress.date_gmt", t)
+	} else {
+		p.OfferDate("wordpress.date", field("date"))
+	}
+}
+
+func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool) {
 	f := keys(m)
 	for _, k := range []string{"fields", "attributes", "data", "node"} {
 		if nested, ok := m[k].(map[string]any); ok {
@@ -242,6 +264,9 @@ func row(m map[string]any, base string) (platform.Posting, bool) {
 	if p.Employment != "" {
 		fieldCount++
 	}
+	if wordpress {
+		wordpressPublication(&p, m)
+	}
 	p.LabelledDates(p.DescriptionPlain)
 	p.OfferDate("careerpage.createdAt", f.first("createdat"))
 	// Structural row evidence is separate from publication evidence.
@@ -269,7 +294,13 @@ func row(m map[string]any, base string) (platform.Posting, bool) {
 
 // Search deterministically, keeping pagination evidence on the path to
 // the winning array. Never combine fields or proof across sibling rows.
-func rows(body []byte, base string) (platform.Result, error) {
+func rows(body []byte, base, endpoint string) (platform.Result, error) {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return platform.Result{}, platform.ErrInvalidPortal
+	}
+	_, collection, wp := strings.Cut(u.Path, "/wp-json/wp/v2/")
+	wordpress := wp && strings.Trim(collection, "/") != ""
 	var data any
 	d := json.NewDecoder(bytes.NewReader(body))
 	d.UseNumber()
@@ -314,7 +345,7 @@ func rows(body []byte, base string) (platform.Result, error) {
 			var posts []platform.Posting
 			for _, item := range x {
 				if m, ok := item.(map[string]any); ok {
-					if p, valid := row(m, base); valid {
+					if p, valid := row(m, base, wordpress && depth == 0); valid {
 						posts = append(posts, p)
 					}
 				}

@@ -101,7 +101,7 @@ func (s Source) read(b platform.Board, get loader) (platform.Result, error) {
 	case "links":
 		return s.links(b, body, get)
 	case "json":
-		out, err = rows(body, b.Tenant)
+		out, err = rows(body, b.Tenant, b.Token)
 	case "page":
 		out, err = s.inline(body, b.Token, get)
 	}
