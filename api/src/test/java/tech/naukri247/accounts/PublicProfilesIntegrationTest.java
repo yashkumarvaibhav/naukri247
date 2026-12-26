@@ -83,6 +83,7 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
   @LocalServerPort int port;
   @Autowired Accounts accounts;
   @Autowired AccountSettings accountSettings;
+  @Autowired AccountStepUp stepUp;
   @Autowired JdbcTemplate db;
   @Autowired ConfigurableEnvironment environment;
   @Autowired AlertEntitlement entitlement;
@@ -1620,6 +1621,24 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
             failUser.id));
     for (int i = 0; i < 9; i++) privacyMail.sendOne();
     assertEquals(9, SENT_MAILS.size());
+    var midStatus =
+        json(send("GET", "/api/admin/privacy-mail", owner.token, ownerAdmin, null, Map.of()));
+    assertEquals(9, midStatus.path("acceptedTotal").asLong());
+    assertEquals(1, midStatus.path("failedTotal").asLong());
+    assertEquals(
+        9,
+        db.queryForObject(
+            "SELECT count(*) FROM app.privacy_mail_deliveries WHERE outcome='accepted'",
+            Integer.class));
+    assertEquals(
+        9,
+        db.queryForObject(
+            """
+            SELECT count(*) FROM jobs.email_delivery_events e
+            JOIN app.privacy_mail_deliveries d ON d.user_id = e.account_id
+            WHERE d.outcome='accepted' AND e.status='accepted' AND e.type='other'
+            """,
+            Integer.class));
     assertEquals(
         200,
         send(
@@ -1672,6 +1691,676 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
         send("GET", "/api/admin/privacy-mail", owner.token, freshOwnerAdmin, null, Map.of());
     assertEquals(200, doneRes.statusCode());
     assertEquals("done", json(doneRes).path("state").asString());
+    assertEquals(41, json(doneRes).path("acceptedTotal").asLong());
+    assertEquals(1, json(doneRes).path("failedTotal").asLong());
+    assertEquals(
+        41,
+        db.queryForObject(
+            """
+            SELECT count(*) FROM jobs.email_delivery_events e
+            JOIN app.privacy_mail_deliveries d ON d.user_id = e.account_id
+            WHERE d.outcome='accepted' AND e.status='accepted' AND e.type='other'
+            """,
+            Integer.class));
+    assertEquals(
+        0,
+        db.queryForObject(
+            """
+            SELECT count(*) FROM jobs.email_delivery_events e
+            JOIN app.privacy_mail_deliveries d ON d.user_id = e.account_id
+            WHERE e.type='digest'
+            """,
+            Integer.class));
+  }
+
+  private interface ThrowingRunnable {
+    void run() throws Exception;
+  }
+
+  private void withIsolatedActiveUsers(ThrowingRunnable work) throws Exception {
+    var otherActive =
+        db.queryForList(
+            "SELECT id FROM app.users WHERE status='active' AND username NOT LIKE 'pp-%'",
+            Long.class);
+    for (long id : otherActive) db.update("UPDATE app.users SET status='locked' WHERE id=?", id);
+    try {
+      work.run();
+    } finally {
+      for (long id : otherActive) db.update("UPDATE app.users SET status='active' WHERE id=?", id);
+    }
+  }
+
+  private void startCampaignAsOwner(Person owner) throws Exception {
+    owner(owner.id);
+    String ownerAdmin = AdminTestSessions.mint(db, accounts, owner.token);
+    db.update(
+        "UPDATE jobs.admin_sessions SET step_up_until=? WHERE account_id=?",
+        Timestamp.from(clock.instant().plus(Duration.ofMinutes(5))),
+        owner.id);
+    assertEquals(
+        200,
+        send(
+                "POST",
+                "/api/admin/privacy-mail/start",
+                owner.token,
+                ownerAdmin,
+                "{\"reason\":\"Start privacy notice campaign\"}",
+                Map.of("X-Naukri247-Admin", "1"))
+            .statusCode());
+  }
+
+  @Test
+  void sharedUtcDailyCapAppliesInBothOrdersConcurrentlyAndAcrossMidnights() throws Exception {
+    withIsolatedActiveUsers(
+        () -> {
+          switchOn();
+          Person owner = createUser("cap-owner", true, true);
+          clock.instant = Instant.parse("2027-01-20T10:00:00Z"); // 15:30 IST
+          seedStrongJob(10);
+
+          // Order A: privacy first (capped at 40), then alerts share remaining 30 of 70 UTC cap.
+          for (int i = 0; i < 45; i++) {
+            Person u = createUser("cap-p" + i, false, false);
+            acceptOnly20261225(u.id);
+          }
+          startCampaignAsOwner(owner);
+          for (int i = 0; i < 45; i++) privacyMail.sendOne();
+          assertEquals(40, SENT_MAILS.size());
+          assertEquals(
+              40,
+              db.queryForObject(
+                  "SELECT attempts FROM app.email_alert_budget WHERE singleton", Integer.class));
+          for (int i = 0; i < 31; i++) {
+            Person a = createUser("cap-a" + i, true, true);
+            db.update(
+                "INSERT INTO app.email_alert_default_schedule(user_id,opted_in_at,next_check_at)"
+                    + " VALUES (?,?,?)",
+                a.id,
+                Timestamp.from(Instant.parse("2027-01-01T00:00:00Z")),
+                Timestamp.from(clock.instant().minus(Duration.ofMinutes(2))));
+            clock.advance(Duration.ofMinutes(2));
+            var c = publisher.claim();
+            if (i < 30) {
+              assertNotNull(c, "Expected alert slot " + (i + 1) + " of 30 remaining");
+              publisher.dispatch(c);
+            } else {
+              assertNull(c, "Expected 31st alert (71st combined) to be blocked");
+            }
+          }
+          assertEquals(30, digestSender.messages.size());
+          assertEquals(
+              70,
+              db.queryForObject(
+                  "SELECT attempts FROM app.email_alert_budget WHERE singleton", Integer.class));
+          assertFalse(privacyMail.sendOne());
+
+          // Order B: alerts first (35 already sent today UTC), privacy gets only 35 of 40.
+          db.update("DELETE FROM app.email_alert_default_schedule");
+          SENT_MAILS.clear();
+          digestSender.messages.clear();
+          clock.instant = Instant.parse("2027-01-21T10:00:00Z");
+          db.update(
+              "UPDATE app.email_alert_budget SET utc_day=?, attempts=35,"
+                  + " next_attempt_at='-infinity' WHERE singleton",
+              LocalDate.of(2027, 1, 21));
+          for (int i = 0; i < 40; i++) {
+            Person u = createUser("cap-b" + i, false, false);
+            acceptOnly20261225(u.id);
+          }
+          db.update(
+              "UPDATE app.privacy_mail_campaign SET state='running' WHERE singleton");
+          for (int i = 0; i < 45; i++) privacyMail.sendOne();
+          assertEquals(35, SENT_MAILS.size());
+          assertEquals(
+              70,
+              db.queryForObject(
+                  "SELECT attempts FROM app.email_alert_budget WHERE singleton", Integer.class));
+          assertNull(publisher.claim());
+
+          // India midnight (18:29 UTC -> 18:30 UTC): UTC day unchanged, cap MUST stay exhausted.
+          clock.instant = Instant.parse("2027-01-22T18:29:00Z"); // 23:59 IST on Jan 22
+          db.update(
+              "UPDATE app.email_alert_budget SET utc_day=?, attempts=70,"
+                  + " next_attempt_at='-infinity' WHERE singleton",
+              LocalDate.of(2027, 1, 22));
+          SENT_MAILS.clear();
+          digestSender.messages.clear();
+          Person istBorder = createUser("cap-ist", false, false);
+          acceptOnly20261225(istBorder.id);
+          Person alertBorder = createUser("cap-ist-al", true, true);
+          db.update(
+              "INSERT INTO app.email_alert_default_schedule(user_id,opted_in_at,next_check_at)"
+                  + " VALUES (?,?,?)",
+              alertBorder.id,
+              Timestamp.from(Instant.parse("2027-01-01T00:00:00Z")),
+              Timestamp.from(clock.instant().minus(Duration.ofMinutes(2))));
+          assertFalse(privacyMail.sendOne());
+          assertNull(publisher.claim());
+          clock.instant = Instant.parse("2027-01-22T18:30:00Z"); // 00:00 IST on Jan 23 (still Jan 22 UTC)
+          assertFalse(privacyMail.sendOne());
+          assertNull(publisher.claim());
+          assertEquals(0, SENT_MAILS.size());
+
+          // UTC midnight (23:59 UTC -> 00:00 UTC): resets at 00:00 UTC, NOT before.
+          clock.instant = Instant.parse("2027-01-22T23:59:00Z"); // 05:29 IST on Jan 23
+          assertFalse(privacyMail.sendOne());
+          clock.instant = Instant.parse("2027-01-23T00:00:00Z"); // 05:30 IST on Jan 23 (new UTC day)
+          seedStrongJob(11);
+          assertTrue(privacyMail.sendOne());
+          assertEquals(1, SENT_MAILS.size());
+          var alertAfterUtc = publisher.claim();
+          assertNotNull(alertAfterUtc);
+          publisher.dispatch(alertAfterUtc);
+          assertEquals(1, digestSender.messages.size());
+          assertEquals(
+              2,
+              db.queryForObject(
+                  "SELECT attempts FROM app.email_alert_budget WHERE singleton", Integer.class));
+
+          // Concurrent race at 69/70: at most one of alert and privacy may pass.
+          db.update("DELETE FROM app.email_alert_default_schedule");
+          SENT_MAILS.clear();
+          digestSender.messages.clear();
+          clock.instant = Instant.parse("2027-01-24T10:00:00Z");
+          db.update(
+              "UPDATE app.email_alert_budget SET utc_day=?, attempts=69,"
+                  + " next_attempt_at='-infinity' WHERE singleton",
+              LocalDate.of(2027, 1, 24));
+          Person raceAlert = createUser("cap-race-al", true, true);
+          db.update(
+              "INSERT INTO app.email_alert_default_schedule(user_id,opted_in_at,next_check_at)"
+                  + " VALUES (?,?,?)",
+              raceAlert.id,
+              Timestamp.from(Instant.parse("2027-01-01T00:00:00Z")),
+              Timestamp.from(clock.instant().minus(Duration.ofMinutes(2))));
+          seedStrongJob(12);
+          Person racePriv = createUser("cap-race-pm", false, false);
+          acceptOnly20261225(racePriv.id);
+          var raceClaim = publisher.claim();
+          assertNotNull(raceClaim);
+          var ready = new java.util.concurrent.CountDownLatch(2);
+          var go = new java.util.concurrent.CountDownLatch(1);
+          var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+          try {
+            var f1 =
+                pool.submit(
+                    () -> {
+                      ready.countDown();
+                      try {
+                        go.await();
+                      } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                      }
+                      publisher.dispatch(raceClaim);
+                    });
+            var f2 =
+                pool.submit(
+                    () -> {
+                      ready.countDown();
+                      try {
+                        go.await();
+                      } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                      }
+                      privacyMail.sendOne();
+                    });
+            assertTrue(ready.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            go.countDown();
+            f1.get(15, java.util.concurrent.TimeUnit.SECONDS);
+            f2.get(15, java.util.concurrent.TimeUnit.SECONDS);
+          } finally {
+            pool.shutdownNow();
+          }
+          assertEquals(
+              1,
+              digestSender.messages.size() + SENT_MAILS.size(),
+              "Combined concurrent sends past 69/70 must be exactly 1");
+          assertEquals(
+              70,
+              db.queryForObject(
+                  "SELECT attempts FROM app.email_alert_budget WHERE singleton", Integer.class));
+
+          // Switch off keeps alerts at 10 per UTC day.
+          switchOff();
+          clock.instant = Instant.parse("2027-01-25T10:00:00Z");
+          db.update(
+              "UPDATE app.email_alert_budget SET utc_day=?, attempts=9,"
+                  + " next_attempt_at='-infinity' WHERE singleton",
+              LocalDate.of(2027, 1, 25));
+          Person offAlert1 = createUser("cap-off1", true, true);
+          Person offAlert2 = createUser("cap-off2", true, true);
+          for (Person p : List.of(offAlert1, offAlert2)) {
+            db.update(
+                "INSERT INTO app.email_alert_preferences(user_id,opted_in_at,next_check_at)"
+                    + " VALUES (?,?,?)",
+                p.id,
+                Timestamp.from(clock.instant().minus(Duration.ofMinutes(2))),
+                Timestamp.from(clock.instant().minus(Duration.ofMinutes(2))));
+          }
+          var tenth = publisher.claim();
+          assertNotNull(tenth);
+          publisher.dispatch(tenth);
+          clock.advance(Duration.ofMinutes(2));
+          assertNull(publisher.claim());
+        });
+  }
+
+  @Test
+  void privacyMailClearRefusalPausesAndKeepsPersonWhileUnclearStaysUsedUpAcrossRestart()
+      throws Exception {
+    withIsolatedActiveUsers(
+        () -> {
+          switchOn();
+          Person owner = createUser("ref-owner", true, true);
+          var provider = new RecordedProvider();
+          mailDelegate = provider.sender(RecordedProvider.settings());
+
+          Person first = createUser("ref-u0", false, false);
+          acceptOnly20261225(first.id);
+          startCampaignAsOwner(owner);
+
+          // Every status sendDigest treats as rejected keeps the person and pauses for 1 hour.
+          for (int status : List.of(400, 401, 403, 422, 429)) {
+            provider.status = status;
+            provider.requests.clear();
+            privacyMail.sendOne();
+            assertEquals(1, provider.requests.size(), "status=" + status);
+            assertEquals(
+                0,
+                db.queryForObject(
+                    "SELECT count(*) FROM app.privacy_mail_deliveries WHERE user_id=?",
+                    Integer.class,
+                    first.id),
+                "Rejected status " + status + " must keep person for later");
+            var restarted = new PrivacyMailCampaign(accounts, settings, environment);
+            provider.status = 200;
+            provider.requests.clear();
+            assertFalse(
+                restarted.sendOne(),
+                "Rejected status " + status + " must pause sending across restart");
+            clock.advance(Duration.ofMinutes(59));
+            assertFalse(
+                restarted.sendOne(),
+                "Rejected status " + status + " must still be paused at 59 minutes");
+            clock.advance(Duration.ofMinutes(1));
+            assertTrue(
+                restarted.sendOne(),
+                "Rejected status " + status + " must resume after 1 hour");
+            assertEquals(1, provider.requests.size());
+            assertEquals(
+                "accepted",
+                db.queryForObject(
+                    "SELECT outcome FROM app.privacy_mail_deliveries WHERE user_id=?",
+                    String.class,
+                    first.id));
+            // Remove delivery row only inside this test loop to re-test the remaining statuses.
+            db.update("DELETE FROM app.privacy_mail_deliveries WHERE user_id=?", first.id);
+            db.update(
+                "UPDATE app.email_alert_budget SET utc_day='-infinity', attempts=0,"
+                    + " next_attempt_at='-infinity' WHERE singleton");
+            db.update("UPDATE app.privacy_mail_campaign SET state='running' WHERE singleton");
+          }
+
+          // Unclear results (409 conflict, 500 server error, timeout) stay used up and are never
+          // sent again even after restart and next UTC day.
+          db.update(
+              "INSERT INTO app.privacy_mail_deliveries(user_id,attempt_id,ist_day,reserved_at,outcome)"
+                  + " VALUES (?,?,?,?,'accepted') ON CONFLICT (user_id) DO NOTHING",
+              first.id,
+              UUID.randomUUID(),
+              LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC),
+              accounts.now());
+          for (String mode : List.of("409", "500", "timeout")) {
+            Person u = createUser("unc-" + mode, false, false);
+            acceptOnly20261225(u.id);
+            if ("timeout".equals(mode)) {
+              var client = org.mockito.Mockito.mock(java.net.http.HttpClient.class);
+              org.mockito.Mockito.when(
+                      client.send(
+                          org.mockito.ArgumentMatchers.any(HttpRequest.class),
+                          org.mockito.ArgumentMatchers.any(HttpResponse.BodyHandler.class)))
+                  .thenThrow(new java.net.http.HttpTimeoutException("simulated timeout"));
+              var timeoutSender = new ResendEmailSender(RecordedProvider.settings());
+              org.springframework.test.util.ReflectionTestUtils.setField(
+                  timeoutSender, "client", client);
+              mailDelegate = timeoutSender;
+            } else {
+              provider.status = Integer.parseInt(mode);
+              mailDelegate = provider.sender(RecordedProvider.settings());
+            }
+            int beforeAttempts =
+                db.queryForObject(
+                    "SELECT CASE WHEN utc_day=? THEN attempts ELSE 0 END FROM"
+                        + " app.email_alert_budget WHERE singleton",
+                    Integer.class,
+                    LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC));
+            privacyMail.sendOne();
+            assertEquals(
+                "failed",
+                db.queryForObject(
+                    "SELECT outcome FROM app.privacy_mail_deliveries WHERE user_id=?",
+                    String.class,
+                    u.id),
+                "mode=" + mode);
+            assertEquals(
+                beforeAttempts + 1,
+                db.queryForObject(
+                    "SELECT CASE WHEN utc_day=? THEN attempts ELSE 0 END FROM"
+                        + " app.email_alert_budget WHERE singleton",
+                    Integer.class,
+                    LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC)),
+                "Unclear mode " + mode + " must stay used up");
+            // Restart and advance past 1 hour and into next UTC day: never sent again.
+            mailDelegate = provider.sender(RecordedProvider.settings());
+            provider.status = 200;
+            provider.requests.clear();
+            var restarted = new PrivacyMailCampaign(accounts, settings, environment);
+            clock.advance(Duration.ofDays(1));
+            restarted.sendOne();
+            assertEquals(0, provider.requests.size(), "Unclear mode " + mode + " must never retry");
+            db.update("UPDATE app.privacy_mail_campaign SET state='running' WHERE singleton");
+          }
+        });
+  }
+
+  @Test
+  void secondAcceptanceKeepsDefaultAlertsEvenAfterPriorAlertMails() throws Exception {
+    switchOn();
+    Person p = createUser("al-reaccept", false, true);
+    acceptOnly20261225(p.id);
+    assertEquals(200, send("POST", "/api/auth/accept", p.token, "{\"accepted\":true}").statusCode());
+    assertEquals(
+        1,
+        db.queryForObject(
+            "SELECT count(*) FROM app.email_alert_default_schedule WHERE user_id=?",
+            Integer.class,
+            p.id));
+    // Simulate that the person already received default alert mails.
+    db.update(
+        "INSERT INTO app.email_alert_deliveries(id,user_id,ist_day,reserved_at,outcome)"
+            + " VALUES (?,?,?,?,'accepted')",
+        UUID.randomUUID(),
+        p.id,
+        Jobs.istDay(clock.instant()),
+        accounts.now());
+    db.update(
+        "INSERT INTO jobs.email_delivery_events(account_id,type,provider_message_id,status,at)"
+            + " VALUES (?,'digest',NULL,'accepted',?)",
+        p.id,
+        accounts.now());
+    // Accept another new version.
+    Consent.reaccept(
+        accounts, p.token, Consent.PUBLIC_PROFILES_TERMS, Consent.PUBLIC_PROFILES_PRIVACY);
+    emailAlerts.startDefault(p.id);
+    var choiceRows =
+        db.queryForList(
+            "SELECT choice FROM app.email_alert_choices WHERE user_id=?", String.class, p.id);
+    assertTrue(
+        choiceRows.isEmpty() || !"off".equals(choiceRows.getFirst()),
+        "Default-schedule account must not be flipped to off on second acceptance");
+    assertEquals(
+        1,
+        db.queryForObject(
+            "SELECT count(*) FROM app.email_alert_default_schedule WHERE user_id=?",
+            Integer.class,
+            p.id));
+    var state = json(send("GET", "/api/account/email-alerts", p.token, null));
+    assertTrue(state.path("enabled").asBoolean());
+    assertEquals("unset", state.path("choice").asString());
+
+    // Contrast: someone who explicitly turned alerts off stays off on second acceptance.
+    Person offUser = createUser("al-reaccept-off", false, true);
+    acceptOnly20261225(offUser.id);
+    assertEquals(
+        200, send("POST", "/api/auth/accept", offUser.token, "{\"accepted\":true}").statusCode());
+    assertEquals(
+        200,
+        send("PUT", "/api/account/email-alerts", offUser.token, "{\"version\":0,\"enabled\":false}")
+            .statusCode());
+    Consent.reaccept(
+        accounts, offUser.token, Consent.PUBLIC_PROFILES_TERMS, Consent.PUBLIC_PROFILES_PRIVACY);
+    assertEquals(
+        "off",
+        db.queryForObject(
+            "SELECT choice FROM app.email_alert_choices WHERE user_id=?",
+            String.class,
+            offUser.id));
+  }
+
+  @Test
+  void twentyIneligibleCandidatesAtHeadDoNotStarveEligibleUser() throws Exception {
+    switchOn();
+    var ineligibleIds = new ArrayList<Long>();
+    for (int i = 0; i < 20; i++) {
+      Person u = createUser("head-" + i, true, true);
+      ineligibleIds.add(u.id);
+      db.update(
+          "INSERT INTO app.email_alert_default_schedule(user_id,opted_in_at,next_check_at)"
+              + " VALUES (?,?,?)",
+          u.id,
+          Timestamp.from(clock.instant().minus(Duration.ofDays(3))),
+          Timestamp.from(clock.instant().minus(Duration.ofDays(2))));
+    }
+    Person eligible = createUser("head-ok", true, true);
+    db.update(
+        "INSERT INTO app.email_alert_default_schedule(user_id,opted_in_at,next_check_at)"
+            + " VALUES (?,?,?)",
+        eligible.id,
+        Timestamp.from(clock.instant().minus(Duration.ofDays(2))),
+        Timestamp.from(clock.instant().minus(Duration.ofDays(1))));
+    alertEntitlementRule = id -> id == eligible.id;
+
+    var claim = publisher.claim();
+    assertNotNull(claim, "Eligible user behind 20 ineligible users must still be claimed");
+    assertEquals(eligible.id, claim.user());
+    // Ineligible users examined ahead of eligible must have been moved past now.
+    for (long id : ineligibleIds) {
+      Timestamp next =
+          db.queryForObject(
+              "SELECT next_check_at FROM app.email_alert_default_schedule WHERE user_id=?",
+              Timestamp.class,
+              id);
+      assertTrue(next.toInstant().isAfter(clock.instant()), "user " + id + " was not moved forward");
+    }
+  }
+
+  @Test
+  void switchOffMatchesMainForConsentCompleteAndStepUpOrder() throws Exception {
+    switchOff();
+    // Consent.complete must reject an older privacy version than live Consent.PRIVACY.
+    Person u = createUser("off-old-priv", false, false);
+    UUID flowId = UUID.randomUUID();
+    db.update(
+        """
+        INSERT INTO app.auth_flows(
+          id, kind, email, username, expires_at, verified_at, accepted_terms, accepted_privacy,
+          accepted_at)
+        VALUES (?,?,?,?,?,?,?,?,?)
+        """,
+        flowId,
+        "password",
+        u.email,
+        u.username,
+        Timestamp.from(clock.instant().plus(Duration.ofMinutes(10))),
+        accounts.now(),
+        Consent.TERMS,
+        Consent.PRIVACY.minusDays(1),
+        accounts.now());
+    var err =
+        assertThrows(
+            ApiError.class,
+            () -> accounts.transaction(() -> {
+              Consent.complete(accounts, u.id, flowId);
+              return null;
+            }));
+    assertEquals(409, err.status);
+    assertEquals("acceptance_required", err.code);
+
+    // Exact live version succeeds.
+    db.update("UPDATE app.auth_flows SET accepted_privacy=? WHERE id=?", Consent.PRIVACY, flowId);
+    accounts.transaction(
+        () -> {
+          Consent.complete(accounts, u.id, flowId);
+          return null;
+        });
+
+    // AccountStepUp.email and verify check purpose/method before session when switch is off.
+    var emailErr =
+        assertThrows(ApiError.class, () -> stepUp.email("bad-token", "bogus", "127.0.0.1"));
+    assertEquals(400, emailErr.status);
+    assertEquals("invalid_purpose", emailErr.code);
+
+    var verifyPurposeErr =
+        assertThrows(
+            ApiError.class,
+            () -> stepUp.verify("bad-token", "bogus", "email", "123456", "127.0.0.1"));
+    assertEquals(400, verifyPurposeErr.status);
+    assertEquals("invalid_purpose", verifyPurposeErr.code);
+
+    var verifyMethodErr =
+        assertThrows(
+            ApiError.class,
+            () -> stepUp.verify("bad-token", "delete", "bogus", "123456", "127.0.0.1"));
+    assertEquals(400, verifyMethodErr.status);
+    assertEquals("invalid_method", verifyMethodErr.code);
+  }
+
+  @Test
+  void publicReadSqlWithholdsTextSwitchesAndFileKeyWhenNotVisible() throws Exception {
+    switchOn();
+    Person visible = createUser("sql-vis", true, true);
+    UUID visResume =
+        storeResume(visible.id, "%PDF visible".getBytes(), "application/pdf", "stored");
+    db.update(
+        "INSERT INTO app.profile_visibility(user_id,version,page_public,show_phone,show_email,"
+            + "show_city,show_links,show_resume,public_resume_id,updated_at)"
+            + " VALUES (?,1,true,true,true,true,true,true,?,?)",
+        visible.id,
+        visResume,
+        accounts.now());
+
+    Person hidden = createUser("sql-hid", true, true);
+    UUID hidResume = storeResume(hidden.id, "%PDF hidden".getBytes(), "application/pdf", "stored");
+    db.update(
+        "INSERT INTO app.profile_visibility(user_id,version,page_public,show_phone,show_email,"
+            + "show_city,show_links,show_resume,public_resume_id,updated_at)"
+            + " VALUES (?,1,false,true,true,true,true,true,?,?)",
+        hidden.id,
+        hidResume,
+        accounts.now());
+
+    Person pending = createUser("sql-pend", false, true);
+    acceptOnly20261225(pending.id);
+    UUID pendResume =
+        storeResume(pending.id, "%PDF pending".getBytes(), "application/pdf", "stored");
+    db.update(
+        "INSERT INTO app.profile_visibility(user_id,version,page_public,show_phone,show_email,"
+            + "show_city,show_links,show_resume,public_resume_id,updated_at)"
+            + " VALUES (?,1,true,true,true,true,true,true,?,?)",
+        pending.id,
+        pendResume,
+        accounts.now());
+
+    Person suspended = createUser("sql-susp", true, true);
+    UUID suspResume =
+        storeResume(suspended.id, "%PDF suspended".getBytes(), "application/pdf", "stored");
+    db.update(
+        "INSERT INTO app.profile_visibility(user_id,version,page_public,show_phone,show_email,"
+            + "show_city,show_links,show_resume,public_resume_id,updated_at)"
+            + " VALUES (?,1,true,true,true,true,true,true,?,?)",
+        suspended.id,
+        suspResume,
+        accounts.now());
+    db.update(
+        "INSERT INTO jobs.admin_suspensions(account_id,reason,until,suspended_by,suspended_at)"
+            + " VALUES (?,?,NULL,?,?)",
+        suspended.id,
+        "Test suspension",
+        suspended.id,
+        accounts.now());
+
+    Timestamp now = Timestamp.from(clock.instant());
+    String zero = "00000000-0000-0000-0000-000000000000";
+    for (String name : List.of(hidden.username, pending.username, suspended.username, "pp-none")) {
+      var row =
+          db.queryForMap(
+              PublicProfiles.PUBLIC_READ_SQL,
+              now,
+              Consent.PUBLIC_PROFILES_TERMS,
+              Consent.PUBLIC_PROFILES_PRIVACY,
+              Consent.PUBLIC_PROFILES_TERMS,
+              Consent.PUBLIC_PROFILES_PRIVACY,
+              name,
+              zero);
+      assertNull(row.get("document_json"), name + " must not return profile text");
+      assertEquals(false, row.get("show_phone"), name);
+      assertEquals(false, row.get("show_email"), name);
+      assertEquals(false, row.get("show_city"), name);
+      assertEquals(false, row.get("show_links"), name);
+      assertEquals(false, row.get("show_resume"), name);
+      assertNull(row.get("resume_object_key"), name + " must not return resume file key");
+      assertNull(row.get("resume_media_type"), name);
+    }
+
+    var visRow =
+        db.queryForMap(
+            PublicProfiles.PUBLIC_READ_SQL,
+            now,
+            Consent.PUBLIC_PROFILES_TERMS,
+            Consent.PUBLIC_PROFILES_PRIVACY,
+            Consent.PUBLIC_PROFILES_TERMS,
+            Consent.PUBLIC_PROFILES_PRIVACY,
+            visible.username,
+            zero);
+    assertNotNull(visRow.get("document_json"));
+    assertEquals(true, visRow.get("show_phone"));
+    assertEquals(true, visRow.get("show_resume"));
+    assertNotNull(visRow.get("resume_object_key"));
+  }
+
+  @Test
+  void adminOverviewAlertsCountIncludesDefaultsOnceWhenOnAndLegacyWhenOff() throws Exception {
+    switchOff();
+    Person owner = createUser("ov-owner", true, true);
+    owner(owner.id);
+    String admin = AdminTestSessions.mint(db, accounts, owner.token);
+    var beforeOff = json(send("GET", "/api/admin/overview", owner.token, admin, null, Map.of()));
+    long baseOff = beforeOff.path("accounts").path("alerts").asLong();
+
+    Person explicitOnly = createUser("ov-exp", true, true);
+    Person defaultOnly = createUser("ov-def", true, true);
+    Person both = createUser("ov-both", true, true);
+    Person turnedOff = createUser("ov-off", true, true);
+    for (Person p : List.of(explicitOnly, both)) {
+      db.update(
+          "INSERT INTO app.email_alert_preferences(user_id,opted_in_at,next_check_at)"
+              + " VALUES (?,?,?)",
+          p.id,
+          accounts.now(),
+          accounts.now());
+    }
+    for (Person p : List.of(owner, defaultOnly, both, turnedOff)) {
+      db.update(
+          "INSERT INTO app.email_alert_default_schedule(user_id,opted_in_at,next_check_at)"
+              + " VALUES (?,?,?)",
+          p.id,
+          accounts.now(),
+          accounts.now());
+    }
+    db.update(
+        "INSERT INTO app.email_alert_choices(user_id,version,choice,updated_at)"
+            + " VALUES (?,1,'off',?)",
+        turnedOff.id,
+        accounts.now());
+
+    // Switch off: only explicit preferences counted (explicitOnly + both = 2).
+    var afterOff = json(send("GET", "/api/admin/overview", owner.token, admin, null, Map.of()));
+    assertEquals(2, afterOff.path("accounts").path("alerts").asLong() - baseOff);
+
+    // Switch on: explicit + default once per person, excluding owner and choice='off' (= 3).
+    switchOn();
+    var afterOn = json(send("GET", "/api/admin/overview", owner.token, admin, null, Map.of()));
+    assertEquals(3, afterOn.path("accounts").path("alerts").asLong() - baseOff);
   }
 
   @Test
@@ -1684,6 +2373,21 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     limiter.admit("2.2.2.2", at);
     assertEquals(429, assertThrows(ApiError.class, () -> limiter.admit("3.3.3.3", at)).status);
     limiter.admit("1.1.1.1", at + 60);
+
+    // IPv6 counted by /64 prefix; IPv4-mapped IPv6 counted like IPv4.
+    var ipLimiter = new PublicProfiles.Limiter(2, 100);
+    ipLimiter.admit("2001:db8:0:1::1", at);
+    ipLimiter.admit("2001:0db8:0000:0001:ffff:ffff:ffff:ffff", at);
+    assertEquals(
+        429, assertThrows(ApiError.class, () -> ipLimiter.admit("2001:db8:0:1::42", at)).status);
+    ipLimiter.admit("2001:db8:0:2::1", at);
+
+    ipLimiter.admit("192.0.2.1", at);
+    ipLimiter.admit("::ffff:192.0.2.1", at);
+    assertEquals(
+        429,
+        assertThrows(ApiError.class, () -> ipLimiter.admit("0:0:0:0:0:ffff:c000:0201", at)).status);
+    ipLimiter.admit("192.0.2.2", at);
   }
 
   private static void crawlerSql(String sql) throws Exception {

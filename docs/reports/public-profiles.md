@@ -14,6 +14,7 @@ Last code commit: `bceec28` (CI run `51921630375`, `api (task)` green, 373/373 A
 - [x] Stabilized integration test isolation, rate-limit minute separation, `mailDelegate` reset, admin session refresh, and CI `google-java-format` alignment (`fc35e01`, `7f7883c`, `cf50738`, `03c1028`, `bceec28`).
 - [x] Full CI green on `bceec28` (run `51921630375`: 373/373 API tests, jobs-isolation migration check, production JAR check, all Playwright suites, and Java formatting check).
 - [x] Updated `docs/SPEC.md` (§11b, AL-1, AL-6), `docs/TRACEABILITY.md`, `api/.env.example`, and this report.
+- [ ] Audit-fix pass (9 faults): adding failing tests first, then fixing `V014`, `PrivacyMailCampaign`, `EmailSender`/`ResendEmailSender`, `AlertPublisher`, `EmailAlerts`, `Consent`, `AccountStepUp`, `PublicProfiles`, and `AdminOverview`.
 
 ## Prior alert opt-out observability (finding)
 
