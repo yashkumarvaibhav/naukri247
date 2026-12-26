@@ -312,7 +312,12 @@ func TestSitemapTitleOnly(t *testing.T) {
 		t.Run(fmt.Sprintf("%d-%d", tc.size, tc.cities), func(t *testing.T) {
 			var doc strings.Builder
 			doc.WriteString("<urlset>")
-			titles := []string{"Principal-Engineer", "Software-Engineer", "Hunter", "Talent-Acquisition-Lead", "Administrator-Microsoft-365-Administration", "Backend-Developer", "SeniorEngineer-Microsoft-Windows", "Sr-Administrator-(Support-&amp;-Operations)"}
+			titles := []string{
+				"Principal-Engineer", "Software-Engineer", "Hunter", "Talent-Acquisition-Lead",
+				"Administrator-Microsoft-365-Administration", "Backend-Developer",
+				"SeniorEngineer-Microsoft-Windows", "Sr-Administrator-(Support-&amp;-Operations)",
+				"Recruiter", "Hunter-Leader", "Recruitment-Analyst",
+			}
 			for i := range tc.size {
 				title := "Mechanical-Engineer"
 				if i < len(titles) {
