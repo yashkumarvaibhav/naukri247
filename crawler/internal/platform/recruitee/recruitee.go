@@ -318,16 +318,18 @@ func (o offer) posting(host string) (platform.Posting, string, bool, error) {
 	remote, hybrid, onsite := flag(o.Remote), flag(o.Hybrid), flag(pick(o.OnSite, o.OnSiteUnder))
 	html, plain := description(o.Description.Raw, o.Requirements.Raw)
 	p := platform.Posting{
-		SourceJobID:      id,
-		Title:            title,
-		Department:       strings.TrimSpace(o.Department),
-		Locations:        o.locations(remote),
-		ApplyURL:         link,
-		PostedAt:         publishedAt(pick(o.PublishedAt, o.PublishedAtUnder)),
+		SourceJobID: id,
+		Title:       title,
+		Department:  strings.TrimSpace(o.Department),
+		Locations:   o.locations(remote),
+		ApplyURL:    link,
+
 		DescriptionHTML:  html,
 		DescriptionPlain: plain,
 		Workplace:        workplace(remote, hybrid, onsite),
 	}
+	p.OfferTime("recruitee.published-at", publishedAt(o.PublishedAt))
+	p.OfferTime("recruitee.published_at", publishedAt(o.PublishedAtUnder))
 	if code := pick(o.Employment, o.EmploymentUnder); parse.JobType(code, "", "") != "unknown" {
 		p.Employment = code
 	}

@@ -290,12 +290,13 @@ func (j wdJob) posting(b platform.Board) platform.Posting {
 		RequisitionID: req,
 		Title:         j.Title,
 		ApplyURL:      apply,
-		PostedAt:      platform.ParsePostedOn(j.PostedOn, time.Now()),
+
 		Employment:    emp,
 		NeedsDetail:   true,
 		ListSignature: fmt.Sprintf("%x", sha256.Sum256(metadata)),
 		Locations:     []platform.Location{{Text: j.LocationsText}},
 	}
+	p.OfferTime("workday.postedOn", platform.ParsePostedOn(j.PostedOn, time.Now()))
 	j.ApplyDates(&p)
 	return p
 }

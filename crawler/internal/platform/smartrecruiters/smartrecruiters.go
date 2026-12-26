@@ -75,10 +75,13 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 		return &httpclient.StatusError{Status: res.Status, Path: "/postings/" + p.SourceJobID}
 	}
 	var body struct {
-		PostingURL string `json:"postingUrl"`
-		ApplyURL   string `json:"applyUrl"`
-		RefNumber  string `json:"refNumber"`
-		JobAd      struct {
+		platform.PublicationAliases
+		ID           platform.FlexID `json:"id"`
+		ReleasedDate string          `json:"releasedDate"`
+		PostingURL   string          `json:"postingUrl"`
+		ApplyURL     string          `json:"applyUrl"`
+		RefNumber    string          `json:"refNumber"`
+		JobAd        struct {
 			Sections map[string]struct {
 				Text string `json:"text"`
 			} `json:"sections"`
@@ -86,6 +89,10 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	}
 	if err := json.Unmarshal(res.Body, &body); err != nil {
 		return err
+	}
+	if string(body.ID) == p.SourceJobID {
+		p.OfferDate("smartrecruiters.releasedDate", body.ReleasedDate)
+		body.ApplyDates(p)
 	}
 	var html strings.Builder
 	for _, key := range []string{"jobDescription", "qualifications", "additionalInformation"} {
@@ -153,9 +160,9 @@ func (j srJob) posting() platform.Posting {
 		Title:         j.Name,
 		Department:    j.Department.Label,
 		ApplyURL:      "",
-		PostedAt:      platform.PublicationTime(j.ReleasedDate),
-		Employment:    j.TypeOfEmployment.Label,
-		NeedsDetail:   true,
+
+		Employment:  j.TypeOfEmployment.Label,
+		NeedsDetail: true,
 		Locations: []platform.Location{{
 			Text: text, City: j.Location.City, Region: j.Location.Region,
 			Country: j.Location.Country, Remote: &remote,
@@ -166,6 +173,7 @@ func (j srJob) posting() platform.Posting {
 	} else if remote {
 		p.Workplace = "remote"
 	}
+	p.OfferDate("smartrecruiters.releasedDate", j.ReleasedDate)
 	j.ApplyDates(&p)
 	return p
 }

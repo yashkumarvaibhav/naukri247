@@ -292,40 +292,43 @@ func publicVisibility(v string) bool {
 
 func applyDetail(body []byte, page string, p *platform.Posting) error {
 	postings, _ := jsonld.ParseJobPostings(string(body), page, time.Now())
-	var anonymous *platform.Posting
+	var anonymous, matched *platform.Posting
 	for i := range postings {
 		detail := &postings[i]
 		if detail.DescriptionPlain == "" {
 			continue
 		}
 		if detail.RequisitionID == p.RequisitionID && p.RequisitionID != "" {
-			return useDetail(p, detail)
+			if matched == nil {
+				matched = detail
+			} else {
+				matched.MergeDate(*detail)
+			}
 		}
 		if detail.RequisitionID == "" {
 			anonymous = detail
 		}
+	}
+	if matched != nil {
+		// Markup proves the requisition. Only merge embedded evidence that
+		// independently passes the same identity and public status checks.
+		if state, err := matchedEmbedded(body, p); err == nil {
+			j := state.Data.Job
+			p.OfferDate("phenom.postedDate", j.PostedDate)
+			j.ApplyDates(p)
+		}
+		return useDetail(p, matched)
 	}
 	// A page-level identity cannot disambiguate multiple anonymous descriptions
 	// or override an explicit identifier for another vacancy.
 	if len(postings) > 1 || len(postings) == 1 && anonymous == nil {
 		return fmt.Errorf("%w: Phenom JobPosting identity unavailable", platform.ErrInvalidPortal)
 	}
-	var detail embedded
-	if err := decodeEmbedded(body, detailField, &detail); err != nil {
+	detail, err := matchedEmbedded(body, p)
+	if err != nil {
 		return err
 	}
 	j := detail.Data.Job
-	if detail.Status != http.StatusOK || (j.Status != "" && j.Status != "OPEN") ||
-		(j.Visibility != "" && !publicVisibility(j.Visibility)) || (j.Requisition != "" && string(j.Requisition) != p.RequisitionID) ||
-		(string(j.ID) != p.SourceJobID && string(j.Sequence) != p.SourceJobID) {
-		return fmt.Errorf("%w: Phenom embedded detail identity or status unavailable", platform.ErrInvalidPortal)
-	}
-	if j.PostingEnd != "" {
-		end := platform.ParseTime(j.PostingEnd)
-		if end == nil || time.Now().After(*end) {
-			return fmt.Errorf("%w: Phenom embedded posting is no longer current", platform.ErrInvalidPortal)
-		}
-	}
 	p.OfferDate("phenom.postedDate", j.PostedDate)
 	j.ApplyDates(p)
 	if anonymous != nil && canonicalMatches(body, page, string(j.ID), string(j.Sequence)) {
@@ -338,6 +341,26 @@ func applyDetail(body []byte, page string, p *platform.Posting) error {
 		return fmt.Errorf("%w: Phenom description unavailable", platform.ErrInvalidPortal)
 	}
 	return useDetail(p, &platform.Posting{DescriptionHTML: j.Description, DescriptionPlain: plain, Employment: j.Employment})
+}
+
+func matchedEmbedded(body []byte, p *platform.Posting) (embedded, error) {
+	var detail embedded
+	if err := decodeEmbedded(body, detailField, &detail); err != nil {
+		return detail, err
+	}
+	j := detail.Data.Job
+	if detail.Status != http.StatusOK || (j.Status != "" && j.Status != "OPEN") ||
+		(j.Visibility != "" && !publicVisibility(j.Visibility)) || (j.Requisition != "" && string(j.Requisition) != p.RequisitionID) ||
+		(string(j.ID) != p.SourceJobID && string(j.Sequence) != p.SourceJobID) {
+		return detail, fmt.Errorf("%w: Phenom embedded detail identity or status unavailable", platform.ErrInvalidPortal)
+	}
+	if j.PostingEnd != "" {
+		end := platform.ParseTime(j.PostingEnd)
+		if end == nil || time.Now().After(*end) {
+			return detail, fmt.Errorf("%w: Phenom embedded posting is no longer current", platform.ErrInvalidPortal)
+		}
+	}
+	return detail, nil
 }
 
 func useDetail(p, detail *platform.Posting) error {

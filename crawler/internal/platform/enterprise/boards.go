@@ -102,7 +102,7 @@ func bambooDetail(b platform.Board, p *platform.Posting, read request) error {
 		return errInvalid
 	}
 	j := d.Result.JobOpening
-	if htmltext.ToText(j.Description) == "" || j.JobOpeningShareURL != "" && j.JobOpeningShareURL != target {
+	if j.ID != "" && string(j.ID) != p.SourceJobID || htmltext.ToText(j.Description) == "" || j.JobOpeningShareURL != "" && j.JobOpeningShareURL != target {
 		return errInvalid
 	}
 	if len(p.Locations) == 0 {
@@ -192,7 +192,9 @@ func structuredDetail(kind string, b platform.Board, p *platform.Posting, read r
 	}
 	j := jobs[0]
 	p.DescriptionPlain, p.DescriptionHTML = j.DescriptionPlain, j.DescriptionHTML
-	p.MergeDate(j)
+	if strings.EqualFold(strings.TrimSpace(j.Title), strings.TrimSpace(p.Title)) || j.RequisitionID != "" && j.RequisitionID == p.RequisitionID {
+		p.MergeDate(j)
+	}
 	if p.Employment == "" {
 		p.Employment = j.Employment
 	}

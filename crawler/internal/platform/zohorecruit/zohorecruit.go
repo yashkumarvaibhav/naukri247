@@ -77,8 +77,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 // Date_Opened. The requested id has to be the only matching record. A missing,
 // empty, mismatched or unreadable payload returns an error and does not change
 // the posting, so a later crawl can keep the description it already stored.
-// A list that already has description text keeps that text. A list date is not
-// replaced. A missing or unparseable Date_Opened stays unknown.
+// Preserve the list description. Merge dates only from this same job ID.
 func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board, p *platform.Posting) error {
 	id := ""
 	if p != nil {
@@ -108,10 +107,8 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	if p.NeedsDetail && strings.TrimSpace(htmltext.ToText(record.Description)) == "" {
 		return fmt.Errorf("%w: zohorecruit detail has no description", platform.ErrInvalidPortal)
 	}
-	if p.PostedAt == nil {
-		record.dates(p)
-		p.DetailDates(res.Body)
-	}
+	record.dates(p)
+	p.DetailDates(res.Body)
 	if !p.NeedsDetail {
 		return nil
 	}
@@ -626,7 +623,7 @@ func (j job) dates(p *platform.Posting) {
 	p.OfferDate("Published_On", j.PublishedOn)
 	p.OfferDate("Posting_Date", j.PostingDate)
 	p.OfferDate("Date_Posted", j.DatePostedUnder)
-	if p.PostedAt == nil && !p.DateConflict && platform.ParseTime(j.DateOpened) != nil {
+	if platform.ParseTime(j.DateOpened) != nil {
 		p.OfferDate("Date_Opened", j.DateOpened)
 	}
 

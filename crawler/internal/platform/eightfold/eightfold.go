@@ -129,7 +129,7 @@ func (row position) posting(origin string) (platform.Posting, bool) {
 	}
 	if row.PostedTS > 0 {
 		stamp := time.Unix(row.PostedTS, 0).UTC()
-		p.PostedAt = platform.Publication(stamp)
+		p.OfferTime("eightfold.postedTs", platform.Publication(stamp))
 	}
 	row.ApplyDates(&p)
 	for _, loc := range row.Locations {
@@ -159,8 +159,8 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 		return fmt.Errorf("%w: PCSX detail identity or description missing", platform.ErrInvalidPortal)
 	}
 	p.DescriptionHTML, p.DescriptionPlain = detail.JobDescription, plain
-	if p.PostedAt == nil && detail.PostedTS > 0 {
-		p.PostedAt = platform.Publication(time.Unix(detail.PostedTS, 0).UTC())
+	if detail.PostedTS > 0 {
+		p.OfferTime("eightfold.postedTs", platform.Publication(time.Unix(detail.PostedTS, 0).UTC()))
 	}
 	detail.ApplyDates(p)
 	p.Employment = strings.Join(detail.TimeType, " ")

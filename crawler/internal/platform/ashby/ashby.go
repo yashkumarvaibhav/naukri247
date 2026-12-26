@@ -154,6 +154,8 @@ func (j ashJob) posting() platform.Posting {
 			Text: s.Location, City: s.Address.Postal.City, Region: s.Address.Postal.Region, Country: s.Address.Postal.Country,
 		})
 	}
-	j.ApplyDates(&p)
+	if p.PostedAt == nil {
+		j.ApplyDates(&p)
+	}
 	return p
 }

@@ -178,7 +178,7 @@ func classicPage(data []byte, origin string, offset, width int) (page, error) {
 			}
 		}
 		if jobDate != nil {
-			p.PostedAt = sfDate(text(jobDate), jobDate, sfAddressLocale(p.ApplyURL))
+			p.OfferTime("sf.jobDate", sfDate(text(jobDate), jobDate, sfAddressLocale(p.ApplyURL)))
 		}
 		if p.SourceJobID != "" {
 			sign(&p, text(n))
@@ -318,7 +318,7 @@ func htmlDetailAt(data []byte, p *platform.Posting, address string) error {
 	}
 	var desc strings.Builder
 	var pageTitle, pageID, canonical, plainLocation string
-	var posted, visible *time.Time
+	var observed platform.Posting
 	var structured []*dom.Node
 	var scripts strings.Builder
 	var layoutTokens, placeTokens []*dom.Node
@@ -348,7 +348,7 @@ func htmlDetailAt(data []byte, p *platform.Posting, address string) error {
 			}
 		}
 		key := strings.ToLower(attr(n, "itemprop"))
-		if p.PostedAt == nil && n.Data == "script" && attr(n, "type") == "application/ld+json" && n.FirstChild != nil {
+		if n.Data == "script" && attr(n, "type") == "application/ld+json" && n.FirstChild != nil {
 			structured = append(structured, n)
 		}
 		if slices.Contains(strings.Fields(attr(n, "class")), "joblayouttoken-label") {
@@ -368,9 +368,7 @@ func htmlDetailAt(data []byte, p *platform.Posting, address string) error {
 						}
 						desc.WriteByte('\n')
 					case "date", "date posted", "posting date", "posted on", "posting start date":
-						if visible == nil {
-							visible = sfDate(v, next, locale)
-						}
+						observed.OfferTime("sf.postingLabel", sfDate(v, next, locale))
 					case "employment type", "position type", "job type", "contract type":
 						p.Employment = v
 					case "place of work", "work model", "workplace type", "work arrangement", "work site":
@@ -411,14 +409,12 @@ func htmlDetailAt(data []byte, p *platform.Posting, address string) error {
 		case "dateposted":
 			for _, v := range []string{attr(n, "content"), attr(n, "datetime"), text(n)} {
 				if t := sfDate(v, n, locale); t != nil {
-					posted = t
+					observed.OfferTime("sf.datePosted", t)
 					break
 				}
 			}
 		case "date", "postingdate":
-			if visible == nil {
-				visible = sfDate(text(n), n, locale)
-			}
+			observed.OfferTime("sf.postingLabel", sfDate(text(n), n, locale))
 		case "employmenttype", "jobtype":
 			p.Employment = platform.JoinFields(attr(n, "content"), text(n))
 		case "joblocationtype", "workplacetype":
@@ -483,20 +479,11 @@ func htmlDetailAt(data []byte, p *platform.Posting, address string) error {
 	if pageID != "" {
 		p.RequisitionID = pageID
 	}
-	if p.PostedAt == nil {
-		for _, field := range structured {
-			jobPostingDates(p, field, locale)
-		}
-		if posted != nil {
-			p.OfferDate("sf.datePosted", posted.Format(time.DateOnly))
-		}
-		if visible != nil {
-			p.OfferDate("sf.postingLabel", visible.Format(time.DateOnly))
-		}
-		if p.PostedAt == nil && !p.DateConflict {
-			p.JobDates(doc)
-		}
+	p.MergeDate(observed)
+	for _, field := range structured {
+		jobPostingDates(p, field, locale)
 	}
+	p.JobDates(doc)
 	p.DescriptionHTML = desc.String()
 	p.NeedsDetail = false
 	return nil
@@ -615,7 +602,7 @@ func jobPostingDates(p *platform.Posting, field *dom.Node, locale string) {
 		}
 		n.ApplyDates(p)
 		if t := sfDate(n.DatePosted, field, locale); t != nil {
-			p.OfferDate("sf.jsonld.datePosted", t.Format(time.DateOnly))
+			p.OfferTime("sf.jsonld.datePosted", t)
 		}
 	}
 }
