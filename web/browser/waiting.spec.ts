@@ -22,11 +22,14 @@ async function hold(page: Page, path: string, accept: (route: Route) => boolean,
     if (!accept(route)) { await route.fallback(); return; }
     seen();
     await pending;
-    try { if (answer) await answer(route); else await route.fallback(); }
-    catch (error) { if (!/already handled|closed|aborted/i.test(String(error))) throw error; }
+    if (answer) await answer(route);
+    else await route.fallback();
   };
-  await page.route(matches, handler);
-  return { arrived, release, async stop() { release(); await page.unroute(matches, handler); } };
+  // Keep the loopback interceptor installed when a hold ends. Removing the last
+  // page route can dispatch in-flight requests to the context a second time.
+  const context = page.context();
+  await context.route(matches, handler);
+  return { arrived, release, async stop() { release(); await context.unroute(matches, handler); } };
 }
 
 async function capture(page: Page, info: TestInfo, label: string): Promise<void> {
