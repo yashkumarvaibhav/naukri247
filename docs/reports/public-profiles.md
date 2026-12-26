@@ -2,7 +2,7 @@
 
 Branch: `task/public-profiles` (starts at `main` `67ff868`).
 Switch: `NAUKRI247_PUBLIC_PROFILES` (`on` enables; anything else/unset keeps existing behavior unchanged).
-Last code commit: `bceec28` (CI run `51921630375`, `api (task)` green, 373/373 API tests).
+Last code commit: `39de3e4` (CI run `51927291440` attempt 2, `api (task)` green, 380/380 API tests).
 
 ## Progress
 
@@ -15,7 +15,9 @@ Last code commit: `bceec28` (CI run `51921630375`, `api (task)` green, 373/373 A
 - [x] Full CI green on `bceec28` (run `51921630375`: 373/373 API tests, jobs-isolation migration check, production JAR check, all Playwright suites, and Java formatting check).
 - [x] Updated `docs/SPEC.md` (§11b, AL-1, AL-6), `docs/TRACEABILITY.md`, `api/.env.example`, and this report.
 - [x] Added failing tests for the 9 audit faults (`6a17da6`) — red CI run `51925653552` (371/380 passed; 8 failures + 1 test-setup error in `switchOffMatchesMainForConsentCompleteAndStepUpOrder`).
-- [ ] Applied all 9 fixes across `V014__public_profiles.sql`, `EmailSender.java`, `ResendEmailSender.java`, `PrivacyMailCampaign.java`, `AlertPublisher.java`, `EmailAlerts.java`, `Consent.java`, `AccountStepUp.java`, `PublicProfiles.java`, `AdminOverview.java`, and updated `docs/SPEC.md` / `docs/TRACEABILITY.md` — pushing to confirm green CI.
+- [x] Applied all 9 fixes across `V014__public_profiles.sql`, `EmailSender.java`, `ResendEmailSender.java`, `PrivacyMailCampaign.java`, `AlertPublisher.java`, `EmailAlerts.java`, `Consent.java`, `AccountStepUp.java`, `PublicProfiles.java`, `AdminOverview.java` (`077157f`, `5d7f9d6`), and updated tests/SPEC/TRACEABILITY (`d7f3cd6`).
+- [x] CI run `51926619368` on `d7f3cd6` passed 379/380 (all 9 new/updated tests green; `entitlementCheckedAgainRightBeforeSendingAnd70DayFairCap` needed a `next_check_at` reset after fix #5 deferred the ineligible account); also fixed two `google-java-format` diffs in `AdminOverview.java` and `PublicProfiles.java` (`39de3e4`).
+- [x] Full CI green on `39de3e4` (run `51927291440` attempt 2: 380/380 API tests, jobs-isolation migration check, production JAR check, all Playwright suites, and Java formatting check). Attempt 1 passed 380/380 API tests, matched formatting (`fmt diffs: []`), and had zero unexpected Postgres errors during `PublicProfilesIntegrationTest`; only `browser/private-jobs.spec.ts:51` on `desktop-1280` failed and passed on attempt 2.
 
 ## Prior alert opt-out observability (finding)
 
@@ -115,6 +117,33 @@ Note: `PublicProfilesIntegrationTest.pendingAccountBlockedOnEveryRegisteredSigne
    - `PrivacyMailCampaign.sendOne()` stops immediately even if `app.privacy_mail_campaign.state` is `'running'`.
 2. Rolling back to the previous API jar against `V014` also works safely (verified in CI run `51917242146`): `app.account_consent` PK `(user_id, terms_version)` is unchanged, default alerts are stored in `app.email_alert_default_schedule` (unread by the old jar), and no `'on'` rows are backfilled into `app.email_alert_choices`. Do not drop `V014` tables on rollback.
 
+## Audit fixes (9 faults) — `077157f`, `5d7f9d6`, `d7f3cd6`, `39de3e4`
+
+| # | File | Lines | Fix |
+|---|---|---|---|
+| 1 | `api/src/main/java/tech/naukri247/accounts/PrivacyMailCampaign.java` | 212–217 | Switched `EmailContext.run` type from disallowed `"privacy_change"` to allowed `"other"` (preserving idempotency key `privacy-change/<attemptId>` and never classifying privacy mail as `'digest'`). |
+| 2 | `api/src/main/resources/db/migration/V014__public_profiles.sql` | 112–139 | Added `privacy_attempts integer NOT NULL DEFAULT 0 CHECK (privacy_attempts BETWEEN 0 AND 40)` on `app.email_alert_budget`; replaced `ist_day`/`sent_today` on `app.privacy_mail_campaign` with `paused_until`; renamed `app.privacy_mail_deliveries.ist_day` to `utc_day`. |
+| 2 | `api/src/main/java/tech/naukri247/accounts/PrivacyMailCampaign.java` | 61–73, 281, 326, 345–392 | Reads, charges, and refunds privacy attempts per UTC day in `app.email_alert_budget` atomically (`attempts < 70 AND privacy_attempts < 40`). |
+| 2 | `api/src/main/java/tech/naukri247/accounts/AlertPublisher.java` | 607–643 | Resets `privacy_attempts = 0` when starting a new UTC day in `charge()`; keeps `WHERE singleton` and `10`/day when switch is off, `70`/day combined when on. |
+| 3 | `api/src/main/java/tech/naukri247/accounts/EmailSender.java`, `ResendEmailSender.java` | 30–39 / 59–62, 91–116 | Added `sendMailWithOutcome` sharing `ResendEmailSender.isRejectedStatus` (`400, 401, 403, 422, 429` -> `REJECTED`; `409`, `5xx`, timeouts, unexpected errors -> `UNCERTAIN`). Blank `resendKey` returns `REJECTED`. |
+| 3 | `api/src/main/java/tech/naukri247/accounts/PrivacyMailCampaign.java` | 28, 203, 210–255, 394–402 | On `REJECTED`, removes the `'reserved'` row, refunds the UTC budget slot, and pauses `app.privacy_mail_campaign.paused_until` and `app.email_alert_budget.next_attempt_at` for 1 hour (survives restarts). On `UNCERTAIN`, marks `'failed'`, keeps budget used up, and never retries. |
+| 4 | `api/src/main/java/tech/naukri247/accounts/EmailAlerts.java` | 186–192 | In `startDefaultInTx`, returns early if `app.email_alert_default_schedule` already has a row (and no `'off'`/`'on'` choice), so accepting another version never turns off default alerts. |
+| 5 | `api/src/main/java/tech/naukri247/accounts/AlertPublisher.java` | 177–336 | Keyset-pages `claimPublicProfiles` in batches of 16 (up to 16 pages/call) using `(next_check_at, COALESCE(last_sent_at, '-infinity'::timestamptz), user_id)` and calls `deferIneligible` (`next_check_at = nextDay(now)`) after `FOR UPDATE SKIP LOCKED` on `app.users`. |
+| 6 | `api/src/main/java/tech/naukri247/accounts/Consent.java` | 86–90 | With switch off, `Consent.complete` checks `accepted_terms >= ? AND accepted_privacy >= ?` against `TERMS` and `PRIVACY` instead of `accepted_privacy IS NOT NULL`. |
+| 6 | `api/src/main/java/tech/naukri247/accounts/AccountStepUp.java` | 25–63 | With switch off, runs `validate(purpose)` and `invalid_method` before transaction/session lookup, matching `main`. With switch on, checks `consent_required` for pending non-delete requests first. |
+| 7 | `api/src/main/java/tech/naukri247/accounts/PublicProfiles.java` | 26–88, 324–333 | Rewrote `PUBLIC_READ_SQL` with CTE `account` computing `visible` in the database (including `u.id <> ?`), returning `username`, `full_name`, `document_json`, switches, `resume_object_key`, and `resume_media_type` only when visible, and joining `app.profiles` / `app.resume_uploads` conditionally. Still one query per name. |
+| 8 | `api/src/main/java/tech/naukri247/accounts/PublicProfiles.java` | 135–265 | Added zero-DNS `Limiter.normalizeClient`: IPv6 grouped by first 64 bits (`%x:%x:%x:%x::/64`), IPv4 exact, IPv4-mapped IPv6 (`::ffff:a.b.c.d`) mapped to IPv4. |
+| 9 | `api/src/main/java/tech/naukri247/accounts/AdminOverview.java` | 173–209 | With switch on, counts `UNION` of `app.email_alert_preferences` (excluding `choice = 'off'`) and `app.email_alert_default_schedule` (excluding `choice IN ('off', 'on')`), once per person, excluding owner and canary. With switch off, unchanged. |
+| Tests | `JobsIntegrationSupport.java`, `PublicProfilesIntegrationTest.java` | 69–76 / full file | Forwarded `sendMailWithOutcome` in `quietSender()`, added tests for all 9 faults, updated `V014` column references, asserted `acceptedTotal`, `failedTotal`, and `jobs.email_delivery_events` (`type = 'other'`), and reset `next_check_at` after fix #5 deferred the ineligible account in `entitlementCheckedAgainRightBeforeSendingAnd70DayFairCap`. |
+
+### Additional check for swallowed DB refusals on this branch
+
+- Inspected all `catch` blocks, `EmailContext.run` calls, and DB writes introduced in `67ff868..HEAD`, and audited all Postgres `ERROR:`/`FATAL:` lines in run `51927291440` attempt 1.
+- During `PublicProfilesIntegrationTest` (`09:21:46`–`09:21:51` UTC), the only Postgres errors were the two intentional `Account privacy consent is append-only` trigger rejections.
+- Two additional spots noticed (left untouched to stay strictly within the 9 requested fixes):
+  1. `EmailAlerts.hasPriorAlertHistory` (`EmailAlerts.java:221-227`) catches `BadSqlGrammarException` and returns `false` instead of checking `to_regclass('jobs.email_delivery_events') IS NOT NULL` first.
+  2. `ResendEmailSender.deliver` (`ResendEmailSender.java:75-80`) catches post-2xx `RuntimeException` (other than `IllegalStateException`) from `EmailDeliveryLog.observe("accepted", null)` and calls `EmailDeliveryLog.observe("failed", null)`.
+
 ## CI runs and test results
 
 | Commit | Run | Workflow | Result | Notes |
@@ -127,14 +156,19 @@ Note: `PublicProfilesIntegrationTest.pendingAccountBlockedOnEveryRegisteredSigne
 | `cf50738` | `51919897735` | `api (task)` | 370/373 passed | 3 test bugs left (stray `mailDelegate = null`, shared `06:01` resume rate-limit minute, formatting). |
 | `03c1028` | `51920803704` | `api (task)` | 372/373 passed | 1 test bug left (`AdminGuard` 15-minute idle timeout after 1-day clock advance). |
 | `bceec28` | `51921630375` | `api (task)` | **GREEN** | All 373/373 API tests, jobs-isolation migration check, production JAR check, all Playwright suites, and `Committed Java source matches CI formatting` passed. |
+| `6a17da6` | `51925653552` | `api (task)` | Red (expected) | 371/380 passed; 8 expected audit failures + 1 test-setup `auth_flows` column mismatch. |
+| `d7f3cd6` | `51926619368` | `api (task)` | Red (379/380) | All 9 new/updated audit tests passed; 1 existing test (`entitlementCheckedAgainRightBeforeSendingAnd70DayFairCap`) failed because fix #5 now deferred the ineligible user. |
+| `39de3e4` | `51927291440` (attempt 1) | `api (task)` | Red (Playwright) | 380/380 API tests, jobs-isolation check, production JAR check, and Java formatting (`fmt diffs: []`) passed; `browser/private-jobs.spec.ts:51` on `desktop-1280` failed. |
+| `39de3e4` | `51927291440` (attempt 2) | `api (task)` | **GREEN** | All 380/380 API tests, jobs-isolation migration check, production JAR check, all Playwright suites, and `Committed Java source matches CI formatting` passed. |
 
 `web.yml` / `web-task.yml` did not trigger because no `web/**` files changed. `web/src/legal.test.ts:14-15` was verified by inspection against `Consent.java:10-11` (`TERMS = LocalDate.parse("2026-12-13")` and `PRIVACY = LocalDate.parse("2026-12-25")` preserved verbatim).
 
 ## Open questions
 
-1. **Resend free-tier daily quota (100/day UTC):** `70` daily alert mails + `40` privacy-change mails = `110`/day if both hit their caps on the same UTC day, which can crowd out sign-in and step-up codes. Should the owner pause/lower alerts while running the privacy-mail campaign, or lower the campaign cap (e.g. `20–25`/day) during rollout?
-2. **Release dates placeholder:** `Consent.PUBLIC_PROFILES_TERMS` and `Consent.PUBLIC_PROFILES_PRIVACY` are set to placeholder `2027-01-15` (`Consent.java:15-16`). Replace them with the actual release date when Part 2 ships the updated legal page text.
-3. **Section-level links vs `showLinks`:** Following `docs/mocks/profile/app.js`, `showLinks` gates top-level `basics.links`; links inside `projects[].links`, `achievements[].link`, `certifications[].link`, and `publications[].link` remain in their sections, all filtered to `http`/`https` only. Confirm whether `showLinks=false` should also hide section-level links.
-4. **`AdminOverview` alert KPI:** Currently still counts only explicit `app.email_alert_preferences` rows, not default-on `app.email_alert_default_schedule` rows. Confirm whether Part 2 or a follow-up should split explicit vs default alert counts in `/admin`.
-5. **Public `email` source:** Strictly reads `basics.contactEmail` and never falls back to the login email `app.users.email`. Confirm this matches owner intent when `showEmail=true` and `contactEmail` is blank (currently `email` is omitted).
-6. **Public JSON shape details:** `GET /api/public/profiles/{username}` maps stored `experience` to `work`, omits `custom` entries on `skills`, and omits `hasResume` when `showResume` is off, no `stored` copy is chosen, or resume storage is disabled. Confirm Part 2 expects this exact contract.
+1. **Release dates placeholder:** `Consent.PUBLIC_PROFILES_TERMS` and `Consent.PUBLIC_PROFILES_PRIVACY` are set to placeholder `2027-01-15` (`Consent.java:15-16`). Replace them with the actual release date when Part 2 ships the updated legal page text.
+2. **Section-level links vs `showLinks`:** Following `docs/mocks/profile/app.js`, `showLinks` gates top-level `basics.links`; links inside `projects[].links`, `achievements[].link`, `certifications[].link`, and `publications[].link` remain in their sections, all filtered to `http`/`https` only. Confirm whether `showLinks=false` should also hide section-level links.
+3. **Public `email` source:** Strictly reads `basics.contactEmail` and never falls back to the login email `app.users.email`. Confirm this matches owner intent when `showEmail=true` and `contactEmail` is blank (currently `email` is omitted).
+4. **Public JSON shape details:** `GET /api/public/profiles/{username}` maps stored `experience` to `work`, omits `custom` entries on `skills`, and omits `hasResume` when `showResume` is off, no `stored` copy is chosen, or resume storage is disabled. Confirm Part 2 expects this exact contract.
+5. **Swallowed DB exceptions outside the 9 fixes:** Confirm whether to follow up on `EmailAlerts.hasPriorAlertHistory` (`BadSqlGrammarException` catch) and `ResendEmailSender.deliver` (catching post-2xx `EmailDeliveryLog.observe` failures).
+6. **Provider pause coupling across mailers:** When `PrivacyMailCampaign` receives a clear refusal (`400/401/403/422/429`), it pauses both `app.privacy_mail_campaign.paused_until` and `app.email_alert_budget.next_attempt_at` for 1 hour. Confirm whether single-recipient `400`/`422` refusals should pause job alerts as well (currently consistent with `AlertPublisher.pauseProvider()`).
+7. **Observed Playwright flake:** `browser/private-jobs.spec.ts:51` on `desktop-1280` stayed on `/jobs/9001` after `/advance?seconds=2678400` in run `51927291440` attempt 1 and passed on attempt 2 without code changes (`mobile-360` passed both attempts).
