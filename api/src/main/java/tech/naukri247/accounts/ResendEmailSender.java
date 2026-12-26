@@ -55,6 +55,12 @@ public class ResendEmailSender implements EmailSender, AlertEmailSender {
     deliver(branded(email, mail), idempotencyKey);
   }
 
+  @Override
+  public Outcome sendMailWithOutcome(String email, Mail mail, String idempotencyKey) {
+    if (settings.resendKey.isBlank()) return Outcome.REJECTED;
+    return sendWithOutcome(branded(email, mail), idempotencyKey);
+  }
+
   private void deliver(Map<String, Object> message) {
     deliver(message, null);
   }
@@ -82,23 +88,27 @@ public class ResendEmailSender implements EmailSender, AlertEmailSender {
 
   @Override
   public Outcome sendDigest(String address, String text, UUID attempt) {
-    return digest(plain(address, "New Strong matches on naukri24x7", text), attempt);
+    return sendWithOutcome(
+        plain(address, "New Strong matches on naukri24x7", text), "digest/" + attempt);
   }
 
   @Override
   public Outcome sendDigest(String address, Mail mail, UUID attempt) {
-    return digest(branded(address, mail), attempt);
+    return sendWithOutcome(branded(address, mail), "digest/" + attempt);
   }
 
-  private Outcome digest(Map<String, Object> message, UUID attempt) {
+  static boolean isRejectedStatus(int status) {
+    // Resend documents these statuses as a rejected request. Treat all other errors,
+    // including conflicts, timeouts and server errors, as potentially accepted.
+    return status == 400 || status == 401 || status == 403 || status == 422 || status == 429;
+  }
+
+  private Outcome sendWithOutcome(Map<String, Object> message, String idempotencyKey) {
     Outcome outcome = Outcome.UNCERTAIN;
     try {
-      int status = submit(message, "digest/" + attempt);
+      int status = submit(message, idempotencyKey);
       if (status >= 200 && status < 300) outcome = Outcome.ACCEPTED;
-      // Resend documents these statuses as a rejected request. Treat all other errors,
-      // including conflicts, timeouts and server errors, as potentially accepted.
-      else if (status == 400 || status == 401 || status == 403 || status == 422 || status == 429)
-        outcome = Outcome.REJECTED;
+      else if (isRejectedStatus(status)) outcome = Outcome.REJECTED;
     } catch (InterruptedException ignored) {
       Thread.currentThread().interrupt();
     } catch (Exception ignored) {

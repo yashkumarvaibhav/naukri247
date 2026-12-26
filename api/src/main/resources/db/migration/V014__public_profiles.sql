@@ -106,34 +106,37 @@ CREATE TABLE app.email_alert_default_schedule (
 CREATE INDEX email_alert_default_due ON app.email_alert_default_schedule (next_check_at, user_id);
 
 -- Widen daily alert attempt cap from 10 to 70 (API enforces 10 when switch is off, 70 when on).
+-- Track privacy-change mail attempts in the same UTC-day row so alerts and privacy mails share
+-- one lock and can never exceed 70 combined (or 40 privacy) per UTC day concurrently.
 ALTER TABLE app.email_alert_budget
     DROP CONSTRAINT IF EXISTS email_alert_budget_attempts_check;
 ALTER TABLE app.email_alert_budget
-    ADD CONSTRAINT email_alert_budget_attempts_check CHECK (attempts BETWEEN 0 AND 70);
+    ADD CONSTRAINT email_alert_budget_attempts_check CHECK (attempts BETWEEN 0 AND 70),
+    ADD COLUMN privacy_attempts integer NOT NULL DEFAULT 0 CHECK (privacy_attempts BETWEEN 0 AND 40);
 
--- Owner-triggered, resumable privacy-notice mail campaign (at most 40/day, once per account).
+-- Owner-triggered, resumable privacy-notice mail campaign (at most 40/UTC day, once per account).
+-- Daily counts live on app.email_alert_budget so both mailers share one UTC-day limit.
 CREATE TABLE app.privacy_mail_campaign (
     singleton boolean PRIMARY KEY CHECK (singleton),
     state text NOT NULL CHECK (state IN ('idle', 'running', 'stopped', 'done')),
     started_at timestamptz,
     stopped_at timestamptz,
     updated_at timestamptz NOT NULL,
-    ist_day date NOT NULL DEFAULT '-infinity',
-    sent_today integer NOT NULL DEFAULT 0 CHECK (sent_today BETWEEN 0 AND 40),
+    paused_until timestamptz NOT NULL DEFAULT '-infinity',
     privacy_version date,
     terms_version date
 );
-INSERT INTO app.privacy_mail_campaign (singleton, state, updated_at, ist_day, sent_today)
-VALUES (true, 'idle', '-infinity', '-infinity', 0);
+INSERT INTO app.privacy_mail_campaign (singleton, state, updated_at, paused_until)
+VALUES (true, 'idle', '-infinity', '-infinity');
 
 CREATE TABLE app.privacy_mail_deliveries (
     user_id bigint PRIMARY KEY REFERENCES app.users(id) ON DELETE CASCADE,
     attempt_id uuid NOT NULL UNIQUE,
-    ist_day date NOT NULL,
+    utc_day date NOT NULL,
     reserved_at timestamptz NOT NULL,
     outcome text NOT NULL CHECK (outcome IN ('reserved', 'accepted', 'failed'))
 );
-CREATE INDEX privacy_mail_deliveries_day ON app.privacy_mail_deliveries (ist_day);
+CREATE INDEX privacy_mail_deliveries_day ON app.privacy_mail_deliveries (utc_day);
 
 REVOKE ALL ON
     app.profile_visibility,

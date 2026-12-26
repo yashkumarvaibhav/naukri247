@@ -1,8 +1,10 @@
 package tech.naukri247.accounts;
 
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -15,13 +17,15 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /**
  * Owner-triggered, resumable privacy-notice mail campaign for existing pending accounts. Never
- * starts or sends by itself. At most 40 mails per IST day and at most once per account across
- * restarts, stops, and failures after reservation.
+ * starts or sends by itself. At most 40 privacy mails per UTC day inside the shared 70/UTC day
+ * limit with job alerts (app.email_alert_budget), and at most once per account across restarts,
+ * stops, and unclear provider outcomes.
  */
 @Component
 final class PrivacyMailCampaign {
   private static final Logger LOG = LoggerFactory.getLogger(PrivacyMailCampaign.class);
   static final int DAILY_LIMIT = 40;
+  private static final Duration REJECT_PAUSE = Duration.ofHours(1);
   private static final int ADVISORY_LOCK_ID = 908;
 
   private final Accounts accounts;
@@ -36,7 +40,7 @@ final class PrivacyMailCampaign {
     this.mails = new BrandedMails(settings.origin);
   }
 
-  private record Reservation(long userId, UUID attemptId, LocalDate istDay, String email) {}
+  private record Reservation(long userId, UUID attemptId, LocalDate utcDay, String email) {}
 
   @Scheduled(fixedRateString = "PT15S", initialDelayString = "PT30S")
   void tick() {
@@ -54,14 +58,18 @@ final class PrivacyMailCampaign {
         () -> {
           Instant now = accounts.clock.instant();
           Timestamp ts = Timestamp.from(now);
-          LocalDate today = Jobs.istDay(now);
+          LocalDate today = utcDay(now);
           var terms = Consent.PUBLIC_PROFILES_TERMS;
           var privacy = Consent.PUBLIC_PROFILES_PRIVACY;
           var row =
               accounts.db.queryForMap(
-                  "SELECT state, started_at, stopped_at, updated_at,"
-                      + " CASE WHEN ist_day = ? THEN sent_today ELSE 0 END AS sent_today_actual"
-                      + " FROM app.privacy_mail_campaign WHERE singleton",
+                  "SELECT state, started_at, stopped_at, updated_at"
+                      + " FROM app.privacy_mail_campaign WHERE singleton");
+          int sentToday =
+              accounts.db.queryForObject(
+                  "SELECT CASE WHEN utc_day = ? THEN privacy_attempts ELSE 0 END"
+                      + " FROM app.email_alert_budget WHERE singleton",
+                  Integer.class,
                   today);
           long eligible =
               accounts.db.queryForObject(
@@ -106,7 +114,7 @@ final class PrivacyMailCampaign {
                     count(*) FILTER (WHERE outcome = 'reserved') AS reserved
                   FROM app.privacy_mail_deliveries
                   """);
-          int sentToday = ((Number) row.get("sent_today_actual")).intValue();
+          int sentTodayValue = sentToday;
           var out = new LinkedHashMap<String, Object>();
           out.put("enabled", PublicProfiles.enabled(env));
           out.put("state", row.get("state").toString());
@@ -115,7 +123,7 @@ final class PrivacyMailCampaign {
           out.put("acceptedTotal", ((Number) totals.get("accepted")).longValue());
           out.put("failedTotal", ((Number) totals.get("failed")).longValue());
           out.put("reservedTotal", ((Number) totals.get("reserved")).longValue());
-          out.put("sentToday", sentToday);
+          out.put("sentToday", sentTodayValue);
           out.put("dailyLimit", DAILY_LIMIT);
           out.put("startedAt", iso(row.get("started_at")));
           out.put("stoppedAt", iso(row.get("stopped_at")));
@@ -197,28 +205,56 @@ final class PrivacyMailCampaign {
       return false;
     }
     Mail mail = mails.privacyChange();
-    String outcome = "failed";
+    var outcome = new AlertEmailSender.Outcome[] {AlertEmailSender.Outcome.UNCERTAIN};
     try {
+      // jobs.email_delivery_events only permits verification, sign_in_code, digest, staff_invite,
+      // and other; use 'other' so privacy mail is never misclassified as prior digest history.
       EmailContext.run(
           reserved.userId,
-          "privacy_change",
+          "other",
           () ->
-              accounts.sender.sendMail(
-                  reserved.email, mail, "privacy-change/" + reserved.attemptId));
-      outcome = "accepted";
+              outcome[0] =
+                  accounts.sender.sendMailWithOutcome(
+                      reserved.email, mail, "privacy-change/" + reserved.attemptId));
     } catch (RuntimeException ignored) {
-      // Keep the delivery row permanently as failed so this account is never mailed twice.
-      outcome = "failed";
+      // Treat unexpected errors after entering the send path as uncertain (never send twice).
+      outcome[0] = AlertEmailSender.Outcome.UNCERTAIN;
     }
-    final String finalOutcome = outcome;
+    AlertEmailSender.Outcome finalOutcome =
+        outcome[0] == null ? AlertEmailSender.Outcome.UNCERTAIN : outcome[0];
     accounts.transaction(
         () -> {
-          accounts.db.update(
-              "UPDATE app.privacy_mail_deliveries SET outcome=? WHERE user_id=? AND attempt_id=?"
-                  + " AND outcome='reserved'",
-              finalOutcome,
-              reserved.userId,
-              reserved.attemptId);
+          if (finalOutcome == AlertEmailSender.Outcome.REJECTED) {
+            // Provider clearly refused: nobody got a mail, keep the person for later and pause 1h.
+            int removed =
+                accounts.db.update(
+                    "DELETE FROM app.privacy_mail_deliveries"
+                        + " WHERE user_id=? AND attempt_id=? AND outcome='reserved'",
+                    reserved.userId,
+                    reserved.attemptId);
+            if (removed == 1) refundBudget(reserved.utcDay);
+            var until = accounts.after(REJECT_PAUSE);
+            accounts.db.update(
+                "UPDATE app.privacy_mail_campaign"
+                    + " SET paused_until=GREATEST(paused_until, ?), updated_at=?"
+                    + " WHERE singleton",
+                until,
+                accounts.now());
+            accounts.db.update(
+                "UPDATE app.email_alert_budget"
+                    + " SET next_attempt_at=GREATEST(next_attempt_at, ?)"
+                    + " WHERE singleton",
+                until);
+          } else {
+            String stored =
+                finalOutcome == AlertEmailSender.Outcome.ACCEPTED ? "accepted" : "failed";
+            accounts.db.update(
+                "UPDATE app.privacy_mail_deliveries SET outcome=?"
+                    + " WHERE user_id=? AND attempt_id=? AND outcome='reserved'",
+                stored,
+                reserved.userId,
+                reserved.attemptId);
+          }
           return null;
         });
     return true;
@@ -234,16 +270,15 @@ final class PrivacyMailCampaign {
             return null;
           Instant now = accounts.clock.instant();
           Timestamp ts = Timestamp.from(now);
-          LocalDate today = Jobs.istDay(now);
+          LocalDate today = utcDay(now);
           var campaign =
               accounts.db.queryForMap(
-                  "SELECT state, CASE WHEN ist_day = ? THEN sent_today ELSE 0 END AS"
-                      + " sent_today_actual FROM app.privacy_mail_campaign WHERE singleton FOR"
-                      + " UPDATE",
-                  today);
+                  "SELECT state, paused_until <= ? AS unpaused"
+                      + " FROM app.privacy_mail_campaign WHERE singleton FOR UPDATE",
+                  ts);
           if (!"running".equals(campaign.get("state").toString())) return null;
-          int sentToday = ((Number) campaign.get("sent_today_actual")).intValue();
-          if (sentToday >= DAILY_LIMIT) return null;
+          if (!Boolean.TRUE.equals(campaign.get("unpaused"))) return null;
+          if (!budgetAvailable(today)) return null;
 
           var terms = Consent.PUBLIC_PROFILES_TERMS;
           var privacy = Consent.PUBLIC_PROFILES_PRIVACY;
@@ -288,12 +323,13 @@ final class PrivacyMailCampaign {
                 accounts.now());
             return null;
           }
+          if (!chargeBudget(today)) return null;
           long userId = ((Number) next.getFirst().get("id")).longValue();
           String email = next.getFirst().get("email").toString();
           UUID attemptId = UUID.randomUUID();
           accounts.db.update(
               """
-              INSERT INTO app.privacy_mail_deliveries(user_id, attempt_id, ist_day, reserved_at, outcome)
+              INSERT INTO app.privacy_mail_deliveries(user_id, attempt_id, utc_day, reserved_at, outcome)
               VALUES (?,?,?,?,'reserved')
               """,
               userId,
@@ -301,24 +337,68 @@ final class PrivacyMailCampaign {
               today,
               accounts.now());
           accounts.db.update(
-              """
-              UPDATE app.privacy_mail_campaign
-              SET ist_day=?, sent_today=?, updated_at=?
-              WHERE singleton
-              """,
-              today,
-              sentToday + 1,
-              accounts.now());
+              "UPDATE app.privacy_mail_campaign SET updated_at=? WHERE singleton", accounts.now());
           return new Reservation(userId, attemptId, today, email);
         });
+  }
+
+  private boolean budgetAvailable(LocalDate utc) {
+    return Boolean.TRUE.equals(
+        accounts.db.queryForObject(
+            """
+            SELECT utc_day < ? OR (utc_day = ? AND attempts < ? AND privacy_attempts < ?)
+            FROM app.email_alert_budget
+            WHERE singleton
+            """,
+            Boolean.class,
+            utc,
+            utc,
+            AlertPublisher.PUBLIC_PROFILES_DAILY_ATTEMPTS,
+            DAILY_LIMIT));
+  }
+
+  private boolean chargeBudget(LocalDate utc) {
+    return accounts.db.update(
+            """
+            UPDATE app.email_alert_budget
+            SET attempts = CASE WHEN utc_day = ? THEN attempts + 1 ELSE 1 END,
+                privacy_attempts = CASE WHEN utc_day = ? THEN privacy_attempts + 1 ELSE 1 END,
+                utc_day = ?
+            WHERE singleton
+              AND (utc_day < ? OR (utc_day = ? AND attempts < ? AND privacy_attempts < ?))
+            """,
+            utc,
+            utc,
+            utc,
+            utc,
+            utc,
+            AlertPublisher.PUBLIC_PROFILES_DAILY_ATTEMPTS,
+            DAILY_LIMIT)
+        == 1;
+  }
+
+  private void refundBudget(LocalDate utc) {
+    accounts.db.update(
+        """
+        UPDATE app.email_alert_budget
+        SET attempts = CASE WHEN utc_day = ? AND privacy_attempts > 0
+                            THEN GREATEST(0, attempts - 1) ELSE attempts END,
+            privacy_attempts = CASE WHEN utc_day = ? AND privacy_attempts > 0
+                                    THEN privacy_attempts - 1 ELSE privacy_attempts END
+        WHERE singleton
+        """,
+        utc,
+        utc);
   }
 
   private boolean stillRunning() {
     if (!PublicProfiles.enabled(env)) return false;
     return Boolean.TRUE.equals(
         accounts.db.queryForObject(
-            "SELECT state = 'running' FROM app.privacy_mail_campaign WHERE singleton",
-            Boolean.class));
+            "SELECT state = 'running' AND paused_until <= ? FROM app.privacy_mail_campaign"
+                + " WHERE singleton",
+            Boolean.class,
+            accounts.now()));
   }
 
   private void releaseBeforeSend(Reservation reserved) {
@@ -331,17 +411,17 @@ final class PrivacyMailCampaign {
                   reserved.userId,
                   reserved.attemptId);
           if (removed == 1) {
+            refundBudget(reserved.utcDay);
             accounts.db.update(
-                """
-                UPDATE app.privacy_mail_campaign
-                SET sent_today=GREATEST(0, sent_today-1), updated_at=?
-                WHERE singleton AND ist_day=?
-                """,
-                accounts.now(),
-                reserved.istDay);
+                "UPDATE app.privacy_mail_campaign SET updated_at=? WHERE singleton",
+                accounts.now());
           }
           return null;
         });
+  }
+
+  private static LocalDate utcDay(Instant now) {
+    return LocalDate.ofInstant(now, ZoneOffset.UTC);
   }
 
   private static String iso(Object value) {

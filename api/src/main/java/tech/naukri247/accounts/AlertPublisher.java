@@ -174,121 +174,164 @@ final class AlertPublisher {
         });
   }
 
+  private record Candidate(Claim claim, OffsetDateTime nextCheckAt, OffsetDateTime lastSentAt) {}
+
   private Claim claimPublicProfiles(Instant now) {
     Timestamp ts = Timestamp.from(now);
     long owner = accounts.excludedOwner();
     LocalDate istDay = Jobs.istDay(now);
     var terms = Consent.PUBLIC_PROFILES_TERMS;
     var privacy = Consent.PUBLIC_PROFILES_PRIVACY;
-    var candidates =
-        accounts.db.query(
-            """
-            WITH candidates AS (
-              SELECT p.user_id, p.consent_id, p.next_check_at, p.last_sent_at, false AS is_default
-              FROM app.email_alert_preferences p
-              JOIN app.users u ON u.id = p.user_id
-              WHERE p.next_check_at <= ? AND (p.claim_until IS NULL OR p.claim_until <= ?)
-                AND p.user_id <> ?
-                AND u.status = 'active'
-                AND NOT EXISTS (
-                  SELECT 1 FROM app.email_alert_choices c
-                  WHERE c.user_id = p.user_id AND c.choice = 'off'
-                )
-                AND NOT EXISTS (
-                  SELECT 1 FROM jobs.admin_suspensions s
-                  WHERE s.account_id = p.user_id AND s.restored_at IS NULL
-                    AND (s."until" IS NULL OR s."until" > ?)
-                )
-                AND (
-                  EXISTS (
-                    SELECT 1 FROM app.account_consent ac
-                    WHERE ac.user_id = p.user_id AND ac.terms_version >= ? AND ac.privacy_version >= ?
+    OffsetDateTime cursorNext = null;
+    OffsetDateTime cursorSent = null;
+    long cursorUser = 0L;
+    for (int page = 0; page < 16; page++) {
+      var candidates =
+          accounts.db.query(
+              """
+              WITH candidates AS (
+                SELECT p.user_id, p.consent_id, p.next_check_at, p.last_sent_at, false AS is_default
+                FROM app.email_alert_preferences p
+                JOIN app.users u ON u.id = p.user_id
+                WHERE p.next_check_at <= ? AND (p.claim_until IS NULL OR p.claim_until <= ?)
+                  AND p.user_id <> ?
+                  AND u.status = 'active'
+                  AND NOT EXISTS (
+                    SELECT 1 FROM app.email_alert_choices c
+                    WHERE c.user_id = p.user_id AND c.choice = 'off'
                   )
-                  OR EXISTS (
-                    SELECT 1 FROM app.account_privacy_consent apc
-                    WHERE apc.user_id = p.user_id AND apc.terms_version >= ? AND apc.privacy_version >= ?
+                  AND NOT EXISTS (
+                    SELECT 1 FROM jobs.admin_suspensions s
+                    WHERE s.account_id = p.user_id AND s.restored_at IS NULL
+                      AND (s."until" IS NULL OR s."until" > ?)
                   )
-                )
-                AND NOT EXISTS (
-                  SELECT 1 FROM app.email_alert_deliveries d
-                  WHERE d.user_id = p.user_id AND d.ist_day = ?
-                    AND d.outcome IN ('reserved','accepted','uncertain')
-                )
-              UNION ALL
-              SELECT p.user_id, p.consent_id, p.next_check_at, p.last_sent_at, true AS is_default
-              FROM app.email_alert_default_schedule p
-              JOIN app.users u ON u.id = p.user_id
-              WHERE p.next_check_at <= ? AND (p.claim_until IS NULL OR p.claim_until <= ?)
-                AND p.user_id <> ?
-                AND u.status = 'active'
-                AND NOT EXISTS (
-                  SELECT 1 FROM app.email_alert_preferences ep WHERE ep.user_id = p.user_id
-                )
-                AND NOT EXISTS (
-                  SELECT 1 FROM app.email_alert_choices c
-                  WHERE c.user_id = p.user_id AND c.choice IN ('off', 'on')
-                )
-                AND NOT EXISTS (
-                  SELECT 1 FROM jobs.admin_suspensions s
-                  WHERE s.account_id = p.user_id AND s.restored_at IS NULL
-                    AND (s."until" IS NULL OR s."until" > ?)
-                )
-                AND (
-                  EXISTS (
-                    SELECT 1 FROM app.account_consent ac
-                    WHERE ac.user_id = p.user_id AND ac.terms_version >= ? AND ac.privacy_version >= ?
+                  AND (
+                    EXISTS (
+                      SELECT 1 FROM app.account_consent ac
+                      WHERE ac.user_id = p.user_id AND ac.terms_version >= ? AND ac.privacy_version >= ?
+                    )
+                    OR EXISTS (
+                      SELECT 1 FROM app.account_privacy_consent apc
+                      WHERE apc.user_id = p.user_id AND apc.terms_version >= ? AND apc.privacy_version >= ?
+                    )
                   )
-                  OR EXISTS (
-                    SELECT 1 FROM app.account_privacy_consent apc
-                    WHERE apc.user_id = p.user_id AND apc.terms_version >= ? AND apc.privacy_version >= ?
+                  AND NOT EXISTS (
+                    SELECT 1 FROM app.email_alert_deliveries d
+                    WHERE d.user_id = p.user_id AND d.ist_day = ?
+                      AND d.outcome IN ('reserved','accepted','uncertain')
                   )
-                )
-                AND NOT EXISTS (
-                  SELECT 1 FROM app.email_alert_deliveries d
-                  WHERE d.user_id = p.user_id AND d.ist_day = ?
-                    AND d.outcome IN ('reserved','accepted','uncertain')
-                )
-            )
-            SELECT user_id, consent_id, is_default
-            FROM candidates
-            ORDER BY next_check_at ASC, last_sent_at ASC NULLS FIRST, user_id ASC
-            LIMIT 16
-            """,
-            (row, i) ->
-                new Claim(
-                    row.getLong(1),
-                    row.getObject(2, UUID.class),
-                    UUID.randomUUID(),
-                    row.getBoolean(3)),
-            ts,
-            ts,
-            owner,
-            ts,
-            terms,
-            privacy,
-            terms,
-            privacy,
-            istDay,
-            ts,
-            ts,
-            owner,
-            ts,
-            terms,
-            privacy,
-            terms,
-            privacy,
-            istDay);
-    for (var claim : candidates) {
-      if (!entitlement.mayReceiveAlert(claim.user)) continue;
-      if (accounts
-          .db
-          .queryForList(
-              "SELECT id FROM app.users WHERE id=? FOR UPDATE SKIP LOCKED", Long.class, claim.user)
-          .isEmpty()) continue;
-      var leased = leaseClaim(claim, now);
-      if (leased != null) return leased;
+                UNION ALL
+                SELECT p.user_id, p.consent_id, p.next_check_at, p.last_sent_at, true AS is_default
+                FROM app.email_alert_default_schedule p
+                JOIN app.users u ON u.id = p.user_id
+                WHERE p.next_check_at <= ? AND (p.claim_until IS NULL OR p.claim_until <= ?)
+                  AND p.user_id <> ?
+                  AND u.status = 'active'
+                  AND NOT EXISTS (
+                    SELECT 1 FROM app.email_alert_preferences ep WHERE ep.user_id = p.user_id
+                  )
+                  AND NOT EXISTS (
+                    SELECT 1 FROM app.email_alert_choices c
+                    WHERE c.user_id = p.user_id AND c.choice IN ('off', 'on')
+                  )
+                  AND NOT EXISTS (
+                    SELECT 1 FROM jobs.admin_suspensions s
+                    WHERE s.account_id = p.user_id AND s.restored_at IS NULL
+                      AND (s."until" IS NULL OR s."until" > ?)
+                  )
+                  AND (
+                    EXISTS (
+                      SELECT 1 FROM app.account_consent ac
+                      WHERE ac.user_id = p.user_id AND ac.terms_version >= ? AND ac.privacy_version >= ?
+                    )
+                    OR EXISTS (
+                      SELECT 1 FROM app.account_privacy_consent apc
+                      WHERE apc.user_id = p.user_id AND apc.terms_version >= ? AND apc.privacy_version >= ?
+                    )
+                  )
+                  AND NOT EXISTS (
+                    SELECT 1 FROM app.email_alert_deliveries d
+                    WHERE d.user_id = p.user_id AND d.ist_day = ?
+                      AND d.outcome IN ('reserved','accepted','uncertain')
+                  )
+              )
+              SELECT user_id, consent_id, is_default, next_check_at, last_sent_at
+              FROM candidates
+              WHERE (?::timestamptz IS NULL
+                OR (next_check_at, COALESCE(last_sent_at, '-infinity'::timestamptz), user_id)
+                  > (?::timestamptz, COALESCE(?::timestamptz, '-infinity'::timestamptz), ?::bigint))
+              ORDER BY next_check_at ASC, COALESCE(last_sent_at, '-infinity'::timestamptz) ASC, user_id ASC
+              LIMIT 16
+              """,
+              (row, i) ->
+                  new Candidate(
+                      new Claim(
+                          row.getLong(1),
+                          row.getObject(2, UUID.class),
+                          UUID.randomUUID(),
+                          row.getBoolean(3)),
+                      row.getObject(4, OffsetDateTime.class),
+                      row.getObject(5, OffsetDateTime.class)),
+              ts,
+              ts,
+              owner,
+              ts,
+              terms,
+              privacy,
+              terms,
+              privacy,
+              istDay,
+              ts,
+              ts,
+              owner,
+              ts,
+              terms,
+              privacy,
+              terms,
+              privacy,
+              istDay,
+              cursorNext,
+              cursorNext,
+              cursorSent,
+              cursorUser);
+      if (candidates.isEmpty()) return null;
+      for (var candidate : candidates) {
+        var claim = candidate.claim;
+        if (accounts
+            .db
+            .queryForList(
+                "SELECT id FROM app.users WHERE id=? FOR UPDATE SKIP LOCKED",
+                Long.class,
+                claim.user)
+            .isEmpty()) continue;
+        if (!entitlement.mayReceiveAlert(claim.user)) {
+          deferIneligible(claim, now);
+          continue;
+        }
+        var leased = leaseClaim(claim, now);
+        if (leased != null) return leased;
+      }
+      if (candidates.size() < 16) return null;
+      var last = candidates.getLast();
+      cursorNext = last.nextCheckAt;
+      cursorSent = last.lastSentAt;
+      cursorUser = last.claim.user;
     }
     return null;
+  }
+
+  private void deferIneligible(Claim claim, Instant now) {
+    accounts.db.update(
+        "UPDATE "
+            + table(claim.defaultSchedule)
+            + " SET next_check_at=?, claim_id=NULL, claim_until=NULL"
+            + " WHERE user_id=? AND consent_id=? AND next_check_at<=?"
+            + "   AND (claim_until IS NULL OR claim_until<=?)",
+        Timestamp.from(nextDay(now)),
+        claim.user,
+        claim.consent,
+        Timestamp.from(now),
+        Timestamp.from(now));
   }
 
   private Claim leaseClaim(Claim claim, Instant now) {
@@ -568,9 +611,12 @@ final class AlertPublisher {
             """
             UPDATE app.email_alert_budget
             SET attempts=CASE WHEN utc_day=? THEN attempts+1 ELSE 1 END,
+                privacy_attempts=CASE WHEN utc_day=? THEN privacy_attempts ELSE 0 END,
                 utc_day=?,next_attempt_at=?
-            WHERE next_attempt_at<=? AND (utc_day<? OR (utc_day=? AND attempts<?))
+            WHERE singleton
+              AND next_attempt_at<=? AND (utc_day<? OR (utc_day=? AND attempts<?))
             """,
+            utc,
             utc,
             utc,
             Timestamp.from(now.plus(ATTEMPT_SPACING)),
@@ -589,6 +635,7 @@ final class AlertPublisher {
             """
             SELECT next_attempt_at<=? AND (utc_day<? OR (utc_day=? AND attempts<?))
             FROM app.email_alert_budget
+            WHERE singleton
             """,
             Boolean.class,
             Timestamp.from(now),

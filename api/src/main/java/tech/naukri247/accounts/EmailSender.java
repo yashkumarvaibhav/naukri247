@@ -22,4 +22,18 @@ public interface EmailSender {
   default void sendMail(String email, Mail mail, String idempotencyKey) {
     sendMail(email, mail);
   }
+
+  /**
+   * Sends a branded mail with an optional idempotency key, classifying accepted, clearly rejected,
+   * and uncertain outcomes. Older senders treat thrown errors as uncertain so no mail is retried.
+   */
+  default AlertEmailSender.Outcome sendMailWithOutcome(
+      String email, Mail mail, String idempotencyKey) {
+    try {
+      sendMail(email, mail, idempotencyKey);
+      return AlertEmailSender.Outcome.ACCEPTED;
+    } catch (RuntimeException ignored) {
+      return AlertEmailSender.Outcome.UNCERTAIN;
+    }
+  }
 }
