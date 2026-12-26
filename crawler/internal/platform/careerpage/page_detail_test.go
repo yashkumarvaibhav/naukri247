@@ -136,3 +136,28 @@ func TestSelfLinkListReplay(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestCardTitleBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		list, detail string
+		match        bool
+	}{
+		{"Graph Engineer – Data & Tools", "Graph Engineer-Data and Tools", true},
+		{"DevOps Engineer", "Dev Ops Engineer", true},
+		{"C++ Developer", "C# Developer", false},
+		{"Graph Engineer", "Senior Graph Engineer", false},
+		{"Cloud Business System Analyst", "Cloud Business Analyst", false},
+		{"Graph Engineer II", "Graph Engineer III", false},
+	} {
+		list := actionCard(tc.list, "/r", "Apply")
+		original := parse(t, "page", actionCard(tc.list, "#", "Apply"), nil).Postings[0]
+		r := parse(t, "page", list, map[string]string{cardHost + "/r": fullRole(tc.detail)})
+		if len(r.Postings) != 1 || r.Truncated {
+			t.Fatal(tc, r)
+		}
+		p := r.Postings[0]
+		if p.SharedApply == tc.match || p.SourceJobID != original.SourceJobID || p.Title != original.Title || (p.PostedAt != nil) != tc.match {
+			t.Error(tc, p)
+		}
+	}
+}

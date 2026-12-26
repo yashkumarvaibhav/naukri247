@@ -1,6 +1,14 @@
 # Career cards and publication dates
 
 ## Progress
+
+- 2026-12-27 — Test-first commit `d4451f9` reached the race suite and failed in
+  [Actions 52023459500](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52023459500).
+  The numbered watch was `gh run watch 52023459500 --interval 45 --exit-status`.
+  `2d61424` separates listing and enrichment, `f3ddb26` adds further regression
+  fixtures and `6d9724f` adds title proof, content checks and metadata extraction.
+  Later pushes supersede the intermediate runs under the task workflow's
+  existing concurrency rule. Use the exact final commit's Actions result.
 - 2026-12-27 — Continuing from `1041a31`. Added synthetic page layouts, proof failures, duplicate responses and protection stops before implementation. Publication rules are unchanged.
 
 - 2026-12-27 — Optional page links, WordPress dates and nested facts complete.
@@ -30,6 +38,65 @@
 - Run 51987929032 reproduced the follow-up cases. Its existing title test also caught a heading overwriting parsed experience. Detail metadata now skips blank lines and preserves title-derived experience.
 - Added scoped detail reads, stable listing IDs, publication evidence and a separate
   recovery command. No live requests, database access outside Actions fixtures, deployments or repairs.
+
+## Page card follow-up, 2026-12-27
+
+All 15 examples use `page`. I inspected the supplied HTML and its two index files.
+Only invented fixtures run in Actions. No saved page or employer-specific rule
+was added to the repository. These are expected outcomes from the structures,
+not a replay of the saved files or a measurement on other employers.
+
+The previous reader discarded cards with more than one title or destination,
+skipped long inline sections, required certain detail links to succeed and
+propagated protection failures. Title proof also used two different comparisons.
+The broad one could accept a different job and the strict one rejected harmless
+typography. A wrapper with a differently punctuated heading could be stripped as
+a recommendation. Finally, metadata could fall outside the first seven lines.
+
+The page reader now builds the list before probing. One card can have multiple
+links and one opening can appear in several layouts. A separate Details action
+wins over Apply. Distinct roles or conflicting worksite facts disqualify a common
+destination. Detail text, years, place and publication evidence are applied
+together after title, content and repeated-response checks. Protection stops
+the probes. The list still supplies the jobs. The existing links-only reader,
+request client, publication parser, recovery and storage rules remain in place.
+
+| Saved list | Expected reader behavior and evidence |
+|---|---|
+| anandrathiit | Read the whole link once despite the repeated overlay title. Read years and place from adjacent icon cells. |
+| apphienz | Follow the nested button and use the developer page's prose. Keep the analyst card inline because the saved heading omits a title word. |
+| codiant | Use the job description and experience above the separate related openings section. |
+| fininfocom | Prefer Details beside Apply Now and use the small location and skills headings. Collapse repeated tabs. |
+| ideas2it | Use the matching hero heading, work and skills sections inside the header and nearby years and city. |
+| infobeans | Pair the empty row link with its local heading. Deduplicate featured rows, normalize dashes and bind files 2 and 3 to the sales manager and finance consultant shown on the pages. |
+| kamedainfologics | Follow matching title and Read More links even with substantial inline text. Take the labelled city and experience. |
+| pega | Associate the title link and combined action across custom elements. Use the work and candidate sections and the labelled location. |
+| pinmicro | Use the active DevOps job and its structured description. The architect and QA files contain expiry notices with no description, so retain the list rows. |
+| xtrastaff | Follow the arrow action and read the role overview, required experience and remote region. |
+| cittasolutions | Keep each query ID. Corroborate short technology titles using local facts and secondary headings. The supplied 1002 page states 3 to 5 years. |
+| experionglobal | Keep whole-card URLs and list facts without sending a disallowed detail request. The snapshot contains 24 linked rows. The synthetic protection case covers 25 plus two other cards. |
+| exacoreitsolutions | Skip the role-parameter form links. All three files show the same job. |
+| isteer | Leave inline descriptions and the shared URL intact. Skip PDF downloads and the application form. |
+| dasinfomedia | Keep accordion jobs on the list. Service navigation and sales pages supply no job detail. |
+
+### Verification of page cards
+
+Local work used read-only source and HTML inspection, gofmt for the edited Go
+files, `git diff --check`, Git commits and pushes. All test and build commands
+run only in Actions using the existing crawler workflow listed under Verification
+below. The task branch runs it for crawler changes. Locate the run with
+`gh run list --commit "$(git rev-parse HEAD)"` and pass the returned numeric ID
+to `gh run watch` with `--interval 45 --exit-status`. There was no live crawl,
+external database access, seed change, deployment or data repair.
+
+### Scope and limits
+
+A signature hit reuses a completed positive or negative decision. A changed
+detail behind an unchanged card can remain invisible. Inconclusive transport
+errors and budget deferrals can retry. Repeated response detection compares
+the visible bodies fetched for different titles in one pass. It cannot compare
+unread pages or responses from earlier runs. An absent field stays absent
+unless the listing already provided it. The reader does not execute scripts.
 
 ## Reader audit against b2517bb
 
@@ -155,7 +222,7 @@ populated dates. Explicit Ashby `publishedAt` may support a later fill as last p
 No relative Workday estimate is reverse-engineered. Without original provenance, a
 conflicting historic estimate or generic edit needs review.
 
-## Implementation and remaining limits
+## Earlier implementation and remaining limits at 1041a31
 
 - Page mode also reads Apply variants and whole-card links. It checks for a
   single destination per card and a single card per destination before fetching.

@@ -1764,7 +1764,7 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
   `crawl/run.go` bind actions to one card, preserve query IDs, reuse direct or
   inline-only outcomes and share the employer budget. `TestPageActionDetails`,
   `TestWholeLinkedCard`, `TestAvoidApplicationDestinations`,
-  `TestOptionalDetailProofAndCache`, `TestOptionalDetailProtectionStopsBoard`
+  `TestOptionalDetailProofAndCache`, `TestProtectionStopsDetailsOnly`
   and `TestOptionalProgressAndMixedPage` check discovery, rejection and reuse.
 - **CR-7.** `careerpage/json.go` and `platform/publication_fact.go` scope
   WordPress dates to published REST rows and nested facts to adjacent wrappers.
@@ -1773,3 +1773,16 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
   same-title actions. `TestStoredCareerCardAndRecovery` follows one held source
   across an inline form, verified Apply detail, warm reuse and failed refresh.
   [Runbook and results](reports/career-card-details.md).
+
+### Employer page card coverage
+
+- **CR-1, CR-3, CR-7.** `careerpage/{cards,card_proof,html}.go` associate
+  title, overlay and action links and verify titles, work and metadata.
+  `TestCardLayouts`, `TestQueryCards`, `TestCardTitleBoundaries`, `TestCardFactGroup` and `TestRejectNonDetails`
+  cover presentation differences, technology titles, queries and negative proof.
+- **CR-2, CR-3, CR-8, CR-9, CR-17.** `careerpage/optional.go` applies detail
+  results after comparing responses. `TestDisallowedCardPaths` checks the
+  transport. `TestProtectionStopsDetailsOnly`, `TestMixedCardFailure`,
+  `TestCardProgress`, `TestRepeatedDetailBody`, `TestSharedAddressAcrossWorksites`
+  and `TestSelfLinkListReplay` cover fallback, caching and destination ownership.
+  See the [task report](reports/career-card-details.md).

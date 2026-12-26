@@ -348,33 +348,33 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   cannot establish a CR-8 match. Apply CR-2 and refuse redirects. Only explicit vacancy-free
   notices count as empty. Unreadable lists fail and incomplete observations cannot confirm absence.
 
-  **Career card details (CR-1, CR-3, CR-7, CR-8).** Keep page seeds. A generic detail
-  anchor and a text-only title can share a card through different branches. Resolve the
-  actual same-origin destination including its query. Require local proof of the role,
-  substantive detail and application route. Short titles require corroboration. Preserve
-  inline jobs including fragment, script and same-page actions. Derive the existing page
-  identity from the listing before enriching experience or location. A proven direct URL
-  may disambiguate repeated roles. Use the links budget and signature cache for these
-  page details too. Failure or exhaustion on a required detail prevents board
-  confirmation and absence processing.
+  **Career card details (CR-1, CR-2, CR-3, CR-7, CR-8).** In `page` mode the list
+  establishes the opening. Preserve its title, listing identity and inline fallback
+  before enriching it. Reuse an established direct address to distinguish same-title
+  jobs. A shared list address cannot identify a posting. Keep fragment, script and
+  same-page actions inline. A title link, whole card, empty overlay with local facts,
+  Apply or description link can identify a same-origin detail. Keep its query. Prefer
+  Details when Apply leads elsewhere. Group repeated renderings of one card and skip
+  common destinations, forms, login, downloads and off-origin targets.
 
-  **Optional page links.** An Apply, Apply now, View & Apply, View and apply or
-  arrow-decorated action, or one anchor around the title and facts, can point to
-  the job. Count destinations by distinct card before requesting details. Two
-  anchors on one card can share the URL. Skip common destinations, recognizable
-  application forms (including role parameters), login, mail, off-origin and
-  same-page links. A candidate must prove this job's title and duties outside
-  the application form before changing the target. Keep the direct URL with its
-  query, detail description, location, experience and dates on success.
+  Require the same title and actual work or qualifications outside forms and related
+  jobs. Ignore case, layout spacing, quotes and dash style. Treat an ampersand like
+  “and”. Preserve distinguishing words, levels and technical symbols such as + and #.
+  A generic career heading may be supplemented by the document title, breadcrumb or
+  a smaller heading. Short technology labels require local job facts. Substantive
+  prose under a matching primary heading can describe the work without a duties
+  heading. Reject conflicting jobs, list replays, service pitches, expired notices
+  and identical responses observed for different titles. Only a proved detail can
+  supply replacement text, location, experience or publication evidence.
 
-  A complete inline job remains valid with the list URL when the optional page
-  only repeats the title, contains a form, fails ordinary fetching or cannot
-  prove the role. Do not mark that complete list partial solely on this account.
-  Keep a previously proved detail on a transient refresh failure. Cache successful
-  and form-only outcomes separately by listing signature. They share the existing
-  40-request employer budget with required details. Defer optional reads beyond
-  the cap while retaining the listing. Rate, challenge and robots stops, missing
-  required details and incomplete lists retain the CR-2, CR-9 and CR-17 safeguards.
+  Keep the inline text and list URL on negative proof. Cache the completed decision
+  by list signature. Transport failures and deferrals remain retryable. Retain a
+  previously proved detail for the same address on transient failure. When a unique
+  anchor encloses the title and card, its URL can stand on its own if the page
+  cannot be read. CR-2 protections stop further detail reads without discarding
+  observed page jobs. All reads use the existing client and shared 40-detail cap.
+  Unreadable or incomplete lists and required `links` details retain their existing
+  CR-9 and CR-17 safeguards.
 
   **Oracle Recruiting and SAP SuccessFactors.** Migration 042 admits `oracle` and
   `successfactors`. Oracle seeds use a host under `oraclecloud.com` as token and the public
