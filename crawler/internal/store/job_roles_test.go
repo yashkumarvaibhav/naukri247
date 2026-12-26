@@ -3,12 +3,15 @@ package store
 import (
 	"context"
 	"io/fs"
+	"net"
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/roles"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store/migrations"
 )
@@ -113,15 +116,42 @@ func measureRoleRefresh(t *testing.T) {
  jobs.publication_holds, jobs.job_vectors, jobs.job_roles`); err != nil {
 		t.Fatal(err)
 	}
+
+	// Count only refresh traffic. Keep fixture setup and HiddenTech on the original pool.
+	cfg := s.pool.Config()
+	var trips atomic.Int64
+	dial := cfg.ConnConfig.DialFunc
+	cfg.ConnConfig.DialFunc = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		c, err := dial(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		return &countedConn{Conn: c, trips: &trips}, nil
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	worker := &Store{pool: pool}
+	// Allow cold prepares, transaction control and dozens of batches, but
+	// reject a round trip per job regardless of runner speed.
+	const maxTrips = 100
+	const hangLimit = 60 * time.Second
 	for _, want := range []int{20000, 0} {
+		trips.Store(0)
 		start := time.Now()
-		limited, cancel := context.WithTimeout(ctx, 15*time.Second)
-		n, err := s.RefreshRoles(limited, testModel, testRecipe)
+		limited, cancel := context.WithTimeout(ctx, hangLimit)
+		n, err := worker.RefreshRoles(limited, testModel, testRecipe)
 		cancel()
 		elapsed := time.Since(start)
-		t.Logf("role and level refresh jobs=20000 GOMAXPROCS=2 writes=%d elapsed=%s", n, elapsed)
-		if err != nil || n != want || elapsed > 10*time.Second {
-			t.Fatalf("expected %d writes within 10s: %v", want, err)
+		got := trips.Load()
+		t.Logf("role and level refresh jobs=20000 GOMAXPROCS=2 writes=%d elapsed=%s trips=%d", n, elapsed, got)
+		if err != nil || n != want || elapsed > hangLimit {
+			t.Fatalf("expected %d writes within %s, got %d: %v", want, hangLimit, n, err)
+		}
+		if got == 0 || got > maxTrips {
+			t.Fatalf("refresh used %d database round trips, expected 1..%d", got, maxTrips)
 		}
 	}
 	t.Run("HiddenTech", func(t *testing.T) { measureHiddenTech(t, s) })
