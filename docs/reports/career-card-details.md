@@ -1,6 +1,7 @@
 # Career cards and publication dates
 
 ## Progress
+- 2026-12-27 — Continuing from `1041a31`. Added synthetic page layouts, proof failures, duplicate responses and protection stops before implementation. Publication rules are unchanged.
 
 - 2026-12-27 — Optional page links, WordPress dates and nested facts complete.
   [Actions 52004253788](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52004253788)

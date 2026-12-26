@@ -41,7 +41,7 @@ func TestCousinCards(t *testing.T) {
 func TestMixedCardFailure(t *testing.T) {
 	list := vacancy("Data Engineer", 7) + `<section><h2>Backend Developer</h2><p>Posted on: 14 March 2020</p><p>Requirements: Go and SQL</p><button>Apply now</button></section>`
 	r := parse(t, "page", list, map[string]string{"https://jobs.lilac.example/openings/detail?id=7": fullRole("Network Engineer")})
-	if !r.Truncated || len(r.Postings) != 1 || r.Postings[0].Title != "Backend Developer" || r.Postings[0].PostedAt == nil || r.Postings[0].PostedAt.Year() != 2020 {
+	if r.Truncated || len(r.Postings) != 2 || !r.Postings[0].SharedApply || r.Postings[0].ApplyURL != base || r.Postings[0].PostedAt != nil || r.Postings[1].Title != "Backend Developer" || r.Postings[1].PostedAt == nil || r.Postings[1].PostedAt.Year() != 2020 {
 		t.Fatal(r)
 	}
 }
@@ -66,7 +66,7 @@ func TestCardProgress(t *testing.T) {
 			_, id, _ := strings.Cut(u, "?id=")
 			return []byte(fullRole("Software Engineer " + id)), nil
 		})
-		if err != nil || calls != want || r.Truncated != (pass == 0) {
+		if err != nil || calls != want || r.Truncated || len(r.Postings) != 42 {
 			t.Fatalf("pass %d err=%v calls=%d rows=%d partial=%v", pass, err, calls, len(r.Postings), r.Truncated)
 		}
 		for _, p := range r.Postings {
@@ -102,7 +102,7 @@ func TestRepeatedTitleAndIsolatedProof(t *testing.T) {
 		origin + "8": fullRole(title),
 		origin + "9": "<h1>Data Engineer</h1><p>Location: Pune</p>" + fullRole("Other Engineer"),
 	})
-	if !r.Truncated || len(r.Postings) != 2 || r.Postings[0].SourceJobID == r.Postings[1].SourceJobID || r.Postings[1].ApplyURL != origin+"8" {
+	if r.Truncated || len(r.Postings) != 3 || !r.Postings[2].SharedApply || r.Postings[0].SourceJobID == r.Postings[1].SourceJobID || r.Postings[1].ApplyURL != origin+"8" {
 		t.Fatalf("%+v", r)
 	}
 }

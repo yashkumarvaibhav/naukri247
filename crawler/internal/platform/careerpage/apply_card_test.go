@@ -81,7 +81,7 @@ func TestOptionalDetailProofAndCache(t *testing.T) {
 		{"<h1>Data Engineer</h1><h2>Job Description</h2><form><label>Requirements</label><input type=file></form>", nil, false, 1},
 		{"<h1>Data Engineer</h1><p>Responsibilities: Operate the river pipeline.</p>", nil, true, 1},
 		{"<h1>Data Engineer</h1><button>Apply</button>", nil, false, 1},
-		{fullRole("Data Engineer II"), nil, false, 2},
+		{fullRole("Data Engineer II"), nil, false, 1},
 		{"", errors.New("temporary failure"), false, 2},
 	} {
 		calls := 0
@@ -122,16 +122,27 @@ func TestOptionalDetailProofAndCache(t *testing.T) {
 		}
 	}
 }
-func TestOptionalDetailProtectionStopsBoard(t *testing.T) {
-	for _, err := range []error{httpclient.ErrForbidden, httpclient.ErrRobotsDisallowed, &httpclient.StatusError{Status: 429}} {
-		_, got := (Source{}).read(board("page"), func(url string) ([]byte, error) {
+func TestProtectionStopsDetailsOnly(t *testing.T) {
+	for _, blocked := range []error{httpclient.ErrForbidden, httpclient.ErrRobotsDisallowed, &httpclient.StatusError{Status: 429}} {
+		calls := 0
+		list := actionCard("Data Engineer", "/jobs/1", "Apply") + vacancy("Cloud Analyst", 2)
+		for i := range 25 {
+			list += fmt.Sprintf(`<a href="/jobs/%d"><div><h3>Network Engineer %d</h3><div><span>12+ Years</span><span>Full time</span><span>Kochi</span></div></div><div><img></div></a>`, i+3, i)
+		}
+		r, err := (Source{}).read(board("page"), func(url string) ([]byte, error) {
 			if url == base {
-				return []byte(actionCard("Data Engineer", "/job-detail/34", "Apply")), nil
+				return []byte(list), nil
 			}
-			return nil, err
+			calls++
+			return nil, blocked
 		})
-		if !errors.Is(got, err) {
-			t.Errorf("%v got %v", err, got)
+		if err != nil || calls != 1 || r.Truncated || len(r.Postings) != 27 {
+			t.Fatalf("%v err=%v calls=%d partial=%v rows=%d", blocked, err, calls, r.Truncated, len(r.Postings))
+		}
+		for i, p := range r.Postings {
+			if i < 2 && (!p.SharedApply || p.ApplyURL != base) || i >= 2 && (p.SharedApply || !strings.HasSuffix(p.ApplyURL, fmt.Sprintf("/jobs/%d", i+1)) || !strings.Contains(p.DescriptionPlain, "Kochi")) {
+				t.Error(p)
+			}
 		}
 	}
 }
