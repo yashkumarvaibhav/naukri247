@@ -42,7 +42,7 @@ func TestOracleFacet(t *testing.T) {
 		res, err := list("oracle", b, func(u string, body []byte) ([]byte, error) {
 			calls++
 			if calls == 1 {
-				return []byte(fmt.Sprintf(`{"items":[{"locationsFacet":[{"Name":%q,"Id":42}]}]}`, country)), nil
+				return []byte(fmt.Sprintf(`{"items":[{"TotalJobsCount":0,"locationsFacet":[{"Name":%q,"Id":42}]}]}`, country)), nil
 			}
 			if !strings.Contains(u, "selectedLocationsFacet=42") {
 				t.Fatal(u)

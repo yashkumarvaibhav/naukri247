@@ -37,7 +37,8 @@ func (r requisition) posting(b platform.Board) platform.Posting {
 	return p
 }
 func oracle(b platform.Board, read request) (platform.Result, error) {
-	base := "https://" + b.Token + rest + "s?onlyData=true&expand=requisitionList.secondaryLocations,flexFieldsFacet.values&finder=findReqs;siteNumber=" + b.Site + ",facetsList=LOCATIONS%3BTITLES%3BCATEGORIES,limit=25"
+	finder := "https://" + b.Token + rest + "s?onlyData=true&expand=requisitionList.secondaryLocations,flexFieldsFacet.values&finder=findReqs;siteNumber=" + b.Site
+	base := finder + ",facetsList=LOCATIONS%3BTITLES%3BCATEGORIES,limit=25"
 	const order = ",sortBy=POSTING_DATES_DESC"
 	data, err := read(base+order, nil)
 	if err != nil {
@@ -45,7 +46,10 @@ func oracle(b platform.Board, read request) (platform.Result, error) {
 	}
 	var first struct {
 		Items []struct {
-			LocationsFacet []struct {
+			TotalJobsCount         *int
+			SiteNumber             string
+			SelectedLocationsFacet platform.FlexID
+			LocationsFacet         []struct {
 				Name string
 				ID   platform.FlexID
 			}
@@ -61,39 +65,83 @@ func oracle(b platform.Board, read request) (platform.Result, error) {
 		if !validID.MatchString(string(f.ID)) {
 			return platform.Result{}, errInvalid
 		}
-		return pages(25, b.PageCap, func(offset int) (page, error) {
-			u := base + ",selectedLocationsFacet=" + string(f.ID) + order
-			if offset > 0 {
-				u += fmt.Sprintf(",offset=%d", offset)
+		return oraclePages(b, read, base+",selectedLocationsFacet="+string(f.ID)+order, 25, f.ID, nil)
+	}
+	// The locations facet only names the largest groups. Establish coverage
+	// against the entire site before counting Indian jobs.
+	site := first.Items[0]
+	if site.TotalJobsCount == nil || *site.TotalJobsCount < 0 || site.SelectedLocationsFacet != "" || site.SiteNumber != "" && site.SiteNumber != b.Site {
+		return platform.Result{}, errInvalid
+	}
+	if *site.TotalJobsCount == 0 {
+		return platform.Result{ListedTotal: site.TotalJobsCount}, nil
+	}
+	if *site.TotalJobsCount > 5000 {
+		return platform.Result{Truncated: true}, nil
+	}
+	result, err := oraclePages(b, read, finder+",limit=200"+order, 200, "", site.TotalJobsCount)
+	result.Postings = slices.DeleteFunc(result.Postings, func(p platform.Posting) bool {
+		for _, loc := range p.Locations {
+			if strings.EqualFold(strings.TrimSpace(loc.Country), "IN") {
+				return false
 			}
-			data, err := read(u, nil)
-			if err != nil {
-				return page{}, err
+		}
+		return true
+	})
+	result.ListedTotal = nil
+	if err != nil || result.Truncated {
+		result.Truncated = true
+		return result, err
+	}
+	count := len(result.Postings)
+	result.ListedTotal = &count
+	return result, nil
+}
+
+func oraclePages(b platform.Board, read request, base string, width int, selection platform.FlexID, siteTotal *int) (platform.Result, error) {
+	return pages(width, b.PageCap, func(offset int) (page, error) {
+		u := base
+		if offset > 0 {
+			u += fmt.Sprintf(",offset=%d", offset)
+		}
+		data, err := read(u, nil)
+		if err != nil {
+			return page{}, err
+		}
+		var resp struct {
+			Items []struct {
+				SelectedLocationsFacet platform.FlexID
+				SiteNumber             string
+				Offset, TotalJobsCount *int
+				RequisitionList        []requisition
 			}
-			var resp struct {
-				Items []struct {
-					SelectedLocationsFacet platform.FlexID
-					SiteNumber             string
-					Offset, TotalJobsCount *int
-					RequisitionList        []requisition
+		}
+		if json.Unmarshal(data, &resp) != nil || len(resp.Items) != 1 {
+			return page{}, errInvalid
+		}
+		x := resp.Items[0]
+		if x.SiteNumber != "" && x.SiteNumber != b.Site || x.SelectedLocationsFacet != selection || x.TotalJobsCount == nil || x.RequisitionList == nil || x.Offset != nil && *x.Offset != offset {
+			return page{}, errInvalid
+		}
+		if siteTotal != nil && *x.TotalJobsCount != *siteTotal {
+			return page{}, errInvalid
+		}
+		p := page{total: *x.TotalJobsCount}
+		for _, r := range x.RequisitionList {
+			if siteTotal != nil {
+				if strings.TrimSpace(r.PrimaryLocationCountry) == "" || r.SecondaryLocations == nil {
+					return page{}, errInvalid
+				}
+				for _, loc := range r.SecondaryLocations {
+					if strings.TrimSpace(loc.CountryCode) == "" {
+						return page{}, errInvalid
+					}
 				}
 			}
-			if json.Unmarshal(data, &resp) != nil || len(resp.Items) != 1 {
-				return page{}, errInvalid
-			}
-			x := resp.Items[0]
-			if x.SiteNumber != "" && x.SiteNumber != b.Site || x.SelectedLocationsFacet != f.ID || x.TotalJobsCount == nil || x.RequisitionList == nil || x.Offset != nil && *x.Offset != offset {
-				return page{}, errInvalid
-			}
-			p := page{total: *x.TotalJobsCount}
-			for _, r := range x.RequisitionList {
-				p.rows = append(p.rows, r.posting(b))
-			}
-			return p, nil
-		})
-	}
-	zero := 0
-	return platform.Result{ListedTotal: &zero}, nil
+			p.rows = append(p.rows, r.posting(b))
+		}
+		return p, nil
+	})
 }
 
 var oraclePlaceholder = regexp.MustCompile(`\[[^\[\]\r\n]+\]`)
