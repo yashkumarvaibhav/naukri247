@@ -25,7 +25,7 @@ type requisition struct {
 
 func (r requisition) posting(b platform.Board) platform.Posting {
 	id := string(r.ID)
-	p := platform.Posting{SourceJobID: id, RequisitionID: id, Title: r.Title, PostedAt: platform.ParseTime(r.PostedDate), Employment: platform.JoinFields(r.JobSchedule, r.JobType, r.ContractType), Workplace: r.WorkplaceType,
+	p := platform.Posting{SourceJobID: id, RequisitionID: id, Title: r.Title, PostedAt: platform.PublicationTime(r.PostedDate), Employment: platform.JoinFields(r.JobSchedule, r.JobType, r.ContractType), Workplace: r.WorkplaceType,
 		ApplyURL: "https://" + b.Token + "/hcmUI/CandidateExperience/en/sites/" + b.Site + "/job/" + id}
 	if r.PrimaryLocation != "" || r.PrimaryLocationCountry != "" {
 		p.Locations = append(p.Locations, platform.Location{Text: r.PrimaryLocation, Country: r.PrimaryLocationCountry})
@@ -190,7 +190,7 @@ func oracleDetail(b platform.Board, p *platform.Posting, read request) error {
 	if info.Workplace != "" {
 		p.Workplace = info.Workplace
 	}
-	if t := platform.ParseTime(r.ExternalPostedStartDate); t != nil {
+	if t := platform.PublicationTime(r.ExternalPostedStartDate); t != nil {
 		p.PostedAt = t
 	}
 	for _, loc := range info.Locations {

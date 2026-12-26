@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
@@ -99,6 +100,9 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	if filled.Department != "" {
 		p.Department = filled.Department
 	}
+	if filled.SourceJobID == p.SourceJobID && filled.PostedAt != nil {
+		p.OfferDate(filled.DateEvidence, filled.PostedAt.Format(time.RFC3339Nano))
+	}
 	if filled.Team != "" {
 		p.Team = filled.Team
 	}
@@ -116,13 +120,14 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 }
 
 type ghJob struct {
-	ID            platform.FlexID `json:"id"`
-	Title         string          `json:"title"`
-	AbsoluteURL   string          `json:"absolute_url"`
-	UpdatedAt     string          `json:"updated_at"`
-	RequisitionID string          `json:"requisition_id"`
-	Content       string          `json:"content"`
-	Location      struct {
+	ID             platform.FlexID `json:"id"`
+	Title          string          `json:"title"`
+	AbsoluteURL    string          `json:"absolute_url"`
+	FirstPublished string          `json:"first_published"`
+	PublishedAt    string          `json:"published_at"`
+	RequisitionID  string          `json:"requisition_id"`
+	Content        string          `json:"content"`
+	Location       struct {
 		Name string `json:"name"`
 	} `json:"location"`
 	Departments []struct {
@@ -142,15 +147,18 @@ type ghMeta struct {
 
 func (j ghJob) posting() platform.Posting {
 	p := platform.Posting{
-		SourceJobID:      string(j.ID),
-		RequisitionID:    j.RequisitionID,
-		Title:            j.Title,
-		ApplyURL:         j.AbsoluteURL,
-		PostedAt:         platform.ParseTime(j.UpdatedAt),
+		SourceJobID:   string(j.ID),
+		RequisitionID: j.RequisitionID,
+		Title:         j.Title,
+		ApplyURL:      j.AbsoluteURL,
+
 		DescriptionHTML:  j.Content,
 		DescriptionPlain: htmltext.Normalize(j.Content),
 		NeedsDetail:      strings.TrimSpace(j.Content) == "",
 	}
+	p.OfferDate("published_at", j.PublishedAt)
+	p.OfferDate("original.first_published", j.FirstPublished)
+	p.OfferDate("original.first_published_at", firstMeta(j.Metadata, "first published", "original posting date"))
 	if len(j.Departments) > 0 {
 		p.Department = strings.TrimSpace(j.Departments[0].Name)
 	}

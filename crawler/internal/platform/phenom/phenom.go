@@ -243,13 +243,8 @@ func (j job) posting(detail string) (platform.Posting, bool) {
 		SourceJobID: id, RequisitionID: req, Title: title, ApplyURL: detail + id,
 		Department: platform.JoinFields(j.Department, j.Category),
 		Employment: j.Employment, Workplace: strings.TrimSpace(j.RemoteType),
-		PostedAt: platform.ParseTime(j.PostedDate), NeedsDetail: true,
+		PostedAt: platform.PublicationTime(j.PostedDate), NeedsDetail: true,
 		ListSignature: fmt.Sprintf("%x", sha256.Sum256(metadata)),
-	}
-	if posting.PostedAt == nil {
-		if date, err := time.Parse("2006-01-02T15:04:05.000-0700", j.PostedDate); err == nil {
-			posting.PostedAt = &date
-		}
 	}
 	primary := platform.Location{Text: j.Location, City: j.City, Region: j.State, Country: j.Country}
 	if strings.EqualFold(posting.Workplace, "Remote") || string(j.Remote) == "true" || strings.EqualFold(string(j.Remote), `"yes"`) {
@@ -337,10 +332,13 @@ func applyDetail(body []byte, page string, p *platform.Posting) error {
 		string(j.ID) != p.SourceJobID || string(j.Requisition) != p.RequisitionID || plain == "" {
 		return fmt.Errorf("%w: Phenom description unavailable", platform.ErrInvalidPortal)
 	}
-	return useDetail(p, &platform.Posting{DescriptionHTML: j.Description, DescriptionPlain: plain, Employment: j.Employment})
+	return useDetail(p, &platform.Posting{PostedAt: platform.PublicationTime(j.PostedDate), DescriptionHTML: j.Description, DescriptionPlain: plain, Employment: j.Employment})
 }
 
 func useDetail(p, detail *platform.Posting) error {
+	if detail.PostedAt != nil {
+		p.OfferDate("detail.posted", detail.PostedAt.Format(time.RFC3339Nano))
+	}
 	p.DescriptionHTML, p.DescriptionPlain = detail.DescriptionHTML, detail.DescriptionPlain
 	if detail.Employment != "" {
 		p.Employment = detail.Employment
@@ -353,6 +351,7 @@ type embedded struct {
 	Status int `json:"status"`
 	Data   struct {
 		Job struct {
+			PostedDate  string          `json:"postedDate"`
 			Sequence    platform.FlexID `json:"jobSeqNo"`
 			ID          platform.FlexID `json:"jobId"`
 			Requisition platform.FlexID `json:"reqId"`

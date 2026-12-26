@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
@@ -82,53 +81,6 @@ func isPlaceholder(s string) bool {
 	return false
 }
 
-func parseDate(s string) *time.Time {
-	if t := platform.ParseTime(s); t != nil {
-		return t
-	}
-	s = clean(s)
-	if s == "" {
-		return nil
-	}
-	if n, err := strconv.ParseInt(s, 10, 64); err == nil {
-		if n >= 1e12 {
-			n /= 1000
-		}
-		if n >= 946684800 && n <= 4102444800 {
-			t := time.Unix(n, 0).UTC()
-			return &t
-		}
-	}
-	for _, layout := range []string{
-		"2006-01-02T15:04:05.999999999",
-		"2006-01-02T15:04:05-0700",
-		"2006-01-02T15:04:05.000-0700",
-		"2006-01-02T15:04:05",
-		"2006-01-02 15:04:05",
-		"2006/01/02",
-		"2006-01",
-		"Jan 2006",
-		"January 2006",
-		"02 Jan 2006",
-		"2 Jan 2006",
-		"02 January 2006",
-		"2 January 2006",
-		"Jan 02, 2006",
-		"Jan 2, 2006",
-		"January 02, 2006",
-		"January 2, 2006",
-		"02-Jan-2006",
-		"2-Jan-2006",
-		time.RFC1123,
-		time.RFC1123Z,
-	} {
-		if t, err := time.Parse(layout, s); err == nil && t.Year() >= 2 {
-			return &t
-		}
-	}
-	return nil
-}
-
 func hasPositiveCount(s string) bool {
 	if isPlaceholder(s) {
 		return false
@@ -190,12 +142,12 @@ func row(m map[string]any, base string) (platform.Posting, bool) {
 	if p.Experience == "" && titleMeta.exp != "" {
 		p.Experience = titleMeta.exp
 	}
-	p.PostedAt = parseDate(f.first(
-		"dateposted", "posteddate", "postedat", "publishedat", "publishedon",
-		"createdat", "created", "createdon", "date", "startdate",
-		"updatedat", "updated", "updatedon", "modifiedat", "modified",
-		"lastmodified", "lastupdated", "postdate", "postingdate", "published", "publishdate",
-	))
+	for _, key := range []string{"firstpublished", "firstpublishedat", "originalpostingdate", "originaldateposted", "originalpublishedat"} {
+		p.OfferDate("original."+key, f.first(key))
+	}
+	for _, key := range []string{"dateposted", "posteddate", "postedat", "postedon", "publishedat", "publishedon", "postdate", "postingdate", "published", "publishdate", "publicationdate", "datepublished", "jobpostingdate"} {
+		p.OfferDate(key, f.first(key))
+	}
 	p.DescriptionHTML = f.first("jobdescription", "description", "content", "jd", "details", "desc")
 	var description strings.Builder
 	description.WriteString(normalize.Title(htmltext.ToText(p.DescriptionHTML)))
@@ -290,7 +242,9 @@ func row(m map[string]any, base string) (platform.Posting, bool) {
 	if p.Employment != "" {
 		fieldCount++
 	}
-	if p.PostedAt != nil {
+	p.LabelledDates(p.DescriptionPlain)
+	// Structural row evidence is separate from publication evidence.
+	if p.PostedAt != nil || f.first("createdat", "created", "createdon", "updatedat", "updated", "updatedon", "postdate", "postingdate", "startdate", "date", "modified", "modifiedat", "lastmodified", "lastupdated") != "" {
 		fieldCount++
 	}
 	if len(p.DescriptionPlain) >= 200 && (duties.MatchString(p.DescriptionPlain) || experienceCue.MatchString(p.DescriptionPlain) || descEvidence.MatchString(p.DescriptionPlain)) {

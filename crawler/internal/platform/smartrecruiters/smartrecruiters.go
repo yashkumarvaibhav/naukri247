@@ -152,7 +152,7 @@ func (j srJob) posting() platform.Posting {
 		Title:         j.Name,
 		Department:    j.Department.Label,
 		ApplyURL:      "",
-		PostedAt:      platform.ParseTime(j.ReleasedDate),
+		PostedAt:      platform.PublicationTime(j.ReleasedDate),
 		Employment:    j.TypeOfEmployment.Label,
 		NeedsDetail:   true,
 		Locations: []platform.Location{{

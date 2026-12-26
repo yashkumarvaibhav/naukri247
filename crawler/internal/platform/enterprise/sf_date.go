@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	dom "golang.org/x/net/html"
 )
 
@@ -32,7 +33,7 @@ func sfDate(value string, field *dom.Node, locale string) *time.Time {
 	var dayFirst *time.Time
 	for _, layout := range []string{"2/1/2006", "2/1/06"} {
 		if t, err := time.Parse(layout, value); err == nil {
-			dayFirst = &t
+			dayFirst = platform.Publication(t)
 			break
 		}
 	}

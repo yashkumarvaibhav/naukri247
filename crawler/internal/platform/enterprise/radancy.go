@@ -231,7 +231,7 @@ func radancyDetail(b platform.Board, p *platform.Posting, read request) error {
 	p.Title = job.Title
 	p.RequisitionID = id.Value
 	p.Employment = strings.Join(employment, " ")
-	p.PostedAt = platform.ParseTime(job.DatePosted)
+	p.PostedAt = platform.PublicationTime(job.DatePosted)
 	p.DescriptionHTML = job.Description
 	p.DescriptionPlain = htmltext.ToText(job.Description)
 	p.Locations = nil

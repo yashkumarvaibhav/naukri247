@@ -157,7 +157,7 @@ func (j job) posting() platform.Posting {
 		apply = j.URL
 	}
 	p := platform.Posting{SourceJobID: j.Shortcode, RequisitionID: j.Code, Title: j.Title, Department: j.Department,
-		ApplyURL: apply, PostedAt: platform.ParseTime(j.Published), DescriptionHTML: j.Description,
+		ApplyURL: apply, PostedAt: platform.PublicationTime(j.Published), DescriptionHTML: j.Description,
 		DescriptionPlain: htmltext.ToText(j.Description), Employment: j.Employment}
 	if j.Remote {
 		p.Workplace = "remote"

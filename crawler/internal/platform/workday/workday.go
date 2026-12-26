@@ -109,6 +109,9 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 		Info struct {
 			Title          string   `json:"title"`
 			JobDescription string   `json:"jobDescription"`
+			PostedOn       string   `json:"postedOn"`
+			DatePosted     string   `json:"datePosted"`
+			PostedDate     string   `json:"postedDate"`
 			Location       string   `json:"location"`
 			Additional     []string `json:"additionalLocations"`
 			TimeType       string   `json:"timeType"`
@@ -125,6 +128,11 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 		return err
 	}
 	info := body.Info
+	if info.JobReqID == "" || p.RequisitionID == "" || info.JobReqID == p.RequisitionID {
+		p.OfferDate("datePosted", info.DatePosted)
+		p.OfferDate("postedDate", info.PostedDate)
+		p.OfferDate("postedOn", strings.TrimPrefix(info.PostedOn, "Posted "))
+	}
 	p.DescriptionHTML = info.JobDescription
 	p.DescriptionPlain = htmltext.ToText(info.JobDescription)
 	if info.ExternalURL != "" {

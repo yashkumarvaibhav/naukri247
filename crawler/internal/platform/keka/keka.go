@@ -114,6 +114,13 @@ type location struct {
 }
 
 type job struct {
+	FirstPublished  string `json:"firstPublishedAt"`
+	DatePosted      string `json:"datePosted"`
+	PublishedAt     string `json:"publishedAt"`
+	PostedOn        string `json:"postedOn"`
+	PostedDate      string `json:"postedDate"`
+	PublicationDate string `json:"publicationDate"`
+
 	ID          platform.FlexID `json:"id"`
 	Title       string          `json:"title"`
 	Description string          `json:"description"`
@@ -161,17 +168,18 @@ func (j job) posting(id, base string) platform.Posting {
 		plain = htmltext.ToText(j.Excerpt)
 	}
 	p := platform.Posting{
-		SourceJobID:      id,
-		RequisitionID:    strings.TrimSpace(j.JobNumber),
-		Title:            strings.TrimSpace(j.Title),
-		Department:       strings.TrimSpace(j.Department),
-		Locations:        j.locations(),
-		ApplyURL:         base + "/careers/jobdetails/" + id,
-		PostedAt:         platform.ParseTime(j.PublishedOn),
+		SourceJobID:   id,
+		RequisitionID: strings.TrimSpace(j.JobNumber),
+		Title:         strings.TrimSpace(j.Title),
+		Department:    strings.TrimSpace(j.Department),
+		Locations:     j.locations(),
+		ApplyURL:      base + "/careers/jobdetails/" + id,
+
 		DescriptionHTML:  j.Description,
 		DescriptionPlain: plain,
 		Experience:       strings.TrimSpace(j.Experience),
 	}
+	j.dates(&p)
 	p.Employment = Employment(string(j.JobType), p.Title, plain)
 	if len(p.Locations) > 0 {
 		all := true
@@ -203,4 +211,16 @@ func Employment(jobType, title, plain string) string {
 	default:
 		return ""
 	}
+}
+
+func (j job) dates(p *platform.Posting) {
+	p.OfferDate("original.firstPublishedAt", j.FirstPublished)
+	p.OfferDate("datePosted", j.DatePosted)
+	p.OfferDate("publishedAt", j.PublishedAt)
+	p.OfferDate("postedOn", j.PostedOn)
+	p.OfferDate("publishedOn", j.PublishedOn)
+	p.OfferDate("postedDate", j.PostedDate)
+	p.OfferDate("publicationDate", j.PublicationDate)
+
+	p.LabelledDates(htmltext.ToText(j.Description))
 }

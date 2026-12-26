@@ -464,13 +464,13 @@ func description(body, requirements string) (string, string) {
 }
 
 func publishedAt(s string) *time.Time {
-	if t := platform.ParseTime(s); t != nil {
+	if t := platform.PublicationTime(s); t != nil {
 		return t
 	}
 	s = strings.TrimSpace(s)
 	for _, layout := range []string{"2006-01-02 15:04:05 UTC", "2006-01-02 15:04:05 -0700"} {
 		if t, err := time.Parse(layout, s); err == nil {
-			return &t
+			return platform.Publication(t)
 		}
 	}
 	return nil

@@ -105,26 +105,16 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	if err != nil {
 		return err
 	}
-	// Date_Opened is the publication date when this record includes it. A list
-	// that already has a date keeps that date. An unusable value stays unknown.
-	filledDate := false
+	if p.NeedsDetail && strings.TrimSpace(htmltext.ToText(record.Description)) == "" {
+		return fmt.Errorf("%w: zohorecruit detail has no description", platform.ErrInvalidPortal)
+	}
 	if p.PostedAt == nil {
-		if posted := platform.ParseTime(record.DateOpened); posted != nil {
-			p.PostedAt = posted
-			filledDate = true
-		}
+		record.dates(p)
 	}
 	if !p.NeedsDetail {
-		// The list already supplied the description. Do not replace it.
 		return nil
 	}
 	plain := htmltext.ToText(record.Description)
-	if strings.TrimSpace(plain) == "" {
-		if filledDate {
-			p.PostedAt = nil
-		}
-		return fmt.Errorf("%w: zohorecruit detail has no description", platform.ErrInvalidPortal)
-	}
 	p.DescriptionHTML = record.Description
 	p.DescriptionPlain = plain
 	p.NeedsDetail = false
@@ -311,6 +301,14 @@ func (f *flexBool) UnmarshalJSON(b []byte) error {
 }
 
 type job struct {
+	FirstPublished  string `json:"firstPublishedAt"`
+	DatePosted      string `json:"datePosted"`
+	PublishedAt     string `json:"publishedAt"`
+	PostedOn        string `json:"postedOn"`
+	PublishedOn     string `json:"Published_On"`
+	PostingDate     string `json:"Posting_Date"`
+	DatePostedUnder string `json:"Date_Posted"`
+
 	ID           platform.FlexID `json:"id"`
 	PostingTitle string          `json:"Posting_Title"`
 	OpeningName  string          `json:"Job_Opening_Name"`
@@ -338,11 +336,11 @@ func (j job) posting(id, title, base, portal string) platform.Posting {
 	}
 	plain := htmltext.ToText(j.Description)
 	p := platform.Posting{
-		SourceJobID:      id,
-		RequisitionID:    req,
-		Title:            title,
-		ApplyURL:         base + "/jobs/" + url.PathEscape(portal) + "/" + id + "/" + Slug(title) + "?source=CareerSite",
-		PostedAt:         platform.ParseTime(j.DateOpened),
+		SourceJobID:   id,
+		RequisitionID: req,
+		Title:         title,
+		ApplyURL:      base + "/jobs/" + url.PathEscape(portal) + "/" + id + "/" + Slug(title) + "?source=CareerSite",
+
 		DescriptionHTML:  j.Description,
 		DescriptionPlain: plain,
 		NeedsDetail:      strings.TrimSpace(plain) == "",
@@ -352,6 +350,7 @@ func (j job) posting(id, title, base, portal string) platform.Posting {
 	if city != "" || state != "" || country != "" || remote {
 		p.Locations = []platform.Location{{Text: platform.JoinFields(city, state, country), City: city, Region: state, Country: country, Remote: &remote}}
 	}
+	j.dates(&p)
 	if remote {
 		p.Workplace = "remote"
 	}
@@ -614,4 +613,19 @@ func jsUnicodeEscape(s string) (r rune, n int, ok bool) {
 		return 0, 0, false
 	}
 	return r, 10, true
+}
+
+func (j job) dates(p *platform.Posting) {
+	p.OfferDate("original.firstPublishedAt", j.FirstPublished)
+	p.OfferDate("datePosted", j.DatePosted)
+	p.OfferDate("publishedAt", j.PublishedAt)
+	p.OfferDate("postedOn", j.PostedOn)
+	p.OfferDate("Published_On", j.PublishedOn)
+	p.OfferDate("Posting_Date", j.PostingDate)
+	p.OfferDate("Date_Posted", j.DatePostedUnder)
+	if p.PostedAt == nil && !p.DateConflict && platform.ParseTime(j.DateOpened) != nil {
+		p.OfferDate("Date_Opened", j.DateOpened)
+	}
+
+	p.LabelledDates(htmltext.ToText(j.Description))
 }

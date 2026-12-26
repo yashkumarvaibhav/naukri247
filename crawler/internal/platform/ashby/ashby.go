@@ -98,13 +98,13 @@ func (j ashJob) postedAt() *time.Time {
 	var publishedAt string
 	if json.Unmarshal(j.PublishedAt, &publishedAt) == nil {
 		if t, err := time.Parse(time.RFC3339, strings.TrimSpace(publishedAt)); err == nil {
-			return &t
+			return platform.Publication(t)
 		}
 	}
 	// Keep accepting the legacy field, including date-only values.
 	var publishedDate string
 	_ = json.Unmarshal(j.PublishedDate, &publishedDate)
-	return platform.ParseTime(publishedDate)
+	return platform.PublicationTime(publishedDate)
 }
 
 func (j ashJob) posting() platform.Posting {

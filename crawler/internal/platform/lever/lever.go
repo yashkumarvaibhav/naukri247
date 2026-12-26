@@ -52,16 +52,16 @@ func (Source) Detail(context.Context, *httpclient.Client, platform.Board, *platf
 }
 
 type lvJob struct {
-	ID          string `json:"id"`
-	Text        string `json:"text"`
-	Description string `json:"description"`
-	Plain       string `json:"descriptionPlain"`
-	Additional  string `json:"additionalPlain"`
-	HostedURL   string `json:"hostedUrl"`
-	ApplyURL    string `json:"applyUrl"`
-	CreatedAt   int64  `json:"createdAt"`
-	Country     string `json:"country"`
-	Workplace   string `json:"workplaceType"`
+	ID          string          `json:"id"`
+	Text        string          `json:"text"`
+	Description string          `json:"description"`
+	Plain       string          `json:"descriptionPlain"`
+	Additional  string          `json:"additionalPlain"`
+	HostedURL   string          `json:"hostedUrl"`
+	ApplyURL    string          `json:"applyUrl"`
+	PublishedAt platform.FlexID `json:"publishedAt"`
+	Country     string          `json:"country"`
+	Workplace   string          `json:"workplaceType"`
 	Categories  struct {
 		Commitment   string   `json:"commitment"`
 		Department   string   `json:"department"`
@@ -106,7 +106,7 @@ func (j lvJob) posting() platform.Posting {
 		Department:       strings.TrimSpace(j.Categories.Department),
 		Team:             strings.TrimSpace(j.Categories.Team),
 		ApplyURL:         apply,
-		PostedAt:         platform.ParseMillis(j.CreatedAt),
+		PostedAt:         platform.PublicationTime(string(j.PublishedAt)),
 		DescriptionHTML:  j.Description,
 		DescriptionPlain: strings.TrimSpace(plain.String()),
 		Employment:       j.Categories.Commitment,

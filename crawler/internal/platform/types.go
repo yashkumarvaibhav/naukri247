@@ -295,6 +295,8 @@ type Posting struct {
 	ApplyURL         string
 	SharedApply      bool // A public list or common form is not a CR-8 job identity.
 	PostedAt         *time.Time
+	DateEvidence     string `json:"-"`
+	DateConflict     bool   `json:"-"`
 	DescriptionHTML  string
 	DescriptionPlain string
 	Employment       string

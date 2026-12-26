@@ -91,10 +91,10 @@ func date(s string) *time.Time {
 	s = strings.TrimSpace(s)
 	for _, layout := range []string{"Jan 2, 2006", "January 2, 2006", "01/02/06", "1/2/06", "1/2/2006", "Mon Jan 2 15:04:05 MST 2006", "2 Jan 2006", "02-Jan-2006"} {
 		if t, err := time.Parse(layout, s); err == nil {
-			return &t
+			return platform.Publication(t)
 		}
 	}
-	return platform.ParseTime(s)
+	return platform.PublicationTime(s)
 }
 func attr(n *dom.Node, key string) string {
 	for _, a := range n.Attr {

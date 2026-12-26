@@ -301,7 +301,10 @@ func label(v any) string {
 }
 
 func posting(v map[string]any, page string, now time.Time) (platform.Posting, bool, bool) {
-	p := platform.Posting{Title: str(v["title"]), DescriptionHTML: str(v["description"]), PostedAt: platform.ParseTime(str(v["datePosted"]))}
+	p := platform.Posting{Title: str(v["title"]), DescriptionHTML: str(v["description"])}
+	p.OfferDate("original.firstPublished", str(v["firstPublished"]))
+	p.OfferDate("jsonld.datePosted", str(v["datePosted"]))
+	p.OfferDate("jsonld.datePublished", str(v["datePublished"]))
 	if p.Title == "" || p.DescriptionHTML == "" {
 		return p, false, true
 	}

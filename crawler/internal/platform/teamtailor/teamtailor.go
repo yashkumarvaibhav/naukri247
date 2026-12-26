@@ -235,7 +235,7 @@ func parseItem(item element, feedHost string) (platform.Posting, error) {
 		Team:             child(item, "role"),
 		Locations:        locations(item, remote),
 		ApplyURL:         href,
-		PostedAt:         &posted,
+		PostedAt:         platform.Publication(posted),
 		DescriptionHTML:  desc,
 		DescriptionPlain: plain,
 		Workplace:        workplace,

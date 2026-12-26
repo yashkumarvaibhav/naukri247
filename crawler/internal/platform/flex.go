@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"strconv"
+
 	"strings"
 	"time"
 )
@@ -72,30 +72,10 @@ func ParseMillis(n int64) *time.Time {
 	if n <= 0 {
 		return nil
 	}
-	t := time.UnixMilli(n).UTC()
-	return &t
+	return Publication(time.UnixMilli(n).UTC())
 }
 
-// ParsePostedOn reads Workday's relative "Posted 3 Days Ago" text.
-func ParsePostedOn(s string, now time.Time) *time.Time {
-	if t := ParseTime(s); t != nil {
-		return t
-	}
-	low := strings.ToLower(s)
-	switch {
-	case strings.Contains(low, "today"):
-		t := now.UTC()
-		return &t
-	case strings.Contains(low, "yesterday"):
-		t := now.UTC().AddDate(0, 0, -1)
-		return &t
-	}
-	fields := strings.Fields(low)
-	for i, f := range fields {
-		if n, err := strconv.Atoi(strings.TrimSuffix(f, "+")); err == nil && i+1 < len(fields) && strings.HasPrefix(fields[i+1], "day") {
-			t := now.UTC().AddDate(0, 0, -n)
-			return &t
-		}
-	}
-	return nil
+// ParsePostedOn deliberately ignores the crawl clock and approximate ages.
+func ParsePostedOn(s string, _ time.Time) *time.Time {
+	return PublicationTime(strings.TrimPrefix(strings.TrimSpace(s), "Posted "))
 }
