@@ -366,7 +366,7 @@ func (src Source) inline(body []byte, raw string, get loader) (platform.Result, 
 		text := strings.TrimSpace(s.body.String())
 		locs := sectionLocations(text, s.place, s.titlePlace)
 		hasEvidence := duties.MatchString(text) || experienceCue.MatchString(text) || jobTypeCue.MatchString(text) || len(locs) > 0
-		linked := s.card.heading != nil
+		linked := s.card.heading != nil && !s.card.optional
 		if linked {
 			// A listing ends at the edge of its own card even if the next
 			// sibling is unrelated text rather than another recognized title.
@@ -380,7 +380,7 @@ func (src Source) inline(body []byte, raw string, get loader) (platform.Result, 
 			locs = sectionLocations(text, s.place, s.titlePlace)
 			linked = !duties.MatchString(text) && len(text) < 500
 		}
-		if !linked && (!hasEvidence || (!pageApply && !s.action && !apply.MatchString(text))) {
+		if !linked && (!hasEvidence || (!s.card.optional && !pageApply && !s.action && !apply.MatchString(text))) {
 			out.Truncated = true
 			continue
 		}
@@ -395,6 +395,11 @@ func (src Source) inline(body []byte, raw string, get loader) (platform.Result, 
 		if !linked {
 			for _, script := range s.scripts {
 				p.CareerDates(script)
+			}
+		}
+		if s.card.optional && s.card.link != "" {
+			if err := src.optionalDetail(&p, s.card, get, &attempts); err != nil {
+				return platform.Result{}, err
 			}
 		}
 		if linked {
@@ -538,7 +543,7 @@ func jobLinks(body []byte, raw string) listing {
 		if badPath.MatchString(u.Path) {
 			return false
 		}
-		c := findCard(n, raw)
+		c := findCard(n, raw, false)
 		var info titleInfo
 		var locs []string
 		var entry string
@@ -748,17 +753,20 @@ func asideHasAction(root *html.Node) bool {
 }
 
 func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
-	raw := string(body)
 	root, err := html.Parse(bytes.NewReader(body))
 	if err != nil {
 		return false
 	}
+	return proveDocument(p, root, string(body), fromSlug, false)
+}
+
+func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, optional bool) bool {
 	if nonCareer(root) || !scopeDetail(root, p.Title) {
 		return false
 	}
 	s := sections(root, false, nil)[0]
 	text := strings.TrimSpace(s.body.String())
-	hasDetailApply := apply.MatchString(text) || s.action || asideHasAction(root)
+	hasDetailApply := optional || apply.MatchString(text) || s.action || asideHasAction(root)
 	if jobMarkup.MatchString(raw) {
 		// ParseJobPostings takes HTML. Pass only the JSON-LD scripts so the
 		// quoted-string scan never crosses HTML attributes or script boundaries.
@@ -781,7 +789,7 @@ func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
 			if dt == "" && shortTitle.MatchString(p.Title) && strings.EqualFold(d.Title, p.Title) {
 				dt = p.Title
 			}
-			if dt != "" && (!fromSlug || strings.EqualFold(dt, p.Title) || slugTitle(p.ApplyURL) != "") && titlesMatch(dt, p.Title) && duties.MatchString(d.DescriptionPlain) && platform.ValidOwnPageURL(d.ApplyURL) &&
+			if dt != "" && (!fromSlug || strings.EqualFold(dt, p.Title) || !optional && slugTitle(p.ApplyURL) != "") && titlesMatch(dt, p.Title) && duties.MatchString(d.DescriptionPlain) && platform.ValidOwnPageURL(d.ApplyURL) &&
 				(hasDetailApply || apply.MatchString(d.DescriptionPlain) || explicitJobURL(root, p.ApplyURL, d.ApplyURL)) {
 				d.Title = dt
 				if d.Experience == "" {
@@ -837,7 +845,7 @@ func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
 		return false
 	}
 	dtInfo := detailTitleInfo(root, p.Title)
-	if fromSlug && (dtInfo.title == "" || !duties.MatchString(text) || slugTitle(p.ApplyURL) == "" && !strings.EqualFold(dtInfo.title, p.Title)) {
+	if fromSlug && (dtInfo.title == "" || !duties.MatchString(text) || (optional || slugTitle(p.ApplyURL) == "") && !strings.EqualFold(dtInfo.title, p.Title)) {
 		return false
 	}
 	if dtInfo.title != "" {

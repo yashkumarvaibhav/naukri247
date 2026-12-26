@@ -821,28 +821,41 @@ func usesListSignatures(b seed.Board) bool {
 // Keep one detail budget per employer even across a late retry. Verification
 // has no durable history and must prove the jobs it counts from scratch.
 func (opt Options) ownPage(b seed.Board, history sourceHistory) careerpage.Source {
-	source := careerpage.Source{Known: func(p *platform.Posting) bool {
-		info, ok := history.sources[p.SourceJobID]
-		if ok && info.Stored && info.ListSignature == p.ListSignature {
-			// The detail may be the only evidence of an Indian worksite.
-			// Restore it before CR-5 runs on this unchanged listing.
-			p.Locations = nil
-			if info.RemoteScope != "" {
-				p.Locations = append(p.Locations, platform.Location{Text: "Remote " + info.RemoteScope})
-			}
-			for _, city := range info.Locations {
-				p.Locations = append(p.Locations, platform.Location{Text: city})
-			}
-			for _, country := range info.CountryCodes {
-				p.Locations = append(p.Locations, platform.Location{Country: country})
-			}
-			p.Workplace = info.WorkMode
-			p.ApplyURL = info.ApplyURL
-			p.SharedApply = info.ApplyNorm == ""
-			return true
+	restore := func(p *platform.Posting, info store.SourceInfo) {
+		// The detail may be the only evidence of an Indian worksite.
+		// Restore it before CR-5 runs on this unchanged listing.
+		p.Locations = nil
+		if info.RemoteScope != "" {
+			p.Locations = append(p.Locations, platform.Location{Text: "Remote " + info.RemoteScope})
 		}
-		return history.excluded[p.ListSignature] || history.excluded["location:"+p.ListSignature]
-	}}
+		for _, city := range info.Locations {
+			p.Locations = append(p.Locations, platform.Location{Text: city})
+		}
+		for _, country := range info.CountryCodes {
+			p.Locations = append(p.Locations, platform.Location{Country: country})
+		}
+		p.Workplace = info.WorkMode
+		p.ApplyURL = info.ApplyURL
+		p.SharedApply = info.ApplyNorm == ""
+	}
+	source := careerpage.Source{
+		Known: func(p *platform.Posting) bool {
+			info, ok := history.sources[p.SourceJobID]
+			if ok && info.Stored && info.ListSignature == p.ListSignature {
+				restore(p, info)
+				return true
+			}
+			return history.excluded[p.ListSignature] || history.excluded["location:"+p.ListSignature]
+		},
+		Retain: func(p *platform.Posting) bool {
+			info, ok := history.sources[p.SourceJobID]
+			if !ok || !info.Stored || info.ApplyNorm == "" || info.ListSignature == "" {
+				return false
+			}
+			restore(p, info)
+			return true
+		},
+	}
 	if b.Site == "page" {
 		for id, info := range history.sources {
 			source.Remember(id, info.ApplyNorm)

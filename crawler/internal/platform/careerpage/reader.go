@@ -22,8 +22,11 @@ type Source struct {
 	// Known matches the last proven list signature, including cached exclusions.
 	Known      func(*platform.Posting) bool
 	TakeDetail func() bool
-	byURL      map[string]string
-	byID       map[string]string
+	// Retain restores a previously proved detail after an inconclusive
+	// optional read. Its old signature is left in place for a future retry.
+	Retain func(*platform.Posting) bool
+	byURL  map[string]string
+	byID   map[string]string
 }
 
 // Remember binds a previously proved direct detail to its listing ID.
@@ -230,10 +233,9 @@ func (s Source) loadDetail(p *platform.Posting, strict bool, get loader, attempt
 		p.NeedsDetail = true
 		return true, nil
 	}
-	if *attempts >= MaxDetails || s.TakeDetail != nil && !s.TakeDetail() {
+	if !s.reserve(attempts) {
 		return false, nil
 	}
-	*attempts++
 	body, err := get(p.ApplyURL)
 	if err != nil {
 		var status *httpclient.StatusError
@@ -243,4 +245,12 @@ func (s Source) loadDetail(p *platform.Posting, strict bool, get loader, attempt
 		return false, err
 	}
 	return proveDetail(p, body, strict), nil
+}
+
+func (s Source) reserve(attempts *int) bool {
+	if *attempts >= MaxDetails || s.TakeDetail != nil && !s.TakeDetail() {
+		return false
+	}
+	*attempts++
+	return true
 }
