@@ -169,3 +169,14 @@ func TestRepostedBreezy(t *testing.T) {
 		t.Fatal(err, p)
 	}
 }
+
+func TestRippleRepost(t *testing.T) {
+	p := platform.Posting{SourceJobID: "900"}
+	for _, day := range []string{"06-Aug-2015", "09-Apr-2026"} {
+		j := rippleJob{JobSeq: "900", JobPostingDate: day}
+		j.fields(&p)
+	}
+	if p.PostedAt == nil || p.PostedAt.Year() != 2015 || !strings.Contains(p.DateEvidence, "reposted") {
+		t.Fatal(p)
+	}
+}

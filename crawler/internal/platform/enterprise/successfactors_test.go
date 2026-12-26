@@ -68,7 +68,7 @@ func TestModernDateFallback(t *testing.T) {
 		{"", `<span data-careersite-propertyid="date">Dec 3, 2026</span>`, "2026-12-03"},
 		{"", `<meta itemprop="datePosted" content="2026-11-01">`, "2026-11-01"},
 		{"", `<script type="application/ld+json">{"@type":"JobPosting","datePosted":"2026-10-02"}</script>`, "2026-10-02"},
-		{"", "", ""}, {"12/04/26", `<meta itemprop="datePosted" content="2026-11-01">`, "2026-12-04"},
+		{"", "", ""}, {"12/04/26", `<meta itemprop="datePosted" content="2026-11-01">`, "2026-11-01"},
 	} {
 		p := platform.Posting{SourceJobID: "7", Title: "Engineer", PostedAt: date(tc.start)}
 		if err := htmlDetail([]byte(tc.detail+`<span itemprop="description">Build APIs</span>`), &p); err != nil {
