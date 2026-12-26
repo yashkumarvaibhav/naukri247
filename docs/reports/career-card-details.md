@@ -2,13 +2,16 @@
 
 ## Progress
 
+- Complete on `task/career-card-details`. [Actions 51989446624, attempt 5](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51989446624/attempts/5)
+  passed on code `7fc2af1`. The final report update changes documentation only.
+
 - Started at `b2517bb` on `task/career-card-details`. The first synthetic commit
   `c0b0331` reproduced stub acceptance and false freshness in Actions 51985858070.
 - 51986718970 stopped at vet. Retained `cb82aab`, added follow-up fixtures in
   `a88ce01`, and pushed the unused import fix in `087704e`. Run 51987929032 reached tests.
 - Run 51987929032 reproduced the follow-up cases. Its existing title test also caught a heading overwriting parsed experience. Detail metadata now skips blank lines and preserves title-derived experience.
 - Added scoped detail reads, stable listing IDs, publication evidence and a separate
-  recovery command. No live boards, databases, deployments or repairs were used.
+  recovery command. No live requests, database access outside Actions fixtures, deployments or repairs.
 
 ## Reader audit against b2517bb
 
@@ -117,3 +120,69 @@ late values, even when a fresh date cannot be recovered. Ordinary crawls never r
 populated dates. Explicit Ashby `publishedAt` may support a later fill as last publication.
 No relative Workday estimate is reverse-engineered. Without original provenance, a
 conflicting historic estimate or generic edit needs review.
+
+## Implementation and remaining limits
+
+- The page reader pairs a generic action with one local title and reuses the existing
+  signed, paced, public-peer, redirect-refusing client. Inline sections without their
+  own URL remain inline. The role's old title, location and listing experience feed
+  the ID before the detail replaces any fields. Existing direct links can resolve
+  same-title ties on subsequent observations. Indistinguishable old stubs without a
+  prior direct URL have no historical evidence of which same-title link they meant.
+- Ordinary success caches the listing signature, including detail-only locations
+  restored on reuse. On subsequent passes the 40-detail employer budget goes to
+  remaining new or changed rows. Repeated failures can consume the budget. A changed
+  detail with an unchanged list is invisible to normal signature reuse. Explicit
+  recovery revisits dates only. Use an authorized ordinary crawl for stub upgrades.
+- No JavaScript runs. The reader handles valid JSON and serialized channel-1 Next.js
+  object chunks. A changed renderer, ambiguous card, absent public field, unrelated
+  recommendation or an unmatchable state record provides no reliable date. The
+  crawler does not infer a calendar day from relative ages or the current time.
+- Calendar days retain midnight UTC. The India date comparison is separate from
+  the existing UTC job_search projection. Evidence types and conflicts appear in
+  preview, without a provenance migration. Preserve previews externally for review.
+- No API, sorting, matching, classifier, workflow, schema, seed or dependency changes.
+  The existing view uses `listed_at = COALESCE(posted_at,first_seen_at)` and Newest
+  uses `(listed_at,id)`. An older recovered date may therefore move a job down.
+  Unknowns still sort by discovery. Putting all unknowns last or changing date
+  display, cursor or filter semantics would require separate API/index and client
+  work. The alert discovery window remains based on first seen.
+
+## Verification
+
+Only GitHub Actions runs builds, lint, race tests and PostgreSQL fixtures. Local work
+used source inspection, gofmt, git diff --check, git commits and pushes, and numbered
+GitHub Actions watches. No external fixtures beyond the permitted shape were used.
+
+- Code SHA `7fc2af161290349de20c1206eb7eecb4e13c3b32`. Superseded runs
+  51989004999 and 51989016537 were cancelled. I requested cancellation of the
+  first when it stalled without steps. Run 51989446624 was
+  watched with `gh run watch 51989446624 --interval 40 --exit-status` and retried
+  with `gh run rerun 51989446624 --failed` and numbered watches.
+- Attempt 1 passed the reader and crawl tests but the store package reached its
+  600 s timeout with the Zoho fixture active. Attempt 2 finished store in 268 s
+  with a single cost failure (20,000 role refreshes in 11.51 s vs a 10 s limit).
+  Attempt 3 timed out during setup for ReextractWithVectors. No thresholds,
+  workflows or production pacing were changed for these failures.
+- Attempt 4 completed the store package in 264.94 s with the same 20,000-write
+  cost check at 11.15 s. Attempt 5 passed on unchanged code. The
+  [successful job 160763017428](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51989446624/job/160763017428)
+  took 10m52s. The store race package took 310.74 s. The separate verbose
+  non-race cost step recorded 4.80 s for 20,000 writes and 1.34 s for zero writes.
+  These measurements show variability. The failures do not establish its cause.
+
+The green run executed the crawler workflow's checks below inside Actions.
+The classifier and extraction entries use the workflow's existing named test lists.
+
+```sh
+go vet ./...
+staticcheck ./...
+gosec ./...
+govulncheck ./...
+go test -race ./...
+go test -count=1 -v -run '^(TestLabeledBenchmark|TestCatalogHoldout|TestCatalogIncidentFixtures|TestSpotRelevance|TestRelevanceAuditRegressions)$' ./internal/filter
+go test -count=1 -v -run '^(TestFixedSample|TestPublicSample|TestArchivedCoverage|TestAuditHoldoutYears|TestAuditHoldoutSkills|TestAuditFresher|TestTitleSeniorityAndSuggestions|TestClassifierCatalogFrozen|TestExtractionVocabulary)$' ./internal/extract ./internal/skills
+go test -count=1 -v -run '^(TestCompanyLadderCost|TestReclassifyPreviewAndPlan|TestRemoteRelabelBatchPreservesPublicationAndMetadata)$' ./internal/store
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /tmp/naukri247-amd64 ./cmd/naukri247
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o /tmp/naukri247-arm64 ./cmd/naukri247
+```
