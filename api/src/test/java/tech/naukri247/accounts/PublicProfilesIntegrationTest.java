@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.net.URI;
 import java.net.http.*;
-import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.*;
 import java.util.*;
@@ -75,7 +74,8 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
             EmailDeliveryLog.observe("failed", null);
             throw err;
           }
-          SENT_MAILS.add(new SentMail(email, mail.subject(), mail.html(), mail.text(), idempotencyKey));
+          SENT_MAILS.add(
+              new SentMail(email, mail.subject(), mail.html(), mail.text(), idempotencyKey));
           EmailDeliveryLog.observe("accepted", null);
         }
       };
@@ -96,6 +96,7 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
   @Autowired JudgeSweep judgeSweep;
   @Autowired PrivacyMailCampaign privacyMail;
   @Autowired Settings settings;
+
   @Autowired
   @Qualifier("requestMappingHandlerMapping")
   RequestMappingHandlerMapping mappings;
@@ -118,7 +119,6 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     resumeStorageDelegate = s3Storage;
     mailDelegate = RECORDING_SENDER;
     SENT_MAILS.clear();
-    mailDelegate = null;
     NEXT_MAIL_ERROR = null;
     BEFORE_MAIL_SEND = null;
     s3.objects.clear();
@@ -165,7 +165,8 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
   }
 
   private void cleanUsers() {
-    String ids = "SELECT id FROM app.users WHERE username LIKE 'pp-%' OR email LIKE 'pp-%@example.test'";
+    String ids =
+        "SELECT id FROM app.users WHERE username LIKE 'pp-%' OR email LIKE 'pp-%@example.test'";
     db.update("DELETE FROM jobs.admin_sessions WHERE account_id IN (" + ids + ")");
     db.update("DELETE FROM jobs.admin_grants WHERE account_id IN (" + ids + ")");
     db.update("DELETE FROM jobs.admin_suspensions WHERE account_id IN (" + ids + ")");
@@ -224,14 +225,16 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
       ConsentFixture.accepted(accounts, id);
       if (PublicProfiles.enabled(environment)) {
         db.update(
-            "INSERT INTO app.account_consent(user_id,terms_version,privacy_version,accepted_at,method)"
+            "INSERT INTO"
+                + " app.account_consent(user_id,terms_version,privacy_version,accepted_at,method)"
                 + " VALUES (?,?,?,?,'password') ON CONFLICT DO NOTHING",
             id,
             Consent.PUBLIC_PROFILES_TERMS,
             Consent.PUBLIC_PROFILES_PRIVACY,
             accounts.now());
         db.update(
-            "INSERT INTO app.account_privacy_consent(user_id,terms_version,privacy_version,accepted_at,method)"
+            "INSERT INTO"
+                + " app.account_privacy_consent(user_id,terms_version,privacy_version,accepted_at,method)"
                 + " VALUES (?,?,?,?,'password') ON CONFLICT DO NOTHING",
             id,
             Consent.PUBLIC_PROFILES_TERMS,
@@ -241,7 +244,8 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     }
     if (saveProfile) {
       db.update(
-          "INSERT INTO app.profiles(user_id, version, document, updated_at) VALUES (?,?,?::jsonb,?)",
+          "INSERT INTO app.profiles(user_id, version, document, updated_at) VALUES"
+              + " (?,?,?::jsonb,?)",
           id,
           1,
           richProfileJson(username, email),
@@ -263,81 +267,82 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
 
   private static String richProfileJson(String username, String loginEmail) {
     return """
-        {
-          "basics": {
-            "name": "Asha Rao",
-            "headline": "Backend Engineer",
-            "city": "Bengaluru",
-            "contactEmail": "public-contact@example.test",
-            "phone": "+91 98765 43210",
-            "links": [
-              {"label": "GitHub", "url": "https://github.com/example-asha"},
-              {"label": "UnsafeJS", "url": "javascript:alert(1)"},
-              {"label": "UnsafeData", "url": "data:text/html,hi"},
-              {"label": "UnsafeCreds", "url": "https://user:pass@example.com/x"},
-              {"label": "HTTP", "url": "http://example.com/portfolio"}
-            ]
-          },
-          "summary": "Builds Go and Java services.",
-          "education": [
-            {"institute": "Example Institute", "degree": "B.Tech", "branch": "CS",
-             "start": "2020-08", "end": "2024-05", "expectedGraduation": false,
-             "grade": "8.9", "coursework": ["DBMS", "OS"]}
-          ],
-          "experience": [
-            {"company": "Acme Corp", "role": "Software Engineer", "type": "full_time",
-             "start": "2024-06", "end": "", "ongoing": true, "location": "Bengaluru",
-             "workMode": "hybrid",
-             "skills": [{"name": "Java", "custom": false, "group": "languages", "level": "advanced", "years": 2}],
-             "bullets": ["Built APIs."]}
-          ],
-          "projects": [
-            {"title": "QueueLite", "oneLiner": "Small queue", "role": "Author", "teamSize": 2,
-             "start": "2023-01", "end": "2023-04",
-             "links": [
-               {"label": "Code", "url": "https://example.com/repo"},
-               {"label": "Bad", "url": "javascript:void(0)"}
-             ],
-             "skills": [{"name": "Go", "custom": false, "group": "languages", "level": "intermediate", "years": 1}],
-             "bullets": ["Fast."]}
-          ],
-          "skills": [
-            {"name": "Java", "custom": false, "group": "languages", "level": "advanced", "years": 2},
-            {"name": "Go", "custom": false, "group": "languages", "level": "intermediate", "years": 1},
-            {"name": "PostgreSQL", "custom": false, "group": "databases", "level": "intermediate", "years": 2},
-            {"name": "Docker", "custom": false, "group": "cloud_devops", "level": "beginner", "years": 1},
-            {"name": "Linux", "custom": false, "group": "tools", "level": "intermediate", "years": 2}
-          ],
-          "achievements": [
-            {"title": "Hackathon Winner", "issuer": "ExampleConf", "date": "2024-03-01",
-             "description": "First place", "link": "https://example.com/win"}
-          ],
-          "certifications": [
-            {"title": "Cloud Cert", "issuer": "ExampleCloud", "date": "2024-01-01",
-             "expiry": "2027-01-01", "credentialId": "CRED-1", "description": "Core",
-             "link": "mailto:bad@example.test"}
-          ],
-          "publications": [
-            {"title": "Paper One", "publisher": "Example Journal", "authors": "Asha Rao",
-             "date": "2023-09-01", "description": "Notes", "link": "https://example.com/paper"}
-          ],
-          "availability": {"noticeDays": 30, "earliestJoining": "2027-02-01", "graduation": "2024-05-01"},
-          "preferences": {
-            "roles": ["backend"], "jobTypes": ["full_time"], "workModes": ["remote", "hybrid"],
-            "locations": ["Bengaluru"], "relocate": true, "remoteIndia": true,
-            "salaryMin": 1200000, "salaryMax": 2000000, "stipendMin": 50000,
-            "companyTypes": ["product"]
-          },
-          "experienceOverride": 2
-        }
-        """;
+    {
+      "basics": {
+        "name": "Asha Rao",
+        "headline": "Backend Engineer",
+        "city": "Bengaluru",
+        "contactEmail": "public-contact@example.test",
+        "phone": "+91 98765 43210",
+        "links": [
+          {"label": "GitHub", "url": "https://github.com/example-asha"},
+          {"label": "UnsafeJS", "url": "javascript:alert(1)"},
+          {"label": "UnsafeData", "url": "data:text/html,hi"},
+          {"label": "UnsafeCreds", "url": "https://user:pass@example.com/x"},
+          {"label": "HTTP", "url": "http://example.com/portfolio"}
+        ]
+      },
+      "summary": "Builds Go and Java services.",
+      "education": [
+        {"institute": "Example Institute", "degree": "B.Tech", "branch": "CS",
+         "start": "2020-08", "end": "2024-05", "expectedGraduation": false,
+         "grade": "8.9", "coursework": ["DBMS", "OS"]}
+      ],
+      "experience": [
+        {"company": "Acme Corp", "role": "Software Engineer", "type": "full_time",
+         "start": "2024-06", "end": "", "ongoing": true, "location": "Bengaluru",
+         "workMode": "hybrid",
+         "skills": [{"name": "Java", "custom": false, "group": "languages", "level": "advanced", "years": 2}],
+         "bullets": ["Built APIs."]}
+      ],
+      "projects": [
+        {"title": "QueueLite", "oneLiner": "Small queue", "role": "Author", "teamSize": 2,
+         "start": "2023-01", "end": "2023-04",
+         "links": [
+           {"label": "Code", "url": "https://example.com/repo"},
+           {"label": "Bad", "url": "javascript:void(0)"}
+         ],
+         "skills": [{"name": "Go", "custom": false, "group": "languages", "level": "intermediate", "years": 1}],
+         "bullets": ["Fast."]}
+      ],
+      "skills": [
+        {"name": "Java", "custom": false, "group": "languages", "level": "advanced", "years": 2},
+        {"name": "Go", "custom": false, "group": "languages", "level": "intermediate", "years": 1},
+        {"name": "PostgreSQL", "custom": false, "group": "databases", "level": "intermediate", "years": 2},
+        {"name": "Docker", "custom": false, "group": "cloud_devops", "level": "beginner", "years": 1},
+        {"name": "Linux", "custom": false, "group": "tools", "level": "intermediate", "years": 2}
+      ],
+      "achievements": [
+        {"title": "Hackathon Winner", "issuer": "ExampleConf", "date": "2024-03-01",
+         "description": "First place", "link": "https://example.com/win"}
+      ],
+      "certifications": [
+        {"title": "Cloud Cert", "issuer": "ExampleCloud", "date": "2024-01-01",
+         "expiry": "2027-01-01", "credentialId": "CRED-1", "description": "Core",
+         "link": "mailto:bad@example.test"}
+      ],
+      "publications": [
+        {"title": "Paper One", "publisher": "Example Journal", "authors": "Asha Rao",
+         "date": "2023-09-01", "description": "Notes", "link": "https://example.com/paper"}
+      ],
+      "availability": {"noticeDays": 30, "earliestJoining": "2027-02-01", "graduation": "2024-05-01"},
+      "preferences": {
+        "roles": ["backend"], "jobTypes": ["full_time"], "workModes": ["remote", "hybrid"],
+        "locations": ["Bengaluru"], "relocate": true, "remoteIndia": true,
+        "salaryMin": 1200000, "salaryMax": 2000000, "stipendMin": 50000,
+        "companyTypes": ["product"]
+      },
+      "experienceOverride": 2
+    }
+    """;
   }
 
   private UUID storeResume(long userId, byte[] bytes, String mediaType, String state) {
     UUID id = UUID.randomUUID();
     String key = "resumes/" + UUID.randomUUID();
     db.update(
-        "INSERT INTO app.resume_uploads(id,user_id,object_key,media_type,size_bytes,profile_version,created_at,state)"
+        "INSERT INTO"
+            + " app.resume_uploads(id,user_id,object_key,media_type,size_bytes,profile_version,created_at,state)"
             + " VALUES (?,?,?,?,?,?,?,?)",
         id,
         userId,
@@ -410,14 +415,45 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
   }
 
   private record StringResponse(HttpResponse<byte[]> raw) implements HttpResponse<String> {
-    @Override public int statusCode() { return raw.statusCode(); }
-    @Override public HttpRequest request() { return raw.request(); }
-    @Override public Optional<HttpResponse<String>> previousResponse() { return Optional.empty(); }
-    @Override public HttpHeaders headers() { return raw.headers(); }
-    @Override public String body() { return new String(raw.body(), java.nio.charset.StandardCharsets.UTF_8); }
-    @Override public Optional<javax.net.ssl.SSLSession> sslSession() { return raw.sslSession(); }
-    @Override public URI uri() { return raw.uri(); }
-    @Override public HttpClient.Version version() { return raw.version(); }
+    @Override
+    public int statusCode() {
+      return raw.statusCode();
+    }
+
+    @Override
+    public HttpRequest request() {
+      return raw.request();
+    }
+
+    @Override
+    public Optional<HttpResponse<String>> previousResponse() {
+      return Optional.empty();
+    }
+
+    @Override
+    public HttpHeaders headers() {
+      return raw.headers();
+    }
+
+    @Override
+    public String body() {
+      return new String(raw.body(), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    @Override
+    public Optional<javax.net.ssl.SSLSession> sslSession() {
+      return raw.sslSession();
+    }
+
+    @Override
+    public URI uri() {
+      return raw.uri();
+    }
+
+    @Override
+    public HttpClient.Version version() {
+      return raw.version();
+    }
   }
 
   private static JsonNode json(HttpResponse<String> res) {
@@ -432,7 +468,11 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     acceptOnly20261225(pending.id);
 
     // 2026-12-25 account is NOT pending when switch is off.
-    assertEquals(false, json(send("GET", "/api/auth/me", pending.token, null)).path("acceptanceRequired").asBoolean());
+    assertEquals(
+        false,
+        json(send("GET", "/api/auth/me", pending.token, null))
+            .path("acceptanceRequired")
+            .asBoolean());
     assertEquals(200, send("GET", "/api/profile", pending.token, null).statusCode());
 
     // Account without any consent gets legacy 403 acceptance_required.
@@ -442,8 +482,12 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     assertEquals("acceptance_required", json(blocked).path("code").asString());
 
     // New routes are absent (404) when switch is off.
-    assertEquals(404, send("GET", "/api/public/profiles/" + accepted.username, null, null).statusCode());
-    assertEquals(404, send("GET", "/api/public/profiles/" + accepted.username + "/resume", null, null).statusCode());
+    assertEquals(
+        404, send("GET", "/api/public/profiles/" + accepted.username, null, null).statusCode());
+    assertEquals(
+        404,
+        send("GET", "/api/public/profiles/" + accepted.username + "/resume", null, null)
+            .statusCode());
     assertEquals(404, send("GET", "/api/profile/visibility", accepted.token, null).statusCode());
     assertEquals(
         404,
@@ -473,7 +517,9 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     switchOn();
     Person old = createUser("old-privacy", false, true);
     acceptOnly20261225(old.id);
-    assertEquals(true, json(send("GET", "/api/auth/me", old.token, null)).path("acceptanceRequired").asBoolean());
+    assertEquals(
+        true,
+        json(send("GET", "/api/auth/me", old.token, null)).path("acceptanceRequired").asBoolean());
     var profileRes = send("GET", "/api/profile", old.token, null);
     assertEquals(403, profileRes.statusCode());
     assertEquals("consent_required", json(profileRes).path("code").asString());
@@ -523,7 +569,8 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     // Old row in app.account_consent is untouched.
     var oldRow =
         db.queryForMap(
-            "SELECT privacy_version, accepted_at, method FROM app.account_consent WHERE user_id=? AND terms_version=?",
+            "SELECT privacy_version, accepted_at, method FROM app.account_consent WHERE user_id=?"
+                + " AND terms_version=?",
             p.id,
             sameTerms);
     assertEquals("2026-12-25", oldRow.get("privacy_version").toString());
@@ -533,7 +580,9 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     // New privacy row recorded once with original time and method.
     var newRow =
         db.queryForMap(
-            "SELECT terms_version, privacy_version, accepted_at, method FROM app.account_privacy_consent WHERE user_id=? AND terms_version=? AND privacy_version=?",
+            "SELECT terms_version, privacy_version, accepted_at, method FROM"
+                + " app.account_privacy_consent WHERE user_id=? AND terms_version=? AND"
+                + " privacy_version=?",
             p.id,
             sameTerms,
             LocalDate.parse("2027-02-01"));
@@ -565,9 +614,11 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     switchOn();
     assertTrue(Consent.pending(accounts, aAccepts.id));
     assertTrue(Consent.pending(accounts, dNever.id));
-    assertEquals(200, send("POST", "/api/auth/accept", aAccepts.token, "{\"accepted\":true}").statusCode());
+    assertEquals(
+        200, send("POST", "/api/auth/accept", aAccepts.token, "{\"accepted\":true}").statusCode());
     assertFalse(Consent.pending(accounts, aAccepts.id));
-    assertEquals(200, send("GET", "/api/public/profiles/" + aAccepts.username, null, null).statusCode());
+    assertEquals(
+        200, send("GET", "/api/public/profiles/" + aAccepts.username, null, null).statusCode());
     assertEquals(
         1,
         db.queryForObject(
@@ -578,7 +629,8 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     // Account B created while switch is ON.
     Person bNew = createUser("phase-b", true, true);
     emailAlerts.startDefault(bNew.id);
-    assertEquals(200, send("GET", "/api/public/profiles/" + bNew.username, null, null).statusCode());
+    assertEquals(
+        200, send("GET", "/api/public/profiles/" + bNew.username, null, null).statusCode());
     assertEquals(
         1,
         db.queryForObject(
@@ -594,7 +646,10 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
           json(send("GET", "/api/auth/me", p.token, null)).path("acceptanceRequired").asBoolean(),
           p.username);
       assertEquals(200, send("GET", "/api/profile", p.token, null).statusCode(), p.username);
-      assertEquals(404, send("GET", "/api/public/profiles/" + p.username, null, null).statusCode(), p.username);
+      assertEquals(
+          404,
+          send("GET", "/api/public/profiles/" + p.username, null, null).statusCode(),
+          p.username);
       assertEquals(
           false,
           json(send("GET", "/api/account/email-alerts", p.token, null)).path("enabled").asBoolean(),
@@ -612,14 +667,19 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     assertFalse(Consent.pending(accounts, bNew.id));
     assertTrue(Consent.pending(accounts, cOff.id));
     assertTrue(Consent.pending(accounts, dNever.id));
-    assertEquals(200, send("GET", "/api/public/profiles/" + aAccepts.username, null, null).statusCode());
-    assertEquals(200, send("GET", "/api/public/profiles/" + bNew.username, null, null).statusCode());
-    assertEquals(404, send("GET", "/api/public/profiles/" + cOff.username, null, null).statusCode());
-    assertEquals(404, send("GET", "/api/public/profiles/" + dNever.username, null, null).statusCode());
+    assertEquals(
+        200, send("GET", "/api/public/profiles/" + aAccepts.username, null, null).statusCode());
+    assertEquals(
+        200, send("GET", "/api/public/profiles/" + bNew.username, null, null).statusCode());
+    assertEquals(
+        404, send("GET", "/api/public/profiles/" + cOff.username, null, null).statusCode());
+    assertEquals(
+        404, send("GET", "/api/public/profiles/" + dNever.username, null, null).statusCode());
   }
 
   @Test
-  void pendingAccountBlockedOnEveryRegisteredSignedInRouteForOrdinaryStaffAndOwner() throws Exception {
+  void pendingAccountBlockedOnEveryRegisteredSignedInRouteForOrdinaryStaffAndOwner()
+      throws Exception {
     switchOn();
     Person ordinary = createUser("pend-ord", false, true);
     acceptOnly20261225(ordinary.id);
@@ -644,8 +704,7 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
       var info = entry.getKey();
       var patterns = info.getPatternValues();
       var methods = info.getMethodsCondition().getMethods();
-      var effectiveMethods =
-          methods.isEmpty() ? Set.of(RequestMethod.GET) : methods;
+      var effectiveMethods = methods.isEmpty() ? Set.of(RequestMethod.GET) : methods;
       for (String pattern : patterns) {
         if (!pattern.startsWith("/api")) continue;
         // Public no-session profile endpoints ignore viewer session cookies entirely.
@@ -669,7 +728,8 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
           byte[] body =
               "POST".equals(method) && "/api/profile/resume".equals(pattern)
                   ? new byte[] {1, 2, 3}
-                  : ("{\"purpose\":\"password\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                  : ("{\"purpose\":\"password\"}"
+                      .getBytes(java.nio.charset.StandardCharsets.UTF_8));
           for (Person p : List.of(ordinary, staff, adminOnly)) {
             var res =
                 sendBytes(
@@ -742,10 +802,15 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
             .statusCode());
     assertEquals(
         200,
-        send("DELETE", "/api/account", ordinary.token, "{\"username\":\"" + ordinary.username + "\"}")
+        send(
+                "DELETE",
+                "/api/account",
+                ordinary.token,
+                "{\"username\":\"" + ordinary.username + "\"}")
             .statusCode());
     assertEquals(200, send("POST", "/api/auth/signout", staff.token, "{}").statusCode());
-    assertEquals(200, send("POST", "/api/auth/accept", adminOnly.token, "{\"accepted\":true}").statusCode());
+    assertEquals(
+        200, send("POST", "/api/auth/accept", adminOnly.token, "{\"accepted\":true}").statusCode());
   }
 
   private static boolean isExemptWhenPending(String method, String pattern) {
@@ -870,17 +935,21 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     // Immediate update when profile changes.
     clock.advance(Duration.ofMinutes(1));
     db.update(
-        "UPDATE app.profiles SET document=jsonb_set(document, '{basics,headline}', '\"Staff Engineer\"'::jsonb), version=2 WHERE user_id=?",
+        "UPDATE app.profiles SET document=jsonb_set(document, '{basics,headline}', '\"Staff"
+            + " Engineer\"'::jsonb), version=2 WHERE user_id=?",
         p.id);
     assertEquals(
         "Staff Engineer",
-        json(send("GET", "/api/public/profiles/" + p.username, null, null)).path("headline").asString());
+        json(send("GET", "/api/public/profiles/" + p.username, null, null))
+            .path("headline")
+            .asString());
 
     // Blank contactEmail with showEmail=true must NEVER fall back to login email.
     clock.advance(Duration.ofMinutes(1));
     Person blankEmail = createUser("blank-email", true, true);
     db.update(
-        "UPDATE app.profiles SET document=jsonb_set(document, '{basics,contactEmail}', '\"\"'::jsonb) WHERE user_id=?",
+        "UPDATE app.profiles SET document=jsonb_set(document, '{basics,contactEmail}',"
+            + " '\"\"'::jsonb) WHERE user_id=?",
         blankEmail.id);
     send(
         "PUT",
@@ -892,9 +961,11 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     assertFalse(json(blankRes).has("email"));
     assertFalse(blankRes.body().contains(blankEmail.email));
 
-    // Deleting an account removes all visibility, privacy consent, alert choice, default schedule, and privacy mail rows.
+    // Deleting an account removes all visibility, privacy consent, alert choice, default schedule,
+    // and privacy mail rows.
     Person doomed = createUser("doomed", true, true);
-    UUID doomedResume = storeResume(doomed.id, "%PDF doomed".getBytes(), "application/pdf", "stored");
+    UUID doomedResume =
+        storeResume(doomed.id, "%PDF doomed".getBytes(), "application/pdf", "stored");
     send(
         "PUT",
         "/api/profile/visibility",
@@ -904,11 +975,13 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
             + "\"}");
     emailAlerts.startDefault(doomed.id);
     db.update(
-        "INSERT INTO app.email_alert_choices(user_id,version,choice,updated_at) VALUES (?,1,'off',?)",
+        "INSERT INTO app.email_alert_choices(user_id,version,choice,updated_at) VALUES"
+            + " (?,1,'off',?)",
         doomed.id,
         accounts.now());
     db.update(
-        "INSERT INTO app.privacy_mail_deliveries(user_id,attempt_id,ist_day,reserved_at,outcome) VALUES (?,?,?,?, 'accepted')",
+        "INSERT INTO app.privacy_mail_deliveries(user_id,attempt_id,ist_day,reserved_at,outcome)"
+            + " VALUES (?,?,?,?, 'accepted')",
         doomed.id,
         UUID.randomUUID(),
         Jobs.istDay(clock.instant()),
@@ -932,7 +1005,8 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
               "SELECT count(*) FROM app." + table + " WHERE user_id=?", Integer.class, doomed.id),
           table);
     }
-    assertEquals(404, send("GET", "/api/public/profiles/" + doomed.username, null, null).statusCode());
+    assertEquals(
+        404, send("GET", "/api/public/profiles/" + doomed.username, null, null).statusCode());
 
     // Nothing lists or searches profiles.
     assertEquals(404, send("GET", "/api/public/profiles", null, null).statusCode());
@@ -977,7 +1051,8 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
         "support",
         adminOnly.id,
         accounts.now());
-    assertEquals(200, send("GET", "/api/public/profiles/" + staff.username, null, null).statusCode());
+    assertEquals(
+        200, send("GET", "/api/public/profiles/" + staff.username, null, null).statusCode());
 
     var names =
         List.of(
@@ -998,9 +1073,12 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
         assertEquals("{\"code\":\"not_found\"}", res.body(), name);
         assertEquals(1, counter.seen(), "Expected identical single DB query for " + name);
         var filteredHeaders = new TreeMap<String, List<String>>(String.CASE_INSENSITIVE_ORDER);
-        res.headers().map().forEach((k, v) -> {
-          if (!k.equalsIgnoreCase("date")) filteredHeaders.put(k, v);
-        });
+        res.headers()
+            .map()
+            .forEach(
+                (k, v) -> {
+                  if (!k.equalsIgnoreCase("date")) filteredHeaders.put(k, v);
+                });
         if (baseline == null) {
           baseline = res;
           baseHeaders = filteredHeaders;
@@ -1019,13 +1097,15 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     }
     // Pending viewer cookie does not block viewing someone else's public page.
     clock.advance(Duration.ofMinutes(1));
-    assertEquals(200, send("GET", "/api/public/profiles/" + staff.username, pending.token, null).statusCode());
+    assertEquals(
+        200,
+        send("GET", "/api/public/profiles/" + staff.username, pending.token, null).statusCode());
   }
 
   @Test
   void publicResumeServesOnlyChosenCopyAndStopsImmediately() throws Exception {
     switchOn();
-    clock.advance(Duration.ofMinutes(1));
+    clock.advance(Duration.ofMinutes(10));
     Person p = createUser("res-owner", true, true);
     byte[] pdfA = "%PDF-1.4 resume A".getBytes();
     byte[] docxB = "PK\u0003\u0004 resume B".getBytes();
@@ -1039,7 +1119,8 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     UUID pendingCopy = storeResume(p.id, "%PDF pending".getBytes(), "application/pdf", "pending");
 
     Person other = createUser("res-other", true, true);
-    UUID foreignCopy = storeResume(other.id, "%PDF foreign".getBytes(), "application/pdf", "stored");
+    UUID foreignCopy =
+        storeResume(other.id, "%PDF foreign".getBytes(), "application/pdf", "stored");
 
     // Cannot pick foreign or pending copy or enable without resumeId.
     assertEquals(
@@ -1072,7 +1153,9 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
             .statusCode());
 
     // Hidden by default.
-    assertEquals(404, send("GET", "/api/public/profiles/" + p.username + "/resume", null, null).statusCode());
+    assertEquals(
+        404,
+        send("GET", "/api/public/profiles/" + p.username + "/resume", null, null).statusCode());
 
     // Enable copyA.
     assertEquals(
@@ -1094,10 +1177,20 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
                 p.token,
                 "{\"version\":0,\"pagePublic\":true,\"showPhone\":false,\"showEmail\":false,\"showCity\":false,\"showLinks\":false,\"showResume\":false,\"resumeId\":null}")
             .statusCode());
-    var rA = sendBytes("GET", "/api/public/profiles/" + p.username + "/resume", null, null, null, null, Map.of());
+    var rA =
+        sendBytes(
+            "GET",
+            "/api/public/profiles/" + p.username + "/resume",
+            null,
+            null,
+            null,
+            null,
+            Map.of());
     assertEquals(200, rA.statusCode());
     assertArrayEquals(pdfA, rA.body());
-    assertEquals("attachment; filename=\"resume.pdf\"", rA.headers().firstValue("content-disposition").orElse(""));
+    assertEquals(
+        "attachment; filename=\"resume.pdf\"",
+        rA.headers().firstValue("content-disposition").orElse(""));
     assertEquals("nosniff", rA.headers().firstValue("x-content-type-options").orElse(""));
     assertEquals("no-store", rA.headers().firstValue("cache-control").orElse(""));
     assertFalse(rA.headers().firstValue("content-disposition").orElse("").contains(p.username));
@@ -1113,10 +1206,20 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
                     + copyB
                     + "\"}")
             .statusCode());
-    var rB = sendBytes("GET", "/api/public/profiles/" + p.username + "/resume", null, null, null, null, Map.of());
+    var rB =
+        sendBytes(
+            "GET",
+            "/api/public/profiles/" + p.username + "/resume",
+            null,
+            null,
+            null,
+            null,
+            Map.of());
     assertEquals(200, rB.statusCode());
     assertArrayEquals(docxB, rB.body());
-    assertEquals("attachment; filename=\"resume.docx\"", rB.headers().firstValue("content-disposition").orElse(""));
+    assertEquals(
+        "attachment; filename=\"resume.docx\"",
+        rB.headers().firstValue("content-disposition").orElse(""));
 
     // Page off -> resume 404 immediately.
     assertEquals(
@@ -1129,7 +1232,9 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
                     + copyB
                     + "\"}")
             .statusCode());
-    assertEquals(404, send("GET", "/api/public/profiles/" + p.username + "/resume", null, null).statusCode());
+    assertEquals(
+        404,
+        send("GET", "/api/public/profiles/" + p.username + "/resume", null, null).statusCode());
 
     // Re-enable page, then delete copyB -> stops immediately.
     assertEquals(
@@ -1143,12 +1248,16 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
                     + "\"}")
             .statusCode());
     assertEquals(200, send("DELETE", "/api/profile/resume/" + copyB, p.token, null).statusCode());
-    assertEquals(404, send("GET", "/api/public/profiles/" + p.username + "/resume", null, null).statusCode());
-    assertFalse(json(send("GET", "/api/public/profiles/" + p.username, null, null)).has("hasResume"));
+    assertEquals(
+        404,
+        send("GET", "/api/public/profiles/" + p.username + "/resume", null, null).statusCode());
+    assertFalse(
+        json(send("GET", "/api/public/profiles/" + p.username, null, null)).has("hasResume"));
   }
 
   @Test
-  void alertThreeStatesBeforeAndAfterAcceptingAndJudgeSweepSkipsInactiveDefaults() throws Exception {
+  void alertThreeStatesBeforeAndAfterAcceptingAndJudgeSweepSkipsInactiveDefaults()
+      throws Exception {
     switchOn();
     // 1. unset before accepting -> no default alert row, no mail.
     Person unset = createUser("al-unset", false, true);
@@ -1160,7 +1269,8 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
             Integer.class,
             unset.id));
     // Accepting starts default alert.
-    assertEquals(200, send("POST", "/api/auth/accept", unset.token, "{\"accepted\":true}").statusCode());
+    assertEquals(
+        200, send("POST", "/api/auth/accept", unset.token, "{\"accepted\":true}").statusCode());
     assertEquals(
         1,
         db.queryForObject(
@@ -1178,7 +1288,8 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
         409,
         send("PUT", "/api/account/email-alerts", unset.token, "{\"version\":9,\"enabled\":false}")
             .statusCode());
-    var offRes = send("PUT", "/api/account/email-alerts", unset.token, "{\"version\":0,\"enabled\":false}");
+    var offRes =
+        send("PUT", "/api/account/email-alerts", unset.token, "{\"version\":0,\"enabled\":false}");
     assertEquals(200, offRes.statusCode());
     assertFalse(json(offRes).path("enabled").asBoolean());
     assertEquals("off", json(offRes).path("choice").asString());
@@ -1208,16 +1319,21 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
         priorOff.id,
         Jobs.istDay(clock.instant()),
         accounts.now());
-    assertEquals(200, send("POST", "/api/auth/accept", priorOff.token, "{\"accepted\":true}").statusCode());
+    assertEquals(
+        200, send("POST", "/api/auth/accept", priorOff.token, "{\"accepted\":true}").statusCode());
     assertEquals(
         0,
         db.queryForObject(
             "SELECT count(*) FROM app.email_alert_default_schedule WHERE user_id=?",
             Integer.class,
             priorOff.id));
-    assertFalse(json(send("GET", "/api/account/email-alerts", priorOff.token, null)).path("enabled").asBoolean());
+    assertFalse(
+        json(send("GET", "/api/account/email-alerts", priorOff.token, null))
+            .path("enabled")
+            .asBoolean());
 
-    // 2b. Prior jobs.email_delivery_events (type='digest') with no preference row -> stays OFF after accepting.
+    // 2b. Prior jobs.email_delivery_events (type='digest') with no preference row -> stays OFF
+    // after accepting.
     Person priorEventOff = createUser("al-event-off", false, true);
     acceptOnly20261225(priorEventOff.id);
     db.update(
@@ -1226,7 +1342,8 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
         priorEventOff.id,
         accounts.now());
     assertEquals(
-        200, send("POST", "/api/auth/accept", priorEventOff.token, "{\"accepted\":true}").statusCode());
+        200,
+        send("POST", "/api/auth/accept", priorEventOff.token, "{\"accepted\":true}").statusCode());
     assertEquals(
         0,
         db.queryForObject(
@@ -1246,7 +1363,9 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
         explicitOn.id,
         accounts.now(),
         accounts.now());
-    assertEquals(200, send("POST", "/api/auth/accept", explicitOn.token, "{\"accepted\":true}").statusCode());
+    assertEquals(
+        200,
+        send("POST", "/api/auth/accept", explicitOn.token, "{\"accepted\":true}").statusCode());
     assertEquals(
         1,
         db.queryForObject(
@@ -1266,11 +1385,7 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     String offUrl = emailAlerts.offAddress(linked.id);
     String key = offUrl.substring(offUrl.indexOf("?key=") + 5);
     var linkRes =
-        send(
-            "POST",
-            AlertLinkController.PATH,
-            null,
-            "{\"key\":\"" + key + "\",\"enabled\":false}");
+        send("POST", AlertLinkController.PATH, null, "{\"key\":\"" + key + "\",\"enabled\":false}");
     assertEquals(200, linkRes.statusCode());
     assertEquals(
         "off",
@@ -1297,7 +1412,13 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
             staleDefault.id));
     // Verify the JudgeSweep query skips staleDefault while still not touching existing behavior.
     alertEntitlementRule = id -> false;
-    var eligible = judgeSweep.candidates(0, true, List.of(), Timestamp.from(clock.instant().minus(Duration.ofDays(30))), Timestamp.from(clock.instant()));
+    var eligible =
+        judgeSweep.candidates(
+            0,
+            true,
+            List.of(),
+            Timestamp.from(clock.instant().minus(Duration.ofDays(30))),
+            Timestamp.from(clock.instant()));
     assertFalse(eligible.contains(staleDefault.id));
   }
 
@@ -1352,14 +1473,16 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
         LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC));
     Person waiter = createUser("fair-waiter", true, true);
     db.update(
-        "INSERT INTO app.email_alert_default_schedule(user_id,opted_in_at,next_check_at,last_sent_at)"
+        "INSERT INTO"
+            + " app.email_alert_default_schedule(user_id,opted_in_at,next_check_at,last_sent_at)"
             + " VALUES (?,?,?,?)",
         waiter.id,
         Timestamp.from(clock.instant().minus(Duration.ofDays(3))),
         Timestamp.from(clock.instant().minus(Duration.ofDays(2))),
         Timestamp.from(clock.instant().minus(Duration.ofDays(5))));
     db.update(
-        "UPDATE app.email_alert_default_schedule SET next_check_at=?, last_sent_at=? WHERE user_id=?",
+        "UPDATE app.email_alert_default_schedule SET next_check_at=?, last_sent_at=? WHERE"
+            + " user_id=?",
         Timestamp.from(clock.instant().minus(Duration.ofDays(2))),
         Timestamp.from(clock.instant().minus(Duration.ofDays(1))),
         one.id);
@@ -1383,13 +1506,11 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
         db.queryForList(
             "SELECT id FROM app.users WHERE status='active' AND username NOT LIKE 'pp-%'",
             Long.class);
-    for (long id : otherActive)
-      db.update("UPDATE app.users SET status='locked' WHERE id=?", id);
+    for (long id : otherActive) db.update("UPDATE app.users SET status='locked' WHERE id=?", id);
     try {
       runPrivacyMailCampaignTest();
     } finally {
-      for (long id : otherActive)
-        db.update("UPDATE app.users SET status='active' WHERE id=?", id);
+      for (long id : otherActive) db.update("UPDATE app.users SET status='active' WHERE id=?", id);
     }
   }
 
@@ -1412,15 +1533,15 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     Person failUser = createUser("pm-fail", false, false);
     acceptOnly20261225(failUser.id);
     db.update(
-        "INSERT INTO app.users(email,email_verified_at,username,full_name,created_at,last_login_at,profile_prompt_ack_at,status)"
+        "INSERT INTO"
+            + " app.users(email,email_verified_at,username,full_name,created_at,last_login_at,profile_prompt_ack_at,status)"
             + " VALUES ('pp-pm-locked@example.test',?,'pp-pm-locked','Locked',?,?,?,'locked')",
         accounts.now(),
         accounts.now(),
         accounts.now(),
         accounts.now());
     long lockedId =
-        db.queryForObject(
-            "SELECT id FROM app.users WHERE username='pp-pm-locked'", Long.class);
+        db.queryForObject("SELECT id FROM app.users WHERE username='pp-pm-locked'", Long.class);
     acceptOnly20261225(lockedId);
 
     // Seed 41 more eligible pending users (total 42 eligible).
@@ -1458,8 +1579,7 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     assertFalse(countRes.body().contains("pm-u0"));
 
     // Without fresh step-up -> 428 step_up_required.
-    db.update(
-        "UPDATE jobs.admin_sessions SET step_up_until=NULL WHERE account_id=?", owner.id);
+    db.update("UPDATE jobs.admin_sessions SET step_up_until=NULL WHERE account_id=?", owner.id);
     assertEquals(
         428,
         send(
@@ -1487,7 +1607,8 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
                 Map.of("X-Naukri247-Admin", "1"))
             .statusCode());
 
-    // Send 10 (first one fails after reservation and must NOT be sent twice), stop, restart, resume.
+    // Send 10 (first one fails after reservation and must NOT be sent twice), stop, restart,
+    // resume.
     NEXT_MAIL_ERROR = new IllegalStateException("provider down");
     privacyMail.sendOne();
     NEXT_MAIL_ERROR = null;
@@ -1529,12 +1650,14 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     assertEquals(9, SENT_MAILS.size());
     switchOn();
 
-    // Fresh instance simulates process restart and keeps state + 40/day cap (10 reserved + 30 more).
+    // Fresh instance simulates process restart and keeps state + 40/day cap (10 reserved + 30
+    // more).
     var restarted = new PrivacyMailCampaign(accounts, settings, environment);
     for (int i = 0; i < 35; i++) restarted.sendOne();
     assertEquals(39, SENT_MAILS.size()); // 1 failed + 39 accepted = 40 daily cap!
 
-    // Next IST day sends the remaining 2 and marks done; no duplicate addresses, failUser never retried.
+    // Next IST day sends the remaining 2 and marks done; no duplicate addresses, failUser never
+    // retried.
     clock.advance(Duration.ofDays(1));
     for (int i = 0; i < 5; i++) restarted.sendOne();
     assertEquals(41, SENT_MAILS.size());
