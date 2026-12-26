@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -16,7 +17,7 @@ func TestPublicationEvidence(t *testing.T) {
 	if p.PostedAt == nil || p.PostedAt.UTC().Format(time.RFC3339) != "2024-02-29T19:00:00Z" {
 		t.Fatal(p)
 	}
-	p.LabelledDates("Posted: 2024-03-02")
+	p.LabelledDates("Posted: 2024-03-04")
 	if !p.DateConflict || p.PostedAt != nil {
 		t.Fatal(p)
 	}
@@ -45,6 +46,47 @@ func TestScopedHTMLDates(t *testing.T) {
 		}
 		if day != tc.day {
 			t.Errorf("%q got %s want %s", tc.body, day, tc.day)
+		}
+	}
+}
+
+func TestJobPageSources(t *testing.T) {
+	const h = `<h1 class="text-2xl">Data Engineer</h1>`
+	const pushes = `<script>self.__next_f.push([1,"7:{\"title\":\"Data Engineer\",\"slug\":\"data-engineer\",\"publish_"])</script><script>self.__next_f.push([1,"date\":\"2026-08-19\",\"updated_at\":\"2026-11-01\"}\n"])</script>`
+	for _, tc := range []struct{ body, want string }{
+		{h + `<p class="text-sm mb-6">2026-08-19</p><div>Category</div>`, "2026-08-19"},
+		{h + "<p>Starts 2026-08-19</p><p>2026-08-19</p>", ""},
+		{h + pushes, "2026-08-19"},
+		{h + strings.ReplaceAll(pushes, "data-engineer", "other-job"), ""},
+		{h + `<section><h2>Recent jobs</h2><h3>QA Engineer</h3><p>Posted: 2026-01-01</p></section>`, ""},
+		{h + `<section><h2>QA Engineer</h2><time itemprop="datePosted" datetime="2026-01-01"></time></section>`, ""},
+		{`<meta property="article:published_time" content="2025-01-05">` + h + `<p>Posted: 2024-01-01</p>`, "2024-01-01"},
+		{`<meta property="article:published_time" content="2025-01-05">` + h, "2025-01-05"},
+		{h + `<script type="application/json">{"job":{"title":"Data Engineer","slug":"data-engineer","publishDate":"2021-05-11"}}</script>`, "2021-05-11"},
+	} {
+		p := Posting{Title: "Data Engineer", ApplyURL: "https://jobs.example/vacancy/data-engineer"}
+		p.DetailDates([]byte(tc.body))
+		day := ""
+		if p.PostedAt != nil {
+			day = p.PostedAt.Format(time.DateOnly)
+		}
+		if day != tc.want {
+			t.Errorf("%q got %s want %s", tc.body, day, tc.want)
+		}
+	}
+}
+func TestAdjacentPublicationDays(t *testing.T) {
+	for _, tc := range []struct{ a, b, want string }{
+		{"2025-03-01", "2025-02-28", "2025-02-28"},
+		{"2025-03-01T00:30:00+05:30", "2025-02-28T21:00:00Z", "2025-02-28"},
+		{"2025-03-01T02:30:00Z", "2025-02-28T21:00:00Z", ""},
+		{"2025-03-01", "2025-02-27", ""},
+	} {
+		p := Posting{}
+		p.OfferDate("label", tc.a)
+		p.OfferDate("label", tc.b)
+		if tc.want == "" && (!p.DateConflict || p.PostedAt != nil) || tc.want != "" && (p.PostedAt == nil || p.PostedAt.Format(time.DateOnly) != tc.want) {
+			t.Errorf("%+v got %+v", tc, p)
 		}
 	}
 }

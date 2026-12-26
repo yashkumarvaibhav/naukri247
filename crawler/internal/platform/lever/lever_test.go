@@ -36,6 +36,9 @@ func TestFetchIncludesDescription(t *testing.T) {
 	if res.Postings[0].DescriptionPlain == "" || len(res.Postings[0].Locations) != 2 {
 		t.Fatalf("%+v", res.Postings[0])
 	}
+	if p := res.Postings[0]; p.PostedAt == nil || p.PostedAt.UnixMilli() != 1700000000000 || p.DateEvidence != "lever.createdAt" {
+		t.Fatal(p)
+	}
 	if res.Postings[0].Employment != "Full-time" || res.Postings[0].Department != "Engineering" || res.Postings[0].Team != "Platform" {
 		t.Fatalf("employment %q department %q team %q", res.Postings[0].Employment, res.Postings[0].Department, res.Postings[0].Team)
 	}

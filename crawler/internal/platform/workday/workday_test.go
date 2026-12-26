@@ -24,7 +24,7 @@ func TestFacetPaginationAndDetail(t *testing.T) {
 			return
 		}
 		if strings.Contains(r.URL.Path, "/job/") {
-			_, _ = w.Write([]byte(`{"jobPostingInfo":{"title":"Software Engineer","jobDescription":"<p>Build GPUs</p><ul><li>CUDA</li></ul>","location":"Bengaluru","country":{"descriptor":"India"},"timeType":"Full time","externalUrl":"https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/Bengaluru/Software-Engineer_JR1","jobReqId":"JR1"}}`))
+			_, _ = w.Write([]byte(`{"jobPostingInfo":{"postedOn":"Posted 5 Days Ago","startDate":"2026-12-21","title":"Software Engineer","jobDescription":"<p>Build GPUs</p><ul><li>CUDA</li></ul>","location":"Bengaluru","country":{"descriptor":"India"},"timeType":"Full time","externalUrl":"https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/Bengaluru/Software-Engineer_JR1","jobReqId":"JR1"}}`))
 			return
 		}
 		body, _ := io.ReadAll(r.Body)
@@ -58,6 +58,9 @@ func TestFacetPaginationAndDetail(t *testing.T) {
 	p := res.Postings[0]
 	if err := (Source{}).Detail(ctx, c, platform.Board{Tenant: "nvidia", Site: "NVIDIAExternalCareerSite", WD: "wd5"}, &p); err != nil {
 		t.Fatal(err)
+	}
+	if p.PostedAt == nil || p.PostedAt.Format(time.DateOnly) != "2026-12-21" {
+		t.Fatal(p)
 	}
 	if !strings.Contains(p.DescriptionPlain, "CUDA") || p.RequisitionID != "JR1" || p.Employment != "Full time" {
 		t.Fatalf("%+v plain %q", p, p.DescriptionPlain)

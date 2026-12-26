@@ -113,3 +113,13 @@ func TestDatesStayInInlineJob(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestLocalActionsStayInline(t *testing.T) {
+	for _, href := range []string{"#", base, "javascript:void(0)"} {
+		body := strings.Replace(vacancy("Data Engineer", 7), "/openings/detail?id=7", href, 1) + "<button>Apply now</button>"
+		r := parse(t, "page", body, nil)
+		if r.Truncated || len(r.Postings) != 1 || r.Postings[0].ApplyURL != base || !r.Postings[0].SharedApply {
+			t.Fatal(r)
+		}
+	}
+}
