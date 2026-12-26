@@ -10,6 +10,7 @@ import (
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/jsonld"
 	"golang.org/x/net/html"
 )
 
@@ -201,7 +202,7 @@ func radancyDetail(b platform.Board, p *platform.Posting, read request) error {
 			continue
 		}
 		var j radancyJob
-		if json.Unmarshal([]byte(n.FirstChild.Data), &j) != nil || j.Type != "JobPosting" {
+		if json.Unmarshal([]byte(jsonld.EscapeStringControls(n.FirstChild.Data)), &j) != nil || j.Type != "JobPosting" {
 			continue
 		}
 		if job.Type != "" {

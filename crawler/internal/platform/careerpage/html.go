@@ -649,7 +649,20 @@ func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
 	text := strings.TrimSpace(s.body.String())
 	hasDetailApply := apply.MatchString(text) || s.action || asideHasAction(root)
 	if jobMarkup.MatchString(raw) {
-		jobs, broken := jsonld.ParseJobPostings(raw, p.ApplyURL, time.Now())
+		// ParseJobPostings takes HTML. Pass only the JSON-LD scripts so the
+		// quoted-string scan never crosses HTML attributes or script boundaries.
+		var scripts strings.Builder
+		for n := range root.Descendants() {
+			if n.Type != html.ElementNode || n.Data != "script" || !strings.EqualFold(strings.TrimSpace(attr(n, "type")), "application/ld+json") {
+				continue
+			}
+			scripts.WriteString(`<script type="application/ld+json">`)
+			if n.FirstChild != nil {
+				scripts.WriteString(jsonld.EscapeStringControls(n.FirstChild.Data))
+			}
+			scripts.WriteString("</script>")
+		}
+		jobs, broken := jsonld.ParseJobPostings(scripts.String(), p.ApplyURL, time.Now())
 		if !broken && len(jobs) == 1 {
 			d := jobs[0]
 			dtInfo := parseTitle(d.Title)
