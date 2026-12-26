@@ -2,7 +2,7 @@
 
 ## Progress
 
-2026-12-27 follow-up. Added synthetic title, duty and technical-domain regressions before changing the filter. Run 52023642813 failed at the race test step. Added further action-object checks and a stored-text parity test. Run 52024827053 on 3472652 exposed physical testing and billing-domain regressions. Added synthetic coverage and narrowed both rules. CI pending.
+2026-12-27 follow-up. Added synthetic title, duty and technical-domain regressions before changing the filter. Run 52023642813 failed at the race test step. Added further action-object checks and a stored-text parity test. Run 52024827053 on 3472652 exposed physical testing and billing-domain regressions. Added synthetic coverage and narrowed both rules. [Run 52025764045](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52025764045) passed on 93e7e52. No release.
 
 Original work on 2026-12-26. Synthetic regressions and benchmark rows pushed first. Rules and stored-job preview passed CI on 567700a. No release.
 
@@ -13,6 +13,20 @@ The earlier trade gate decided from a single match in either direction. It could
 - `crawler/internal/filter/trades.go` recognizes construction and utility disciplines, office operations, field sales, billing and clerical occupations, workshop and factory quality, purchasing and stock handling. A named technical role can establish scope independently of the trade. An environment suffix alone no longer names an occupation.
 - `tech.go` and `occupations.go` route ambiguous listings to duties. The observed path removes employer boilerplate and uses the JD splitter. It checks the object of testing, configuration, support, UI design, coding and automation. Seniority alone cannot turn bare testing into software QA. A bare test role without enough evidence remains unsure.
 - `trades_test.go` uses invented descriptions and titles. `internal/store/mixed_duties_test.go` compares complete fresh and stored decisions through the existing compressed-text preview helper, including drops. No changes to preview, incomplete-list handling, migrations, thresholds or benchmark fixtures.
+
+### GitHub Actions evidence
+
+Used `git push`, `gh run list -b task/nontech-trades-main`, `gh run view` with the numbered runs, and these watches.
+
+```sh
+gh run watch 52023642813 --interval 30 --exit-status
+gh run watch 52024827053 --interval 30 --exit-status
+gh run watch 52025764045 --interval 30 --exit-status
+```
+
+- fe3887e introduced failing synthetic tests before any rule edits. The test step failed on 52023642813.
+- af41800 added the parity and action tests before 3472652. The two commits went up together. Failed test output for job 160857295928 showed that physical testing could reach analytics and a billing product could mask technical leadership.
+- 93e7e52 limits billing to occupational phrases and removes physical testing as a standalone technical hint. Job 160860246572 passed vet, staticcheck, gosec, govulncheck, the race suite, classifier benchmark, extraction sample, publication preview and company calibration, and linux/amd64 and linux/arm64 builds. GitHub warned about Node 20 actions. Workflow edits are outside scope.
 
 ### Reproduction and limits
 

@@ -661,12 +661,21 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   A weak department or board placeholder (bare platform, engineering, helpdesk, analytics, security, or AI)
   supplies supporting evidence. When observed role evidence is insufficient, retain the posting as
   `tech_unsure` with the appropriate general sub-domain. Keep it unpublished unless the resolver below accepts it (D-180).
-  Explicit civil, structural, transport infrastructure, water, building services, building architecture,
-  BIM, drafting, environmental, field sales, leasing, interior design, guarding and office administration
-  titles decide at listing time. Neither a department nor description can rescue them. Preserve a technical
-  task in the title, including software development, data work, API automation, GIS, enterprise modules,
-  software product and engineering management, and electronics. Bare electrical, test and quality engineers,
-  project managers and architects still need evidence. Rules version 6 uses the existing board refresh.
+  Decide clear physical and office occupations at listing time, including construction, structural and
+  transport infrastructure, water, building services and architecture, utilities, BIM, drafting,
+  interior design, environmental work, field sales, leasing, guarding,
+  administration, billing, clerical work, workshop and factory quality, purchasing and stock handling.
+  Department and tool mentions cannot override those occupations. A software environment alone
+  supplies no environmental evidence. Front office and public services can name application domains.
+  Preserve explicit technical roles including software, data, IT, security, GIS, enterprise modules,
+  software products, engineering management, automation and electronics. For a trade with a technical hint, look for actual
+  application support, configuration, software UX design, testing, coding, automation or hardware
+  validation in duties after removing employer prose. Drawing tools and generic software use do
+  not qualify. Bare test engineering (including seniority variants) needs duties. Mobile testing
+  and board bring-up qualify. Insufficient evidence for a bare test engineer remains unsure.
+  Bare electrical and quality engineers, project managers and architects still need evidence.
+  Use the same classifier for new text and stored publication preview. Retain the existing rules
+  version 6 refresh and detail reuse policy.
   `naukri247 publication-preview` emits JSON Lines for all rows in `jobs.jobs` from a read-only snapshot,
   including unchanged and unpublished jobs. Compare stored and proposed decisions, reasons and labels
   separately from current publication status. Published-only hold manifests retain their existing scope.
