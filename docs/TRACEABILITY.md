@@ -1741,3 +1741,19 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
   date repair from board observations. `TestPublicationAssessment` and
   `TestStoredCareerCardAndRecovery` check first seen, preserved IDs, hold, search date,
   preview, idempotence and confirmation. [Reader matrix and runbook](reports/career-card-details.md).
+
+### Publication dates on reposted jobs
+
+- **CR-3, CR-4, CR-7.** `platform.Posting.OfferTime` and `MergeDate` retain the
+  earliest explicit job publication and annotate distinct days with `+reposted`.
+  `TestRepostedPhenom`, `TestEmbeddedAndMarkupRepost`, `TestRepostedBreezy`,
+  `TestRippleRepost`, `TestModernDateFallback` and `TestRepostOrderAndFallback`
+  check both orders and matching. Ashby keeps its separate `publishedAt` rule.
+- **CR-1, CR-7.** `publication_fact.go`, `publication_state.go` and careerpage's
+  HTML and JSON readers bind neighbouring facts to one job. See
+  `TestLocalPublicationLabels`, `TestNeighbourDatesStayLocal`,
+  `TestEmptyLabelCannotBorrowDeadline`, `TestOwnCreationFallback`,
+  `TestInlineJobStateFallback` and `TestCreationIsNotGenericPublication`.
+- **CR-7, CR-8, CR-17.** `TestRepostPreviewProtectsStoredDate` distinguishes a
+  proposed fill with repost evidence from a protected stored-date mismatch.
+  [Per-reader audit and recovery outcomes](reports/career-card-details.md).

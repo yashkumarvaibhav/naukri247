@@ -2,8 +2,12 @@
 
 ## Progress
 
-- Complete on `task/career-card-details`. [Actions 51989446624, attempt 5](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51989446624/attempts/5)
-  passed on code `7fc2af1`. The final report update changes documentation only.
+- Repost follow-up on `task/career-card-details`. Merged `origin/main` at `c677081`
+  once in `1380b4b`, including its database-trip test and upstream roster. The
+  seed file is identical to that main revision. Regression commit `43e04b0`
+  started Actions 51998930315 before implementation.
+- Prior iteration. [Actions 51989446624, attempt 5](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51989446624/attempts/5)
+  passed on code `7fc2af1`. The next commit updated only the report.
 
 - Started at `b2517bb` on `task/career-card-details`. The first synthetic commit
   `c0b0331` reproduced stub acceptance and false freshness in Actions 51985858070.
@@ -23,44 +27,58 @@ measure coverage or date accuracy on production boards.
 `publish_date`, `publishDate`, `published_at`, `datePosted` and `postingDate`.
 “Scoped HTML” includes job attributes, labelled dates, posting-specific time and
 microdata, matched JSON state and a complete day in the element immediately below the
-job heading. A page timestamp is weakest and needs a proven single detail.
+job heading. A page timestamp needs a proven single detail. Job creation ranks below publication evidence.
 All readers reject placeholder years, ambiguous unsupported dates and relative ages.
 
-| Reader | Primary field or evidence | Fallback | Excluded or unknown |
+| Reader | Job publication field | Fallback | Repost audit and limits |
 |---|---|---|---|
-| Career page, page | Own section or proved direct detail | Scoped HTML, matching JobPosting or streamed state | Neighbouring jobs, footer, unproved details |
-| Career page, links | Detail JobPosting or scoped HTML | Own card date | Other cards, general list metadata |
-| Career page, JSON | Original publication or row aliases | Labelled description | Generic creation, date, edit and start fields |
-| Greenhouse | `first_published` or explicit original field | `published_at`, aliases or matching detail | `updated_at` alone |
-| Lever | `publishedAt` or aliases | `lever.createdAt` as conservative lower bound | No valid timestamp |
-| Ashby | RFC3339 `publishedAt` (last publication) | Legacy `publishedDate`, aliases | Invalid current stamp without fallback |
-| Workday | Detail `jobPostingInfo.startDate` | Absolute `postedOn`, `datePosted`, `postedDate`, aliases | Today, yesterday, exact-looking or approximate day ages |
-| SmartRecruiters | `releasedDate` | Aliases | Robots restriction remains, no repair requests |
-| Workable | `published_on` | Aliases | Missing publication |
-| Eightfold | `postedTs` in seconds | Matching position detail, aliases | Creation and update timestamps |
-| Phenom | `postedDate` including compact zone | Requisition-matched JobPosting or validated embedded job | Created, updated and end dates |
-| Freshteam | Matched JobPosting `datePosted` including UTC text | Scoped HTML on list card and detail | Wrong tenant or job, unverified detail |
-| Zoho Recruit | Explicit publication or `Date_Opened` | Unique matching detail record, scoped HTML or description label | Duplicate or mismatched record |
-| Keka | `publishedOn` | Aliases or description label | Year one, `publishedSinceDays` |
-| Recruitee | Feed `published-at` | `published_at` | No valid feed stamp |
-| Teamtailor | RSS `pubDate` | Existing RFC1123 variants | Invalid required feed data still fails safely |
-| JSON-LD | Each JobPosting's `datePosted` | Publication aliases, labelled description | `validThrough`, unrelated objects |
-| JSON-LD Radancy and Paradox | Verified JobPosting as above | Same object only | Unverified detail |
-| Enterprise Radancy | JobPosting `datePosted` | Aliases | Ambiguous JobPosting |
-| Oracle | `ExternalPostedStartDate` | `PostedDate`, aliases | Generic start date |
-| SAP SuccessFactors | Classic job date, explicit detail field or JobPosting | Posting labels with locale-aware numeric parsing | Ambiguous day/month without locale |
-| RippleHire | `jobPostingDate` | Aliases | No publication in matching record |
-| BambooHR | `datePosted` | Aliases on job opening | Missing posting date |
-| Breezy | `published_date` | Aliases or detail JobPosting | Generic modification fields |
-| Kula | Verified detail JobPosting | Same-object publication aliases | No job-specific date |
+| Career page, page | Own section or proved direct detail | Matched embedded `createdAt` or `created_at` last | Merge local explicit dates. No sibling, footer or unproved detail evidence. |
+| Career page, links | Detail JobPosting and scoped HTML | Own card, then matched creation last | Compare the card and detail within the same link. |
+| Career page, JSON | Row aliases and labelled description | `careerpage.createdAt` last | Earliest explicit field within one record. No generic date, edit or start. |
+| Greenhouse | `first_published`, original publication metadata | `published_at`, aliases, matching detail | Compare explicit dates by ID. `updated_at` is correction evidence only. |
+| Lever | `publishedAt` or aliases | `lever.createdAt` last | Reconcile explicit fields. Creation does not establish a repost. |
+| Ashby | RFC3339 `publishedAt` | Legacy `publishedDate`, then aliases | Deliberate exception. Keep the documented last publication. |
+| Workday | Detail `jobPostingInfo.startDate` | Absolute `postedOn`, `datePosted`, `postedDate`, aliases | Reconcile list and matched detail. Ignore ages. |
+| SmartRecruiters | `releasedDate` | Aliases | Compare a matching detail ID when available. Robots restriction remains, no repair requests. |
+| Workable | `published_on` | Aliases | Single record, reconcile explicit aliases. |
+| Eightfold | `postedTs` in seconds | Matching detail, aliases | Removed the list-first short circuit. Ignore creation and updates. |
+| Phenom | `postedDate` including compact zone | Requisition-matched markup and validated embedded job | Reconcile all three. Reject unrelated embedded IDs, end dates and changes. |
+| Freshteam | JobPosting `datePosted` including UTC | Scoped card and detail | Compare only the matching tenant and posting. |
+| Zoho Recruit | Explicit fields and `Date_Opened` | Unique matching detail, scoped HTML or description | Removed the list-first short circuit on details already read. Reject duplicate detail IDs. |
+| Keka | `publishedOn` | Aliases or description label | Compare within the record. Ignore year one and `publishedSinceDays`. |
+| Recruitee | Feed `published-at` | `published_at` | Compare both names within one offer. No creation fallback. |
+| Teamtailor | RSS `pubDate` | RFC1123 variants | One required feed field, no list/detail reconciliation. Invalid feed still fails safely. |
+| JSON-LD | JobPosting `datePosted` | Publication aliases and description label | Compare within one object. Ignore `validThrough` and other objects. |
+| JSON-LD Radancy and Paradox | Verified detail JobPosting | Same-object aliases | No list publication field. Keep existing identity proof. |
+| Enterprise Radancy | JobPosting `datePosted` | Aliases | Compare within a unique JobPosting. Ambiguous markup fails. |
+| Oracle | `ExternalPostedStartDate` | `PostedDate`, aliases | Compare list and verified detail fields. Ignore generic starts. |
+| SAP SuccessFactors | Classic job date, detail field or JobPosting | Locale-aware posting labels | Compare list and detail even with an existing list date. Unsupported numeric orders stay unknown. |
+| RippleHire | `jobPostingDate` | Aliases | Reconcile list and matched JobSeq detail instead of overwriting. |
+| BambooHR | `datePosted` | Aliases on job opening | Compare list with verified job opening. Reject a different supplied opening ID. |
+| Breezy | `published_date` | Detail JobPosting, aliases | Compare matching list and detail dates. Ignore generic changes. |
+| Kula | Verified detail JobPosting | Same-object aliases | Single detail, no second list date. |
 
-The deliberate reductions from the base are Greenhouse edits, Workday relative ages,
-placeholders and the career JSON fallbacks that do not establish publication. Those
-include `created*`, `updated*`, `modified*`, `lastModified`, `lastUpdated`, generic
-`date`, `startDate` and month-only values that formerly manufactured the first day.
-Structural field counts remain separate. Explicit original dates outrank republication.
-Unresolved contradictions or failed job binding can also withhold an unsafe value.
-Lever creation is the only creation fallback. It may predate public availability.
+Within a proved job, differing explicit publication days select the earliest and
+append `+reposted` to the winning evidence. The synthetic Phenom pair selects
+2026-09-29 over 2026-11-25. The Breezy pair selects 2026-09-10 over 2026-12-12.
+Equal instants expressed in different zones are one observation. A job-specific
+date takes precedence over a title-adjacent day or page-level timestamp. Those
+fallbacks do not prove a repost. The earliest known day can still be later than
+the original if an employer publishes only its latest date.
+
+A label can share a line with icons, comments or another fact, or stand beside
+its value through simple wrappers. A missing value cannot skip over closing,
+last, updated, joining, walk-in or validity labels. Both numeric orders are
+validated. For example 28/10/2026 and 10/28/2026 both resolve to October 28.
+An ambiguous 10/09/2026 casts no independent vote. Another bound date can
+supply the day. The section boundary still stops evidence from another job.
+
+The intentional exclusions versus the base are Greenhouse edits, Workday ages,
+placeholders and unproved generic JSON fields such as `created`, `createdOn`,
+`updated*`, `modified*`, `lastModified`, `lastUpdated`, `date`, `startDate` and
+month-only values. Structural field counts remain separate. Only Lever and
+employer career records have a creation fallback. Creation can predate public
+availability. It never wins over a known publication or counts as a repost.
 
 ## Recovery runbook
 
@@ -104,7 +122,7 @@ observation consequences and is not the preview.
 | `unchanged` | Both stored dates already agree to database precision. No write. |
 | `after_first_seen` | Proposed day exceeds first seen in IST without accepted republication evidence, or is in the future. No write. |
 | `unsupported` | A matched job has no usable public date. Preserve existing values. |
-| `conflict` | Evidence disagrees with itself or a protected stored value. Review separately. |
+| `conflict` | Stored source and canonical dates disagree, a proposed date would replace a protected date, or evidence is unresolved. Distinct verified publication days alone do not cause this status. |
 | `identity_conflict` | Source ID or normalized title differs. No write. |
 | `shared_review` | A change could affect another source of this canonical job. No write. |
 | `duplicate` | More than one returned posting has the selected key. No write. |
@@ -149,6 +167,8 @@ conflicting historic estimate or generic edit needs review.
   work. The alert discovery window remains based on first seen.
 
 ## Verification
+
+### Earlier iteration
 
 Only GitHub Actions runs builds, lint, race tests and PostgreSQL fixtures. Local work
 used source inspection, gofmt, git diff --check, git commits and pushes, and numbered

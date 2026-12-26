@@ -418,16 +418,26 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   `posted_at` and the search date, without changing canonical IDs, first seen, a date already stored,
   source confirmation, or alerts' new-listing window. A later response that omits the date or repeats
   a sentinel does not clear or replace a known date. A 304 remains a source confirmation.
-  **Publication evidence (CR-3, CR-7, CR-9, CR-17).** For all readers, prefer original
-  publication, then explicit job publication fields or job-local labels. A whole date
-  immediately below the matched title is evidence within that role only. Ignore related
-  roles, edits, expiry, joining dates, relative ages, incomplete dates and placeholders.
-  Workday detail `jobPostingInfo.startDate` means posting start. Lever `createdAt` is
-  a separately labelled conservative fallback to `publishedAt`. Generic JSON creation
-  and start fields are excluded. These rules supersede EX-A3's Workday age conversion.
-  An adjacent civil day with different offsets or day-only precision is compatible.
-  Prefer stronger evidence and then the earlier day. Unresolved conflicts stay unknown.
-  Page-level publication metadata is last resort on a verified single detail only.
+  **Publication evidence (CR-3, CR-7, CR-9, CR-17).** When two explicit publication
+  days belong to the same source ID, job record or verified detail, take the earliest day
+  regardless of the gap or observation order. Append `+reposted` to the selected evidence
+  for distinct days. Equal instants with different offsets are one observation. On the
+  same day prefer stronger evidence. Keep Ashby's documented last-publication rule.
+  Never combine uncertain identities or dates from neighbouring jobs. A repost flag
+  cannot authorize a change to an existing stored date or bypass first-seen checks.
+
+  Match job-local publication labels directly to their value, including adjacent
+  elements or single wrappers. A slash date needs a unique valid calendar reading,
+  equal interpretations, or corroborating evidence within that job. Keep established
+  source-specific locale rules. Never search past intervening text for a date. Ignore
+  edits, closing, expiry, joining, walk-in, relative ages, incomplete dates and placeholders.
+  Workday detail `jobPostingInfo.startDate` means posting start. These rules supersede
+  EX-A3's Workday age conversion. A whole date immediately below the matching title
+  is a fallback within that role. Page publication metadata needs a proven single detail.
+  Use `lever.createdAt` or `careerpage.createdAt` only as a final conservative lower
+  bound on the corresponding reader. Employer career records can supply `createdAt`
+  or `created_at` in JSON or matched embedded state. Exclude generic `date`, `startDate`,
+  other creation names and all update or modification fields.
 
   Normal refreshes preserve populated source and canonical dates. Guard new fills against
   the stored first-seen day in India, except documented Ashby last-publication evidence.
