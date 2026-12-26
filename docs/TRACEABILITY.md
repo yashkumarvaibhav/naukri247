@@ -10,6 +10,13 @@ the code is and which tests prove it. Auditors check it against the code._
 | LJ-11, CR-1, CR-5, CR-6, CR-9, CR-17 | `crawl/run.go`, `store/apply.go`, `store/store.go` | `TestPartialListConfirmation`, `TestPartialEnterpriseStoredText`, `TestCareerPageRefreshAndAdmission`, `TestPartialPhenomPublication`, `TestPartialListVisibilityAndClosure` |
 | CR-1, CR-3, CR-4, CR-5 | `platform/enterprise/oracle.go`, `crawl/run.go`, `crawl/enterprise.go` | `TestOracleOfficeTowns`, `TestOracleTownCatchup`, [report](reports/partial-lists.md) |
 
+## Trade titles · 2026-12-26
+
+| Requirements | Implementation under `crawler/` | Evidence |
+|---|---|---|
+| CR-6 title precedence and refresh | `internal/filter/{trades,tech,occupations,version}.go` | `internal/filter/trades_test.go`, synthetic rows in `internal/filter/testdata/labeled_titles.csv` |
+| CR-6 stored decisions | `cmd/naukri247/main.go` publication-preview and `internal/store/reclassify_preview.go` | `TestPublicationPreviewIncludesUnpublishedAndUnchanged`, `TestReclassifyPreviewAndPlan`, [report](reports/nontech-trades.md) |
+
 ## Radancy · 2026-12-26
 
 | Requirements | Implementation under `crawler/` | Evidence |
