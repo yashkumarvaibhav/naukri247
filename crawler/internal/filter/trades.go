@@ -12,11 +12,12 @@ var tradeWork = rx(`(?i)\b(?:` +
 	`|bim|building information model(?:l?ing)?|revit|autocad|cad (?:technicians?|designers?|operators?|drawings?|modellers?|modelers?)|dra(?:ft|ught)(?:ing|ers?|sman|smen|sperson)` +
 	`|environmental|environment (?:consultant|specialist|engineer)|environment$|air quality|ecology|ecologists?|public health|sustainability` +
 	`|field[- ]sales|sales\s*[-–,:/]\s*field|leasing|leases?|tenancy|property management` +
-	`|vigilance|guarding|physical security|security personnel|security (?:guards?|officers?|supervisors?)|watchman` +
+	`|security personnel|security (?:officers?|supervisors?)|watchman` +
 	`|(?:front|back) office|office (?:administrative|admin(?:istration|istrators?)?|assistants?|managers?)|admin(?:istrative)? (?:support|assistants?|officers?|executives?|coordinators?)` +
 	`)\b`)
 
 var (
+	guardWork  = rx(`(?i)\b(?:vigilance|guarding|physical security|security guards?)\b`)
 	moduleWork = rx(`(?i)\b(?:gis|geospatial|oracle (?:fusion|ebs|erp|scm|hcm|financials|functional|cloud|wms|modules?))\b`)
 	tradeTech  = rx(`(?i)\b(?:software|developers?|programmers?|saas|apis?|data (?:science|analytics|architect|platform|analyst|engineering|management|visuali[sz]ation)|analytics|wms|oracle|robotics|electronics|eda|vlsi|semiconductors?|silicon|chips?|cyber|infosec|front[- ]?end|machine learning|sde|swe|sdet|automation testing|test automation|network engineer|information systems|database|digital products?|applications? support|it support)\b`)
 	bareTest   = rx(`(?i)^test engineer$`)
@@ -26,9 +27,12 @@ var (
 // engineer) and over department or JD evidence. Preserve explicit technical
 // work even when the product serves a trade or a sales team.
 func tradeDecision(title string) (Decision, bool) {
-	if !tradeWork.MatchString(title) {
+	if !tradeWork.MatchString(title) && !guardWork.MatchString(title) {
 		return Decision{}, false
 	}
+	// A guarding phrase may overlap a tech role ("physical security
+	// analyst"). Only independent technical work can override it.
+	title = guardWork.ReplaceAllString(title, " ")
 	roles := titleSubdomains(title)
 	if !tradeTech.MatchString(businessDeveloper.ReplaceAllString(title, "")) &&
 		!explicitTechTitle.MatchString(title) && !moduleWork.MatchString(title) && !hasHardwareRole(without(roles, "cad_eda")) {

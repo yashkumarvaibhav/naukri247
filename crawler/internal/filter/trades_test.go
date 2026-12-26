@@ -10,7 +10,7 @@ func TestTradeTitlesDecideBeforeDuties(t *testing.T) {
 		"Electrical Engineer (Building Services)", "Architectural Draftsperson", "Building Architect II",
 		"BIM Coordinator", "CAD Engineer - Industrial Buildings and Structures", "Environmental Field Sales Engineer", "CAD Drawing Technician", "Air Quality Advisor", "Environmental Planner",
 		"Regional Field Sales Executive", "Lease Administration Analyst", "Leasing Officer",
-		"Interior Design Lead", "Vigilance and Security Officer", "Guarding Supervisor",
+		"Interior Design Lead", "Vigilance and Security Officer", "Guarding Supervisor", "Physical Security Analyst - Sites",
 		"Office Administration Lead", "Administrative Support Coordinator",
 	} {
 		for _, d := range []Decision{
@@ -31,7 +31,7 @@ func TestTradeTitleTechnicalWork(t *testing.T) {
 		"SAP Functional Consultant - Manufacturing and Warehouse", "Oracle Fusion Analyst - Leasing",
 		"WMS Support Engineer - Warehouse Operations", "Warehouse Engineering Manager",
 		"Product Manager - Field Sales SaaS", "Bridge Monitoring Firmware Engineer",
-		"HVAC Embedded Systems Engineer", "EDA CAD Engineer", "Robotics Developer - Building Services", "Bridge Controller PCB Design Engineer", "Vehicle Software Developer - Roads",
+		"HVAC Embedded Systems Engineer", "EDA CAD Engineer", "Physical Security Software Developer", "Robotics Developer - Building Services", "Bridge Controller PCB Design Engineer", "Vehicle Software Developer - Roads",
 	} {
 		d := ClassifyWithBoilerplate(title, "", "", nil)
 		if !d.Keep || d.Unsure || d.NeedsJD {
