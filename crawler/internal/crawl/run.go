@@ -843,6 +843,11 @@ func (opt Options) ownPage(b seed.Board, history sourceHistory) careerpage.Sourc
 		}
 		return history.excluded[p.ListSignature] || history.excluded["location:"+p.ListSignature]
 	}}
+	if b.Site == "page" {
+		for id, info := range history.sources {
+			source.Remember(id, info.ApplyNorm)
+		}
+	}
 	if opt.careerDetails != nil {
 		counter, _ := opt.careerDetails.LoadOrStore(strings.ToLower(b.Domain), new(atomic.Int64))
 		source.TakeDetail = func() bool { return counter.(*atomic.Int64).Add(1) <= careerpage.MaxDetails }
@@ -1207,7 +1212,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			plain = plainOf(p)
 		}
 		if confirmedWorksite(place, p, plain) {
-			if ownLinks || limited {
+			if ownLinks && listSignature != "" || limited {
 				excluded = append(excluded, locationExclusion)
 			}
 			remember(p.SourceJobID, filter.Decision{Reason: "foreign_worksite", EvidenceStrength: "strong"}, true)
@@ -1215,7 +1220,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			continue
 		}
 		if gated := filter.GateOverseas(place, plain); !gated.Keep {
-			if ownLinks || limited {
+			if ownLinks && listSignature != "" || limited {
 				excluded = append(excluded, locationExclusion)
 			}
 			remember(p.SourceJobID, filter.Decision{Reason: gated.Reason, EvidenceStrength: "strong"}, true)

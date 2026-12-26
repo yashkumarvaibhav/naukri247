@@ -16,6 +16,7 @@ import (
 type PublicationRow struct {
 	BoardID, SourceID, JobID     int64
 	SourceJobID                  string
+	ApplyNorm                    string `json:"-"`
 	Stored, SourceDate, Proposed *time.Time
 	FirstSeen                    time.Time
 	Evidence, Status             string
@@ -43,7 +44,7 @@ func (s *Store) PublicationWindow(ctx context.Context, b seed.Board, board, afte
 	rows, err := s.pool.Query(ctx, `
  SELECT s.id,j.id,s.source_job_id,j.posted_at,s.source_posted_at,j.first_seen_at,
  EXISTS(SELECT FROM jobs.job_sources other WHERE other.job_id=j.id AND other.id<>s.id),
- s.content_hash,COALESCE(s.source_title,j.title)
+ s.content_hash,COALESCE(s.source_title,j.title),s.apply_url_norm
  FROM jobs.job_sources s JOIN jobs.jobs j ON j.id=s.job_id
  JOIN jobs.boards b ON b.id=s.board_id JOIN jobs.companies c ON c.id=b.company_id
  WHERE b.enabled AND b.id=$1 AND b.platform=$2 AND b.token=$3 AND b.tenant=$4 AND b.site=$5 AND b.wd=$6 AND c.domain=$7
@@ -53,10 +54,10 @@ func (s *Store) PublicationWindow(ctx context.Context, b seed.Board, board, afte
 		return nil, err
 	}
 	defer rows.Close()
-	var out []PublicationRow
+	out := make([]PublicationRow, 0, limit)
 	for rows.Next() {
 		r := PublicationRow{BoardID: board, Status: "unverified"}
-		if err := rows.Scan(&r.SourceID, &r.JobID, &r.SourceJobID, &r.Stored, &r.SourceDate, &r.FirstSeen, &r.shared, &r.hash, &r.title); err != nil {
+		if err := rows.Scan(&r.SourceID, &r.JobID, &r.SourceJobID, &r.Stored, &r.SourceDate, &r.FirstSeen, &r.shared, &r.hash, &r.title, &r.ApplyNorm); err != nil {
 			return nil, err
 		}
 		r.StoredAfterFirstSeen = laterDay(r.Stored, r.FirstSeen) || laterDay(r.SourceDate, r.FirstSeen)
@@ -90,12 +91,12 @@ func (r *PublicationRow) Assess(name string, p platform.Posting) {
 		r.Status = "unchanged"
 	case r.shared:
 		r.Status = "shared_review"
+	case name == platform.Greenhouse && strings.HasPrefix(r.Evidence, "original.") && p.LegacyDate != nil && sameDate(r.Stored, p.LegacyDate) && r.Proposed.Before(*r.Stored) && (r.SourceDate == nil || sameDate(r.SourceDate, r.Stored) || sameDate(r.SourceDate, r.Proposed)):
+		r.Status = "correct_edit"
 	case r.Stored != nil && r.SourceDate != nil && !sameDate(r.Stored, r.SourceDate):
 		r.Status = "conflict"
 	case (r.Stored == nil || sameDate(r.Stored, r.Proposed)) && (r.SourceDate == nil || sameDate(r.SourceDate, r.Proposed)):
 		r.Status = "fill"
-	case strings.HasPrefix(r.Evidence, "original.") && name == platform.Greenhouse && p.LegacyDate != nil && sameDate(r.Stored, p.LegacyDate):
-		r.Status = "correct_edit"
 	default:
 		r.Status = "conflict"
 	}

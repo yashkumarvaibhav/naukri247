@@ -367,13 +367,16 @@ func (src Source) inline(body []byte, raw string, get loader) (platform.Result, 
 		identify(&p)
 		if linked {
 			link := s.card.link
-			if link == "" || seen[link] {
+			if link == "" || seen[normalize.ApplyURL(link)] {
 				out.Truncated = true
 				continue
 			}
-			seen[link] = true
-			if identities[p.SourceJobID] {
-				p.SourceJobID = digest(p.SourceJobID, normalize.ApplyURL(link))
+			seen[normalize.ApplyURL(link)] = true
+			norm := normalize.ApplyURL(link)
+			if prior := src.byURL[norm]; prior != "" {
+				p.SourceJobID = prior
+			} else if identities[p.SourceJobID] || src.byID[p.SourceJobID] != "" && src.byID[p.SourceJobID] != norm {
+				p.SourceJobID = digest(p.SourceJobID, norm)
 			}
 			identities[p.SourceJobID] = true
 			p.ApplyURL, p.SharedApply, p.DescriptionPlain = link, false, ""

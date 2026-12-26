@@ -22,6 +22,26 @@ type Source struct {
 	// Known matches the last proven list signature, including cached exclusions.
 	Known      func(*platform.Posting) bool
 	TakeDetail func() bool
+	byURL      map[string]string
+	byID       map[string]string
+}
+
+// Remember binds a previously proved direct detail to its listing ID.
+// Shared list URLs and form destinations have no identity.
+func (s *Source) Remember(id, norm string) {
+	if norm == "" {
+		return
+	}
+	if s.byURL == nil {
+		s.byURL = map[string]string{}
+		s.byID = map[string]string{}
+	}
+	if old, ok := s.byURL[norm]; ok && old != id {
+		s.byURL[norm] = ""
+	} else {
+		s.byURL[norm] = id
+	}
+	s.byID[id] = norm
 }
 
 func (s Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board) (platform.Result, error) {

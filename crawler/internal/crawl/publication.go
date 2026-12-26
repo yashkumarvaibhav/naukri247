@@ -34,7 +34,13 @@ func PublicationBatch(ctx context.Context, st *store.Store, opt Options, b seed.
 		selected[rows[i].SourceJobID] = &rows[i]
 	}
 	if b.Platform == platform.CareerPage {
-		src = careerpage.Source{Known: func(p *platform.Posting) bool { return selected[p.SourceJobID] == nil }}
+		reader := careerpage.Source{Known: func(p *platform.Posting) bool { return selected[p.SourceJobID] == nil }}
+		if b.Site == "page" {
+			for _, r := range rows {
+				reader.Remember(r.SourceJobID, r.ApplyNorm)
+			}
+		}
+		src = reader
 	}
 	pb := boardOf(b, opt)
 	result, err := src.Fetch(ctx, opt.Client, pb)
@@ -65,6 +71,14 @@ func PublicationBatch(ctx context.Context, st *store.Store, opt Options, b seed.
 			}
 		}
 		r.Assess(b.Platform, p)
+	}
+	if result.Truncated {
+		for i := range rows {
+			if rows[i].Status == "fill" || rows[i].Status == "correct_edit" || rows[i].Status == "unverified" {
+				rows[i].Status = "partial_list"
+			}
+		}
+		return rows, nil
 	}
 	if apply {
 		if err := st.ApplyPublicationWindow(ctx, rows); err != nil {
