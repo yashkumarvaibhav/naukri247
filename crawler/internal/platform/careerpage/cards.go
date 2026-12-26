@@ -150,6 +150,24 @@ func findCard(a *html.Node, raw string, page bool) jobCard {
 	return jobCard{}
 }
 
+// A repeated destination can be an alternate layout of one vacancy or
+// a common action for distinct jobs. Conflicting local facts rule out reuse.
+func sameCard(a, b jobCard) bool {
+	if cardTitleKey(a.info.title) != cardTitleKey(b.info.title) {
+		return false
+	}
+	facts := func(c jobCard) (string, string) {
+		s := sections(c.root, false, nil)[0]
+		text := s.body.String()
+		locs := sectionLocations(text, s.place, c.info.place)
+		return strings.Join(locs, "|"), detailYears.FindString(text)
+	}
+	placeA, expA := facts(a)
+	placeB, expB := facts(b)
+	compatible := func(x, y string) bool { return x == "" || y == "" || strings.EqualFold(x, y) }
+	return compatible(placeA, placeB) && compatible(expA, expB)
+}
+
 func pageCards(root *html.Node, raw string) map[*html.Node]jobCard {
 	found := map[*html.Node]jobCard{}
 	var order []*html.Node
@@ -173,24 +191,24 @@ func pageCards(root *html.Node, raw string) map[*html.Node]jobCard {
 	})
 	// A featured card and its ordinary row can repeat one job. If distinct
 	// titles point at the same destination, none owns it.
-	owners := map[string]string{}
+	owners := map[string]jobCard{}
 	for _, h := range order {
 		c := found[h]
 		if c.link == "" {
 			continue
 		}
-		key, title := normalize.ApplyURL(c.link), cardTitleKey(c.info.title)
+		key := normalize.ApplyURL(c.link)
 		if old, ok := owners[key]; !ok {
-			owners[key] = title
-		} else if old != title {
-			owners[key] = ""
+			owners[key] = c
+		} else if old.root != nil && !sameCard(old, c) {
+			owners[key] = jobCard{}
 		}
 	}
 	seen := map[string]bool{}
 	for _, h := range order {
 		c := found[h]
 		key := normalize.ApplyURL(c.link)
-		if owners[key] == "" {
+		if owners[key].root == nil {
 			c.optional = true
 			c.link = ""
 		} else {

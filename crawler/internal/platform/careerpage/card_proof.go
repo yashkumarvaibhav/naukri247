@@ -1,0 +1,235 @@
+package careerpage
+
+import (
+	"regexp"
+	"strings"
+
+	"golang.org/x/net/html"
+)
+
+var (
+	relatedPanel     = regexp.MustCompile(`(?i)\b(?:similar|related|recommended|recent|other|more|latest|suggested)[ _-]+(?:jobs?|(?:job[ _-]+)?openings?|roles?|positions?|vacancies|opportunities)\b`)
+	genericHeading   = regexp.MustCompile(`(?i)^(?:(?:job|career|vacancy|opening|position|role)s?(?: (?:details?|description|opportunities|openings?|listing))?|we(?:'re| are) hiring|join us|apply(?: now)?)[:! ]*$`)
+	editorialHeading = regexp.MustCompile(`(?i)^(?:architect|lead|design|drive|deliver|shape|support) (?:the|our|your|a|an)\b`)
+	servicePitch     = regexp.MustCompile(`(?i)\b(?:hire (?:our|dedicated|offshore|a team of)|get (?:a |your )?free quote|request (?:a )?quote|our (?:development )?services include|this (?:job|position|opening) (?:has expired|is (?:closed|no longer available)))\b`)
+	extraDuties      = regexp.MustCompile(`(?i)\b(?:what you(?:['’]ll| will) (?:actually )?(?:do|build|bring|need)|who you are|must[- ]haves?|job role|role overview|position summary|desired candidate profile|what we expect|what you['’]ve accomplished|your impact|what we['’]re looking for)\b`)
+	proseCue         = regexp.MustCompile(`(?i)\b(?:you(?:r|['’]ll)?|candidates?|this role|responsible for|experience (?:in|with)|design|build|develop|maintain|manage|deliver|implement|support|collaborate|create|operate|analyze|test|work with)\b`)
+	docSeparator     = regexp.MustCompile(`\s*(?:[|»›]|\s[-–—]\s)\s*`)
+)
+
+func isHeading(n *html.Node) bool {
+	return len(n.Data) == 2 && n.Data[0] == 'h' && n.Data[1] >= '1' && n.Data[1] <= '6'
+}
+
+// A nested section header can be several wrappers away from its related
+// cards. Remove the recommendation region before looking for competing roles.
+func stripRelated(root *html.Node) {
+	var panels []*html.Node
+	walk(root, func(n *html.Node) bool {
+		if n.Type != html.ElementNode {
+			return true
+		}
+		if ignored(n) {
+			return false
+		}
+		if relatedPanel.MatchString(attr(n, "class") + " " + attr(n, "id")) {
+			panels = append(panels, n)
+			return false
+		}
+		if isHeading(n) && relatedPanel.MatchString(visible(n)) {
+			panel := n
+			for parent := n.Parent; parent != nil && parent.Data != "body" && parent.Data != "main" && parent.Data != "article"; parent = parent.Parent {
+				if parent.Data == "section" {
+					panel = parent
+					break
+				}
+			}
+			panels = append(panels, panel)
+			return false
+		}
+		return true
+	})
+	for _, panel := range panels {
+		if panel.Parent != nil {
+			panel.Parent.RemoveChild(panel)
+		}
+	}
+}
+
+type cardEvidence struct {
+	info    titleInfo
+	primary bool
+}
+
+// Only a whole title in a title-bearing element can prove a card. Prose,
+// the URL slug and links to other jobs cannot supply missing title words.
+func cardHeading(root *html.Node, title string) (cardEvidence, bool) {
+	var evidence cardEvidence
+	key := cardTitleKey(title)
+	valid := true
+	match := func(text string) bool {
+		info := parseTitle(text)
+		if cardTitleKey(text) == key {
+			info.title = title
+		}
+		if info.title == "" || cardTitleKey(info.title) != key {
+			return false
+		}
+		if evidence.info.title == "" || info.exp != "" || info.place != "" {
+			evidence.info = info
+		}
+		return true
+	}
+	walk(root, func(n *html.Node) bool {
+		if n.Type != html.ElementNode {
+			return true
+		}
+		if n.Data == "head" {
+			return true
+		}
+		if n.Data == "title" {
+			raw := visible(n)
+			if !match(raw) {
+				for _, part := range docSeparator.Split(raw, -1) {
+					if match(part) {
+						break
+					}
+				}
+			}
+			return false
+		}
+		class := strings.ToLower(attr(n, "class") + " " + attr(n, "id") + " " + attr(n, "aria-label"))
+		if strings.Contains(class, "breadcrumb") {
+			var last string
+			for item := range n.Descendants() {
+				if item.Type == html.TextNode && clean(item.Data) != "" {
+					last = clean(item.Data)
+				}
+			}
+			match(last)
+			return false
+		}
+		if ignored(n) {
+			return false
+		}
+		if isHeading(n) {
+			value := visible(n)
+			if match(value) {
+				evidence.primary = evidence.primary || n.Data == "h1"
+			} else if value != "" && !genericHeading.MatchString(value) && !editorialHeading.MatchString(value) && !extraDuties.MatchString(value) && !duties.MatchString(value) && (n.Data == "h1" || parseTitle(value).title != "") {
+				valid = false
+			}
+			return false
+		}
+		if n.Data == "strong" || n.Data == "b" || strings.Contains(class, "title") || strings.Contains(class, "role") {
+			if simple(n) {
+				match(visible(n))
+			}
+		}
+		return true
+	})
+	return evidence, valid
+}
+
+// A blank label or a row of metadata above a form is not a description.
+// Unlabelled work needs a matching primary heading and substantive prose.
+func (e cardEvidence) duties(text string) bool {
+	if actionDuties(text) {
+		return true
+	}
+	if loc := extraDuties.FindStringIndex(text); loc != nil && dutyContent(text[loc[1]:]) {
+		return true
+	}
+	if !e.primary {
+		return false
+	}
+	for line := range strings.SplitSeq(text, "\n") {
+		line = clean(line)
+		if len(strings.Fields(line)) >= 12 && proseCue.MatchString(line) && !apply.MatchString(line) {
+			return true
+		}
+	}
+	return false
+}
+
+var (
+	detailYears   = regexp.MustCompile(`(?i)\b` + expRangePat + `\s*(?:years?|yrs?\.?|months?)\b`)
+	labelledYears = regexp.MustCompile(`(?i)^(?:total |work |relevant |required )?(?:experience|exp\.?)\s*[:–—-]?\s*(` + expRangePat + `)(?:\s*(?:years?|yrs?\.?|months?))?$`)
+	detailPlace   = regexp.MustCompile(`(?i)^(?:(?:job|work|office) )?(?:locations?|city|place of work)\s*(?:[:–-]\s*|\s+|$)(.*)$`)
+	placeNote     = regexp.MustCompile(`(?i)\s*\((?:candidates?|applicants?|locals?)\b[^)]*\)\s*$`)
+)
+
+// Detail metadata may be split across elements or follow a long header.
+// Never use these enriched values to compute the original listing ID.
+func cardFactsFromText(text string) (experience string, places []string) {
+	var lines []string
+	for line := range strings.SplitSeq(text, "\n") {
+		if v := clean(line); v != "" {
+			lines = append(lines, v)
+		}
+	}
+	var proseYears string
+	for i, line := range lines {
+		if places == nil {
+			if m := detailPlace.FindStringSubmatch(line); m != nil {
+				value := m[1]
+				if value == "" && i+1 < len(lines) {
+					value = lines[i+1]
+				}
+				if !duties.MatchString(value) && !jobTypeCue.MatchString(value) && !role.MatchString(value) {
+					places = splitLocations(placeNote.ReplaceAllString(value, ""))
+				}
+			}
+		}
+		if experience != "" {
+			continue
+		}
+		if labelledYears.MatchString(line) {
+			experience = trailingExpLabel.ReplaceAllString(line, "$1")
+		} else if years := detailYears.FindString(line); years != "" {
+			if trailingExpParen.MatchString(line) || trailingExpLabel.MatchString(line) {
+				experience = years
+			} else if proseYears == "" && (strings.HasPrefix(line, years) || strings.Contains(strings.ToLower(line), "experience") || strings.Contains(strings.ToLower(line), "minimum")) {
+				proseYears = years
+			}
+		} else if strings.EqualFold(strings.Trim(line, " :"), "Experience") && i+1 < len(lines) {
+			next := lines[i+1]
+			if labelledYears.MatchString("Experience: " + next) {
+				experience = next
+			}
+		}
+	}
+	if experience == "" {
+		experience = proseYears
+	}
+	return experience, places
+}
+
+// Icon rows sometimes have no labels and use a city missing from the
+// gazetteer. Only use a single short cell bracketed by years and work type.
+func groupedLocation(root *html.Node) []string {
+	var places []string
+	walk(root, func(n *html.Node) bool {
+		if ignored(n) || len(places) > 0 {
+			return false
+		}
+		if n.Type != html.ElementNode || n.Data != "div" && n.Data != "ul" {
+			return true
+		}
+		var cells []string
+		for child := n.FirstChild; child != nil; child = child.NextSibling {
+			if child.Type == html.ElementNode && !ignored(child) {
+				cells = append(cells, visible(child))
+				if len(cells) > 3 {
+					return true
+				}
+			}
+		}
+		if len(cells) == 3 && trailingExpParen.MatchString(cells[0]) && jobTypeCue.MatchString(cells[2]) &&
+			len(strings.Fields(cells[1])) <= 3 && !role.MatchString(cells[1]) && !jobTypeCue.MatchString(cells[1]) && !genericCTA.MatchString(cells[1]) {
+			places = splitLocations(cells[1])
+		}
+		return true
+	})
+	return places
+}

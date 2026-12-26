@@ -413,7 +413,7 @@ func (src Source) inline(body []byte, raw string, get loader) (platform.Result, 
 		pending = append(pending, s.card)
 		out.Postings = append(out.Postings, p)
 	}
-	src.enrichCards(out.Postings, pending, get)
+	src.enrichCards(out.Postings, pending, root, get)
 	if len(out.Postings) == 0 && (len(parts) > 1 || !empty.MatchString(parts[0].body.String())) {
 		return out, platform.ErrInvalidPortal
 	}
@@ -745,8 +745,17 @@ func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
 }
 
 func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, optional bool) bool {
-	if nonCareer(root) || !scopeDetail(root, p.Title) {
+	if nonCareer(root) || !optional && !scopeDetail(root, p.Title) {
 		return false
+	}
+	var evidence cardEvidence
+	if optional {
+		stripRelated(root)
+		var valid bool
+		evidence, valid = cardHeading(root, p.Title)
+		if !valid {
+			return false
+		}
 	}
 	s := sections(root, false, nil)[0]
 	text := strings.TrimSpace(s.body.String())
@@ -755,7 +764,10 @@ func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, o
 	hasDetailApply := optional || apply.MatchString(text) || s.action || asideHasAction(root)
 	hasDuties := duties.MatchString
 	if optional {
-		hasDuties = actionDuties
+		if servicePitch.MatchString(text) {
+			return false
+		}
+		hasDuties = evidence.duties
 	}
 	if jobMarkup.MatchString(raw) {
 		// ParseJobPostings takes HTML. Pass only the JSON-LD scripts so the
@@ -772,6 +784,9 @@ func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, o
 			scripts.WriteString("</script>")
 		}
 		jobs, broken := jsonld.ParseJobPostings(scripts.String(), p.ApplyURL, time.Now())
+		if optional && len(jobs) > 1 {
+			return false
+		}
 		if !broken && len(jobs) == 1 {
 			d := jobs[0]
 			dtInfo := parseTitle(d.Title)
@@ -779,9 +794,24 @@ func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, o
 			if dt == "" && shortTitle.MatchString(p.Title) && strings.EqualFold(d.Title, p.Title) {
 				dt = p.Title
 			}
-			if dt != "" && (!fromSlug || strings.EqualFold(dt, p.Title) || !optional && slugTitle(p.ApplyURL) != "") && titlesMatch(dt, p.Title) && hasDuties(d.DescriptionPlain) && platform.ValidOwnPageURL(d.ApplyURL) &&
+			if optional {
+				if cardTitleKey(dt) != cardTitleKey(p.Title) && cardTitleKey(d.Title) != cardTitleKey(p.Title) {
+					return false
+				}
+				dt = p.Title
+			}
+			if dt != "" && (!fromSlug || strings.EqualFold(dt, p.Title) || slugTitle(p.ApplyURL) != "") && titlesMatch(dt, p.Title) && hasDuties(d.DescriptionPlain) && platform.ValidOwnPageURL(d.ApplyURL) &&
 				(hasDetailApply || apply.MatchString(d.DescriptionPlain) || explicitJobURL(root, p.ApplyURL, d.ApplyURL)) {
 				d.Title = dt
+				if optional {
+					exp, places := cardFactsFromText(text)
+					if d.Experience == "" {
+						d.Experience = exp
+					}
+					if len(d.Locations) == 0 && len(places) > 0 {
+						locateAll(&d, places)
+					}
+				}
 				if d.Experience == "" {
 					if dtInfo.exp != "" {
 						d.Experience = dtInfo.exp
@@ -827,6 +857,30 @@ func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, o
 			}
 		}
 	}
+	if optional {
+		if evidence.info.title == "" || !hasDuties(text) {
+			return false
+		}
+		exp, locs := cardFactsFromText(text)
+		if exp == "" {
+			exp = evidence.info.exp
+		}
+		if exp != "" {
+			p.Experience = exp
+		}
+		if len(locs) == 0 {
+			locs = sectionLocations(text, s.place, evidence.info.place)
+		}
+		if len(locs) == 0 && len(p.Locations) == 0 {
+			locs = groupedLocation(root)
+		}
+		if len(locs) > 0 {
+			locateAll(p, locs)
+		}
+		p.CareerDates(root)
+		p.DescriptionPlain = text
+		return true
+	}
 	if !hasDetailApply {
 		return false
 	}
@@ -835,7 +889,7 @@ func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, o
 		return false
 	}
 	dtInfo := detailTitleInfo(root, p.Title)
-	if fromSlug && (dtInfo.title == "" || !hasDuties(text) || (optional || slugTitle(p.ApplyURL) == "") && !strings.EqualFold(dtInfo.title, p.Title)) {
+	if fromSlug && (dtInfo.title == "" || !hasDuties(text) || slugTitle(p.ApplyURL) == "" && !strings.EqualFold(dtInfo.title, p.Title)) {
 		return false
 	}
 	if dtInfo.title != "" {

@@ -14,7 +14,7 @@ import (
 
 // Keep the listing intact until all responses are known. A generic page
 // sometimes displays the same vacancy at every URL, including its own.
-func (s Source) enrichCards(rows []platform.Posting, cards []jobCard, get loader) {
+func (s Source) enrichCards(rows []platform.Posting, cards []jobCard, list *html.Node, get loader) {
 	type proof struct {
 		row         int
 		detail      platform.Posting
@@ -22,6 +22,7 @@ func (s Source) enrichCards(rows []platform.Posting, cards []jobCard, get loader
 	}
 	var proved []proof
 	owners := map[string]string{}
+	listFingerprint := digest(visible(list))
 	attempts := 0
 	stopped := false
 	for i, card := range cards {
@@ -77,7 +78,7 @@ func (s Source) enrichCards(rows []platform.Posting, cards []jobCard, get loader
 		// or a deferred read has no such proof and remains retryable.
 		inline.ListSignature = fallback.ListSignature
 		candidate.CareerDates(card.root)
-		if proveDocument(&candidate, root, string(body), true, true) {
+		if fingerprint != listFingerprint && proveDocument(&candidate, root, string(body), true, true) {
 			proved = append(proved, proof{i, candidate, fingerprint})
 		}
 	}
@@ -135,6 +136,10 @@ func actionDuties(text string) bool {
 	if match == nil {
 		return false
 	}
-	tail := strings.Trim(clean(text[match[1]:]), " :.-–—")
+	return dutyContent(text[match[1]:])
+}
+
+func dutyContent(text string) bool {
+	tail := strings.Trim(clean(text), " :.-–—")
 	return tail != "" && !applyButton.MatchString(tail)
 }
