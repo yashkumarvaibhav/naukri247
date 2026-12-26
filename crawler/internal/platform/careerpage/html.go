@@ -173,6 +173,15 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 				info = c.info
 			}
 			if info.title != "" {
+				// An overlay or a repeated bold title in the same card is not a
+				// second job. Leave genuine sibling sections alone.
+				if s.card.root != nil && cardTitleKey(info.title) == cardTitleKey(s.name) {
+					for parent := range n.Ancestors() {
+						if parent == s.card.root {
+							return false
+						}
+					}
+				}
 				prevAction := s.action
 				s = &section{card: c, name: info.title, exp: info.exp, titlePlace: info.place}
 				for v := range n.Descendants() {
@@ -367,27 +376,17 @@ func (src Source) inline(body []byte, raw string, get loader) (platform.Result, 
 		}
 	}
 	pageApply := hasPageApply(parts)
-	attempts := 0
 	identities := map[string]bool{}
+	var pending []jobCard
 	for _, s := range parts[1:] {
+		if s.card.repeat {
+			continue
+		}
 		text := strings.TrimSpace(s.body.String())
 		locs := sectionLocations(text, s.place, s.titlePlace)
 		hasEvidence := duties.MatchString(text) || experienceCue.MatchString(text) || jobTypeCue.MatchString(text) || len(locs) > 0
-		linked := s.card.heading != nil && !s.card.optional
-		if linked {
-			// A listing ends at the edge of its own card even if the next
-			// sibling is unrelated text rather than another recognized title.
-			local := sections(s.card.root, true, map[*html.Node]jobCard{s.card.heading: s.card})
-			if len(local) != 2 {
-				out.Truncated = true
-				continue
-			}
-			s = local[1]
-			text = strings.TrimSpace(s.body.String())
-			locs = sectionLocations(text, s.place, s.titlePlace)
-			linked = !duties.MatchString(text) && len(text) < 500
-		}
-		if !linked && (!hasEvidence || (!s.card.optional && !pageApply && !s.action && !apply.MatchString(text))) {
+		link := s.card.link
+		if link == "" && (!hasEvidence || (!s.card.optional && !pageApply && !s.action && !apply.MatchString(text))) {
 			out.Truncated = true
 			continue
 		}
@@ -399,41 +398,22 @@ func (src Source) inline(body []byte, raw string, get loader) (platform.Result, 
 		p.Title, p.ApplyURL, p.SharedApply, p.DescriptionPlain, p.Experience = s.name, raw, true, text, exp
 		locateAll(&p, locs)
 		identify(&p)
-		if !linked {
-			for _, script := range s.scripts {
-				p.CareerDates(script)
-			}
+		for _, script := range s.scripts {
+			p.CareerDates(script)
 		}
-		link := s.card.link
-		if link != "" && (linked || s.card.optional) {
+		if link != "" {
 			norm := normalize.ApplyURL(link)
 			if prior := src.byURL[norm]; prior != "" {
 				p.SourceJobID = prior
 			} else if identities[p.SourceJobID] || present[src.byID[p.SourceJobID]] {
 				p.SourceJobID = digest(p.SourceJobID, norm)
 			}
-			identities[p.SourceJobID] = true
 		}
-		if s.card.optional && link != "" {
-			if err := src.optionalDetail(&p, s.card, get, &attempts); err != nil {
-				return platform.Result{}, err
-			}
-		}
-		if linked {
-			p.ApplyURL, p.SharedApply, p.DescriptionPlain = link, false, ""
-			p.ListSignature = digest(link, p.SourceJobID, visible(s.card.root))
-			p.CareerDates(s.card.root)
-			ok, err := src.loadDetail(&p, true, get, &attempts)
-			if err != nil {
-				return platform.Result{}, err
-			}
-			if !ok {
-				out.Truncated = true
-				continue
-			}
-		}
+		identities[p.SourceJobID] = true
+		pending = append(pending, s.card)
 		out.Postings = append(out.Postings, p)
 	}
+	src.enrichCards(out.Postings, pending, get)
 	if len(out.Postings) == 0 && (len(parts) > 1 || !empty.MatchString(parts[0].body.String())) {
 		return out, platform.ErrInvalidPortal
 	}

@@ -7,54 +7,104 @@ import (
 	"strings"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"golang.org/x/net/html"
 )
 
-// The card is already a usable inline job. Probe a copy so unproved
-// content, dates and locations never replace the original listing.
-func (s Source) optionalDetail(inline *platform.Posting, card jobCard, get loader, attempts *int) error {
-	candidate := *inline
-	candidate.ApplyURL, candidate.SharedApply, candidate.DescriptionPlain = card.link, false, ""
-	candidate.ListSignature = digest("optional", card.link, inline.SourceJobID, visible(card.root), inline.DescriptionPlain)
-	formSig := digest("inline", candidate.ListSignature)
-	if s.Known != nil {
-		form := *inline
-		form.ListSignature = formSig
-		if s.Known(&form) {
-			inline.ListSignature = formSig
-			return nil
+// Keep the listing intact until all responses are known. A generic page
+// sometimes displays the same vacancy at every URL, including its own.
+func (s Source) enrichCards(rows []platform.Posting, cards []jobCard, get loader) {
+	type proof struct {
+		row         int
+		detail      platform.Posting
+		fingerprint string
+	}
+	var proved []proof
+	owners := map[string]string{}
+	attempts := 0
+	stopped := false
+	for i, card := range cards {
+		if card.link == "" {
+			continue
 		}
-		if s.Known(&candidate) {
-			candidate.NeedsDetail = true
-			*inline = candidate
-			return nil
+		inline := &rows[i]
+		candidate := *inline
+		candidate.ApplyURL, candidate.SharedApply, candidate.DescriptionPlain = card.link, false, ""
+		candidate.ListSignature = digest(card.link, inline.SourceJobID, visible(card.root))
+		if card.optional {
+			candidate.ListSignature = digest("optional", card.link, inline.SourceJobID, visible(card.root), inline.DescriptionPlain)
+		}
+		fallback := *inline
+		fallback.ListSignature = digest("inline", candidate.ListSignature)
+		if s.Known != nil {
+			if s.Known(&fallback) {
+				inline.ListSignature = fallback.ListSignature
+				continue
+			}
+			if s.Known(&candidate) {
+				candidate.NeedsDetail = true
+				*inline = candidate
+				continue
+			}
+		}
+		if stopped || !s.reserve(&attempts) {
+			s.retainCard(inline, card, stopped)
+			continue
+		}
+		body, err := get(card.link)
+		if err != nil {
+			if stopOptional(err) {
+				stopped = true
+			}
+			s.retainCard(inline, card, true)
+			continue
+		}
+		root, err := html.Parse(bytes.NewReader(body))
+		if err != nil {
+			s.retainCard(inline, card, false)
+			continue
+		}
+		removeForms(root)
+		fingerprint := digest(visible(root))
+		title := cardTitleKey(inline.Title)
+		if previous, ok := owners[fingerprint]; ok && previous != title {
+			owners[fingerprint] = ""
+		} else {
+			owners[fingerprint] = title
+		}
+		// A completed negative probe can reuse the list. A transport failure
+		// or a deferred read has no such proof and remains retryable.
+		inline.ListSignature = fallback.ListSignature
+		candidate.CareerDates(card.root)
+		if proveDocument(&candidate, root, string(body), true, true) {
+			proved = append(proved, proof{i, candidate, fingerprint})
 		}
 	}
-	retain := func() {
-		if s.Retain != nil && s.Retain(inline) {
-			inline.NeedsDetail = true
+	for _, p := range proved {
+		if owners[p.fingerprint] != "" {
+			rows[p.row] = p.detail
 		}
 	}
-	if !s.reserve(attempts) {
-		retain()
-		return nil
-	}
-	body, err := get(card.link)
-	if err != nil {
-		if stopOptional(err) {
-			return err
+}
+
+func (s Source) retainCard(inline *platform.Posting, card jobCard, unavailable bool) {
+	if s.Retain != nil {
+		old := *inline
+		if s.Retain(&old) && normalize.ApplyURL(old.ApplyURL) == normalize.ApplyURL(card.link) {
+			old.NeedsDetail = true
+			*inline = old
+			return
 		}
-		retain()
-		return nil
 	}
-	root, err := html.Parse(bytes.NewReader(body))
-	if err != nil {
-		retain()
-		return nil
+	if unavailable && card.whole {
+		inline.ApplyURL, inline.SharedApply = card.link, false
 	}
-	// A form's prompts ("requirements", "experience", etc.) cannot
-	// establish duties. A job may have a genuine description above it.
+}
+
+// A form's prompts cannot establish duties. A job may have a genuine
+// description above it.
+func removeForms(root *html.Node) {
 	var forms []*html.Node
 	walk(root, func(n *html.Node) bool {
 		if n.Type == html.ElementNode && n.Data == "form" {
@@ -66,19 +116,6 @@ func (s Source) optionalDetail(inline *platform.Posting, card jobCard, get loade
 	for _, form := range forms {
 		form.Parent.RemoveChild(form)
 	}
-	candidate.CareerDates(card.root)
-	if proveDocument(&candidate, root, string(body), true, true) {
-		*inline = candidate
-		return nil
-	}
-	// Only remember positive evidence of a non-detail response. A missing,
-	// mismatched or temporarily unavailable detail should be retried.
-	if !actionDuties(visible(root)) && (len(forms) > 0 || strings.EqualFold(detailTitleInfo(root, inline.Title).title, inline.Title)) {
-		inline.ListSignature = formSig
-	} else {
-		retain()
-	}
-	return nil
 }
 
 func stopOptional(err error) bool {
