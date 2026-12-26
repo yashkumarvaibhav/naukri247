@@ -176,7 +176,7 @@ func reuseStoredBody(row store.Posting, info store.SourceInfo) store.Posting {
 	}
 	if info.ApplyNorm != "" {
 		row.ApplyURL = info.ApplyURL
-		row.ApplyNorm = info.ApplyNorm
+		row.ApplyNorm = normalize.ApplyURL(info.ApplyURL)
 	}
 	if info.JobType != "" && info.JobType != "unknown" {
 		row.JobType = info.JobType
@@ -219,6 +219,9 @@ func clamp32(n int) int32 {
 func applyIdentity(p platform.Posting) string {
 	if p.SharedApply {
 		return ""
+	}
+	if p.SFListURL != "" {
+		return normalize.ApplyURL(p.SFListURL)
 	}
 	return normalize.ApplyURL(p.ApplyURL)
 }

@@ -57,6 +57,7 @@ func init() {
 		{"kozhikode", "Kozhikode"},
 		{"bangalore", "Bengaluru"},
 		{"bengaluru", "Bengaluru"},
+		{"bengalore", "Bengaluru"},
 		{"hyderabad", "Hyderabad"},
 		{"gurugram", "Gurugram"},
 		{"gurgaon", "Gurugram"},
@@ -361,13 +362,13 @@ func readLoc(loc Loc, companyIndia bool) signal {
 		s.recognized = true
 		if structured == "IN" {
 			s.cities = append(s.cities, findCities(low)...)
-			if c := canonCity(loc.City); c != "" {
+			if c := IndiaCity(loc.City); c != "" {
 				s.cities = appendUniq(s.cities, c)
 			}
 		}
 	} else {
 		s.cities = findCities(low)
-		if c := canonCity(loc.City); c != "" {
+		if c := IndiaCity(loc.City); c != "" {
 			s.cities = appendUniq(s.cities, c)
 		}
 		if len(s.cities) > 0 || stateIndia(low) || containsTerm(low, "india") || containsTerm(low, "bharat") {
@@ -599,7 +600,8 @@ func findCities(low string) []string {
 	return out
 }
 
-func canonCity(city string) string {
+// IndiaCity returns the canonical name for an exact city alias.
+func IndiaCity(city string) string {
 	c := strings.ToLower(strings.TrimSpace(city))
 	if c == "" {
 		return ""
@@ -792,4 +794,29 @@ func worksiteCountry(place string) string {
 		}
 	}
 	return ""
+}
+
+// HasIndiaCity reports whether text names an Indian city from the place list.
+func HasIndiaCity(text string) bool {
+	return len(findCities(strings.ToLower(text))) > 0
+}
+
+// HasIndiaStateName reports whether text names an Indian state or union territory.
+func HasIndiaStateName(text string) bool {
+	return explicitIndiaState(strings.ToLower(text))
+}
+
+// CountryNameCode matches a whole country name, excluding bare two-letter codes.
+func CountryNameCode(name string) string {
+	name = strings.TrimSpace(name)
+	if len(name) <= 2 {
+		return ""
+	}
+	return canonicalCountry(name)
+}
+
+// IndiaStateName matches a whole state or territory name, excluding abbreviations.
+func IndiaStateName(name string) bool {
+	name = strings.ToLower(strings.TrimSpace(name))
+	return len(name) > 2 && indianStates[name]
 }

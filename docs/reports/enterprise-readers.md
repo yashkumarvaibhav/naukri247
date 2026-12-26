@@ -2,7 +2,11 @@
 
 ## Progress
 
-- Last code commit `3b8cd6c817220640d2e3bc5214cb6c2fe65d0674` passed [crawler run 51816466396](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51816466396). Watched with `gh run watch 51816466396 --interval 30 --exit-status`. All lint and security checks, race-enabled tests, classifier and extraction samples, publication preview, company calibration and Linux amd64 and arm64 builds passed.
+- 2026-12-26. The [SuccessFactors layout changes](#successfactors-locales-and-unlabelled-places) cover numeric forwards, missing location labels and regional posting dates on `task/sf-layout`.
+
+- 2026-12-26. Oracle now falls back to `ShortDescriptionStr` only when all three external sections are blank. It drops sentences containing bracketed placeholders and ignores corporate and internal text. A matching Oracle detail can be empty. SuccessFactors requires a matching page title and public ID for an empty detail, using the canonical job link when available and otherwise a page ID. The normal title rules decide eligibility. Both kept and filtered results reuse unchanged list signatures, so empty text neither delays closure after two complete misses nor invalidates `--count-tech`. Synthetic parser, crawl, count and PostgreSQL tests cover these paths separately. No live requests. Before the fix, [run 51829550557](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51829550557) failed the Oracle text, SuccessFactors identity and count regressions. Code commit `2b00b99b71ad1c22b186ee23cfa2560ef38004b2` passed [run 51830604079](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51830604079), including `go test -race ./...` and both Linux builds. Watched both runs with `gh run watch <run-id> --interval 30 --exit-status`.
+
+- Original reader commit `3b8cd6c817220640d2e3bc5214cb6c2fe65d0674` passed [crawler run 51816466396](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51816466396). Watched with `gh run watch 51816466396 --interval 30 --exit-status`. All lint and security checks, race-enabled tests, classifier and extraction samples, publication preview, company calibration and Linux amd64 and arm64 builds passed.
 
 - Follow-up. Added variable-width HTML paging, normalized modern Indian locations, and filled missing start dates from the detail page. Added 042 to the expected migration list with owner approval. The previous 040 expectation conflict is resolved.
 
@@ -10,6 +14,15 @@
 - Actions 51813178150 failed before implementation at the missing classic parser. Added the two readers and shared distinct-ID pagination.
 - Added the shared daily cohort and per-domain detail budget. Migration 042 stores the ordered source IDs on each board. The inspector now replays GET and POST records without loading network configuration.
 - Added coverage for a reversed 700-row list, page-only HTML, modern POST numbering, private peers, robots redirects, migration persistence and two complete misses. Corrected the database fixture to give each platform a distinct normalized URL.
+
+## SuccessFactors locales and unlabelled places
+
+- `f1330c1` shares the numeric ID rule between list rows and job paths. Only a complete numeric segment followed by `-ll_CC` loses its suffix. A changed number still requires the original title check. The original source ID and the localized apply path survive.
+- `30a29ec` reads plain layout tokens only between a page title and a description, after the existing location sources. Exact filter lookups reuse the country and Indian state tables without changing filter decisions. The reader combines a country and a recognized city pair into one location. `Others` leaves the city blank. Foreign city and US state recognition uses a limited vocabulary, so an unrecognized pair leaves a known country alone.
+- `f84de72` tries both numeric slash orders on SuccessFactors pages. If both give different valid dates, a regional language on the field or its ancestors takes precedence over the job address. The canonical link can supply a missing address locale. Unknown date order leaves the date empty. The old sitemap fixture for `12/2/26` now states `en-US` explicitly to preserve its expected result. A separate test checks that the same value without a locale stays empty.
+- Test-only commit `ddd8a09` failed [run 51889259896](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51889259896) in `TestSFLocalizedForward`, `TestSFLayoutPlaces` and `TestSFLayoutDate`. The date push superseded intermediate run 51890187165.
+- Last code commit `f84de72fe0e7be3e4e1e55eea67dceae7a651d63` passed [crawler run 51890200637](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51890200637). Vet, staticcheck, gosec, govulncheck, `go test -race ./...`, classifier benchmark, extraction sample, publication preview, company calibration and Linux amd64 and arm64 builds all passed.
+- To repeat the checks, push the code on a task branch and watch the numbered crawler run. Used `gofmt -w` on edited Go files, `git diff --check`, `git push`, `gh run list`, `gh run watch 51889259896 --interval 30 --exit-status`, `gh api repos/yashkumarvaibhav/naukri247/actions/jobs/160426582339/logs` and `gh run watch 51890200637 --interval 30 --exit-status`. Only invented fixtures went to Actions. The supplied files were inspected as text only. No local builds or tests, live employer requests or live database access. Live recovery counts remain unmeasured.
 
 ## What changed
 

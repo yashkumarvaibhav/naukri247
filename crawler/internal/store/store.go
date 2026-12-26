@@ -252,6 +252,7 @@ type SourceInfo struct {
 	Details           []byte
 	// PostedMissing is true when the canonical job has no publication date.
 	PostedMissing bool
+	Missed        int
 }
 
 var emptyDescHash = sha256.Sum256(nil)
@@ -266,19 +267,23 @@ func (s *Store) ListExclusions(ctx context.Context, boardID int64) ([]string, er
 // KnownSources returns source ids already stored for a board.
 func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]SourceInfo, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT s.source_job_id, s.list_signature, j.description_hash = $2, j.title, j.job_type,
+		SELECT s.source_job_id, CASE WHEN legacy.shared THEN '' ELSE s.list_signature END,
+               legacy.shared OR j.description_hash = $2, COALESCE(s.source_title,j.title), j.job_type,
 		       j.domains, j.subdomains, j.tech_unsure, j.fresher_friendly,
 		       j.experience_min, j.experience_max,
 		       j.salary_min, j.salary_max, j.salary_currency, j.salary_period,
 		       j.department, j.team,
-		       j.locations, j.country_codes, j.work_mode, j.remote_scope, j.location_unknown,
+		       COALESCE(s.source_locations,j.locations), j.country_codes, j.work_mode, j.remote_scope, j.location_unknown,
 		       s.requisition_id, s.apply_url, s.apply_url_norm,
 		       j.seniority, j.office_days, j.shift, j.education_level, j.min_cgpa,
 		       j.batch_years, j.notice_period_max_days, j.stipend_min, j.stipend_max,
 		       j.bond_months, j.via_agency, j.apply_by, j.details, j.extraction_version,
-		       j.posted_at IS NULL, s.scope_geo
+		       j.posted_at IS NULL, s.scope_geo, s.missed_runs
 		FROM jobs.job_sources s
 		JOIN jobs.jobs j ON j.id = s.job_id
+        CROSS JOIN LATERAL (SELECT s.source_title IS NULL AND EXISTS (
+            SELECT FROM jobs.job_sources sibling WHERE sibling.job_id=s.job_id AND sibling.id<>s.id
+        ) AS shared) legacy
 		WHERE s.board_id = $1`, boardID, emptyDescHash[:])
 	if err != nil {
 		return nil, err
@@ -299,7 +304,7 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
 			&info.Seniority, &info.OfficeDays, &info.Shift, &info.EducationLevel, &info.MinCGPA,
 			&info.BatchYears, &info.NoticeDays, &info.StipendMin, &info.StipendMax,
 			&info.BondMonths, &info.ViaAgency, &info.ApplyBy, &info.Details, &info.ExtractionVersion,
-			&info.PostedMissing, &info.GeoRejected,
+			&info.PostedMissing, &info.GeoRejected, &info.Missed,
 		); err != nil {
 			return nil, err
 		}

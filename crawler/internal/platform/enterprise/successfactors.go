@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"html"
 	"net/url"
 	"regexp"
 	"slices"
@@ -17,15 +16,15 @@ import (
 )
 
 const search = "/search/?q=&locationsearch=India"
-const jobs = "/services/recruiting/v1/jobs"
 
 func successFactors(b platform.Board, read request) (platform.Result, error) {
+	read = sfListReader(read)
 	origin := "https://" + b.Token
 	first, err := read(origin+search, nil)
 	if err != nil {
 		return platform.Result{}, err
 	}
-	if jobLink.Match(first) || bytes.Contains(first, []byte("paginationLabel")) {
+	if jobLink.Match(first) || bytes.Contains(first, []byte("paginationLabel")) || results.Match(first) {
 		initial, err := classic(first, origin, 0)
 		if err != nil {
 			return platform.Result{}, err
@@ -42,57 +41,17 @@ func successFactors(b platform.Board, read request) (platform.Result, error) {
 				u += fmt.Sprintf("&startrow=%d", offset)
 			}
 			data, err := read(u, nil)
-			if err != nil {
-				return page{}, err
+			var next page
+			if err == nil {
+				next, err = classicPage(data, origin, offset, width)
 			}
-			return classicPage(data, origin, offset, width)
+			if issue := SFPageIssue(err); issue != "" {
+				return page{sfIssue: issue}, nil
+			}
+			return next, err
 		})
 	}
-	return pages(10, b.PageCap, func(offset int) (page, error) {
-		body := fmt.Appendf(nil, `{"locale":"en_US","pageNumber":%d,"sortBy":"","keywords":"","location":"India","facetFilters":{},"brand":"","skills":[],"categoryId":0,"alertId":"","rcmCandidateId":""}`, offset/10)
-		data, err := read(origin+jobs, body)
-		if err != nil {
-			return page{}, err
-		}
-		return modern(data, origin)
-	})
-}
-
-func modern(data []byte, origin string) (page, error) {
-	var d struct {
-		TotalJobs       *int
-		JobSearchResult []struct {
-			Response struct {
-				ID                                                         platform.FlexID
-				UnifiedURLTitle, URLTitle                                  string
-				UnifiedStandardTitle, UnifiedStandardStart, Shift          string
-				JobLocationShort, CustEmploymentLevel, CustWorkFlexibility []string
-			}
-		}
-	}
-	if json.Unmarshal(data, &d) != nil || d.TotalJobs == nil || d.JobSearchResult == nil {
-		return page{}, errInvalid
-	}
-	out := page{total: *d.TotalJobs}
-	for _, row := range d.JobSearchResult {
-		r := row.Response
-		slug := r.UnifiedURLTitle
-		if slug == "" {
-			slug = r.URLTitle
-		}
-		slug = html.UnescapeString(slug)
-		if slug == "" || strings.ContainsAny(slug, "/\\?#") || slug == "." || slug == ".." {
-			return page{}, errInvalid
-		}
-		id := string(r.ID)
-		p := platform.Posting{SourceJobID: id, RequisitionID: id, Title: html.UnescapeString(r.UnifiedStandardTitle), ApplyURL: origin + "/job/" + url.PathEscape(slug) + "/" + id + "-en_US", Employment: strings.Join(r.CustEmploymentLevel, " "), Workplace: platform.JoinFields(strings.Join(r.CustWorkFlexibility, " "), r.Shift), PostedAt: date(r.UnifiedStandardStart)}
-		for _, loc := range r.JobLocationShort {
-			modernPlaces(&p, loc)
-		}
-		sign(&p, "")
-		out.rows = append(out.rows, p)
-	}
-	return out, nil
+	return successFactorsSitemap(b, read)
 }
 
 func addLocation(p *platform.Posting, text string) {
@@ -117,12 +76,20 @@ func addLocation(p *platform.Posting, text string) {
 	default:
 		if len(code) != 2 && i == 0 {
 			code = ""
+			for _, seg := range strings.Split(text, " - ") {
+				s := strings.ToUpper(strings.TrimSpace(seg))
+				if s == "IND" || s == "INDIA" || s == "IN" {
+					code = "IN"
+					break
+				}
+			}
 		}
 	}
 	p.Locations = append(p.Locations, platform.Location{Text: text, Country: code})
 }
 func date(s string) *time.Time {
-	for _, layout := range []string{"Jan 2, 2006", "January 2, 2006", "01/02/06", "1/2/2006", "Mon Jan 2 15:04:05 MST 2006", "2 Jan 2006", "02-Jan-2006"} {
+	s = strings.TrimSpace(s)
+	for _, layout := range []string{"Jan 2, 2006", "January 2, 2006", "01/02/06", "1/2/06", "1/2/2006", "Mon Jan 2 15:04:05 MST 2006", "2 Jan 2006", "02-Jan-2006"} {
 		if t, err := time.Parse(layout, s); err == nil {
 			return &t
 		}
@@ -183,6 +150,7 @@ func classicPage(data []byte, origin string, offset, width int) (page, error) {
 			continue
 		}
 		var p platform.Posting
+		var jobDate *dom.Node
 		for c := range n.Descendants() {
 			if href := attr(c, "href"); c.Data == "a" && strings.HasPrefix(href, "/job/") && p.SourceJobID == "" {
 				u, e := url.Parse(href)
@@ -193,7 +161,7 @@ func classicPage(data []byte, origin string, offset, width int) (page, error) {
 				if len(parts) < 4 {
 					return page{}, errInvalid
 				}
-				p.SourceJobID = strings.TrimSuffix(parts[len(parts)-1], "-en_US")
+				p.SourceJobID, _ = sfNumberLocale(parts[len(parts)-1])
 				p.ApplyURL = origin + u.EscapedPath()
 				p.Title = text(c)
 			}
@@ -202,12 +170,15 @@ func classicPage(data []byte, origin string, offset, width int) (page, error) {
 			case slices.Contains(classes, "jobLocation"):
 				addLocation(&p, text(c))
 			case slices.Contains(classes, "jobDate"):
-				p.PostedAt = date(text(c))
+				jobDate = c
 			case slices.Contains(classes, "jobType"):
 				p.Employment = text(c)
 			case slices.Contains(classes, "jobWorkplace"):
 				p.Workplace = text(c)
 			}
+		}
+		if jobDate != nil {
+			p.PostedAt = sfDate(text(jobDate), jobDate, sfAddressLocale(p.ApplyURL))
 		}
 		if p.SourceJobID != "" {
 			sign(&p, text(n))
@@ -275,21 +246,109 @@ func classicPage(data []byte, origin string, offset, width int) (page, error) {
 }
 
 var reqLabel = regexp.MustCompile(`(?i)\b(?:requisition|req\.?|job)\s*(?:id|number|no\.?|#)\s*:?\s*([a-z0-9_-]+)\b`)
+var scriptJobID = regexp.MustCompile(`\bjobID\s*:\s*'?([0-9]+)'?`)
+var applyLinkID = regexp.MustCompile(`/talentcommunity/apply/([0-9]+)/`)
+var tokensArrayRe = regexp.MustCompile(`"tokens"\s*:\s*\[([^\]]*)\]`)
+var jsBlockComment = regexp.MustCompile(`/\*[\s\S]*?\*/`)
+var unavailablePhrases = []string{
+	"this job is no longer available",
+	"job is no longer available",
+	"this position is no longer available",
+	"position is no longer available",
+	"posting is no longer available",
+	"requisition is no longer available",
+	"no longer accepting applications",
+	"this job has been closed",
+	"job has been closed",
+	"this position has been closed",
+	"position has been closed",
+	"this job has expired",
+	"job has expired",
+	"posting has expired",
+	"this job is not available",
+	"job you are looking for is not available",
+	"the job you requested is no longer available",
+	"we couldn't find that job",
+	"job could not be found",
+	"position has been filled",
+}
+
+func hasUnavailablePhrase(s string) bool {
+	low := strings.ToLower(strings.Join(strings.Fields(s), " "))
+	for _, phrase := range unavailablePhrases {
+		if strings.Contains(low, phrase) {
+			return true
+		}
+	}
+	return false
+}
+
+// Modern rows already carry a requisition ID. Require independent evidence
+// from the page before accepting a job without a description.
+func matchesEmptyJob(p *platform.Posting, title, id, canonical string) bool {
+	if title == "" || !strings.EqualFold(title, strings.Join(strings.Fields(p.Title), " ")) {
+		return false
+	}
+	if canonical == "" {
+		return id != "" && id == p.SourceJobID
+	}
+	// Public link IDs can differ from employer requisition numbers.
+	expected, err := url.Parse(p.ApplyURL)
+	if err != nil || expected.Host == "" {
+		return false
+	}
+	actual, err := url.Parse(canonical)
+	if err != nil {
+		return false
+	}
+	actual = expected.ResolveReference(actual)
+	finID, _, ok := sfJobPathParts(actual.Path)
+	return ok && actual.Scheme == expected.Scheme && actual.Host == expected.Host && finID == p.SourceJobID
+}
 
 func htmlDetail(data []byte, p *platform.Posting) error {
+	return htmlDetailAt(data, p, p.ApplyURL)
+}
+
+func htmlDetailAt(data []byte, p *platform.Posting, address string) error {
+	locale := sfAddressLocale(address)
 	doc, err := dom.Parse(bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
 	var desc strings.Builder
+	var pageTitle, pageID, canonical, plainLocation string
 	var posted, visible *time.Time
+	var scripts strings.Builder
+	var layoutTokens, placeTokens []*dom.Node
 	for n := range doc.Descendants() {
 		if n.Type != dom.ElementNode {
 			continue
 		}
+		if n.Data == "script" && n.FirstChild != nil {
+			scripts.WriteString(n.FirstChild.Data)
+			scripts.WriteByte('\n')
+		}
+		if slices.Contains(strings.Fields(attr(n, "class")), "joblayouttoken") {
+			layoutTokens = append(layoutTokens, n)
+			if pageTitle != "" && desc.Len() == 0 {
+				placeTokens = append(placeTokens, n)
+			}
+		}
+		if n.Data == "link" && strings.EqualFold(attr(n, "rel"), "canonical") {
+			canonical = attr(n, "href")
+			if locale == "" {
+				locale = sfAddressLocale(canonical)
+			}
+		}
+		if n.Data == "h1" && pageTitle == "" {
+			if t := cleanHeadingTitle(n); t != "" {
+				pageTitle = t
+			}
+		}
 		key := strings.ToLower(attr(n, "itemprop"))
 		if p.PostedAt == nil && posted == nil && n.Data == "script" && attr(n, "type") == "application/ld+json" && n.FirstChild != nil {
-			posted = jobPostingDate(n.FirstChild.Data)
+			posted = jobPostingDate(n.FirstChild.Data, n, locale)
 		}
 		if slices.Contains(strings.Fields(attr(n, "class")), "joblayouttoken-label") {
 			label := strings.ToLower(strings.TrimSuffix(text(n), ":"))
@@ -300,27 +359,47 @@ func htmlDetail(data []byte, p *platform.Posting) error {
 			if next != nil {
 				if v := text(next); v != "" {
 					switch label {
-					case "date", "date posted", "posting date", "posted on":
+					case "title", "job title":
+						pageTitle = v
+					case "description", "job description":
+						if err := dom.Render(&desc, next); err != nil {
+							return err
+						}
+						desc.WriteByte('\n')
+					case "date", "date posted", "posting date", "posted on", "posting start date":
 						if visible == nil {
-							visible = date(v)
+							visible = sfDate(v, next, locale)
 						}
 					case "employment type", "position type", "job type", "contract type":
 						p.Employment = v
-					case "place of work", "work model", "workplace type", "work arrangement":
+					case "place of work", "work model", "workplace type", "work arrangement", "work site":
 						p.Workplace = v
-					case "requisition number", "requisition id", "job id", "req id":
-						p.RequisitionID = v
+					case "job area", "department", "job field", "functional area":
+						if p.Department == "" {
+							p.Department = v
+						}
+					case "job location", "location", "locations", "primary location", "work location", "city", "country":
+						addLocation(p, v)
+					case "requisition number", "requisition id", "job requisition id", "job id", "req id", "request id":
+						pageID = v
 					}
 				}
 			}
 		}
 		if key == "" {
 			key = strings.ToLower(attr(n, "data-careersite-propertyid"))
+			if key == "" && slices.Contains(strings.Fields(attr(n, "class")), "jobLocation") {
+				key = "joblocation"
+			}
 			if key == "" && slices.Contains(strings.Fields(attr(n, "class")), "jobdescription") && desc.Len() == 0 {
 				key = "description"
 			}
 		}
 		switch key {
+		case "title", "jobtitle":
+			if t := text(n); t != "" {
+				pageTitle = t
+			}
 		case "description":
 			if text(n) != "" {
 				if err := dom.Render(&desc, n); err != nil {
@@ -330,28 +409,78 @@ func htmlDetail(data []byte, p *platform.Posting) error {
 			}
 		case "dateposted":
 			for _, v := range []string{attr(n, "content"), attr(n, "datetime"), text(n)} {
-				if t := date(v); t != nil {
+				if t := sfDate(v, n, locale); t != nil {
 					posted = t
 					break
 				}
 			}
 		case "date", "postingdate":
 			if visible == nil {
-				visible = date(text(n))
+				visible = sfDate(text(n), n, locale)
 			}
 		case "employmenttype", "jobtype":
 			p.Employment = platform.JoinFields(attr(n, "content"), text(n))
 		case "joblocationtype", "workplacetype":
 			p.Workplace = platform.JoinFields(attr(n, "content"), text(n))
-		case "requisitionid", "jobreqid":
-			p.RequisitionID = text(n)
+		case "requisitionid", "jobreqid", "jobid":
+			if v := text(n); v != "" {
+				pageID = v
+			}
+		case "streetaddress", "addresslocality", "addressregion", "addresscountry", "location", "joblocation", "city", "state", "country", "primarylocation":
+			if v := strings.TrimSpace(attr(n, "content")); v != "" {
+				addLocation(p, v)
+			} else if key == "joblocation" {
+				plainLocation = text(n)
+			} else if v := text(n); v != "" {
+				addLocation(p, v)
+			}
+		}
+	}
+	applyTokenConfig(scripts.String(), layoutTokens, p, &pageID)
+	if len(p.Locations) == 0 {
+		addLocation(p, plainLocation)
+	}
+	if len(p.Locations) == 0 && desc.Len() > 0 {
+		if l := sfLayoutPlace(placeTokens); l.Country != "" {
+			p.Locations = append(p.Locations, l)
+		}
+	}
+	bodyText := text(doc)
+	if desc.Len() == 0 && hasUnavailablePhrase(bodyText) {
+		return ErrJobGone
+	}
+	if desc.Len() > 0 && desc.Len() < 400 && hasUnavailablePhrase(desc.String()) {
+		return ErrJobGone
+	}
+	if m := reqLabel.FindStringSubmatch(bodyText); m != nil && pageID == "" && (p.RequisitionID == "" || desc.Len() == 0) && strings.ContainsAny(m[1], "0123456789") {
+		pageID = m[1]
+	}
+	if pageID == "" && p.RequisitionID == "" {
+		if m := scriptJobID.FindStringSubmatch(scripts.String()); m != nil {
+			pageID = m[1]
+		} else if m := applyLinkID.FindStringSubmatch(string(data)); m != nil {
+			pageID = m[1]
 		}
 	}
 	if desc.Len() == 0 {
+		if p.Title != "" && !matchesEmptyJob(p, pageTitle, pageID, canonical) {
+			return errInvalid
+		}
+		if p.Title == "" && pageTitle == "" {
+			return errInvalid
+		}
+		if p.Title == "" && pageID == "" && !matchesEmptyJob(&platform.Posting{Title: pageTitle, SourceJobID: p.SourceJobID, ApplyURL: p.ApplyURL}, pageTitle, pageID, canonical) {
+			return errInvalid
+		}
+	}
+	if pageTitle != "" {
+		p.Title = pageTitle
+	}
+	if strings.TrimSpace(p.Title) == "" {
 		return errInvalid
 	}
-	if m := reqLabel.FindStringSubmatch(text(doc)); m != nil && p.RequisitionID == "" && strings.ContainsAny(m[1], "0123456789") {
-		p.RequisitionID = m[1]
+	if pageID != "" {
+		p.RequisitionID = pageID
 	}
 	if p.PostedAt == nil {
 		p.PostedAt = posted
@@ -364,9 +493,86 @@ func htmlDetail(data []byte, p *platform.Posting) error {
 	return nil
 }
 
+func cleanHeadingTitle(h1 *dom.Node) string {
+	var buf strings.Builder
+	for c := range h1.Descendants() {
+		if c.Type == dom.TextNode && c.Parent.Data != "script" && c.Parent.Data != "style" {
+			if slices.Contains(strings.Fields(attr(c.Parent, "class")), "joblayouttoken-label") {
+				continue
+			}
+			buf.WriteString(c.Data)
+			buf.WriteByte(' ')
+		}
+	}
+	return strings.Join(strings.Fields(buf.String()), " ")
+}
+
+func applyTokenConfig(script string, tokens []*dom.Node, p *platform.Posting, pageID *string) {
+	if len(tokens) == 0 || !strings.Contains(script, "aTokenConfig") {
+		return
+	}
+	brand := ""
+	if u, err := url.Parse(p.ApplyURL); err == nil {
+		parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+		if len(parts) == 4 && parts[1] == "job" {
+			brand = parts[0]
+		}
+	}
+	if brand == "" {
+		return
+	}
+	idx := strings.Index(script, "aTokenConfig")
+	cfg := script[idx:]
+	// Locate the entry for this brand.
+	target := `"` + brand + `"`
+	pos := strings.Index(cfg, target)
+	if pos < 0 {
+		return
+	}
+	m := tokensArrayRe.FindStringSubmatch(cfg[pos:])
+	if m == nil {
+		return
+	}
+	clean := jsBlockComment.ReplaceAllString(m[1], "")
+	var names []string
+	for _, raw := range strings.Split(clean, ",") {
+		s := strings.TrimSpace(raw)
+		if len(s) >= 2 && (s[0] == '"' && s[len(s)-1] == '"' || s[0] == '\'' && s[len(s)-1] == '\'') {
+			names = append(names, strings.ToLower(strings.TrimSpace(s[1:len(s)-1])))
+		} else if s != "" {
+			names = append(names, strings.ToLower(s))
+		}
+	}
+	for i, name := range names {
+		if i >= len(tokens) {
+			break
+		}
+		v := text(tokens[i])
+		if v == "" {
+			continue
+		}
+		switch name {
+		case "location", "country":
+			addLocation(p, v)
+		case "jobconditions":
+			if p.Employment == "" {
+				p.Employment = v
+			}
+		case "work flexibility":
+			if p.Workplace == "" {
+				p.Workplace = v
+			}
+		case "jobid":
+			if *pageID == "" {
+				*pageID = v
+			}
+		}
+	}
+}
+
 // Only JobPosting datePosted is publication evidence. A page can also
 // describe the company, a breadcrumb trail or an unrelated article.
-func jobPostingDate(raw string) *time.Time {
+func jobPostingDate(raw string, field *dom.Node, locale string) *time.Time {
 	type item struct {
 		Type       string `json:"@type"`
 		DatePosted string
@@ -388,7 +594,7 @@ func jobPostingDate(raw string) *time.Time {
 		n := nodes[0]
 		nodes = append(nodes[1:], n.Graph...)
 		if n.Type == "JobPosting" {
-			if t := date(n.DatePosted); t != nil {
+			if t := sfDate(n.DatePosted, field, locale); t != nil {
 				return t
 			}
 		}

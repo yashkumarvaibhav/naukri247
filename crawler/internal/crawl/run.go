@@ -12,6 +12,7 @@ import (
 	"os"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -92,6 +93,7 @@ type Options struct {
 	VerifyWorkers    int
 	ScheduledCohorts bool
 	budget           *detailBudget
+	recheck          *recheckBudget
 	decLog           *decisionLog
 	latePass         bool
 	ladder           *extract.CompanyLadder
@@ -233,6 +235,7 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	}
 	started := time.Now()
 	opt.budget = &detailBudget{}
+	opt.recheck = &recheckBudget{}
 	boards := selectBoards(opt.Seeds, opt.Platform, opt.Board, opt.Limit)
 	if opt.ScheduledCohorts {
 		paused, err := scheduledPaused(ctx, opt)
@@ -621,9 +624,10 @@ func selectBoards(all []seed.Board, platformName, board string, limit int) []see
 }
 
 func connector(name string) (platform.Source, bool) {
-	switch name {
-	case platform.Oracle, platform.SuccessFactors:
+	if enterprise.Supports(name) {
 		return enterprise.Source(name), true
+	}
+	switch name {
 	case platform.Greenhouse:
 		return greenhouse.Source{}, true
 	case platform.Lever:
@@ -704,7 +708,7 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) (
 		if err != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("known sources: %w", err))
 		}
-		if queue, ok := opt.Applier.(waitingStore); ok && enterpriseBoard(b) {
+		if queue, ok := opt.Applier.(waitingStore); ok && (enterpriseBoard(b) || b.Platform == platform.Phenom) {
 			history.waiting, err = queue.DetailWaiting(ctx, boardID)
 			if err != nil {
 				return failBoard(ctx, opt, boardID, b, err)
@@ -721,6 +725,9 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) (
 			}
 		}
 		pb := boardOf(b, opt)
+		if b.Platform == platform.SuccessFactors {
+			withPrevSitemapCount(&pb, history.excluded)
+		}
 		// A decisions file has to see every current posting, and a publication-date
 		// recovery has to see a full list, so those runs do not send If-None-Match.
 		// A 304 board would contribute no rows.
@@ -743,6 +750,33 @@ func boardOf(b seed.Board, opt Options) platform.Board {
 		pb.PageCap = opt.CareerPages
 	}
 	return pb
+}
+
+func baseSig(sig string) string {
+	base, _, _ := strings.Cut(sig, "@")
+	return base
+}
+
+func sigCheckStamp(sig string) int64 {
+	_, raw, ok := strings.Cut(sig, "@")
+	if !ok {
+		return 0
+	}
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
+func withPrevSitemapCount(pb *platform.Board, excluded map[string]bool) {
+	for sig := range excluded {
+		if raw, ok := strings.CutPrefix(sig, "sf-sitemap-count:"); ok {
+			if n, err := strconv.Atoi(raw); err == nil && n > pb.PrevSitemapCount {
+				pb.PrevSitemapCount = n
+			}
+		}
+	}
 }
 
 var errDetailLimit = errors.New("enterprise detail limit reached")
@@ -769,10 +803,13 @@ func publicationDateNeedsDetail(platformName string, p platform.Posting) bool {
 }
 
 func usesListSignatures(b seed.Board) bool {
+	if enterpriseBoard(b) {
+		return true
+	}
 	switch b.Platform {
 	case platform.CareerPage:
 		return b.Site == "links"
-	case platform.Oracle, platform.SuccessFactors, platform.Workday, platform.Eightfold, platform.Phenom, platform.Freshteam:
+	case platform.Workday, platform.Eightfold, platform.Phenom, platform.Freshteam:
 		return true
 	case platform.JSONLD:
 		return b.Site == platform.RadancySite || b.Site == platform.ParadoxSite
@@ -850,12 +887,69 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	confirmPartial := b.Platform == platform.Phenom && res.ListedTotal != nil && *res.ListedTotal > 0 &&
 		len(res.Postings) >= *res.ListedTotal-*res.ListedTotal/20
 	limited := enterpriseBoard(b)
+	queueDetails := limited || b.Platform == platform.Phenom
 	var waiting []string
-	if limited {
+	if queueDetails {
 		waiting = []string{}
 		waitingFirst(res.Postings, history.waiting)
-		if opt.budget == nil {
-			opt.budget = &detailBudget{}
+	}
+	if limited && opt.budget == nil {
+		opt.budget = &detailBudget{}
+	}
+	if limited && opt.recheck == nil {
+		opt.recheck = &recheckBudget{}
+	}
+	sitemapMode := b.Platform == platform.SuccessFactors && res.SitemapCount > 0
+	recheckSet := map[string]bool{}
+	if sitemapMode && len(history.sources) > 0 {
+		type candidate struct {
+			idx    int
+			missed int
+			stamp  int64
+			id     string
+		}
+		var pool []candidate
+		for i, p := range res.Postings {
+			info, ok := history.sources[p.SourceJobID]
+			if !ok || !info.Stored || info.GeoRejected {
+				continue
+			}
+			if history.excluded[p.ListSignature] || history.excluded["location:"+p.ListSignature] {
+				continue
+			}
+			if baseSig(info.ListSignature) != p.ListSignature {
+				continue
+			}
+			pool = append(pool, candidate{idx: i, missed: info.Missed, stamp: sigCheckStamp(info.ListSignature), id: p.SourceJobID})
+		}
+		sort.SliceStable(pool, func(i, j int) bool {
+			if (pool[i].missed > 0) != (pool[j].missed > 0) {
+				return pool[i].missed > 0
+			}
+			if pool[i].stamp != pool[j].stamp {
+				return pool[i].stamp < pool[j].stamp
+			}
+			return pool[i].id < pool[j].id
+		})
+		for _, c := range pool {
+			if !opt.recheck.take(b) {
+				break
+			}
+			recheckSet[c.id] = true
+		}
+		if len(recheckSet) > 0 {
+			reordered := make([]platform.Posting, 0, len(res.Postings))
+			for _, p := range res.Postings {
+				if recheckSet[p.SourceJobID] {
+					reordered = append(reordered, p)
+				}
+			}
+			for _, p := range res.Postings {
+				if !recheckSet[p.SourceJobID] {
+					reordered = append(reordered, p)
+				}
+			}
+			res.Postings = reordered
 		}
 	}
 	careerList := ownLinks || limited || b.Platform == platform.JSONLD && usesListSignatures(b)
@@ -889,13 +983,24 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 	}()
 	var dropLoc, dropTech int
+	var detailIssues []string
 	seenSrc := map[string]struct{}{}
 	var present []string
+	presentSet := map[string]bool{}
+	for _, id := range res.PresentIDs {
+		if id != "" {
+			presentSet[id] = true
+		}
+	}
 	rawLocations := make(map[string]string)
 	var scopeUpdates []store.ScopeUpdate
 	notePresent := func(id string) {
 		if id != "" {
-			present = append(present, id)
+			if len(res.PresentIDs) > 0 {
+				presentSet[id] = true
+			} else {
+				present = append(present, id)
+			}
 		}
 	}
 	remember := func(id string, d filter.Decision, geo bool) {
@@ -930,31 +1035,38 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			for _, loc := range p.Locations {
 				parts = append(parts, platform.JoinFields(loc.Text, loc.City, loc.Region, loc.Country))
 			}
-			rawLocations[p.SourceJobID] = strings.Join(parts, " | ")
-		}
-		place := filter.DecidePosting(p.Title, toLocs(p.Locations), b.IndiaBased)
-		if !place.Keep {
-			if ownLinks {
-				excluded = append(excluded, "location:"+p.ListSignature)
+			if b.Platform != platform.Radancy {
+				rawLocations[p.SourceJobID] = strings.Join(parts, " | ")
 			}
-			remember(p.SourceJobID, filter.Decision{Reason: place.Reason, EvidenceStrength: "strong"}, true)
-			dropLoc++
-			continue
-		}
-		dept := platform.JoinFields(p.Department, p.Team)
-		d := filter.ClassifyListing(p.Title, dept)
-		if !d.Keep && !d.NeedsJD {
-			if ownLinks {
-				excluded = append(excluded, p.ListSignature)
-			}
-			dropTech++
-			remember(p.SourceJobID, d, false)
-			noteAttachment(plainOf(p), p.DescriptionHTML)
-			writeDecision(p, d, plainOf(p))
-			continue
 		}
 		listSignature := p.ListSignature
 		locationExclusion := "location:" + listSignature
+		isSitemapRow := sitemapMode && p.Title == "" && p.NeedsDetail
+		var place filter.Place
+		var d filter.Decision
+		if !isSitemapRow {
+			place = postingPlace(b, p)
+			if !place.Keep {
+				if ownLinks {
+					excluded = append(excluded, locationExclusion)
+				}
+				remember(p.SourceJobID, filter.Decision{Reason: place.Reason, EvidenceStrength: "strong"}, true)
+				dropLoc++
+				continue
+			}
+			dept := platform.JoinFields(p.Department, p.Team)
+			d = filter.ClassifyListing(p.Title, dept)
+			if !d.Keep && !d.NeedsJD {
+				if ownLinks {
+					excluded = append(excluded, listSignature)
+				}
+				dropTech++
+				remember(p.SourceJobID, d, false)
+				noteAttachment(plainOf(p), p.DescriptionHTML)
+				writeDecision(p, d, plainOf(p))
+				continue
+			}
+		}
 		if careerList && (ownLinks || limited || opt.Decisions == "") && history.excluded[locationExclusion] {
 			remember(p.SourceJobID, filter.Decision{Reason: "drop_location", EvidenceStrength: "strong"}, true)
 			excluded = append(excluded, locationExclusion)
@@ -967,20 +1079,21 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			continue
 		}
 		info, seen := history.sources[p.SourceJobID]
+		isRecheck := recheckSet[p.SourceJobID]
 		// Presence alone preserves detail-only fields on a warm observation.
-		if limited && seen && listSignature != "" && listSignature == info.ListSignature {
+		if limited && seen && !isRecheck && listSignature != "" && listSignature == baseSig(info.ListSignature) {
 			continue
 		}
 		// Descriptions are fetched for new India postings that are kept or still
 		// ambiguous (CR-3). A decisions run also refetches stored descriptions so
 		// the file has the requirements text.
-		wantText := p.NeedsDetail && (opt.Decisions != "" || !seen || info.DescriptionEmpty)
+		wantText := p.NeedsDetail && (opt.Decisions != "" || !seen || info.DescriptionEmpty || isRecheck)
 		if listSignature != "" {
-			wantText = opt.Decisions != "" || !seen || listSignature != info.ListSignature
+			wantText = opt.Decisions != "" || !seen || listSignature != baseSig(info.ListSignature) || isRecheck
 		}
 		// The list signature cannot attest that an old worksite requirement
 		// still applies. Refresh just these conflicting detail-only listings.
-		recheckSite := p.NeedsDetail && seen && place.Reason == "india" && filter.ForeignWorksite(p.Title)
+		recheckSite := !isSitemapRow && p.NeedsDetail && seen && place.Reason == "india" && filter.ForeignWorksite(p.Title)
 		wantText = wantText || recheckSite
 		// Date-only detail reads are not part of a normal crawl. A stored null
 		// stays null until the explicit recovery pass, including when the detail
@@ -1002,10 +1115,34 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				continue
 			}
 			if err := src.Detail(ctx, opt.Client, pb, &p); err != nil {
+				if errors.Is(err, enterprise.ErrJobGone) {
+					delete(presentSet, p.SourceJobID)
+					continue
+				}
+				if b.Platform == platform.Phenom {
+					if ctx.Err() != nil || !errors.Is(err, phenom.ErrDeferred) {
+						return failBoard(ctx, opt, boardID, b, err)
+					}
+					waiting = append(waiting, p.SourceJobID)
+					continue
+				}
 				// A protection/rate response stops the entire board, including
 				// detail calls. It must never become a successful missing-job pass.
 				if ctx.Err() != nil || blocksBoard(err) {
 					return failBoard(ctx, opt, boardID, b, err)
+				}
+				if b.Platform == platform.SuccessFactors {
+					// The list still proves presence. A detail failure cannot
+					// erase that evidence or invalidate other jobs' observations.
+					issue := enterprise.SFPageIssue(err)
+					if issue == "" {
+						return failBoard(ctx, opt, boardID, b, err)
+					}
+					if !slices.Contains(detailIssues, issue) {
+						detailIssues = append(detailIssues, issue)
+					}
+					waiting = append(waiting, p.SourceJobID)
+					continue
 				}
 				// An optional date read can fail without discarding a complete
 				// list. A required description read still leaves the board truncated,
@@ -1032,12 +1169,31 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				}
 			} else {
 				hasPlain = true
+				if (isSitemapRow || b.Platform == platform.Radancy) && p.SourceJobID != "" {
+					var parts []string
+					for _, loc := range p.Locations {
+						parts = append(parts, platform.JoinFields(loc.Text, loc.City, loc.Region, loc.Country))
+					}
+					rawLocations[p.SourceJobID] = strings.Join(parts, " | ")
+				}
 				if careerList {
-					place = filter.DecidePosting(p.Title, toLocs(p.Locations), b.IndiaBased)
+					place = postingPlace(b, p)
 					if !place.Keep {
 						remember(p.SourceJobID, filter.Decision{Reason: "drop_location", EvidenceStrength: "strong"}, true)
 						excluded = append(excluded, locationExclusion)
 						dropLoc++
+						continue
+					}
+				}
+				if isSitemapRow {
+					dept := platform.JoinFields(p.Department, p.Team)
+					d = filter.ClassifyListing(p.Title, dept)
+					if !d.Keep && !d.NeedsJD {
+						excluded = append(excluded, listSignature)
+						dropTech++
+						remember(p.SourceJobID, d, false)
+						noteAttachment(plainOf(p), p.DescriptionHTML)
+						writeDecision(p, d, plainOf(p))
 						continue
 					}
 				}
@@ -1086,7 +1242,8 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			boilerplate.Observe(item.plain)
 		}
 	}
-	for _, item := range pending {
+	stampBase := time.Now().UnixNano()
+	for idx, item := range pending {
 		p, place, plain, d, hasPlain := item.posting, item.place, item.plain, item.initial, item.hasPlain
 		listSignature := item.listSignature
 		info, seen := history.sources[p.SourceJobID]
@@ -1130,7 +1287,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 		writeDecision(p, d, plain)
 		if !d.Keep {
-			if listSignature != "" && plain != "" {
+			if listSignature != "" && (plain != "" || (limited && hasPlain)) {
 				excluded = append(excluded, listSignature)
 			}
 			remember(p.SourceJobID, d, false)
@@ -1139,7 +1296,11 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 		row := toStore(p, place, d, hasPlain)
 		if hasPlain {
-			row.ListSignature = listSignature
+			if strings.HasPrefix(listSignature, "sf1:") {
+				row.ListSignature = fmt.Sprintf("%s@%d", listSignature, stampBase+int64(idx))
+			} else {
+				row.ListSignature = listSignature
+			}
 			if confirmPartial {
 				confirmedPartialIDs = append(confirmedPartialIDs, p.SourceJobID)
 			}
@@ -1148,10 +1309,29 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	}
 	applied := store.ApplyResult{}
 	if opt.Applier != nil {
-		if limited && res.Truncated {
+		if len(res.PresentIDs) > 0 {
+			present = make([]string, 0, len(presentSet))
+			for id := range presentSet {
+				present = append(present, id)
+			}
+			sort.Strings(present)
+		}
+		if queueDetails && res.Truncated {
 			// Missing IDs on a partial list retain their original priority.
 			waiting = retainWaiting(history.waiting, waiting, seenSrc)
+		}
+		if res.SitemapCount > 0 {
+			if res.SFListIssue != "" || pb.PrevSitemapCount > 0 && res.SitemapCount*2 < pb.PrevSitemapCount {
+				excluded = append(excluded, fmt.Sprintf("sf-sitemap-count:%d", pb.PrevSitemapCount))
+			} else {
+				excluded = append(excluded, fmt.Sprintf("sf-sitemap-count:%d", res.SitemapCount))
+			}
+		}
+		if limited && res.Truncated {
 			for signature := range history.excluded {
+				if res.SitemapCount > 0 && strings.HasPrefix(signature, "sf-sitemap-count:") {
+					continue
+				}
 				excluded = append(excluded, signature)
 			}
 		}
@@ -1173,6 +1353,12 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	trunc := ""
 	if res.Truncated {
 		trunc = " truncated=1"
+	}
+	if res.SFListIssue != "" {
+		trunc += " list_issue=" + res.SFListIssue
+	}
+	if len(detailIssues) > 0 {
+		trunc += " detail_issue=" + strings.Join(detailIssues, ",")
 	}
 	if limited {
 		trunc += fmt.Sprintf(" waiting=%d", len(waiting))
@@ -1205,6 +1391,11 @@ func failedResult(b seed.Board, status, reason string) boardResult {
 
 func failBoard(ctx context.Context, opt Options, boardID int64, b seed.Board, err error) boardResult {
 	status, msg := classify(err)
+	if b.Platform == platform.SuccessFactors && status == "error" {
+		if issue := enterprise.SFPageIssue(err); issue != "" {
+			status, msg = issue, issue
+		}
+	}
 	reason := status
 	if status == "forbidden" {
 		reason = "http_403"
@@ -1405,6 +1596,13 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine)
 			checked[p.SourceJobID] = true
 			jobType, err := verifyPosting(ctx, opt.Client, src, pb, b, p)
 			if err != nil {
+				if b.Platform == platform.SuccessFactors && ctx.Err() == nil && enterprise.SFPageIssue(err) != "" {
+					line.Truncated = true
+					continue
+				}
+				if errors.Is(err, phenom.ErrDeferred) {
+					continue
+				}
 				witnessErr = err
 				return true
 			}
@@ -1435,6 +1633,9 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine)
 		}
 		line.Detail = status + ": " + msg
 		return line
+	}
+	if res.SitemapCount > 0 {
+		waitingFirst(res.Postings, nil)
 	}
 	line.Total = len(res.Postings)
 	line.DiscoveryLinks = res.DiscoveryLinks
@@ -1475,25 +1676,54 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine)
 	return line
 }
 
-func verifyPosting(ctx context.Context, c *httpclient.Client, src platform.Source, pb platform.Board, b seed.Board, p platform.Posting) (string, error) {
-	if !filter.DecidePosting(p.Title, toLocs(p.Locations), b.IndiaBased).Keep {
-		return "", nil
+// The Radancy country list qualifies a title for triage only. Never use
+// company or remote defaults in place of an explicit Indian job address.
+func postingPlace(b seed.Board, p platform.Posting) filter.Place {
+	if b.Platform == platform.Radancy {
+		if p.NeedsDetail {
+			return filter.Place{Keep: true}
+		}
+		if !hasIndianAddress(p) {
+			return filter.Place{Reason: "drop_location", WorkMode: "unknown"}
+		}
 	}
-	d := filter.ClassifyListing(p.Title, platform.JoinFields(p.Department, p.Team))
-	if !d.Keep && !d.NeedsJD {
-		return "", nil
+	return filter.DecidePosting(p.Title, toLocs(p.Locations), b.IndiaBased)
+}
+
+func hasIndianAddress(p platform.Posting) bool {
+	for _, loc := range p.Locations {
+		if strings.EqualFold(loc.Country, "India") || strings.EqualFold(loc.Country, "IN") {
+			return true
+		}
+	}
+	return false
+}
+
+func verifyPosting(ctx context.Context, c *httpclient.Client, src platform.Source, pb platform.Board, b seed.Board, p platform.Posting) (string, error) {
+	sitemapRow := p.Title == "" && p.NeedsDetail
+	if !sitemapRow {
+		if !postingPlace(b, p).Keep {
+			return "", nil
+		}
+		d := filter.ClassifyListing(p.Title, platform.JoinFields(p.Department, p.Team))
+		if !d.Keep && !d.NeedsJD {
+			return "", nil
+		}
 	}
 	if p.NeedsDetail {
 		if pb.AllowDetail != nil && !pb.AllowDetail() {
 			return "", errDetailLimit
 		}
 		if err := src.Detail(ctx, c, pb, &p); err != nil {
+			if sitemapRow && errors.Is(err, enterprise.ErrJobGone) {
+				return "", nil
+			}
 			return "", err
 		}
 	}
 	plain := plainOf(p)
-	d = filter.ClassifyWithBoilerplate(p.Title, platform.JoinFields(p.Department, p.Team), plain, nil)
-	place := filter.DecidePosting(p.Title, toLocs(p.Locations), b.IndiaBased)
+	d := filter.ClassifyWithBoilerplate(p.Title, platform.JoinFields(p.Department, p.Team), plain, nil)
+	place := postingPlace(b, p)
 	if place.Keep && !confirmedWorksite(place, p, plain) && d.Keep && !d.Unsure && !extract.ExplicitInternalOnly(p.Title, plain) {
 		return parse.JobType(p.Employment, p.Title, plain), nil
 	}

@@ -2,6 +2,7 @@ package crawl
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -12,6 +13,8 @@ import (
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/parse"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/enterprise"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/phenom"
 )
 
 // AdmissionVersion 2 requires both location decisions and available Greenhouse
@@ -167,16 +170,25 @@ func (line *VerifyLine) countSample(ctx context.Context, c *httpclient.Client, s
 		}
 		seen[id] = i
 		s.Distinct++
-		if id != p.SourceJobID || strings.TrimSpace(p.Title) == "" {
+		sitemapRow := p.Title == "" && p.NeedsDetail
+		if id != p.SourceJobID || (!sitemapRow && strings.TrimSpace(p.Title) == "") {
 			s.flag("ambiguous_posting")
 			continue
 		}
-		place, eligible := s.admissionPlace(p, line.Board.IndiaBased)
-		if !eligible {
-			continue
+		var place filter.Place
+		var initial filter.Decision
+		fetch := p.NeedsDetail
+		if !sitemapRow {
+			if line.Board.Platform != platform.Radancy {
+				var eligible bool
+				place, eligible = s.admissionPlace(p, line.Board.IndiaBased)
+				if !eligible {
+					continue
+				}
+			}
+			initial = filter.ClassifyListing(p.Title, platform.JoinFields(p.Department, p.Team))
+			fetch = (initial.Keep || initial.NeedsJD) && p.NeedsDetail
 		}
-		initial := filter.ClassifyListing(p.Title, platform.JoinFields(p.Department, p.Team))
-		fetch := (initial.Keep || initial.NeedsJD) && p.NeedsDetail
 		if fetch {
 			if pb.AllowDetail != nil && !pb.AllowDetail() {
 				line.Truncated = true
@@ -184,19 +196,37 @@ func (line *VerifyLine) countSample(ctx context.Context, c *httpclient.Client, s
 				break
 			}
 			if detailErr = src.Detail(ctx, c, pb, &p); detailErr != nil {
+				if sitemapRow && errors.Is(detailErr, enterprise.ErrJobGone) {
+					s.OutsideIndia++
+					detailErr = nil
+					continue
+				}
+				if errors.Is(detailErr, phenom.ErrDeferred) || line.Board.Platform == platform.SuccessFactors && ctx.Err() == nil && enterprise.SFPageIssue(detailErr) != "" {
+					s.flag("incomplete_detail")
+					detailErr = nil
+					continue
+				}
 				s.flag("detail_failed")
 				break // Still classify the observed prefix for diagnostics.
 			}
 		}
 		plain := plainOf(p)
-		if fetch && (p.NeedsDetail || plain == "" || p.SourceJobID != id) {
+		if fetch && (p.NeedsDetail || (plain == "" && !enterpriseBoard(line.Board)) || p.SourceJobID != id || strings.TrimSpace(p.Title) == "") {
 			s.flag("incomplete_detail")
 			continue
 		}
+		if line.Board.Platform == platform.Radancy && !hasIndianAddress(p) {
+			s.OutsideIndia++
+			continue
+		}
 		if fetch {
+			var eligible bool
 			place, eligible = s.admissionPlace(p, line.Board.IndiaBased)
 			if !eligible {
 				continue
+			}
+			if sitemapRow {
+				initial = filter.ClassifyListing(p.Title, platform.JoinFields(p.Department, p.Team))
 			}
 		}
 		if confirmedWorksite(place, p, plain) || !filter.GateOverseas(place, plain).Keep {

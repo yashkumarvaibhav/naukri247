@@ -3,6 +3,14 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Radancy · 2026-12-26
+
+| Requirements | Implementation under `crawler/` | Evidence |
+|---|---|---|
+| CR-1, CR-2, CR-8 | `internal/platform/{types,enterprise/source,enterprise/radancy}.go`, `internal/seed/seed.go`, `internal/store/migrations/047_radancy.sql` | `TestRadancyLayout`, `TestRadancyRobots`, `TestFreshExtractionMigration` |
+| CR-3, CR-4, CR-5, CR-6 | `internal/platform/enterprise/radancy.go`, `internal/crawl/{run,enterprise,admission}.go` | `TestRadancyPages`, `TestRadancyCountTech`, shared `TestRippleBacklog` |
+| CR-5, CR-7, CR-8 | `internal/platform/enterprise/{radancy,small_inspect}.go`, `cmd/naukri247-inspect/main.go` | `TestRadancyDetail`, `TestRadancyInspect`, [report](reports/radancy.md) |
+
 ## For you with five saved skills · 2026-12-26
 
 | Requirements | Implementation | Evidence |
@@ -11,13 +19,44 @@ the code is and which tests prove it. Auditors check it against the code._
 | MA-1, MA-4, MA-14 | `Matching.locationPart` in both scorers | `MatchingTest.unrestrictedPlaceAndModeEarnFullCreditInBothScorers`, `unknownLocationIsHalfAndUnknownModeBeatsAKnownMiss` |
 | PR-5, SF-2 | Matching and search controllers, `web/src/accounts.ts`, `for-you.ts`, `search-preferences.ts` | `web/browser/for-you.spec.ts` keyboard paths and both themes at 390 and 1280. [Report](reports/for-you-for-all.md) |
 
+## SuccessFactors sitemap and changing totals · 2026-12-26
+
+| Requirements | Implementation under `crawler/` | Evidence |
+|---|---|---|
+| CR-1, CR-5, CR-7, CR-8 | `internal/platform/enterprise/{sitemap,sf_detail,sf_layout,sf_date,successfactors}.go`, `internal/filter/location.go` | `TestSFLocalizedForward`, `TestSFLayoutPlaces`, `TestSFBrandPlaceBeforePlainFields`, `TestSFLayoutDate` in `sf_layout_test.go`. See [layout verification](reports/enterprise-readers.md#successfactors-locales-and-unlabelled-places). |
+| CR-1, CR-2, CR-3, CR-4, CR-5, CR-8 | `internal/platform/enterprise/{sf_detail,sf_read,source,successfactors,sitemap}.go`, `internal/filter/location.go`, `internal/crawl/{run,admission,convert,enterprise}.go` | `TestSFForwardQueue`, `TestSFForwardTitle`, `TestSFQueue700`, `TestSFListTransport`, `TestSFListStops` and [follow-up](reports/sf-sitemap.md#progress) |
+| CR-1, CR-2, CR-5 | `internal/platform/enterprise/{sitemap,successfactors,inspect}.go`, `internal/filter/location.go`, `internal/httpclient/{client,enterprise,transport}.go` | `TestSuccessFactorsRobotsForbidsServices`, `TestSitemapAddressTriageChinesePostcodeAndBrand`, `TestSitemapHalfMissingAndLimits`, `TestInspectSitemapFolder`, `TestSFSitemapForeignPageIndianAddress`, `TestSFSitemapVerifyCountTech` |
+| CR-3, CR-4, CR-8 | `internal/platform/enterprise/source.go`, `internal/platform/types.go`, `internal/crawl/{enterprise,run,admission}.go`, `internal/store/store.go` | `TestPagesChangingTotal`, `TestRipplePages`, `TestSFSitemap6000AddressesMultiRun`, `TestSFSitemapGonePageTwoMisses`, `TestSFSitemapHalfMissingClosesNothing` and [report](reports/sf-sitemap.md) |
+
+## Robots cache · 2026-12-26
+
+| Requirement | Implementation under `crawler/internal/httpclient/` | Evidence |
+|---|---|---|
+| CR-2 | `robots_cache.go` | `TestRobotsNoStoreRedirectFloor`, `TestRobotsRefreshFloor`, `TestRobotsShortDiskLifetime` and [report](reports/robots-floor.md) |
+
+## Folded jobs · 2026-12-25
+
+| Requirements | Implementation under `crawler/` | Evidence |
+|---|---|---|
+| CR-3, CR-4 | `internal/filter/version.go`, `internal/crawl/{run,convert}.go`, `internal/store/store.go` | `TestQuillRefreshBefore304` exercises a version 4 validator and subsequent 304 |
+| CR-8 | `internal/normalize/url.go`, `internal/store/{folded,apply}.go`, `internal/store/migrations/045_source_facts.sql` | `TestJobNumbers`, `TestDistinctQuillLinks`, `TestQuillTitles`, `TestQuillBoardBridge`, `TestQuillNearText`, `TestQuillCitiesAndReplacement`, `TestHealQuillSavedJob` |
+| CR-8 preview | `cmd/naukri247/main.go`, `internal/store/folded_preview.go` | `TestQuillPreviewAndCrossBoardText` and [report](reports/folded-jobs.md) |
+
+## Small readers · 2026-12-25
+
+| Requirements | Implementation under `crawler/` | Evidence |
+|---|---|---|
+| CR-1, CR-5, CR-7, CR-8 | `internal/platform/enterprise/{ripple,boards,kula,small_inspect}.go`, `cmd/naukri247-inspect/main.go`, `internal/seed/seed.go`, `internal/crawl/convert.go` | `TestRipplePages`, `TestSmallLists`, `TestSmallDetails`, `TestSparseRippleCapture` |
+| CR-2 | `internal/platform/types.go`, `internal/httpclient/{public,enterprise,transport,client}.go`, `internal/platform/careerpage/reader.go` | `TestSmallGates`, `TestCareerPagePrivatePeer`, `TestSignedAndPaced`, `TestEnterpriseGuards`, `TestSmallIncomplete` |
+| CR-3, CR-4, CR-6, CR-8 | `internal/platform/enterprise/source.go`, `internal/crawl/{enterprise,cohorts,run}.go`, `internal/store/migrations/046_small_readers.sql` | `TestSmallVerificationRouting`, `TestRippleBacklog`, `TestRipplePages`, `TestSmallIncomplete`, `TestFreshExtractionMigration` |
+
 ## Enterprise readers · 2026-12-25
 
 | Requirements | Implementation under `crawler/` | Evidence |
 |---|---|---|
-| CR-1, CR-5, CR-7, CR-8 | `internal/platform/enterprise/{oracle,successfactors,places,inspect}.go`, `cmd/naukri247-inspect/main.go`, `internal/seed/seed.go` | `TestOracleFacet`, `TestOracleIdentity`, `TestClassic`, `TestSuccessFactorsPaging`, `TestClassicPageWidths`, `TestModernPlaces`, `TestModernDateFallback`, `TestInspectLocalOnly` |
+| CR-1, CR-5, CR-7, CR-8 | `internal/platform/enterprise/{oracle,successfactors,places,inspect}.go`, `cmd/naukri247-inspect/main.go`, `internal/seed/seed.go` | `TestOraclePublicText`, `TestOracleReadFailure`, `TestSuccessFactorsEmptyDetail`, `TestSuccessFactorsPublicLinkIdentity`, `TestOracleFacet`, `TestOracleIdentity`, `TestClassic`, `TestSuccessFactorsPaging`, `TestClassicPageWidths`, `TestModernPlaces`, `TestModernDateFallback`, `TestInspectLocalOnly` |
 | CR-2 | `internal/platform/types.go`, `internal/httpclient/{enterprise,client,transport}.go` | `TestSeedBoundaries`, `TestEnterpriseGuards`, `TestModernRefusal` |
-| CR-3, CR-4, CR-6, CR-8 | `internal/platform/enterprise/source.go`, `internal/crawl/{cohorts,enterprise,run,admission}.go`, `internal/store/{apply,store}.go`, `internal/store/migrations/042_enterprise_readers.sql` | `TestEnterprisePages`, `TestEnterpriseCohortAndLimit`, `TestEnterpriseBacklog`, `TestEnterpriseConfirmation` |
+| CR-3, CR-4, CR-6, CR-8 | `internal/platform/enterprise/source.go`, `internal/crawl/{cohorts,enterprise,run,admission}.go`, `internal/store/{apply,store}.go`, `internal/store/migrations/042_enterprise_readers.sql` | `TestEmptyOracleRefresh`, `TestEmptyOracleExcluded`, `TestEmptyOracleCount`, `TestOracleEmptyTextAllowsExpiry`, `TestEnterprisePages`, `TestEnterpriseCohortAndLimit`, `TestEnterpriseBacklog`, `TestEnterpriseConfirmation` |
 
 ## Fill missing skills · 2026-12-25
 
@@ -650,7 +689,7 @@ Audit follow-up on `task/catalog-relevance-repair`. Finding-to-test coverage:
 | CR-5 | done | `crawler/internal/filter/location.go` | `location_test.go` `TestLocationTable` | A city or an India country no longer sets work mode to onsite (EX-F1). Onsite, hybrid, and remote are set only from those words or from a remote scope. |
 | CR-6 | done | `crawler/internal/filter/tech.go` `Classify`; `crawler/internal/jd` section splitter (EX-0); `crawler/internal/htmltext` `Normalize`; `crawler/internal/skills` ambiguous aliases (EX-F3) | `tech_test.go` `TestTaxonomyTitles`, `TestJDDecidesAmbiguousAndRefines`, `TestChipsJD`; `tech_bench_test.go` `TestLabeledBenchmark`; `jd/sections_test.go`; `htmltext_test.go` `TestNormalizeEscapedHTMLAndLeavesGenerics`; `skills_test.go` `TestAliases` | 240-row file: precision 100%, recall 99.3% (133/134), domain 99.3%, sub-domain micro-F1 0.953. Bar is 95/95/95/0.90. CI prints the score line (`go test -v -run TestLabeledBenchmark`). |
 | CR-7 | partial | `crawler/internal/extract`, `crawler/internal/parse`, `crawler/internal/crawl/convert.go`, `crawler/internal/store/migrations/006_extraction.sql` | `extract/extract_test.go` `TestFieldSnippets`, `extract/sample_test.go` `TestFixedSample`, `parse_test.go`, `store/extraction_migrate_test.go` | Part 1 of D-039 is on main. Migration 006 adds filter columns and `jobs.details`. Migrations 004 and 005 are not in this tree. D-058 approved Azure 006/007 during 02a; one full crawl populated details on 4,409 jobs (read-only evidence in the 02a report). Accuracy limits remain those of 01g; website publishing is separate. The older salary, plain-text, and domain behaviour remains. |
-| CR-8 | done | `crawler/internal/store/apply.go` `findDup`, same-source update; repeated source id in one batch is kept once | `store_test.go` `TestDedupAndChurn`, `TestDuplicateSourceIDInOneBatch`, `TestEightfoldReconfirmsPausedWorkdayJobsWithoutDuplicates`, `TestPhenomReconfirmsPausedWorkdayJobsWithoutDuplicates`; `run_test.go` `TestRepeatedSourceIDStoredOnce`; `normalize/url_test.go` | The PostgreSQL fixture attaches by requisition and normalized URL and restores one published row per canonical job. |
+| CR-8 | done | `crawler/internal/store/folded.go` `findDup` and `apply.go` same-source update. Repeated source IDs in one batch are kept once | `store_test.go` `TestDedupAndChurn`, `TestDuplicateSourceIDInOneBatch`, `TestEightfoldReconfirmsPausedWorkdayJobsWithoutDuplicates`, `TestPhenomReconfirmsPausedWorkdayJobsWithoutDuplicates`; `run_test.go` `TestRepeatedSourceIDStoredOnce`; `normalize/url_test.go` | The PostgreSQL fixture attaches by requisition and normalized URL and restores one published row per canonical job. |
 | CR-9 | done | `crawler/internal/store/apply.go` `missUnseen`, `expire`; `store.go` `EnsureBoard`; `platform/recruitee`; `platform/teamtailor` | `store_test.go` `TestExpiryHookAndFingerprint`, `TestCompanyRenamePreservesExpiryFingerprints`, `TestRecruiteeCrawlClosesOnlyACompleteDocument`, `TestTeamtailorCrawlClosesOnlyACompleteFeed` | A listing is removed only after two successful misses. Incomplete Recruitee and Teamtailor observations do not advance absence. The company upsert carries expiry fingerprints across a rename. |
 | CR-10 | done | `apply.go` updates only when the stored hash or fields differ; `reuseStoredBody` stops a list-only crawl from looking different; `hashPosting` includes extraction fields and canonical `details` | `store_test.go` `TestDedupAndChurn`, `TestExtractionSearchParityAndNoRewrite`; `run_test.go` `TestStoredLabelsSurviveWithoutDetail` | 2026-11-03 repeat crawl: `updated=0`. An unchanged extracted posting keeps the same `jobs` ctid. |
 | CR-11 | implemented | `data/seed_boards.csv`, `data/research/02f-f/names.csv`, `data/research/02f-e/{survey,supplemental}.csv`, `data/research/02f-g/sites.csv`, `crawler/internal/seed`, `crawl.selectBoards` | `TestRoundTrip`, `TestRepositoryCoverageSeeds`, `TestRepositoryCompanyDisplayNames`, `TestFailureSummaryAndInactiveSeeds`, `TestOwnCareerSitesMatchPausedWorkdaySurvey` | D-091 records display-name provenance for the 576 pre-02f-e rows. CI checks names and shared-domain agreement. 02f-e adds AstraZeneca on its existing domain and name, plus Eightfold and Fortive on their own domains, for 524 active boards. 02f-g qualifies Mastercard on its existing domain, bringing the total to 525. All 52 Workday boards stay paused under D-090. [02f-f evidence](reports/02f-f-company-names.md), [02f-c evidence](reports/02f-c-curl-workday.md) |
@@ -1645,8 +1684,10 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
   the existing filters. `crawl/convert.go` excludes shared destinations from URL matching.
   `TestSections`, `TestRows`, `TestLinks`, `TestReject`, `TestLocalEvidence`, `TestNoSlugOrPortalHandoff`,
   `TestLinksTitleMatchingAndMarkupFallback`, `TestPageSectionsPageWideApplyAndEvidence`,
-  `TestJSONTwoFieldsWithoutDuties`, `TestLocationCleaning` and `store/TestCareerPageClosesOnlyComplete`
-  cover proof, fields, identity and expiry. `crawler/internal/store/extraction_migrate_test.go:12`
+  `TestJSONTwoFieldsWithoutDuties`, `TestLocationCleaning`, `TestLiveFixTitlesAndCutMetadata`,
+  `TestLiveFixNotJobs`, `TestLiveFixPlaces`, `TestLiveFix2Places`, `TestLiveFix2CellBordersAndRowIdentity`,
+  `TestLiveFix2TitlesAndNotJobs`, and `store/TestCareerPageClosesOnlyComplete`
+  cover proof, cell borders, places, title cleanup, identity, and expiry. `crawler/internal/store/extraction_migrate_test.go:12`
   expects migrations `040,041,042,044`. `cmd/naukri247-inspect/TestInspectCareerFiles` covers rooted
   offline replay and Unicode output. See [implementation report](reports/own-page-reader.md).
 
@@ -1676,3 +1717,10 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
 | LJ-13 | `OutageCatalog`, `snapshot.ts`, `http.ts`, `render.ts` | `BoundedCatalogTest`, `JobsIntegrationTest`, `http.test.ts` |
 
 [Measurements, migration and switch-over](reports/room-for-jobs.md)
+
+### Phenom detail and list recovery
+
+- CR-1, CR-2, CR-4 — `internal/platform/phenom` and `internal/crawl` use the existing
+  HTTP client and waiting queue. `TestDetailEvidence`, `TestPhenomWaitsForOneDetail`
+  and `TestBoundedPageRepair` cover identity, per-job deferral, HTTP failure and list
+  completeness. See [Phenom recovery](reports/phenom-fix.md).

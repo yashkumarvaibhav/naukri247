@@ -304,6 +304,39 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 
 - **CR-1 Sources (v0):** Greenhouse, Lever, Ashby, SmartRecruiters and Workday (endpoints in `AGENTS.md`),
   Workable and schema.org `JobPosting` JSON-LD. Never LinkedIn, Indeed or Naukri pages.
+
+  **Radancy / TalentBrew (047).** For `radancy`, use the bare lowercase careers host
+  as `token` and the numeric list site ID as `site`, optionally prefixed by a two-letter
+  lowercase language and slash (e.g. `en/77`). Leave tenant and wd blank. Under that
+  language prefix GET `/location/india-jobs/{id}/1269750/2`, then append `/2`, `/3`
+  and so on. Never use `/search-jobs/`. Apply CR-2 and reject redirects. Count distinct
+  final job URL IDs only within `section#search-results`. Follow updated page bounds.
+  Same-host job links may carry a separate numeric organization ID and a language
+  prefix absent from the list. Changed totals or page counts, missing pages and count
+  mismatches prevent closure.
+  Use the enterprise daily slot, title triage, signatures, ordered queue and 300-detail
+  company budget. Require an explicit India or IN job address. Keep the job page as the
+  application URL. Project only JobPosting title, datePosted, identifier (requisition),
+  employmentType, jobLocation and description. See [reader report](reports/radancy.md).
+
+  **RippleHire, BambooHR, Breezy and Kula (046).** Use one employer label under
+  `ripplehire.com`, `bamboohr.com` or `breezy.hr` as the bare host in `token`. For
+  `ripplehire`, set `site` to the public career site ID. Leave it blank for `bamboohr`
+  and `breezy`. For `kula`, use `careers.kula.ai` with the employer path segment in
+  `site`. Leave `tenant` and `wd` blank. Apply CR-2 including robots, signing and
+  refusal handling. Check the resolved peer before connecting on every fresh connection,
+  including employer career pages. Keep redirects on the seed origin. Serialize the
+  RippleHire family and each other host with a minimum one-second gap.
+
+  RippleHire requests JSON with a form POST to `/candidate/candidatejobsearch`. Project
+  only `jobVO` from the detail response. Retain the fragment in the public link and use
+  `jobSeq` as the source ID. Exclude the shared pre-fragment URL from CR-8 matching.
+  Use `jobCode` as the requisition. Treat IND as India and 0–0 years as unspecified.
+  BambooHR uses `/careers/list` and `/careers/<id>/detail`. Check both location fields.
+  Breezy reads `/json` and retains all work locations. Kula uses only the employer HTML
+  page and its job pages, never `/api/`. Reject Kula redirects. Read JobPosting data
+  on Breezy and Kula detail pages.
+
   **Employer career pages (044).** A `careerpage` seed uses the full public HTTPS list address
   (including its query) in `token`. Set `site` to `links`, `page` or `json`. Only JSON requires
   `tenant`, the public careers page. Leave `wd` blank. Read at most five additional same-origin
@@ -324,10 +357,27 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   SuccessFactors uses the employer's careers host as token with an empty site. Look for
   HTML job links at `/search/?q=&locationsearch=India` and advance startrow by the
   main results range or the observed first-page width. Ignore featured sub-lists.
-  Distinguish result counts from page counts. For the newer layout POST the India search
-  to `/services/recruiting/v1/jobs` with zero-based pages of ten. Expand Indian state
-  codes, remove markup and postcodes, and check every location. When the modern list
-  lacks a start date, use a posting date from the job page or leave it unset.
+  Distinguish result counts from page counts. When `/search/` shows no jobs of its own,
+  read `GET https://<host>/sitemap.xml` (accepting only seed-host `/job/...` or
+  `/<brand>/job/...` addresses, capped at 20 MB, 50,000 addresses, and a sitemap index
+  of at most 10 same-host files; `lastmod` is not a change signal). Triage addresses by
+  India cues (`IND`, `India`, listed Indian cities, or an Indian state code paired with a
+  fitting 6-digit Indian postcode) plus the title step, then placeless sure-tech
+  addresses if the 300-page company budget allows. Extract title, places, date, number,
+  and description strictly from the job page, and let the page decide India and tech.
+  Strip only a terminal language and country suffix such as `-en_GB` from a numeric
+  public ID. Keep the list identity across a validated forward and retain the destination
+  path for applying. Prefer labelled, structured and brand-configured places. If none
+  supplies a place, consider only whole unlabelled `joblayouttoken` fields between
+  the title and description. Combine a known country with a recognized city and state
+  or country into one location. Keep the state alone for `Others` and preserve a lone
+  country when the city is blank. For numeric slash dates, accept a unique calendar
+  reading. Resolve ambiguous dates by field locale, then job address locale, leaving
+  the date empty if neither establishes the order.
+  In every run check up to 40 stored open jobs of the company on their own page, longest
+  unchecked first, inside the budget of 300; a 404/410, redirect away from the job,
+  unavailable notice, or disappearance from the sitemap counts as one miss (two misses
+  close it). An empty, broken, or >50%-shrunk sitemap is incomplete and closes nothing.
   Use the public link ID
   for identity and read any employer requisition separately. Apply CR-5 to actual locations
   on both platforms. An India search can match an unrelated word in a foreign posting.
@@ -377,6 +427,18 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   If a page omits JobPosting, its embedded Phenom detail must identify the same posting and requisition,
   explicitly mark it open and external, and include a current description. Migration 020 admits
   `phenom` boards.
+
+  **Phenom detail and list recovery.** Check all JSON-LD blocks for the matching requisition.
+  A single unidentified JobPosting requires matching embedded job data and a same-origin
+  canonical job address with the exact job or sequence number. Accept external and combined
+  internal/external listings. Defer unusable successful responses individually and preserve
+  list presence. HTTP failures, refusals and challenges stop the board. With a stable total and
+  a shortfall, retry duplicate-bearing offsets first, then the original offsets, once each within
+  one quarter of the first pass (rounded down) and the board page cap. Preserve the existing
+  two-page midpoint probe. Stop at the declared distinct count. Changed totals, conflicting
+  signatures and unresolved gaps leave the observation incomplete.
+
+
   **02c-3 (D-093).** The Freshteam connector accepts a tenant hostname in `token` and reads its
   signed-out `GET /jobs` HTML and linked `/jobs/{id}/{slug}` JobPosting detail pages. Migration 021
   admits `freshteam`. **D-094** authorizes promotion of verified Freshteam boards as a Freshteam-only
@@ -460,14 +522,19 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   no-rules policy for 4xx other than 403 and 429 are cached across invocations for up to 24 h, shortened by
   `Cache-Control` / `Age`. `ROBOTS_CACHE_DIR` defaults to `out/robots-cache` under `N247_HOME` when set,
   otherwise under the working directory. A robots 503 may retry robots only. An unresolved fetch
-  failure disallows jobs for that origin and supplies no reusable policy. After all first-pass boards finish,
+  failure without usable prior rules disallows jobs for that origin and supplies no reusable policy. After all first-pass boards finish,
   the existing 429 late pass also gives each board blocked by a robots `tls`, `connection`, `dns` or `timeout`
   failure one more attempt within the run deadline and stop controls. Boards sharing an origin
   share one fresh robots lookup. Apply the returned policy before jobs. Keep certificate checks,
   identity, spacing and host limits unchanged. HTTP answers, challenges, cooldowns, HTML, disallow,
   cancellation and unknown errors do not qualify for this transport retry. The existing 429 path
   still rechecks origins held by a 429 family cooldown and excludes challenged hosts.
-  A fresh successful fetch is required after an expired policy. No bot-protection workarounds.
+  Within a run, keep usable rules in memory for at least one hour after reading them, capped at
+  24 hours from the original fetch. This floor never extends disk freshness or permits storing a
+  no-store response. If a refresh fails with TLS, connection, DNS, timeout or HTTP 5xx, record the
+  failure and retention in the finding and enforce the previous rules until the run ends or the
+  original 24-hour limit is reached. A new disallow or bot check applies immediately. Without usable
+  prior rules or at the 24-hour limit, require a successful fetch. No bot-protection workarounds.
   **Own career sources.** Eightfold, Phenom and JSON-LD reject Workday hosts, `/wday/cxs/` and the retired
   Eightfold `/api/apply/v2/jobs` path before any request or redirect, including robots redirects.
   An ordinary 403 or 429 also closes that host to career requests for the run. A recognizable HTML
@@ -511,9 +578,16 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   of stable list metadata with each Workday source after its detail succeeds. It also stores signatures on the
   board for postings filtered out after reading their description. Existing sources establish their signature
   on the next eligible fetch. The signature reflects list-visible edits and excludes relative posting age.
-  **Enterprise cohorts and details.** Oracle and SuccessFactors share Workday’s daily
-  company slot. Read the list before details. Require a stable total and matching distinct
-  source IDs. If rows shift, reread suspect pages first and then any other pages once
+  **Enterprise cohorts and details.** Oracle, SuccessFactors, RippleHire, BambooHR,
+  Breezy and Kula share Workday’s daily company slot. Read the list before details.
+  BambooHR and Breezy return a single list. An explicit empty array is valid. Check
+  any declared count against distinct IDs. A cut-off Kula document, a further page
+  or a malformed card cannot prove absence. RippleHire starts at page zero, requests
+  ten jobs and measures the returned width. Require the newest declared total and matching
+  distinct source IDs on paginated boards (continuing with the newest total when it changes
+  mid-run and keeping the newer read if a row's list text changes; incomplete when distinct
+  IDs do not match the newest total or any page is missing). If rows shift, reread suspect
+  pages first and then any other pages once
   until the gap closes. Stop at 1,000 initial pages. A partial or failed observation cannot
   count as a miss. A complete list confirms presence even for a deferred detail.
   Apply title triage and list signatures before spending up to 300 detail reads per
@@ -635,10 +709,23 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   text, keep line breaks and bullets, compressed), description hash, **skills found** (from the skill dictionary,
   MA-2), `fresher_friendly` (MA-5), **`domains[]`, `subdomains[]`, `tech_unsure`** (CR-6; replaces the single
   `tech_category`).
-- **CR-8 Dedup (layers 1–2 now):** same board + source job ID → update in place; same company + requisition ID or
-  same normalised apply URL (lower-case host, no trailing slash, strip `utm_*`, `gh_src`, `lever-source`,
-  `source`, `ref`, `src` and similar) → another source of the same canonical job. One job in 5 cities = one job.
-  Later layers: near-duplicate text (MinHash) and agency reposts. Each live source keeps its own scope
+- **CR-8 Dedup.** Match by board and source ID first. Within a company, another source can match
+  by nonempty requisition or normalized apply URL. Lowercase the host, remove fragments, trailing
+  slashes, `utm_*`, `gh_src`, `lever-source`, `lever-origin`, `source`, `ref` and `src`. Keep
+  `gh_jid`, `jid`, `job_id`, `jobId`, `id`, `req`, `reqid`, `requisitionId` and `posting` unless
+  the same value is a full path component. Compare keys case-insensitively.
+  Two different source IDs on one board require matching title words even for a shared key.
+  Across boards a shared key can establish identity. Text alone always requires matching title
+  words, including seniority and numbers, ignoring case, order and punctuation except + and #.
+  Check long, similar descriptions for alternate boards, city copies and replacements of absent
+  sources. Keep the city union. Agency repost matching remains future work.
+  On a full observation, partition shared jobs using fresh source facts before updating the job.
+  Prefer the closest title to the existing job, then its link and oldest source. Retain that job ID
+  for saved and tracked references. Move incompatible sources with their first-seen dates and
+  known publication dates. Migration 045 retains source titles, dates and locations going forward.
+  Rules version 5 invalidates older list validators once. Legacy shared sources need fresh details.
+  `naukri247 folded-jobs --dry-run` estimates splits from stored sources and flags missing titles.
+  Each live source keeps its own scope
   decision, separate from source presence. When those decisions disagree, the canonical labels come from
   the eligible source with the stronger evidence and then the lower board and source id. Rejecting one
   source does not erase another source's keep or create an expiry. An identical repeat does not rewrite

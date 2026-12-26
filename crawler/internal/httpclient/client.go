@@ -31,6 +31,7 @@ const EightfoldMinGap = 5 * time.Second
 
 // Errors returned to callers. Boards stop on ErrForbidden and ErrRobotsDisallowed.
 var (
+	ErrResponseTooLarge  = errors.New("response larger than")
 	ErrRobotsDisallowed  = errors.New("robots.txt disallows this path")
 	ErrRobotsUnavailable = errors.New("robots.txt unavailable")
 	ErrForbidden         = errors.New("http 403")
@@ -107,6 +108,7 @@ type Options struct {
 	RetryAfterMax     time.Duration
 	WorkdayGap        time.Duration
 	EightfoldGap      time.Duration
+	EnterpriseGap     time.Duration
 	RobotsCacheDir    string
 	WebBotAuth        *WebBotAuth
 	// CurlPath is the curl program for Workday requests. Empty means "curl"
@@ -134,6 +136,7 @@ type Response struct {
 	Header        http.Header
 	Body          []byte
 	ETag          string
+	FinalURL      string
 	familyRetryAt time.Time
 }
 
@@ -150,8 +153,10 @@ type Client struct {
 	sleep         func(ctx context.Context, d time.Duration) error
 	workday       familyGate
 	oracle        familyGate
+	ripple        familyGate
 	public        *http.Transport
 	eightfold     familyGate
+	enterpriseGap time.Duration
 	keka          familyGate
 	zoho          familyGate
 	cacheDir      string
@@ -268,6 +273,9 @@ func New(opt Options) *Client {
 	if opt.EightfoldGap <= 0 {
 		opt.EightfoldGap = EightfoldMinGap
 	}
+	if opt.EnterpriseGap <= 0 {
+		opt.EnterpriseGap = time.Second
+	}
 	tr := &http.Transport{
 		MaxIdleConns:        opt.GlobalConcurrency,
 		MaxIdleConnsPerHost: opt.HostConcurrency,
@@ -291,8 +299,10 @@ func New(opt Options) *Client {
 		robots:         map[string]*robotsEntry{},
 		workday:        newFamilyGate("workday", opt.WorkdayGap),
 		oracle:         newFamilyGate("oracle", time.Second),
+		ripple:         newFamilyGate("ripplehire", time.Second),
 		public:         publicTransport(tr),
 		eightfold:      newFamilyGate("eightfold", opt.EightfoldGap),
+		enterpriseGap:  opt.EnterpriseGap,
 		keka:           newFamilyGate("keka", FamilyMinGap),
 		zoho:           newFamilyGate("zohorecruit", FamilyMinGap),
 		cacheDir:       opt.RobotsCacheDir,
@@ -539,6 +549,9 @@ func (c *Client) onceWithClient(ctx context.Context, client *http.Client, method
 	}
 	defer resp.Body.Close()
 	out := Response{Status: resp.StatusCode, Header: resp.Header.Clone(), ETag: resp.Header.Get("ETag")}
+	if resp.Request != nil && resp.Request.URL != nil {
+		out.FinalURL = resp.Request.URL.String()
+	}
 	if retryable(out.Status) {
 		if body, ok := resp.Body.(*limitedBody); ok {
 			out.familyRetryAt = body.rateLimitedUntil
@@ -554,7 +567,7 @@ func (c *Client) onceWithClient(ctx context.Context, client *http.Client, method
 		return Response{}, err
 	}
 	if len(wire) > limit {
-		return Response{}, fmt.Errorf("response larger than %d bytes from %s", limit, u.Host)
+		return Response{}, fmt.Errorf("%w %d bytes from %s", ErrResponseTooLarge, limit, u.Host)
 	}
 	c.addBytes(int64(len(wire)))
 	payload := wire
@@ -570,7 +583,7 @@ func (c *Client) onceWithClient(ctx context.Context, client *http.Client, method
 		}
 	}
 	if len(payload) > limit {
-		return Response{}, fmt.Errorf("decoded response larger than %d bytes from %s", limit, u.Host)
+		return Response{}, fmt.Errorf("decoded %w %d bytes from %s", ErrResponseTooLarge, limit, u.Host)
 	}
 	out.Body = payload
 	return out, nil

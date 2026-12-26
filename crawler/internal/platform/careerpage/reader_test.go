@@ -3,9 +3,11 @@ package careerpage
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
 
@@ -376,5 +378,575 @@ func TestPageTitlesPrefixesEntitiesAndServices(t *testing.T) {
 	})
 	if len(lr.Postings) != 1 || lr.Postings[0].Title != "Senior Engineer – Backend" {
 		t.Fatalf("links JSON-LD decoded title: %+v", lr.Postings)
+	}
+}
+
+func readPortal(t *testing.T, mode, listURL, tenant, body string, details map[string]string) platform.Result {
+	t.Helper()
+	b := platform.Board{Token: listURL, Tenant: tenant, Site: mode}
+	r, err := Read(b, func(u string) ([]byte, error) {
+		if u == listURL {
+			return []byte(body), nil
+		}
+		if v, ok := details[u]; ok {
+			return []byte(v), nil
+		}
+		return nil, fmt.Errorf("unexpected request %s", u)
+	})
+	if err != nil {
+		t.Fatalf("%s %s: %v", mode, listURL, err)
+	}
+	return r
+}
+
+func locationTexts(p platform.Posting) []string {
+	out := make([]string, 0, len(p.Locations))
+	for _, loc := range p.Locations {
+		if loc.Text != "" {
+			out = append(out, loc.Text)
+		}
+	}
+	return out
+}
+
+func TestLiveFixTitlesAndCutMetadata(t *testing.T) {
+	pageBody := `
+		<h3>Senior Mobile Tester- (5 to 8 years)</h3><p>Requirements: Appium</p>
+		<h3>Senior Mobile Tester- (5 to</h3><p>Location: Chennai</p><p>Requirements: Espresso</p>
+		<h3>Actimize Developer- (4-6 years)</h3><p>Requirements: Actimize</p>
+		<h3>Actimize Developer- (4</h3><p>Location: Chennai</p><p>Requirements: SQL</p>
+		<h3>Salesforce Senior Developer – Service Cloud (6-8 years)</h3><p>Requirements: Apex</p>
+		<h3>Salesforce Senior Developer – Service Cloud (6</h3><p>Location: Chennai</p><p>Requirements: LWC</p>
+		<h3>Senior Physical Design Engineer (5–10 yrs)</h3><p>Requirements: Synopsys</p>
+		<h3>Sr. Engineer / Tech Lead (Systems Integration) | Experience: 4</h3><p>Requirements: Linux</p>
+		<h3>Apprenticeship Trainee | Experience: Fresher | Bengaluru</h3><p>Requirements: Basics</p>
+		<h3>Apprenticeship Trainee | Experience: Fresher | Bengaluru</h3><p>Location: Pune</p><p>Requirements: Java</p>
+		<h3>04 Full Stack Developer (SaaS / Compliance Platform) Bangalore (Work from Office) 3</h3><p>Requirements: TypeScript</p>
+		<h3>Project Manager– Technology license,Hardware and Access Control Systems Goa - India</h3><p>Requirements: Delivery</p>
+		<h3>Frontend Developer (Angular)</h3><p>Requirements: Angular</p>
+		<h3>Full Stack Engineer (Python/React)</h3><p>Requirements: Python</p>
+		<h3>Tester (QA)</h3><p>Requirements: Selenium</p>
+		<h3>Platform Engineer</h3><p>Requirements: Go and 5+ years of building APIs</p>
+		<form class="apply-form"><button>Apply</button></form>
+	`
+	pr := readPortal(t, "page", "https://careers.meridian.example/openings", "", pageBody, nil)
+	wantTitles := []string{
+		"Senior Mobile Tester",
+		"Senior Mobile Tester",
+		"Actimize Developer",
+		"Actimize Developer",
+		"Salesforce Senior Developer – Service Cloud",
+		"Salesforce Senior Developer – Service Cloud",
+		"Senior Physical Design Engineer",
+		"Sr. Engineer / Tech Lead (Systems Integration)",
+		"Apprenticeship Trainee",
+		"Apprenticeship Trainee",
+		"Full Stack Developer (SaaS / Compliance Platform)",
+		"Project Manager– Technology license,Hardware and Access Control Systems",
+		"Frontend Developer (Angular)",
+		"Full Stack Engineer (Python/React)",
+		"Tester (QA)",
+		"Platform Engineer",
+	}
+	wantExp := []string{
+		"5 to 8 years", "", "4-6 years", "", "6-8 years", "", "5–10 yrs", "4",
+		"Fresher", "Fresher", "", "", "", "", "", "",
+	}
+	wantLocs := [][]string{
+		nil, {"Chennai"}, nil, {"Chennai"}, nil, {"Chennai"}, nil, nil,
+		{"Bengaluru"}, {"Pune"}, {"Bangalore"}, {"Goa - India"}, nil, nil, nil, nil,
+	}
+	if len(pr.Postings) != len(wantTitles) {
+		t.Fatalf("page postings: got %d, want %d: %+v", len(pr.Postings), len(wantTitles), pr.Postings)
+	}
+	for i, p := range pr.Postings {
+		if p.Title != wantTitles[i] {
+			t.Errorf("page[%d] title = %q, want %q", i, p.Title, wantTitles[i])
+		}
+		if p.Experience != wantExp[i] {
+			t.Errorf("page[%d] (%s) experience = %q, want %q", i, p.Title, p.Experience, wantExp[i])
+		}
+		if gotLocs := locationTexts(p); !slices.Equal(gotLocs, wantLocs[i]) {
+			t.Errorf("page[%d] (%s) locs = %v, want %v", i, p.Title, gotLocs, wantLocs[i])
+		}
+	}
+
+	const linksBase = "https://jobs.copperleaf.example/list"
+	const linksOrigin = "https://jobs.copperleaf.example"
+	linksBody := `
+		<a href="/roles/1">Senior Mobile Tester- (5 to 8 years)</a>
+		<a href="/roles/2">Actimize Developer- (4</a>
+		<a href="/roles/3">Salesforce Senior Developer – Service Cloud (6</a>
+		<a href="/roles/4">Senior Physical Design Engineer (5–10 yrs)</a>
+		<a href="/roles/5">Sr. Engineer / Tech Lead (Systems Integration) | Experience: 4</a>
+		<a href="/roles/6">Apprenticeship Trainee | Experience: Fresher | Bengaluru</a>
+		<a href="/roles/7">04 Full Stack Developer (SaaS / Compliance Platform) Bangalore (Work from Office) 3</a>
+		<a href="/roles/8">Project Manager– Technology license,Hardware and Access Control Systems Goa - India</a>
+		<a href="/roles/9">Frontend Developer (Angular)</a>
+		<a href="/roles/10">Full Stack Engineer (Python/React)</a>
+		<a href="/roles/11">Tester (QA)</a>
+		<a href="/roles/12">Platform Engineer</a>
+	`
+	linksDetails := map[string]string{
+		linksOrigin + "/roles/1":  `<h1>Senior Mobile Tester- (5 to 8 years)</h1><p>Requirements: Appium</p><button>Apply</button>`,
+		linksOrigin + "/roles/2":  `<h1>Actimize Developer- (4</h1><p>Requirements: SQL</p><button>Apply</button>`,
+		linksOrigin + "/roles/3":  `<h1>Salesforce Senior Developer – Service Cloud (6</h1><p>Requirements: Apex</p><button>Apply</button>`,
+		linksOrigin + "/roles/4":  `<h1>Senior Physical Design Engineer (5–10 yrs)</h1><p>Requirements: RTL</p><button>Apply</button>`,
+		linksOrigin + "/roles/5":  `<script type="application/ld+json">{"@type":"JobPosting","title":"Sr. Engineer / Tech Lead (Systems Integration) | Experience: 4","description":"Requirements: Linux","url":"/roles/5"}</script><button>Apply</button>`,
+		linksOrigin + "/roles/6":  `<h1>Apprenticeship Trainee | Experience: Fresher | Bengaluru</h1><p>Requirements: Basics</p><button>Apply</button>`,
+		linksOrigin + "/roles/7":  `<h1>04 Full Stack Developer (SaaS / Compliance Platform) Bangalore (Work from Office) 3</h1><p>Requirements: TypeScript</p><button>Apply</button>`,
+		linksOrigin + "/roles/8":  `<h1>Project Manager– Technology license,Hardware and Access Control Systems Goa - India</h1><p>Requirements: Delivery</p><button>Apply</button>`,
+		linksOrigin + "/roles/9":  `<h1>Frontend Developer (Angular)</h1><p>Requirements: Angular</p><button>Apply</button>`,
+		linksOrigin + "/roles/10": `<h1>Full Stack Engineer (Python/React)</h1><p>Requirements: Python</p><button>Apply</button>`,
+		linksOrigin + "/roles/11": `<h1>Tester (QA)</h1><p>Requirements: Selenium</p><button>Apply</button>`,
+		linksOrigin + "/roles/12": `<h1>Platform Engineer</h1><p>Requirements: Go and 5+ years of distributed systems</p><button>Apply</button>`,
+	}
+	lr := readPortal(t, "links", linksBase, "", linksBody, linksDetails)
+	wantLinksTitles := []string{
+		"Senior Mobile Tester",
+		"Actimize Developer",
+		"Salesforce Senior Developer – Service Cloud",
+		"Senior Physical Design Engineer",
+		"Sr. Engineer / Tech Lead (Systems Integration)",
+		"Apprenticeship Trainee",
+		"Full Stack Developer (SaaS / Compliance Platform)",
+		"Project Manager– Technology license,Hardware and Access Control Systems",
+		"Frontend Developer (Angular)",
+		"Full Stack Engineer (Python/React)",
+		"Tester (QA)",
+		"Platform Engineer",
+	}
+	wantLinksExp := []string{"5 to 8 years", "", "", "5–10 yrs", "4", "Fresher", "", "", "", "", "", ""}
+	wantLinksLocs := [][]string{nil, nil, nil, nil, nil, {"Bengaluru"}, {"Bangalore"}, {"Goa - India"}, nil, nil, nil, nil}
+	if len(lr.Postings) != len(wantLinksTitles) {
+		t.Fatalf("links postings: got %d, want %d: %+v", len(lr.Postings), len(wantLinksTitles), lr.Postings)
+	}
+	for i, p := range lr.Postings {
+		if p.Title != wantLinksTitles[i] {
+			t.Errorf("links[%d] title = %q, want %q", i, p.Title, wantLinksTitles[i])
+		}
+		if p.Experience != wantLinksExp[i] {
+			t.Errorf("links[%d] (%s) experience = %q, want %q", i, p.Title, p.Experience, wantLinksExp[i])
+		}
+		if gotLocs := locationTexts(p); !slices.Equal(gotLocs, wantLinksLocs[i]) {
+			t.Errorf("links[%d] (%s) locs = %v, want %v", i, p.Title, gotLocs, wantLinksLocs[i])
+		}
+	}
+
+	jsonBody := `{"jobs":[
+		{"title":"Senior Mobile Tester- (5 to 8 years)","description":"Requirements: Appium","applyUrl":"/apply/1"},
+		{"title":"Actimize Developer- (4","description":"Requirements: SQL","applyUrl":"/apply/2"},
+		{"title":"Salesforce Senior Developer – Service Cloud (6","description":"Requirements: Apex","applyUrl":"/apply/3"},
+		{"id":"pd-1","title":"Senior Physical Design Engineer (5–10 yrs)","description":"Requirements: RTL","applyUrl":"/apply/4"},
+		{"id":"pd-2","title":"Senior Physical Design Engineer (5–10 yrs)","experience":"2-4 years","description":"Requirements: RTL","applyUrl":"/apply/5"},
+		{"title":"Sr. Engineer / Tech Lead (Systems Integration) | Experience: 4","description":"Requirements: Linux","applyUrl":"/apply/6"},
+		{"title":"Apprenticeship Trainee | Experience: Fresher | Bengaluru","description":"Requirements: Basics","applyUrl":"/apply/7"},
+		{"title":"04 Full Stack Developer (SaaS / Compliance Platform) Bangalore (Work from Office) 3","description":"Requirements: TypeScript","applyUrl":"/apply/8"},
+		{"title":"Project Manager– Technology license,Hardware and Access Control Systems Goa - India","description":"Requirements: Delivery","applyUrl":"/apply/9"},
+		{"title":"Frontend Developer (Angular)","description":"Requirements: Angular","applyUrl":"/apply/10"},
+		{"title":"Full Stack Engineer (Python/React)","description":"Requirements: Python","applyUrl":"/apply/11"},
+		{"title":"Tester (QA)","description":"Requirements: Selenium","applyUrl":"/apply/12"},
+		{"title":"Platform Engineer","description":"Requirements: Go and 5+ years of distributed systems","applyUrl":"/apply/13"}
+	]}`
+	jr := readPortal(t, "json", "https://kestrel.example/api/jobs.json", "https://kestrel.example/careers", jsonBody, nil)
+	wantJSONTitles := []string{
+		"Senior Mobile Tester",
+		"Actimize Developer",
+		"Salesforce Senior Developer – Service Cloud",
+		"Senior Physical Design Engineer",
+		"Senior Physical Design Engineer",
+		"Sr. Engineer / Tech Lead (Systems Integration)",
+		"Apprenticeship Trainee",
+		"Full Stack Developer (SaaS / Compliance Platform)",
+		"Project Manager– Technology license,Hardware and Access Control Systems",
+		"Frontend Developer (Angular)",
+		"Full Stack Engineer (Python/React)",
+		"Tester (QA)",
+		"Platform Engineer",
+	}
+	wantJSONExp := []string{"5 to 8 years", "", "", "5–10 yrs", "2-4 years", "4", "Fresher", "", "", "", "", "", ""}
+	wantJSONLocs := [][]string{nil, nil, nil, nil, nil, nil, {"Bengaluru"}, {"Bangalore"}, {"Goa - India"}, nil, nil, nil, nil}
+	if len(jr.Postings) != len(wantJSONTitles) {
+		t.Fatalf("json postings: got %d, want %d: %+v", len(jr.Postings), len(wantJSONTitles), jr.Postings)
+	}
+	for i, p := range jr.Postings {
+		if p.Title != wantJSONTitles[i] {
+			t.Errorf("json[%d] title = %q, want %q", i, p.Title, wantJSONTitles[i])
+		}
+		if p.Experience != wantJSONExp[i] {
+			t.Errorf("json[%d] (%s) experience = %q, want %q", i, p.Title, p.Experience, wantJSONExp[i])
+		}
+		if gotLocs := locationTexts(p); !slices.Equal(gotLocs, wantJSONLocs[i]) {
+			t.Errorf("json[%d] (%s) locs = %v, want %v", i, p.Title, gotLocs, wantJSONLocs[i])
+		}
+	}
+}
+
+func TestLiveFixNotJobs(t *testing.T) {
+	notJobs := []string{
+		"Let's Shape the Future of Technology with Developers Innovators Creators Designers",
+		"Category Select Category Business Development Design Development Marketing Network Quality",
+		"roles of Business Analyst",
+	}
+	pageHTML := `
+		<div class="filters">
+			<label>Category</label>
+			<select><option>Select Category</option><option>Business Development</option><option>Design</option><option>Development</option><option>Marketing</option><option>Network</option><option>Quality</option></select>
+		</div>
+	`
+	for _, s := range notJobs {
+		pageHTML += `<h3>` + s + `</h3><p>Requirements: Go</p><button>Apply</button>`
+	}
+	pageHTML += `<h3>Backend Engineer</h3><p>Requirements: Go</p><button>Apply</button>`
+	pr := readPortal(t, "page", "https://veridian.example/careers", "", pageHTML, nil)
+	if len(pr.Postings) != 1 || pr.Postings[0].Title != "Backend Engineer" {
+		t.Fatalf("page accepted non-jobs: %+v", pr.Postings)
+	}
+
+	var linksHTML strings.Builder
+	details := map[string]string{
+		"https://veridian.example/jobs/ok": `<h1>Backend Engineer</h1><p>Requirements: Go</p><button>Apply</button>`,
+	}
+	for i, s := range notJobs {
+		u := fmt.Sprintf("https://veridian.example/jobs/bad%d", i)
+		fmt.Fprintf(&linksHTML, `<a href="/jobs/bad%d">%s</a>`, i, s)
+		details[u] = `<h1>` + s + `</h1><p>Requirements: Go</p><button>Apply</button>`
+	}
+	linksHTML.WriteString(`<a href="/jobs/ok">Backend Engineer</a>`)
+	lr := readPortal(t, "links", "https://veridian.example/jobs", "", linksHTML.String(), details)
+	if len(lr.Postings) != 1 || lr.Postings[0].Title != "Backend Engineer" {
+		t.Fatalf("links accepted non-jobs: %+v", lr.Postings)
+	}
+
+	jsonBody := fmt.Sprintf(`{"jobs":[
+		{"title":%q,"description":"Requirements: Go","applyUrl":"/apply/1"},
+		{"title":%q,"description":"Requirements: Go","applyUrl":"/apply/2"},
+		{"title":%q,"description":"Requirements: Go","applyUrl":"/apply/3"},
+		{"title":"Backend Engineer","description":"Requirements: Go","applyUrl":"/apply/4"}
+	]}`, notJobs[0], notJobs[1], notJobs[2])
+	jr := readPortal(t, "json", "https://veridian.example/open.json", "https://veridian.example/careers", jsonBody, nil)
+	if len(jr.Postings) != 1 || jr.Postings[0].Title != "Backend Engineer" {
+		t.Fatalf("json accepted non-jobs: %+v", jr.Postings)
+	}
+}
+
+func TestLiveFixPlaces(t *testing.T) {
+	cases := []struct {
+		raw  string
+		want []string
+	}{
+		{"Chennai, Tamil Nadu, India (KCPL_004)", []string{"Chennai, Tamil Nadu, India"}},
+		{"Singapore Singapore | Kuala Lumpur Malaysia | Colombo Sri Lanka | Manila Philippines", []string{"Singapore Singapore", "Kuala Lumpur Malaysia", "Colombo Sri Lanka", "Manila Philippines"}},
+		{"Bengaluru, Pune, Hyderabad, Mumbai, Delhi and Gujarat", []string{"Bengaluru", "Pune", "Hyderabad", "Mumbai", "Delhi", "Gujarat"}},
+		{"Govt. Cyberpark, Kozhikode", []string{"Govt. Cyberpark, Kozhikode"}},
+		{"Bengalore", []string{"Bengaluru"}},
+	}
+
+	var pageHTML strings.Builder
+	for i, tc := range cases {
+		fmt.Fprintf(&pageHTML, `<h3>Software Engineer</h3><p>Location: %s</p><p>Requirements: Go</p><button>Apply</button>`, tc.raw)
+		_ = i
+	}
+	pageHTML.WriteString(`<h3>Data Engineer</h3><p>Bengaluru, Pune, Hyderabad, Mumbai, Delhi and Gujarat</p><p>Requirements: SQL</p><button>Apply</button>`)
+	pageHTML.WriteString(`<h3>Backend Developer</h3><p>Singapore Singapore | Kuala Lumpur Malaysia | Colombo Sri Lanka | Manila Philippines</p><p>Requirements: Go</p><button>Apply</button>`)
+	pageHTML.WriteString(`<h3>QA Engineer</h3><p>Govt. Cyberpark, Kozhikode</p><p>Requirements: Testing</p><button>Apply</button>`)
+	pageHTML.WriteString(`<h3>DevOps Engineer</h3><p>Bengalore</p><p>Requirements: Docker</p><button>Apply</button>`)
+
+	pr := readPortal(t, "page", "https://meridian.example/places", "", pageHTML.String(), nil)
+	wantPage := [][]string{
+		cases[0].want, cases[1].want, cases[2].want, cases[3].want, cases[4].want,
+		cases[2].want, cases[1].want, cases[3].want, cases[4].want,
+	}
+	if len(pr.Postings) != len(wantPage) {
+		t.Fatalf("page places count = %d, want %d: %+v", len(pr.Postings), len(wantPage), pr.Postings)
+	}
+	for i, p := range pr.Postings {
+		if got := locationTexts(p); !slices.Equal(got, wantPage[i]) {
+			t.Errorf("page place[%d] = %v, want %v", i, got, wantPage[i])
+		}
+	}
+
+	var linksHTML strings.Builder
+	details := map[string]string{}
+	for i, tc := range cases {
+		u := fmt.Sprintf("https://copperleaf.example/place/%d", i)
+		fmt.Fprintf(&linksHTML, `<a href="/place/%d"><h3>Software Engineer</h3><span>%s</span></a>`, i, tc.raw)
+		details[u] = fmt.Sprintf(`<h1>Software Engineer</h1><p>Location: %s</p><p>Requirements: Go</p><button>Apply</button>`, tc.raw)
+	}
+	lr := readPortal(t, "links", "https://copperleaf.example/places", "", linksHTML.String(), details)
+	if len(lr.Postings) != len(cases) {
+		t.Fatalf("links places count = %d, want %d", len(lr.Postings), len(cases))
+	}
+	for i, p := range lr.Postings {
+		if got := locationTexts(p); !slices.Equal(got, cases[i].want) {
+			t.Errorf("links place[%d] = %v, want %v", i, got, cases[i].want)
+		}
+	}
+
+	var jsonItems []string
+	for i, tc := range cases {
+		jsonItems = append(jsonItems, fmt.Sprintf(`{"title":"Software Engineer","location":%q,"description":"Requirements: Go","applyUrl":"/apply/%d"}`, tc.raw, i))
+	}
+	jr := readPortal(t, "json", "https://kestrel.example/places.json", "https://kestrel.example/careers", `{"jobs":[`+strings.Join(jsonItems, ",")+`]}`, nil)
+	if len(jr.Postings) != len(cases) {
+		t.Fatalf("json places count = %d, want %d", len(jr.Postings), len(cases))
+	}
+	for i, p := range jr.Postings {
+		if got := locationTexts(p); !slices.Equal(got, cases[i].want) {
+			t.Errorf("json place[%d] = %v, want %v", i, got, cases[i].want)
+		}
+	}
+
+	kozhikode := filter.Decide([]filter.Loc{{Text: "Govt. Cyberpark, Kozhikode"}}, false)
+	if !kozhikode.Keep || !slices.Equal(kozhikode.Cities, []string{"Kozhikode"}) {
+		t.Fatalf("kozhikode filter = %+v", kozhikode)
+	}
+	bengalore := filter.Decide([]filter.Loc{{Text: "Bengalore"}}, false)
+	if !bengalore.Keep || !slices.Equal(bengalore.Cities, []string{"Bengaluru"}) {
+		t.Fatalf("bengalore filter = %+v", bengalore)
+	}
+}
+
+func TestLiveFix2Places(t *testing.T) {
+	pageBody := `
+		<h3>Backend Engineer</h3>
+		<ul>
+			<li>Team spirit; strong communication skills to collaborate with various stakeholders</li>
+			<li>Monitor KPIs and operational dashboards; identify gaps</li>
+			<li>Willingness to travel frequently across India.</li>
+		</ul>
+		<p>Senior Individual Contributor | Functional Consultant</p>
+		<p>Remote actions (wipe, retire, sync, restart)</p>
+		<p>Built for India</p>
+		<p>Requirements: Go</p><button>Apply</button>
+
+		<h3>Implementation Manager</h3>
+		<p>Location: Warrenville, IL (hybrid)</p>
+		<p>Requirements: Delivery</p><button>Apply</button>
+
+		<h3>Cloud Engineer</h3>
+		<h2><span>5 to 8 years</span><span>Hyderabad</span></h2>
+		<p>Requirements: AWS</p><button>Apply</button>
+
+		<h3>QA Engineer</h3>
+		<p>3+ Years Exp | On-site | Calicut</p>
+		<p>Requirements: Testing</p><button>Apply</button>
+
+		<h3>Platform Engineer</h3>
+		<p><i class="material-icons">location_on</i><span>Gurugram, Haryana</span></p>
+		<p>Requirements: Kubernetes</p><button>Apply</button>
+
+		<h3>Security Analyst</h3>
+		<p>Noida | Flexibility to Work from Anywhere till Office Reopens</p>
+		<p>Requirements: SIEM</p><button>Apply</button>
+
+		<h3>Support Engineer</h3>
+		<p>WITH US</p>
+		<p>Work From Home</p>
+		<p>Requirements: Linux</p><button>Apply</button>
+	`
+	pr := readPortal(t, "page", "https://careers.harborline.example/jobs", "", pageBody, nil)
+	if len(pr.Postings) != 7 {
+		t.Fatalf("got %d postings, want 7: %+v", len(pr.Postings), pr.Postings)
+	}
+	wantLocs := [][]string{
+		nil,
+		{"Warrenville, IL (hybrid)"},
+		{"Hyderabad"},
+		{"Calicut"},
+		{"Gurugram, Haryana"},
+		{"Noida"},
+		{"Work From Home"},
+	}
+	for i, p := range pr.Postings {
+		if got := locationTexts(p); !slices.Equal(got, wantLocs[i]) {
+			t.Errorf("posting[%d] (%s) locs = %v, want %v", i, p.Title, got, wantLocs[i])
+		}
+	}
+
+	jr := parse(t, "json", `{"jobs":[{"title":"Business Manager","location":"Koratty/ Hybrid","description":"Requirements: Sales","applyUrl":"/apply/1"}]}`, nil)
+	if len(jr.Postings) != 1 || !slices.Equal(locationTexts(jr.Postings[0]), []string{"Koratty/ Hybrid"}) {
+		t.Fatalf("json named location = %+v", jr.Postings)
+	}
+}
+
+func TestLiveFix2CellBordersAndRowIdentity(t *testing.T) {
+	pageBody := `
+		<article class="cr-job">
+			<h3>
+				<button class="cr-job-btn" type="button">
+					<span class="cr-job-n">15</span>
+					<span class="cr-job-head">
+						<span class="cr-job-title">Network Security Specialist</span>
+						<span class="cr-job-meta">
+							<span>Bangalore (Onsite)</span>
+							<span>4 -5 Years</span>
+							<span class="cr-job-team">Offensive Security</span>
+						</span>
+					</span>
+				</button>
+			</h3>
+			<div><p>Requirements: Pentesting</p><a href="mailto:jobs@shieldgrid.example">Apply</a></div>
+		</article>
+		<article class="cr-job">
+			<h3>
+				<button class="cr-job-btn" type="button">
+					<span class="cr-job-n">11</span>
+					<span class="cr-job-head">
+						<span class="cr-job-title">Quality Assurance Analyst (Cybersecurity Compliance Reports)</span>
+						<span class="cr-job-meta">
+							<span>Bangalore</span>
+							<span>3–4 years in QA for cybersecurity compliance reports</span>
+							<span class="cr-job-team">Compliance &amp; Consulting</span>
+						</span>
+					</span>
+				</button>
+			</h3>
+			<div><p>Requirements: PCI DSS</p><a href="mailto:jobs@shieldgrid.example">Apply</a></div>
+		</article>
+		<article class="tq-job">
+			<button class="tq-job__head" type="button">
+				<span><span class="tq-job__dept">Engineering</span><span class="tq-job__title">DevOps &amp; Cloud Architect</span></span>
+				<span class="tq-job__meta"><span>Remote (US/Europe)</span><span>Full-time</span></span>
+			</button>
+			<div><p>Design and implement CI/CD pipelines.</p><a href="/apply">Apply Now</a></div>
+		</article>
+		<table>
+			<tr><td>01</td><td>Cloud Security Engineer</td><td>Pune</td><td>3-5 Years</td><td>Platform</td><td><a href="#apply">Apply</a></td></tr>
+		</table>
+	`
+	pr := readPortal(t, "page", "https://careers.shieldgrid.example/openings", "", pageBody, nil)
+	wantTitles := []string{
+		"Network Security Specialist",
+		"Quality Assurance Analyst (Cybersecurity Compliance Reports)",
+		"DevOps & Cloud Architect",
+		"Cloud Security Engineer",
+	}
+	wantLocs := [][]string{
+		{"Bangalore (Onsite)"},
+		{"Bangalore"},
+		{"Remote (US/Europe)"},
+		{"Pune"},
+	}
+	wantExp := []string{"4 -5 Years", "", "", "3-5 Years"}
+	if len(pr.Postings) != len(wantTitles) {
+		t.Fatalf("got %d postings, want %d: %+v", len(pr.Postings), len(wantTitles), pr.Postings)
+	}
+	for i, p := range pr.Postings {
+		if p.Title != wantTitles[i] {
+			t.Errorf("row[%d] title = %q, want %q", i, p.Title, wantTitles[i])
+		}
+		if got := locationTexts(p); !slices.Equal(got, wantLocs[i]) {
+			t.Errorf("row[%d] (%s) locs = %v, want %v", i, p.Title, got, wantLocs[i])
+		}
+		if wantExp[i] != "" && p.Experience != wantExp[i] {
+			t.Errorf("row[%d] (%s) exp = %q, want %q", i, p.Title, p.Experience, wantExp[i])
+		}
+	}
+
+	// Point 3: same title and location with different years stay distinct when no number/URL is given.
+	sameTitleBody := `
+		<h2>Senior Staff Engineer (10–16 yrs)</h2><p>Bangalore</p><p>Requirements: Signoff</p><button>Apply</button>
+		<h2>Senior Staff Engineer (10–15 yrs)</h2><p>Bangalore</p><p>Requirements: SRAM layout</p><button>Apply</button>
+	`
+	sr := readPortal(t, "page", "https://careers.siliconbay.example/openings", "", sameTitleBody, nil)
+	if len(sr.Postings) != 2 {
+		t.Fatalf("same title different years: got %d postings, want 2: %+v", len(sr.Postings), sr.Postings)
+	}
+	if sr.Postings[0].Experience != "10–16 yrs" || sr.Postings[1].Experience != "10–15 yrs" {
+		t.Fatalf("experiences = %q, %q", sr.Postings[0].Experience, sr.Postings[1].Experience)
+	}
+	if sr.Postings[0].SourceJobID == sr.Postings[1].SourceJobID {
+		t.Fatalf("expected distinct SourceJobID for different years")
+	}
+
+	sjr := readPortal(t, "json", "https://careers.siliconbay.example/jobs.json", "https://careers.siliconbay.example/careers", `{"jobs":[
+		{"title":"Senior Staff Engineer","location":"Bangalore","experience":"10-16 yrs","description":"Requirements: Signoff"},
+		{"title":"Senior Staff Engineer","location":"Bangalore","experience":"10-15 yrs","description":"Requirements: SRAM"}
+	]}`, nil)
+	if len(sjr.Postings) != 2 {
+		t.Fatalf("json same title different years: got %d postings, want 2", len(sjr.Postings))
+	}
+}
+
+func TestLiveFix2TitlesAndNotJobs(t *testing.T) {
+	pageBody := `
+		<h3>Test Architect- (7 to 10+ Years)</h3><p>Requirements: Automation</p>
+		<h3>Senior Embedded Software Engineer (experience not mentioned)</h3><p>Location: Hyderabad</p><p>Requirements: C</p>
+		<h3>Flutter Developer (1</h3><p>Requirements: Dart</p>
+		<h3>Junior Software Tester (1</h3><p>Requirements: QA</p>
+		<h3>CA Trainee (Tax and Regulatory Compliance</h3><p>Location: Gurgaon</p><p>Requirements: Tax</p>
+		<h3>Embedded Firmware Engineer Fatorda, Margao</h3><p>Requirements: Embedded C</p>
+		<h3>Frontend/UI Developer(Angular) • ` + "\u200b" + `New York` + "\u200b" + `</h3><p>Requirements: Angular</p>
+		<h3>(Sr.) SQA Automation Engineer (Python)- Hsinchu</h3><p>Requirements: Python</p>
+		<h3>React.js Developer - Commerce - Bangalore, India, or Remote</h3><p>Requirements: React</p>
+		<h3>Dotnet Developer having handson experience in C#,Asp.net and custom module development</h3><p>Requirements: C#</p>
+		<p><strong>UI/UX Designer responsibilities include:</strong></p><p>Requirements: Figma</p>
+		<p><b>Qualification of Leads</b></p><p>Requirements: CRM</p>
+		<p><b>Lead Generation</b></p><p>Requirements: Outreach</p>
+		<p>Full stack development experience or understanding</p><p>Requirements: Web</p>
+		<p>Reporting to: Technical Lead</p><p>Requirements: Java</p>
+		<p>2+ years in lead generation / business development / inside sales (B2B)</p><p>Requirements: Sales</p>
+		<p>Bangalore 3–4 years in QA for cybersecurity compliance reports</p><p>Requirements: Audit</p>
+		<h4>WordPress Developer</h4><p>Full Time | Part Time | Internship</p><a href="#apply">Apply</a>
+		<form class="apply-form"><button>Apply</button></form>
+	`
+	pr := readPortal(t, "page", "https://careers.quartzworks.example/roles", "", pageBody, nil)
+	want := []struct {
+		title string
+		exp   string
+		locs  []string
+	}{
+		{"Test Architect", "7 to 10+ Years", nil},
+		{"Senior Embedded Software Engineer", "", []string{"Hyderabad"}},
+		{"Flutter Developer", "", nil},
+		{"Junior Software Tester", "", nil},
+		{"CA Trainee (Tax and Regulatory Compliance)", "", []string{"Gurgaon"}},
+		{"Embedded Firmware Engineer", "", []string{"Fatorda", "Margao"}},
+		{"Frontend/UI Developer(Angular)", "", []string{"New York"}},
+		{"(Sr.) SQA Automation Engineer (Python)", "", []string{"Hsinchu"}},
+		{"React.js Developer - Commerce", "", []string{"Bangalore, India", "Remote"}},
+		{"Dotnet Developer", "", nil},
+		{"WordPress Developer", "", nil},
+	}
+	if len(pr.Postings) != len(want) {
+		t.Fatalf("got %d postings, want %d: %+v", len(pr.Postings), len(want), pr.Postings)
+	}
+	for i, w := range want {
+		p := pr.Postings[i]
+		if p.Title != w.title {
+			t.Errorf("posting[%d] title = %q, want %q", i, p.Title, w.title)
+		}
+		if p.Experience != w.exp {
+			t.Errorf("posting[%d] (%s) exp = %q, want %q", i, p.Title, p.Experience, w.exp)
+		}
+		if got := locationTexts(p); !slices.Equal(got, w.locs) {
+			t.Errorf("posting[%d] (%s) locs = %v, want %v", i, p.Title, got, w.locs)
+		}
+	}
+}
+
+func TestJobPostingStringControls(t *testing.T) {
+	const prefix = `{"@type":"JobPosting","title":"Software Engineer",`
+	const desc = `"description":"Requirements: Go`
+	const end = `SQL. Apply now"}`
+	for _, tc := range []struct{ name, script, want string }{
+		{"tab", prefix + desc + "\t" + end, "\t"},
+		{"line feed", prefix + desc + "\n" + end, "\n"},
+		{"carriage return", prefix + desc + "\r" + end, "\n"}, // HTML normalizes CR to LF.
+		{"escaped newline", prefix + desc + `\n` + end, "\n"},
+		{"escaped quote", prefix + desc + `\"` + "\t" + end, "\"\t"},
+		{"between fields", prefix + "\x01" + desc + " " + end, ""},
+		{"cut off", prefix + desc + "\t" + `SQL. Apply now"`, ""},
+		{"invalid escape", prefix + desc + `\q` + end, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := []byte(`<script type="application/ld+json">` + tc.script + `</script>`)
+			p := platform.Posting{Title: "Software Engineer", SourceJobID: "91", ApplyURL: "https://jobs.petal.test/en/job/pune/developer/77/91"}
+			ok := proveDetail(&p, body, false)
+			if ok != (tc.want != "") || ok && p.DescriptionHTML != "Requirements: Go"+tc.want+"SQL. Apply now" {
+				t.Fatalf("accepted=%v description=%q", ok, p.DescriptionHTML)
+			}
+		})
 	}
 }

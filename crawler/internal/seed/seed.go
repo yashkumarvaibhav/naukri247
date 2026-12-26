@@ -109,7 +109,7 @@ func Write(path string, boards []Board) error {
 // Valid checks identifiers that would be placed in a URL.
 func (b Board) Valid() error {
 	switch b.Platform {
-	case platform.Greenhouse, platform.Lever, platform.Ashby, platform.SmartRecruiters, platform.Workday, platform.Workable, platform.JSONLD, platform.Keka, platform.ZohoRecruit, platform.Eightfold, platform.Oracle, platform.SuccessFactors, platform.Phenom, platform.Freshteam, platform.Recruitee, platform.Teamtailor, platform.CareerPage:
+	case platform.Greenhouse, platform.Lever, platform.Ashby, platform.SmartRecruiters, platform.Workday, platform.Workable, platform.JSONLD, platform.Keka, platform.ZohoRecruit, platform.Eightfold, platform.Oracle, platform.SuccessFactors, platform.RippleHire, platform.BambooHR, platform.Breezy, platform.Kula, platform.Radancy, platform.Phenom, platform.Freshteam, platform.Recruitee, platform.Teamtailor, platform.CareerPage:
 	default:
 		return fmt.Errorf("unknown platform %q", b.Platform)
 	}
@@ -158,7 +158,7 @@ type ReportBoard struct {
 func (b Board) ReportBoard() ReportBoard {
 	key := b.Key()
 	switch b.Platform {
-	case platform.Workday, platform.Oracle:
+	case platform.Workday, platform.Oracle, platform.RippleHire, platform.Kula, platform.Radancy:
 		key += "/" + b.Site
 	case platform.ZohoRecruit:
 		portal := b.Site

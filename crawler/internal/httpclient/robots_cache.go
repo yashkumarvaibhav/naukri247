@@ -21,6 +21,7 @@ import (
 )
 
 const (
+	robotsFloor   = time.Hour
 	robotsMaxAge  = 24 * time.Hour
 	maxRobotsBody = 512 << 10
 )
@@ -31,9 +32,10 @@ type robotsEntry struct {
 }
 
 type robotsPolicy struct {
-	set     *robots.Set
-	expires time.Time
-	err     error
+	set      *robots.Set
+	expires  time.Time
+	deadline time.Time
+	err      error
 }
 
 type robotsRecord struct {
@@ -76,7 +78,8 @@ func (c *Client) robotsFor(ctx context.Context, u *url.URL) robotsPolicy {
 			return robotsPolicy{err: err}
 		}
 		c.mu.Lock()
-		if e := c.robots[origin]; e != nil {
+		previous := c.robots[origin]
+		if e := previous; e != nil {
 			if e.ready != nil {
 				ready := e.ready
 				c.mu.Unlock()
@@ -101,17 +104,41 @@ func (c *Client) robotsFor(ctx context.Context, u *url.URL) robotsPolicy {
 		c.robots[origin] = e
 		c.mu.Unlock()
 		policy, finding := c.loadRobots(ctx, u.Host, origin+"/robots.txt")
+		if previous != nil && ctx.Err() == nil {
+			policy, finding = c.retainRobots(previous.policy, policy, finding, time.Now())
+		}
 		c.mu.Lock()
 		e.policy = policy
 		close(e.ready)
 		e.ready = nil
 		if ctx.Err() != nil {
-			delete(c.robots, origin)
+			if previous != nil {
+				c.robots[origin] = previous
+			} else {
+				delete(c.robots, origin)
+			}
 		}
 		c.finding[u.Host] = finding
 		c.mu.Unlock()
 		return policy
 	}
+}
+
+// Keep the original deadline across failures. A failed refresh must never
+// restart the 24-hour clock or replace a restriction with an empty policy.
+func (c *Client) retainRobots(old, next robotsPolicy, f Finding, now time.Time) (robotsPolicy, Finding) {
+	var failure *RobotsFailure
+	if old.set == nil || !now.Before(old.deadline) || !errors.As(next.err, &failure) {
+		return next, f
+	}
+	if !failure.Transient() && !(failure.category == "http" && f.Status >= 500 && f.Status < 600) {
+		return next, f
+	}
+	old.expires = old.deadline
+	f.Error = "refresh failed (" + f.Error + "); retained previous robots rules"
+	f.DisallowAll = !old.set.Allowed(c.ua, "/")
+	f.CrawlDelay = old.set.CrawlDelay(c.ua)
+	return old, f
 }
 
 func (c *Client) loadRobots(ctx context.Context, host, rawURL string) (robotsPolicy, Finding) {
@@ -210,7 +237,15 @@ func (c *Client) useRobots(rec robotsRecord, f Finding) (robotsPolicy, Finding) 
 	f.CrawlDelay = set.CrawlDelay(c.ua)
 	f.DisallowAll = !set.Allowed(c.ua, "/")
 	c.tuneDelay(f.Host, f.CrawlDelay)
-	return robotsPolicy{set: set, expires: rec.Expires}, f
+	deadline := rec.Fetched.Add(robotsMaxAge)
+	expires := rec.Expires
+	if floor := time.Now().Add(robotsFloor); expires.Before(floor) {
+		expires = floor
+		if expires.After(deadline) {
+			expires = deadline
+		}
+	}
+	return robotsPolicy{set: set, expires: expires, deadline: deadline}, f
 }
 
 func (c *Client) checkPath(u *url.URL, policy robotsPolicy) error {

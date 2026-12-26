@@ -26,6 +26,11 @@ type Source struct {
 
 func (s Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board) (platform.Result, error) {
 	ctx = httpclient.WithCareerRequestsNoRedirects(ctx)
+	// Only the explicit httptest loopback override uses the test transport.
+	override, err := url.Parse(platform.BaseURL(ctx, ""))
+	if err != nil || override.Scheme != "http" || override.Hostname() != "127.0.0.1" || override.User != nil || override.Port() == "" {
+		ctx = httpclient.WithPublicPeers(ctx)
+	}
 	return s.read(b, func(raw string) ([]byte, error) {
 		u, err := url.Parse(raw)
 		if err != nil {

@@ -75,6 +75,11 @@ const (
 	Eightfold       = "eightfold"
 	Oracle          = "oracle"
 	SuccessFactors  = "successfactors"
+	RippleHire      = "ripplehire"
+	BambooHR        = "bamboohr"
+	Breezy          = "breezy"
+	Kula            = "kula"
+	Radancy         = "radancy"
 	Phenom          = "phenom"
 	Freshteam       = "freshteam"
 	Recruitee       = "recruitee"
@@ -144,6 +149,8 @@ type Board struct {
 	// coalesce source rows before returning the list to the verifier.
 	AdmissionIssue func(string)
 	AllowDetail    func() bool
+	// PrevSitemapCount is the last complete sitemap address count for >50% drop detection.
+	PrevSitemapCount int
 }
 
 // CheckDuplicate preserves the normal source merge while rejecting conflicting
@@ -187,6 +194,22 @@ func (b Board) Valid(platform string) bool {
 		return ValidCareerURL(b.Token)
 	case Phenom:
 		return b.Tenant == "" && b.Site == "" && b.WD == "" && validPhenomList(b.Token)
+	case Radancy:
+		return b.Tenant == "" && b.WD == "" && enterpriseHost(b.Token) && radancySite.MatchString(b.Site)
+	case RippleHire, BambooHR, Breezy, Kula:
+		if b.Tenant != "" || b.WD != "" || !enterpriseHost(b.Token) || strings.Count(b.Token, ".") != 2 {
+			return false
+		}
+		switch platform {
+		case RippleHire:
+			return strings.HasSuffix(b.Token, ".ripplehire.com") && smallSite.MatchString(b.Site)
+		case BambooHR:
+			return strings.HasSuffix(b.Token, ".bamboohr.com") && b.Site == ""
+		case Breezy:
+			return strings.HasSuffix(b.Token, ".breezy.hr") && b.Site == ""
+		default:
+			return b.Token == "careers.kula.ai" && smallSite.MatchString(b.Site) && !strings.EqualFold(b.Site, "api")
+		}
 	case Oracle, SuccessFactors:
 		if b.Tenant != "" || b.WD != "" || !enterpriseHost(b.Token) {
 			return false
@@ -278,13 +301,17 @@ type Posting struct {
 	Workplace        string
 	Compensation     string
 	// Experience is the source's own structured experience field, e.g. "3 - 5 Years" or "5+".
-	Experience    string
-	NeedsDetail   bool
-	ListSignature string // Stable source list metadata used to decide when a detail needs refreshing.
+	Experience      string
+	NeedsDetail     bool
+	ListSignature   string // Stable source list metadata used to decide when a detail needs refreshing.
+	SFListURL       string `json:"-"` // pre-redirect URL used for deduplication
+	SitemapPosition int    `json:"-"`
+	SitemapUnclear  bool   `json:"-"`
 }
 
 // Result is one board fetch.
 type Result struct {
+	SFListIssue    string `json:"-"` // incomplete SuccessFactors page, safe for the board line
 	Postings       []Posting
 	ETag           string
 	NotModified    bool
@@ -292,6 +319,8 @@ type Result struct {
 	ListedTotal    *int     // publisher's first-page count, when available
 	DiscoveryLinks []string // public links observed on career pages; never fetched implicitly
 	BoardName      string   // the board's own public title, when it states one (seed curation only)
+	SitemapCount   int      // total job addresses seen in a sitemap feed
+	PresentIDs     []string // all source IDs observed in a sitemap feed
 }
 
 // Source fetches a board and, when needed, one posting's description.
@@ -300,6 +329,8 @@ type Source interface {
 	Detail(ctx context.Context, c *httpclient.Client, b Board, p *Posting) error
 }
 
+var radancySite = regexp.MustCompile(`^([a-z]{2}/)?[0-9]{1,20}$`)
+var smallSite = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$`)
 var publicDNS = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
 
 func enterpriseHost(host string) bool {

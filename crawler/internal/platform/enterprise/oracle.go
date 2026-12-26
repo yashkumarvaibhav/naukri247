@@ -3,6 +3,7 @@ package enterprise
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -94,6 +95,31 @@ func oracle(b platform.Board, read request) (platform.Result, error) {
 	zero := 0
 	return platform.Result{ListedTotal: &zero}, nil
 }
+
+var oraclePlaceholder = regexp.MustCompile(`\[[^\[\]\r\n]+\]`)
+var oracleBoundary = regexp.MustCompile(`[.!?]+(?:\s+|$)|[\r\n]+`)
+
+// Drop whole template sentences without rewriting ordinary short descriptions.
+func oracleSummary(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if !oraclePlaceholder.MatchString(raw) {
+		return raw
+	}
+	var kept []string
+	start := 0
+	for _, boundary := range oracleBoundary.FindAllStringIndex(raw, -1) {
+		sentence := strings.TrimSpace(raw[start:boundary[1]])
+		if sentence != "" && !oraclePlaceholder.MatchString(sentence) {
+			kept = append(kept, sentence)
+		}
+		start = boundary[1]
+	}
+	if tail := strings.TrimSpace(raw[start:]); tail != "" && !oraclePlaceholder.MatchString(tail) {
+		kept = append(kept, tail)
+	}
+	return strings.Join(kept, " ")
+}
+
 func oracleDetail(b platform.Board, p *platform.Posting, read request) error {
 	u := "https://" + b.Token + rest + "Details?expand=all&onlyData=true&finder=ById;Id=%22" + p.SourceJobID + "%22,siteNumber=" + b.Site
 	data, err := read(u, nil)
@@ -107,7 +133,7 @@ func oracleDetail(b platform.Board, p *platform.Posting, read request) error {
 	r := d.Items[0]
 	desc := strings.TrimSpace(strings.Join([]string{r.ExternalDescriptionStr, r.ExternalResponsibilitiesStr, r.ExternalQualificationsStr}, "\n"))
 	if desc == "" {
-		return errInvalid
+		desc = oracleSummary(r.ShortDescriptionStr)
 	}
 	info := r.posting(b)
 	if info.Employment != "" {
