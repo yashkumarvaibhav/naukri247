@@ -9,7 +9,7 @@ test("D-174 rendered text matches approved documents and server version dates", 
   const markdown = (value: string) => text(value.replaceAll("**", "").replace(/^- /gm, "").replace(/^\|---.*$/gm, "").replaceAll("|", " "));
   assert.equal(text(TERMS), markdown(approved("terms-of-use").split("\n---\n")[1]!.replace("[publish date]", TERMS_VERSION)));
   const additions = approved("privacy-additions");
-  assert.equal(text(PRIVACY_ADDITIONS), markdown(additions.slice(additions.indexOf("**Who is responsible"))));
+  assert.equal(text(PRIVACY_ADDITIONS), markdown(additions.slice(additions.indexOf("**What changed"))));
   const api = readFileSync(new URL("../../api/src/main/java/tech/naukri247/accounts/Consent.java", import.meta.url), "utf8");
   assert.ok(api.includes('TERMS = LocalDate.parse("' + TERMS_VERSION + '")'));
   assert.ok(api.includes('PRIVACY = LocalDate.parse("' + PRIVACY_VERSION + '")'));

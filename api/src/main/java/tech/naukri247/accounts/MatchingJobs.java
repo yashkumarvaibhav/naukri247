@@ -163,9 +163,8 @@ final class MatchingJobs {
       throw new ApiError(409, "matching_profile_changed");
     if (saved == null) throw new ApiError(409, "matching_profile_required");
     LocalDate asOf = snapshot == null ? LocalDate.ofInstant(now, ZoneOffset.UTC) : snapshot.asOf;
+    if (!Profiles.readyForMatching(saved.doc)) throw new Profiles.SkillsRequired();
     var computed = profiles.computed(saved.doc, asOf);
-    if (!Boolean.TRUE.equals(computed.get("complete")))
-      throw new ApiError(409, "matching_profile_required");
 
     var inputs =
         MatchingFilters.parse(

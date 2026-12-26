@@ -98,6 +98,55 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void fiveSkillsAloneUnlockRankingBrowseAndSearches() throws Exception {
+    var person = user(true);
+    var body = Profiles.JSON.createObjectNode().put("version", 0);
+    var skills = body.putObject("profile").putArray("skills");
+    for (String name : List.of("Go", "React", "Java", "Docker"))
+      skills.addObject().put("name", name);
+    profiles.save(person.token, body);
+    error(post(person, "{}"), 409, "matching_profile_required");
+    error(searchCall("GET", "/preferences", person, null, true), 409, "matching_profile_required");
+
+    skills.addObject().put("name", "Python");
+    var saved = profiles.save(person.token, body.put("version", 1));
+    var computed = (Map<?, ?>) saved.get("computed");
+    assertEquals(false, computed.get("complete"));
+    assertEquals(25L, computed.get("completionPercent"));
+    try (var c = crawler()) {
+      job(c, 100001, "Pune", 0, 0, STACK);
+    }
+    var ranked = page(person, "{}");
+    assertTrue(slugs(ranked).contains("100001"));
+    assertSameScore(browse(person, "/api/jobs?q=Synthetic+engineer"), ranked, "100001");
+    searchData(200, "PUT", "/default", person, "{\"version\":0,\"filters\":{}}");
+    searchData(201, "POST", "/saved", person, "{\"name\":\"Any\",\"filters\":{}}");
+    assertEquals(1, searchData(200, "GET", "/preferences", person, null).path("saved").size());
+
+    // Explicit clears must override even a conflicting saved preference.
+    var preferences = body.putObject("profile");
+    preferences.set("skills", skills);
+    var excluded = preferences.putObject("preferences");
+    excluded.putArray("roles").add("frontend");
+    excluded.putArray("jobTypes").add("internship");
+    excluded.putArray("locations").add("Delhi");
+    excluded.putArray("workModes").add("onsite");
+    profiles.save(person.token, body.put("version", 2));
+    assertFalse(slugs(page(person, "{}")).contains("100001"));
+    for (String key : List.of("roles", "jobTypes", "locations", "workModes", "all")) {
+      var filters = Profiles.JSON.createObjectNode();
+      filters.putArray("includeCompanies").add(COMPANY);
+      filters.putArray("roles").add("backend");
+      filters.putArray("jobTypes").add("full_time");
+      filters.putArray("locations").add("Pune");
+      filters.putArray("workModes").add("hybrid");
+      for (String field : List.of("roles", "jobTypes", "locations", "workModes"))
+        if (key.equals("all") || key.equals(field)) filters.putArray(field);
+      assertEquals(List.of("100001"), slugs(page(person, "{\"filters\":" + filters + "}")), key);
+    }
+  }
+
+  @Test
   void requiresAnActiveSessionAndReadyProfileAndRejectsUnrecognizedInputs() throws Exception {
     String anon = accounts.newPreauth();
     error(post(PATH, "__Host-naukri247_preauth", anon, "{}"), 401, "signed_out");
@@ -2752,9 +2801,9 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       // Five aligned vectors, then saturated negative meaning. Every job is near and
       // 1.2 levels above the search, costing 9.6 points in addition to the shift.
       var scores = scores(found);
-      assertEquals(Collections.nCopies(15, active ? 35 : 83), scores.subList(5, 20));
+      assertEquals(Collections.nCopies(15, active ? 37 : 85), scores.subList(5, 20));
       for (int score : scores.subList(0, 5))
-        assertTrue(active ? Math.abs(score - 65) <= 1 : score == 83);
+        assertTrue(active ? Math.abs(score - 67) <= 1 : score == 85);
     }
     long extra = Collections.min(on) - Collections.min(off);
     System.out.println("SCORING 2 For you 20000 ms off " + off + " on " + on + " extra " + extra);

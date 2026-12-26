@@ -378,6 +378,16 @@ public class Profiles {
     return p;
   }
 
+  static boolean readyForMatching(JsonNode profile) {
+    return array(profile, "skills", 200).size() >= 5;
+  }
+
+  static final class SkillsRequired extends ApiError {
+    SkillsRequired() {
+      super(409, "matching_profile_required");
+    }
+  }
+
   Map<String, Object> computed(JsonNode p) {
     return computed(p, LocalDate.now(a.clock));
   }
@@ -428,7 +438,7 @@ public class Profiles {
     var checks = new LinkedHashMap<String, Boolean>();
     checks.put("basics", basics);
     checks.put("background", history);
-    checks.put("skills", array(p, "skills", 200).size() >= 5);
+    checks.put("skills", readyForMatching(p));
     checks.put("preferences", prefs);
     Double override = number(p, "experienceOverride", 80);
     return Map.ofEntries(

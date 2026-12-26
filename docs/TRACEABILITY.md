@@ -3,6 +3,14 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## For you with five saved skills · 2026-12-26
+
+| Requirements | Implementation | Evidence |
+|---|---|---|
+| PR-5, SF-1–SF-6, MA-11, MA-15, AL-1–2 | `Profiles.readyForMatching` in `MatchingJobs` and `SearchPreferences`. Browse, alert and sweep readers reuse the latter. | `MatchingJobsIntegrationTest.fiveSkillsAloneUnlockRankingBrowseAndSearches`, `AlertPublisherIntegrationTest.fiveSkillsAloneCanReceiveADigest`. Sweep uses the shared reader by inspection. |
+| MA-1, MA-4, MA-14 | `Matching.locationPart` in both scorers | `MatchingTest.unrestrictedPlaceAndModeEarnFullCreditInBothScorers`, `unknownLocationIsHalfAndUnknownModeBeatsAKnownMiss` |
+| PR-5, SF-2 | Matching and search controllers, `web/src/accounts.ts`, `for-you.ts`, `search-preferences.ts` | `web/browser/for-you.spec.ts` keyboard paths and both themes at 390 and 1280. [Report](reports/for-you-for-all.md) |
+
 ## Enterprise readers · 2026-12-25
 
 | Requirements | Implementation under `crawler/` | Evidence |

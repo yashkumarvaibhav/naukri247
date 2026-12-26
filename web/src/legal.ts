@@ -1,6 +1,6 @@
 // D-174. Keep these dates aligned with Consent.java.
 export const TERMS_VERSION = "2026-12-13";
-export const PRIVACY_VERSION = "2026-12-13";
+export const PRIVACY_VERSION = "2026-12-25";
 
 export const TERMS = `
   <h1>Terms of Use</h1>
@@ -57,6 +57,11 @@ export const TERMS = `
   <p>Indian law governs these Terms. The courts at New Delhi have exclusive jurisdiction.</p>`;
 
 export const PRIVACY_ADDITIONS = `
+  <h2>What changed</h2>
+  <p><strong>2026-12-25</strong></p>
+  <ul>
+  <li>A small AI model double-checks your Strong matches. It gets your skills, target roles, work preferences and the years and places you search for, never your name, contact details, employers, colleges or resume.</li>
+  </ul>
   <h2>Who is responsible for your data</h2>
   <p>naukri24x7, run by Yash Kumar Vaibhav in New Delhi, India, decides why and how your personal data is used (the "Data Fiduciary" under the Digital Personal Data Protection Act, 2023). Contact: privacy@naukri247.tech.</p>
   <h2>What we use it for</h2>
@@ -65,6 +70,7 @@ export const PRIVACY_ADDITIONS = `
   </thead><tbody>
   <tr><td>Your account and sign-in</td><td>Email, username, name, password hash, two-step secret and recovery codes, sessions</td><td>Always</td></tr>
   <tr><td>Ranking jobs for you (For you)</td><td>The profile you save: education, work, projects, skills, preferences</td><td>Always</td></tr>
+  <tr><td>Double-checking Strong matches with an AI model</td><td>Skills, target roles, years, cities, work mode, remote work and relocation, under a random key</td><td>When we rank jobs for you</td></tr>
   <tr><td>Reading a résumé into a draft</td><td>The file, read in memory and discarded</td><td>Only when you upload one</td></tr>
   <tr><td>Keeping a private résumé copy</td><td>The file, in Cloudflare R2</td><td>Only if you tick "Keep a private copy"</td></tr>
   <tr><td>Support, safety and match checks by the site owner</td><td>Your saved profile, every view logged</td><td>When needed to run the pilot</td></tr>
@@ -73,6 +79,10 @@ export const PRIVACY_ADDITIONS = `
   <tr><td>Jobs activity days</td><td>One row per day you opened Jobs</td><td>Only if you turn it on</td></tr>
   <tr><td>Security and abuse prevention</td><td>Sign-in and security events</td><td>Always, kept up to 90 days</td></tr>
   </tbody></table></div>
+  <h2>How we double-check Strong matches</h2>
+  <p>We rank jobs with a fixed formula. A small AI model then reads the jobs that the formula calls a Strong match and compares each post with these facts from your profile and search: your skills, target roles, the years and cities you search for, work mode, and whether you want remote work or would relocate.</p>
+  <p>The model can only move a job from Strong to Good. It never hides a job, never changes your profile, and no employer sees its result. It can be wrong, so read the post yourself.</p>
+  <p>It runs on a shared server in India that we also use to collect job posts. The facts go there under a random key, without your name, username, email, phone, links, employers, colleges, notes or resume. That server keeps nothing about you after each check. We keep the result with your account and delete it when those facts change or when you delete your account. We don't use your data to train the model.</p>
   <h2>Your rights and choices</h2>
   <ul>
   <li>See your data: your saved profile and settings are always on the site. Write to us for a summary of what we hold and who processed it for us.</li>

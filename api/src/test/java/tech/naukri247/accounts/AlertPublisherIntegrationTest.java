@@ -267,6 +267,24 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void fiveSkillsAloneCanReceiveADigest() throws Exception {
+    var user = user("skills", false);
+    var body = Profiles.JSON.createObjectNode().put("version", 0);
+    var skills = body.putObject("profile").putArray("skills");
+    for (String name : STRONG) skills.addObject().put("name", name).put("custom", true);
+    profiles.save(user.token, body);
+    optIn(user);
+    clock.advance(Duration.ofMinutes(1));
+    job(1, "Madurai", clock.instant(), STRONG, List.of());
+    // A bare 0–1 range is ambiguous in the published view. State zero explicitly.
+    crawlerSql("UPDATE jobs.jobs SET experience_min=0,experience_max=0 WHERE id=150001");
+    var page = matchingJobs.search(user.id, filters("{}"), null);
+    assertEquals(85, score(page, 1));
+    dispatch(publisher);
+    assertEquals(List.of(BASE + 1), mail.ids(0));
+  }
+
+  @Test
   void nationwideDefaultIncludesMaduraiInTheDigest() throws Exception {
     var user = user("nationwide", true);
     optIn(user);
