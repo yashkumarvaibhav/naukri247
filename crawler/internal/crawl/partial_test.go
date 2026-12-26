@@ -74,3 +74,34 @@ func TestPartialEnterpriseStoredText(t *testing.T) {
 		t.Fatalf("calls=%d confirmed=%v", len(f.calls), a.last.ConfirmedPartialIDs)
 	}
 }
+
+type countryList struct{ enterpriseFixture }
+
+func (f *countryList) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board) (platform.Result, error) {
+	r, err := f.enterpriseFixture.Fetch(ctx, c, b)
+	r.Postings = r.Postings[:42]
+	for i := range r.Postings {
+		r.Postings[i].Locations[0].Text = "India"
+	}
+	return r, err
+}
+
+func TestOracleTownCatchup(t *testing.T) {
+	f := &countryList{enterpriseFixture{partial: true}}
+	a := &fakeApply{}
+	h := sourceHistory{sources: map[string]store.SourceInfo{}}
+	for i := range 42 {
+		id := fmt.Sprint(i)
+		h.sources[id] = store.SourceInfo{Stored: true, ListSignature: "sig" + id}
+	}
+	for day, want := range []int{40, 2, 0} {
+		f.calls = nil
+		finish(context.Background(), Options{Applier: a}, seed.Board{Company: "Fable", Platform: platform.Oracle}, f, platform.Board{}, 1, 2, h, nil)
+		if len(f.calls) != want || len(a.last.ConfirmedPartialIDs) != 42 {
+			t.Fatalf("day %d calls=%d confirmed=%d", day, len(f.calls), len(a.last.ConfirmedPartialIDs))
+		}
+		for _, p := range a.last.Postings {
+			h.sources[p.SourceJobID] = store.SourceInfo{Stored: true, ListSignature: p.ListSignature}
+		}
+	}
+}
