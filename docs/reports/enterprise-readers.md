@@ -2,6 +2,8 @@
 
 ## Progress
 
+- 2026-12-26. Added [title-only sitemaps and Phenom prefixes](#title-only-sitemaps-and-phenom-prefixes) on `task/small-gaps-1`.
+
 - 2026-12-26. The [SuccessFactors layout changes](#successfactors-locales-and-unlabelled-places) cover numeric forwards, missing location labels and regional posting dates on `task/sf-layout`.
 
 - 2026-12-26. Added the Oracle country fallback and synthetic reader and store regressions. See [Oracle country fallback](#oracle-country-fallback).
@@ -16,6 +18,19 @@
 - Actions 51813178150 failed before implementation at the missing classic parser. Added the two readers and shared distinct-ID pagination.
 - Added the shared daily cohort and per-domain detail budget. Migration 042 stores the ordered source IDs on each board. The inspector now replays GET and POST records without loading network configuration.
 - Added coverage for a reversed 700-row list, page-only HTML, modern POST numbering, private peers, robots redirects, migration persistence and two complete misses. Corrected the database fixture to give each platform a distinct normalized URL.
+
+## Title-only sitemaps and Phenom prefixes
+
+SuccessFactors counts all distinct valid job IDs across the sitemap, including skipped jobs. With at least 200 IDs and fewer than 1% carrying an existing place cue, it adds a final group for unclear titles without a place. The place check includes names, codes and postal or numeric cues anywhere the reader already recognizes them. The title classifier can defer business occupations, so this group also excludes hunter and recruiting titles. A saved ID wins over new arrivals only within its priority. Clear technical titles still come first, followed by unclear Indian titles. The per-company 300 attempts, presence, rechecks, closure and incomplete rules are unchanged.
+
+The read-only XML tally used decoded title frequencies and the source rules. Of 13,637 distinct IDs, 2,837 were clear technical, zero were unclear with an India cue and 10,238 were new last-priority candidates. The 562 skips comprised 86 place cues (48 named places and 38 additional numeric or postal matches), 419 title exclusions and 57 further business titles. These are estimates of queue membership. A numeric suffix can be a product version. Only job pages can confirm eligibility. The capture was never run through the crawler or uploaded.
+
+Phenom accepts up to two ASCII alphanumeric or hyphen segments before the locale. The existing pager retains the entire list path and India filter. Detail links and requests now replace the final list segment with `job/<id>`. Canonical identity uses the final job route even when a prefix contains `job`. The supplied list and its index were read as text only.
+
+- `TestSitemapTitleOnly` checks order, skipped IDs, presence, 300 entries with zero or 60 foreign cities, 20 and 199 entries, and one versus two city matches at 200. `TestSFSitemapTitleOnlyWaiting` uses the reader, queue and budget over two simulated days with stored signatures. `TestPublicEmbeddedListAndJobPosting` exercises page two and details with zero, one and two prefix segments. `TestPhenomInvalidPrefix` and `TestPhenomJobPrefixCanonical` cover refusals and identity.
+- Tests first, `82ab265`. [Run 51894726273](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51894726273) returned two of six expected IDs, no day-one waiting IDs and rejected both prefixed lists. The SuccessFactors push superseded Phenom run 51895563556 on `ca42179`.
+- Last code commit `064bf48127f6d12cf3362adfb34983a03d0aacd7` passed [crawler run 51895573741](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51895573741). Vet, Staticcheck, gosec, govulncheck, `go test -race ./...`, classifier benchmark, extraction sample, publication preview, company calibration and Linux amd64 and arm64 builds passed. No open implementation questions.
+- To reproduce, push a crawler change on the task branch and watch the numbered crawler run. Used `gofmt -w` on edited Go files, `git diff --check`, `git push`, `gh run list`, `gh run watch 51894726273 --interval 30 --exit-status`, `gh api repos/yashkumarvaibhav/naukri247/actions/jobs/160444111614/logs` and `gh run watch 51895573741 --interval 30 --exit-status`. Only invented fixtures went to Actions. No local builds or tests, live employer requests, live database, seed edits or deployment.
 
 ## SuccessFactors locales and unlabelled places
 
