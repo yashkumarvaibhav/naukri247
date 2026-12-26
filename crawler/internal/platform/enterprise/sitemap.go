@@ -115,13 +115,66 @@ func sfJobPathParts(p string) (id, slug string, ok bool) {
 }
 
 func successFactorsSitemap(b platform.Board, read request) (platform.Result, error) {
+	return sfReadDocument(b, read, func(raw string, consume func(io.Reader) error) error {
+		data, err := read(raw, nil)
+		if err != nil {
+			return err
+		}
+		return consume(bytes.NewReader(data))
+	})
+}
+
+// Decode the root once. Address lists keep their original, smaller byte limit.
+type sfDocument struct {
+	root string
+	locs []string
+	feed platform.Result
+}
+
+func (doc *sfDocument) decode(r io.Reader, b platform.Board) error {
+	limited := &io.LimitedReader{R: r, N: sfFeedLimit + 1}
+	dec := xml.NewDecoder(limited)
+	root, err := sfXMLRoot(dec)
+	if err != nil {
+		return err
+	}
+	doc.root = root.Name.Local
+	if doc.root == "rss" {
+		doc.feed, err = readSFFeed(dec, b)
+		if limited.N == 0 {
+			doc.feed = platform.Result{Truncated: true, SFListIssue: "too_large"}
+			return nil
+		}
+		if err != nil {
+			if _, ok := err.(*xml.SyntaxError); !ok && err != errInvalid && err != io.EOF {
+				return err
+			}
+			doc.feed = platform.Result{Truncated: true, SFListIssue: "invalid_page"}
+		}
+		return nil
+	}
+	limited.N -= sfFeedLimit - sfMaxSitemapBytes
+	_, doc.locs, err = decodeSitemapXML(dec, root)
+	if limited.N <= 0 {
+		return httpclient.ErrResponseTooLarge
+	}
+	return err
+}
+
+type sfOpen func(string, func(io.Reader) error) error
+
+func sfReadDocument(b platform.Board, read request, open sfOpen) (platform.Result, error) {
 	origin := "https://" + b.Token
-	data, err := read(origin+"/sitemap.xml", nil)
+	var doc sfDocument
+	err := open(origin+"/sitemap.xml", func(r io.Reader) error { return doc.decode(r, b) })
 	if err != nil {
 		return platform.Result{}, err
 	}
+	if doc.root == "rss" {
+		return doc.feed, nil
+	}
 	var issue string
-	locs, err := collectSitemapURLs(data, origin, b.Token, read, &issue)
+	locs, err := collectSitemapURLs(doc.root, doc.locs, origin, b.Token, read, &issue)
 	if err != nil {
 		return platform.Result{}, err
 	}
@@ -198,14 +251,7 @@ func sfSitemapSignature(rawURL string) string {
 	return fmt.Sprintf("sf1:%x", sum)
 }
 
-func collectSitemapURLs(data []byte, origin, host string, read request, issue *string) ([]string, error) {
-	if len(data) > sfMaxSitemapBytes {
-		return nil, httpclient.ErrResponseTooLarge
-	}
-	root, locs, err := parseSitemapXML(data)
-	if err != nil {
-		return nil, err
-	}
+func collectSitemapURLs(root string, locs []string, origin, host string, read request, issue *string) ([]string, error) {
 	if root == "urlset" {
 		if len(locs) > sfMaxSitemapURLs {
 			return nil, errInvalid
@@ -252,26 +298,34 @@ func collectSitemapURLs(data []byte, origin, host string, read request, issue *s
 
 func parseSitemapXML(data []byte) (string, []string, error) {
 	dec := xml.NewDecoder(bytes.NewReader(data))
-	var root xml.StartElement
+	root, err := sfXMLRoot(dec)
+	if err != nil {
+		return "", nil, err
+	}
+	return decodeSitemapXML(dec, root)
+}
+
+func sfXMLRoot(dec *xml.Decoder) (xml.StartElement, error) {
 	for {
 		tok, err := dec.Token()
 		if err != nil {
-			return "", nil, errInvalid
+			return xml.StartElement{}, errInvalid
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
-			root = t
-			goto foundRoot
+			return t, nil
 		case xml.CharData:
-			if strings.TrimSpace(string(t)) != "" {
-				return "", nil, errInvalid
+			if len(bytes.TrimSpace(t)) != 0 {
+				return xml.StartElement{}, errInvalid
 			}
 		case xml.ProcInst, xml.Comment, xml.Directive:
 		default:
-			return "", nil, errInvalid
+			return xml.StartElement{}, errInvalid
 		}
 	}
-foundRoot:
+}
+
+func decodeSitemapXML(dec *xml.Decoder, root xml.StartElement) (string, []string, error) {
 	switch root.Name.Local {
 	case "urlset":
 		var doc struct {
@@ -326,7 +380,7 @@ func xmlTrailingOK(dec *xml.Decoder) bool {
 		}
 		switch t := tok.(type) {
 		case xml.CharData:
-			if strings.TrimSpace(string(t)) != "" {
+			if len(bytes.TrimSpace(t)) != 0 {
 				return false
 			}
 		case xml.Comment:

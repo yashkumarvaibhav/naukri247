@@ -911,7 +911,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		var pool []candidate
 		for i, p := range res.Postings {
 			info, ok := history.sources[p.SourceJobID]
-			if !ok || !info.Stored || info.GeoRejected {
+			if !p.NeedsDetail || !ok || !info.Stored || info.GeoRejected {
 				continue
 			}
 			if history.excluded[p.ListSignature] || history.excluded["location:"+p.ListSignature] {
@@ -1104,7 +1104,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			wantText = true
 		}
 		hasPlain := !p.NeedsDetail
-		if ownLinks {
+		if ownLinks || (sitemapMode && !p.NeedsDetail) {
 			// Fetch already proved new/changed entries. Unchanged entries reuse
 			// the stored description even on a decisions export.
 			wantText = false

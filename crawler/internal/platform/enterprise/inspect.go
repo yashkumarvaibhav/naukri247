@@ -98,12 +98,32 @@ func Inspect(kind, folder string, rows, receipt io.Writer) error {
 		files[key] = names[1:]
 		return root.ReadFile(names[0])
 	}
-	res, err := list(kind, b, read)
+	var res platform.Result
 	if kind == platform.SuccessFactors {
-		origin := "https://" + b.Token
-		if len(files[origin+search]) == 0 && len(files[origin+"/sitemap.xml"]) > 0 {
-			res, err = successFactorsSitemap(b, read)
+		if !b.Valid(kind) {
+			return errInvalid
 		}
+		origin := "https://" + b.Token
+		open := func(raw string, consume func(io.Reader) error) error {
+			names := files[raw]
+			if len(names) == 0 {
+				return errMissingPage
+			}
+			files[raw] = names[1:]
+			f, err := root.Open(names[0])
+			if err != nil {
+				return err
+			}
+			defer f.Close()
+			return consume(f)
+		}
+		if len(files[origin+search]) == 0 {
+			res, err = sfReadDocument(b, read, open)
+		} else {
+			res, err = sfSearch(b, read, open)
+		}
+	} else {
+		res, err = list(kind, b, read)
 	}
 	if err != nil && !errors.Is(err, errMissingPage) {
 		return err
@@ -112,11 +132,13 @@ func Inspect(kind, folder string, rows, receipt io.Writer) error {
 	enc := json.NewEncoder(rows)
 	unavailable := 0
 	for _, p := range res.Postings {
-		if err := detail(kind, b, &p, read); err != nil {
-			if !errors.Is(err, errMissingPage) && !errors.Is(err, errInvalid) {
-				return err
+		if p.NeedsDetail {
+			if err := detail(kind, b, &p, read); err != nil {
+				if !errors.Is(err, errMissingPage) && !errors.Is(err, errInvalid) {
+					return err
+				}
+				unavailable++
 			}
-			unavailable++
 		}
 		var locs []filter.Loc
 		for _, l := range p.Locations {

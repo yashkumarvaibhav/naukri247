@@ -18,6 +18,10 @@ import (
 const search = "/search/?q=&locationsearch=India"
 
 func successFactors(b platform.Board, read request) (platform.Result, error) {
+	return sfSearch(b, read, nil)
+}
+
+func sfSearch(b platform.Board, read request, open sfOpen) (platform.Result, error) {
 	read = sfListReader(read)
 	origin := "https://" + b.Token
 	first, err := read(origin+search, nil)
@@ -50,6 +54,9 @@ func successFactors(b platform.Board, read request) (platform.Result, error) {
 			}
 			return next, err
 		})
+	}
+	if open != nil {
+		return sfReadDocument(b, read, open)
 	}
 	return successFactorsSitemap(b, read)
 }
