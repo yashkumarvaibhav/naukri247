@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -300,5 +301,44 @@ func TestInspectSitemapFolder(t *testing.T) {
 	}
 	if !row.Complete || !row.India || row.SourceJobID != "701" || row.RequisitionID != "REQ-701" || row.Title != "Backend Go Engineer" || row.PostedAt == nil {
 		t.Fatalf("unexpected inspect row: %+v summary=%s", row, summary.String())
+	}
+}
+
+func TestSitemapTitleOnly(t *testing.T) {
+	for _, tc := range []struct {
+		size, cities int
+		extra        bool
+	}{{300, 0, true}, {300, 60, false}, {20, 0, false}, {200, 1, true}, {200, 2, false}, {199, 0, false}} {
+		t.Run(fmt.Sprintf("%d-%d", tc.size, tc.cities), func(t *testing.T) {
+			var doc strings.Builder
+			doc.WriteString("<urlset>")
+			titles := []string{"Principal-Engineer", "Software-Engineer", "Hunter", "Talent-Acquisition-Lead", "Administrator-Microsoft-365-Administration", "Backend-Developer", "SeniorEngineer-Microsoft-Windows", "Sr-Administrator-(Support-&amp;-Operations)"}
+			for i := range tc.size {
+				title := "Mechanical-Engineer"
+				if i < len(titles) {
+					title = titles[i]
+				}
+				if i >= tc.size-tc.cities {
+					title = "New-York-Software-Engineer"
+				}
+				fmt.Fprintf(&doc, "<url><loc>https://jobs.fable.test/job/%s/%d/</loc></url>", title, i+1)
+			}
+			doc.WriteString("</urlset>")
+			got, err := successFactorsSitemap(platform.Board{Token: "jobs.fable.test"}, func(string, []byte) ([]byte, error) { return []byte(doc.String()), nil })
+			if err != nil || got.Truncated || len(got.PresentIDs) != tc.size || got.SitemapCount != tc.size {
+				t.Fatalf("presence=%d err=%v", len(got.PresentIDs), err)
+			}
+			want := []string{"2", "6"}
+			if tc.extra {
+				want = append(want, "1", "5", "7", "8")
+			}
+			var ids []string
+			for _, p := range got.Postings {
+				ids = append(ids, p.SourceJobID)
+			}
+			if !slices.Equal(ids, want) {
+				t.Fatalf("got %d IDs %v, want %v", len(ids), ids[:min(10, len(ids))], want)
+			}
+		})
 	}
 }

@@ -23,8 +23,23 @@ const listPath = "/us/en/search-results"
 const indiaURL = "https://careers.acme.test" + listPath + "?qcountry=India"
 
 func TestPublicEmbeddedListAndJobPosting(t *testing.T) {
-	const globalListPath = "/global/en/search-results"
-	const globalJobPath = "/global/en/job/R-288001"
+	for _, prefix := range []string{"", "/careers", "/careers/job-search"} {
+		t.Run("list"+prefix, func(t *testing.T) { checkPublicList(t, prefix) })
+	}
+}
+
+func TestPhenomInvalidPrefix(t *testing.T) {
+	for _, prefix := range []string{"/a/b/c", "/..", "/a/..", "/a%2Fb", "/a//b", "/a/%2e%2e"} {
+		b := platform.Board{Token: "https://careers.acme.test" + prefix + "/global/en/search-results?qcountry=India"}
+		if b.Valid(platform.Phenom) {
+			t.Errorf("accepted %s", prefix)
+		}
+	}
+}
+
+func checkPublicList(t *testing.T, prefix string) {
+	globalListPath := prefix + "/global/en/search-results"
+	globalJobPath := prefix + "/global/en/job/R-288001"
 	list, err := os.ReadFile("testdata/list.html")
 	if err != nil {
 		t.Fatal(err)

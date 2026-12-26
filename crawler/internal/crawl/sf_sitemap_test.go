@@ -17,6 +17,7 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/jd"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/enterprise"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/version"
@@ -439,5 +440,67 @@ func TestSFSitemapVerifyCountTech(t *testing.T) {
 	got := lines[0]
 	if got.Status != "ok" || got.India != 1 || got.Tech != 1 || got.Sample == nil || !got.Sample.Complete {
 		t.Fatalf("unexpected verify line: %+v sample=%+v", got, got.Sample)
+	}
+}
+
+func TestSFSitemapTitleOnlyWaiting(t *testing.T) {
+	var day atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			fmt.Fprint(w, "User-agent: *\nAllow: /\n")
+		case "/search/":
+			fmt.Fprint(w, "<html></html>")
+		case "/sitemap.xml":
+			fmt.Fprint(w, "<urlset>")
+			add := func(title string, id int) {
+				fmt.Fprintf(w, "<url><loc>https://jobs.fable.test/job/%s/%d/</loc></url>", title, id)
+			}
+			if day.Load() == 2 {
+				add("Principal-Engineer", 303)
+				add("Pune-Principal-Engineer", 304)
+				add("Software-Engineer", 305)
+			}
+			add("Principal-Engineer", 301)
+			add("Principal-Engineer", 302)
+			for i := 1; i <= 300; i++ {
+				add("Software-Engineer", i)
+			}
+			fmt.Fprint(w, "</urlset>")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	ctx := platform.WithBaseURL(context.Background(), srv.URL)
+	b := seed.Board{Domain: "fable.test", Token: "jobs.fable.test"}
+	var waiting []string
+	for d := 1; d <= 2; d++ {
+		day.Store(int32(d))
+		res, err := enterprise.Source(platform.SuccessFactors).Fetch(ctx, sfTestClient(), platform.Board{Token: b.Token})
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitingFirst(res.Postings, waiting)
+		var budget detailBudget
+		var fetched, pending []string
+		for _, p := range res.Postings {
+			id := p.SourceJobID
+			if d == 2 && p.SitemapPosition >= 5 {
+				continue
+			} // unchanged details from day one
+			if budget.take(b) {
+				fetched = append(fetched, id)
+			} else {
+				pending = append(pending, id)
+			}
+		}
+		if d == 1 && (len(fetched) != 300 || strings.Join(pending, ",") != "301,302") {
+			t.Fatalf("day one fetched=%d waiting=%v", len(fetched), pending)
+		}
+		if d == 2 && strings.Join(fetched, ",") != "305,304,301,302,303" {
+			t.Fatalf("day two %v", fetched)
+		}
+		waiting = pending
 	}
 }
