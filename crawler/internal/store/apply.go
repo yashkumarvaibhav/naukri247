@@ -17,6 +17,7 @@ import (
 )
 
 type existingSource struct {
+	FirstSeen       time.Time
 	RowID           int64
 	CompanyID       int64
 	SourceID        string
@@ -116,6 +117,23 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 	existing, err := loadSources(ctx, tx, in.BoardID)
 	if err != nil {
 		return ApplyResult{}, err
+	}
+	// Resolve source dates before CR-8 considers a partition. An edit or a
+	// conflicting new observation must not follow a source into another job.
+	in.Postings = slices.Clone(in.Postings)
+	now := time.Now()
+	for i := range in.Postings {
+		p := &in.Postings[i]
+		if laterDay(p.PostedAt, now) {
+			p.PostedAt = nil
+		}
+		if ex, ok := existing[p.SourceJobID]; ok && in.Platform != platform.Ashby {
+			if ex.SourceDate != nil {
+				p.PostedAt = ex.SourceDate
+			} else if laterDay(p.PostedAt, ex.FirstSeen) {
+				p.PostedAt = nil
+			}
+		}
 	}
 	catalog, err := loadCatalog(ctx, tx, in)
 	if err != nil {
@@ -289,7 +307,7 @@ func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]exis
 		SELECT s.id, j.company_id, s.source_job_id, s.job_id, s.missed_runs,
 		       CASE WHEN NOT s.scope_geo THEN s.content_hash END, s.list_signature,
 		       s.requisition_id, s.apply_url_norm, s.apply_url,COALESCE(s.source_title,''),s.source_posted_at,s.source_locations,
-		       j.title, j.posted_at, j.extraction_version, j.description, j.description_hash, j.details,
+		       j.title, j.posted_at,j.first_seen_at, j.extraction_version, j.description, j.description_hash, j.details,
 		       COALESCE((SELECT array_agg(skill_id ORDER BY skill_id) FROM jobs.job_skills js WHERE js.job_id = j.id), '{}')
 		FROM jobs.job_sources s
 		JOIN jobs.jobs j ON j.id = s.job_id
@@ -302,7 +320,7 @@ func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]exis
 	for rows.Next() {
 		var ex existingSource
 		if err := rows.Scan(&ex.RowID, &ex.CompanyID, &ex.SourceID, &ex.JobID, &ex.Missed, &ex.Hash, &ex.ListSignature,
-			&ex.Req, &ex.ApplyNorm, &ex.ApplyURL, &ex.SourceTitle, &ex.SourceDate, &ex.SourceLocations, &ex.Title, &ex.PostedAt, &ex.Version, &ex.Desc, &ex.DescHash, &ex.Details, &ex.SkillIDs); err != nil {
+			&ex.Req, &ex.ApplyNorm, &ex.ApplyURL, &ex.SourceTitle, &ex.SourceDate, &ex.SourceLocations, &ex.Title, &ex.PostedAt, &ex.FirstSeen, &ex.Version, &ex.Desc, &ex.DescHash, &ex.Details, &ex.SkillIDs); err != nil {
 			return nil, err
 		}
 		if ex.SkillIDs == nil {
@@ -324,11 +342,7 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 	// A later list can omit the publication date. Keep a date already stored, and
 	// let a newly parsed date fill only a null. Ashby still replaces a changed
 	// publishedAt; that rule is unchanged.
-	if fillNullPublicationDate(platformName) {
-		if ex.PostedAt != nil || p.PostedAt == nil {
-			p.PostedAt = ex.PostedAt
-		}
-	} else if platformName == platform.Ashby && p.PostedAt == nil {
+	if ex.PostedAt != nil && (platformName != platform.Ashby || p.PostedAt == nil) {
 		p.PostedAt = ex.PostedAt
 	}
 	if !p.HasPlain && p.ExtractionVersion > 0 {
@@ -375,7 +389,7 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 		// without reapplying this source's other fields to a shared canonical job.
 		ashbyDate := platformName == platform.Ashby && p.PostedAt != nil &&
 			(ex.PostedAt == nil || !p.PostedAt.Truncate(time.Microsecond).Equal(*ex.PostedAt))
-		fillNull := fillNullPublicationDate(platformName) && ex.PostedAt == nil && p.PostedAt != nil
+		fillNull := ex.PostedAt == nil && p.PostedAt != nil
 		if ashbyDate || fillNull {
 			err := writePublicationDate(ctx, tx, ex.JobID, p.PostedAt)
 			return err == nil, err
@@ -398,15 +412,6 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 		return false, err
 	}
 	return true, nil
-}
-
-func fillNullPublicationDate(platformName string) bool {
-	switch platformName {
-	case platform.Freshteam, platform.ZohoRecruit, platform.Keka:
-		return true
-	default:
-		return false
-	}
 }
 
 func writePublicationDate(ctx context.Context, tx pgx.Tx, jobID int64, posted *time.Time) error {
