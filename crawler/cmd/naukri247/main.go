@@ -45,6 +45,8 @@ func main() {
 		os.Exit(runStats())
 	case "reextract":
 		os.Exit(runReextract(os.Args[2:]))
+	case "publication-preview":
+		os.Exit(runPublicationPreview(os.Args[2:]))
 	case "reclassify":
 		os.Exit(runReclassify(os.Args[2:]))
 	case "publication-holds":
@@ -77,6 +79,7 @@ func usage() {
   naukri247 stats
   naukri247 web-bot-auth public-key|probe [--key-file PATH]
   naukri247 backfill-last-checked --reports DIR [--legacy-seeds DIR] [--legacy-logs DIR] [--report-timezone ZONE] [--dry-run]
+  naukri247 publication-preview
   naukri247 reclassify [--dry-run --manifest-out PATH]
   naukri247 publication-holds plan|apply|rollback --manifest PATH | --batch ID
   naukri247 reextract [--dry-run [--calibration-report]] [--batch-size N]
@@ -191,6 +194,26 @@ func runReextract(args []string) int {
 	}
 	if *calibrationReport {
 		fmt.Print(result.FormatCalibration())
+	}
+	return 0
+}
+
+func runPublicationPreview(args []string) int {
+	if len(args) != 0 {
+		usage()
+		return 2
+	}
+	_, st, err := openDB()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer st.Close()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := st.PublicationPreview(ctx, os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "publication preview failed:", err)
+		return 1
 	}
 	return 0
 }
