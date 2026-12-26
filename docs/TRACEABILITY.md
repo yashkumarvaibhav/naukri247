@@ -3,6 +3,13 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Partial lists and Oracle offices · 2026-12-26
+
+| Requirements | Implementation under `crawler/internal/` | Evidence |
+|---|---|---|
+| LJ-11, CR-1, CR-5, CR-6, CR-9, CR-17 | `crawl/run.go`, `store/apply.go`, `store/store.go` | `TestPartialListConfirmation`, `TestPartialEnterpriseStoredText`, `TestCareerPageRefreshAndAdmission`, `TestPartialPhenomPublication`, `TestPartialListVisibilityAndClosure` |
+| CR-1, CR-3, CR-4, CR-5 | `platform/enterprise/oracle.go`, `crawl/run.go`, `crawl/enterprise.go` | `TestOracleOfficeTowns`, `TestOracleTownCatchup`, [report](reports/partial-lists.md) |
+
 ## Radancy · 2026-12-26
 
 | Requirements | Implementation under `crawler/` | Evidence |
@@ -1325,7 +1332,7 @@ The frozen 709-row file was recounted offline and matches the audited inventory.
 ### 02f-h audit follow-up and D-098
 
 - **CR-11 / CR-12 / CR-17.** Phenom receipts expose the declared list size in `BoardEffort.ListedTotal`.
-  The audit requires at least 95% of the declared India list and HTTP 200 on list requests.
+  The historical qualification audit required at least 95% of the declared India list and HTTP 200 on list requests.
   Detail-level 404 and 410 responses count as closed postings for qualification. Thermo Fisher's
   receipt covers this exception.
   `TestPartialPhenomConfirmsOnlyObservedSources` shows that the retained sources become visible
