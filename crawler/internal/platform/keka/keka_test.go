@@ -260,3 +260,14 @@ func TestFixtureIsSanitised(t *testing.T) {
 		}
 	}
 }
+
+func TestRepeatedOpeningPublication(t *testing.T) {
+	r, err := Parse([]byte(`[{"id":913,"title":"Data Engineer","publishedOn":"2025-10-01"},{"id":913,"title":"Data Engineer","publishedOn":"2025-04-01"},{"id":914,"title":"QA Engineer","publishedOn":"2020-04-01"}]`), "https://mosspond.example")
+	if err != nil || len(r.Postings) != 2 {
+		t.Fatal(err, r)
+	}
+	p := r.Postings[0]
+	if p.PostedAt == nil || p.PostedAt.Format(time.DateOnly) != "2025-04-01" || !strings.Contains(p.DateEvidence, "reposted") {
+		t.Fatal(p)
+	}
+}
