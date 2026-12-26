@@ -25,3 +25,26 @@ func TestPublicationEvidence(t *testing.T) {
 		t.Fatal(p)
 	}
 }
+
+func TestScopedHTMLDates(t *testing.T) {
+	for _, tc := range []struct{ body, day string }{
+		{`<meta itemprop="datePosted" content="2022-01-03">`, "2022-01-03"},
+		{`<span class="posted"><time datetime="2022-01-04"></time></span>`, "2022-01-04"},
+		{`<script type="application/json">{"jobs":[{"id":"44","datePosted":"2021-12-01"},{"id":"42","datePosted":"2022-01-05"}]}</script>`, "2022-01-05"},
+		{`<script>window.job = {"jobId":"42","postedOn":"2023-01-06"};</script>`, "2023-01-06"},
+		{`<aside>Posted on 2023-01-01</aside><p>Closing date: 2023-11-01</p><time datetime="2023-06-01">Apply by</time>`, ""},
+		{`<h1>Other Engineer</h1><div class="metadata"><span>2022-03-04</span></div>`, ""},
+		{`<h1>Data Engineer</h1><div class="metadata"><span>2022-03-04</span></div>`, "2022-03-04"},
+		{`<meta name="datePosted" content="2024-10-01"><p>Posted: 2023-10-03</p>`, ""},
+	} {
+		p := Posting{Title: "Data Engineer", SourceJobID: "42", ApplyURL: "https://jobs.example/jobs/42"}
+		p.DetailDates([]byte(tc.body))
+		day := ""
+		if p.PostedAt != nil {
+			day = p.PostedAt.Format(time.DateOnly)
+		}
+		if day != tc.day {
+			t.Errorf("%q got %s want %s", tc.body, day, tc.day)
+		}
+	}
+}

@@ -110,6 +110,7 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	}
 	if p.PostedAt == nil {
 		record.dates(p)
+		p.DetailDates(res.Body)
 	}
 	if !p.NeedsDetail {
 		return nil

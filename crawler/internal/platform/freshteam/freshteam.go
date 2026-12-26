@@ -154,6 +154,7 @@ func cardPosting(anchor *html.Node, pageURL *url.URL) (platform.Posting, bool) {
 		SourceJobID: id, Title: title, ApplyURL: link, NeedsDetail: true,
 		ListSignature: fmt.Sprintf("%x", sha256.Sum256(metadata)),
 	}
+	p.JobDates(anchor)
 	if location != "" || strings.EqualFold(remote, "true") {
 		loc := platform.Location{Text: location}
 		if strings.EqualFold(remote, "true") {
@@ -190,7 +191,15 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	if canonicalJobID(portal, detail.ApplyURL) != id {
 		return fmt.Errorf("%w: Freshteam detail differs from list identity", platform.ErrInvalidPortal)
 	}
-	p.RequisitionID, p.PostedAt = detail.RequisitionID, detail.PostedAt
+	p.RequisitionID = detail.RequisitionID
+	if detail.PostedAt != nil {
+		p.OfferDate(detail.DateEvidence, detail.PostedAt.Format(time.RFC3339Nano))
+	}
+	if detail.DateConflict {
+		p.DateConflict, p.DateEvidence, p.PostedAt = true, detail.DateEvidence, nil
+	}
+	p.DetailDates(body)
+	p.LabelledDates(detail.DescriptionPlain)
 	p.DescriptionHTML, p.DescriptionPlain = detail.DescriptionHTML, detail.DescriptionPlain
 	p.Employment, p.NeedsDetail = detail.Employment, false
 	return nil
