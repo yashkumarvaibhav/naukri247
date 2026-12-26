@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -263,5 +264,18 @@ func TestOverlappingPagesRecoverUnstableBoundaries(t *testing.T) {
 	defer mu.Unlock()
 	if err != nil || result.Truncated || len(result.Postings) != 4 || !slices.Equal(offsets, []string{"", "2", "1"}) {
 		t.Fatalf("result=%+v offsets=%v err=%v", result, offsets, err)
+	}
+}
+
+func TestPhenomJobPrefixCanonical(t *testing.T) {
+	const origin = "https://careers.acme.test"
+	list, err := url.Parse(origin + "/job/global/en/search-results/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := detailBase(list) + "J7"
+	link := []byte(`<link rel="canonical" href="/job/global/en/job/J7/Engineer">`)
+	if page != origin+"/job/global/en/job/J7" || !canonicalMatches(link, page, "J7", "SEQ7") || canonicalMatches(link, origin+"/global/en/job/J7", "J7", "SEQ7") {
+		t.Fatal(page)
 	}
 }
