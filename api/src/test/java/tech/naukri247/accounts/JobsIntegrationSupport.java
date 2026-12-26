@@ -64,6 +64,15 @@ abstract class JobsIntegrationSupport {
           if (d != null) d.sendMail(email, mail, idempotencyKey);
           else EmailDeliveryLog.observe("accepted", null);
         }
+
+        @Override
+        public AlertEmailSender.Outcome sendMailWithOutcome(
+            String email, Mail mail, String idempotencyKey) {
+          var d = mailDelegate;
+          if (d != null) return d.sendMailWithOutcome(email, mail, idempotencyKey);
+          EmailDeliveryLog.observe("accepted", null);
+          return AlertEmailSender.Outcome.ACCEPTED;
+        }
       };
     }
 

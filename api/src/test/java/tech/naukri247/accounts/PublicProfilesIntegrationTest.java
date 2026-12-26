@@ -130,11 +130,11 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     digestSender.delay = null;
     clock.instant = Instant.parse("2027-01-16T06:00:00Z"); // 11:30 IST
     db.update(
-        "UPDATE app.email_alert_budget SET utc_day='-infinity', attempts=0,"
+        "UPDATE app.email_alert_budget SET utc_day='-infinity', attempts=0, privacy_attempts=0,"
             + " next_attempt_at='-infinity'");
     db.update(
         "UPDATE app.privacy_mail_campaign SET state='idle', started_at=NULL, stopped_at=NULL,"
-            + " updated_at='-infinity', ist_day='-infinity', sent_today=0, privacy_version=NULL,"
+            + " updated_at='-infinity', paused_until='-infinity', privacy_version=NULL,"
             + " terms_version=NULL WHERE singleton");
   }
 
@@ -156,11 +156,11 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     NEXT_MAIL_ERROR = null;
     BEFORE_MAIL_SEND = null;
     db.update(
-        "UPDATE app.email_alert_budget SET utc_day='-infinity', attempts=0,"
+        "UPDATE app.email_alert_budget SET utc_day='-infinity', attempts=0, privacy_attempts=0,"
             + " next_attempt_at='-infinity'");
     db.update(
         "UPDATE app.privacy_mail_campaign SET state='idle', started_at=NULL, stopped_at=NULL,"
-            + " updated_at='-infinity', ist_day='-infinity', sent_today=0, privacy_version=NULL,"
+            + " updated_at='-infinity', paused_until='-infinity', privacy_version=NULL,"
             + " terms_version=NULL WHERE singleton");
     clock.reset();
   }
@@ -981,11 +981,11 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
         doomed.id,
         accounts.now());
     db.update(
-        "INSERT INTO app.privacy_mail_deliveries(user_id,attempt_id,ist_day,reserved_at,outcome)"
+        "INSERT INTO app.privacy_mail_deliveries(user_id,attempt_id,utc_day,reserved_at,outcome)"
             + " VALUES (?,?,?,?, 'accepted')",
         doomed.id,
         UUID.randomUUID(),
-        Jobs.istDay(clock.instant()),
+        LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC),
         accounts.now());
     accounts.transaction(
         () -> {
@@ -1770,6 +1770,11 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
               40,
               db.queryForObject(
                   "SELECT attempts FROM app.email_alert_budget WHERE singleton", Integer.class));
+          assertEquals(
+              40,
+              db.queryForObject(
+                  "SELECT privacy_attempts FROM app.email_alert_budget WHERE singleton",
+                  Integer.class));
           for (int i = 0; i < 31; i++) {
             Person a = createUser("cap-a" + i, true, true);
             db.update(
@@ -1800,27 +1805,31 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
           digestSender.messages.clear();
           clock.instant = Instant.parse("2027-01-21T10:00:00Z");
           db.update(
-              "UPDATE app.email_alert_budget SET utc_day=?, attempts=35,"
+              "UPDATE app.email_alert_budget SET utc_day=?, attempts=35, privacy_attempts=0,"
                   + " next_attempt_at='-infinity' WHERE singleton",
               LocalDate.of(2027, 1, 21));
           for (int i = 0; i < 40; i++) {
             Person u = createUser("cap-b" + i, false, false);
             acceptOnly20261225(u.id);
           }
-          db.update(
-              "UPDATE app.privacy_mail_campaign SET state='running' WHERE singleton");
+          db.update("UPDATE app.privacy_mail_campaign SET state='running' WHERE singleton");
           for (int i = 0; i < 45; i++) privacyMail.sendOne();
           assertEquals(35, SENT_MAILS.size());
           assertEquals(
               70,
               db.queryForObject(
                   "SELECT attempts FROM app.email_alert_budget WHERE singleton", Integer.class));
+          assertEquals(
+              35,
+              db.queryForObject(
+                  "SELECT privacy_attempts FROM app.email_alert_budget WHERE singleton",
+                  Integer.class));
           assertNull(publisher.claim());
 
           // India midnight (18:29 UTC -> 18:30 UTC): UTC day unchanged, cap MUST stay exhausted.
           clock.instant = Instant.parse("2027-01-22T18:29:00Z"); // 23:59 IST on Jan 22
           db.update(
-              "UPDATE app.email_alert_budget SET utc_day=?, attempts=70,"
+              "UPDATE app.email_alert_budget SET utc_day=?, attempts=70, privacy_attempts=0,"
                   + " next_attempt_at='-infinity' WHERE singleton",
               LocalDate.of(2027, 1, 22));
           SENT_MAILS.clear();
@@ -1836,7 +1845,8 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
               Timestamp.from(clock.instant().minus(Duration.ofMinutes(2))));
           assertFalse(privacyMail.sendOne());
           assertNull(publisher.claim());
-          clock.instant = Instant.parse("2027-01-22T18:30:00Z"); // 00:00 IST on Jan 23 (still Jan 22 UTC)
+          clock.instant =
+              Instant.parse("2027-01-22T18:30:00Z"); // 00:00 IST on Jan 23 (still Jan 22 UTC)
           assertFalse(privacyMail.sendOne());
           assertNull(publisher.claim());
           assertEquals(0, SENT_MAILS.size());
@@ -1844,7 +1854,8 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
           // UTC midnight (23:59 UTC -> 00:00 UTC): resets at 00:00 UTC, NOT before.
           clock.instant = Instant.parse("2027-01-22T23:59:00Z"); // 05:29 IST on Jan 23
           assertFalse(privacyMail.sendOne());
-          clock.instant = Instant.parse("2027-01-23T00:00:00Z"); // 05:30 IST on Jan 23 (new UTC day)
+          clock.instant =
+              Instant.parse("2027-01-23T00:00:00Z"); // 05:30 IST on Jan 23 (new UTC day)
           seedStrongJob(11);
           assertTrue(privacyMail.sendOne());
           assertEquals(1, SENT_MAILS.size());
@@ -1856,6 +1867,11 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
               2,
               db.queryForObject(
                   "SELECT attempts FROM app.email_alert_budget WHERE singleton", Integer.class));
+          assertEquals(
+              1,
+              db.queryForObject(
+                  "SELECT privacy_attempts FROM app.email_alert_budget WHERE singleton",
+                  Integer.class));
 
           // Concurrent race at 69/70: at most one of alert and privacy may pass.
           db.update("DELETE FROM app.email_alert_default_schedule");
@@ -1863,7 +1879,7 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
           digestSender.messages.clear();
           clock.instant = Instant.parse("2027-01-24T10:00:00Z");
           db.update(
-              "UPDATE app.email_alert_budget SET utc_day=?, attempts=69,"
+              "UPDATE app.email_alert_budget SET utc_day=?, attempts=69, privacy_attempts=0,"
                   + " next_attempt_at='-infinity' WHERE singleton",
               LocalDate.of(2027, 1, 24));
           Person raceAlert = createUser("cap-race-al", true, true);
@@ -1934,7 +1950,7 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
                 "INSERT INTO app.email_alert_preferences(user_id,opted_in_at,next_check_at)"
                     + " VALUES (?,?,?)",
                 p.id,
-                Timestamp.from(clock.instant().minus(Duration.ofMinutes(2))),
+                Timestamp.from(Instant.parse("2027-01-01T00:00:00Z")),
                 Timestamp.from(clock.instant().minus(Duration.ofMinutes(2))));
           }
           var tenth = publisher.claim();
@@ -1972,6 +1988,10 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
                     Integer.class,
                     first.id),
                 "Rejected status " + status + " must keep person for later");
+            assertEquals(
+                0,
+                ((Number) privacyMail.status().get("sentToday")).intValue(),
+                "Rejected status " + status + " must not consume daily budget");
             var restarted = new PrivacyMailCampaign(accounts, settings, environment);
             provider.status = 200;
             provider.requests.clear();
@@ -1984,8 +2004,7 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
                 "Rejected status " + status + " must still be paused at 59 minutes");
             clock.advance(Duration.ofMinutes(1));
             assertTrue(
-                restarted.sendOne(),
-                "Rejected status " + status + " must resume after 1 hour");
+                restarted.sendOne(), "Rejected status " + status + " must resume after 1 hour");
             assertEquals(1, provider.requests.size());
             assertEquals(
                 "accepted",
@@ -1997,14 +2016,17 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
             db.update("DELETE FROM app.privacy_mail_deliveries WHERE user_id=?", first.id);
             db.update(
                 "UPDATE app.email_alert_budget SET utc_day='-infinity', attempts=0,"
-                    + " next_attempt_at='-infinity' WHERE singleton");
-            db.update("UPDATE app.privacy_mail_campaign SET state='running' WHERE singleton");
+                    + " privacy_attempts=0, next_attempt_at='-infinity' WHERE singleton");
+            db.update(
+                "UPDATE app.privacy_mail_campaign SET state='running', paused_until='-infinity'"
+                    + " WHERE singleton");
           }
 
           // Unclear results (409 conflict, 500 server error, timeout) stay used up and are never
           // sent again even after restart and next UTC day.
           db.update(
-              "INSERT INTO app.privacy_mail_deliveries(user_id,attempt_id,ist_day,reserved_at,outcome)"
+              "INSERT INTO"
+                  + " app.privacy_mail_deliveries(user_id,attempt_id,utc_day,reserved_at,outcome)"
                   + " VALUES (?,?,?,?,'accepted') ON CONFLICT (user_id) DO NOTHING",
               first.id,
               UUID.randomUUID(),
@@ -2068,7 +2090,8 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     switchOn();
     Person p = createUser("al-reaccept", false, true);
     acceptOnly20261225(p.id);
-    assertEquals(200, send("POST", "/api/auth/accept", p.token, "{\"accepted\":true}").statusCode());
+    assertEquals(
+        200, send("POST", "/api/auth/accept", p.token, "{\"accepted\":true}").statusCode());
     assertEquals(
         1,
         db.queryForObject(
@@ -2160,7 +2183,8 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
               "SELECT next_check_at FROM app.email_alert_default_schedule WHERE user_id=?",
               Timestamp.class,
               id);
-      assertTrue(next.toInstant().isAfter(clock.instant()), "user " + id + " was not moved forward");
+      assertTrue(
+          next.toInstant().isAfter(clock.instant()), "user " + id + " was not moved forward");
     }
   }
 
@@ -2173,26 +2197,30 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     db.update(
         """
         INSERT INTO app.auth_flows(
-          id, kind, email, username, expires_at, verified_at, accepted_terms, accepted_privacy,
-          accepted_at)
-        VALUES (?,?,?,?,?,?,?,?,?)
+          id, preauth_hash, kind, stage, email, username, created_at, expires_at,
+          accepted_terms, accepted_privacy, accepted_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?)
         """,
         flowId,
-        "password",
+        "pp-hash-" + flowId,
+        "signup",
+        "verify",
         u.email,
         u.username,
-        Timestamp.from(clock.instant().plus(Duration.ofMinutes(10))),
         accounts.now(),
+        Timestamp.from(clock.instant().plus(Duration.ofMinutes(10))),
         Consent.TERMS,
         Consent.PRIVACY.minusDays(1),
         accounts.now());
     var err =
         assertThrows(
             ApiError.class,
-            () -> accounts.transaction(() -> {
-              Consent.complete(accounts, u.id, flowId);
-              return null;
-            }));
+            () ->
+                accounts.transaction(
+                    () -> {
+                      Consent.complete(accounts, u.id, flowId);
+                      return null;
+                    }));
     assertEquals(409, err.status);
     assertEquals("acceptance_required", err.code);
 
@@ -2223,6 +2251,15 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
             () -> stepUp.verify("bad-token", "delete", "bogus", "123456", "127.0.0.1"));
     assertEquals(400, verifyMethodErr.status);
     assertEquals("invalid_method", verifyMethodErr.code);
+
+    // Switch on still refuses a pending account with 403 consent_required before validation.
+    switchOn();
+    Person pending = createUser("on-pend-su", false, true);
+    acceptOnly20261225(pending.id);
+    var onErr =
+        assertThrows(ApiError.class, () -> stepUp.email(pending.token, "bogus", "127.0.0.1"));
+    assertEquals(403, onErr.status);
+    assertEquals("consent_required", onErr.code);
   }
 
   @Test
@@ -2279,12 +2316,28 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
         suspended.id,
         accounts.now());
 
+    Person adminOnly = createUser("sql-owner", true, true);
+    owner(adminOnly.id);
+    UUID ownerResume =
+        storeResume(adminOnly.id, "%PDF owner".getBytes(), "application/pdf", "stored");
+    db.update(
+        "INSERT INTO app.profile_visibility(user_id,version,page_public,show_phone,show_email,"
+            + "show_city,show_links,show_resume,public_resume_id,updated_at)"
+            + " VALUES (?,1,true,true,true,true,true,true,?,?)",
+        adminOnly.id,
+        ownerResume,
+        accounts.now());
+
     Timestamp now = Timestamp.from(clock.instant());
     String zero = "00000000-0000-0000-0000-000000000000";
-    for (String name : List.of(hidden.username, pending.username, suspended.username, "pp-none")) {
+    long excluded = accounts.excludedOwner();
+    for (String name :
+        List.of(
+            hidden.username, pending.username, suspended.username, adminOnly.username, "pp-none")) {
       var row =
           db.queryForMap(
               PublicProfiles.PUBLIC_READ_SQL,
+              excluded,
               now,
               Consent.PUBLIC_PROFILES_TERMS,
               Consent.PUBLIC_PROFILES_PRIVACY,
@@ -2292,6 +2345,9 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
               Consent.PUBLIC_PROFILES_PRIVACY,
               name,
               zero);
+      assertEquals(false, row.get("visible"), name);
+      assertNull(row.get("username"), name);
+      assertNull(row.get("full_name"), name);
       assertNull(row.get("document_json"), name + " must not return profile text");
       assertEquals(false, row.get("show_phone"), name);
       assertEquals(false, row.get("show_email"), name);
@@ -2305,6 +2361,7 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     var visRow =
         db.queryForMap(
             PublicProfiles.PUBLIC_READ_SQL,
+            excluded,
             now,
             Consent.PUBLIC_PROFILES_TERMS,
             Consent.PUBLIC_PROFILES_PRIVACY,
@@ -2312,6 +2369,7 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
             Consent.PUBLIC_PROFILES_PRIVACY,
             visible.username,
             zero);
+    assertEquals(true, visRow.get("visible"));
     assertNotNull(visRow.get("document_json"));
     assertEquals(true, visRow.get("show_phone"));
     assertEquals(true, visRow.get("show_resume"));
@@ -2324,8 +2382,9 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     Person owner = createUser("ov-owner", true, true);
     owner(owner.id);
     String admin = AdminTestSessions.mint(db, accounts, owner.token);
-    var beforeOff = json(send("GET", "/api/admin/overview", owner.token, admin, null, Map.of()));
-    long baseOff = beforeOff.path("accounts").path("alerts").asLong();
+    var beforeOffRes = send("GET", "/api/admin/overview", owner.token, admin, null, Map.of());
+    assertEquals(200, beforeOffRes.statusCode(), beforeOffRes.body());
+    long baseOff = json(beforeOffRes).path("accounts").path("alerts").asLong();
 
     Person explicitOnly = createUser("ov-exp", true, true);
     Person defaultOnly = createUser("ov-def", true, true);
@@ -2354,13 +2413,23 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
         accounts.now());
 
     // Switch off: only explicit preferences counted (explicitOnly + both = 2).
-    var afterOff = json(send("GET", "/api/admin/overview", owner.token, admin, null, Map.of()));
-    assertEquals(2, afterOff.path("accounts").path("alerts").asLong() - baseOff);
+    var afterOffRes = send("GET", "/api/admin/overview", owner.token, admin, null, Map.of());
+    assertEquals(200, afterOffRes.statusCode(), afterOffRes.body());
+    assertEquals(2, json(afterOffRes).path("accounts").path("alerts").asLong() - baseOff);
 
-    // Switch on: explicit + default once per person, excluding owner and choice='off' (= 3).
+    // Switch on: grant owner the updated consent first, then verify explicit + default once per
+    // person, excluding owner and choice='off' (= 3).
     switchOn();
-    var afterOn = json(send("GET", "/api/admin/overview", owner.token, admin, null, Map.of()));
-    assertEquals(3, afterOn.path("accounts").path("alerts").asLong() - baseOff);
+    db.update(
+        "INSERT INTO app.account_privacy_consent(user_id,terms_version,privacy_version,"
+            + "accepted_at,method) VALUES (?,?,?,?,'password') ON CONFLICT DO NOTHING",
+        owner.id,
+        Consent.PUBLIC_PROFILES_TERMS,
+        Consent.PUBLIC_PROFILES_PRIVACY,
+        accounts.now());
+    var afterOnRes = send("GET", "/api/admin/overview", owner.token, admin, null, Map.of());
+    assertEquals(200, afterOnRes.statusCode(), afterOnRes.body());
+    assertEquals(3, json(afterOnRes).path("accounts").path("alerts").asLong() - baseOff);
   }
 
   @Test

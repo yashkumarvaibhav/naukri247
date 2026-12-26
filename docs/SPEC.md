@@ -1702,7 +1702,9 @@ value preserves the previous pages, responses, versions and mail behavior verbat
   except `GET /api/auth/me`, `GET /api/auth/bootstrap`, `POST /api/auth/accept`,
   `POST /api/auth/signout`, `DELETE /api/account`, and `POST /api/account/step-up/email` and
   `POST /api/account/step-up/verify` with `purpose="delete"` only. Turning the switch off restores
-  legacy `403 acceptance_required` and `TERMS >= 2026-12-13`, so accounts created or accepted while
+  legacy `403 acceptance_required`, `TERMS >= 2026-12-13`, `Consent.complete` requiring
+  `accepted_terms >= TERMS` and `accepted_privacy >= PRIVACY`, and `AccountStepUp` checking
+  `purpose`/`method` before session lookup as on `main`, so accounts created or accepted while
   on are not locked out or asked again.
 - **PP-3 Public profile read.** `GET /api/public/profiles/{username}` requires no sign-in (viewer
   cookies are ignored; gateway key still applies) and returns `Cache-Control: no-store`,
@@ -1714,10 +1716,13 @@ value preserves the previous pages, responses, versions and mail behavior verbat
   only, never login email), `city`, `links` (`basics.links`), and `hasResume` only when switched on
   and non-blank/available. All URLs are filtered to `http`/`https` only. Unknown, hidden, pending,
   suspended, deleted, admin-only and no-profile usernames return identical `404 {"code":"not_found"}`,
-  identical headers, and execute the same single SQL query (`PublicProfiles.PUBLIC_READ_SQL`).
-  No endpoint lists or searches profiles. Bounded per-IP and total fixed-minute limiters guard
-  against scraping (`30`/min per IP, `300`/min total for profiles; `10`/min per IP, `100`/min total
-  for resumes).
+  identical headers, and execute the same single SQL query (`PublicProfiles.PUBLIC_READ_SQL`), in
+  which the database decides visibility and returns profile text, contact switches and the resume
+  file key only when the page may be shown.
+  No endpoint lists or searches profiles. Bounded per-client and total fixed-minute limiters guard
+  against scraping (`30`/min per client, `300`/min total for profiles; `10`/min per client,
+  `100`/min total for resumes), counting IPv6 addresses by their first 64 bits, IPv4 addresses
+  individually, and IPv4-mapped IPv6 addresses (`::ffff:a.b.c.d`) as IPv4.
 - **PP-4 Public resume file.** `GET /api/public/profiles/{username}/resume` serves only the chosen
   `stored` kept resume when both `page_public` and `show_resume` are `true` and storage is enabled,
   with `Content-Disposition: attachment; filename="resume.pdf"` (or `.docx`, no personal data),
@@ -1731,16 +1736,30 @@ value preserves the previous pages, responses, versions and mail behavior verbat
   accounts). Accounts that turned alerts off before V014 stay `off` (backfilled from
   `app.email_alert_deliveries` and `jobs.email_delivery_events` with `type='digest'`). `AlertEntitlement.mayReceiveAlert(long)`
   is the single entitlement gate (currently `true` for all), checked in `claim()`, `authorize()`,
-  and again immediately before sending in `dispatch()`. The daily budget cap is widened to `70`
-  when the switch is on (`10` when off), ordered fairly by `next_check_at ASC, last_sent_at ASC NULLS FIRST, user_id ASC`.
+  and again immediately before sending in `dispatch()`. Ineligible candidates encountered during
+  `claim()` are deferred to the next IST day and paged past (batches of 16, keyset cursor) so they
+  cannot starve later eligible candidates. A person already on the default schedule without an
+  explicit `'off'` choice keeps it on subsequent acceptances even after receiving alert mails. The
+  daily budget cap is shared in `app.email_alert_budget` per UTC day: `70` combined alert and
+  privacy-mail attempts when the switch is on (`10` alert attempts when off), ordered fairly by
+  `next_check_at ASC, last_sent_at ASC NULLS FIRST, user_id ASC`. With the switch on,
+  `AdminOverview` counts alert recipients across both `app.email_alert_preferences` and
+  `app.email_alert_default_schedule` once per person (excluding `choice = 'off'` and `choice = 'on'`
+  without an explicit preference row); with the switch off it counts `app.email_alert_preferences`
+  only.
 - **PP-6 Privacy-change mail campaign.** Admin routes `GET /api/admin/privacy-mail` and two-step
   `POST /api/admin/privacy-mail/{start,stop,resume}` require `owner` and `privacy.approve`
   (`stepUp=true` and audit-logged reason on writes). The campaign never sends automatically, targets
   only active, non-suspended, verified, non-canary pending accounts with no prior row in
-  `app.privacy_mail_deliveries`, sends at most once per account (keeping failed rows permanently),
-  caps at `40` mails per IST day, uses `BrandedMails.privacyChange()` with idempotency key
-  `privacy-change/<attemptId>`, stops immediately when stopped or when `NAUKRI247_PUBLIC_PROFILES`
-  is off, and persists state across restarts in `app.privacy_mail_campaign`.
+  `app.privacy_mail_deliveries`, sends at most once per account, caps at `40` privacy mails per UTC
+  day inside the shared `70`/UTC day limit with job alerts (`app.email_alert_budget`), logs delivery
+  events in `jobs.email_delivery_events` with allowed type `'other'`, uses
+  `BrandedMails.privacyChange()` with idempotency key `privacy-change/<attemptId>`, stops
+  immediately when stopped or when `NAUKRI247_PUBLIC_PROFILES` is off, and persists state and pause
+  time across restarts in `app.privacy_mail_campaign`. On clear provider refusals (`400`, `401`,
+  `403`, `422`, `429`), the reservation is removed and refunded so the person is kept for later and
+  sending pauses for 1 hour; unclear outcomes (timeout, `409`, `5xx`, unexpected errors) stay
+  recorded as `failed` and used up in the UTC budget and are never retried.
 
 ## 12. Web app quality
 
