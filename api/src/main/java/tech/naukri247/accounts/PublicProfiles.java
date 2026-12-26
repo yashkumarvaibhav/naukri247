@@ -325,15 +325,7 @@ class PublicProfiles {
     var terms = Consent.PUBLIC_PROFILES_TERMS;
     var privacy = Consent.PUBLIC_PROFILES_PRIVACY;
     return a.db.queryForMap(
-        PUBLIC_READ_SQL,
-        a.excludedOwner(),
-        now,
-        terms,
-        privacy,
-        terms,
-        privacy,
-        lookup,
-        ZERO_UUID);
+        PUBLIC_READ_SQL, a.excludedOwner(), now, terms, privacy, terms, privacy, lookup, ZERO_UUID);
   }
 
   private boolean isVisible(Map<String, Object> row) {

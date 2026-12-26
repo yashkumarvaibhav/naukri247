@@ -173,27 +173,27 @@ class AdminOverview {
               String alertsSql =
                   PublicProfiles.enabled(environment)
                       ? """
-                        SELECT count(*) FROM (
-                          SELECT a.user_id FROM app.email_alert_preferences a
-                          WHERE NOT EXISTS (
-                            SELECT 1 FROM app.email_alert_choices ch
-                            WHERE ch.user_id = a.user_id AND ch.choice = 'off')
-                          UNION
-                          SELECT d.user_id FROM app.email_alert_default_schedule d
-                          WHERE NOT EXISTS (
-                            SELECT 1 FROM app.email_alert_choices ch
-                            WHERE ch.user_id = d.user_id AND ch.choice IN ('off', 'on'))
-                        ) al
-                        WHERE al.user_id <> ?
-                          AND NOT EXISTS (
-                            SELECT 1 FROM app.usage_intake_canary c WHERE c.user_id = al.user_id)
-                        """
+                      SELECT count(*) FROM (
+                        SELECT a.user_id FROM app.email_alert_preferences a
+                        WHERE NOT EXISTS (
+                          SELECT 1 FROM app.email_alert_choices ch
+                          WHERE ch.user_id = a.user_id AND ch.choice = 'off')
+                        UNION
+                        SELECT d.user_id FROM app.email_alert_default_schedule d
+                        WHERE NOT EXISTS (
+                          SELECT 1 FROM app.email_alert_choices ch
+                          WHERE ch.user_id = d.user_id AND ch.choice IN ('off', 'on'))
+                      ) al
+                      WHERE al.user_id <> ?
+                        AND NOT EXISTS (
+                          SELECT 1 FROM app.usage_intake_canary c WHERE c.user_id = al.user_id)
+                      """
                       : """
-                        SELECT count(*) FROM app.email_alert_preferences a
-                        WHERE a.user_id <> ?
-                          AND NOT EXISTS (
-                            SELECT 1 FROM app.usage_intake_canary c WHERE c.user_id = a.user_id)
-                        """;
+                      SELECT count(*) FROM app.email_alert_preferences a
+                      WHERE a.user_id <> ?
+                        AND NOT EXISTS (
+                          SELECT 1 FROM app.usage_intake_canary c WHERE c.user_id = a.user_id)
+                      """;
               var seeker =
                   accounts.db.queryForObject(
                       "SELECT"

@@ -1430,13 +1430,17 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     emailAlerts.startDefault(one.id);
     clock.advance(Duration.ofMinutes(2));
     seedStrongJob(1);
-    // Flip entitlement to false -> claim/authorize/dispatch must not send.
+    // Flip entitlement to false -> claim defers the ineligible account and sends nothing.
     alertEntitlementRule = id -> false;
     var blockedClaim = publisher.claim();
     assertNull(blockedClaim);
     assertEquals(0, digestSender.messages.size());
 
     // 1) Denied before authorize -> neither reserved nor sent.
+    db.update(
+        "UPDATE app.email_alert_default_schedule SET next_check_at=? WHERE user_id=?",
+        Timestamp.from(clock.instant().minus(Duration.ofMinutes(1))),
+        one.id);
     alertEntitlementRule = id -> true;
     var claimBeforeAuth = publisher.claim();
     assertNotNull(claimBeforeAuth);
