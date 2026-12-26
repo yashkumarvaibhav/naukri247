@@ -35,7 +35,7 @@ func (d *detailBudget) take(b seed.Board) bool {
 	return true
 }
 
-const sfRecheckLimit = 40
+const recheckLimit = 40
 
 type recheckBudget struct {
 	mu   sync.Mutex
@@ -48,8 +48,8 @@ func (r *recheckBudget) take(b seed.Board) bool {
 	if r.used == nil {
 		r.used = map[string]int{}
 	}
-	key := strings.ToLower(b.Domain)
-	if r.used[key] >= sfRecheckLimit {
+	key := b.Platform + ":" + strings.ToLower(b.Domain)
+	if r.used[key] >= recheckLimit {
 		return false
 	}
 	r.used[key]++
