@@ -136,14 +136,16 @@ class MatchingTest {
     assertScore(none, 0, "Show more", 0, 0, 0, 0);
 
     var neutral = matching.score(null, null, null);
-    assertScore(neutral, 60, "Possible match", 500, 1000, 500, 500);
+    assertScore(neutral, 65, "Possible match", 500, 1000, 500, 1000);
     assertEquals("missing", neutral.evidence().skills());
     assertEquals("missing", neutral.evidence().experience());
     assertEquals("missing", neutral.evidence().location());
     assertTrue(neutral.reasons().matchedSkills().isEmpty());
     assertTrue(neutral.reasons().missingSkills().isEmpty());
     assertEquals("Experience not stated.", neutral.reasons().experience());
-    assertEquals("Location not stated. Work mode not stated.", neutral.reasons().location());
+    assertEquals(
+        "You chose no city, so any place fits. Work mode not stated.",
+        neutral.reasons().location());
     assertEquals("Roles not stated.", neutral.reasons().role());
   }
 
@@ -393,6 +395,34 @@ class MatchingTest {
     assertEquals(283, unknownRecency);
     assertEquals(233, listed);
     assertTrue(recent > stale && stale > listed);
+  }
+
+  @Test
+  void unrestrictedPlaceAndModeEarnFullCreditInBothScorers() {
+    var prepared = matching.prepare(recent("Java"), DAY);
+    var city = List.of("Pune");
+    var hybrid = List.of("hybrid");
+    for (boolean combined : List.of(false, true)) {
+      var signal = new JobVectors.Signal(0, combined, Double.NaN);
+      for (boolean stated : List.of(false, true)) {
+        var opening = stated ? job().locations(city).workMode("hybrid").build() : job().build();
+        var any = matching.scorePrepared(prepared, query().build(), opening, signal);
+        assertEquals(1000, any.components().location());
+        assertTrue(any.reasons().location().startsWith("You chose no city, so any place fits."));
+        var byMode = query().workModes(hybrid).build();
+        var byCity = query().locations(city).build();
+        for (var search : List.of(byMode, byCity)) {
+          var result = matching.scorePrepared(prepared, search, opening, signal);
+          assertEquals(stated ? 1000 : 750, result.components().location());
+        }
+        var both = query().locations(city).workModes(hybrid).build();
+        var chosen = matching.scorePrepared(prepared, both, opening, signal);
+        assertEquals(stated ? 1000 : 500, chosen.components().location());
+        var remote = query().workModes(List.of("remote")).build();
+        var restricted = matching.scorePrepared(prepared, remote, opening, signal);
+        assertEquals(stated ? 250 : 500, restricted.components().location());
+      }
+    }
   }
 
   @Test
@@ -797,7 +827,7 @@ class MatchingTest {
             Matching.ProfileSignals.empty(),
             window,
             job().id(2).postedAt(Instant.parse("2026-11-01T00:00:00Z")).build());
-    assertEquals(60, kept.score());
+    assertEquals(65, kept.score());
     assertNull(dropped.score());
     assertEquals(
         matching.score(null, window, keptOpening(kept)),
@@ -808,11 +838,11 @@ class MatchingTest {
   void minimumMatchHidesWithoutChangingThePercentage() {
     var opening = Matching.JobOpening.empty();
     var shown = matching.evaluate(null, query().build(), opening);
-    var edge = matching.evaluate(null, query().minimumMatchPercent(60).build(), opening);
-    var hidden = matching.evaluate(null, query().minimumMatchPercent(61).build(), opening);
-    assertEquals(60, shown.score());
+    var edge = matching.evaluate(null, query().minimumMatchPercent(65).build(), opening);
+    var hidden = matching.evaluate(null, query().minimumMatchPercent(66).build(), opening);
+    assertEquals(65, shown.score());
     assertTrue(edge.shown());
-    assertEquals(60, hidden.score());
+    assertEquals(65, hidden.score());
     assertEquals("Possible match", hidden.band());
     assertFalse(hidden.shown());
     assertFalse(hidden.passesMinimum());

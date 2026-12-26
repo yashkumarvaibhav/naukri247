@@ -102,13 +102,13 @@ class ScoringFTest {
     var unbounded = Matching.SearchQuery.builder().build();
     var score = scorer.scorePrepared(null, unbounded, job, signal);
     assertEquals(1000, score.components().role());
-    assertEquals(64, score.score());
+    assertEquals(69, score.score());
     assertFalse(score.reasons().experience().contains("The work looks"));
     var minimum = Matching.SearchQuery.builder().experience(9, null).build();
     var maximum = Matching.SearchQuery.builder().experience(0, 9).build();
     var lower = scorer.scorePrepared(null, minimum, job, signal);
     var upper = scorer.scorePrepared(null, maximum, job, signal);
-    assertEquals(40, lower.score());
+    assertEquals(45, lower.score());
     assertEquals(lower.score(), upper.score());
     assertTrue(
         lower.reasons().experience().contains("The work looks more junior than your years."));
