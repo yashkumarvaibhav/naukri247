@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -225,8 +226,8 @@ func decodeEmbedded(body []byte, field *regexp.Regexp, dst any) error {
 }
 
 func detailBase(list *url.URL) string {
-	parts := strings.Split(list.Path, "/")
-	return list.Scheme + "://" + list.Host + "/" + parts[1] + "/" + parts[2] + "/job/"
+	dir := path.Dir(strings.TrimSuffix(list.Path, "/"))
+	return list.Scheme + "://" + list.Host + dir + "/job/"
 }
 
 func (j job) posting(detail string) (platform.Posting, bool) {
@@ -372,8 +373,13 @@ func canonicalMatches(body []byte, page, id, sequence string) bool {
 	if err != nil {
 		return false
 	}
-	prefix, _, _ := strings.Cut(base.EscapedPath(), "/job/")
-	prefix += "/job/"
+	// A list prefix may itself contain a segment named "job".
+	route := base.EscapedPath()
+	i := strings.LastIndex(route, "/job/")
+	if i < 0 {
+		return false
+	}
+	prefix := route[:i+len("/job/")]
 	tokens := html.NewTokenizer(bytes.NewReader(body))
 	matched := false
 	for {
