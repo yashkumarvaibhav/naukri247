@@ -129,6 +129,17 @@ class Resumes {
                   u.id());
           if (rows.isEmpty()) throw new ApiError(404, "resume_not_found");
           storage.delete((String) rows.getFirst().get("object_key"));
+          // Clear public visibility before deleting the row so show_resume flips off immediately
+          // instead of only nulling public_resume_id via the foreign key trigger.
+          a.db.update(
+              """
+              UPDATE app.profile_visibility
+              SET public_resume_id=NULL, show_resume=false, version=version+1, updated_at=?
+              WHERE user_id=? AND public_resume_id=?
+              """,
+              a.now(),
+              u.id(),
+              id);
           a.db.update("DELETE FROM app.resume_uploads WHERE id=? AND user_id=?", id, u.id());
           return null;
         });

@@ -82,6 +82,23 @@ class ResumeStorageConfig {
       }
     }
 
+    public byte[] get(String key) {
+      try (var in = client.getObject(b -> b.bucket(bucket).key(key))) {
+        byte[] bytes = in.readNBytes(Resumes.LIMIT + 1);
+        if (bytes.length > Resumes.LIMIT) throw new ApiError(503, "resume_storage_unavailable");
+        return bytes;
+      } catch (software.amazon.awssdk.services.s3.model.NoSuchKeyException e) {
+        return null;
+      } catch (software.amazon.awssdk.services.s3.model.S3Exception e) {
+        if (e.statusCode() == 404) return null;
+        throw new ApiError(503, "resume_storage_unavailable");
+      } catch (ApiError e) {
+        throw e;
+      } catch (Exception e) {
+        throw new ApiError(503, "resume_storage_unavailable");
+      }
+    }
+
     public void delete(String key) {
       try {
         client.deleteObject(b -> b.bucket(bucket).key(key));

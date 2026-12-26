@@ -41,8 +41,32 @@ public class Security {
     };
   }
 
+  private static final Set<String> LEGACY_PENDING_ALLOWED =
+      Set.of("/api/auth/me", "/api/auth/bootstrap", "/api/auth/accept", "/api/auth/signout");
+
+  private static boolean pendingAllowed(String method, String uri) {
+    if ("GET".equals(method) && Set.of("/api/auth/me", "/api/auth/bootstrap").contains(uri))
+      return true;
+    if ("POST".equals(method)
+        && Set.of(
+                "/api/auth/accept",
+                "/api/auth/signout",
+                "/api/account/step-up/email",
+                "/api/account/step-up/verify")
+            .contains(uri)) return true;
+    return "DELETE".equals(method) && "/api/account".equals(uri);
+  }
+
+  private static boolean publicProfilePath(String uri) {
+    return uri != null && uri.startsWith("/api/public/profiles/");
+  }
+
   @Bean
-  SecurityFilterChain chain(HttpSecurity http, Accounts accounts, Settings settings)
+  SecurityFilterChain chain(
+      HttpSecurity http,
+      Accounts accounts,
+      Settings settings,
+      org.springframework.core.env.Environment env)
       throws Exception {
     return http.csrf(
             c -> c.disable()) // Replaced with bound opaque-session/preauth CSRF below; no servlet
@@ -57,11 +81,17 @@ public class Security {
               protected void doFilterInternal(
                   HttpServletRequest req, HttpServletResponse res, FilterChain chain)
                   throws ServletException, IOException {
-                res.setHeader("Cache-Control", "private, no-store");
+                boolean publicProfile = publicProfilePath(req.getRequestURI());
+                res.setHeader("Cache-Control", publicProfile ? "no-store" : "private, no-store");
                 res.setHeader("Referrer-Policy", "no-referrer");
+                if (publicProfile) res.setHeader("X-Content-Type-Options", "nosniff");
                 try {
                   if (!Gateway.allowed(req, settings.production, settings.gatewayKey))
                     throw new ApiError(403, "gateway_required");
+                  if (publicProfile) {
+                    chain.doFilter(req, res);
+                    return;
+                  }
                   if (Set.of("POST", "PUT", "PATCH", "DELETE").contains(req.getMethod())) {
                     if (!settings.origin.equals(req.getHeader("Origin")))
                       throw new ApiError(403, "csrf");
@@ -82,16 +112,15 @@ public class Security {
                           req.getHeader("X-CSRF-Token"));
                   }
                   String session = cookie(req, "__Host-naukri247_session");
-                  if (session != null
-                      && !Set.of(
-                              "/api/auth/me",
-                              "/api/auth/bootstrap",
-                              "/api/auth/accept",
-                              "/api/auth/signout")
-                          .contains(req.getRequestURI())) {
+                  boolean pp = PublicProfiles.enabled(env);
+                  boolean exempt =
+                      pp
+                          ? pendingAllowed(req.getMethod(), req.getRequestURI())
+                          : LEGACY_PENDING_ALLOWED.contains(req.getRequestURI());
+                  if (session != null && !exempt) {
                     Long id = accounts.sessionUserId(session);
                     if (id != null && Consent.pending(accounts, id) && !canary(req, accounts, id))
-                      throw new ApiError(403, "acceptance_required");
+                      throw new ApiError(403, pp ? "consent_required" : "acceptance_required");
                   }
                   if (session != null && OwnerGate.blocked(req.getRequestURI())) {
                     Long id = accounts.sessionUserId(session);

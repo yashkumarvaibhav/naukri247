@@ -23,11 +23,14 @@ class AccountStepUp {
   }
 
   Accounts.Result email(String token, String purpose, String ip) {
-    validate(purpose);
     var issued =
         a.transaction(
             () -> {
               var session = a.session(token, true);
+              if (PublicProfiles.enabled(a.environment)
+                  && Consent.pending(a, session.user().id())
+                  && !"delete".equals(purpose)) throw new ApiError(403, "consent_required");
+              validate(purpose);
               requireMethod(user(session), purpose, true);
               return codes.issue(session.user().email(), "step_up_" + purpose, id(session), ip);
             });
@@ -35,14 +38,17 @@ class AccountStepUp {
   }
 
   Accounts.Result verify(String token, String purpose, String method, String code, String ip) {
-    validate(purpose);
-    if (!"email".equals(method) && !"factor".equals(method))
-      throw new ApiError(400, "invalid_method");
     boolean email = "email".equals(method);
     var admission =
         a.transaction(
             () -> {
               var s = a.session(token, true);
+              if (PublicProfiles.enabled(a.environment)
+                  && Consent.pending(a, s.user().id())
+                  && !"delete".equals(purpose)) throw new ApiError(403, "consent_required");
+              validate(purpose);
+              if (!"email".equals(method) && !"factor".equals(method))
+                throw new ApiError(400, "invalid_method");
               requireMethod(user(s), purpose, email);
               if (!email) {
                 long retry = limits.factor("user:" + s.user().id(), ip);

@@ -6,6 +6,8 @@ interface ResumeStorage {
 
   void put(String key, byte[] bytes, String type);
 
+  byte[] get(String key);
+
   void delete(String key);
 
   final class None implements ResumeStorage {
@@ -15,6 +17,10 @@ interface ResumeStorage {
 
     public void put(String key, byte[] bytes, String type) {
       throw new ApiError(409, "resume_storage_disabled");
+    }
+
+    public byte[] get(String key) {
+      return null;
     }
 
     public void delete(String key) {
