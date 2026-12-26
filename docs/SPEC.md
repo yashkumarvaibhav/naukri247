@@ -368,8 +368,14 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   `/<brand>/job/...` addresses, capped at 20 MB, 50,000 addresses, and a sitemap index
   of at most 10 same-host files; `lastmod` is not a change signal). Triage addresses by
   India cues (`IND`, `India`, listed Indian cities, or an Indian state code paired with a
-  fitting 6-digit Indian postcode) plus the title step, then placeless sure-tech
-  addresses if the 300-page company budget allows. Extract title, places, date, number,
+  fitting 6-digit Indian postcode) plus the title step. Queue sure technical titles
+  with Indian or missing locations first, then unclear Indian titles. For at least
+  200 distinct valid job IDs with fewer than 1% showing any existing Indian or
+  foreign place cue (including postal and numeric cues), queue unclear placeless
+  titles last. Count cues even on rejected titles. Exclude sales hunters and
+  recruiting titles from this last group. Within each group, saved waiting IDs
+  precede new arrivals in publisher order. Keep the shared 300-page company limit.
+  Extract title, places, date, number,
   and description strictly from the job page, and let the page decide India and tech.
   Strip only a terminal language and country suffix such as `-en_GB` from a numeric
   public ID. Keep the list identity across a validated forward and retain the destination
@@ -429,7 +435,11 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   robots policy, terms and complete listing permit the crawl.
   **02f-g (D-092).** Phenom boards use a verified HTTPS careers list URL as the seed `token`.
   The connector reads the site's embedded search JSON and each selected posting's public
-  schema.org `JobPosting` detail page. It accepts the public `/global/en/` locale.
+  schema.org `JobPosting` detail page. The path ends in
+  `/<country>/<language>/<page>`, including the public `/global/en/` locale.
+  Allow zero to two fixed prefix segments of ASCII letters, digits or hyphens.
+  Preserve them for every list offset and for `/<country>/<language>/job/<id>`.
+  Keep the same origin and optional `qcountry=India` list filter.
   If a page omits JobPosting, its embedded Phenom detail must identify the same posting and requisition,
   explicitly mark it open and external, and include a current description. Migration 020 admits
   `phenom` boards.
