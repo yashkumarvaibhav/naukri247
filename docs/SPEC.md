@@ -649,6 +649,15 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   A weak department or board placeholder (bare platform, engineering, helpdesk, analytics, security, or AI)
   supplies supporting evidence. When observed role evidence is insufficient, retain the posting as
   `tech_unsure` with the appropriate general sub-domain. Keep it unpublished unless the resolver below accepts it (D-180).
+  Explicit civil, structural, transport infrastructure, water, building services, building architecture,
+  BIM, drafting, environmental, field sales, leasing, interior design, guarding and office administration
+  titles decide at listing time. Neither a department nor description can rescue them. Preserve a technical
+  task in the title, including software development, data work, API automation, GIS, enterprise modules,
+  software product and engineering management, and electronics. Bare electrical, test and quality engineers,
+  project managers and architects still need evidence. Rules version 6 uses the existing board refresh.
+  `naukri247 publication-preview` emits JSON Lines for all rows in `jobs.jobs` from a read-only snapshot,
+  including unchanged and unpublished jobs. Compare stored and proposed decisions, reasons and labels
+  separately from current publication status. Published-only hold manifests retain their existing scope.
   For the business occupations in TAXONOMY, require core software or systems duties to override
   the title. Tools alone cannot do so. Request duties for sales and pre-sales engineers. Exclude
   voice or language-led L1 desk trainees and paid course or simulated placement listings.

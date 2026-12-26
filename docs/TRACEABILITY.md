@@ -3,6 +3,13 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Trade titles · 2026-12-26
+
+| Requirements | Implementation under `crawler/` | Evidence |
+|---|---|---|
+| CR-6 title precedence and refresh | `internal/filter/{trades,tech,occupations,version}.go` | `internal/filter/trades_test.go`, synthetic rows in `internal/filter/testdata/labeled_titles.csv` |
+| CR-6 stored decisions | `cmd/naukri247/main.go` publication-preview and `internal/store/reclassify_preview.go` | `TestPublicationPreviewIncludesUnpublishedAndUnchanged`, `TestReclassifyPreviewAndPlan`, [report](reports/nontech-trades.md) |
+
 ## Radancy · 2026-12-26
 
 | Requirements | Implementation under `crawler/` | Evidence |
