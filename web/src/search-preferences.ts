@@ -65,6 +65,7 @@ export const SEARCH_CONTROLS = `
       <p class="meta" data-search-experience role="status"></p>
       <button type="button" class="btn tiny" data-search-profile-years hidden>Use profile years</button>
     </div>
+    <p class="meta" data-search-any hidden>Showing any role, place and work mode. Choose yours in Edit search.</p>
     <section class="matching-summary" id="matching-editor" aria-labelledby="matching-summary-title" hidden>
       <h2 id="matching-summary-title">Your search</h2>
       <div class="search-overview">
@@ -368,6 +369,8 @@ function searchPreferencesClient(browse: HTMLElement, workspace: SearchWorkspace
     const total = library!.profileExperienceYears;
     const profile = Number.isFinite(total) ? " · Profile total: " + workspace.years(total, total, "year") : "";
     get("[data-search-experience]").textContent = "Experience: " + range + " · " + source + profile;
+    get("[data-search-any]").hidden = filters.remoteIndia === true
+      || ["roles", "locations", "workModes"].some(key => list(filters[key]).length > 0);
     useProfileYears.hidden = !custom;
     for (const row of activeRows()) {
       const description = node("li");

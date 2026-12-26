@@ -943,8 +943,12 @@ provide a bounded re-extraction plan for previously stored listings.
 - **PR-4 Parse failures** give a specific message and a way forward (copy in UX-SPEC §6): wrong file type, too large,
   password-protected, scanned image with no text, empty/unsupported layout, partial parse (show what was found and
   highlight empty sections). The user can always continue manually.
-- **PR-5 Completion:** a profile is "complete enough" with basics, at least one of experience/projects/education,
-  ≥5 skills, and work preferences. Then the app builds the default search (SF-2).
+- **PR-5 Completion:** the profile page keeps four equal checks for basics, at least one of
+  experience/projects/education, ≥5 skills, and work preferences. All four make it complete.
+  Matching requires only ≥5 skills in a saved profile. This applies to For you, personal scores
+  in All jobs and details, default and named searches, alerts and the MA-15 sweep. With fewer
+  skills, For you says “Add at least 5 skills to your profile to see your matches.” and links
+  “Add skills” to `/profile?edit=1`. Keep the existing prompt when no profile has been saved.
 - **PR-6 Saved view (D-075):** `/profile` shows the saved profile in a contained column: a compact identity
   header, only the sections that have saved content, profile links, one actionable empty treatment, and a
   labelled **Edit profile** action. The empty-headline hint describes the headline without saying an
@@ -963,7 +967,11 @@ provide a bounded re-extraction plan for previously stored listings.
 - **SF-1 Independence:** V005 stores search preferences as session-owned rows in `app.search_preferences`.
   Search edits never write to the profile. The profile still supplies matching skills, qualifications and other
   scoring context. Profile edits are a separate action.
-- **SF-2 Default search:** For you builds the default from the current complete profile until the user selects
+- **SF-2 Default search:** For you uses the current matching-ready profile (PR-5). Empty roles,
+  job types, cities or work modes impose no restriction of their own. Explicit empty lists
+  clear profile choices. When roles, cities and modes are empty and remote India is off, show
+  “Showing any role, place and work mode. Choose yours in Edit search.” above the list.
+  The default follows the profile until the user selects
   **Save as my default**. Removable chips summarise the active filters. **Edit search** opens **Your search**,
   with one editable line per active filter. The stored default keeps the selected sort and explicit filter
   values, including cleared profile-derived controls. **Reset to my profile** removes the stored default
@@ -1012,7 +1020,12 @@ provide a bounded re-extraction plan for previously stored listings.
 
 - **MA-1 Score** (0–100) for each job that passes the hard filters:
   skills 50% (MA-1b), role fit 20%, experience fit 20% (full inside the search range,
-  falling off outside) and location/work-mode fit 10% (unknown location gets half).
+  falling off outside) and location/work-mode fit 10%.
+  In both scoring versions, place and mode each contribute half of that component.
+  With no city and no remote wish (remote mode or remote India), give full place credit
+  and say “You chose no city, so any place fits.” With no mode selected give full mode
+  credit. Both rules apply even without job evidence. An unstated selected component earns
+  half. When both are selected and the place is unknown, keep half for the whole component.
   Role fit is the fraction of the job's stated sub-domains selected in the search.
   With no target roles in the search, give full role credit even if the job states none.
   With targets but no stated job roles, give half credit. Keep missing evidence and
@@ -1124,7 +1137,7 @@ provide a bounded re-extraction plan for previously stored listings.
   profile with the same scorer as For you. Fetch typed facts in a bounded batch for returned IDs
   only. Keep All jobs order, filtering and pagination. Show an outside-range explanation for a
   disjoint employer requirement, without a Good or Strong badge. Show unverified experience
-  consistently. An incomplete profile or an unavailable score path leaves Browse usable. Never
+  consistently. A profile below the PR-5 matching threshold or an unavailable score path leaves Browse usable. Never
   put personal score fields in signed-out previews, metadata, shared caches or logs.
 - **MA-10 Later:** AI resume parsing when there is budget (Q-05). Alerts (§11) score only users who opted in,
   once a day. Text embeddings are MA-12.
@@ -1274,7 +1287,7 @@ provide a bounded re-extraction plan for previously stored listings.
     Never wait for the writer or inference. Retry dropped work on a later ranking.
     Once per qualifying catalog refresh also rank the effective default for active accounts
     with alerts or a login or session visit in the preceding 30 days. This is a bounded
-    exception to MA-6. Skip incomplete profiles and MA-14 fallback.
+    exception to MA-6. Skip profiles below the PR-5 matching threshold and MA-14 fallback.
   - `naukri247 match-judge --python PATH --adapter DIR` takes a single database lock,
     starts no model without work, uses an offline process on GPU 0 and writes numeric
     grades in batches of 32. Limit startup to 3 minutes, batches to 1 minute, a run to
@@ -1464,7 +1477,7 @@ Sign up and sign in are separate. The account identity remains the normalized **
 
 - **AL-1 Consent.** Email alerts default off. A signed-in account can opt in or out in Account settings.
   The link in an alert mail can opt out, and opt in again on the same page (AL-5).
-  Use the account's current verified email and a complete matching profile. Pause delivery when a
+  Use the account's current verified email and a profile ready for matching under PR-5. Pause delivery when a
   prerequisite is missing or the account is unavailable. Use the existing private account session,
   origin and CSRF rules. Account deletion removes alert preferences and account-bound delivery records.
 - **AL-2 Matching.** The digest uses the effective default search, including its saved overrides
@@ -1496,7 +1509,7 @@ Sign up and sign in are separate. The account identity remains the normalized **
   - The same address accepts the mail provider's one-click `POST` (RFC 8058). The mail names it in `List-Unsubscribe`
     and sets `List-Unsubscribe-Post`.
   - "Turn them on again" is on that page. It needs what Account settings needs: an active account, a verified
-    address, a complete profile and the current Terms. Otherwise the page points to Account settings.
+    address, a profile ready for matching under PR-5 and the current Terms. Otherwise the page points to Account settings.
   - Old, changed, foreign and deleted accounts' links get one identical answer that points to Account settings.
   - The key stays in the query, because the Worker's request logs redact the query and keep the path. The page
     sends `Referrer-Policy: strict-origin` and preloads its fonts without a referrer, because Chromium otherwise names the
