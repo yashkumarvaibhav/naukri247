@@ -58,7 +58,11 @@ final class JudgeSweep {
   }
 
   java.util.List<Long> candidates(
-      long after, boolean all, java.util.List<Long> pilots, Timestamp cutoff, Timestamp stamp) {
+      long after,
+      boolean all,
+      java.util.Collection<Long> pilots,
+      Timestamp cutoff,
+      Timestamp stamp) {
     return a.db.queryForList(
         """
         SELECT u.id FROM app.users u JOIN app.profiles p ON p.user_id=u.id
