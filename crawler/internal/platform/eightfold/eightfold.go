@@ -27,6 +27,7 @@ const (
 type Source struct{}
 
 type position struct {
+	platform.PublicationAliases
 	ID           platform.FlexID `json:"id"`
 	ATSJobID     platform.FlexID `json:"atsJobId"`
 	DisplayJobID platform.FlexID `json:"displayJobId"`
@@ -130,6 +131,7 @@ func (row position) posting(origin string) (platform.Posting, bool) {
 		stamp := time.Unix(row.PostedTS, 0).UTC()
 		p.PostedAt = platform.Publication(stamp)
 	}
+	row.ApplyDates(&p)
 	for _, loc := range row.Locations {
 		if loc = strings.TrimSpace(loc); loc != "" {
 			p.Locations = append(p.Locations, platform.Location{Text: loc})
@@ -160,6 +162,7 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	if p.PostedAt == nil && detail.PostedTS > 0 {
 		p.PostedAt = platform.Publication(time.Unix(detail.PostedTS, 0).UTC())
 	}
+	detail.ApplyDates(p)
 	p.Employment = strings.Join(detail.TimeType, " ")
 	p.NeedsDetail = false
 	return nil

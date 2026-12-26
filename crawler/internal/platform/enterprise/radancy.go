@@ -163,6 +163,7 @@ func radancyList(b platform.Board, read request) (platform.Result, error) {
 // Project just the public job fields. Ignore unrelated schema properties,
 // including recruiter fields, remote hints and alternate application links.
 type radancyJob struct {
+	platform.PublicationAliases
 	Type                                    string `json:"@type"`
 	Title, DatePosted, Description          string
 	Identifier, JobLocation, EmploymentType json.RawMessage
@@ -232,6 +233,7 @@ func radancyDetail(b platform.Board, p *platform.Posting, read request) error {
 	p.RequisitionID = id.Value
 	p.Employment = strings.Join(employment, " ")
 	p.PostedAt = platform.PublicationTime(job.DatePosted)
+	job.ApplyDates(p)
 	p.DescriptionHTML = job.Description
 	p.DescriptionPlain = htmltext.ToText(job.Description)
 	p.Locations = nil

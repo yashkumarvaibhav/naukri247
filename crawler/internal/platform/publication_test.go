@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -87,6 +88,20 @@ func TestAdjacentPublicationDays(t *testing.T) {
 		p.OfferDate("label", tc.b)
 		if tc.want == "" && (!p.DateConflict || p.PostedAt != nil) || tc.want != "" && (p.PostedAt == nil || p.PostedAt.Format(time.DateOnly) != tc.want) {
 			t.Errorf("%+v got %+v", tc, p)
+		}
+	}
+}
+
+func TestExplicitAliases(t *testing.T) {
+	for _, key := range []string{"publish_date", "publishDate", "published_at", "posted_on", "publicationDate", "date_posted"} {
+		var row PublicationAliases
+		if err := json.Unmarshal([]byte(`{"`+key+`":"2024-01-03","updated_at":"2025-01-06","created_at":"2023-03-04","startDate":"2025-01-01"}`), &row); err != nil {
+			t.Fatal(err)
+		}
+		p := Posting{}
+		row.ApplyDates(&p)
+		if p.PostedAt == nil || p.PostedAt.Format(time.DateOnly) != "2024-01-03" {
+			t.Errorf("%s %+v", key, p)
 		}
 	}
 }

@@ -135,6 +135,7 @@ type location struct {
 	Region  string `json:"region"`
 }
 type job struct {
+	platform.PublicationAliases
 	Shortcode   string     `json:"shortcode"`
 	Code        string     `json:"code"`
 	Title       string     `json:"title"`
@@ -172,5 +173,6 @@ func (j job) posting() platform.Posting {
 	if len(p.Locations) == 0 {
 		p.Locations = []platform.Location{{Text: strings.TrimSpace(j.City + " " + j.State), City: j.City, Region: j.State, Country: j.Country, Remote: &j.Remote}}
 	}
+	j.ApplyDates(&p)
 	return p
 }

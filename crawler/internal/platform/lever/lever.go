@@ -52,6 +52,7 @@ func (Source) Detail(context.Context, *httpclient.Client, platform.Board, *platf
 }
 
 type lvJob struct {
+	platform.PublicationAliases
 	ID          string          `json:"id"`
 	Text        string          `json:"text"`
 	Description string          `json:"description"`
@@ -115,7 +116,8 @@ func (j lvJob) posting() platform.Posting {
 		NeedsDetail:      false,
 	}
 	p.OfferDate("lever.publishedAt", string(j.PublishedAt))
-	if p.PostedAt == nil {
+	j.ApplyDates(&p)
+	if p.PostedAt == nil && !p.DateConflict {
 		p.OfferDate("lever.createdAt", string(j.CreatedAt))
 	}
 	locs := j.Categories.AllLocations

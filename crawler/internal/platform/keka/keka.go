@@ -114,6 +114,7 @@ type location struct {
 }
 
 type job struct {
+	platform.PublicationAliases
 	FirstPublished  string `json:"firstPublishedAt"`
 	DatePosted      string `json:"datePosted"`
 	PublishedAt     string `json:"publishedAt"`
@@ -214,6 +215,7 @@ func Employment(jobType, title, plain string) string {
 }
 
 func (j job) dates(p *platform.Posting) {
+	j.ApplyDates(p)
 	p.OfferDate("original.firstPublishedAt", j.FirstPublished)
 	p.OfferDate("datePosted", j.DatePosted)
 	p.OfferDate("publishedAt", j.PublishedAt)

@@ -46,6 +46,7 @@ type listing struct {
 }
 
 type job struct {
+	platform.PublicationAliases
 	ID          platform.FlexID `json:"jobId"`
 	Requisition platform.FlexID `json:"reqId"`
 	Title       string          `json:"title"`
@@ -246,6 +247,7 @@ func (j job) posting(detail string) (platform.Posting, bool) {
 		PostedAt: platform.PublicationTime(j.PostedDate), NeedsDetail: true,
 		ListSignature: fmt.Sprintf("%x", sha256.Sum256(metadata)),
 	}
+	j.ApplyDates(&posting)
 	primary := platform.Location{Text: j.Location, City: j.City, Region: j.State, Country: j.Country}
 	if strings.EqualFold(posting.Workplace, "Remote") || string(j.Remote) == "true" || strings.EqualFold(string(j.Remote), `"yes"`) {
 		remote := true
@@ -323,6 +325,7 @@ func applyDetail(body []byte, page string, p *platform.Posting) error {
 			return fmt.Errorf("%w: Phenom embedded posting is no longer current", platform.ErrInvalidPortal)
 		}
 	}
+	j.ApplyDates(p)
 	if anonymous != nil && canonicalMatches(body, page, string(j.ID), string(j.Sequence)) {
 		return useDetail(p, anonymous)
 	}
@@ -351,6 +354,7 @@ type embedded struct {
 	Status int `json:"status"`
 	Data   struct {
 		Job struct {
+			platform.PublicationAliases
 			PostedDate  string          `json:"postedDate"`
 			Sequence    platform.FlexID `json:"jobSeqNo"`
 			ID          platform.FlexID `json:"jobId"`

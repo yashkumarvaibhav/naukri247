@@ -166,3 +166,57 @@ func (p *Posting) flightDates(stream string) {
 		}
 	}
 }
+
+// PublicationAliases is embedded in typed job objects only. Omit empty
+// fields so existing list signatures do not churn on boards without them.
+// A reader's own field of the same JSON name takes precedence.
+type PublicationAliases struct {
+	PublishDate           FlexID `json:"publishDate,omitempty"`
+	PublishDateSnake      FlexID `json:"publish_date,omitempty"`
+	PublishedDate         FlexID `json:"publishedDate,omitempty"`
+	PublishedDateSnake    FlexID `json:"published_date,omitempty"`
+	PublicationDate       FlexID `json:"publicationDate,omitempty"`
+	PublicationDateSnake  FlexID `json:"publication_date,omitempty"`
+	PublishedAt           FlexID `json:"publishedAt,omitempty"`
+	PublishedAtSnake      FlexID `json:"published_at,omitempty"`
+	PublishedOn           FlexID `json:"publishedOn,omitempty"`
+	PublishedOnSnake      FlexID `json:"published_on,omitempty"`
+	PostedAt              FlexID `json:"postedAt,omitempty"`
+	PostedAtSnake         FlexID `json:"posted_at,omitempty"`
+	PostedOn              FlexID `json:"postedOn,omitempty"`
+	PostedOnSnake         FlexID `json:"posted_on,omitempty"`
+	DatePosted            FlexID `json:"datePosted,omitempty"`
+	DatePostedSnake       FlexID `json:"date_posted,omitempty"`
+	PostedDate            FlexID `json:"postedDate,omitempty"`
+	PostedDateSnake       FlexID `json:"posted_date,omitempty"`
+	PostingDate           FlexID `json:"postingDate,omitempty"`
+	PostingDateSnake      FlexID `json:"posting_date,omitempty"`
+	FirstPublishedAt      FlexID `json:"firstPublishedAt,omitempty"`
+	FirstPublishedAtSnake FlexID `json:"first_published_at,omitempty"`
+}
+
+func (a PublicationAliases) ApplyDates(p *Posting) {
+	for _, field := range []struct {
+		name         string
+		camel, snake FlexID
+	}{
+		{"original.firstPublishedAt", a.FirstPublishedAt, a.FirstPublishedAtSnake},
+		{"publishDate", a.PublishDate, a.PublishDateSnake},
+		{"publishedDate", a.PublishedDate, a.PublishedDateSnake},
+		{"publicationDate", a.PublicationDate, a.PublicationDateSnake},
+		{"publishedAt", a.PublishedAt, a.PublishedAtSnake},
+		{"publishedOn", a.PublishedOn, a.PublishedOnSnake},
+		{"postedAt", a.PostedAt, a.PostedAtSnake},
+		{"postedOn", a.PostedOn, a.PostedOnSnake},
+		{"datePosted", a.DatePosted, a.DatePostedSnake},
+		{"postedDate", a.PostedDate, a.PostedDateSnake},
+		{"postingDate", a.PostingDate, a.PostingDateSnake},
+	} {
+		if field.camel != "" {
+			p.OfferDate(field.name, string(field.camel))
+		}
+		if field.snake != "" {
+			p.OfferDate(field.name, string(field.snake))
+		}
+	}
+}

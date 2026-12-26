@@ -36,6 +36,7 @@ func single(rows []platform.Posting, total *int) (platform.Result, error) {
 
 type bambooPlace struct{ City, State, Province, Country, AddressCountry string }
 type bambooJob struct {
+	platform.PublicationAliases
 	ID                                                             platform.FlexID
 	JobOpeningName, DepartmentLabel, EmploymentStatusLabel         string
 	Description, DatePosted, MinimumExperience, JobOpeningShareURL string
@@ -77,6 +78,8 @@ func bamboo(b platform.Board, read request) (platform.Result, error) {
 			return platform.Result{}, errInvalid
 		}
 		p := platform.Posting{SourceJobID: id, Title: j.JobOpeningName, Department: j.DepartmentLabel, Employment: j.EmploymentStatusLabel, ApplyURL: base + id}
+		j.ApplyDates(&p)
+		p.OfferDate("bamboo.datePosted", j.DatePosted)
 		j.places(&p)
 		rows = append(rows, p)
 	}
@@ -107,7 +110,10 @@ func bambooDetail(b platform.Board, p *platform.Posting, read request) error {
 	}
 	p.DescriptionHTML = j.Description
 	p.DescriptionPlain = htmltext.ToText(j.Description)
-	p.PostedAt = date(j.DatePosted)
+	j.ApplyDates(p)
+	if t := date(j.DatePosted); t != nil {
+		p.OfferDate("bamboo.datePosted", t.Format(time.RFC3339Nano))
+	}
 	p.Experience = j.MinimumExperience
 	p.NeedsDetail = false
 	return nil
@@ -125,6 +131,7 @@ func breezy(b platform.Board, read request) (platform.Result, error) {
 		return platform.Result{}, err
 	}
 	var jobs []struct {
+		platform.PublicationAliases
 		ID, Name, URL, Department string
 		Published                 string `json:"published_date"`
 		Type                      struct{ Name string }
@@ -137,6 +144,7 @@ func breezy(b platform.Board, read request) (platform.Result, error) {
 	var rows []platform.Posting
 	for _, j := range jobs {
 		p := platform.Posting{SourceJobID: j.ID, Title: j.Name, Department: j.Department, PostedAt: date(j.Published), ApplyURL: j.URL, Employment: j.Type.Name}
+		j.ApplyDates(&p)
 		if !jobAddress(platform.Breezy, b, &p) {
 			return platform.Result{}, errInvalid
 		}
@@ -185,9 +193,7 @@ func structuredDetail(kind string, b platform.Board, p *platform.Posting, read r
 	}
 	j := jobs[0]
 	p.DescriptionPlain, p.DescriptionHTML = j.DescriptionPlain, j.DescriptionHTML
-	if p.PostedAt == nil {
-		p.PostedAt = j.PostedAt
-	}
+	p.MergeDate(j)
 	if p.Employment == "" {
 		p.Employment = j.Employment
 	}

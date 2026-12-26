@@ -302,9 +302,7 @@ func label(v any) string {
 
 func posting(v map[string]any, page string, now time.Time) (platform.Posting, bool, bool) {
 	p := platform.Posting{Title: str(v["title"]), DescriptionHTML: str(v["description"])}
-	p.OfferDate("original.firstPublished", str(v["firstPublished"]))
-	p.OfferDate("jsonld.datePosted", str(v["datePosted"]))
-	p.OfferDate("jsonld.datePublished", str(v["datePublished"]))
+	p.PublicationFields("jsonld.", v)
 	if p.Title == "" || p.DescriptionHTML == "" {
 		return p, false, true
 	}
@@ -323,6 +321,7 @@ func posting(v map[string]any, page string, now time.Time) (platform.Posting, bo
 		}
 	}
 	p.DescriptionPlain = htmltext.ToText(p.DescriptionHTML)
+	p.LabelledDates(p.DescriptionPlain)
 	p.ApplyURL = str(v["url"])
 	if p.ApplyURL == "" {
 		p.ApplyURL = page

@@ -43,3 +43,10 @@ func TestFetchIncludesDescription(t *testing.T) {
 		t.Fatalf("employment %q department %q team %q", res.Postings[0].Employment, res.Postings[0].Department, res.Postings[0].Team)
 	}
 }
+
+func TestPreferPublished(t *testing.T) {
+	p := lvJob{PublishedAt: "2024-01-02", CreatedAt: "1700000000000"}.posting()
+	if p.PostedAt == nil || p.PostedAt.Format(time.DateOnly) != "2024-01-02" || p.DateEvidence != "lever.publishedAt" {
+		t.Fatal(p)
+	}
+}

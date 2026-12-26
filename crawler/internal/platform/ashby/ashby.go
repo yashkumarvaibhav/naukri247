@@ -65,6 +65,7 @@ type postal struct {
 }
 
 type ashJob struct {
+	platform.PublicationAliases
 	ID             string          `json:"id"`
 	Title          string          `json:"title"`
 	Department     string          `json:"department"`
@@ -153,5 +154,6 @@ func (j ashJob) posting() platform.Posting {
 			Text: s.Location, City: s.Address.Postal.City, Region: s.Address.Postal.Region, Country: s.Address.Postal.Country,
 		})
 	}
+	j.ApplyDates(&p)
 	return p
 }

@@ -107,6 +107,7 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	}
 	var body struct {
 		Info struct {
+			platform.PublicationAliases
 			Title          string   `json:"title"`
 			JobDescription string   `json:"jobDescription"`
 			PostedOn       string   `json:"postedOn"`
@@ -132,6 +133,7 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	if info.JobReqID == "" || p.RequisitionID == "" || info.JobReqID == p.RequisitionID {
 		// Workday defines this detail field as the first day of the posting.
 		p.OfferDate("original.workday.startDate", info.StartDate)
+		info.ApplyDates(p)
 		p.OfferDate("datePosted", info.DatePosted)
 		p.OfferDate("postedDate", info.PostedDate)
 		p.OfferDate("postedOn", strings.TrimPrefix(info.PostedOn, "Posted "))
@@ -258,6 +260,7 @@ func (v wdFacetValue) id() string {
 }
 
 type wdJob struct {
+	platform.PublicationAliases
 	Title         string   `json:"title"`
 	ExternalPath  string   `json:"externalPath"`
 	LocationsText string   `json:"locationsText"`
@@ -282,7 +285,7 @@ func (j wdJob) posting(b platform.Board) platform.Posting {
 	bullets := slices.Clone(j.BulletFields)
 	slices.Sort(bullets)
 	metadata, _ := json.Marshal(append([]string{j.Title, j.ExternalPath, j.LocationsText, emp}, bullets...))
-	return platform.Posting{
+	p := platform.Posting{
 		SourceJobID:   j.ExternalPath,
 		RequisitionID: req,
 		Title:         j.Title,
@@ -293,6 +296,8 @@ func (j wdJob) posting(b platform.Board) platform.Posting {
 		ListSignature: fmt.Sprintf("%x", sha256.Sum256(metadata)),
 		Locations:     []platform.Location{{Text: j.LocationsText}},
 	}
+	j.ApplyDates(&p)
+	return p
 }
 
 func indiaFacet(facets []wdFacet) (string, []string) {

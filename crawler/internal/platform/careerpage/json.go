@@ -145,7 +145,7 @@ func row(m map[string]any, base string) (platform.Posting, bool) {
 	for _, key := range []string{"firstpublished", "firstpublishedat", "originalpostingdate", "originaldateposted", "originalpublishedat"} {
 		p.OfferDate("original."+key, f.first(key))
 	}
-	for _, key := range []string{"dateposted", "posteddate", "postedat", "postedon", "publishedat", "publishedon", "postdate", "postingdate", "published", "publishdate", "publicationdate", "datepublished", "jobpostingdate"} {
+	for _, key := range []string{"dateposted", "posteddate", "postedat", "postedon", "publishedat", "publishedon", "postdate", "postingdate", "published", "publishdate", "publisheddate", "publicationdate", "datepublished", "jobpostingdate"} {
 		p.OfferDate(key, f.first(key))
 	}
 	p.DescriptionHTML = f.first("jobdescription", "description", "content", "jd", "details", "desc")

@@ -120,6 +120,7 @@ type srPage struct {
 }
 
 type srJob struct {
+	platform.PublicationAliases
 	ID           string `json:"id"`
 	Name         string `json:"name"`
 	ReleasedDate string `json:"releasedDate"`
@@ -165,5 +166,6 @@ func (j srJob) posting() platform.Posting {
 	} else if remote {
 		p.Workplace = "remote"
 	}
+	j.ApplyDates(&p)
 	return p
 }

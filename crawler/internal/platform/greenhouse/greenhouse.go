@@ -119,6 +119,7 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 }
 
 type ghJob struct {
+	platform.PublicationAliases
 	ID             platform.FlexID `json:"id"`
 	Title          string          `json:"title"`
 	AbsoluteURL    string          `json:"absolute_url"`
@@ -183,6 +184,7 @@ func (j ghJob) posting() platform.Posting {
 			p.Locations = append(p.Locations, platform.Location{Text: text, City: o.Name})
 		}
 	}
+	j.ApplyDates(&p)
 	return p
 }
 

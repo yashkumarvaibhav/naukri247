@@ -13,6 +13,7 @@ import (
 const rest = "/hcmRestApi/resources/latest/recruitingCEJobRequisition"
 
 type requisition struct {
+	platform.PublicationAliases
 	ID                                                     platform.FlexID
 	Title, PostedDate                                      string
 	PrimaryLocation, PrimaryLocationCountry                string
@@ -34,6 +35,7 @@ func (r requisition) posting(b platform.Board) platform.Posting {
 		p.Locations = append(p.Locations, platform.Location{Text: l.Name, Country: l.CountryCode})
 	}
 	sign(&p, r.ShortDescriptionStr)
+	r.ApplyDates(&p)
 	return p
 }
 func oracle(b platform.Board, read request) (platform.Result, error) {
@@ -190,9 +192,8 @@ func oracleDetail(b platform.Board, p *platform.Posting, read request) error {
 	if info.Workplace != "" {
 		p.Workplace = info.Workplace
 	}
-	if t := platform.PublicationTime(r.ExternalPostedStartDate); t != nil {
-		p.PostedAt = t
-	}
+	p.MergeDate(info)
+	p.OfferDate("original.oracle.externalPostedStartDate", r.ExternalPostedStartDate)
 	for _, loc := range info.Locations {
 		if !slices.Contains(p.Locations, loc) {
 			p.Locations = append(p.Locations, loc)

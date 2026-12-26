@@ -302,6 +302,7 @@ func (f *flexBool) UnmarshalJSON(b []byte) error {
 }
 
 type job struct {
+	platform.PublicationAliases
 	FirstPublished  string `json:"firstPublishedAt"`
 	DatePosted      string `json:"datePosted"`
 	PublishedAt     string `json:"publishedAt"`
@@ -617,6 +618,7 @@ func jsUnicodeEscape(s string) (r rune, n int, ok bool) {
 }
 
 func (j job) dates(p *platform.Posting) {
+	j.ApplyDates(p)
 	p.OfferDate("original.firstPublishedAt", j.FirstPublished)
 	p.OfferDate("datePosted", j.DatePosted)
 	p.OfferDate("publishedAt", j.PublishedAt)
