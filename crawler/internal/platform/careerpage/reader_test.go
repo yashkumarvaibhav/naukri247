@@ -925,3 +925,28 @@ func TestLiveFix2TitlesAndNotJobs(t *testing.T) {
 		}
 	}
 }
+
+func TestJobPostingStringControls(t *testing.T) {
+	const prefix = `{"@type":"JobPosting","title":"Software Engineer",`
+	const desc = `"description":"Requirements: Go`
+	const end = `SQL. Apply now"}`
+	for _, tc := range []struct{ name, script, want string }{
+		{"tab", prefix + desc + "\t" + end, "\t"},
+		{"line feed", prefix + desc + "\n" + end, "\n"},
+		{"carriage return", prefix + desc + "\r" + end, "\n"}, // HTML normalizes CR to LF.
+		{"escaped newline", prefix + desc + `\n` + end, "\n"},
+		{"escaped quote", prefix + desc + `\"` + "\t" + end, "\"\t"},
+		{"between fields", prefix + "\x01" + desc + " " + end, ""},
+		{"cut off", prefix + desc + "\t" + `SQL. Apply now"`, ""},
+		{"invalid escape", prefix + desc + `\q` + end, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := []byte(`<script type="application/ld+json">` + tc.script + `</script>`)
+			p := platform.Posting{Title: "Software Engineer", SourceJobID: "91", ApplyURL: "https://jobs.petal.test/en/job/pune/developer/77/91"}
+			ok := proveDetail(&p, body, false)
+			if ok != (tc.want != "") || ok && p.DescriptionHTML != "Requirements: Go"+tc.want+"SQL. Apply now" {
+				t.Fatalf("accepted=%v description=%q", ok, p.DescriptionHTML)
+			}
+		})
+	}
+}
