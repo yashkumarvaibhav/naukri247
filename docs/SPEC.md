@@ -355,7 +355,26 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   inline jobs including fragment, script and same-page actions. Derive the existing page
   identity from the listing before enriching experience or location. A proven direct URL
   may disambiguate repeated roles. Use the links budget and signature cache for these
-  page details too. Failure or exhaustion cannot confirm the board or advance absence.
+  page details too. Failure or exhaustion on a required detail prevents board
+  confirmation and absence processing.
+
+  **Optional page links.** An Apply, Apply now, View & Apply, View and apply or
+  arrow-decorated action, or one anchor around the title and facts, can point to
+  the job. Count destinations by distinct card before requesting details. Two
+  anchors on one card can share the URL. Skip common destinations, recognizable
+  application forms (including role parameters), login, mail, off-origin and
+  same-page links. A candidate must prove this job's title and duties outside
+  the application form before changing the target. Keep the direct URL with its
+  query, detail description, location, experience and dates on success.
+
+  A complete inline job remains valid with the list URL when the optional page
+  only repeats the title, contains a form, fails ordinary fetching or cannot
+  prove the role. Do not mark that complete list partial solely on this account.
+  Keep a previously proved detail on a transient refresh failure. Cache successful
+  and form-only outcomes separately by listing signature. They share the existing
+  40-request employer budget with required details. Defer optional reads beyond
+  the cap while retaining the listing. Rate, challenge and robots stops, missing
+  required details and incomplete lists retain the CR-2, CR-9 and CR-17 safeguards.
 
   **Oracle Recruiting and SAP SuccessFactors.** Migration 042 admits `oracle` and
   `successfactors`. Oracle seeds use a host under `oraclecloud.com` as token and the public
@@ -427,7 +446,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   cannot authorize a change to an existing stored date or bypass first-seen checks.
 
   Match job-local publication labels directly to their value, including adjacent
-  elements or single wrappers. A slash date needs a unique valid calendar reading,
+  elements or nested wrappers around a single fact. A single list item may
+  wrap the value. Never cross another fact or job. A slash date needs a unique valid calendar reading,
   equal interpretations, or corroborating evidence within that job. Keep established
   source-specific locale rules. Never search past intervening text for a date. Ignore
   edits, closing, expiry, joining, walk-in, relative ages, incomplete dates and placeholders.
@@ -438,6 +458,12 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   bound on the corresponding reader. Employer career records can supply `createdAt`
   or `created_at` in JSON or matched embedded state. Exclude generic `date`, `startDate`,
   other creation names and all update or modification fields.
+
+  **WordPress publication.** For a top-level employer REST collection under
+  `/wp-json/wp/v2/`, require a job entry with `status=publish`, `type`, `link`,
+  `date` and `modified`. Read a valid `date_gmt` in UTC, otherwise the published
+  local `date` day. These are two representations of one publication. Never
+  use `modified` as evidence. The bare date exception applies only to this shape.
 
   Normal refreshes preserve populated source and canonical dates. Guard new fills against
   the stored first-seen day in India, except documented Ashby last-publication evidence.

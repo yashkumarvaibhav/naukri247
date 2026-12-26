@@ -2,7 +2,11 @@
 
 ## Progress
 
-- 2026-12-27 — Complete. [Actions 52000662799](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52000662799)
+- Optional page links and WordPress follow-up. Synthetic tests landed first in
+  `5e6607a` for [Actions 52003195228](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52003195228).
+  Added cache, identity and PostgreSQL checks for optional actions.
+
+- 2026-12-27 — Earlier repost iteration complete. [Actions 52000662799](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52000662799)
   passed on the first attempt at `7e8d86ce755238012322c345233fdc4b25133cb7`.
   The subsequent commit only records the verification in this report.
 
@@ -39,6 +43,7 @@ All readers reject placeholder years, ambiguous unsupported dates and relative a
 | Career page, page | Own section or proved direct detail | Matched embedded `createdAt` or `created_at` last | Merge local explicit dates. No sibling, footer or unproved detail evidence. |
 | Career page, links | Detail JobPosting and scoped HTML | Own card, then matched creation last | Compare the card and detail within the same link. |
 | Career page, JSON | Row aliases and labelled description | `careerpage.createdAt` last | Earliest explicit field within one record. No generic date, edit or start. |
+| WordPress career JSON | Published REST job row under `/wp-json/wp/v2/`, `date_gmt` in UTC | Local `date` day when GMT is unavailable | One publication. Require `status=publish`, type, link, date and modified. Ignore modified as evidence. |
 | Greenhouse | `first_published`, original publication metadata | `published_at`, aliases, matching detail | Compare explicit dates by ID. `updated_at` is correction evidence only. |
 | Lever | `publishedAt` or aliases | `lever.createdAt` last | Reconcile explicit fields. Creation does not establish a repost. |
 | Ashby | RFC3339 `publishedAt` | Legacy `publishedDate`, then aliases | Deliberate exception. Keep the documented last publication. |
@@ -71,7 +76,8 @@ fallbacks do not prove a repost. The earliest known day can still be later than
 the original if an employer publishes only its latest date.
 
 A label can share a line with icons, comments or another fact, or stand beside
-its value through simple wrappers. A missing value cannot skip over closing,
+its value through nested wrappers containing a single fact. A one-item list can
+wrap a time element. Intervening facts and multi-item lists stop this pairing. A missing value cannot skip over closing,
 last, updated, joining, walk-in or validity labels. Both numeric orders are
 validated. For example 28/10/2026 and 10/28/2026 both resolve to October 28.
 An ambiguous 10/09/2026 casts no independent vote. Another bound date can
@@ -144,6 +150,21 @@ No relative Workday estimate is reverse-engineered. Without original provenance,
 conflicting historic estimate or generic edit needs review.
 
 ## Implementation and remaining limits
+
+- Page mode also reads Apply variants and whole-card links. It checks for a
+  single destination per card and a single card per destination before fetching.
+  An empty or image anchor repeating the button URL is harmless. The crawler
+  skips obvious form paths, including role-parameter forms, common links, login,
+  mail, fragment and third-party destinations. No application is submitted.
+- Optional requests use the existing reader and shared employer limit. A copy
+  of the job receives new evidence only after a title match and duties on the
+  same site. Form prompts cannot prove duties. A form-only or title-only
+  response keeps the original inline text and shared address and gets its own
+  signature. A normal cache hit costs no new detail read. Changed cards can
+  be checked again. A temporary failure remains retryable and preserves a
+  previously proved detail if one exists. Optional deferral keeps the complete
+  inline listing. Required failures, incomplete lists and protection responses
+  still prevent false confirmation.
 
 - The page reader pairs a generic action with one local title and reuses the existing
   signed, paced, public-peer, redirect-refusing client. Inline sections without their

@@ -1757,3 +1757,19 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
 - **CR-7, CR-8, CR-17.** `TestRepostPreviewProtectsStoredDate` distinguishes a
   proposed fill with repost evidence from a protected stored-date mismatch.
   [Per-reader audit and recovery outcomes](reports/career-card-details.md).
+
+### Optional page actions and WordPress dates
+
+- **CR-1, CR-2, CR-3.** `platform/careerpage/{cards,html,optional,reader}.go` and
+  `crawl/run.go` bind actions to one card, preserve query IDs, reuse direct or
+  inline-only outcomes and share the employer budget. `TestPageActionDetails`,
+  `TestWholeLinkedCard`, `TestAvoidApplicationDestinations`,
+  `TestOptionalDetailProofAndCache`, `TestOptionalDetailProtectionStopsBoard`
+  and `TestOptionalProgressAndMixedPage` check discovery, rejection and reuse.
+- **CR-7.** `careerpage/json.go` and `platform/publication_fact.go` scope
+  WordPress dates to published REST rows and nested facts to adjacent wrappers.
+  See `TestWordPressPublication` and `TestDeepPublicationPair`.
+- **CR-8, CR-9, CR-17.** `TestSameLabelDifferentActionURLs` distinguishes
+  same-title actions. `TestStoredCareerCardAndRecovery` follows one held source
+  across an inline form, verified Apply detail, warm reuse and failed refresh.
+  [Runbook and results](reports/career-card-details.md).
