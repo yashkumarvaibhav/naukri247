@@ -83,11 +83,12 @@ final class Consent {
               INSERT INTO app.account_consent(user_id,terms_version,privacy_version,accepted_at,method)
               SELECT ?,accepted_terms,accepted_privacy,accepted_at,
                      CASE WHEN kind='google' THEN 'google' ELSE 'password' END
-              FROM app.auth_flows WHERE id=? AND accepted_terms>=? AND accepted_privacy IS NOT NULL
+              FROM app.auth_flows WHERE id=? AND accepted_terms>=? AND accepted_privacy>=?
               """,
               id,
               flow,
-              terms);
+              terms,
+              privacy);
       if (count != 1) throw new ApiError(409, "acceptance_required");
       return;
     }

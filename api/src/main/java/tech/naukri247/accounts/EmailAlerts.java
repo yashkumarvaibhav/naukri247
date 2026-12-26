@@ -182,6 +182,13 @@ final class EmailAlerts {
             String.class,
             userId);
     if (!choices.isEmpty() && !"unset".equals(choices.getFirst())) return;
+    // Someone already on the default schedule without an 'off' choice of their own keeps it even
+    // after receiving alert mails.
+    if (Boolean.TRUE.equals(
+        accounts.db.queryForObject(
+            "SELECT EXISTS (SELECT 1 FROM app.email_alert_default_schedule WHERE user_id=?)",
+            Boolean.class,
+            userId))) return;
     if (hasPriorAlertHistory(accounts, userId)) {
       accounts.db.update(
           """

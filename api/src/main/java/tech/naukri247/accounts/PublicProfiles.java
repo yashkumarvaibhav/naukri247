@@ -21,47 +21,68 @@ class PublicProfiles {
 
   // Single uniform query executed for every public profile and resume request so unknown,
   // hidden, pending, suspended, deleted, admin-only, and no-profile lookups do identical DB work.
+  // The database decides visibility and returns profile text, contact switches, and resume file
+  // key only when the page may be shown.
   static final String PUBLIC_READ_SQL =
       """
+      WITH account AS (
+        SELECT
+          u.id,
+          u.username,
+          u.full_name,
+          COALESCE(v.show_phone, false) AS show_phone,
+          COALESCE(v.show_email, false) AS show_email,
+          COALESCE(v.show_city, false) AS show_city,
+          COALESCE(v.show_links, false) AS show_links,
+          COALESCE(v.show_resume, false) AS show_resume,
+          v.public_resume_id,
+          (
+            u.id IS NOT NULL
+            AND u.status = 'active'
+            AND u.id <> ?
+            AND COALESCE(v.page_public, true)
+            AND NOT EXISTS (
+              SELECT 1 FROM jobs.admin_suspensions s
+              WHERE s.account_id = COALESCE(u.id, 0)
+                AND s.restored_at IS NULL
+                AND (s."until" IS NULL OR s."until" > ?)
+            )
+            AND (
+              EXISTS (
+                SELECT 1 FROM app.account_consent c
+                WHERE c.user_id = COALESCE(u.id, 0)
+                  AND c.terms_version >= ? AND c.privacy_version >= ?
+              )
+              OR EXISTS (
+                SELECT 1 FROM app.account_privacy_consent pc
+                WHERE pc.user_id = COALESCE(u.id, 0)
+                  AND pc.terms_version >= ? AND pc.privacy_version >= ?
+              )
+            )
+          ) AS visible
+        FROM (SELECT ?::text AS lookup_username) q
+        LEFT JOIN app.users u ON u.username = q.lookup_username
+        LEFT JOIN app.profile_visibility v ON v.user_id = COALESCE(u.id, 0)
+      )
       SELECT
-        u.id,
-        u.username,
-        u.full_name,
-        u.status,
-        EXISTS (
-          SELECT 1 FROM jobs.admin_suspensions s
-          WHERE s.account_id = COALESCE(u.id, 0)
-            AND s.restored_at IS NULL
-            AND (s."until" IS NULL OR s."until" > ?)
-        ) AS suspended,
-        (
-          EXISTS (
-            SELECT 1 FROM app.account_consent c
-            WHERE c.user_id = COALESCE(u.id, 0)
-              AND c.terms_version >= ? AND c.privacy_version >= ?
-          )
-          OR EXISTS (
-            SELECT 1 FROM app.account_privacy_consent pc
-            WHERE pc.user_id = COALESCE(u.id, 0)
-              AND pc.terms_version >= ? AND pc.privacy_version >= ?
-          )
-        ) AS consented,
-        p.document::text AS document_json,
-        COALESCE(v.page_public, true) AS page_public,
-        COALESCE(v.show_phone, false) AS show_phone,
-        COALESCE(v.show_email, false) AS show_email,
-        COALESCE(v.show_city, false) AS show_city,
-        COALESCE(v.show_links, false) AS show_links,
-        COALESCE(v.show_resume, false) AS show_resume,
-        r.object_key AS resume_object_key,
-        r.media_type AS resume_media_type
-      FROM (SELECT ?::text AS lookup_username) q
-      LEFT JOIN app.users u ON u.username = q.lookup_username
-      LEFT JOIN app.profiles p ON p.user_id = COALESCE(u.id, 0)
-      LEFT JOIN app.profile_visibility v ON v.user_id = COALESCE(u.id, 0)
+        a.visible,
+        CASE WHEN a.visible THEN a.username END AS username,
+        CASE WHEN a.visible THEN a.full_name END AS full_name,
+        CASE WHEN a.visible THEN p.document::text END AS document_json,
+        CASE WHEN a.visible THEN a.show_phone ELSE false END AS show_phone,
+        CASE WHEN a.visible THEN a.show_email ELSE false END AS show_email,
+        CASE WHEN a.visible THEN a.show_city ELSE false END AS show_city,
+        CASE WHEN a.visible THEN a.show_links ELSE false END AS show_links,
+        CASE WHEN a.visible THEN a.show_resume ELSE false END AS show_resume,
+        CASE WHEN a.visible AND a.show_resume THEN r.object_key END AS resume_object_key,
+        CASE WHEN a.visible AND a.show_resume THEN r.media_type END AS resume_media_type
+      FROM account a
+      LEFT JOIN app.profiles p
+        ON a.visible AND p.user_id = COALESCE(a.id, 0)
       LEFT JOIN app.resume_uploads r
-        ON r.id = COALESCE(v.public_resume_id, CAST(? AS uuid))
-       AND r.user_id = COALESCE(u.id, 0)
+        ON a.visible AND a.show_resume
+       AND r.id = COALESCE(a.public_resume_id, CAST(? AS uuid))
+       AND r.user_id = COALESCE(a.id, 0)
        AND r.state = 'stored'
       """;
 
@@ -112,9 +133,7 @@ class PublicProfiles {
     }
 
     void admit(String client, long epochSecond) {
-      String key = client == null ? "" : client.strip();
-      if (key.isEmpty()) key = "unknown";
-      if (key.length() > 80) key = key.substring(0, 80);
+      String key = normalizeClient(client);
       long nowMinute = Math.floorDiv(epochSecond, 60);
       int retry = (int) (60 - Math.floorMod(epochSecond, 60));
       synchronized (this) {
@@ -135,6 +154,128 @@ class PublicProfiles {
         counts[slot]++;
         total++;
       }
+    }
+
+    /**
+     * Groups IPv6 addresses by their first 64 bits, keeps IPv4 exact, and maps IPv4-mapped IPv6
+     * (::ffff:a.b.c.d) onto its IPv4 address without performing any DNS lookup.
+     */
+    static String normalizeClient(String client) {
+      String raw = client == null ? "" : client.strip();
+      if (raw.isEmpty()) return "unknown";
+      int zone = raw.indexOf('%');
+      String candidate = zone >= 0 ? raw.substring(0, zone) : raw;
+      byte[] v4 = parseIpv4(candidate);
+      if (v4 != null) return formatIpv4(v4, 0);
+      if (candidate.indexOf(':') >= 0) {
+        byte[] v6 = parseIpv6(candidate);
+        if (v6 != null) {
+          if (isIpv4Mapped(v6)) return formatIpv4(v6, 12);
+          int g0 = ((v6[0] & 0xff) << 8) | (v6[1] & 0xff);
+          int g1 = ((v6[2] & 0xff) << 8) | (v6[3] & 0xff);
+          int g2 = ((v6[4] & 0xff) << 8) | (v6[5] & 0xff);
+          int g3 = ((v6[6] & 0xff) << 8) | (v6[7] & 0xff);
+          return String.format(Locale.ROOT, "%x:%x:%x:%x::/64", g0, g1, g2, g3);
+        }
+      }
+      return raw.length() > 80 ? raw.substring(0, 80) : raw;
+    }
+
+    private static boolean isIpv4Mapped(byte[] v6) {
+      for (int i = 0; i < 10; i++) if (v6[i] != 0) return false;
+      return (v6[10] & 0xff) == 0xff && (v6[11] & 0xff) == 0xff;
+    }
+
+    private static String formatIpv4(byte[] bytes, int offset) {
+      return (bytes[offset] & 0xff)
+          + "."
+          + (bytes[offset + 1] & 0xff)
+          + "."
+          + (bytes[offset + 2] & 0xff)
+          + "."
+          + (bytes[offset + 3] & 0xff);
+    }
+
+    private static byte[] parseIpv4(String s) {
+      String[] parts = s.split("\\.", -1);
+      if (parts.length != 4) return null;
+      byte[] out = new byte[4];
+      for (int i = 0; i < 4; i++) {
+        String p = parts[i];
+        if (p.isEmpty() || p.length() > 3) return null;
+        int val = 0;
+        for (int j = 0; j < p.length(); j++) {
+          char c = p.charAt(j);
+          if (c < '0' || c > '9') return null;
+          val = val * 10 + (c - '0');
+        }
+        if (val > 255) return null;
+        out[i] = (byte) val;
+      }
+      return out;
+    }
+
+    private static byte[] parseIpv6(String s) {
+      if (s.length() < 2 || s.length() > 45) return null;
+      int doubleColon = s.indexOf("::");
+      if (doubleColon >= 0 && s.indexOf("::", doubleColon + 1) >= 0) return null;
+      int[] head = new int[8];
+      int[] tail = new int[8];
+      int headLen = 0;
+      int tailLen = 0;
+      if (doubleColon >= 0) {
+        String left = s.substring(0, doubleColon);
+        String right = s.substring(doubleColon + 2);
+        if (!left.isEmpty()) {
+          headLen = parseHextets(left, head, 8);
+          if (headLen < 0) return null;
+        }
+        if (!right.isEmpty()) {
+          tailLen = parseHextets(right, tail, 8);
+          if (tailLen < 0) return null;
+        }
+        if (headLen + tailLen >= 8) return null;
+      } else {
+        headLen = parseHextets(s, head, 8);
+        if (headLen != 8) return null;
+      }
+      byte[] out = new byte[16];
+      for (int i = 0; i < headLen; i++) {
+        out[i * 2] = (byte) ((head[i] >>> 8) & 0xff);
+        out[i * 2 + 1] = (byte) (head[i] & 0xff);
+      }
+      int tailStart = 8 - tailLen;
+      for (int i = 0; i < tailLen; i++) {
+        out[(tailStart + i) * 2] = (byte) ((tail[i] >>> 8) & 0xff);
+        out[(tailStart + i) * 2 + 1] = (byte) (tail[i] & 0xff);
+      }
+      return out;
+    }
+
+    private static int parseHextets(String part, int[] dest, int max) {
+      String[] tokens = part.split(":", -1);
+      int count = 0;
+      for (int i = 0; i < tokens.length; i++) {
+        String t = tokens[i];
+        if (t.isEmpty()) return -1;
+        if (t.indexOf('.') >= 0) {
+          if (i != tokens.length - 1 || count + 2 > max) return -1;
+          byte[] v4 = parseIpv4(t);
+          if (v4 == null) return -1;
+          dest[count++] = ((v4[0] & 0xff) << 8) | (v4[1] & 0xff);
+          dest[count++] = ((v4[2] & 0xff) << 8) | (v4[3] & 0xff);
+        } else {
+          if (t.length() > 4 || count >= max) return -1;
+          int val = 0;
+          for (int j = 0; j < t.length(); j++) {
+            int digit = Character.digit(t.charAt(j), 16);
+            if (digit < 0) return -1;
+            val = (val << 4) | digit;
+          }
+          dest[count++] = val;
+        }
+      }
+      return count;
     }
 
     private int find(String client) {
@@ -184,19 +325,19 @@ class PublicProfiles {
     var terms = Consent.PUBLIC_PROFILES_TERMS;
     var privacy = Consent.PUBLIC_PROFILES_PRIVACY;
     return a.db.queryForMap(
-        PUBLIC_READ_SQL, now, terms, privacy, terms, privacy, lookup, ZERO_UUID);
+        PUBLIC_READ_SQL,
+        a.excludedOwner(),
+        now,
+        terms,
+        privacy,
+        terms,
+        privacy,
+        lookup,
+        ZERO_UUID);
   }
 
   private boolean isVisible(Map<String, Object> row) {
-    Object idObj = row.get("id");
-    if (idObj == null) return false;
-    long id = ((Number) idObj).longValue();
-    if (!"active".equals(row.get("status"))) return false;
-    if (Boolean.TRUE.equals(row.get("suspended"))) return false;
-    if (OwnerId.matches(env.getProperty(OwnerId.PROPERTY), id)) return false;
-    if (!Boolean.TRUE.equals(row.get("consented"))) return false;
-    if (!Boolean.TRUE.equals(row.get("page_public"))) return false;
-    return row.get("document_json") != null;
+    return Boolean.TRUE.equals(row.get("visible")) && row.get("document_json") != null;
   }
 
   private static String normalizeLookup(String raw) {
