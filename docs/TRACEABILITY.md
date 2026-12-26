@@ -23,6 +23,7 @@ the code is and which tests prove it. Auditors check it against the code._
 
 | Requirements | Implementation under `crawler/` | Evidence |
 |---|---|---|
+| CR-1, CR-2, CR-3, CR-4, CR-5, CR-7, CR-8 | `internal/platform/enterprise/{sf_feed,sitemap,successfactors,source,inspect}.go`, `internal/httpclient/client.go`, `internal/crawl/run.go` | `TestSFFeed`, `TestSFFeedLimit`, `TestSFFeedInspect` and `TestSFFeedSwitch` cover [SuccessFactors RSS](reports/enterprise-readers.md#successfactors-rss). |
 | CR-1, CR-5, CR-7, CR-8 | `internal/platform/enterprise/{sitemap,sf_detail,sf_layout,sf_date,successfactors}.go`, `internal/filter/location.go` | `TestSFLocalizedForward`, `TestSFLayoutPlaces`, `TestSFBrandPlaceBeforePlainFields`, `TestSFLayoutDate` in `sf_layout_test.go`. See [layout verification](reports/enterprise-readers.md#successfactors-locales-and-unlabelled-places). |
 | CR-1, CR-2, CR-3, CR-4, CR-5, CR-8 | `internal/platform/enterprise/{sf_detail,sf_read,source,successfactors,sitemap}.go`, `internal/filter/location.go`, `internal/crawl/{run,admission,convert,enterprise}.go` | `TestSFForwardQueue`, `TestSFForwardTitle`, `TestSFQueue700`, `TestSFListTransport`, `TestSFListStops` and [follow-up](reports/sf-sitemap.md#progress) |
 | CR-1, CR-3, CR-4 | `internal/platform/enterprise/sitemap.go`, `internal/platform/types.go`, `internal/crawl/enterprise.go` | `TestSitemapTitleOnly`, `TestSFSitemapTitleOnlyWaiting` and [reader report](reports/enterprise-readers.md#title-only-sitemaps-and-phenom-prefixes) |

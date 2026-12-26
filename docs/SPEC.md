@@ -364,9 +364,23 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   HTML job links at `/search/?q=&locationsearch=India` and advance startrow by the
   main results range or the observed first-page width. Ignore featured sub-lists.
   Distinguish result counts from page counts. When `/search/` shows no jobs of its own,
-  read `GET https://<host>/sitemap.xml` (accepting only seed-host `/job/...` or
+  read `GET https://<host>/sitemap.xml` and dispatch by XML root.
+
+  For RSS, stream up to 25 MiB and read one channel item at a time. Count distinct
+  public numbers across all countries for the same shrink check as address lists.
+  Require at least one valid job, a closed document and clean EOF. An invalid,
+  empty, oversized or more than half missing feed cannot establish absence.
+  Keep only India in the country field of Google `g:location`, before an optional
+  postcode. A US state of IN does not qualify. Remove the matching trailing
+  parenthesized place from the title. Unescape the HTML in the description once.
+  Leave posting date empty and ignore expiration. Use the same seed-host job
+  path and public number as the sitemap, dropping query and fragment. Sign the
+  clean address, title, place and description. Reuse unchanged jobs and skip all
+  detail reads and page rechecks for RSS.
+
+  For address lists, accept only seed-host `/job/...` or
   `/<brand>/job/...` addresses, capped at 20 MB, 50,000 addresses, and a sitemap index
-  of at most 10 same-host files; `lastmod` is not a change signal). Triage addresses by
+  of at most 10 same-host files. Ignore `lastmod` as a change signal. Triage addresses by
   India cues (`IND`, `India`, listed Indian cities, or an Indian state code paired with a
   fitting 6-digit Indian postcode) plus the title step. Queue sure technical titles
   with Indian or missing locations first, then unclear Indian titles. For at least
@@ -386,7 +400,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   country when the city is blank. For numeric slash dates, accept a unique calendar
   reading. Resolve ambiguous dates by field locale, then job address locale, leaving
   the date empty if neither establishes the order.
-  In every run check up to 40 stored open jobs of the company on their own page, longest
+  On address-list runs check up to 40 stored open jobs of the company on their own page, longest
   unchecked first, inside the budget of 300; a 404/410, redirect away from the job,
   unavailable notice, or disappearance from the sitemap counts as one miss (two misses
   close it). An empty, broken, or >50%-shrunk sitemap is incomplete and closes nothing.

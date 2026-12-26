@@ -2,6 +2,8 @@
 
 ## Progress
 
+- 2026-12-26. Added [SuccessFactors RSS](#successfactors-rss) on `task/sf-feed` for boards that publish complete jobs at the sitemap address.
+
 - 2026-12-26. Added [title-only sitemaps and Phenom prefixes](#title-only-sitemaps-and-phenom-prefixes) on `task/small-gaps-1`.
 
 - 2026-12-26. The [SuccessFactors layout changes](#successfactors-locales-and-unlabelled-places) cover numeric forwards, missing location labels and regional posting dates on `task/sf-layout`.
@@ -18,6 +20,20 @@
 - Actions 51813178150 failed before implementation at the missing classic parser. Added the two readers and shared distinct-ID pagination.
 - Added the shared daily cohort and per-domain detail budget. Migration 042 stores the ordered source IDs on each board. The inspector now replays GET and POST records without loading network configuration.
 - Added coverage for a reversed 700-row list, page-only HTML, modern POST numbering, private peers, robots redirects, migration persistence and two complete misses. Corrected the database fixture to give each platform a distinct normalized URL.
+
+## SuccessFactors RSS
+
+The search fallback checks the XML root at `/sitemap.xml`. The HTTP client passes the successful response stream, including gzip decoding, to the reader. Offline inspection opens the indexed file directly. RSS has a 25 MiB decoded limit. URL sets and indexes retain their 20 MiB limit. Index children still use the existing same-host reader.
+
+The reader decodes one item at a time. It counts distinct public path numbers worldwide so the previous sitemap count stays comparable across formats. It discards foreign descriptions and keeps only Indian postings. The country is the last comma-separated field before an optional postcode. The reader removes only the matching place suffix, unescapes HTML once and leaves the posting date blank. Neither the GUID nor the Google ID overrides the link. The cleaned path, title, place and HTML determine the signature. A switch can refresh an existing row once. Identical repeats only confirm presence. RSS bypasses both the detail queue and stored page rechecks.
+
+A valid foreign-only feed can have zero Indian results. An empty feed, invalid item, conflicting signature for one number, malformed XML, trailing document, oversize response or drop below half the previous count cannot establish absence. Exactly half is accepted.
+
+- `TestSFFeed` checks Indian locations with and without a state, both Indiana spellings, Germany, parentheses, tracking, differing IDs, description decoding, signature changes and completeness. `TestSFFeedLimit` checks the exact cap and one byte over. `TestSFFeedInspect` exercises `naukri247-inspect successfactors` through the folder reader without detail files.
+- `TestSFFeedSwitch` exercises `seeds verify --count-tech` through Verify and replays gzip responses with a loopback server and in-memory store. It checks one stored source, no feed detail calls, zero posting writes on repeat, one text update and no misses on two malformed reads.
+- Tests first at `b0c55b9`. [Run 51897156557](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51897156557) failed all four tests. The reader and inspector rejected RSS, verification marked the board dead and the size check rejected 25 MiB. The streaming push superseded run 51898082685 on `eba5084`.
+- Vet caught a missing HTTP client import in run 51898087349 and a leftover reader import in run 51898349049. Last code commit `ce45fea7c1398b30eacf0f567ee11f92ff6050b9` passed [crawler run 51898558982](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51898558982). Vet, Staticcheck, gosec, govulncheck, `go test -race ./...`, classifier benchmark, extraction sample, publication preview, company calibration and both Linux builds (amd64 and arm64) passed. No open implementation questions. Live counts remain unverified.
+- Reproduce by pushing the crawler changes on the task branch. Used `gofmt -w` on edited Go files, `git diff --check`, `git push origin task/sf-feed`, `gh run list -b task/sf-feed`, `gh run watch 51897156557 --interval 30 --exit-status`, `gh api repos/yashkumarvaibhav/naukri247/actions/jobs/160451887870/logs` `gh run watch 51898087349 --interval 30 --exit-status`, `gh run watch 51898349049 --interval 30 --exit-status` and `gh run watch 51898558982 --interval 30 --exit-status`. Only invented fixtures went to Actions. The two supplied captures were read locally as text. No local tests or builds, live employer requests, live database access or deployment.
 
 ## Title-only sitemaps and Phenom prefixes
 
