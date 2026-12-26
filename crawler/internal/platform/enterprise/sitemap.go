@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
@@ -60,7 +61,7 @@ var foreignPlaceCodes = map[string]bool{
 	"WV": true, "WY": true,
 }
 
-var foreignPlaceNames = []string{
+var foreignCities = []string{
 	"shanghai", "beijing", "shenzhen", "guangzhou", "suzhou", "chengdu", "hangzhou", "nanjing", "wuhan", "tianjin",
 	"fengxianqu", "jinshanqu", "london", "manchester", "edinburgh", "birmingham", "berlin", "munich", "frankfurt",
 	"hamburg", "stuttgart", "cologne", "dusseldorf", "ludwigshafen", "paris", "lyon", "toulouse", "marseille", "nice",
@@ -74,9 +75,14 @@ var foreignPlaceNames = []string{
 	"philadelphia", "phoenix", "portland", "san diego", "minneapolis", "pittsburgh", "salt lake city", "baltimore",
 	"washington", "sao paulo", "mexico city", "buenos aires", "bogota", "santiago", "cairo", "johannesburg",
 	"cape town", "nairobi", "lagos", "auckland", "wellington", "vilnius", "kaunas", "riga", "tallinn", "sofia",
+}
+
+var usStateNames = []string{
 	"california", "texas", "new jersey", "massachusetts", "maryland", "connecticut", "illinois", "florida",
 	"virginia", "north carolina", "pennsylvania", "michigan", "arizona", "colorado", "minnesota", "wisconsin",
 }
+
+var foreignPlaceNames = slices.Concat(foreignCities, usStateNames)
 
 var sfLocalizedNumber = regexp.MustCompile(`^([0-9]+)-([a-z]{2}_[A-Z]{2})$`)
 

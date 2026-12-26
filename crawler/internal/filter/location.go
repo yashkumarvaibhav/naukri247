@@ -805,3 +805,18 @@ func HasIndiaCity(text string) bool {
 func HasIndiaStateName(text string) bool {
 	return explicitIndiaState(strings.ToLower(text))
 }
+
+// CountryNameCode matches a whole country name, excluding bare two-letter codes.
+func CountryNameCode(name string) string {
+	name = strings.TrimSpace(name)
+	if len(name) <= 2 {
+		return ""
+	}
+	return canonicalCountry(name)
+}
+
+// IndiaStateName matches a whole state or territory name, excluding abbreviations.
+func IndiaStateName(name string) bool {
+	name = strings.ToLower(strings.TrimSpace(name))
+	return len(name) > 2 && indianStates[name]
+}

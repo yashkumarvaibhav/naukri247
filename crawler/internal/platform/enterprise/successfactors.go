@@ -311,7 +311,7 @@ func htmlDetail(data []byte, p *platform.Posting) error {
 	var pageTitle, pageID, canonical, plainLocation string
 	var posted, visible *time.Time
 	var scripts strings.Builder
-	var layoutTokens []*dom.Node
+	var layoutTokens, placeTokens []*dom.Node
 	for n := range doc.Descendants() {
 		if n.Type != dom.ElementNode {
 			continue
@@ -322,6 +322,9 @@ func htmlDetail(data []byte, p *platform.Posting) error {
 		}
 		if slices.Contains(strings.Fields(attr(n, "class")), "joblayouttoken") {
 			layoutTokens = append(layoutTokens, n)
+			if pageTitle != "" && desc.Len() == 0 {
+				placeTokens = append(placeTokens, n)
+			}
 		}
 		if n.Data == "link" && strings.EqualFold(attr(n, "rel"), "canonical") {
 			canonical = attr(n, "href")
@@ -424,6 +427,11 @@ func htmlDetail(data []byte, p *platform.Posting) error {
 	applyTokenConfig(scripts.String(), layoutTokens, p, &pageID)
 	if len(p.Locations) == 0 {
 		addLocation(p, plainLocation)
+	}
+	if len(p.Locations) == 0 && desc.Len() > 0 {
+		if l := sfLayoutPlace(placeTokens); l.Country != "" {
+			p.Locations = append(p.Locations, l)
+		}
 	}
 	bodyText := text(doc)
 	if desc.Len() == 0 && hasUnavailablePhrase(bodyText) {

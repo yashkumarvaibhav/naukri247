@@ -85,3 +85,13 @@ func TestSFLayoutDate(t *testing.T) {
 		}
 	}
 }
+
+func TestSFBrandPlaceBeforePlainFields(t *testing.T) {
+	p := platform.Posting{ApplyURL: "https://jobs.quill.test/blue/job/Engineer/123/"}
+	data := `<script>var aTokenConfig={"blue":{"tokens":["country","team"]}}</script>
+ <h1>Engineer</h1><div class="joblayouttoken">London, GB</div>
+ <div class="joblayouttoken">India</div><div itemprop="description">Build tools</div>`
+	if err := htmlDetail([]byte(data), &p); err != nil || len(p.Locations) != 1 || p.Locations[0].Country != "GB" {
+		t.Fatalf("%v %+v", err, p.Locations)
+	}
+}
