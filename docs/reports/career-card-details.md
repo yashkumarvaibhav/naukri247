@@ -2,6 +2,11 @@
 
 ## Progress
 
+- 2026-12-27 — Optional page links, WordPress dates and nested facts complete.
+  [Actions 52004253788](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52004253788)
+  passed on attempt 1 at `c1b0dd0765567298581c25b87dbb80edf8630d78`.
+  The follow-up report commit changes no crawler code.
+
 - Optional page links and WordPress follow-up. Synthetic tests landed first in
   `5e6607a` for [Actions 52003195228](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52003195228).
   Added cache, identity and PostgreSQL checks for optional actions.
@@ -192,6 +197,30 @@ conflicting historic estimate or generic edit needs review.
   work. The alert discovery window remains based on first seen.
 
 ## Verification
+
+### Optional links and nested publication facts, 2026-12-27
+
+- Watched `gh run watch 52003195228 --interval 35 --exit-status` on regression
+  commit `5e6607a`. Actions reproduced the shared list address for a direct
+  Apply link, the rejected whole-card link and missing WordPress and nested
+  publication dates. The cache and protection checks also failed because the
+  earlier reader never attempted the candidate.
+- Watched `gh run watch 52004253788 --interval 45 --exit-status` on
+  `c1b0dd0`. [Job 160791448059](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52004253788/job/160791448059)
+  passed in 9m17s. All four static checks, the race suite, classifier and
+  extraction samples, publication preview and company calibration, and both
+  Linux builds passed. The careerpage race tests took 15.93 s and the store
+  race tests took 273.15 s. Commands are listed below.
+- The 42-candidate mixed fixture checks 40, then 2, then 0 requests for
+  optional destinations, including a cached form and a separate inline job.
+  The PostgreSQL fixture checks a held job through form-only reuse, direct
+  detail reuse and retry after a 404, including the job and source IDs,
+  source key, first seen, publication date, address and body.
+- Only synthetic fixtures ran in Actions. No live employer requests, repairs
+  or database access outside CI. A normal authorized refresh is still needed
+  to apply direct links to stored jobs. An unchanged form signature will not
+  discover a later form-to-detail conversion until the card changes or the
+  cache is bypassed. The date recovery command only repairs dates.
 
 ### Repost follow-up, 2026-12-27
 
