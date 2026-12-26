@@ -84,7 +84,7 @@ func (r *PublicationRow) Assess(name string, p platform.Posting) {
 		r.Status = "conflict"
 	case r.Proposed == nil:
 		r.Status = "unsupported"
-	case laterDay(r.Proposed, r.FirstSeen) && name != platform.Ashby:
+	case laterDay(r.Proposed, time.Now()) || laterDay(r.Proposed, r.FirstSeen) && !(name == platform.Ashby && p.DateEvidence == "ashby.publishedAt"):
 		r.Status = "after_first_seen"
 	case sameDate(r.Proposed, r.Stored) && sameDate(r.Proposed, r.SourceDate):
 		r.Status = "unchanged"

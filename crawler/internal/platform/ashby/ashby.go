@@ -142,6 +142,12 @@ func (j ashJob) posting() platform.Posting {
 			Remote:  &remote,
 		}},
 	}
+	var stamp string
+	if json.Unmarshal(j.PublishedAt, &stamp) == nil && p.PostedAt != nil {
+		if _, err := time.Parse(time.RFC3339, strings.TrimSpace(stamp)); err == nil {
+			p.DateEvidence = "ashby.publishedAt"
+		}
+	}
 	for _, s := range j.Secondary {
 		p.Locations = append(p.Locations, platform.Location{
 			Text: s.Location, City: s.Address.Postal.City, Region: s.Address.Postal.Region, Country: s.Address.Postal.Country,

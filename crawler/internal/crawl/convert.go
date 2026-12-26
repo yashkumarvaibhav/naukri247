@@ -76,6 +76,7 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 		SalaryCurrency:    currency,
 		SalaryPeriod:      period,
 		PostedAt:          p.PostedAt,
+		Republication:     p.DateEvidence == "ashby.publishedAt",
 		ApplyURL:          p.ApplyURL,
 		ApplyNorm:         applyIdentity(p),
 		Plain:             text,

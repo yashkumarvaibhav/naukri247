@@ -127,10 +127,10 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 		if laterDay(p.PostedAt, now) {
 			p.PostedAt = nil
 		}
-		if ex, ok := existing[p.SourceJobID]; ok && in.Platform != platform.Ashby {
+		if ex, ok := existing[p.SourceJobID]; ok {
 			if ex.SourceDate != nil {
 				p.PostedAt = ex.SourceDate
-			} else if laterDay(p.PostedAt, ex.FirstSeen) {
+			} else if !(in.Platform == platform.Ashby && p.Republication) && laterDay(p.PostedAt, ex.FirstSeen) {
 				p.PostedAt = nil
 			}
 		}
@@ -165,7 +165,7 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 					p.PostedAt = ex.PostedAt
 				}
 			}
-			changed, err := s.touchSource(ctx, tx, ex, p, cities, in.Ladder, in.Platform)
+			changed, err := s.touchSource(ctx, tx, ex, p, cities, in.Ladder)
 			if err != nil {
 				return ApplyResult{}, err
 			}
@@ -331,7 +331,7 @@ func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]exis
 	return out, rows.Err()
 }
 
-func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p Posting, cities map[string]int16, ladder *extract.CompanyLadder, platformName string) (bool, error) {
+func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p Posting, cities map[string]int16, ladder *extract.CompanyLadder) (bool, error) {
 	if p.ExtractionVersion > 0 && ex.Version > p.ExtractionVersion {
 		return false, errors.New("stored extraction version is newer than this crawler")
 	}
@@ -339,10 +339,8 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 		p.PostedAt = ex.SourceDate
 	}
 	sourceDate := p.PostedAt
-	// A later list can omit the publication date. Keep a date already stored, and
-	// let a newly parsed date fill only a null. Ashby still replaces a changed
-	// publishedAt; that rule is unchanged.
-	if ex.PostedAt != nil && (platformName != platform.Ashby || p.PostedAt == nil) {
+	// Ordinary observations can fill a missing date but never replace one.
+	if ex.PostedAt != nil {
 		p.PostedAt = ex.PostedAt
 	}
 	if !p.HasPlain && p.ExtractionVersion > 0 {
@@ -387,10 +385,7 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 		}
 		// Publication time is outside the content hash. Write a date-only change
 		// without reapplying this source's other fields to a shared canonical job.
-		ashbyDate := platformName == platform.Ashby && p.PostedAt != nil &&
-			(ex.PostedAt == nil || !p.PostedAt.Truncate(time.Microsecond).Equal(*ex.PostedAt))
-		fillNull := ex.PostedAt == nil && p.PostedAt != nil
-		if ashbyDate || fillNull {
+		if ex.PostedAt == nil && p.PostedAt != nil {
 			err := writePublicationDate(ctx, tx, ex.JobID, p.PostedAt)
 			return err == nil, err
 		}

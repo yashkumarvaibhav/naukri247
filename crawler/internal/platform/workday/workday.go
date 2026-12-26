@@ -110,6 +110,7 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 			Title          string   `json:"title"`
 			JobDescription string   `json:"jobDescription"`
 			PostedOn       string   `json:"postedOn"`
+			StartDate      string   `json:"startDate"`
 			DatePosted     string   `json:"datePosted"`
 			PostedDate     string   `json:"postedDate"`
 			Location       string   `json:"location"`
@@ -129,6 +130,8 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	}
 	info := body.Info
 	if info.JobReqID == "" || p.RequisitionID == "" || info.JobReqID == p.RequisitionID {
+		// Workday defines this detail field as the first day of the posting.
+		p.OfferDate("original.workday.startDate", info.StartDate)
 		p.OfferDate("datePosted", info.DatePosted)
 		p.OfferDate("postedDate", info.PostedDate)
 		p.OfferDate("postedOn", strings.TrimPrefix(info.PostedOn, "Posted "))
