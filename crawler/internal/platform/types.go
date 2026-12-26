@@ -284,6 +284,15 @@ type Location struct {
 	Remote  *bool
 }
 
+// SitemapPriority sorts before saved waiting order on SuccessFactors boards.
+type SitemapPriority uint8
+
+const (
+	SitemapTechnical SitemapPriority = iota
+	SitemapIndiaUnclear
+	SitemapPlacelessUnclear
+)
+
 // Posting is one job as listed by a source, before India/tech filters.
 type Posting struct {
 	SourceJobID      string
@@ -303,10 +312,10 @@ type Posting struct {
 	// Experience is the source's own structured experience field, e.g. "3 - 5 Years" or "5+".
 	Experience      string
 	NeedsDetail     bool
-	ListSignature   string // Stable source list metadata used to decide when a detail needs refreshing.
-	SFListURL       string `json:"-"` // pre-redirect URL used for deduplication
-	SitemapPosition int    `json:"-"`
-	SitemapUnclear  bool   `json:"-"`
+	ListSignature   string          // Stable source list metadata used to decide when a detail needs refreshing.
+	SFListURL       string          `json:"-"` // pre-redirect URL used for deduplication
+	SitemapPosition int             `json:"-"`
+	SitemapPriority SitemapPriority `json:"-"`
 }
 
 // Result is one board fetch.

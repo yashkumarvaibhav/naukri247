@@ -126,9 +126,11 @@ func successFactorsSitemap(b platform.Board, read request) (platform.Result, err
 		return platform.Result{}, err
 	}
 	type entry struct {
-		id, slug, url string
+		id, url string
+		group   sfGroup
 	}
 	var entries []entry
+	located := 0
 	seen := map[string]bool{}
 	for _, raw := range locs {
 		u, err := url.Parse(strings.TrimSpace(raw))
@@ -140,7 +142,11 @@ func successFactorsSitemap(b platform.Board, read request) (platform.Result, err
 			continue
 		}
 		seen[id] = true
-		entries = append(entries, entry{id: id, slug: slug, url: origin + u.EscapedPath()})
+		group, hasPlace := triageSitemapSlug(slug)
+		if hasPlace {
+			located++
+		}
+		entries = append(entries, entry{id: id, group: group, url: origin + u.EscapedPath()})
 	}
 	if len(entries) == 0 {
 		return platform.Result{Truncated: true, SFListIssue: issue}, nil
@@ -151,31 +157,37 @@ func successFactorsSitemap(b platform.Board, read request) (platform.Result, err
 		PresentIDs:   make([]string, 0, len(entries)),
 		Truncated:    issue != "" || b.PrevSitemapCount > 0 && len(entries)*2 < b.PrevSitemapCount,
 	}
-	// Keep geographic groups for list consumers. The detail queue uses
-	// the publisher position independently of these groups.
-	var india, placeless []platform.Posting
+	// Count place cues even on rejected jobs. A few incidental matches in
+	// large title-only feeds should not suppress the last priority group.
+	titleOnly := len(entries) >= 200 && located*100 < len(entries)
+	// Preserve geographic list order. The queue uses priority and publisher position.
+	var india, placeless, fallback []platform.Posting
 	for position, e := range entries {
 		res.PresentIDs = append(res.PresentIDs, e.id)
-		sig := sfSitemapSignature(e.url)
-		group := triageSitemapSlug(e.slug)
-		if group == sfSkip {
+		if e.group == sfSkip || e.group == sfFallback && !titleOnly {
 			continue
 		}
 		p := platform.Posting{
 			SourceJobID:     e.id,
 			ApplyURL:        e.url,
 			NeedsDetail:     true,
-			ListSignature:   sig,
-			SitemapUnclear:  group == sfUnclear,
+			ListSignature:   sfSitemapSignature(e.url),
 			SitemapPosition: position,
 		}
-		if group == sfPlaceless {
+		switch e.group {
+		case sfFallback:
+			p.SitemapPriority = platform.SitemapPlacelessUnclear
+			fallback = append(fallback, p)
+		case sfPlaceless:
 			placeless = append(placeless, p)
-		} else {
+		default:
+			if e.group == sfUnclear {
+				p.SitemapPriority = platform.SitemapIndiaUnclear
+			}
 			india = append(india, p)
 		}
 	}
-	res.Postings = append(india, placeless...)
+	res.Postings = slices.Concat(india, placeless, fallback)
 	total := len(res.Postings)
 	res.ListedTotal = &total
 	return res, nil
@@ -330,10 +342,16 @@ const (
 	sfSkip sfGroup = iota
 	sfSure
 	sfUnclear
-	sfPlaceless // only sure tech qualifies without an India cue
+	sfPlaceless // sure tech without an India cue
+	sfFallback  // unclear without a place
 )
 
-func triageSitemapSlug(slug string) sfGroup {
+// The shared classifier defers some business roles for JD evidence.
+// Don't expand the placeless queue to sales hunters or recruiting roles.
+var sfBusinessTitle = regexp.MustCompile(`(?i)^hunter(?: leader)?$|\b(?:talent acquisition|recruiters?|recruitment)\b`)
+
+// The second result reports a place cue independently of title eligibility.
+func triageSitemapSlug(slug string) (sfGroup, bool) {
 	unescaped, err := url.PathUnescape(slug)
 	if err != nil {
 		unescaped = slug
@@ -347,7 +365,7 @@ func triageSitemapSlug(slug string) sfGroup {
 		}
 	}
 	if len(words) == 0 {
-		return sfSkip
+		return sfSkip, false
 	}
 	slugText := strings.Join(words, " ")
 
@@ -355,21 +373,24 @@ func triageSitemapSlug(slug string) sfGroup {
 		titleText := stripTrailingPlaceTokens(words)
 		d := filter.ClassifyListing(titleText, "")
 		if d.NeedsJD {
-			return sfUnclear
+			return sfUnclear, true
 		}
 		if d.Keep {
-			return sfSure
+			return sfSure, true
 		}
-		return sfSkip
+		return sfSkip, true
 	}
 	if hasForeignPlace(rawTokens, words, slugText) {
-		return sfSkip
+		return sfSkip, true
 	}
 	d := filter.ClassifyListing(slugText, "")
 	if d.Keep && !d.NeedsJD {
-		return sfPlaceless
+		return sfPlaceless, false
 	}
-	return sfSkip
+	if d.NeedsJD && !sfBusinessTitle.MatchString(slugText) {
+		return sfFallback, false
+	}
+	return sfSkip, false
 }
 
 func speaksForIndia(rawTokens, words []string, slugText string) bool {

@@ -68,8 +68,8 @@ func waitingFirst(posts []platform.Posting, waiting []string) {
 		order[id] = i - len(waiting)
 	}
 	sort.SliceStable(posts, func(i, j int) bool {
-		if posts[i].SitemapUnclear != posts[j].SitemapUnclear {
-			return !posts[i].SitemapUnclear
+		if posts[i].SitemapPriority != posts[j].SitemapPriority {
+			return posts[i].SitemapPriority < posts[j].SitemapPriority
 		}
 		a, b := order[posts[i].SourceJobID], order[posts[j].SourceJobID]
 		if a != b {

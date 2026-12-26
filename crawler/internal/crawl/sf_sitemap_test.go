@@ -474,6 +474,7 @@ func TestSFSitemapTitleOnlyWaiting(t *testing.T) {
 	defer srv.Close()
 	ctx := platform.WithBaseURL(context.Background(), srv.URL)
 	b := seed.Board{Domain: "fable.test", Token: "jobs.fable.test"}
+	stored := map[string]string{}
 	var waiting []string
 	for d := 1; d <= 2; d++ {
 		day.Store(int32(d))
@@ -486,10 +487,11 @@ func TestSFSitemapTitleOnlyWaiting(t *testing.T) {
 		var fetched, pending []string
 		for _, p := range res.Postings {
 			id := p.SourceJobID
-			if d == 2 && p.SitemapPosition >= 5 {
+			if stored[id] == p.ListSignature {
 				continue
-			} // unchanged details from day one
+			}
 			if budget.take(b) {
+				stored[id] = p.ListSignature
 				fetched = append(fetched, id)
 			} else {
 				pending = append(pending, id)
