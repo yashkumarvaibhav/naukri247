@@ -119,6 +119,9 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 			return false
 		}
 		if n.Type == html.TextNode {
+			if split {
+				s.dates.LabelledDates(n.Data)
+			}
 			if prev := n.PrevSibling; prev != nil && prev.Type == html.ElementNode {
 				switch prev.Data {
 				case "h1", "h2", "h3", "h4", "h5", "h6", "p", "div", "section", "li", "summary", "td", "th", "dd":
@@ -382,7 +385,6 @@ func (src Source) inline(body []byte, raw string, get loader) (platform.Result, 
 		}
 		p := s.dates
 		p.Title, p.ApplyURL, p.SharedApply, p.DescriptionPlain, p.Experience = s.name, raw, true, text, exp
-		p.LabelledDates(text)
 		locateAll(&p, locs)
 		identify(&p)
 		if linked {
@@ -809,7 +811,6 @@ func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
 				d.ApplyURL = p.ApplyURL
 				d.MergeDate(*p)
 				d.CareerDates(root)
-				d.LabelledDates(text)
 				if d.Experience == "" {
 					d.Experience = detailExperience(text)
 				}
@@ -839,7 +840,6 @@ func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
 		p.Experience = exp
 	}
 	p.CareerDates(root)
-	p.LabelledDates(text)
 	p.DescriptionPlain = text
 	if len(locs) > 0 {
 		locateAll(p, locs)

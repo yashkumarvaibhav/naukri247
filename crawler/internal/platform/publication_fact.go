@@ -1,10 +1,25 @@
 package platform
 
 import (
+	"regexp"
 	"strings"
 
 	"golang.org/x/net/html"
 )
+
+var nonPostingFact = regexp.MustCompile(`(?i)(?:^|[ _-])(?:clos(?:e|ing)|last[-_ ]?date|updat(?:ed|e)|modified|expiry|expires?|deadline|join(?:ing)?|walk[-_ ]?in|valid[-_ ]?through|apply[-_ ]?by|start[-_ ]?date)(?:[-_ ]?(?:date|at|on|time))?(?:$|[ _-])`)
+
+func nonPostingElement(n *html.Node) bool {
+	if n.Type != html.ElementNode {
+		return false
+	}
+	for _, key := range []string{"itemprop", "class", "id", "aria-label", "name", "property"} {
+		if value := attribute(n, key); value != "" && nonPostingFact.MatchString(value) {
+			return true
+		}
+	}
+	return false
+}
 
 // factText flattens one short fact, never a container of cards. Ignore
 // icon and comment nodes. A single wrapper may surround a label or value.
@@ -26,6 +41,9 @@ func factText(n *html.Node) string {
 		case html.CommentNode:
 			return true
 		case html.ElementNode:
+			if nonPostingElement(v) {
+				return false
+			}
 			switch v.Data {
 			case "svg", "img":
 				return true
@@ -85,7 +103,7 @@ func factSibling(n *html.Node, next bool) *html.Node {
 }
 
 func (p *Posting) publicationFact(n *html.Node) {
-	if n.FirstChild == nil && n.Data != "time" {
+	if nonPostingElement(n) || n.FirstChild == nil && n.Data != "time" {
 		return
 	}
 	text := factText(n)

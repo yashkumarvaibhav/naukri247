@@ -71,7 +71,7 @@ func OtherJobs(n *html.Node, title string) bool {
 // PublicationNode examines just this element. Its caller owns the section
 // boundary. A bare time can equally well mean a deadline.
 func (p *Posting) PublicationNode(n *html.Node) {
-	if n.Type != html.ElementNode {
+	if n.Type != html.ElementNode || nonPostingElement(n) {
 		return
 	}
 	for _, key := range []string{"data-date-posted", "data-posted-on", "data-published-at", "data-posted-at", "data-portal-published-at", "data-published-on", "data-posting-date"} {
@@ -101,21 +101,21 @@ func (p *Posting) HeadingDate(h *html.Node) {
 		if n.Type == html.CommentNode || n.Type == html.TextNode && strings.TrimSpace(n.Data) == "" {
 			continue
 		}
-		if n.Type != html.ElementNode {
+		if n.Type != html.ElementNode || nonPostingElement(n) {
 			return
 		}
 		if n.Data == "section" || n.Data == "article" || n.Data == "footer" || n.Data == "aside" || n.Data == "nav" || n.Data == "script" || n.Data == "a" {
 			return
 		}
-		if v := dateText(n); fullDay.MatchString(v) {
+		if v := factText(n); fullDay.MatchString(v) {
 			p.OfferDate("heading.date", v)
 		} else if strings.Contains(strings.ToLower(attribute(n, "class")), "meta") {
 			for c := n.FirstChild; c != nil; c = c.NextSibling {
 				if c.Type == html.TextNode && strings.TrimSpace(c.Data) == "" {
 					continue
 				}
-				if c.Type == html.ElementNode && fullDay.MatchString(dateText(c)) {
-					p.OfferDate("heading.date", dateText(c))
+				if c.Type == html.ElementNode && fullDay.MatchString(factText(c)) {
+					p.OfferDate("heading.date", factText(c))
 				}
 				break
 			}
@@ -142,8 +142,14 @@ func (p jobState) read(root *html.Node) {
 	headings := 0
 	var visit func(*html.Node)
 	visit = func(n *html.Node) {
+		if n.Type == html.TextNode && n.Parent != nil && n.Parent.Type == html.ElementNode {
+			switch n.Parent.Data {
+			case "body", "main", "article", "section", "li", "div", "p":
+				p.LabelledDates(n.Data)
+			}
+		}
 		if n.Type == html.ElementNode {
-			if n != root && OtherJobs(n, p.Title) {
+			if n != root && (OtherJobs(n, p.Title) || nonPostingElement(n)) {
 				return
 			}
 			switch n.Data {
