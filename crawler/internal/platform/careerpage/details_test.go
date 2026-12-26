@@ -123,3 +123,21 @@ func TestLocalActionsStayInline(t *testing.T) {
 		}
 	}
 }
+
+func TestReorderedEqualCards(t *testing.T) {
+	const title = "Software Engineer"
+	const prefix = "https://jobs.lilac.example/openings/detail?id="
+	s := Source{}
+	get := func(u string) ([]byte, error) {
+		if u == base {
+			return []byte(vacancy(title, 8) + vacancy(title, 7)), nil
+		}
+		return []byte(fullRole(title)), nil
+	}
+	s.Remember("seven", prefix+"7")
+	s.Remember("eight", prefix+"8")
+	r, err := s.read(board("page"), get)
+	if err != nil || r.Truncated || len(r.Postings) != 2 || r.Postings[0].SourceJobID != "eight" || r.Postings[1].SourceJobID != "seven" {
+		t.Fatal(r, err)
+	}
+}
