@@ -47,3 +47,72 @@ func TestGenericTradeTitlesNeedDescription(t *testing.T) {
 		}
 	}
 }
+
+func TestPhysicalAndOfficeRoles(t *testing.T) {
+	for _, title := range []string{
+		"Deputy Construction Manager", "Resident Site Engineer", "Senior Quantity Surveyor",
+		"Geotechnical Design Associate", "Town Planner", "Utility Relocation Engineer",
+		"Distribution Line Inspector", "Senior Engineer – Power Transmission", "Piping Designer",
+		"Assistant Manager – Front Office", "Back-office Executive", "Office Coordinator",
+		"Senior Receptionist", "Executive Assistant to Director", "Front Desk Associate",
+		"Territory Sales Officer", "Sales Representative (Field)", "Area Sales Manager",
+		"Senior Billing Executive", "Invoice Processing Associate", "Accounts Clerk",
+		"Computer Operator", "Junior Data Entry Operator", "Document Controller",
+		"Workshop Supervisor", "Quality Engineer – Manufacturing", "QA/QC Inspector",
+		"Assistant Manager, Supplier Quality", "Purchase Officer", "Deputy Manager - Procurement",
+		"Stores Executive", "Senior Store Keeper", "Inventory Controller", "Warehouse Supervisor",
+	} {
+		for _, d := range []Decision{
+			ClassifyListing(title, "IT"),
+			ClassifyWithBoilerplate(title, "IT", "Responsibilities\nDeploy software applications and write Python scripts.", nil),
+		} {
+			if d.Keep || d.NeedsJD || d.Stage != StageTitle {
+				t.Errorf("%s: %+v", title, d)
+			}
+		}
+	}
+}
+
+func TestTradeDutyEvidence(t *testing.T) {
+	for _, tc := range []struct{ title, work, sub string }{
+		{"Front Office Systems Analyst", "Troubleshoot trading applications and configure order routing.", "it_systems"},
+		{"Lease Implementation Consultant", "Configure billing workflows in the ERP platform.", "it_systems"},
+		{"Product Designer - Public Health", "Design user flows and prototypes for mobile apps.", "ui_ux"},
+		{"BIM Automation Specialist", "Write C# plugins to automate model checks.", "software_general"},
+		{"CAD Automation Lead", "Develop Python scripts for drawing generation.", "software_general"},
+		{"Utilities Test Engineer", "Run regression tests on web applications.", "qa_test"},
+		{"Test Engineer", "Test Android and iOS releases.", "qa_test"},
+		{"Senior Test Engineer", "Perform board bring-up and debug prototype PCBs.", "board_hardware"},
+		{"Workshop Validation Engineer", "Validate electronic circuits on prototype boards.", "board_hardware"},
+		{"Back Office Support Analyst", "Provide application support for trading desks.", "it_systems"},
+	} {
+		if d := ClassifyListing(tc.title, ""); !d.NeedsJD {
+			t.Errorf("%s did not request duties: %+v", tc.title, d)
+		}
+		text := "Responsibilities\n" + tc.work
+		for _, d := range []Decision{Classify(tc.title, "", text), ClassifyWithBoilerplate(tc.title, "", text, nil)} {
+			if !d.Keep || d.Unsure || !contains(d.Subdomains, tc.sub) {
+				t.Errorf("%s: %+v", tc.title, d)
+			}
+		}
+	}
+	for _, title := range []string{"BIM Automation Specialist", "CAD Automation Lead", "Leasing Software Coordinator"} {
+		text := "About us\nWe develop software applications.\nResponsibilities\nPrepare drawings using CAD software.\nPreferred\nWrite automation scripts."
+		if d := ClassifyWithBoilerplate(title, "IT", text, nil); d.Keep || d.NeedsJD {
+			t.Errorf("%s: %+v", title, d)
+		}
+	}
+}
+
+func TestTechnicalDomainsInTradeTitles(t *testing.T) {
+	for _, title := range []string{
+		"DevOps Engineer - Test Environment", "Front Office Java Developer", "Product Owner - Public Health",
+		"Construction Platform Backend Engineer", "Power Electronics Design Engineer", "Procurement SAP Consultant",
+		"Field Sales Data Scientist", "Automotive Embedded Software Engineer", "Physical Design Engineer - ASIC",
+		"Office Network Security Engineer", "Warehouse Robotics Firmware Engineer",
+	} {
+		if d := ClassifyWithBoilerplate(title, "", "", nil); !d.Keep || d.Unsure {
+			t.Errorf("%s: %+v", title, d)
+		}
+	}
+}

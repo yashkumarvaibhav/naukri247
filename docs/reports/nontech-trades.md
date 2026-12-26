@@ -2,6 +2,8 @@
 
 ## Progress
 
+2026-12-27 follow-up. Added synthetic title, duty and technical-domain regressions before changing the filter. CI pending.
+
 Synthetic regressions and benchmark rows pushed first. Rules and stored-job preview passed CI on 567700a. No release.
 
 ## Why the eight examples could appear
