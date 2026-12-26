@@ -1,0 +1,108 @@
+package store_test
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/crawl"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
+)
+
+func TestStoredCareerCardAndRecovery(t *testing.T) {
+	ctx := context.Background()
+	st, db := store.CrawlTestStore(t)
+	var mode, calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.RequestURI() {
+		case "/robots.txt":
+			_, _ = io.WriteString(w, "User-agent: *\nAllow: /\n")
+		case "/work":
+			action := "<button>Apply now</button>"
+			if mode.Load() > 0 {
+				action = `<a href="/job?id=8">View More</a>`
+			}
+			_, _ = io.WriteString(w, `<div><div>Backend Engineer</div><p>Location: Pune</p>`+action+`</div>`)
+		case "/job?id=8":
+			calls.Add(1)
+			date := ""
+			switch mode.Load() {
+			case 2:
+				date = "<p>Posted on 2020-03-04</p>"
+			case 3:
+				date = "<p>Posted on 2026-11-21</p>"
+			}
+			_, _ = io.WriteString(w, "<h1>Backend Engineer</h1>"+date+"<p>Location: Pune</p><p>Experience: 3-5 years</p><p>Requirements: Build Go APIs with PostgreSQL and AWS.</p><button>Apply now</button>")
+		default:
+			t.Errorf("unexpected route %s", r.URL.RequestURI())
+			w.WriteHeader(404)
+		}
+	}))
+	defer server.Close()
+	b := seed.Board{Company: "Lilac", Domain: "lilac.example", Platform: platform.CareerPage, Token: "https://careers.lilac.example/work", Site: "page"}
+	options := func() crawl.Options { return dateCrawlOptions(st, server.URL, b.Platform, b) }
+	run := func() {
+		got, err := crawl.Run(ctx, options())
+		if err != nil || got.BoardsOK != 1 || got.BoardsTruncated != 0 {
+			t.Fatalf("%+v %v", got, err)
+		}
+	}
+	run()
+	var job, source, board int64
+	var key string
+	if err := db.QueryRow(ctx, "SELECT job_id,id,board_id,source_job_id FROM jobs.job_sources").Scan(&job, &source, &board, &key); err != nil {
+		t.Fatal(err)
+	}
+	pinPublication(t, db, ctx, job)
+	if _, err := db.Exec(ctx, "INSERT INTO jobs.publication_holds(job_id,reason,batch_id) VALUES ($1,'review','fixture')", job); err != nil {
+		t.Fatal(err)
+	}
+	mode.Store(1)
+	run()
+	run()
+	if calls.Load() != 1 {
+		t.Fatal("cache", calls.Load())
+	}
+	var checked, okAt, first time.Time
+	var body []byte
+	var address string
+	if err := db.QueryRow(ctx, `SELECT s.last_seen_at,b.last_ok_at,j.first_seen_at,j.description,j.apply_url
+ FROM jobs.job_sources s JOIN jobs.jobs j ON j.id=s.job_id JOIN jobs.boards b ON b.id=s.board_id JOIN jobs.publication_holds h ON h.job_id=j.id AND h.active
+ WHERE s.id=$1 AND j.id=$2 AND s.source_job_id=$3 AND (SELECT count(*) FROM jobs.jobs)=1 AND j.experience_min=3`, source, job, key).Scan(&checked, &okAt, &first, &body, &address); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(address, "?id=8") || !strings.Contains(gunzipDescription(t, body), "PostgreSQL") {
+		t.Fatal(address)
+	}
+	if _, err := db.Exec(ctx, "UPDATE jobs.job_sources SET missed_runs=1"); err != nil {
+		t.Fatal(err)
+	}
+	audit := func(apply bool, want string) {
+		rows, err := crawl.PublicationBatch(ctx, st, options(), b, board, 0, 1, apply)
+		if err != nil || len(rows) != 1 || rows[0].Status != want || rows[0].JobID != job || rows[0].SourceID != source || rows[0].Evidence == "" {
+			t.Fatalf("%+v %v", rows, err)
+		}
+	}
+	mode.Store(3)
+	audit(false, "after_first_seen")
+	mode.Store(2)
+	audit(false, "fill")
+	var unknown bool
+	if err := db.QueryRow(ctx, "SELECT posted_at IS NULL FROM jobs.jobs WHERE id=$1", job).Scan(&unknown); err != nil || !unknown {
+		t.Fatal("preview wrote", err)
+	}
+	audit(true, "fill")
+	audit(true, "unchanged")
+	var consistent bool
+	if err := db.QueryRow(ctx, `SELECT j.posted_at=s.source_posted_at AND q.posted_on=DATE '2020-03-04' AND s.missed_runs=1 AND s.last_seen_at=$1 AND b.last_ok_at=$2 AND j.first_seen_at=$3
+ FROM jobs.job_sources s JOIN jobs.jobs j ON j.id=s.job_id JOIN jobs.job_search q ON q.job_id=j.id JOIN jobs.boards b ON b.id=s.board_id WHERE s.id=$4`, checked, okAt, first, source).Scan(&consistent); err != nil || !consistent {
+		t.Fatal("date or observation drift", err)
+	}
+}
