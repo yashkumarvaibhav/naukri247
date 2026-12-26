@@ -263,7 +263,7 @@ func TestJSONTwoFieldsWithoutDuties(t *testing.T) {
 	if !r.Truncated || len(r.Postings) != 2 {
 		t.Fatalf("got %d postings (truncated=%v): %+v", len(r.Postings), r.Truncated, r.Postings)
 	}
-	if r.Postings[0].ApplyURL != "https://lilac.example/careers" || !r.Postings[0].SharedApply || r.Postings[0].PostedAt == nil {
+	if r.Postings[0].ApplyURL != "https://lilac.example/careers" || !r.Postings[0].SharedApply || r.Postings[0].PostedAt != nil {
 		t.Fatalf("posting 0: %+v", r.Postings[0])
 	}
 }
@@ -308,13 +308,13 @@ func TestJSONExtendedPatterns(t *testing.T) {
 	if r.Postings[0].Title != "Backend – Engineer" {
 		t.Fatalf("expected decoded entity title, got %q", r.Postings[0].Title)
 	}
-	if r.Postings[1].Title != "Platform Engineer" || r.Postings[1].ApplyURL != "https://lilac.example/careers" || !r.Postings[1].SharedApply || r.Postings[1].PostedAt == nil || r.Postings[1].Locations[0].Text != "Pune" || r.Postings[1].Locations[0].Country != "India" {
+	if r.Postings[1].Title != "Platform Engineer" || r.Postings[1].ApplyURL != "https://lilac.example/careers" || !r.Postings[1].SharedApply || r.Postings[1].PostedAt != nil || r.Postings[1].Locations[0].Text != "Pune" || r.Postings[1].Locations[0].Country != "India" {
 		t.Fatalf("posting 1: %+v", r.Postings[1])
 	}
 	if r.Postings[2].Department != "Cloud, Infra" || len(r.Postings[2].Locations) != 2 || r.Postings[2].ApplyURL != "https://lilac.example/careers" || !r.Postings[2].SharedApply {
 		t.Fatalf("posting 2: %+v", r.Postings[2])
 	}
-	if r.Postings[3].ApplyURL != "https://lilac.example/careers" || !r.Postings[3].SharedApply || r.Postings[3].PostedAt == nil {
+	if r.Postings[3].ApplyURL != "https://lilac.example/careers" || !r.Postings[3].SharedApply || r.Postings[3].PostedAt != nil {
 		t.Fatalf("posting 3: %+v", r.Postings[3])
 	}
 
