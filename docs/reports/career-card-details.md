@@ -6,6 +6,7 @@
   `c0b0331` reproduced stub acceptance and false freshness in Actions 51985858070.
 - 51986718970 stopped at vet. Retained `cb82aab`, added follow-up fixtures in
   `a88ce01`, and pushed the unused import fix in `087704e`. Run 51987929032 reached tests.
+- Run 51987929032 reproduced the follow-up cases. Its existing title test also caught a heading overwriting parsed experience. Detail metadata now skips blank lines and preserves title-derived experience.
 - Added scoped detail reads, stable listing IDs, publication evidence and a separate
   recovery command. No live boards, databases, deployments or repairs were used.
 

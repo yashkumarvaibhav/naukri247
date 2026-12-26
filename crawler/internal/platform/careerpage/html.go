@@ -293,6 +293,26 @@ func sectionExperience(text string) string {
 	return ""
 }
 
+// Details include a title and layout whitespace. Count meaningful
+// metadata lines only, without changing the historical inline ID input.
+func detailExperience(text string) string {
+	var lines []string
+	for line := range strings.SplitSeq(text, "\n") {
+		line = clean(line)
+		if line == "" {
+			continue
+		}
+		if trailingExpLabel.MatchString(line) && parseTitle(line).title != "" {
+			continue
+		}
+		lines = append(lines, line)
+		if len(lines) == 7 {
+			break
+		}
+	}
+	return sectionExperience(strings.Join(lines, "\n"))
+}
+
 func hasPageApply(parts []*section) bool {
 	for _, s := range parts {
 		if s.action {
@@ -791,7 +811,7 @@ func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
 				d.JobDates(root)
 				d.LabelledDates(text)
 				if d.Experience == "" {
-					d.Experience = sectionExperience(text)
+					d.Experience = detailExperience(text)
 				}
 				*p = d
 				return true
@@ -815,7 +835,7 @@ func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
 	if p.Experience == "" && dtInfo.exp != "" {
 		p.Experience = dtInfo.exp
 	}
-	if exp := sectionExperience(text); exp != "" {
+	if exp := detailExperience(text); exp != "" && dtInfo.exp == "" {
 		p.Experience = exp
 	}
 	p.JobDates(root)
