@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"time"
@@ -100,9 +102,37 @@ func (p ReclassPreview) Manifests(started time.Time) []HoldManifest {
 	return manifests
 }
 
+type previewDecision struct {
+	Decision   string   `json:"decision"`
+	Reason     string   `json:"reason"`
+	Domains    []string `json:"domains"`
+	Subdomains []string `json:"subdomains"`
+}
+
+func previewLabels(keep, unsure bool, reason string, domains, subs []string) previewDecision {
+	state := "keep"
+	if !keep {
+		state = "drop"
+	} else if unsure {
+		state = "unsure"
+	}
+	return previewDecision{state, reason, domains, subs}
+}
+
+// PublicationPreview streams every stored job, including unchanged and
+// unpublished rows. Publication status is independent of the CR-6 decision.
+func (s *Store) PublicationPreview(ctx context.Context, out io.Writer) error {
+	_, err := s.previewReclassify(ctx, json.NewEncoder(out))
+	return err
+}
+
 // PreviewReclassify reads the published catalog and employer cohorts from
 // one snapshot. Plan files are produced by the command, outside the store.
 func (s *Store) PreviewReclassify(ctx context.Context) (ReclassPreview, error) {
+	return s.previewReclassify(ctx, nil)
+}
+
+func (s *Store) previewReclassify(ctx context.Context, export *json.Encoder) (ReclassPreview, error) {
 	var p ReclassPreview
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
@@ -117,10 +147,11 @@ func (s *Store) PreviewReclassify(ctx context.Context) (ReclassPreview, error) {
 		SELECT j.id, j.company_id, j.title, COALESCE(j.department, ''), COALESCE(j.team, ''),
 		       j.domains, j.subdomains, j.tech_unsure, j.description,
 		       j.locations, j.country_codes, j.remote_scope, j.location_unknown, j.work_mode, j.job_type,
-		       COALESCE(NULLIF(j.details->'role_evidence'->>'reason', ''), 'legacy')
-		FROM jobs.published_jobs AS published
-		JOIN jobs.jobs AS j USING (id)
-		ORDER BY j.id`)
+		       COALESCE(NULLIF(j.details->'role_evidence'->>'reason', ''), 'legacy'), published.id IS NOT NULL
+		FROM jobs.jobs AS j
+		LEFT JOIN jobs.published_jobs AS published USING (id)
+		WHERE $1 OR published.id IS NOT NULL
+		ORDER BY j.id`, export != nil)
 	if err != nil {
 		return p, err
 	}
@@ -129,16 +160,34 @@ func (s *Store) PreviewReclassify(ctx context.Context) (ReclassPreview, error) {
 	p.locationChanges = map[int64]bool{}
 	for rows.Next() {
 		var id, companyID int64
+		var published bool
 		var title, department, team, cause string
 		var locations []string
 		var labels HoldLabels
 		var body []byte
 		if err := rows.Scan(&id, &companyID, &title, &department, &team, &labels.Domains, &labels.Subdomains,
 			&labels.Unsure, &body, &locations, &labels.CountryCodes, &labels.RemoteScope, &labels.LocationUnknown,
-			&labels.WorkMode, &labels.JobType, &cause); err != nil {
+			&labels.WorkMode, &labels.JobType, &cause, &published); err != nil {
 			return p, err
 		}
 		d := classifyStored(title, department, team, locations, labels, body, cohorts[companyID])
+		if export != nil {
+			row := struct {
+				ID        int64           `json:"id"`
+				Title     string          `json:"title"`
+				Published bool            `json:"published"`
+				Old       previewDecision `json:"old"`
+				New       previewDecision `json:"new"`
+			}{
+				ID: id, Title: title, Published: published,
+				Old: previewLabels(true, labels.Unsure, cause, labels.Domains, labels.Subdomains),
+				New: previewLabels(d.Keep, d.Unsure, d.Reason, d.Domains, d.Subdomains),
+			}
+			if err := export.Encode(row); err != nil {
+				return p, err
+			}
+			continue
+		}
 		p.before.add(labels.Domains, labels.Subdomains, cause)
 		if !d.Keep {
 			p.Dropped++
