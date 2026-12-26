@@ -60,7 +60,9 @@ final class MatchingJobsController {
       return ResponseEntity.status(e.status)
           .header("Retry-After", Long.toString(e.retryAfter))
           .body(Map.of("code", e.code, "retryAfter", e.retryAfter));
-    return ResponseEntity.status(e.status).body(Map.of("code", e.code));
+    var reply = ResponseEntity.status(e.status);
+    if (e instanceof Profiles.SkillsRequired) reply.header("X-Matching-Needs-Skills", "1");
+    return reply.body(Map.of("code", e.code));
   }
 
   @ExceptionHandler(Exception.class)
