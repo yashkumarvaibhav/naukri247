@@ -143,6 +143,10 @@ func measureRoleRefresh(t *testing.T) {
 		start := time.Now()
 		limited, cancel := context.WithTimeout(ctx, hangLimit)
 		n, err := worker.RefreshRoles(limited, testModel, testRecipe)
+		// Scratch regression: read each written role back individually.
+		for id := 1; id <= n && err == nil; id++ {
+			_, err = pool.Exec(limited, "SELECT best FROM jobs.job_roles WHERE job_id=$1", id)
+		}
 		cancel()
 		elapsed := time.Since(start)
 		got := trips.Load()
