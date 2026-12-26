@@ -49,14 +49,14 @@ type jobState struct {
 	ownCareer bool
 }
 
-func (p jobState) stateDate(v any, depth int) {
+func (p jobState) stateDate(v any, depth int, jobRecord bool) {
 	if depth > 18 {
 		return
 	}
 	switch x := v.(type) {
 	case []any:
 		for _, item := range x {
-			p.stateDate(item, depth+1)
+			p.stateDate(item, depth+1, false)
 		}
 	case map[string]any:
 		val := func(keys ...string) string {
@@ -82,7 +82,7 @@ func (p jobState) stateDate(v any, depth int) {
 		if base, err := url.Parse(p.ApplyURL); err == nil {
 			if addr != "" {
 				if u, err := base.Parse(addr); err == nil {
-					matchURL = normalize.ApplyURL(u.String()) == normalize.ApplyURL(p.ApplyURL)
+					matchURL = !p.SharedApply && normalize.ApplyURL(p.ApplyURL) != "" && normalize.ApplyURL(u.String()) == normalize.ApplyURL(p.ApplyURL)
 				}
 			}
 			if slug != "" {
@@ -95,7 +95,7 @@ func (p jobState) stateDate(v any, depth int) {
 			}
 		}
 		titleMatch := title != "" && strings.EqualFold(title, p.Title)
-		identified := matchID || matchURL || matchSlug && titleMatch || titleMatch && id == "" && addr == "" && slug == "" && (typ == "JobPosting" || val("jobTitle", "job_title") != "")
+		identified := matchID || matchURL || matchSlug && titleMatch || titleMatch && id == "" && addr == "" && slug == "" && (typ == "JobPosting" || val("jobTitle", "job_title") != "" || p.ownCareer && jobRecord)
 		if (typ == "" || typ == "JobPosting" || typ == "https://schema.org/JobPosting") && (title == "" || titleMatch) && (slug == "" || matchSlug) && (addr == "" || matchURL) && identified {
 			p.PublicationFields("state.", x)
 			if p.ownCareer && (titleMatch || matchID) {
@@ -107,7 +107,7 @@ func (p jobState) stateDate(v any, depth int) {
 			case "related_jobs", "recent_jobs", "similar_jobs", "recommended_jobs", "relatedjobs", "recommendedjobs", "similarjobs", "recentjobs", "recommendations", "related", "articles", "footer":
 				continue
 			}
-			p.stateDate(child, depth+1)
+			p.stateDate(child, depth+1, key == "job" || key == "jobDetail" || key == "jobPosting")
 		}
 	}
 }
@@ -170,7 +170,7 @@ func (p jobState) flightDates(stream string) {
 				dec := json.NewDecoder(strings.NewReader(stream[start : i+1]))
 				dec.UseNumber()
 				if dec.Decode(&data) == nil {
-					p.stateDate(data, 0)
+					p.stateDate(data, 0, false)
 				}
 			}
 		}

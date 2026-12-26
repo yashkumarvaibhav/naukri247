@@ -186,7 +186,7 @@ func (p jobState) read(root *html.Node) {
 									weak.OfferDate("page.datePublished", raw)
 								}
 							}
-							p.stateDate(v, 0)
+							p.stateDate(v, 0, false)
 						}
 					}
 				}

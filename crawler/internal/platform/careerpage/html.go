@@ -79,6 +79,7 @@ func visible(n *html.Node) string {
 // Emit text in document order. Heading boundaries are recorded before proof,
 // so a section missing an apply action cannot use the next section's action.
 type section struct {
+	scripts                      []*html.Node
 	card                         jobCard
 	dates                        platform.Posting
 	name, exp, place, titlePlace string
@@ -115,6 +116,10 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 	s := &section{}
 	all := []*section{s}
 	walk(root, func(n *html.Node) bool {
+		if split && s.name != "" && n.Type == html.ElementNode && n.Data == "script" {
+			s.scripts = append(s.scripts, n)
+			return false
+		}
 		if ignored(n) || n.Type == html.ElementNode && n.Data == "header" && attr(n, "role") == "banner" {
 			return false
 		}
@@ -387,6 +392,11 @@ func (src Source) inline(body []byte, raw string, get loader) (platform.Result, 
 		p.Title, p.ApplyURL, p.SharedApply, p.DescriptionPlain, p.Experience = s.name, raw, true, text, exp
 		locateAll(&p, locs)
 		identify(&p)
+		if !linked {
+			for _, script := range s.scripts {
+				p.CareerDates(script)
+			}
+		}
 		if linked {
 			link := s.card.link
 			if link == "" || seen[normalize.ApplyURL(link)] {
