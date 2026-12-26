@@ -208,3 +208,14 @@ func TestEmptyLabelCannotBorrowDeadline(t *testing.T) {
 		}
 	}
 }
+
+func TestInlineJobStateFallback(t *testing.T) {
+	body := `<article><h2>Data Engineer</h2><p>Requirements: SQL. Apply now</p>
+ <script type="application/json">{"job":{"title":"Data Engineer","created_at":"2018-02-03"},"related":[{"title":"Data Engineer","created_at":"2010-05-06"}]}</script></article>
+ <article><h2>QA Engineer</h2><p>Requirements: automation. Apply now</p>
+ <script type="application/json">{"job":{"title":"Other Engineer","createdAt":"2024-02-03"}}</script></article>`
+	r := parse(t, "page", body, nil)
+	if len(r.Postings) != 2 || r.Postings[0].PostedAt == nil || r.Postings[0].PostedAt.Year() != 2018 || r.Postings[1].PostedAt != nil {
+		t.Fatal(r)
+	}
+}

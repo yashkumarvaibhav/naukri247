@@ -182,3 +182,11 @@ func TestRepostOrderAndFallback(t *testing.T) {
 		}
 	}
 }
+
+func TestCreationIsNotGenericPublication(t *testing.T) {
+	p := Posting{Title: "QA Engineer", SourceJobID: "2"}
+	p.DetailDates([]byte(`<script type="application/json">{"jobId":"2","title":"QA Engineer","createdAt":"2016-04-02"}</script>`))
+	if p.PostedAt != nil {
+		t.Fatal(p)
+	}
+}
