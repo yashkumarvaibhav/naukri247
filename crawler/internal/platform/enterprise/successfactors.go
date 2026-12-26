@@ -319,6 +319,7 @@ func htmlDetailAt(data []byte, p *platform.Posting, address string) error {
 	var desc strings.Builder
 	var pageTitle, pageID, canonical, plainLocation string
 	var posted, visible *time.Time
+	var structured []*dom.Node
 	var scripts strings.Builder
 	var layoutTokens, placeTokens []*dom.Node
 	for n := range doc.Descendants() {
@@ -347,8 +348,8 @@ func htmlDetailAt(data []byte, p *platform.Posting, address string) error {
 			}
 		}
 		key := strings.ToLower(attr(n, "itemprop"))
-		if p.PostedAt == nil && posted == nil && n.Data == "script" && attr(n, "type") == "application/ld+json" && n.FirstChild != nil {
-			posted = jobPostingDate(n.FirstChild.Data, n, locale)
+		if p.PostedAt == nil && n.Data == "script" && attr(n, "type") == "application/ld+json" && n.FirstChild != nil {
+			structured = append(structured, n)
 		}
 		if slices.Contains(strings.Fields(attr(n, "class")), "joblayouttoken-label") {
 			label := strings.ToLower(strings.TrimSuffix(text(n), ":"))
@@ -483,9 +484,17 @@ func htmlDetailAt(data []byte, p *platform.Posting, address string) error {
 		p.RequisitionID = pageID
 	}
 	if p.PostedAt == nil {
-		p.PostedAt = posted
-		if p.PostedAt == nil {
-			p.PostedAt = visible
+		for _, field := range structured {
+			jobPostingDates(p, field, locale)
+		}
+		if posted != nil {
+			p.OfferDate("sf.datePosted", posted.Format(time.DateOnly))
+		}
+		if visible != nil {
+			p.OfferDate("sf.postingLabel", visible.Format(time.DateOnly))
+		}
+		if p.PostedAt == nil && !p.DateConflict {
+			p.JobDates(doc)
 		}
 	}
 	p.DescriptionHTML = desc.String()
@@ -570,34 +579,43 @@ func applyTokenConfig(script string, tokens []*dom.Node, p *platform.Posting, pa
 	}
 }
 
-// Only JobPosting datePosted is publication evidence. A page can also
-// describe the company, a breadcrumb trail or an unrelated article.
-func jobPostingDate(raw string, field *dom.Node, locale string) *time.Time {
+// Bind structured dates to the job after the detail has established
+// its title. A single anonymous JobPosting can supply the date too.
+func jobPostingDates(p *platform.Posting, field *dom.Node, locale string) {
 	type item struct {
-		Type       string `json:"@type"`
-		DatePosted string
-		Graph      []item `json:"@graph"`
+		platform.PublicationAliases
+		Type              string `json:"@type"`
+		Title, DatePosted string
+		Graph             []item `json:"@graph"`
 	}
+	raw := field.FirstChild.Data
 	var nodes []item
 	if strings.HasPrefix(strings.TrimSpace(raw), "[") {
 		if json.Unmarshal([]byte(raw), &nodes) != nil {
-			return nil
+			return
 		}
 	} else {
 		var root item
 		if json.Unmarshal([]byte(raw), &root) != nil {
-			return nil
+			return
 		}
 		nodes = append(nodes, root)
 	}
+	var jobs []item
 	for len(nodes) > 0 {
 		n := nodes[0]
 		nodes = append(nodes[1:], n.Graph...)
 		if n.Type == "JobPosting" {
-			if t := sfDate(n.DatePosted, field, locale); t != nil {
-				return t
-			}
+			jobs = append(jobs, n)
 		}
 	}
-	return nil
+	for _, n := range jobs {
+		if !strings.EqualFold(n.Title, p.Title) && (n.Title != "" || len(jobs) != 1) {
+			continue
+		}
+		n.ApplyDates(p)
+		if t := sfDate(n.DatePosted, field, locale); t != nil {
+			p.OfferDate("sf.jsonld.datePosted", t.Format(time.DateOnly))
+		}
+	}
 }

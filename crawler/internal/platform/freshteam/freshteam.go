@@ -184,16 +184,24 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 		return err
 	}
 	jobs, broken := jsonld.ParseJobPostings(string(body), link, time.Now())
-	if broken || len(jobs) != 1 || jobs[0].DescriptionPlain == "" {
-		return fmt.Errorf("%w: missing Freshteam JobPosting detail", platform.ErrInvalidPortal)
+	var detail *platform.Posting
+	for i := range jobs {
+		if canonicalJobID(portal, jobs[i].ApplyURL) != id {
+			continue
+		}
+		if detail != nil {
+			return fmt.Errorf("%w: ambiguous Freshteam detail", platform.ErrInvalidPortal)
+		}
+		detail = &jobs[i]
 	}
-	detail := jobs[0]
-	if canonicalJobID(portal, detail.ApplyURL) != id {
-		return fmt.Errorf("%w: Freshteam detail differs from list identity", platform.ErrInvalidPortal)
+	if broken || detail == nil || detail.DescriptionPlain == "" {
+		return fmt.Errorf("%w: missing matching Freshteam JobPosting", platform.ErrInvalidPortal)
 	}
 	p.RequisitionID = detail.RequisitionID
-	p.MergeDate(detail)
-	p.DetailDates(body)
+	p.MergeDate(*detail)
+	if len(jobs) == 1 {
+		p.DetailDates(body)
+	}
 	p.LabelledDates(detail.DescriptionPlain)
 	p.DescriptionHTML, p.DescriptionPlain = detail.DescriptionHTML, detail.DescriptionPlain
 	p.Employment, p.NeedsDetail = detail.Employment, false

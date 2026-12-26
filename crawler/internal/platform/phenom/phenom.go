@@ -339,9 +339,7 @@ func applyDetail(body []byte, page string, p *platform.Posting) error {
 }
 
 func useDetail(p, detail *platform.Posting) error {
-	if detail.PostedAt != nil {
-		p.OfferDate("detail.posted", detail.PostedAt.Format(time.RFC3339Nano))
-	}
+	p.MergeDate(*detail)
 	p.DescriptionHTML, p.DescriptionPlain = detail.DescriptionHTML, detail.DescriptionPlain
 	if detail.Employment != "" {
 		p.Employment = detail.Employment

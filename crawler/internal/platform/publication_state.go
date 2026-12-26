@@ -94,7 +94,7 @@ func (p *Posting) stateDate(v any, depth int) {
 		}
 		for key, child := range x {
 			switch strings.ToLower(key) {
-			case "relatedjobs", "recommendedjobs", "similarjobs", "recentjobs", "recommendations", "related", "articles", "footer":
+			case "related_jobs", "recent_jobs", "similar_jobs", "recommended_jobs", "relatedjobs", "recommendedjobs", "similarjobs", "recentjobs", "recommendations", "related", "articles", "footer":
 				continue
 			}
 			p.stateDate(child, depth+1)
