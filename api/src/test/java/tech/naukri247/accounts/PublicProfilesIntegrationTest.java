@@ -1667,11 +1667,11 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     assertFalse(SENT_MAILS.stream().anyMatch(m -> m.to().equals("pp-pm-locked@example.test")));
     assertFalse(SENT_MAILS.stream().anyMatch(m -> m.to().equals(already.email)));
     assertFalse(SENT_MAILS.stream().anyMatch(m -> m.to().equals(susp.email)));
-    assertEquals(
-        "done",
-        json(send("GET", "/api/admin/privacy-mail", owner.token, ownerAdmin, null, Map.of()))
-            .path("state")
-            .asString());
+    String freshOwnerAdmin = AdminTestSessions.mint(db, accounts, owner.token);
+    var doneRes =
+        send("GET", "/api/admin/privacy-mail", owner.token, freshOwnerAdmin, null, Map.of());
+    assertEquals(200, doneRes.statusCode());
+    assertEquals("done", json(doneRes).path("state").asString());
   }
 
   @Test
