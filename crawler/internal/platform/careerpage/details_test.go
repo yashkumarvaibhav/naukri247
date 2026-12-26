@@ -92,3 +92,24 @@ func TestJobDateBoundaries(t *testing.T) {
 		}
 	}
 }
+
+func TestRepeatedTitleAndIsolatedProof(t *testing.T) {
+	const title = "Backend Engineer"
+	const origin = "https://jobs.lilac.example/openings/detail?id="
+	list := vacancy(title, 7) + vacancy(title, 8) + vacancy("Data Engineer", 9)
+	r := parse(t, "page", list, map[string]string{
+		origin + "7": fullRole(title),
+		origin + "8": fullRole(title),
+		origin + "9": "<h1>Data Engineer</h1><p>Location: Pune</p>" + fullRole("Other Engineer"),
+	})
+	if !r.Truncated || len(r.Postings) != 2 || r.Postings[0].SourceJobID == r.Postings[1].SourceJobID || r.Postings[1].ApplyURL != origin+"8" {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestDatesStayInInlineJob(t *testing.T) {
+	r := parse(t, "page", `<div><h2>Backend Engineer</h2><span itemprop="datePosted" content="2017-02-03"></span><p>Requirements: Go. Apply now</p></div><div><h2>Frontend Engineer</h2><p>Requirements: React. Apply now</p></div><footer>Posted on 2026-01-01</footer>`, nil)
+	if len(r.Postings) != 2 || r.Postings[0].PostedAt == nil || r.Postings[0].PostedAt.Year() != 2017 || r.Postings[1].PostedAt != nil {
+		t.Fatal(r)
+	}
+}
