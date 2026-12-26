@@ -333,11 +333,25 @@ func (src Source) inline(body []byte, raw string, get loader) (platform.Result, 
 	pageApply := hasPageApply(parts)
 	attempts := 0
 	seen := map[string]bool{}
+	identities := map[string]bool{}
 	for _, s := range parts[1:] {
 		text := strings.TrimSpace(s.body.String())
 		locs := sectionLocations(text, s.place, s.titlePlace)
 		hasEvidence := duties.MatchString(text) || experienceCue.MatchString(text) || jobTypeCue.MatchString(text) || len(locs) > 0
-		linked := s.card.heading != nil && !duties.MatchString(text) && len(text) < 500
+		linked := s.card.heading != nil
+		if linked {
+			// A listing ends at the edge of its own card even if the next
+			// sibling is unrelated text rather than another recognized title.
+			local := sections(s.card.root, true, map[*html.Node]jobCard{s.card.heading: s.card})
+			if len(local) != 2 {
+				out.Truncated = true
+				continue
+			}
+			s = local[1]
+			text = strings.TrimSpace(s.body.String())
+			locs = sectionLocations(text, s.place, s.titlePlace)
+			linked = !duties.MatchString(text) && len(text) < 500
+		}
 		if !linked && (!hasEvidence || (!pageApply && !s.action && !apply.MatchString(text))) {
 			out.Truncated = true
 			continue
@@ -358,8 +372,13 @@ func (src Source) inline(body []byte, raw string, get loader) (platform.Result, 
 				continue
 			}
 			seen[link] = true
+			if identities[p.SourceJobID] {
+				p.SourceJobID = digest(p.SourceJobID, normalize.ApplyURL(link))
+			}
+			identities[p.SourceJobID] = true
 			p.ApplyURL, p.SharedApply, p.DescriptionPlain = link, false, ""
 			p.ListSignature = digest(link, p.SourceJobID, visible(s.card.root))
+			p.JobDates(s.card.root)
 			ok, err := src.loadDetail(&p, true, get, &attempts)
 			if err != nil {
 				return platform.Result{}, err
@@ -699,7 +718,7 @@ func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
 	if err != nil {
 		return false
 	}
-	if nonCareer(root) {
+	if nonCareer(root) || !scopeDetail(root, p.Title) {
 		return false
 	}
 	s := sections(root, false, nil)[0]
@@ -765,11 +784,7 @@ func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
 					d.Locations = p.Locations
 				}
 				d.ApplyURL = p.ApplyURL
-				if p.DateConflict {
-					d.DateConflict, d.DateEvidence, d.PostedAt = true, p.DateEvidence, nil
-				} else if p.PostedAt != nil {
-					d.OfferDate(p.DateEvidence, p.PostedAt.Format(time.RFC3339Nano))
-				}
+				d.MergeDate(*p)
 				d.JobDates(root)
 				d.LabelledDates(text)
 				if d.Experience == "" {

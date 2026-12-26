@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"golang.org/x/net/html"
 )
 
@@ -23,10 +24,14 @@ func findCard(a *html.Node, raw string) jobCard {
 	if !detailButton.MatchString(visible(a)) {
 		return jobCard{}
 	}
+	href := strings.ToLower(attr(a, "href"))
 	link := resolve(raw, attr(a, "href"))
+	if href == "" || strings.HasPrefix(href, "#") || strings.HasPrefix(href, "javascript:") || link == raw {
+		return jobCard{}
+	}
 	base, _ := url.Parse(raw)
 	u, _ := url.Parse(link)
-	if link == raw || link == "" || !strings.EqualFold(u.Host, base.Host) || badPath.MatchString(u.Path) {
+	if link == "" || !strings.EqualFold(u.Host, base.Host) || badPath.MatchString(u.Path) {
 		link = ""
 	}
 	for n, i := a.Parent, 0; n != nil && i < 7; n, i = n.Parent, i+1 {
@@ -89,4 +94,34 @@ func pageCards(root *html.Node, raw string) map[*html.Node]jobCard {
 		return true
 	})
 	return found
+}
+
+// Discard recommendation panels before checking duties, application
+// evidence, or dates. Reject a second independent job heading instead of
+// concatenating two vacancies into one successful detail.
+func scopeDetail(root *html.Node, title string) bool {
+	var remove []*html.Node
+	valid := true
+	walk(root, func(n *html.Node) bool {
+		if n.Type != html.ElementNode {
+			return true
+		}
+		if ignored(n) {
+			return false
+		}
+		if n.Data == "h1" || n.Data == "h2" || n.Data == "h3" || n.Data == "h4" {
+			if info := parseTitle(visible(n)); info.title != "" && !titlesMatch(info.title, title) {
+				valid = false
+			}
+		}
+		if platform.OtherJobs(n, title) {
+			remove = append(remove, n)
+			return false
+		}
+		return true
+	})
+	for _, n := range remove {
+		n.Parent.RemoveChild(n)
+	}
+	return valid
 }

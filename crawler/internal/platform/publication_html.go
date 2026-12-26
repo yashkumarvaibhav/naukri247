@@ -3,11 +3,9 @@ package platform
 import (
 	"bytes"
 	"encoding/json"
-	"net/url"
 	"regexp"
 	"strings"
 
-	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
 	"golang.org/x/net/html"
 )
 
@@ -31,8 +29,40 @@ func dateText(n *html.Node) string {
 }
 
 var dateClass = regexp.MustCompile(`(?i)(?:^|[ _-])(?:date[-_]?posted|post(?:ed|ing)?[-_]?date|published[-_]?on|posted[-_]?on|posted|published)(?:$|[ _-])`)
-var isoDay = regexp.MustCompile(`^\d{4}-\d\d-\d\d$`)
-var metaBlock = regexp.MustCompile(`(?i)(?:meta|job[-_ ]?(?:info|details|header|data)|posting[-_ ]?info)`)
+var fullDay = regexp.MustCompile(`(?i)^` + calendarPattern + `$`)
+var otherJobs = regexp.MustCompile(`(?i)\b(?:similar|related|recommended|recent|other|more|latest|suggested)[- _]+(?:jobs?|openings?|roles?|positions?|vacancies|opportunities)\b`)
+var roleHeading = regexp.MustCompile(`(?i)\b(?:engineer|developer|designer|manager|analyst|consultant|architect|scientist|specialist|intern|tester|executive|lead|administrator)\b`)
+
+// OtherJobs identifies a separate listing region before any of its text,
+// microdata or actions can leak into this job.
+func OtherJobs(n *html.Node, title string) bool {
+	if n.Type != html.ElementNode {
+		return false
+	}
+	if otherJobs.MatchString(attribute(n, "id") + " " + attribute(n, "class")) {
+		return true
+	}
+	if n.Data == "h2" || n.Data == "h3" || n.Data == "h4" {
+		return otherJobs.MatchString(dateText(n))
+	}
+	if n.Data != "section" && n.Data != "article" && n.Data != "div" && n.Data != "li" {
+		return false
+	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type != html.ElementNode {
+			continue
+		}
+		switch c.Data {
+		case "h1", "h2", "h3", "h4", "strong", "a":
+			text := dateText(c)
+			if otherJobs.MatchString(text) || roleHeading.MatchString(text) && !strings.EqualFold(text, title) && len(text) < 110 {
+				return true
+			}
+		}
+		break
+	}
+	return false
+}
 
 // PublicationNode examines just this element. Its caller owns the section
 // boundary. A bare time can equally well mean a deadline.
@@ -47,7 +77,7 @@ func (p *Posting) PublicationNode(n *html.Node) {
 	}
 	for _, key := range []string{"itemprop", "name", "property"} {
 		switch strings.ToLower(attribute(n, key)) {
-		case "dateposted", "job:date_posted", "job:posted_time", "job:published_time", "posting_date", "date_posted", "jobpostingdate", "datepublished", "article:published_time", "published_time":
+		case "dateposted", "job:date_posted", "job:posted_time", "job:published_time", "posting_date", "date_posted", "jobpostingdate", "published_time":
 			v := attribute(n, "content")
 			if v == "" {
 				v = attribute(n, "datetime")
@@ -77,8 +107,7 @@ func (p *Posting) PublicationNode(n *html.Node) {
 	}
 }
 
-// HeadingDate accepts an unlabelled ISO day only immediately below the
-// identified heading, inside the job metadata, before the description.
+// HeadingDate accepts only the whole date in the very next sibling.
 func (p *Posting) HeadingDate(h *html.Node) {
 	for n := h.NextSibling; n != nil; n = n.NextSibling {
 		if n.Type == html.CommentNode || n.Type == html.TextNode && strings.TrimSpace(n.Data) == "" {
@@ -87,88 +116,58 @@ func (p *Posting) HeadingDate(h *html.Node) {
 		if n.Type != html.ElementNode {
 			return
 		}
-		if !metaBlock.MatchString(attribute(n, "class") + " " + attribute(h.Parent, "class")) {
+		if n.Data == "section" || n.Data == "article" || n.Data == "footer" || n.Data == "aside" || n.Data == "nav" || n.Data == "script" || n.Data == "a" {
 			return
 		}
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			if c.Type == html.TextNode && strings.TrimSpace(c.Data) == "" {
-				continue
-			}
-			v := strings.TrimSpace(c.Data)
-			if c.Type == html.ElementNode {
-				v = dateText(c)
-			}
-			if isoDay.MatchString(v) {
-				p.OfferDate("heading.iso", v)
-			}
-			return
-		}
-		return
-	}
-}
-
-func (p *Posting) stateDate(v any, depth int) {
-	if depth > 18 {
-		return
-	}
-	switch x := v.(type) {
-	case []any:
-		for _, item := range x {
-			p.stateDate(item, depth+1)
-		}
-	case map[string]any:
-		val := func(keys ...string) string {
-			for _, key := range keys {
-				switch s := x[key].(type) {
-				case string:
-					if s != "" {
-						return strings.TrimSpace(s)
-					}
-				case json.Number:
-					return s.String()
+		if v := dateText(n); fullDay.MatchString(v) {
+			p.OfferDate("heading.date", v)
+		} else if strings.Contains(strings.ToLower(attribute(n, "class")), "meta") {
+			for c := n.FirstChild; c != nil; c = c.NextSibling {
+				if c.Type == html.TextNode && strings.TrimSpace(c.Data) == "" {
+					continue
 				}
-			}
-			return ""
-		}
-		typ := val("@type")
-		title := val("jobTitle", "title", "postingTitle", "Posting_Title")
-		id := val("jobId", "jobID", "id", "requisitionId", "reqId")
-		addr := val("url", "jobUrl", "applyUrl")
-		matchURL := false
-		if base, err := url.Parse(p.ApplyURL); err == nil && addr != "" {
-			if u, err := base.Parse(addr); err == nil {
-				matchURL = normalize.ApplyURL(u.String()) == normalize.ApplyURL(p.ApplyURL)
+				if c.Type == html.ElementNode && fullDay.MatchString(dateText(c)) {
+					p.OfferDate("heading.date", dateText(c))
+				}
+				break
 			}
 		}
-		matchID := id != "" && (id == p.SourceJobID || id == p.RequisitionID)
-		if (typ == "" || typ == "JobPosting" || typ == "https://schema.org/JobPosting") && (title == "" || strings.EqualFold(title, p.Title)) &&
-			(matchID || matchURL && id == "" || title != "" && addr == "" && id == "" && (typ == "JobPosting" || val("jobTitle") != "")) {
-			p.OfferDate("original.state", val("firstPublishedAt", "first_published", "originalPostingDate"))
-			for _, key := range []string{"datePosted", "publishedAt", "publishedOn", "postedAt", "postedOn", "postingDate", "postedDate", "datePublished"} {
-				p.OfferDate("state."+key, val(key))
-			}
-		}
-		for key, child := range x {
-			switch strings.ToLower(key) {
-			case "relatedjobs", "recommendedjobs", "similarjobs", "recommendations", "related", "articles", "footer":
-				continue
-			}
-			p.stateDate(child, depth+1)
-		}
+		return
 	}
 }
 
 // JobDates is for one verified job container, never the whole board.
 func (p *Posting) JobDates(root *html.Node) {
+	var flight strings.Builder
+	var weak Posting
+	single := root.Type == html.DocumentNode
 	var visit func(*html.Node)
 	visit = func(n *html.Node) {
 		if n.Type == html.ElementNode {
+			if n != root && OtherJobs(n, p.Title) {
+				return
+			}
 			switch n.Data {
+			case "meta", "time", "span":
+				for _, key := range []string{"property", "itemprop", "name"} {
+					switch strings.ToLower(attribute(n, key)) {
+					case "article:published_time", "datepublished":
+						v := attribute(n, "content")
+						if v == "" {
+							v = attribute(n, "datetime")
+						}
+						if v == "" {
+							v = dateText(n)
+						}
+						weak.OfferDate("page."+attribute(n, key), v)
+					}
+				}
 			case "nav", "footer", "aside", "template", "style", "noscript", "address":
 				return
 			case "script":
 				if n.FirstChild != nil {
 					raw := strings.TrimSpace(n.FirstChild.Data)
+					appendFlight(&flight, raw)
 					if _, tail, ok := strings.Cut(raw, "="); ok && strings.HasPrefix(raw, "window.") {
 						raw = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(tail), ";"))
 					}
@@ -177,6 +176,11 @@ func (p *Posting) JobDates(root *html.Node) {
 						d := json.NewDecoder(strings.NewReader(raw))
 						d.UseNumber()
 						if d.Decode(&v) == nil {
+							if obj, ok := v.(map[string]any); ok && obj["@type"] == "WebPage" {
+								if raw, ok := obj["datePublished"].(string); ok {
+									weak.OfferDate("page.datePublished", raw)
+								}
+							}
 							p.stateDate(v, 0)
 						}
 					}
@@ -190,10 +194,17 @@ func (p *Posting) JobDates(root *html.Node) {
 			p.PublicationNode(n)
 		}
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if c.Type == html.ElementNode && (c.Data == "h2" || c.Data == "h3" || c.Data == "h4") && OtherJobs(c, p.Title) {
+				break
+			}
 			visit(c)
 		}
 	}
 	visit(root)
+	p.flightDates(flight.String())
+	if single && p.PostedAt == nil && !p.DateConflict {
+		p.MergeDate(weak)
+	}
 }
 
 func (p *Posting) DetailDates(body []byte) {

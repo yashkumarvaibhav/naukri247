@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
@@ -100,8 +99,8 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	if filled.Department != "" {
 		p.Department = filled.Department
 	}
-	if filled.SourceJobID == p.SourceJobID && filled.PostedAt != nil {
-		p.OfferDate(filled.DateEvidence, filled.PostedAt.Format(time.RFC3339Nano))
+	if filled.SourceJobID == p.SourceJobID {
+		p.MergeDate(filled)
 	}
 	if filled.Team != "" {
 		p.Team = filled.Team

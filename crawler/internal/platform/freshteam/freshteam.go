@@ -192,12 +192,7 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 		return fmt.Errorf("%w: Freshteam detail differs from list identity", platform.ErrInvalidPortal)
 	}
 	p.RequisitionID = detail.RequisitionID
-	if detail.PostedAt != nil {
-		p.OfferDate(detail.DateEvidence, detail.PostedAt.Format(time.RFC3339Nano))
-	}
-	if detail.DateConflict {
-		p.DateConflict, p.DateEvidence, p.PostedAt = true, detail.DateEvidence, nil
-	}
+	p.MergeDate(detail)
 	p.DetailDates(body)
 	p.LabelledDates(detail.DescriptionPlain)
 	p.DescriptionHTML, p.DescriptionPlain = detail.DescriptionHTML, detail.DescriptionPlain
