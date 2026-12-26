@@ -29,9 +29,25 @@ func TestStoredCareerCardAndRecovery(t *testing.T) {
 			if mode.Load() > 0 {
 				action = `<a href="/job?id=8">View More</a>`
 			}
+			switch mode.Load() {
+			case 4:
+				action = `<a href="/work/8">Apply now</a>`
+			case 5:
+				action = `<a href="/work/8">View &amp; Apply</a>`
+			case 6:
+				action = `<a href="/work/8">Apply →</a>`
+			}
 			_, _ = io.WriteString(w, `<div><div>Backend Engineer</div><p>Location: Pune</p>`+action+`</div>`)
-		case "/job?id=8":
+		case "/job?id=8", "/work/8":
 			calls.Add(1)
+			if mode.Load() == 4 {
+				_, _ = io.WriteString(w, "<h1>Backend Engineer</h1><form>Submit application</form>")
+				return
+			}
+			if mode.Load() == 6 {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
 			date := ""
 			switch mode.Load() {
 			case 2:
@@ -104,5 +120,35 @@ func TestStoredCareerCardAndRecovery(t *testing.T) {
 	if err := db.QueryRow(ctx, `SELECT j.posted_at=s.source_posted_at AND q.posted_on=DATE '2020-03-04' AND s.missed_runs=1 AND s.last_seen_at=$1 AND b.last_ok_at=$2 AND j.first_seen_at=$3
  FROM jobs.job_sources s JOIN jobs.jobs j ON j.id=s.job_id JOIN jobs.job_search q ON q.job_id=j.id JOIN jobs.boards b ON b.id=s.board_id WHERE s.id=$4`, checked, okAt, first, source).Scan(&consistent); err != nil || !consistent {
 		t.Fatal("date or observation drift", err)
+	}
+
+	// A changed card can move between inline and proved details without
+	// changing the hold or recreating the source. Read each warm state twice.
+	for _, step := range []struct {
+		mode      int32
+		wantCalls int32
+		wantURL   string
+		wantText  string
+	}{
+		{4, 1, b.Token, "Apply now"},
+		{5, 1, "https://careers.lilac.example/work/8", "PostgreSQL"},
+		{6, 2, "https://careers.lilac.example/work/8", "PostgreSQL"},
+	} {
+		mode.Store(step.mode)
+		calls.Store(0)
+		run()
+		run()
+		if calls.Load() != step.wantCalls {
+			t.Fatalf("mode %d requests %d", step.mode, calls.Load())
+		}
+		if err := db.QueryRow(ctx, `SELECT j.apply_url,j.description
+ FROM jobs.job_sources s JOIN jobs.jobs j ON j.id=s.job_id JOIN jobs.publication_holds h ON h.job_id=j.id AND h.active
+ WHERE s.id=$1 AND j.id=$2 AND s.source_job_id=$3 AND j.first_seen_at=$4 AND j.posted_at='2020-03-04'::timestamptz
+ AND (SELECT count(*) FROM jobs.job_sources)=1`, source, job, key, first).Scan(&address, &body); err != nil {
+			t.Fatalf("mode %d: %v", step.mode, err)
+		}
+		if address != step.wantURL || !strings.Contains(gunzipDescription(t, body), step.wantText) {
+			t.Fatalf("mode %d: %s %s", step.mode, address, gunzipDescription(t, body))
+		}
 	}
 }
