@@ -325,7 +325,9 @@ final class AlertPublisher {
           String tbl = table(claim.defaultSchedule);
           if (OwnerId.matches(environment.getProperty(OwnerId.PROPERTY), claim.user)) {
             accounts.db.update(
-                "UPDATE " + tbl + " SET claim_id=NULL, claim_until=NULL WHERE user_id=? AND claim_id=?",
+                "UPDATE "
+                    + tbl
+                    + " SET claim_id=NULL, claim_until=NULL WHERE user_id=? AND claim_id=?",
                 claim.user,
                 claim.id);
             return null;
@@ -372,7 +374,8 @@ final class AlertPublisher {
             accounts.db.update(
                 "UPDATE "
                     + tbl
-                    + " SET judge_until=?,next_check_at=?,claim_id=NULL,claim_until=NULL WHERE user_id=?",
+                    + " SET judge_until=?,next_check_at=?,claim_id=NULL,claim_until=NULL WHERE"
+                    + " user_id=?",
                 deadline,
                 deadline,
                 claim.user);
@@ -469,7 +472,8 @@ final class AlertPublisher {
             accounts.db.update(
                 "UPDATE "
                     + tbl
-                    + " SET last_sent_at=? WHERE user_id=? AND consent_id=? AND checkpoint_attempt_id=?",
+                    + " SET last_sent_at=? WHERE user_id=? AND consent_id=? AND"
+                    + " checkpoint_attempt_id=?",
                 accounts.now(),
                 claim.user,
                 claim.consent,
@@ -480,8 +484,8 @@ final class AlertPublisher {
                 "UPDATE "
                     + tbl
                     + " SET seen_through_id=?,next_check_at=?,checkpoint_attempt_id=NULL,judge_until=?,"
-                    + " claim_id=NULL,claim_until=NULL"
-                    + " WHERE user_id=? AND consent_id=? AND checkpoint_attempt_id=?",
+                    + " claim_id=NULL,claim_until=NULL WHERE user_id=? AND consent_id=? AND"
+                    + " checkpoint_attempt_id=?",
                 attempt.after,
                 accounts.after(outcome.equals("rejected") ? Duration.ofHours(1) : ATTEMPT_SPACING),
                 attempt.judgeUntil,

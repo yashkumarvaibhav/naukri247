@@ -4,8 +4,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * The single place in the API that answers whether an account may receive daily job alert mails.
- * Separate from the person's own on/off choice. Today: yes for all accounts. Later: paying
- * accounts only.
+ * Separate from the person's own on/off choice. Today: yes for all accounts. Later: paying accounts
+ * only.
  */
 @Component
 class AlertEntitlement {

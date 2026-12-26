@@ -33,7 +33,8 @@ final class Consent {
       // locked out or asked again after switching back off.
       return !Boolean.TRUE.equals(
           a.db.queryForObject(
-              "SELECT EXISTS (SELECT FROM app.account_consent WHERE user_id=? AND terms_version>=?)",
+              "SELECT EXISTS (SELECT FROM app.account_consent WHERE user_id=? AND"
+                  + " terms_version>=?)",
               Boolean.class,
               id,
               TERMS));

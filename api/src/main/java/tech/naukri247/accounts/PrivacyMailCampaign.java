@@ -237,8 +237,9 @@ final class PrivacyMailCampaign {
           LocalDate today = Jobs.istDay(now);
           var campaign =
               accounts.db.queryForMap(
-                  "SELECT state, CASE WHEN ist_day = ? THEN sent_today ELSE 0 END AS sent_today_actual"
-                      + " FROM app.privacy_mail_campaign WHERE singleton FOR UPDATE",
+                  "SELECT state, CASE WHEN ist_day = ? THEN sent_today ELSE 0 END AS"
+                      + " sent_today_actual FROM app.privacy_mail_campaign WHERE singleton FOR"
+                      + " UPDATE",
                   today);
           if (!"running".equals(campaign.get("state").toString())) return null;
           int sentToday = ((Number) campaign.get("sent_today_actual")).intValue();

@@ -94,7 +94,9 @@ class PublicProfiles {
 
   record ResumeFile(byte[] bytes, String mediaType, String filename) {}
 
-  /** Bounded fixed-minute per-client + total rate limiter (same approach as Jobs.PreviewLimiter). */
+  /**
+   * Bounded fixed-minute per-client + total rate limiter (same approach as Jobs.PreviewLimiter).
+   */
   static final class Limiter {
     static final int CLIENTS = 256;
     private final int perClient;
@@ -248,7 +250,8 @@ class PublicProfiles {
             boolean ownsStored =
                 Boolean.TRUE.equals(
                     a.db.queryForObject(
-                        "SELECT EXISTS (SELECT 1 FROM app.resume_uploads WHERE id=? AND user_id=? AND state='stored')",
+                        "SELECT EXISTS (SELECT 1 FROM app.resume_uploads WHERE id=? AND user_id=?"
+                            + " AND state='stored')",
                         Boolean.class,
                         chosenResume,
                         id));
@@ -288,7 +291,8 @@ class PublicProfiles {
   private Map<String, Object> visibilityView(long userId, boolean lock) {
     var rows =
         a.db.queryForList(
-            "SELECT version,page_public,show_phone,show_email,show_city,show_links,show_resume,public_resume_id"
+            "SELECT"
+                + " version,page_public,show_phone,show_email,show_city,show_links,show_resume,public_resume_id"
                 + " FROM app.profile_visibility WHERE user_id=?"
                 + (lock ? " FOR UPDATE" : ""),
             userId);
@@ -312,7 +316,9 @@ class PublicProfiles {
     out.put("showCity", Boolean.TRUE.equals(r.get("show_city")));
     out.put("showLinks", Boolean.TRUE.equals(r.get("show_links")));
     out.put("showResume", Boolean.TRUE.equals(r.get("show_resume")));
-    out.put("resumeId", r.get("public_resume_id") == null ? null : r.get("public_resume_id").toString());
+    out.put(
+        "resumeId",
+        r.get("public_resume_id") == null ? null : r.get("public_resume_id").toString());
     return out;
   }
 
@@ -321,7 +327,8 @@ class PublicProfiles {
       Map<String, Object> row, JsonNode doc, boolean storageEnabled) {
     JsonNode basics = doc.get("basics");
     String name = text(basics, "name");
-    if (name.isEmpty()) name = row.get("full_name") == null ? "" : row.get("full_name").toString().strip();
+    if (name.isEmpty())
+      name = row.get("full_name") == null ? "" : row.get("full_name").toString().strip();
     var out = new LinkedHashMap<String, Object>();
     out.put("name", name);
     out.put("username", row.get("username").toString());

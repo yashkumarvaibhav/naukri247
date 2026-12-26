@@ -82,6 +82,7 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
 
   @LocalServerPort int port;
   @Autowired Accounts accounts;
+  @Autowired AccountSettings accountSettings;
   @Autowired JdbcTemplate db;
   @Autowired ConfigurableEnvironment environment;
   @Autowired AlertEntitlement entitlement;
@@ -454,14 +455,17 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
             .statusCode());
 
     // Email alerts endpoint keeps exact legacy 4-field shape and unversioned PUT.
-    var alertsRes = send("GET", "/api/account/email-alerts", accepted.token, null);
+    Person acceptedNoProfile = createUser("off-noprofile", true, false);
+    var alertsRes = send("GET", "/api/account/email-alerts", acceptedNoProfile.token, null);
     assertEquals(200, alertsRes.statusCode());
     assertEquals(
         Profiles.JSON.readTree(
             "{\"enabled\":false,\"emailVerified\":true,\"profileComplete\":false,\"deliveryEnabled\":false}"),
         json(alertsRes));
     assertEquals(
-        409, send("PUT", "/api/account/email-alerts", accepted.token, "{\"enabled\":true}").statusCode());
+        409,
+        send("PUT", "/api/account/email-alerts", acceptedNoProfile.token, "{\"enabled\":true}")
+            .statusCode());
   }
 
   @Test
@@ -652,6 +656,7 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
                 .replace("{slug}", "9001")
                 .replace("{accountId}", Long.toString(ordinary.id))
                 .replace("{username}", ordinary.username)
+                .replace("{key:.+}", "digest.enabled")
                 .replace("{key}", "digest_scheduled")
                 .replace("{version}", "1");
         for (RequestMethod m : effectiveMethods) {
@@ -908,7 +913,12 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
         UUID.randomUUID(),
         Jobs.istDay(clock.instant()),
         accounts.now());
-    db.update("DELETE FROM app.users WHERE id=?", doomed.id);
+    accounts.transaction(
+        () -> {
+          accountSettings.eraseAccount(doomed.id);
+          return null;
+        });
+    db.update("DELETE FROM app.resume_delete_queue");
     for (String table :
         List.of(
             "profile_visibility",
@@ -949,7 +959,11 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
         suspended.id,
         accounts.now());
     Person deleted = createUser("nf-deleted", true, true);
-    db.update("DELETE FROM app.users WHERE id=?", deleted.id);
+    accounts.transaction(
+        () -> {
+          accountSettings.eraseAccount(deleted.id);
+          return null;
+        });
     Person adminOnly = createUser("nf-admin", true, true);
     owner(adminOnly.id);
     Person noProfile = createUser("nf-noprofile", true, false);
@@ -1300,11 +1314,29 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     assertNull(blockedClaim);
     assertEquals(0, digestSender.messages.size());
 
-    // Now test re-check right before send: allow during claim/authorize, deny right before dispatch!
+    // 1) Denied before authorize -> neither reserved nor sent.
     alertEntitlementRule = id -> true;
+    var claimBeforeAuth = publisher.claim();
+    assertNotNull(claimBeforeAuth);
+    alertEntitlementRule = id -> false;
+    publisher.dispatch(claimBeforeAuth);
+    assertEquals(0, digestSender.messages.size());
+    assertEquals(
+        0,
+        db.queryForObject(
+            "SELECT count(*) FROM app.email_alert_deliveries WHERE id=?",
+            Integer.class,
+            claimBeforeAuth.id()));
+
+    // 2) Flip from allowed (claim + authorize) to denied right before send in dispatch().
+    db.update(
+        "UPDATE app.email_alert_default_schedule SET next_check_at=? WHERE user_id=?",
+        Timestamp.from(clock.instant().minus(Duration.ofMinutes(1))),
+        one.id);
+    var calls = new java.util.concurrent.atomic.AtomicInteger();
+    alertEntitlementRule = id -> calls.incrementAndGet() <= 2;
     var claim = publisher.claim();
     assertNotNull(claim);
-    alertEntitlementRule = id -> false;
     publisher.dispatch(claim);
     assertEquals(0, digestSender.messages.size());
     assertEquals(
@@ -1346,6 +1378,22 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
   @Test
   void privacyMailCampaignRequiresOwnerTwoStepCountsFirstCapsAt40AndNeverSendsTwice()
       throws Exception {
+    // Isolate from active users left behind by earlier suites in the shared CI database.
+    var otherActive =
+        db.queryForList(
+            "SELECT id FROM app.users WHERE status='active' AND username NOT LIKE 'pp-%'",
+            Long.class);
+    for (long id : otherActive)
+      db.update("UPDATE app.users SET status='locked' WHERE id=?", id);
+    try {
+      runPrivacyMailCampaignTest();
+    } finally {
+      for (long id : otherActive)
+        db.update("UPDATE app.users SET status='active' WHERE id=?", id);
+    }
+  }
+
+  private void runPrivacyMailCampaignTest() throws Exception {
     switchOn();
     Person owner = createUser("pm-owner", true, true);
     owner(owner.id);

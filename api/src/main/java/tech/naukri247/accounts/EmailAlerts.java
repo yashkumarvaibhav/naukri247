@@ -259,8 +259,8 @@ final class EmailAlerts {
               || Consent.pending(accounts, id)
               || eligibleAddress(id) == null
               || !profileComplete(id)
-              || (PublicProfiles.enabled(accounts.environment)
-                  && !entitlement.mayReceiveAlert(id))) return Change.SETTINGS;
+              || (PublicProfiles.enabled(accounts.environment) && !entitlement.mayReceiveAlert(id)))
+            return Change.SETTINGS;
           optIn(id);
           recordChoiceUnchecked(id, "on");
           return Change.ON;
@@ -275,7 +275,8 @@ final class EmailAlerts {
   private void optIn(long user) {
     var carried =
         accounts.db.queryForList(
-            "SELECT seen_through_id, last_sent_at FROM app.email_alert_default_schedule WHERE user_id=? FOR UPDATE",
+            "SELECT seen_through_id, last_sent_at FROM app.email_alert_default_schedule WHERE"
+                + " user_id=? FOR UPDATE",
             user);
     long seenThrough = 0L;
     Object lastSent = null;
