@@ -5,8 +5,9 @@
 - 2026-12-26. Reviewed the enterprise queue, small readers and supplied captures read-only. Added synthetic cases first. The final numeric job URL component is stable across card layouts. Some cards use an employer number in data-job-id.
 - Test-only commit `4a3607a` failed [crawler run 51879823793](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51879823793) in TestRadancyPages, TestRadancyLayout, TestRadancyDetail and TestRadancyRobots with invalid careers portal. Watched via `gh run watch 51879823793 --interval 20 --exit-status` and inspected `gh api repos/yashkumarvaibhav/naukri247/actions/jobs/160396331253/logs`.
 - Added migration 047, strict seed handling, the reader, sparse offline replay and verification through the enterprise queue. No employer enrollment.
-
 - A cross-check of the indexed list addresses against job hrefs showed that the list site ID often differs from the job organization ID. Adjusted the URL validation and sparse replay fixture to cover this and localized jobs on an unprefixed list.
+
+- Last code commit `8dfc3edaa89f12c1f4a9c6d7b058da28c08e8de9` passed [crawler run 51880988615](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51880988615). The migration push at `f1fe9f6` passed [API run 51880869891](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51880869891). Crawler run 51880869961 was superseded by the URL correction.
 
 ## Operation
 
@@ -29,6 +30,18 @@ Title triage precedes detail requests. The list signature covers the title, publ
 ## Verification
 
 Used read-only inspection of the supplied recorder and captures, Git inspection, gofmt on edited Go files, git diff --check, git push and GitHub Actions. Only invented fixtures entered Git. No local builds, tests, live job requests, live database, real capture replay or deployment.
+
+Watched the implementation checks with the following commands.
+
+```sh
+gh run watch 51880869961 --interval 30 --exit-status
+gh run watch 51880869891 --interval 30 --exit-status
+gh run watch 51880988615 --interval 30 --exit-status
+gh run view 51880988615 --json headSha,workflowName,conclusion,url,jobs
+gh run view 51880869891 --json headSha,workflowName,conclusion,url
+```
+
+Crawler checks passed vet, staticcheck, gosec, govulncheck, `go test -race ./...`, classifier benchmark, extraction sample, publication preview, company calibration and Linux amd64 and arm64 builds. The migration-triggered API checks passed including fresh schema and browser flows. No API or workflow files changed.
 
 ## Open questions
 
