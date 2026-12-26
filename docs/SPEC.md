@@ -357,6 +357,15 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   fitting 6-digit Indian postcode) plus the title step, then placeless sure-tech
   addresses if the 300-page company budget allows. Extract title, places, date, number,
   and description strictly from the job page, and let the page decide India and tech.
+  Strip only a terminal language and country suffix such as `-en_GB` from a numeric
+  public ID. Keep the list identity across a validated forward and retain the destination
+  path for applying. Prefer labelled, structured and brand-configured places. If none
+  supplies a place, consider only whole unlabelled `joblayouttoken` fields between
+  the title and description. Combine a known country with a recognized city and state
+  or country into one location. Keep the state alone for `Others` and preserve a lone
+  country when the city is blank. For numeric slash dates, accept a unique calendar
+  reading. Resolve ambiguous dates by field locale, then job address locale, leaving
+  the date empty if neither establishes the order.
   In every run check up to 40 stored open jobs of the company on their own page, longest
   unchecked first, inside the budget of 300; a 404/410, redirect away from the job,
   unavailable notice, or disappearance from the sitemap counts as one miss (two misses
