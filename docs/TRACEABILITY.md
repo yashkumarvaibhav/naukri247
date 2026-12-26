@@ -1725,3 +1725,19 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
   HTTP client and waiting queue. `TestDetailEvidence`, `TestPhenomWaitsForOneDetail`
   and `TestBoundedPageRepair` cover identity, per-job deferral, HTTP failure and list
   completeness. See [Phenom recovery](reports/phenom-fix.md).
+
+## Career cards and publication dates
+
+- **CR-1, CR-2, CR-3, CR-7.** `crawler/internal/platform/careerpage/{cards,html,reader}.go`
+  and `internal/crawl/run.go` handle bounded detail proof within page and links seeds.
+  `TestCousinCards`, `TestMixedCardFailure`, `TestLocalActionsStayInline`, `TestCardProgress`
+  and `TestReorderedEqualCards` cover direct queries, isolation, cache reuse and identity.
+- **CR-4, CR-7.** `internal/platform/publication*.go` and the individual readers parse
+  publication fields, labelled text and scoped structured evidence. See `TestJobPageSources`,
+  `TestAdjacentPublicationDays`, `TestExplicitAliases`, `TestFirstPublicationOnly`,
+  `TestFacetPaginationAndDetail`, `TestPreferPublished` and `TestNoAgeOrEpoch`.
+- **CR-5 to CR-9, CR-17, LJ-1, LJ-11.** `cmd/naukri247/main.go`,
+  `internal/crawl/publication.go` and `internal/store/{publication,apply}.go` separate
+  date repair from board observations. `TestPublicationAssessment` and
+  `TestStoredCareerCardAndRecovery` check first seen, preserved IDs, hold, search date,
+  preview, idempotence and confirmation. [Reader matrix and runbook](reports/career-card-details.md).

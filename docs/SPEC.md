@@ -348,6 +348,15 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   cannot establish a CR-8 match. Apply CR-2 and refuse redirects. Only explicit vacancy-free
   notices count as empty. Unreadable lists fail and incomplete observations cannot confirm absence.
 
+  **Career card details (CR-1, CR-3, CR-7, CR-8).** Keep page seeds. A generic detail
+  anchor and a text-only title can share a card through different branches. Resolve the
+  actual same-origin destination including its query. Require local proof of the role,
+  substantive detail and application route. Short titles require corroboration. Preserve
+  inline jobs including fragment, script and same-page actions. Derive the existing page
+  identity from the listing before enriching experience or location. A proven direct URL
+  may disambiguate repeated roles. Use the links budget and signature cache for these
+  page details too. Failure or exhaustion cannot confirm the board or advance absence.
+
   **Oracle Recruiting and SAP SuccessFactors.** Migration 042 admits `oracle` and
   `successfactors`. Oracle seeds use a host under `oraclecloud.com` as token and the public
   site number as site. Read the locations facet first. A missing or null facet is an error.
@@ -409,6 +418,27 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   `posted_at` and the search date, without changing canonical IDs, first seen, a date already stored,
   source confirmation, or alerts' new-listing window. A later response that omits the date or repeats
   a sentinel does not clear or replace a known date. A 304 remains a source confirmation.
+  **Publication evidence (CR-3, CR-7, CR-9, CR-17).** For all readers, prefer original
+  publication, then explicit job publication fields or job-local labels. A whole date
+  immediately below the matched title is evidence within that role only. Ignore related
+  roles, edits, expiry, joining dates, relative ages, incomplete dates and placeholders.
+  Workday detail `jobPostingInfo.startDate` means posting start. Lever `createdAt` is
+  a separately labelled conservative fallback to `publishedAt`. Generic JSON creation
+  and start fields are excluded. These rules supersede EX-A3's Workday age conversion.
+  An adjacent civil day with different offsets or day-only precision is compatible.
+  Prefer stronger evidence and then the earlier day. Unresolved conflicts stay unknown.
+  Page-level publication metadata is last resort on a verified single detail only.
+
+  Normal refreshes preserve populated source and canonical dates. Guard new fills against
+  the stored first-seen day in India, except documented Ashby last-publication evidence.
+  Never advance a publication beyond today's India date. Preserve date-only values as UTC
+  calendar days and project timestamp instants to the existing UTC search date.
+  Run `publication-dates --board-id N [--after-source-id K] [--limit 1..40]` under the
+  crawl lock, one active board at a time. Preview first. This separate command revisits
+  populated and null rows without validators or observation writes. Only `--apply` can
+  commit uncontested fills or a proved Greenhouse edit correction. See the
+  [reader matrix and recovery procedure](reports/career-card-details.md).
+
   **02c-6 Zoho description recovery (D-113):** Use a usable description from the public board
   record when available. Eligible retained listings with missing text may fetch the original
   robots-allowed detail page through the bounded crawler detail flow. Verify the specific listing's
