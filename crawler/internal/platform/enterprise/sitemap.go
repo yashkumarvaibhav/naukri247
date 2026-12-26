@@ -78,6 +78,15 @@ var foreignPlaceNames = []string{
 	"virginia", "north carolina", "pennsylvania", "michigan", "arizona", "colorado", "minnesota", "wisconsin",
 }
 
+var sfLocalizedNumber = regexp.MustCompile(`^([0-9]+)-([a-z]{2}_[A-Z]{2})$`)
+
+func sfNumberLocale(segment string) (string, string) {
+	if m := sfLocalizedNumber.FindStringSubmatch(segment); m != nil {
+		return m[1], m[2]
+	}
+	return segment, ""
+}
+
 // sfJobPathParts parses /job/<slug>/<id>/ or /<brand>/job/<slug>/<id>/.
 func sfJobPathParts(p string) (id, slug string, ok bool) {
 	if strings.Contains(p, "..") || strings.Contains(p, "\\") {
@@ -92,7 +101,7 @@ func sfJobPathParts(p string) (id, slug string, ok bool) {
 	default:
 		return "", "", false
 	}
-	id = strings.TrimSuffix(id, "-en_US")
+	id, _ = sfNumberLocale(id)
 	if slug == "" || id == "" || !validID.MatchString(id) {
 		return "", "", false
 	}

@@ -160,7 +160,7 @@ func classicPage(data []byte, origin string, offset, width int) (page, error) {
 				if len(parts) < 4 {
 					return page{}, errInvalid
 				}
-				p.SourceJobID = strings.TrimSuffix(parts[len(parts)-1], "-en_US")
+				p.SourceJobID, _ = sfNumberLocale(parts[len(parts)-1])
 				p.ApplyURL = origin + u.EscapedPath()
 				p.Title = text(c)
 			}
