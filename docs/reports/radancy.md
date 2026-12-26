@@ -6,6 +6,8 @@
 - Test-only commit `4a3607a` failed [crawler run 51879823793](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51879823793) in TestRadancyPages, TestRadancyLayout, TestRadancyDetail and TestRadancyRobots with invalid careers portal. Watched via `gh run watch 51879823793 --interval 20 --exit-status` and inspected `gh api repos/yashkumarvaibhav/naukri247/actions/jobs/160396331253/logs`.
 - Added migration 047, strict seed handling, the reader, sparse offline replay and verification through the enterprise queue. No employer enrollment.
 
+- A cross-check of the indexed list addresses against job hrefs showed that the list site ID often differs from the job organization ID. Adjusted the URL validation and sparse replay fixture to cover this and localized jobs on an unprefixed list.
+
 ## Operation
 
 On an authorized machine with installed binaries, inspect a single recorder directory offline.
@@ -20,7 +22,7 @@ For a separately authorized verification use `naukri247 seeds verify --seed "$SE
 
 ## Behavior
 
-The reader fetches only country list pages and their linked job pages under the configured language and company number. It uses enterprise robots, public-peer checks, pacing, signing and refusal handling. All redirects are refused to avoid following a same-host redirect into search. A changed count updates pagination while disqualifying the observation for closure. A failed live request aborts the board. Only a recognized zero can establish an empty list.
+The reader fetches only country list pages and their linked job pages on the same host. The seed site number identifies the list. Job paths carry their own numeric organization ID. It uses enterprise robots, public-peer checks, pacing, signing and refusal handling. All redirects are refused to avoid following a same-host redirect into search. A changed count updates pagination while disqualifying the observation for closure. A failed live request aborts the board. Only a recognized zero can establish an empty list.
 
 Title triage precedes detail requests. The list signature covers the title, public address and source ID. Only an explicit India or IN address on the job page establishes eligibility, even for an India-based company. Unchanged signatures reuse the stored result. The scheduled daily slot shares the existing 300-attempt company budget and ordered board queue. Manual verification has no stored history.
 

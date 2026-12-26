@@ -298,12 +298,14 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Workable and schema.org `JobPosting` JSON-LD. Never LinkedIn, Indeed or Naukri pages.
 
   **Radancy / TalentBrew (047).** For `radancy`, use the bare lowercase careers host
-  as `token` and the numeric company ID as `site`, optionally prefixed by a two-letter
+  as `token` and the numeric list site ID as `site`, optionally prefixed by a two-letter
   lowercase language and slash (e.g. `en/77`). Leave tenant and wd blank. Under that
   language prefix GET `/location/india-jobs/{id}/1269750/2`, then append `/2`, `/3`
   and so on. Never use `/search-jobs/`. Apply CR-2 and reject redirects. Count distinct
   final job URL IDs only within `section#search-results`. Follow updated page bounds.
-  Changed totals or page counts, missing pages and count mismatches prevent closure.
+  Same-host job links may carry a separate numeric organization ID and a language
+  prefix absent from the list. Changed totals or page counts, missing pages and count
+  mismatches prevent closure.
   Use the enterprise daily slot, title triage, signatures, ordered queue and 300-detail
   company budget. Require an explicit India or IN job address. Keep the job page as the
   application URL. Project only JobPosting title, datePosted, identifier (requisition),

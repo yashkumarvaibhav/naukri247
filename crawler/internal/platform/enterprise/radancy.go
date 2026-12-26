@@ -23,18 +23,24 @@ func radancyOrigin(b platform.Board) (string, string) {
 	return "https://" + b.Token + "/" + lang, site
 }
 
-// A card's data-job-id can be the employer requisition. The final URL
-// component identifies the public posting across all card layouts.
+// The numeric organization in job URLs can differ from the list site.
+// A plain list can point to localized jobs. Use the final public ID, since
+// data-job-id sometimes holds an employer requisition instead.
+var radancyJobPath = regexp.MustCompile(`^/([a-z]{2}/)?job/[a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+/[0-9]{1,20}/([0-9]{1,128})$`)
+
 func radancyID(b platform.Board, address string) string {
-	origin, site := radancyOrigin(b)
-	tail, ok := strings.CutPrefix(address, origin+"/job/")
-	parts := strings.Split(tail, "/")
-	if !ok || len(parts) != 4 || parts[2] != site ||
-		!slugPattern.MatchString(parts[0]) || !slugPattern.MatchString(parts[1]) ||
-		!jobNumber.MatchString(parts[3]) || len(parts[3]) > 128 {
+	path, ok := strings.CutPrefix(address, "https://"+b.Token)
+	if !ok {
 		return ""
 	}
-	return parts[3]
+	m := radancyJobPath.FindStringSubmatch(path)
+	if m == nil {
+		return ""
+	}
+	if lang, _, localized := strings.Cut(b.Site, "/"); localized && m[1] != lang+"/" {
+		return ""
+	}
+	return m[2]
 }
 
 func radancyTitle(a *html.Node) string {

@@ -114,9 +114,12 @@ func TestRadancyRobots(t *testing.T) {
 }
 
 func TestRadancyInspect(t *testing.T) {
+	// The list site and job organization are independent. A plain list can
+	// contain language-prefixed job links.
+	base := "https://jobs.petal.test/location/india-jobs/88/1269750/2"
 	dir := t.TempDir()
 	for name, body := range map[string]string{
-		"index.json": `{"host":"jobs.petal.test","answers":[{"url":"` + radBase + `","file":"first"},{"url":"` + radBase + `/3","file":"last"},{"url":"https://jobs.petal.test/en/job/pune/developer/77/91","file":"job"}]}`,
+		"index.json": `{"host":"jobs.petal.test","answers":[{"url":"` + base + `","file":"first"},{"url":"` + base + `/3","file":"last"},{"url":"https://jobs.petal.test/en/job/pune/developer/77/91","file":"job"}]}`,
 		"first":      string(radPage(3, 3, radCard)),
 		"last":       string(radPage(3, 3, strings.ReplaceAll(radCard, "91", "93"))),
 		"job":        `<script type="application/ld+json">{"@type":"JobPosting","title":"Developer","description":"Build apps","identifier":{"value":"P7"},"workHours":"canary"}</script>`,
