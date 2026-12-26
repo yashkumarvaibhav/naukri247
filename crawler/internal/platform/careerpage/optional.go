@@ -22,7 +22,7 @@ func (s Source) enrichCards(rows []platform.Posting, cards []jobCard, list *html
 	}
 	var proved []proof
 	owners := map[string]string{}
-	listFingerprint := digest(visible(list))
+	listFingerprint := responseFingerprint(list)
 	attempts := 0
 	stopped := false
 	for i, card := range cards {
@@ -67,7 +67,7 @@ func (s Source) enrichCards(rows []platform.Posting, cards []jobCard, list *html
 			continue
 		}
 		removeForms(root)
-		fingerprint := digest(visible(root))
+		fingerprint := responseFingerprint(root)
 		title := cardTitleKey(inline.Title)
 		if previous, ok := owners[fingerprint]; ok && previous != title {
 			owners[fingerprint] = ""

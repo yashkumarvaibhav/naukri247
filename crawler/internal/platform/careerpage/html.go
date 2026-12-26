@@ -877,7 +877,14 @@ func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, o
 		if len(locs) > 0 {
 			locateAll(p, locs)
 		}
+		// As with other detail reads, use the verified page spelling for
+		// heading-local evidence. Keep the list spelling on the stored job.
+		listTitle := p.Title
+		if evidence.heading != "" {
+			p.Title = evidence.heading
+		}
 		p.CareerDates(root)
+		p.Title = listTitle
 		p.DescriptionPlain = text
 		return true
 	}

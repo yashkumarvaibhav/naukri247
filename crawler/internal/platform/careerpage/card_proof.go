@@ -59,6 +59,40 @@ func stripRelated(root *html.Node) {
 type cardEvidence struct {
 	info    titleInfo
 	primary bool
+	heading string
+}
+
+func breadcrumb(n *html.Node) bool {
+	return strings.Contains(strings.ToLower(attr(n, "class")+" "+attr(n, "id")+" "+attr(n, "aria-label")), "breadcrumb")
+}
+
+// The document title and the current breadcrumb are hidden from the plain
+// description. They can be the only text distinguishing two job pages.
+// Hash what the employer returned, never the requested title or address.
+func responseFingerprint(root *html.Node) string {
+	parts := []string{visible(root)}
+	for n := range root.Descendants() {
+		if n.Type != html.ElementNode {
+			continue
+		}
+		if n.Data == "title" {
+			parts = append(parts, visible(n))
+		}
+		if breadcrumb(n) {
+			parts = append(parts, currentCrumb(n))
+		}
+	}
+	return digest(parts...)
+}
+
+func currentCrumb(n *html.Node) string {
+	var last string
+	for item := range n.Descendants() {
+		if item.Type == html.TextNode && clean(item.Data) != "" {
+			last = clean(item.Data)
+		}
+	}
+	return last
 }
 
 // Only a whole title in a title-bearing element can prove a card. Prose,
@@ -99,14 +133,8 @@ func cardHeading(root *html.Node, title string) (cardEvidence, bool) {
 			return false
 		}
 		class := strings.ToLower(attr(n, "class") + " " + attr(n, "id") + " " + attr(n, "aria-label"))
-		if strings.Contains(class, "breadcrumb") {
-			var last string
-			for item := range n.Descendants() {
-				if item.Type == html.TextNode && clean(item.Data) != "" {
-					last = clean(item.Data)
-				}
-			}
-			match(last)
+		if breadcrumb(n) {
+			match(currentCrumb(n))
 			return false
 		}
 		if ignored(n) {
@@ -115,6 +143,9 @@ func cardHeading(root *html.Node, title string) (cardEvidence, bool) {
 		if isHeading(n) {
 			value := visible(n)
 			if match(value) {
+				if !evidence.primary && cardTitleKey(value) == key {
+					evidence.heading = value
+				}
 				evidence.primary = evidence.primary || n.Data == "h1"
 			} else if value != "" && !genericHeading.MatchString(value) && !editorialHeading.MatchString(value) && !extraDuties.MatchString(value) && !duties.MatchString(value) && (n.Data == "h1" || parseTitle(value).title != "") {
 				valid = false

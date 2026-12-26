@@ -2,6 +2,13 @@
 
 ## Progress
 
+- 2026-12-27 — [Actions 52024625895](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52024625895)
+  on `fbf4620` caught two issues in `TestQueryCards` and `TestCardTitleBoundaries`.
+  The watch was `gh run watch 52024625895 --interval 45 --exit-status`.
+  Include the returned title and breadcrumb in comparisons of repeated pages.
+  Pass the verified heading spelling to the existing publication reader and retain
+  the listing spelling for storage. No date parser or storage changes.
+
 - 2026-12-27 — Test-first commit `d4451f9` reached the race suite and failed in
   [Actions 52023459500](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52023459500).
   The numbered watch was `gh run watch 52023459500 --interval 45 --exit-status`.
@@ -94,7 +101,7 @@ external database access, seed change, deployment or data repair.
 A signature hit reuses a completed positive or negative decision. A changed
 detail behind an unchanged card can remain invisible. Inconclusive transport
 errors and budget deferrals can retry. Repeated response detection compares
-the visible bodies fetched for different titles in one pass. It cannot compare
+the visible bodies, document titles and breadcrumbs fetched for different titles in one pass. It cannot compare
 unread pages or responses from earlier runs. An absent field stays absent
 unless the listing already provided it. The reader does not execute scripts.
 
