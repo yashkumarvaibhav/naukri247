@@ -79,6 +79,8 @@ func rx(s string) *regexp.Regexp { return regexp.MustCompile(s) }
 var storageValidationTitle = rx(`(?i)\b(e?ssd|nand|nvme)\b.{0,45}\bvalidation\b|\bvalidation\b.{0,45}\b(e?ssd|nand|nvme)\b`)
 
 var titleRules = []titleRule{
+	{moduleWork, "it_systems"},
+	{rx(`(?i)\bautomation\b.{0,60}\bapis?\b|\bapis?\b.{0,60}\bautomation\b`), "software_general"},
 	{securityRoleTitle, "security"},
 	{cloudArchitectTitle, "solutions_architecture"},
 	{databaseEngineTitle, "backend"},
@@ -278,6 +280,10 @@ func classify(title, department, plain string, boilerplate jd.Boilerplate, obser
 		(voiceDesk.MatchString(title) || languageDesk.MatchString(title)) {
 		return finish(Decision{Stage: StageTitle, DropReason: "language_support_desk"})
 	}
+	if d, ok := tradeDecision(title); ok {
+		d.DepartmentSupport = support
+		return finish(d)
+	}
 	if businessOccupation(title) || observed && salesEngineering.MatchString(title) {
 		if !observed {
 			return finish(Decision{NeedsJD: true, DepartmentSupport: support})
@@ -396,7 +402,7 @@ func fromTitle(title, department string) (Decision, bool) {
 		return Decision{Stage: StageTitle, DropReason: "excluded"}, true
 	}
 	roles := titleSubdomains(title)
-	if electricalTitle.MatchString(title) && !hasHardwareRole(roles) && !explicitTechTitle.MatchString(title) {
+	if bareTest.MatchString(title) || electricalTitle.MatchString(title) && !hasHardwareRole(roles) && !explicitTechTitle.MatchString(title) {
 		return Decision{}, false
 	}
 	weak := !explicitTechTitle.MatchString(title) && !hasHardwareRole(roles) &&

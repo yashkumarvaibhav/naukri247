@@ -30,7 +30,7 @@ func businessOccupation(title string) bool {
 // ClassifyListing defers hybrid sales roles until responsibilities are available,
 // even when a title-only taxonomy lookup would exclude the commercial label.
 func ClassifyListing(title, department string) Decision {
-	if salesEngineering.MatchString(title) {
+	if salesEngineering.MatchString(title) && !tradeWork.MatchString(title) {
 		return finish(Decision{NeedsJD: true})
 	}
 	return Classify(title, department, "")
