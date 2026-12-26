@@ -5,7 +5,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"golang.org/x/net/html"
 )
 
