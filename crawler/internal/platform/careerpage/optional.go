@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
-
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"golang.org/x/net/html"
 )
@@ -74,7 +73,7 @@ func (s Source) optionalDetail(inline *platform.Posting, card jobCard, get loade
 	}
 	// Only remember positive evidence of a non-detail response. A missing,
 	// mismatched or temporarily unavailable detail should be retried.
-	if !duties.MatchString(visible(root)) && (len(forms) > 0 || strings.EqualFold(detailTitleInfo(root, inline.Title).title, inline.Title)) {
+	if !actionDuties(visible(root)) && (len(forms) > 0 || strings.EqualFold(detailTitleInfo(root, inline.Title).title, inline.Title)) {
 		inline.ListSignature = formSig
 	} else {
 		retain()
@@ -91,4 +90,14 @@ func stopOptional(err error) bool {
 		errors.Is(err, httpclient.ErrRetryAfterTooLong) || errors.Is(err, httpclient.ErrRetriesExhausted) ||
 		errors.As(err, &challenge) || errors.As(err, &cooldown) ||
 		errors.As(err, &status) && (status.Status == 403 || status.Status == 429)
+}
+
+// An empty section heading above an application form is not a description.
+func actionDuties(text string) bool {
+	match := duties.FindStringIndex(text)
+	if match == nil {
+		return false
+	}
+	tail := strings.Trim(clean(text[match[1]:]), " :.-–—")
+	return tail != "" && !applyButton.MatchString(tail)
 }

@@ -143,7 +143,7 @@ func TestStoredCareerCardAndRecovery(t *testing.T) {
 		}
 		if err := db.QueryRow(ctx, `SELECT j.apply_url,j.description
  FROM jobs.job_sources s JOIN jobs.jobs j ON j.id=s.job_id JOIN jobs.publication_holds h ON h.job_id=j.id AND h.active
- WHERE s.id=$1 AND j.id=$2 AND s.source_job_id=$3 AND j.first_seen_at=$4 AND j.posted_at='2020-03-04'::timestamptz
+ WHERE s.id=$1 AND j.id=$2 AND s.source_job_id=$3 AND j.first_seen_at=$4 AND j.posted_at='2020-03-04T00:00:00Z'::timestamptz
  AND (SELECT count(*) FROM jobs.job_sources)=1`, source, job, key, first).Scan(&address, &body); err != nil {
 			t.Fatalf("mode %d: %v", step.mode, err)
 		}

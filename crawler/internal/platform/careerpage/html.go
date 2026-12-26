@@ -770,7 +770,13 @@ func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, o
 	}
 	s := sections(root, false, nil)[0]
 	text := strings.TrimSpace(s.body.String())
+	// A card action can itself lead to the application page. Optional
+	// destinations still need the exact title and actual duty content.
 	hasDetailApply := optional || apply.MatchString(text) || s.action || asideHasAction(root)
+	hasDuties := duties.MatchString
+	if optional {
+		hasDuties = actionDuties
+	}
 	if jobMarkup.MatchString(raw) {
 		// ParseJobPostings takes HTML. Pass only the JSON-LD scripts so the
 		// quoted-string scan never crosses HTML attributes or script boundaries.
@@ -793,7 +799,7 @@ func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, o
 			if dt == "" && shortTitle.MatchString(p.Title) && strings.EqualFold(d.Title, p.Title) {
 				dt = p.Title
 			}
-			if dt != "" && (!fromSlug || strings.EqualFold(dt, p.Title) || !optional && slugTitle(p.ApplyURL) != "") && titlesMatch(dt, p.Title) && duties.MatchString(d.DescriptionPlain) && platform.ValidOwnPageURL(d.ApplyURL) &&
+			if dt != "" && (!fromSlug || strings.EqualFold(dt, p.Title) || !optional && slugTitle(p.ApplyURL) != "") && titlesMatch(dt, p.Title) && hasDuties(d.DescriptionPlain) && platform.ValidOwnPageURL(d.ApplyURL) &&
 				(hasDetailApply || apply.MatchString(d.DescriptionPlain) || explicitJobURL(root, p.ApplyURL, d.ApplyURL)) {
 				d.Title = dt
 				if d.Experience == "" {
@@ -845,11 +851,11 @@ func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, o
 		return false
 	}
 	locs := sectionLocations(text, s.place, "")
-	if !duties.MatchString(text) && !(experienceCue.MatchString(text) && (len(text) > 120 || len(locs) > 0 || len(p.Locations) > 0)) {
+	if !hasDuties(text) && !(experienceCue.MatchString(text) && (len(text) > 120 || len(locs) > 0 || len(p.Locations) > 0)) {
 		return false
 	}
 	dtInfo := detailTitleInfo(root, p.Title)
-	if fromSlug && (dtInfo.title == "" || !duties.MatchString(text) || (optional || slugTitle(p.ApplyURL) == "") && !strings.EqualFold(dtInfo.title, p.Title)) {
+	if fromSlug && (dtInfo.title == "" || !hasDuties(text) || (optional || slugTitle(p.ApplyURL) == "") && !strings.EqualFold(dtInfo.title, p.Title)) {
 		return false
 	}
 	if dtInfo.title != "" {
