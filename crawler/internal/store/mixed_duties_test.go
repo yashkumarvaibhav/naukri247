@@ -156,3 +156,23 @@ func checkMixedDuties(t *testing.T) {
 		})
 	}
 }
+
+func TestTradeStoredDecision(t *testing.T) {
+	for _, tc := range []struct {
+		title, duties string
+		keep          bool
+	}{
+		{"Site Supervisor", "Build software applications.", false},
+		{"Front Office Application Analyst", "Configure trading applications.", true},
+		{"BIM Automation Consultant", "Use drawing software and SQL.", false},
+		{"Test Engineer", "Debug circuit boards during board bring-up.", true},
+	} {
+		text := "Responsibilities\n" + tc.duties
+		body, _ := gzipText(text)
+		fresh := filter.ClassifyWithBoilerplate(tc.title, "", text, nil)
+		stored := classifyStored(tc.title, "", "", []string{"Pune"}, HoldLabels{CountryCodes: []string{"IN"}}, body, nil)
+		if !reflect.DeepEqual(fresh, stored) || stored.Keep != tc.keep || stored.Unsure || stored.NeedsJD {
+			t.Errorf("%s: fresh=%+v stored=%+v", tc.title, fresh, stored)
+		}
+	}
+}

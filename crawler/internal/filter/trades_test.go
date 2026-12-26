@@ -50,7 +50,11 @@ func TestGenericTradeTitlesNeedDescription(t *testing.T) {
 
 func TestPhysicalAndOfficeRoles(t *testing.T) {
 	for _, title := range []string{
-		"Deputy Construction Manager", "Resident Site Engineer", "Senior Quantity Surveyor",
+		"Deputy Construction Manager", "Senior Engineer – Mechanical", "Assistant Engineer, OHL",
+		"Project Controls Associate", "Pipe Stress Specialist", "Senior Engineer - Civil Works",
+		"Assistant Manager - Sales (On Field)", "Sales Executive – Outdoor", "Field Relationship Officer",
+		"Manager - Administration", "Admin Assistant", "Assistant Manager - Accounts",
+		"Production Quality Inspector", "Machining Supervisor", "Stores Incharge", "Resident Site Engineer", "Senior Quantity Surveyor",
 		"Geotechnical Design Associate", "Town Planner", "Utility Relocation Engineer",
 		"Distribution Line Inspector", "Senior Engineer – Power Transmission", "Piping Designer",
 		"Assistant Manager – Front Office", "Back-office Executive", "Office Coordinator",
@@ -113,6 +117,41 @@ func TestTechnicalDomainsInTradeTitles(t *testing.T) {
 	} {
 		if d := ClassifyWithBoilerplate(title, "", "", nil); !d.Keep || d.Unsure {
 			t.Errorf("%s: %+v", title, d)
+		}
+	}
+}
+
+func TestTradeActionObjects(t *testing.T) {
+	for _, tc := range []struct{ title, work string }{
+		{"QA Lead - Test Environments", "Manage software testing and releases."},
+		{"Front Office Engineer", "Configure and deploy trading systems."},
+		{"BIM Coordinator - Automation", "Build custom tools with the design API."},
+		{"Technical Consultant - Procurement", "Implement and configure procurement modules."},
+		{"Design Automation Engineer", "Create plug-ins to automate drawing reviews."},
+		{"BIM Computational Designer", "Write scripts for model conversion."},
+		{"Billing Systems Engineer", "Deploy databases and administer cloud infrastructure."},
+		{"Office IT Analyst", "Configure firewalls and maintain servers."},
+		{"Test Environment Engineer", "Maintain test environments and automate deployments."},
+		{"Front Office Analyst", "Support the trading platform and resolve application incidents."},
+		{"Public Health Product Designer", "Prototype dashboards and user journeys for a SaaS application."},
+		{"Structural Design Automation Engineer", "Use Python to automate drawing production."},
+		{"BIM Technical Specialist", "Develop add-ins for the model authoring team."},
+		{"Test Engineer", "Run functional tests on mobile devices."},
+		{"QA Engineer - Billing Platform", "Verify software releases and report defects."},
+		{"Electrical Validation Engineer - Utilities", "Bring up and debug custom controller boards."},
+	} {
+		if d := ClassifyWithBoilerplate(tc.title, "", "Responsibilities\n"+tc.work, nil); !d.Keep || d.Unsure {
+			t.Errorf("%s: %+v", tc.title, d)
+		}
+	}
+	for _, work := range []string{
+		"Maintain drawings using design software.",
+		"Test concrete samples using software.",
+		"Develop layouts in drafting software.",
+		"Inspect mechanical components and log results in SAP.",
+	} {
+		if d := ClassifyWithBoilerplate("Construction Automation Specialist", "", work, nil); d.Keep {
+			t.Errorf("%s: %+v", work, d)
 		}
 	}
 }
