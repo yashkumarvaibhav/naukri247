@@ -13,13 +13,13 @@ func TestSFLocalizedForward(t *testing.T) {
 		p := platform.Posting{SourceJobID: "123", ApplyURL: "https://jobs.quill.test/job/Bangalore-Software-Engineer/123/"}
 		final := "https://jobs.quill.test/job/Bangalore-Software-Engineer/456" + suffix + "/"
 		err := sfDetail(b, &p, func(string, []byte) ([]byte, error) {
-			return []byte(`<h1>Software Engineer</h1><div itemprop="description">Build tools</div>`), nil
+			return []byte(`<h1>Software Engineer</h1><span itemprop="datePosted">11/12/2026</span><div itemprop="description">Build tools</div>`), nil
 		}, &final)
 		if suffix == "-en_GB-extra" {
 			if err == nil {
 				t.Error("accepted trailing junk")
 			}
-		} else if err != nil || p.SourceJobID != "123" || p.RequisitionID != "456" || p.ApplyURL != final {
+		} else if err != nil || p.SourceJobID != "123" || p.RequisitionID != "456" || p.ApplyURL != final || p.PostedAt == nil || p.PostedAt.Format("2006-01-02") != "2026-12-11" {
 			t.Errorf("%s: %v %+v", suffix, err, p)
 		}
 	}
@@ -67,7 +67,11 @@ func TestSFLayoutDate(t *testing.T) {
 	for _, tc := range []struct{ lang, suffix, value, want string }{
 		{"en-GB", "-en_US", "11/12/2026", "2026-12-11"},
 		{"en-US", "", "11/25/26", "2026-11-25"},
+		{"en-US", "-en_GB", "11/12/2026", "2026-11-12"},
+		{"", "", "12/2/26", ""},
+		{"", "", "12/12/26", "2026-12-12"},
 		{"", "-en_GB", "11/12/2026", "2026-12-11"},
+		{"en", "-en_GB", "11/12/2026", "2026-12-11"},
 		{"", "", "25/11/26", "2026-11-25"},
 		{"", "", "11/12/2026", ""},
 	} {

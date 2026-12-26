@@ -35,7 +35,7 @@ func sfDetail(b platform.Board, p *platform.Posting, read request, final *string
 	if id != publicID {
 		row.Title = "" // Require a heading from the destination itself.
 	}
-	if err := htmlDetail(data, &row); err != nil {
+	if err := htmlDetailAt(data, &row, *final); err != nil {
 		return err
 	}
 	words := strings.Fields(strings.ReplaceAll(slug, "-", " "))

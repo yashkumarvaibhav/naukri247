@@ -281,7 +281,7 @@ func TestInspectSitemapFolder(t *testing.T) {
 			<url><loc>https://jobs.fable.test/TataPowerDelhi/job/Delhi-Software-Engineer/701/</loc><lastmod>2026-12-20</lastmod></url>
 			<url><loc>https://jobs.fable.test/job/SHANGHAI-Software-Engineer-200000/702/</loc><lastmod>2026-12-20</lastmod></url>
 		</urlset>`,
-		"01.html": `<html><body><h1><span itemprop="title">Backend Go Engineer</span></h1><span class="joblayouttoken-label">Job Location:</span><span>India - New Delhi</span><span class="joblayouttoken-label">Posting Start Date:</span><span>12/2/26</span><span class="joblayouttoken-label">Request ID:</span><span>REQ-701</span><span itemprop="description">Build distributed Go APIs.</span></body></html>`,
+		"01.html": `<html><body><h1><span itemprop="title">Backend Go Engineer</span></h1><span class="joblayouttoken-label">Job Location:</span><span>India - New Delhi</span><span class="joblayouttoken-label">Posting Start Date:</span><span lang="en-US">12/2/26</span><span class="joblayouttoken-label">Request ID:</span><span>REQ-701</span><span itemprop="description">Build distributed Go APIs.</span></body></html>`,
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
 			t.Fatal(err)

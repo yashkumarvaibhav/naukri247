@@ -150,6 +150,7 @@ func classicPage(data []byte, origin string, offset, width int) (page, error) {
 			continue
 		}
 		var p platform.Posting
+		var jobDate *dom.Node
 		for c := range n.Descendants() {
 			if href := attr(c, "href"); c.Data == "a" && strings.HasPrefix(href, "/job/") && p.SourceJobID == "" {
 				u, e := url.Parse(href)
@@ -169,12 +170,15 @@ func classicPage(data []byte, origin string, offset, width int) (page, error) {
 			case slices.Contains(classes, "jobLocation"):
 				addLocation(&p, text(c))
 			case slices.Contains(classes, "jobDate"):
-				p.PostedAt = date(text(c))
+				jobDate = c
 			case slices.Contains(classes, "jobType"):
 				p.Employment = text(c)
 			case slices.Contains(classes, "jobWorkplace"):
 				p.Workplace = text(c)
 			}
+		}
+		if jobDate != nil {
+			p.PostedAt = sfDate(text(jobDate), jobDate, sfAddressLocale(p.ApplyURL))
 		}
 		if p.SourceJobID != "" {
 			sign(&p, text(n))
@@ -303,6 +307,11 @@ func matchesEmptyJob(p *platform.Posting, title, id, canonical string) bool {
 }
 
 func htmlDetail(data []byte, p *platform.Posting) error {
+	return htmlDetailAt(data, p, p.ApplyURL)
+}
+
+func htmlDetailAt(data []byte, p *platform.Posting, address string) error {
+	locale := sfAddressLocale(address)
 	doc, err := dom.Parse(bytes.NewReader(data))
 	if err != nil {
 		return err
@@ -328,6 +337,9 @@ func htmlDetail(data []byte, p *platform.Posting) error {
 		}
 		if n.Data == "link" && strings.EqualFold(attr(n, "rel"), "canonical") {
 			canonical = attr(n, "href")
+			if locale == "" {
+				locale = sfAddressLocale(canonical)
+			}
 		}
 		if n.Data == "h1" && pageTitle == "" {
 			if t := cleanHeadingTitle(n); t != "" {
@@ -336,7 +348,7 @@ func htmlDetail(data []byte, p *platform.Posting) error {
 		}
 		key := strings.ToLower(attr(n, "itemprop"))
 		if p.PostedAt == nil && posted == nil && n.Data == "script" && attr(n, "type") == "application/ld+json" && n.FirstChild != nil {
-			posted = jobPostingDate(n.FirstChild.Data)
+			posted = jobPostingDate(n.FirstChild.Data, n, locale)
 		}
 		if slices.Contains(strings.Fields(attr(n, "class")), "joblayouttoken-label") {
 			label := strings.ToLower(strings.TrimSuffix(text(n), ":"))
@@ -356,7 +368,7 @@ func htmlDetail(data []byte, p *platform.Posting) error {
 						desc.WriteByte('\n')
 					case "date", "date posted", "posting date", "posted on", "posting start date":
 						if visible == nil {
-							visible = date(v)
+							visible = sfDate(v, next, locale)
 						}
 					case "employment type", "position type", "job type", "contract type":
 						p.Employment = v
@@ -397,14 +409,14 @@ func htmlDetail(data []byte, p *platform.Posting) error {
 			}
 		case "dateposted":
 			for _, v := range []string{attr(n, "content"), attr(n, "datetime"), text(n)} {
-				if t := date(v); t != nil {
+				if t := sfDate(v, n, locale); t != nil {
 					posted = t
 					break
 				}
 			}
 		case "date", "postingdate":
 			if visible == nil {
-				visible = date(text(n))
+				visible = sfDate(text(n), n, locale)
 			}
 		case "employmenttype", "jobtype":
 			p.Employment = platform.JoinFields(attr(n, "content"), text(n))
@@ -560,7 +572,7 @@ func applyTokenConfig(script string, tokens []*dom.Node, p *platform.Posting, pa
 
 // Only JobPosting datePosted is publication evidence. A page can also
 // describe the company, a breadcrumb trail or an unrelated article.
-func jobPostingDate(raw string) *time.Time {
+func jobPostingDate(raw string, field *dom.Node, locale string) *time.Time {
 	type item struct {
 		Type       string `json:"@type"`
 		DatePosted string
@@ -582,7 +594,7 @@ func jobPostingDate(raw string) *time.Time {
 		n := nodes[0]
 		nodes = append(nodes[1:], n.Graph...)
 		if n.Type == "JobPosting" {
-			if t := date(n.DatePosted); t != nil {
+			if t := sfDate(n.DatePosted, field, locale); t != nil {
 				return t
 			}
 		}
