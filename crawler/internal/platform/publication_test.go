@@ -164,3 +164,21 @@ func TestLocalPublicationLabels(t *testing.T) {
 		}
 	}
 }
+
+func TestRepostOrderAndFallback(t *testing.T) {
+	for _, reverse := range []bool{true, false} {
+		a, b := Posting{}, Posting{}
+		a.OfferDate("original.firstPublished", "2026-03-01")
+		b.OfferDate("label", "2021-03-01")
+		if reverse {
+			a, b = b, a
+		}
+		a.MergeDate(b)
+		a.OfferDate("careerpage.createdAt", "2010-03-02")
+		a.OfferDate("page.datePublished", "2019-03-01")
+		a.MergeDate(b)
+		if a.PostedAt == nil || a.PostedAt.Year() != 2021 || a.DateConflict || a.DateEvidence != "label+reposted" {
+			t.Fatal(a)
+		}
+	}
+}

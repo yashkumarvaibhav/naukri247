@@ -190,3 +190,21 @@ func TestNeighbourDatesStayLocal(t *testing.T) {
 		}
 	}
 }
+
+func TestEmptyLabelCannotBorrowDeadline(t *testing.T) {
+	for _, body := range []string{
+		`<span>Posted:</span><time itemprop="validThrough" datetime="2026-12-10">2026-12-10</time>`,
+		`<p>Posted:</p><span class="closing-date">22-Dec-2026</span>`,
+		`<div class="posted"><span>Published:</span><span>Joining date</span><time datetime="2025-02-02">2025-02-02</time></div>`,
+		`<p>Last posted on 10/22/2026</p>`,
+		`<p>Post date:</p><p>Last date: 20/03/2026</p>`,
+		`<p>Posted:</p><p>Walk-in: 20/03/2026</p>`,
+		`<span>Job post date:</span><span>Updated</span><span>22-Dec-2026</span>`,
+		`<p>Valid through: 10/22/2026</p>`,
+	} {
+		p := parse(t, "page", "<h2>Data Engineer</h2>"+body+"<p>"+proof+"</p>", nil).Postings[0]
+		if p.PostedAt != nil {
+			t.Errorf("%s borrowed %v", body, p.PostedAt)
+		}
+	}
+}
