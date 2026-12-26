@@ -2,6 +2,10 @@
 
 ## Progress
 
+- 2026-12-27 — Complete. [Actions 52000662799](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52000662799)
+  passed on the first attempt at `7e8d86ce755238012322c345233fdc4b25133cb7`.
+  The subsequent commit only records the verification in this report.
+
 - Repost follow-up on `task/career-card-details`. Merged `origin/main` at `c677081`
   once in `1380b4b`, including its database-trip test and upstream roster. The
   seed file is identical to that main revision. Regression commit `43e04b0`
@@ -45,7 +49,7 @@ All readers reject placeholder years, ambiguous unsupported dates and relative a
 | Phenom | `postedDate` including compact zone | Requisition-matched markup and validated embedded job | Reconcile all three. Reject unrelated embedded IDs, end dates and changes. |
 | Freshteam | JobPosting `datePosted` including UTC | Scoped card and detail | Compare only the matching tenant and posting. |
 | Zoho Recruit | Explicit fields and `Date_Opened` | Unique matching detail, scoped HTML or description | Removed the list-first short circuit on details already read. Reject duplicate detail IDs. |
-| Keka | `publishedOn` | Aliases or description label | Compare within the record. Ignore year one and `publishedSinceDays`. |
+| Keka | `publishedOn` | Aliases or description label | Compare within the record and across matching split-location rows. Ignore year one and `publishedSinceDays`. |
 | Recruitee | Feed `published-at` | `published_at` | Compare both names within one offer. No creation fallback. |
 | Teamtailor | RSS `pubDate` | RFC1123 variants | One required feed field, no list/detail reconciliation. Invalid feed still fails safely. |
 | JSON-LD | JobPosting `datePosted` | Publication aliases and description label | Compare within one object. Ignore `validThrough` and other objects. |
@@ -167,6 +171,27 @@ conflicting historic estimate or generic edit needs review.
   work. The alert discovery window remains based on first seen.
 
 ## Verification
+
+### Repost follow-up, 2026-12-27
+
+- [Regression run 51998930315](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51998930315)
+  at `43e04b0` failed on the synthetic Phenom and Breezy reposts, missing creation
+  fallback and label cases. Independently the store package timed out at 600 s
+  during RoleRefresh. The watcher was `gh run watch 51998930315 --interval 40 --exit-status`.
+- [Job 160779917088](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52000662799/job/160779917088)
+  passed in 9m08s, watched with `gh run watch 52000662799 --interval 45 --exit-status`.
+  All four static checks, the complete race suite with PostgreSQL, classifier
+  benchmarks, extraction samples, publication preview and company calibration,
+  and Linux amd64 and arm64 builds passed. The workflow commands are listed below.
+  The store race package took 256.89 s. The verbose 20,000-job role refresh
+  reported 16 database trips for 20,000 writes and two trips on the unchanged pass.
+- `TestRepeatedOpeningPublication` covers the repeated-ID case. Where a reader
+  already coalesces repeated rows, the date merge requires identical source keys,
+  matching titles and compatible requisition IDs. Existing partial-list and
+  duplicate diagnostics remain in effect. No new read requests were introduced.
+- `git diff --check origin/main` passed. The merge brought in the upstream
+  roster and role test, with no task edits to either. Evidence is from synthetic
+  fixtures in Actions. No saved live employer files or external audits were read.
 
 ### Earlier iteration
 
