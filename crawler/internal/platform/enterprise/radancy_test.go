@@ -1,10 +1,14 @@
 package enterprise
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -104,7 +108,28 @@ func TestRadancyRobots(t *testing.T) {
 	defer srv.Close()
 	c := httpclient.New(httpclient.Options{UserAgent: "naukri247-bot/test", HostRPS: 100})
 	b := platform.Board{Token: radBoard.Token, Site: "77"}
-	if _, err := Source("radancy").Fetch(platform.WithBaseURL(t.Context(), srv.URL), c, b); err == nil || err == errInvalid {
+	if _, err := Source("radancy").Fetch(platform.WithBaseURL(t.Context(), srv.URL), c, b); !errors.Is(err, httpclient.ErrRobotsDisallowed) {
 		t.Fatal(err)
+	}
+}
+
+func TestRadancyInspect(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"index.json": `{"host":"jobs.petal.test","answers":[{"url":"` + radBase + `","file":"first"},{"url":"` + radBase + `/3","file":"last"},{"url":"https://jobs.petal.test/en/job/pune/developer/77/91","file":"job"}]}`,
+		"first":      string(radPage(3, 3, radCard)),
+		"last":       string(radPage(3, 3, strings.ReplaceAll(radCard, "91", "93"))),
+		"job":        `<script type="application/ld+json">{"@type":"JobPosting","title":"Developer","description":"Build apps","identifier":{"value":"P7"},"workHours":"canary"}</script>`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var rows, summary bytes.Buffer
+	if err := Inspect("radancy", dir, &rows, &summary); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(rows.String(), "\n") != 2 || !strings.Contains(rows.String(), `"id":"93"`) || !strings.Contains(rows.String(), `"number":"P7"`) || !strings.Contains(rows.String(), `"text_found":true`) || strings.Contains(rows.String(), "canary") || !strings.Contains(summary.String(), `"complete":false`) || !strings.Contains(summary.String(), `"total":3`) {
+		t.Fatal(rows.String(), summary.String())
 	}
 }

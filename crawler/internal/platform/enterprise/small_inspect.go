@@ -24,6 +24,17 @@ func inspectSmall(kind string, root *os.Root, data []byte, rows, receipt io.Writ
 		return errInvalid
 	}
 	b := platform.Board{Token: index.Host, Site: index.Site}
+	if kind == platform.Radancy {
+		// The recorder stores the language and company number only in the list URL.
+		b.Site = ""
+		for _, a := range index.Answers {
+			path, ok := strings.CutPrefix(a.URL, "https://"+b.Token)
+			if m := radancyIndexPath.FindStringSubmatch(path); ok && m != nil {
+				b.Site = m[1] + m[2]
+				break
+			}
+		}
+	}
 	if !b.Valid(kind) {
 		return errInvalid
 	}
@@ -62,6 +73,12 @@ func inspectSmall(kind string, root *os.Root, data []byte, rows, receipt io.Writ
 				return err
 			}
 			missing++
+		}
+		if kind == platform.Radancy {
+			if err := enc.Encode(map[string]any{"id": p.SourceJobID, "title": p.Title, "address": p.ApplyURL, "places": p.Locations, "date": p.PostedAt, "number": p.RequisitionID, "text_found": p.DescriptionPlain != ""}); err != nil {
+				return err
+			}
+			continue
 		}
 		if err := enc.Encode(map[string]any{"title": p.Title, "places": p.Locations, "experience": p.Experience, "number": p.SourceJobID, "requisition": p.RequisitionID, "address": p.ApplyURL, "text_found": err == nil, "posted_at": p.PostedAt}); err != nil {
 			return err

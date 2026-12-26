@@ -79,6 +79,7 @@ const (
 	BambooHR        = "bamboohr"
 	Breezy          = "breezy"
 	Kula            = "kula"
+	Radancy         = "radancy"
 	Phenom          = "phenom"
 	Freshteam       = "freshteam"
 	Recruitee       = "recruitee"
@@ -193,6 +194,8 @@ func (b Board) Valid(platform string) bool {
 		return ValidCareerURL(b.Token)
 	case Phenom:
 		return b.Tenant == "" && b.Site == "" && b.WD == "" && validPhenomList(b.Token)
+	case Radancy:
+		return b.Tenant == "" && b.WD == "" && enterpriseHost(b.Token) && radancySite.MatchString(b.Site)
 	case RippleHire, BambooHR, Breezy, Kula:
 		if b.Tenant != "" || b.WD != "" || !enterpriseHost(b.Token) || strings.Count(b.Token, ".") != 2 {
 			return false
@@ -326,6 +329,7 @@ type Source interface {
 	Detail(ctx context.Context, c *httpclient.Client, b Board, p *Posting) error
 }
 
+var radancySite = regexp.MustCompile(`^([a-z]{2}/)?[0-9]{1,20}$`)
 var smallSite = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$`)
 var publicDNS = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
 

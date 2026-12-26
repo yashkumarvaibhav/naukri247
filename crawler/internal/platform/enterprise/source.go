@@ -43,7 +43,7 @@ func (s Source) live(ctx context.Context, c *httpclient.Client, b platform.Board
 	} else {
 		ctx = httpclient.WithEnterpriseRequests(ctx)
 	}
-	if s == platform.Kula {
+	if s == platform.Kula || s == platform.Radancy {
 		ctx = httpclient.WithCareerRequestsNoRedirects(ctx)
 	}
 	return func(u string, body []byte) ([]byte, error) {
@@ -109,6 +109,8 @@ func list(kind string, b platform.Board, read request) (platform.Result, error) 
 		return platform.Result{}, errInvalid
 	}
 	switch kind {
+	case platform.Radancy:
+		return radancyList(b, read)
 	case platform.BambooHR:
 		return bamboo(b, read)
 	case platform.Breezy:
@@ -136,6 +138,8 @@ func detail(kind string, b platform.Board, p *platform.Posting, read request) er
 		return errInvalid
 	}
 	switch kind {
+	case platform.Radancy:
+		return radancyDetail(b, p, read)
 	case platform.BambooHR:
 		return bambooDetail(b, p, read)
 	case platform.Breezy, platform.Kula:
@@ -294,7 +298,7 @@ func pages(width, limit int, fetch func(int) (page, error)) (platform.Result, er
 // Supports identifies boards sharing the scheduled cohort and detail queue.
 func Supports(kind string) bool {
 	switch kind {
-	case platform.Oracle, platform.SuccessFactors, platform.RippleHire, platform.BambooHR, platform.Breezy, platform.Kula:
+	case platform.Oracle, platform.SuccessFactors, platform.RippleHire, platform.BambooHR, platform.Breezy, platform.Kula, platform.Radancy:
 		return true
 	}
 	return false
