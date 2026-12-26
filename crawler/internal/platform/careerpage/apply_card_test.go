@@ -170,3 +170,56 @@ func TestDeepPublicationPair(t *testing.T) {
 		}
 	}
 }
+
+func TestOptionalProgressAndMixedPage(t *testing.T) {
+	var list strings.Builder
+	for i := 0; i < 42; i++ {
+		list.WriteString(actionCard(fmt.Sprintf("Software Engineer %d", i), fmt.Sprintf("/job-detail/%d", i), "Apply"))
+	}
+	list.WriteString(`<article><h2>QA Engineer</h2><p>Requirements: Run integration tests.</p><a href="/apply">Apply now</a></article>`)
+	known := map[string]platform.Posting{}
+	s := Source{Known: func(p *platform.Posting) bool {
+		old, ok := known[p.SourceJobID]
+		if !ok || old.ListSignature == "" || old.ListSignature != p.ListSignature {
+			return false
+		}
+		p.ApplyURL, p.SharedApply = old.ApplyURL, old.SharedApply
+		return true
+	}}
+	for pass, want := range []int{40, 2, 0} {
+		calls := 0
+		r, err := s.read(board("page"), func(url string) ([]byte, error) {
+			if url == base {
+				return []byte(list.String()), nil
+			}
+			calls++
+			_, id, _ := strings.Cut(url, "/job-detail/")
+			if id == "3" {
+				return []byte("<form><input type=file></form>"), nil
+			}
+			return []byte(fullRole("Software Engineer " + id)), nil
+		})
+		if err != nil || len(r.Postings) != 43 || r.Truncated || calls != want {
+			t.Fatalf("pass=%d err=%v rows=%d partial=%v calls=%d", pass, err, len(r.Postings), r.Truncated, calls)
+		}
+		for i, p := range r.Postings {
+			if i == 42 && !strings.Contains(p.DescriptionPlain, "integration tests") {
+				t.Fatal(p)
+			}
+			if (i == 3 || i == 42 || pass == 0 && i >= 40) != p.SharedApply {
+				t.Fatalf("%d %+v", i, p)
+			}
+			known[p.SourceJobID] = p
+		}
+	}
+}
+func TestSameLabelDifferentActionURLs(t *testing.T) {
+	list := actionCard("Data Engineer", "/job-detail/1", "Apply") + actionCard("Data Engineer", "/job-detail/2", "Apply")
+	r := parse(t, "page", list, map[string]string{
+		"https://jobs.lilac.example/job-detail/1": fullRole("Data Engineer"),
+		"https://jobs.lilac.example/job-detail/2": fullRole("Data Engineer"),
+	})
+	if len(r.Postings) != 2 || r.Truncated || r.Postings[0].SourceJobID == r.Postings[1].SourceJobID {
+		t.Fatal(r)
+	}
+}
