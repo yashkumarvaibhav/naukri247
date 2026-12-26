@@ -2,12 +2,24 @@
 
 ## Progress
 
+### JSON-LD control characters · 2026-12-26
+
+The owner replayed saved pages for 16 employers. All 317 listed jobs matched and all completeness decisions were correct. Five of 75 saved details failed before this fix. Read-only inspection confirmed raw tabs in a supplied description. The real captures were neither committed nor replayed locally by the implementor.
+
+- Test-only commit `7fdc291` failed [crawler run 51884064464](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51884064464) in both readers for tab, line feed, carriage return and a tab following an escaped quote. The existing escaped newline, invalid escape, invalid control between fields and cut-off object cases passed.
+- `crawler/internal/platform/jsonld/controls.go:7` escapes only raw bytes below 0x20 inside quoted strings. Existing escape pairs pass through unchanged. The JSON decoder still validates syntax. Only `enterprise/radancy.go:205` and `careerpage/html.go:661` opt in, one JSON-LD script at a time. The HTML parser normalizes raw carriage returns to line feeds before JSON decoding.
+- Both readers exercise `TestJobPostingStringControls` in `enterprise/radancy_test.go:140` and `careerpage/reader_test.go:929` under `crawler/internal/platform/`.
+- Watched with `gh run watch 51884064464 --interval 30 --exit-status` and `gh run watch 51885052013 --interval 30 --exit-status`. Inspected failing output via `gh api repos/yashkumarvaibhav/naukri247/actions/jobs/160410011544/logs`.
+- Code commit `95c8d1c159fa19aed37b373d2a06456f936a3386` passed [crawler run 51885052013](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51885052013), including lint and security checks, race-enabled tests, benchmarks and both Linux builds. Verified the SHA with `gh run view 51885052013 --json headSha,conclusion,url`.
+
+### Initial reader
+
 - 2026-12-26. Reviewed the enterprise queue, small readers and supplied captures read-only. Added synthetic cases first. The final numeric job URL component is stable across card layouts. Some cards use an employer number in data-job-id.
 - Test-only commit `4a3607a` failed [crawler run 51879823793](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51879823793) in TestRadancyPages, TestRadancyLayout, TestRadancyDetail and TestRadancyRobots with invalid careers portal. Watched via `gh run watch 51879823793 --interval 20 --exit-status` and inspected `gh api repos/yashkumarvaibhav/naukri247/actions/jobs/160396331253/logs`.
 - Added migration 047, strict seed handling, the reader, sparse offline replay and verification through the enterprise queue. No employer enrollment.
 - A cross-check of the indexed list addresses against job hrefs showed that the list site ID often differs from the job organization ID. Adjusted the URL validation and sparse replay fixture to cover this and localized jobs on an unprefixed list.
 
-- Last code commit `8dfc3edaa89f12c1f4a9c6d7b058da28c08e8de9` passed [crawler run 51880988615](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51880988615). The migration push at `f1fe9f6` passed [API run 51880869891](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51880869891). Crawler run 51880869961 was superseded by the URL correction.
+- Initial reader commit `8dfc3edaa89f12c1f4a9c6d7b058da28c08e8de9` passed [crawler run 51880988615](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51880988615). The migration push at `f1fe9f6` passed [API run 51880869891](https://github.com/yashkumarvaibhav/naukri247/actions/runs/51880869891). Crawler run 51880869961 was superseded by the URL correction.
 
 ## Operation
 
@@ -45,4 +57,4 @@ Crawler checks passed vet, staticcheck, gosec, govulncheck, `go test -race ./...
 
 ## Open questions
 
-No reader decision is pending. Real-site access and full real-board coverage remain unverified under the offline boundary.
+No reader decision is pending. The post-fix result on the original 75 saved job pages remains unverified. No live access was attempted.
