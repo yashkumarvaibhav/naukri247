@@ -37,6 +37,7 @@ the code is and which tests prove it. Auditors check it against the code._
 
 | Requirements | Implementation under `crawler/` | Evidence |
 |---|---|---|
+| CR-1, CR-4, CR-5, CR-8 | `internal/platform/enterprise/{oracle,source}.go`, `internal/store/apply.go` | `TestOracleCountry`, `TestOracleUnknownFacet`, `TestOracleCountrySwitch` |
 | CR-1, CR-5, CR-7, CR-8 | `internal/platform/enterprise/{oracle,successfactors,places,inspect}.go`, `cmd/naukri247-inspect/main.go`, `internal/seed/seed.go` | `TestOraclePublicText`, `TestOracleReadFailure`, `TestSuccessFactorsEmptyDetail`, `TestSuccessFactorsPublicLinkIdentity`, `TestOracleFacet`, `TestOracleIdentity`, `TestClassic`, `TestSuccessFactorsPaging`, `TestClassicPageWidths`, `TestModernPlaces`, `TestModernDateFallback`, `TestInspectLocalOnly` |
 | CR-2 | `internal/platform/types.go`, `internal/httpclient/{enterprise,client,transport}.go` | `TestSeedBoundaries`, `TestEnterpriseGuards`, `TestModernRefusal` |
 | CR-3, CR-4, CR-6, CR-8 | `internal/platform/enterprise/source.go`, `internal/crawl/{cohorts,enterprise,run,admission}.go`, `internal/store/{apply,store}.go`, `internal/store/migrations/042_enterprise_readers.sql` | `TestEmptyOracleRefresh`, `TestEmptyOracleExcluded`, `TestEmptyOracleCount`, `TestOracleEmptyTextAllowsExpiry`, `TestEnterprisePages`, `TestEnterpriseCohortAndLimit`, `TestEnterpriseBacklog`, `TestEnterpriseConfirmation` |

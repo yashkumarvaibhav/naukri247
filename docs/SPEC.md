@@ -328,9 +328,15 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 
   **Oracle Recruiting and SAP SuccessFactors.** Migration 042 admits `oracle` and
   `successfactors`. Oracle seeds use a host under `oraclecloud.com` as token and the public
-  site number as site. Read the locations facet first. A valid facet without India is a
-  complete empty list. Otherwise request the selected India facet in batches of 25 and
-  check that each response echoes the selection. Use the requisition number as source ID
+  site number as site. Read the locations facet first. A missing or null facet is an error.
+  When India appears, request the selected India facet in batches of 25 and check that
+  each response echoes the selection. Otherwise a site total of zero confirms an empty
+  list. For 1–5,000 jobs read the entire site in batches of 200 with secondary locations.
+  Check the site total from discovery through paging and reconcile distinct IDs before
+  filtering. Keep every location on jobs with `IN` in `PrimaryLocationCountry` or a
+  secondary `CountryCode`. Only a complete scan establishes the Indian `ListedTotal`.
+  Above 5,000 jobs, or on a page cap, failure, ambiguous country data or unresolved gap,
+  the fallback cannot confirm absence. Both paths use the requisition number as source ID
   and link to `/hcmUI/CandidateExperience/en/sites/<site>/job/<Id>`.
   SuccessFactors uses the employer's careers host as token with an empty site. Look for
   HTML job links at `/search/?q=&locationsearch=India` and advance startrow by the
