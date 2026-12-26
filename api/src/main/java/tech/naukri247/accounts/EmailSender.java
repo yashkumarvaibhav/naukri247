@@ -17,4 +17,9 @@ public interface EmailSender {
   default void sendMail(String email, Mail mail) {
     sendText(email, mail.subject(), mail.text());
   }
+
+  /** A finished branded mail with an optional provider idempotency key. */
+  default void sendMail(String email, Mail mail, String idempotencyKey) {
+    sendMail(email, mail);
+  }
 }

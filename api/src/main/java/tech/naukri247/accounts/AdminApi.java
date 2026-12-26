@@ -28,6 +28,7 @@ class AdminApi {
   private final AdminAudit audit;
   private final AdminCatalog catalog;
   private final AdminProfiles profiles;
+  private final PrivacyMailCampaign privacyMail;
 
   AdminApi(
       Accounts accounts,
@@ -35,13 +36,15 @@ class AdminApi {
       AdminSuite suite,
       AdminAudit audit,
       AdminCatalog catalog,
-      AdminProfiles profiles) {
+      AdminProfiles profiles,
+      PrivacyMailCampaign privacyMail) {
     this.accounts = accounts;
     this.guard = guard;
     this.suite = suite;
     this.audit = audit;
     this.catalog = catalog;
     this.profiles = profiles;
+    this.privacyMail = privacyMail;
   }
 
   @GetMapping("/session")
@@ -594,6 +597,74 @@ class AdminApi {
       @PathVariable long accountId,
       @RequestParam(required = false) String reason) {
     return json(tx(() -> profiles.detail(request, accountId, blank(reason))));
+  }
+
+  @GetMapping("/privacy-mail")
+  ResponseEntity<Map<String, Object>> privacyMailStatus(HttpServletRequest request) {
+    return json(
+        tx(
+            () -> {
+              var ctx = guard.authorize(request, "privacy.approve", false, "privacy_mail.status");
+              if (!ctx.owner) guard.deny(ctx, "privacy_mail.status", "privacy_mail", "campaign");
+              return privacyMail.status();
+            }));
+  }
+
+  @PostMapping("/privacy-mail/start")
+  ResponseEntity<Map<String, Object>> privacyMailStart(
+      HttpServletRequest request, @RequestBody Map<String, Object> body) {
+    return json(
+        tx(
+            () -> {
+              var ctx = guard.authorize(request, "privacy.approve", true, "privacy_mail.start");
+              if (!ctx.owner) guard.deny(ctx, "privacy_mail.start", "privacy_mail", "campaign");
+              String reason = guard.reason(ctx, body, "privacy_mail.start");
+              var out = privacyMail.start();
+              audit.ok(
+                  ctx,
+                  "privacy_mail.start",
+                  "privacy_mail",
+                  "campaign",
+                  reason,
+                  Map.of("eligibleCount", out.get("eligibleCount")));
+              return out;
+            }));
+  }
+
+  @PostMapping("/privacy-mail/stop")
+  ResponseEntity<Map<String, Object>> privacyMailStop(
+      HttpServletRequest request, @RequestBody Map<String, Object> body) {
+    return json(
+        tx(
+            () -> {
+              var ctx = guard.authorize(request, "privacy.approve", true, "privacy_mail.stop");
+              if (!ctx.owner) guard.deny(ctx, "privacy_mail.stop", "privacy_mail", "campaign");
+              String reason = guard.reason(ctx, body, "privacy_mail.stop");
+              var out = privacyMail.stop();
+              audit.ok(ctx, "privacy_mail.stop", "privacy_mail", "campaign", reason, Map.of());
+              return out;
+            }));
+  }
+
+  @PostMapping("/privacy-mail/resume")
+  ResponseEntity<Map<String, Object>> privacyMailResume(
+      HttpServletRequest request, @RequestBody Map<String, Object> body) {
+    return json(
+        tx(
+            () -> {
+              var ctx = guard.authorize(request, "privacy.approve", true, "privacy_mail.resume");
+              if (!ctx.owner) guard.deny(ctx, "privacy_mail.resume", "privacy_mail", "campaign");
+              String reason = guard.reason(ctx, body, "privacy_mail.resume");
+              var out = privacyMail.resume();
+              audit.ok(
+                  ctx,
+                  "privacy_mail.resume",
+                  "privacy_mail",
+                  "campaign",
+                  reason,
+                  Map.of("eligibleCount", out.get("eligibleCount")));
+              return out;
+            }));
   }
 
   private <T> T tx(Supplier<T> work) {

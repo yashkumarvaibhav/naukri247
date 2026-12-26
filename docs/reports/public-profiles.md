@@ -7,10 +7,10 @@ Switch: `NAUKRI247_PUBLIC_PROFILES` (`on` enables; anything else/unset keeps exi
 
 - [x] Read repo docs, approved mocks (`docs/mocks/profile`, `docs/mocks/emails/privacy-change.{html,txt}`), `docs/legal/privacy-notice-new.md`, and API code.
 - [x] Added additive migration `V014__public_profiles.sql` — verified older API compatibility in CI run `51917242146` (360/361 passed; only `AccountIntegrationTest.freshMigrationsAndLegacyPasswordlessRoutesFailClosed` expected `13` migrations instead of `14`).
-- [ ] Write failing tests for all rules (red CI run).
-- [ ] Implement switch, consent (`Consent.java`, `Security.java`, `AccountStepUp.java`, `Accounts.java`), visibility settings, and public profile/resume API.
-- [ ] Implement 3-state alert choices, `AlertEntitlement`, `email_alert_default_schedule`, fair 70/day cap, `JudgeSweep` isolation, `BrandedMails.privacyChange()`, and owner-only two-step `PrivacyMailCampaign` admin endpoints.
-- [ ] Update `docs/SPEC.md`, `docs/TRACEABILITY.md`, `api/.env.example`, and complete this report with exact line numbers, full route table, switch on/off steps, and final green CI run.
+- [x] Added failing tests (`cff674b`) — red CI run `51917964444` failed at compile time on missing new API symbols as expected.
+- [x] Implemented switch (`NAUKRI247_PUBLIC_PROFILES`), consent (`Consent.java`, `Security.java`, `AccountStepUp.java`), visibility settings, `ResumeStorage.get`, and public profile/resume endpoints.
+- [x] Implemented 3-state alert choices, `AlertEntitlement`, `email_alert_default_schedule`, fair 70/day cap, `JudgeSweep` isolation, `BrandedMails.privacyChange()`, and owner-only two-step `PrivacyMailCampaign` admin endpoints.
+- [ ] Verify green CI run, then finalize `docs/SPEC.md`, `docs/TRACEABILITY.md`, and complete this report with exact line numbers, full route table, switch on/off steps, and open questions.
 
 ## Prior alert opt-out observability (finding)
 

@@ -75,6 +75,11 @@ final class BrandedMails {
     return mail("support-email-confirmed", Map.of());
   }
 
+  /** Sent only by the owner-triggered, two-step privacy-notice campaign. */
+  Mail privacyChange() {
+    return mail("privacy-change", Map.of());
+  }
+
   /** Every match stays in the mail. Only long names get cut, and only if the mail is too big. */
   Mail jobAlert(List<Match> matches, String off) {
     if (matches.isEmpty()) throw new IllegalArgumentException("No matches");

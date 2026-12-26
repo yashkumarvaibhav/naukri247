@@ -47,13 +47,22 @@ public class ResendEmailSender implements EmailSender, AlertEmailSender {
 
   @Override
   public void sendMail(String email, Mail mail) {
-    deliver(branded(email, mail));
+    deliver(branded(email, mail), null);
+  }
+
+  @Override
+  public void sendMail(String email, Mail mail, String idempotencyKey) {
+    deliver(branded(email, mail), idempotencyKey);
   }
 
   private void deliver(Map<String, Object> message) {
+    deliver(message, null);
+  }
+
+  private void deliver(Map<String, Object> message, String idempotencyKey) {
     if (settings.resendKey.isBlank()) throw new IllegalStateException("Email unavailable");
     try {
-      int status = submit(message, null);
+      int status = submit(message, idempotencyKey);
       if (status < 200 || status >= 300) {
         EmailDeliveryLog.observe("failed", null);
         throw new IllegalStateException("Email unavailable");

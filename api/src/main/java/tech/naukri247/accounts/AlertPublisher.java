@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -21,6 +22,7 @@ final class AlertPublisher {
   static final int SCAN_LIMIT = 256;
   static final int DIGEST_LIMIT = 20;
   static final int DAILY_ATTEMPTS = 10;
+  static final int PUBLIC_PROFILES_DAILY_ATTEMPTS = 70;
   private static final Duration CLAIM_LEASE = Duration.ofSeconds(25);
   private static final Duration ATTEMPT_SPACING = Duration.ofMinutes(1);
   private static final Duration SEND_START_LIMIT = Duration.ofSeconds(5);
@@ -35,8 +37,36 @@ final class AlertPublisher {
   private final AlertEmailSender sender;
   private final AdminFlags flags;
   private final Environment environment;
+  private final AlertEntitlement entitlement;
   private final TransactionTemplate handoff;
   private final BrandedMails mails;
+
+  @Autowired
+  AlertPublisher(
+      Accounts accounts,
+      EmailAlerts alerts,
+      SearchPreferences searches,
+      MatchingJobsRead read,
+      Matching matching,
+      Settings settings,
+      AlertEmailSender sender,
+      AdminFlags flags,
+      Environment environment,
+      AlertEntitlement entitlement) {
+    this.accounts = accounts;
+    this.alerts = alerts;
+    this.searches = searches;
+    this.read = read;
+    this.matching = matching;
+    this.settings = settings;
+    this.sender = sender;
+    this.flags = flags;
+    this.environment = environment;
+    this.entitlement = entitlement;
+    handoff = new TransactionTemplate(accounts.tx.getTransactionManager());
+    handoff.setTimeout(3);
+    mails = BrandedMails.of(settings);
+  }
 
   AlertPublisher(
       Accounts accounts,
@@ -48,18 +78,21 @@ final class AlertPublisher {
       AlertEmailSender sender,
       AdminFlags flags,
       Environment environment) {
-    this.accounts = accounts;
-    this.alerts = alerts;
-    this.searches = searches;
-    this.read = read;
-    this.matching = matching;
-    this.settings = settings;
-    this.sender = sender;
-    this.flags = flags;
-    this.environment = environment;
-    handoff = new TransactionTemplate(accounts.tx.getTransactionManager());
-    handoff.setTimeout(3);
-    mails = BrandedMails.of(settings);
+    this(
+        accounts,
+        alerts,
+        searches,
+        read,
+        matching,
+        settings,
+        sender,
+        flags,
+        environment,
+        new AlertEntitlement());
+  }
+
+  private int dailyLimit() {
+    return PublicProfiles.enabled(environment) ? PUBLIC_PROFILES_DAILY_ATTEMPTS : DAILY_ATTEMPTS;
   }
 
   @Scheduled(fixedRateString = "PT15S", initialDelayString = "PT30S")
@@ -74,7 +107,11 @@ final class AlertPublisher {
     }
   }
 
-  record Claim(long user, UUID consent, UUID id) {}
+  record Claim(long user, UUID consent, UUID id, boolean defaultSchedule) {
+    Claim(long user, UUID consent, UUID id) {
+      this(user, consent, id, false);
+    }
+  }
 
   private record Window(
       OffsetDateTime optedIn, long seen, Instant leaseUntil, Timestamp judgeUntil) {}
@@ -96,6 +133,10 @@ final class AlertPublisher {
 
   private record Scan(long covered, List<Match> matches, boolean pending) {}
 
+  private static String table(boolean defaultSchedule) {
+    return defaultSchedule ? "app.email_alert_default_schedule" : "app.email_alert_preferences";
+  }
+
   Claim claim() {
     return accounts.transaction(
         () -> {
@@ -105,6 +146,7 @@ final class AlertPublisher {
                   "SELECT pg_try_advisory_xact_lock(247, 907)", Boolean.class))) return null;
           Instant now = accounts.clock.instant();
           if (!canSendNow(now) || !budgetAvailable(now)) return null;
+          if (PublicProfiles.enabled(environment)) return claimPublicProfiles(now);
           var due =
               accounts.db.query(
                   """
@@ -120,28 +162,150 @@ final class AlertPublisher {
                   ORDER BY p.next_check_at,p.user_id LIMIT 1 FOR UPDATE OF u SKIP LOCKED
                   """,
                   (row, i) ->
-                      new Claim(row.getLong(1), row.getObject(2, UUID.class), UUID.randomUUID()),
+                      new Claim(
+                          row.getLong(1), row.getObject(2, UUID.class), UUID.randomUUID(), false),
                   Timestamp.from(now),
                   Timestamp.from(now),
                   accounts.excludedOwner(),
                   Jobs.istDay(now));
           if (due.isEmpty()) return null;
           var claim = due.getFirst();
-          int leased =
-              accounts.db.update(
-                  """
-                  UPDATE app.email_alert_preferences SET claim_id=?,claim_until=?
-                  WHERE user_id=? AND consent_id=? AND next_check_at<=?
-                    AND (claim_until IS NULL OR claim_until<=?)
-                  """,
-                  claim.id,
-                  Timestamp.from(earlier(now.plus(CLAIM_LEASE), dayBoundary(now))),
-                  claim.user,
-                  claim.consent,
-                  Timestamp.from(now),
-                  Timestamp.from(now));
-          return leased == 1 ? claim : null;
+          return leaseClaim(claim, now);
         });
+  }
+
+  private Claim claimPublicProfiles(Instant now) {
+    Timestamp ts = Timestamp.from(now);
+    long owner = accounts.excludedOwner();
+    LocalDate istDay = Jobs.istDay(now);
+    var terms = Consent.PUBLIC_PROFILES_TERMS;
+    var privacy = Consent.PUBLIC_PROFILES_PRIVACY;
+    var candidates =
+        accounts.db.query(
+            """
+            WITH candidates AS (
+              SELECT p.user_id, p.consent_id, p.next_check_at, p.last_sent_at, false AS is_default
+              FROM app.email_alert_preferences p
+              JOIN app.users u ON u.id = p.user_id
+              WHERE p.next_check_at <= ? AND (p.claim_until IS NULL OR p.claim_until <= ?)
+                AND p.user_id <> ?
+                AND u.status = 'active'
+                AND NOT EXISTS (
+                  SELECT 1 FROM app.email_alert_choices c
+                  WHERE c.user_id = p.user_id AND c.choice = 'off'
+                )
+                AND NOT EXISTS (
+                  SELECT 1 FROM jobs.admin_suspensions s
+                  WHERE s.account_id = p.user_id AND s.restored_at IS NULL
+                    AND (s."until" IS NULL OR s."until" > ?)
+                )
+                AND (
+                  EXISTS (
+                    SELECT 1 FROM app.account_consent ac
+                    WHERE ac.user_id = p.user_id AND ac.terms_version >= ? AND ac.privacy_version >= ?
+                  )
+                  OR EXISTS (
+                    SELECT 1 FROM app.account_privacy_consent apc
+                    WHERE apc.user_id = p.user_id AND apc.terms_version >= ? AND apc.privacy_version >= ?
+                  )
+                )
+                AND NOT EXISTS (
+                  SELECT 1 FROM app.email_alert_deliveries d
+                  WHERE d.user_id = p.user_id AND d.ist_day = ?
+                    AND d.outcome IN ('reserved','accepted','uncertain')
+                )
+              UNION ALL
+              SELECT p.user_id, p.consent_id, p.next_check_at, p.last_sent_at, true AS is_default
+              FROM app.email_alert_default_schedule p
+              JOIN app.users u ON u.id = p.user_id
+              WHERE p.next_check_at <= ? AND (p.claim_until IS NULL OR p.claim_until <= ?)
+                AND p.user_id <> ?
+                AND u.status = 'active'
+                AND NOT EXISTS (
+                  SELECT 1 FROM app.email_alert_preferences ep WHERE ep.user_id = p.user_id
+                )
+                AND NOT EXISTS (
+                  SELECT 1 FROM app.email_alert_choices c
+                  WHERE c.user_id = p.user_id AND c.choice IN ('off', 'on')
+                )
+                AND NOT EXISTS (
+                  SELECT 1 FROM jobs.admin_suspensions s
+                  WHERE s.account_id = p.user_id AND s.restored_at IS NULL
+                    AND (s."until" IS NULL OR s."until" > ?)
+                )
+                AND (
+                  EXISTS (
+                    SELECT 1 FROM app.account_consent ac
+                    WHERE ac.user_id = p.user_id AND ac.terms_version >= ? AND ac.privacy_version >= ?
+                  )
+                  OR EXISTS (
+                    SELECT 1 FROM app.account_privacy_consent apc
+                    WHERE apc.user_id = p.user_id AND apc.terms_version >= ? AND apc.privacy_version >= ?
+                  )
+                )
+                AND NOT EXISTS (
+                  SELECT 1 FROM app.email_alert_deliveries d
+                  WHERE d.user_id = p.user_id AND d.ist_day = ?
+                    AND d.outcome IN ('reserved','accepted','uncertain')
+                )
+            )
+            SELECT user_id, consent_id, is_default
+            FROM candidates
+            ORDER BY next_check_at ASC, last_sent_at ASC NULLS FIRST, user_id ASC
+            LIMIT 16
+            """,
+            (row, i) ->
+                new Claim(
+                    row.getLong(1),
+                    row.getObject(2, UUID.class),
+                    UUID.randomUUID(),
+                    row.getBoolean(3)),
+            ts,
+            ts,
+            owner,
+            ts,
+            terms,
+            privacy,
+            terms,
+            privacy,
+            istDay,
+            ts,
+            ts,
+            owner,
+            ts,
+            terms,
+            privacy,
+            terms,
+            privacy,
+            istDay);
+    for (var claim : candidates) {
+      if (!entitlement.mayReceiveAlert(claim.user)) continue;
+      if (accounts
+          .db
+          .queryForList(
+              "SELECT id FROM app.users WHERE id=? FOR UPDATE SKIP LOCKED", Long.class, claim.user)
+          .isEmpty()) continue;
+      var leased = leaseClaim(claim, now);
+      if (leased != null) return leased;
+    }
+    return null;
+  }
+
+  private Claim leaseClaim(Claim claim, Instant now) {
+    int leased =
+        accounts.db.update(
+            "UPDATE "
+                + table(claim.defaultSchedule)
+                + " SET claim_id=?,claim_until=?"
+                + " WHERE user_id=? AND consent_id=? AND next_check_at<=?"
+                + "   AND (claim_until IS NULL OR claim_until<=?)",
+            claim.id,
+            Timestamp.from(earlier(now.plus(CLAIM_LEASE), dayBoundary(now))),
+            claim.user,
+            claim.consent,
+            Timestamp.from(now),
+            Timestamp.from(now));
+    return leased == 1 ? claim : null;
   }
 
   /**
@@ -158,13 +322,10 @@ final class AlertPublisher {
                   Long.class,
                   claim.user)
               .isEmpty()) return null;
+          String tbl = table(claim.defaultSchedule);
           if (OwnerId.matches(environment.getProperty(OwnerId.PROPERTY), claim.user)) {
             accounts.db.update(
-                """
-                UPDATE app.email_alert_preferences
-                SET claim_id=NULL, claim_until=NULL
-                WHERE user_id=? AND claim_id=?
-                """,
+                "UPDATE " + tbl + " SET claim_id=NULL, claim_until=NULL WHERE user_id=? AND claim_id=?",
                 claim.user,
                 claim.id);
             return null;
@@ -173,10 +334,9 @@ final class AlertPublisher {
           if (!canSendNow(now)) return null;
           var windows =
               accounts.db.query(
-                  """
-                  SELECT opted_in_at,seen_through_id,claim_until,judge_until FROM app.email_alert_preferences
-                  WHERE user_id=? AND consent_id=? AND claim_id=? AND claim_until>?
-                  """,
+                  "SELECT opted_in_at,seen_through_id,claim_until,judge_until FROM "
+                      + tbl
+                      + " WHERE user_id=? AND consent_id=? AND claim_id=? AND claim_until>?",
                   (row, i) ->
                       new Window(
                           row.getObject(1, OffsetDateTime.class),
@@ -189,10 +349,17 @@ final class AlertPublisher {
                   Timestamp.from(now));
           if (windows.isEmpty()) return null;
           var window = windows.getFirst();
+          if (PublicProfiles.enabled(environment)
+              && (!entitlement.mayReceiveAlert(claim.user)
+                  || Consent.pending(accounts, claim.user)
+                  || accounts.suspended(claim.user))) {
+            schedule(claim, window.seen, nextDay(now), null);
+            return null;
+          }
           String address = alerts.eligibleAddress(claim.user);
           var profile = address == null ? null : searches.matchingProfile(claim.user, utcDay(now));
           if (profile == null) {
-            schedule(claim.user, window.seen, nextDay(now), null);
+            schedule(claim, window.seen, nextDay(now), null);
             return null;
           }
 
@@ -203,17 +370,16 @@ final class AlertPublisher {
           if (scan.pending && window.judgeUntil == null && read.judge.recent(start)) {
             var deadline = Timestamp.from(start.plus(Duration.ofHours(2)));
             accounts.db.update(
-                """
-                UPDATE app.email_alert_preferences SET judge_until=?,next_check_at=?,
-                    claim_id=NULL,claim_until=NULL WHERE user_id=?
-                """,
+                "UPDATE "
+                    + tbl
+                    + " SET judge_until=?,next_check_at=?,claim_id=NULL,claim_until=NULL WHERE user_id=?",
                 deadline,
                 deadline,
                 claim.user);
             return null;
           }
           if (scan.matches.isEmpty()) {
-            schedule(claim.user, scan.covered, nextDay(start), null);
+            schedule(claim, scan.covered, nextDay(start), null);
             return null;
           }
 
@@ -221,10 +387,9 @@ final class AlertPublisher {
           Mail mail = mails == null ? null : mail(scan.matches, claim.user);
           if (!charge(start)) {
             accounts.db.update(
-                """
-                UPDATE app.email_alert_preferences SET next_check_at=?, claim_id=NULL,claim_until=NULL
-                WHERE user_id=?
-                """,
+                "UPDATE "
+                    + tbl
+                    + " SET next_check_at=?, claim_id=NULL,claim_until=NULL WHERE user_id=?",
                 Timestamp.from(start.plus(ATTEMPT_SPACING)),
                 claim.user);
             return null;
@@ -241,7 +406,7 @@ final class AlertPublisher {
           // Allow the original attempt to settle before the next day's scan near midnight.
           Instant next = nextDay(start);
           if (next.isBefore(start.plus(ATTEMPT_SPACING))) next = start.plus(ATTEMPT_SPACING);
-          schedule(claim.user, scan.covered, next, claim.id);
+          schedule(claim, scan.covered, next, claim.id);
           return new Attempt(claim, start, window.seen, address, body, mail, window.judgeUntil);
         });
   }
@@ -251,7 +416,8 @@ final class AlertPublisher {
       throw new IllegalStateException("Alert dispatch requires no surrounding transaction");
     var attempt = authorize(claim);
     if (attempt == null) return;
-    if (!flags.digestAllowed()) {
+    if (!flags.digestAllowed()
+        || (PublicProfiles.enabled(environment) && !entitlement.mayReceiveAlert(claim.user))) {
       finish(attempt, "cancelled");
       return;
     }
@@ -287,6 +453,7 @@ final class AlertPublisher {
     accounts.transaction(
         () -> {
           var claim = attempt.claim;
+          String tbl = table(claim.defaultSchedule);
           var users =
               accounts.db.queryForList(
                   "SELECT id FROM app.users WHERE id=? FOR UPDATE", Long.class, claim.user);
@@ -298,15 +465,23 @@ final class AlertPublisher {
                       outcome,
                       claim.id)
                   != 1) return null;
-          if (outcome.equals("rejected") || outcome.equals("cancelled")) {
+          if (outcome.equals("accepted") || outcome.equals("uncertain")) {
+            accounts.db.update(
+                "UPDATE "
+                    + tbl
+                    + " SET last_sent_at=? WHERE user_id=? AND consent_id=? AND checkpoint_attempt_id=?",
+                accounts.now(),
+                claim.user,
+                claim.consent,
+                claim.id);
+          } else if (outcome.equals("rejected") || outcome.equals("cancelled")) {
             // Fence late results against a newer consent or a checkpoint established by later work.
             accounts.db.update(
-                """
-                UPDATE app.email_alert_preferences
-                SET seen_through_id=?,next_check_at=?,checkpoint_attempt_id=NULL,judge_until=?,
-                    claim_id=NULL,claim_until=NULL
-                WHERE user_id=? AND consent_id=? AND checkpoint_attempt_id=?
-                """,
+                "UPDATE "
+                    + tbl
+                    + " SET seen_through_id=?,next_check_at=?,checkpoint_attempt_id=NULL,judge_until=?,"
+                    + " claim_id=NULL,claim_until=NULL"
+                    + " WHERE user_id=? AND consent_id=? AND checkpoint_attempt_id=?",
                 attempt.after,
                 accounts.after(outcome.equals("rejected") ? Duration.ofHours(1) : ATTEMPT_SPACING),
                 attempt.judgeUntil,
@@ -370,20 +545,21 @@ final class AlertPublisher {
     return new Scan(covered, matches, !needs.isEmpty());
   }
 
-  private void schedule(long user, long through, Instant next, UUID attempt) {
+  private void schedule(Claim claim, long through, Instant next, UUID attempt) {
     accounts.db.update(
-        """
-        UPDATE app.email_alert_preferences SET seen_through_id=?,next_check_at=?,checkpoint_attempt_id=?,judge_until=NULL,
-            claim_id=NULL,claim_until=NULL WHERE user_id=?
-        """,
+        "UPDATE "
+            + table(claim.defaultSchedule)
+            + " SET seen_through_id=?,next_check_at=?,checkpoint_attempt_id=?,judge_until=NULL,"
+            + " claim_id=NULL,claim_until=NULL WHERE user_id=?",
         through,
         Timestamp.from(next),
         attempt,
-        user);
+        claim.user);
   }
 
   private boolean charge(Instant now) {
     LocalDate utc = utcDay(now);
+    int limit = dailyLimit();
     return accounts.db.update(
             """
             UPDATE app.email_alert_budget
@@ -397,12 +573,13 @@ final class AlertPublisher {
             Timestamp.from(now),
             utc,
             utc,
-            DAILY_ATTEMPTS)
+            limit)
         == 1;
   }
 
   private boolean budgetAvailable(Instant now) {
     LocalDate utc = utcDay(now);
+    int limit = dailyLimit();
     return Boolean.TRUE.equals(
         accounts.db.queryForObject(
             """
@@ -413,7 +590,7 @@ final class AlertPublisher {
             Timestamp.from(now),
             utc,
             utc,
-            DAILY_ATTEMPTS));
+            limit));
   }
 
   private void pauseProvider() {

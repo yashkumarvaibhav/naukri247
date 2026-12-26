@@ -57,6 +57,26 @@ final class JudgeSweep {
         });
   }
 
+  java.util.List<Long> candidates(
+      long after, boolean all, java.util.List<Long> pilots, Timestamp cutoff, Timestamp stamp) {
+    return a.db.queryForList(
+        """
+        SELECT u.id FROM app.users u JOIN app.profiles p ON p.user_id=u.id
+        WHERE u.status='active' AND u.id>? AND (? OR u.id=ANY(?))
+          AND (u.last_login_at>=? OR EXISTS(SELECT FROM app.sessions s WHERE s.user_id=u.id AND s.last_seen_at>=?)
+            OR EXISTS(SELECT FROM app.email_alert_preferences e WHERE e.user_id=u.id))
+        AND NOT EXISTS(SELECT FROM app.judge_refresh j WHERE j.user_id=u.id AND j.refreshed_at>=?)
+        ORDER BY u.id LIMIT 32
+        """,
+        Long.class,
+        after,
+        all,
+        new SqlArrayValue("bigint", pilots.toArray()),
+        cutoff,
+        cutoff,
+        stamp);
+  }
+
   void sweep() {
     boolean all = read.judge.allAccounts();
     var pilots = read.judge.pilots();
@@ -67,23 +87,7 @@ final class JudgeSweep {
     boolean retry = false;
     Timestamp cutoff = Timestamp.from(a.clock.instant().minus(Duration.ofDays(30)));
     while (!Thread.currentThread().isInterrupted()) {
-      var people =
-          a.db.queryForList(
-              """
-              SELECT u.id FROM app.users u JOIN app.profiles p ON p.user_id=u.id
-              WHERE u.status='active' AND u.id>? AND (? OR u.id=ANY(?))
-                AND (u.last_login_at>=? OR EXISTS(SELECT FROM app.sessions s WHERE s.user_id=u.id AND s.last_seen_at>=?)
-                  OR EXISTS(SELECT FROM app.email_alert_preferences e WHERE e.user_id=u.id))
-              AND NOT EXISTS(SELECT FROM app.judge_refresh j WHERE j.user_id=u.id AND j.refreshed_at>=?)
-              ORDER BY u.id LIMIT 32
-              """,
-              Long.class,
-              after,
-              all,
-              new SqlArrayValue("bigint", pilots.toArray()),
-              cutoff,
-              cutoff,
-              stamp);
+      var people = candidates(after, all, pilots, cutoff, stamp);
       if (people.isEmpty()) {
         if (!retry) completed = stamp;
         return;

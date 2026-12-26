@@ -795,6 +795,7 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
                   showResume ? "\"" + resumeId + "\"" : "null");
       assertEquals(200, send("PUT", "/api/profile/visibility", p.token, body).statusCode(), body);
 
+      if (mask == 16) clock.advance(Duration.ofMinutes(1));
       var res = send("GET", "/api/public/profiles/" + p.username, null, null);
       assertEquals(200, res.statusCode(), "mask=" + mask);
       assertEquals("no-store", res.headers().firstValue("cache-control").orElse(""));
@@ -873,6 +874,7 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
     }
 
     // Immediate update when profile changes.
+    clock.advance(Duration.ofMinutes(1));
     db.update(
         "UPDATE app.profiles SET document=jsonb_set(document, '{basics,headline}', '\"Staff Engineer\"'::jsonb), version=2 WHERE user_id=?",
         p.id);
@@ -881,6 +883,7 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
         json(send("GET", "/api/public/profiles/" + p.username, null, null)).path("headline").asString());
 
     // Blank contactEmail with showEmail=true must NEVER fall back to login email.
+    clock.advance(Duration.ofMinutes(1));
     Person blankEmail = createUser("blank-email", true, true);
     db.update(
         "UPDATE app.profiles SET document=jsonb_set(document, '{basics,contactEmail}', '\"\"'::jsonb) WHERE user_id=?",
@@ -939,6 +942,7 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
   @Test
   void sixNotFoundCasesShareStatusBodyHeadersAndSameDbWork() throws Exception {
     switchOn();
+    clock.advance(Duration.ofMinutes(1));
     Person hidden = createUser("nf-hidden", true, true);
     send(
         "PUT",
@@ -1011,12 +1015,14 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
       }
     }
     // Pending viewer cookie does not block viewing someone else's public page.
+    clock.advance(Duration.ofMinutes(1));
     assertEquals(200, send("GET", "/api/public/profiles/" + staff.username, pending.token, null).statusCode());
   }
 
   @Test
   void publicResumeServesOnlyChosenCopyAndStopsImmediately() throws Exception {
     switchOn();
+    clock.advance(Duration.ofMinutes(1));
     Person p = createUser("res-owner", true, true);
     byte[] pdfA = "%PDF-1.4 resume A".getBytes();
     byte[] docxB = "PK\u0003\u0004 resume B".getBytes();
@@ -1207,6 +1213,27 @@ class PublicProfilesIntegrationTest extends JobsIntegrationSupport {
             Integer.class,
             priorOff.id));
     assertFalse(json(send("GET", "/api/account/email-alerts", priorOff.token, null)).path("enabled").asBoolean());
+
+    // 2b. Prior jobs.email_delivery_events (type='digest') with no preference row -> stays OFF after accepting.
+    Person priorEventOff = createUser("al-event-off", false, true);
+    acceptOnly20261225(priorEventOff.id);
+    db.update(
+        "INSERT INTO jobs.email_delivery_events(account_id,type,provider_message_id,status,at)"
+            + " VALUES (?,'digest',NULL,'accepted',?)",
+        priorEventOff.id,
+        accounts.now());
+    assertEquals(
+        200, send("POST", "/api/auth/accept", priorEventOff.token, "{\"accepted\":true}").statusCode());
+    assertEquals(
+        0,
+        db.queryForObject(
+            "SELECT count(*) FROM app.email_alert_default_schedule WHERE user_id=?",
+            Integer.class,
+            priorEventOff.id));
+    assertFalse(
+        json(send("GET", "/api/account/email-alerts", priorEventOff.token, null))
+            .path("enabled")
+            .asBoolean());
 
     // 3. Explicit on stays on after accepting.
     Person explicitOn = createUser("al-on", false, true);
