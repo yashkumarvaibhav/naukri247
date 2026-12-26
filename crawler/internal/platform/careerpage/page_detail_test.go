@@ -102,3 +102,37 @@ func TestRepeatedDetailBody(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestSharedAddressAcrossWorksites(t *testing.T) {
+	one := actionCard("Map Analyst", "/roles/common", "Apply")
+	two := strings.Replace(one, "Pune", "Mumbai", 1)
+	r, err := (Source{}).read(board("page"), func(u string) ([]byte, error) {
+		if u != base {
+			t.Fatal(u)
+		}
+		return []byte(one + two), nil
+	})
+	if err != nil || r.Truncated || len(r.Postings) != 2 || !r.Postings[0].SharedApply || !r.Postings[1].SharedApply || r.Postings[0].SourceJobID == r.Postings[1].SourceJobID {
+		t.Fatal(r, err)
+	}
+}
+
+func TestCardFactGroup(t *testing.T) {
+	const list = `<a href="/r"><h3>Map Developer</h3><div>Full-time</div></a>`
+	const detail = `<main><h1>Map Developer</h1><div><div><img><span>3 -5 yrs</span></div><div><img><span>Riverbend</span></div><div><img><span>Full-time</span></div></div><h2>Responsibilities</h2><p>Maintain the atlas tools.</p></main>`
+	r := parse(t, "page", list, map[string]string{cardHost + "/r": detail})
+	if len(r.Postings) != 1 || r.Postings[0].SharedApply || len(r.Postings[0].Locations) != 1 || r.Postings[0].Locations[0].Text != "Riverbend" {
+		t.Fatal(r)
+	}
+}
+
+func TestSelfLinkListReplay(t *testing.T) {
+	list := actionCard("Map Developer", "/r", "Apply")
+	list = strings.Replace(list, "<h3>", "<h1>", 1)
+	list = strings.Replace(list, "</h3>", "</h1>", 1)
+	list = strings.Replace(list, "Maintain", "Requirements: Maintain", 1)
+	r := parse(t, "page", list, map[string]string{cardHost + "/r": list})
+	if len(r.Postings) != 1 || !r.Postings[0].SharedApply || r.Postings[0].ApplyURL != base {
+		t.Fatal(r)
+	}
+}

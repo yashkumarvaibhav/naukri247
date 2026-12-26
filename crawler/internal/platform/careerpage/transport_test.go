@@ -69,3 +69,22 @@ func TestSignedAndPaced(t *testing.T) {
 		t.Fatal(times)
 	}
 }
+
+func TestDisallowedCardPaths(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			_, _ = io.WriteString(w, "User-agent: *\nDisallow: /jobs/\n")
+		case "/work":
+			_, _ = io.WriteString(w, `<a href="/jobs/a"><h3>Map Developer</h3><p>Full-time</p></a><a href="/jobs/b"><h3>Map Analyst</h3><p>Full-time</p></a>`)
+		default:
+			t.Errorf("forbidden request %s", r.URL)
+		}
+	}))
+	defer server.Close()
+	client := httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000})
+	r, err := (Source{}).Fetch(platform.WithBaseURL(context.Background(), server.URL), client, board("page"))
+	if err != nil || r.Truncated || len(r.Postings) != 2 || r.Postings[0].ApplyURL != cardHost+"/jobs/a" || r.Postings[1].ApplyURL != cardHost+"/jobs/b" {
+		t.Fatal(err, r)
+	}
+}
