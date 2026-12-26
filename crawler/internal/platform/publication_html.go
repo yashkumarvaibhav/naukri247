@@ -142,6 +142,15 @@ func (p *Posting) HeadingDate(h *html.Node) {
 
 // JobDates is for one verified job container, never the whole board.
 func (p *Posting) JobDates(root *html.Node) {
+	jobState{Posting: p}.read(root)
+}
+
+// CareerDates also admits job-bound creation evidence as a last resort.
+func (p *Posting) CareerDates(root *html.Node) {
+	jobState{Posting: p, ownCareer: true}.read(root)
+}
+
+func (p jobState) read(root *html.Node) {
 	var flight strings.Builder
 	var weak Posting
 	single := root.Type == html.DocumentNode
@@ -212,7 +221,7 @@ func (p *Posting) JobDates(root *html.Node) {
 	}
 	visit(root)
 	p.flightDates(flight.String())
-	if single && matched && headings <= 1 && p.PostedAt == nil && !p.DateConflict {
+	if single && matched && headings <= 1 && !p.DateConflict {
 		p.MergeDate(weak)
 	}
 }

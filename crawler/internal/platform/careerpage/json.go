@@ -243,6 +243,7 @@ func row(m map[string]any, base string) (platform.Posting, bool) {
 		fieldCount++
 	}
 	p.LabelledDates(p.DescriptionPlain)
+	p.OfferDate("careerpage.createdAt", f.first("createdat"))
 	// Structural row evidence is separate from publication evidence.
 	if p.PostedAt != nil || f.first("createdat", "created", "createdon", "updatedat", "updated", "updatedon", "postdate", "postingdate", "startdate", "date", "modified", "modifiedat", "lastmodified", "lastupdated") != "" {
 		fieldCount++

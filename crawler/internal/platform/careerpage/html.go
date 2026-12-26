@@ -401,7 +401,7 @@ func (src Source) inline(body []byte, raw string, get loader) (platform.Result, 
 			identities[p.SourceJobID] = true
 			p.ApplyURL, p.SharedApply, p.DescriptionPlain = link, false, ""
 			p.ListSignature = digest(link, p.SourceJobID, visible(s.card.root))
-			p.JobDates(s.card.root)
+			p.CareerDates(s.card.root)
 			ok, err := src.loadDetail(&p, true, get, &attempts)
 			if err != nil {
 				return platform.Result{}, err
@@ -563,9 +563,9 @@ func jobLinks(body []byte, raw string) listing {
 			ListSignature: digest(link, info.title, strings.Join(locs, ";"), entry),
 		}
 		if c.root != nil {
-			p.JobDates(c.root)
+			p.CareerDates(c.root)
 		} else {
-			p.JobDates(listDateRoot(n))
+			p.CareerDates(listDateRoot(n))
 		}
 		locateAll(&p, locs)
 		groups[folder] = append(groups[folder], p)
@@ -808,7 +808,7 @@ func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
 				}
 				d.ApplyURL = p.ApplyURL
 				d.MergeDate(*p)
-				d.JobDates(root)
+				d.CareerDates(root)
 				d.LabelledDates(text)
 				if d.Experience == "" {
 					d.Experience = detailExperience(text)
@@ -838,7 +838,7 @@ func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
 	if exp := detailExperience(text); exp != "" && dtInfo.exp == "" {
 		p.Experience = exp
 	}
-	p.JobDates(root)
+	p.CareerDates(root)
 	p.LabelledDates(text)
 	p.DescriptionPlain = text
 	if len(locs) > 0 {
