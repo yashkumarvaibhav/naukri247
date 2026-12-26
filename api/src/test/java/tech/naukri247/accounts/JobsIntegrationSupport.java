@@ -22,6 +22,8 @@ import tools.jackson.databind.JsonNode;
 abstract class JobsIntegrationSupport {
   static final AccountIntegrationTest.TestClock clock = new AccountIntegrationTest.TestClock();
 
+  static volatile EmailSender mailDelegate;
+
   static class Fixtures {
     @Bean
     @Primary
@@ -32,7 +34,35 @@ abstract class JobsIntegrationSupport {
     @Bean
     @Primary
     EmailSender quietSender() {
-      return (email, code) -> EmailDeliveryLog.observe("accepted", null);
+      return new EmailSender() {
+        @Override
+        public void send(String email, String code) {
+          var d = mailDelegate;
+          if (d != null) d.send(email, code);
+          else EmailDeliveryLog.observe("accepted", null);
+        }
+
+        @Override
+        public void sendCode(String email, String purpose, String code) {
+          var d = mailDelegate;
+          if (d != null) d.sendCode(email, purpose, code);
+          else EmailDeliveryLog.observe("accepted", null);
+        }
+
+        @Override
+        public void sendMail(String email, Mail mail) {
+          var d = mailDelegate;
+          if (d != null) d.sendMail(email, mail);
+          else EmailDeliveryLog.observe("accepted", null);
+        }
+
+        @Override
+        public void sendMail(String email, Mail mail, String idempotencyKey) {
+          var d = mailDelegate;
+          if (d != null) d.sendMail(email, mail, idempotencyKey);
+          else EmailDeliveryLog.observe("accepted", null);
+        }
+      };
     }
 
     @Bean

@@ -71,8 +71,7 @@ class BrandedMailsTest {
     CODES.forEach((name, purpose) -> mails.put(name, MAILS.code(purpose, "482913")));
     mails.put("admin-invite", MAILS.adminInvite(INVITE));
     mails.put("support-email-confirmed", MAILS.emailConfirmed());
-    // Only this test makes that mail. The site has no code for it.
-    mails.put("privacy-change", MailTemplate.mail("privacy-change", Map.of(), SHARED, null));
+    mails.put("privacy-change", MAILS.privacyChange());
     mails.put("job-alert", MAILS.jobAlert(ordinary(), OFF));
     mails.put("job-alert-one", MAILS.jobAlert(ordinary().subList(0, 1), OFF));
     mails.put("job-alert-hindi", MAILS.jobAlert(matches(3, HINDI, "भारत टेक", "बेंगलुरु"), OFF));
@@ -379,8 +378,11 @@ class BrandedMailsTest {
         assertFalse(Files.readString(file).contains("://"), file.toString());
     }
     try (var files = Files.walk(Path.of("src/main/java"))) {
-      for (var file : files.filter(Files::isRegularFile).toList())
+      for (var file : files.filter(Files::isRegularFile).toList()) {
+        String name = file.getFileName().toString();
+        if (name.equals("BrandedMails.java") || name.equals("PrivacyMailCampaign.java")) continue;
         assertFalse(Files.readString(file).contains("privacy-change"), file.toString());
+      }
     }
   }
 

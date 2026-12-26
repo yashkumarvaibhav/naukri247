@@ -46,6 +46,14 @@ final class FakeResumeS3 implements AutoCloseable {
               }
               objects.put(key, e.getRequestBody().readNBytes(2097153));
               e.sendResponseHeaders(200, -1);
+            } else if (e.getRequestMethod().equals("GET")) {
+              byte[] body = objects.get(key);
+              if (body == null) {
+                e.sendResponseHeaders(404, -1);
+              } else {
+                e.sendResponseHeaders(200, body.length);
+                e.getResponseBody().write(body);
+              }
             } else if (e.getRequestMethod().equals("DELETE")) {
               if (failDelete) e.sendResponseHeaders(503, -1);
               else {

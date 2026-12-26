@@ -6,7 +6,7 @@ Switch: `NAUKRI247_PUBLIC_PROFILES` (`on` enables; anything else/unset keeps exi
 ## Progress
 
 - [x] Read repo docs, approved mocks (`docs/mocks/profile`, `docs/mocks/emails/privacy-change.{html,txt}`), `docs/legal/privacy-notice-new.md`, and API code.
-- [x] Added additive migration `V014__public_profiles.sql` (verifying older API compatibility in CI).
+- [x] Added additive migration `V014__public_profiles.sql` — verified older API compatibility in CI run `51917242146` (360/361 passed; only `AccountIntegrationTest.freshMigrationsAndLegacyPasswordlessRoutesFailClosed` expected `13` migrations instead of `14`).
 - [ ] Write failing tests for all rules (red CI run).
 - [ ] Implement switch, consent (`Consent.java`, `Security.java`, `AccountStepUp.java`, `Accounts.java`), visibility settings, and public profile/resume API.
 - [ ] Implement 3-state alert choices, `AlertEntitlement`, `email_alert_default_schedule`, fair 70/day cap, `JudgeSweep` isolation, `BrandedMails.privacyChange()`, and owner-only two-step `PrivacyMailCampaign` admin endpoints.
