@@ -1246,20 +1246,28 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(Jobs.PAGE + 1, visible.size());
     report.append(" seek_ms=").append(millisSince(seek));
     java.nio.file.Files.writeString(timings, report);
+    String request =
+        search(
+            "\"experienceMin\":null,\"experienceMax\":null,\"locations\":[],\"remoteIndia\":false",
+            null);
     long start = System.nanoTime();
-    var broad =
-        page(
-            person,
-            search(
-                "\"experienceMin\":null,\"experienceMax\":null,\"locations\":[],\"remoteIndia\":false",
-                null));
-    long broadMs = millisSince(start);
-    report.append(" broad_page_ms=").append(broadMs);
+    var broad = page(person, request);
+    report.append(" broad_page_ms=").append(millisSince(start));
     java.nio.file.Files.writeString(timings, report);
     assertEquals(true, broad.get("narrowed"));
     assertEquals(FIXTURE_CAP, ((Number) broad.get("snapshotCount")).intValue());
     assertEquals("120005", slugs(broad).getFirst());
     assertNotNull(broad.get("next"));
+    try {
+      matchingRead.configureReady("on");
+      start = System.nanoTime();
+      var ready = page(person, request);
+      report.append(" ready_page_ms=").append(millisSince(start));
+      assertEquals(slugs(broad), slugs(ready));
+    } finally {
+      matchingRead.configureReady("off");
+      java.nio.file.Files.writeString(timings, report);
+    }
     var narrow =
         page(
             person,
@@ -1272,7 +1280,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(Set.of("100001", "100002"), Set.copyOf(slugs(narrow)));
     assertNull(narrow.get("next"));
     long browse = System.nanoTime();
-    var all = jobs.list(person.id, Jobs.query(null, null, null, null, null, null, null, null, null));
+    var all =
+        jobs.list(person.id, Jobs.query(null, null, null, null, null, null, null, null, null));
     assertEquals(Jobs.PAGE, all.rows().size());
     report.append(" browse_ms=").append(millisSince(browse));
     java.nio.file.Files.writeString(timings, report);
