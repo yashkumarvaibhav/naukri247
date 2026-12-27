@@ -2,11 +2,34 @@
 
 ## Progress
 
+[Run 52041871397](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52041871397) passed on 13a9114a39765315f9da913bd9f5482c7e07c1b3. Job 160912245720 passed vet, staticcheck, gosec, govulncheck, the race suite, classifier benchmark, extraction sample, preview and calibration and both Linux builds. No store timeout or retry. GitHub reported a Node 20 actions warning. No release.
+
+2026-12-27 work-object follow-up from b041b23. The first push added 48 technical and 48 exclusion examples before rule edits. [Run 52040129523](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52040129523) on 5fa475e failed both new tests. The observed classifier missed 39 confident technical keeps and retained 37 exclusions. These are invented examples, separate from the owner's stored comparison and unseen set.
+
 2026-12-27 stored-job follow-up from 8210012. Added technology pairs across trade groups and role, requirement and duty regressions before implementation. Run 52028544483 failed all three new test groups. Expanded the table and corrected a land surveying fixture. Run 52029599756 on 535334a caught training, building services, administrator and physical test overlaps. Narrowed the interpretation of those roles and checked physical tests before tool evidence. [Run 52030582421](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52030582421) passed on 8353103. No release.
 
 2026-12-27 follow-up. Added synthetic title, duty and technical-domain regressions before changing the filter. Run 52023642813 failed at the race test step. Added further action-object checks and a stored-text parity test. Run 52024827053 on 3472652 exposed physical testing and billing-domain regressions. Added synthetic coverage and narrowed both rules. [Run 52025764045](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52025764045) passed on 93e7e52. No release.
 
 Original work on 2026-12-26. Synthetic regressions and benchmark rows pushed first. Rules and stored-job preview passed CI on 567700a. No release.
+
+## Work-object follow-up · 2026-12-27
+
+- `crawler/internal/filter/trade_objects_test.go` checks that technical titles survive listing and receive confident observed keeps. The exclusions count unsure and pending decisions as failures. Commit 4392906 adds boundary tests and seven fresh versus compressed stored comparisons in `internal/store/mixed_duties_test.go`. Commit ec2adde adds 14 industrial, device and production cases.
+- `crawler/internal/filter/trades.go` and `tech.go` separate production team names from production occupations. They recognize software diagnostics, business system data design, board or component debugging and computer hardware lifecycle evidence. For bare testing, mandatory software work can outweigh factory duties. Preference and familiarity controls protect the boundary.
+- Building services and plant controls need an independent technical object when the title is mixed. The rules recognize control programming, robotics, embedded devices, board work and IP networks. Drawing tools and physical networks do not qualify. Management of territories, regions and process improvement is excluded without technical evidence.
+- [Run 52041028462](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52041028462) on c9a42b6 retained two physical platform engineers as cloud roles and missed the precision bar at 0.949. Job 160909539112 reported 169 true positives, 9 false positives and 3 false negatives. The frozen benchmark includes an excluded electrical leadership row whose duties describe board and component debugging. The requested rule keeps that work. The label and bar are unchanged.
+- 6b67887 adds purchasing, platform and control security cases. 13a9114 checks a platform role's physical qualifiers and distinguishes electronics buying from engineering. Industrial cybersecurity qualifies as security. The benchmark does not print per-row differences in the default workflow.
+- Final benchmark precision 0.955, recall 0.988, domain accuracy 0.988 and subdomain micro-F1 0.955. There were 170 true positives, 8 false positives and 2 false negatives. The repository synthetic catalog holdout scored 1.000 on all four metrics. All 48 original technical examples and all 48 exclusions passed, along with the additional boundary, industrial and stored parity tests.
+- The existing classifier consumes the same observed text for crawl and stored preview. No new request path, version bump, reclassification or change to detail reuse. Titles newly allowed to reach the description stage follow normal detail scheduling. A warm crawl can reuse prior stored decisions without a fresh description.
+- No live catalog, external project files or independent holdout were inspected. The 26,684-row comparison and independent zero-loss and 87% targets remain for the owner's separate review. No changes to incomplete lists, benchmarks, thresholds or workflow.
+
+Local commands included `gofmt -w` on changed Go files, `git diff --check b041b23`, `git commit`, `git push`, `gh run list -b task/nontech-trades-main`, `gh run view` with numbered runs and `gh api repos/yashkumarvaibhav/naukri247/actions/jobs/160906663744/logs` for the failing tests. Used the same GitHub Actions job endpoint for 160909539112 and 160912245720. Only GitHub Actions ran builds and tests.
+
+```sh
+gh run watch 52040129523 --interval 30 --exit-status
+gh run watch 52041028462 --interval 30 --exit-status
+gh run watch 52041871397 --interval 30 --exit-status
+```
 
 ## Stored-job follow-up · 2026-12-27
 

@@ -680,9 +680,19 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   For bare test engineering, including seniority variants, check duties and mandatory qualifications.
   Web and mobile testing, Python with container-based test environments, automated test equipment,
   hardware-in-the-loop testing and board bring-up qualify. Preferred skills alone are insufficient.
+  For conflicting factory or physical test duties, clear mandatory software testing or programming
+  with containers takes precedence. Familiarity alone does not. A production team can operate live
+  software. Preserve independent technical heads and engineering diagnostics involving stack traces,
+  packet captures, debuggers and software or protocol faults. Enterprise analysts designing data
+  mappings, transformations or file layouts for a named system qualify even in billing.
   Preserve technical delivery with production migration or cutover and rollback or on-call responsibility.
-  Board debugging, hardware lifecycle and system architecture for computers and network equipment
-  count as electronics. Power lines and towers, power plants and building electrics remain outside scope.
+  Board or component level debugging, system hardware architecture and hardware lifecycle work
+  for computers and network products count as electronics. Exclude building and plant services,
+  electrical distribution, fire, hydraulic, low voltage, plumbing, building physics and control
+  installations even when described as systems or platforms. Require independent technical work
+  such as PLC or SCADA programming, robotics, embedded systems or device electronics to override
+  that physical object. Regional and territory management and operational improvement or excellence
+  roles are outside scope unless the role independently qualifies.
   Bare electrical and quality engineers, project managers and architects still need evidence.
   Use the same classifier for new text and stored publication preview. Retain the existing rules
   version 6 refresh and detail reuse policy.
