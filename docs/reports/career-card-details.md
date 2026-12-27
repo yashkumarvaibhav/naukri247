@@ -2,6 +2,22 @@
 
 ## Progress
 
+- 2026-12-27 — Request timeouts after `46bd70e`. Test-first `f9f46b5` passed
+  static checks and failed at the test step in [Actions 52031444385](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52031444385).
+  No logs were read to attribute individual failures. Fix `4d24677` passed
+  [Actions 52032426434](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52032426434),
+  including race tests, sample and calibration checks and both Linux builds.
+  The board context now decides cancellation and expiry. Synthetic requests
+  use a 150 ms client limit. One slow second page keeps all three jobs and
+  uses the first and third details. Two timeouts close the employer's remaining
+  detail budget across lists and late passes and log `detail_issue=timeout`
+  without a refusal or challenge. A fresh crawl can retry the cards. Tests
+  also cover wrapped pacing timeouts, offline errors and an expired board.
+  Local formatting and checks used `gofmt` and `git diff 46bd70e --check`.
+  Watched `gh run watch 52031444385 --interval 45 --exit-status` and
+  `gh run watch 52032426434 --interval 45 --exit-status`. Only Actions ran
+  builds and tests. No live employer requests or external database access.
+
 - 2026-12-27 — Optional job page refusals. Starting from `14717fc`, pushed
   synthetic regression tests in `e47491a`. [Actions 52028896500](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52028896500)
   failed at the test step. No logs were inspected to attribute individual failures.

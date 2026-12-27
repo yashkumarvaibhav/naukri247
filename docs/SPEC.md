@@ -374,8 +374,13 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   cannot be read. CR-2 protections stop further detail reads without discarding
   observed page jobs. All reads use the existing client and shared 40-detail cap.
   A refusal closes that employer's remaining detail budget for the run, including
-  late retries. It never schedules a list retry. Cancellation or deadline expiry
-  returns an error and cannot confirm a list.
+  late retries. It never schedules a list retry. Only cancellation or expiry of
+  the board context passed to `Fetch` aborts enrichment for context reasons.
+  With a live board, a single optional request timeout (including host pacing)
+  leaves that job retryable and the reader continues. On the second timeout
+  for the employer in one run, stop further details across boards and late passes.
+  Log `detail_issue=timeout` without a failure or challenge. Preserve the list
+  and any proved details. A fresh crawl starts with a fresh budget.
   Unreadable or incomplete lists and required `links` details retain their existing
   CR-9 and CR-17 safeguards.
 

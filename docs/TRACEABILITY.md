@@ -1789,6 +1789,9 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
 - **CR-2, CR-9, CR-12, CR-17.** `platform.Result.DetailStop` carries the
   optional refusal from `careerpage/optional.go` to `crawl/run.go`.
   `TestCareerCardSecondPageStop` checks requests, reporting, stored outcomes
-  and freshness. `TestCardContextStopsRead` checks cancellation and expiry.
+  and freshness, including a cancelled board. `TestExpiredCardBoard` checks
+  board expiry. `TestCareerCardRequestTimeouts`, `TestOfflineCardRequestErrors`
+  and `TestCardTimeoutBudgetAcrossLists` cover individual request deadlines,
+  the two-timeout stop, shared pacing timeouts and a fresh crawl.
   `TestCardStopSharedWithLatePass` checks employer isolation across passes.
   `TestCardCooldownReport` checks the family reason.
