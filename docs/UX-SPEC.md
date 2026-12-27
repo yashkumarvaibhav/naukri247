@@ -309,10 +309,29 @@ and browse controls usable.
 ## 5. Job card (U-11) and job page (U-13)
 
 Card: match % badge (colour by band), title, company, **up to 3 sub-domain tags** (e.g. AI/ML · Full stack), location(s) or "Location not stated", work mode, job type,
-experience range, salary if stated, posted "2 days ago", experience-level chip (Fresher / Early career), Save/Hide icons.
+experience range, salary if stated, one publication or discovery label, experience-level chip (Fresher / Early career), Save/Hide icons.
 Job page adds a **Key facts** box with every extracted field that has a value (`docs/EXTRACTION.md` §5, with a
 "from the description" hint for less certain values), Why this job (matched skills ✓, missing skills, experience fit, location fit), full description,
 "Also posted on" sources, a **"Report incorrect info"** link, Apply button (opens the company page in a new tab) and Applied button.
+
+**Publication and discovery (LJ-14).** Put one label in the metadata line of All jobs and For you,
+in the pending panel, in the detail facts on direct and in-list opens, and on saved and tracked
+jobs and their details. Retain the label in an outage. Use the same typography as the other facts.
+The detail term supplies the label once. Keep last checked, saved-copy age, application and closure
+dates separate.
+
+- **Posted 2026-12-05** for confirmed employer evidence. Preserve the UTC display day supplied by
+  the API, even near midnight. A legacy timestamp-only response retains its existing IST rendering.
+- **Posted 2026-11 (approximate)** or **Posted 2023 (approximate)** for month or year evidence.
+  Show approximate weeks as a week and relative days as approximate days.
+- **Online since at least 2026-12-05** for a proven bound, including likely bulk creation days.
+  Mark rounded bounds approximate.
+- **First seen by us 2026-12-06** for original discovery in India. Never use a refresh or edit.
+- **Date unavailable** when there is no evidence in an older copy or a closed tracker entry.
+
+Confirmed postings lead Newest. Other evidence follows in descending calendar order, then
+descending ID. Only confirmed new postings can produce the refresh prompt. Posting filters
+exclude approximate, lower-bound and discovery labels.
 
 **Browse (D-068, D-081).** The compact **Browse jobs** heading includes the results count. The list reads live jobs
 newest first and keeps the filter rail and page links. At ≥1280 CSS px the open desktop filter column
@@ -354,8 +373,8 @@ starts a fresh ranked list. The first branded wait uses the 300 ms delay. The wo
 apply to both views. The ranked view stays in memory, with ordinary job URLs for the detail panel.
 
 **Sort and search preferences (05d–05e).** **Best match** is selected for a profile-derived search. Within each
-band it orders by match percentage, then listing recency and job ID. **Newest** orders within each band by
-listing recency and job ID. Changing sort starts a fresh ranked list and the detail pager follows that list.
+band it orders by match percentage, then the publication order above. **Newest** orders within each band by
+the publication order above. Changing sort starts a fresh ranked list and the detail pager follows that list.
 
 Compact, removable chips above the ranked cards are the always-visible summary of applied filters, including
 filters built from the profile. Removing a chip clears its filter and starts a fresh first page. Location

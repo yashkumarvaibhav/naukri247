@@ -2,5 +2,129 @@
 
 ## Progress
 
-Started from 303aee7. Synthetic regressions first for discovery, partial periods,
-provenance and exact timestamps. No changes to storage or writer behavior.
+Started on `task/posting-dates-site` at `303aee7`. The first push `b33185d` added
+synthetic regressions. Web run 52083122278 failed at test. The JUnit report from
+API run 52083122259 identified the missing publication object on the discovery detail.
+The first implementation at `9fe638a` passed web run 52083762746. API run
+52083762572 exposed an independent tracker test context, the existing judge_state
+column grant, an old digest fixture, recorded responses and SQL probes tied to the
+old projection, and two failures on 20,005 rows. The next push at `4151e97`
+materialized narrow publication keys once per candidate query, bounded the first
+page seek on both paths, and added timing, rollback and screenshot coverage.
+
+## API contract
+
+Signed-in cards, detail, matching cards and extended outage rows add this object.
+The same object accompanies a public job in tracker summaries and entries.
+
+```json
+{
+  "postedAt": null,
+  "publication": {
+    "kind": "posted",
+    "source": "relative",
+    "value": "2026-11",
+    "precision": "month",
+    "approximate": true
+  }
+}
+```
+
+- Read the effective kind and source from 048. Preserve its UTC absolute display
+  day, India-relative day, week, month or year. A partial period has no day.
+  Keep job-specific heading and metadata dates, Lever and employer creation dates
+  and legacy timestamps selected by the writer. A null fact with a timestamp has
+  source `legacy.posted_at`. A missing timestamp and fact yields discovery.
+  A late date falls back to original discovery. Modification and confirmation
+  timestamps play no role. The browser never derives a relative date again.
+- A confirmed `posted` row requires a non-null effective time, no approximation,
+  no cluster and no late day. The SQL projection also requires posted-within
+  eligibility to populate `postedAt` and the opening. Freshness eligibility gates
+  primary order. Both notification paths also require newness eligibility.
+  Clustered creation produces `online_since` even with a populated raw timestamp.
+  Original `first_seen` displays in India. A closed or unavailable tracker job
+  has null evidence. Old missing dates stay unavailable. A title/company-only
+  signed-out preview remains private by design. No structured datePosted is emitted.
+- Confirmed order uses epoch microseconds plus 2 × 10^16. Remaining evidence uses
+  a calendar prefix plus 10^16, with zero bits of calendar information added for
+  missing units. These are numeric sort keys only. Both break ties by descending
+  numeric ID. Older unshifted browse cursors restart. Browser page numbers follow
+  the returned previous cursor. Profile snapshots still pin IDs, scores, search day,
+  sort and filters. Pages reread visible evidence. Replacing a list or switching
+  views clears prefetched details. The next full ranking reflects corrections.
+- SF-4 retains the inclusive UTC midnight boundary N days before the search date
+  and excludes later days. It runs before candidate and digest limits. Ranking
+  keeps match bands and the existing Best match percentage. The refresh prompt
+  requires an ID above the snapshot watermark with discovery and posting after
+  the snapshot. Digest candidates require discovery and posting after consent
+  and an ID inside the uncovered interval. The checkpoint covers ineligible
+  IDs too. Reclassification cannot reopen a completed window.
+- The new Worker requests `X-Naukri247-Publication: 1` for the authenticated outage
+  catalog. The API validates the fenced bytes before deriving a strict ten-field
+  legacy representation and its own SHA-256 for earlier Workers. An existing
+  old file can be re-exported at the same qualifying refresh. The 20,000-row
+  and 8 MiB bounds still include JSON overhead. More bytes per job can reduce
+  the number saved. Health, last checked, age cutoffs and hold revisions remain
+  independent. No per-job network reads were added.
+
+## Rollout and rollback
+
+These are instructions for a separately authorized release. No live grants were made.
+
+1. Confirm the final 048 definition, including date_period, and complete the
+   original closed-role proof before expanding access. Leave recovery and
+   cluster-producing writer changes off. Use the existing API login and the
+   jobs owner. Keep the original API available until the new reader is verified.
+2. Stage the dual-reading Worker first. Prepare the API policy in
+   `api/verify-publication-role.sql`. The existing `ops/verify-api-role.sql`
+   rejects any second jobs function. Use it in the original privilege state
+   only. The active 048 state requires the expanded proof. Do not rerun old
+   provisioning against that state.
+3. As the jobs owner apply the following in one transaction. No table-wide
+   SELECT, raw timestamp, private relation, cluster view or undo access is needed.
+
+```sql
+BEGIN;
+GRANT EXECUTE ON FUNCTION jobs.creation_day_threshold() TO naukri247_api;
+GRANT SELECT (id,date_kind,date_source,date_value,date_precision,approximate,
+  first_seen_at,after_first_seen,creation_cluster,effective_posted_at,
+  posted_within_eligible,freshness_eligible,newness_eligible,date_period)
+  ON jobs.published_job_dates TO naukri247_api;
+COMMIT;
+```
+
+4. As the API login run the publication verifier with stop-on-error. If it fails,
+   stop the cutover and remove the grants below. Confirm both ordinary and ready
+   reads on the new binary. Drain old API processes and digest publishers before
+   enabling new evidence. Restart to discard old rankings. Replace the saved copy
+   successfully before relying on the new dates offline. Check a fresh page,
+   forward and backward paging, tracker, both outage representations, filters
+   and the alert checkpoint before authorizing recovery.
+5. For a web rollback, the previous Worker can still request the legacy copy.
+   For a writer rollback retain the effective API and additive schema. After
+   cluster classification, keep a date-aware reader and pause deliveries if
+   it is unavailable. An old API can show raw clustered dates and cannot read
+   extended files. Only return to it after restoring a compatible data state
+   and a separately validated matching old catalog and fence, or regenerating
+   a compatible copy under the same visibility controls. Never restore a stale
+   hold revision. Drain every reader of 048 before removing privileges.
+6. As the jobs owner revoke in reverse order. Verify the original role as the
+   API login, including denial of both new accesses. Leave migration 048 installed.
+
+```sql
+BEGIN;
+REVOKE SELECT (id,date_kind,date_source,date_value,date_precision,approximate,
+  first_seen_at,after_first_seen,creation_cluster,effective_posted_at,
+  posted_within_eligible,freshness_eligible,newness_eligible,date_period)
+  ON jobs.published_job_dates FROM naukri247_api;
+REVOKE EXECUTE ON FUNCTION jobs.creation_day_threshold() FROM naukri247_api;
+COMMIT;
+```
+
+## Limits
+
+There is no historical publication column on the retained tracker snapshot.
+Keeping a publication label after withdrawal would need a separate storage
+decision. No schema change is needed for current public openings. This work
+does not recover source data, establish live coverage or validate production
+latency. It leaves the writer and all baseline reader fixtures untouched.

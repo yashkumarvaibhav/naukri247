@@ -60,7 +60,8 @@ the database stays in East Asia until Q-01's move before broad launch.
   (LJ-1, LJ-7, LJ-8, LJ-12 and §8). Migration 043 adds column-level SELECT on
   `jobs.published_ready_matching_jobs` (the 040 matching columns) and
   `jobs.published_matching_status.complete`. The private table and maintenance functions
-  stay under crawler ownership.
+  stay under crawler ownership. The staged 048 rollout permits only the column and function privileges
+  in §4. Use the [staged role procedure](reports/posting-dates-site.md#rollout-and-rollback).
   Role SQL in the repo uses placeholders for passwords.
 - **RL-5 Privacy notice (SE-3, first part).** A plain `/privacy` page linked from sign-up and the footer:
   what is stored, where (Azure East Asia, Cloudflare; email via Resend; Google only if the user picks it),
@@ -148,8 +149,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   else). `fresher=1` keeps Fresher-tier jobs and `fresher=early` keeps both tiers, that is up to 1 year (MA-5,
   D-180). Old `fresher=1` links therefore get the stricter list. Omission or `fresher=0` leaves that filter
   off. Any other value returns 400 `invalid_fresher`. The flag predicate combines with the other filters
-  and applies to both the total and the cursor page. Newest first by `(listed_at, id)`; 20 per page; opaque keyset cursors `after` / `before`
-  (`<epoch-micros>_<id>`); returns `jobs`, `total`, `next`, `prev`. Bad input → 400.
+  and applies to both the total and the cursor page. Use LJ-14 order with 20 per page. Opaque keyset cursors
+  `after` / `before` carry the order key and ID. A legacy timestamp cursor restarts at the first page.
+  Return `jobs`, `total`, `next`, `prev`. Bad input → 400.
   Each signed-in card includes boolean `fresherFriendly`, nullable `fresherReason`, nullable
   `fresherTier` (`fresher` / `early_career`), and nullable ISO
   timestamp `lastCheckedAt` (LJ-11).
@@ -278,7 +280,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   from `jobs.published_jobs` with the actual export time, the qualifying refresh timestamp from
   LJ-7 and each row's `lastCheckedAt`. Refresh after qualifying scheduled crawls without requiring
   a new Worker or API release for each export. Publish a complete validated version atomically.
-  Take the newest prefix ordered by `listed_at DESC, id DESC` up to 20,000 jobs and 8 MiB
+  Take the leading prefix in LJ-14 order up to 20,000 jobs and 8 MiB
   of UTF-8 JSON including the envelope. For a bounded subset only, include `partial: true`
   in the v1 envelope. Keep `jobCount` equal to the records actually saved. The API and
   Worker accept the original five fields or the same fields with that exact marker.
@@ -299,6 +301,26 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   job shown through the hidden tech switch even while the switch is on. Keep the normal hold
   revision and file digest checks, including fallback to a validated, fence-bound copy during
   simultaneous jobs and revision read failures. Authentication and hidden-ID checks still apply.
+
+- **LJ-14 Publication evidence (2026-12-27).** Signed-in All jobs, For you, detail, tracker
+  list and entry, and the dated outage copy expose `publication` with `kind`, `source`, `value`,
+  `precision` and `approximate` from §4. Use `date_value` or its exact `date_period` when null.
+  Show the original IST discovery day for missing evidence or a stored date after discovery.
+  Tracker rows without public evidence return null. Preserve the signed-out title/company boundary.
+  The existing nullable `postedAt` carries only a confirmed effective timestamp. A legacy raw
+  timestamp with no fact retains `legacy.posted_at`. A missing fact alone never proves publication.
+  Do not publish fallback dates as structured `datePosted` or search metadata.
+
+  Require `date_kind='posted'`, a non-null `effective_posted_at`, no approximation, late day or
+  creation cluster, and the corresponding positive eligibility flag. Check these independently
+  of `newness_eligible`, which can be true for discovery alone. Order confirmed postings first
+  by descending effective timestamp, then other evidence by descending display period with
+  less precise prefixes after their more specific dates. Break ties by descending numeric ID.
+  Sort before the SQL cap and in the saved list. No age changes match percentages or catalog health.
+  New Workers request the additive outage row via `X-Naukri247-Publication: 1`. Keep a validated
+  v1 representation without that field for old Workers. Both representations share the hold fence
+  and have individual response digests. Upgrade old data at the next successful export without
+  changing the qualifying refresh timestamp.
 
 ## 4. Crawler (milestone M1)
 
@@ -509,8 +531,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   ```sql
   GRANT EXECUTE ON FUNCTION jobs.creation_day_threshold() TO naukri247_api;
   GRANT SELECT (id,date_kind,date_source,date_value,date_precision,approximate,
-                first_seen_at,publication_instant,observed_at,after_first_seen,creation_cluster,
-                raw_posted_at,effective_posted_at,posted_within_eligible,freshness_eligible,newness_eligible,date_period)
+                first_seen_at,after_first_seen,creation_cluster,
+                effective_posted_at,posted_within_eligible,freshness_eligible,newness_eligible,date_period)
     ON jobs.published_job_dates TO naukri247_api;
   ```
 
@@ -532,7 +554,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   | effective_posted_at | timestamptz nullable | Raw value only when eligible for posting filters. Includes exact calendar days encoded at UTC midnight. |
   | posted_within_eligible | boolean | Required for posting date windows. Compare against effective_posted_at only. |
   | freshness_eligible | boolean | Required for freshness scores and boosts. No substitution of listed_at or discovery when false. |
-  | newness_eligible | boolean | Required for new-job labels and alerts. Still use original first_seen_at, never a repair or publication time. |
+  | newness_eligible | boolean | Required alongside LJ-14 confirmation and the original discovery window. Never sufficient by itself. |
 
   **Rollout order.** Apply crawler migrations through the final 048 before starting
   a writer or recovery binary built here. The migration creates the private companion.
@@ -562,7 +584,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 
   Only absolute Posted evidence populates `posted_at`, `source_posted_at` and UTC
   `posted_on`. A date-only value keeps the existing midnight UTC encoding.
-  Do not sort or trigger alerts on approximate facts. `listed_at` remains
+  Use approximate periods only for the secondary evidence order in LJ-14. `listed_at` remains
   `COALESCE(posted_at,first_seen_at)`. Migration 048 adds nullable `date_fact jsonb`
   on jobs and job_sources without rewriting history. No provenance can be inferred from
   an old midnight value. See [bounded recovery and undo](reports/posting-dates-all.md).
@@ -1202,6 +1224,9 @@ provide a bounded re-extraction plan for previously stored listings.
   salary"); companies include/exclude; must-have skills; minimum match %.
   05d exposes the existing matching API controls. Qualification eligibility uses the profile. Standalone seniority,
   shift, education level, batch year, notice period, no bond and stipend controls are future work.
+  For N days the existing inclusive cutoff is UTC midnight of the search day minus N days.
+  Exclude the next UTC day and later. SQL and in-memory comparisons use the same bounds on
+  eligible effective timestamps. Pin the search day for appended pages.
 - **SF-5 Hard filters:** jobs that fail an active filter are never shown.
 - **SF-7 Experience source and estimate filter (05f, D-112/D-115).** Show the profile's effective
   full-time years and make the existing override directly editable from Experience. In For you,
@@ -1316,9 +1341,8 @@ provide a bounded re-extraction plan for previously stored listings.
   (indexed), (2) scores the candidates in the API (not in the database — the database is the scarcest resource),
   (3) sorts by band and the selected order, and (4) keeps the ranked list of job IDs as a **snapshot** for
   ~30 minutes, bound to the user and the hash of the effective search inputs, including sort.
-  **Best match** orders each band by descending percentage, then newest listing time, then descending job ID.
-  **Newest** orders each band by newest listing time, then descending job ID. Listing time uses the posted date
-  when available and the first-seen date otherwise.
+  **Best match** orders each band by descending percentage and breaks ties using LJ-14.
+  **Newest** orders each band by LJ-14. The stable sort retains the SQL evidence order on ties.
   Rank up to 1,00,000 eligible candidates. Keep up to four lists per account and 64
   overall, evicting the oldest lists to remain within 1,280,000 ranked entries.
   - **Ready matching facts (043).** Store the typed output of `published_matching_jobs`
@@ -1336,7 +1360,8 @@ provide a bounded re-extraction plan for previously stored listings.
     Scheduled crawls perform this check and repair before the completion ping.
 - **MA-7 Infinite scroll:** the first page shows ~20 jobs; scrolling loads the next 20 from the snapshot (cursor
   paging, no OFFSET). Band headers appear as the user scrolls into them. If a crawl lands meanwhile, a small
-  "New jobs — refresh" pill appears instead of changing the list under the user.
+  "New jobs — refresh" pill appears only for a confirmed, newness-eligible job above the
+  captured ID with both discovery and posting after the snapshot. Exclude resolved tech jobs.
 - **MA-8 Saved copy for outages (WE-1, later slice):** each time a user's **default** search is scored, the first ~50 results
   (cards only) are written to Cloudflare KV, so a returning user still sees their last list if the API or database is
   down.
@@ -1710,7 +1735,9 @@ Sign up and sign in are separate. The account identity remains the normalized **
 - **AL-2 Matching.** The digest uses the effective default search, including its saved overrides
   or the profile-derived default after reset. Reuse the existing hard filters, score and Strong band
   (80% and up), and respect hidden, not-interested, closed and unpublished jobs. Include only jobs newly
-  seen in the eligible catalog since the account's opt-in or last covered delivery window. A change to
+  seen in the eligible catalog above the covered ID with original discovery and confirmed posting
+  after opt-in. Require LJ-14 and `newness_eligible` before the scan limit. Keep the high ID
+  independent of date eligibility so later corrections cannot reopen a covered ID. A change to
   an old posting is not a new job. A digest with zero matches produces no email. This is MA-10's
   bounded opt-in exception to MA-6's on-demand scoring. Exclude every job moved by MA-15.
   With missing Strong answers and a successful judge run less than 24 hours old, defer
