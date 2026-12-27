@@ -1740,3 +1740,5 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
   HTTP client and waiting queue. `TestDetailEvidence`, `TestPhenomWaitsForOneDetail`
   and `TestBoundedPageRepair` cover identity, per-job deferral, HTTP failure and list
   completeness. See [Phenom recovery](reports/phenom-fix.md).
+
+Parallel crawler CI and coverage evidence for the crawler requirements are documented in [crawler-tests-parallel](reports/crawler-tests-parallel.md).
