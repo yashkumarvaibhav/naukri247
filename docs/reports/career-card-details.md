@@ -2,6 +2,28 @@
 
 ## Progress
 
+- 2026-12-27 — Entry boundaries and duplicate renderings from `55c06a3`.
+  Test-only commit `e5730df` adds four transformed saved lists and a fifth
+  example from the written expectations.
+  [Actions 52056110379](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52056110379)
+  passed the static checks and failed at the test step. Step status alone
+  does not identify failing cases. `6a4fb52` bounds the entries and adds
+  a separate local-evidence test. `b30542a` checks panel ownership and groups
+  repeated renderings. Run 52057284823 was superseded. Run 52057310001
+  failed at the test step. `4ddfbbc` adds check annotations for failed
+  synthetic rosters. In run 52058372387 the annotations showed the five
+  tab rows with extra text and the 26 direct detail results with the list
+  facts. The later Apply form had replaced the download card boundary.
+  The featured test expected another list's metadata from a template whose
+  sidebar is excluded. `5db88e8` keeps the boundary and checks this list's
+  own place and years.
+  [Actions 52059498750](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52059498750)
+  passed on `5db88e8177da61f094670786f8d2f02a4e77f746`, including vet,
+  staticcheck, gosec, govulncheck, the race suite, classifier benchmark,
+  extraction sample, publication preview and company calibration, and Linux
+  amd64 and arm64 builds. The subsequent commit is documentation only.
+  [Fixture counts and limits](#entry-boundaries).
+
 - 2026-12-27 — Saved layout follow-up from `05fc0b8`. Test-first commit
   `c4568ad` passed static checks and failed at the test step in
   [Actions 52040410555](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52040410555).
@@ -97,6 +119,49 @@
 - Run 51987929032 reproduced the follow-up cases. Its existing title test also caught a heading overwriting parsed experience. Detail metadata now skips blank lines and preserves title-derived experience.
 - Added scoped detail reads, stable listing IDs, publication evidence and a separate
   recovery command. No live requests, database access outside Actions fixtures, deployments or repairs.
+
+## Entry boundaries
+
+The previous title lookup could return the section being examined. Absorbing
+itself marked the entire entry as skipped. A tab control could also attach a
+different title to the preceding section. The reader now closes complete
+entries at their container edge and checks identity before joining panels.
+It keeps the first position and longest rendering without concatenating
+previews. Existing tests still protect independently described vacancies
+and the explicitly wired popup with a regional caption. No request,
+redirect, pacing, refusal, location or date parser changed.
+
+Only the designated pages directory was used for external input. I checked
+`EXPECTED.md`, `INDEX.tsv` and the HTML there. An in-memory Python transform
+kept job subtrees, field labels, controls and link shapes. It replaced titles,
+facts, URLs and prose, removed contacts and scripts, and added row markers.
+The test reads these invented fixtures with an in-memory loader. It checks the
+ordered titles and exact byte lengths after folding whitespace for the four
+inline examples. Distinct markers catch a body assigned to the wrong title
+even if two descriptions are the same length. The featured example checks
+the full ordered list, direct URLs, location, experience, a lower bound on
+every description and exactly one detail read per destination.
+
+| Case | What the supplied HTML shows | Fixture |
+|---|---|---|
+| Worksent | The file has **12** accordion items including the final SOC Intern, although the hand count is 11. Each place precedes its title. | `entries` covers all 12 with a start and end marker, their own place, 1,264–3,631 bytes each and no detail requests. |
+| iSteer list-now | The six country tabs have 15 + 1 + 1 + 2 + 3 + 1 cards. The rotating “Lead” is outside them. A one-word title has local years and place. | `tabs` covers all 23 raw rows, including 15 in the first tab. Each has only its own 72–90 bytes and posting label. This is before downstream filtering. The previous 14 kept jobs are a separate measurement. |
+| InfoBeans | Three featured Apply links repeat table destinations with an added slash. | `featured` has three featured cards and 26 rows. All 26 jobs use their pages, including the three repeated jobs. Two equal titles on distinct links remain separate. |
+| Dimensionslive | The folder and index contain no matching HTML. Only the written example was available. | `repeats` models three copies of a role and two of a trainee position. It expects the longest text for each and excludes unit and count headings. Original markup remains unverified. |
+| Indel Money list-now | “Job Title: PHP Developer (CodeIgniter)” and “Internship Opportunity” are strong text under Job Description within the PHP Developer and Internship Opportunity - All Departments slides. Neither has a separate card or application route. | `slides` covers 19 slides including those two parent jobs with the embedded wording in their text. |
+
+The saved pages were inspected only. No live site or database was queried.
+These are parser checks on transformed inputs. The historical admission counts
+and full source-text lengths at `1041a31` cannot be certified from this evidence.
+
+Local checks used `gofmt -w` on edited Go files and `git diff 55c06a3 --check`.
+All tests and builds ran in the existing crawler task workflow. To locate
+the run use `gh run list --commit "$(git rev-parse 5db88e8)"`. I watched
+`gh run watch 52056110379 --interval 45 --exit-status`,
+`gh run watch 52057310001 --interval 45 --exit-status`,
+`gh run watch 52058372387 --interval 45 --exit-status` and
+`gh run watch 52059498750 --interval 45 --exit-status`.
+Used step results and check annotations only. No run logs were read.
 
 ## Saved layout follow-up
 

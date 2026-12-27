@@ -364,12 +364,22 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Send the second request through the same client with a separate budget slot,
   robots check, pacing and signing. Use the final address only on proof.
 
-  Ignore filter options, category and state tiles and description captions as
-  openings. Short titles need their own action and independent local job facts.
-  Prefer a role heading over metadata next to an action. Join a card to its
-  description panel, popup or accordion through a unique control or an
-  unambiguous matching title. Preserve the card facts and full job text. Distinct
-  places, experience, dates or descriptions keep same-title openings separate.
+  Ignore filter options, category and state tiles, rotating words, description
+  captions and counts or units before a bracketed role. Prefer a role heading
+  over metadata next to an action. A short title can also stand on its own
+  beside local years and place. Each accordion item owns its header facts
+  (including a place before its title) and its entire content. A shared
+  application route suffices. Email actions, downloads and local View More
+  switches supply no job URL.
+
+  A description can extend a separate card only with a unique control or an
+  unambiguous title match in a panel. Never pair a section with itself or
+  another job title. A directly controlled dialog may use a regional prefix
+  in its caption when it has no independent job facts or application action.
+  Keep the first position and longest text of repeated renderings. Match
+  featured cards to rows across final slash, www and HTTP/HTTPS variants,
+  using only an independently eligible same-origin link for a read. Conflicting
+  places, experience, dates, links or independent duties distinguish jobs.
   A location label can span lines or include “of posting” or “of work”. Take
   only a recognizable place. If detail metadata supplies none, keep the list
   location. Apply the same check to structured job page locations.

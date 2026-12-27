@@ -1815,3 +1815,15 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
   successful. `TestIntermittentServerStop`, `TestCardFailuresAndRecovery` and
   `crawl/TestCareerServerStopAndResume` cover timing, reporting and the next crawl.
   See the [layout results and limits](reports/career-card-details.md).
+
+### Complete entries and repeated card renderings
+
+- **CR-1, CR-3, CR-8.** `platform/careerpage/{entries,cards,html,panels}.go`
+  keep accordion content local, require evidence for short headings, check
+  panel ownership and group repeated cards before enrichment. In
+  `boundaries_test.go`, `TestCompleteCardLists` checks ordered titles, exact
+  whitespace-normalized sizes and row markers. `TestFeaturedAndTable` checks
+  the complete roster, proved URLs, length floors and one read per job.
+  `TestDistinctPanelTitles`, `TestEquivalentCardLinks` and
+  `TestLocalCardEvidence` check conflicting controls, URL variants and
+  linkless cards. [Inputs and verification limits](reports/career-card-details.md#entry-boundaries).
