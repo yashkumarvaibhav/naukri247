@@ -3,6 +3,12 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Place scope · 2026-12-27
+
+| Requirement | Implementation | Evidence |
+|---|---|---|
+| CR-3, CR-4, CR-5 | `crawler/internal/filter/{location,place_scope,version}.go` (rules v6) | `TestPlaceScope`, `TestLocationTable`. [Stored location limits](reports/place-scope.md) |
+
 ## Partial lists and Oracle offices · 2026-12-26
 
 | Requirements | Implementation under `crawler/internal/` | Evidence |
