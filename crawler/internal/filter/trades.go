@@ -114,11 +114,15 @@ var (
 var (
 	installation = rx(`(?i)\b(?:hydraulics?|plumbing|fire(?:fighting)?|(?:extra[- ]?)?low[- ]voltage|elv|lv distribution` +
 		`|buildings? (?:services|controls?|management systems?|automation|systems?|technology|physics|performance|energy|electrical)|bms` +
-		`|plant (?:power|electrical|controls?|automation|engineering)|power (?:plants?|systems?)|hvac|mepf?|instrumentation (?:and|&) controls?` +
-		`|electrical (?:design|systems?|services|technology|power|distribution|installation)|controls? (?:systems?|engineer(?:ing)?|designers?)` +
+		`|plant (?:power|electrical|controls?|automation|engineering|systems?)|power (?:plants?|systems?)|hvac|mepf?|instrumentation (?:and|&) controls?` +
+		`|electrical (?:design|systems?|services|technology|platforms?|power|distribution|installation)|controls? (?:systems?|engineer(?:ing)?|designers?)` +
 		`|(?:design|engineers?|engineering|designers?|leads?|associates?|consultants?)[ ,:/–-]+(?:electrical|controls?))\b`)
 	managementArea = rx(`(?i)\b(?:(?:region(?:al)?|territory|zonal|area|(?:business |operational |process |sales |commercial )?excellence|(?:continuous |process |business )?improvement)[ ,:/–-]+(?:heads?|managers?|directors?|leads?)` +
 		`|(?:head|manager|director|lead)[ ,:/–-]+(?:of )?(?:region|territory|(?:business |operational |process |sales |commercial )?excellence|(?:continuous |process |business )?improvement))\b`)
+	buyingRole           = rx(`(?i)\b(?:buyers?|(?:sourcing|purchasing|purchase|procurement) (?:managers?|officers?|executives?|assistants?|heads?|specialists?))\b`)
+	equipmentCategory    = rx(`(?i)\b(?:electronics|robotics|semiconductors?|chips?)\b`)
+	platformRole         = rx(`(?i)\bplatform engineers?\b`)
+	controlSecurity      = rx(`(?i)\b(?:ot|industrial|operational technology|network|application|ics) (?:cyber ?security|security)\b`)
 	industrialRole       = rx(`(?i)\b(?:electrical|industrial|plant|automation|controls?|plc|scada)\b`)
 	controlRole          = rx(`(?i)\b(?:controls?|plc|scada|bms)\b`)
 	electricalDiscipline = rx(`(?i)\belectrical\b`)
@@ -182,10 +186,18 @@ func tradeDecision(title string) (Decision, bool) {
 		return Decision{NeedsJD: true}, true
 	}
 	roles := titleSubdomains(title)
-	if tradeTech.MatchString(businessDeveloper.ReplaceAllString(title, "")) || moduleWork.MatchString(title) ||
+	// A commodity after a purchasing role does not name the occupation.
+	technicalHead := businessDeveloper.ReplaceAllString(title, "")
+	if buyingRole.MatchString(title) {
+		technicalHead = equipmentCategory.ReplaceAllString(technicalHead, "")
+	}
+	// A platform qualified by a physical discipline needs evidence of
+	// cloud or software work. Preserve an independent platform role.
+	platformInstallation := platformRole.MatchString(head) && installation.MatchString(head)
+	if tradeTech.MatchString(technicalHead) || moduleWork.MatchString(title) ||
 		hasHardwareRole(without(roles, "cad_eda")) || contains(roles, "security") ||
 		contains(roles, "backend") || contains(roles, "full_stack") || contains(roles, "mobile") ||
-		contains(roles, "ai_ml") || contains(roles, "devops_cloud") {
+		contains(roles, "ai_ml") || contains(roles, "devops_cloud") && !platformInstallation {
 		if len(roles) == 0 {
 			roles = []string{"software_general"}
 		}
@@ -321,6 +333,8 @@ func installationDecision(actions string) Decision {
 	for _, clause := range commercialClauses.Split(actions, -1) {
 		object := incidentalUse.Split(clause, 2)[0]
 		switch {
+		case controlSecurity.MatchString(object):
+			return kept(StageJD, []string{"security"}, false)
 		case boardValidation.MatchString(object), circuitWork.MatchString(object),
 			boardDesignWork.MatchString(object) && primaryBoardWork.MatchString(object):
 			return kept(StageJD, []string{"board_hardware"}, false)
