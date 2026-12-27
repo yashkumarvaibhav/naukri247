@@ -1839,3 +1839,19 @@ age, creation and recovery rules above. No change to API or website code.
 | CR-1, CR-2, CR-7 | `platform/enterprise/successfactors.go` accepts additional verified detail property IDs and posting labels without changing the request path | `TestHCLTechPublication`, `TestHeadingDayRespectsFieldSemantics`, `TestSFLayoutDate`, `TestModernDateFallback`. HCLTech evidence is synthetic only. |
 | CR-7, CR-8, LJ-1, matching, AL-2 | Migration 048, `store/{apply,date_choice,folded}.go`. Read effective date and flags by ID from `jobs.published_job_dates`. Private until the coordinated API grant. | `TestPublicationMigrationPreservesLegacyRows`, `TestPublicationHistoryAndProjection`, `TestPublicationAgeIsDisplayOnly`, `TestCoarsePeriodAndStrongerPosting`, `TestDuplicateSourceEvidenceOrder`, `TestCreationThresholdAcrossWindows`, `TestCreationFirstSeenAndStrength`, `TestPublicationSameDayFutureInstant` |
 | CR-3, CR-9, CR-17, LJ-11 | `cmd/naukri247/main.go`, `crawl/publication.go`, `store/publication.go` and `jobs.undo_publication`. Preview, source cursor, explicit apply, transactional undo and no observation writes. | `TestStoredCareerCardAndRecovery`, `TestStoredOnlyPublicationAndUndoConflict`, `TestFirstSeenGuards` and existing Freshteam, Zoho, Keka and Ashby full-refresh tests |
+
+### D-238 to D-240 follow-up from 303aee7
+
+- **LJ-1, matching, AL-2.** Migration 048 gates all three eligibility flags with
+  the same condition as the effective posting. `TestPublicationMigrationPreservesLegacyRows`,
+  `TestPublicationAgeIsDisplayOnly`, `TestCoarsePeriodAndStrongerPosting` and
+  `TestStoredOnlyPublicationAndUndoConflict` cover migrations, ingestion and recovery.
+- **CR-7, CR-8.** `store/date_choice.go` distinguishes the proved original from
+  a possible repost. `TestOriginalVersusRepostAfterCreation`,
+  `TestOriginalPublicationRecoveryAndRepeat` and `TestRetainEarlierPublicationAcrossWeakerRepeat`
+  cover first seen, timestamp ties, repeated evidence and stronger sources.
+- **CR-3, CR-9, CR-17.** Migration 048 and `store/publication.go` use the same
+  employer-day totals for publication and preview. `TestCreationClusterSurvivesExpiry`
+  covers real two-miss deletion with a 304 and one-row previews.
+  `TestCreationClusterUndoAfterAnotherExpiry` and `TestCreationThresholdAcrossWindows`
+  distinguish a guarded correction from expiry, including the 40-row boundary.

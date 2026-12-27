@@ -2,15 +2,27 @@
 
 ## Progress
 
-Follow-up from `303aee7` in progress. Migration 048 now requires a usable effective
+Follow-up complete. [Crawler 52090869679](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52090869679)
+and [API compatibility 52090789689](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52090789689)
+passed. The handoff commit is documentation only.
+
+Follow-up from `303aee7` (D-238 to D-240). Tests `58de96c` and first fix
+`6439127` were pushed before the other changes. Migration 048 now requires a usable effective
 posting for posted-within, freshness and newness alike. Added regression coverage for
 migrated and newly ingested nulls, estimated ages, recovery and undo. The API
 columns, including date_period, and the grant boundary are unchanged.
 
-Previous handoff. [Crawler run 52081560129](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52081560129)
+The existing stronger-original path was confirmed. Added repost and repeat
+coverage in `03bf3dc` and `0b4d048`, with selection changes in `67cd156` and
+`bd31258`. Expiry tests `2cd0cf8` precede the aggregate fix `524ff43`.
+No API, consumer, workflow or existing grant changed.
+
+### Earlier verification at 303aee7
+
+[Crawler run 52081560129](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52081560129)
 passed on `06f2a6d`. [API compatibility run 52079217959](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52079217959)
-passed on `42acdf4` with the same migration 048. Subsequent handoff changes
-are documentation only. The new API policy, grants, live checks and rollout remain separate.
+passed on `42acdf4` with the pre-follow-up version of 048. API implementation,
+grants, live checks and rollout remain separate.
 
 Work started at `302ecc5` on `task/posting-dates-all`. The first synthetic test
 push was `44c9d06`. The owner's correction in `5aefddf` restored the original
@@ -21,8 +33,8 @@ coordinate its role policy with the column grant in [SPEC §4](../SPEC.md#4-craw
 
 Resumed from `cc66275` with the four pending documentation edits intact. New
 tests `ba7dae9` and implementation `d9d93e1` cover partial periods, duplicate
-source order and a verified label replacing creation. `42acdf4` contains the
-final 048 contract. A synthetic HCLTech failure isolated an unlabelled date
+source order and a verified label replacing creation. `42acdf4` establishes the
+048 column contract. A synthetic HCLTech failure isolated an unlabelled date
 fallback below the heading. `2f09537` and `06f2a6d` cover and fix that case.
 A marked posting end date, modification or deadline cannot act as a heading
 date. The plain whole day and the metadata row remain supported.
@@ -73,6 +85,9 @@ JOIN jobs.published_job_dates d ON d.id = p.id;
 For posted-within use `d.posted_within_eligible AND d.effective_posted_at >= $1`.
 For freshness require `d.freshness_eligible`. For new labels and alerts require
 `d.newness_eligible` and use the original discovery window on `d.first_seen_at`.
+Each eligibility flag now equals `effective_posted_at IS NOT NULL`. This excludes
+first-seen-only dates, approximate ages, existence bounds, suspected imports and
+late days. A recovery does not change discovery or create a new alert event.
 Search joins on `d.id = q.job_id`. Existing `posted_at`, `listed_at`, search
 days and matching snapshots alone cannot express these exclusions. The later
 API and website release must consume the flags. No consumer was changed here.
@@ -89,8 +104,22 @@ This counts one identity regardless of links or repeated ingestion. Neither
 unverified same-day historical timestamps nor explicit postings count. The
 read-time grouping covers the employer across boards and outside the 40-row
 window. Crossing four to five reclassifies the older four with no metadata
-rewrite. A subsequent stronger posting, expiry or undo can drop the group back
-below the threshold. Preview projects the current stored group plus eligible
+rewrite. Once confirmed, the group survives routine expiry. Before deleting a
+canonical job, 048 transfers one qualifying contribution to
+`jobs.expired_creation_counts`. Only the company ID, IST day and count survive
+there. The count is capped at five and retained until the employer is removed.
+Deleting one source of a surviving job contributes nothing. Neither an explicit
+posting nor a group below the threshold earns expiry credit.
+
+Both the view and preview use `jobs.creation_day_counts`. With five creations,
+losing one job leaves four live contributions and one retained contribution.
+All four remain online-since only. Deliberately undoing a mistaken creation
+on a different surviving job then leaves three live and one retained contribution.
+The remaining three no longer meet the threshold. A stronger posting similarly
+removes the corrected job from creation-only membership. A guarded undo still
+refuses to restore a job that itself expired.
+
+Preview projects the current stored group plus eligible
 changes from this window. It cannot anticipate unseen future input. Repeat
 earlier previews after completing a multi-window pass for final totals.
 
@@ -117,7 +146,10 @@ text because the original observation time is absent.
 - A job record's verified createdAt or created_at is the last absolute fallback.
   Stronger job-local labels replace creation even when the publication is later,
   subject to first observation. Once verified, a posting cannot revert to a
-  creation-only date. Across multiple explicit dates keep the earliest.
+  creation-only date. A later last-publication observation or non-original
+  `+reposted` winner cannot promote the fallback. A first-publication field
+  carrying the same suffix still proves the original. Across explicit posting
+  dates keep the earliest and prefer original provenance on an instant tie.
   This includes Lever and employer career JSON or matching embedded job state.
   A company, template, generic page clock, edit, closing date or discovery
   timestamp cannot create a posting date. A bare unrelated calendar mention
@@ -200,10 +232,33 @@ until explicitly restored. No automatic purge or schema rollback was added.
 
 ## Verification
 
+### Follow-up from 303aee7
+
+[Crawler run 52090869679](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52090869679)
+passed on `bd31258`. The numbered watch was
+`gh run watch 52090869679 --exit-status --interval 35`. The race suite, linters,
+classifier and extraction fixtures, publication preview and calibration, and
+Linux amd64 and arm64 builds passed. The first push was superseded by the
+expiry change, and the crawler run for the expiry commit was superseded by
+the final provenance tie fix. No cancelled run counts as a pass.
+
+[API compatibility run 52090789689](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52090789689)
+passed on `524ff43` with the final migration, existing role policy, fresh schema
+and connected checks. The numbered watch was
+`gh run watch 52090789689 --exit-status --interval 35`.
+`git diff --exit-code 524ff43 bd31258 -- crawler/internal/store/migrations`
+confirmed identical migration files. `git diff --quiet 303aee7 -- crawler/internal/platform`
+confirmed no reader or reader test changes in this follow-up.
+`git diff --check 303aee7` passed. The separate API worker branch and any
+production database were outside this verification. The retained expiry count
+starts at installation and cannot reconstruct already-deleted historical members.
+
 The only local operations were repository reads, editing, gofmt, git diff
 checks, commits, pushes to the requested branch and GitHub Actions status
 checks. No local build, test, database or crawl. No workflow or dependency changes.
 
+
+### Baseline verification before the follow-up
 
 The baseline comparison used `git diff 302ecc5 -U0 -- 'crawler/**/*test.go'`.
 No original reader test lines were removed. The sole replaced test line adds
@@ -217,7 +272,7 @@ its migration and API suite steps before the final 048 push superseded it.
 Run `52079217919` failed in the test step. Failure-only synthetic annotations
 in `52080522373` identified `TestHCLTechPublication`. No run logs were opened.
 
-The final numbered watches were `gh run watch 52081560129 --exit-status --interval 35`
+The previous handoff watches were `gh run watch 52081560129 --exit-status --interval 35`
 and `gh run watch 52079217959 --exit-status --interval 45`. Both completed successfully.
 Crawler Actions ran go vet, staticcheck, gosec, govulncheck, `go test -race ./...`,
 the classifier benchmark, extraction sample, publication preview and company calibration

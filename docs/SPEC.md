@@ -470,7 +470,13 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   last-publication day in the raw compatibility field as in 302ecc5. It is flagged
   `after_first_seen`, excluded from all three eligibility flags, and cannot authorize a
   later recovery write. No creation timestamp has this exception.
-  Keep the earlier defensible observation on subsequent refreshes. The owner confirms a
+  Keep the earlier defensible observation on subsequent refreshes. A proved original
+  publication for the same job can replace a creation fallback even if it falls later,
+  subject to the first-seen guard. A later Ashby last-publication or a winning field
+  marked `+reposted` without original evidence cannot advance that fallback.
+  `original.*+reposted` retains the explicit original. A later original claim cannot
+  displace a true earlier posting. On equal instants prefer original provenance.
+  A creation-only repeat cannot demote a verified posting. The owner confirms a
   whole day immediately below the matching title or first in its metadata row (Path Infotech),
   the job record’s own `createdAt` / `created_at` (including Lever and career pages) as Posted fallbacks.
   Preserve their provenance. No general creation, edit, joining, deadline, copyright or
@@ -534,6 +540,12 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   | freshness_eligible | boolean | Required for freshness scores and boosts. No substitution of listed_at or discovery when false. |
   | newness_eligible | boolean | Required for new-job labels and alerts. Still use original first_seen_at, never a repair or publication time. |
 
+  **Eligibility invariant (D-238 to D-240).** Each of the three flags equals
+  `effective_posted_at IS NOT NULL`. A first-seen result, rounded estimate, online-since
+  bound, late day or creation cluster cannot qualify. A non-late legacy posting keeps
+  its existing raw day and unknown precision. Discovery alone never provides eligibility.
+  An eligible date is necessary for newness. The original discovery window still applies.
+
   **Rollout order.** Apply crawler migrations through the final 048 before starting
   a writer or recovery binary built here. The migration creates the private companion.
   Update the role allowlist and grant the permissions above as the jobs owner in the
@@ -549,7 +561,14 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   catalogue, including other boards and held rows. Duplicate links count once. Explicit
   postings neither count nor change kind. The group is evaluated at read time, independent
   of ingestion order, preview cursor or 40-row limit. The fifth qualifying identity changes
-  all five effective kinds immediately. Undo, stronger evidence or removal can reverse this.
+  all five effective kinds immediately. Once the threshold is reached, canonical
+  expiry transfers the departing creation-only member's contribution to a private
+  employer-day count, capped at the threshold. A source disappearing while another
+  source still supports that job adds nothing. Expiry therefore cannot make the
+  remaining members new. A correction or a guarded recovery undo changes the live
+  evidence without adding expiry credit. It can reverse an erroneous classification.
+  Preview and publication both use `jobs.creation_day_counts`. The stored aggregate
+  has no job ID, content or link and is removed with the employer.
   Do not classify a legacy timestamp by coincidence. Require job-level proof and reject
   creation instants after first observation, including later on the same day.
   Clustered creation dates retain date_value, source, precision and raw_posted_at.
