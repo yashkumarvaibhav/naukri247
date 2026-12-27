@@ -109,8 +109,30 @@ var (
 	mappingDesign      = rx(`(?i)\b(?:design|defin|creat|specif|build|develop|maintain|implement|document)\w*\b[^.!?\n]{0,70}\b(?:(?:data|field|source[- ]to[- ]target) mappings?|(?:data|field) transformations?|transformation (?:logic|rules?)|file (?:formats?|layouts?))\b`)
 )
 
+// System and platform can refer to the installation itself. Keep these
+// disciplines separate from generic engineering and from software roles.
+var (
+	installation = rx(`(?i)\b(?:hydraulics?|plumbing|fire(?:fighting)?|(?:extra[- ]?)?low[- ]voltage|elv|lv distribution` +
+		`|buildings? (?:services|controls?|management systems?|automation|systems?|technology|physics|performance|energy|electrical)|bms` +
+		`|plant (?:power|electrical|controls?|automation|engineering)|power (?:plants?|systems?)|hvac|mepf?|instrumentation (?:and|&) controls?` +
+		`|electrical (?:design|systems?|services|technology|power|distribution|installation)|controls? (?:systems?|engineer(?:ing)?|designers?)` +
+		`|(?:design|engineers?|engineering|designers?|leads?|associates?|consultants?)[ ,:/–-]+(?:electrical|controls?))\b`)
+	managementArea = rx(`(?i)\b(?:(?:region(?:al)?|territory|zonal|area|(?:business |operational |process |sales |commercial )?excellence|(?:continuous |process |business )?improvement)[ ,:/–-]+(?:heads?|managers?|directors?|leads?)` +
+		`|(?:head|manager|director|lead)[ ,:/–-]+(?:of )?(?:region|territory|(?:business |operational |process |sales |commercial )?excellence|(?:continuous |process |business )?improvement))\b`)
+	controlRole          = rx(`(?i)\b(?:controls?|plc|scada|bms)\b`)
+	electricalDiscipline = rx(`(?i)\belectrical\b`)
+	physicalDiscipline   = rx(`(?i)\b(?:civil|construction|water|drainage|mechanical|utilities|plant|instrumentation)\b`)
+	physicalObject       = rx(`(?i)\b(?:buildings?|lighting|switchgear|power distribution|cables?|wiring|conduits?|ducts?|pipes?|sprinklers?|drawings?|load schedules?|valves?|ventilation|drainage|water (?:networks?|mains?)|plant equipment|control panels?|transformers?)\b`)
+	controlCode          = rx(`(?i)\b(?:program(?:ming|med|s)? (?:[\w-]+ ){0,3}(?:plcs?|scada|robots?|robotic arms?|industrial controllers?)` +
+		`|(?:plcs?|scada|robot) (?:programming|development|programmers?)|(?:develop|writ|implement|debug|cod|build|maintain|design)\w* (?:[\w-]+ ){0,3}(?:ladder logic|(?:plc|scada|robot) (?:logic|applications?|programs?|code|scripts?|software)))\b`)
+	deviceWork     = rx(`(?i)\b(?:firmware|embedded (?:software|systems?|controllers?)|robotics|electronic circuits?|microcontrollers?|device drivers?|pcb (?:layouts?|design))\b`)
+	softwareObject = rx(`(?i)\b(?:web|mobile|cloud|saas|erp|crm|sap|databases?|servers?|apis?|software applications?)\b`)
+	networkObject  = rx(`(?i)\b(?:routers?|firewalls?|lan|wan|tcp/ip|ethernet|network (?:switches|devices|infrastructure)|ip networks?)\b`)
+)
+
 func isTrade(title string) bool {
-	return tradeWork.MatchString(title) || guardWork.MatchString(title) || sharedRole(title) ||
+	return installation.MatchString(title) || managementArea.MatchString(title) ||
+		tradeWork.MatchString(title) || guardWork.MatchString(title) || sharedRole(title) ||
 		qualityTitle.MatchString(title) && factoryQuality.MatchString(title)
 }
 
@@ -148,11 +170,11 @@ func tradeDecision(title string) (Decision, bool) {
 	// Guarding can overlap a security role. Only independent work counts.
 	title = guardWork.ReplaceAllString(title, " ")
 	head := roleHead(title)
-	if architectureRole.MatchString(title) {
+	if architectureRole.MatchString(title) && !installation.MatchString(head) {
 		return kept(StageTitle, []string{"solutions_architecture"}, false), true
 	}
 	if leadershipRole.MatchString(title) {
-		if productObject.MatchString(tradeWork.ReplaceAllString(title, " ")) && !tradeWork.MatchString(head) {
+		if productObject.MatchString(tradeWork.ReplaceAllString(title, " ")) && !tradeWork.MatchString(head) && !installation.MatchString(head) {
 			return kept(StageTitle, []string{"engineering_management"}, false), true
 		}
 		return Decision{NeedsJD: true}, true
@@ -166,6 +188,13 @@ func tradeDecision(title string) (Decision, bool) {
 			roles = []string{"software_general"}
 		}
 		return kept(StageTitle, roles, false), true
+	}
+	if controlCode.MatchString(title) {
+		return kept(StageTitle, []string{"software_general"}, false), true
+	}
+	if installation.MatchString(title) && (productObject.MatchString(title) || controlRole.MatchString(title) ||
+		electricalDiscipline.MatchString(title) && !tradeWork.MatchString(title)) {
+		return Decision{NeedsJD: true}, true
 	}
 	// Do not reinterpret the name of the trade (building services, power
 	// systems, mechanical testing, etc.) as independent technology evidence.
@@ -200,6 +229,8 @@ func technicalDuty(actions string) string {
 	for _, clause := range commercialClauses.Split(actions, -1) {
 		object := incidentalUse.Split(clause, 2)[0]
 		switch {
+		case controlCode.MatchString(object):
+			return "software_general"
 		case boardValidation.MatchString(object):
 			return "board_hardware"
 		case testAction.MatchString(object) && testTarget.MatchString(object):
@@ -282,6 +313,24 @@ func systemMapping(title, actions string) bool {
 		(businessSystem.MatchString(title) || businessSystem.MatchString(actions))
 }
 
+// Generic delivery patterns also match drainage networks, access controls
+// and calculation platforms. Demand an independent technical object here.
+func installationDecision(actions string) Decision {
+	switch {
+	case controlCode.MatchString(actions), designCoding.MatchString(actions), engineeringDuty.MatchString(actions):
+		return kept(StageJD, []string{"software_general"}, false)
+	case boardValidation.MatchString(actions), boardDesignWork.MatchString(actions) && primaryBoardWork.MatchString(actions):
+		return kept(StageJD, []string{"board_hardware"}, false)
+	case deviceWork.MatchString(actions):
+		return kept(StageJD, []string{"embedded_firmware"}, false)
+	case networkObject.MatchString(actions) && (networkDuty.MatchString(actions) || clientDeliveryWork.MatchString(actions)):
+		return kept(StageJD, []string{"it_systems"}, false)
+	case softwareObject.MatchString(actions) && (appSupport.MatchString(actions) || clientDeliveryWork.MatchString(actions)):
+		return kept(StageJD, []string{"it_systems"}, false)
+	}
+	return Decision{Stage: StageJD, DropReason: "physical_production_duties"}
+}
+
 func mixedDecision(title, department string, s jd.Sections) Decision {
 	actions := s.Duties()
 	if bareTest.MatchString(title) {
@@ -300,6 +349,9 @@ func mixedDecision(title, department string, s jd.Sections) Decision {
 	}
 	if sub := engineeringEvidence(title, s.RoleText()); sub != "" {
 		return kept(StageJD, []string{sub}, false)
+	}
+	if installation.MatchString(title) || electricalDiscipline.MatchString(title) || physicalObject.MatchString(actions) && physicalDiscipline.MatchString(title) {
+		return installationDecision(actions)
 	}
 	if sharedRole(title) && networkDuty.MatchString(actions) {
 		return kept(StageJD, []string{"it_systems"}, false)

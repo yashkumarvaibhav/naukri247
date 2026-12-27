@@ -320,6 +320,11 @@ func classify(title, department, plain string, boilerplate jd.Boilerplate, obser
 				return finish(d)
 			}
 		}
+		if electricalTitle.MatchString(title) && !decided && physicalObject.MatchString(s.Duties()) {
+			d = installationDecision(s.Duties())
+			d.DepartmentSupport = support
+			return finish(d)
+		}
 		if d.NeedsJD && commercialTitle.MatchString(title) {
 			d = commercialEngineeringDecision(title, s)
 			d.DepartmentSupport = support
