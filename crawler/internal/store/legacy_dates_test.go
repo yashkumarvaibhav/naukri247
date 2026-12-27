@@ -346,3 +346,50 @@ func TestLegacyEditComparisonRequiresExactProof(t *testing.T) {
 		t.Fatal(row)
 	}
 }
+
+func TestMigratedLeverAndNewCreationShareOneGroup(t *testing.T) {
+	defer publicationFailure(t)
+	st := legacyDates(t)
+	ctx := t.Context()
+	in := ApplyInput{CompanyID: 1, BoardID: 2, Company: "Quill Orchard", Platform: platform.Lever, Truncated: true}
+	// Mixed source with an independently supported posting. A source-only
+	// repeat or its later creation must not demote the canonical posting.
+	prior := quillJob(13, "Engineer 13")
+	prior.ApplyURL = "https://quill.test/jobs/13"
+	prior.ApplyNorm = prior.ApplyURL
+	for range 2 {
+		applyQuill(t, st, in, prior)
+		expectLegacy(t, st, 13, "posted", "2024-02-02", true, false)
+	}
+	// Promote an original at the same timestamp, leaving four creations.
+	b := seed.Board{Company: in.Company, Domain: "quill.test", Platform: platform.Lever, Token: "quill"}
+	rows, err := st.PublicationWindow(ctx, b, 2, 7, 1)
+	if err != nil || len(rows) != 1 {
+		t.Fatal(err)
+	}
+	src := platform.Posting{Title: "Engineer 8", SourceJobID: "8"}
+	src.OfferDate("original.firstPublishedAt", "2024-02-01T18:30:00Z")
+	rows[0].Assess(in.Platform, src)
+	if !rows[0].Eligible() {
+		t.Fatal(rows)
+	}
+	if err := st.ApplyPublicationWindow(ctx, rows); err != nil {
+		t.Fatal(err)
+	}
+	expectLegacy(t, st, 9, "posted", "2024-02-02", true, false)
+	more := quillJob(23, "Engineer 23")
+	more.ApplyNorm = more.ApplyURL
+	src = platform.Posting{}
+	src.OfferDate("lever.createdAt", "2024-02-02T18:29:59Z")
+	more.DateFact, more.PostedAt = src.ResolveDate(time.Time{}), src.PostedAt
+	for range 2 {
+		applyQuill(t, st, in, more)
+		expectLegacy(t, st, 8, "posted", "2024-02-02", true, false)
+		expectLegacy(t, st, 9, "online_since", "2024-02-02", false, true)
+		expectLegacy(t, st, 13, "posted", "2024-02-02", true, false)
+	}
+	var n int
+	if err := st.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.published_job_dates WHERE creation_cluster`).Scan(&n); err != nil || n != 5 {
+		t.Fatal(n, err)
+	}
+}
