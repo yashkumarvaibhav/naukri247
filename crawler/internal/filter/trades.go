@@ -18,7 +18,7 @@ var tradeWork = rx(`(?i)\b(?:` +
 	`|security personnel|security (?:officers?|supervisors?)|watchman` +
 	`|(?:front|back)[- ]?office|office (?:administrative|admin(?:istration|istrators?)?|assistants?|managers?)` +
 	`|admin(?:istrative)? (?:support|assistants?|officers?|executives?|coordinators?|secretar(?:y|ies))` +
-	`|construction|site (?:engineers?|supervisors?|inspectors?|managers?|forem[ae]n)|resident engineer|quantity survey(?:ing|ors?)` +
+	`|construction|building sites?|(?:project|site) supervision|site (?:engineers?|supervisors?|inspectors?|managers?|forem[ae]n)|resident engineer|quantity survey(?:ing|ors?)` +
 	`|land survey(?:ing|ors?)|geotech(?:nical)?|town planning|town planners?|urban planners?|transport(?:ation)? planners?` +
 	`|railways?|trackwork|metro rail|viaducts?|traffic engineer(?:ing)?|transportation engineer(?:ing)?` +
 	`|concrete|steel (?:detail(?:ing|ers?)|design|erection)|masonry|scaffolding|piping|pipe(?:line)? (?:design|layout|stress)` +
@@ -26,7 +26,7 @@ var tradeWork = rx(`(?i)\b(?:` +
 	`|fit[- ]?out|estimation engineer|cost estimator` +
 	`|utilities|utility (?:design|engineer(?:ing)?|relocation|maintenance|supervisor)|substations?|switchyards?` +
 	`|switchgear|hvdc|electrical (?:utilities|maintenance|works|installations?)|power (?:transmission|distribution|generation|plants?|grids?|systems)` +
-	`|(?:transmission|distribution|overhead) lines?|electrical distribution|earthing|street lighting|solar pv` +
+	`|(?:power|transmission|distribution|overhead) (?:lines?|towers?)|tower design|electrical distribution|earthing|street lighting|solar pv` +
 	`|wind turbines?|boilers?|chillers?|fire (?:alarm|suppression)|public health engineer(?:ing)?|waste management` +
 	`|storm[- ]?water|sewage|sanitation` +
 	`|front[- ]?desk|reception(?:ists?)?|office (?:operations?|ops|coordinators?|executives?|boys?|staff|support|secretar(?:y|ies)|attendants?)` +
@@ -54,7 +54,7 @@ var (
 	physicalTestTitle = rx(`(?i)\b(?:mechanical|concrete|materials?|soil|weld|structural|hydraulic) test(?:ing)?\b`)
 	factoryQuality    = rx(`(?i)\b(?:manufacturing|industrial|production|plant|vendor|incoming|outgoing|in[- ]process|automotive|fabrication|welding|machining|assembly|factory)\b`)
 	qualityTitle      = rx(`(?i)\b(?:qa|qc|quality)\b`)
-	bareTest          = rx(`(?i)^(?:(?:sr\.?|jr\.?|senior|junior|lead|staff|principal|associate) +)*test engineer(?: +(?:i{1,3}|iv|[1-9]))?$`)
+	bareTest          = rx(`(?i)^(?:(?:sr\.?|jr\.?|senior|junior|lead|staff|principal|associate|graduate) +)*test engineers?(?:[ -]+(?:i{1,3}|iv|[1-9]|senior|lead))?$`)
 
 	// A named role is stronger than a platform or tool in the title.
 	tradeTech = rx(`(?i)\b(?:developers?|programmers?|software (?:development|engineering|quality assurance|engineers?|architects?|test(?:ers?|ing)?|products?|qa)` +
@@ -63,20 +63,67 @@ var (
 		`|(?:front|back)[- ]?office (?:analysts?|technology|engineer(?:ing)?|quants?|qa|support)|environments?|applications?|implementation|tech leads?|technical services|product engineering|digital engineering|systems? (?:engineers?|analysts?|consultants?|administrators?|specialists?|support)|support (?:analysts?|engineers?|specialists?)|product design(?:ers?)?|digital|platforms?|(?:test|validation|integration) (?:engineers?|leads?|analysts?)|technical (?:consultants?|leads?|support|specialists?|analysts?)|analytics|oracle|sap|erp|configuration|coding|scripting|python|dynamo|computational design(?:ers?)?|informat(?:ics|ion technology))\b`)
 )
 
+var (
+	businessSystem   = rx(`(?i)\b(?:sap|erp|workday|salesforce|servicenow|oracle|dynamics(?: 365)?|s/4hana|netsuite|peoplesoft|wms|hris|crm)\b`)
+	systemRole       = rx(`(?i)\b(?:consultants?|consulting|configur(?:ation|ators?)|admin(?:istration|istrators?)?|architects?|architecture)\b`)
+	systemUser       = rx(`(?i)\b(?:end[- ]?|key |power )?users?\b`)
+	residentRole     = rx(`(?i)\bresident engineers?\b`)
+	documentDomain   = rx(`(?i)\b(?:bim|building information|documents?|drawing management|common data environment|edms)\b`)
+	adminRole        = rx(`(?i)\b(?:admin|administrators?|administration)\b`)
+	leadershipRole   = rx(`(?i)\b(?:engineering managers?|(?:director|head|manager|vp) of engineering|manager[, -]+engineering)\b`)
+	architectureRole = rx(`(?i)\b(?:infrastructure|platform|systems?|enterprise|integration|technology|network) architects?\b`)
+	deliveryRole     = rx(`(?i)\b(?:delivery|migration|cutover|release|transition|implementation|program(?:me)?|project) (?:managers?|leads?|directors?|heads?)|(?:manager|lead|director|head)\b.{0,25}\b(?:delivery|migration|cutover|transition)\b`)
+	// The object names a product or team. A generic engineering role working
+	// on it needs evidence, even if the object includes a physical discipline.
+	roleSeparator = rx(`(?i)\s+(?:for|of|on|[-/])\s+|[,|:–—]`)
+	productObject = rx(`(?i)\b(?:platforms?|products?|portals?|tool(?:s|kits?)?|kits?|services?|apps?|applications?|software|data|ai|ml|features?|digital|technology|teams?|systems?)\b`)
+	productRole   = rx(`(?i)\b(?:engineers?|engineering|architects?|developers?|technical leads?|designers?|administrators?)\b`)
+)
+
+// Keep a role on either side of a team or product label. Split only
+// for interpretation, leaving the original title for taxonomy assignment.
+func roleHead(title string) string {
+	for _, part := range roleSeparator.Split(title, -1) {
+		if productRole.MatchString(part) && !tradeWork.MatchString(part) {
+			return part
+		}
+	}
+	return title
+}
+
+func sharedRole(title string) bool {
+	return residentRole.MatchString(title) || documentDomain.MatchString(title) && adminRole.MatchString(title)
+}
+
 func isTrade(title string) bool {
-	return tradeWork.MatchString(title) || guardWork.MatchString(title) ||
+	return tradeWork.MatchString(title) || guardWork.MatchString(title) || sharedRole(title) ||
 		qualityTitle.MatchString(title) && factoryQuality.MatchString(title)
 }
 
-// A guarding phrase can overlap a security role. Require independent evidence.
+// Identify the occupational head separately from its domain. For example,
+// a lead on a product team can have a business function after the separator.
 func tradeDecision(title string) (Decision, bool) {
 	if bareTest.MatchString(title) {
 		return Decision{NeedsJD: true}, true
 	}
+	if businessSystem.MatchString(title) && systemRole.MatchString(title) && !systemUser.MatchString(title) {
+		return kept(StageTitle, []string{"it_systems"}, false), true
+	}
 	if !isTrade(title) {
 		return Decision{}, false
 	}
+	// Guarding can overlap a security role. Only independent work counts.
 	title = guardWork.ReplaceAllString(title, " ")
+	head := roleHead(title)
+	if architectureRole.MatchString(title) {
+		return kept(StageTitle, []string{"solutions_architecture"}, false), true
+	}
+	if leadershipRole.MatchString(title) {
+		if productObject.MatchString(tradeWork.ReplaceAllString(title, " ")) && !tradeWork.MatchString(head) {
+			return kept(StageTitle, []string{"engineering_management"}, false), true
+		}
+		return Decision{NeedsJD: true}, true
+	}
 	roles := titleSubdomains(title)
 	if tradeTech.MatchString(businessDeveloper.ReplaceAllString(title, "")) || moduleWork.MatchString(title) ||
 		hasHardwareRole(without(roles, "cad_eda")) || contains(roles, "security") ||
@@ -87,9 +134,13 @@ func tradeDecision(title string) (Decision, bool) {
 		}
 		return kept(StageTitle, roles, false), true
 	}
-	// A physical test names the task itself. Only a separate hint should
-	// send it to duties, where analysing measurements can resemble data work.
-	if mixedTitle.MatchString(physicalTestTitle.ReplaceAllString(title, " ")) {
+	// Do not reinterpret the name of the trade (building services, power
+	// systems, mechanical testing, etc.) as independent technology evidence.
+	independent := physicalTestTitle.ReplaceAllString(title, " ")
+	context := tradeWork.ReplaceAllString(independent, " ")
+	if sharedRole(title) || deliveryRole.MatchString(title) ||
+		productRole.MatchString(head) && productObject.MatchString(context) ||
+		mixedTitle.MatchString(independent) && !systemUser.MatchString(title) {
 		return Decision{NeedsJD: true}, true
 	}
 	return Decision{Stage: StageTitle, DropReason: "excluded"}, true
@@ -131,18 +182,75 @@ func technicalDuty(actions string) string {
 	return ""
 }
 
+var (
+	networkDuty       = rx(`(?i)\b(?:configur|operat|administer|maintain|support|deploy|install|manag|troubleshoot|monitor|debug|upgrad|provision|run)\w*\b[^.!?\n]{0,65}\b(?:routers?|routing protocols?|switches|network devices?|network equipment|lan|wan|bgp|ospf|mpls|sd[- ]wan|users?|user accounts?|access permissions?|permissions?|permission groups?|user roles?|access rights|user permissions?)\b`)
+	paperOrSiteWork   = rx(`(?i)\b(?:construction|site (?:supervision|inspections?|execution)|supervis\w* (?:site|contractors?|subcontractors?|crews?)|concrete|masonry|civil works?|paperwork|filing|transmittals?|drawing revisions?|document (?:registers?|filing|tracking)|(?:file|archive|register|distribute|track|record|collate|scan)\w* (?:[\w-]+ ){0,4}(?:drawings?|documents?|records?|correspondence))\b`)
+	testEquipment     = rx(`(?i)\b(?:automat(?:ic|ed) test equipment|hardware[- ]in[- ](?:the[- ])?loop|(?-i:ATE|HIL)|test fixtures? for (?:pcbs?|electronics))\b`)
+	testLanguage      = rx(`(?i)\bpython\b`)
+	testContainer     = rx(`(?i)\b(?:docker|containers?|containeri[sz]ed|kubernetes|podman)\b`)
+	webTesting        = rx(`(?i)\b(?:web|mobile|browser|application|app|api|software|ios|android)[- ](?:based )?(?:functional |regression |automation )?test(?:ing|s)?\b`)
+	migrationWork     = rx(`(?i)\b(?:production (?:data |system |application )?migrations?|migrat\w* (?:[\w-]+ ){0,4}(?:to|into) production|production (?:deployments?|releases?)|cut[- ]?overs?)\b`)
+	releaseControl    = rx(`(?i)\b(?:roll[- ]?backs?|on[- ]?call|go[- ]?live|fail[- ]?overs?|release readiness|deployment plans?|post[- ]migration validation)\b`)
+	electricalRole    = rx(`(?i)\b(?:electrical|hardware)\b.*\bengineer(?:ing)?\b|\bengineer(?:ing)?\b.*\b(?:electrical|hardware)\b`)
+	computerHardware  = rx(`(?i)\b(?:board[- ]level (?:debug\w*|troubleshoot\w*|validation)|(?:system|computer|network|server)[- ]hardware architecture|hardware (?:design|architecture|life[- ]?cycle|validation|debugging)|debug\w* (?:at (?:the )?)?board[- ]level)\b`)
+	computerEquipment = rx(`(?i)\b(?:computers?|servers?|routers?|network(?:ing)? (?:equipment|devices?|products?|switches|hardware)|storage equipment|motherboards?|processors?|pcbs?)\b`)
+)
+
+// Test qualifications can describe the system under test without an action
+// verb. Use mandatory sections only, after checking for physical test duties.
+func testEvidence(text string) string {
+	switch {
+	case testEquipment.MatchString(text) || boardValidation.MatchString(text):
+		return "board_hardware"
+	case testLanguage.MatchString(text) && testContainer.MatchString(text):
+		return "qa_test"
+	}
+	for _, clause := range commercialClauses.Split(text, -1) {
+		object := incidentalUse.Split(clause, 2)[0]
+		if webTesting.MatchString(object) || testAction.MatchString(object) && testTarget.MatchString(object) {
+			return "qa_test"
+		}
+	}
+	return ""
+}
+
+func engineeringEvidence(title, duties string) string {
+	switch {
+	case deliveryRole.MatchString(title) && migrationWork.MatchString(duties) && releaseControl.MatchString(duties):
+		return "technical_program"
+	case electricalRole.MatchString(title) && computerHardware.MatchString(duties) &&
+		(computerEquipment.MatchString(duties) || boardDesignWork.MatchString(duties)):
+		return "board_hardware"
+	}
+	return ""
+}
+
 func mixedDecision(title, department string, s jd.Sections) Decision {
 	actions := s.Duties()
+	if bareTest.MatchString(title) {
+		if physicalTestWork.MatchString(actions) || manufacturingWork.MatchString(actions) || powerEquipmentWork.MatchString(actions) {
+			return Decision{Stage: StageJD, DropReason: "physical_production_duties"}
+		}
+		if sub := testEvidence(s.RoleText()); sub != "" {
+			return kept(StageJD, []string{sub}, false)
+		}
+	}
+	if sub := engineeringEvidence(title, s.RoleText()); sub != "" {
+		return kept(StageJD, []string{sub}, false)
+	}
+	if sharedRole(title) && networkDuty.MatchString(actions) {
+		return kept(StageJD, []string{"it_systems"}, false)
+	}
+	if leadershipRole.MatchString(title) && (technicalDeliveryWork.MatchString(actions) || credibleTechWork(actions)) {
+		return kept(StageJD, []string{"engineering_management"}, false)
+	}
 	if sub := technicalDuty(actions); sub != "" {
 		return kept(StageJD, []string{sub}, false)
 	}
 	if d, ok := dutyDecision(title, department, actions, actions); ok && d.Keep && !d.Unsure {
 		return d
 	}
-	if bareTest.MatchString(title) {
-		if physicalTestWork.MatchString(actions) || manufacturingWork.MatchString(actions) || powerEquipmentWork.MatchString(actions) {
-			return Decision{Stage: StageJD, DropReason: "physical_production_duties"}
-		}
+	if bareTest.MatchString(title) || sharedRole(title) && !paperOrSiteWork.MatchString(actions) {
 		return unsureFrom(title, department, s.SkillText())
 	}
 	return Decision{Stage: StageJD, DropReason: "jd_not_tech"}

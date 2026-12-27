@@ -308,6 +308,13 @@ func classify(title, department, plain string, boilerplate jd.Boilerplate, obser
 		if outOfScopeTechnicalWork(title, duties, d.Subdomains) {
 			return finish(Decision{Stage: StageJD, DropReason: "physical_production_duties", DepartmentSupport: support})
 		}
+		if !decided || d.Weak {
+			if sub := engineeringEvidence(title, duties); sub != "" {
+				d = kept(StageJD, []string{sub}, false)
+				d.DepartmentSupport = support
+				return finish(d)
+			}
+		}
 		if d.NeedsJD && commercialTitle.MatchString(title) {
 			d = commercialEngineeringDecision(title, s)
 			d.DepartmentSupport = support
