@@ -289,3 +289,40 @@ test("a legacy date requires a real zoned instant", () => {
     assert.equal(parseLiveCard({ ...base, postedAt })?.postedAt, null);
   }
 });
+
+test("a period survives an omitted legacy timestamp but a conflicting clock cannot be promoted", () => {
+  const publication = { kind: "posted", source: "datePosted", precision: "month", value: "2026-11", approximate: false };
+  const partial = parseLiveCard({ ...base, postedAt: undefined, publication });
+  assert.ok(partial);
+  assert.equal(partial.postedAt, null);
+  assert.equal(postedLabel(partial), "Posted 2026-11");
+  for (const postedAt of ["2026-11-01T00:00:00Z", "2026-11", "invalid"]) {
+    const conflict = parseLiveCard({ ...base, postedAt, publication });
+    assert.ok(conflict);
+    assert.equal(conflict.postedAt, null);
+    assert.equal(postedLabel(conflict), "Date unavailable");
+  }
+});
+
+test("India midnight agrees across timestamp-only and extended live responses", () => {
+  for (const [postedAt, value] of [
+    ["2026-11-30T18:29:59Z", "2026-11-30"],
+    ["2026-11-30T18:30:00Z", "2026-12-01"],
+    ["2026-12-01T00:00:00+05:30", "2026-12-01"],
+  ] as const) {
+    const legacy = parseLiveCard({ ...base, postedAt });
+    assert.ok(legacy);
+    assert.equal(postedLabel(legacy), "Posted " + value);
+    for (const precision of ["instant", "unknown"]) {
+      const publication = { kind: "posted", source: precision === "instant" ? "publishedAt" : "legacy.posted_at",
+        precision, value, approximate: false };
+      const current = parseLiveCard({ ...base, postedAt, publication });
+      assert.ok(current);
+      assert.equal(postedLabel(current), postedLabel(legacy));
+      const wrong = parseLiveCard({ ...base, postedAt, publication: { ...publication, value: "2026-12-02" } });
+      assert.ok(wrong);
+      assert.equal(wrong.postedAt, null);
+      assert.equal(postedLabel(wrong), "Date unavailable");
+    }
+  }
+});
