@@ -305,21 +305,29 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 - **LJ-14 Publication evidence (2026-12-27).** Signed-in All jobs, For you, detail, tracker
   list and entry, and the dated outage copy expose `publication` with `kind`, `source`, `value`,
   `precision` and `approximate` from §4. Use `date_value` or its exact `date_period` when null.
-  Show the original IST discovery day for missing evidence or a stored date after discovery.
-  Tracker rows without public evidence return null. Preserve the signed-out title/company boundary.
-  The existing nullable `postedAt` carries only a confirmed effective timestamp. A legacy raw
-  timestamp with no fact retains `legacy.posted_at`. A missing fact alone never proves publication.
+  India days apply to instants, legacy timestamps and original discovery. A written
+  employer day keeps its encoded UTC calendar date. A literal YYYY or YYYY-MM has
+  `approximate=false` and an observed age has `approximate=true`. Neither kind of period
+  carries a timestamp. Weeks always indicate an approximation. Reject malformed evidence.
+  Show discovery for known edits, missing evidence, a later calendar day, or an instant
+  or unknown stamp later than discovery even within one India day. Never compare an encoded
+  literal midnight to the discovery clock. Tracker rows without public evidence return null.
+  Preserve the signed-out title/company boundary.
+  The existing nullable `postedAt` carries only a confirmed effective timestamp. A legacy
+  timestamp retains `legacy.posted_at` only when the companion permits it. A null live fact
+  can have a private exclusion. Missing evidence alone never proves publication.
   Do not publish fallback dates as structured `datePosted` or search metadata.
 
   Require `date_kind='posted'`, a non-null `effective_posted_at`, no approximation, late day or
   creation cluster, and the corresponding positive eligibility flag. Check these independently
-  of `newness_eligible`, which can be true for discovery alone. Order confirmed postings first
+  of `newness_eligible` so a stale or inconsistent flag alone can never qualify a row. Order confirmed postings first
   by descending effective timestamp, then other evidence by descending display period with
   less precise prefixes after their more specific dates. Break ties by descending numeric ID.
   Sort before the SQL cap and in the saved list. No age changes match percentages or catalog health.
-  New Workers request the additive outage row via `X-Naukri247-Publication: 1`. Keep a validated
-  v1 representation without that field for old Workers. Both representations share the hold fence
-  and have individual response digests. Upgrade old data at the next successful export without
+  Roll out the API with the existing Worker first, then the updated Worker, then the corrected
+  writer. The updated Worker requests `X-Naukri247-Publication: 2`. Absent, unknown or earlier
+  reader versions receive the strict ten-field row. Keep the v1 envelope and accept old files.
+  Both representations share the hold fence and have individual response digests. Upgrade old data at the next successful export without
   changing the qualifying refresh timestamp.
 
 ## 4. Crawler (milestone M1)
@@ -1271,7 +1279,8 @@ provide a bounded re-extraction plan for previously stored listings.
   shift, education level, batch year, notice period, no bond and stipend controls are future work.
   For N days the existing inclusive cutoff is UTC midnight of the search day minus N days.
   Exclude the next UTC day and later. SQL and in-memory comparisons use the same bounds on
-  eligible effective timestamps. Pin the search day for appended pages.
+  eligible effective timestamps. Pin the search day for appended pages. Literal partial periods
+  remain display-only even with `approximate=false`. India display boundaries do not shift this filter.
 - **SF-5 Hard filters:** jobs that fail an active filter are never shown.
 - **SF-7 Experience source and estimate filter (05f, D-112/D-115).** Show the profile's effective
   full-time years and make the existing override directly editable from Experience. In For you,
@@ -1406,7 +1415,8 @@ provide a bounded re-extraction plan for previously stored listings.
 - **MA-7 Infinite scroll:** the first page shows ~20 jobs; scrolling loads the next 20 from the snapshot (cursor
   paging, no OFFSET). Band headers appear as the user scrolls into them. If a crawl lands meanwhile, a small
   "New jobs — refresh" pill appears only for a confirmed, newness-eligible job above the
-  captured ID with both discovery and posting after the snapshot. Exclude resolved tech jobs.
+  captured ID with both discovery and posting after the snapshot. For a literal posting day,
+  require a strictly later India day than the snapshot. Exclude resolved tech jobs.
 - **MA-8 Saved copy for outages (WE-1, later slice):** each time a user's **default** search is scored, the first ~50 results
   (cards only) are written to Cloudflare KV, so a returning user still sees their last list if the API or database is
   down.
@@ -1781,7 +1791,9 @@ Sign up and sign in are separate. The account identity remains the normalized **
   or the profile-derived default after reset. Reuse the existing hard filters, score and Strong band
   (80% and up), and respect hidden, not-interested, closed and unpublished jobs. Include only jobs newly
   seen in the eligible catalog above the covered ID with original discovery and confirmed posting
-  after opt-in. Require LJ-14 and `newness_eligible` before the scan limit. Keep the high ID
+  after opt-in. For a literal posting day, compare against the opt-in India day. The same day
+  cannot establish a later posting. For timestamp evidence compare the actual timestamps.
+  Require LJ-14 and `newness_eligible` before the scan limit. Keep the high ID
   independent of date eligibility so later corrections cannot reopen a covered ID. A change to
   an old posting is not a new job. A digest with zero matches produces no email. This is MA-10's
   bounded opt-in exception to MA-6's on-demand scoring. Exclude every job moved by MA-15.

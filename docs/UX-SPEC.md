@@ -318,11 +318,13 @@ Job page adds a **Key facts** box with every extracted field that has a value (`
 in the pending panel, in the detail facts on direct and in-list opens, and on saved and tracked
 jobs and their details. Retain the label in an outage. Use the same typography as the other facts.
 The detail term supplies the label once. Keep last checked, saved-copy age, application and closure
-dates separate.
+dates separate. Keep just the calendar value on one line in both themes, including when space
+is tight on the phone or in a tracker lane. Allow the label and qualifier to wrap naturally.
 
-- **Posted 2026-12-05** for confirmed employer evidence. Preserve the UTC display day supplied by
-  the API, even near midnight. A legacy timestamp-only response retains its existing IST rendering.
-- **Posted 2026-11 (approximate)** or **Posted 2023 (approximate)** for month or year evidence.
+- **Posted 2026-12-05** for a written employer day. Show instants and legacy timestamps in India.
+  On December 5, 18:29:59 UTC still displays December 5 and 18:30 UTC displays December 6.
+- **Posted 2026-11** or **Posted 2023** for a literal employer period. Never append a day.
+- **Posted 2026-11 (approximate)** or **Posted 2023 (approximate)** for a relative month or year.
   Show approximate weeks as a week and relative days as approximate days.
 - **Online since at least 2026-12-05** for a proven bound, including likely bulk creation days.
   Mark rounded bounds approximate.
@@ -331,7 +333,7 @@ dates separate.
 
 Confirmed postings lead Newest. Other evidence follows in descending calendar order, then
 descending ID. Only confirmed new postings can produce the refresh prompt. Posting filters
-exclude approximate, lower-bound and discovery labels.
+exclude partial periods, approximate dates, lower bounds and discovery dates.
 
 **Browse (D-068, D-081).** The compact **Browse jobs** heading includes the results count. The list reads live jobs
 newest first and keeps the filter rail and page links. At ≥1280 CSS px the open desktop filter column

@@ -11,6 +11,14 @@ the code is and which tests prove it. Auditors check it against the code._
 | LJ-2/3/14, SF-4/5, MA-6/7/9/11, AL-2 | `Jobs`, `MatchingJobsRead`, `MatchingJobs`, `Matching` | `JobsIntegrationTest` cursor and discovery cases, `publicationBeforeCapsWindowsAndAlertsOnBothProjections`, 20k fixture, recorded searches and digest suites |
 | LJ-11/13/14, TR, U-11/13/15 | `OutageCatalog`, `JobsController`, `Tracker`, web publication, labels, render, panel, live, for-you, tracker, snapshot and filter modules | `facts.test.ts`, `filter.test.ts`, `snapshot.test.ts`, `live-jobs.spec.ts`, `publication.spec.ts`, tracker and outage integration tests |
 
+The local follow-up uses the revised 048 from `fd4790a`. The following coverage awaits Actions.
+
+| Requirement | Implementation | Synthetic regression |
+|---|---|---|
+| LJ-2/3/13/14, TR | `Publication`, `OutageCatalog`, `JobsController`, `accounts.ts`, `publication.ts`, `live.ts` | `PublicationCalendarTest`, `literalPeriodSurvivesTrackerAndUpgradeOfTheOldCopy`, `facts.test.ts`, `snapshot.test.ts`, `http.test.ts` |
+| SF-4/5, MA-6/7/9, AL-2 | Shared SQL evidence gate, `MatchingJobsRead` discovery and ID window, unchanged UTC search bounds | `calendarEvidenceControlsBothReadersAndNotificationWindows`, `allPostingWindowsKeepTheUtcSearchCutoffAndIgnoreDisplayOnlyEvidence`, `nextIndiaDayQualifiesButOldAndReclassifiedJobsCannotReopenTheDigest`, existing broad timing fixture |
+| U-11/13/15 | `render.ts`, `styles.ts`, `panel.ts`, `tracker.ts`, `for-you.ts` | `publication.spec.ts` checks the rendered token's text range and horizontal fit at 360 and 1280 in light and dark |
+
 [API contract, checks and staged rollback](reports/posting-dates-site.md)
 
 ## Radancy · 2026-12-26

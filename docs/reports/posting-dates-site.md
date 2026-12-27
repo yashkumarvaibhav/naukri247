@@ -2,7 +2,46 @@
 
 ## Progress
 
-Complete on the task branch. [API run 52086991516](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52086991516)
+### Local follow-up on 2026-12-27
+
+Local only. Started at the orchestrator's integration `b1839cc` of `5c63f8f`
+and the revised 048 from `fd4790a`. No push, build, tests, gallery generation,
+live access, grant or deployment in this follow-up. Previous green runs do
+not verify the changes below.
+
+- `b784e1c` added the regression cases first, including literal periods, both
+  India midnight edges, notification windows and date wrapping. The Java
+  validator became package-visible for synthetic tests. Failures on the
+  previous implementation are expected from inspection and remain unrun.
+- `0ce8b02` and `956e0a9` corrected evidence and calendar validation.
+  `7392812` keeps only the calendar token together so labels still wrap.
+- `e788987` covers the old file upgrade, tracker, UTC filters and a simulated
+  digest checkpoint. `f4116ee` and `7817b29` add the corrected outage reader
+  capability while preserving the strict response for older Workers.
+
+### Next authorized Actions session
+
+Push only this branch. Verify formatting, role isolation, the synthetic
+database and browser suites, recorded searches and digests, catalog upgrades
+and the jobs-only outage. Check the new API artifact's `publication-cost.txt`
+for the companion read, both ordinary and ready scans and first pages, page
+seek and browse. The fixture now gives the synthetic postings discovery times
+at or after their publication. Keep the 800 ms target through 20k, the
+three-second statement timeout and the 100,000 cap. This follow-up has no
+new latency measurements. A 20,005-row fixture cannot validate a 100,000-row
+database scan.
+
+The planned web gallery contains 13 fixtures across seven surfaces and four
+panel states per layout and theme, 380 captures in total. Compare mobile light
+all-5, desktop light saved-5 and tracked-detail-5 with the previous captures.
+The new Playwright assertions count line rectangles and check the date fits
+its parent and the viewport. Look for each `index.html` in the future
+`test-results/publication-publication-gallery-{dark,light}-{desktop-1280,mobile-360}/`
+directories. The earlier gallery has no images of the new implementation.
+
+### Previous site milestone at 5c63f8f
+
+[API run 52086991516](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52086991516)
 passed at `cb66998`. [Web run 52084857402](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52084857402)
 passed at `eb04449` with identical web sources. The final report is documentation only.
 No PR, merge, deployment, live traffic or live privilege change.
@@ -27,9 +66,9 @@ before a later push superseded its connected steps. Run 52086372310 at
 `cb66998` restored the same application source as `c7e11f5` and retained the
 new timing checks.
 
-## Measured checks
+## Earlier measured checks before revised 048
 
-All builds, database fixtures, tests and browser work ran on Actions. Local
+All builds, database fixtures, tests and browser work for that earlier milestone ran on Actions. Local
 work used repository reads and edits, Git, numbered watches and in-memory
 inspection of Actions test reports, formatted Java source and artifact entries.
 The commands included `git diff --check 303aee7`, `git push origin HEAD:task/posting-dates-site`,
@@ -63,7 +102,7 @@ exercises the 100,000-ID snapshot size and eviction budget in memory. No
 | 52086372310, planner comparison | 20,029 | 258 | 966 | 423 | 193 | HTTP 503 | — | — |
 | 52086991516 | 20,005 | 98 | 413 | 205 | 61 | 586 | 285 | 254 |
 
-The latest ordinary and ready first pages met the 800 ms target. An earlier
+The last pre-follow-up ordinary and ready first pages met the 800 ms target. An earlier
 ordinary page with the same application source exceeded it. These are single
 CI samples with different fixture counts. Runner load was not measured. They establish no
 percentile or production guarantee. Neither the three-second statement timeout
@@ -90,13 +129,21 @@ The same object accompanies a public job in tracker summaries and entries.
 }
 ```
 
-- Read the effective kind and source from 048. Preserve its UTC absolute display
-  day, India-relative day, week, month or year. A partial period has no day.
-  Keep job-specific heading and metadata dates, Lever and employer creation dates
-  and legacy timestamps selected by the writer. A null fact with a timestamp has
-  source `legacy.posted_at`. A missing timestamp and fact yields discovery.
-  A late date falls back to original discovery. Modification and confirmation
-  timestamps play no role. The browser never derives a relative date again.
+- Consume `date_kind`, `date_source`, `date_precision`, `approximate` and
+  `date_value` from revised 048. Use `date_period` when the day is null.
+  An employer period uses the same shape as above with its actual source
+  and `approximate=false`. Neither period carries a timestamp or qualifies
+  as new. Weeks require approximation. Compare written employer days to
+  the UTC calendar encoding and keep their literal day. Validate instants
+  and unknown legacy timestamps against the supplied India day. 18:29:59 UTC
+  and 18:30 UTC fall on consecutive days in India.
+- Preserve heading and metadata days, Lever and career creation provenance.
+  A null live fact can still have private historical evidence. Respect the
+  view's exclusions of historical edits and unresolved JSON. Keep
+  `legacy.posted_at` only when the companion permits it. Discovery replaces
+  missing evidence, edits and late stamps including unverified clocks later
+  than discovery within the same India day. Literal UTC midnight may be
+  later than the original discovery clock on the same India day.
 - A confirmed `posted` row requires a non-null effective time, no approximation,
   no cluster and no late day. The SQL projection also requires posted-within
   eligibility to populate `postedAt` and the opening. Freshness eligibility gates
@@ -118,8 +165,10 @@ The same object accompanies a public job in tracker summaries and entries.
   requires an ID above the snapshot watermark with discovery and posting after
   the snapshot. Digest candidates require discovery and posting after consent
   and an ID inside the uncovered interval. The checkpoint covers ineligible
-  IDs too. Reclassification cannot reopen a completed window.
-- The new Worker requests `X-Naukri247-Publication: 1` for the authenticated outage
+  IDs too. Reclassification cannot reopen a completed window. For literal
+  days require a strictly later India day than the checkpoint. A same-day
+  clock cannot be inferred. SF-4 keeps its UTC search boundaries.
+- The new Worker requests `X-Naukri247-Publication: 2` for the authenticated outage
   catalog. The API validates the fenced bytes before deriving a strict ten-field
   legacy representation and its own SHA-256 for earlier Workers. An existing
   old file can be re-exported at the same qualifying refresh. The 20,000-row
@@ -131,17 +180,15 @@ The same object accompanies a public job in tracker summaries and entries.
 
 These are instructions for a separately authorized release. No live grants were made.
 
-1. Confirm the final 048 definition, including date_period, and complete the
-   original closed-role proof before expanding access. Leave recovery and
-   cluster-producing writer changes off. Use the existing API login and the
-   jobs owner. Keep the original API available until the new reader is verified.
-2. Stage the dual-reading Worker first. Prepare the API policy in
-   `api/verify-publication-role.sql`. The existing `ops/verify-api-role.sql`
-   rejects any second jobs function. Use it in the original privilege state
-   only. The active 048 state requires the expanded proof. Do not rerun old
-   provisioning against that state.
-3. As the jobs owner apply the following in one transaction. No table-wide
-   SELECT, raw timestamp, private relation, cluster view or undo access is needed.
+1. Confirm the historical writer assumptions in [the migration handoff](posting-dates-all.md#historical-cutover).
+   Pause old ingestion and digest delivery. Install final 048 under that
+   boundary. An intermediate 048 is unsafe. Do not restart a writer that
+   can insert unclassified edits after the private snapshot. Keep recovery off.
+2. Retain `ops/verify-api-role.sql` in isolated CI in the original privilege
+   state. It includes write probes and rejects a second function. Never use it
+   as a live diagnostic. The active 048 state has a separate read-only proof.
+3. As jobs owner grant only the threshold function, then the named columns
+   in one transaction. No table-wide or raw timestamp access is required.
 
 ```sql
 BEGIN;
@@ -153,23 +200,49 @@ GRANT SELECT (id,date_kind,date_source,date_value,date_precision,approximate,
 COMMIT;
 ```
 
-4. As the API login run the publication verifier with stop-on-error. If it fails,
-   stop the cutover and remove the grants below. Confirm both ordinary and ready
-   reads on the new binary. Drain old API processes and digest publishers before
-   enabling new evidence. Restart to discard old rankings. Replace the saved copy
-   successfully before relying on the new dates offline. Check a fresh page,
-   forward and backward paging, tracker, both outage representations, filters
-   and the alert checkpoint before authorizing recovery.
-5. For a web rollback, the previous Worker can still request the legacy copy.
-   For a writer rollback retain the effective API and additive schema. After
-   cluster classification, keep a date-aware reader and pause deliveries if
-   it is unavailable. An old API can show raw clustered dates and cannot read
-   extended files. Only return to it after restoring a compatible data state
-   and a separately validated matching old catalog and fence, or regenerating
-   a compatible copy under the same visibility controls. Never restore a stale
-   hold revision. Drain every reader of 048 before removing privileges.
-6. As the jobs owner revoke in reverse order. Verify the original role as the
-   API login, including denial of both new accesses. Leave migration 048 installed.
+4. As `naukri247_api` from the repository root run the exact proof below.
+   Expect a successful block and the initial threshold of five. Require
+   column-only access with no grant option. No access to legacy tables,
+   job_date_basis, creation_day_counts, creation_clusters, expired_creation_counts,
+   undo objects or the retention trigger function. Only the existing prune
+   function and the threshold function may be executable in jobs. Stop
+   cutover on any mismatch.
+
+```sql
+\set ON_ERROR_STOP on
+BEGIN READ ONLY;
+\i api/verify-publication-role.sql
+SELECT jobs.creation_day_threshold();
+ROLLBACK;
+```
+
+5. **API first, existing Worker.** Drain the previous API and ranking snapshots.
+   Start the new API with the verified grants. Check ordinary and ready queries.
+   The existing Worker ignores additional fields and sees only confirmed
+   `postedAt`. An absent, unknown or version 1 reader header gets the strict
+   ten-field saved row. Version 1 of the reader expected UTC display days
+   and rejected literal periods. The envelope stays schemaVersion 1.
+   Retain the digest and visibility fence on a valid older ten-field file.
+   Its timestamps alone cannot establish historical provenance. Regenerate
+   from 048 at the same qualifying refresh and verify before relying on
+   corrected offline dates. An intermediate extended copy with a mismatched
+   UTC day fails validation and requires regeneration. Never bypass its fence.
+6. **Updated Worker second.** Confirm that reader version 2 receives the
+   full evidence and matching digest. Verify both response shapes, visibility,
+   backward paging, old-cursor restart, detail, tracker and alert checkpoint.
+   Timestamp-only responses retain India rendering. Missing evidence remains
+   unavailable. An earlier API can return the strict copy to the new reader.
+   This compatibility does not make the earlier API safe for classified data.
+7. **Corrected writer last.** Activate only after both consumers and the
+   refreshed copy are verified. Resume delivery with the effective gates
+   active. Bounded recovery needs separate authorization.
+8. For Worker rollback keep the compatible API serving the strict copy.
+   For writer rollback pause ingestion and retain the effective API and schema.
+   An old API can expose hidden edit stamps and cannot read an extended file.
+   Before full rollback pause affected delivery, establish a compatible data
+   state and validate a compatible saved copy with its matching current fence.
+   Never restore stale visibility. Drain all readers of 048 before revoking
+   the columns and then the threshold function.
 
 ```sql
 BEGIN;
@@ -179,6 +252,14 @@ REVOKE SELECT (id,date_kind,date_source,date_value,date_precision,approximate,
   ON jobs.published_job_dates FROM naukri247_api;
 REVOKE EXECUTE ON FUNCTION jobs.creation_day_threshold() FROM naukri247_api;
 COMMIT;
+```
+
+After revocation the following API login checks must both return false.
+CI separately re-runs its original role isolation proof after teardown.
+
+```sql
+SELECT has_any_column_privilege(current_user,'jobs.published_job_dates','SELECT'),
+       has_function_privilege(current_user,'jobs.creation_day_threshold()','EXECUTE');
 ```
 
 ## Limits
