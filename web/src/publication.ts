@@ -68,3 +68,16 @@ export function publicationParts(job: { publication?: Publication; postedAt?: st
   }
   return ["Date", "unavailable"];
 }
+
+/** Keep only the calendar token together. The surrounding label and qualifier may wrap. */
+export function appendPublication(parent: HTMLElement, label: string): void {
+  const match = /\b\d{4}(?:-\d{2}){0,2}\b/.exec(label);
+  if (!match) {
+    parent.append(label);
+    return;
+  }
+  const date = document.createElement("span");
+  date.className = "publication-date";
+  date.textContent = match[0];
+  parent.append(label.slice(0, match.index), date, label.slice(match.index + match[0].length));
+}

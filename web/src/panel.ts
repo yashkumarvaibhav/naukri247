@@ -1,3 +1,4 @@
+import { appendPublication } from "./publication.ts";
 import { FOR_YOU_CLIENT, FOR_YOU_CONFIG } from "./for-you.ts";
 
 /** Signed-in job panel: history, Escape, focus return, and same-origin panel fetches. */
@@ -509,6 +510,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
     listTitle(false);
     syncChrome();
   }
+  var appendDate = ${appendPublication.toString()};
   function showPending(href) {
     var panel = document.createElement("aside");
     panel.id = "job-panel";
@@ -531,7 +533,14 @@ export const JOB_PANEL_SCRIPT = `(function(){
     panel.querySelector("[data-job-crumb]").textContent = company;
     panel.querySelector(".identity-tile").textContent = company ? company.trim().split(/\\s+/).slice(0, 2).map(function(word) { return Array.from(word)[0]; }).join("").toUpperCase() : "";
     panel.querySelector("[data-job-location]").textContent = card && card.dataset.location !== "Location not stated" ? card.dataset.location : "";
-    panel.querySelector("[data-pending-facts]").textContent = card ? [card.dataset.years, card.dataset.publication].filter(Boolean).join(" · ") : "";
+    var facts = panel.querySelector("[data-pending-facts]");
+    if (card) {
+      facts.textContent = card.dataset.years || "";
+      if (card.dataset.publication) {
+        if (facts.textContent) facts.append(" · ");
+        appendDate(facts, card.dataset.publication);
+      }
+    }
     placePanel(panel);
     matching?.paintWhy(panel);
     markSelected(id);

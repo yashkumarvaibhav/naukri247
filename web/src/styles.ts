@@ -788,6 +788,7 @@ input[type="search"], input[type="text"], input[type="number"] {
 .jobs-intro button[hidden] { display:none; }
 .jobs-intro .notice { flex:1 1 100%; margin:0; }
 .browse,.cards { gap:12px; }
+.publication-date { display:inline-block; white-space:nowrap; overflow-wrap:normal; word-break:normal; }
 .cards .card { min-width:0; gap:6px; padding:16px; border-radius:14px; overflow-wrap:anywhere; }
 .cards .card :is(h2, .meta) { margin:0; }
 .cards .card h2 { line-height:1.2; }
@@ -927,6 +928,7 @@ html[data-theme="light"] { --level-text:var(--accent); }
 .job-panel .job-facts dt { font-family:inherit; font-size:12px; text-transform:none; letter-spacing:0; }
 .job-panel .job-facts dd { margin-top:4px; font-size:14px; line-height:1.35; }
 .job-panel .job-facts .fact-note { font-size:11px; }
+.job-panel .job-facts > div:has(.publication-date) { min-width:min(100%, 97px); }
 .job-panel .description { border-top:0; margin-top:12px; padding:0 0 12px; line-height:1.65; }
 .job-panel .description p,.job-panel .description ul { margin:0 0 16px; }
 .job-panel .description li+li { margin-top:7px; }

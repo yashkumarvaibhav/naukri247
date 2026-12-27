@@ -1,4 +1,4 @@
-import { publicationParts, validPublication, validPostingTime, type Publication } from "./publication.ts";
+import { appendPublication, publicationParts, validPublication, validPostingTime, type Publication } from "./publication.ts";
 import { experienceInterval, FRESHER_LABELS, jobTypeLabel } from "./labels.ts";
 import { SEARCH_CONTROLS, SEARCH_PREFERENCES_CONFIG, type SearchPreferencesClient } from "./search-preferences.ts";
 import { checkedAge, checkedLabel } from "./time.ts";
@@ -125,6 +125,7 @@ function forYouClient(
   dateParts: typeof publicationParts,
   validateDate: typeof validPublication,
   validTime: typeof validPostingTime,
+  appendDate: typeof appendPublication,
 ) {
   const template = root.querySelector<HTMLTemplateElement>("#for-you-template");
   if (!template) return null;
@@ -272,8 +273,10 @@ function forYouClient(
     link.dataset.publication = posted;
     const suggestion = job.reasons?.experience?.startsWith("Naukri24x7 suggested") ? job.reasons.experience : "";
     const hasEmployerYears = job.experienceMin !== null || job.experienceMax !== null;
-    const metadata = [locations, mode, hasEmployerYears ? experience : "", posted].filter(Boolean).join(" · ");
-    append(link, headline, element("p", "meta", metadata));
+    const metadata = [locations, mode, hasEmployerYears ? experience : ""].filter(Boolean).join(" · ");
+    const line = element("p", "meta", metadata + " · ");
+    appendDate(line, posted);
+    append(link, headline, line);
     const lastChecked = checked(age(job.lastCheckedAt));
     if (lastChecked) append(link, element("p", "meta last-checked", lastChecked));
     const pay = compensation(job.pay);
@@ -620,4 +623,5 @@ export const FOR_YOU_CONFIG = [
   experienceInterval.toString(), jobTypeLabel.toString(), String(WAIT_DELAY_MS), SEARCH_PREFERENCES_CONFIG,
   checkedAge.toString(), checkedLabel.toString(),
   informationLine.toString(), JSON.stringify(JUDGE_LINE), publicationParts.toString(), validPublication.toString(), validPostingTime.toString(),
+  appendPublication.toString(),
 ].join(",");

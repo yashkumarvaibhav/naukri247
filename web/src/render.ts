@@ -193,6 +193,10 @@ function shell(options: {
 </html>`;
 }
 
+function publicationHtml(label: string): string {
+  return escapeHtml(label).replace(/\b\d{4}(?:-\d{2}){0,2}\b/, '<span class="publication-date">$&</span>');
+}
+
 function lastCheckedNote(job: PreviewJob): string {
   const text = checkedLabel(checkedAge(job.lastCheckedAt));
   return text ? `<p class="meta last-checked">${text}</p>` : "";
@@ -216,11 +220,11 @@ function jobCard(job: PreviewJob, href: string, selected: boolean, match?: Brows
     + (note ? `<p class="meta fact-note match-information" data-browse-match>${escapeHtml(note)}</p>` : "");
   const years = match?.experienceUnverified && job.experienceMin === null && job.experienceMax === null
     ? "" : ` · ${escapeHtml(experienceLabel(job))}`;
-  const date = escapeHtml(postedLabel(job));
-  return `<a class="card" data-publication="${date}" href="${escapeHtml(href)}" data-location="${escapeHtml(locationLabel(job))}" data-years="${escapeHtml(experienceLabel(job))}"${selected ? ' aria-current="page"' : ""}>
+  const date = postedLabel(job);
+  return `<a class="card" data-publication="${escapeHtml(date)}" href="${escapeHtml(href)}" data-location="${escapeHtml(locationLabel(job))}" data-years="${escapeHtml(experienceLabel(job))}"${selected ? ' aria-current="page"' : ""}>
     <p class="meta">${escapeHtml(job.company)}</p>
     <h2>${escapeHtml(job.title)}</h2>
-    <p class="meta">${escapeHtml(locationLabel(job))}${years} · ${date}</p>
+    <p class="meta">${escapeHtml(locationLabel(job))}${years} · ${publicationHtml(date)}</p>
     ${lastCheckedNote(job)}
     <div class="chips">${score}${chips}</div>
     ${notes}
@@ -596,7 +600,7 @@ export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: 
   const work = workMode === "remote" ? "Remote" : workMode === "hybrid" ? "Hybrid" : workMode === "onsite" ? "On-site" : "";
   const workFact = work ? `<div><dt>Work mode</dt><dd>${work}${"workModeFromDescription" in job && job.workModeFromDescription ? '<span class="fact-note">From the description</span>' : ""}</dd></div>` : "";
   const [dateLabel, dateValue] = publicationParts(job, validPublication);
-  const posted = `<div><dt>${escapeHtml(dateLabel)}</dt><dd>${escapeHtml(dateValue)}</dd></div>`;
+  const posted = `<div><dt>${escapeHtml(dateLabel)}</dt><dd>${publicationHtml(dateValue)}</dd></div>`;
   const fresher = fresherLabel(job);
   const level = job.fresherTier === "fresher" ? "Fresher" : "Early career";
   const fresherFact = fresher === null ? "" : `<div class="fresher-fact"><dt>Experience level</dt><dd>${level}<span class="fact-note">${escapeHtml(fresher)}</span></dd></div>`;
