@@ -7,13 +7,13 @@ import (
 	"golang.org/x/net/html"
 )
 
-var nonPostingFact = regexp.MustCompile(`(?i)(?:^|[ _-])(?:clos(?:e|ing)|last[-_ ]?date|updat(?:ed|e)|modified|expiry|expires?|deadline|join(?:ing)?|walk[-_ ]?in|valid[-_ ]?through|apply[-_ ]?by|start[-_ ]?date)(?:[-_ ]?(?:date|at|on|time))?(?:$|[ _-])`)
+var nonPostingFact = regexp.MustCompile(`(?i)(?:^|[ _-])(?:(?:posting[-_ ]?)?end[-_ ]?date|date[-_ ]?modified|last[-_ ]?modified|clos(?:e|ing)|last[-_ ]?date|updat(?:ed|e)|modified|expiry|expires?|deadline|join(?:ing)?|walk[-_ ]?in|valid[-_ ]?through|apply[-_ ]?by|start[-_ ]?date)(?:[-_ ]?(?:date|at|on|time))?(?:$|[ _-])`)
 
 func nonPostingElement(n *html.Node) bool {
 	if n.Type != html.ElementNode {
 		return false
 	}
-	for _, key := range []string{"itemprop", "class", "id", "aria-label", "name", "property"} {
+	for _, key := range []string{"data-careersite-propertyid", "itemprop", "class", "id", "aria-label", "name", "property"} {
 		if value := attribute(n, key); value != "" && nonPostingFact.MatchString(value) {
 			return true
 		}
