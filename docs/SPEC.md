@@ -525,8 +525,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   | id | bigint | Canonical job ID |
   | date_kind | text | `posted` (Posted), `online_since` (Online since at least, evidence of existence only), `first_seen` (First seen by us) |
   | date_source | text | Evidence field or label, `legacy.posted_at` for unverified history, `first_seen_at` for discovery. Treat as an open vocabulary. |
-  | date_value | date nullable | Display day. UTC for absolute postings including unchanged calendar days. India calendar for observation-based days. NULL for months and years. |
-  | date_period | text nullable | YYYY-MM for month precision or YYYY for year precision. NULL otherwise. Never append a day. |
+  | date_value | date nullable | Display day. Asia/Kolkata for instants, legacy timestamps, discovery and observation-based days. Preserve employer calendar dates literally. NULL for months and years. |
+  | date_period | text nullable | YYYY-MM for month precision or YYYY for year precision. Preserve employer periods literally. Derive relative periods in Asia/Kolkata. NULL otherwise. Never append a day. |
   | date_precision | text | `instant`, `day`, `week`, `month`, `year` or `unknown` for historical stamps. Display only the supplied precision. |
   | approximate | boolean | True for rounded ages, including lower bounds. False does not confer instant precision. |
   | first_seen_at | timestamptz | Original discovery, independent of every other field. Use for new-job alerts. |
@@ -540,10 +540,35 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   | freshness_eligible | boolean | Required for freshness scores and boosts. No substitution of listed_at or discovery when false. |
   | newness_eligible | boolean | Required for new-job labels and alerts. Still use original first_seen_at, never a repair or publication time. |
 
+  **Historical dates at the 048 cutover.** The predecessor for this migration is
+  `b040d92`. Capture only affected evidence in private source and job snapshots.
+  Keep every raw value. Do not equate an unchanged list, an equal day or an old
+  source link with proof of a particular field. Use indexed lookups on the saved
+  identities and matching stamps. A live verified fact overrides the snapshot.
+  Undo restores the original facts, including NULL, so the same snapshot applies again.
+
+  Greenhouse formerly used only updated_at. Without independent publication proof,
+  show first seen for these edits. Career JSON mixed publication, creation, generic
+  dates and edit aliases. Unresolved JSON rows use first seen pending a bounded
+  reader preview. Keep page and links evidence including single-role heading days
+  and metadata. An independent matching publication protects the canonical job.
+  Lever formerly used only createdAt in milliseconds. Attribute a canonical creation
+  only for concordant Lever sources with positive identity and exact timestamp
+  evidence before discovery. Count those jobs once with new creation-only jobs
+  on the same IST day. A mixed or unproved origin cannot cast a creation vote.
+  See the [cutover and recovery rules](reports/posting-dates-all.md#historical-cutover)
+  for the checks, private reasons, preview actions and limits.
+
+  A raw stamp with no reliable link to an edit-capable reader stays legacy evidence.
+  An unverified late day remains ineligible. Never infer a time from a literal date
+  or partial period. For timestamps, 18:29:59 UTC and 18:30:00 UTC fall on consecutive
+  India days. The search column retains its legacy UTC encoding. Public day comparisons
+  use date_value and eligibility, never the UTC search day.
+
   **Eligibility invariant (D-238 to D-240).** Each of the three flags equals
   `effective_posted_at IS NOT NULL`. A first-seen result, rounded estimate, online-since
-  bound, late day or creation cluster cannot qualify. A non-late legacy posting keeps
-  its existing raw day and unknown precision. Discovery alone never provides eligibility.
+  bound, late day or creation cluster cannot qualify. A retained non-late legacy posting keeps
+  its raw timestamp and unknown precision unless its origin is proved. Discovery alone never provides eligibility.
   An eligible date is necessary for newness. The original discovery window still applies.
 
   **Rollout order.** Apply crawler migrations through the final 048 before starting
@@ -583,7 +608,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   `posted_on`. A date-only value keeps the existing midnight UTC encoding.
   Do not sort or trigger alerts on approximate facts. `listed_at` remains
   `COALESCE(posted_at,first_seen_at)`. Migration 048 adds nullable `date_fact jsonb`
-  on jobs and job_sources without rewriting history. No provenance can be inferred from
+  on jobs and job_sources without rewriting base rows. Excluded legacy edits remain
+  raw historical values and cannot serve as an effective posting. No provenance can be inferred from
   an old midnight value. See [bounded recovery and undo](reports/posting-dates-all.md).
 
   **02c-6 Zoho description recovery (D-113):** Use a usable description from the public board

@@ -2,6 +2,23 @@
 
 ## Progress
 
+Fix4 complete. [Crawler 52096492791](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52096492791)
+passed on `a6bc3e1`. [API compatibility 52095262818](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52095262818)
+passed on `e7e0054` with identical migration files. The final handoff changes
+only documentation. No failures remain in either named run.
+
+Historical cutover follow-up from `b2f61c1`. Read the predecessor directly with
+`git show b040d92:crawler/internal/platform/greenhouse/greenhouse.go` and the
+corresponding Lever, career JSON, crawl conversion and store writers.
+Synthetic migration fixtures came first in `5362b21` and `bb4507e`. The first
+test-only run was superseded before completion. The snapshot and observation
+changes are in `b1daf1b` and `475958c`. Subsequent commits cover provenance-only
+repair, mixed-source protection, ordinary refresh, expiry and undo. The migration
+is in `e7e0054`. `e9032e3` adds literal month and year handling. The public
+column set, API permissions, HTTP behavior and job URL selection stay unchanged.
+
+### Previous follow-up
+
 Follow-up complete. [Crawler 52090869679](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52090869679)
 and [API compatibility 52090789689](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52090789689)
 passed. The handoff commit is documentation only.
@@ -63,9 +80,21 @@ the UTC day of that value. They remain compatible with the old projections.
 The two new nullable `date_fact` JSONB columns retain the selected evidence
 independently on each source and canonical job. Keys are `kind`, `source`, `date`,
 `precision`, `approximate`, optional `creation` and optional `observed_at`.
-Absolute values retain UTC display days, including date-only midnight encodings.
-A floating date-time supplies only its displayed day. A raw timestamp carried
-forward without proof cannot reveal its precision.
+Use `date_value` directly for a displayed calendar day. The existing UTC
+`posted_on` column serves compatibility and can differ by one day. Instants,
+legacy stamps, original discovery and relative-age calculations use Asia/Kolkata.
+For example, 2024-04-01 18:29:59 UTC displays April 1, while 18:30:00 UTC displays
+April 2. The same India boundary determines creation groups and calendar bounds.
+Absolute stored instants keep their original value. A verified instant must pass
+the discovery-instant guard, even within one India day. A literal employer day
+and a clock without a zone keep the written calendar day. Do not shift or
+reparse a date-only string.
+
+For month or year precision, `date_value` is NULL. Use `date_period` as supplied,
+in YYYY-MM or YYYY form. An explicit job publication field can supply a literal
+period with `approximate=false`. A relative period uses its IST observation and
+`approximate=true`. Neither supplies a posting instant or time-window eligibility.
+Neither a midnight encoding nor an unknown historical timestamp proves precision.
 
 The effective contract is `jobs.published_job_dates`. It inherits visibility
 from `jobs.published_jobs`. It never grants access to unpublished jobs or
@@ -132,6 +161,41 @@ Plus ages are bounds. Inputs above 59 minutes, 23 hours, 3,650 days, 520 weeks,
 120 months or 10 years are ignored. The ceilings are conservative implementation choices.
 304s do not recompute ages. Stored-only recovery does not use ages from old
 text because the original observation time is absent.
+
+## Historical cutover
+
+The writer in `b040d92` supplies the interpretation of pre-048 rows. The database
+has no independent per-row writer revision. This boundary must be true for the
+installation. If a different writer already populated those fields, review
+the affected boards before installing this migration. Do not apply an intermediate
+048 and expect a changed 048 to rerun automatically.
+
+| Previous writer | Stored evidence and action before the first fetch |
+|---|---|
+| Greenhouse, greenhouse.go line 149 | Only updated_at fed PostedAt. With matching identity and stamp, record a private edit exclusion. Display the original first_seen_at with all eligibility flags false. A mismatch remains reviewable without claiming that an edit has been proved. |
+| Lever, lever.go line 109 | Only createdAt in milliseconds fed PostedAt. Require the same employer, nonempty source key, matching nonempty title and link, equal content hashes, identical source and canonical timestamps, millisecond precision and a valid instant no later than discovery. Every source must support this origin for a canonical creation vote. Unproved Lever history keeps its legacy date and cannot create a cluster by coincidence. |
+| Career JSON, careerpage/json.go lines 193–198 | The first populated alias could be posted, published, created, generic, updated or modified. The stored timestamp does not identify the alias. Retain it privately and show first seen pending proof. This can temporarily withhold a genuine JSON date until it is reverified. The rule does not cover career page or links modes. |
+| Multiple sources | Independent, matching non-edit evidence on the same canonical job protects the date as legacy publication. Duplicate Lever sources count as one job. Conflicting evidence cannot prove creation. A linked source whose stamp changed while the canonical stayed fixed is insufficient. |
+| Other historical stamps | Retain legacy dates and unknown precision. The old Workday parser could also turn a relative age into a timestamp. Without the input, one cannot reliably separate these from literal Workday dates. Never reconstruct a historical age using today's clock. |
+
+Migration 048 scans the stored rows once and inserts only affected evidence into
+private, primary-keyed `jobs.legacy_source_dates` and `jobs.legacy_job_dates`.
+It never mass-updates the canonical, source or search tables. The source evidence
+is tied to row, board, source key and stamp. The canonical evidence is tied to job,
+company and stamp. Source and canonical records expire with their owners. The
+canonical snapshot remains valid if a sibling link disappears. Publication reads
+use `jobs.job_date_basis` with one indexed historical key per job. No public result
+requires rebuilding provenance from all its sources. Creation grouping combines
+the private snapshot, verified current rows and expiry counts, without counting
+an overridden snapshot twice. Existing 304 confirmations do not alter evidence.
+
+The public first-seen fallback uses `date_source='first_seen_at'`. The private
+recovery preview keeps the exclusion reason in `LegacyReview`. A historical
+`raw_posted_at` can therefore coexist with a first-seen display and NULL
+`effective_posted_at`. Do not use the raw field as a display fallback.
+The intended rollout is the final migration under the previous writer boundary,
+then compatible readers and writer, followed by bounded recovery. Avoid old
+writers adding new unclassified dates after the snapshot.
 
 ## Evidence and limitations
 
@@ -204,9 +268,25 @@ flag remains a crawl, with observation consequences.
 Stdout retains the row array. Stderr gives a per-system JSON summary by
 projected kind, evidence and status with separate conflict, clustered and
 stored-after-discovery counts. Review the IDs, Stored, SourceDate, FirstSeen,
-Proposed, Fact, EffectiveKind and Status. Only fill, earlier, stronger and correct_edit
-are writable. Historical Greenhouse edit correction still needs the matching
-edit and earlier original evidence. A repeated identical application should
+Proposed, Fact, EffectiveKind, LegacyReview, MatchedEdit and Status.
+
+| Status | Action |
+|---|---|
+| `review_legacy` | No write. Revisit the same selected IDs with the ordinary reader preview once authorized. Inspect mixed JSON aliases, unproved Lever origins and Greenhouse mismatches. |
+| `edit_only` | No write. Keep first seen. A new authentic posting field can resolve the exclusion later. |
+| `mark_edit` | Eligible to record an exact edit comparison on a withheld job, preserving the raw stamp and search day. Proposed remains NULL. A changed edit or equal calendar day alone is insufficient. |
+| `verify_legacy` | Eligible to persist stronger direct evidence, including a publication at exactly the stored instant. The existing stamp and search date stay intact when only provenance changes. |
+| `correct_edit` | Eligible to replace a proved edit with an authentic publication, earlier or later than the edit, subject to first seen, identity and repost guards. |
+| `fill`, `earlier`, `stronger` | Existing bounded date repair paths. |
+| `shared_review`, `conflict`, `identity_conflict`, partial or missing proof | No write. Keep the cursor for review. No inference across neighbouring jobs. |
+
+For JSON, the comparison follows the old first-populated precedence. An earlier
+populated publication or creation alias precludes blaming a later edit alias.
+The comparison accepts supported complete date and clock forms. Changed fields,
+missing data and unsupported legacy encodings may remain unresolved. A private
+comparison never supplies the proposed publication value.
+
+A repeated identical application should
 have no new BatchID. Advance with the last SourceID only after verification.
 Retry the same cursor after errors. A short window ends the board.
 
@@ -231,6 +311,29 @@ source IDs in the crawler-only jobs.publication_undo table. Undo rows remain
 until explicitly restored. No automatic purge or schema rollback was added.
 
 ## Verification
+
+### Historical cutover
+
+The earlier crawler run `52095404165` failed in synthetic data setup before
+migration 048. Commit `a6bc3e1` disambiguated the fixture's source ordering.
+Final status was checked using `gh run view 52096492791` and
+`gh run view 52095262818`. Both returned completed/success.
+`git diff --exit-code e7e0054 a6bc3e1 -- crawler/internal/store/migrations api web .github/workflows`
+confirmed identical migration, API, website and workflow files. The later
+crawler commit includes the literal-period handling and fixture correction.
+No new test or build was started during the documentation handoff.
+
+These runs do not verify the separate API worker branch, actual historical
+writer versions, production impact, or live mixed-source attribution. Review
+the predecessor assumption and any previously installed 048 before rollout.
+Use the bounded preview for unresolved rows. The API should use date_value
+directly, or date_period for month/year, and enforce the three eligibility flags.
+
+Synthetic tests cover pre-048 rows, duplicate and competing sources, mismatched
+stamps, unchanged observations, 304s, explicit proof at the same timestamp,
+correction in either direction, preview/apply/undo, migrated-plus-new creation
+groups, expiry, all eligibility flags and the UTC-to-IST boundary. All database
+execution and builds are confined to GitHub Actions. No live source was consulted.
 
 ### Follow-up from 303aee7
 

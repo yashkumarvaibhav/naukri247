@@ -1855,3 +1855,12 @@ age, creation and recovery rules above. No change to API or website code.
   covers real two-miss deletion with a 304 and one-row previews.
   `TestCreationClusterUndoAfterAnotherExpiry` and `TestCreationThresholdAcrossWindows`
   distinguish a guarded correction from expiry, including the 40-row boundary.
+
+### Historical writer and India calendar follow-up from b2f61c1
+
+| Requirement | Implementation | Synthetic verification |
+|---|---|---|
+| CR-3, CR-7, CR-8, LJ-1, AL-2 | Migration 048 snapshots the affected legacy evidence once. `store/{apply,date_choice,folded}.go` preserve exclusions and verified postings after repeat observation. | `TestLegacyBeforeFetchAnd304`, `TestLegacyMatchingAndUnchangedCrawl`, `TestLegacyLiveJSONProofAndProtectedEarlierDate` |
+| CR-7, CR-9, CR-17 | Live, migrated and expired creation evidence shares the same employer/IST-day count. Recovery uses raw facts for its optimistic write check and effective facts for selection. | `TestLegacyLeverProofExpiryAndBoundaries`, `TestMigratedLeverAndNewCreationShareOneGroup`, `TestLegacyRecoveryAndUndo` |
+| CR-7, EX-A3, EX-31 | `platform/careerpage/json.go` compares old edit aliases without adding them to publication evidence. `store/publication.go` distinguishes proof, edit exclusion, correction and outstanding review. | `TestLegacyJSONEditOnlyForComparison`, `TestLegacyMixedPreviewAndReproof`, `TestSameStampRecoveryRecordsEvidence`, `TestLegacyEditComparisonRequiresExactProof` |
+| CR-7, LJ-1, matching | `platform/{observed,publication}.go` and `jobs.published_job_dates` distinguish IST instants, literal calendar days and periods. The existing public columns and role boundary stay unchanged. | `TestIndiaDayPreservesLiteralAndInstant`, `TestEmployerPeriodNeverInventsInstant`, `TestCoarseAgesAndStrongerLocalLabels` |
