@@ -618,3 +618,22 @@ func TestCreationClusterUndoAfterAnotherExpiry(t *testing.T) {
 		t.Fatal(ok, err)
 	}
 }
+
+func TestRetainEarlierPublicationAcrossWeakerRepeat(t *testing.T) {
+	defer publicationFailure(t)
+	var published, creation, original platform.Posting
+	published.OfferDate("datePosted", "2024-01-15")
+	published.OfferDate("publishedAt", "2024-02-10")
+	creation.OfferDate("lever.createdAt", "2024-01-01")
+	original.OfferDate("original.firstPublishedAt", "2024-01-15")
+	original.OfferDate("publishedAt", "2024-02-10")
+	first := *platform.PublicationTime("2024-02-15")
+	at, f := chooseDate(published.PostedAt, published.ResolveDate(first), creation.PostedAt, creation.ResolveDate(first))
+	if !sameDate(at, published.PostedAt) || f.Creation {
+		t.Fatal("lost earlier verified posting on creation-only repeat", at, f)
+	}
+	at, f = chooseDate(at, f, original.PostedAt, original.ResolveDate(first))
+	if !sameDate(at, published.PostedAt) || f.Source != "original.firstPublishedAt+reposted" {
+		t.Fatal("original evidence lost on equal day", at, f)
+	}
+}
