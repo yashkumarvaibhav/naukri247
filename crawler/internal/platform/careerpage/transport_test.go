@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -86,5 +87,19 @@ func TestDisallowedCardPaths(t *testing.T) {
 	r, err := (Source{}).Fetch(platform.WithBaseURL(context.Background(), server.URL), client, board("page"))
 	if err != nil || r.Truncated || len(r.Postings) != 2 || r.Postings[0].ApplyURL != cardHost+"/jobs/a" || r.Postings[1].ApplyURL != cardHost+"/jobs/b" {
 		t.Fatal(err, r)
+	}
+}
+
+func TestExpiredCardBoard(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		t.Errorf("expired board requested %s", r.URL.Path)
+	}))
+	defer srv.Close()
+	ctx, cancel := context.WithDeadline(platform.WithBaseURL(context.Background(), srv.URL), time.Now().Add(-time.Second))
+	defer cancel()
+	c := httpclient.New(httpclient.Options{Timeout: 100 * time.Millisecond})
+	r, err := (Source{}).Fetch(ctx, c, board("page"))
+	if !errors.Is(err, context.DeadlineExceeded) || len(r.Postings) != 0 {
+		t.Fatalf("expired board: %v jobs=%d", err, len(r.Postings))
 	}
 }

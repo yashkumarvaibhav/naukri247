@@ -238,13 +238,13 @@ func TestSameLabelDifferentActionURLs(t *testing.T) {
 	}
 }
 
-func TestCardContextStopsRead(t *testing.T) {
+func TestOfflineCardRequestErrors(t *testing.T) {
 	for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
 		list := actionCard("Data Engineer", "/jobs/1", "Apply") +
 			actionCard("Backend Engineer", "/jobs/2", "Apply") +
 			actionCard("Software Engineer", "/jobs/3", "Apply")
 		lists, details := 0, 0
-		r, err := (Source{}).read(board("page"), func(u string) ([]byte, error) {
+		r, err := Read(board("page"), func(u string) ([]byte, error) {
 			if u == base {
 				lists++
 				return []byte(list), nil
@@ -255,8 +255,8 @@ func TestCardContextStopsRead(t *testing.T) {
 			}
 			return []byte("<h1>Data Engineer</h1>"), nil
 		})
-		if !errors.Is(err, cause) || lists != 1 || details != 2 || len(r.Postings) != 0 {
-			t.Fatalf("want %v, got %v lists=%d details=%d jobs=%d", cause, err, lists, details, len(r.Postings))
+		if err != nil || lists != 1 || details != 3 || r.Truncated || len(r.Postings) != 3 {
+			t.Fatalf("request error %v, read error %v lists=%d details=%d jobs=%d", cause, err, lists, details, len(r.Postings))
 		}
 	}
 }

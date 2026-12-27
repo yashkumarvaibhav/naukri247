@@ -210,3 +210,57 @@ func TestCardCooldownReport(t *testing.T) {
 		t.Fatal(failure, note)
 	}
 }
+
+func TestCareerCardRequestTimeouts(t *testing.T) {
+	for _, twice := range []bool{false, true} {
+		t.Run(fmt.Sprintf("twice=%t", twice), func(t *testing.T) {
+			titles := []string{"Data Engineer", "Backend Engineer", "Software Engineer"}
+			var lists, details atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/robots.txt":
+					return
+				case "/work":
+					lists.Add(1)
+					for i, title := range titles {
+						_, _ = fmt.Fprintf(w, `<article><div><h3>%s</h3><p>Location: Pune</p><p>Full time</p><p>Maintain the bronze queue.</p></div><div><a href="/jobs/%d">Apply</a></div></article>`, title, i+1)
+					}
+				case "/jobs/1", "/jobs/2", "/jobs/3":
+					details.Add(1)
+					if r.URL.Path == "/jobs/2" || twice && r.URL.Path == "/jobs/1" {
+						<-r.Context().Done()
+						return
+					}
+					title := titles[0]
+					if r.URL.Path == "/jobs/3" {
+						title = titles[2]
+					}
+					_, _ = fmt.Fprintf(w, `<main><h1>%s</h1><p>Location: Mumbai</p><p>Experience: 4-6 years</p><p>Responsibilities: Build reliable payment systems and maintain Go services for %s.</p></main>`, title, title)
+				default:
+					t.Errorf("unexpected path %s", r.URL.Path)
+				}
+			}))
+			defer srv.Close()
+			client := httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000, Timeout: 150 * time.Millisecond})
+			b := seed.Board{Company: "Saffron Labs", Domain: "saffron.example", Platform: platform.CareerPage, Site: "page", Token: "https://saffron.example/work", IndiaBased: true}
+			fake := &fakeApply{}
+			var out strings.Builder
+			sum, err := Run(context.Background(), Options{Client: client, Applier: fake, Out: &out, Seeds: []seed.Board{b}, BaseURL: srv.URL})
+			want := int32(3)
+			if twice {
+				want = 2
+			}
+			if err != nil || lists.Load() != 1 || details.Load() != want || sum.BoardsOK != 1 || sum.BoardsTruncated != 0 ||
+				sum.Challenged != 0 || len(sum.Failures) != 0 || len(fake.postings) != 3 || !fake.run.CatalogRefresh ||
+				strings.Contains(out.String(), "detail_issue=timeout") != twice {
+				t.Fatalf("lists=%d details=%d err=%v %s failures=%v output=%s", lists.Load(), details.Load(), err, sum.String(), sum.Failures, out.String())
+			}
+			for _, p := range fake.postings {
+				wantDetail := !twice && p.Title != titles[1]
+				if strings.Contains(p.Plain, "payment systems") != wantDetail || strings.Contains(p.Plain, "bronze queue") == wantDetail {
+					t.Errorf("%s: want detail=%t got %q", p.Title, wantDetail, p.Plain)
+				}
+			}
+		})
+	}
+}
