@@ -163,6 +163,13 @@ func TestTradeStoredDecision(t *testing.T) {
 		keep          bool
 	}{
 		{"Site Supervisor", "Build software applications.", false},
+		{"Lead Engineer - Production Tools", "Debug protocol layers from packet captures.", true},
+		{"Test Engineer", "Support factory production.\nRequirements\nPython programming and Docker.", true},
+		{"Billing Analyst", "Define data mappings for SAP.", true},
+		{"Electrical Engineer", "Debug to component level.", true},
+		{"Plant Controls Engineer", "Program PLCs for turbines.", true},
+		{"Fire Systems Engineer", "Design sprinkler networks using Revit.", false},
+		{"Territory Head", "Manage distributors and sales quotas.", false},
 		{"Front Office Application Analyst", "Configure trading applications.", true},
 		{"BIM Automation Consultant", "Use drawing software and SQL.", false},
 		{"Test Engineer", "Debug circuit boards during board bring-up.", true},

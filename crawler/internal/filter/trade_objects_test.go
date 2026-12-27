@@ -114,3 +114,30 @@ func TestPhysicalAndCommercialObjects(t *testing.T) {
 		}
 	}
 }
+
+func TestObjectEvidenceBoundaries(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"Test Engineer", "Run mechanical tests.\nPreferred\nPython programming, Docker and networking."},
+		{"Test Engineer", "Support factory production.\nRequirements\nFamiliarity with Python and containers."},
+		{"Billing Analyst", "Review invoices.\nPreferred\nDesign SAP data transformations."},
+		{"Production Engineer", "Inspect production lines and review maintenance logs."},
+		{"Electrical Design Engineer", "Plan cable trays using engineering software."},
+		{"Water Systems Engineer", "Design water networks using hydraulic modelling software."},
+		{"Building Services Engineer", "Configure access controls for building entrances."},
+		{"Plant Control Engineer", "Support plant systems and operate equipment."},
+	} {
+		if d := ClassifyWithBoilerplate(pair[0], "", "Responsibilities\n"+pair[1], nil); d.Keep || d.NeedsJD {
+			t.Errorf("weak evidence admitted %q: %+v", pair[0], d)
+		}
+	}
+	for _, pair := range [][2]string{
+		{"Electrical Systems Engineer", "Debug to the board level on server products."},
+		{"Senior Hardware Engineer", "Define system hardware architecture."},
+		{"Product Engineer", "Manage hardware lifecycle for networking devices."},
+	} {
+		d := ClassifyWithBoilerplate(pair[0], "", pair[1], nil)
+		if d.Unsure || !contains(d.Domains, DomainHardware) {
+			t.Errorf("lost electronics domain for %q: %+v", pair[0], d)
+		}
+	}
+}
