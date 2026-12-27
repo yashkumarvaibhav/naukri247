@@ -310,6 +310,12 @@ func classify(title, department, plain string, boilerplate jd.Boilerplate, obser
 			d.DepartmentSupport = support
 			return finish(d)
 		}
+		if (!decided || d.Weak) && industrialRole.MatchString(title) &&
+			(controlCode.MatchString(s.Duties()) || deviceWork.MatchString(s.Duties())) {
+			d = installationDecision(s.Duties())
+			d.DepartmentSupport = support
+			return finish(d)
+		}
 		if outOfScopeTechnicalWork(title, duties, d.Subdomains) {
 			return finish(Decision{Stage: StageJD, DropReason: "physical_production_duties", DepartmentSupport: support})
 		}

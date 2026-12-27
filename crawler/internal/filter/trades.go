@@ -89,7 +89,7 @@ var (
 // for interpretation, leaving the original title for taxonomy assignment.
 func roleHead(title string) string {
 	for _, part := range roleSeparator.Split(title, -1) {
-		if productRole.MatchString(part) && !tradeWork.MatchString(part) {
+		if productRole.MatchString(part) && !tradeWork.MatchString(part) && !hardDropTitle.MatchString(part) {
 			return part
 		}
 	}
@@ -119,12 +119,14 @@ var (
 		`|(?:design|engineers?|engineering|designers?|leads?|associates?|consultants?)[ ,:/–-]+(?:electrical|controls?))\b`)
 	managementArea = rx(`(?i)\b(?:(?:region(?:al)?|territory|zonal|area|(?:business |operational |process |sales |commercial )?excellence|(?:continuous |process |business )?improvement)[ ,:/–-]+(?:heads?|managers?|directors?|leads?)` +
 		`|(?:head|manager|director|lead)[ ,:/–-]+(?:of )?(?:region|territory|(?:business |operational |process |sales |commercial )?excellence|(?:continuous |process |business )?improvement))\b`)
+	industrialRole       = rx(`(?i)\b(?:electrical|industrial|plant|automation|controls?|plc|scada)\b`)
 	controlRole          = rx(`(?i)\b(?:controls?|plc|scada|bms)\b`)
 	electricalDiscipline = rx(`(?i)\belectrical\b`)
 	physicalDiscipline   = rx(`(?i)\b(?:civil|construction|water|drainage|mechanical|utilities|plant|instrumentation)\b`)
 	physicalObject       = rx(`(?i)\b(?:buildings?|lighting|switchgear|power distribution|cables?|wiring|conduits?|ducts?|pipes?|sprinklers?|drawings?|load schedules?|valves?|ventilation|drainage|water (?:networks?|mains?)|plant equipment|control panels?|transformers?)\b`)
 	controlCode          = rx(`(?i)\b(?:program(?:ming|med|s)? (?:[\w-]+ ){0,3}(?:plcs?|scada|robots?|robotic arms?|industrial controllers?)` +
-		`|(?:plcs?|scada|robot) (?:programming|development|programmers?)|(?:develop|writ|implement|debug|cod|build|maintain|design)\w* (?:[\w-]+ ){0,3}(?:ladder logic|(?:plc|scada|robot) (?:logic|applications?|programs?|code|scripts?|software)))\b`)
+		`|(?:plcs?|scada|robot) (?:programming|development|programmers?)|(?:develop|writ|implement|debug|cod|build|maintain|design|creat)\w* (?:[\w-]+ ){0,3}(?:ladder logic|(?:plc|scada|robot) (?:logic|applications?|programs?|code|scripts?|software)))\b`)
+	circuitWork    = rx(`(?i)\b(?:design|develop|test|debug|build)\w* (?:[\w-]+ ){0,3}(?:electronic circuits?|pcbs?|circuit boards?)\b`)
 	deviceWork     = rx(`(?i)\b(?:firmware|embedded (?:software|systems?|controllers?)|robotics|electronic circuits?|microcontrollers?|device drivers?|pcb (?:layouts?|design))\b`)
 	softwareObject = rx(`(?i)\b(?:web|mobile|cloud|saas|erp|crm|sap|databases?|servers?|apis?|software applications?)\b`)
 	networkObject  = rx(`(?i)\b(?:routers?|firewalls?|lan|wan|tcp/ip|ethernet|network (?:switches|devices|infrastructure)|ip networks?)\b`)
@@ -145,7 +147,7 @@ func tradeDecision(title string) (Decision, bool) {
 	}
 	// Production can describe the running service. A separate engineering
 	// head or explicit software role can disambiguate it from factory work.
-	if productionDomain.MatchString(title) && namesTechnicalRole(title) {
+	if productionDomain.MatchString(title) && (namesTechnicalRole(title) || coreEngineeringTitle.MatchString(title)) {
 		roles := titleSubdomains(title)
 		if len(roles) > 0 && (namesSoftwareOrChipRole(title) || contains(roles, "backend") || hasHardwareRole(roles)) {
 			return kept(StageTitle, roles, false), true
@@ -316,17 +318,22 @@ func systemMapping(title, actions string) bool {
 // Generic delivery patterns also match drainage networks, access controls
 // and calculation platforms. Demand an independent technical object here.
 func installationDecision(actions string) Decision {
-	switch {
-	case controlCode.MatchString(actions), designCoding.MatchString(actions), engineeringDuty.MatchString(actions):
-		return kept(StageJD, []string{"software_general"}, false)
-	case boardValidation.MatchString(actions), boardDesignWork.MatchString(actions) && primaryBoardWork.MatchString(actions):
-		return kept(StageJD, []string{"board_hardware"}, false)
-	case deviceWork.MatchString(actions):
-		return kept(StageJD, []string{"embedded_firmware"}, false)
-	case networkObject.MatchString(actions) && (networkDuty.MatchString(actions) || clientDeliveryWork.MatchString(actions)):
-		return kept(StageJD, []string{"it_systems"}, false)
-	case softwareObject.MatchString(actions) && (appSupport.MatchString(actions) || clientDeliveryWork.MatchString(actions)):
-		return kept(StageJD, []string{"it_systems"}, false)
+	for _, clause := range commercialClauses.Split(actions, -1) {
+		object := incidentalUse.Split(clause, 2)[0]
+		switch {
+		case boardValidation.MatchString(object), circuitWork.MatchString(object),
+			boardDesignWork.MatchString(object) && primaryBoardWork.MatchString(object):
+			return kept(StageJD, []string{"board_hardware"}, false)
+		case deviceWork.MatchString(object):
+			return kept(StageJD, []string{"embedded_firmware"}, false)
+		case controlCode.MatchString(object), designCoding.MatchString(clause), engineeringDuty.MatchString(object):
+			return kept(StageJD, []string{"software_general"}, false)
+		case webTesting.MatchString(object), testAction.MatchString(object) && testTarget.MatchString(object):
+			return kept(StageJD, []string{"qa_test"}, false)
+		case networkObject.MatchString(object) && (networkDuty.MatchString(object) || clientDeliveryWork.MatchString(object)),
+			softwareObject.MatchString(object) && (appSupport.MatchString(object) || clientDeliveryWork.MatchString(object)):
+			return kept(StageJD, []string{"it_systems"}, false)
+		}
 	}
 	return Decision{Stage: StageJD, DropReason: "physical_production_duties"}
 }
