@@ -2,12 +2,17 @@ package careerpage
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
@@ -193,4 +198,122 @@ func TestIntermittentServerStop(t *testing.T) {
 		want = append(want, layoutRow{title, base, "100% Remote", "", 29})
 	}
 	checkLayout(t, r, want)
+}
+
+func TestCardFailuresAndRecovery(t *testing.T) {
+	list := layout(t, "query-list")
+	synctest.Test(t, func(t *testing.T) {
+		b := new(DetailBudget)
+		var waiting []string
+		src := Source{Budget: b, Defer: func(id string) { waiting = append(waiting, id) }}
+		start := time.Now()
+		var calls int
+		read := func(u string) ([]byte, error) {
+			if u == base {
+				return []byte(list), nil
+			}
+			calls++
+			switch calls {
+			case 1, 4:
+				return nil, &net.OpError{Op: "read", Err: io.EOF}
+			case 2, 6:
+				return nil, fmt.Errorf("%w: %w", httpclient.ErrRetriesExhausted, &httpclient.StatusError{Status: 503})
+			case 3:
+				return []byte("<main>Unavailable</main>"), nil
+			default:
+				return nil, &httpclient.StatusError{Status: 522}
+			}
+		}
+		r, err := src.read(board("page"), read)
+		if err != nil || !errors.Is(r.DetailStop, ErrUnreliable) || calls != 6 || time.Since(start) != 20*time.Second || len(waiting) != 18 {
+			t.Fatalf("read=%v stop=%v calls=%d elapsed=%s deferred=%d", err, r.DetailStop, calls, time.Since(start), len(waiting))
+		}
+		if _, err = (Source{Budget: b}).read(board("page"), read); err != nil || calls != 6 {
+			t.Fatal("late pass", calls, err)
+		}
+		var requested []string
+		r, err = (Source{Waiting: waiting}).read(board("page"), func(u string) ([]byte, error) {
+			if u == base {
+				return []byte(list), nil
+			}
+			requested = append(requested, u)
+			return []byte("<main>Unavailable</main>"), nil
+		})
+		if err != nil || len(requested) != 24 || requested[0] != cardHost+"/career-details?id=3007" || requested[18] != cardHost+"/career-details?id=3001" || r.Postings[0].Title != "Opal Developer 1" {
+			t.Fatal(err, requested)
+		}
+	})
+}
+
+func TestCanonicalDetailScope(t *testing.T) {
+	const job = cardHost + "/roles/one?ref=3"
+	for _, dest := range []string{"/roles/one/?ref=3", "https://www.jobs.lilac.example/roles/one?ref=3"} {
+		if canonicalDetail(base, job, dest) == "" {
+			t.Error(dest)
+		}
+	}
+	for _, dest := range []string{"/", "/work?lang=en", "/roles/two?ref=3", "/roles/one?ref=4", "/roles/one", "//other.example/roles/one?ref=3", "http://jobs.lilac.example/roles/one/?ref=3", "//u@jobs.lilac.example/roles/one/?ref=3", job, "#apply"} {
+		if got := canonicalDetail(base, job, dest); got != "" {
+			t.Error(dest, got)
+		}
+	}
+	if canonicalDetail(base, cardHost+"/work/?lang=en", base) != "" {
+		t.Error("list redirect")
+	}
+}
+
+func TestNegativeCardRedirects(t *testing.T) {
+	for _, target := range []string{base, "/", "/jobs/b", "https://other.example/jobs/a/", "/jobs/a/"} {
+		calls := 0
+		r, err := (Source{}).read(board("page"), func(u string) ([]byte, error) {
+			if u == base {
+				return []byte(actionCard("Mist Engineer", "/jobs/a", "Apply")), nil
+			}
+			calls++
+			return nil, &cardRedirect{location: target}
+		})
+		want := 1
+		if target == "/jobs/a/" {
+			want = 2
+		}
+		if err != nil || calls != want || len(r.Postings) != 1 || r.Postings[0].ApplyURL != base || r.DetailStop != nil {
+			t.Fatal(target, err, calls, r)
+		}
+	}
+}
+
+func TestCardAndBodyBoundaries(t *testing.T) {
+	const first = `<article><div><div><div>Ice Analyst</div><a href="/jobs/one">Apply now</a></div><div>Experience: 2 years</div><div>Location: Pune</div></div><div><div>Job Description</div><div><p><strong>Job Title: Ice Analyst</strong></p><p>Requirements: Maintain instruments and take readings daily.</p></div></div></article>`
+	const second = `<div><h3>Cloud Engineer</h3><p>Location: Goa</p><button aria-controls="more">Description</button><button>Apply</button></div><div>Our benefits and what you will find here</div><div id="more"><h4>Cloud Engineer</h4><p>Requirements: Maintain distributed caches for weather maps.</p></div>`
+	r := parse(t, "page", first+second, nil)
+	checkLayout(t, r, []layoutRow{{"Ice Analyst", base, "Pune", "2 years", 100}, {"Cloud Engineer", base, "Goa", "", 65}})
+	if strings.Contains(r.Postings[1].DescriptionPlain, "benefits") {
+		t.Error("unrelated page content in panel")
+	}
+}
+
+func TestCardSharedDestinationConflicts(t *testing.T) {
+	const a = `<article><h3>Lake Developer</h3><p>Location: Pune</p><p>Experience: 2 years</p><p>Posted on: 2025-02-01</p><p>Maintain small boats.</p><a href="/same">Apply</a></article>`
+	for _, pair := range [][2]string{{"Pune", "Mumbai"}, {"2 years", "3 years"}, {"2025-02-01", "2025-02-02"}, {"boats", "buoys"}} {
+		r := parse(t, "page", a+strings.Replace(a, pair[0], pair[1], 1), nil)
+		if len(r.Postings) != 2 || r.Truncated || !r.Postings[0].SharedApply || !r.Postings[1].SharedApply || r.Postings[0].SourceJobID == r.Postings[1].SourceJobID {
+			t.Errorf("lost distinct %q", pair)
+		}
+	}
+}
+
+func TestRedirectBudgetBoundary(t *testing.T) {
+	budget := new(DetailBudget)
+	budget.used.Store(MaxDetails - 1)
+	calls := 0
+	r, err := (Source{Budget: budget}).read(board("page"), func(u string) ([]byte, error) {
+		if u == base {
+			return []byte(actionCard("Snow Engineer", "/jobs/a", "Apply")), nil
+		}
+		calls++
+		return nil, &cardRedirect{location: "/jobs/a/"}
+	})
+	if err != nil || calls != 1 || r.DetailStop != nil || len(r.Postings) != 1 || !r.Postings[0].SharedApply || r.Postings[0].ListSignature != "" {
+		t.Fatal(calls, r, err)
+	}
 }

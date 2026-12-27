@@ -264,3 +264,46 @@ func TestCareerCardRequestTimeouts(t *testing.T) {
 		})
 	}
 }
+
+type deferredCards struct{ fakeApply }
+
+func (f *deferredCards) DetailWaiting(context.Context, int64) ([]string, error) {
+	return f.last.DetailWaiting, nil
+}
+
+func TestCareerServerStopAndResume(t *testing.T) {
+	var requests []string
+	var mu sync.Mutex
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			return
+		case "/work":
+			for i := range 5 {
+				_, _ = fmt.Fprintf(w, `<article><h3>Data Engineer %d</h3><p>Location: Pune</p><p>Requirements: Build data pipelines with SQL and Python.</p><a href="/jobs/%d">Apply</a></article>`, i, i)
+			}
+		default:
+			mu.Lock()
+			defer mu.Unlock()
+			requests = append(requests, r.URL.Path)
+			if len(requests) <= 3 {
+				w.WriteHeader(522)
+			}
+		}
+	}))
+	defer srv.Close()
+	b := seed.Board{Company: "Iris", Domain: "iris.example", Platform: platform.CareerPage, Site: "page", Token: "https://iris.example/work", IndiaBased: true}
+	fake := new(deferredCards)
+	for i := range 2 {
+		var out strings.Builder
+		sum, err := Run(context.Background(), Options{Client: httpclient.New(httpclient.Options{HostRPS: 1000, UserAgent: version.UserAgent}), Applier: fake, Out: &out, Seeds: []seed.Board{b}, BaseURL: srv.URL})
+		if err != nil || sum.BoardsOK != 1 || sum.BoardsTruncated != 0 || len(sum.Failures) != 0 || sum.Challenged != 0 || strings.Contains(out.String(), "detail_issue=server") != (i == 0) || len(fake.last.DetailWaiting) != 2*(1-i) {
+			t.Fatal(i, err, sum.String(), out.String(), fake.last.DetailWaiting)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if got := strings.Join(requests, ","); got != "/jobs/0,/jobs/1,/jobs/2,/jobs/3,/jobs/4,/jobs/0,/jobs/1,/jobs/2" {
+		t.Fatal(got)
+	}
+}

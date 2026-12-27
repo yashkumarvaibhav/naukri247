@@ -717,7 +717,7 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) (
 		if err != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("known sources: %w", err))
 		}
-		if queue, ok := opt.Applier.(waitingStore); ok && (enterpriseBoard(b) || b.Platform == platform.Phenom) {
+		if queue, ok := opt.Applier.(waitingStore); ok && (enterpriseBoard(b) || b.Platform == platform.Phenom || b.Platform == platform.CareerPage && b.Site == "page") {
 			history.waiting, err = queue.DetailWaiting(ctx, boardID)
 			if err != nil {
 				return failBoard(ctx, opt, boardID, b, err)
@@ -880,8 +880,15 @@ func (opt Options) ownPage(b seed.Board, history sourceHistory) careerpage.Sourc
 func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source, pb platform.Board, companyID, boardID int64, history sourceHistory, enc *lockedJSON) (result boardResult) {
 	label := boardLabel(b)
 	ownLinks := b.Platform == platform.CareerPage && usesListSignatures(b)
+	var waiting []string
 	if ownLinks {
-		src = opt.ownPage(b, history)
+		reader := opt.ownPage(b, history)
+		if b.Site == "page" {
+			waiting = []string{}
+			reader.Waiting = history.waiting
+			reader.Defer = func(id string) { waiting = append(waiting, id) }
+		}
+		src = reader
 	}
 	res, err := src.Fetch(ctx, opt.Client, pb)
 	if err != nil {
@@ -915,7 +922,6 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		len(res.Postings) >= *res.ListedTotal-*res.ListedTotal/20
 	limited := enterpriseBoard(b)
 	queueDetails := limited || b.Platform == platform.Phenom
-	var waiting []string
 	if queueDetails {
 		waiting = []string{}
 		waitingFirst(res.Postings, history.waiting)
@@ -1414,6 +1420,9 @@ func boardLabel(b seed.Board) string {
 func cardDetailReport(b seed.Board, err error) (BoardFailure, string) {
 	if err == nil {
 		return BoardFailure{}, ""
+	}
+	if errors.Is(err, careerpage.ErrUnreliable) {
+		return BoardFailure{}, " detail_issue=server"
 	}
 	status, _ := classify(err)
 	if status == "robots" || status == "timeout" {
