@@ -1,3 +1,4 @@
+import { publicationParts, validPublication, type Publication } from "./publication.ts";
 import { experienceInterval, FRESHER_LABELS, jobTypeLabel } from "./labels.ts";
 import { SEARCH_CONTROLS, SEARCH_PREFERENCES_CONFIG, type SearchPreferencesClient } from "./search-preferences.ts";
 import { checkedAge, checkedLabel } from "./time.ts";
@@ -67,6 +68,7 @@ interface RankedCard {
   experienceMax: number | null;
   jobType: JobType;
   postedAt: string | null;
+  publication?: Publication;
   lastCheckedAt?: string;
   workMode: string | null;
   pay?: Compensation | null;
@@ -120,6 +122,8 @@ function forYouClient(
   checked: typeof checkedLabel,
   information: typeof informationLine,
   judgeLine: string,
+  dateParts: typeof publicationParts,
+  validateDate: typeof validPublication,
 ) {
   const template = root.querySelector<HTMLTemplateElement>("#for-you-template");
   if (!template) return null;
@@ -137,7 +141,6 @@ function forYouClient(
   let stopped = false;
   let scoresChanged = false;
   const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("naukri247-profile");
-  const dates = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", dateStyle: "short" });
 
   function element<K extends keyof HTMLElementTagNameMap>(tag: K, css = "", text = ""): HTMLElementTagNameMap[K] {
     const node = document.createElement(tag);
@@ -263,7 +266,8 @@ function forYouClient(
     append(title, element("p", "meta", job.company), element("h2", "", job.title));
     append(headline, title, badge(job));
     const mode = job.workMode === "remote" ? "Remote" : job.workMode === "hybrid" ? "Hybrid" : job.workMode === "onsite" ? "On-site" : "";
-    const posted = job.postedAt && Number.isFinite(Date.parse(job.postedAt)) ? "Posted " + dates.format(new Date(job.postedAt)) : "";
+    const posted = dateParts(job, validateDate).join(" ");
+    link.dataset.publication = posted;
     const suggestion = job.reasons?.experience?.startsWith("Naukri24x7 suggested") ? job.reasons.experience : "";
     const hasEmployerYears = job.experienceMin !== null || job.experienceMax !== null;
     const metadata = [locations, mode, hasEmployerYears ? experience : "", posted].filter(Boolean).join(" · ");
@@ -613,5 +617,5 @@ export const FOR_YOU_CONFIG = [
   JSON.stringify(PATH), JSON.stringify(BANDS), JSON.stringify(FRESHER_LABELS),
   experienceInterval.toString(), jobTypeLabel.toString(), String(WAIT_DELAY_MS), SEARCH_PREFERENCES_CONFIG,
   checkedAge.toString(), checkedLabel.toString(),
-  informationLine.toString(), JSON.stringify(JUDGE_LINE),
+  informationLine.toString(), JSON.stringify(JUDGE_LINE), publicationParts.toString(), validPublication.toString(),
 ].join(",");

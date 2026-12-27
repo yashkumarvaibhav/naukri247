@@ -1,0 +1,49 @@
+export interface Publication {
+  kind: "posted" | "online_since" | "first_seen";
+  source: string;
+  value: string;
+  precision: "instant" | "day" | "week" | "month" | "year" | "unknown";
+  approximate: boolean;
+}
+
+// Self-contained for the inline ranked and tracker clients. Validate calendar components
+// directly so a period never passes through a timestamp parser.
+export function validPublication(raw: unknown, posted?: string | null): raw is Publication {
+  if (!raw || typeof raw !== "object" || Object.keys(raw).length !== 5) return false;
+  const { kind, value, source, precision, approximate } = raw as Publication;
+  if (typeof source !== "string" || !source.trim() || source.length > 256 ||
+      typeof approximate !== "boolean" || typeof value !== "string" ||
+      !["posted", "online_since", "first_seen"].includes(kind) ||
+      !["instant", "day", "week", "month", "year", "unknown"].includes(precision) ||
+      (kind === "first_seen" && (approximate || source !== "first_seen_at" || precision !== "instant")) ||
+      (["week", "month", "year"].includes(precision) && !approximate)) return false;
+  if (posted !== undefined) {
+    if ((posted !== null) !== (kind === "posted" && !approximate)) return false;
+    if (posted !== null && (typeof posted !== "string" || !Number.isFinite(Date.parse(posted)) ||
+        new Date(posted).toISOString().slice(0, 10) !== value)) return false;
+  }
+  if (value.startsWith("0000")) return false;
+  if (precision === "year") return /^\d{4}$/.test(value);
+  if (precision === "month") return /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) &&
+    new Date(value).toISOString().slice(0, 10) === value;
+}
+
+export function publicationParts(job: { publication?: Publication; postedAt?: string | null },
+                                 validate: typeof validPublication): [string, string] {
+  const fact = job.publication;
+  if (validate(fact, job.postedAt)) {
+    const label = fact.kind === "online_since" ? "Online since at least" :
+      fact.kind === "first_seen" ? "First seen by us" : "Posted";
+    const value = fact.precision === "week" ? "week of " + fact.value : fact.value;
+    return [label, fact.approximate ? "approximately " + value : value];
+  }
+  // Only pre-048 responses may have a timestamp alone. Never repair a rejected fact.
+  if (fact === undefined && job.postedAt && Number.isFinite(Date.parse(job.postedAt))) {
+    const day = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
+    }).format(new Date(job.postedAt));
+    return ["Posted", day];
+  }
+  return ["Date", "unavailable"];
+}

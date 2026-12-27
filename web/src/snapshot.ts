@@ -1,3 +1,4 @@
+import { validPublication } from "./publication.ts";
 import { checkedAge } from "./time.ts";
 import type { Domain, LastFullCrawl, PreviewJob, PreviewSnapshot, SnapshotMeta } from "./types.ts";
 
@@ -80,7 +81,9 @@ function parseDomains(value: unknown, index: number): Domain[] {
 }
 
 function parseJob(value: unknown, index: number, privateCatalog = false): PreviewJob {
-  if (!isRecord(value) || !(exactKeys(value, JOB_KEYS_WITH_CHECK) || (!privateCatalog && exactKeys(value, JOB_KEYS)))) {
+  if (!isRecord(value) || !(exactKeys(value, JOB_KEYS_WITH_CHECK) ||
+      exactKeys(value, [...JOB_KEYS_WITH_CHECK, "publication"]) ||
+      (!privateCatalog && (exactKeys(value, JOB_KEYS) || exactKeys(value, [...JOB_KEYS, "publication"]))))) {
     throw new SnapshotError(`jobs[${index}] has unexpected or missing fields`);
   }
   if (typeof value.id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(value.id)) {
@@ -111,6 +114,10 @@ function parseJob(value: unknown, index: number, privateCatalog = false): Previe
   if (!isYear(value.experienceMin) || !isYear(value.experienceMax)) {
     throw new SnapshotError(`jobs[${index}] has an experience bound this preview cannot read`);
   }
+  const publication = value.publication;
+  if ("publication" in value && !validPublication(publication, value.postedAt)) {
+    throw new SnapshotError("invalid publication evidence");
+  }
   const checked = privateCatalog && value.lastCheckedAt === null ? undefined : value.lastCheckedAt;
   if (checked !== undefined && !isTimestamp(checked)) {
     throw new SnapshotError(`jobs[${index}] has a last-checked time this preview cannot read`);
@@ -123,6 +130,7 @@ function parseJob(value: unknown, index: number, privateCatalog = false): Previe
     domains: parseDomains(value.domains, index),
     applyUrl: value.applyUrl,
     postedAt: value.postedAt,
+    ...(validPublication(publication) ? { publication } : {}),
     locations,
     experienceMin: value.experienceMin,
     experienceMax: value.experienceMax,

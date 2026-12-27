@@ -68,11 +68,11 @@ test("a recovered Ashby publication instant uses the IST day, and an absent date
   const postedAt = "2026-12-05T19:00:00.393Z";
   const dated = parseLiveJob({ ...base, postedAt });
   assert.ok(dated);
-  assert.equal(postedLabel(dated.postedAt), "Posted 2026-12-06");
+  assert.equal(postedLabel(dated), "Posted 2026-12-06");
   assert.match(panel(dated), /<dt>Posted<\/dt><dd>2026-12-06<\/dd>/);
   const undated = parseLiveJob({ ...base, postedAt: null, lastCheckedAt: postedAt });
   assert.ok(undated);
-  assert.equal(postedLabel(undated.postedAt), "Posted date not stated");
+  assert.equal(postedLabel(undated), "Date unavailable");
   assert.doesNotMatch(panel(undated), /<dt>Posted<\/dt>/);
 });
 

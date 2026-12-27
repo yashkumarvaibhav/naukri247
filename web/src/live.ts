@@ -1,3 +1,4 @@
+import { validPublication } from "./publication.ts";
 import { readApi } from "./accounts.ts";
 import type { AccountEnv } from "./accounts.ts";
 import { BANDS, type Band } from "./for-you.ts";
@@ -131,7 +132,8 @@ export function parseLiveCard(value: unknown): PreviewJob | null {
     company,
     domains,
     applyUrl: "",
-    postedAt: posted,
+    postedAt: value.publication === undefined || validPublication(value.publication, posted) ? posted : null,
+    ...(validPublication(value.publication, posted) ? { publication: value.publication } : {}),
     ...(checked === undefined ? {} : { lastCheckedAt: checked }),
     locations,
     experienceMin: year(value.experienceMin),

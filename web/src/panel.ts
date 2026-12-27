@@ -531,7 +531,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
     panel.querySelector("[data-job-crumb]").textContent = company;
     panel.querySelector(".identity-tile").textContent = company ? company.trim().split(/\\s+/).slice(0, 2).map(function(word) { return Array.from(word)[0]; }).join("").toUpperCase() : "";
     panel.querySelector("[data-job-location]").textContent = card && card.dataset.location !== "Location not stated" ? card.dataset.location : "";
-    panel.querySelector("[data-pending-facts]").textContent = card ? card.dataset.years : "";
+    panel.querySelector("[data-pending-facts]").textContent = card ? [card.dataset.years, card.dataset.publication].filter(Boolean).join(" · ") : "";
     placePanel(panel);
     matching?.paintWhy(panel);
     markSelected(id);
@@ -761,6 +761,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
       var next = new DOMParser().parseFromString(html, "text/html").getElementById("job-results");
       if (!next) throw Error("Jobs didn’t refresh. Try again.");
       if (matching && !matching.acceptSession(next)) return false;
+      warm.clear();
       var panel = document.getElementById("job-panel");
       var previousFocus = document.activeElement;
       var ownsFocus = browse.contains(previousFocus);
@@ -1052,6 +1053,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
       listFlight?.abort();
       clearTimeout(filterTimer);
       stopWarming();
+      warm.clear();
       root.querySelector(".jobs-list-status")?.remove();
       root.querySelector(".results")?.removeAttribute("aria-busy");
     },

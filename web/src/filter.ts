@@ -103,12 +103,23 @@ export function jobsHref(query: JobQuery, patch: Partial<JobQuery> = {}): string
   return search === "" ? "/jobs" : `/jobs?${search}`;
 }
 
+// Compare UTC timestamps without dropping PostgreSQL microseconds. Period prefixes
+// sort below more specific evidence from the same period, as in Publication.ORDER.
+function evidenceKey(job: PreviewJob): string {
+  if (!job.postedAt) return "0" + (job.publication?.value ?? "");
+  const utc = /^(.*T[0-9:]+)(?:\.(\d+))?Z$/.exec(job.postedAt);
+  if (utc) return "1" + utc[1] + "." + (utc[2] ?? "").padEnd(9, "0");
+  return "1" + new Date(job.postedAt).toISOString().slice(0, -1).padEnd(29, "0");
+}
+
 export function compareJobs(a: PreviewJob, b: PreviewJob): number {
-  const aPosted = a.postedAt ?? "";
-  const bPosted = b.postedAt ?? "";
-  if (aPosted !== bPosted) return aPosted < bPosted ? 1 : -1;
-  if (a.id !== b.id) return a.id < b.id ? -1 : 1;
-  return 0;
+  const left = evidenceKey(a);
+  const right = evidenceKey(b);
+  if (left !== right) return left < right ? 1 : -1;
+  if (a.id === b.id) return 0;
+  if (/^\d+$/.test(a.id) && /^\d+$/.test(b.id))
+    return b.id.length - a.id.length || (a.id < b.id ? 1 : -1);
+  return a.id < b.id ? -1 : 1;
 }
 
 function matchesText(job: PreviewJob, text: string): boolean {

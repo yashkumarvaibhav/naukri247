@@ -1,5 +1,5 @@
 import type { Domain, FresherReason, JobType, LiveJob, PreviewJob } from "./types.ts";
-import { formatIstDate } from "./time.ts";
+import { publicationParts, validPublication } from "./publication.ts";
 
 export function domainLabel(domain: Domain): string {
   return domain === "software_it" ? "Software & IT" : "Chips & Electronics";
@@ -100,10 +100,8 @@ export function locationLabel(job: PreviewJob): string {
   return job.locations.join(", ");
 }
 
-export function postedLabel(iso: string | null): string {
-  if (iso === null) return "Posted date not stated";
-  const day = formatIstDate(iso);
-  return day === null ? "Posted date not stated" : `Posted ${day}`;
+export function postedLabel(job: Pick<PreviewJob, "postedAt" | "publication">): string {
+  return publicationParts(job, validPublication).join(" ");
 }
 
 export function domainList(job: PreviewJob): string {
