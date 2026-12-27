@@ -12,6 +12,7 @@ var remoteLabel = regexp.MustCompile(`\b(?:(?:fully |100 |work )?remote(?:ly)?|w
 var worldLabel = regexp.MustCompile(`^(?:(?:(?:work|working) )?(?:from )?anywhere(?: (?:in |around |across |on )?(?:the )?(?:whole )?(?:world|globe|earth))?|` +
 	`worldwide|world wide|globally|(?:the )?world|global|(?:work )?(?:from )?(?:around|across) the world)$`)
 var scopeMarker = regexp.MustCompile(`\b(?:anywhere|worldwide|world wide|world|global|globally)\b`)
+var addressWord = regexp.MustCompile(`\b(?:building|campus|office|park|plaza|road|street|avenue|towers?|boulevard|centre|center)\b`)
 var excludesIndia = regexp.MustCompile(`\b(?:except(?: for)?|excluding|outside(?: of)?|not in|not available in) india\b`)
 var asiaRegion = regexp.MustCompile(`\b(?:apac|asia(?: pacific)?)\b`)
 var narrowerAsia = regexp.MustCompile(`\b(?:central|east|eastern|north|northern|south[ -]?east|south[ -]?eastern|west|western|south ?west) asia\b`)

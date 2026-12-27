@@ -10,7 +10,7 @@ func TestPlaceScope(t *testing.T) {
 		{Text: "Remote worldwide except India"}, {Text: "Anywhere in East Asia"},
 		{Text: "Remote - Global Business Park"}, {Text: "Remote - World Plaza"}, {Text: "Anywhere", Country: "FR"}, {Text: "Remote India", Country: "GB"},
 		{Text: "Kitefern Global - London"}, {Text: "Remote - World Trade Park, Paris"},
-		{Text: "Remote - 42 Global Street"}, {Text: "Remote - Worldview Tower"},
+		{Text: "Remote - 42 Global Street"}, {Text: "Remote - Worldview Tower"}, {Text: "Remote - Fern Lane Campus"},
 		{Country: "Russia"}, {City: "Toronto"}, {Region: "California"}, {Text: "Berlin"}, {Text: "Dubai"},
 		{Text: "Hyderabad, Pakistan"}, {Text: "Kochi, Japan"}, {Text: "Punjab, Pakistan"},
 	} {

@@ -527,7 +527,7 @@ func remoteScope(low, structured string, countries map[string]bool) int {
 	if worldwide(low) {
 		return 2
 	}
-	if scopeMarker.MatchString(low) {
+	if scopeMarker.MatchString(low) || addressWord.MatchString(low) {
 		return -1
 	}
 	return 1
