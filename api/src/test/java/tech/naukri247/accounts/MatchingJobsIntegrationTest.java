@@ -1037,7 +1037,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       s.executeUpdate("DELETE FROM jobs.jobs WHERE id=100001");
     }
     var second = page(alice, search(filters.replace("[\"Pune\"]", "[\"PUNE\",\"pune\"]"), next));
-    assertEquals(true, second.get("newJobsAvailable"));
+    assertEquals(false, second.get("newJobsAvailable")); // Old posting discovered today.
     assertEquals(20, slugs(second).size());
     assertEquals("100043", slugs(second).getFirst());
     assertTrue(Collections.disjoint(slugs(first), slugs(second)));
@@ -1122,6 +1122,65 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(
         List.of("100004", "100003", "100002", "100024"),
         slugs(page(person, search(newest, newestCursor))));
+  }
+
+  @Test
+  void publicationBeforeCapsWindowsAndAlertsOnBothProjections() throws Exception {
+    var user = user(true);
+    save(user, 0, "Go");
+    try (var c = crawler()) {
+      for (int id = 100001; id <= 100012; id++) job(c, id, "Pune", 1, 1, GO);
+    }
+    crawlerSql("""
+        UPDATE jobs.jobs SET first_seen_at='2026-12-20 19:00Z',
+          posted_at=CASE WHEN id <= 100004 THEN timestamptz '2026-12-20 00:00Z'
+                       - (ARRAY[1,3,7,30])[id::int-100000] * interval '1 day'
+                     WHEN id >= 100008 THEN timestamptz '2026-12-20 18:45Z' END,
+          date_fact=CASE WHEN id>=100008 THEN
+            '{"kind":"posted","creation":true,"source":"lever.createdAt","precision":"instant"}'::jsonb
+          WHEN id=100006 THEN
+            '{"kind":"posted","source":"relative","precision":"month","date":"2026-12","approximate":true}'::jsonb
+          WHEN id=100007 THEN
+            '{"kind":"online_since","source":"bound","precision":"year","date":"2025","approximate":true}'::jsonb END
+        WHERE id BETWEEN 100001 AND 100012
+        """);
+    var mark = new MatchingJobsRead.Watermark(OffsetDateTime.parse("2026-12-20T00:00:00Z"), 100000);
+    try {
+      for (String ready : List.of("off", "on")) {
+        matchingRead.configureReady(ready);
+        int count = 0;
+        for (int days : List.of(1, 3, 7, 30)) {
+          var search = Matching.SearchQuery.builder().asOf(LocalDate.of(2026, 12, 20))
+              .postedWithinDays(days).build();
+          var filters = matchingRead.filters(user.id, search, Matching.ProfileSignals.empty());
+          filters.and("id BETWEEN 100001 AND 100012");
+          var ids = new ArrayList<Long>();
+          matchingRead.candidates(filters, 12, false, (job, text) -> {
+            assertNotNull(job.postedAt());
+            ids.add(job.id());
+          });
+          assertEquals(LongStream.rangeClosed(100001, 100000 + ++count).boxed().toList(), ids);
+        }
+        var all = new MatchingJobsRead.Where();
+        all.and("id BETWEEN 100001 AND 100012");
+        var ids = new ArrayList<Long>();
+        assertTrue(matchingRead.candidates(all, 4, false, (job, text) -> ids.add(job.id())).narrowed());
+        assertEquals(List.of(100001L,100002L,100003L,100004L), ids);
+        assertFalse(matchingRead.newJobs(all, mark));
+        assertTrue(matchingRead.alertCandidates(all, mark.time(), 100000, 100012, 12, false).isEmpty());
+      }
+      crawlerSql("""
+          UPDATE jobs.jobs SET date_fact='{"kind":"posted","source":"heading","precision":"day"}'
+          WHERE id=100008
+          """);
+      var changed = new MatchingJobsRead.Where();
+      changed.and("id=100008");
+      assertTrue(matchingRead.newJobs(changed, mark));
+      assertFalse(matchingRead.newJobs(changed, new MatchingJobsRead.Watermark(mark.time(), 100012)));
+      assertTrue(matchingRead.alertCandidates(changed, mark.time(), 100012, 100012, 1, false).isEmpty());
+    } finally {
+      matchingRead.configureReady("off");
+    }
   }
 
   @Test

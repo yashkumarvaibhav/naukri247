@@ -64,9 +64,10 @@ final class Tracker {
                          WHERE step.application_id=entry.id) <= ?, false)
              ELSE false END AS "suggestNoReply"
       """
-          .formatted(DISPLAY_DAY);
+          .formatted(DISPLAY_DAY) + "," + Publication.COLUMNS + " ";
   private static final String ACTIVE_DETAILS =
       APPLICATIONS
+          + " LEFT JOIN " + Publication.PROJECTION + " ON dates.id=entry.job_id"
           + " LEFT JOIN jobs.published_job_closures closure ON closure.id=entry.job_id"
           + " WHERE (closure.kept_until IS NULL OR closure.kept_until>?) AND entry.user_id=?";
   private static final String DETAILS =
@@ -101,13 +102,22 @@ final class Tracker {
         });
   }
 
+  // Left join retains closed applications. Do not substitute the status or application date.
+  private static final org.springframework.jdbc.core.RowMapper<Map<String, Object>> ENTRY =
+      (rs, index) -> {
+        var row = new org.springframework.jdbc.core.ColumnMapRowMapper().mapRow(rs, index);
+        for (String name : Publication.COLUMNS.split(",")) row.remove(name);
+        row.put("publication", Publication.read(rs));
+        return row;
+      };
+
   List<Map<String, Object>> list(String session) {
     return withUser(
         session,
         user ->
-            db.queryForList(
+            db.query(
                 SUMMARY + ACTIVE_DETAILS + " ORDER BY updated_at DESC, entry.id",
-                today(INDIA).minusDays(30),
+                ENTRY, today(INDIA).minusDays(30),
                 accounts.now(),
                 user));
   }
@@ -145,13 +155,13 @@ final class Tracker {
 
   private Map<String, Object> owned(long user, UUID id, boolean lock) {
     var rows =
-        db.queryForList(
+        db.query(
             SUMMARY
                 + DETAILS
                 + ACTIVE_DETAILS
                 + " AND entry.id=?"
                 + (lock ? " FOR UPDATE OF entry" : " FOR SHARE OF entry"),
-            today(INDIA).minusDays(30),
+            ENTRY, today(INDIA).minusDays(30),
             accounts.now(),
             user,
             id);

@@ -1,6 +1,5 @@
 package tech.naukri247.accounts;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -1275,16 +1274,20 @@ public class Matching {
     }
     if (search.asOf() == null) return fail("posted_within", "Search date is missing.");
     if (opening.postedAt() == null) return fail("posted_within", "Posted time not stated.");
-    Instant cutoff =
-        search
-            .asOf()
-            .atStartOfDay(ZoneOffset.UTC)
-            .toInstant()
-            .minus(Duration.ofDays(search.postedWithinDays()));
-    if (opening.postedAt().isBefore(cutoff)) {
+    if (opening.postedAt().isBefore(postedStart(search))
+        || !opening.postedAt().isBefore(postedEnd(search))) {
       return fail("posted_within", "Posted time is outside the window.");
     }
     return pass("posted_within", "Posted time is inside the window.");
+  }
+
+  // Share the existing inclusive UTC cutoff with the pre-cap SQL filter.
+  static Instant postedStart(SearchQuery search) {
+    return search.asOf().minusDays(search.postedWithinDays()).atStartOfDay(ZoneOffset.UTC).toInstant();
+  }
+
+  static Instant postedEnd(SearchQuery search) {
+    return search.asOf().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
   }
 
   private Prerequisite salaryCheck(SearchQuery search, JobOpening opening) {

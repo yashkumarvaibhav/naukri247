@@ -145,12 +145,13 @@ final class MatchingJobsRead {
           args.add(cap + 1);
           int[] count = {0};
           read.query(
-              "SELECT id,locations,experience_min,experience_max,"
+              "SELECT id,posting,locations,experience_min,experience_max,"
                   + facts(texts, filters.combined)
                   + " FROM "
                   + source
+                  + Publication.JOIN
                   + filters.sql
-                  + " ORDER BY listed_at DESC, id DESC LIMIT ?",
+                  + Publication.ORDER + " LIMIT ?",
               (RowCallbackHandler)
                   rs -> {
                     if (count[0]++ < cap)
@@ -164,13 +165,15 @@ final class MatchingJobsRead {
   boolean newJobs(Where filters, Watermark seenThrough) {
     var args = new ArrayList<>(filters.args);
     args.add(seenThrough.time());
+    args.add(seenThrough.time());
     args.add(seenThrough.highestId());
     return Boolean.TRUE.equals(
         read.queryForObject(
             "SELECT EXISTS (SELECT 1 FROM "
                 + currentView()
+                + Publication.JOIN
                 + filters.sql
-                + " AND NOT resolved_tech AND (first_seen_at > ? OR id > ?))",
+                + " AND NOT resolved_tech AND can_notify AND posting > ? AND discovery > ? AND id > ?)",
             Boolean.class,
             args.toArray()));
   }
@@ -194,10 +197,11 @@ final class MatchingJobsRead {
   List<BrowseOpening> browseOpenings(Long[] ids, boolean texts, boolean combined) {
     if (ids.length == 0 || ids.length > Jobs.PAGE) return List.of();
     return read.query(
-        "SELECT id,locations,experience_min,experience_max,"
+        "SELECT id,posting,locations,experience_min,experience_max,"
             + facts(texts, combined)
             + " FROM "
             + currentView()
+            + Publication.JOIN
             + " WHERE id = ANY (?::bigint[])",
         (rs, i) -> new BrowseOpening(opening(rs, combined), text(rs, texts)),
         new SqlArrayValue("bigint", (Object[]) ids));
@@ -212,18 +216,20 @@ final class MatchingJobsRead {
       boolean texts) {
     // An old unsure job can have a higher ID than every previously visible job.
     filters.and(
-        "NOT resolved_tech AND id > ? AND id <= ? AND first_seen_at > ?",
+        "NOT resolved_tech AND id > ? AND id <= ? AND can_notify AND discovery > ? AND posting > ?",
         afterId,
         throughId,
+        optedIn,
         optedIn);
     var args = new ArrayList<>(filters.args);
     args.add(limit);
     return read.query(
-        "SELECT id, left(title,200) AS title, left(company,160) AS company,"
+        "SELECT id, posting, left(title,200) AS title, left(company,160) AS company,"
             + " locations,experience_min,experience_max,"
             + facts(texts, filters.combined)
             + " FROM "
             + currentView()
+            + Publication.JOIN
             + filters.sql
             + " ORDER BY id LIMIT ?",
         (rs, i) ->
@@ -276,6 +282,7 @@ final class MatchingJobsRead {
             + " JOIN "
             + source
             + " AS p USING (id)"
+            + Publication.JOIN
             + " CROSS JOIN LATERAL (SELECT fresher_reason,last_checked_at"
             + " FROM jobs.published_jobs WHERE id=p.id LIMIT 1) AS published"
             + filters.sql
@@ -315,7 +322,9 @@ final class MatchingJobsRead {
   private static Matching.JobOpening opening(ResultSet rs, boolean combined) throws SQLException {
     Integer min = rs.getObject("experience_min", Integer.class);
     Integer max = rs.getObject("experience_max", Integer.class);
+    var posted = rs.getObject("posting", OffsetDateTime.class);
     return Matching.JobOpening.builder()
+        .postedAt(posted == null ? null : posted.toInstant())
         .id(rs.getLong("id"))
         .jobLevel(combined ? rs.getObject("job_level", Double.class) : null)
         .fresherTier(rs.getString("fresher_tier"))
@@ -440,8 +449,9 @@ final class MatchingJobsRead {
       where.and("lower(btrim(company)) <> ALL (?::text[])", array(query.excludeCompanies()));
     if (query.postedWithinDays() != null)
       where.and(
-          "posted_at >= ?",
-          query.asOf().minusDays(query.postedWithinDays()).atStartOfDay().atOffset(ZoneOffset.UTC));
+          "posting >= ? AND posting < ?",
+          Matching.postedStart(query).atOffset(ZoneOffset.UTC),
+          Matching.postedEnd(query).atOffset(ZoneOffset.UTC));
     if (query.minimumSalaryInr() != null)
       where.and(
           query.hideUnstatedSalary()

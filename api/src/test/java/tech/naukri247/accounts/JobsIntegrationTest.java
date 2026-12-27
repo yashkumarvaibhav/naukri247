@@ -166,7 +166,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
               "company",
               "domains",
               "applyUrl",
-              "postedAt",
+              "postedAt", "publication",
               "locations",
               "experienceMin",
               "experienceMax",
@@ -1041,6 +1041,11 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void publicationGrantsAreColumnOnly() throws Exception {
+    db.execute(Files.readString(Path.of("verify-publication-role.sql")));
+  }
+
+  @Test
   void discoveryIsEvidenceEvenWithoutAPosting() throws Exception {
     var detail = json("/api/jobs/9008");
     assertNull(detail.get("postedAt"));
@@ -1082,7 +1087,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
             "experienceMin",
             "experienceMax",
             "jobType",
-            "postedAt",
+            "postedAt", "publication",
             "fresherFriendly",
             "fresherReason",
             "fresherTier",
@@ -1091,9 +1096,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals("internship", card.get("jobType"));
     assertEquals("2026-11-05T06:00:00Z", card.get("postedAt"));
     assertEquals(List.of("Bengaluru"), card.get("locations"));
-    // Data Analyst has no posted date and sorts by when we first saw it (2026-10-20).
-    assertEquals("9008", slugs(first).get(10));
-    assertEquals(List.of("9012", "9011", "9010", "9009"), slugs(second));
+    assertEquals(List.of("9011", "9010", "9009", "9008"), slugs(second));
+    assertEquals(slugs(first), slugs(json("/api/jobs?after=1793858400000000_9015")));
   }
 
   @Test
@@ -1248,7 +1252,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
             "experienceMin",
             "experienceMax",
             "jobType",
-            "postedAt",
+            "postedAt", "publication",
             "fresherFriendly",
             "fresherReason",
             "fresherTier",
@@ -1720,6 +1724,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
                 + " AND c.relkind='S' AND has_sequence_privilege(current_user, c.oid,"
                 + " 'USAGE,SELECT,UPDATE')) OR EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n"
                 + " ON n.oid=p.pronamespace WHERE n.nspname='jobs'"
+                + " AND p.oid <> 'jobs.creation_day_threshold()'::regprocedure"
                 + " AND p.oid <> 'jobs.prune_job_closures(timestamptz)'::regprocedure"
                 + " AND has_function_privilege(current_user, p.oid, 'EXECUTE'))",
             Boolean.class));

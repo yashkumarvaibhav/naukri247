@@ -7,7 +7,6 @@ import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.*;
-import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -62,7 +61,8 @@ public class Jobs {
   static final String NOT_STATED = "not-stated";
   static final List<String> DOMAINS = List.of("software_it", "hardware_electronics");
   static final String CARD_COLUMNS =
-      "id,title,company,domains,locations,experience_min,experience_max,job_type,posted_at,listed_at,fresher_friendly";
+      "id,title,company,domains,locations,experience_min,experience_max,job_type,fresher_friendly,"
+          + Publication.COLUMNS;
   static final String COLUMNS = CARD_COLUMNS + ",fresher_reason,last_checked_at,fresher_tier";
 
   /**
@@ -302,20 +302,18 @@ public class Jobs {
     return false;
   }
 
-  record Cursor(Instant at, long id) {
+  record Cursor(long order, long id) {
     static Cursor parse(String raw) {
       if (raw == null) return null;
       if (!raw.matches("-?[0-9]{1,17}_[0-9]{1,18}")) throw new ApiError(400, "invalid_cursor");
       String[] parts = raw.split("_");
-      return new Cursor(
-          Instant.EPOCH.plus(Long.parseLong(parts[0]), ChronoUnit.MICROS),
-          Long.parseLong(parts[1]));
+      long key = Long.parseLong(parts[0]);
+      // Old listed-time boundaries cannot be translated after reclassification. Restart.
+      return key < Publication.VERSION ? null : new Cursor(key, Long.parseLong(parts[1]));
     }
 
     String text() {
-      long micros =
-          Math.addExact(Math.multiplyExact(at.getEpochSecond(), 1_000_000L), at.getNano() / 1000);
-      return micros + "_" + id;
+      return order + "_" + id;
     }
   }
 
@@ -471,20 +469,21 @@ public class Jobs {
         read.queryForObject(
             "SELECT count(*) FROM jobs.published_jobs" + where, Long.class, args.toArray());
     var pageArgs = new ArrayList<>(args);
-    String keyset = "", order = " ORDER BY listed_at DESC, id DESC";
+    String keyset = "", order = Publication.ORDER;
     Cursor cursor = q.after() != null ? q.after() : q.before();
     if (cursor != null) {
-      keyset = " AND (listed_at,id) " + (q.after() != null ? "<" : ">") + " (?::timestamptz,?)";
-      pageArgs.add(OffsetDateTime.ofInstant(cursor.at(), ZoneOffset.UTC));
+      keyset = " AND (publication_order,id) " + (q.after() != null ? "<" : ">") + " (?::bigint,?)";
+      pageArgs.add(cursor.order());
       pageArgs.add(cursor.id());
-      if (q.before() != null) order = " ORDER BY listed_at ASC, id ASC";
+      if (q.before() != null) order = " ORDER BY publication_order ASC, id ASC";
     }
     List<Row> rows =
         new ArrayList<>(
             read.query(
                 "SELECT "
                     + COLUMNS
-                    + " FROM jobs.published_jobs"
+                    + ",publication_order FROM jobs.published_jobs"
+                    + Publication.JOIN
                     + where
                     + keyset
                     + order
@@ -542,7 +541,7 @@ public class Jobs {
                 + COLUMNS
                 + ",apply_url,description,"
                 + FACT_COLUMNS
-                + " FROM jobs.published_jobs WHERE id=?",
+                + " FROM jobs.published_jobs" + Publication.JOIN + " WHERE id=?",
             (rs, i) -> {
               var out = card(rs);
               String apply = rs.getString("apply_url");
@@ -560,7 +559,7 @@ public class Jobs {
 
   static Cursor cursor(ResultSet rs) throws SQLException {
     return new Cursor(
-        rs.getObject("listed_at", OffsetDateTime.class).toInstant(), rs.getLong("id"));
+        rs.getLong("publication_order"), rs.getLong("id"));
   }
 
   static Map<String, Object> card(ResultSet rs) throws SQLException {
@@ -574,7 +573,8 @@ public class Jobs {
     out.put("experienceMax", year(rs.getObject("experience_max", Integer.class)));
     String type = rs.getString("job_type");
     out.put("jobType", TYPES.contains(type) ? type : NOT_STATED);
-    var posted = rs.getObject("posted_at", OffsetDateTime.class);
+    out.put("publication", Publication.read(rs));
+    var posted = rs.getObject("posting", OffsetDateTime.class);
     out.put("postedAt", posted == null ? null : posted.toInstant().toString());
     var checked = rs.getObject("last_checked_at", OffsetDateTime.class);
     out.put("lastCheckedAt", checked == null ? null : checked.toInstant().toString());

@@ -62,11 +62,9 @@ final class OutageCatalog {
   private static final JsonMapper JSON = JsonMapper.builder().build();
   private static final Logger LOG = LoggerFactory.getLogger(OutageCatalog.class);
   private static final String EXPORT_SQL =
-      """
-      SELECT id,title,company,domains,apply_url,posted_at,locations,
-             experience_min,experience_max,last_checked_at
-      FROM jobs.published_jobs WHERE NOT resolved_tech ORDER BY listed_at DESC, id DESC LIMIT ?
-      """;
+      "SELECT id,title,company,domains,apply_url,locations,experience_min,experience_max,"
+          + "last_checked_at," + Publication.COLUMNS + " FROM jobs.published_jobs"
+          + Publication.JOIN + " WHERE NOT resolved_tech" + Publication.ORDER + " LIMIT ?";
   private static final String HOLD_REVISION_SQL =
       "SELECT revision FROM jobs.published_hold_revision";
   private static final String PUBLICATION_FENCE = "publication-fence";
@@ -92,6 +90,7 @@ final class OutageCatalog {
       List<String> domains,
       String applyUrl,
       String postedAt,
+      Publication publication,
       List<String> locations,
       Integer experienceMin,
       Integer experienceMax,
@@ -234,7 +233,7 @@ final class OutageCatalog {
     long id = row.getLong("id");
     List<String> domains = Jobs.domains(row.getArray("domains"));
     Instant checked = timestamp(row, "last_checked_at");
-    Instant posted = timestamp(row, "posted_at");
+    Instant posted = timestamp(row, "posting");
     return new SavedJob(
         Long.toString(id),
         catalogText(row.getString("title"), 300, "Untitled role"),
@@ -242,6 +241,7 @@ final class OutageCatalog {
         domains,
         applyUrl(row.getString("apply_url")),
         posted == null ? null : posted.toString(),
+        Publication.read(row),
         catalogLocations(row.getArray("locations")),
         Jobs.year(row.getObject("experience_min", Integer.class)),
         Jobs.year(row.getObject("experience_max", Integer.class)),
@@ -459,7 +459,7 @@ final class OutageCatalog {
     var confirmations = new HashMap<Long, Instant>();
     for (JsonNode row : rows) {
       if (!row.isObject()
-          || row.size() != 10
+          || row.size() != (row.has("publication") ? 11 : 10)
           || !ID.matcher(row.path("id").asText()).matches()
           || !row.path("id").isTextual()
           || !validText(row.path("title"), 300)
@@ -481,6 +481,7 @@ final class OutageCatalog {
       if (!locations.isArray() || locations.size() > 20) throw invalidRow();
       for (JsonNode location : locations) if (!validText(location, 120)) throw invalidRow();
       if (!row.path("postedAt").isNull()) wireTime(row.path("postedAt"));
+      if (row.has("publication")) validatePublication(row.path("publication"), row.path("postedAt"));
       var checked = row.path("lastCheckedAt");
       Instant confirmed = checked.isNull() ? null : wireTime(checked);
       if (confirmations.containsKey(id) || (confirmed != null && confirmed.isAfter(exportedAt)))
@@ -488,6 +489,29 @@ final class OutageCatalog {
       confirmations.put(id, confirmed);
     }
     return new Copy(refreshedAt, digest, bytes, Collections.unmodifiableMap(confirmations));
+  }
+
+  private static void validatePublication(JsonNode fact, JsonNode posted) {
+    String kind = fact.path("kind").asText();
+    String precision = fact.path("precision").asText();
+    boolean approximate = fact.path("approximate").asBoolean();
+    if (!fact.isObject() || fact.size() != 5 || !validText(fact.path("source"), 256)
+        || !fact.path("value").isTextual() || !fact.path("approximate").isBoolean()
+        || !Set.of("posted", "online_since", "first_seen").contains(kind)
+        || (kind.equals("posted") && !approximate) != !posted.isNull()
+        || (!approximate && Set.of("week", "month", "year").contains(precision)))
+      throw invalidRow();
+    String value = fact.path("value").asText();
+    switch (precision) {
+      case "year" -> java.time.Year.parse(value);
+      case "month" -> java.time.YearMonth.parse(value);
+      case "instant", "day", "week", "unknown" -> {
+        var day = java.time.LocalDate.parse(value);
+        if (!posted.isNull() && !wireTime(posted).atOffset(java.time.ZoneOffset.UTC).toLocalDate().equals(day))
+          throw invalidRow();
+      }
+      default -> throw invalidRow();
+    }
   }
 
   private static boolean validText(JsonNode value, int limit) {
