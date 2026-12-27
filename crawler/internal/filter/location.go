@@ -258,7 +258,7 @@ func Decide(locs []Loc, companyIndia bool) Place {
 	keep := false
 	reason := "drop_location"
 	unknown := false
-	if ExplicitOverseasOnsite(joinedLocText(locs)) && !indiaNamed(locs, cities) {
+	if scopeRank < 2 && ExplicitOverseasOnsite(joinedLocText(locs)) && !indiaNamed(locs, cities) {
 		return Place{Keep: false, Reason: "overseas_onsite", WorkMode: "unknown"}
 	}
 	switch {
@@ -352,11 +352,17 @@ func readLoc(loc Loc, companyIndia bool) signal {
 		s.onsite = true
 		s.recognized = true
 	}
-	if hasRemoteWord(workplaceRemote(low)) {
+	if hasRemoteWord(workplaceRemote(low)) || (scopeMarker.MatchString(low) && worldwide(low)) {
 		s.remote = true
 		s.recognized = true
 	}
 
+	if structured == "" && foreignPlace.MatchString(strings.ToLower(loc.Country)) {
+		// A known foreign name may have no entry in the country-code table.
+		s.recognized = true
+		s.scope = -1
+		return s
+	}
 	if structured != "" {
 		s.countries[structured] = true
 		s.recognized = true
@@ -367,20 +373,33 @@ func readLoc(loc Loc, companyIndia bool) signal {
 			}
 		}
 	} else {
-		s.cities = findCities(low)
-		if c := IndiaCity(loc.City); c != "" {
-			s.cities = appendUniq(s.cities, c)
-		}
-		if len(s.cities) > 0 || stateIndia(low) || containsTerm(low, "india") || containsTerm(low, "bharat") {
-			s.countries["IN"] = true
+		if excludesIndia.MatchString(low) {
 			s.recognized = true
+			s.scope = -1
+			return s
 		}
+		// A country qualifies the place in its own segment, not other alternatives.
+		for _, part := range strings.FieldsFunc(low, func(r rune) bool { return strings.ContainsRune("/;|", r) }) {
+			foreign := findCountries(part)
+			for _, code := range foreign {
+				s.countries[code] = true
+				s.recognized = true
+			}
+			if containsTerm(part, "india") || containsTerm(part, "bharat") {
+				s.countries["IN"] = true
+			} else if len(foreign) > 0 {
+				continue
+			}
+			for _, city := range findCities(part) {
+				s.cities = appendUniq(s.cities, city)
+			}
+			if stateIndia(part) || len(s.cities) > 0 {
+				s.countries["IN"] = true
+			}
+		}
+		s.recognized = s.recognized || s.countries["IN"] || foreignPlace.MatchString(low)
 		if !s.countries["IN"] && (usState.MatchString(low) || strings.Contains(low, "ts/sci")) {
 			s.countries["US"] = true
-			s.recognized = true
-		}
-		for _, c := range findCountries(low) {
-			s.countries[c] = true
 			s.recognized = true
 		}
 		if len(s.countries) == 0 {
@@ -496,50 +515,22 @@ var onsiteWord = regexp.MustCompile(`(?i)\b(on[- ]?site|onsite|in[- ]office|work
 
 func remoteScope(low, structured string, countries map[string]bool) int {
 	// 4 india, 3 apac, 2 worldwide, 1 unspecified, -1 foreign-only
-	if structured == "IN" || countries["IN"] || containsTerm(low, "india") || containsTerm(low, "bharat") {
+	if structured == "IN" || countries["IN"] {
 		return 4
 	}
-	if usRemote(low) || structured == "US" {
+	if structured != "" || len(countries) > 0 || len(findCountries(low)) > 0 || foreignPlace.MatchString(low) || narrowerAsia.MatchString(low) {
 		return -1
 	}
-	if containsTerm(low, "apac") || containsTerm(low, "asia pacific") || containsTerm(low, "asia-pacific") || containsTerm(low, "asia") {
+	if asiaRegion.MatchString(low) {
 		return 3
 	}
-	if strings.Contains(low, "worldwide") || strings.Contains(low, "anywhere") || containsTerm(low, "global") || strings.Contains(low, "world") {
+	if worldwide(low) {
 		return 2
 	}
-	if containsTerm(low, "europe") || containsTerm(low, "emea") || containsTerm(low, "latam") || containsTerm(low, "north america") || containsTerm(low, "africa") {
-		return -1
-	}
-	// explicit other country and no India
-	for code := range countries {
-		if code != "IN" {
-			return -1
-		}
-	}
-	if foreignOnly(low) {
+	if scopeMarker.MatchString(low) {
 		return -1
 	}
 	return 1
-}
-
-func usRemote(low string) bool {
-	if strings.Contains(low, "us-remote") || strings.Contains(low, "u.s.-remote") {
-		return true
-	}
-	if strings.Contains(low, "united states") || strings.Contains(low, "u.s.a") || strings.Contains(low, "u.s.") || containsTerm(low, "usa") || containsTerm(low, "us") {
-		return true
-	}
-	return false
-}
-
-func foreignOnly(low string) bool {
-	for _, c := range countryNames {
-		if containsTerm(low, c.name) {
-			return true
-		}
-	}
-	return false
 }
 
 func findCountries(low string) []string {
@@ -557,7 +548,7 @@ func findCountries(low string) []string {
 			out = append(out, "US")
 		}
 	}
-	if containsTerm(low, "uk") && !seen["GB"] {
+	if containsTerm(strings.ReplaceAll(low, "in-uk", ""), "uk") && !seen["GB"] {
 		out = append(out, "GB")
 	}
 	return out

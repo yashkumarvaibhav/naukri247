@@ -7,10 +7,11 @@ func TestPlaceScope(t *testing.T) {
 		{Text: "Anywhere in Latin America"}, {Text: "Anywhere in France, Belgium, Spain"},
 		{Text: "Anywhere in UK"}, {Text: "Remote anywhere, Zorvia"},
 		{Text: "Anywhere within Southeast Asia"}, {Text: "Worldwide - Europe only"},
-		{Text: "Anywhere", Country: "FR"}, {Text: "Remote India", Country: "GB"},
+		{Text: "Remote worldwide except India"}, {Text: "Anywhere in East Asia"},
+		{Text: "Remote - Global Business Park"}, {Text: "Remote - World Plaza"}, {Text: "Anywhere", Country: "FR"}, {Text: "Remote India", Country: "GB"},
 		{Text: "Kitefern Global - London"}, {Text: "Remote - World Trade Park, Paris"},
 		{Text: "Remote - 42 Global Street"}, {Text: "Remote - Worldview Tower"},
-		{City: "Toronto"}, {Region: "California"}, {Text: "Berlin"}, {Text: "Dubai"},
+		{Country: "Russia"}, {City: "Toronto"}, {Region: "California"}, {Text: "Berlin"}, {Text: "Dubai"},
 		{Text: "Hyderabad, Pakistan"}, {Text: "Kochi, Japan"}, {Text: "Punjab, Pakistan"},
 	} {
 		for _, local := range []bool{false, true} {
@@ -23,6 +24,7 @@ func TestPlaceScope(t *testing.T) {
 		"Anywhere in India": "india", "Remote anywhere, APAC": "apac",
 		"Anywhere in Asia": "apac", "Anywhere in the world": "worldwide",
 		"Work from anywhere": "worldwide", "Global Remote": "worldwide",
+		"Remote - anywhere in the world": "worldwide", "Anywhere in IN-UK": "india",
 		"Remote (world)": "worldwide", "Hyderabad": "", "Kochi": "",
 	} {
 		open := Loc{Text: text}
