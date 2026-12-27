@@ -162,3 +162,26 @@ func TestIndustrialProgrammingAndDeviceWork(t *testing.T) {
 		checkVisibleTech(t, pair[0], pair[1])
 	}
 }
+
+func TestEquipmentAndControlObjects(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"Procurement Manager - Electronics", "Negotiate vendor rates for circuit boards."},
+		{"Electronics Purchasing Officer", "Obtain supplier quotes and order components."},
+		{"Buyer, Electronics and Robotics", "Place purchase orders for robot parts."},
+		{"Electrical Platform Engineer", "Calculate transformer loads using simulation software."},
+		{"Plant Systems Platform Engineer", "Size power distribution equipment for the plant."},
+	} {
+		if d := ClassifyWithBoilerplate(pair[0], "Engineering", pair[1], nil); d.Keep || d.NeedsJD {
+			t.Errorf("retained equipment work %q: %+v", pair[0], d)
+		}
+	}
+	for _, pair := range [][2]string{
+		{"Controls Engineer", "Design OT cybersecurity for industrial networks."},
+		{"Control Systems Specialist", "Implement network security for plant controllers."},
+		{"Platform Engineer - Building Services", "Deploy cloud infrastructure for HVAC telemetry."},
+		{"Electronics Engineer - Procurement Tools", "Design and debug PCBs."},
+		{"Software Engineer, Electronics Procurement", "Build inventory applications."},
+	} {
+		checkVisibleTech(t, pair[0], pair[1])
+	}
+}
