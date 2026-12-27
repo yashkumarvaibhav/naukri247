@@ -2,6 +2,9 @@
 
 ## Progress
 
+Final code c4cacdd passed all six crawler jobs in [run 52068027320](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52068027320).
+Watched with `gh run watch 52068027320 --interval 25 --exit-status` and verified headSha and conclusion with `gh run view`.
+
 Started on task/place-scope at freshly fetched origin/main `1900266`.
 Pushed synthetic regression tests first in `8d8617f` (Actions run 52060720139).
 The implementation changes only the filter and its tests. CR-5 describes the place rule.
@@ -50,6 +53,26 @@ and numbered gh run watch. No local build or test.
 
 Static review after the first implementation found a remote address could fall back
 to employer location when the building name contained a compound word. Commit
-`6783324` blocks that fallback. The check annotation for the last run reports only
-exit code 1. The run has no test artifacts. No logs or audits read. The exact failing
-assertion remains unknown. No green run or verified cross-build for this change.
+`6783324` blocks that fallback.
+
+## Repeated structured place labels
+
+The reported failure in 52062781911 was TestLocaleFeedMapsFieldsAndRemoteFlag
+(teamtailor_test.go:134). A location with Worldwide in both Text and City became
+“worldwide worldwide”, which failed the whole-statement check. After merging
+origin/main at 1beb395 (merge 60a202d), c4cacdd trims and lowercases each field,
+then joins distinct nonempty fields. A different city or region remains a qualifier.
+Structured country precedence is unchanged. TestRepeatedWorldwidePlace covers the
+duplicate label with a remote flag. No reader or existing test changed.
+
+Reader inspection under `crawler/internal/platform/` found the following paths.
+
+| Reader | How matching fields arise |
+|---|---|
+| teamtailor/teamtailor.go:331–339 | Text includes city or name. City falls back to name. |
+| workable/workable.go:170–173 | The fallback combines city and state in Text and retains City. The structured array can pass just City. |
+| smartrecruiters/smartrecruiters.go:143–160 | FullLocation or a fallback built from city, region and country can equal City. |
+| recruitee/recruitee.go:339–369 | A location label or name can match the separately supplied city. |
+| jsonld/jsonld.go:362 | A place name can equal addressLocality. |
+
+These are code paths, not measurements of live feed frequency.
