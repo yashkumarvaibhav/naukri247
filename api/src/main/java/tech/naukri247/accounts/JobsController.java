@@ -77,12 +77,13 @@ public class JobsController {
     jobs.admit("outage:" + user, Jobs.LIST_PER_MINUTE);
     var copy = outageCatalog.latest();
     if (copy == null) throw new ApiError(503, "jobs_unavailable");
+    boolean dates = "1".equals(req.getHeader("X-Naukri247-Publication"));
     return ResponseEntity.ok()
         .contentType(MediaType.APPLICATION_JSON)
         .header("Cache-Control", "private, no-store, no-transform")
-        .header("X-Naukri247-Snapshot-SHA256", copy.digest())
-        .header("Vary", "Cookie")
-        .body(copy.payload());
+        .header("X-Naukri247-Snapshot-SHA256", dates ? copy.digest() : copy.legacyDigest())
+        .header("Vary", "Cookie, X-Naukri247-Publication")
+        .body(dates ? copy.payload() : copy.legacyPayload());
   }
 
   /**

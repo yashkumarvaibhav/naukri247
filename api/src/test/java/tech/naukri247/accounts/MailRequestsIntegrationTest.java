@@ -336,7 +336,7 @@ class MailRequestsIntegrationTest extends JobsIntegrationSupport {
               "full-time",
               4,
               6,
-              "2026-11-01T00:00:00Z",
+              clock.instant().toString(),
               "https://example.test/" + id,
               null));
       try (var ps =

@@ -5,7 +5,8 @@ import java.sql.SQLException;
 import java.time.OffsetDateTime;
 
 /** The companion view owns source selection, including creation-day reclassification. */
-record Publication(String kind, String source, String value, String precision, boolean approximate) {
+record Publication(
+    String kind, String source, String value, String precision, boolean approximate) {
   // Keep this a set join. In particular, never run creation_clusters once per candidate.
   // YYYY, YYYY-MM and YYYY-MM-DD compare as prefixes with zero for absent components.
   // Two disjoint numeric ranges retain the old opaque cursor grammar at microsecond precision.
@@ -47,13 +48,19 @@ record Publication(String kind, String source, String value, String precision, b
     if (kind == null) return null;
     if (rs.getBoolean("after_first_seen") || kind.equals("first_seen")) {
       var seen = rs.getObject("discovery", OffsetDateTime.class);
-      return new Publication("first_seen", "first_seen_at",
+      return new Publication(
+          "first_seen",
+          "first_seen_at",
           seen.atZoneSameInstant(java.time.ZoneId.of("Asia/Kolkata")).toLocalDate().toString(),
-          "instant", false);
+          "instant",
+          false);
     }
     var date = rs.getObject("date_value", java.time.LocalDate.class);
-    return new Publication(kind, rs.getString("date_source"),
+    return new Publication(
+        kind,
+        rs.getString("date_source"),
         date == null ? rs.getString("date_period") : date.toString(),
-        rs.getString("date_precision"), rs.getBoolean("approximate"));
+        rs.getString("date_precision"),
+        rs.getBoolean("approximate"));
   }
 }

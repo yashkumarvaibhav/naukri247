@@ -541,7 +541,9 @@ public class Jobs {
                 + COLUMNS
                 + ",apply_url,description,"
                 + FACT_COLUMNS
-                + " FROM jobs.published_jobs" + Publication.JOIN + " WHERE id=?",
+                + " FROM jobs.published_jobs"
+                + Publication.JOIN
+                + " WHERE id=?",
             (rs, i) -> {
               var out = card(rs);
               String apply = rs.getString("apply_url");
@@ -558,8 +560,7 @@ public class Jobs {
   }
 
   static Cursor cursor(ResultSet rs) throws SQLException {
-    return new Cursor(
-        rs.getLong("publication_order"), rs.getLong("id"));
+    return new Cursor(rs.getLong("publication_order"), rs.getLong("id"));
   }
 
   static Map<String, Object> card(ResultSet rs) throws SQLException {

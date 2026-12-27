@@ -20,6 +20,12 @@ BEGIN
           AND oid NOT IN ('jobs.creation_day_threshold()'::regprocedure,
                          'jobs.prune_job_closures(timestamptz)'::regprocedure)
           AND has_function_privilege(current_user,oid,'EXECUTE'))
+     OR has_table_privilege(current_user,'jobs.judge_state','SELECT,DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+     OR has_any_column_privilege(current_user,'jobs.judge_state','INSERT,UPDATE,REFERENCES')
+     OR (SELECT array_agg(attname::text) FROM pg_attribute
+         WHERE attrelid='jobs.judge_state'::regclass AND attnum>0 AND NOT attisdropped
+           AND has_column_privilege(current_user,attrelid,attnum,'SELECT'))
+        IS DISTINCT FROM ARRAY['last_run']
      OR EXISTS (SELECT FROM pg_class WHERE relnamespace='jobs'::regnamespace
           AND relkind IN ('r','p','v','m','f')
           AND relname NOT IN (
@@ -27,7 +33,7 @@ BEGIN
                   'published_coverage_boards', 'published_job_closures', 'published_hold_revision',
                   'published_role_evidence',
                   'published_job_vectors', 'published_job_vector_state',
-                  'judge_requests', 'judge_answers',
+                  'judge_requests', 'judge_answers', 'judge_state',
                   'admin_sessions', 'admin_grants', 'admin_staff_invites', 'admin_audit_events',
                   'admin_approvals', 'admin_controls', 'admin_settings', 'admin_announcements',
                   'admin_suspensions', 'admin_pilot_invites', 'privacy_requests', 'job_reports',

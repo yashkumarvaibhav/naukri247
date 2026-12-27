@@ -381,7 +381,9 @@ final class MatchingJobs {
   /** {@code text} is the full version of the text the points belong to. */
   record Ranked(long id, byte score, int band, JobVectors.Signal signal, long text) {}
 
-  /** Feed candidates in SQL order (publication evidence, then descending ID) before the stable sort. */
+  /**
+   * Feed candidates in SQL order (publication evidence, then descending ID) before the stable sort.
+   */
   static final class Ranking {
     private final Matching scorer;
     private final Matching.PreparedSkills prepared;

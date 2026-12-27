@@ -63,8 +63,13 @@ final class OutageCatalog {
   private static final Logger LOG = LoggerFactory.getLogger(OutageCatalog.class);
   private static final String EXPORT_SQL =
       "SELECT id,title,company,domains,apply_url,locations,experience_min,experience_max,"
-          + "last_checked_at," + Publication.COLUMNS + " FROM jobs.published_jobs"
-          + Publication.JOIN + " WHERE NOT resolved_tech" + Publication.ORDER + " LIMIT ?";
+          + "last_checked_at,"
+          + Publication.COLUMNS
+          + " FROM jobs.published_jobs"
+          + Publication.JOIN
+          + " WHERE NOT resolved_tech"
+          + Publication.ORDER
+          + " LIMIT ?";
   private static final String HOLD_REVISION_SQL =
       "SELECT revision FROM jobs.published_hold_revision";
   private static final String PUBLICATION_FENCE = "publication-fence";
@@ -79,7 +84,12 @@ final class OutageCatalog {
   private record Fence(long revision, String digest) {}
 
   record Copy(
-      Instant refreshedAt, String digest, byte[] payload, Map<Long, Instant> confirmations) {}
+      Instant refreshedAt,
+      String digest,
+      byte[] payload,
+      Map<Long, Instant> confirmations,
+      byte[] legacyPayload,
+      String legacyDigest) {}
 
   private record Export(byte[] payload, long holdRevision) {}
 
@@ -164,8 +174,13 @@ final class OutageCatalog {
     // publication revision is still zero. A later revision withholds it.
     boolean legacy = revision == 0 && fence == null;
     boolean holdMoved = current != null && !legacy && stamped != revision;
+    boolean upgrade =
+        current != null
+            && current.legacyPayload() == current.payload()
+            && !current.confirmations().isEmpty()
+            && current.refreshedAt().equals(refreshedAt);
     if (refreshedAt == null
-        || (current != null && !refreshedAt.isAfter(current.refreshedAt()) && !holdMoved))
+        || (current != null && !refreshedAt.isAfter(current.refreshedAt()) && !holdMoved && !upgrade))
       return null;
     if (refreshedAt.isAfter(Instant.now())) throw new IllegalArgumentException("future refresh");
 
@@ -481,22 +496,46 @@ final class OutageCatalog {
       if (!locations.isArray() || locations.size() > 20) throw invalidRow();
       for (JsonNode location : locations) if (!validText(location, 120)) throw invalidRow();
       if (!row.path("postedAt").isNull()) wireTime(row.path("postedAt"));
-      if (row.has("publication")) validatePublication(row.path("publication"), row.path("postedAt"));
+      if (row.has("publication"))
+        validatePublication(row.path("publication"), row.path("postedAt"));
       var checked = row.path("lastCheckedAt");
       Instant confirmed = checked.isNull() ? null : wireTime(checked);
       if (confirmations.containsKey(id) || (confirmed != null && confirmed.isAfter(exportedAt)))
         throw invalidRow();
       confirmations.put(id, confirmed);
     }
-    return new Copy(refreshedAt, digest, bytes, Collections.unmodifiableMap(confirmations));
+    // Old Workers reject additional row keys. Derive their representation only after
+    // validating the complete fenced payload, and cache it with that same digest.
+    boolean extended = false;
+    for (JsonNode row : rows) {
+      if (row.has("publication")) {
+        ((tools.jackson.databind.node.ObjectNode) row).remove("publication");
+        extended = true;
+      }
+    }
+    byte[] legacy = extended ? JSON.writeValueAsBytes(root) : bytes;
+    return new Copy(
+        refreshedAt,
+        digest,
+        bytes,
+        Collections.unmodifiableMap(confirmations),
+        legacy,
+        extended ? digest(legacy) : digest);
   }
 
   private static void validatePublication(JsonNode fact, JsonNode posted) {
     String kind = fact.path("kind").asText();
     String precision = fact.path("precision").asText();
     boolean approximate = fact.path("approximate").asBoolean();
-    if (!fact.isObject() || fact.size() != 5 || !validText(fact.path("source"), 256)
-        || !fact.path("value").isTextual() || !fact.path("approximate").isBoolean()
+    if (!fact.isObject()
+        || fact.size() != 5
+        || !validText(fact.path("source"), 256)
+        || !fact.path("value").isTextual()
+        || (kind.equals("first_seen")
+            && (approximate
+                || !precision.equals("instant")
+                || !fact.path("source").asText().equals("first_seen_at")))
+        || !fact.path("approximate").isBoolean()
         || !Set.of("posted", "online_since", "first_seen").contains(kind)
         || (kind.equals("posted") && !approximate) != !posted.isNull()
         || (!approximate && Set.of("week", "month", "year").contains(precision)))
@@ -507,7 +546,8 @@ final class OutageCatalog {
       case "month" -> java.time.YearMonth.parse(value);
       case "instant", "day", "week", "unknown" -> {
         var day = java.time.LocalDate.parse(value);
-        if (!posted.isNull() && !wireTime(posted).atOffset(java.time.ZoneOffset.UTC).toLocalDate().equals(day))
+        if (!posted.isNull()
+            && !wireTime(posted).atOffset(java.time.ZoneOffset.UTC).toLocalDate().equals(day))
           throw invalidRow();
       }
       default -> throw invalidRow();

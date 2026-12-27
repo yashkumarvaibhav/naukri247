@@ -1131,7 +1131,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     try (var c = crawler()) {
       for (int id = 100001; id <= 100012; id++) job(c, id, "Pune", 1, 1, GO);
     }
-    crawlerSql("""
+    crawlerSql(
+        """
         UPDATE jobs.jobs SET first_seen_at='2026-12-20 19:00Z',
           posted_at=CASE WHEN id <= 100004 THEN timestamptz '2026-12-20 00:00Z'
                        - (ARRAY[1,3,7,30])[id::int-100000] * interval '1 day'
@@ -1150,34 +1151,46 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         matchingRead.configureReady(ready);
         int count = 0;
         for (int days : List.of(1, 3, 7, 30)) {
-          var search = Matching.SearchQuery.builder().asOf(LocalDate.of(2026, 12, 20))
-              .postedWithinDays(days).build();
+          var search =
+              Matching.SearchQuery.builder()
+                  .asOf(LocalDate.of(2026, 12, 20))
+                  .postedWithinDays(days)
+                  .build();
           var filters = matchingRead.filters(user.id, search, Matching.ProfileSignals.empty());
           filters.and("id BETWEEN 100001 AND 100012");
           var ids = new ArrayList<Long>();
-          matchingRead.candidates(filters, 12, false, (job, text) -> {
-            assertNotNull(job.postedAt());
-            ids.add(job.id());
-          });
+          matchingRead.candidates(
+              filters,
+              12,
+              false,
+              (job, text) -> {
+                assertNotNull(job.postedAt());
+                ids.add(job.id());
+              });
           assertEquals(LongStream.rangeClosed(100001, 100000 + ++count).boxed().toList(), ids);
         }
         var all = new MatchingJobsRead.Where();
         all.and("id BETWEEN 100001 AND 100012");
         var ids = new ArrayList<Long>();
-        assertTrue(matchingRead.candidates(all, 4, false, (job, text) -> ids.add(job.id())).narrowed());
-        assertEquals(List.of(100001L,100002L,100003L,100004L), ids);
+        assertTrue(
+            matchingRead.candidates(all, 4, false, (job, text) -> ids.add(job.id())).narrowed());
+        assertEquals(List.of(100001L, 100002L, 100003L, 100004L), ids);
         assertFalse(matchingRead.newJobs(all, mark));
-        assertTrue(matchingRead.alertCandidates(all, mark.time(), 100000, 100012, 12, false).isEmpty());
+        assertTrue(
+            matchingRead.alertCandidates(all, mark.time(), 100000, 100012, 12, false).isEmpty());
       }
-      crawlerSql("""
+      crawlerSql(
+          """
           UPDATE jobs.jobs SET date_fact='{"kind":"posted","source":"heading","precision":"day"}'
           WHERE id=100008
           """);
       var changed = new MatchingJobsRead.Where();
       changed.and("id=100008");
       assertTrue(matchingRead.newJobs(changed, mark));
-      assertFalse(matchingRead.newJobs(changed, new MatchingJobsRead.Watermark(mark.time(), 100012)));
-      assertTrue(matchingRead.alertCandidates(changed, mark.time(), 100012, 100012, 1, false).isEmpty());
+      assertFalse(
+          matchingRead.newJobs(changed, new MatchingJobsRead.Watermark(mark.time(), 100012)));
+      assertTrue(
+          matchingRead.alertCandidates(changed, mark.time(), 100012, 100012, 1, false).isEmpty());
     } finally {
       matchingRead.configureReady("off");
     }
@@ -1208,8 +1221,34 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             search(
                 "\"experienceMin\":null,\"experienceMax\":null,\"locations\":[],\"remoteIndia\":false",
                 null));
-    System.out.println(
-        "20k broad page ms: " + Duration.ofNanos(System.nanoTime() - start).toMillis());
+    long broadMs = millisSince(start);
+    long scan = System.nanoTime();
+    long count =
+        jobs.read.queryForObject(
+            "SELECT count(publication_order) FROM " + Publication.PROJECTION, Long.class);
+    long scanMs = millisSince(scan);
+    assertTrue(count >= 20_005);
+    var report = new StringBuilder();
+    report.append("rows=").append(count).append(" projection_ms=").append(scanMs);
+    report.append(" broad_page_ms=").append(broadMs);
+    try {
+      for (String mode : List.of("off", "on")) {
+        matchingRead.configureReady(mode);
+        int[] rows = {0};
+        long before = System.nanoTime();
+        var where = new MatchingJobsRead.Where();
+        where.and("id BETWEEN 100001 AND 120005");
+        var batch =
+            matchingRead.candidates(where, FIXTURE_CAP, false, (job, text) -> rows[0]++);
+        report.append(" candidates_").append(mode).append("_ms=").append(millisSince(before));
+        assertTrue(batch.narrowed());
+        assertEquals(FIXTURE_CAP, rows[0]);
+      }
+    } finally {
+      matchingRead.configureReady("off");
+    }
+    java.nio.file.Files.writeString(
+        java.nio.file.Path.of("target/surefire-reports/publication-cost.txt"), report);
     assertEquals(true, broad.get("narrowed"));
     assertEquals(FIXTURE_CAP, ((Number) broad.get("snapshotCount")).intValue());
     assertEquals("120005", slugs(broad).getFirst());
@@ -2234,7 +2273,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             withoutTimesAndCursors(
                 (ObjectNode) Profiles.JSON.readTree(post(person, filters).body()));
         matchingRead.configureReady("on");
-        try (var gate = SqlGate.counter("FROM jobs.published_ready_matching_jobs WHERE true")) {
+        try (var gate = SqlGate.counter("FROM jobs.published_ready_matching_jobs JOIN publication_keys")) {
           assertEquals(
               expected,
               withoutTimesAndCursors(
@@ -2252,7 +2291,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
               "TRUNCATE jobs.ready_matching")) {
         clock.advance(Duration.ofSeconds(61));
         s.execute(damage);
-        try (var old = SqlGate.counter("FROM jobs.published_matching_jobs WHERE true")) {
+        try (var old = SqlGate.counter("FROM jobs.published_matching_jobs JOIN publication_keys")) {
           var result = page(person, filters);
           assertEquals(Set.of("100001", "100002"), Set.copyOf(slugs(result)));
           assertEquals("Synthetic engineer", card(result, "100002").get("title"));
@@ -2366,6 +2405,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertTrue(page.path("jobs").isArray(), page.toString());
     for (String varies : List.of("next", "prev", "snapshotAt")) page.remove(varies);
     for (var card : page.path("jobs")) {
+      assertTrue(card.path("publication").isObject());
+      ((ObjectNode) card).remove("publication"); // The golden predates the additive field.
       ((ObjectNode) card).remove("lastCheckedAt");
       var score = card.path("match").isObject() ? card.path("match") : card;
       if (score.has("experienceUnverified")) {

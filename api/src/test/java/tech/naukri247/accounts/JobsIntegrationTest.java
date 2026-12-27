@@ -166,7 +166,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
               "company",
               "domains",
               "applyUrl",
-              "postedAt", "publication",
+              "postedAt",
+              "publication",
               "locations",
               "experienceMin",
               "experienceMax",
@@ -455,7 +456,14 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         request.cookie(new Cookie("__Host-naukri247_session", token));
         var response = mvc.perform(request).andReturn().getResponse();
         assertEquals(200, response.getStatus(), response.getContentAsString());
+        assertArrayEquals(testCatalog.latest().legacyPayload(), response.getContentAsByteArray());
+        assertFalse(response.getContentAsString().contains("\"publication\""));
+        assertEquals(
+            testCatalog.latest().legacyDigest(), response.getHeader("X-Naukri247-Snapshot-SHA256"));
+        request.header("X-Naukri247-Publication", "1");
+        response = mvc.perform(request).andReturn().getResponse();
         assertArrayEquals(testCatalog.latest().payload(), response.getContentAsByteArray());
+        assertTrue(response.getContentAsString().contains("\"publication\""));
         assertEquals(401, get("/api/jobs/outage/catalog", null).statusCode());
         assertEquals(200, get("/api/auth/me", token).statusCode());
         assertEquals("hidden", testTracker.act(token, "9001", hide).get("visibility"));
@@ -1042,7 +1050,19 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
 
   @Test
   void publicationGrantsAreColumnOnly() throws Exception {
-    db.execute(Files.readString(Path.of("verify-publication-role.sql")));
+    String verify = Files.readString(Path.of("verify-publication-role.sql"));
+    db.execute(verify);
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"))) {
+      JobSeed.publicationAccess(c, false);
+      try {
+        assertThrows(DataAccessException.class, () -> db.execute(verify));
+        assertEquals(503, get("/api/jobs/9008", token).statusCode());
+        assertEquals(200, get("/api/jobs/9008/preview", null).statusCode());
+      } finally {
+        JobSeed.publicationAccess(c, true);
+      }
+      db.execute(verify);
+    }
   }
 
   @Test
@@ -1051,7 +1071,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
     assertNull(detail.get("postedAt"));
     assertEquals("first_seen", ((Map<?, ?>) detail.get("publication")).get("kind"));
     assertEquals("first_seen_at", ((Map<?, ?>) detail.get("publication")).get("source"));
-    assertEquals("legacy.posted_at", ((Map<?, ?>) json("/api/jobs/9015").get("publication")).get("source"));
+    assertEquals(
+        "legacy.posted_at", ((Map<?, ?>) json("/api/jobs/9015").get("publication")).get("source"));
   }
 
   @Test
@@ -1087,7 +1108,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
             "experienceMin",
             "experienceMax",
             "jobType",
-            "postedAt", "publication",
+            "postedAt",
+            "publication",
             "fresherFriendly",
             "fresherReason",
             "fresherTier",
@@ -1143,6 +1165,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
             FROM jobs.jobs CROSS JOIN generate_series(1, 23) AS n WHERE id = 9015
             """);
         JobSeed.confirmFixtures(c, 9101, 9123);
+        s.executeUpdate(
+            "UPDATE jobs.jobs SET posted_at='2020-01-02' WHERE id BETWEEN 9115 AND 9123");
         JobSeed.analyzePublishedJobs(c);
         db.execute("ANALYZE app.job_actions");
         String filter = "/api/jobs?fresher=1&type=internship&q=cursor+fixture";
@@ -1252,7 +1276,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
             "experienceMin",
             "experienceMax",
             "jobType",
-            "postedAt", "publication",
+            "postedAt",
+            "publication",
             "fresherFriendly",
             "fresherReason",
             "fresherTier",

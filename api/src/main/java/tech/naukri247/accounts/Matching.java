@@ -1283,7 +1283,11 @@ public class Matching {
 
   // Share the existing inclusive UTC cutoff with the pre-cap SQL filter.
   static Instant postedStart(SearchQuery search) {
-    return search.asOf().minusDays(search.postedWithinDays()).atStartOfDay(ZoneOffset.UTC).toInstant();
+    return search
+        .asOf()
+        .minusDays(search.postedWithinDays())
+        .atStartOfDay(ZoneOffset.UTC)
+        .toInstant();
   }
 
   static Instant postedEnd(SearchQuery search) {

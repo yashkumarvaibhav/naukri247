@@ -64,10 +64,15 @@ final class Tracker {
                          WHERE step.application_id=entry.id) <= ?, false)
              ELSE false END AS "suggestNoReply"
       """
-          .formatted(DISPLAY_DAY) + "," + Publication.COLUMNS + " ";
+              .formatted(DISPLAY_DAY)
+          + ","
+          + Publication.COLUMNS
+          + " ";
   private static final String ACTIVE_DETAILS =
       APPLICATIONS
-          + " LEFT JOIN " + Publication.PROJECTION + " ON dates.id=entry.job_id"
+          + " LEFT JOIN "
+          + Publication.PROJECTION
+          + " ON dates.id=entry.job_id"
           + " LEFT JOIN jobs.published_job_closures closure ON closure.id=entry.job_id"
           + " WHERE (closure.kept_until IS NULL OR closure.kept_until>?) AND entry.user_id=?";
   private static final String DETAILS =
@@ -117,7 +122,8 @@ final class Tracker {
         user ->
             db.query(
                 SUMMARY + ACTIVE_DETAILS + " ORDER BY updated_at DESC, entry.id",
-                ENTRY, today(INDIA).minusDays(30),
+                ENTRY,
+                today(INDIA).minusDays(30),
                 accounts.now(),
                 user));
   }
@@ -161,7 +167,8 @@ final class Tracker {
                 + ACTIVE_DETAILS
                 + " AND entry.id=?"
                 + (lock ? " FOR UPDATE OF entry" : " FOR SHARE OF entry"),
-            ENTRY, today(INDIA).minusDays(30),
+            ENTRY,
+            today(INDIA).minusDays(30),
             accounts.now(),
             user,
             id);

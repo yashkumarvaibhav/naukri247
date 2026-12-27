@@ -144,14 +144,19 @@ final class MatchingJobsRead {
           var args = new ArrayList<>(filters.args);
           args.add(cap + 1);
           int[] count = {0};
+          // Bound the companion to one narrow scan even when the planner underestimates
+          // both security-barrier views. The filters and evidence order precede the cap.
           read.query(
-              "SELECT id,posting,locations,experience_min,experience_max,"
+              "WITH publication_keys AS MATERIALIZED (SELECT id,posting,publication_order FROM "
+                  + Publication.PROJECTION
+                  + ") SELECT id,locations,experience_min,experience_max,posting,"
                   + facts(texts, filters.combined)
                   + " FROM "
                   + source
-                  + Publication.JOIN
+                  + " JOIN publication_keys USING (id)"
                   + filters.sql
-                  + Publication.ORDER + " LIMIT ?",
+                  + Publication.ORDER
+                  + " LIMIT ?",
               (RowCallbackHandler)
                   rs -> {
                     if (count[0]++ < cap)
@@ -173,7 +178,8 @@ final class MatchingJobsRead {
                 + currentView()
                 + Publication.JOIN
                 + filters.sql
-                + " AND NOT resolved_tech AND can_notify AND posting > ? AND discovery > ? AND id > ?)",
+                + " AND NOT resolved_tech AND can_notify AND posting > ? AND discovery > ? AND id >"
+                + " ?)",
             Boolean.class,
             args.toArray()));
   }
@@ -197,7 +203,7 @@ final class MatchingJobsRead {
   List<BrowseOpening> browseOpenings(Long[] ids, boolean texts, boolean combined) {
     if (ids.length == 0 || ids.length > Jobs.PAGE) return List.of();
     return read.query(
-        "SELECT id,posting,locations,experience_min,experience_max,"
+        "SELECT id,locations,experience_min,experience_max,posting,"
             + facts(texts, combined)
             + " FROM "
             + currentView()
@@ -251,7 +257,7 @@ final class MatchingJobsRead {
     // window by primary key for the cards, including a lookahead. If too many jobs
     // disappeared, use the original full seek in one statement for a consistent page.
     int window = 2 * Jobs.PAGE;
-    if ((ready || filters.combined || labels.enabled()) && ids.length - start > window) {
+    if (ids.length - start > window) {
       var nearby = seek(ids, start, window, filters, texts);
       if (nearby.size() > Jobs.PAGE) return nearby;
     }
