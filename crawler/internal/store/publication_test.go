@@ -2,11 +2,11 @@ package store
 
 import (
 	"fmt"
-	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
 	"testing"
 	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
 )
 
 func TestPublicationAssessment(t *testing.T) {
@@ -202,6 +202,10 @@ func TestCreationThresholdAcrossWindows(t *testing.T) {
 	src := platform.Posting{SourceJobID: "41", Title: ps[40].Title}
 	src.OfferDate(creation, "2024-01-01T20:00:00Z")
 	rows[0].Assess("lever", src)
+	if err := st.PlanPublication(ctx, rows); err != nil || !rows[0].CreationCluster || rows[0].EffectiveKind != "online_since" {
+		t.Fatal(rows, err)
+	}
+	check(0)
 	if err := st.ApplyPublicationWindow(ctx, rows); err != nil {
 		t.Fatal(err)
 	}
@@ -215,5 +219,86 @@ func TestCreationThresholdAcrossWindows(t *testing.T) {
 	for range 2 {
 		applyQuill(t, st, board, ps...)
 		check(5)
+	}
+}
+
+func TestStoredOnlyPublicationAndUndoConflict(t *testing.T) {
+	st := testStore(t)
+	ctx := t.Context()
+	in := quillBoard(t, st, "lever")
+	board := seed.Board{Company: in.Company, Platform: in.Platform, Domain: "quill.test", Token: "quill"}
+	first, second, relative := quillJob(1, "Software Engineer"), quillJob(2, "Data Engineer"), quillJob(3, "Developer")
+	first.Plain = "Posted on 2024-02-29\nUpdated 2025-01-01"
+	second.Plain = "Published: 2024-01-02"
+	relative.Plain = "Posted 2 days ago"
+	applyQuill(t, st, in, first, second, relative)
+	run := func(apply bool) []PublicationRow {
+		rows, err := st.StoredPublication(ctx, board, in.BoardID, 0, 3, apply)
+		if err != nil || len(rows) != 3 {
+			t.Fatal(rows, err)
+		}
+		return rows
+	}
+	preview := run(false)
+	counts := CountPublication(board.Platform, preview)
+	if counts.Kind["posted"] != 2 || counts.Kind["first_seen"] != 1 || counts.Evidence["text.label"] != 2 || counts.Status["unsupported"] != 1 {
+		t.Fatal(counts)
+	}
+	snapshot := func() string {
+		var value string
+		if err := st.pool.QueryRow(ctx, `SELECT jsonb_agg(jsonb_build_array(j.id,j.updated_at,j.first_seen_at,s.id,s.last_seen_at,s.apply_url,s.missed_runs,s.content_hash,b.last_ok_at,b.etag,j.description_hash) ORDER BY s.id)::text FROM jobs.jobs j JOIN jobs.job_sources s ON j.id=s.job_id JOIN jobs.boards b ON b.id=s.board_id`).Scan(&value); err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	old := snapshot()
+	applied := run(true)
+	id := applied[0].BatchID
+	if id == 0 || applied[1].BatchID != id || run(true)[0].BatchID != 0 || snapshot() != old {
+		t.Fatal(applied)
+	}
+	if err := st.ApplyPublicationWindow(ctx, preview); err == nil {
+		t.Fatal("stale preview succeeded")
+	}
+	if _, err := st.pool.Exec(ctx, "UPDATE jobs.job_search SET posted_on=NULL WHERE job_id=$1", applied[1].JobID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UndoPublication(ctx, in.BoardID, id); err == nil {
+		t.Fatal("stale undo succeeded")
+	}
+	if run(false)[0].Status != "unchanged" {
+		t.Fatal("partial rollback")
+	}
+	if _, err := st.pool.Exec(ctx, "UPDATE jobs.job_search SET posted_on=DATE '2024-01-02' WHERE job_id=$1", applied[1].JobID); err != nil {
+		t.Fatal(err)
+	}
+	n, err := st.UndoPublication(ctx, in.BoardID, id)
+	if n != 2 || err != nil || snapshot() != old || run(false)[0].Status != "fill" {
+		t.Fatal(n, err)
+	}
+}
+
+func TestCreationFirstSeenAndStrength(t *testing.T) {
+	first := *platform.PublicationTime("2024-01-01T01:00:00Z")
+	for _, source := range []string{"lever.createdAt", "careerpage.createdAt", "created_at", "jsonld.createdAt"} {
+		p := platform.Posting{Title: "Developer", SourceJobID: "A"}
+		r := PublicationRow{FirstSeen: first, SourceJobID: "A", title: p.Title}
+		p.OfferDate(source, "2024-01-01T02:00:00Z")
+		r.Assess(platform.Ashby, p)
+		if r.Status != "after_first_seen" {
+			t.Fatal(source, r)
+		}
+		p = platform.Posting{Title: "Developer", SourceJobID: "A"}
+		p.OfferDate(source, "2023-10-10")
+		r.Assess(platform.Lever, p)
+		if r.Status != "fill" || !r.Fact.Creation {
+			t.Fatal(r)
+		}
+		r.Stored, r.SourceDate, r.StoredFact, r.SourceFact = r.Proposed, r.Proposed, r.Fact, r.Fact
+		p.OfferDate("publishedAt", "2023-10-10")
+		r.Assess(platform.Lever, p)
+		if !r.Eligible() || r.Fact.Creation {
+			t.Fatal("stronger date not restored", r)
+		}
 	}
 }

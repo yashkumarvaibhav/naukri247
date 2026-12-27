@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/net/html"
 )
 
 func TestPublicationEvidence(t *testing.T) {
@@ -242,6 +244,31 @@ func TestCreationOnlyOnJobRecord(t *testing.T) {
 		p.OfferDate("datePosted", "2024-02-02")
 		if f := p.ResolveDate(time.Time{}); f == nil || f.Creation || f.Source != "datePosted" {
 			t.Fatal(field, f)
+		}
+	}
+}
+
+func TestSingleJobMetadataAndUnrelatedCreation(t *testing.T) {
+	for _, tc := range []struct{ body, want string }{
+		{`<meta property="article:published_time" content="2023-04-05"><h1>Data Engineer</h1>`, "2023-04-05"},
+		{`<meta itemprop="datePublished" content="2023-04-05"><h1>Data Engineer</h1>`, "2023-04-05"},
+		{`<meta property="article:modified_time" content="2023-04-05"><h1>Data Engineer</h1>`, ""},
+		{`<h1>Data Engineer</h1><script>{"company":{"id":"42","createdAt":"2011-01-02"},"template":{"id":"42","createdAt":"2012-01-02"}}</script>`, ""},
+		{`<h1>Data Engineer</h1><script>{"job":{"id":"42","title":"Data Engineer","created_at":"2021-11-20"}}</script>`, "2021-11-20"},
+		{`<h1>Data Engineer</h1><script>{"job":{"id":"43","title":"Data Engineer","created_at":"2021-11-20"}}</script>`, ""},
+	} {
+		p := Posting{Title: "Data Engineer", SourceJobID: "42", ApplyURL: "https://jobs.example/jobs/42"}
+		doc, err := html.Parse(strings.NewReader(tc.body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.CareerDates(doc)
+		got := ""
+		if f := p.ResolveDate(time.Time{}); f != nil {
+			got = f.Date
+		}
+		if got != tc.want {
+			t.Errorf("%s got %s want %s", tc.body, got, tc.want)
 		}
 	}
 }
