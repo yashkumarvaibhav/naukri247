@@ -121,7 +121,14 @@ func hasAction(n *html.Node) bool {
 func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*section {
 	s := &section{}
 	all := []*section{s}
-	walk(root, func(n *html.Node) bool {
+	entries := make(map[*html.Node]jobCard)
+	for _, c := range cards {
+		if c.bounded {
+			entries[c.root] = c
+		}
+	}
+	var visit func(*html.Node) bool
+	visit = func(n *html.Node) bool {
 		if split && s.name != "" && n.Type == html.ElementNode && n.Data == "script" {
 			s.scripts = append(s.scripts, n)
 			return false
@@ -152,6 +159,27 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 		if n.Type != html.ElementNode {
 			return true
 		}
+		if split && !s.card.bounded {
+			c := entries[n]
+			if accordionItem.MatchString(attr(n, "class")) {
+				c = accordionCard(n, cards)
+			}
+			if c.heading != nil {
+				// Read this subtree once. Resume outside it without an open job
+				// that could acquire the next entry's label, action or facts.
+				s = &section{heading: c.heading, card: c, name: c.info.title, exp: c.info.exp, titlePlace: c.info.place}
+				all = append(all, s)
+				for child := n.FirstChild; child != nil; child = child.NextSibling {
+					walk(child, visit)
+				}
+				s = all[0]
+				return false
+			}
+		}
+		if s.card.bounded && n == s.heading {
+			s.dates.HeadingDate(n)
+			return false
+		}
 		if n.PrevSibling != nil && n.PrevSibling.Type == html.ElementNode {
 			switch n.PrevSibling.Data {
 			case "dt", "th":
@@ -172,11 +200,14 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 		if hasAction(n) {
 			s.action = true
 		}
-		if split && heading.MatchString(n.Data) && simple(n) {
+		if split && !s.card.bounded && heading.MatchString(n.Data) && simple(n) {
 			value := visible(n)
 			info := parseTitle(value)
+			if info.title == "" && inlineShort(n, value) {
+				info.title = value
+			}
 			c := cards[n]
-			if info.title != "" && filterHeading(n) {
+			if info.title != "" && (filterHeading(n) || bracketCount.MatchString(info.title)) {
 				info = titleInfo{}
 			}
 			// Description labels introduce the body of this card. A role
@@ -231,7 +262,8 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 			s.body.WriteString(": ")
 		}
 		return true
-	})
+	}
+	walk(root, visit)
 	return all
 }
 

@@ -22,6 +22,8 @@ type jobCard struct {
 	link          string
 	optional      bool // Apply action, as opposed to a description link
 	whole         bool
+	alternate     bool // www variant used for comparison only
+	bounded       bool // complete entry with a known end, including inline content
 }
 
 // A card supplies a real title. Slug discovery's word overlap would also
@@ -72,7 +74,7 @@ func filterHeading(n *html.Node) bool {
 		if parent.Data == "body" || parent.Data == "main" {
 			break
 		}
-		if filterControl(parent) {
+		if filterControl(parent) || attr(parent, "aria-live") != "" && parent.Parent != nil && isHeading(parent.Parent) {
 			return true
 		}
 	}
@@ -125,7 +127,20 @@ func findCard(a *html.Node, raw string, page bool) jobCard {
 	}
 	base, _ := url.Parse(raw)
 	u, _ := url.Parse(link)
-	if link == "" || !strings.EqualFold(u.Host, base.Host) || badPath.MatchString(u.Path) || normalize.ApplyURL(link) == normalize.ApplyURL(raw) || page && formPath.MatchString(u.Path) {
+	alternate := false
+	if page && (link == "" || !strings.EqualFold(u.Host, base.Host)) {
+		// A www variant can identify another rendering. It cannot authorize a
+		// new destination: pageCards requires a matching same-origin link.
+		if v, err := base.Parse(attr(a, "href")); err == nil && (v.Scheme == "http" || v.Scheme == "https") && !strings.EqualFold(v.Host, base.Host) &&
+			strings.TrimPrefix(strings.ToLower(v.Host), "www.") == strings.TrimPrefix(strings.ToLower(base.Host), "www.") {
+			v.Host = base.Host
+			link = resolve(raw, v.String())
+			u, _ = url.Parse(link)
+			alternate = true
+		}
+	}
+	download := page && detail && link != "" && documentPath.MatchString(u.Path)
+	if link == "" || page && strings.EqualFold(u.Path, "/cdn-cgi/l/email-protection") || !strings.EqualFold(u.Host, base.Host) || badPath.MatchString(u.Path) || normalize.ApplyURL(link) == normalize.ApplyURL(raw) || page && formPath.MatchString(u.Path) {
 		link = ""
 	}
 	if link == "" && (titleLink || overlay) {
@@ -170,16 +185,16 @@ func findCard(a *html.Node, raw string, page bool) jobCard {
 			}
 			value := visible(v)
 			info := parseTitle(value)
-			if page && filterHeading(v) {
+			if page && (filterHeading(v) || bracketCount.MatchString(info.title)) {
 				return false
 			}
 			if info.title != "" {
 				if page && len(strong) > 0 && cardTitleKey(strong[0].info.title) == cardTitleKey(info.title) {
 					return false
 				}
-				strong = append(strong, jobCard{root: n, heading: v, info: info, link: link, optional: optional || whole, whole: whole})
+				strong = append(strong, jobCard{root: n, heading: v, info: info, link: link, alternate: alternate, optional: optional || whole, whole: whole})
 			} else if possibleShortTitle(v.Data, value, page) && (!page || !descriptionLabel.MatchString(value) && !genericHeading.MatchString(value) && !duties.MatchString(value)) {
-				weak = append(weak, jobCard{root: n, heading: v, info: titleInfo{title: value}, link: link, optional: optional || whole, whole: whole})
+				weak = append(weak, jobCard{root: n, heading: v, info: titleInfo{title: value}, link: link, alternate: alternate, optional: optional || whole, whole: whole})
 			}
 			return false
 		})
@@ -193,11 +208,18 @@ func findCard(a *html.Node, raw string, page bool) jobCard {
 			if overlay && !independentFacts(strong[0]) {
 				return jobCard{}
 			}
-			return strong[0]
+			c := strong[0]
+			c.bounded = page && (download || n.Data == "article" || n.Data == "li" || n.Data == "tr")
+			return c
 		}
 		if len(weak) == 1 && !titleLink && !overlay {
 			if !page && cardFacts(n) {
 				return weak[0]
+			}
+			if download && isHeading(weak[0].heading) && shortWithFacts(weak[0].heading, weak[0].info.title, n) {
+				c := weak[0]
+				c.bounded = true
+				return c
 			}
 			if page && link != "" && fallback.heading == nil && independentFacts(weak[0]) {
 				fallback = weak[0]
@@ -212,6 +234,7 @@ func findCard(a *html.Node, raw string, page bool) jobCard {
 
 func pageCards(root *html.Node, raw string) map[*html.Node]jobCard {
 	found := map[*html.Node]jobCard{}
+	direct := map[string]string{}
 
 	walk(root, func(n *html.Node) bool {
 		if ignored(n) || filterControl(n) {
@@ -219,6 +242,9 @@ func pageCards(root *html.Node, raw string) map[*html.Node]jobCard {
 		}
 		if n.Type == html.ElementNode && n.Data == "a" {
 			if c := findCard(n, raw, true); c.heading != nil {
+				if c.link != "" && !c.alternate {
+					direct[cardURLKey(c.link)] = c.link
+				}
 				old, ok := found[c.heading]
 				if !ok || old.link == "" || c.link != "" && !c.optional {
 					found[c.heading] = c
@@ -228,6 +254,12 @@ func pageCards(root *html.Node, raw string) map[*html.Node]jobCard {
 		}
 		return true
 	})
+	for h, c := range found {
+		if c.alternate {
+			c.link = direct[cardURLKey(c.link)]
+			found[h] = c
+		}
+	}
 	return found
 }
 

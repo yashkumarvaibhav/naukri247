@@ -133,3 +133,24 @@ func TestEquivalentCardLinks(t *testing.T) {
 	r := parse(t, "page", list, map[string]string{cardHost + "/job/12": fullRole("Crane Developer")})
 	checkLayout(t, r, []layoutRow{{"Crane Developer", cardHost + "/job/12", "Mumbai", "4-6 years", 95}})
 }
+
+func TestLocalCardEvidence(t *testing.T) {
+	const list = `<article><h3>Cloud Engineer</h3><p>Location: Pune</p><button>Apply</button></article>
+ <article><h3>Opaline</h3><p>3 years</p><p>Kochi</p><button>Apply</button></article>
+ <div class="accordion-item"><div class="accordion-header"><h4>Delhi</h4><h3>Rail Engineer</h3>
+ <a>View More</a></div><div class="accordion-content"><p>Requirements: Inspect the bridges.</p></div></div>
+ <div class="accordion-item"><div class="accordion-header"><h4>Goa</h4><h3>Boat Engineer</h3>
+ <a href="mailto:">Apply</a></div><div class="accordion-content"><p>Responsibilities: Inspect the boats.</p></div></div>`
+	r := parse(t, "page", list, nil)
+	checkLayout(t, r, []layoutRow{
+		{"Cloud Engineer", base, "Pune", "", 18},
+		{"Opaline", base, "Kochi", "3 years", 18},
+		{"Rail Engineer", base, "Delhi", "", 46},
+		{"Boat Engineer", base, "Goa", "", 42},
+	})
+	for i, text := range []string{"Opaline", "bridges", "boats"} {
+		if strings.Contains(r.Postings[i].DescriptionPlain, text) {
+			t.Errorf("row %d includes %q", i, text)
+		}
+	}
+}
