@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
 
 // Exact sizes after folding layout whitespace catch both clipped descriptions
@@ -11,6 +13,21 @@ import (
 type expectedEntry struct {
 	title string
 	size  int
+}
+
+// Keep the structured failure summary limited to invented fixture metadata.
+func reportRoster(t *testing.T, result *platform.Result) {
+	t.Helper()
+	t.Cleanup(func() {
+		if !t.Failed() {
+			return
+		}
+		var rows []string
+		for _, p := range result.Postings {
+			rows = append(rows, fmt.Sprintf("%s (%d, %s, %s, shared=%v)", p.Title, len(strings.Join(strings.Fields(p.DescriptionPlain), " ")), strings.Join(locationTexts(p), "|"), p.Experience, p.SharedApply))
+		}
+		fmt.Printf("::error title=%s::%s\n", t.Name(), strings.Join(rows, " / "))
+	})
 }
 
 func TestCompleteCardLists(t *testing.T) {
@@ -52,10 +69,12 @@ func TestCompleteCardLists(t *testing.T) {
 					return []byte(layout(t, tc.name+"-list")), nil
 				}
 				if tc.name != "slides" || !strings.HasPrefix(u, cardHost+"/career-list/job-details/") {
+					fmt.Printf("::error title=%s::unexpected read %s\n", t.Name(), u)
 					t.Fatalf("unexpected page %s", u)
 				}
 				return []byte("<main>Unavailable</main>"), nil
 			})
+			reportRoster(t, &r)
 			if err != nil || len(r.Postings) != len(tc.rows) {
 				t.Fatalf("got %d rows, want %d, err %v", len(r.Postings), len(tc.rows), err)
 			}
@@ -107,11 +126,13 @@ func TestFeaturedAndTable(t *testing.T) {
 		}
 		page, ok := pages[u]
 		if !ok {
+			fmt.Printf("::error title=%s::unexpected or repeated read %s\n", t.Name(), u)
 			t.Fatalf("unexpected or repeated read %q", u)
 		}
 		delete(pages, u)
 		return []byte(page), nil
 	})
+	reportRoster(t, &r)
 	if err != nil || len(pages) != 0 {
 		t.Fatalf("err=%v, missing %d detail reads", err, len(pages))
 	}
@@ -122,6 +143,7 @@ func TestDistinctPanelTitles(t *testing.T) {
 	const list = `<article><h3>Ice Analyst</h3><p>Pune</p><button aria-controls="more">Description</button><button>Apply</button></article>
  <div id="more" role="dialog"><h3>Rain Analyst</h3><p>Requirements: measure rainfall daily.</p><button>Apply</button></div>`
 	r := parse(t, "page", list, nil)
+	reportRoster(t, &r)
 	if len(r.Postings) != 2 || r.Postings[0].Title != "Ice Analyst" || strings.Contains(r.Postings[0].DescriptionPlain, "rainfall") || r.Postings[1].Title != "Rain Analyst" {
 		t.Fatal("unrelated headings joined")
 	}
@@ -131,6 +153,7 @@ func TestEquivalentCardLinks(t *testing.T) {
 	const list = `<article><h3>Crane Developer</h3><p>Pune</p><a href="http://www.jobs.lilac.example/job/12/">Apply</a></article>
  <li><a href="/job/12"></a><h3>Crane Developer</h3><p>Pune</p></li>`
 	r := parse(t, "page", list, map[string]string{cardHost + "/job/12": fullRole("Crane Developer")})
+	reportRoster(t, &r)
 	checkLayout(t, r, []layoutRow{{"Crane Developer", cardHost + "/job/12", "Mumbai", "4-6 years", 95}})
 }
 
@@ -142,6 +165,7 @@ func TestLocalCardEvidence(t *testing.T) {
  <div class="accordion-item"><div class="accordion-header"><h4>Goa</h4><h3>Boat Engineer</h3>
  <a href="mailto:">Apply</a></div><div class="accordion-content"><p>Responsibilities: Inspect the boats.</p></div></div>`
 	r := parse(t, "page", list, nil)
+	reportRoster(t, &r)
 	checkLayout(t, r, []layoutRow{
 		{"Cloud Engineer", base, "Pune", "", 18},
 		{"Opaline", base, "Kochi", "3 years", 18},
