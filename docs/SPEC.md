@@ -489,8 +489,17 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   `jobs.published_matching_jobs` or `jobs.published_ready_matching_jobs`. Use
   `d.id=q.job_id` for crawler-side `jobs.job_search q`. This security-barrier
   view returns one row per visible job. Keep current columns, filters and grants on the
-  existing views. Before 048 use today's fields. After 048 the API role gets SELECT
-  on just the companion columns if present at migration time.
+  existing views. Migration 048 leaves the companion private until the API rollout
+  adds this view and function to its access policy. The jobs owner then grants only the
+  following permissions. Keep existing reads until both installation and grants are confirmed.
+
+  ```sql
+  GRANT EXECUTE ON FUNCTION jobs.creation_day_threshold() TO naukri247_api;
+  GRANT SELECT (id,date_kind,date_source,date_value,date_precision,approximate,
+                first_seen_at,publication_instant,observed_at,after_first_seen,creation_cluster,
+                raw_posted_at,effective_posted_at,posted_within_eligible,freshness_eligible,newness_eligible)
+    ON jobs.published_job_dates TO naukri247_api;
+  ```
 
   | Column | Type | Meaning |
   |---|---|---|

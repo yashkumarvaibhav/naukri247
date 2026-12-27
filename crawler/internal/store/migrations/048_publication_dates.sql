@@ -53,14 +53,9 @@ SELECT j.id,
        NOT clustered AND NOT late AND coalesce(j.date_fact->>'kind','') <> 'online_since' AS newness_eligible
 FROM eligible j;
 REVOKE ALL ON jobs.published_job_dates FROM PUBLIC;
-DO $$ BEGIN
-    IF to_regrole('naukri247_api') IS NOT NULL THEN
-        GRANT SELECT (id,date_kind,date_source,date_value,date_precision,approximate,
-                      first_seen_at,publication_instant,observed_at,after_first_seen,creation_cluster,
-                      raw_posted_at,effective_posted_at,posted_within_eligible,freshness_eligible,newness_eligible)
-        ON jobs.published_job_dates TO naukri247_api;
-    END IF;
-END $$;
+-- The deployed API has a closed relation allowlist. Coordinate the column
+-- grant with the later API change (SPEC section 4), not crawler installation.
+REVOKE ALL ON FUNCTION jobs.creation_day_threshold() FROM PUBLIC;
 
 -- Small before-images only. No job bodies or addresses. Losing even one
 -- source must fail the batch comparison, so do not cascade these rows.
