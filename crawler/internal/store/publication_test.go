@@ -417,3 +417,85 @@ func publicationFailure(t *testing.T) {
 	}
 	fmt.Printf("::error title=%s::Synthetic publication fixture failed\n", t.Name())
 }
+
+func TestOriginalVersusRepostAfterCreation(t *testing.T) {
+	defer publicationFailure(t)
+	first := *platform.PublicationTime("2024-06-10T03:00:00Z")
+	var created platform.Posting
+	created.OfferDate("lever.createdAt", "2024-01-01")
+	basis := created.ResolveDate(first)
+	for _, tc := range []struct{ source, day, status string }{
+		{"original.firstPublishedAt", "2024-02-01", "stronger"},
+		{"original.firstPublishedAt+reposted", "2024-02-01", "stronger"},
+		{"datePosted+reposted", "2024-03-01", "conflict"},
+		{"ashby.publishedAt", "2024-03-01", "conflict"},
+		{"original.firstPublishedAt", "2024-06-10T03:01:00Z", "after_first_seen"},
+	} {
+		p := platform.Posting{SourceJobID: "42", Title: "Engineer"}
+		p.OfferDate(tc.source, tc.day)
+		r := PublicationRow{SourceJobID: p.SourceJobID, title: p.Title, FirstSeen: first, Stored: created.PostedAt, SourceDate: created.PostedAt, StoredFact: basis, SourceFact: basis}
+		r.Assess(platform.Lever, p)
+		if r.Status != tc.status {
+			t.Errorf("%s got %s want %s", tc.source, r.Status, tc.status)
+		}
+		row := Posting{PostedAt: p.PostedAt, DateFact: p.ResolveDate(first)}
+		row.resolveSource(platform.Lever, existingSource{FirstSeen: first, SourceDate: created.PostedAt, SourceFact: basis}, time.Now())
+		if tc.status == "stronger" {
+			if !sameDate(row.PostedAt, p.PostedAt) || row.DateFact.Creation {
+				t.Error(tc, "missing original")
+			}
+		} else if !sameDate(row.PostedAt, created.PostedAt) || !row.DateFact.Creation {
+			t.Error(tc, "creation advanced")
+		}
+	}
+	var original platform.Posting
+	original.OfferDate("original.firstPublishedAt", "2024-02-01")
+	var earlier platform.Posting
+	earlier.OfferDate("datePosted", "2024-01-20")
+	at, f := chooseDate(earlier.PostedAt, earlier.ResolveDate(first), original.PostedAt, original.ResolveDate(first))
+	if !sameDate(at, earlier.PostedAt) || f.Source != "datePosted" {
+		t.Fatal("true earlier posting overwritten")
+	}
+}
+
+func TestOriginalPublicationRecoveryAndRepeat(t *testing.T) {
+	defer publicationFailure(t)
+	st := testStore(t)
+	ctx := t.Context()
+	in := quillBoard(t, st, platform.Lever)
+	b := seed.Board{Company: in.Company, Domain: "quill.test", Platform: in.Platform, Token: "quill"}
+	post := quillJob(1, "Engineer")
+	src := platform.Posting{SourceJobID: post.SourceJobID, Title: post.Title}
+	src.OfferDate("lever.createdAt", "2024-01-02")
+	post.DateFact, post.PostedAt = src.ResolveDate(time.Time{}), src.PostedAt
+	applyQuill(t, st, in, post)
+	src.OfferDate("original.firstPublishedAt", "2024-02-03")
+	src.OfferDate("publishedAt", "2024-03-04")
+	for _, status := range []string{"stronger", "unchanged"} {
+		rows, err := st.PublicationWindow(ctx, b, in.BoardID, 0, 1)
+		if err != nil || len(rows) != 1 {
+			t.Fatal(rows, err)
+		}
+		rows[0].Assess(in.Platform, src)
+		if rows[0].Status != status {
+			t.Fatal(status, rows)
+		}
+		if err := st.ApplyPublicationWindow(ctx, rows); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Neither a later repost nor a later omission may advance the original.
+	src = platform.Posting{}
+	src.OfferDate("publishedAt", "2024-04-05")
+	post.DateFact, post.PostedAt = src.ResolveDate(time.Time{}), src.PostedAt
+	applyQuill(t, st, in, post)
+	post.DateFact, post.PostedAt = nil, nil
+	applyQuill(t, st, in, post)
+	var ok bool
+	err := st.pool.QueryRow(ctx, `SELECT d.date_source='original.firstPublishedAt+reposted' AND d.date_value=DATE '2024-02-03'
+ AND d.effective_posted_at=s.source_posted_at AND q.posted_on=d.date_value AND NOT d.creation_cluster
+ FROM jobs.published_job_dates d JOIN jobs.job_sources s ON s.job_id=d.id JOIN jobs.job_search q ON q.job_id=d.id`).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+}
