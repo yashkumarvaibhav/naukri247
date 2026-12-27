@@ -413,7 +413,9 @@ func (src Source) inline(body []byte, raw string, get loader) (platform.Result, 
 		pending = append(pending, s.card)
 		out.Postings = append(out.Postings, p)
 	}
-	src.enrichCards(out.Postings, pending, root, get)
+	if err := src.enrichCards(&out, pending, root, get); err != nil {
+		return platform.Result{}, err
+	}
 	if len(out.Postings) == 0 && (len(parts) > 1 || !empty.MatchString(parts[0].body.String())) {
 		return out, platform.ErrInvalidPortal
 	}

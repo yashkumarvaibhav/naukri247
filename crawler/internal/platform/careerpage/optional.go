@@ -14,7 +14,8 @@ import (
 
 // Keep the listing intact until all responses are known. A generic page
 // sometimes displays the same vacancy at every URL, including its own.
-func (s Source) enrichCards(rows []platform.Posting, cards []jobCard, list *html.Node, get loader) {
+func (s Source) enrichCards(out *platform.Result, cards []jobCard, list *html.Node, get loader) error {
+	rows := out.Postings
 	type proof struct {
 		row         int
 		detail      platform.Posting
@@ -24,7 +25,6 @@ func (s Source) enrichCards(rows []platform.Posting, cards []jobCard, list *html
 	owners := map[string]string{}
 	listFingerprint := responseFingerprint(list)
 	attempts := 0
-	stopped := false
 	for i, card := range cards {
 		if card.link == "" {
 			continue
@@ -49,14 +49,20 @@ func (s Source) enrichCards(rows []platform.Posting, cards []jobCard, list *html
 				continue
 			}
 		}
-		if stopped || !s.reserve(&attempts) {
-			s.retainCard(inline, card, stopped)
+		if out.DetailStop != nil || !s.reserve(&attempts) {
+			s.retainCard(inline, card, out.DetailStop != nil)
 			continue
 		}
 		body, err := get(card.link)
 		if err != nil {
+			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+				return err
+			}
 			if stopOptional(err) {
-				stopped = true
+				out.DetailStop = err
+				if s.StopDetails != nil {
+					s.StopDetails()
+				}
 			}
 			s.retainCard(inline, card, true)
 			continue
@@ -87,6 +93,7 @@ func (s Source) enrichCards(rows []platform.Posting, cards []jobCard, list *html
 			rows[p.row] = p.detail
 		}
 	}
+	return nil
 }
 
 func (s Source) retainCard(inline *platform.Posting, card jobCard, unavailable bool) {
@@ -123,7 +130,7 @@ func stopOptional(err error) bool {
 	var status *httpclient.StatusError
 	var challenge *httpclient.ChallengeError
 	var cooldown *httpclient.FamilyCooldownError
-	return errors.Is(err, context.Canceled) || errors.Is(err, httpclient.ErrRobotsDisallowed) ||
+	return errors.Is(err, httpclient.ErrRobotsDisallowed) ||
 		errors.Is(err, httpclient.ErrRobotsUnavailable) || errors.Is(err, httpclient.ErrForbidden) ||
 		errors.Is(err, httpclient.ErrRetryAfterTooLong) || errors.Is(err, httpclient.ErrRetriesExhausted) ||
 		errors.As(err, &challenge) || errors.As(err, &cooldown) ||

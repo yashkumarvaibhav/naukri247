@@ -20,8 +20,9 @@ const MaxDetails = 40
 
 type Source struct {
 	// Known matches the last proven list signature, including cached exclusions.
-	Known      func(*platform.Posting) bool
-	TakeDetail func() bool
+	Known       func(*platform.Posting) bool
+	TakeDetail  func() bool
+	StopDetails func() // close the shared employer budget on refusal
 	// Retain restores a previously proved detail after an inconclusive
 	// optional read. Its old signature is left in place for a future retry.
 	Retain func(*platform.Posting) bool
@@ -54,7 +55,7 @@ func (s Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Boar
 	if err != nil || override.Scheme != "http" || override.Hostname() != "127.0.0.1" || override.User != nil || override.Port() == "" {
 		ctx = httpclient.WithPublicPeers(ctx)
 	}
-	return s.read(b, func(raw string) ([]byte, error) {
+	result, err := s.read(b, func(raw string) ([]byte, error) {
 		u, err := url.Parse(raw)
 		if err != nil {
 			return nil, err
@@ -70,6 +71,10 @@ func (s Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Boar
 		}
 		return res.Body, nil
 	})
+	if b.Site == "page" && ctx.Err() != nil {
+		return platform.Result{}, ctx.Err()
+	}
+	return result, err
 }
 
 // Details are proved before exposing the result to either admission or expiry.
@@ -84,6 +89,9 @@ type loader func(string) ([]byte, error)
 func Read(b platform.Board, get loader) (platform.Result, error) {
 	return Source{}.read(b, func(u string) ([]byte, error) {
 		data, err := get(u)
+		if b.Site == "page" && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
+			return nil, err
+		}
 		if err != nil && u != b.Token {
 			return nil, fmt.Errorf("%w: %v", ErrMissingFile, err)
 		}

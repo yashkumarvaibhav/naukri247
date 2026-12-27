@@ -863,7 +863,9 @@ func (opt Options) ownPage(b seed.Board, history sourceHistory) careerpage.Sourc
 	}
 	if opt.careerDetails != nil {
 		counter, _ := opt.careerDetails.LoadOrStore(strings.ToLower(b.Domain), new(atomic.Int64))
-		source.TakeDetail = func() bool { return counter.(*atomic.Int64).Add(1) <= careerpage.MaxDetails }
+		used := counter.(*atomic.Int64)
+		source.TakeDetail = func() bool { return used.Add(1) <= careerpage.MaxDetails }
+		source.StopDetails = func() { used.Store(careerpage.MaxDetails) }
 	}
 	return source
 }

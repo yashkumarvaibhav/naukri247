@@ -314,6 +314,8 @@ type Posting struct {
 
 // Result is one board fetch.
 type Result struct {
+	// DetailStop explains why optional job pages stopped after a successful list.
+	DetailStop     error  `json:"-"`
 	SFListIssue    string `json:"-"` // incomplete SuccessFactors page, safe for the board line
 	Postings       []Posting
 	ETag           string
