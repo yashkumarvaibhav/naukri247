@@ -107,8 +107,14 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	if p.NeedsDetail && strings.TrimSpace(htmltext.ToText(record.Description)) == "" {
 		return fmt.Errorf("%w: zohorecruit detail has no description", platform.ErrInvalidPortal)
 	}
-	record.dates(p)
-	p.DetailDates(res.Body)
+	if record.Publish != nil && record.Publish.explicit && !record.Publish.value || record.PostingTitle != "" && !strings.EqualFold(strings.TrimSpace(record.PostingTitle), strings.TrimSpace(p.Title)) {
+		p.DateConflict = true
+	} else {
+		record.dates(p)
+		if !record.multi {
+			p.DetailDates(res.Body)
+		}
+	}
 	if !p.NeedsDetail {
 		return nil
 	}
@@ -299,6 +305,7 @@ func (f *flexBool) UnmarshalJSON(b []byte) error {
 }
 
 type job struct {
+	multi bool
 	platform.PublicationAliases
 	FirstPublished  string `json:"firstPublishedAt"`
 	DatePosted      string `json:"datePosted"`
@@ -451,6 +458,7 @@ func detailRecord(body []byte, wantID string) (job, error) {
 			return job{}, fmt.Errorf("%w: zohorecruit detail repeats the listing id", platform.ErrInvalidPortal)
 		}
 		copied := found[i]
+		copied.multi = len(found) != 1
 		match = &copied
 	}
 	if match == nil {

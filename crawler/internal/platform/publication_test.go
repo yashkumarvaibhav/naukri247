@@ -192,3 +192,27 @@ func TestCreationIsNotGenericPublication(t *testing.T) {
 		t.Fatal(p)
 	}
 }
+
+func TestObservedAgesAndJobText(t *testing.T) {
+	now := time.Date(2025, 3, 9, 20, 10, 0, 0, time.UTC)
+	for _, tc := range []struct{ text, kind, day, precision string }{
+		{"Posted 2 days ago", "posted", "2025-03-08", "day"},
+		{"Published 2 weeks ago", "posted", "2025-02-24", "week"},
+		{"Posted 30+ Days Ago", "online_since", "2025-02-08", "day"},
+		{"Posted 4 hours ago", "posted", "2025-03-09", "day"},
+		{"Posted Yesterday", "posted", "2025-03-09", "day"},
+		{"Updated 4 days ago", "", "", ""}, {"Posted 99999 days ago", "", "", ""},
+		{"Posted 3 days ago\nPosted 8 days ago", "", "", ""},
+		{"Joining date: 2025-02-01", "", "", ""}, {"Posted: 04/05/2024", "", "", ""},
+	} {
+		p := Posting{Title: "Engineer", DescriptionPlain: tc.text}
+		fact := p.ResolveDate(now)
+		if p.PostedAt != nil || tc.kind == "" && fact != nil || tc.kind != "" && (fact == nil || fact.Kind != tc.kind || fact.Date != tc.day || fact.Precision != tc.precision || !fact.Approximate) {
+			t.Errorf("%s: %+v", tc.text, fact)
+		}
+	}
+	p := Posting{Title: "Engineer | Posted on 2025-01-02", DescriptionPlain: "Apply by 2025-02-01"}
+	if f := p.ResolveDate(now); f == nil || f.Source != "title.label" || f.Date != "2025-01-02" || f.Approximate || p.PostedAt == nil {
+		t.Fatalf("%+v", f)
+	}
+}

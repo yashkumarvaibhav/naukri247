@@ -122,16 +122,17 @@ type job struct {
 	PostedDate      string `json:"postedDate"`
 	PublicationDate string `json:"publicationDate"`
 
-	ID          platform.FlexID `json:"id"`
-	Title       string          `json:"title"`
-	Description string          `json:"description"`
-	Excerpt     string          `json:"excerpt"`
-	Department  string          `json:"departmentName"`
-	Locations   []location      `json:"jobLocations"`
-	JobType     platform.FlexID `json:"jobType"`
-	Experience  string          `json:"experience"`
-	JobNumber   string          `json:"jobNumber"`
-	PublishedOn string          `json:"publishedOn"`
+	ID                 platform.FlexID `json:"id"`
+	Title              string          `json:"title"`
+	Description        string          `json:"description"`
+	Excerpt            string          `json:"excerpt"`
+	Department         string          `json:"departmentName"`
+	Locations          []location      `json:"jobLocations"`
+	JobType            platform.FlexID `json:"jobType"`
+	Experience         string          `json:"experience"`
+	JobNumber          string          `json:"jobNumber"`
+	PublishedOn        string          `json:"publishedOn"`
+	PublishedSinceDays json.RawMessage `json:"publishedSinceDays"`
 }
 
 var remoteWord = regexp.MustCompile(`(?i)\b(?:remote|work from home|wfh)\b`)
@@ -221,6 +222,9 @@ func (j job) dates(p *platform.Posting) {
 	p.OfferDate("publishedAt", j.PublishedAt)
 	p.OfferDate("postedOn", j.PostedOn)
 	p.OfferDate("publishedOn", j.PublishedOn)
+	if strings.TrimSpace(j.PublishedOn) == "" && len(j.PublishedSinceDays) > 0 {
+		p.OfferDate("keka.publishedSinceDays", strings.Trim(string(j.PublishedSinceDays), "\"")+" days ago")
+	}
 	p.OfferDate("postedDate", j.PostedDate)
 	p.OfferDate("publicationDate", j.PublicationDate)
 

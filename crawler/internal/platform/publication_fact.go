@@ -127,7 +127,7 @@ func (p *Posting) publicationFact(n *html.Node) {
 		if labelOnly.MatchString(text) {
 			if next := factSibling(n, true); next != nil {
 				value := factText(next)
-				if fullDay.MatchString(value) {
+				if fullDay.MatchString(value) || agePattern.MatchString(value) {
 					p.LabelledDates(text + " " + value)
 				}
 			}
@@ -147,7 +147,7 @@ func (p *Posting) publicationFact(n *html.Node) {
 	if dateClass.MatchString(attribute(n, "class")) {
 		if stamp := attribute(n, "datetime"); stamp != "" {
 			p.OfferDate("posted.element", stamp)
-		} else if fullDay.MatchString(text) {
+		} else if fullDay.MatchString(text) || agePattern.MatchString(text) {
 			p.OfferDate("posted.element", text)
 		}
 	}

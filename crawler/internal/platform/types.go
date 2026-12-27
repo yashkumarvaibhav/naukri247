@@ -298,6 +298,10 @@ type Posting struct {
 	LegacyDate       *time.Time `json:"-"` // audit only, never emitted as publication
 	DateEvidence     string     `json:"-"`
 	DateConflict     bool       `json:"-"`
+	ScopedDates      bool       `json:"-"` // Reader already scoped facts within HTML.
+	datePrecision    string
+	age              postingAge
+	ageConflict      bool
 	DescriptionHTML  string
 	DescriptionPlain string
 	Employment       string

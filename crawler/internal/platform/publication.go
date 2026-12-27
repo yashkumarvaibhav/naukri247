@@ -76,7 +76,17 @@ func civilDay(t time.Time) time.Time {
 
 func (p *Posting) OfferDate(kind, raw string) {
 	if raw != "" {
-		p.OfferTime(kind, PublicationTime(raw))
+		t := PublicationTime(raw)
+		if t == nil {
+			p.relative(kind, strings.TrimPrefix(strings.TrimSpace(raw), "Posted "))
+			return
+		}
+		precision := "instant"
+		s := strings.TrimSpace(raw)
+		if fullDay.MatchString(s) || (len(s) == 10 && strings.Contains(s, "/")) || (len(s) > 10 && !strings.ContainsAny(s[10:], "Zz+-") && !strings.HasSuffix(s, " UTC") && !strings.HasSuffix(s, " GMT")) {
+			precision = "day"
+		}
+		p.offer(kind, t, precision)
 	}
 }
 
@@ -84,7 +94,15 @@ func (p *Posting) OfferDate(kind, raw string) {
 // stored date here. A second distinct publication day establishes a repost,
 // regardless of which document arrived first. Keep that flag across merges.
 func (p *Posting) OfferTime(kind string, t *time.Time) {
-	if t == nil || p.DateEvidence == "ashby.publishedAt" {
+	precision := "instant"
+	if strings.HasPrefix(kind, "sf.") {
+		precision = "day"
+	}
+	p.offer(kind, t, precision)
+}
+
+func (p *Posting) offer(kind string, t *time.Time, precision string) {
+	if t == nil || kind == "lever.createdAt" || kind == "careerpage.createdAt" || kind == "heading.date" {
 		return
 	}
 	const suffix = "+reposted"
@@ -97,14 +115,19 @@ func (p *Posting) OfferTime(kind string, t *time.Time) {
 		}
 		p.DateConflict = false
 	}
-	if p.PostedAt == nil || incoming == "ashby.publishedAt" {
-		p.PostedAt, p.DateEvidence = t, kind
+	if p.PostedAt != nil && rank == 0 && old == 0 && !p.PostedAt.Equal(*t) && !civilDay(*t).Equal(civilDay(*p.PostedAt)) {
+		p.DateConflict = true
+		p.PostedAt = nil
+		return
+	}
+	if p.PostedAt == nil {
+		p.PostedAt, p.DateEvidence, p.datePrecision = t, kind, precision
 		return
 	}
 	// Fallbacks never establish a second publication, even if they are older.
 	if rank < 2 || old < 2 {
 		if rank > old || rank == old && t.Before(*p.PostedAt) {
-			p.PostedAt, p.DateEvidence = t, kind
+			p.PostedAt, p.DateEvidence, p.datePrecision = t, kind, precision
 		}
 		return
 	}
@@ -113,10 +136,10 @@ func (p *Posting) OfferTime(kind string, t *time.Time) {
 	if !a.Equal(b) && !t.Equal(*p.PostedAt) {
 		repost = true
 		if a.Before(b) {
-			p.PostedAt, current = t, incoming
+			p.PostedAt, current, p.datePrecision = t, incoming, precision
 		}
 	} else if rank > old || rank == old && t.Before(*p.PostedAt) {
-		p.PostedAt, current = t, incoming
+		p.PostedAt, current, p.datePrecision = t, incoming, precision
 	}
 	if repost {
 		current += suffix
@@ -126,13 +149,15 @@ func (p *Posting) OfferTime(kind string, t *time.Time) {
 
 // MergeDate keeps the winning instant, including its original UTC offset.
 func (p *Posting) MergeDate(other Posting) {
+	p.offerAge(other.age)
+	p.ageConflict = p.ageConflict || other.ageConflict
 	if other.DateConflict {
 		if p.PostedAt == nil || evidenceRank(p.DateEvidence) < 2 {
 			p.PostedAt, p.DateEvidence, p.DateConflict = nil, other.DateEvidence, true
 		}
 		return
 	}
-	p.OfferTime(other.DateEvidence, other.PostedAt)
+	p.offer(other.DateEvidence, other.PostedAt, other.datePrecision)
 }
 
 // A unique valid order, or two identical interpretations, is safe without
@@ -158,13 +183,22 @@ var labelledDay = regexp.MustCompile(`(?i)^` + publicationLabel + `(?:\s*[:â€“â€
 
 // LabelledDates takes job-local lines, never the flattened text of a board.
 func (p *Posting) LabelledDates(text string) {
+	p.labelLines(text, "label")
+}
+func (p *Posting) labelLines(text, source string) {
 	for line := range strings.SplitSeq(text, "\n") {
-		if m := labelledDay.FindStringSubmatch(strings.Join(strings.Fields(line), " ")); m != nil {
-			kind := "label"
+		line = strings.Join(strings.Fields(line), " ")
+		if otherJobs.MatchString(line) {
+			break
+		}
+		if m := labelledDay.FindStringSubmatch(line); m != nil {
+			kind := source
 			if m[1] != "" {
 				kind = "original.label"
 			}
 			p.OfferDate(kind, m[2])
+		} else if m := labelledAge.FindStringSubmatch(line); m != nil {
+			p.relative(source, m[2])
 		}
 	}
 }

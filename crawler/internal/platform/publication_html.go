@@ -95,51 +95,44 @@ func (p *Posting) PublicationNode(n *html.Node) {
 	p.publicationFact(n)
 }
 
-// HeadingDate accepts only the whole date in the very next sibling.
-func (p *Posting) HeadingDate(h *html.Node) {
-	for n := h.NextSibling; n != nil; n = n.NextSibling {
-		if n.Type == html.CommentNode || n.Type == html.TextNode && strings.TrimSpace(n.Data) == "" {
-			continue
-		}
-		if n.Type != html.ElementNode || nonPostingElement(n) {
-			return
-		}
-		if n.Data == "section" || n.Data == "article" || n.Data == "footer" || n.Data == "aside" || n.Data == "nav" || n.Data == "script" || n.Data == "a" {
-			return
-		}
-		if v := factText(n); fullDay.MatchString(v) {
-			p.OfferDate("heading.date", v)
-		} else if strings.Contains(strings.ToLower(attribute(n, "class")), "meta") {
-			for c := n.FirstChild; c != nil; c = c.NextSibling {
-				if c.Type == html.TextNode && strings.TrimSpace(c.Data) == "" {
-					continue
-				}
-				if c.Type == html.ElementNode && fullDay.MatchString(factText(c)) {
-					p.OfferDate("heading.date", factText(c))
-				}
-				break
-			}
-		}
-		return
-	}
-}
-
 // JobDates is for one verified job container, never the whole board.
 func (p *Posting) JobDates(root *html.Node) {
 	jobState{Posting: p}.read(root)
 }
 
-// CareerDates also admits job-bound creation evidence as a last resort.
+// CareerDates is restricted to the selected role or a verified detail.
 func (p *Posting) CareerDates(root *html.Node) {
 	jobState{Posting: p, ownCareer: true}.read(root)
 }
 
 func (p jobState) read(root *html.Node) {
+	p.ScopedDates = true
 	var flight strings.Builder
 	var weak Posting
 	single := root.Type == html.DocumentNode
 	matched := false
 	headings := 0
+	if single {
+		// Count competing headings before skipping related sections. A list
+		// cannot lend its header, visible labels or publication metadata.
+		for n := range root.Descendants() {
+			if n.Type != html.ElementNode {
+				continue
+			}
+			switch n.Data {
+			case "h1", "h2", "h3", "h4":
+				title := dateText(n)
+				if strings.EqualFold(title, p.Title) {
+					headings++
+				} else if n.Data == "h1" || roleHeading.MatchString(title) || otherJobs.MatchString(title) {
+					return
+				}
+			}
+			if headings > 1 {
+				return
+			}
+		}
+	}
 	var visit func(*html.Node)
 	visit = func(n *html.Node) {
 		if n.Type == html.TextNode && n.Parent != nil && n.Parent.Type == html.ElementNode {
@@ -192,12 +185,10 @@ func (p jobState) read(root *html.Node) {
 				}
 				return
 			case "h1", "h2", "h3":
-				if n.Data == "h1" {
-					headings++
-				}
+
 				if strings.EqualFold(dateText(n), p.Title) {
 					matched = true
-					p.HeadingDate(n)
+
 				}
 			}
 			p.PublicationNode(n)
@@ -211,8 +202,10 @@ func (p jobState) read(root *html.Node) {
 	}
 	visit(root)
 	p.flightDates(flight.String())
-	if single && matched && headings <= 1 && !p.DateConflict {
-		p.MergeDate(weak)
+	if single && !p.SharedApply && matched && headings == 1 && !p.DateConflict {
+		if weak.DateConflict || weak.PostedAt != nil {
+			p.MergeDate(weak)
+		}
 	}
 }
 

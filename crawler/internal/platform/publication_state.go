@@ -42,8 +42,7 @@ func (p *Posting) PublicationFields(prefix string, fields map[string]any) {
 	}
 }
 
-// Carry the creation fallback only for matching employer career records.
-// Generic ATS state and unrelated objects cannot grant it.
+// Only matched posting records may supply a publication.
 type jobState struct {
 	*Posting
 	ownCareer bool
@@ -96,11 +95,9 @@ func (p jobState) stateDate(v any, depth int, jobRecord bool) {
 		}
 		titleMatch := title != "" && strings.EqualFold(title, p.Title)
 		identified := matchID || matchURL || matchSlug && titleMatch || titleMatch && id == "" && addr == "" && slug == "" && (typ == "JobPosting" || val("jobTitle", "job_title") != "" || p.ownCareer && jobRecord)
-		if (typ == "" || typ == "JobPosting" || typ == "https://schema.org/JobPosting") && (title == "" || titleMatch) && (slug == "" || matchSlug) && (addr == "" || matchURL) && identified {
+		if (typ == "" || typ == "JobPosting" || typ == "https://schema.org/JobPosting") && (title == "" || titleMatch) && (slug == "" || matchSlug) && (addr == "" || matchURL) && (id == "" || matchID) && identified {
 			p.PublicationFields("state.", x)
-			if p.ownCareer && (titleMatch || matchID) {
-				p.OfferDate("careerpage.createdAt", val("createdAt", "created_at"))
-			}
+
 		}
 		for key, child := range x {
 			switch strings.ToLower(key) {
@@ -181,6 +178,8 @@ func (p jobState) flightDates(stream string) {
 // fields so existing list signatures do not churn on boards without them.
 // A reader's own field of the same JSON name takes precedence.
 type PublicationAliases struct {
+	DatePublished         FlexID `json:"datePublished,omitempty"`
+	DatePublishedSnake    FlexID `json:"date_published,omitempty"`
 	PublishDate           FlexID `json:"publishDate,omitempty"`
 	PublishDateSnake      FlexID `json:"publish_date,omitempty"`
 	PublishedDate         FlexID `json:"publishedDate,omitempty"`
@@ -211,6 +210,7 @@ func (a PublicationAliases) ApplyDates(p *Posting) {
 		camel, snake FlexID
 	}{
 		{"original.firstPublishedAt", a.FirstPublishedAt, a.FirstPublishedAtSnake},
+		{"datePublished", a.DatePublished, a.DatePublishedSnake},
 		{"publishDate", a.PublishDate, a.PublishDateSnake},
 		{"publishedDate", a.PublishedDate, a.PublishedDateSnake},
 		{"publicationDate", a.PublicationDate, a.PublicationDateSnake},

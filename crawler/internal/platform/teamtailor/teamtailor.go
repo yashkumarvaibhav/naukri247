@@ -228,14 +228,14 @@ func parseItem(item element, feedHost string) (platform.Posting, error) {
 		return platform.Posting{}, err
 	}
 	return platform.Posting{
-		SourceJobID:      id,
-		RequisitionID:    requisition,
-		Title:            title,
-		Department:       platform.JoinFields(child(item, "department"), child(item, "division")),
-		Team:             child(item, "role"),
-		Locations:        locations(item, remote),
-		ApplyURL:         href,
-		PostedAt:         platform.Publication(posted),
+		SourceJobID:   id,
+		RequisitionID: requisition,
+		Title:         title,
+		Department:    platform.JoinFields(child(item, "department"), child(item, "division")),
+		Team:          child(item, "role"),
+		Locations:     locations(item, remote),
+		ApplyURL:      href,
+		PostedAt:      platform.Publication(posted), DateEvidence: "teamtailor.pubDate",
 		DescriptionHTML:  desc,
 		DescriptionPlain: plain,
 		Workplace:        workplace,

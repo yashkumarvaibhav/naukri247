@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
@@ -139,6 +138,7 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 		p.OfferDate("postedDate", info.PostedDate)
 		p.OfferDate("postedOn", strings.TrimPrefix(info.PostedOn, "Posted "))
 	}
+	p.ScopedDates = info.JobReqID != "" && p.RequisitionID != "" && info.JobReqID != p.RequisitionID
 	p.DescriptionHTML = info.JobDescription
 	p.DescriptionPlain = htmltext.ToText(info.JobDescription)
 	if info.ExternalURL != "" {
@@ -297,7 +297,7 @@ func (j wdJob) posting(b platform.Board) platform.Posting {
 		ListSignature: fmt.Sprintf("%x", sha256.Sum256(metadata)),
 		Locations:     []platform.Location{{Text: j.LocationsText}},
 	}
-	p.OfferTime("workday.postedOn", platform.ParsePostedOn(j.PostedOn, time.Now()))
+	p.OfferDate("workday.postedOn", strings.TrimPrefix(j.PostedOn, "Posted "))
 	j.ApplyDates(&p)
 	return p
 }

@@ -13,7 +13,7 @@ func vacancy(title string, id int) string {
 }
 
 func fullRole(title string) string {
-	return `<main><h1>` + title + `</h1><div class="metadata"><span>2024-01-02</span><span>Full time</span></div><p>Location: Mumbai</p><p>Experience: 4-6 years</p><p>Responsibilities: Build reliable payment systems and maintain Go services.</p><a href="/apply">Apply now</a></main><footer>Posted on 2025-10-09</footer>`
+	return `<main><h1>` + title + `</h1><div class="metadata"><span>Posted on 2024-01-02</span><span>Full time</span></div><p>Location: Mumbai</p><p>Experience: 4-6 years</p><p>Responsibilities: Build reliable payment systems and maintain Go services.</p><a href="/apply">Apply now</a></main><footer>Posted on 2025-10-09</footer>`
 }
 
 func TestCousinCards(t *testing.T) {

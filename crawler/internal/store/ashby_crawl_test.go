@@ -121,7 +121,7 @@ func TestAshbyFullRefreshRepairsExistingPublicationDate(t *testing.T) {
 		t.Fatalf("seed crawl: %s", got.String())
 	}
 	if _, err := db.Exec(ctx, `
-		UPDATE jobs.jobs SET first_seen_at = '2026-12-04T12:00:00Z';
+		UPDATE jobs.jobs SET first_seen_at = '2026-12-06T12:00:00Z';
 		UPDATE jobs.job_sources SET last_seen_at = now() - interval '2 days'`); err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestAshbyFullRefreshRepairsExistingPublicationDate(t *testing.T) {
 	if before.posted != nil || before.searchDate != nil || !before.listed.Equal(before.firstSeen) {
 		t.Fatalf("missing date did not use first-seen for ordering: %+v", before)
 	}
-	order(peer.id, before.id)
+	order(before.id, peer.id)
 
 	if got := run(); got.BoardsNotModified != 1 || got.Updated != 0 {
 		t.Fatalf("304 before repair: %s", got.String())

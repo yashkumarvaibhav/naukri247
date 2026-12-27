@@ -177,7 +177,7 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 			}
 		}
 		if s.card.bounded && n == s.heading {
-			s.dates.HeadingDate(n)
+
 			return false
 		}
 		if n.PrevSibling != nil && n.PrevSibling.Type == html.ElementNode {
@@ -254,7 +254,7 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 					}
 				}
 				panelControl(s, n)
-				s.dates.HeadingDate(n)
+
 				all = append(all, s)
 				return false
 			}
