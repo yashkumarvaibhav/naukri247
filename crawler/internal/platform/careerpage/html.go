@@ -207,7 +207,15 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 				info.title = value
 			}
 			c := cards[n]
-			if info.title != "" && (filterHeading(n) || bracketCount.MatchString(info.title)) {
+			// A standalone count or unit is not a title. Its following
+			// metadata cannot extend the previous card.
+			if bracketCount.MatchString(info.title) {
+				if isHeading(n) {
+					s = all[0]
+				}
+				return false
+			}
+			if info.title != "" && filterHeading(n) {
 				info = titleInfo{}
 			}
 			// Description labels introduce the body of this card. A role
@@ -426,6 +434,7 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 	cards := pageCards(root, raw)
 	parts := sections(root, true, cards)
 	joinPanels(parts[1:])
+	groupInline(parts[1:])
 	groupDestinations(parts[1:])
 	// An old URL reserves an ID only if that card is still in this list.
 	present := map[string]bool{}

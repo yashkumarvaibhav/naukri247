@@ -4,7 +4,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
 	"golang.org/x/net/html"
 )
 
@@ -133,7 +132,7 @@ func joinPanels(parts []*section) {
 	}
 	for _, s := range parts {
 		s.facts()
-		if actionDuties(s.preview()) {
+		if s.card.bounded && s.card.link == "" || actionDuties(s.preview()) {
 			continue
 		}
 		for _, key := range s.controls {
@@ -144,7 +143,7 @@ func joinPanels(parts []*section) {
 		}
 	}
 	for _, panel := range parts {
-		if panel.skip || !actionDuties(panel.body.String()) {
+		if panel.skip || panel.card.bounded || !actionDuties(panel.body.String()) {
 			continue
 		}
 		keys, semantic := panelKeys(panel.heading)
@@ -162,7 +161,7 @@ func joinPanels(parts []*section) {
 		if owner == nil && semantic {
 			owner = byTitle[cardTitleKey(panel.name)]
 		}
-		if owner == nil || owner.skip || actionDuties(owner.preview()) || !compatibleFacts(owner, panel) {
+		if owner == nil || owner == panel || owner.skip || !panelTitleMatches(owner, panel) || actionDuties(owner.preview()) || !compatibleFacts(owner, panel) {
 			continue
 		}
 		if panel.card.link != "" {
@@ -185,13 +184,41 @@ func joinPanels(parts []*section) {
 	}
 }
 
+// A dialog caption explicitly labelled by a selector can include a region
+// before the title. It has no independent job facts or application action.
+// A different job heading, even behind a direct control, is never a match.
+func panelTitleMatches(owner, panel *section) bool {
+	if cardTitleKey(owner.name) == cardTitleKey(panel.name) {
+		return true
+	}
+	if panel.heading.Data != "div" || panel.action || panel.card.heading != nil || len(panel.locations) > 0 || panel.exp != "" || apply.MatchString(panel.body.String()) {
+		return false
+	}
+	prefix, ok := strings.CutSuffix(strings.ToLower(panel.name), " "+strings.ToLower(owner.name))
+	if !ok {
+		return false
+	}
+	switch prefix {
+	case "north", "south", "east", "west", "central":
+	default:
+		return false
+	}
+	id := attr(panel.heading, "id")
+	for n := range panel.heading.Ancestors() {
+		if id != "" && attr(n, "role") == "dialog" && attr(n, "aria-labelledby") == id {
+			return true
+		}
+	}
+	return false
+}
+
 // Compare complete sections rather than just the smallest ancestor of
 // the link. Place, years or duties can be siblings of that ancestor.
 func groupDestinations(parts []*section) {
 	groups := map[string][]*section{}
 	for _, s := range parts {
 		if !s.skip && s.card.link != "" {
-			key := normalize.ApplyURL(s.card.link)
+			key := cardURLKey(s.card.link)
 			groups[key] = append(groups[key], s)
 		}
 	}
@@ -200,11 +227,6 @@ func groupDestinations(parts []*section) {
 			continue
 		}
 		best := group[0]
-		for _, s := range group[1:] {
-			if len(clean(s.body.String())) > len(clean(best.body.String())) {
-				best = s
-			}
-		}
 		shared := false
 		var known section
 		var description string
@@ -232,7 +254,50 @@ func groupDestinations(parts []*section) {
 				s.card.link = ""
 				s.card.optional = true
 			} else if s != best {
-				best.absorb(s)
+				best.keepLongest(s)
+			}
+		}
+	}
+}
+
+// Keep the first list position and direct address, even when the longer
+// copy occurs after other jobs. Never concatenate two renderings.
+func (s *section) keepLongest(other *section) {
+	if len(clean(other.body.String())) > len(clean(s.body.String())) {
+		s.body.Reset()
+		s.body.WriteString(other.body.String())
+	}
+	s.absorb(other)
+}
+
+func groupInline(parts []*section) {
+	groups := map[string][]*section{}
+	for _, s := range parts {
+		if s.skip || s.card.link != "" {
+			continue
+		}
+		key := cardTitleKey(s.name)
+		groups[key] = append(groups[key], s)
+	}
+	for _, group := range groups {
+		if len(group) < 2 {
+			continue
+		}
+		for i, s := range group {
+			if s.skip {
+				continue
+			}
+			for _, other := range group[i+1:] {
+				if other.skip || !compatibleFacts(s, other) {
+					continue
+				}
+				// Two independently described vacancies can share a title and all
+				// metadata. A shortened preview is still the same description.
+				a, b := descriptionText(s), descriptionText(other)
+				if actionDuties(a) && actionDuties(b) && !strings.HasPrefix(a, b) && !strings.HasPrefix(b, a) {
+					continue
+				}
+				s.keepLongest(other)
 			}
 		}
 	}
@@ -244,7 +309,7 @@ func descriptionText(s *section) string {
 		line := clean(raw)
 		if line == "" || applyButton.MatchString(line) || detailButton.MatchString(line) || pageDetailButton.MatchString(line) ||
 			trailingExpParen.MatchString(line) || labelledYears.MatchString(line) || detailPlace.MatchString(line) ||
-			trailingMetaChip.MatchString(line) || isPurePlace(line) {
+			trailingMetaChip.MatchString(line) || isPurePlace(line) || isUnnamedPlaceSegment(line) {
 			continue
 		}
 		lines = append(lines, line)
