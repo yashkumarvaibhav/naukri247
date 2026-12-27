@@ -30,7 +30,10 @@ WITH facts AS (
       AND c.company_id=j.company_id
       AND c.creation_day=(j.posted_at AT TIME ZONE 'Asia/Kolkata')::date
 ), eligible AS (
-    SELECT *,posted_at IS NOT NULL AND NOT clustered AND NOT late AS usable FROM facts
+    SELECT *,posted_at IS NOT NULL AND NOT clustered AND NOT late
+             AND coalesce(date_fact->>'kind','posted')='posted'
+             AND NOT coalesce((date_fact->>'approximate')::boolean,false) AS usable
+    FROM facts
 )
 SELECT j.id,
        CASE WHEN clustered THEN 'online_since'
@@ -51,7 +54,7 @@ SELECT j.id,
        j.posted_at AS raw_posted_at,
        CASE WHEN usable THEN j.posted_at END AS effective_posted_at,
        usable AS posted_within_eligible,usable AS freshness_eligible,
-       NOT clustered AND NOT late AND coalesce(j.date_fact->>'kind','') <> 'online_since' AS newness_eligible,
+       usable AS newness_eligible,
        CASE WHEN j.date_fact->>'precision' IN ('month','year')
             THEN j.date_fact->>'date' END AS date_period
 FROM eligible j;

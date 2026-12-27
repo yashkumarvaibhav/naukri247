@@ -2,7 +2,12 @@
 
 ## Progress
 
-Complete on the task branch. [Crawler run 52081560129](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52081560129)
+Follow-up from `303aee7` in progress. Migration 048 now requires a usable effective
+posting for posted-within, freshness and newness alike. Added regression coverage for
+migrated and newly ingested nulls, estimated ages, recovery and undo. The API
+columns, including date_period, and the grant boundary are unchanged.
+
+Previous handoff. [Crawler run 52081560129](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52081560129)
 passed on `06f2a6d`. [API compatibility run 52079217959](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52079217959)
 passed on `42acdf4` with the same migration 048. Subsequent handoff changes
 are documentation only. The new API policy, grants, live checks and rollout remain separate.
