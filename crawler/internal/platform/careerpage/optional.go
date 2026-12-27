@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
-	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"golang.org/x/net/html"
 )
@@ -29,7 +28,8 @@ func (s Source) enrichCards(ctx context.Context, out *platform.Result, cards []j
 		s.Budget = new(DetailBudget)
 	}
 	attempts := 0
-	for i, card := range cards {
+	for _, i := range s.requestOrder(rows) {
+		card := cards[i]
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -39,10 +39,13 @@ func (s Source) enrichCards(ctx context.Context, out *platform.Result, cards []j
 		inline := &rows[i]
 		candidate := *inline
 		candidate.ApplyURL, candidate.SharedApply, candidate.DescriptionPlain = card.link, false, ""
-		candidate.ListSignature = digest(card.link, inline.SourceJobID, visible(card.root))
+		// Older decisions can include a location exclusion based on a
+		// label fragment. Re-prove them within the usual employer budget.
+		kind := "card-v2"
 		if card.optional {
-			candidate.ListSignature = digest("optional", card.link, inline.SourceJobID, visible(card.root), inline.DescriptionPlain)
+			kind = "optional-v2"
 		}
+		candidate.ListSignature = digest(kind, card.link, inline.SourceJobID, visible(card.root), inline.DescriptionPlain)
 		fallback := *inline
 		fallback.ListSignature = digest("inline", candidate.ListSignature)
 		if s.Known != nil {
@@ -56,26 +59,14 @@ func (s Source) enrichCards(ctx context.Context, out *platform.Result, cards []j
 				continue
 			}
 		}
-		if out.DetailStop != nil || !s.reserve(&attempts) {
-			s.retainCard(inline, card, out.DetailStop != nil)
-			continue
-		}
-		body, err := get(card.link)
+		body, err := s.readCard(ctx, out, &candidate, inline.ApplyURL, get, &attempts)
 		if boardErr := ctx.Err(); boardErr != nil {
 			return boardErr
 		}
 		if err != nil {
-			// Wire and pacing deadlines belong to individual requests.
-			// A live board keeps the inline row and can try the next card.
-			if stopOptional(err) {
-				out.DetailStop = err
-			} else if requestTimedOut(err) && s.Budget.timeouts.Add(1) >= 2 {
-				out.DetailStop = context.DeadlineExceeded
-			}
-			if out.DetailStop != nil {
-				s.Budget.used.Store(MaxDetails)
-			}
-			s.retainCard(inline, card, true)
+			var redirect *cardRedirect
+			unavailable := !errors.As(err, &redirect) && (!errors.Is(err, errDeferred) || out.DetailStop != nil)
+			s.retainCard(inline, card, unavailable)
 			continue
 		}
 		root, err := html.Parse(bytes.NewReader(body))
@@ -96,6 +87,9 @@ func (s Source) enrichCards(ctx context.Context, out *platform.Result, cards []j
 		inline.ListSignature = fallback.ListSignature
 		candidate.CareerDates(card.root)
 		if fingerprint != listFingerprint && proveDocument(&candidate, root, string(body), true, true) {
+			if len(inline.DescriptionPlain) > len(candidate.DescriptionPlain) && actionDuties(inline.DescriptionPlain) {
+				candidate.DescriptionPlain = inline.DescriptionPlain
+			}
 			proved = append(proved, proof{i, candidate, fingerprint})
 		}
 	}
@@ -110,7 +104,7 @@ func (s Source) enrichCards(ctx context.Context, out *platform.Result, cards []j
 func (s Source) retainCard(inline *platform.Posting, card jobCard, unavailable bool) {
 	if s.Retain != nil {
 		old := *inline
-		if s.Retain(&old) && normalize.ApplyURL(old.ApplyURL) == normalize.ApplyURL(card.link) {
+		if s.Retain(&old) && cardURLKey(old.ApplyURL) == cardURLKey(card.link) {
 			old.NeedsDetail = true
 			*inline = old
 			return

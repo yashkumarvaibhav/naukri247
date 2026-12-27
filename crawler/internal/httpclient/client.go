@@ -342,6 +342,9 @@ func (c *Client) ReserveDiscoveryPage(raw string, limit int) bool {
 // because that file is allowed to live elsewhere.
 func (c *Client) redirectPolicy(req *http.Request, via []*http.Request) error {
 	if req.Context().Value(careerNoRedirectsKey{}) == true {
+		if req.Context().Value(careerDetailKey{}) == true && req.Context().Value(robotsRequestKey{}) == nil {
+			return http.ErrUseLastResponse
+		}
 		return ErrCareerRequest
 	}
 	if err := checkCareerURL(req.Context(), req.URL); err != nil {
@@ -493,6 +496,11 @@ func (c *Client) fetch(ctx context.Context, method string, u *url.URL, body []by
 		}
 		if careerRequests(ctx) && res.Status == http.StatusTooManyRequests {
 			return res, fmt.Errorf("%w: %w", ErrRetriesExhausted, &StatusError{Status: res.Status, Path: u.Path})
+		}
+		// A failed optional page is paced by the employer's shared detail
+		// budget. Keep the normal Retry-After policy on explicit instructions.
+		if !isRobots && ctx.Value(careerDetailKey{}) == true && res.Status == http.StatusServiceUnavailable && res.Header.Get("Retry-After") == "" {
+			return res, nil
 		}
 		if !retryable(res.Status) {
 			if !isRobots && res.Status == http.StatusForbidden {

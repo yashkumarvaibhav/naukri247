@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -23,17 +24,30 @@ const MaxDetails = 40
 type DetailBudget struct {
 	used     atomic.Int64
 	timeouts atomic.Int32
+	// Serialize optional requests across boards so the next request observes
+	// the previous response, including its backoff.
+	mu          sync.Mutex
+	resume      time.Time
+	consecutive int
 }
 
 type Source struct {
 	// Known matches the last proven list signature, including cached exclusions.
 	Known  func(*platform.Posting) bool
 	Budget *DetailBudget
+	// Waiting orders requests only. Defer records unrequested listing IDs.
+	Waiting []string
+	Defer   func(string)
 	// Retain restores a previously proved detail after an inconclusive
 	// optional read. Its old signature is left in place for a future retry.
 	Retain func(*platform.Posting) bool
 	byURL  map[string]string
 	byID   map[string]string
+}
+
+// Keep a proved www redirect associated with the original list address.
+func cardURLKey(raw string) string {
+	return strings.Replace(normalize.ApplyURL(raw), "https://www.", "https://", 1)
 }
 
 // Remember binds a previously proved direct detail to its listing ID.
@@ -42,6 +56,7 @@ func (s *Source) Remember(id, norm string) {
 	if norm == "" {
 		return
 	}
+	norm = cardURLKey(norm)
 	if s.byURL == nil {
 		s.byURL = map[string]string{}
 		s.byID = map[string]string{}
@@ -68,9 +83,20 @@ func (s Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Boar
 		}
 		base := platform.BaseURL(ctx, "https://"+u.Host)
 		c.MinimumHostDelay(base, time.Second)
-		res, err := c.Get(ctx, base+u.RequestURI(), nil)
+		requestCtx := ctx
+		optional := b.Site == "page" && raw != b.Token
+		if optional {
+			requestCtx = httpclient.WithCareerDetail(ctx)
+		}
+		res, err := c.Get(requestCtx, base+u.RequestURI(), nil)
 		if err != nil {
 			return nil, err
+		}
+		if optional {
+			switch res.Status {
+			case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+				return nil, &cardRedirect{location: res.Header.Get("Location")}
+			}
 		}
 		if res.Status != http.StatusOK {
 			return nil, &httpclient.StatusError{Status: res.Status, Path: u.Path}
@@ -98,7 +124,7 @@ func Read(b platform.Board, get loader) (platform.Result, error) {
 		if err != nil && u != b.Token {
 			// Offline reads have no board deadline. Keep individual timeouts
 			// visible to the same detail budget as live reads.
-			if b.Site == "page" && requestTimedOut(err) {
+			if b.Site == "page" && (requestTimedOut(err) || serverError(err)) {
 				return nil, err
 			}
 			return nil, fmt.Errorf("%w: %v", ErrMissingFile, err)
