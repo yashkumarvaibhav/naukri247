@@ -38,8 +38,9 @@ SELECT j.id,
             ELSE coalesce(j.date_fact->>'kind','first_seen') END AS date_kind,
        coalesce(j.date_fact->>'source',CASE WHEN j.posted_at IS NOT NULL
                 THEN 'legacy.posted_at' ELSE 'first_seen_at' END) AS date_source,
-       coalesce((j.posted_at AT TIME ZONE 'UTC')::date,(j.date_fact->>'date')::date,
-                (j.first_seen_at AT TIME ZONE 'Asia/Kolkata')::date) AS date_value,
+       CASE WHEN j.date_fact->>'precision' NOT IN ('month','year') OR j.date_fact IS NULL
+            THEN coalesce((j.posted_at AT TIME ZONE 'UTC')::date,(j.date_fact->>'date')::date,
+                (j.first_seen_at AT TIME ZONE 'Asia/Kolkata')::date) END AS date_value,
        coalesce(j.date_fact->>'precision',CASE WHEN j.posted_at IS NOT NULL
                 THEN 'unknown' ELSE 'instant' END) AS date_precision,
        coalesce((j.date_fact->>'approximate')::boolean,false) AS approximate,
@@ -50,7 +51,9 @@ SELECT j.id,
        j.posted_at AS raw_posted_at,
        CASE WHEN usable THEN j.posted_at END AS effective_posted_at,
        usable AS posted_within_eligible,usable AS freshness_eligible,
-       NOT clustered AND NOT late AND coalesce(j.date_fact->>'kind','') <> 'online_since' AS newness_eligible
+       NOT clustered AND NOT late AND coalesce(j.date_fact->>'kind','') <> 'online_since' AS newness_eligible,
+       CASE WHEN j.date_fact->>'precision' IN ('month','year')
+            THEN j.date_fact->>'date' END AS date_period
 FROM eligible j;
 REVOKE ALL ON jobs.published_job_dates FROM PUBLIC;
 -- The deployed API has a closed relation allowlist. Coordinate the column

@@ -26,7 +26,7 @@ type postingAge struct {
 	bound        bool
 }
 
-var agePattern = regexp.MustCompile(`(?i)^(today|yesterday|([0-9]{1,4})(\+?) (minute|hour|day|week|month)s? ago)$`)
+var agePattern = regexp.MustCompile(`(?i)^(today|yesterday|([0-9]{1,4})(\+?) (minute|hour|day|week|month|year)s? ago)$`)
 var labelledAge = regexp.MustCompile(`(?i)^` + publicationLabel + `(?:\s*[:–—-]\s*|\s+)(.+)$`)
 var titleFact = regexp.MustCompile(`(?:^|\s+[|·•–—-]\s+|\s+[([])(?i:(?:job )?(?:posted|published|date posted|posting date|advertised on)\b[^|·•)\]]+)[)\]]?$`)
 var india = time.FixedZone("IST", 19800)
@@ -58,7 +58,7 @@ func (p *Posting) relative(source, raw string) {
 	} else {
 		a.count, _ = strconv.Atoi(m[2])
 	}
-	if a.count > map[string]int{"minute": 59, "hour": 23, "day": 3650, "week": 520, "month": 120}[a.unit] || a.bound && a.count == 0 {
+	if a.count > map[string]int{"minute": 59, "hour": 23, "day": 3650, "week": 520, "month": 120, "year": 10}[a.unit] || a.bound && a.count == 0 {
 		return
 	}
 	p.offerAge(a)
@@ -69,7 +69,7 @@ func (a postingAge) fact(observed time.Time) *DateFact {
 		return nil
 	}
 	t := observed.In(india)
-	precision := "day"
+	precision, layout := "day", time.DateOnly
 	switch a.unit {
 	case "minute":
 		t = t.Add(-time.Duration(a.count) * time.Minute)
@@ -83,16 +83,16 @@ func (a postingAge) fact(observed time.Time) *DateFact {
 	case "month":
 		// Use the displayed month, avoiding AddDate's end-of-month overflow.
 		t = time.Date(t.Year(), t.Month()-time.Month(a.count), 1, 0, 0, 0, 0, india)
-		precision = "month"
+		precision, layout = "month", "2006-01"
+	case "year":
+		t = t.AddDate(-a.count, 0, 0)
+		precision, layout = "year", "2006"
 	}
 	kind := "posted"
 	if a.bound {
 		kind = "online_since"
-		if a.unit == "month" {
-			t = t.AddDate(0, 1, -1)
-		}
 	}
-	return &DateFact{Kind: kind, Source: a.source, Date: t.Format(time.DateOnly), Precision: precision, Approximate: true, ObservedAt: observed.UTC().Format(time.RFC3339Nano)}
+	return &DateFact{Kind: kind, Source: a.source, Date: t.Format(layout), Precision: precision, Approximate: true, ObservedAt: observed.UTC().Format(time.RFC3339Nano)}
 }
 
 // Observation returns the first time the reader encountered an age. A

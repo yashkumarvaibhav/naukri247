@@ -32,7 +32,7 @@ func chooseDate(old *time.Time, prior *platform.DateFact, next *time.Time, fact 
 	if fact == nil || fact.Creation && (prior == nil || !prior.Creation) {
 		return old, prior
 	}
-	if next.Before(*old) || prior != nil && prior.Creation && !fact.Creation && !laterDay(next, *old) {
+	if next.Before(*old) || prior != nil && prior.Creation && !fact.Creation {
 		return next, fact
 	}
 	return old, prior

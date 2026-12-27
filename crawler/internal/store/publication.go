@@ -131,8 +131,11 @@ func (r PublicationRow) change() string {
 		return "conflict"
 	}
 	if r.Stored != nil && !sameDate(r.Stored, r.Proposed) {
-		if r.StoredFact == nil && !r.StoredAfterFirstSeen && !sameDate(r.Stored, r.SourceDate) {
+		if r.StoredFact == nil && !r.StoredAfterFirstSeen {
 			return "conflict"
+		}
+		if r.StoredFact != nil && r.StoredFact.Creation && !r.Fact.Creation {
+			return "stronger"
 		}
 		return "earlier"
 	}
@@ -140,7 +143,7 @@ func (r PublicationRow) change() string {
 }
 
 func (r PublicationRow) Eligible() bool {
-	return r.Status == "fill" || r.Status == "correct_edit" || r.Status == "earlier"
+	return r.Status == "fill" || r.Status == "correct_edit" || r.Status == "earlier" || r.Status == "stronger"
 }
 
 // PlanPublication projects the whole employer's creation-day totals after

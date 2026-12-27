@@ -123,9 +123,18 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 	// conflicting new observation must not follow a source into another job.
 	in.Postings = slices.Clone(in.Postings)
 	now := time.Now()
+	firstByID := make(map[string]int, len(in.Postings))
 	for i := range in.Postings {
 		p := &in.Postings[i]
 		p.resolveSource(in.Platform, existing[p.SourceJobID], now)
+		if idx, ok := firstByID[p.SourceJobID]; ok {
+			prior := &in.Postings[idx]
+			if prior.Title == p.Title && prior.RequisitionID == p.RequisitionID && prior.ApplyNorm == p.ApplyNorm {
+				prior.PostedAt, prior.DateFact = chooseDate(prior.PostedAt, prior.DateFact, p.PostedAt, p.DateFact)
+			}
+		} else {
+			firstByID[p.SourceJobID] = i
+		}
 	}
 	catalog, err := loadCatalog(ctx, tx, in)
 	if err != nil {
