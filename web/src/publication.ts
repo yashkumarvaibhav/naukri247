@@ -21,17 +21,29 @@ export function validPublication(raw: unknown, posted?: string | null): raw is P
   if (!raw || typeof raw !== "object" || Object.keys(raw).length !== 5) return false;
   const { kind, value, source, precision, approximate } = raw as Publication;
   if (typeof source !== "string" || !source.trim() || source.length > 256 ||
-      typeof approximate !== "boolean" || typeof value !== "string" ||
+      /(^|[._:/ -])(last[_ -]?)?(updated|modified|datemodified|edit)([_ -]?(at|on|date|time))?($|[.+:/ -])/i.test(source) ||
+      typeof approximate !== "boolean" || typeof value !== "string" || value.startsWith("0000") ||
       !["posted", "online_since", "first_seen"].includes(kind) ||
       !["instant", "day", "week", "month", "year", "unknown"].includes(precision) ||
-      (kind === "first_seen" && (approximate || source !== "first_seen_at" || precision !== "instant")) ||
-      (["week", "month", "year"].includes(precision) && !approximate)) return false;
+      (kind === "first_seen") !== (source === "first_seen_at") ||
+      (kind === "first_seen" && (approximate || precision !== "instant")) ||
+      (kind === "online_since" && !approximate && precision !== "instant" && precision !== "day") ||
+      (approximate && (precision === "instant" || precision === "unknown")) ||
+      (precision === "week" && !approximate)) return false;
+
+  // Tracker entries carry the display fact only. A live or saved card also supplies
+  // the nullable compatibility timestamp, which must agree with the evidence.
   if (posted !== undefined) {
-    if ((posted !== null) !== (kind === "posted" && !approximate)) return false;
-    if (posted !== null && (typeof posted !== "string" || !Number.isFinite(Date.parse(posted)) ||
-        new Date(posted).toISOString().slice(0, 10) !== value)) return false;
+    const period = precision === "year" || precision === "month";
+    if ((posted !== null) !== (kind === "posted" && !approximate && !period)) return false;
+    if (posted !== null) {
+      if (typeof posted !== "string" || !Number.isFinite(Date.parse(posted))) return false;
+      // Literal employer days retain their UTC encoding. India has used UTC+05:30
+      // throughout the supported publication range. This also handles offset inputs.
+      const offset = precision === "day" ? 0 : 330 * 60_000;
+      if (new Date(Date.parse(posted) + offset).toISOString().slice(0, 10) !== value) return false;
+    }
   }
-  if (value.startsWith("0000")) return false;
   if (precision === "year") return /^\d{4}$/.test(value);
   if (precision === "month") return /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) &&
