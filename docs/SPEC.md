@@ -461,61 +461,56 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Space requests at least one second apart per host and serialize the Oracle family with
   the same minimum gap.
 
-  **02c-5 Ashby posting date (D-112):** Use the public Ashby board's `publishedAt` as the source's
-  last-publication time. A missing or invalid source date remains unstated. Keep first-seen and
-  last-confirmed dates separate. A valid full refresh can fill existing null dates without changing
-  canonical IDs, first seen, or alerts' new-listing window. A 304 remains a source confirmation.
-  **02c-15 Freshteam, Zoho Recruit and Keka posting dates:** Freshteam's public JobPosting
-  `datePosted` is the absolute UTC timestamp `YYYY-MM-DD hh:mm:ss UTC`. Zoho Recruit's publication
-  date is `Date_Opened` when the public list or the matching public detail record includes it as a
-  calendar date. Keka's publication date is `publishedOn`. A missing value, an unparseable value, and
-  a year-1 sentinel stay unstated. Do not turn a relative age into a publication date. A normal crawl
-  fills a null date only from a response it already reads: the list, or a detail page fetched for a
-  new or changed listing. An already-known Freshteam or Zoho listing with no date does not add a
-  detail request on a normal crawl. `naukri247 crawl --recover-publication-dates` is the bounded pass
-  that omits `If-None-Match` and reads those detail pages. An ordinary failure of that optional page
-  does not mark the board truncated. A rate, robots or challenge response still stops the board. A
-  truncated or failed board does not confirm closure. A recovered date fills only a null canonical
-  `posted_at` and the search date, without changing canonical IDs, first seen, a date already stored,
-  source confirmation, or alerts' new-listing window. A later response that omits the date or repeats
-  a sentinel does not clear or replace a known date. A 304 remains a source confirmation.
-  **Publication evidence (CR-3, CR-7, CR-9, CR-17).** When two explicit publication
-  days belong to the same source ID, job record or verified detail, take the earliest day
-  regardless of the gap or observation order. Append `+reposted` to the selected evidence
-  for distinct days. Equal instants with different offsets are one observation. On the
-  same day prefer stronger evidence. Keep Ashby's documented last-publication rule.
-  Never combine uncertain identities or dates from neighbouring jobs. A repost flag
-  cannot authorize a change to an existing stored date or bypass first-seen checks.
+  **Publication dates (CR-3, CR-7, CR-9, CR-17, owner correction 2026-12-27).**
+  Preserve all posting evidence accepted at 302ecc5. Use explicit structured job and feed
+  fields, job-local labels, then clear posting labels in the title or description. For
+  differing explicit days on one verified job keep the earliest and mark `+reposted`.
+  Equal instants are one observation. Do not merge ambiguous identities. Ashby's documented
+  RFC3339 `publishedAt` retains precedence and its last-publication exception for missing dates.
+  Keep the earlier defensible observation on subsequent refreshes. The owner confirms a
+  whole day immediately below the matching title or first in its metadata row (Path Infotech),
+  Lever `createdAt` and employer career job-local `createdAt` / `created_at` as Posted fallbacks.
+  Preserve their provenance. No general creation, edit, joining, deadline, copyright or
+  discovery timestamp is a publication. Never borrow another job's or a shared page's date.
+  Require one matching detail for page `article:published_time` or `datePublished`.
+  For a top-level WordPress REST job under `/wp-json/wp/v2/` require publish status, type,
+  link, date and modified. Use UTC date_gmt or the local date day, never modified.
 
-  Match job-local publication labels directly to their value, including adjacent
-  elements or nested wrappers around a single fact. A single list item may
-  wrap the value. Never cross another fact or job. A slash date needs a unique valid calendar reading,
-  equal interpretations, or corroborating evidence within that job. Keep established
-  source-specific locale rules. Never search past intervening text for a date. Ignore
-  edits, closing, expiry, joining, walk-in, relative ages, incomplete dates and placeholders.
-  Workday detail `jobPostingInfo.startDate` means posting start. These rules supersede
-  EX-A3's Workday age conversion. A whole date immediately below the matching title
-  is a fallback within that role. Page publication metadata needs a proven single detail.
-  Use `lever.createdAt` or `careerpage.createdAt` only as a final conservative lower
-  bound on the corresponding reader. Employer career records can supply `createdAt`
-  or `created_at` in JSON or matched embedded state. Exclude generic `date`, `startDate`,
-  other creation names and all update or modification fields.
+  Preserve Freshteam JobPosting UTC datePosted, Zoho Date_Opened on the selected record,
+  Keka publishedOn, Workday posting start and existing locale rules. Ambiguous slashes
+  need corroboration. Reject sentinels, future dates and new fills later than first seen
+  in India except the Ashby rule above. Leave established dates intact on omissions,
+  invalid observations and 304s. The old `crawl --recover-publication-dates` remains a
+  crawl. No new ordinary detail requests. Keep failures, pacing, expiry, confirmation,
+  holds, identity and alerts independent of date recovery.
 
-  **WordPress publication.** For a top-level employer REST collection under
-  `/wp-json/wp/v2/`, require a job entry with `status=publish`, `type`, `link`,
-  `date` and `modified`. Read a valid `date_gmt` in UTC, otherwise the published
-  local `date` day. These are two representations of one publication. Never
-  use `modified` as evidence. The bare date exception applies only to this shape.
+  **SQL contract for cards, search and matching (048).** Join
+  `jobs.published_job_dates d ON d.id=p.id` from `jobs.published_jobs`,
+  `jobs.published_matching_jobs` or `jobs.published_ready_matching_jobs`. Use
+  `d.id=q.job_id` for crawler-side `jobs.job_search q`. This security-barrier
+  view returns one row per visible job. Keep current columns, filters and grants on the
+  existing views. Before 048 use today's fields. After 048 the API role gets SELECT
+  on just the companion columns if present at migration time.
 
-  Normal refreshes preserve populated source and canonical dates. Guard new fills against
-  the stored first-seen day in India, except documented Ashby last-publication evidence.
-  Never advance a publication beyond today's India date. Preserve date-only values as UTC
-  calendar days and project timestamp instants to the existing UTC search date.
-  Run `publication-dates --board-id N [--after-source-id K] [--limit 1..40]` under the
-  crawl lock, one active board at a time. Preview first. This separate command revisits
-  populated and null rows without validators or observation writes. Only `--apply` can
-  commit uncontested fills or a proved Greenhouse edit correction. See the
-  [reader matrix and recovery procedure](reports/career-card-details.md).
+  | Column | Type | Meaning |
+  |---|---|---|
+  | id | bigint | Canonical job ID |
+  | date_kind | text | `posted` (Posted), `online_since` (Online since at least, evidence of existence only), `first_seen` (First seen by us) |
+  | date_source | text | Evidence field or label, `legacy.posted_at` for unverified history, `first_seen_at` for discovery. Treat as an open vocabulary. |
+  | date_value | date | Display day. UTC for absolute postings including unchanged calendar days. India calendar for observation-based days. Month precision uses only YYYY-MM. |
+  | date_precision | text | `instant`, `day`, `week`, `month` or `unknown` for historical stamps. Display only the supplied precision. |
+  | approximate | boolean | True for rounded ages, including lower bounds. False does not confer instant precision. |
+  | first_seen_at | timestamptz | Original discovery, independent of every other field. Use for new-job alerts. |
+  | publication_instant | timestamptz nullable | Only for an absolute posted instant. Never reconstruct one from a day or an age. |
+  | observed_at | timestamptz nullable | Observation anchoring a relative age. No recalculation at read time. |
+  | after_first_seen | boolean | Stored posting day later than discovery in India. Surface for review without clearing history. |
+
+  Only absolute Posted evidence populates `posted_at`, `source_posted_at` and UTC
+  `posted_on`. A date-only value keeps the existing midnight UTC encoding.
+  Do not sort or trigger alerts on approximate facts. `listed_at` remains
+  `COALESCE(posted_at,first_seen_at)`. Migration 048 adds nullable `date_fact jsonb`
+  on jobs and job_sources without rewriting history. No provenance can be inferred from
+  an old midnight value. See [bounded recovery and undo](reports/posting-dates-all.md).
 
   **02c-6 Zoho description recovery (D-113):** Use a usable description from the public board
   record when available. Eligible retained listings with missing text may fetch the original
