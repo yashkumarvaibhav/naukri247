@@ -2,12 +2,25 @@
 
 ## Progress
 
+Complete on the task branch. [Crawler run 52081560129](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52081560129)
+passed on `06f2a6d`. [API compatibility run 52079217959](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52079217959)
+passed on `42acdf4` with the same migration 048. Subsequent handoff changes
+are documentation only. The new API policy, grants, live checks and rollout remain separate.
+
 Work started at `302ecc5` on `task/posting-dates-all`. The first synthetic test
 push was `44c9d06`. The owner's correction in `5aefddf` restored the original
 heading, metadata, creation and Ashby expectations. The additive SQL contract
 started in `2481bb9`. The creation exception followed in `effb963`, the bounded
 writer in `6de17fb` and the access boundary in `962a5c3`. The API rollout must
 coordinate its role policy with the column grant in [SPEC §4](../SPEC.md#4-crawler-milestone-m1).
+
+Resumed from `cc66275` with the four pending documentation edits intact. New
+tests `ba7dae9` and implementation `d9d93e1` cover partial periods, duplicate
+source order and a verified label replacing creation. `42acdf4` contains the
+final 048 contract. A synthetic HCLTech failure isolated an unlabelled date
+fallback below the heading. `2f09537` and `06f2a6d` cover and fix that case.
+A marked posting end date, modification or deadline cannot act as a heading
+date. The plain whole day and the metadata row remain supported.
 
 No live job, employer, server, archive, production database or deployment was
 accessed. All reader and database examples are synthetic. All build and test
@@ -97,6 +110,9 @@ text because the original observation time is absent.
   metadata includes article:published_time and datePublished. JSON-LD page
   fallback requires one record with an explicit matching URL outside ItemList.
 - A job record's verified createdAt or created_at is the last absolute fallback.
+  Stronger job-local labels replace creation even when the publication is later,
+  subject to first observation. Once verified, a posting cannot revert to a
+  creation-only date. Across multiple explicit dates keep the earliest.
   This includes Lever and employer career JSON or matching embedded job state.
   A company, template, generic page clock, edit, closing date or discovery
   timestamp cannot create a posting date. A bare unrelated calendar mention
@@ -182,3 +198,26 @@ until explicitly restored. No automatic purge or schema rollback was added.
 The only local operations were repository reads, editing, gofmt, git diff
 checks, commits, pushes to the requested branch and GitHub Actions status
 checks. No local build, test, database or crawl. No workflow or dependency changes.
+
+
+The baseline comparison used `git diff 302ecc5 -U0 -- 'crawler/**/*test.go'`.
+No original reader test lines were removed. The sole replaced test line adds
+048 to the expected migration list. Lever and careerpage/details_test.go retain
+their original assertions. This comparison and synthetic regression coverage
+cannot establish per-job parity on a live catalogue.
+
+The initial Actions test push was superseded before completion. Run
+`52078223749` failed in the crawler test step. API run `52078045130` passed
+its migration and API suite steps before the final 048 push superseded it.
+Run `52079217919` failed in the test step. Failure-only synthetic annotations
+in `52080522373` identified `TestHCLTechPublication`. No run logs were opened.
+
+The final numbered watches were `gh run watch 52081560129 --exit-status --interval 35`
+and `gh run watch 52079217959 --exit-status --interval 45`. Both completed successfully.
+Crawler Actions ran go vet, staticcheck, gosec, govulncheck, `go test -race ./...`,
+the classifier benchmark, extraction sample, publication preview and company calibration
+checks, and Linux amd64 and arm64 builds. API Actions verified the existing role,
+fresh migrations, API suite and connected flows with the companion private.
+The proposed new API grant and new consumer behavior were not exercised.
+`git diff --exit-code 42acdf4 06f2a6d -- crawler/internal/store/migrations` confirmed
+the migration is identical. `git diff --check 302ecc5` passed.
