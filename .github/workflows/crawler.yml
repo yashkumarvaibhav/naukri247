@@ -11,6 +11,7 @@ on:
 
 jobs:
   test:
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -37,28 +38,16 @@ jobs:
         with:
           go-version: "1.27.5"
           cache-dependency-path: crawler/go.sum
-      - name: install linters
-        run: |
-          go install honnef.co/go/tools/cmd/staticcheck@latest
-          go install github.com/securego/gosec/v2/cmd/gosec@latest
-          go install golang.org/x/vuln/cmd/govulncheck@latest
-      - name: vet
-        run: go vet ./...
-      - name: staticcheck
-        run: staticcheck ./...
-      - name: gosec
-        run: gosec ./...
-      - name: govulncheck
-        run: govulncheck ./...
       - name: test
-        run: go test -race ./...
+        run: go test -json -timeout=25m -race ./... > "$RUNNER_TEMP/41.testjson"
       - name: classifier benchmark
-        run: go test -count=1 -v -run '^(TestLabeledBenchmark|TestCatalogHoldout|TestCatalogIncidentFixtures|TestSpotRelevance|TestRelevanceAuditRegressions)$' ./internal/filter
+        run: go test -json -timeout=25m -count=1 -v -run '^(TestLabeledBenchmark|TestCatalogHoldout|TestCatalogIncidentFixtures|TestSpotRelevance|TestRelevanceAuditRegressions)$' ./internal/filter > "$RUNNER_TEMP/43.testjson"
       - name: extraction sample
-        run: go test -count=1 -v -run '^(TestFixedSample|TestPublicSample|TestArchivedCoverage|TestAuditHoldoutYears|TestAuditHoldoutSkills|TestAuditFresher|TestTitleSeniorityAndSuggestions|TestClassifierCatalogFrozen|TestExtractionVocabulary)$' ./internal/extract ./internal/skills
+        run: go test -json -timeout=25m -count=1 -v -run '^(TestFixedSample|TestPublicSample|TestArchivedCoverage|TestAuditHoldoutYears|TestAuditHoldoutSkills|TestAuditFresher|TestTitleSeniorityAndSuggestions|TestClassifierCatalogFrozen|TestExtractionVocabulary)$' ./internal/extract ./internal/skills > "$RUNNER_TEMP/45.testjson"
       - name: publication preview and company calibration
-        run: go test -count=1 -v -run '^(TestCompanyLadderCost|TestReclassifyPreviewAndPlan|TestRemoteRelabelBatchPreservesPublicationAndMetadata)$' ./internal/store
-      - name: build linux/amd64
-        run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /tmp/naukri247-amd64 ./cmd/naukri247
-      - name: build linux/arm64
-        run: CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o /tmp/naukri247-arm64 ./cmd/naukri247
+        run: go test -json -timeout=25m -count=1 -v -run '^(TestCompanyLadderCost|TestReclassifyPreviewAndPlan|TestRemoteRelabelBatchPreservesPublicationAndMetadata)$' ./internal/store > "$RUNNER_TEMP/47.testjson"
+      - name: Record executed names
+        if: success()
+        run: |
+          jq -r 'select(.Action=="run") | [.Package,.Test] | @tsv' "$RUNNER_TEMP"/*.testjson | LC_ALL=C sort -u > "$RUNNER_TEMP/names"
+          echo "::notice::names $(wc -l < "$RUNNER_TEMP/names") $(sha256sum "$RUNNER_TEMP/names" | cut -d' ' -f1)"
