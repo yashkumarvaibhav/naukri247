@@ -303,3 +303,46 @@ func TestSameStampRecoveryRecordsEvidence(t *testing.T) {
 	}
 	expectLegacy(t, st, 14, "posted", "2024-02-02", true, false)
 }
+
+func TestLegacyEditComparisonRequiresExactProof(t *testing.T) {
+	defer publicationFailure(t)
+	st := legacyDates(t)
+	ctx := t.Context()
+	b := seed.Board{Company: "Quill Orchard", Domain: "quill.test", Platform: platform.CareerPage, Token: "https://quill.test/careers", Site: "json", Tenant: "https://quill.test/jobs"}
+	window := func() []PublicationRow {
+		rows, err := st.PublicationWindow(ctx, b, 3, 0, 1)
+		if err != nil || len(rows) != 1 {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	rows := window()
+	r := &rows[0]
+	p := platform.Posting{Title: r.title, SourceJobID: r.SourceJobID, ApplyURL: r.ApplyNorm}
+	wrong := r.Stored.Add(time.Second)
+	p.LegacyDate = &wrong
+	r.Assess(b.Platform, p)
+	if r.Eligible() || r.Status != "review_legacy" {
+		t.Fatal(r)
+	}
+	p.LegacyDate = r.Stored
+	r.Assess(b.Platform, p)
+	if !r.Eligible() || r.Status != "mark_edit" {
+		t.Fatal(r)
+	}
+	if err := st.ApplyPublicationWindow(ctx, rows); err != nil {
+		t.Fatal(err)
+	}
+	expectLegacy(t, st, 4, "first_seen", "2024-05-02", false, false)
+	again := window()
+	again[0].Assess(b.Platform, p)
+	if again[0].Eligible() || again[0].Status != "edit_only" {
+		t.Fatal(again)
+	}
+	if n, err := st.UndoPublication(ctx, 3, r.BatchID); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if row := window()[0]; row.StoredFact == nil || row.StoredFact.Source != "legacy.careerpage.json" {
+		t.Fatal(row)
+	}
+}
