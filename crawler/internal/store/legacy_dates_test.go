@@ -428,3 +428,29 @@ func TestLegacyLiveJSONProofAndProtectedEarlierDate(t *testing.T) {
 		t.Fatal(rows)
 	}
 }
+
+func TestEmployerPeriodNeverInventsInstant(t *testing.T) {
+	defer publicationFailure(t)
+	st := testStore(t)
+	in := quillBoard(t, st, platform.Lever)
+	var posts []Posting
+	for i, raw := range []string{"2024-02", "2023", "March 2024"} {
+		var src platform.Posting
+		src.OfferDate("datePosted", raw)
+		p := quillJob(i+1, fmt.Sprintf("Architect %d", i))
+		p.DateFact = src.ResolveDate(time.Time{})
+		if src.PostedAt != nil || p.DateFact == nil || p.DateFact.Approximate || p.DateFact.ObservedAt != "" {
+			t.Fatal(raw, p.DateFact)
+		}
+		posts = append(posts, p)
+	}
+	applyQuill(t, st, in, posts...)
+	var ok bool
+	err := st.pool.QueryRow(t.Context(), `SELECT array_agg(date_period ORDER BY id)=ARRAY['2024-02','2023','2024-03']
+ AND bool_and(date_kind='posted' AND date_value IS NULL AND raw_posted_at IS NULL AND publication_instant IS NULL
+ AND effective_posted_at IS NULL AND NOT posted_within_eligible AND NOT freshness_eligible AND NOT newness_eligible AND NOT approximate)
+ FROM jobs.published_job_dates`).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+}
