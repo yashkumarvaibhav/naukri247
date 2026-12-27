@@ -214,7 +214,9 @@ func TestCardFailuresAndRecovery(t *testing.T) {
 			}
 			calls++
 			switch calls {
-			case 1, 4:
+			case 1:
+				return nil, &httpclient.CurlError{Code: 7}
+			case 4:
 				return nil, &net.OpError{Op: "read", Err: io.EOF}
 			case 2, 6:
 				return nil, fmt.Errorf("%w: %w", httpclient.ErrRetriesExhausted, &httpclient.StatusError{Status: 503})
@@ -316,4 +318,47 @@ func TestRedirectBudgetBoundary(t *testing.T) {
 	if err != nil || calls != 1 || r.DetailStop != nil || len(r.Postings) != 1 || !r.Postings[0].SharedApply || r.Postings[0].ListSignature != "" {
 		t.Fatal(calls, r, err)
 	}
+}
+
+func TestMixedOverlayDestinations(t *testing.T) {
+	const prefix = "/careers/Jade-AX-2030-01-"
+	template := layout(t, "overlay-list")
+	detail := layout(t, "overlay-job")
+	var list strings.Builder
+	pages := map[string]string{}
+	var want []layoutRow
+	for i := range 18 {
+		title := fmt.Sprintf("Garnet Lead %d", i+1)
+		path := fmt.Sprintf("%s%d", prefix, 6200+i)
+		if i < 2 {
+			path += "/"
+		}
+		list.WriteString(strings.NewReplacer("Garnet Lead", title, prefix+"5234", path).Replace(template))
+		final := cardHost + strings.TrimSuffix(path, "/") + "/"
+		pages[final] = strings.ReplaceAll(detail, "Garnet Lead", title)
+		want = append(want, layoutRow{title, final, "Mumbai|Pune|Kochi", "8+ Years", 1750})
+	}
+	budget := new(DetailBudget)
+	r, err := (Source{Budget: budget}).read(board("page"), func(u string) ([]byte, error) {
+		if u == base {
+			return []byte(list.String()), nil
+		}
+		if body, ok := pages[u]; ok {
+			return []byte(body), nil
+		}
+		if _, ok := pages[u+"/"]; !ok {
+			t.Fatalf("unexpected URL %q", u)
+		}
+		return nil, &cardRedirect{location: u + "/"}
+	})
+	if err != nil || budget.used.Load() != 34 {
+		t.Fatal(err, budget.used.Load())
+	}
+	checkLayout(t, r, want)
+}
+
+func TestUnmarkedCategoryColumn(t *testing.T) {
+	list := `<article><div><h3><a href="/jobs/map">Map Developer</a></h3></div><div><span>Graph</span><div>Full Time</div><div>Pune</div><a href="/jobs/map">More Details</a></div></article>`
+	r := parse(t, "page", list, map[string]string{cardHost + "/jobs/map": fullRole("Map Developer")})
+	checkLayout(t, r, []layoutRow{{"Map Developer", cardHost + "/jobs/map", "Mumbai", "4-6 years", 95}})
 }

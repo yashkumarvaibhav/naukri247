@@ -135,6 +135,9 @@ func findCard(a *html.Node, raw string, page bool) jobCard {
 	if whole {
 		start = a
 	}
+	// A short category beside More Details must yield to a real
+	// heading in the other column of the same card.
+	var fallback jobCard
 	for n, i := start, 0; n != nil && i < 7; n, i = n.Parent, i+1 {
 		if n.Data == "body" || n.Data == "main" || n.Data == "html" || ignored(n) {
 			break
@@ -181,7 +184,7 @@ func findCard(a *html.Node, raw string, page bool) jobCard {
 			return false
 		})
 		if other || len(strong) > 1 {
-			return jobCard{}
+			return fallback
 		}
 		if len(strong) == 1 {
 			if titleLink && cardTitleKey(strong[0].info.title) != cardTitleKey(labelTitle) {
@@ -192,14 +195,19 @@ func findCard(a *html.Node, raw string, page bool) jobCard {
 			}
 			return strong[0]
 		}
-		if len(weak) == 1 && !titleLink && !overlay && (!page && cardFacts(n) || page && link != "" && independentFacts(weak[0])) {
-			return weak[0]
+		if len(weak) == 1 && !titleLink && !overlay {
+			if !page && cardFacts(n) {
+				return weak[0]
+			}
+			if page && link != "" && fallback.heading == nil && independentFacts(weak[0]) {
+				fallback = weak[0]
+			}
 		}
 		if whole || n.Data == "li" || n.Data == "article" || n.Data == "tr" {
 			break
 		}
 	}
-	return jobCard{}
+	return fallback
 }
 
 func pageCards(root *html.Node, raw string) map[*html.Node]jobCard {

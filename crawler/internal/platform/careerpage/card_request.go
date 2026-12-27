@@ -49,6 +49,13 @@ func serverError(err error) bool {
 	if errors.As(err, &status) {
 		return status.Status >= 500 && status.Status < 600
 	}
+	var curl *httpclient.CurlError
+	if errors.As(err, &curl) {
+		switch curl.Code {
+		case 5, 6, 7, 18, 35, 52, 55, 56: // DNS, connect, partial transfer, TLS, empty reply, send, receive
+			return true
+		}
+	}
 	var op *net.OpError
 	var dns *net.DNSError
 	return errors.As(err, &op) || errors.As(err, &dns) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)

@@ -139,12 +139,12 @@ func joinPanels(parts []*section) {
 		for _, key := range s.controls {
 			bind(controls, key, s)
 		}
-		if len(s.controls) > 0 || s.card.heading != nil || s.previewEnd > 0 {
+		if len(s.controls) > 0 || s.card.heading != nil || s.previewEnd > 0 || s.action {
 			bind(byTitle, cardTitleKey(s.name), s)
 		}
 	}
 	for _, panel := range parts {
-		if panel.skip || panel.card.link != "" || !actionDuties(panel.body.String()) {
+		if panel.skip || !actionDuties(panel.body.String()) {
 			continue
 		}
 		keys, semantic := panelKeys(panel.heading)
@@ -164,6 +164,14 @@ func joinPanels(parts []*section) {
 		}
 		if owner == nil || owner.skip || actionDuties(owner.preview()) || !compatibleFacts(owner, panel) {
 			continue
+		}
+		if panel.card.link != "" {
+			if owner.card.link != "" && cardURLKey(owner.card.link) != cardURLKey(panel.card.link) {
+				continue
+			}
+			if owner.card.link == "" {
+				owner.card = panel.card
+			}
 		}
 		if owner.previewEnd > 0 {
 			preview := owner.preview()
@@ -198,10 +206,25 @@ func groupDestinations(parts []*section) {
 			}
 		}
 		shared := false
+		var known section
+		var description string
 		for _, s := range group {
-			if cardTitleKey(s.name) != cardTitleKey(best.name) || !compatibleFacts(best, s) || differentDescriptions(best, s) {
+			text := descriptionText(s)
+			if cardTitleKey(s.name) != cardTitleKey(best.name) || !compatibleFacts(&known, s) || text != "" && description != "" && !strings.EqualFold(description, text) {
 				shared = true
 				break
+			}
+			if len(s.locations) > 0 {
+				known.locations = s.locations
+			}
+			if s.exp != "" {
+				known.exp = s.exp
+			}
+			if s.dates.PostedAt != nil {
+				known.dates = s.dates
+			}
+			if text != "" {
+				description = text
 			}
 		}
 		for _, s := range group {
@@ -215,20 +238,16 @@ func groupDestinations(parts []*section) {
 	}
 }
 
-func differentDescriptions(a, b *section) bool {
-	content := func(s *section) string {
-		var lines []string
-		for raw := range strings.SplitSeq(s.body.String(), "\n") {
-			line := clean(raw)
-			if line == "" || applyButton.MatchString(line) || detailButton.MatchString(line) || pageDetailButton.MatchString(line) ||
-				trailingExpParen.MatchString(line) || labelledYears.MatchString(line) || detailPlace.MatchString(line) ||
-				trailingMetaChip.MatchString(line) || isPurePlace(line) {
-				continue
-			}
-			lines = append(lines, line)
+func descriptionText(s *section) string {
+	var lines []string
+	for raw := range strings.SplitSeq(s.body.String(), "\n") {
+		line := clean(raw)
+		if line == "" || applyButton.MatchString(line) || detailButton.MatchString(line) || pageDetailButton.MatchString(line) ||
+			trailingExpParen.MatchString(line) || labelledYears.MatchString(line) || detailPlace.MatchString(line) ||
+			trailingMetaChip.MatchString(line) || isPurePlace(line) {
+			continue
 		}
-		return strings.Join(lines, " ")
+		lines = append(lines, line)
 	}
-	x, y := content(a), content(b)
-	return x != "" && y != "" && !strings.EqualFold(x, y)
+	return strings.Join(lines, " ")
 }
