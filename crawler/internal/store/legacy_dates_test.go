@@ -1,12 +1,14 @@
 package store
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store/migrations"
@@ -38,14 +40,18 @@ func legacyDates(t *testing.T) *Store {
  '2024-05-01 18:30:00Z','https://quill.test/jobs/'||i FROM generate_series(1,16) i;
  INSERT INTO jobs.job_sources(job_id,board_id,source_job_id,source_title,apply_url,apply_url_norm,content_hash,source_posted_at,first_seen_at,last_seen_at)
  SELECT id,CASE WHEN id IN (1,2,3) THEN 1 WHEN id IN (4,5) THEN 3 WHEN id=6 THEN 4 WHEN id IN (14,15) THEN 5 ELSE 2 END,
- id::text,title,apply_url,apply_url,'x',CASE WHEN id=12 THEN posted_at+interval '1 day' ELSE posted_at END,first_seen_at,now()
- FROM jobs.jobs ORDER BY id;
+ id::text AS source_key,title,apply_url,apply_url,'x',CASE WHEN id=12 THEN posted_at+interval '1 day' ELSE posted_at END,first_seen_at,now()
+ FROM jobs.jobs AS j ORDER BY j.id;
  INSERT INTO jobs.job_sources(job_id,board_id,source_job_id,source_title,apply_url,apply_url_norm,content_hash,source_posted_at,last_seen_at)
  SELECT id,CASE WHEN id=7 THEN 6 ELSE 5 END,'other-'||id,title,apply_url,apply_url,'x',posted_at,now()
  FROM jobs.jobs WHERE id IN (3,7,13);
  INSERT INTO jobs.job_search(job_id,subdomains,job_type,work_mode,fresher_friendly,posted_on)
  SELECT id,subdomains,job_type,work_mode,false,(posted_at AT TIME ZONE 'UTC')::date FROM jobs.jobs;`)
 	if err != nil {
+		var pg *pgconn.PgError
+		if errors.As(err, &pg) {
+			fmt.Printf("::error title=%s::Synthetic setup SQLSTATE %s at position %d\n", t.Name(), pg.Code, pg.Position)
+		}
 		t.Fatal(err)
 	}
 	if err := st.Migrate(ctx); err != nil {
