@@ -144,6 +144,9 @@ final class MatchingJobsRead {
           var args = new ArrayList<>(filters.args);
           args.add(cap + 1);
           int[] count = {0};
+          // Two barrier views can otherwise produce a quadratic nested loop. Scope the
+          // planner preference to this read-only scan, leaving page and point reads alone.
+          read.execute("SET LOCAL enable_nestloop = off");
           // Bound the companion to one narrow scan even when the planner underestimates
           // both security-barrier views. The filters and evidence order precede the cap.
           read.query(
