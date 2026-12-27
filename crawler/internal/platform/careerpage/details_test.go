@@ -219,3 +219,23 @@ func TestInlineJobStateFallback(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestLegacyJSONEditOnlyForComparison(t *testing.T) {
+	for _, alias := range []string{"updated_at", "modified", "lastModified", "modified_at", "updatedOn", "last_updated", "updated"} {
+		for _, explicit := range []bool{false, true} {
+			data := map[string]any{"id": "42", "title": "Data Engineer", "location": "Pune", "description": "Build APIs and SQL pipelines", alias: "2024-01-02T12:00:00Z"}
+			if explicit {
+				data["postingDate"] = "2024-03-04"
+			}
+			p, ok := row(data, base, false)
+			if !ok || p.LegacyDate == nil || p.LegacyDate.Day() != 2 || explicit != (p.PostedAt != nil) || explicit && p.PostedAt.Day() != 4 {
+				t.Errorf("%s %+v", alias, p)
+			}
+			data["datePosted"] = "2023-10-01"
+			p, _ = row(data, base, false)
+			if p.LegacyDate != nil || p.PostedAt == nil || p.PostedAt.Year() != 2023 {
+				t.Fatal(alias, p)
+			}
+		}
+	}
+}

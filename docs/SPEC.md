@@ -492,7 +492,13 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   last-publication day in the raw compatibility field as in 302ecc5. It is flagged
   `after_first_seen`, excluded from all three eligibility flags, and cannot authorize a
   later recovery write. No creation timestamp has this exception.
-  Keep the earlier defensible observation on subsequent refreshes. The owner confirms a
+  Keep the earlier defensible observation on subsequent refreshes. A proved original
+  publication for the same job can replace a creation fallback even if it falls later,
+  subject to the first-seen guard. A later Ashby last-publication or a winning field
+  marked `+reposted` without original evidence cannot advance that fallback.
+  `original.*+reposted` retains the explicit original. A later original claim cannot
+  displace a true earlier posting. On equal instants prefer original provenance.
+  A creation-only repeat cannot demote a verified posting. The owner confirms a
   whole day immediately below the matching title or first in its metadata row (Path Infotech),
   the job record’s own `createdAt` / `created_at` (including Lever and career pages) as Posted fallbacks.
   Preserve their provenance. No general creation, edit, joining, deadline, copyright or
@@ -541,8 +547,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   | id | bigint | Canonical job ID |
   | date_kind | text | `posted` (Posted), `online_since` (Online since at least, evidence of existence only), `first_seen` (First seen by us) |
   | date_source | text | Evidence field or label, `legacy.posted_at` for unverified history, `first_seen_at` for discovery. Treat as an open vocabulary. |
-  | date_value | date nullable | Display day. UTC for absolute postings including unchanged calendar days. India calendar for observation-based days. NULL for months and years. |
-  | date_period | text nullable | YYYY-MM for month precision or YYYY for year precision. NULL otherwise. Never append a day. |
+  | date_value | date nullable | Display day. Asia/Kolkata for instants, legacy timestamps, discovery and observation-based days. Preserve employer calendar dates literally. NULL for months and years. |
+  | date_period | text nullable | YYYY-MM for month precision or YYYY for year precision. Preserve employer periods literally. Derive relative periods in Asia/Kolkata. NULL otherwise. Never append a day. |
   | date_precision | text | `instant`, `day`, `week`, `month`, `year` or `unknown` for historical stamps. Display only the supplied precision. |
   | approximate | boolean | True for rounded ages, including lower bounds. False does not confer instant precision. |
   | first_seen_at | timestamptz | Original discovery, independent of every other field. Use for new-job alerts. |
@@ -555,6 +561,37 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   | posted_within_eligible | boolean | Required for posting date windows. Compare against effective_posted_at only. |
   | freshness_eligible | boolean | Required for freshness scores and boosts. No substitution of listed_at or discovery when false. |
   | newness_eligible | boolean | Required alongside LJ-14 confirmation and the original discovery window. Never sufficient by itself. |
+
+  **Historical dates at the 048 cutover.** The predecessor for this migration is
+  `b040d92`. Capture only affected evidence in private source and job snapshots.
+  Keep every raw value. Do not equate an unchanged list, an equal day or an old
+  source link with proof of a particular field. Use indexed lookups on the saved
+  identities and matching stamps. A live verified fact overrides the snapshot.
+  Undo restores the original facts, including NULL, so the same snapshot applies again.
+
+  Greenhouse formerly used only updated_at. Without independent publication proof,
+  show first seen for these edits. Career JSON mixed publication, creation, generic
+  dates and edit aliases. Unresolved JSON rows use first seen pending a bounded
+  reader preview. Keep page and links evidence including single-role heading days
+  and metadata. An independent matching publication protects the canonical job.
+  Lever formerly used only createdAt in milliseconds. Attribute a canonical creation
+  only for concordant Lever sources with positive identity and exact timestamp
+  evidence before discovery. Count those jobs once with new creation-only jobs
+  on the same IST day. A mixed or unproved origin cannot cast a creation vote.
+  See the [cutover and recovery rules](reports/posting-dates-all.md#historical-cutover)
+  for the checks, private reasons, preview actions and limits.
+
+  A raw stamp with no reliable link to an edit-capable reader stays legacy evidence.
+  An unverified late day remains ineligible. Never infer a time from a literal date
+  or partial period. For timestamps, 18:29:59 UTC and 18:30:00 UTC fall on consecutive
+  India days. The search column retains its legacy UTC encoding. Public day comparisons
+  use date_value and eligibility, never the UTC search day.
+
+  **Eligibility invariant (D-238 to D-240).** Each of the three flags equals
+  `effective_posted_at IS NOT NULL`. A first-seen result, rounded estimate, online-since
+  bound, late day or creation cluster cannot qualify. A retained non-late legacy posting keeps
+  its raw timestamp and unknown precision unless its origin is proved. Discovery alone never provides eligibility.
+  An eligible date is necessary for newness. The original discovery window still applies.
 
   **Rollout order.** Apply crawler migrations through the final 048 before starting
   a writer or recovery binary built here. The migration creates the private companion.
@@ -571,7 +608,14 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   catalogue, including other boards and held rows. Duplicate links count once. Explicit
   postings neither count nor change kind. The group is evaluated at read time, independent
   of ingestion order, preview cursor or 40-row limit. The fifth qualifying identity changes
-  all five effective kinds immediately. Undo, stronger evidence or removal can reverse this.
+  all five effective kinds immediately. Once the threshold is reached, canonical
+  expiry transfers the departing creation-only member's contribution to a private
+  employer-day count, capped at the threshold. A source disappearing while another
+  source still supports that job adds nothing. Expiry therefore cannot make the
+  remaining members new. A correction or a guarded recovery undo changes the live
+  evidence without adding expiry credit. It can reverse an erroneous classification.
+  Preview and publication both use `jobs.creation_day_counts`. The stored aggregate
+  has no job ID, content or link and is removed with the employer.
   Do not classify a legacy timestamp by coincidence. Require job-level proof and reject
   creation instants after first observation, including later on the same day.
   Clustered creation dates retain date_value, source, precision and raw_posted_at.
@@ -586,7 +630,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   `posted_on`. A date-only value keeps the existing midnight UTC encoding.
   Use approximate periods only for the secondary evidence order in LJ-14. `listed_at` remains
   `COALESCE(posted_at,first_seen_at)`. Migration 048 adds nullable `date_fact jsonb`
-  on jobs and job_sources without rewriting history. No provenance can be inferred from
+  on jobs and job_sources without rewriting base rows. Excluded legacy edits remain
+  raw historical values and cannot serve as an effective posting. No provenance can be inferred from
   an old midnight value. See [bounded recovery and undo](reports/posting-dates-all.md).
 
   **02c-6 Zoho description recovery (D-113):** Use a usable description from the public board

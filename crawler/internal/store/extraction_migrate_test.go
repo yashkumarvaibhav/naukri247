@@ -421,6 +421,10 @@ func TestPublicationMigrationPreservesLegacyRows(t *testing.T) {
  AND count(*) FILTER(WHERE d.date_source='legacy.posted_at' AND d.date_precision='unknown' AND d.date_kind='posted')=6
  AND count(*) FILTER(WHERE d.after_first_seen AND NOT d.newness_eligible AND d.effective_posted_at IS NULL)=1
  AND count(*) FILTER(WHERE d.date_kind='first_seen')=1
+ AND count(*) FILTER(WHERE d.effective_posted_at IS NOT NULL)=5
+ AND bool_and(d.posted_within_eligible=(d.effective_posted_at IS NOT NULL)
+ AND d.freshness_eligible=(d.effective_posted_at IS NOT NULL)
+ AND d.newness_eligible=(d.effective_posted_at IS NOT NULL))
  FROM jobs.jobs j JOIN jobs.job_sources s ON j.id=s.job_id JOIN jobs.published_job_dates d ON d.id=j.id`).Scan(&ok)
 		if err != nil || !ok {
 			t.Fatal(ok, err)

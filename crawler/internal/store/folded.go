@@ -48,8 +48,8 @@ type storedEntry struct {
 
 const entrySQL = `SELECT j.company_id,c.name,j.id,j.title,j.apply_url,s.board_id,s.source_job_id,
  COALESCE(s.source_title,''),s.requisition_id,s.apply_url,s.apply_url_norm,COALESCE(s.source_locations,j.locations),
- s.source_posted_at,s.date_fact,s.first_seen_at,s.missed_runs>0
- FROM jobs.jobs j JOIN jobs.companies c ON c.id=j.company_id JOIN jobs.job_sources s ON s.job_id=j.id `
+ s.source_posted_at,coalesce(s.date_fact,ls.fact),s.first_seen_at,s.missed_runs>0
+ FROM jobs.jobs j JOIN jobs.companies c ON c.id=j.company_id JOIN jobs.job_sources s ON s.job_id=j.id ` + legacySourceJoin
 
 func readEntry(rows pgx.Rows) (int64, string, storedEntry, error) {
 	var e storedEntry

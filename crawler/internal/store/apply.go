@@ -163,7 +163,7 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 			// A sibling in this response may already have contributed earlier
 			// evidence. The initial board snapshot predates that write.
 			if touched[ex.JobID] {
-				if err := tx.QueryRow(ctx, "SELECT posted_at,date_fact FROM jobs.jobs WHERE id=$1", ex.JobID).Scan(&ex.PostedAt, &ex.JobFact); err != nil {
+				if err := tx.QueryRow(ctx, "SELECT posted_at,date_fact FROM jobs.job_date_basis WHERE id=$1", ex.JobID).Scan(&ex.PostedAt, &ex.JobFact); err != nil {
 					return ApplyResult{}, err
 				}
 			}
@@ -318,11 +318,12 @@ func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]exis
 		SELECT s.id, j.company_id, s.source_job_id, s.job_id, s.missed_runs,
 		       CASE WHEN NOT s.scope_geo THEN s.content_hash END, s.list_signature,
 		       s.requisition_id, s.apply_url_norm, s.apply_url,COALESCE(s.source_title,''),s.source_posted_at,s.source_locations,
-		       j.title, j.posted_at,s.date_fact,j.date_fact,j.first_seen_at, j.extraction_version, j.description, j.description_hash, j.details,
+		       j.title, j.posted_at,coalesce(s.date_fact,ls.fact),coalesce(j.date_fact,lj.fact),j.first_seen_at, j.extraction_version, j.description, j.description_hash, j.details,
 		       COALESCE((SELECT array_agg(skill_id ORDER BY skill_id) FROM jobs.job_skills js WHERE js.job_id = j.id), '{}')
 		FROM jobs.job_sources s
 		JOIN jobs.jobs j ON j.id = s.job_id
-		WHERE s.board_id = $1`, boardID)
+ `+legacyJoins+`
+ WHERE s.board_id = $1`, boardID)
 	if err != nil {
 		return nil, err
 	}
@@ -347,7 +348,7 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 		return false, errors.New("stored extraction version is newer than this crawler")
 	}
 	sourceDate, sourceFact := p.PostedAt, p.DateFact
-	p.PostedAt, p.DateFact = chooseDate(ex.PostedAt, ex.JobFact, sourceDate, sourceFact)
+	p.PostedAt, p.DateFact = chooseDate(ex.PostedAt, p.comparedFact(ex.PostedAt, ex.JobFact), sourceDate, sourceFact)
 	if !p.HasPlain && p.ExtractionVersion > 0 {
 		if p.Title != ex.Title || p.StoredExtractionVersion != ex.Version || ex.Version < p.ExtractionVersion {
 			facts, err := reextractPosting(p.Title, p.JobType, ex.Desc, p.Details)
@@ -555,8 +556,9 @@ func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p P
 	var prior *platform.DateFact
 	var first time.Time
 	if err := tx.QueryRow(ctx, `
- SELECT posted_at,date_fact,first_seen_at,locations, country_codes, description_hash, title, job_type, details, extraction_version, company_id
-		FROM jobs.jobs WHERE id = $1`, jobID).Scan(&current, &prior, &first, &curLocs, &curCodes, &curDescHash, &curTitle, &curType, &curDetails, &curVersion, &companyID); err != nil {
+ SELECT j.posted_at,coalesce(j.date_fact,lj.fact),j.first_seen_at,j.locations,j.country_codes,j.description_hash,j.title,j.job_type,j.details,j.extraction_version,j.company_id
+ FROM jobs.jobs j LEFT JOIN jobs.legacy_job_dates lj ON lj.job_id=j.id AND lj.company_id=j.company_id AND lj.stamp=j.posted_at
+ WHERE j.id=$1`, jobID).Scan(&current, &prior, &first, &curLocs, &curCodes, &curDescHash, &curTitle, &curType, &curDetails, &curVersion, &companyID); err != nil {
 		return err
 	}
 	if !dateAllowed(p.PostedAt, p.DateFact, first, time.Now(), false) && p.DateFact != nil {

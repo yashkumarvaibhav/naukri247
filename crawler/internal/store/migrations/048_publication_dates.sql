@@ -4,6 +4,94 @@ SET LOCAL lock_timeout = '2s';
 ALTER TABLE jobs.jobs ADD COLUMN IF NOT EXISTS date_fact jsonb;
 ALTER TABLE jobs.job_sources ADD COLUMN IF NOT EXISTS date_fact jsonb;
 
+-- b040d92 wrote Greenhouse edits, Lever millisecond creation instants
+-- and a mixture of publication and edit aliases in career JSON. Capture
+-- only affected historical evidence, never rewrite jobs, links or stamps.
+-- The migration transaction holds the DDL locks on both source tables.
+CREATE TABLE IF NOT EXISTS jobs.legacy_source_dates (
+    source_id bigint PRIMARY KEY REFERENCES jobs.job_sources(id) ON DELETE CASCADE,
+    board_id bigint NOT NULL, source_key text NOT NULL,
+    stamp timestamptz NOT NULL, fact jsonb NOT NULL
+);
+CREATE TABLE IF NOT EXISTS jobs.legacy_job_dates (
+    job_id bigint PRIMARY KEY REFERENCES jobs.jobs(id) ON DELETE CASCADE,
+    company_id bigint NOT NULL, stamp timestamptz NOT NULL, fact jsonb NOT NULL
+);
+
+-- Require positive identity and an exact stamp. A writer could refresh its
+-- source timestamp without touching the canonical timestamp. Never infer
+-- creation from the platform, a calendar day, or a null source date alone.
+WITH candidates AS (
+    SELECT s.id,s.board_id,s.source_job_id,s.source_posted_at AS stamp,b.platform,
+           coalesce(s.source_posted_at=j.posted_at AND b.company_id=j.company_id
+              AND btrim(s.source_job_id)<>'' AND btrim(s.source_title)<>''
+              AND s.source_title=j.title AND s.apply_url=j.apply_url
+              AND s.apply_url<>'' AND s.content_hash=j.content_hash,false) AS matched,
+           j.first_seen_at
+    FROM jobs.job_sources s JOIN jobs.jobs j ON j.id=s.job_id
+    JOIN jobs.boards b ON b.id=s.board_id
+    WHERE s.date_fact IS NULL AND j.date_fact IS NULL AND s.source_posted_at IS NOT NULL
+      AND (b.platform IN ('greenhouse','lever') OR (b.platform='careerpage' AND b.site='json'))
+)
+INSERT INTO jobs.legacy_source_dates(source_id,board_id,source_key,stamp,fact)
+SELECT id,board_id,source_job_id,stamp,
+       CASE WHEN platform='lever' THEN jsonb_build_object(
+                 'kind','posted','creation',true,'source','lever.createdAt',
+                 'date',to_char(stamp AT TIME ZONE 'Asia/Kolkata','YYYY-MM-DD'),
+                 'precision','instant','approximate',false)
+            ELSE jsonb_build_object('kind','first_seen','precision','instant','source',
+                 CASE WHEN platform='careerpage' THEN 'legacy.careerpage.json'
+                      WHEN matched THEN 'legacy.greenhouse.updated_at'
+                      ELSE 'legacy.greenhouse.review' END)
+       END
+FROM candidates
+WHERE platform<>'lever' OR (matched AND stamp=date_trunc('milliseconds',stamp)
+      AND stamp >= '1971-01-01'::timestamptz AND stamp<=first_seen_at)
+ON CONFLICT DO NOTHING;
+
+-- Decide once per canonical ID. A corroborating non-edit source protects
+-- its own publication. Disagreement never turns into a Lever cluster vote.
+WITH history AS (
+    SELECT j.id,j.company_id,j.posted_at,
+           bool_and(coalesce(l.fact->>'creation'='true',false)) AS only_lever,
+           bool_and(coalesce(l.fact->>'source'='legacy.greenhouse.updated_at',false)) AS only_edit,
+           bool_or(b.platform='greenhouse' OR (b.platform='careerpage' AND b.site='json')) AS risky,
+           bool_or(b.platform='lever') AS has_lever,
+           bool_or(b.platform='careerpage' AND b.site='json') AS mixed_json,
+           bool_or(b.platform NOT IN ('greenhouse','lever') AND
+              NOT (b.platform='careerpage' AND b.site='json') AND b.company_id=j.company_id
+              AND s.source_posted_at=j.posted_at AND s.source_title=j.title
+              AND btrim(s.source_job_id)<>'') AS corroborated
+    FROM jobs.jobs j JOIN jobs.job_sources s ON s.job_id=j.id
+    JOIN jobs.boards b ON b.id=s.board_id
+    LEFT JOIN jobs.legacy_source_dates l ON l.source_id=s.id AND l.stamp=j.posted_at
+    WHERE j.date_fact IS NULL AND j.posted_at IS NOT NULL
+    GROUP BY j.id
+)
+INSERT INTO jobs.legacy_job_dates(job_id,company_id,stamp,fact)
+SELECT id,company_id,posted_at,
+       CASE WHEN corroborated THEN jsonb_build_object(
+               'kind','posted','source','legacy.posted_at','precision','unknown')
+            WHEN only_lever THEN jsonb_build_object(
+               'kind','posted','creation',true,'source','lever.createdAt',
+               'date',to_char(posted_at AT TIME ZONE 'Asia/Kolkata','YYYY-MM-DD'),
+               'precision','instant','approximate',false)
+            ELSE jsonb_build_object('kind','first_seen','precision','instant','source',
+               CASE WHEN only_edit THEN 'legacy.greenhouse.updated_at'
+                    WHEN mixed_json THEN 'legacy.careerpage.json'
+                    ELSE 'legacy.greenhouse.review' END)
+       END
+FROM history
+WHERE only_lever OR risky OR (has_lever AND corroborated)
+ON CONFLICT DO NOTHING;
+
+-- Live facts override the snapshot. Undo can restore the exact NULLs and
+-- regain the pre-fetch interpretation without re-inferring any provenance.
+CREATE OR REPLACE VIEW jobs.job_date_basis AS
+SELECT j.id,j.company_id,j.posted_at,j.first_seen_at,coalesce(j.date_fact,l.fact) AS date_fact
+FROM jobs.jobs j LEFT JOIN jobs.legacy_job_dates l ON l.job_id=j.id
+ AND l.company_id=j.company_id AND l.stamp=j.posted_at;
+
 -- Count verified creation-only canonical identities, never source links,
 -- page rows, matching subsets or the current recovery window.
 CREATE OR REPLACE FUNCTION jobs.creation_day_threshold() RETURNS integer
@@ -12,11 +100,63 @@ CREATE INDEX IF NOT EXISTS jobs_creation_day ON jobs.jobs
     (company_id, ((posted_at AT TIME ZONE 'Asia/Kolkata')::date))
     WHERE date_fact->>'creation'='true' AND posted_at IS NOT NULL;
 
+-- Only confirmed creation clusters earn expiry credit. No expired identity,
+-- URL or body survives here. A correction/undo updates the live row instead
+-- of deleting it and must not contribute to this count.
+CREATE TABLE IF NOT EXISTS jobs.expired_creation_counts (
+    company_id bigint NOT NULL REFERENCES jobs.companies(id) ON DELETE CASCADE,
+    creation_day date NOT NULL,
+    expired integer NOT NULL CHECK (expired > 0),
+    PRIMARY KEY (company_id,creation_day)
+);
+
+CREATE OR REPLACE VIEW jobs.creation_day_counts AS
+SELECT company_id,creation_day,sum(votes)::bigint AS votes FROM (
+    SELECT company_id,(posted_at AT TIME ZONE 'Asia/Kolkata')::date AS creation_day,
+           count(*) AS votes
+    FROM jobs.jobs
+    WHERE date_fact->>'creation'='true' AND posted_at IS NOT NULL
+    GROUP BY 1,2
+    UNION ALL
+    SELECT l.company_id,(l.stamp AT TIME ZONE 'Asia/Kolkata')::date,count(*)
+    FROM jobs.legacy_job_dates l JOIN jobs.jobs j ON j.id=l.job_id
+    WHERE l.fact->>'creation'='true' AND j.date_fact IS NULL
+      AND l.stamp=j.posted_at AND l.company_id=j.company_id
+    GROUP BY 1,2
+    UNION ALL
+    SELECT company_id,creation_day,expired FROM jobs.expired_creation_counts
+) counts GROUP BY 1,2;
+
 CREATE OR REPLACE VIEW jobs.creation_clusters AS
-SELECT company_id,(posted_at AT TIME ZONE 'Asia/Kolkata')::date AS creation_day
-FROM jobs.jobs
-WHERE date_fact->>'creation'='true' AND posted_at IS NOT NULL
-GROUP BY 1,2 HAVING count(*) >= jobs.creation_day_threshold();
+SELECT company_id,creation_day FROM jobs.creation_day_counts
+WHERE votes >= jobs.creation_day_threshold();
+
+-- Source deletion alone is not canonical expiry. The BEFORE trigger sees the
+-- departing job in the group. Each removal transfers one vote atomically,
+-- including when one statement removes several members of the same group.
+CREATE OR REPLACE FUNCTION jobs.retain_creation_count() RETURNS trigger
+LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+DECLARE
+    day_ist date := (OLD.posted_at AT TIME ZONE 'Asia/Kolkata')::date;
+BEGIN
+    IF OLD.date_fact IS NULL AND NOT EXISTS (
+        SELECT FROM jobs.legacy_job_dates l WHERE l.job_id=OLD.id
+          AND l.company_id=OLD.company_id AND l.stamp=OLD.posted_at AND l.fact->>'creation'='true'
+    ) THEN RETURN OLD; END IF;
+    IF EXISTS (SELECT FROM jobs.creation_clusters
+               WHERE company_id=OLD.company_id AND creation_day=day_ist) THEN
+        INSERT INTO jobs.expired_creation_counts AS counts(company_id,creation_day,expired)
+        VALUES (OLD.company_id,day_ist,1)
+        ON CONFLICT (company_id,creation_day) DO UPDATE SET expired=counts.expired+1
+        WHERE counts.expired < jobs.creation_day_threshold();
+    END IF;
+    RETURN OLD;
+END $$;
+REVOKE ALL ON FUNCTION jobs.retain_creation_count() FROM PUBLIC;
+CREATE OR REPLACE TRIGGER retain_creation_count BEFORE DELETE ON jobs.jobs
+FOR EACH ROW WHEN ((OLD.date_fact IS NULL OR OLD.date_fact->>'creation'='true') AND OLD.posted_at IS NOT NULL)
+EXECUTE FUNCTION jobs.retain_creation_count();
+
 REVOKE ALL ON jobs.creation_clusters FROM PUBLIC;
 
 CREATE OR REPLACE VIEW jobs.published_job_dates WITH (security_barrier=true) AS
@@ -25,22 +165,30 @@ WITH facts AS (
            c.company_id IS NOT NULL AS clustered,
            coalesce((j.posted_at AT TIME ZONE 'Asia/Kolkata')::date >
                     (j.first_seen_at AT TIME ZONE 'Asia/Kolkata')::date,false) AS late
-    FROM jobs.published_jobs p JOIN jobs.jobs j ON j.id=p.id
+    FROM jobs.published_jobs p JOIN jobs.job_date_basis j ON j.id=p.id
     LEFT JOIN jobs.creation_clusters c ON j.date_fact->>'creation'='true'
       AND c.company_id=j.company_id
       AND c.creation_day=(j.posted_at AT TIME ZONE 'Asia/Kolkata')::date
 ), eligible AS (
-    SELECT *,posted_at IS NOT NULL AND NOT clustered AND NOT late AS usable FROM facts
+    SELECT *,posted_at IS NOT NULL AND NOT clustered AND NOT late
+             AND coalesce(date_fact->>'kind','posted')='posted'
+             AND NOT coalesce((date_fact->>'approximate')::boolean,false) AS usable
+    FROM facts
 )
 SELECT j.id,
-       CASE WHEN clustered THEN 'online_since'
+       CASE WHEN j.date_fact->>'kind'='first_seen' THEN 'first_seen'
+            WHEN clustered THEN 'online_since'
             WHEN j.posted_at IS NOT NULL THEN 'posted'
             ELSE coalesce(j.date_fact->>'kind','first_seen') END AS date_kind,
-       coalesce(j.date_fact->>'source',CASE WHEN j.posted_at IS NOT NULL
-                THEN 'legacy.posted_at' ELSE 'first_seen_at' END) AS date_source,
-       CASE WHEN j.date_fact->>'precision' NOT IN ('month','year') OR j.date_fact IS NULL
-            THEN coalesce((j.posted_at AT TIME ZONE 'UTC')::date,(j.date_fact->>'date')::date,
-                (j.first_seen_at AT TIME ZONE 'Asia/Kolkata')::date) END AS date_value,
+       CASE WHEN j.date_fact->>'kind'='first_seen' THEN 'first_seen_at'
+            ELSE coalesce(j.date_fact->>'source',CASE WHEN j.posted_at IS NOT NULL
+                THEN 'legacy.posted_at' ELSE 'first_seen_at' END) END AS date_source,
+       CASE WHEN j.date_fact->>'kind'='first_seen' THEN (j.first_seen_at AT TIME ZONE 'Asia/Kolkata')::date
+            WHEN j.date_fact->>'precision' IN ('month','year') THEN NULL
+            WHEN j.date_fact->>'precision'='day' THEN (j.date_fact->>'date')::date
+            ELSE coalesce((j.posted_at AT TIME ZONE 'Asia/Kolkata')::date,
+                          (j.date_fact->>'date')::date,
+                          (j.first_seen_at AT TIME ZONE 'Asia/Kolkata')::date) END AS date_value,
        coalesce(j.date_fact->>'precision',CASE WHEN j.posted_at IS NOT NULL
                 THEN 'unknown' ELSE 'instant' END) AS date_precision,
        coalesce((j.date_fact->>'approximate')::boolean,false) AS approximate,
@@ -51,7 +199,7 @@ SELECT j.id,
        j.posted_at AS raw_posted_at,
        CASE WHEN usable THEN j.posted_at END AS effective_posted_at,
        usable AS posted_within_eligible,usable AS freshness_eligible,
-       NOT clustered AND NOT late AND coalesce(j.date_fact->>'kind','') <> 'online_since' AS newness_eligible,
+       usable AS newness_eligible,
        CASE WHEN j.date_fact->>'precision' IN ('month','year')
             THEN j.date_fact->>'date' END AS date_period
 FROM eligible j;
@@ -91,7 +239,9 @@ BEGIN
               AND j.first_seen_at=r.first_seen AND j.date_fact=r.new_fact AND s.date_fact=r.new_fact
               AND j.posted_at IS NOT DISTINCT FROM r.new_stamp
               AND s.source_posted_at IS NOT DISTINCT FROM r.new_stamp
-              AND q.posted_on IS NOT DISTINCT FROM (r.new_stamp AT TIME ZONE 'UTC')::date
+              AND q.posted_on IS NOT DISTINCT FROM
+                  CASE WHEN r.new_stamp IS NOT DISTINCT FROM r.old_job
+                       THEN r.old_search ELSE (r.new_stamp AT TIME ZONE 'UTC')::date END
               AND NOT EXISTS(SELECT FROM jobs.job_sources x WHERE x.job_id=j.id AND x.id<>s.id)
             FOR UPDATE OF j,s,q;
         IF NOT FOUND THEN

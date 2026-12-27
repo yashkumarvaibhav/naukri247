@@ -127,6 +127,7 @@ type Posting struct {
 	SalaryCurrency          string
 	SalaryPeriod            string
 	PostedAt                *time.Time
+	LegacyDate              *time.Time `json:"-"` // Old field comparison only. Never a posting.
 	ApplyURL                string
 	ApplyNorm               string
 	Plain                   string

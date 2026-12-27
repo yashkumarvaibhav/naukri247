@@ -113,6 +113,29 @@ func wordpressPublication(p *platform.Posting, m map[string]any) {
 	}
 }
 
+// Only for comparison to an unattributed raw stamp in a recovery preview.
+// Reproduce b040d92's first-present precedence, never its publication output.
+// Unknown historical formats require review, including partial dates.
+func legacyEdit(f fields) *time.Time {
+	if f.first("dateposted", "posteddate", "postedat", "publishedat", "publishedon",
+		"createdat", "created", "createdon", "date", "startdate") != "" {
+		return nil
+	}
+	raw := f.first("updatedat", "updated", "updatedon", "modifiedat", "modified", "lastmodified", "lastupdated")
+	if raw == "" {
+		return nil
+	}
+	if t := platform.ParseTime(raw); t != nil {
+		return platform.Publication(*t)
+	}
+	for _, format := range []string{"2006-01-02T15:04:05-0700", "2006-01-02T15:04:05", "2006-01-02 15:04:05", time.RFC1123Z, time.RFC1123} {
+		if t, err := time.Parse(format, raw); err == nil {
+			return platform.Publication(t)
+		}
+	}
+	return nil
+}
+
 func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool) {
 	f := keys(m)
 	for _, k := range []string{"fields", "attributes", "data", "node"} {
@@ -264,6 +287,7 @@ func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool)
 	if p.Employment != "" {
 		fieldCount++
 	}
+	p.LegacyDate = legacyEdit(f)
 	if wordpress {
 		wordpressPublication(&p, m)
 	}

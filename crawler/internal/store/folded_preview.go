@@ -60,7 +60,7 @@ func (s *Store) FoldedJobs(ctx context.Context, emit func(FoldedCompany) error) 
 	if migrated {
 		query := entrySQL
 		if !hasDates {
-			query = strings.Replace(query, "s.date_fact", "NULL::jsonb", 1)
+			query = strings.Replace(strings.TrimSuffix(query, legacySourceJoin), "coalesce(s.date_fact,ls.fact)", "NULL::jsonb", 1)
 		}
 		rows, err = tx.Query(ctx, query+order)
 	} else {

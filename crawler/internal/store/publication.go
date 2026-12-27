@@ -11,6 +11,13 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
 )
 
+// Both snapshots are immutable and primary-keyed. Subsequent verified
+// facts override them. Never reconstruct history from today's siblings.
+const legacySourceJoin = ` LEFT JOIN jobs.legacy_source_dates ls ON ls.source_id=s.id
+ AND ls.board_id=s.board_id AND ls.source_key=s.source_job_id AND ls.stamp=s.source_posted_at `
+const legacyJoins = legacySourceJoin + `
+ LEFT JOIN jobs.legacy_job_dates lj ON lj.job_id=j.id AND lj.company_id=j.company_id AND lj.stamp=j.posted_at `
+
 // PublicationRow is both the preview and the optimistic write basis. The
 // source row ID is the keyset cursor, never an offset into changing nulls.
 type PublicationRow struct {
@@ -24,6 +31,9 @@ type PublicationRow struct {
 	BatchID                      int64 `json:",omitempty"`
 	Fact, StoredFact, SourceFact *platform.DateFact
 	EffectiveKind                string
+	LegacyReview                 string `json:",omitempty"`
+	MatchedEdit                  bool   `json:",omitempty"`
+	rawJobFact, rawSourceFact    *platform.DateFact
 	CreationCluster              bool
 	company                      int64
 	description                  []byte
@@ -51,8 +61,9 @@ func (s *Store) PublicationWindow(ctx context.Context, b seed.Board, board, afte
 	rows, err := s.pool.Query(ctx, `
  SELECT s.id,j.id,s.source_job_id,j.posted_at,s.source_posted_at,j.first_seen_at,
  EXISTS(SELECT FROM jobs.job_sources other WHERE other.job_id=j.id AND other.id<>s.id),
- s.content_hash,COALESCE(s.source_title,j.title),s.apply_url_norm,j.date_fact,s.date_fact,j.company_id,j.description,s.requisition_id
+ s.content_hash,COALESCE(s.source_title,j.title),s.apply_url_norm,j.date_fact,s.date_fact,coalesce(j.date_fact,lj.fact),coalesce(s.date_fact,ls.fact),j.company_id,j.description,s.requisition_id
  FROM jobs.job_sources s JOIN jobs.jobs j ON j.id=s.job_id
+ `+legacyJoins+`
  JOIN jobs.boards b ON b.id=s.board_id JOIN jobs.companies c ON c.id=b.company_id
  WHERE b.enabled AND b.id=$1 AND b.platform=$2 AND b.token=$3 AND b.tenant=$4 AND b.site=$5 AND b.wd=$6 AND c.domain=$7
  AND NOT EXISTS(SELECT FROM jobs.board_quarantine q WHERE q.board_id=b.id AND q.active)
@@ -64,8 +75,13 @@ func (s *Store) PublicationWindow(ctx context.Context, b seed.Board, board, afte
 	out := make([]PublicationRow, 0, limit)
 	for rows.Next() {
 		r := PublicationRow{BoardID: board, Status: "unverified"}
-		if err := rows.Scan(&r.SourceID, &r.JobID, &r.SourceJobID, &r.Stored, &r.SourceDate, &r.FirstSeen, &r.shared, &r.hash, &r.title, &r.ApplyNorm, &r.StoredFact, &r.SourceFact, &r.company, &r.description, &r.req); err != nil {
+		if err := rows.Scan(&r.SourceID, &r.JobID, &r.SourceJobID, &r.Stored, &r.SourceDate, &r.FirstSeen, &r.shared, &r.hash, &r.title, &r.ApplyNorm, &r.rawJobFact, &r.rawSourceFact, &r.StoredFact, &r.SourceFact, &r.company, &r.description, &r.req); err != nil {
 			return nil, err
+		}
+		if excludedLegacy(r.StoredFact) {
+			r.LegacyReview = r.StoredFact.Source
+		} else if b.Platform == platform.Lever && r.Stored != nil && r.StoredFact == nil {
+			r.LegacyReview = "legacy.lever.unverified"
 		}
 		r.StoredAfterFirstSeen = laterDay(r.Stored, r.FirstSeen) || laterDay(r.SourceDate, r.FirstSeen)
 		out = append(out, r)
@@ -93,26 +109,65 @@ func (r *PublicationRow) assessAt(name string, p platform.Posting, observed time
 		}
 		r.Evidence = r.Fact.Source
 	}
+	r.MatchedEdit = false
 	switch {
 	case p.SourceJobID != r.SourceJobID || titleKey(p.Title) != titleKey(r.title) || r.req != "" && p.RequisitionID != "" && r.req != p.RequisitionID:
 		r.Status = "identity_conflict"
 	case p.DateConflict:
 		r.Status = "conflict"
-	case r.Fact == nil:
-		r.Status = "unsupported"
-	case !dateAllowed(r.Proposed, r.Fact, r.FirstSeen, time.Now(), false):
-		r.Status = "after_first_seen"
 	case r.shared:
 		r.Status = "shared_review"
-	case r.Proposed != nil && name == platform.Greenhouse && strings.HasPrefix(r.Evidence, "original.") && p.LegacyDate != nil && sameDate(r.Stored, p.LegacyDate) && r.Proposed.Before(*r.Stored) && (r.SourceDate == nil || sameDate(r.SourceDate, r.Stored) || sameDate(r.SourceDate, r.Proposed)):
-		r.Status = "correct_edit"
-	case r.Stored != nil && r.SourceDate != nil && !sameDate(r.Stored, r.SourceDate):
-		r.Status = "conflict"
-	case sameDate(r.Stored, r.Proposed) && sameDate(r.SourceDate, r.Proposed) && r.Proposed != nil && r.StoredFact == nil && r.SourceFact == nil && !r.Fact.Creation:
-		r.Status = "unchanged"
 	default:
-		r.Status = r.change()
+		r.MatchedEdit = (name == platform.Greenhouse || name == platform.CareerPage) &&
+			p.LegacyDate != nil && sameDate(r.Stored, p.LegacyDate) && sameDate(r.SourceDate, r.Stored) &&
+			(r.StoredFact == nil || excludedLegacy(r.StoredFact)) && (r.SourceFact == nil || excludedLegacy(r.SourceFact))
+		r.Status = r.assessProof(name, p)
 	}
+}
+
+func (r *PublicationRow) assessProof(name string, p platform.Posting) string {
+	if r.Fact == nil {
+		switch {
+		case knownEdit(r.StoredFact):
+			return "edit_only"
+		case r.MatchedEdit && excludedLegacy(r.StoredFact) && excludedLegacy(r.SourceFact):
+			// Retain the raw value. This writes only an exclusion, never an
+			// edit-derived posting or an invented discovery date.
+			r.Evidence = "legacy.careerpage.edit"
+			if name == platform.Greenhouse {
+				r.Evidence = "legacy.greenhouse.updated_at"
+			}
+			r.Fact = &platform.DateFact{Kind: "first_seen", Source: r.Evidence, Precision: "instant"}
+			return "mark_edit"
+		case r.LegacyReview != "":
+			return "review_legacy"
+		default:
+			return "unsupported"
+		}
+	}
+	if !dateAllowed(r.Proposed, r.Fact, r.FirstSeen, time.Now(), false) {
+		return "after_first_seen"
+	}
+	if r.Proposed != nil && !mayBeRepost(r.Fact) {
+		if r.MatchedEdit || knownEdit(r.StoredFact) && sameDate(r.Stored, r.SourceDate) {
+			return "correct_edit"
+		}
+		// Retain the older Greenhouse correction path for source facts
+		// missing before 045, only with a matching edit and original field.
+		if name == platform.Greenhouse && r.StoredFact == nil && r.SourceFact == nil &&
+			strings.HasPrefix(r.Evidence, "original.") && p.LegacyDate != nil && sameDate(r.Stored, p.LegacyDate) &&
+			r.Proposed.Before(*r.Stored) && (r.SourceDate == nil || sameDate(r.SourceDate, r.Proposed)) {
+			return "correct_edit"
+		}
+	}
+	if r.Stored != nil && r.SourceDate != nil && !sameDate(r.Stored, r.SourceDate) {
+		return "conflict"
+	}
+	if r.Proposed != nil && sameDate(r.Stored, r.Proposed) && sameDate(r.SourceDate, r.Proposed) &&
+		r.StoredFact == nil && r.SourceFact == nil && !r.Fact.Creation && r.Fact.Precision == "unknown" {
+		return "unchanged"
+	}
+	return r.change()
 }
 
 func (r PublicationRow) change() string {
@@ -130,6 +185,12 @@ func (r PublicationRow) change() string {
 	if !sameDate(at, r.Proposed) || !sameFact(f, r.Fact) {
 		return "conflict"
 	}
+	if excludedLegacy(r.StoredFact) {
+		return "verify_legacy"
+	}
+	if r.Stored != nil && sameDate(r.Stored, r.Proposed) && sameDate(r.SourceDate, r.Proposed) {
+		return "verify_legacy"
+	}
 	if r.Stored != nil && !sameDate(r.Stored, r.Proposed) {
 		if r.StoredFact == nil && !r.StoredAfterFirstSeen {
 			return "conflict"
@@ -143,7 +204,11 @@ func (r PublicationRow) change() string {
 }
 
 func (r PublicationRow) Eligible() bool {
-	return r.Status == "fill" || r.Status == "correct_edit" || r.Status == "earlier" || r.Status == "stronger"
+	switch r.Status {
+	case "fill", "correct_edit", "earlier", "stronger", "verify_legacy", "mark_edit":
+		return true
+	}
+	return false
 }
 
 // PlanPublication projects the whole employer's creation-day totals after
@@ -157,8 +222,8 @@ func (s *Store) PlanPublication(ctx context.Context, rows []PublicationRow) erro
 	if err := s.pool.QueryRow(ctx, "SELECT jobs.creation_day_threshold()").Scan(&threshold); err != nil {
 		return err
 	}
-	groups, err := s.pool.Query(ctx, `SELECT (posted_at AT TIME ZONE 'Asia/Kolkata')::date::text,count(*) FROM jobs.jobs
- WHERE company_id=$1 AND date_fact->>'creation'='true' AND posted_at IS NOT NULL GROUP BY 1`, rows[0].company)
+	groups, err := s.pool.Query(ctx, `SELECT creation_day::text,votes
+ FROM jobs.creation_day_counts WHERE company_id=$1`, rows[0].company)
 	if err != nil {
 		return err
 	}
@@ -248,7 +313,13 @@ func (s *Store) ApplyPublicationWindow(ctx context.Context, rows []PublicationRo
 			if !r.Eligible() {
 				continue
 			}
-			if r.BoardID != rows[0].BoardID || !dateAllowed(r.Proposed, r.Fact, r.FirstSeen, time.Now(), false) {
+			stamp := r.Proposed
+			valid := dateAllowed(stamp, r.Fact, r.FirstSeen, time.Now(), false)
+			if r.Status == "mark_edit" {
+				stamp = r.Stored
+				valid = r.MatchedEdit && knownEdit(r.Fact) && excludedLegacy(r.StoredFact) && excludedLegacy(r.SourceFact) && stamp != nil && r.Proposed == nil && sameDate(stamp, r.SourceDate)
+			}
+			if r.BoardID != rows[0].BoardID || !valid {
 				return errors.New("invalid publication proposal")
 			}
 			if batch == 0 {
@@ -267,17 +338,21 @@ func (s *Store) ApplyPublicationWindow(ctx context.Context, rows []PublicationRo
  AND j.date_fact IS NOT DISTINCT FROM $10 AND s.date_fact IS NOT DISTINCT FROM $11
  AND NOT EXISTS(SELECT FROM jobs.board_quarantine h WHERE h.board_id=b.id AND h.active)
  AND NOT EXISTS(SELECT FROM jobs.job_sources sibling WHERE sibling.job_id=j.id AND sibling.id<>s.id)
- FOR UPDATE OF s,j,q`, batch, r.SourceID, r.BoardID, r.JobID, r.SourceJobID, r.hash, r.FirstSeen, r.Stored, r.SourceDate, r.StoredFact, r.SourceFact, r.Proposed, r.Fact)
+ FOR UPDATE OF s,j,q`, batch, r.SourceID, r.BoardID, r.JobID, r.SourceJobID, r.hash, r.FirstSeen, r.Stored, r.SourceDate, r.rawJobFact, r.rawSourceFact, stamp, r.Fact)
 			if err != nil {
 				return err
 			}
 			if tag.RowsAffected() != 1 {
 				return errors.New("publication basis changed, repeat preview")
 			}
-			if _, err := tx.Exec(ctx, "UPDATE jobs.job_sources SET source_posted_at=$1,date_fact=$2 WHERE id=$3", r.Proposed, r.Fact, r.SourceID); err != nil {
+			if _, err := tx.Exec(ctx, "UPDATE jobs.job_sources SET source_posted_at=$1,date_fact=$2 WHERE id=$3", stamp, r.Fact, r.SourceID); err != nil {
 				return err
 			}
-			if err := writePublicationDate(ctx, tx, r.JobID, r.Proposed, r.Fact); err != nil {
+			if sameDate(stamp, r.Stored) {
+				if _, err := tx.Exec(ctx, "UPDATE jobs.jobs SET date_fact=$2 WHERE id=$1", r.JobID, r.Fact); err != nil {
+					return err
+				}
+			} else if err := writePublicationDate(ctx, tx, r.JobID, stamp, r.Fact); err != nil {
 				return err
 			}
 		}
@@ -320,12 +395,15 @@ func CountPublication(system string, rows []PublicationRow) PublicationCounts {
 		c.Kind[r.EffectiveKind]++
 		evidence := r.Evidence
 		if evidence == "" {
+			evidence = r.LegacyReview
+		}
+		if evidence == "" {
 			evidence = "none"
 		}
 		c.Evidence[evidence]++
 		c.Status[r.Status]++
 		switch r.Status {
-		case "conflict", "identity_conflict", "duplicate", "after_first_seen", "shared_review":
+		case "conflict", "identity_conflict", "duplicate", "after_first_seen", "shared_review", "review_legacy":
 			c.Conflicts++
 		}
 		if r.StoredAfterFirstSeen {

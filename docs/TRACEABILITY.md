@@ -1849,3 +1849,28 @@ age, creation and recovery rules above. No change to API or website code.
 | CR-1, CR-2, CR-7 | `platform/enterprise/successfactors.go` accepts additional verified detail property IDs and posting labels without changing the request path | `TestHCLTechPublication`, `TestHeadingDayRespectsFieldSemantics`, `TestSFLayoutDate`, `TestModernDateFallback`. HCLTech evidence is synthetic only. |
 | CR-7, CR-8, LJ-1, matching, AL-2 | Migration 048, `store/{apply,date_choice,folded}.go`. Read effective date and flags by ID from `jobs.published_job_dates`. Private until the coordinated API grant. | `TestPublicationMigrationPreservesLegacyRows`, `TestPublicationHistoryAndProjection`, `TestPublicationAgeIsDisplayOnly`, `TestCoarsePeriodAndStrongerPosting`, `TestDuplicateSourceEvidenceOrder`, `TestCreationThresholdAcrossWindows`, `TestCreationFirstSeenAndStrength`, `TestPublicationSameDayFutureInstant` |
 | CR-3, CR-9, CR-17, LJ-11 | `cmd/naukri247/main.go`, `crawl/publication.go`, `store/publication.go` and `jobs.undo_publication`. Preview, source cursor, explicit apply, transactional undo and no observation writes. | `TestStoredCareerCardAndRecovery`, `TestStoredOnlyPublicationAndUndoConflict`, `TestFirstSeenGuards` and existing Freshteam, Zoho, Keka and Ashby full-refresh tests |
+
+### D-238 to D-240 follow-up from 303aee7
+
+- **LJ-1, matching, AL-2.** Migration 048 gates all three eligibility flags with
+  the same condition as the effective posting. `TestPublicationMigrationPreservesLegacyRows`,
+  `TestPublicationAgeIsDisplayOnly`, `TestCoarsePeriodAndStrongerPosting` and
+  `TestStoredOnlyPublicationAndUndoConflict` cover migrations, ingestion and recovery.
+- **CR-7, CR-8.** `store/date_choice.go` distinguishes the proved original from
+  a possible repost. `TestOriginalVersusRepostAfterCreation`,
+  `TestOriginalPublicationRecoveryAndRepeat` and `TestRetainEarlierPublicationAcrossWeakerRepeat`
+  cover first seen, timestamp ties, repeated evidence and stronger sources.
+- **CR-3, CR-9, CR-17.** Migration 048 and `store/publication.go` use the same
+  employer-day totals for publication and preview. `TestCreationClusterSurvivesExpiry`
+  covers real two-miss deletion with a 304 and one-row previews.
+  `TestCreationClusterUndoAfterAnotherExpiry` and `TestCreationThresholdAcrossWindows`
+  distinguish a guarded correction from expiry, including the 40-row boundary.
+
+### Historical writer and India calendar follow-up from b2f61c1
+
+| Requirement | Implementation | Synthetic verification |
+|---|---|---|
+| CR-3, CR-7, CR-8, LJ-1, AL-2 | Migration 048 snapshots the affected legacy evidence once. `store/{apply,date_choice,folded}.go` preserve exclusions and verified postings after repeat observation. | `TestLegacyBeforeFetchAnd304`, `TestLegacyMatchingAndUnchangedCrawl`, `TestLegacyLiveJSONProofAndProtectedEarlierDate` |
+| CR-7, CR-9, CR-17 | Live, migrated and expired creation evidence shares the same employer/IST-day count. Recovery uses raw facts for its optimistic write check and effective facts for selection. | `TestLegacyLeverProofExpiryAndBoundaries`, `TestMigratedLeverAndNewCreationShareOneGroup`, `TestLegacyRecoveryAndUndo` |
+| CR-7, EX-A3, EX-31 | `platform/careerpage/json.go` compares old edit aliases without adding them to publication evidence. `store/publication.go` distinguishes proof, edit exclusion, correction and outstanding review. | `TestLegacyJSONEditOnlyForComparison`, `TestLegacyMixedPreviewAndReproof`, `TestSameStampRecoveryRecordsEvidence`, `TestLegacyEditComparisonRequiresExactProof` |
+| CR-7, LJ-1, matching | `platform/{observed,publication}.go` and `jobs.published_job_dates` distinguish IST instants, literal calendar days and periods. The existing public columns and role boundary stay unchanged. | `TestIndiaDayPreservesLiteralAndInstant`, `TestEmployerPeriodNeverInventsInstant`, `TestCoarseAgesAndStrongerLocalLabels` |
