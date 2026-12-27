@@ -174,7 +174,7 @@ func TestTechnologyAcrossTradeGroups(t *testing.T) {
 		{"Platform Engineer - Back Office", "Engineering Manager - Office Administration Suite"},
 		{"Infrastructure Architect - Admin Support", "Platform Engineer, Administrative Assistant Tools"},
 		{"Engineering Manager - Construction Kit", "Infrastructure Architect - Quantity Surveying"},
-		{"Platform Engineer - Town Planning", "Engineering Manager - Land Survey Tools"},
+		{"Platform Engineer - Town Planning", "Engineering Manager - Land Surveying Tools"},
 		{"Infrastructure Architect - Metro Rail", "Platform Engineer, Traffic Engineering"},
 		{"Engineering Manager - Scaffolding Team", "Infrastructure Architect - Piping Models"},
 		{"Platform Engineer - Mechanical Simulation", "Engineering Manager, Project Controls"},
@@ -193,7 +193,7 @@ func TestTechnologyAcrossTradeGroups(t *testing.T) {
 		{"Engineering Manager - Billing Services", "Infrastructure Architect - Supervisor Invoicing Suite"},
 		{"Platform Engineer - Invoice Processing", "Engineering Manager - Cashier Services"},
 		{"Infrastructure Architect - Document Control", "Platform Engineer - Accounts Payable"},
-		{"Engineering Manager - Bookkeepers Portal", "Platform Engineer, Book Keeping for Bookkeepers"},
+		{"Engineering Manager - Bookkeepers Portal", "Platform Engineer, Bookkeeper Workflows"},
 		{"Engineering Manager - AI Factory", "Infrastructure Architect - Supplier Quality"},
 		{"Platform Engineer - QA/QC Tools", "Engineering Manager - Production Quality"},
 		{"Infrastructure Architect, CNC Operators", "Platform Engineer - CNC Machinists Portal"},
@@ -273,6 +273,68 @@ func TestSharedRoleDuties(t *testing.T) {
 	} {
 		if d := ClassifyWithBoilerplate(pair[0], "", pair[1], nil); d.Keep && !d.Unsure {
 			t.Errorf("nontechnical %q: %+v", pair[0], d)
+		}
+	}
+}
+
+// Exercise remaining alternatives with both role-first and domain-first wording.
+func TestTradeObjectVariants(t *testing.T) {
+	for _, object := range []string{
+		"Structural", "Highways", "Pavements", "Tunnels", "Airfields", "Track Alignment",
+		"Permanent Way", "Rail Trackwork", "Wastewater", "Sewerage", "Hydrology", "Hydraulics",
+		"Irrigation", "Building Services", "MEP", "Plumbing", "Firefighting", "Facades",
+		"Electrical Design for Buildings", "Building and Site Electrical", "Architectural",
+		"Landscape Architect", "Urban Design", "Interior Architect", "Building Information Modeling",
+		"Revit", "AutoCAD", "CAD Technician", "CAD Automation", "Draughting", "Draftsman",
+		"Environmental", "Environment Safety", "Ecology", "Ecologists", "Sustainability",
+		"Sales - Field", "Leasing", "Tenancy", "Property Management", "Security Personnel",
+		"Security Supervisors", "Front Office", "Office Manager", "Administrative Officers",
+		"Site Inspectors", "Resident Engineer", "Geotechnical", "Town Planners", "Urban Planners",
+		"Transport Planners", "Railways", "Trackwork", "Viaducts", "Transportation Engineering",
+		"Concrete", "Steel Detailing", "Masonry", "Pipe Layout", "OHL", "CFD",
+		"Instrumentation and Control", "Building Design", "Estimation Engineer", "Utility Relocation",
+		"Switchyards", "HVDC", "Electrical Maintenance", "Overhead Lines", "Electrical Distribution",
+		"Earthing", "Solar PV", "Wind Turbines", "Boilers", "Fire Alarm", "Public Health Engineering",
+		"Sewage", "Reception", "Personal Assistants", "Secretarial", "Administrative Associates",
+		"Sales Officers - Territory", "Field Marketing", "Business Development Executives",
+		"Medical Billing", "Bill Processing", "Clerks", "Clerical", "Typists", "Stenographers",
+		"Computer Operators", "Data Entry", "Workshop", "Shop Floor", "Machine Shop",
+		"Fabrication Shop", "Assembly Line", "Quality Inspection", "QC Engineers", "Plant Operators",
+		"Purchasing", "Buyers", "Store Managers", "Store Keepers", "Dispatch Supervisors",
+	} {
+		if !tradeWork.MatchString(object) {
+			t.Errorf("missing trade variant %q", object)
+		}
+		checkVisibleTech(t, "Engineering Manager - "+object+" Portal", "Lead software engineering for the portal.")
+		checkVisibleTech(t, object+" Tools - Infrastructure Architect", "Deploy cloud infrastructure.")
+	}
+}
+
+func TestSharedRoleEvidenceBoundaries(t *testing.T) {
+	for _, title := range []string{"Resident Engineer", "Building Information Systems Administrator", "Document Platform Administrator"} {
+		if !ClassifyListing(title, "").NeedsJD {
+			t.Errorf("expected duties for %s", title)
+		}
+		if d := ClassifyWithBoilerplate(title, "", "Coordinate site supervision and file construction paperwork.", nil); d.Keep {
+			t.Errorf("paperwork kept for %s", title)
+		}
+		if d := ClassifyWithBoilerplate(title, "", "", nil); !d.Unsure {
+			t.Errorf("missing duties for %s: %+v", title, d)
+		}
+	}
+	for _, title := range []string{"Electrical Engineer", "Hardware Engineer", "Electrical Design Engineer"} {
+		d := ClassifyWithBoilerplate(title, "", "Own system hardware architecture for network equipment.", nil)
+		if d.Unsure || !contains(d.Domains, DomainHardware) {
+			t.Errorf("missing electronics domain for %s: %+v", title, d)
+		}
+	}
+	for _, text := range []string{
+		"Responsibilities\nCheck measurements.\nPreferred\nWeb application testing with Selenium.",
+		"About us\nWe build automated test equipment.\nRequirements\nExcel and Python.",
+		"Responsibilities\nPerform mechanical tests.\nRequirements\nFamiliarity with Python and Docker.",
+	} {
+		if d := ClassifyWithBoilerplate("Test Engineer", "", text, nil); d.Keep && !d.Unsure {
+			t.Errorf("unsupported testing decision %+v", d)
 		}
 	}
 }
