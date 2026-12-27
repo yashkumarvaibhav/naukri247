@@ -318,3 +318,53 @@ func TestPublicationSameDayFutureInstant(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestCoarsePeriodAndStrongerPosting(t *testing.T) {
+	st := testStore(t)
+	ctx := t.Context()
+	in := quillBoard(t, st, "lever")
+	p := quillJob(1, "Software Engineer")
+	src := platform.Posting{DescriptionPlain: "Posted 3 years ago"}
+	p.DateFact = src.ResolveDate(*platform.PublicationTime("2025-07-18"))
+	applyQuill(t, st, in, p)
+	var ok bool
+	if err := st.pool.QueryRow(ctx, `SELECT date_value IS NULL AND date_period='2022' AND date_precision='year' AND approximate AND raw_posted_at IS NULL AND effective_posted_at IS NULL AND NOT freshness_eligible FROM jobs.published_job_dates`).Scan(&ok); err != nil || !ok {
+		t.Fatal(err, ok)
+	}
+	for _, source := range []string{"lever.createdAt", "label", "lever.createdAt"} {
+		src = platform.Posting{}
+		if source == "label" {
+			src.LabelledDates("Posted: 2024-03-03")
+		} else {
+			src.OfferDate(source, "2024-01-02")
+		}
+		p.DateFact = src.ResolveDate(time.Time{})
+		p.PostedAt = src.PostedAt
+		applyQuill(t, st, in, p)
+	}
+	if err := st.pool.QueryRow(ctx, `SELECT date_kind='posted' AND date_source='label' AND date_value=DATE '2024-03-03' AND date_period IS NULL AND NOT creation_cluster FROM jobs.published_job_dates`).Scan(&ok); err != nil || !ok {
+		t.Fatal(err, ok)
+	}
+}
+
+func TestDuplicateSourceEvidenceOrder(t *testing.T) {
+	for _, reverse := range []bool{true, false} {
+		st := testStore(t)
+		in := quillBoard(t, st, "lever")
+		a := quillJob(1, "Web Developer")
+		b := a
+		var p platform.Posting
+		p.OfferDate("lever.createdAt", "2023-08-01")
+		a.DateFact, a.PostedAt = p.ResolveDate(time.Time{}), p.PostedAt
+		p.OfferDate("lever.publishedAt", "2023-08-02")
+		b.DateFact, b.PostedAt = p.ResolveDate(time.Time{}), p.PostedAt
+		if reverse {
+			a, b = b, a
+		}
+		applyQuill(t, st, in, a, b)
+		var ok bool
+		if err := st.pool.QueryRow(t.Context(), `SELECT count(*)=1 AND bool_and(date_source='lever.publishedAt' AND date_value=DATE '2023-08-02') FROM jobs.published_job_dates`).Scan(&ok); err != nil || !ok {
+			t.Fatal(reverse, ok, err)
+		}
+	}
+}

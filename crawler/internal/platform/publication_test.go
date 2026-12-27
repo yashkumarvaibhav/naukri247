@@ -285,3 +285,29 @@ func TestReaderPrecisionPreservesClockAndCalendar(t *testing.T) {
 		}
 	}
 }
+
+func TestCoarseAgesAndStrongerLocalLabels(t *testing.T) {
+	observed := time.Date(2025, 12, 31, 20, 0, 0, 0, time.UTC)
+	for _, tc := range []struct{ body, period, precision, kind string }{
+		{"Posted 3 years ago", "2023", "year", "posted"},
+		{"Posted 3+ years ago", "2023", "year", "online_since"},
+		{"Published 2 months ago", "2025-11", "month", "posted"},
+	} {
+		p := Posting{DescriptionPlain: tc.body}
+		fact := p.ResolveDate(observed)
+		if fact == nil || p.PostedAt != nil || fact.Date != tc.period || fact.Precision != tc.precision || !fact.Approximate || fact.Kind != tc.kind {
+			t.Errorf("%s: %+v", tc.body, fact)
+		}
+		if f := p.ResolveDate(time.Time{}); f != nil {
+			t.Error("unanchored", f)
+		}
+	}
+	for _, source := range []string{"lever.createdAt", "careerpage.createdAt", "created_at"} {
+		p := Posting{Title: "Data Engineer", DescriptionPlain: "Posted on 2024-04-02"}
+		p.OfferDate(source, "2024-01-22")
+		f := p.ResolveDate(observed)
+		if f == nil || f.Creation || f.Source != "text.label" || f.Date != "2024-04-02" {
+			t.Error(source, f)
+		}
+	}
+}
