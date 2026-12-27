@@ -239,7 +239,7 @@ func TestTradeRoleAndObject(t *testing.T) {
 		}
 	}
 	for _, title := range []string{
-		"Supplier Quality Engineer", "Stores Assistant", "Inventory Executive", "Accounts Officer",
+		"ERP Training Consultant", "Workday Training Specialist", "Supplier Quality Engineer", "Stores Assistant", "Inventory Executive", "Accounts Officer",
 		"Executive Assistant", "Front Desk Officer", "Transmission Line Designer", "Transmission Tower Design Engineer",
 		"Project Supervisor - Building Site", "Electrical Engineer - Power Plant", "Procurement Manager, SAP User",
 	} {
@@ -340,7 +340,7 @@ func TestSharedRoleEvidenceBoundaries(t *testing.T) {
 		"Responsibilities\nPerform mechanical tests.\nRequirements\nFamiliarity with Python and Docker.",
 	} {
 		if d := ClassifyWithBoilerplate("Test Engineer", "", text, nil); d.Keep && !d.Unsure {
-			t.Errorf("unsupported testing decision %+v", d)
+			t.Errorf("unsupported testing decision for %q: %+v", text, d)
 		}
 	}
 }
