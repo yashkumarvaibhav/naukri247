@@ -180,8 +180,9 @@ SELECT j.id,
             WHEN clustered THEN 'online_since'
             WHEN j.posted_at IS NOT NULL THEN 'posted'
             ELSE coalesce(j.date_fact->>'kind','first_seen') END AS date_kind,
-       coalesce(j.date_fact->>'source',CASE WHEN j.posted_at IS NOT NULL
-                THEN 'legacy.posted_at' ELSE 'first_seen_at' END) AS date_source,
+       CASE WHEN j.date_fact->>'kind'='first_seen' THEN 'first_seen_at'
+            ELSE coalesce(j.date_fact->>'source',CASE WHEN j.posted_at IS NOT NULL
+                THEN 'legacy.posted_at' ELSE 'first_seen_at' END) END AS date_source,
        CASE WHEN j.date_fact->>'kind'='first_seen' THEN (j.first_seen_at AT TIME ZONE 'Asia/Kolkata')::date
             WHEN j.date_fact->>'precision' IN ('month','year') THEN NULL
             WHEN j.date_fact->>'precision'='day' THEN (j.date_fact->>'date')::date
@@ -238,7 +239,9 @@ BEGIN
               AND j.first_seen_at=r.first_seen AND j.date_fact=r.new_fact AND s.date_fact=r.new_fact
               AND j.posted_at IS NOT DISTINCT FROM r.new_stamp
               AND s.source_posted_at IS NOT DISTINCT FROM r.new_stamp
-              AND q.posted_on IS NOT DISTINCT FROM (r.new_stamp AT TIME ZONE 'UTC')::date
+              AND q.posted_on IS NOT DISTINCT FROM
+                  CASE WHEN r.new_stamp IS NOT DISTINCT FROM r.old_job
+                       THEN r.old_search ELSE (r.new_stamp AT TIME ZONE 'UTC')::date END
               AND NOT EXISTS(SELECT FROM jobs.job_sources x WHERE x.job_id=j.id AND x.id<>s.id)
             FOR UPDATE OF j,s,q;
         IF NOT FOUND THEN

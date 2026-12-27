@@ -80,6 +80,8 @@ func (s *Store) PublicationWindow(ctx context.Context, b seed.Board, board, afte
 		}
 		if excludedLegacy(r.StoredFact) {
 			r.LegacyReview = r.StoredFact.Source
+		} else if b.Platform == platform.Lever && r.Stored != nil && r.StoredFact == nil {
+			r.LegacyReview = "legacy.lever.unverified"
 		}
 		r.StoredAfterFirstSeen = laterDay(r.Stored, r.FirstSeen) || laterDay(r.SourceDate, r.FirstSeen)
 		out = append(out, r)
@@ -136,9 +138,8 @@ func (r *PublicationRow) assessProof(name string, p platform.Posting) string {
 				r.Evidence = "legacy.greenhouse.updated_at"
 			}
 			r.Fact = &platform.DateFact{Kind: "first_seen", Source: r.Evidence, Precision: "instant"}
-			r.Proposed = r.Stored
 			return "mark_edit"
-		case excludedLegacy(r.StoredFact):
+		case r.LegacyReview != "":
 			return "review_legacy"
 		default:
 			return "unsupported"
@@ -312,9 +313,11 @@ func (s *Store) ApplyPublicationWindow(ctx context.Context, rows []PublicationRo
 			if !r.Eligible() {
 				continue
 			}
-			valid := dateAllowed(r.Proposed, r.Fact, r.FirstSeen, time.Now(), false)
+			stamp := r.Proposed
+			valid := dateAllowed(stamp, r.Fact, r.FirstSeen, time.Now(), false)
 			if r.Status == "mark_edit" {
-				valid = r.MatchedEdit && knownEdit(r.Fact) && excludedLegacy(r.StoredFact) && excludedLegacy(r.SourceFact) && sameDate(r.Stored, r.Proposed) && sameDate(r.Stored, r.SourceDate)
+				stamp = r.Stored
+				valid = r.MatchedEdit && knownEdit(r.Fact) && excludedLegacy(r.StoredFact) && excludedLegacy(r.SourceFact) && stamp != nil && r.Proposed == nil && sameDate(stamp, r.SourceDate)
 			}
 			if r.BoardID != rows[0].BoardID || !valid {
 				return errors.New("invalid publication proposal")
@@ -335,17 +338,21 @@ func (s *Store) ApplyPublicationWindow(ctx context.Context, rows []PublicationRo
  AND j.date_fact IS NOT DISTINCT FROM $10 AND s.date_fact IS NOT DISTINCT FROM $11
  AND NOT EXISTS(SELECT FROM jobs.board_quarantine h WHERE h.board_id=b.id AND h.active)
  AND NOT EXISTS(SELECT FROM jobs.job_sources sibling WHERE sibling.job_id=j.id AND sibling.id<>s.id)
- FOR UPDATE OF s,j,q`, batch, r.SourceID, r.BoardID, r.JobID, r.SourceJobID, r.hash, r.FirstSeen, r.Stored, r.SourceDate, r.rawJobFact, r.rawSourceFact, r.Proposed, r.Fact)
+ FOR UPDATE OF s,j,q`, batch, r.SourceID, r.BoardID, r.JobID, r.SourceJobID, r.hash, r.FirstSeen, r.Stored, r.SourceDate, r.rawJobFact, r.rawSourceFact, stamp, r.Fact)
 			if err != nil {
 				return err
 			}
 			if tag.RowsAffected() != 1 {
 				return errors.New("publication basis changed, repeat preview")
 			}
-			if _, err := tx.Exec(ctx, "UPDATE jobs.job_sources SET source_posted_at=$1,date_fact=$2 WHERE id=$3", r.Proposed, r.Fact, r.SourceID); err != nil {
+			if _, err := tx.Exec(ctx, "UPDATE jobs.job_sources SET source_posted_at=$1,date_fact=$2 WHERE id=$3", stamp, r.Fact, r.SourceID); err != nil {
 				return err
 			}
-			if err := writePublicationDate(ctx, tx, r.JobID, r.Proposed, r.Fact); err != nil {
+			if sameDate(stamp, r.Stored) {
+				if _, err := tx.Exec(ctx, "UPDATE jobs.jobs SET date_fact=$2 WHERE id=$1", r.JobID, r.Fact); err != nil {
+					return err
+				}
+			} else if err := writePublicationDate(ctx, tx, r.JobID, stamp, r.Fact); err != nil {
 				return err
 			}
 		}
@@ -387,6 +394,9 @@ func CountPublication(system string, rows []PublicationRow) PublicationCounts {
 	for _, r := range rows {
 		c.Kind[r.EffectiveKind]++
 		evidence := r.Evidence
+		if evidence == "" {
+			evidence = r.LegacyReview
+		}
 		if evidence == "" {
 			evidence = "none"
 		}
