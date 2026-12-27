@@ -224,6 +224,7 @@ func checkVisibleTech(t *testing.T, title, text string) {
 func TestTradeRoleAndObject(t *testing.T) {
 	for _, title := range []string{
 		"Engineering Manager - Data Factory", "Staff Engineer, Feature Store", "Architect - Software Factory",
+		"App Stores – Staff Engineer", "Construction Kit | Principal Engineer",
 		"Reliability Engineer - App Stores", "Principal Engineer - Construction Kit",
 	} {
 		checkVisibleTech(t, title, "Build distributed services and deploy APIs.")
@@ -254,13 +255,17 @@ func TestSharedRoleDuties(t *testing.T) {
 		{"BIM Administrator", "Configure access permissions and administer the collaboration platform."},
 		{"Document Control Administrator", "Maintain user accounts and configure document workflows."},
 		{"Senior Test Engineer", "Responsibilities\nReview results.\nQualifications\nExperience testing web and mobile applications."},
+		{"Test Engineer - III", "Qualifications\nPython, Kubernetes, and containerized test harnesses."},
 		{"Test Engineer II", "Requirements\nBuild Python test systems with Docker containers."},
 		{"Test Engineer", "Qualifications\nExperience with automated test equipment."},
+		{"Senior Test Engineer II", "Requirements\nExperience in web and mobile testing."},
 		{"Lead Test Engineer", "Perform hardware-in-the-loop validation."},
+		{"Senior Delivery Lead", "Own production cutovers and on-call escalation."},
 		{"Delivery Manager", "Lead cutover and rollback for production migrations. Own on-call readiness."},
 		{"Migration Lead - Utilities", "Coordinate production migration, cutover and rollback."},
 		{"Electrical Engineer", "Own board-level debugging for network switches."},
 		{"Senior Electrical Engineer", "Manage hardware lifecycle for server and networking equipment."},
+		{"Engineer - Electrical", "Board level debug and system hardware architecture."},
 		{"Electrical Design Engineer", "Define system hardware architecture for routers."},
 	} {
 		checkVisibleTech(t, pair[0], pair[1])
@@ -301,6 +306,7 @@ func TestTradeObjectVariants(t *testing.T) {
 		"Computer Operators", "Data Entry", "Workshop", "Shop Floor", "Machine Shop",
 		"Fabrication Shop", "Assembly Line", "Quality Inspection", "QC Engineers", "Plant Operators",
 		"Purchasing", "Buyers", "Store Managers", "Store Keepers", "Dispatch Supervisors",
+		"Power Lines", "Tower Design", "Transmission Towers", "Building Sites", "Project Supervision",
 	} {
 		if !tradeWork.MatchString(object) {
 			t.Errorf("missing trade variant %q", object)
