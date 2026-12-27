@@ -101,6 +101,22 @@ func dateAllowed(at *time.Time, f *platform.DateFact, first, now time.Time, ashb
 	return !laterDay(at, first)
 }
 
+// An exact comparison can resolve a withheld JSON date even when the
+// authentic publication is later. Never reinterpret a confirmed posting.
+func (p Posting) comparedFact(old *time.Time, prior *platform.DateFact) *platform.DateFact {
+	if !excludedLegacy(prior) || p.LegacyDate == nil || !sameDate(old, p.LegacyDate) || p.PostedAt == nil ||
+		p.DateFact == nil || excludedLegacy(p.DateFact) || p.DateFact.Approximate || mayBeRepost(p.DateFact) {
+		return prior
+	}
+	switch prior.Source {
+	case "legacy.careerpage.json":
+		return &platform.DateFact{Kind: "first_seen", Source: "legacy.careerpage.edit"}
+	case "legacy.greenhouse.review":
+		return &platform.DateFact{Kind: "first_seen", Source: "legacy.greenhouse.updated_at"}
+	}
+	return prior
+}
+
 func (p *Posting) resolveSource(name string, ex existingSource, now time.Time) {
 	first := ex.FirstSeen
 	if first.IsZero() {
@@ -112,5 +128,10 @@ func (p *Posting) resolveSource(name string, ex existingSource, now time.Time) {
 	if !dateAllowed(p.PostedAt, p.DateFact, first, now, name == platform.Ashby && p.Republication) {
 		p.PostedAt, p.DateFact = nil, nil
 	}
-	p.PostedAt, p.DateFact = chooseDate(ex.SourceDate, ex.SourceFact, p.PostedAt, p.DateFact)
+	if excludedLegacy(ex.SourceFact) && (ex.SourceTitle != "" && titleKey(p.Title) != titleKey(ex.SourceTitle) ||
+		ex.Req != "" && p.RequisitionID != "" && ex.Req != p.RequisitionID) {
+		p.PostedAt, p.DateFact = ex.SourceDate, ex.SourceFact
+		return
+	}
+	p.PostedAt, p.DateFact = chooseDate(ex.SourceDate, p.comparedFact(ex.SourceDate, ex.SourceFact), p.PostedAt, p.DateFact)
 }

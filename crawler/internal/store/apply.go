@@ -348,7 +348,7 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 		return false, errors.New("stored extraction version is newer than this crawler")
 	}
 	sourceDate, sourceFact := p.PostedAt, p.DateFact
-	p.PostedAt, p.DateFact = chooseDate(ex.PostedAt, ex.JobFact, sourceDate, sourceFact)
+	p.PostedAt, p.DateFact = chooseDate(ex.PostedAt, p.comparedFact(ex.PostedAt, ex.JobFact), sourceDate, sourceFact)
 	if !p.HasPlain && p.ExtractionVersion > 0 {
 		if p.Title != ex.Title || p.StoredExtractionVersion != ex.Version || ex.Version < p.ExtractionVersion {
 			facts, err := reextractPosting(p.Title, p.JobType, ex.Desc, p.Details)
