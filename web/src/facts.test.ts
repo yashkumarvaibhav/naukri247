@@ -237,3 +237,12 @@ test("only a personal true flag carries a judge explanation through Browse", () 
     assert.ok(page && !("judgeMoved" in page.jobs[0]!));
   }
 });
+
+test("a relative period survives the wire without an invented day or posting instant", () => {
+  const job = parseLiveJob({ ...base, postedAt: null, publication: {
+    kind: "posted", source: "relative", value: "2023", precision: "year", approximate: true,
+  } });
+  assert.ok(job);
+  assert.match(JSON.stringify(job), /"value":"2023"/);
+  assert.doesNotMatch(JSON.stringify(job), /2023-01/);
+});

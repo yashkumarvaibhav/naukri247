@@ -1041,6 +1041,15 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void discoveryIsEvidenceEvenWithoutAPosting() throws Exception {
+    var detail = json("/api/jobs/9008");
+    assertNull(detail.get("postedAt"));
+    assertEquals("first_seen", ((Map<?, ?>) detail.get("publication")).get("kind"));
+    assertEquals("first_seen_at", ((Map<?, ?>) detail.get("publication")).get("source"));
+    assertEquals("legacy.posted_at", ((Map<?, ?>) json("/api/jobs/9015").get("publication")).get("source"));
+  }
+
+  @Test
   void newestFirstCursorPagesOfTwentyAndHiddenRows() throws Exception {
     var first = json("/api/jobs");
     assertEquals(24L, ((Number) first.get("total")).longValue());
