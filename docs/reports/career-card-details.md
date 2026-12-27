@@ -1,8 +1,23 @@
 # Career cards and publication dates
 
 ## Progress
-- 2026-12-27 — Continuing from `05fc0b8`. Added seven anonymized HTML layouts and regression checks before reader changes. Embedded job subtrees are reinserted into their original list positions.
 
+- 2026-12-27 — Saved layout follow-up from `05fc0b8`. Test-first commit
+  `c4568ad` passed static checks and failed at the test step in
+  [Actions 52040410555](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52040410555).
+  The step status does not identify individual failures. No logs were read.
+  `b6775bf` handles the HTTP response and employer budget. `669e91e` reuses
+  the existing waiting queue and reports server stops. `99ca563` associates
+  headings and panels and checks place evidence. `4d2bcde` adds mixed
+  redirect coverage, competing labels, curl connection errors and checks
+  for conflicting facts across repeated destinations. Intermediate runs
+  were superseded under the existing workflow concurrency rule.
+  [Actions 52041716264](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52041716264)
+  passed on `4d2bcde13d942ddd96fb83587146fcbda7c20d82`, including vet,
+  staticcheck, gosec, govulncheck, race tests, classifier benchmark,
+  extraction sample, publication preview and company calibration, and
+  Linux amd64 and arm64 builds. The following commit is documentation only.
+  [Case details and verification](#saved-layout-follow-up).
 
 - 2026-12-27 — Request timeouts after `46bd70e`. Test-first `f9f46b5` passed
   static checks and failed at the test step in [Actions 52031444385](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52031444385).
@@ -82,6 +97,53 @@
 - Run 51987929032 reproduced the follow-up cases. Its existing title test also caught a heading overwriting parsed experience. Detail metadata now skips blank lines and preserves title-derived experience.
 - Added scoped detail reads, stable listing IDs, publication evidence and a separate
   recovery command. No live requests, database access outside Actions fixtures, deployments or repairs.
+
+## Saved layout follow-up
+
+I inspected the supplied `EXPECTED.md`, `INDEX.tsv` and HTML in the designated
+pages folder. An uncommitted Python helper outside the crawler extracted
+selected job subtrees, kept their markup, selectors, labels and URL shapes,
+replaced content and hosts, and stripped scripts, styles, images and contacts.
+Only the transformed fixtures are in `careerpage/testdata/layouts`. For the
+three lists without a saved job file, the job fixture is the embedded subtree.
+The test inserts it back at its original position. Several synthetic jobs
+reuse a single transformed detail template with the corresponding new title.
+
+The checks compare row count and order, exact titles, URLs, shared-link flags,
+place lists, experience strings and per-row minimum description lengths.
+All checks below passed in Actions 52041716264. The counts measure the
+transformed fixtures. Live admission counts and complete before-and-after
+replays on the original pages remain unverified.
+
+| Saved case | Verified fixture result |
+|---|---|
+| Legitquest | `posting` gives all seven rows individual links and the place after the split label. Separate tests keep the list place if the value is unusable. No classifier changes or live tech count. |
+| InfoBeans | `overlay` sends a 301 through an in-process HTTP server. The mixed test uses two direct links and sixteen one-hop redirects, 34 budget slots for 18 final URLs. |
+| Xanthus | `panels` pairs seven cards with distant dialogs, including one whose heading differs. Four other openings remain. All 11 rows have description length floors. |
+| Indel Money | `tiles` uses 13 transformed slides from the 19 in the saved carousel. The state filter and job description caption produce no rows. A separate test checks a repeated title inside the description. |
+| Pinmicro | `categories` uses all ten cards from list-now. Frontend Developer, iOS Developer, QA Engineer, System Architect and Software Test Engineer are present in that file. The saved System Architect and QA Engineer details say expired. The fixture checks both a proved detail and an expired response with list fallback. |
+| Agnisys | `accordion` keeps seven job headings including the transformed senior R&D opening. Full job description stays in the body. |
+| CittaSolutions | `query` checks all 24 query links on successful responses. Three 522s stop requests with 24 list rows intact. A separate mixed-error test checks recovery, four five-second waits and the 18 unrequested cards going first next time. |
+
+The original no-redirect client returned an error before exposing Location to
+the reader. Only the optional page context now asks Go to return that response.
+The reader validates the target and reuses the same client for the second
+request. Robots and other readers retain their prior redirect policy. The
+reader uses a new page signature so cached exclusions based on label fragments
+do not persist. Rechecks share the 40-request cap. The existing board queue
+stores deferred IDs, including openings filtered later in the crawl. A server
+stop adds `detail_issue=server` to the successful board line. Timeouts,
+refusals and publication evidence still use their existing rules.
+
+Local work used HTML and source inspection, `git diff 1041a31` scoped to the
+reader, `gofmt -w` on edited Go files and `git diff 05fc0b8 --check`.
+Builds and tests ran only in the task workflow on GitHub Actions.
+Use `gh run list --commit "$(git rev-parse HEAD)"` on a crawler revision.
+I used `gh run watch 52040410555 --interval 45 --exit-status`,
+`gh run watch 52041476188 --interval 45 --exit-status` (superseded)
+and `gh run watch 52041716264 --interval 45 --exit-status`.
+The workflow runs `go test -race ./...` with its existing service fixtures.
+No employer requests, separate database access, release or data repair.
 
 ## Page card follow-up, 2026-12-27
 

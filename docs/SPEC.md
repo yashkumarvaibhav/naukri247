@@ -345,7 +345,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   sections end at the next job heading. JSON fields belong to one row. Require a source title,
   duties or requirements and an application route. Take location only from the job, then apply
   CR-5. Use a detail address, row ID or stable title and location hash. A shared landing page
-  cannot establish a CR-8 match. Apply CR-2 and refuse redirects. Only explicit vacancy-free
+  cannot establish a CR-8 match. Apply CR-2. Refuse redirects except for the single
+  canonical card hop below. Only explicit vacancy-free
   notices count as empty. Unreadable lists fail and incomplete observations cannot confirm absence.
 
   **Career card details (CR-1, CR-2, CR-3, CR-7, CR-8).** In `page` mode the list
@@ -356,6 +357,22 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Apply or description link can identify a same-origin detail. Keep its query. Prefer
   Details when Apply leads elsewhere. Group repeated renderings of one card and skip
   common destinations, forms, login, downloads and off-origin targets.
+
+  An optional job page may redirect once to the same HTTPS site with the same
+  path and query. Allow a final slash change, a www change or an HTTPS upgrade.
+  Never downgrade or switch jobs. Reject a list, home page or second redirect.
+  Send the second request through the same client with a separate budget slot,
+  robots check, pacing and signing. Use the final address only on proof.
+
+  Ignore filter options, category and state tiles and description captions as
+  openings. Short titles need their own action and independent local job facts.
+  Prefer a role heading over metadata next to an action. Join a card to its
+  description panel, popup or accordion through a unique control or an
+  unambiguous matching title. Preserve the card facts and full job text. Distinct
+  places, experience, dates or descriptions keep same-title openings separate.
+  A location label can span lines or include “of posting” or “of work”. Take
+  only a recognizable place. If detail metadata supplies none, keep the list
+  location. Apply the same check to structured job page locations.
 
   Require the same title and actual work or qualifications outside forms and related
   jobs. Ignore case, layout spacing, quotes and dash style. Treat an ampersand like
@@ -381,6 +398,13 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   for the employer in one run, stop further details across boards and late passes.
   Log `detail_issue=timeout` without a failure or challenge. Preserve the list
   and any proved details. A fresh crawl starts with a fresh budget.
+  After a job page returns 5xx or a connection fails, leave about five seconds
+  before the employer's next detail request. Continue honoring Retry-After and
+  the existing refusal and timeout rules. After three consecutive server or
+  connection errors, close the employer's remaining detail budget across passes.
+  Keep the list successful and report only `detail_issue=server`. Put unattempted
+  listing IDs first on the next crawl using the existing board queue. Preserve
+  the original list order in the result.
   Unreadable or incomplete lists and required `links` details retain their existing
   CR-9 and CR-17 safeguards.
 

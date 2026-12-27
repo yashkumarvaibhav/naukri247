@@ -1795,3 +1795,23 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
   the two-timeout stop, shared pacing timeouts and a fresh crawl.
   `TestCardStopSharedWithLatePass` checks employer isolation across passes.
   `TestCardCooldownReport` checks the family reason.
+
+### Career card regressions on saved layouts
+
+- **CR-1, CR-3, CR-5, CR-8.** `platform/careerpage/{cards,card_proof,html,panels}.go`
+  bind headings to local evidence, keep full panel text and reject unusable
+  locations. In `layouts_test.go`, `TestSavedLayouts` checks each title, URL,
+  place, experience and minimum description length. `TestUnusableDetailLocation`,
+  `TestUnmarkedCategoryColumn`, `TestCardAndBodyBoundaries`,
+  `TestIndependentInlineVacancies` and `TestCardSharedDestinationConflicts`
+  cover misleading labels, repeated titles and conflicting job facts.
+- **CR-2, CR-3, CR-8.** `httpclient/{career,client}.go` and
+  `careerpage/{reader,card_request,optional}.go` expose one optional redirect,
+  validate the destination and charge the second request. See
+  `TestOverlayCanonicalRedirect`, `TestMixedOverlayDestinations`,
+  `TestCanonicalDetailScope`, `TestNegativeCardRedirects` and `TestRedirectBudgetBoundary`.
+- **CR-2, CR-9, CR-12, CR-17.** `careerpage/card_request.go` and `crawl/run.go`
+  share the employer pause and stop, order deferred requests and keep the list
+  successful. `TestIntermittentServerStop`, `TestCardFailuresAndRecovery` and
+  `crawl/TestCareerServerStopAndResume` cover timing, reporting and the next crawl.
+  See the [layout results and limits](reports/career-card-details.md).
