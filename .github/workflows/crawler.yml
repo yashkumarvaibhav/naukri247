@@ -42,8 +42,6 @@ jobs:
   store:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    outputs:
-      names: ${{ steps.record.outputs.names }}
     services: &services
       postgres:
         image: postgres:18
@@ -72,19 +70,11 @@ jobs:
             -c 'ALTER SYSTEM SET full_page_writes = off' \
             -c 'SELECT pg_reload_conf()'
       - name: Store tests
-        run: go test -json -timeout=25m -race ./internal/store > "$RUNNER_TEMP/1.testjson"
-      - name: Record executed names
-        id: record
-        run: |
-          jq -r 'select(.Action=="run") | [.Package,.Test] | @tsv' "$RUNNER_TEMP"/*.testjson | LC_ALL=C sort -u > "$RUNNER_TEMP/names"
-          echo "::notice::names $(wc -l < "$RUNNER_TEMP/names") $(sha256sum "$RUNNER_TEMP/names" | cut -d' ' -f1)"
-          echo "names=$(gzip -c "$RUNNER_TEMP/names" | base64 -w0)" >> "$GITHUB_OUTPUT"
+        run: go test -timeout=25m -race ./internal/store
 
   crawl:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    outputs:
-      names: ${{ steps.record.outputs.names }}
     services: *services
     env: *database
     steps:
@@ -92,19 +82,11 @@ jobs:
       - *setup-go
       - *tune
       - name: Crawl tests
-        run: go test -json -timeout=25m -race ./internal/crawl > "$RUNNER_TEMP/1.testjson"
-      - name: Record executed names
-        id: record
-        run: |
-          jq -r 'select(.Action=="run") | [.Package,.Test] | @tsv' "$RUNNER_TEMP"/*.testjson | LC_ALL=C sort -u > "$RUNNER_TEMP/names"
-          echo "::notice::names $(wc -l < "$RUNNER_TEMP/names") $(sha256sum "$RUNNER_TEMP/names" | cut -d' ' -f1)"
-          echo "names=$(gzip -c "$RUNNER_TEMP/names" | base64 -w0)" >> "$GITHUB_OUTPUT"
+        run: go test -timeout=25m -race ./internal/crawl
 
   other:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    outputs:
-      names: ${{ steps.record.outputs.names }}
     services: *services
     env: *database
     steps:
@@ -116,19 +98,11 @@ jobs:
           module=$(go list -m)
           go list ./... | grep -Fvx -e "$module/internal/store" -e "$module/internal/crawl" > "$RUNNER_TEMP/packages"
       - name: Remaining tests
-        run: go test -json -timeout=25m -race $(cat "$RUNNER_TEMP/packages") > "$RUNNER_TEMP/5.testjson"
-      - name: Record executed names
-        id: record
-        run: |
-          jq -r 'select(.Action=="run") | [.Package,.Test] | @tsv' "$RUNNER_TEMP"/*.testjson | LC_ALL=C sort -u > "$RUNNER_TEMP/names"
-          echo "::notice::names $(wc -l < "$RUNNER_TEMP/names") $(sha256sum "$RUNNER_TEMP/names" | cut -d' ' -f1)"
-          echo "names=$(gzip -c "$RUNNER_TEMP/names" | base64 -w0)" >> "$GITHUB_OUTPUT"
+        run: go test -timeout=25m -race $(cat "$RUNNER_TEMP/packages")
 
   samples:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    outputs:
-      names: ${{ steps.record.outputs.names }}
     services: *services
     env: *database
     steps:
@@ -136,17 +110,11 @@ jobs:
       - *setup-go
       - *tune
       - name: classifier benchmark
-        run: go test -json -timeout=25m -count=1 -v -run '^(TestLabeledBenchmark|TestCatalogHoldout|TestCatalogIncidentFixtures|TestSpotRelevance|TestRelevanceAuditRegressions)$' ./internal/filter > "$RUNNER_TEMP/1.testjson"
+        run: go test -timeout=25m -count=1 -v -run '^(TestLabeledBenchmark|TestCatalogHoldout|TestCatalogIncidentFixtures|TestSpotRelevance|TestRelevanceAuditRegressions)$' ./internal/filter
       - name: extraction sample
-        run: go test -json -timeout=25m -count=1 -v -run '^(TestFixedSample|TestPublicSample|TestArchivedCoverage|TestAuditHoldoutYears|TestAuditHoldoutSkills|TestAuditFresher|TestTitleSeniorityAndSuggestions|TestClassifierCatalogFrozen|TestExtractionVocabulary)$' ./internal/extract ./internal/skills > "$RUNNER_TEMP/3.testjson"
+        run: go test -timeout=25m -count=1 -v -run '^(TestFixedSample|TestPublicSample|TestArchivedCoverage|TestAuditHoldoutYears|TestAuditHoldoutSkills|TestAuditFresher|TestTitleSeniorityAndSuggestions|TestClassifierCatalogFrozen|TestExtractionVocabulary)$' ./internal/extract ./internal/skills
       - name: publication preview and company calibration
-        run: go test -json -timeout=25m -count=1 -v -run '^(TestCompanyLadderCost|TestReclassifyPreviewAndPlan|TestRemoteRelabelBatchPreservesPublicationAndMetadata)$' ./internal/store > "$RUNNER_TEMP/5.testjson"
-      - name: Record executed names
-        id: record
-        run: |
-          jq -r 'select(.Action=="run") | [.Package,.Test] | @tsv' "$RUNNER_TEMP"/*.testjson | LC_ALL=C sort -u > "$RUNNER_TEMP/names"
-          echo "::notice::names $(wc -l < "$RUNNER_TEMP/names") $(sha256sum "$RUNNER_TEMP/names" | cut -d' ' -f1)"
-          echo "names=$(gzip -c "$RUNNER_TEMP/names" | base64 -w0)" >> "$GITHUB_OUTPUT"
+        run: go test -timeout=25m -count=1 -v -run '^(TestCompanyLadderCost|TestReclassifyPreviewAndPlan|TestRemoteRelabelBatchPreservesPublicationAndMetadata)$' ./internal/store
 
   build:
     runs-on: ubuntu-latest
@@ -158,17 +126,3 @@ jobs:
         run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /tmp/naukri247-amd64 ./cmd/naukri247
       - name: build linux/arm64
         run: CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o /tmp/naukri247-arm64 ./cmd/naukri247
-
-  compare:
-    needs: [store, crawl, other, samples]
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - working-directory: .
-        env:
-          NAMES: ${{ toJSON(needs) }}
-        run: |
-          jq -r '.[].outputs.names' <<< "$NAMES" | while read -r part; do
-            echo "$part" | base64 -d | gzip -dc
-          done | LC_ALL=C sort -u > names
-          echo "::notice::names $(wc -l < names) $(sha256sum names | cut -d' ' -f1)"
