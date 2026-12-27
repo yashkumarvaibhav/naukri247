@@ -144,5 +144,9 @@ func (p *Posting) ResolveDate(observed time.Time) *DateFact {
 			precision = "instant"
 		}
 	}
-	return &DateFact{Kind: "posted", Creation: creationEvidence(p.DateEvidence), Source: p.DateEvidence, Date: p.PostedAt.UTC().Format(time.DateOnly), Precision: precision}
+	day := p.PostedAt.In(india).Format(time.DateOnly)
+	if precision == "day" {
+		day = p.PostedAt.Format(time.DateOnly)
+	}
+	return &DateFact{Kind: "posted", Creation: creationEvidence(p.DateEvidence), Source: p.DateEvidence, Date: day, Precision: precision}
 }
