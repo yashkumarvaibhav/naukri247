@@ -367,7 +367,7 @@ func htmlDetailAt(data []byte, p *platform.Posting, address string) error {
 							return err
 						}
 						desc.WriteByte('\n')
-					case "date", "date posted", "posting date", "posted on", "posting start date":
+					case "date", "date posted", "posting date", "posted on", "posting start date", "job posting date", "job posted on":
 						observed.OfferTime("sf.postingLabel", sfDate(v, next, locale))
 					case "employment type", "position type", "job type", "contract type":
 						p.Employment = v
@@ -406,10 +406,14 @@ func htmlDetailAt(data []byte, p *platform.Posting, address string) error {
 				}
 				desc.WriteByte('\n')
 			}
-		case "dateposted":
+		case "dateposted", "postingstartdate", "jobpostingdate":
 			for _, v := range []string{attr(n, "content"), attr(n, "datetime"), text(n)} {
 				if t := sfDate(v, n, locale); t != nil {
-					observed.OfferTime("sf.datePosted", t)
+					source := "sf.datePosted"
+					if key != "dateposted" {
+						source = "sf." + key
+					}
+					observed.OfferTime(source, t)
 					break
 				}
 			}

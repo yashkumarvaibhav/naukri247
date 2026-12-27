@@ -48,13 +48,17 @@ func PublicationTime(raw string) *time.Time {
 	return nil
 }
 
-// A creation stamp is only a lower bound. Page metadata and an
+func creationEvidence(kind string) bool {
+	return kind == "createdAt" || kind == "created_at" || strings.HasSuffix(kind, ".createdAt") || strings.HasSuffix(kind, ".created_at")
+}
+
+// A job creation stamp is the last posting fallback. Page metadata and an
 // unlabelled heading day are weaker than an explicit publication field.
 func evidenceRank(kind string) int {
 	switch {
 	case strings.HasPrefix(kind, "original."):
 		return 5
-	case kind == "careerpage.createdAt" || kind == "lever.createdAt":
+	case creationEvidence(kind):
 		return -1
 	case strings.HasPrefix(kind, "page."):
 		return 0
@@ -78,12 +82,15 @@ func (p *Posting) OfferDate(kind, raw string) {
 	if raw != "" {
 		t := PublicationTime(raw)
 		if t == nil {
+			if creationEvidence(kind) {
+				return
+			}
 			p.relative(kind, strings.TrimPrefix(strings.TrimSpace(raw), "Posted "))
 			return
 		}
 		precision := "instant"
 		s := strings.TrimSpace(raw)
-		if fullDay.MatchString(s) || (len(s) == 10 && strings.Contains(s, "/")) || (len(s) > 10 && !strings.ContainsAny(s[10:], "Zz+-") && !strings.HasSuffix(s, " UTC") && !strings.HasSuffix(s, " GMT")) {
+		if fullDay.MatchString(s) || (len(s) == 10 && strings.Contains(s, "/")) || (len(s) > 10 && strings.Contains(s, ":") && !strings.ContainsAny(s[10:], "Zz+-") && !strings.HasSuffix(s, " UTC") && !strings.HasSuffix(s, " GMT")) {
 			precision = "day"
 		}
 		p.offer(kind, t, precision)

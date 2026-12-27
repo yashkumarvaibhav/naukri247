@@ -10,6 +10,7 @@ import (
 // DateFact is display evidence. Only an absolute posted fact has a
 // corresponding PostedAt. Never reconstruct a timestamp from Date.
 type DateFact struct {
+	Creation    bool   `json:"creation,omitempty"`
 	Kind        string `json:"kind"`
 	Source      string `json:"source"`
 	Date        string `json:"date"`
@@ -99,7 +100,7 @@ func (p *Posting) ResolveDate(observed time.Time) *DateFact {
 	if p.DateConflict {
 		return nil
 	}
-	if p.PostedAt == nil {
+	if p.PostedAt == nil || creationEvidence(p.DateEvidence) {
 		var fallback Posting
 		if title := titleFact.FindString(p.Title); title != "" {
 			fallback.labelLines(strings.Trim(title, " |·•–—-()[]"), "title.label")
@@ -123,5 +124,5 @@ func (p *Posting) ResolveDate(observed time.Time) *DateFact {
 	if precision == "" {
 		precision = "instant"
 	}
-	return &DateFact{Kind: "posted", Source: p.DateEvidence, Date: p.PostedAt.UTC().Format(time.DateOnly), Precision: precision}
+	return &DateFact{Kind: "posted", Creation: creationEvidence(p.DateEvidence), Source: p.DateEvidence, Date: p.PostedAt.UTC().Format(time.DateOnly), Precision: precision}
 }

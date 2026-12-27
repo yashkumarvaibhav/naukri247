@@ -3,6 +3,7 @@ package crawl
 import (
 	"encoding/json"
 	"strings"
+	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
@@ -36,6 +37,13 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 	if hasPlain {
 		text = plainOf(p)
 	}
+	if p.DescriptionPlain == "" {
+		p.DescriptionPlain = text
+	}
+	fact := p.ResolveDate(time.Now())
+	if fact == nil {
+		p.PostedAt = nil
+	}
 	var primary string
 	if len(d.Primary) > 0 {
 		primary = d.Primary[0].ID
@@ -60,22 +68,22 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 		mode = "unknown"
 	}
 	return store.Posting{
-		SourceJobID:       p.SourceJobID,
-		RequisitionID:     p.RequisitionID,
-		Title:             normalize.Title(p.Title),
-		Locations:         place.Cities,
-		CountryCodes:      place.CountryCodes,
-		WorkMode:          mode,
-		RemoteScope:       place.RemoteScope,
-		LocationUnknown:   place.LocationUnknown,
-		JobType:           ex.JobType,
-		ExpMin:            expMin,
-		ExpMax:            expMax,
-		SalaryMin:         salMin,
-		SalaryMax:         salMax,
-		SalaryCurrency:    currency,
-		SalaryPeriod:      period,
-		PostedAt:          p.PostedAt,
+		SourceJobID:     p.SourceJobID,
+		RequisitionID:   p.RequisitionID,
+		Title:           normalize.Title(p.Title),
+		Locations:       place.Cities,
+		CountryCodes:    place.CountryCodes,
+		WorkMode:        mode,
+		RemoteScope:     place.RemoteScope,
+		LocationUnknown: place.LocationUnknown,
+		JobType:         ex.JobType,
+		ExpMin:          expMin,
+		ExpMax:          expMax,
+		SalaryMin:       salMin,
+		SalaryMax:       salMax,
+		SalaryCurrency:  currency,
+		SalaryPeriod:    period,
+		PostedAt:        p.PostedAt, DateFact: fact,
 		Republication:     p.DateEvidence == "ashby.publishedAt",
 		ApplyURL:          p.ApplyURL,
 		ApplyNorm:         applyIdentity(p),

@@ -14,6 +14,16 @@ import (
 var publicationKeys = []string{"firstPublished", "firstPublishedAt", "originalPostingDate", "originalDatePosted", "originalPublishedAt", "datePosted", "postedDate", "postedAt", "postedOn", "publishedAt", "publishedOn", "publishDate", "publishedDate", "postingDate", "postDate", "publicationDate", "jobPostingDate", "datePublished", "published"}
 
 func (p *Posting) PublicationFields(prefix string, fields map[string]any) {
+	if prefix == "jsonld." {
+		for _, k := range []string{"createdAt", "created_at"} {
+			switch raw := fields[k].(type) {
+			case string:
+				p.OfferDate(prefix+k, raw)
+			case json.Number:
+				p.OfferDate(prefix+k, raw.String())
+			}
+		}
+	}
 	for _, key := range publicationKeys {
 		var snake strings.Builder
 		for _, r := range key {
@@ -181,6 +191,8 @@ func (p jobState) flightDates(stream string) {
 // fields so existing list signatures do not churn on boards without them.
 // A reader's own field of the same JSON name takes precedence.
 type PublicationAliases struct {
+	JobCreated            FlexID `json:"createdAt,omitempty"`
+	JobCreatedSnake       FlexID `json:"created_at,omitempty"`
 	DatePublished         FlexID `json:"datePublished,omitempty"`
 	DatePublishedSnake    FlexID `json:"date_published,omitempty"`
 	PublishDate           FlexID `json:"publishDate,omitempty"`
@@ -208,6 +220,8 @@ type PublicationAliases struct {
 }
 
 func (a PublicationAliases) ApplyDates(p *Posting) {
+	p.OfferDate("createdAt", string(a.JobCreated))
+	p.OfferDate("created_at", string(a.JobCreatedSnake))
 	for _, field := range []struct {
 		name         string
 		camel, snake FlexID
