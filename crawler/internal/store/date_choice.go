@@ -1,6 +1,7 @@
 package store
 
 import (
+	"strings"
 	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
@@ -8,6 +9,16 @@ import (
 
 func sameFact(a, b *platform.DateFact) bool {
 	return a == b || a != nil && b != nil && *a == *b
+}
+
+// The +reposted suffix records multiple explicit days. A first-publication
+// field still proves the original even when a later publication was also seen.
+// A last-publication field alone cannot move established evidence forward.
+func lastPublicationOnly(f *platform.DateFact) bool {
+	if f == nil || strings.HasPrefix(f.Source, "original.") {
+		return false
+	}
+	return f.Source == "ashby.publishedAt" || strings.HasSuffix(f.Source, "+reposted")
 }
 
 // Preserve raw dates on omissions, unsupported creation evidence and ages.
@@ -28,6 +39,14 @@ func chooseDate(old *time.Time, prior *platform.DateFact, next *time.Time, fact 
 			return old, fact
 		}
 		return old, prior
+	}
+	// Prefer the earlier creation over a known later republication in
+	// either input order. Ordinary job-local labels still beat creation.
+	if prior != nil && prior.Creation && lastPublicationOnly(fact) && next.After(*old) {
+		return old, prior
+	}
+	if fact != nil && fact.Creation && lastPublicationOnly(prior) && next.Before(*old) {
+		return next, fact
 	}
 	if fact == nil || fact.Creation && (prior == nil || !prior.Creation) {
 		return old, prior
