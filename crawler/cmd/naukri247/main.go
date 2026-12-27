@@ -680,7 +680,10 @@ func runPublicationDates(args []string) int {
 	after := fs.Int64("after-source-id", 0, "exclusive job_sources.id cursor")
 	limit := fs.Int("limit", 20, "source rows (1 to 40)")
 	apply := fs.Bool("apply", false, "commit eligible dates only (default preview)")
-	if fs.Parse(args) != nil || fs.NArg() != 0 || *id <= 0 || *after < 0 || *limit < 1 || *limit > 40 {
+	stored := fs.Bool("stored-only", false, "use only retained job text, no network reader")
+	undo := fs.Int64("undo-batch", 0, "restore one applied board batch (requires --apply)")
+
+	if fs.Parse(args) != nil || fs.NArg() != 0 || *id <= 0 || *after < 0 || *limit < 1 || *limit > 40 || *undo < 0 || *undo > 0 && (!*apply || *stored || *after != 0) {
 		return 2
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
@@ -691,6 +694,17 @@ func runPublicationDates(args []string) int {
 		return 1
 	}
 	defer st.Close()
+	if *undo > 0 {
+		n, err := st.UndoPublication(ctx, *id, *undo)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "undo failed, check original batch and current dates")
+			return 1
+		}
+		if err := json.NewEncoder(os.Stdout).Encode(map[string]int{"restored": n}); err != nil {
+			return 1
+		}
+		return 0
+	}
 	roster, err := seed.Load(cfg.SeedPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "seed unavailable")
@@ -701,14 +715,23 @@ func runPublicationDates(args []string) int {
 		fmt.Fprintln(os.Stderr, "board unavailable")
 		return 1
 	}
-	signer, err := cfg.CrawlerSigner()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "signing configuration unavailable")
-		return 1
+	var rows []store.PublicationRow
+	if *stored {
+		rows, err = st.StoredPublication(ctx, b, *id, *after, *limit, *apply)
+	} else {
+		signer, signErr := cfg.CrawlerSigner()
+		if signErr != nil {
+			fmt.Fprintln(os.Stderr, "signing configuration unavailable")
+			return 1
+		}
+		rows, err = crawl.PublicationBatch(ctx, st, crawl.Options{Client: newClient(cfg, signer), CareerPages: 100}, b, *id, *after, *limit, *apply)
+
 	}
-	rows, err := crawl.PublicationBatch(ctx, st, crawl.Options{Client: newClient(cfg, signer), CareerPages: 100}, b, *id, *after, *limit, *apply)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "publication batch failed, retain previous cursor")
+		return 1
+	}
+	if err := json.NewEncoder(os.Stderr).Encode(store.CountPublication(b.Platform, rows)); err != nil {
 		return 1
 	}
 	if err := json.NewEncoder(os.Stdout).Encode(rows); err != nil {

@@ -74,11 +74,14 @@ func PublicationBatch(ctx context.Context, st *store.Store, opt Options, b seed.
 	}
 	if result.Truncated {
 		for i := range rows {
-			if rows[i].Status == "fill" || rows[i].Status == "correct_edit" || rows[i].Status == "unverified" {
+			if rows[i].Eligible() || rows[i].Status == "unverified" {
 				rows[i].Status = "partial_list"
 			}
 		}
-		return rows, nil
+		return rows, st.PlanPublication(ctx, rows)
+	}
+	if err := st.PlanPublication(ctx, rows); err != nil {
+		return nil, err
 	}
 	if apply {
 		if err := st.ApplyPublicationWindow(ctx, rows); err != nil {

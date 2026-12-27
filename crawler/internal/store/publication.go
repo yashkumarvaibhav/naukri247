@@ -21,6 +21,13 @@ type PublicationRow struct {
 	FirstSeen                    time.Time
 	Evidence, Status             string
 	StoredAfterFirstSeen         bool
+	BatchID                      int64 `json:",omitempty"`
+	Fact, StoredFact, SourceFact *platform.DateFact
+	EffectiveKind                string
+	CreationCluster              bool
+	company                      int64
+	description                  []byte
+	req                          string
 	shared                       bool
 	hash                         []byte
 	title                        string
@@ -44,7 +51,7 @@ func (s *Store) PublicationWindow(ctx context.Context, b seed.Board, board, afte
 	rows, err := s.pool.Query(ctx, `
  SELECT s.id,j.id,s.source_job_id,j.posted_at,s.source_posted_at,j.first_seen_at,
  EXISTS(SELECT FROM jobs.job_sources other WHERE other.job_id=j.id AND other.id<>s.id),
- s.content_hash,COALESCE(s.source_title,j.title),s.apply_url_norm
+ s.content_hash,COALESCE(s.source_title,j.title),s.apply_url_norm,j.date_fact,s.date_fact,j.company_id,j.description,s.requisition_id
  FROM jobs.job_sources s JOIN jobs.jobs j ON j.id=s.job_id
  JOIN jobs.boards b ON b.id=s.board_id JOIN jobs.companies c ON c.id=b.company_id
  WHERE b.enabled AND b.id=$1 AND b.platform=$2 AND b.token=$3 AND b.tenant=$4 AND b.site=$5 AND b.wd=$6 AND c.domain=$7
@@ -57,7 +64,7 @@ func (s *Store) PublicationWindow(ctx context.Context, b seed.Board, board, afte
 	out := make([]PublicationRow, 0, limit)
 	for rows.Next() {
 		r := PublicationRow{BoardID: board, Status: "unverified"}
-		if err := rows.Scan(&r.SourceID, &r.JobID, &r.SourceJobID, &r.Stored, &r.SourceDate, &r.FirstSeen, &r.shared, &r.hash, &r.title, &r.ApplyNorm); err != nil {
+		if err := rows.Scan(&r.SourceID, &r.JobID, &r.SourceJobID, &r.Stored, &r.SourceDate, &r.FirstSeen, &r.shared, &r.hash, &r.title, &r.ApplyNorm, &r.StoredFact, &r.SourceFact, &r.company, &r.description, &r.req); err != nil {
 			return nil, err
 		}
 		r.StoredAfterFirstSeen = laterDay(r.Stored, r.FirstSeen) || laterDay(r.SourceDate, r.FirstSeen)
@@ -74,66 +81,213 @@ func sameDate(a, b *time.Time) bool {
 }
 
 func (r *PublicationRow) Assess(name string, p platform.Posting) {
+	r.assessAt(name, p, time.Now())
+}
+
+func (r *PublicationRow) assessAt(name string, p platform.Posting, observed time.Time) {
+	r.Fact = p.ResolveDate(observed)
 	r.Proposed, r.Evidence = p.PostedAt, p.DateEvidence
-	if r.Proposed != nil && r.Evidence == "" {
-		r.Evidence = name + ".publication"
+	if r.Fact != nil {
+		if r.Fact.Source == "" {
+			r.Fact.Source = name + ".publication"
+		}
+		r.Evidence = r.Fact.Source
 	}
 	switch {
-	case p.SourceJobID != r.SourceJobID || titleKey(p.Title) != titleKey(r.title):
+	case p.SourceJobID != r.SourceJobID || titleKey(p.Title) != titleKey(r.title) || r.req != "" && p.RequisitionID != "" && r.req != p.RequisitionID:
 		r.Status = "identity_conflict"
 	case p.DateConflict:
 		r.Status = "conflict"
-	case r.Proposed == nil:
+	case r.Fact == nil:
 		r.Status = "unsupported"
-	case laterDay(r.Proposed, time.Now()) || laterDay(r.Proposed, r.FirstSeen) && !(name == platform.Ashby && p.DateEvidence == "ashby.publishedAt"):
+	case !dateAllowed(r.Proposed, r.Fact, r.FirstSeen, time.Now(), false):
 		r.Status = "after_first_seen"
-	case sameDate(r.Proposed, r.Stored) && sameDate(r.Proposed, r.SourceDate):
-		r.Status = "unchanged"
 	case r.shared:
 		r.Status = "shared_review"
-	case name == platform.Greenhouse && strings.HasPrefix(r.Evidence, "original.") && p.LegacyDate != nil && sameDate(r.Stored, p.LegacyDate) && r.Proposed.Before(*r.Stored) && (r.SourceDate == nil || sameDate(r.SourceDate, r.Stored) || sameDate(r.SourceDate, r.Proposed)):
+	case r.Proposed != nil && name == platform.Greenhouse && strings.HasPrefix(r.Evidence, "original.") && p.LegacyDate != nil && sameDate(r.Stored, p.LegacyDate) && r.Proposed.Before(*r.Stored) && (r.SourceDate == nil || sameDate(r.SourceDate, r.Stored) || sameDate(r.SourceDate, r.Proposed)):
 		r.Status = "correct_edit"
 	case r.Stored != nil && r.SourceDate != nil && !sameDate(r.Stored, r.SourceDate):
 		r.Status = "conflict"
-	case (r.Stored == nil || sameDate(r.Stored, r.Proposed)) && (r.SourceDate == nil || sameDate(r.SourceDate, r.Proposed)):
-		r.Status = "fill"
+	case sameDate(r.Stored, r.Proposed) && sameDate(r.SourceDate, r.Proposed) && r.Proposed != nil && r.StoredFact == nil && r.SourceFact == nil && !r.Fact.Creation:
+		r.Status = "unchanged"
 	default:
-		r.Status = "conflict"
+		r.Status = r.change()
 	}
 }
 
-// ApplyPublicationWindow changes dates only. Revalidate under the same writer
-// lock as ApplyBoard. A concurrent change rolls back the entire small window.
+func (r PublicationRow) change() string {
+	at, f := chooseDate(r.Stored, r.StoredFact, r.Proposed, r.Fact)
+	src, sf := chooseDate(r.SourceDate, r.SourceFact, r.Proposed, r.Fact)
+	if !sameDate(at, src) || !sameFact(f, sf) {
+		return "conflict"
+	}
+	if sameDate(r.Stored, at) && sameDate(r.SourceDate, src) && sameFact(r.StoredFact, f) && sameFact(r.SourceFact, sf) {
+		if r.Proposed != nil && !sameDate(r.Stored, r.Proposed) {
+			return "conflict"
+		}
+		return "unchanged"
+	}
+	if !sameDate(at, r.Proposed) || !sameFact(f, r.Fact) {
+		return "conflict"
+	}
+	if r.Stored != nil && !sameDate(r.Stored, r.Proposed) {
+		if r.StoredFact == nil && !r.StoredAfterFirstSeen {
+			return "conflict"
+		}
+		return "earlier"
+	}
+	return "fill"
+}
+
+func (r PublicationRow) Eligible() bool {
+	return r.Status == "fill" || r.Status == "correct_edit" || r.Status == "earlier"
+}
+
+// PlanPublication projects the whole employer's creation-day totals after
+// replacing only eligible identities. This read never takes a writer lock.
+func (s *Store) PlanPublication(ctx context.Context, rows []PublicationRow) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	counts := map[string]int{}
+	var threshold int
+	if err := s.pool.QueryRow(ctx, "SELECT jobs.creation_day_threshold()").Scan(&threshold); err != nil {
+		return err
+	}
+	groups, err := s.pool.Query(ctx, `SELECT (posted_at AT TIME ZONE 'Asia/Kolkata')::date::text,count(*) FROM jobs.jobs
+ WHERE company_id=$1 AND date_fact->>'creation'='true' AND posted_at IS NOT NULL GROUP BY 1`, rows[0].company)
+	if err != nil {
+		return err
+	}
+	defer groups.Close()
+	for groups.Next() {
+		var day string
+		var n int
+		if err := groups.Scan(&day, &n); err != nil {
+			return err
+		}
+		counts[day] = n
+	}
+	if err := groups.Err(); err != nil {
+		return err
+	}
+	key := func(at *time.Time, f *platform.DateFact) string {
+		if at != nil && f != nil && f.Creation {
+			return at.In(indiaDay).Format(time.DateOnly)
+		}
+		return ""
+	}
+	for _, r := range rows {
+		if r.Eligible() {
+			counts[key(r.Stored, r.StoredFact)]--
+			counts[key(r.Proposed, r.Fact)]++
+		}
+	}
+	for i := range rows {
+		r := &rows[i]
+		at, f := r.Stored, r.StoredFact
+		if r.Eligible() {
+			at, f = r.Proposed, r.Fact
+		}
+		r.EffectiveKind = "first_seen"
+		if at != nil {
+			r.EffectiveKind = "posted"
+		}
+		if f != nil {
+			r.EffectiveKind = f.Kind
+		}
+		day := key(at, f)
+		r.CreationCluster = day != "" && counts[day] >= threshold
+		if r.CreationCluster {
+			r.EffectiveKind = "online_since"
+		}
+	}
+	return nil
+}
+
+// StoredPublication uses no client or validator. Cached text has no trustworthy
+// observation time for relative ages. Shared jobs cannot attribute cached text.
+func (s *Store) StoredPublication(ctx context.Context, b seed.Board, board, after int64, limit int, apply bool) ([]PublicationRow, error) {
+	rows, err := s.PublicationWindow(ctx, b, board, after, limit)
+	if err != nil {
+		return nil, err
+	}
+	for i := range rows {
+		r := &rows[i]
+		if r.shared {
+			r.Status = "shared_review"
+			continue
+		}
+		p := platform.Posting{SourceJobID: r.SourceJobID, Title: r.title, DescriptionPlain: gunzipText(r.description), SharedApply: r.ApplyNorm == ""}
+		r.assessAt(b.Platform, p, time.Time{})
+	}
+	if err := s.PlanPublication(ctx, rows); err != nil {
+		return nil, err
+	}
+	if apply {
+		err = s.ApplyPublicationWindow(ctx, rows)
+	}
+	return rows, err
+}
+
+// Revalidate the full write basis, capture rollback values and change the
+// three raw projections atomically. No listing observation or updated_at.
 func (s *Store) ApplyPublicationWindow(ctx context.Context, rows []PublicationRow) error {
 	if len(rows) > 40 {
 		return errors.New("publication window too large")
 	}
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	var batch int64
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := lockJobWrites(ctx, tx); err != nil {
 			return err
 		}
 		for _, r := range rows {
-			if r.Status != "fill" && r.Status != "correct_edit" {
+			if !r.Eligible() {
 				continue
 			}
-			tag, err := tx.Exec(ctx, `UPDATE jobs.job_sources s SET source_posted_at=$1
- FROM jobs.jobs j WHERE j.id=s.job_id AND s.id=$2 AND s.board_id=$3 AND j.id=$4 AND s.source_job_id=$5
+			if r.BoardID != rows[0].BoardID || !dateAllowed(r.Proposed, r.Fact, r.FirstSeen, time.Now(), false) {
+				return errors.New("invalid publication proposal")
+			}
+			if batch == 0 {
+				if err := tx.QueryRow(ctx, "SELECT nextval('jobs.publication_batch')").Scan(&batch); err != nil {
+					return err
+				}
+			}
+			tag, err := tx.Exec(ctx, `INSERT INTO jobs.publication_undo
+ (batch_id,board_id,source_id,job_id,source_key,source_hash,first_seen,old_job,old_source,old_search,old_job_fact,old_source_fact,new_stamp,new_fact)
+ SELECT $1,s.board_id,s.id,j.id,s.source_job_id,s.content_hash,j.first_seen_at,j.posted_at,s.source_posted_at,q.posted_on,j.date_fact,s.date_fact,$12,$13
+ FROM jobs.job_sources s JOIN jobs.jobs j ON j.id=s.job_id JOIN jobs.job_search q ON q.job_id=j.id
+ JOIN jobs.boards b ON b.id=s.board_id
+ WHERE s.id=$2 AND s.board_id=$3 AND j.id=$4 AND s.source_job_id=$5 AND b.enabled
  AND s.content_hash=$6 AND j.first_seen_at=$7 AND j.posted_at IS NOT DISTINCT FROM $8
  AND s.source_posted_at IS NOT DISTINCT FROM $9
- AND NOT EXISTS(SELECT FROM jobs.job_sources sibling WHERE sibling.job_id=j.id AND sibling.id<>s.id)`,
-				r.Proposed, r.SourceID, r.BoardID, r.JobID, r.SourceJobID, r.hash, r.FirstSeen, r.Stored, r.SourceDate)
+ AND j.date_fact IS NOT DISTINCT FROM $10 AND s.date_fact IS NOT DISTINCT FROM $11
+ AND NOT EXISTS(SELECT FROM jobs.board_quarantine h WHERE h.board_id=b.id AND h.active)
+ AND NOT EXISTS(SELECT FROM jobs.job_sources sibling WHERE sibling.job_id=j.id AND sibling.id<>s.id)
+ FOR UPDATE OF s,j,q`, batch, r.SourceID, r.BoardID, r.JobID, r.SourceJobID, r.hash, r.FirstSeen, r.Stored, r.SourceDate, r.StoredFact, r.SourceFact, r.Proposed, r.Fact)
 			if err != nil {
 				return err
 			}
 			if tag.RowsAffected() != 1 {
 				return errors.New("publication basis changed, repeat preview")
 			}
-			if err := writePublicationDate(ctx, tx, r.JobID, r.Proposed); err != nil {
+			if _, err := tx.Exec(ctx, "UPDATE jobs.job_sources SET source_posted_at=$1,date_fact=$2 WHERE id=$3", r.Proposed, r.Fact, r.SourceID); err != nil {
+				return err
+			}
+			if err := writePublicationDate(ctx, tx, r.JobID, r.Proposed, r.Fact); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+	if err == nil {
+		for i := range rows {
+			if rows[i].Eligible() {
+				rows[i].BatchID = batch
+			}
+		}
+	}
+	return err
 }
 
 // PublicationBoard resolves a numeric board only against the active roster.
@@ -149,4 +303,40 @@ func (s *Store) PublicationBoard(ctx context.Context, id int64, seeds []seed.Boa
 		}
 	}
 	return seed.Board{}, errors.New("board missing from active seed roster")
+}
+
+type PublicationCounts struct {
+	System                                     string
+	Kind, Evidence, Status                     map[string]int
+	Conflicts, StoredAfterFirstSeen, Clustered int
+}
+
+func CountPublication(system string, rows []PublicationRow) PublicationCounts {
+	c := PublicationCounts{System: system, Kind: map[string]int{}, Evidence: map[string]int{}, Status: map[string]int{}}
+	for _, r := range rows {
+		c.Kind[r.EffectiveKind]++
+		evidence := r.Evidence
+		if evidence == "" {
+			evidence = "none"
+		}
+		c.Evidence[evidence]++
+		c.Status[r.Status]++
+		switch r.Status {
+		case "conflict", "identity_conflict", "duplicate", "after_first_seen", "shared_review":
+			c.Conflicts++
+		}
+		if r.StoredAfterFirstSeen {
+			c.StoredAfterFirstSeen++
+		}
+		if r.CreationCluster {
+			c.Clustered++
+		}
+	}
+	return c
+}
+
+func (s *Store) UndoPublication(ctx context.Context, board, batch int64) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, "SELECT jobs.undo_publication($1,$2)", board, batch).Scan(&n)
+	return n, err
 }
