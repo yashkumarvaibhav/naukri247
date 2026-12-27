@@ -56,6 +56,7 @@ WITH history AS (
            bool_and(coalesce(l.fact->>'creation'='true',false)) AS only_lever,
            bool_and(coalesce(l.fact->>'source'='legacy.greenhouse.updated_at',false)) AS only_edit,
            bool_or(b.platform='greenhouse' OR (b.platform='careerpage' AND b.site='json')) AS risky,
+           bool_or(b.platform='lever') AS has_lever,
            bool_or(b.platform='careerpage' AND b.site='json') AS mixed_json,
            bool_or(b.platform NOT IN ('greenhouse','lever') AND
               NOT (b.platform='careerpage' AND b.site='json') AND b.company_id=j.company_id
@@ -69,7 +70,9 @@ WITH history AS (
 )
 INSERT INTO jobs.legacy_job_dates(job_id,company_id,stamp,fact)
 SELECT id,company_id,posted_at,
-       CASE WHEN only_lever THEN jsonb_build_object(
+       CASE WHEN corroborated THEN jsonb_build_object(
+               'kind','posted','source','legacy.posted_at','precision','unknown')
+            WHEN only_lever THEN jsonb_build_object(
                'kind','posted','creation',true,'source','lever.createdAt',
                'date',to_char(posted_at AT TIME ZONE 'Asia/Kolkata','YYYY-MM-DD'),
                'precision','instant','approximate',false)
@@ -79,7 +82,7 @@ SELECT id,company_id,posted_at,
                     ELSE 'legacy.greenhouse.review' END)
        END
 FROM history
-WHERE only_lever OR (risky AND NOT coalesce(corroborated,false))
+WHERE only_lever OR risky OR (has_lever AND corroborated)
 ON CONFLICT DO NOTHING;
 
 -- Live facts override the snapshot. Undo can restore the exact NULLs and
