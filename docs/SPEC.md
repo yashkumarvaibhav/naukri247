@@ -469,7 +469,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   RFC3339 `publishedAt` retains precedence and its last-publication exception for missing dates.
   Keep the earlier defensible observation on subsequent refreshes. The owner confirms a
   whole day immediately below the matching title or first in its metadata row (Path Infotech),
-  Lever `createdAt` and employer career job-local `createdAt` / `created_at` as Posted fallbacks.
+  the job record’s own `createdAt` / `created_at` (including Lever and career pages) as Posted fallbacks.
   Preserve their provenance. No general creation, edit, joining, deadline, copyright or
   discovery timestamp is a publication. Never borrow another job's or a shared page's date.
   Require one matching detail for page `article:published_time` or `datePublished`.
@@ -504,6 +504,29 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   | publication_instant | timestamptz nullable | Only for an absolute posted instant. Never reconstruct one from a day or an age. |
   | observed_at | timestamptz nullable | Observation anchoring a relative age. No recalculation at read time. |
   | after_first_seen | boolean | Stored posting day later than discovery in India. Surface for review without clearing history. |
+  | creation_cluster | boolean | True only for verified creation-only evidence in a possible employer system move. Overrides raw Posted to Online since at least. |
+  | raw_posted_at | timestamptz nullable | Preserved absolute value including clustered creation dates and legacy rows. |
+  | effective_posted_at | timestamptz nullable | Raw value only when eligible for posting filters. Includes exact calendar days encoded at UTC midnight. |
+  | posted_within_eligible | boolean | Required for posting date windows. Compare against effective_posted_at only. |
+  | freshness_eligible | boolean | Required for freshness scores and boosts. No substitution of listed_at or discovery when false. |
+  | newness_eligible | boolean | Required for new-job labels and alerts. Still use original first_seen_at, never a repair or publication time. |
+
+  **Possible system moves.** The initial reviewable threshold is
+  `jobs.creation_day_threshold() = 5` distinct canonical job IDs per `jobs.jobs.company_id`
+  per Asia/Kolkata creation day. Count only verified creation-only winners across the stored
+  catalogue, including other boards and held rows. Duplicate links count once. Explicit
+  postings neither count nor change kind. The group is evaluated at read time, independent
+  of ingestion order, preview cursor or 40-row limit. The fifth qualifying identity changes
+  all five effective kinds immediately. Undo, stronger evidence or removal can reverse this.
+  Do not classify a legacy timestamp by coincidence. Require job-level proof and reject
+  creation instants after first observation, including later on the same day.
+  Clustered creation dates retain date_value, source, precision and raw_posted_at.
+  Their publication_instant and effective_posted_at are NULL and all three flags false.
+  No time window, freshness or newness may use raw dates directly. This applies to **both**
+  matching views, published cards and search. Existing projections and job_search.posted_on
+  remain raw for compatibility. Join the companion by ID even on the ready path. The API
+  must consume these flags before enabling the exception in production. An older binary
+  cannot distinguish a clustered stamp. Do not substitute a date when the flag is false.
 
   Only absolute Posted evidence populates `posted_at`, `source_posted_at` and UTC
   `posted_on`. A date-only value keeps the existing midnight UTC encoding.

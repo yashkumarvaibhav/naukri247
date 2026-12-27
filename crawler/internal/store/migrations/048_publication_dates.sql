@@ -4,9 +4,37 @@ SET LOCAL lock_timeout = '2s';
 ALTER TABLE jobs.jobs ADD COLUMN IF NOT EXISTS date_fact jsonb;
 ALTER TABLE jobs.job_sources ADD COLUMN IF NOT EXISTS date_fact jsonb;
 
+-- Count verified creation-only canonical identities, never source links,
+-- page rows, matching subsets or the current recovery window.
+CREATE OR REPLACE FUNCTION jobs.creation_day_threshold() RETURNS integer
+LANGUAGE sql IMMUTABLE PARALLEL SAFE AS 'SELECT 5';
+CREATE INDEX IF NOT EXISTS jobs_creation_day ON jobs.jobs
+    (company_id, ((posted_at AT TIME ZONE 'Asia/Kolkata')::date))
+    WHERE date_fact->>'creation'='true' AND posted_at IS NOT NULL;
+
+CREATE OR REPLACE VIEW jobs.creation_clusters AS
+SELECT company_id,(posted_at AT TIME ZONE 'Asia/Kolkata')::date AS creation_day
+FROM jobs.jobs
+WHERE date_fact->>'creation'='true' AND posted_at IS NOT NULL
+GROUP BY 1,2 HAVING count(*) >= jobs.creation_day_threshold();
+REVOKE ALL ON jobs.creation_clusters FROM PUBLIC;
+
 CREATE OR REPLACE VIEW jobs.published_job_dates WITH (security_barrier=true) AS
+WITH facts AS (
+    SELECT j.id,j.posted_at,j.first_seen_at,j.date_fact,
+           c.company_id IS NOT NULL AS clustered,
+           coalesce((j.posted_at AT TIME ZONE 'Asia/Kolkata')::date >
+                    (j.first_seen_at AT TIME ZONE 'Asia/Kolkata')::date,false) AS late
+    FROM jobs.published_jobs p JOIN jobs.jobs j ON j.id=p.id
+    LEFT JOIN jobs.creation_clusters c ON j.date_fact->>'creation'='true'
+      AND c.company_id=j.company_id
+      AND c.creation_day=(j.posted_at AT TIME ZONE 'Asia/Kolkata')::date
+), eligible AS (
+    SELECT *,posted_at IS NOT NULL AND NOT clustered AND NOT late AS usable FROM facts
+)
 SELECT j.id,
-       CASE WHEN j.posted_at IS NOT NULL THEN 'posted'
+       CASE WHEN clustered THEN 'online_since'
+            WHEN j.posted_at IS NOT NULL THEN 'posted'
             ELSE coalesce(j.date_fact->>'kind','first_seen') END AS date_kind,
        coalesce(j.date_fact->>'source',CASE WHEN j.posted_at IS NOT NULL
                 THEN 'legacy.posted_at' ELSE 'first_seen_at' END) AS date_source,
@@ -16,16 +44,20 @@ SELECT j.id,
                 THEN 'unknown' ELSE 'instant' END) AS date_precision,
        coalesce((j.date_fact->>'approximate')::boolean,false) AS approximate,
        j.first_seen_at,
-       CASE WHEN j.date_fact->>'precision'='instant' THEN j.posted_at END AS publication_instant,
+       CASE WHEN usable AND j.date_fact->>'precision'='instant' THEN j.posted_at END AS publication_instant,
        (j.date_fact->>'observed_at')::timestamptz AS observed_at,
-       coalesce((j.posted_at AT TIME ZONE 'Asia/Kolkata')::date >
-                (j.first_seen_at AT TIME ZONE 'Asia/Kolkata')::date,false) AS after_first_seen
-FROM jobs.published_jobs p JOIN jobs.jobs j ON j.id=p.id;
+       late AS after_first_seen,clustered AS creation_cluster,
+       j.posted_at AS raw_posted_at,
+       CASE WHEN usable THEN j.posted_at END AS effective_posted_at,
+       usable AS posted_within_eligible,usable AS freshness_eligible,
+       NOT clustered AND NOT late AND coalesce(j.date_fact->>'kind','') <> 'online_since' AS newness_eligible
+FROM eligible j;
 REVOKE ALL ON jobs.published_job_dates FROM PUBLIC;
 DO $$ BEGIN
     IF to_regrole('naukri247_api') IS NOT NULL THEN
         GRANT SELECT (id,date_kind,date_source,date_value,date_precision,approximate,
-                      first_seen_at,publication_instant,observed_at,after_first_seen)
+                      first_seen_at,publication_instant,observed_at,after_first_seen,creation_cluster,
+                      raw_posted_at,effective_posted_at,posted_within_eligible,freshness_eligible,newness_eligible)
         ON jobs.published_job_dates TO naukri247_api;
     END IF;
 END $$;
