@@ -6,6 +6,15 @@ export interface Publication {
   approximate: boolean;
 }
 
+export function validPostingTime(value: unknown): value is string {
+  if (typeof value !== "string" || value.length > 40 ||
+      !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|[+-]\d\d:\d\d)$/.test(value) ||
+      !Number.isFinite(Date.parse(value))) return false;
+  const day = value.slice(0, 10);
+  return !day.startsWith("0000") && Number.isFinite(Date.parse(day)) &&
+    new Date(day).toISOString().slice(0, 10) === day;
+}
+
 // Self-contained for the inline ranked and tracker clients. Validate calendar components
 // directly so a period never passes through a timestamp parser.
 export function validPublication(raw: unknown, posted?: string | null): raw is Publication {
@@ -36,7 +45,7 @@ export function publicationParts(job: { publication?: Publication; postedAt?: st
     const label = fact.kind === "online_since" ? "Online since at least" :
       fact.kind === "first_seen" ? "First seen by us" : "Posted";
     const value = fact.precision === "week" ? "week of " + fact.value : fact.value;
-    return [label, fact.approximate ? "approximately " + value : value];
+    return [label, fact.approximate ? value + " (approximate)" : value];
   }
   // Only pre-048 responses may have a timestamp alone. Never repair a rejected fact.
   if (fact === undefined && job.postedAt && Number.isFinite(Date.parse(job.postedAt))) {

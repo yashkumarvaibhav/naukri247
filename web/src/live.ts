@@ -1,4 +1,4 @@
-import { validPublication } from "./publication.ts";
+import { validPostingTime, validPublication } from "./publication.ts";
 import { readApi } from "./accounts.ts";
 import type { AccountEnv } from "./accounts.ts";
 import { BANDS, type Band } from "./for-you.ts";
@@ -120,7 +120,8 @@ export function parseLiveCard(value: unknown): PreviewJob | null {
   const locations = Array.isArray(value.locations)
     ? value.locations.map((place) => text(place, 120)).filter((place): place is string => place !== null).slice(0, 20)
     : [];
-  const posted = typeof value.postedAt === "string" && value.postedAt.length <= 40 && !Number.isNaN(Date.parse(value.postedAt)) ? value.postedAt : null;
+  const posted = validPostingTime(value.postedAt) ? value.postedAt : null;
+  const publication = validPublication(value.publication, posted) ? value.publication : undefined;
   const checked = typeof value.lastCheckedAt === "string" && value.lastCheckedAt.length <= 40
     && Number.isFinite(Date.parse(value.lastCheckedAt)) ? value.lastCheckedAt : undefined;
   const jobType: JobType = (JOB_TYPES as readonly unknown[]).includes(value.jobType) ? (value.jobType as JobType) : "not-stated";
@@ -132,8 +133,8 @@ export function parseLiveCard(value: unknown): PreviewJob | null {
     company,
     domains,
     applyUrl: "",
-    postedAt: value.publication === undefined || validPublication(value.publication, posted) ? posted : null,
-    ...(validPublication(value.publication, posted) ? { publication: value.publication } : {}),
+    postedAt: value.publication === undefined || publication ? posted : null,
+    ...(publication ? { publication } : {}),
     ...(checked === undefined ? {} : { lastCheckedAt: checked }),
     locations,
     experienceMin: year(value.experienceMin),

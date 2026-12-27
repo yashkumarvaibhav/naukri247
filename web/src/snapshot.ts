@@ -1,4 +1,4 @@
-import { validPublication } from "./publication.ts";
+import { validPostingTime, validPublication } from "./publication.ts";
 import { checkedAge } from "./time.ts";
 import type { Domain, LastFullCrawl, PreviewJob, PreviewSnapshot, SnapshotMeta } from "./types.ts";
 
@@ -98,7 +98,7 @@ function parseJob(value: unknown, index: number, privateCatalog = false): Previe
   if (typeof value.applyUrl !== "string" || value.applyUrl.length > 2000) {
     throw new SnapshotError(`jobs[${index}] needs an apply URL string`);
   }
-  if (value.postedAt !== null && !isTimestamp(value.postedAt)) {
+  if (value.postedAt !== null && !validPostingTime(value.postedAt)) {
     throw new SnapshotError(`jobs[${index}] has a posted time this preview cannot read`);
   }
   if (!Array.isArray(value.locations) || value.locations.length > 20) {

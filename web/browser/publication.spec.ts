@@ -1,3 +1,4 @@
+import { writeFile } from "node:fs/promises";
 import { expect, test } from "./ci-test.ts";
 import { emptyQuery } from "../src/filter.ts";
 import { JOB_PANEL_SCRIPT } from "../src/panel.ts";
@@ -50,7 +51,9 @@ for (const theme of ["light", "dark"] as const) {
       const key = new URL(route.request().url()).pathname.split("/").pop();
       return route.fulfill({ json: key === "session" ? session : key === "tracker" ? entries : entries[Number(key) - 1] });
     });
-    await page.route(url => /^\/jobs(\/\d+)?$/.test(url.pathname), route => {
+    let pausePanel: Promise<void> | undefined;
+    await page.route(url => /^\/jobs(\/\d+)?$/.test(url.pathname), async route => {
+      if (route.request().headers()["x-naukri247-panel"]) await pausePanel;
       const url = new URL(route.request().url());
       const job = jobs[Number(url.pathname.split("/")[2]) - 1];
       const offline = url.searchParams.has("offline");
@@ -60,10 +63,14 @@ for (const theme of ["light", "dark"] as const) {
       return route.fulfill({ contentType: "text/html", body: route.request().headers()["x-naukri247-panel"] && open
         ? open.panel : renderJobs(emptyQuery(), { ...view, live: !offline, partial: offline, savedAt }, chrome, open) });
     });
+    const gallery: string[] = [];
     async function capture(screen: string, i: number) {
       const fact = facts[i];
       const state = fact ? fact.kind + "-" + fact.precision : "unavailable";
-      const path = info.outputPath(`publication-${info.project.name}-${theme}-${screen}-${i + 1}-${state}.png`);
+      const file = `publication-${info.project.name}-${theme}-${screen}-${i + 1}-${state}.png`;
+      const path = info.outputPath(file);
+      gallery.push(`<figure><a href="${file}"><img loading="lazy" src="${file}" alt="${screen}"></a>
+        <figcaption>${screen} · ${postedLabel(jobs[i]!)}</figcaption></figure>`);
       await page.screenshot({ path, animations: "disabled" });
     }
     for (const screen of ["all", "for-you", "outage", "saved"]) {
@@ -98,6 +105,28 @@ for (const theme of ["light", "dark"] as const) {
         await capture(offline ? "outage-detail" : "deep-link", i);
       }
     }
+    // Hold the signed-in panel request to capture its real loading state.
+    for (const screen of ["all", "for-you"]) {
+      await page.goto("/jobs");
+      await page.addScriptTag({ content: JOB_PANEL_SCRIPT });
+      if (screen === "for-you") await page.locator('[data-jobs-view="ranked"]').click();
+      const cards = page.locator(screen === "for-you" ? "[data-match-cards] .card" : ".cards > .card");
+      let release!: () => void;
+      pausePanel = new Promise<void>(resolve => { release = resolve; });
+      try {
+        await cards.nth(4).click();
+        await expect(page.locator("#job-panel [data-pending-facts]")).toContainText(postedLabel(jobs[4]!));
+        await capture(screen + "-loading", 4);
+      } finally { release(); }
+      await expect(page.locator("#job-panel .detail dt").filter({ hasText: "Online since at least" })).toHaveCount(1);
+      await capture(screen + "-panel", 4);
+    }
+    await writeFile(info.outputPath("index.html"), `<!doctype html><meta charset="utf-8">
+      <title>Publication dates · ${info.project.name} · ${theme}</title>
+      <style>body{font:16px system-ui;margin:2rem;color-scheme:${theme};background:Canvas;color:CanvasText}
+      main{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:2rem}
+      figure{margin:0}img{width:100%}figcaption{margin-top:.5rem}</style>
+      <h1>Publication dates · ${info.project.name} · ${theme}</h1><main>${gallery.join("")}</main>`);
     expect(errors).toEqual([]);
   });
 }

@@ -255,9 +255,9 @@ test("publication evidence keeps its precision, provenance and calendar across r
     ["posted", "career.createdAt", "instant", "2026-12-05", false, "Posted 2026-12-05"],
     ["first_seen", "first_seen_at", "instant", "2026-12-06", false, "First seen by us 2026-12-06"],
     ["online_since", "createdAt", "instant", "2026-12-05", false, "Online since at least 2026-12-05"],
-    ["posted", "age", "week", "2026-11-21", true, "Posted approximately week of 2026-11-21"],
-    ["posted", "age", "month", "2026-11", true, "Posted approximately 2026-11"],
-    ["online_since", "age", "year", "2023", true, "Online since at least approximately 2023"],
+    ["posted", "age", "week", "2026-11-21", true, "Posted week of 2026-11-21 (approximate)"],
+    ["posted", "age", "month", "2026-11", true, "Posted 2026-11 (approximate)"],
+    ["online_since", "age", "year", "2023", true, "Online since at least 2023 (approximate)"],
   ] as const) {
     const publication = { kind, source, value, precision, approximate };
     const postedAt = kind === "posted" && !approximate ? "2026-12-05T19:00:00Z" : null;
@@ -279,5 +279,11 @@ test("malformed and conflicting evidence cannot promote an edit or raw stamp", (
     assert.ok(job);
     assert.equal(job.postedAt, null);
     assert.equal(postedLabel(job), "Date unavailable");
+  }
+});
+
+test("a legacy date requires a real zoned instant", () => {
+  for (const postedAt of ["03/04/2026", "2026-02-29T00:00:00Z", "2026-12-26T19:30:00"]) {
+    assert.equal(parseLiveCard({ ...base, postedAt })?.postedAt, null);
   }
 });
