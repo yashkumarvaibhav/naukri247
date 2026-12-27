@@ -248,7 +248,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   board to 14 IST calendar days, including day 14. The newest source inside its own window supplies
   `last_checked_at`. The date advances at read time. All jobs,
   matching candidates and cursor pages, keywords, detail and public preview, and aggregate counts inherit
-  this rule. A stale job returns the existing 404 for an unlisted job. A new confirmation can republish the
+  this rule. Individual confirmations from incomplete lists (CR-17) use the same windows.
+  A stale job returns the existing 404 for an unlisted job. A new confirmation can republish the
   same ID. Signed-in cards and details expose `lastCheckedAt` and show “Last checked N days ago” on
   days four through 14. Only Workday jobs reach days 8–14. Public previews retain the LJ-9 projection. Stats caches and ranked snapshots
   expire at the IST day boundary. The private fallback evaluates per-job `lastCheckedAt` with the seven-day cutoff because saved jobs do
@@ -305,6 +306,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 - **CR-1 Sources (v0):** Greenhouse, Lever, Ashby, SmartRecruiters and Workday (endpoints in `AGENTS.md`),
   Workable and schema.org `JobPosting` JSON-LD. Never LinkedIn, Indeed or Naukri pages.
 
+  An incomplete employer list can establish individual source freshness under CR-17.
+  Generic JSON-LD discovery follows links and sitemaps that may lead to orphan job
+  pages, so it cannot do this. The dedicated Radancy and Paradox lists can.
+
   **Radancy / TalentBrew (047).** For `radancy`, use the bare lowercase careers host
   as `token` and the numeric list site ID as `site`, optionally prefixed by a two-letter
   lowercase language and slash (e.g. `en/77`). Leave tenant and wd blank. Under that
@@ -360,6 +365,13 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Above 5,000 jobs, or on a page cap, failure, ambiguous country data or unresolved gap,
   the fallback cannot confirm absence. Both paths use the requisition number as source ID
   and link to `/hcmUI/CandidateExperience/en/sites/<site>/job/<Id>`.
+  If the job locations name only one country and no town, append distinct
+  `TownOrCity` values from `workLocation` and `otherWorkLocations` with that same
+  explicit `Country`. Keep the original job locations and apply normal CR-5 city
+  aliases. Office addresses never establish eligibility. On each scheduled read,
+  revisit up to 40 unchanged legacy country-only sources without a stored city per
+  Oracle company domain within the 300-detail budget. Mark successful reads in
+  the stored signature even if no office was supplied.
   SuccessFactors uses the employer's careers host as token with an empty site. Look for
   HTML job links at `/search/?q=&locationsearch=India` and advance startrow by the
   main results range or the observed first-page width. Ignore featured sub-lists.
@@ -368,8 +380,14 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   `/<brand>/job/...` addresses, capped at 20 MB, 50,000 addresses, and a sitemap index
   of at most 10 same-host files; `lastmod` is not a change signal). Triage addresses by
   India cues (`IND`, `India`, listed Indian cities, or an Indian state code paired with a
-  fitting 6-digit Indian postcode) plus the title step, then placeless sure-tech
-  addresses if the 300-page company budget allows. Extract title, places, date, number,
+  fitting 6-digit Indian postcode) plus the title step. Queue sure technical titles
+  with Indian or missing locations first, then unclear Indian titles. For at least
+  200 distinct valid job IDs with fewer than 1% showing any existing Indian or
+  foreign place cue (including postal and numeric cues), queue unclear placeless
+  titles last. Count cues even on rejected titles. Exclude sales hunters and
+  recruiting titles from this last group. Within each group, saved waiting IDs
+  precede new arrivals in publisher order. Keep the shared 300-page company limit.
+  Extract title, places, date, number,
   and description strictly from the job page, and let the page decide India and tech.
   Strip only a terminal language and country suffix such as `-en_GB` from a numeric
   public ID. Keep the list identity across a validated forward and retain the destination
@@ -429,7 +447,11 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   robots policy, terms and complete listing permit the crawl.
   **02f-g (D-092).** Phenom boards use a verified HTTPS careers list URL as the seed `token`.
   The connector reads the site's embedded search JSON and each selected posting's public
-  schema.org `JobPosting` detail page. It accepts the public `/global/en/` locale.
+  schema.org `JobPosting` detail page. The path ends in
+  `/<country>/<language>/<page>`, including the public `/global/en/` locale.
+  Allow zero to two fixed prefix segments of ASCII letters, digits or hyphens.
+  Preserve them for every list offset and for `/<country>/<language>/job/<id>`.
+  Keep the same origin and optional `qcountry=India` list filter.
   If a page omits JobPosting, its embedded Phenom detail must identify the same posting and requisition,
   explicitly mark it open and external, and include a current description. Migration 020 admits
   `phenom` boards.
@@ -468,7 +490,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   and no board is enrolled.
   **02f-h (D-096).** The owner authorized a terms exception for the 21 surveyed employers and
   Qualcomm. A board generally needs a complete, permitted India-tech crawl to qualify. The Phenom
-  audit follow-up accepts a rerun that reads at least 95% of the declared India list with HTTP 200
+  historical qualification audit accepted a rerun that reads at least 95% of the declared India list with HTTP 200
   on list requests and HTTP 200, 404 or 410 on posting details. A detail-level 404 or 410 counts as
   a closed posting for qualification. HTTP 403, HTTP 429 and challenges still stop the host.
   Each promoted seed records D-096 and its terms URL. Radancy's public India HTML reader uses `platform=jsonld` and
@@ -892,15 +914,19 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   `~/Crypto_Paper_2/naukri247/go/` (`source env.sh` sets GOROOT/GOPATH/GOCACHE inside the folder), code copied with
   rsync, run with `nice -n 19`, under ~1 GB RAM, secrets from `config/crawler.env`.
 
-- **CR-17 Complete-pass confirmation (D-088).** The crawler sets board `last_ok_at` and source
+- **CR-17 Board and source confirmation (D-088).** The crawler sets board `last_ok_at` and source
   `last_seen_at` together after a complete 200 or 304. A 200 confirms only retained source IDs present
   in that response. A 304 confirms sources that belong to the last complete list and have no pending miss.
   Truncation clears the ETag and leaves the board's confirmation time and unseen sources untouched.
   A Recruitee or Teamtailor document the reader rejects is a failure: it does not move `last_ok_at`
   and it does not advance absence.
-  A Phenom observation with at least 95% of its declared list can refresh retained postings whose
-  details passed validation or whose list signature still matches stored details. Failures leave
-  confirmation times untouched. Age alone only affects publication (LJ-11). CR-9 still handles confirmed closures.
+  At any coverage, a truncated employer list confirms only IDs observed on that list
+  that pass the location and tech gates and have nonempty text read now or validly
+  reused. Use the board run time for those IDs. A presence-only ID, a missing or
+  failed required detail and an empty description give no partial confirmation.
+  Never advance misses, close jobs, save a validator or advance the board rules
+  version on truncation. Failed reads, challenges and lost country filters confirm
+  nothing. Age alone only affects publication (LJ-11). CR-9 still handles confirmed closures.
   The release backfill reconstructs board successes from scheduled report rosters and outcomes. Older
   reports can use the exact historical seeds and, when needed, the corresponding crawl log. For sources,
   estimate from the board's last success when the row was already present at run start and has no pending

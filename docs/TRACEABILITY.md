@@ -3,6 +3,13 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Partial lists and Oracle offices · 2026-12-26
+
+| Requirements | Implementation under `crawler/internal/` | Evidence |
+|---|---|---|
+| LJ-11, CR-1, CR-5, CR-6, CR-9, CR-17 | `crawl/run.go`, `store/apply.go`, `store/store.go` | `TestPartialListConfirmation`, `TestPartialEnterpriseStoredText`, `TestCareerPageRefreshAndAdmission`, `TestPartialPhenomPublication`, `TestPartialListVisibilityAndClosure` |
+| CR-1, CR-3, CR-4, CR-5 | `platform/enterprise/oracle.go`, `crawl/run.go`, `crawl/enterprise.go` | `TestOracleOfficeTowns`, `TestOracleTownCatchup`, [report](reports/partial-lists.md) |
+
 ## Radancy · 2026-12-26
 
 | Requirements | Implementation under `crawler/` | Evidence |
@@ -25,6 +32,8 @@ the code is and which tests prove it. Auditors check it against the code._
 |---|---|---|
 | CR-1, CR-5, CR-7, CR-8 | `internal/platform/enterprise/{sitemap,sf_detail,sf_layout,sf_date,successfactors}.go`, `internal/filter/location.go` | `TestSFLocalizedForward`, `TestSFLayoutPlaces`, `TestSFBrandPlaceBeforePlainFields`, `TestSFLayoutDate` in `sf_layout_test.go`. See [layout verification](reports/enterprise-readers.md#successfactors-locales-and-unlabelled-places). |
 | CR-1, CR-2, CR-3, CR-4, CR-5, CR-8 | `internal/platform/enterprise/{sf_detail,sf_read,source,successfactors,sitemap}.go`, `internal/filter/location.go`, `internal/crawl/{run,admission,convert,enterprise}.go` | `TestSFForwardQueue`, `TestSFForwardTitle`, `TestSFQueue700`, `TestSFListTransport`, `TestSFListStops` and [follow-up](reports/sf-sitemap.md#progress) |
+| CR-1, CR-3, CR-4 | `internal/platform/enterprise/sitemap.go`, `internal/platform/types.go`, `internal/crawl/enterprise.go` | `TestSitemapTitleOnly`, `TestSFSitemapTitleOnlyWaiting` and [reader report](reports/enterprise-readers.md#title-only-sitemaps-and-phenom-prefixes) |
+| CR-1, CR-3 | `internal/platform/types.go`, `internal/platform/phenom/phenom.go` | `TestPhenomInvalidPrefix`, `TestPublicEmbeddedListAndJobPosting`, `TestPhenomJobPrefixCanonical` |
 | CR-1, CR-2, CR-5 | `internal/platform/enterprise/{sitemap,successfactors,inspect}.go`, `internal/filter/location.go`, `internal/httpclient/{client,enterprise,transport}.go` | `TestSuccessFactorsRobotsForbidsServices`, `TestSitemapAddressTriageChinesePostcodeAndBrand`, `TestSitemapHalfMissingAndLimits`, `TestInspectSitemapFolder`, `TestSFSitemapForeignPageIndianAddress`, `TestSFSitemapVerifyCountTech` |
 | CR-3, CR-4, CR-8 | `internal/platform/enterprise/source.go`, `internal/platform/types.go`, `internal/crawl/{enterprise,run,admission}.go`, `internal/store/store.go` | `TestPagesChangingTotal`, `TestRipplePages`, `TestSFSitemap6000AddressesMultiRun`, `TestSFSitemapGonePageTwoMisses`, `TestSFSitemapHalfMissingClosesNothing` and [report](reports/sf-sitemap.md) |
 
@@ -1323,7 +1332,7 @@ The frozen 709-row file was recounted offline and matches the audited inventory.
 ### 02f-h audit follow-up and D-098
 
 - **CR-11 / CR-12 / CR-17.** Phenom receipts expose the declared list size in `BoardEffort.ListedTotal`.
-  The audit requires at least 95% of the declared India list and HTTP 200 on list requests.
+  The historical qualification audit required at least 95% of the declared India list and HTTP 200 on list requests.
   Detail-level 404 and 410 responses count as closed postings for qualification. Thermo Fisher's
   receipt covers this exception.
   `TestPartialPhenomConfirmsOnlyObservedSources` shows that the retained sources become visible

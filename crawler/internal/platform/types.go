@@ -96,7 +96,7 @@ const (
 var (
 	safeToken      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$`)
 	safeWD         = regexp.MustCompile(`^wd[0-9]{1,3}$`)
-	phenomListPath = regexp.MustCompile(`^/(?:[a-z]{2}|global)/[a-z]{2}/[a-zA-Z0-9-]+/?$`)
+	phenomListPath = regexp.MustCompile(`^/(?:[a-zA-Z0-9-]+/){0,2}(?:[a-z]{2}|global)/[a-z]{2}/[a-zA-Z0-9-]+/?$`)
 	// Keka boards are the company's subdomain of keka.com. The label is
 	// lower-case so the URL host cannot change by case.
 	kekaTenant = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
@@ -284,6 +284,15 @@ type Location struct {
 	Remote  *bool
 }
 
+// SitemapPriority sorts before saved waiting order on SuccessFactors boards.
+type SitemapPriority uint8
+
+const (
+	SitemapTechnical SitemapPriority = iota
+	SitemapIndiaUnclear
+	SitemapPlacelessUnclear
+)
+
 // Posting is one job as listed by a source, before India/tech filters.
 type Posting struct {
 	SourceJobID      string
@@ -303,10 +312,10 @@ type Posting struct {
 	// Experience is the source's own structured experience field, e.g. "3 - 5 Years" or "5+".
 	Experience      string
 	NeedsDetail     bool
-	ListSignature   string // Stable source list metadata used to decide when a detail needs refreshing.
-	SFListURL       string `json:"-"` // pre-redirect URL used for deduplication
-	SitemapPosition int    `json:"-"`
-	SitemapUnclear  bool   `json:"-"`
+	ListSignature   string          // Stable source list metadata used to decide when a detail needs refreshing.
+	SFListURL       string          `json:"-"` // pre-redirect URL used for deduplication
+	SitemapPosition int             `json:"-"`
+	SitemapPriority SitemapPriority `json:"-"`
 }
 
 // Result is one board fetch.

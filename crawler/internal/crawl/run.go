@@ -884,8 +884,14 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	var kept []store.Posting
 	var excluded []string
 	var confirmedPartialIDs []string
-	confirmPartial := b.Platform == platform.Phenom && res.ListedTotal != nil && *res.ListedTotal > 0 &&
-		len(res.Postings) >= *res.ListedTotal-*res.ListedTotal/20
+	// Generic discovery can reach an orphan detail via a sitemap or a related
+	// link. Only the dedicated JSON-LD list readers prove current membership.
+	listed := b.Platform != platform.JSONLD || usesListSignatures(b)
+	confirmStored := func(id string, info store.SourceInfo) {
+		if listed && info.Stored && !info.DescriptionEmpty && !info.GeoRejected {
+			confirmedPartialIDs = append(confirmedPartialIDs, id)
+		}
+	}
 	limited := enterpriseBoard(b)
 	queueDetails := limited || b.Platform == platform.Phenom
 	var waiting []string
@@ -1082,7 +1088,15 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		isRecheck := recheckSet[p.SourceJobID]
 		// Presence alone preserves detail-only fields on a warm observation.
 		if limited && seen && !isRecheck && listSignature != "" && listSignature == baseSig(info.ListSignature) {
-			continue
+			// A plain signature predates office extraction. Revisit a bounded
+			// batch once, including when a detail ultimately has no office.
+			isRecheck = b.Platform == platform.Oracle && info.Stored && !info.GeoRejected &&
+				info.ListSignature == listSignature && len(info.Locations) == 0 &&
+				enterprise.OracleListCountry(p.Locations) != "" && opt.recheck.take(b)
+			if !isRecheck {
+				confirmStored(p.SourceJobID, info)
+				continue
+			}
 		}
 		// Descriptions are fetched for new India postings that are kept or still
 		// ambiguous (CR-3). A decisions run also refetches stored descriptions so
@@ -1270,8 +1284,8 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				row.Title = normalize.StoredTitle(info.Title, info.ExtractionVersion)
 			}
 			kept = append(kept, row)
-			if confirmPartial && !item.wantText && !info.DescriptionEmpty {
-				confirmedPartialIDs = append(confirmedPartialIDs, p.SourceJobID)
+			if !item.wantText {
+				confirmStored(p.SourceJobID, info)
 			}
 			continue
 		}
@@ -1298,10 +1312,12 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		if hasPlain {
 			if strings.HasPrefix(listSignature, "sf1:") {
 				row.ListSignature = fmt.Sprintf("%s@%d", listSignature, stampBase+int64(idx))
+			} else if b.Platform == platform.Oracle && listSignature != "" {
+				row.ListSignature = listSignature + "@office"
 			} else {
 				row.ListSignature = listSignature
 			}
-			if confirmPartial {
+			if listed && plain != "" {
 				confirmedPartialIDs = append(confirmedPartialIDs, p.SourceJobID)
 			}
 		}
@@ -1315,6 +1331,9 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				present = append(present, id)
 			}
 			sort.Strings(present)
+		}
+		if !res.Truncated {
+			confirmedPartialIDs = nil
 		}
 		if queueDetails && res.Truncated {
 			// Missing IDs on a partial list retain their original priority.

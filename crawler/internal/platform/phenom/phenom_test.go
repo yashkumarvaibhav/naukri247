@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -23,8 +24,23 @@ const listPath = "/us/en/search-results"
 const indiaURL = "https://careers.acme.test" + listPath + "?qcountry=India"
 
 func TestPublicEmbeddedListAndJobPosting(t *testing.T) {
-	const globalListPath = "/global/en/search-results"
-	const globalJobPath = "/global/en/job/R-288001"
+	for _, prefix := range []string{"", "/careers", "/careers/job-search"} {
+		t.Run("list"+prefix, func(t *testing.T) { checkPublicList(t, prefix) })
+	}
+}
+
+func TestPhenomInvalidPrefix(t *testing.T) {
+	for _, prefix := range []string{"/a/b/c", "/..", "/a/..", "/a%2Fb", "/a//b", "/a/%2e%2e"} {
+		b := platform.Board{Token: "https://careers.acme.test" + prefix + "/global/en/search-results?qcountry=India"}
+		if b.Valid(platform.Phenom) {
+			t.Errorf("accepted %s", prefix)
+		}
+	}
+}
+
+func checkPublicList(t *testing.T, prefix string) {
+	globalListPath := prefix + "/global/en/search-results"
+	globalJobPath := prefix + "/global/en/job/R-288001"
 	list, err := os.ReadFile("testdata/list.html")
 	if err != nil {
 		t.Fatal(err)
@@ -248,5 +264,18 @@ func TestOverlappingPagesRecoverUnstableBoundaries(t *testing.T) {
 	defer mu.Unlock()
 	if err != nil || result.Truncated || len(result.Postings) != 4 || !slices.Equal(offsets, []string{"", "2", "1"}) {
 		t.Fatalf("result=%+v offsets=%v err=%v", result, offsets, err)
+	}
+}
+
+func TestPhenomJobPrefixCanonical(t *testing.T) {
+	const origin = "https://careers.acme.test"
+	list, err := url.Parse(origin + "/job/global/en/search-results/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := detailBase(list) + "J7"
+	link := []byte(`<link rel="canonical" href="/job/global/en/job/J7/Engineer">`)
+	if page != origin+"/job/global/en/job/J7" || !canonicalMatches(link, page, "J7", "SEQ7") || canonicalMatches(link, origin+"/global/en/job/J7", "J7", "SEQ7") {
+		t.Fatal(page)
 	}
 }

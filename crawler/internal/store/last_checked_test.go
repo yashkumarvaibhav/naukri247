@@ -387,3 +387,66 @@ func TestWorkdaySourcesStayVisibleFourteenDays(t *testing.T) {
 		t.Fatalf("mixed job checked %v, greenhouse source %v: %v", checked, greenhouseSeen, err)
 	}
 }
+
+func TestPartialListVisibilityAndClosure(t *testing.T) {
+	ctx := context.Background()
+	s := testStore(t)
+	if _, err := s.BackfillLastChecked(ctx, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	company, board, err := s.EnsureBoard(ctx, "Fable", "fable.example", "greenhouse", "fable", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := ApplyInput{CompanyID: company, BoardID: board, Company: "Fable", Platform: "greenhouse", ETag: "test", Truncated: true}
+	for _, id := range []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "empty"} {
+		p := sample(id, "https://fable.example/job/"+id, id)
+		p.ApplyNorm = p.ApplyURL
+		p.Title += " " + id
+		if id == "empty" {
+			p.Plain = ""
+		} else {
+			in.ConfirmedPartialIDs = append(in.ConfirmedPartialIDs, id)
+		}
+		in.Postings = append(in.Postings, p)
+	}
+	apply := func() {
+		t.Helper()
+		if _, err := s.ApplyBoard(ctx, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	apply()
+	var count int
+	if err := s.pool.QueryRow(ctx, "SELECT count(*) FROM jobs.published_jobs").Scan(&count); err != nil || count != 9 {
+		t.Fatalf("published=%d err=%v", count, err)
+	}
+	in.Postings = slices.Delete(in.Postings, 2, 3)
+	in.ConfirmedPartialIDs = slices.Delete(in.ConfirmedPartialIDs, 2, 3)
+	if _, err := s.pool.Exec(ctx, "UPDATE jobs.job_sources SET last_seen_at='2000-01-01' WHERE last_seen_at IS NOT NULL"); err != nil {
+		t.Fatal(err)
+	}
+	apply()
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.job_sources s JOIN jobs.boards b ON b.id=s.board_id
+ WHERE missed_runs=0 AND last_status='truncated' AND last_ok_at IS NULL AND etag='' AND rules_version=''
+ AND CASE source_job_id WHEN '3' THEN last_seen_at='2000-01-01' WHEN 'empty' THEN last_seen_at IS NULL ELSE last_seen_at=last_run_at END`).Scan(&count); err != nil || count != 10 {
+		t.Fatalf("partial source state: %d %v", count, err)
+	}
+	in.Truncated = false
+	apply()
+	if _, err := s.pool.Exec(ctx, "UPDATE jobs.boards SET last_ok_at='2001-01-01', rules_version='previous'"); err != nil {
+		t.Fatal(err)
+	}
+	in.Truncated = true
+	apply()
+	var preserved bool
+	if err := s.pool.QueryRow(ctx, `SELECT last_ok_at='2001-01-01' AND last_status='truncated' AND etag='' AND rules_version='previous' AND missed_runs=1
+ FROM jobs.boards b JOIN jobs.job_sources s ON b.id=s.board_id WHERE source_job_id='3'`).Scan(&preserved); err != nil || !preserved {
+		t.Fatalf("last good pass or miss changed: %v", err)
+	}
+	in.Truncated = false
+	apply()
+	if err := s.pool.QueryRow(ctx, "SELECT count(*) FROM jobs.job_sources WHERE source_job_id='3'").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("remaining after two complete misses: %d %v", count, err)
+	}
+}
