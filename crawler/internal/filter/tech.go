@@ -305,6 +305,11 @@ func classify(title, department, plain string, boilerplate jd.Boilerplate, obser
 		if researchAssociate.MatchString(title) && expertSourcing.MatchString(title+" "+department+" "+s.Other+" "+duties) {
 			return finish(occupationDecision(title, s))
 		}
+		if !decided && systemMapping(title, s.Duties()) {
+			d = kept(StageJD, []string{"it_systems"}, false)
+			d.DepartmentSupport = support
+			return finish(d)
+		}
 		if outOfScopeTechnicalWork(title, duties, d.Subdomains) {
 			return finish(Decision{Stage: StageJD, DropReason: "physical_production_duties", DepartmentSupport: support})
 		}

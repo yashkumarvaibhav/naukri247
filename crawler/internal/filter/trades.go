@@ -1,6 +1,10 @@
 package filter
 
-import "github.com/yashkumarvaibhav/naukri247/crawler/internal/jd"
+import (
+	"strings"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/jd"
+)
 
 // Match the work, including discipline suffixes on generic engineering titles.
 // CAD alone also describes chip design. Electrical and architect need building
@@ -96,6 +100,15 @@ func sharedRole(title string) bool {
 	return residentRole.MatchString(title) || documentDomain.MatchString(title) && adminRole.MatchString(title)
 }
 
+var (
+	productionDomain   = rx(`(?i)\bproduction\b`)
+	diagnosticEvidence = rx(`(?i)\b(?:packet captures?|(?:stack|software|protocol) traces?|crash dumps?|debuggers?|protocol layers?|software stacks?)\b`)
+	diagnosticAction   = rx(`(?i)\b(?:analy[sz]\w*|investigat\w*|debug\w*|diagnos\w*|isolat\w*|correlat\w*|troubleshoot\w*|root causes?|inspect\w*|logs?)\b`)
+	analystRole        = rx(`(?i)\banalysts?\b`)
+	financeSubject     = rx(`(?i)\b(?:billing|invoicing|finance|accounting|accounts (?:payable|receivable))\b`)
+	mappingDesign      = rx(`(?i)\b(?:design|defin|creat|specif|build|develop|maintain|implement|document)\w*\b[^.!?\n]{0,70}\b(?:(?:data|field|source[- ]to[- ]target) mappings?|(?:data|field) transformations?|transformation (?:logic|rules?)|file (?:formats?|layouts?))\b`)
+)
+
 func isTrade(title string) bool {
 	return tradeWork.MatchString(title) || guardWork.MatchString(title) || sharedRole(title) ||
 		qualityTitle.MatchString(title) && factoryQuality.MatchString(title)
@@ -104,6 +117,21 @@ func isTrade(title string) bool {
 // Identify the occupational head separately from its domain. For example,
 // a lead on a product team can have a business function after the separator.
 func tradeDecision(title string) (Decision, bool) {
+	if analystRole.MatchString(title) && financeSubject.MatchString(title) && !tradeTech.MatchString(title) &&
+		(isTrade(title) || !contains(titleSubdomains(title), "it_systems")) {
+		return Decision{NeedsJD: true}, true
+	}
+	// Production can describe the running service. A separate engineering
+	// head or explicit software role can disambiguate it from factory work.
+	if productionDomain.MatchString(title) && namesTechnicalRole(title) {
+		roles := titleSubdomains(title)
+		if len(roles) > 0 && (namesSoftwareOrChipRole(title) || contains(roles, "backend") || hasHardwareRole(roles)) {
+			return kept(StageTitle, roles, false), true
+		}
+		if (len(roles) == 0 || weakTitle.MatchString(title)) && !hardDropTitle.MatchString(roleHead(title)) && !isTrade(title) {
+			return Decision{NeedsJD: true}, true
+		}
+	}
 	if bareTest.MatchString(title) {
 		return Decision{NeedsJD: true}, true
 	}
@@ -196,13 +224,29 @@ var (
 	webTesting        = rx(`(?i)\b(?:web|mobile|browser|application|app|api|software|ios|android)[- ](?:based )?(?:functional |regression |automation )?test(?:ing|s)?\b`)
 	migrationWork     = rx(`(?i)\b(?:production (?:data |system |application )?migrations?|migrat\w* (?:[\w-]+ ){0,4}(?:to|into) production|production (?:deployments?|releases?)|cut[- ]?overs?)\b`)
 	releaseControl    = rx(`(?i)\b(?:roll[- ]?backs?|on[- ]?call|go[- ]?live|fail[- ]?overs?|release readiness|deployment plans?|post[- ]migration validation)\b`)
-	electricalRole    = rx(`(?i)\b(?:electrical|hardware)\b.*\bengineer(?:ing)?\b|\bengineer(?:ing)?\b.*\b(?:electrical|hardware)\b`)
-	computerHardware  = rx(`(?i)\b(?:board[- ]level (?:debug\w*|troubleshoot\w*|validation)|(?:system|computer|network|server)[- ]hardware architecture|hardware (?:design|architecture|life[- ]?cycle|validation|debugging)|debug\w* (?:at (?:the )?)?board[- ]level)\b`)
-	computerEquipment = rx(`(?i)\b(?:computers?|servers?|routers?|network(?:ing)? (?:equipment|devices?|products?|switches|hardware)|storage equipment|motherboards?|processors?|pcbs?)\b`)
+	hardwareHead      = rx(`(?i)\b(?:engineers?|engineering|architects?|hardware|electrical|boards?)\b`)
+	boardDiagnosis    = rx(`(?i)\b(?:(?:board|component)[- ]level (?:debug\w*|troubleshoot\w*|validation)|(?:debug|troubleshoot|trace|isolat)\w*\b[^.!?\n]{0,55}\b(?:board|component)[- ]level|(?:system|computer|network|server)[- ]hardware architecture)\b`)
+	computerHardware  = rx(`(?i)\bhardware (?:design|architecture|life[- ]?cycle|validation|debugging)\b`)
+	computerEquipment = rx(`(?i)\b(?:computers?|servers?|routers?|network(?:ing)? (?:equipment|devices?|products?|switches|appliances?|hardware)|storage equipment|motherboards?|processors?|pcbs?)\b`)
+	testProgramming   = rx(`(?i)\b(?:programming|scripting|coding|test (?:scripts?|harnesses|frameworks?)|networking|networks?|tcp/ip|kubernetes|docker|podman)\b`)
+	weakRequirement   = rx(`(?i)\b(?:familiarity|exposure|preferred|optional|nice to have|a plus)\b`)
 )
 
 // Test qualifications can describe the system under test without an action
-// verb. Use mandatory sections only, after checking for physical test duties.
+// verb. For conflicting physical duties require a concrete software skill
+// combination or a specific software testing qualification.
+func requiredSoftwareTest(req string) bool {
+	var mandatory []string
+	for _, clause := range commercialClauses.Split(req, -1) {
+		if !weakRequirement.MatchString(clause) {
+			mandatory = append(mandatory, clause)
+		}
+	}
+	req = strings.Join(mandatory, " ")
+	return webTesting.MatchString(req) || testAction.MatchString(req) && testTarget.MatchString(req) ||
+		testLanguage.MatchString(req) && testContainer.MatchString(req) && testProgramming.MatchString(req)
+}
+
 func testEvidence(text string) string {
 	switch {
 	case testEquipment.MatchString(text) || boardValidation.MatchString(text):
@@ -223,22 +267,36 @@ func engineeringEvidence(title, duties string) string {
 	switch {
 	case deliveryRole.MatchString(title) && migrationWork.MatchString(duties) && releaseControl.MatchString(duties):
 		return "technical_program"
-	case electricalRole.MatchString(title) && computerHardware.MatchString(duties) &&
-		(computerEquipment.MatchString(duties) || boardDesignWork.MatchString(duties)):
+	case productionDomain.MatchString(title) && namesTechnicalRole(title) &&
+		diagnosticEvidence.MatchString(duties) && diagnosticAction.MatchString(duties):
+		return "software_general"
+	case hardwareHead.MatchString(title) && (boardDiagnosis.MatchString(duties) ||
+		computerHardware.MatchString(duties) && (computerEquipment.MatchString(duties) || boardDesignWork.MatchString(duties))):
 		return "board_hardware"
 	}
 	return ""
 }
 
+func systemMapping(title, actions string) bool {
+	return analystRole.MatchString(title) && mappingDesign.MatchString(actions) &&
+		(businessSystem.MatchString(title) || businessSystem.MatchString(actions))
+}
+
 func mixedDecision(title, department string, s jd.Sections) Decision {
 	actions := s.Duties()
 	if bareTest.MatchString(title) {
+		if requiredSoftwareTest(s.Requirements) {
+			return kept(StageJD, []string{"qa_test"}, false)
+		}
 		if physicalTestTitle.MatchString(actions) || physicalTestWork.MatchString(actions) || manufacturingWork.MatchString(actions) || powerEquipmentWork.MatchString(actions) {
 			return Decision{Stage: StageJD, DropReason: "physical_production_duties"}
 		}
 		if sub := testEvidence(s.RoleText()); sub != "" {
 			return kept(StageJD, []string{sub}, false)
 		}
+	}
+	if systemMapping(title, actions) {
+		return kept(StageJD, []string{"it_systems"}, false)
 	}
 	if sub := engineeringEvidence(title, s.RoleText()); sub != "" {
 		return kept(StageJD, []string{sub}, false)
