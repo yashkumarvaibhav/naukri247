@@ -335,8 +335,7 @@ type signal struct {
 func readLoc(loc Loc, companyIndia bool) signal {
 	var s signal
 	s.countries = map[string]bool{}
-	text := strings.TrimSpace(joinNonEmpty(loc.Text, loc.City, loc.Region))
-	low := strings.ToLower(text)
+	low := placeText(loc)
 	structured := canonicalCountry(loc.Country)
 
 	if loc.Remote != nil && *loc.Remote {
@@ -700,19 +699,16 @@ func splitPlace(low string) []string {
 	})
 }
 
-func joinNonEmpty(parts ...string) string {
-	var b strings.Builder
-	for _, p := range parts {
-		p = strings.TrimSpace(p)
-		if p == "" {
-			continue
+// Some feeds repeat the same label in display text and structured fields.
+// Count identical fields once, retaining every distinct qualifier.
+func placeText(loc Loc) string {
+	var parts []string
+	for _, field := range []string{loc.Text, loc.City, loc.Region} {
+		if value := strings.ToLower(strings.TrimSpace(field)); value != "" {
+			parts = appendUniq(parts, value)
 		}
-		if b.Len() > 0 {
-			b.WriteByte(' ')
-		}
-		b.WriteString(p)
 	}
-	return b.String()
+	return strings.Join(parts, " ")
 }
 
 func appendUniq(xs []string, v string) []string {

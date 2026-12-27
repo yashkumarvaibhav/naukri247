@@ -39,3 +39,10 @@ func TestPlaceScope(t *testing.T) {
 		t.Errorf("misspelling %+v", p)
 	}
 }
+
+func TestRepeatedWorldwidePlace(t *testing.T) {
+	loc := Loc{Text: "Worldwide", City: "Worldwide", Remote: boolPtr(true)}
+	if p := Decide([]Loc{loc}, false); !p.Keep || p.RemoteScope != "worldwide" || p.WorkMode != "remote" {
+		t.Fatalf("repeated worldwide label: %+v", p)
+	}
+}
