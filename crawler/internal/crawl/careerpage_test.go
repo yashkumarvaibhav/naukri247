@@ -141,7 +141,9 @@ func TestCareerCardSecondPageStop(t *testing.T) {
 				}
 				return
 			}
-			if fake.applied != 1 || len(fake.failed) != 0 || sum.BoardsOK != 1 || sum.Seen != 3 || sum.New != 3 || !fake.run.CatalogRefresh || len(fake.run.Boards) != 1 || fake.run.Boards[0].Outcome != "ok" || fake.run.Boards[0].New != 3 {
+			if fake.applied != 1 || len(fake.failed) != 0 || sum.BoardsOK != 1 || sum.BoardsFailed != 0 ||
+				sum.Seen != 3 || sum.New != 3 || !fake.run.CatalogRefresh || len(fake.run.Boards) != 1 ||
+				fake.run.Boards[0].Outcome != "ok" || fake.run.Boards[0].New != 3 {
 				t.Fatalf("listing changed: %s records=%v output=%s", sum.String(), fake.run.Boards, out.String())
 			}
 			wantFailures, wantChallenges := 1, 0
@@ -151,7 +153,14 @@ func TestCareerCardSecondPageStop(t *testing.T) {
 			if tc.reason == "challenged" {
 				wantChallenges = 1
 			}
-			if len(sum.Failures) != wantFailures || wantFailures == 1 && sum.Failures[0].Reason != tc.reason || sum.Challenged != wantChallenges || sum.Platforms[b.Platform].Challenged != wantChallenges || !strings.Contains(out.String(), "detail_issue="+tc.reason) || wantFailures == 1 && !strings.Contains(out.String(), "list read, job pages refused") {
+			if len(sum.Failures) != wantFailures || sum.Challenged != wantChallenges ||
+				sum.Platforms[b.Platform].Challenged != wantChallenges ||
+				!strings.Contains(out.String(), "detail_issue="+tc.reason) {
+				t.Fatalf("%s failures=%v output=%s", sum.String(), sum.Failures, out.String())
+			}
+			if wantFailures == 1 && (sum.Failures[0].Reason != tc.reason ||
+				!strings.Contains(sum.Failures[0].Note, "list read, job pages refused") ||
+				!strings.Contains(out.String(), sum.Failures[0].Note)) {
 				t.Fatalf("%s failures=%v output=%s", sum.String(), sum.Failures, out.String())
 			}
 		})
@@ -190,5 +199,14 @@ func TestCardStopSharedWithLatePass(t *testing.T) {
 		if !r.ok || r.retryErr != nil || details.Load() != []int32{0, 0, 1}[i] {
 			t.Fatalf("pass %d: %s details=%d", i, r.line, details.Load())
 		}
+	}
+}
+
+func TestCardCooldownReport(t *testing.T) {
+	b := seed.Board{Company: "Iris", Platform: platform.CareerPage, Token: "https://iris.example/work", Site: "page"}
+	err := &httpclient.FamilyCooldownError{Family: "iris", Status: 429}
+	failure, note := cardDetailReport(b, fmt.Errorf("second detail: %w", err))
+	if failure.Reason != "iris_cooldown" || !strings.Contains(note, "detail_issue=iris_cooldown") {
+		t.Fatal(failure, note)
 	}
 }

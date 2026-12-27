@@ -147,12 +147,13 @@ func (s Summary) String() string {
 		s.BoardsOK, s.BoardsNotModified, s.BoardsFailed, s.BoardsTruncated, s.Seen, s.Kept, s.New, s.Updated, s.Merged, s.Expired, s.Bytes, s.Duration.Round(time.Second), s.EmptyJDAttachment, s.DecisionRows, s.WebBotAuthSigning, s.Challenged)
 }
 
-// BoardFailure identifies a failed seed and its machine-readable reason.
+// BoardFailure reports a failed board or a refused optional detail read.
 type BoardFailure struct {
 	Company  string
 	Platform string
 	Board    string
 	Reason   string
+	Note     string `json:",omitempty"`
 }
 
 // LogBoardKey omits query and user information from URL-based board labels.
@@ -179,6 +180,7 @@ type BoardEffort struct {
 type boardResult struct {
 	ok, notModified               bool
 	failure                       BoardFailure
+	detailFailure                 BoardFailure
 	truncated                     bool
 	name                          string
 	seen, kept, dropLoc, dropTech int
@@ -338,11 +340,19 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 			sum.BoardsNotModified++
 			platform.NotModified++
 		}
-		if r.failure.Reason != "" {
-			sum.Failures = append(sum.Failures, r.failure)
+		// A refused optional page belongs in diagnostics. Only a failed
+		// listing counts against completed boards and stored run totals.
+		failure := r.failure
+		if failure.Reason != "" {
+			sum.BoardsFailed++
 			platform.Failed++
+		} else {
+			failure = r.detailFailure
 		}
-		if r.failure.Reason == "challenged" {
+		if failure.Reason != "" {
+			sum.Failures = append(sum.Failures, failure)
+		}
+		if failure.Reason == "challenged" {
 			sum.Challenged++
 			platform.Challenged++
 		}
@@ -424,7 +434,6 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 			count(r, true)
 		}
 	}
-	sum.BoardsFailed = len(sum.Failures)
 	sort.Slice(sum.Failures, func(i, j int) bool {
 		a, b := sum.Failures[i], sum.Failures[j]
 		return a.Platform+"/"+a.Board < b.Platform+"/"+b.Board
@@ -1383,13 +1392,15 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	if limited {
 		trunc += fmt.Sprintf(" waiting=%d", len(waiting))
 	}
+	detailFailure, note := cardDetailReport(b, res.DetailStop)
 	return boardResult{
-		ok: true, truncated: res.Truncated, name: label,
+		detailFailure: detailFailure,
+		ok:            true, truncated: res.Truncated, name: label,
 		listedTotal: res.ListedTotal,
 		seen:        len(res.Postings), kept: len(kept), dropLoc: dropLoc, dropTech: dropTech,
 		new: applied.New, updated: applied.Updated, expired: applied.Expired, merged: applied.Merged,
 		line: fmt.Sprintf("%s status=ok seen=%d kept=%d drop_location=%d drop_tech=%d new=%d updated=%d merged=%d expired=%d%s",
-			label, len(res.Postings), len(kept), dropLoc, dropTech, applied.New, applied.Updated, applied.Merged, applied.Expired, trunc),
+			label, len(res.Postings), len(kept), dropLoc, dropTech, applied.New, applied.Updated, applied.Merged, applied.Expired, trunc+note),
 	}
 }
 
@@ -1399,6 +1410,35 @@ func boardKey(b seed.Board) string {
 
 func boardLabel(b seed.Board) string {
 	return b.Platform + "/" + b.Key()
+}
+
+// cardDetailReport never schedules a retry or marks a list as failed.
+func cardDetailReport(b seed.Board, err error) (BoardFailure, string) {
+	if err == nil {
+		return BoardFailure{}, ""
+	}
+	status, _ := classify(err)
+	if status == "robots" {
+		return BoardFailure{}, " detail_issue=robots"
+	}
+	failure := BoardFailure{
+		Company: b.Company, Platform: b.Platform, Board: boardKey(b),
+		Reason: failureReason(status), Note: "list read, job pages refused",
+	}
+	if errors.Is(err, httpclient.ErrRetryAfterTooLong) {
+		if strings.HasPrefix(status, "http_") {
+			failure.Note += " (" + status + ")"
+		}
+		failure.Reason = "retry_after_too_long"
+	}
+	return failure, fmt.Sprintf(" detail_issue=%s note=%q", failure.Reason, failure.Note)
+}
+
+func failureReason(status string) string {
+	if status == "forbidden" {
+		return "http_403"
+	}
+	return status
 }
 
 func failedResult(b seed.Board, status, reason string) boardResult {
@@ -1416,11 +1456,7 @@ func failBoard(ctx context.Context, opt Options, boardID int64, b seed.Board, er
 			status, msg = issue, issue
 		}
 	}
-	reason := status
-	if status == "forbidden" {
-		reason = "http_403"
-	}
-	result := failedResult(b, status, reason)
+	result := failedResult(b, status, failureReason(status))
 	var robots *httpclient.RobotsFailure
 	if errors.As(err, &robots) {
 		result.line += " robots_failure=" + robots.Category()
