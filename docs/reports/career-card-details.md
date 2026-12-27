@@ -2,6 +2,25 @@
 
 ## Progress
 
+- 2026-12-27 — Optional job page refusals. Starting from `14717fc`, pushed
+  synthetic regression tests in `e47491a`. [Actions 52028896500](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52028896500)
+  failed at the test step. No logs were inspected to attribute individual failures.
+  `ea986dc` adds wrapped context and late-pass tests. `4a1292d` carries a refusal
+  on the result and closes the employer's shared detail budget. `9bc79d1`
+  reports it in the board line and failure list and counts challenges.
+  The successful list still supplies postings, closing decisions and freshness.
+  A robots exclusion adds only a note. Cancellation and expiry abort the read.
+  The second-page fixtures expect one list and two detail requests, or only
+  one detail request when robots excludes the second. The separate late-pass
+  fixture checks another board of the same employer and an unrelated employer.
+  Local checks used `gofmt` and `git diff 14717fc --check`. Only Actions ran
+  tests and builds. No live employer or external database access.
+  Watched with `gh run watch 52028896500 --interval 45 --exit-status` and
+  `gh run watch 52030134424 --interval 45 --exit-status`.
+  [Actions 52030134424](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52030134424)
+  passed on `9bc79d1`, including static checks, race tests, sample and calibration
+  steps, and Linux amd64 and arm64 builds. The following commit is documentation only.
+
 - 2026-12-27 — [Actions 52024625895](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52024625895)
   on `fbf4620` caught two issues in `TestQueryCards` and `TestCardTitleBoundaries`.
   The watch was `gh run watch 52024625895 --interval 45 --exit-status`.

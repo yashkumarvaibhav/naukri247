@@ -1786,3 +1786,9 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
   `TestCardProgress`, `TestRepeatedDetailBody`, `TestSharedAddressAcrossWorksites`
   and `TestSelfLinkListReplay` cover fallback, caching and destination ownership.
   See the [task report](reports/career-card-details.md).
+- **CR-2, CR-9, CR-12, CR-17.** `platform.Result.DetailStop` carries the
+  optional refusal from `careerpage/optional.go` to `crawl/run.go`.
+  `TestCareerCardSecondPageStop` checks requests, reporting, stored outcomes
+  and freshness. `TestCardContextStopsRead` checks cancellation and expiry.
+  `TestCardStopSharedWithLatePass` checks employer isolation across passes.
+  `TestCardCooldownReport` checks the family reason.

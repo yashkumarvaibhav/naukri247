@@ -373,6 +373,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   anchor encloses the title and card, its URL can stand on its own if the page
   cannot be read. CR-2 protections stop further detail reads without discarding
   observed page jobs. All reads use the existing client and shared 40-detail cap.
+  A refusal closes that employer's remaining detail budget for the run, including
+  late retries. It never schedules a list retry. Cancellation or deadline expiry
+  returns an error and cannot confirm a list.
   Unreadable or incomplete lists and required `links` details retain their existing
   CR-9 and CR-17 safeguards.
 
@@ -892,6 +895,13 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   platform, board identity and reason (such as `challenged`, `workday_challenge_stop`, `http_403`, `http_404`, `timeout`,
   `empty_portal`, `invalid_portal` or a family cooldown). Workday and Zoho Recruit identities include the site.
   `--report PATH` includes per-platform `Challenged` board counts and per-board HTTP attempts and duration.
+  For optional career card pages, report a refusal in the board line and
+  `Failures` with the note “list read, job pages refused”. Use `challenged`,
+  `http_403`, `http_429`, the family cooldown or `retry_after_too_long`.
+  Count challenges in the run and platform totals. A robots exclusion only adds
+  `detail_issue=robots` to the board line. The list still determines board
+  success, closing, stored counts and freshness. Thus `Failures` can include
+  detail refusals beyond the number of failed boards.
   A pending robots or rate-limit retry discards partial decision and JSONL rows.
   The final attempt supplies the diagnostics.
   The summary line includes `challenged=N`. Optional `HEALTHCHECKS_PING_URL`.
