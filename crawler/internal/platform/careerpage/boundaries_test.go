@@ -118,7 +118,20 @@ func TestFeaturedAndTable(t *testing.T) {
 			url += "/"
 		}
 		pages[url] = strings.ReplaceAll(layout(t, "overlay-job"), "Garnet Lead", title)
-		want = append(want, layoutRow{title, url, "Mumbai|Pune|Kochi", "8+ Years", 1750})
+		// The template has no visible place or years outside its sidebar.
+		// Keep this card's own metadata when the description is proved.
+		places := "Pune"
+		switch i {
+		case 0:
+			places = "Pune|Mumbai|Chennai"
+		case 1:
+			places = "Chennai|Mumbai|Noida|Kochi|Pune"
+		case 2:
+			places = "Mumbai|Noida|Kochi|Pune"
+		case 23:
+			places = "Chennai"
+		}
+		want = append(want, layoutRow{title, url, places, fmt.Sprintf("%d+ Years", 3+i%6), 1750})
 	}
 	r, err := Read(board("page"), func(u string) ([]byte, error) {
 		if u == base {

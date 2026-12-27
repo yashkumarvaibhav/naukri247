@@ -246,7 +246,9 @@ func pageCards(root *html.Node, raw string) map[*html.Node]jobCard {
 					direct[cardURLKey(c.link)] = c.link
 				}
 				old, ok := found[c.heading]
-				if !ok || old.link == "" || c.link != "" && !c.optional {
+				// A later form action supplies no destination. Keep the
+				// boundary established by the local description control.
+				if !ok || old.link == "" && !old.bounded || c.link != "" && (old.link == "" || !c.optional) {
 					found[c.heading] = c
 				}
 			}
