@@ -157,8 +157,8 @@ func (s *Store) PlanPublication(ctx context.Context, rows []PublicationRow) erro
 	if err := s.pool.QueryRow(ctx, "SELECT jobs.creation_day_threshold()").Scan(&threshold); err != nil {
 		return err
 	}
-	groups, err := s.pool.Query(ctx, `SELECT (posted_at AT TIME ZONE 'Asia/Kolkata')::date::text,count(*) FROM jobs.jobs
- WHERE company_id=$1 AND date_fact->>'creation'='true' AND posted_at IS NOT NULL GROUP BY 1`, rows[0].company)
+	groups, err := s.pool.Query(ctx, `SELECT creation_day::text,votes
+ FROM jobs.creation_day_counts WHERE company_id=$1`, rows[0].company)
 	if err != nil {
 		return err
 	}

@@ -12,11 +12,53 @@ CREATE INDEX IF NOT EXISTS jobs_creation_day ON jobs.jobs
     (company_id, ((posted_at AT TIME ZONE 'Asia/Kolkata')::date))
     WHERE date_fact->>'creation'='true' AND posted_at IS NOT NULL;
 
+-- Only confirmed creation clusters earn expiry credit. No expired identity,
+-- URL or body survives here. A correction/undo updates the live row instead
+-- of deleting it and must not contribute to this count.
+CREATE TABLE IF NOT EXISTS jobs.expired_creation_counts (
+    company_id bigint NOT NULL REFERENCES jobs.companies(id) ON DELETE CASCADE,
+    creation_day date NOT NULL,
+    expired integer NOT NULL CHECK (expired > 0),
+    PRIMARY KEY (company_id,creation_day)
+);
+
+CREATE OR REPLACE VIEW jobs.creation_day_counts AS
+SELECT company_id,creation_day,sum(votes)::bigint AS votes FROM (
+    SELECT company_id,(posted_at AT TIME ZONE 'Asia/Kolkata')::date AS creation_day,
+           count(*) AS votes
+    FROM jobs.jobs
+    WHERE date_fact->>'creation'='true' AND posted_at IS NOT NULL
+    GROUP BY 1,2
+    UNION ALL
+    SELECT company_id,creation_day,expired FROM jobs.expired_creation_counts
+) counts GROUP BY 1,2;
+
 CREATE OR REPLACE VIEW jobs.creation_clusters AS
-SELECT company_id,(posted_at AT TIME ZONE 'Asia/Kolkata')::date AS creation_day
-FROM jobs.jobs
-WHERE date_fact->>'creation'='true' AND posted_at IS NOT NULL
-GROUP BY 1,2 HAVING count(*) >= jobs.creation_day_threshold();
+SELECT company_id,creation_day FROM jobs.creation_day_counts
+WHERE votes >= jobs.creation_day_threshold();
+
+-- Source deletion alone is not canonical expiry. The BEFORE trigger sees the
+-- departing job in the group. Each removal transfers one vote atomically,
+-- including when one statement removes several members of the same group.
+CREATE OR REPLACE FUNCTION jobs.retain_creation_count() RETURNS trigger
+LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+DECLARE
+    day_ist date := (OLD.posted_at AT TIME ZONE 'Asia/Kolkata')::date;
+BEGIN
+    IF EXISTS (SELECT FROM jobs.creation_clusters
+               WHERE company_id=OLD.company_id AND creation_day=day_ist) THEN
+        INSERT INTO jobs.expired_creation_counts AS counts(company_id,creation_day,expired)
+        VALUES (OLD.company_id,day_ist,1)
+        ON CONFLICT (company_id,creation_day) DO UPDATE SET expired=counts.expired+1
+        WHERE counts.expired < jobs.creation_day_threshold();
+    END IF;
+    RETURN OLD;
+END $$;
+REVOKE ALL ON FUNCTION jobs.retain_creation_count() FROM PUBLIC;
+CREATE OR REPLACE TRIGGER retain_creation_count BEFORE DELETE ON jobs.jobs
+FOR EACH ROW WHEN (OLD.date_fact->>'creation'='true' AND OLD.posted_at IS NOT NULL)
+EXECUTE FUNCTION jobs.retain_creation_count();
+
 REVOKE ALL ON jobs.creation_clusters FROM PUBLIC;
 
 CREATE OR REPLACE VIEW jobs.published_job_dates WITH (security_barrier=true) AS
