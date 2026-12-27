@@ -3,7 +3,6 @@ package crawl
 import (
 	"encoding/json"
 	"strings"
-	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
@@ -40,7 +39,7 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 	if p.DescriptionPlain == "" {
 		p.DescriptionPlain = text
 	}
-	fact := p.ResolveDate(time.Now())
+	fact := p.ResolveDate(p.Observation())
 	if fact == nil {
 		p.PostedAt = nil
 	}

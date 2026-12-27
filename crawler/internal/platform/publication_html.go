@@ -221,7 +221,9 @@ func (p jobState) read(root *html.Node) {
 	visit(root)
 	p.flightDates(flight.String())
 	if single && !competing && matched && headings <= 1 && !p.DateConflict {
-		p.MergeDate(weak)
+		if !weak.DateConflict || p.PostedAt == nil {
+			p.MergeDate(weak)
+		}
 	}
 }
 

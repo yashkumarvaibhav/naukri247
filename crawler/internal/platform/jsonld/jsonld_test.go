@@ -102,3 +102,28 @@ func TestCareerURLValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestPublicationMetadataRequiresOwnURL(t *testing.T) {
+	const page = "https://jobs.example/jobs/1"
+	const job = `{"@type":"JobPosting","url":"https://jobs.example/jobs/1","title":"Engineer","description":"Build APIs"}`
+	for _, tc := range []struct{ data, want string }{
+		{job, "2023-03-01"},
+		{strings.Replace(job, "jobs/1", "jobs/2", 1), ""},
+		{`{"@type":"ItemList","itemListElement":[` + job + `]}`, ""},
+		{strings.Replace(job, `"description"`, `"datePosted":"2024-04-02","description"`, 1), "2024-04-02"},
+		{strings.Replace(job, `"description"`, `"createdAt":1700000000000,"description"`, 1), "2023-03-01"},
+	} {
+		body := `<meta property="article:published_time" content="2023-03-01"><h1>Engineer</h1><script type="application/ld+json">` + tc.data + `</script>`
+		jobs, broken := ParseJobPostings(body, page, time.Time{})
+		if broken || len(jobs) != 1 {
+			t.Fatal(jobs, broken)
+		}
+		got := ""
+		if jobs[0].PostedAt != nil {
+			got = jobs[0].PostedAt.Format(time.DateOnly)
+		}
+		if got != tc.want {
+			t.Error(tc, got)
+		}
+	}
+}

@@ -21,6 +21,7 @@ type DateFact struct {
 
 type postingAge struct {
 	source, unit string
+	observed     time.Time
 	count        int
 	bound        bool
 }
@@ -48,7 +49,7 @@ func (p *Posting) relative(source, raw string) {
 	if m == nil {
 		return
 	}
-	a := postingAge{source: source, unit: strings.ToLower(m[4]), bound: m[3] == "+"}
+	a := postingAge{observed: time.Now(), source: source, unit: strings.ToLower(m[4]), bound: m[3] == "+"}
 	if a.unit == "" {
 		a.unit = "day"
 		if strings.EqualFold(m[1], "yesterday") {
@@ -92,6 +93,15 @@ func (a postingAge) fact(observed time.Time) *DateFact {
 		}
 	}
 	return &DateFact{Kind: kind, Source: a.source, Date: t.Format(time.DateOnly), Precision: precision, Approximate: true, ObservedAt: observed.UTC().Format(time.RFC3339Nano)}
+}
+
+// Observation returns the first time the reader encountered an age. A
+// bounded page pass can cross midnight before reaching storage.
+func (p Posting) Observation() time.Time {
+	if !p.age.observed.IsZero() {
+		return p.age.observed
+	}
+	return time.Now()
 }
 
 // ResolveDate runs once on the job-local input, before any cached text is

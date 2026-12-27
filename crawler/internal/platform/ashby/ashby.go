@@ -95,19 +95,6 @@ type ashJob struct {
 	} `json:"compensation"`
 }
 
-func (j ashJob) postedAt() *time.Time {
-	var publishedAt string
-	if json.Unmarshal(j.PublishedAt, &publishedAt) == nil {
-		if t, err := time.Parse(time.RFC3339, strings.TrimSpace(publishedAt)); err == nil {
-			return platform.Publication(t)
-		}
-	}
-	// Keep accepting the legacy field, including date-only values.
-	var publishedDate string
-	_ = json.Unmarshal(j.PublishedDate, &publishedDate)
-	return platform.PublicationTime(publishedDate)
-}
-
 func (j ashJob) posting() platform.Posting {
 	plain := j.Plain
 	if plain == "" {
@@ -123,12 +110,12 @@ func (j ashJob) posting() platform.Posting {
 	}
 	remote := j.IsRemote
 	p := platform.Posting{
-		SourceJobID:      j.ID,
-		Title:            j.Title,
-		Department:       strings.TrimSpace(j.Department),
-		Team:             strings.TrimSpace(j.Team),
-		ApplyURL:         apply,
-		PostedAt:         j.postedAt(),
+		SourceJobID: j.ID,
+		Title:       j.Title,
+		Department:  strings.TrimSpace(j.Department),
+		Team:        strings.TrimSpace(j.Team),
+		ApplyURL:    apply,
+
 		DescriptionHTML:  j.HTML,
 		DescriptionPlain: plain,
 		Employment:       j.EmploymentType,
@@ -144,15 +131,21 @@ func (j ashJob) posting() platform.Posting {
 		}},
 	}
 	var stamp string
-	if json.Unmarshal(j.PublishedAt, &stamp) == nil && p.PostedAt != nil {
-		if _, err := time.Parse(time.RFC3339, strings.TrimSpace(stamp)); err == nil {
-			p.DateEvidence = "ashby.publishedAt"
+	if json.Unmarshal(j.PublishedAt, &stamp) == nil {
+		if t, err := time.Parse(time.RFC3339, strings.TrimSpace(stamp)); err == nil {
+			p.OfferTime("ashby.publishedAt", platform.Publication(t))
 		}
 	}
 	for _, s := range j.Secondary {
 		p.Locations = append(p.Locations, platform.Location{
 			Text: s.Location, City: s.Address.Postal.City, Region: s.Address.Postal.Region, Country: s.Address.Postal.Country,
 		})
+	}
+	if p.PostedAt == nil {
+		var raw string
+		if json.Unmarshal(j.PublishedDate, &raw) == nil {
+			p.OfferDate("ashby.publishedDate", raw)
+		}
 	}
 	if p.PostedAt == nil {
 		j.ApplyDates(&p)

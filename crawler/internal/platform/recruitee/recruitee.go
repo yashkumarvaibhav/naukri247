@@ -239,7 +239,8 @@ type offer struct {
 	Status            string  `xml:"status"`
 	PublishedAt       string  `xml:"published-at"`
 	PublishedAtUnder  string  `xml:"published_at"`
-	CreatedAt         string  `xml:"created-at"`
+	CreatedAt         string  `xml:"createdAt"`
+	CreatedAtUnder    string  `xml:"created_at"`
 	Department        string  `xml:"department"`
 	CompanyName       string  `xml:"company-name"`
 	CompanyNameUnder  string  `xml:"company_name"`
@@ -333,8 +334,8 @@ func (o offer) posting(host string) (platform.Posting, string, bool, error) {
 	if code := pick(o.Employment, o.EmploymentUnder); parse.JobType(code, "", "") != "unknown" {
 		p.Employment = code
 	}
-	// created-at is not the publication time. A missing published-at stays unset.
-	_ = o.CreatedAt
+	p.OfferDate("recruitee.createdAt", o.CreatedAt)
+	p.OfferDate("recruitee.created_at", o.CreatedAtUnder)
 	return p, name, true, nil
 }
 

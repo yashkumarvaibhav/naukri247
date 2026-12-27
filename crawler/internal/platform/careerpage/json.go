@@ -268,6 +268,10 @@ func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool)
 		wordpressPublication(&p, m)
 	}
 	p.LabelledDates(p.DescriptionPlain)
+	// Preserve original line boundaries for labels after the first paragraph.
+	if p.PostedAt == nil {
+		p.LabelledDates(htmltext.ToText(p.DescriptionHTML))
+	}
 	p.OfferDate("careerpage.createdAt", f.first("createdat"))
 	// Structural row evidence is separate from publication evidence.
 	if p.PostedAt != nil || f.first("createdat", "created", "createdon", "updatedat", "updated", "updatedon", "postdate", "postingdate", "startdate", "date", "modified", "modifiedat", "lastmodified", "lastupdated") != "" {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/url"
 	"path"
+	"strconv"
 	"strings"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
@@ -21,6 +22,10 @@ func (p *Posting) PublicationFields(prefix string, fields map[string]any) {
 				p.OfferDate(prefix+k, raw)
 			case json.Number:
 				p.OfferDate(prefix+k, raw.String())
+			case float64:
+				// JSON-LD uses the standard decoder. 10/13 digit integer epochs
+				// are exactly representable. Fractional input stays invalid.
+				p.OfferDate(prefix+k, strconv.FormatFloat(raw, 'f', -1, 64))
 			}
 		}
 	}
@@ -47,6 +52,8 @@ func (p *Posting) PublicationFields(prefix string, fields map[string]any) {
 				p.OfferDate(kind, x)
 			case json.Number:
 				p.OfferDate(kind, x.String())
+			case float64:
+				p.OfferDate(kind, strconv.FormatFloat(x, 'f', -1, 64))
 			}
 		}
 	}
@@ -108,12 +115,16 @@ func (p jobState) stateDate(v any, depth int, jobRecord bool) {
 		identified := matchID || matchURL || matchSlug && titleMatch || titleMatch && id == "" && addr == "" && slug == "" && (typ == "JobPosting" || val("jobTitle", "job_title") != "" || p.ownCareer && jobRecord)
 		if (typ == "" || typ == "JobPosting" || typ == "https://schema.org/JobPosting") && (title == "" || titleMatch) && (slug == "" || matchSlug) && (addr == "" || matchURL) && identified {
 			p.PublicationFields("state.", x)
-			if p.ownCareer && (titleMatch || matchID) {
+			if p.ownCareer && (titleMatch || matchID) && (id == "" || matchID || matchURL) {
 				p.OfferDate("careerpage.createdAt", val("createdAt", "created_at"))
+			} else if typ == "JobPosting" && (matchID || matchURL) {
+				p.OfferDate("state.createdAt", val("createdAt", "created_at"))
 			}
 		}
 		for key, child := range x {
 			switch strings.ToLower(key) {
+			case "company", "companies", "organization", "employer", "hiringorganization", "template", "pagetemplate", "site", "board", "author", "publisher", "department", "brand", "navigation", "menu":
+				continue
 			case "related_jobs", "recent_jobs", "similar_jobs", "recommended_jobs", "relatedjobs", "recommendedjobs", "similarjobs", "recentjobs", "recommendations", "related", "articles", "footer":
 				continue
 			}

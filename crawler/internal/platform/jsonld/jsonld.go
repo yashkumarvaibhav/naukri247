@@ -204,6 +204,8 @@ func parseHTML(body, page string, now time.Time) ([]platform.Posting, []string, 
 	var posts []platform.Posting
 	var links []string
 	broken := false
+	records := 0
+	explicitURL, list := false, false
 	var walk func(*html.Node)
 	walk = func(n *html.Node) {
 		if n.Type == html.ElementNode && n.Data == "a" {
@@ -244,7 +246,12 @@ func parseHTML(body, page string, now time.Time) ([]platform.Posting, []string, 
 								visit(e, depth+1)
 							}
 						case map[string]any:
+							if v["@type"] == "ItemList" || v["itemListElement"] != nil {
+								list = true
+							}
 							if isJob(v["@type"]) {
+								records++
+								explicitURL = str(v["url"]) != ""
 								p, valid, malformed := posting(v, page, now)
 								broken = broken || malformed
 								if valid {
@@ -269,6 +276,11 @@ func parseHTML(body, page string, now time.Time) ([]platform.Posting, []string, 
 		}
 	}
 	walk(doc)
+	// A list may have only one remaining job. Require one complete record
+	// with its own URL equal to this page, never the default URL fallback.
+	if !broken && !list && records == 1 && len(posts) == 1 && explicitURL && posts[0].ApplyURL == page {
+		posts[0].JobDates(doc)
+	}
 	return posts, links, broken
 }
 func isJob(v any) bool {

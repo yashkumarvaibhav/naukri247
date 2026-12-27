@@ -297,7 +297,7 @@ func (j wdJob) posting(b platform.Board) platform.Posting {
 		ListSignature: fmt.Sprintf("%x", sha256.Sum256(metadata)),
 		Locations:     []platform.Location{{Text: j.LocationsText}},
 	}
-	p.OfferDate("workday.postedOn", strings.TrimPrefix(j.PostedOn, "Posted "))
+	p.OfferDate("workday.postedOn", strings.TrimPrefix(strings.TrimSpace(j.PostedOn), "Posted "))
 	j.ApplyDates(&p)
 	return p
 }

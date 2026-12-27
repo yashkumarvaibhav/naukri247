@@ -81,7 +81,7 @@ func sameDate(a, b *time.Time) bool {
 }
 
 func (r *PublicationRow) Assess(name string, p platform.Posting) {
-	r.assessAt(name, p, time.Now())
+	r.assessAt(name, p, p.Observation())
 }
 
 func (r *PublicationRow) assessAt(name string, p platform.Posting, observed time.Time) {
