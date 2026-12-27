@@ -51,7 +51,7 @@ var tradeWork = rx(`(?i)\b(?:` +
 var (
 	guardWork         = rx(`(?i)\b(?:vigilance|guarding|physical security|security guards?)\b`)
 	moduleWork        = rx(`(?i)\b(?:gis|geospatial|oracle (?:fusion|ebs|erp|scm|hcm|financials|functional|cloud|wms|modules?))\b`)
-	physicalTestTitle = rx(`(?i)\b(?:mechanical|concrete|materials?|soil|weld|structural|hydraulic) test(?:ing)?\b`)
+	physicalTestTitle = rx(`(?i)\b(?:mechanical|concrete|materials?|soil|weld|structural|hydraulic) test(?:s|ing)?\b`)
 	factoryQuality    = rx(`(?i)\b(?:manufacturing|industrial|production|plant|vendor|incoming|outgoing|in[- ]process|automotive|fabrication|welding|machining|assembly|factory)\b`)
 	qualityTitle      = rx(`(?i)\b(?:qa|qc|quality)\b`)
 	bareTest          = rx(`(?i)^(?:(?:sr\.?|jr\.?|senior|junior|lead|staff|principal|associate|graduate) +)*test engineers?(?:[ -]+(?:i{1,3}|iv|[1-9]|senior|lead))?$`)
@@ -66,6 +66,7 @@ var (
 var (
 	businessSystem   = rx(`(?i)\b(?:sap|erp|workday|salesforce|servicenow|oracle|dynamics(?: 365)?|s/4hana|netsuite|peoplesoft|wms|hris|crm)\b`)
 	systemRole       = rx(`(?i)\b(?:consultants?|consulting|configur(?:ation|ators?)|admin(?:istration|istrators?)?|architects?|architecture)\b`)
+	trainingRole     = rx(`(?i)\b(?:trainers?|instructors?|training (?:consultants?|specialists?|leads?|managers?|delivery))\b`)
 	systemUser       = rx(`(?i)\b(?:end[- ]?|key |power )?users?\b`)
 	residentRole     = rx(`(?i)\bresident engineers?\b`)
 	documentDomain   = rx(`(?i)\b(?:bim|building information|documents?|drawing management|common data environment|edms)\b`)
@@ -76,7 +77,7 @@ var (
 	// The object names a product or team. A generic engineering role working
 	// on it needs evidence, even if the object includes a physical discipline.
 	roleSeparator = rx(`(?i)\s+(?:for|of|on|[-/])\s+|[,|:–—]`)
-	productObject = rx(`(?i)\b(?:platforms?|products?|portals?|tool(?:s|kits?)?|kits?|services?|apps?|applications?|software|data|ai|ml|features?|digital|technology|teams?|systems?)\b`)
+	productObject = rx(`(?i)\b(?:platforms?|products?|portals?|tool(?:s|kits?)?|kits?|apps?|applications?|software|data|ai|ml|features?|digital|technology|teams?|systems?)\b`)
 	productRole   = rx(`(?i)\b(?:engineers?|engineering|architects?|developers?|technical leads?|designers?|administrators?)\b`)
 )
 
@@ -106,8 +107,12 @@ func tradeDecision(title string) (Decision, bool) {
 	if bareTest.MatchString(title) {
 		return Decision{NeedsJD: true}, true
 	}
-	if businessSystem.MatchString(title) && systemRole.MatchString(title) && !systemUser.MatchString(title) {
+	if businessSystem.MatchString(title) && systemRole.MatchString(title) &&
+		!systemUser.MatchString(title) && !trainingRole.MatchString(title) {
 		return kept(StageTitle, []string{"it_systems"}, false), true
+	}
+	if sharedRole(title) {
+		return Decision{NeedsJD: true}, true
 	}
 	if !isTrade(title) {
 		return Decision{}, false
@@ -138,7 +143,7 @@ func tradeDecision(title string) (Decision, bool) {
 	// systems, mechanical testing, etc.) as independent technology evidence.
 	independent := physicalTestTitle.ReplaceAllString(title, " ")
 	context := tradeWork.ReplaceAllString(independent, " ")
-	if sharedRole(title) || deliveryRole.MatchString(title) ||
+	if deliveryRole.MatchString(title) ||
 		productRole.MatchString(head) && productObject.MatchString(context) ||
 		mixedTitle.MatchString(independent) && !systemUser.MatchString(title) {
 		return Decision{NeedsJD: true}, true
@@ -228,7 +233,7 @@ func engineeringEvidence(title, duties string) string {
 func mixedDecision(title, department string, s jd.Sections) Decision {
 	actions := s.Duties()
 	if bareTest.MatchString(title) {
-		if physicalTestWork.MatchString(actions) || manufacturingWork.MatchString(actions) || powerEquipmentWork.MatchString(actions) {
+		if physicalTestTitle.MatchString(actions) || physicalTestWork.MatchString(actions) || manufacturingWork.MatchString(actions) || powerEquipmentWork.MatchString(actions) {
 			return Decision{Stage: StageJD, DropReason: "physical_production_duties"}
 		}
 		if sub := testEvidence(s.RoleText()); sub != "" {
