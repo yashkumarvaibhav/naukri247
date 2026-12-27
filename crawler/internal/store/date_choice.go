@@ -21,10 +21,34 @@ func mayBeRepost(f *platform.DateFact) bool {
 	return f.Source == "ashby.publishedAt" || strings.HasSuffix(f.Source, "+reposted")
 }
 
+// First-seen facts are private legacy exclusions. Keep the raw timestamp
+// for comparison and undo, but never let it outvote a verified publication.
+func excludedLegacy(f *platform.DateFact) bool {
+	return f != nil && f.Kind == "first_seen"
+}
+
+func knownEdit(f *platform.DateFact) bool {
+	return excludedLegacy(f) && (f.Source == "legacy.greenhouse.updated_at" || f.Source == "legacy.careerpage.edit")
+}
+
 // Preserve raw dates on omissions, unsupported creation evidence and ages.
 // A newly verified explicit posting wins over a creation-only fallback.
 // On ties do not rewrite the original observation anchor.
 func chooseDate(old *time.Time, prior *platform.DateFact, next *time.Time, fact *platform.DateFact) (*time.Time, *platform.DateFact) {
+	if excludedLegacy(fact) {
+		// A sibling's excluded source timestamp cannot replace any canonical
+		// date, including a separately supported legacy date on the same day.
+		return old, prior
+	}
+	if excludedLegacy(prior) {
+		if next == nil || fact == nil || fact.Approximate || mayBeRepost(fact) {
+			return old, prior
+		}
+		if knownEdit(prior) || old == nil || !next.After(*old) || strings.HasPrefix(fact.Source, "original.") {
+			return next, fact
+		}
+		return old, prior
+	}
 	if next == nil {
 		if old != nil || fact == nil || prior != nil && prior.Date <= fact.Date {
 			return old, prior
@@ -83,7 +107,7 @@ func (p *Posting) resolveSource(name string, ex existingSource, now time.Time) {
 		first = now
 	}
 	if p.DateFact == nil && p.PostedAt != nil {
-		p.DateFact = &platform.DateFact{Kind: "posted", Date: p.PostedAt.UTC().Format(time.DateOnly), Precision: "unknown", Source: name + ".publication"}
+		p.DateFact = &platform.DateFact{Kind: "posted", Date: p.PostedAt.In(indiaDay).Format(time.DateOnly), Precision: "unknown", Source: name + ".publication"}
 	}
 	if !dateAllowed(p.PostedAt, p.DateFact, first, now, name == platform.Ashby && p.Republication) {
 		p.PostedAt, p.DateFact = nil, nil
