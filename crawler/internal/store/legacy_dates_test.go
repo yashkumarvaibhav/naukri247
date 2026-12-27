@@ -60,6 +60,7 @@ func expectLegacy(t *testing.T, st *Store, id int, kind, day string, usable, clu
 	err := st.pool.QueryRow(t.Context(), `SELECT d.date_kind=$2 AND d.date_value::text=$3 AND d.creation_cluster=$4
  AND (d.effective_posted_at IS NOT NULL)=$5 AND d.newness_eligible=$5 AND d.posted_within_eligible=$5 AND d.freshness_eligible=$5
  AND (d.publication_instant IS NULL OR d.publication_instant=d.raw_posted_at)
+ AND (d.date_kind<>'first_seen' OR (d.date_source='first_seen_at' AND d.publication_instant IS NULL))
  AND d.raw_posted_at=j.posted_at AND d.first_seen_at=j.first_seen_at
  FROM jobs.published_job_dates d JOIN jobs.jobs j ON d.id=j.id WHERE j.id=$1`, id, kind, day, cluster, usable).Scan(&ok)
 	if err != nil || !ok {
@@ -327,7 +328,7 @@ func TestLegacyEditComparisonRequiresExactProof(t *testing.T) {
 	}
 	p.LegacyDate = r.Stored
 	r.Assess(b.Platform, p)
-	if !r.Eligible() || r.Status != "mark_edit" {
+	if !r.Eligible() || r.Status != "mark_edit" || r.Proposed != nil {
 		t.Fatal(r)
 	}
 	if err := st.ApplyPublicationWindow(ctx, rows); err != nil {
@@ -391,5 +392,39 @@ func TestMigratedLeverAndNewCreationShareOneGroup(t *testing.T) {
 	var n int
 	if err := st.pool.QueryRow(ctx, `SELECT count(*) FROM jobs.published_job_dates WHERE creation_cluster`).Scan(&n); err != nil || n != 5 {
 		t.Fatal(n, err)
+	}
+}
+
+func TestLegacyLiveJSONProofAndProtectedEarlierDate(t *testing.T) {
+	defer publicationFailure(t)
+	st := legacyDates(t)
+	ctx := t.Context()
+	in := ApplyInput{CompanyID: 1, BoardID: 3, Company: "Quill Orchard", Platform: platform.CareerPage, Truncated: true}
+	post := quillJob(4, "Engineer 4")
+	post.ApplyURL = "https://quill.test/jobs/4"
+	post.ApplyNorm = post.ApplyURL
+	src := platform.Posting{}
+	src.OfferDate("postingdate", "2024-02-15")
+	post.PostedAt, post.DateFact = src.PostedAt, src.ResolveDate(time.Time{})
+	post.LegacyDate = platform.PublicationTime("2024-02-01T18:30:00Z")
+	applyQuill(t, st, in, post)
+	expectLegacy(t, st, 4, "posted", "2024-02-15", true, false)
+	// The field now coincides with a proved posting. That coincidence
+	// must never let an edit displace this earlier verified date.
+	post.LegacyDate = post.PostedAt
+	src = platform.Posting{}
+	src.OfferDate("postingdate", "2024-03-10")
+	post.PostedAt, post.DateFact = src.PostedAt, src.ResolveDate(time.Time{})
+	applyQuill(t, st, in, post)
+	expectLegacy(t, st, 4, "posted", "2024-02-15", true, false)
+	b := seed.Board{Company: "Quill Orchard", Domain: "quill.test", Platform: platform.CareerPage, Token: "https://quill.test/careers", Site: "json", Tenant: "https://quill.test/jobs"}
+	rows, err := st.PublicationWindow(ctx, b, 3, 0, 1)
+	if err != nil || len(rows) != 1 {
+		t.Fatal(err)
+	}
+	src.SourceJobID, src.Title, src.LegacyDate = post.SourceJobID, post.Title, post.LegacyDate
+	rows[0].Assess(in.Platform, src)
+	if rows[0].Eligible() {
+		t.Fatal(rows)
 	}
 }
