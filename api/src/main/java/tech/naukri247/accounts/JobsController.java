@@ -77,7 +77,8 @@ public class JobsController {
     jobs.admit("outage:" + user, Jobs.LIST_PER_MINUTE);
     var copy = outageCatalog.latest();
     if (copy == null) throw new ApiError(503, "jobs_unavailable");
-    boolean dates = "1".equals(req.getHeader("X-Naukri247-Publication"));
+    // Only the second reader understands IST instants and unrounded publication periods.
+    boolean dates = "2".equals(req.getHeader("X-Naukri247-Publication"));
     return ResponseEntity.ok()
         .contentType(MediaType.APPLICATION_JSON)
         .header("Cache-Control", "private, no-store, no-transform")
