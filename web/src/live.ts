@@ -121,7 +121,7 @@ export function parseLiveCard(value: unknown): PreviewJob | null {
     ? value.locations.map((place) => text(place, 120)).filter((place): place is string => place !== null).slice(0, 20)
     : [];
   const posted = validPostingTime(value.postedAt) ? value.postedAt : null;
-  const publication = (value.postedAt === null || posted !== null) && validPublication(value.publication, posted)
+  const publication = (value.postedAt == null || posted !== null) && validPublication(value.publication, posted)
     ? value.publication : undefined;
   const checked = typeof value.lastCheckedAt === "string" && value.lastCheckedAt.length <= 40
     && Number.isFinite(Date.parse(value.lastCheckedAt)) ? value.lastCheckedAt : undefined;
