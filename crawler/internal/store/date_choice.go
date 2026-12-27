@@ -84,6 +84,15 @@ func dateAllowed(at *time.Time, f *platform.DateFact, first, now time.Time, ashb
 	if f == nil {
 		return false
 	}
+	if !f.Approximate && (f.Precision == "month" || f.Precision == "year") {
+		layout := "2006-01"
+		if f.Precision == "year" {
+			layout = "2006"
+		}
+		v, err := time.Parse(layout, f.Date)
+		return err == nil && platform.Publication(v) != nil && at == nil && f.Kind == "posted" &&
+			f.Date <= first.In(indiaDay).Format(layout) && f.Date <= now.In(indiaDay).Format(layout)
+	}
 	if f.Approximate {
 		return at == nil && f.Date != "" && f.Date <= first.In(indiaDay).Format(time.DateOnly) && f.Date <= now.In(indiaDay).Format(time.DateOnly)
 	}

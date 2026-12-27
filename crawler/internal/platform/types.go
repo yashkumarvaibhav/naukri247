@@ -302,6 +302,8 @@ type Posting struct {
 	datePrecision    string
 	age              postingAge
 	ageConflict      bool
+	period           *DateFact
+	periodConflict   bool
 	DescriptionHTML  string
 	DescriptionPlain string
 	Employment       string

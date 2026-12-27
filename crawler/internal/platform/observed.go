@@ -19,6 +19,43 @@ type DateFact struct {
 	ObservedAt  string `json:"observed_at,omitempty"`
 }
 
+// Keep a supplied period at its own precision. Never send the implicit
+// day in time.Parse's intermediate result to the publication writer.
+func (p *Posting) literalPeriod(source, raw string) {
+	if len(raw) < 4 || len(raw) > 14 {
+		return
+	}
+	for _, layout := range []string{"2006-01", "January 2006", "Jan 2006", "2006"} {
+		t, err := time.Parse(layout, raw)
+		if err != nil || Publication(t) == nil {
+			continue
+		}
+		unit, format := "month", "2006-01"
+		if layout == "2006" {
+			unit, format = "year", "2006"
+		}
+		p.offerPeriod(&DateFact{Kind: "posted", Source: source, Date: t.Format(format), Precision: unit})
+		return
+	}
+}
+
+func (p *Posting) offerPeriod(f *DateFact) {
+	if f == nil {
+		return
+	}
+	if p.period == nil {
+		p.period = f
+		return
+	}
+	if !strings.HasPrefix(f.Date, p.period.Date) && !strings.HasPrefix(p.period.Date, f.Date) {
+		p.periodConflict = true
+		return
+	}
+	if len(f.Date) > len(p.period.Date) {
+		p.period = f
+	}
+}
+
 type postingAge struct {
 	source, unit string
 	observed     time.Time
@@ -131,6 +168,13 @@ func (p *Posting) ResolveDate(observed time.Time) *DateFact {
 		return nil
 	}
 	if p.PostedAt == nil {
+		if p.periodConflict {
+			p.DateConflict = true
+			return nil
+		}
+		if p.period != nil {
+			return p.period
+		}
 		if p.ageConflict {
 			p.DateConflict = true
 			return nil

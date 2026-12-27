@@ -91,6 +91,7 @@ func (p *Posting) OfferParsedDate(kind, raw string, t *time.Time) {
 	s := strings.TrimSpace(raw)
 	if t == nil {
 		if !creationEvidence(kind) && s != "" {
+			p.literalPeriod(kind, s)
 			p.relative(kind, strings.TrimPrefix(s, "Posted "))
 		}
 		return
@@ -158,6 +159,8 @@ func (p *Posting) offer(kind string, t *time.Time, precision string) {
 
 // MergeDate keeps the winning instant, including its original UTC offset.
 func (p *Posting) MergeDate(other Posting) {
+	p.offerPeriod(other.period)
+	p.periodConflict = p.periodConflict || other.periodConflict
 	p.offerAge(other.age)
 	p.ageConflict = p.ageConflict || other.ageConflict
 	if other.DateConflict {
