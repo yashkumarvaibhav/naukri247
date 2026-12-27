@@ -149,10 +149,10 @@ func TestSiblingListDates(t *testing.T) {
 	}
 }
 
-func TestOwnCreationFallback(t *testing.T) {
+func TestOwnCreationCannotProvePublication(t *testing.T) {
 	for _, key := range []string{"createdAt", "created_at"} {
 		for _, publication := range []bool{false, true} {
-			extra, want := "", "2015-08-06"
+			extra, want := "", ""
 			if publication {
 				extra = `,"datePosted":"2016-03-04"`
 				want = "2016-03-04"
@@ -163,7 +163,7 @@ func TestOwnCreationFallback(t *testing.T) {
 				parse(t, "links", `<a href="/jobs/data-engineer">Data Engineer</a>`, map[string]string{"https://jobs.lilac.example/jobs/data-engineer": "<h1>Data Engineer</h1><p>" + proof + "</p>" + `<script type="application/json">` + obj + "</script>"}),
 			} {
 				p := r.Postings[0]
-				if p.PostedAt == nil || p.PostedAt.Format("2006-01-02") != want || strings.Contains(p.DateEvidence, "created") == publication || strings.Contains(p.DateEvidence, "reposted") {
+				if (p.PostedAt != nil) != publication || publication && p.PostedAt.Format("2006-01-02") != want || strings.Contains(p.DateEvidence, "created") || strings.Contains(p.DateEvidence, "reposted") {
 					t.Errorf("%s %+v", key, p)
 				}
 			}
@@ -179,7 +179,7 @@ func TestNeighbourDatesStayLocal(t *testing.T) {
 	if len(r.Postings) != 4 || r.Truncated {
 		t.Fatal(r)
 	}
-	for i, want := range []string{"2015-08-06", "2026-07-21", "", "2025-02-04"} {
+	for i, want := range []string{"2015-08-06", "2026-07-21", "", ""} {
 		p := r.Postings[i]
 		got := ""
 		if p.PostedAt != nil {
@@ -215,7 +215,7 @@ func TestInlineJobStateFallback(t *testing.T) {
  <article><h2>QA Engineer</h2><p>Requirements: automation. Apply now</p>
  <script type="application/json">{"job":{"title":"Other Engineer","createdAt":"2024-02-03"}}</script></article>`
 	r := parse(t, "page", body, nil)
-	if len(r.Postings) != 2 || r.Postings[0].PostedAt == nil || r.Postings[0].PostedAt.Year() != 2018 || r.Postings[1].PostedAt != nil {
+	if len(r.Postings) != 2 || r.Postings[0].PostedAt != nil || r.Postings[1].PostedAt != nil {
 		t.Fatal(r)
 	}
 }

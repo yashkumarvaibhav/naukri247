@@ -122,6 +122,22 @@ func TestStoredCareerCardAndRecovery(t *testing.T) {
 		t.Fatal("date or observation drift", err)
 	}
 
+	var batch int64
+	if err := db.QueryRow(ctx, "SELECT batch_id FROM jobs.publication_undo WHERE source_id=$1", source).Scan(&batch); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []int{1, 0} {
+		var n int
+		if err := db.QueryRow(ctx, "SELECT jobs.undo_publication($1,$2)", board, batch).Scan(&n); err != nil || n != want {
+			t.Fatal(n, err)
+		}
+	}
+	if err := db.QueryRow(ctx, `SELECT j.posted_at IS NULL AND s.source_posted_at IS NULL AND q.posted_on IS NULL AND j.date_fact IS NULL AND s.date_fact IS NULL AND j.first_seen_at=$1 AND s.last_seen_at=$2 AND s.missed_runs=1
+ FROM jobs.jobs j JOIN jobs.job_sources s ON j.id=s.job_id JOIN jobs.job_search q ON q.job_id=j.id WHERE s.id=$3`, first, checked, source).Scan(&consistent); err != nil || !consistent {
+		t.Fatal("undo", err)
+	}
+	audit(true, "fill")
+
 	// A changed card can move between inline and proved details without
 	// changing the hold or recreating the source. Read each warm state twice.
 	for _, step := range []struct {

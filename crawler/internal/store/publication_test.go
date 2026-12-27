@@ -56,3 +56,48 @@ func TestRepostPreviewProtectsStoredDate(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestPublicationHistoryAndProjection(t *testing.T) {
+	s := testStore(t)
+	ctx := t.Context()
+	c, b, err := s.EnsureBoard(ctx, "Acme", "acme.test", "freshteam", "acme.freshteam.com", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := sample("1", "https://example.com/jobs/1", "r1")
+	for _, day := range []string{"2023-02-01", "2022-01-04", "2024-04-01", "", "304"} {
+		p.PostedAt = platform.PublicationTime(day)
+		in := ApplyInput{CompanyID: c, BoardID: b, Company: "Acme", Platform: "freshteam", Postings: []Posting{p}}
+		if day == "304" {
+			in.NotModified = true
+			in.Postings = nil
+		}
+		if _, err := s.ApplyBoard(ctx, in); err != nil {
+			t.Fatal(err)
+		}
+		if day == "2023-02-01" {
+			continue
+		}
+		var ok bool
+		err = s.pool.QueryRow(ctx, `SELECT j.posted_at=s.source_posted_at AND q.posted_on=DATE '2022-01-04'
+ AND j.posted_at=p.posted_at AND j.posted_at=m.posted_at AND j.posted_at=r.posted_at
+ AND d.date_kind='posted' AND d.date_value='2022-01-04' AND NOT d.approximate
+ FROM jobs.jobs j JOIN jobs.job_sources s ON s.job_id=j.id JOIN jobs.job_search q ON q.job_id=j.id
+ JOIN jobs.published_jobs p ON p.id=j.id JOIN jobs.published_matching_jobs m ON m.id=j.id
+ JOIN jobs.published_ready_matching_jobs r ON r.id=j.id JOIN jobs.published_job_dates d ON d.id=j.id`).Scan(&ok)
+		if err != nil || !ok {
+			t.Fatalf("history on %q: %v %v", day, ok, err)
+		}
+	}
+}
+
+func TestNoPublicationException(t *testing.T) {
+	for _, name := range []string{platform.Freshteam, platform.ZohoRecruit, platform.Keka, platform.Ashby} {
+		r := PublicationRow{FirstSeen: *platform.PublicationTime("2024-03-01"), SourceJobID: "42", title: "Developer"}
+		p := platform.Posting{SourceJobID: "42", Title: r.title, DateEvidence: "ashby.publishedAt", PostedAt: platform.PublicationTime("2024-03-02")}
+		r.Assess(name, p)
+		if r.Status != "after_first_seen" {
+			t.Error(name, r)
+		}
+	}
+}
