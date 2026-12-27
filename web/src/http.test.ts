@@ -790,6 +790,7 @@ test("the private catalog uses export age and reevaluates seven IST days across 
       reads++;
       assert.equal(new Headers(init?.headers).get("cookie"), unitCookie);
       assert.equal(init?.cache, "no-store");
+      assert.equal(new Headers(init?.headers).get("x-naukri247-publication"), "2");
       const response = outageResponse(payload);
       // Fetch exposes the decoded body while the headers can still describe the wire encoding.
       response.headers.set("content-encoding", "gzip");

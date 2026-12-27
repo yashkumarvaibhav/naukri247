@@ -522,8 +522,18 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         assertFalse(response.getContentAsString().contains("\"publication\""));
         assertEquals(
             testCatalog.latest().legacyDigest(), response.getHeader("X-Naukri247-Snapshot-SHA256"));
-        request.header("X-Naukri247-Publication", "1");
+        // The intermediate Worker expected UTC days and rejected unrounded periods.
+        var prior = MockMvcRequestBuilders.get("/api/jobs/outage/catalog");
+        prior.cookie(new Cookie("__Host-naukri247_session", token));
+        prior.header("X-Naukri247-Publication", "1");
+        var fallback = mvc.perform(prior).andReturn().getResponse();
+        assertEquals(200, fallback.getStatus());
+        assertArrayEquals(testCatalog.latest().legacyPayload(), fallback.getContentAsByteArray());
+        assertEquals(
+            testCatalog.latest().legacyDigest(), fallback.getHeader("X-Naukri247-Snapshot-SHA256"));
+        request.header("X-Naukri247-Publication", "2");
         response = mvc.perform(request).andReturn().getResponse();
+        assertEquals(testCatalog.latest().digest(), response.getHeader("X-Naukri247-Snapshot-SHA256"));
         assertArrayEquals(testCatalog.latest().payload(), response.getContentAsByteArray());
         assertTrue(response.getContentAsString().contains("\"publication\""));
         assertEquals(401, get("/api/jobs/outage/catalog", null).statusCode());
