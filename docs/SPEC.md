@@ -668,11 +668,21 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Department and tool mentions cannot override those occupations. A software environment alone
   supplies no environmental evidence. Front office and public services can name application domains.
   Preserve explicit technical roles including software, data, IT, security, GIS, enterprise modules,
-  software products, engineering management, automation and electronics. For a trade with a technical hint, look for actual
-  application support, configuration, software UX design, testing, coding, automation or hardware
-  validation in duties after removing employer prose. Drawing tools and generic software use do
-  not qualify. Bare test engineering (including seniority variants) needs duties. Mobile testing
-  and board bring-up qualify. Insufficient evidence for a bare test engineer remains unsure.
+  software products, engineering management, automation and electronics. Separate the role from
+  the product, platform or team it serves. Trade wording in a domain cannot by itself exclude
+  a technical role. A business system paired with consulting, configuration, administration or
+  architecture qualifies in either order. Using a system for business operations does not qualify.
+  For a trade with a technical hint, look for application support, configuration, software UX
+  design, testing, coding, automation or hardware validation after removing employer prose.
+  Drawing tools and generic software use do not qualify. Resident engineers and building information
+  or document administrators need duties. Router operations and access configuration qualify.
+  Construction supervision and filing are outside scope. Missing evidence remains unsure.
+  For bare test engineering, including seniority variants, check duties and mandatory qualifications.
+  Web and mobile testing, Python with container-based test environments, automated test equipment,
+  hardware-in-the-loop testing and board bring-up qualify. Preferred skills alone are insufficient.
+  Preserve technical delivery with production migration or cutover and rollback or on-call responsibility.
+  Board debugging, hardware lifecycle and system architecture for computers and network equipment
+  count as electronics. Power lines and towers, power plants and building electrics remain outside scope.
   Bare electrical and quality engineers, project managers and architects still need evidence.
   Use the same classifier for new text and stored publication preview. Retain the existing rules
   version 6 refresh and detail reuse policy.

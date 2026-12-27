@@ -16,6 +16,8 @@ the code is and which tests prove it. Auditors check it against the code._
 |---|---|---|
 | CR-6 title precedence and refresh | `internal/filter/{trades,tech,occupations,version}.go` | `internal/filter/trades_test.go`, synthetic rows in `internal/filter/testdata/labeled_titles.csv` |
 | CR-6 physical and office roles, technical duties and bare tests | `internal/filter/{trades,tech,occupations}.go` | `TestPhysicalAndOfficeRoles`, `TestTradeDutyEvidence`, `TestTechnicalDomainsInTradeTitles`, `TestTradeActionObjects` |
+| CR-6 role and product separation, enterprise systems | `internal/filter/trades.go` | `TestTechnologyAcrossTradeGroups`, `TestTradeObjectVariants`, `TestTradeRoleAndObject` |
+| CR-6 resident and administrator duties, required testing evidence, migration and equipment work | `internal/filter/{tech,trades}.go` | `TestSharedRoleDuties`, `TestSharedRoleEvidenceBoundaries` |
 | CR-6 fresh and stored text parity | `internal/store/reclassify_preview.go` → `filter.ClassifyWithBoilerplate` | `TestTradeStoredDecision` in `internal/store/mixed_duties_test.go` |
 | CR-6 stored decisions | `cmd/naukri247/main.go` publication-preview and `internal/store/reclassify_preview.go` | `TestPublicationPreviewIncludesUnpublishedAndUnchanged`, `TestReclassifyPreviewAndPlan`, [report](reports/nontech-trades.md) |
 

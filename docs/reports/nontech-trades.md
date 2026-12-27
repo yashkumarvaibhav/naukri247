@@ -2,7 +2,7 @@
 
 ## Progress
 
-2026-12-27 stored-job follow-up from 8210012. Added technology pairs across trade groups and role, requirement and duty regressions before implementation. Run 52028544483 failed all three new test groups. Expanded the table and corrected a land surveying fixture. Run 52029599756 on 535334a caught training, building services, administrator and physical test overlaps. Narrowed the interpretation of those roles and checked physical tests before tool evidence. CI pending.
+2026-12-27 stored-job follow-up from 8210012. Added technology pairs across trade groups and role, requirement and duty regressions before implementation. Run 52028544483 failed all three new test groups. Expanded the table and corrected a land surveying fixture. Run 52029599756 on 535334a caught training, building services, administrator and physical test overlaps. Narrowed the interpretation of those roles and checked physical tests before tool evidence. [Run 52030582421](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52030582421) passed on 8353103. No release.
 
 2026-12-27 follow-up. Added synthetic title, duty and technical-domain regressions before changing the filter. Run 52023642813 failed at the race test step. Added further action-object checks and a stored-text parity test. Run 52024827053 on 3472652 exposed physical testing and billing-domain regressions. Added synthetic coverage and narrowed both rules. [Run 52025764045](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52025764045) passed on 93e7e52. No release.
 
@@ -17,6 +17,16 @@ The owner reported that about nine of the 32 previously shown jobs disappearing 
 - `filter/tech.go` and the mixed-title path share evidence for production cutover and recovery leadership and for computer and network hardware. The version, request policy and stored preview are unchanged.
 - `filter/trades_test.go` pairs technology titles across all trade groups and exercises additional variants with the role on either side. Tests require a viable listing decision and a confident observed keep. Negative controls include supplier quality, stores, inventory, accounts, assistants, reception, transmission lines and towers, building supervision and power plants.
 - 8d31507 introduced the initial failing tests. Run 52028544483 failed `TestTechnologyAcrossTradeGroups`, `TestTradeRoleAndObject` and `TestSharedRoleDuties`. The first test also found a fixture that did not exercise its intended surveying expression. a70e763 corrected it and added variant and boundary coverage. f14bc20 added reverse-order and equipment coverage before the implementation commit.
+- 535334a failed run 52029599756. The new rules treated training as configuration, interpreted building services as a product, let an IT label settle ambiguous administration, and accepted test tools despite mechanical duties. 58625fb added training controls. 8353103 corrected precedence and evidence handling.
+- 52030582421 passed on 83531035b346a6deb11de6266dfb79701411932b. Job 160875821910 passed vet, staticcheck, gosec, govulncheck, the race suite, classifier benchmark, extraction sample, publication preview and calibration, and both Linux builds. The two technology tables exercise 40 pairs and two title orders for 110 variants, or 300 synthetic cases. No store timeout occurred.
+
+Used `git push`, `gh run list -b task/nontech-trades-main`, `gh run view` with each run number and the failed test output from GitHub Actions jobs 160869318305 and 160872600936. Local checks included `gofmt` and `git diff --check 8210012`. Builds and tests ran on GitHub Actions only.
+
+```sh
+gh run watch 52028544483 --interval 30 --exit-status
+gh run watch 52029599756 --interval 30 --exit-status
+gh run watch 52030582421 --interval 30 --exit-status
+```
 
 The new results do not measure the real stored-job delta or the independent holdout. Both remain for the independent review. No store tests, timeouts, workflows, readers or publication logic changed.
 
