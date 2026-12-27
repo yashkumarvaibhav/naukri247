@@ -51,6 +51,8 @@ final class OutageCatalog {
   private static final Instant FIRST = Instant.parse("0001-01-01T00:00:00Z");
   private static final Instant END = Instant.parse("+10000-01-01T00:00:00Z");
   private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
+  private static final Pattern EDIT_SOURCE =
+      Pattern.compile(Publication.EDIT_SOURCE, Pattern.CASE_INSENSITIVE);
   private static final Pattern ID = Pattern.compile("[1-9][0-9]{0,18}");
   private static final Pattern UTC =
       Pattern.compile(
@@ -527,30 +529,46 @@ final class OutageCatalog {
 
   static void validatePublication(JsonNode fact, JsonNode posted) {
     String kind = fact.path("kind").asText();
+    String source = fact.path("source").asText();
     String precision = fact.path("precision").asText();
+    String value = fact.path("value").asText();
     boolean approximate = fact.path("approximate").asBoolean();
+    boolean period = precision.equals("year") || precision.equals("month");
+    boolean timestamp = kind.equals("posted") && !approximate && !period;
     if (!fact.isObject()
         || fact.size() != 5
         || !validText(fact.path("source"), 256)
+        || EDIT_SOURCE.matcher(source).find()
         || !fact.path("value").isTextual()
-        || (kind.equals("first_seen")
-            && (approximate
-                || !precision.equals("instant")
-                || !fact.path("source").asText().equals("first_seen_at")))
+        || value.startsWith("0000")
         || !fact.path("approximate").isBoolean()
         || !Set.of("posted", "online_since", "first_seen").contains(kind)
-        || (kind.equals("posted") && !approximate) != !posted.isNull()
-        || (!approximate && Set.of("week", "month", "year").contains(precision)))
-      throw invalidRow();
-    String value = fact.path("value").asText();
+        || kind.equals("first_seen") != source.equals("first_seen_at")
+        || (kind.equals("first_seen") && (approximate || !precision.equals("instant")))
+        || (kind.equals("online_since")
+            && !approximate
+            && !Set.of("day", "instant").contains(precision))
+        || (approximate && Set.of("instant", "unknown").contains(precision))
+        || (precision.equals("week") && !approximate)
+        || timestamp == posted.isNull()) throw invalidRow();
     switch (precision) {
-      case "year" -> java.time.Year.parse(value);
-      case "month" -> java.time.YearMonth.parse(value);
+      case "year" -> {
+        if (!value.matches("[0-9]{4}")) throw invalidRow();
+      }
+      case "month" -> {
+        if (!value.matches("[0-9]{4}-(0[1-9]|1[0-2])")) throw invalidRow();
+      }
       case "instant", "day", "week", "unknown" -> {
+        if (value.length() != 10) throw invalidRow();
         var day = java.time.LocalDate.parse(value);
-        if (!posted.isNull()
-            && !wireTime(posted).atOffset(java.time.ZoneOffset.UTC).toLocalDate().equals(day))
-          throw invalidRow();
+        if (timestamp) {
+          var at = wireTime(posted);
+          var expected =
+              precision.equals("day")
+                  ? at.atOffset(java.time.ZoneOffset.UTC).toLocalDate()
+                  : Jobs.istDay(at);
+          if (!day.equals(expected)) throw invalidRow();
+        }
       }
       default -> throw invalidRow();
     }

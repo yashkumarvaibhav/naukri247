@@ -172,8 +172,7 @@ final class MatchingJobsRead {
 
   boolean newJobs(Where filters, Watermark seenThrough) {
     var args = new ArrayList<>(filters.args);
-    args.add(seenThrough.time());
-    args.add(seenThrough.time());
+    Collections.addAll(args, seenThrough.time(), seenThrough.time(), seenThrough.time());
     args.add(seenThrough.highestId());
     return Boolean.TRUE.equals(
         read.queryForObject(
@@ -181,8 +180,9 @@ final class MatchingJobsRead {
                 + currentView()
                 + Publication.JOIN
                 + filters.sql
-                + " AND NOT resolved_tech AND can_notify AND posting > ? AND discovery > ? AND id >"
-                + " ?)",
+                + " AND NOT resolved_tech AND "
+                + Publication.NEW_POST
+                + " AND id > ?)",
             Boolean.class,
             args.toArray()));
   }
@@ -235,9 +235,10 @@ final class MatchingJobsRead {
       boolean texts) {
     // An old unsure job can have a higher ID than every previously visible job.
     filters.and(
-        "NOT resolved_tech AND id > ? AND id <= ? AND can_notify AND discovery > ? AND posting > ?",
+        "NOT resolved_tech AND id > ? AND id <= ? AND " + Publication.NEW_POST,
         afterId,
         throughId,
+        optedIn,
         optedIn,
         optedIn);
     var args = new ArrayList<>(filters.args);

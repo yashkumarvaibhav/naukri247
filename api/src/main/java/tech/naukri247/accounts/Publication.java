@@ -11,42 +11,87 @@ record Publication(
   // YYYY, YYYY-MM and YYYY-MM-DD compare as prefixes with zero for absent components.
   // Two disjoint numeric ranges retain the old opaque cursor grammar at microsecond precision.
   static final long VERSION = 10_000_000_000_000_000L;
+  // Reject a mislabeled edit as well as respecting the private legacy exclusions in 048.
+  static final String EDIT_SOURCE =
+      "(^|[._:/ -])(last[_ -]?)?(updated|modified|datemodified|edit)([_ -]?(at|on|date|time))?"
+          + "($|[.+:/ -])";
+
+  // A literal day can be encoded as UTC midnight after discovery in India. Only
+  // instants and legacy stamps are comparable with the discovery clock itself.
   static final String PROJECTION =
       """
        (
          SELECT id, date_kind, date_source, date_value, date_period, date_precision, approximate,
-                first_seen_at AS discovery, after_first_seen,
+                first_seen_at AS discovery, NOT accepted AS use_discovery,
                 CASE WHEN confirmed AND posted_within_eligible THEN effective_posted_at END AS posting,
                 confirmed AND newness_eligible AS can_notify,
                 CASE WHEN confirmed AND freshness_eligible THEN
                   20000000000000000 + (extract(epoch FROM effective_posted_at)*1000000)::bigint
-                ELSE 10000000000000000 + CASE WHEN date_value IS NULL AND date_period IS NOT NULL
+                ELSE 10000000000000000 + CASE WHEN accepted AND date_period IS NOT NULL
                   THEN rpad(replace(date_period,'-',''),8,'0')::bigint
                   ELSE extract(year FROM evidence_day)::bigint*10000
                      + extract(month FROM evidence_day)::bigint*100 + extract(day FROM evidence_day)::bigint
                   END
                 END AS publication_order
          FROM (
-           SELECT id,date_kind,date_source,date_value,date_period,date_precision,approximate,
-                  first_seen_at,after_first_seen,effective_posted_at,posted_within_eligible,
-                  freshness_eligible,newness_eligible,
-                  CASE WHEN after_first_seen OR date_value IS NULL
-                       THEN (first_seen_at AT TIME ZONE 'Asia/Kolkata')::date ELSE date_value END AS evidence_day,
-                  date_kind='posted' AND NOT approximate AND effective_posted_at IS NOT NULL
-                    AND NOT after_first_seen AND NOT creation_cluster AS confirmed
-           FROM jobs.published_job_dates
+           SELECT checked.*,
+                  accepted AND date_kind='posted' AND NOT approximate AND NOT creation_cluster
+                    AND date_precision IN ('day','instant','unknown')
+                    AND effective_posted_at IS NOT NULL AS confirmed,
+                  CASE WHEN accepted THEN date_value ELSE seen_day END AS evidence_day
+           FROM (
+             SELECT facts.*,
+                    (NOT after_first_seen AND date_kind IN ('posted','online_since')
+                     AND date_source <> 'first_seen_at'
+                     AND length(btrim(date_source)) BETWEEN 1 AND 256
+                     AND (date_source='legacy.posted_at' OR date_source !~* '%s')
+                     AND CASE
+                       WHEN date_precision IN ('year','month') THEN
+                         effective_posted_at IS NULL AND date_value IS NULL
+                         AND (approximate OR date_kind='posted')
+                         AND left(date_period,4) <> '0000'
+                         AND date_period <= to_char(seen_day,'YYYY-MM')
+                         AND CASE WHEN date_precision='year' THEN date_period ~ '^[0-9]{4}$'
+                                  ELSE date_period ~ '^[0-9]{4}-(0[1-9]|1[0-2])$' END
+                       WHEN approximate THEN date_precision IN ('day','week')
+                         AND effective_posted_at IS NULL AND date_value <= seen_day
+                       WHEN date_kind='online_since' THEN
+                         date_precision IN ('instant','day') AND date_value <= seen_day
+                       WHEN date_precision='day' THEN
+                         date_value=(effective_posted_at AT TIME ZONE 'UTC')::date AND date_value <= seen_day
+                       ELSE date_precision IN ('instant','unknown') AND effective_posted_at <= first_seen_at
+                         AND date_value=(effective_posted_at AT TIME ZONE 'Asia/Kolkata')::date
+                     END) IS TRUE AS accepted
+             FROM (
+               SELECT id,date_kind,date_source,date_value,date_period,date_precision,approximate,
+                      first_seen_at,after_first_seen,creation_cluster,effective_posted_at,
+                      posted_within_eligible,freshness_eligible,newness_eligible,
+                      (first_seen_at AT TIME ZONE 'Asia/Kolkata')::date AS seen_day
+               FROM jobs.published_job_dates
+             ) facts
+           ) checked
          ) evidence
        ) dates
+      """
+          .formatted(EDIT_SOURCE);
+
+  // A written day cannot establish publication after a checkpoint on that same day.
+  // Compare in India before considering the ID and original discovery window.
+  static final String NEW_POST =
+      """
+       can_notify AND discovery > ? AND
+       CASE WHEN date_precision='day' THEN date_value > (?::timestamptz AT TIME ZONE 'Asia/Kolkata')::date
+            ELSE posting > ? END
       """;
   static final String JOIN = " JOIN " + PROJECTION + " USING (id) ";
   static final String COLUMNS =
-      "posting,date_kind,date_source,date_value,date_period,date_precision,approximate,discovery,after_first_seen";
+      "posting,date_kind,date_source,date_value,date_period,date_precision,approximate,discovery,use_discovery";
   static final String ORDER = " ORDER BY publication_order DESC, id DESC";
 
   static Publication read(ResultSet rs) throws SQLException {
     String kind = rs.getString("date_kind");
     if (kind == null) return null;
-    if (rs.getBoolean("after_first_seen") || kind.equals("first_seen")) {
+    if (rs.getBoolean("use_discovery")) {
       var seen = rs.getObject("discovery", OffsetDateTime.class);
       return new Publication(
           "first_seen",

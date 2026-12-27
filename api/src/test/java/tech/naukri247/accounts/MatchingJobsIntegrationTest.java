@@ -53,7 +53,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         CASE WHEN g <= 100003 THEN ARRAY['Pune'] ELSE ARRAY['Mumbai'] END,
         country_codes, work_mode, job_type,
         CASE WHEN g = 100003 THEN now() - interval '5 days' ELSE now() END,
-        first_seen_at, description_hash, content_hash, domains, subdomains, seniority, details
+        now(), description_hash, content_hash, domains, subdomains, seniority, details
       FROM jobs.jobs CROSS JOIN generate_series(100002, 120005) AS g WHERE id=100001
       """;
 
@@ -1295,8 +1295,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       s.executeUpdate(TWENTY_THOUSAND);
       JobSeed.confirmFixtures(c, 100002, 120005);
       s.executeUpdate(
-          "UPDATE jobs.jobs SET posted_at=(SELECT posted_at FROM jobs.jobs WHERE id=120005) WHERE"
-              + " id=100001");
+          "UPDATE jobs.jobs SET posted_at=(SELECT posted_at FROM jobs.jobs WHERE id=120005),"
+              + " first_seen_at=now() WHERE id=100001");
       JobSeed.analyzePublishedJobs(c);
     }
     // The visibility filter also reads this API-owned table.
@@ -3190,8 +3190,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       s.executeUpdate(TWENTY_THOUSAND);
       JobSeed.confirmFixtures(c, 100002, 120005);
       s.executeUpdate(
-          "UPDATE jobs.jobs SET posted_at=(SELECT posted_at FROM jobs.jobs WHERE id=120005) WHERE"
-              + " id=100001");
+          "UPDATE jobs.jobs SET posted_at=(SELECT posted_at FROM jobs.jobs WHERE id=120005),"
+              + " first_seen_at=now() WHERE id=100001");
     }
   }
 
