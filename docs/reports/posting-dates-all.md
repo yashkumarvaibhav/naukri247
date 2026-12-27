@@ -2,14 +2,183 @@
 
 ## Progress
 
-Started on task/posting-dates-all at 302ecc5. Synthetic regression cases first.
-No live observations, backfill, migration or deployment.
+Work started at `302ecc5` on `task/posting-dates-all`. The first synthetic test
+push was `44c9d06`. The owner's correction in `5aefddf` restored the original
+heading, metadata, creation and Ashby expectations. The additive SQL contract
+started in `2481bb9`. The creation exception followed in `effb963`, the bounded
+writer in `6de17fb` and the access boundary in `962a5c3`. The API rollout must
+coordinate its role policy with the column grant in [SPEC §4](../SPEC.md#4-crawler-milestone-m1).
 
-The first test push was 44c9d06. Owner correction 5aefddf restores baseline reader
-expectations including Ashby, heading days and creation. Migration 048 and the
-[SQL contract](../SPEC.md#cr-crawler) are available for downstream development.
-Implementation and Actions verification continue.
+No live job, employer, server, archive, production database or deployment was
+accessed. All reader and database examples are synthetic. All build and test
+execution belongs to GitHub Actions.
 
-The owner’s creation exception is in migration 048. The contract in SPEC §4 now
-includes raw_posted_at, effective_posted_at, creation_cluster and mandatory flags
-for posted-within, freshness and newness. Use the companion join on every read path.
+## API handoff and migration order
+
+1. Install the final crawler schema through migration 048 before this crawler,
+   preview command or API join runs. Keep old readers operating during installation.
+2. Coordinate the API role allowlist with the jobs owner. Use the exact column
+   SELECT and threshold function EXECUTE grants in SPEC §4. The migration grants
+   neither automatically. Keep the base tables, group view and undo function private.
+3. Check the grant as the API login and enable both matching paths, card and
+   search reads together. Use date_period when date_value is null. Gate date filters,
+   ranking and alerts before recovery. A crawler rollback can leave the additive
+   schema installed. Keep the effective filters in place for previously classified jobs.
+
+## What the dates mean
+
+The raw source timestamp is `jobs.job_sources.source_posted_at`. The canonical
+timestamp is `jobs.jobs.posted_at`. Search keeps `jobs.job_search.posted_on` as
+the UTC day of that value. They remain compatible with the old projections.
+The two new nullable `date_fact` JSONB columns retain the selected evidence
+independently on each source and canonical job. Keys are `kind`, `source`, `date`,
+`precision`, `approximate`, optional `creation` and optional `observed_at`.
+Absolute values retain UTC display days, including date-only midnight encodings.
+A floating date-time supplies only its displayed day. A raw timestamp carried
+forward without proof cannot reveal its precision.
+
+The effective contract is `jobs.published_job_dates`. It inherits visibility
+from `jobs.published_jobs`. It never grants access to unpublished jobs or
+source rows. Use the same join for the full and ready matching paths. A reader
+can use the following projection, replacing the driving relation as appropriate.
+
+```sql
+SELECT p.id, d.date_kind, d.date_source, d.date_value, d.date_period, d.date_precision,
+       d.approximate, d.first_seen_at, d.publication_instant, d.observed_at,
+       d.after_first_seen, d.creation_cluster, d.raw_posted_at,
+       d.effective_posted_at, d.posted_within_eligible, d.freshness_eligible,
+       d.newness_eligible
+FROM jobs.published_matching_jobs p
+JOIN jobs.published_job_dates d ON d.id = p.id;
+```
+
+For posted-within use `d.posted_within_eligible AND d.effective_posted_at >= $1`.
+For freshness require `d.freshness_eligible`. For new labels and alerts require
+`d.newness_eligible` and use the original discovery window on `d.first_seen_at`.
+Search joins on `d.id = q.job_id`. Existing `posted_at`, `listed_at`, search
+days and matching snapshots alone cannot express these exclusions. The later
+API and website release must consume the flags. No consumer was changed here.
+
+| Effective kind | Interpretation |
+|---|---|
+| `posted` | A job-specific publication or an owner-approved fallback. If approximate, display the rounded unit without an exact time. A legacy raw date has source `legacy.posted_at` and precision `unknown` until verified. |
+| `online_since` | Online since at least. Includes bounded ages such as 30+ days and verified creation clusters. Never eligible for posted-within, freshness or newness. |
+| `first_seen` | First seen by us. The value comes from original first_seen_at, independently of the last confirmation. |
+
+The initial reviewable threshold is `jobs.creation_day_threshold() = 5`. Group
+stored canonical IDs by company and IST day of a verified creation-only date.
+This counts one identity regardless of links or repeated ingestion. Neither
+unverified same-day historical timestamps nor explicit postings count. The
+read-time grouping covers the employer across boards and outside the 40-row
+window. Crossing four to five reclassifies the older four with no metadata
+rewrite. A subsequent stronger posting, expiry or undo can drop the group back
+below the threshold. Preview projects the current stored group plus eligible
+changes from this window. It cannot anticipate unseen future input. Repeat
+earlier previews after completing a multi-window pass for final totals.
+
+The observation clock anchors a relative age once. Minutes and hours round to
+the India day after subtraction. Today, yesterday and N days retain day
+precision. Weeks retain week precision. Months and years return only
+`date_period` (YYYY-MM or YYYY) and leave `date_value` NULL. For example
+“Posted 3 years ago” observed in 2026 IST gives 2023 with year precision.
+Plus ages are bounds. Inputs above 59 minutes, 23 hours, 3,650 days, 520 weeks,
+120 months or 10 years are ignored. The ceilings are conservative implementation choices.
+304s do not recompute ages. Stored-only recovery does not use ages from old
+text because the original observation time is absent.
+
+## Evidence and limitations
+
+- The [baseline reader matrix](career-card-details.md) describes the underlying
+  connectors. The current owner decisions in SPEC §4 take precedence. Preserve
+  job-local explicit aliases, structured fields and feeds, adjacent labels,
+  matching heading dates and the first whole date in a metadata row. The
+  Path Infotech shape is represented by the original 2026-08-19 fixture.
+  WordPress still requires a published REST job entry. Single-detail page
+  metadata includes article:published_time and datePublished. JSON-LD page
+  fallback requires one record with an explicit matching URL outside ItemList.
+- A job record's verified createdAt or created_at is the last absolute fallback.
+  This includes Lever and employer career JSON or matching embedded job state.
+  A company, template, generic page clock, edit, closing date or discovery
+  timestamp cannot create a posting date. A bare unrelated calendar mention
+  in a body is insufficient. Retain the earlier explicit observation across
+  repeats. Missing evidence and approximate dates cannot clear raw dates.
+- Freshteam already binds JobPosting URLs to tenant and posting ID, accepts UTC
+  timestamps and refuses duplicate matching details. A newer publication or a
+  prior writer could explain a historical late date. Neither is proven for the
+  58 owner-reported rows. Report existing late days separately. New creation
+  stamps and verified posting instants must pass first observation, including
+  within the day. Ashby's baseline raw last-publication exception is isolated
+  from recovery and late dates are ineligible for all three public uses.
+- Zoho accepts Date_Opened on the selected listing or unique matching detail.
+  Keka retains publishedOn and split-location identity checks. Year-one dates
+  stay invalid. A bounded publishedSinceDays can supply approximate evidence
+  only in the absence of publishedOn. Do not interpret 739955 as a real age.
+- HCLTech uses the SuccessFactors reader. The classic path reads jobDate.
+  Sitemap discovery does not treat lastmod as publication. The verified
+  detail parser now also accepts postingStartDate and jobPostingDate properties
+  and Job Posting Date or Job Posted On layout labels. The locale parser still
+  rejects unresolved numeric order. `TestHCLTechPublication` uses synthetic
+  markup under careers.hcltech.com. The actual markup, feed availability and
+  explanation for the owner's 240 undated jobs remain unverified.
+- No production coverage delta was measured. The owner's starting figures
+  were 1,869 missing of 20,034 shown and four posting labels among 148 sampled
+  undated jobs. Neither that sample nor the 749 reported dated Lever jobs were
+  fetched. Only source re-observation can establish missing provenance in many
+  old rows. No Internet Archive reader or lookup was added.
+
+## Bounded operation for a later authorized run
+
+Use the normal crawler environment after migration 048. Hold the existing
+outer crawl lock throughout preview, apply and repeat preview. Use one
+enabled, non-quarantined roster board at a time. Supply its numeric ID as
+BOARD_ID. Start with an exclusive numeric source-row cursor of zero. The
+examples use four rows. Default 20, hard limit 40, timeout 30 minutes.
+
+```sh
+CURSOR=0
+naukri247 publication-dates --stored-only --board-id "$BOARD_ID" --after-source-id "$CURSOR" --limit 4
+naukri247 publication-dates --stored-only --board-id "$BOARD_ID" --after-source-id "$CURSOR" --limit 4 --apply
+naukri247 publication-dates --stored-only --board-id "$BOARD_ID" --after-source-id "$CURSOR" --limit 4
+```
+
+Stored-only uses the retained title and attributable body without a signer
+or reader requests. Omit `--stored-only` for the existing bounded reader pass
+only when live access is authorized. That pass rechecks current evidence,
+using the usual robots, pacing, host, detail and stop rules. Shared canonical
+rows need review. Truncation prevents every write. The ordinary crawl recovery
+flag remains a crawl, with observation consequences.
+
+Stdout retains the row array. Stderr gives a per-system JSON summary by
+projected kind, evidence and status with separate conflict, clustered and
+stored-after-discovery counts. Review the IDs, Stored, SourceDate, FirstSeen,
+Proposed, Fact, EffectiveKind and Status. Only fill, earlier, stronger and correct_edit
+are writable. Historical Greenhouse edit correction still needs the matching
+edit and earlier original evidence. A repeated identical application should
+have no new BatchID. Advance with the last SourceID only after verification.
+Retry the same cursor after errors. A short window ends the board.
+
+Apply checks identity, content hash, dates, facts, first seen and single-source
+membership under the normal writer lock. The transaction saves old source,
+canonical and search values and both facts. The command does not touch
+updated_at, source confirmation, misses, holds, links, descriptions, board
+freshness or validators. Capture the returned BatchID for each applied window.
+Undo newer windows before older overlapping ones.
+
+```sh
+naukri247 publication-dates --board-id "$BOARD_ID" --undo-batch "$BATCH_ID" --apply
+naukri247 publication-dates --stored-only --board-id "$BOARD_ID" --after-source-id "$CURSOR" --limit 4
+```
+
+Undo calls `jobs.undo_publication(board,batch)`. It fails atomically if a job,
+source, fingerprint, first observation, membership or applied date projection
+changed. Investigate any failure before retry. Success removes the saved
+before-images and returns a restored count. An already undone batch or wrong
+board/batch returns zero. An uncertain commit can be located by the board and
+source IDs in the crawler-only jobs.publication_undo table. Undo rows remain
+until explicitly restored. No automatic purge or schema rollback was added.
+
+## Verification
+
+The only local operations were repository reads, editing, gofmt, git diff
+checks, commits, pushes to the requested branch and GitHub Actions status
+checks. No local build, test, database or crawl. No workflow or dependency changes.

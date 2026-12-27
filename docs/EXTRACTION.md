@@ -155,7 +155,7 @@ To refresh the list from our own public job texts, follow these steps.
 |---|---|---|---|
 | EX-A1 | `title` | job board field | 100% |
 | EX-A2 | `locations[]` (normalised cities), `country_codes[]`, `remote_scope` (India / APAC / worldwide), `location_unknown` | job board location fields (CR-5) | city 91% |
-| EX-A3 | `posted_at` | job board field (Workday "Posted N Days Ago" → date) | 99% |
+| EX-A3 | `posted_at` and `published_job_dates` | Absolute job dates only in the raw timestamp. Resolve labelled ages to approximate display dates under SPEC §4. Use the effective eligibility flags for date filters. | Source dependent |
 | EX-A4 | `apply_url`, normalised apply URL, source job ID, `requisition_id` | job board fields (CR-8 dedup) | 100% |
 | EX-A5 | full description | stored as compressed plain text (CR-7) | 100% |
 | EX-A6 | `job_type`, `work_mode`, experience, salary, fresher flag, skills | rules — being improved below (EX-4, EX-5, EX-10, EX-21, EX-19, EX-15 and fixes F1–F6) | see §2 |
@@ -206,7 +206,7 @@ To refresh the list from our own public job texts, follow these steps.
 |---|---|---|---|
 | EX-29 | `process_steps[]`, `rounds` | online test, technical rounds, HR, assignment | job page, tracker |
 | EX-30 | `apply_by`, `start_date` | closing date (`validThrough`), joining date | card ("closes in 3 days"), expiry |
-| EX-31 | `posted_at` | API (exists) | sort, card |
+| EX-31 | `posted_at` and date evidence | Legacy timestamp stays compatible. See SPEC §4 for the companion view and the API grant required at rollout. | sort, card |
 | EX-32 | `via_agency` | "our client", "leading MNC", recruiter postings | label "via agency", dedup layer 4 |
 | EX-33 | `internal_only` | "internal candidates only" | drop |
 

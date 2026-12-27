@@ -1827,3 +1827,15 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
   `TestDistinctPanelTitles`, `TestEquivalentCardLinks` and
   `TestLocalCardEvidence` check conflicting controls, URL variants and
   linkless cards. [Inputs and verification limits](reports/career-card-details.md#entry-boundaries).
+
+## Posting dates across readers (2026-12-27)
+
+The [bounded runbook](reports/posting-dates-all.md) and SPEC §4 supersede the older
+age, creation and recovery rules above. No change to API or website code.
+
+| Requirements | Implementation | Synthetic evidence |
+|---|---|---|
+| CR-3, CR-7, EX-A3, EX-31 | `crawler/internal/platform/{publication*,observed}.go`, job-specific aliases, previously scoped card and detail parsers, Workday and Keka ages, `crawl/convert.go` | `TestCoarseAgesAndStrongerLocalLabels`, `TestObservedAgesAndJobText`, `TestReaderPrecisionPreservesClockAndCalendar`, `TestSingleJobMetadataAndUnrelatedCreation`, `TestCreationOnlyOnJobRecord`, `TestPublicationMetadataRequiresOwnURL`, original Lever, WordPress and heading cases |
+| CR-1, CR-2, CR-7 | `platform/enterprise/successfactors.go` accepts additional verified detail property IDs and posting labels without changing the request path | `TestHCLTechPublication`, `TestSFLayoutDate`, `TestModernDateFallback`. HCLTech evidence is synthetic only. |
+| CR-7, CR-8, LJ-1, matching, AL-2 | Migration 048, `store/{apply,date_choice,folded}.go`. Read effective date and flags by ID from `jobs.published_job_dates`. Private until the coordinated API grant. | `TestPublicationMigrationPreservesLegacyRows`, `TestPublicationHistoryAndProjection`, `TestPublicationAgeIsDisplayOnly`, `TestCoarsePeriodAndStrongerPosting`, `TestDuplicateSourceEvidenceOrder`, `TestCreationThresholdAcrossWindows`, `TestCreationFirstSeenAndStrength`, `TestPublicationSameDayFutureInstant` |
+| CR-3, CR-9, CR-17, LJ-11 | `cmd/naukri247/main.go`, `crawl/publication.go`, `store/publication.go` and `jobs.undo_publication`. Preview, source cursor, explicit apply, transactional undo and no observation writes. | `TestStoredCareerCardAndRecovery`, `TestStoredOnlyPublicationAndUndoConflict`, `TestFirstSeenGuards` and existing Freshteam, Zoho, Keka and Ashby full-refresh tests |

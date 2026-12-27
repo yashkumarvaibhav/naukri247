@@ -466,7 +466,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   fields, job-local labels, then clear posting labels in the title or description. For
   differing explicit days on one verified job keep the earliest and mark `+reposted`.
   Equal instants are one observation. Do not merge ambiguous identities. Ashby's documented
-  RFC3339 `publishedAt` retains precedence and its last-publication exception for missing dates.
+  RFC3339 `publishedAt` retains precedence. A regular Ashby crawl can still preserve a later
+  last-publication day in the raw compatibility field as in 302ecc5. It is flagged
+  `after_first_seen`, excluded from all three eligibility flags, and cannot authorize a
+  later recovery write. No creation timestamp has this exception.
   Keep the earlier defensible observation on subsequent refreshes. The owner confirms a
   whole day immediately below the matching title or first in its metadata row (Path Infotech),
   the job record’s own `createdAt` / `created_at` (including Lever and career pages) as Posted fallbacks.
@@ -479,10 +482,20 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Preserve Freshteam JobPosting UTC datePosted, Zoho Date_Opened on the selected record,
   Keka publishedOn, Workday posting start and existing locale rules. Ambiguous slashes
   need corroboration. Reject sentinels, future dates and new fills later than first seen
-  in India except the Ashby rule above. Leave established dates intact on omissions,
+  in India except the raw Ashby rule above. Compare a verified instant to first_seen_at
+  itself and a calendar day to the first-seen day. Leave established dates intact on omissions,
   invalid observations and 304s. The old `crawl --recover-publication-dates` remains a
   crawl. No new ordinary detail requests. Keep failures, pacing, expiry, confirmation,
   holds, identity and alerts independent of date recovery.
+
+  **Ages supersede EX-A3.** Resolve a job-specific posted/published age once against
+  the observation. Never substitute a 304, backfill time or current clock for a missing
+  historic observation. Today, yesterday, minute, hour and day ages give approximate
+  India days. Week, month and year ages retain their reporting unit. An approximate year or month
+  supplies only a period. For example “Posted 3 years ago” observed during 2026 IST
+  supplies `2023` and never a January 1 date. A number with a plus
+  sign gives only `online_since`. An age cannot overwrite an absolute date. Do not
+  convert an age into a timestamp, a listing event or an alert. No archive lookup.
 
   **SQL contract for cards, search and matching (048).** Join
   `jobs.published_job_dates d ON d.id=p.id` from `jobs.published_jobs`,
@@ -497,7 +510,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   GRANT EXECUTE ON FUNCTION jobs.creation_day_threshold() TO naukri247_api;
   GRANT SELECT (id,date_kind,date_source,date_value,date_precision,approximate,
                 first_seen_at,publication_instant,observed_at,after_first_seen,creation_cluster,
-                raw_posted_at,effective_posted_at,posted_within_eligible,freshness_eligible,newness_eligible)
+                raw_posted_at,effective_posted_at,posted_within_eligible,freshness_eligible,newness_eligible,date_period)
     ON jobs.published_job_dates TO naukri247_api;
   ```
 
@@ -506,8 +519,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   | id | bigint | Canonical job ID |
   | date_kind | text | `posted` (Posted), `online_since` (Online since at least, evidence of existence only), `first_seen` (First seen by us) |
   | date_source | text | Evidence field or label, `legacy.posted_at` for unverified history, `first_seen_at` for discovery. Treat as an open vocabulary. |
-  | date_value | date | Display day. UTC for absolute postings including unchanged calendar days. India calendar for observation-based days. Month precision uses only YYYY-MM. |
-  | date_precision | text | `instant`, `day`, `week`, `month` or `unknown` for historical stamps. Display only the supplied precision. |
+  | date_value | date nullable | Display day. UTC for absolute postings including unchanged calendar days. India calendar for observation-based days. NULL for months and years. |
+  | date_period | text nullable | YYYY-MM for month precision or YYYY for year precision. NULL otherwise. Never append a day. |
+  | date_precision | text | `instant`, `day`, `week`, `month`, `year` or `unknown` for historical stamps. Display only the supplied precision. |
   | approximate | boolean | True for rounded ages, including lower bounds. False does not confer instant precision. |
   | first_seen_at | timestamptz | Original discovery, independent of every other field. Use for new-job alerts. |
   | publication_instant | timestamptz nullable | Only for an absolute posted instant. Never reconstruct one from a day or an age. |
@@ -519,6 +533,15 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   | posted_within_eligible | boolean | Required for posting date windows. Compare against effective_posted_at only. |
   | freshness_eligible | boolean | Required for freshness scores and boosts. No substitution of listed_at or discovery when false. |
   | newness_eligible | boolean | Required for new-job labels and alerts. Still use original first_seen_at, never a repair or publication time. |
+
+  **Rollout order.** Apply crawler migrations through the final 048 before starting
+  a writer or recovery binary built here. The migration creates the private companion.
+  Update the role allowlist and grant the permissions above as the jobs owner in the
+  coordinated API rollout. Verify the API role can read the named columns and cannot read
+  base tables, creation_clusters or publication_undo. Only then enable the join and
+  eligibility predicates. Do not enable clustered recovery ahead of compatible readers.
+  The migration runner skips versions already recorded. An intermediate development
+  copy of 048 must not be used as a release migration.
 
   **Possible system moves.** The initial reviewable threshold is
   `jobs.creation_day_threshold() = 5` distinct canonical job IDs per `jobs.jobs.company_id`
