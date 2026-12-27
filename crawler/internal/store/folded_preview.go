@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -47,17 +48,21 @@ func (s *Store) FoldedJobs(ctx context.Context, emit func(FoldedCompany) error) 
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var migrated bool
-	if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM jobs.schema_migrations WHERE version='045')").Scan(&migrated); err != nil {
+	var migrated, hasDates bool
+	if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM jobs.schema_migrations WHERE version='045'),EXISTS(SELECT FROM jobs.schema_migrations WHERE version='048')").Scan(&migrated, &hasDates); err != nil {
 		return err
 	}
 	const legacy = `SELECT j.company_id,c.name,j.id,j.title,j.apply_url,s.board_id,s.source_job_id,
- ''::text,s.requisition_id,s.apply_url,s.apply_url_norm,j.locations,NULL::timestamptz,s.first_seen_at,s.missed_runs>0
+ ''::text,s.requisition_id,s.apply_url,s.apply_url_norm,j.locations,NULL::timestamptz,NULL::jsonb,s.first_seen_at,s.missed_runs>0
  FROM jobs.jobs j JOIN jobs.companies c ON c.id=j.company_id JOIN jobs.job_sources s ON s.job_id=j.id `
 	const order = " ORDER BY c.name,j.company_id,j.id,s.first_seen_at,s.id"
 	var rows pgx.Rows
 	if migrated {
-		rows, err = tx.Query(ctx, entrySQL+order)
+		query := entrySQL
+		if !hasDates {
+			query = strings.Replace(query, "s.date_fact", "NULL::jsonb", 1)
+		}
+		rows, err = tx.Query(ctx, query+order)
 	} else {
 		rows, err = tx.Query(ctx, legacy+order)
 	}
