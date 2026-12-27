@@ -141,3 +141,24 @@ func TestObjectEvidenceBoundaries(t *testing.T) {
 		}
 	}
 }
+
+func TestIndustrialProgrammingAndDeviceWork(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"Electrical Engineer", "Program PLCs for turbine controls."},
+		{"Industrial Automation Engineer", "Develop SCADA software for plant commissioning."},
+		{"Engineer, Automation and Controls", "Write ladder logic for packaging machines."},
+		{"Control Engineer", "Develop embedded software for electric drives."},
+		{"Automation Engineer - Power Distribution", "Build PLC programs for substations."},
+		{"Plant Engineer", "Program robotic arms for plant production."},
+		{"Electrical Engineer", "Develop firmware for smart relays."},
+		{"Production Engineering, Principal Engineer", "Analyse logs and packet captures to identify service faults."},
+		{"Production Engineering - Test Automation Lead", "Debug failures in the software stack."},
+		{"Plant Automation Specialist", "Create SCADA scripts to control pumps."},
+		{"Control Systems Engineer", "Program industrial robots and conveyors."},
+		{"Power Systems Test Engineer", "Test web applications for grid operation."},
+		{"Building Systems Engineer", "Configure routers for IP networks."},
+		{"BMS Engineer", "Design electronic circuits for battery packs."},
+	} {
+		checkVisibleTech(t, pair[0], pair[1])
+	}
+}
