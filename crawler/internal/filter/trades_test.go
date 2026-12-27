@@ -156,3 +156,123 @@ func TestTradeActionObjects(t *testing.T) {
 		}
 	}
 }
+
+// Each row pairs technology jobs with a different family of trade wording.
+// Require a viable listing decision and a visible result on observed duties.
+func TestTechnologyAcrossTradeGroups(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"Engineering Manager - Civil Structures Team", "Infrastructure Architect - Roads and Bridges"},
+		{"Platform Engineer, Rail Track Design", "Engineering Manager - Railway Alignment Tools"},
+		{"Infrastructure Architect - Water Networks", "Platform Engineer, Flood and Drainage Models"},
+		{"Engineering Manager, HVAC Controls Team", "Infrastructure Architect - Fire Safety Services"},
+		{"Platform Engineer - Building Architecture", "Engineering Manager - Building Electrical Models"},
+		{"Infrastructure Architect, Interior Design Suite", "Platform Engineer - Wayfinding"},
+		{"Engineering Manager - BIM Tools", "Infrastructure Architect - CAD Drawings"},
+		{"Platform Engineer - Air Quality", "Engineering Manager, Public Health Services"},
+		{"Infrastructure Architect, Field Sales", "Platform Engineer - Lease Renewals"},
+		{"Engineering Manager - Security Officer Portal", "Infrastructure Architect - Watchman Service"},
+		{"Platform Engineer - Back Office", "Engineering Manager - Office Administration Suite"},
+		{"Infrastructure Architect - Admin Support", "Platform Engineer, Administrative Assistant Tools"},
+		{"Engineering Manager - Construction Kit", "Infrastructure Architect - Quantity Surveying"},
+		{"Platform Engineer - Town Planning", "Engineering Manager - Land Survey Tools"},
+		{"Infrastructure Architect - Metro Rail", "Platform Engineer, Traffic Engineering"},
+		{"Engineering Manager - Scaffolding Team", "Infrastructure Architect - Piping Models"},
+		{"Platform Engineer - Mechanical Simulation", "Engineering Manager, Project Controls"},
+		{"Infrastructure Architect - Cost Estimator", "Platform Engineer, Fit-out Planning"},
+		{"Engineering Manager - Utilities Team", "Infrastructure Architect, Substations"},
+		{"Platform Engineer - Power Distribution", "Engineering Manager - Switchgear Monitoring"},
+		{"Infrastructure Architect, Street Lighting", "Platform Engineer - Transmission Line Monitoring"},
+		{"Engineering Manager - Waste Management", "Infrastructure Architect - Chillers"},
+		{"Platform Engineer, Sanitation Analytics", "Engineering Manager - Storm Water Models"},
+		{"Infrastructure Architect - Front Desk", "Platform Engineer - Office Operations"},
+		{"Engineering Manager - Accounts Portal", "Infrastructure Architect - Manager Administration"},
+		{"Platform Engineer - Executive Assistant", "Engineering Manager - Admin Staff Tools"},
+		{"Infrastructure Architect - Facilities Manager Suite", "Platform Engineer, Facility Coordinators"},
+		{"Engineering Manager - Area Sales Tools", "Platform Engineer - Sales Representatives"},
+		{"Infrastructure Architect - Billing Operations", "Platform Engineer - Invoicing Assistants"},
+		{"Engineering Manager - Billing Services", "Infrastructure Architect - Supervisor Invoicing Suite"},
+		{"Platform Engineer - Invoice Processing", "Engineering Manager - Cashier Services"},
+		{"Infrastructure Architect - Document Control", "Platform Engineer - Accounts Payable"},
+		{"Engineering Manager - Bookkeepers Portal", "Platform Engineer, Book Keeping for Bookkeepers"},
+		{"Engineering Manager - AI Factory", "Infrastructure Architect - Supplier Quality"},
+		{"Platform Engineer - QA/QC Tools", "Engineering Manager - Production Quality"},
+		{"Infrastructure Architect, CNC Operators", "Platform Engineer - CNC Machinists Portal"},
+		{"Engineering Manager - App Stores", "Infrastructure Architect - Procurement Services"},
+		{"Platform Engineer, Inventory Control", "Engineering Manager - Stock Management Tools"},
+		{"Infrastructure Architect - Warehouse Operations", "Platform Engineer, Material Planners"},
+		{"Engineering Manager - Dispatch Executives Portal", "Infrastructure Architect, Dispatch Officers"},
+	} {
+		for _, title := range pair {
+			if !tradeWork.MatchString(title) {
+				t.Errorf("missing trade coverage for %q", title)
+			}
+			checkVisibleTech(t, title, "Responsibilities\nDeploy cloud infrastructure and maintain production APIs.")
+		}
+	}
+}
+
+func checkVisibleTech(t *testing.T, title, text string) {
+	t.Helper()
+	if d := ClassifyListing(title, ""); !d.Keep && !d.NeedsJD {
+		t.Errorf("premature exclusion %q", title)
+	}
+	if d := ClassifyWithBoilerplate(title, "", text, nil); !d.Keep || d.NeedsJD || d.Unsure {
+		t.Errorf("lost %q: %+v", title, d)
+	}
+}
+
+func TestTradeRoleAndObject(t *testing.T) {
+	for _, title := range []string{
+		"Engineering Manager - Data Factory", "Staff Engineer, Feature Store", "Architect - Software Factory",
+		"Reliability Engineer - App Stores", "Principal Engineer - Construction Kit",
+	} {
+		checkVisibleTech(t, title, "Build distributed services and deploy APIs.")
+	}
+	for _, title := range []string{
+		"SAP Materials and Procurement Consultant", "Configuration Specialist - Purchasing - ERP",
+		"Architect, Supplier Quality and Logistics, Oracle", "ServiceNow Facilities Administrator",
+		"Salesforce Field Sales Functional Consultant", "Administrator - Workday Accounts Payable",
+	} {
+		if d := ClassifyListing(title, ""); !d.Keep || d.Unsure || !contains(d.Subdomains, "it_systems") {
+			t.Errorf("enterprise role %q: %+v", title, d)
+		}
+	}
+	for _, title := range []string{
+		"Supplier Quality Engineer", "Stores Assistant", "Inventory Executive", "Accounts Officer",
+		"Executive Assistant", "Front Desk Officer", "Transmission Line Designer", "Transmission Tower Design Engineer",
+		"Project Supervisor - Building Site", "Electrical Engineer - Power Plant", "Procurement Manager, SAP User",
+	} {
+		if d := ClassifyWithBoilerplate(title, "IT", "Use CRM, ERP, Python and Excel for reports.", nil); d.Keep || d.NeedsJD {
+			t.Errorf("physical or business role %q: %+v", title, d)
+		}
+	}
+}
+
+func TestSharedRoleDuties(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"Resident Engineer", "Configure customer routers and troubleshoot routing protocols."},
+		{"BIM Administrator", "Configure access permissions and administer the collaboration platform."},
+		{"Document Control Administrator", "Maintain user accounts and configure document workflows."},
+		{"Senior Test Engineer", "Responsibilities\nReview results.\nQualifications\nExperience testing web and mobile applications."},
+		{"Test Engineer II", "Requirements\nBuild Python test systems with Docker containers."},
+		{"Test Engineer", "Qualifications\nExperience with automated test equipment."},
+		{"Lead Test Engineer", "Perform hardware-in-the-loop validation."},
+		{"Delivery Manager", "Lead cutover and rollback for production migrations. Own on-call readiness."},
+		{"Migration Lead - Utilities", "Coordinate production migration, cutover and rollback."},
+		{"Electrical Engineer", "Own board-level debugging for network switches."},
+		{"Senior Electrical Engineer", "Manage hardware lifecycle for server and networking equipment."},
+		{"Electrical Design Engineer", "Define system hardware architecture for routers."},
+	} {
+		checkVisibleTech(t, pair[0], pair[1])
+	}
+	for _, pair := range [][2]string{
+		{"Resident Engineer", "Supervise construction crews and inspect concrete on site."},
+		{"BIM Administrator", "Track drawing revisions and file paperwork."},
+		{"Document Control Administrator", "Register and distribute project documents."},
+		{"Test Engineer", "Perform mechanical tests on steel.\nPreferred\nPython and Docker."},
+	} {
+		if d := ClassifyWithBoilerplate(pair[0], "", pair[1], nil); d.Keep && !d.Unsure {
+			t.Errorf("nontechnical %q: %+v", pair[0], d)
+		}
+	}
+}

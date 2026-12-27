@@ -2,6 +2,8 @@
 
 ## Progress
 
+2026-12-27 stored-job follow-up from 8210012. Added technology pairs across trade groups and role, requirement and duty regressions before implementation. CI pending.
+
 2026-12-27 follow-up. Added synthetic title, duty and technical-domain regressions before changing the filter. Run 52023642813 failed at the race test step. Added further action-object checks and a stored-text parity test. Run 52024827053 on 3472652 exposed physical testing and billing-domain regressions. Added synthetic coverage and narrowed both rules. [Run 52025764045](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52025764045) passed on 93e7e52. No release.
 
 Original work on 2026-12-26. Synthetic regressions and benchmark rows pushed first. Rules and stored-job preview passed CI on 567700a. No release.
