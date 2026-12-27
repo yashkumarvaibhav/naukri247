@@ -83,3 +83,27 @@ func TestModernDateFallback(t *testing.T) {
 		}
 	}
 }
+
+// Synthetic shapes only. The hostname exercises normal SuccessFactors code.
+func TestHCLTechPublication(t *testing.T) {
+	for _, tc := range []struct{ html, day string }{
+		{`<span data-careersite-propertyid="postingStartDate">28/10/2025</span>`, "2025-10-28"},
+		{`<span class="joblayouttoken-label">Job Posting Date:</span><span lang="en-IN">02/03/2025</span>`, "2025-03-02"},
+		{`<span data-careersite-propertyid="postingEndDate">2025-11-04</span>`, ""},
+		{`<span data-careersite-propertyid="postingStartDate">02/03/2025</span>`, ""},
+		{`<meta property="article:published_time" content="2025-09-12">`, "2025-09-12"},
+		{`<script type="application/ld+json">{"@type":"JobPosting","title":"Engineer","datePosted":"2025-10-01"}</script>`, "2025-10-01"},
+	} {
+		p := platform.Posting{Title: "Engineer", SourceJobID: "7", ApplyURL: "https://careers.hcltech.com/job/Engineer/7/"}
+		if err := htmlDetail([]byte("<h1>Engineer</h1>"+tc.html+`<span itemprop="description">Build APIs</span>`), &p); err != nil {
+			t.Fatal(err)
+		}
+		day := ""
+		if p.PostedAt != nil {
+			day = p.PostedAt.Format("2006-01-02")
+		}
+		if day != tc.day {
+			t.Errorf("%s got %s want %s", tc.html, day, tc.day)
+		}
+	}
+}

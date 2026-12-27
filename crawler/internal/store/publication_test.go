@@ -101,3 +101,30 @@ func TestFirstSeenGuards(t *testing.T) {
 		}
 	}
 }
+
+func TestPublicationAgeIsDisplayOnly(t *testing.T) {
+	st := testStore(t)
+	ctx := t.Context()
+	c, b, err := st.EnsureBoard(ctx, "Acme", "acme.test", "workday", "acme", "acme", "Careers", "wd1", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := sample("age", "https://example.com/jobs/1", "r")
+	for _, step := range []struct{ age, kind, day string }{
+		{"", "first_seen", ""}, {"30+ Days Ago", "online_since", "2024-01-02"}, {"10+ Days Ago", "online_since", "2024-01-02"}, {"", "online_since", "2024-01-02"},
+	} {
+		var src platform.Posting
+		src.OfferDate("workday.postedOn", step.age)
+		p.DateFact = src.ResolveDate(*platform.PublicationTime("2024-02-01"))
+		if _, err := st.ApplyBoard(ctx, ApplyInput{CompanyID: c, BoardID: b, Platform: platform.Workday, Company: "Acme", Postings: []Posting{p}}); err != nil {
+			t.Fatal(err)
+		}
+		var ok bool
+		err := st.pool.QueryRow(ctx, `SELECT d.date_kind=$1 AND j.posted_at IS NULL AND s.source_posted_at IS NULL AND q.posted_on IS NULL AND d.publication_instant IS NULL
+ AND p.listed_at=d.first_seen_at AND CASE WHEN $2::text='' THEN NOT d.approximate AND d.date_value=(d.first_seen_at AT TIME ZONE 'Asia/Kolkata')::date ELSE d.approximate AND d.date_value::text=$2 AND d.observed_at IS NOT NULL END
+ FROM jobs.jobs j JOIN jobs.job_sources s ON j.id=s.job_id JOIN jobs.job_search q ON j.id=q.job_id JOIN jobs.published_jobs p ON j.id=p.id JOIN jobs.published_job_dates d ON j.id=d.id`, step.kind, step.day).Scan(&ok)
+		if err != nil || !ok {
+			t.Fatal(step, ok, err)
+		}
+	}
+}
