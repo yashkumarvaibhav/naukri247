@@ -2,6 +2,7 @@ package jsonld
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -104,6 +105,11 @@ func TestCareerURLValidation(t *testing.T) {
 }
 
 func TestPublicationMetadataRequiresOwnURL(t *testing.T) {
+	defer func() {
+		if t.Failed() {
+			fmt.Printf("::error title=%s::Synthetic publication fixture failed\n", t.Name())
+		}
+	}()
 	const page = "https://jobs.example/jobs/1"
 	const job = `{"@type":"JobPosting","url":"https://jobs.example/jobs/1","title":"Engineer","description":"Build APIs"}`
 	for _, tc := range []struct{ data, want string }{

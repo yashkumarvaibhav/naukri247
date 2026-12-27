@@ -2,6 +2,7 @@ package platform
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 )
 
 func TestPublicationEvidence(t *testing.T) {
+	defer publicationFailure(t)
 	for _, raw := range []string{"03/04/2025", "March 2024", "2025-12", "0001-01-01T00:00:00", "1970-01-01T00:00:00Z", "9999-12-31", "2025-02-29"} {
 		if PublicationTime(raw) != nil {
 			t.Error(raw)
@@ -31,6 +33,7 @@ func TestPublicationEvidence(t *testing.T) {
 }
 
 func TestScopedHTMLDates(t *testing.T) {
+	defer publicationFailure(t)
 	for _, tc := range []struct{ body, day string }{
 		{`<meta itemprop="datePosted" content="2022-01-03">`, "2022-01-03"},
 		{`<span class="posted"><time datetime="2022-01-04"></time></span>`, "2022-01-04"},
@@ -54,6 +57,7 @@ func TestScopedHTMLDates(t *testing.T) {
 }
 
 func TestJobPageSources(t *testing.T) {
+	defer publicationFailure(t)
 	const h = `<h1 class="text-2xl">Data Engineer</h1>`
 	const pushes = `<script>self.__next_f.push([1,"7:{\"title\":\"Data Engineer\",\"slug\":\"data-engineer\",\"publish_"])</script><script>self.__next_f.push([1,"date\":\"2026-08-19\",\"updated_at\":\"2026-11-01\"}\n"])</script>`
 	for _, tc := range []struct{ body, want string }{
@@ -80,6 +84,7 @@ func TestJobPageSources(t *testing.T) {
 	}
 }
 func TestAdjacentPublicationDays(t *testing.T) {
+	defer publicationFailure(t)
 	for _, tc := range []struct{ a, b, want string }{
 		{"2025-03-01", "2025-02-28", "2025-02-28"},
 		{"2025-03-01T00:30:00+05:30", "2025-02-28T21:00:00Z", "2025-02-28"},
@@ -96,6 +101,7 @@ func TestAdjacentPublicationDays(t *testing.T) {
 }
 
 func TestExplicitAliases(t *testing.T) {
+	defer publicationFailure(t)
 	for _, key := range []string{"publish_date", "publishDate", "published_at", "posted_on", "publicationDate", "date_posted"} {
 		var row PublicationAliases
 		if err := json.Unmarshal([]byte(`{"`+key+`":"2024-01-03","updated_at":"2025-01-06","created_at":"2023-03-04","startDate":"2025-01-01"}`), &row); err != nil {
@@ -110,6 +116,7 @@ func TestExplicitAliases(t *testing.T) {
 }
 
 func TestUnboundPageCannotDateJob(t *testing.T) {
+	defer publicationFailure(t)
 	for _, body := range []string{
 		`<meta property="article:published_time" content="2024-04-12"><h1>News</h1>`,
 		`<h1>Data Engineer</h1><section><div>Similar jobs</div><p>Posted: 2022-02-02</p></section>`,
@@ -124,6 +131,7 @@ func TestUnboundPageCannotDateJob(t *testing.T) {
 }
 
 func TestLocalPublicationLabels(t *testing.T) {
+	defer publicationFailure(t)
 	for _, tc := range []struct{ body, day string }{
 		{`<h5>Job Post Date</h5><p>August 6, 2015</p>`, "2015-08-06"},
 		{`<div class="w"><h2>Posted date:</h2></div><div class="w"><span>21 July 2026</span></div>`, "2026-07-21"},
@@ -168,6 +176,7 @@ func TestLocalPublicationLabels(t *testing.T) {
 }
 
 func TestRepostOrderAndFallback(t *testing.T) {
+	defer publicationFailure(t)
 	for _, reverse := range []bool{true, false} {
 		a, b := Posting{}, Posting{}
 		a.OfferDate("original.firstPublished", "2026-03-01")
@@ -186,6 +195,7 @@ func TestRepostOrderAndFallback(t *testing.T) {
 }
 
 func TestCreationIsNotGenericPublication(t *testing.T) {
+	defer publicationFailure(t)
 	p := Posting{Title: "QA Engineer", SourceJobID: "2"}
 	p.DetailDates([]byte(`<script type="application/json">{"jobId":"2","title":"QA Engineer","createdAt":"2016-04-02"}</script>`))
 	if p.PostedAt != nil {
@@ -194,6 +204,7 @@ func TestCreationIsNotGenericPublication(t *testing.T) {
 }
 
 func TestAmbiguousPageMetadata(t *testing.T) {
+	defer publicationFailure(t)
 	for _, body := range []string{
 		`<meta property="article:published_time" content="2024-04-12"><h1>Data Engineer</h1><h2>QA Engineer</h2><p>Posted: 2022-02-02</p>`,
 		`<h1>Data Engineer</h1><meta itemprop="datePublished" content="2024-04-12"><meta property="article:published_time" content="2024-04-13">`,
@@ -207,6 +218,7 @@ func TestAmbiguousPageMetadata(t *testing.T) {
 }
 
 func TestObservedAgesAndJobText(t *testing.T) {
+	defer publicationFailure(t)
 	now := time.Date(2025, 3, 9, 20, 10, 0, 0, time.UTC)
 	for _, tc := range []struct{ text, kind, day, precision string }{
 		{"Posted 2 days ago", "posted", "2025-03-08", "day"},
@@ -231,6 +243,7 @@ func TestObservedAgesAndJobText(t *testing.T) {
 }
 
 func TestCreationOnlyOnJobRecord(t *testing.T) {
+	defer publicationFailure(t)
 	for _, field := range []string{"createdAt", "created_at"} {
 		var a PublicationAliases
 		if err := json.Unmarshal([]byte(`{"`+field+`":"2024-02-02","updated_at":"2025-01-01"}`), &a); err != nil {
@@ -249,6 +262,7 @@ func TestCreationOnlyOnJobRecord(t *testing.T) {
 }
 
 func TestSingleJobMetadataAndUnrelatedCreation(t *testing.T) {
+	defer publicationFailure(t)
 	for _, tc := range []struct{ body, want string }{
 		{`<meta property="article:published_time" content="2023-04-05"><h1>Data Engineer</h1>`, "2023-04-05"},
 		{`<meta itemprop="datePublished" content="2023-04-05"><h1>Data Engineer</h1>`, "2023-04-05"},
@@ -274,6 +288,7 @@ func TestSingleJobMetadataAndUnrelatedCreation(t *testing.T) {
 }
 
 func TestReaderPrecisionPreservesClockAndCalendar(t *testing.T) {
+	defer publicationFailure(t)
 	for _, tc := range []struct{ raw, precision string }{
 		{"2023-08-02", "day"}, {"2023-08-02T15:02:11", "day"}, {"2023-08-02T00:00:00Z", "instant"},
 		{"Wed, 02 Aug 2023 00:00:00 GMT", "instant"}, {"1700000000000", "instant"},
@@ -287,6 +302,7 @@ func TestReaderPrecisionPreservesClockAndCalendar(t *testing.T) {
 }
 
 func TestCoarseAgesAndStrongerLocalLabels(t *testing.T) {
+	defer publicationFailure(t)
 	observed := time.Date(2025, 12, 31, 20, 0, 0, 0, time.UTC)
 	for _, tc := range []struct{ body, period, precision, kind string }{
 		{"Posted 3 years ago", "2023", "year", "posted"},
@@ -309,5 +325,11 @@ func TestCoarseAgesAndStrongerLocalLabels(t *testing.T) {
 		if f == nil || f.Creation || f.Source != "text.label" || f.Date != "2024-04-02" {
 			t.Error(source, f)
 		}
+	}
+}
+
+func publicationFailure(t *testing.T) {
+	if t.Failed() {
+		fmt.Printf("::error title=%s::Synthetic publication fixture failed\n", t.Name())
 	}
 }

@@ -2,6 +2,8 @@ package store
 
 import (
 	"fmt"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -10,6 +12,7 @@ import (
 )
 
 func TestPublicationAssessment(t *testing.T) {
+	defer publicationFailure(t)
 	first := time.Date(2024, 5, 19, 18, 30, 0, 0, time.UTC)
 	edit := platform.PublicationTime("2024-05-21")
 	original := platform.PublicationTime("2024-05-20")
@@ -44,6 +47,7 @@ func TestPublicationAssessment(t *testing.T) {
 }
 
 func TestRepostPreviewProtectsStoredDate(t *testing.T) {
+	defer publicationFailure(t)
 	p := platform.Posting{Title: "Data Engineer", SourceJobID: "A"}
 	p.OfferDate("phenom.postedDate", "2025-12-12")
 	p.OfferDate("jsonld.datePosted", "2025-09-10")
@@ -60,6 +64,7 @@ func TestRepostPreviewProtectsStoredDate(t *testing.T) {
 }
 
 func TestPublicationHistoryAndProjection(t *testing.T) {
+	defer publicationFailure(t)
 	s := testStore(t)
 	ctx := t.Context()
 	c, b, err := s.EnsureBoard(ctx, "Acme", "acme.test", "freshteam", "acme.freshteam.com", "", "", "", true)
@@ -94,6 +99,7 @@ func TestPublicationHistoryAndProjection(t *testing.T) {
 }
 
 func TestFirstSeenGuards(t *testing.T) {
+	defer publicationFailure(t)
 	for _, name := range []string{platform.Freshteam, platform.ZohoRecruit, platform.Keka} {
 		r := PublicationRow{FirstSeen: *platform.PublicationTime("2024-03-01"), SourceJobID: "42", title: "Developer"}
 		p := platform.Posting{SourceJobID: "42", Title: r.title, DateEvidence: "ashby.publishedAt", PostedAt: platform.PublicationTime("2024-03-02")}
@@ -105,6 +111,7 @@ func TestFirstSeenGuards(t *testing.T) {
 }
 
 func TestPublicationAgeIsDisplayOnly(t *testing.T) {
+	defer publicationFailure(t)
 	st := testStore(t)
 	ctx := t.Context()
 	c, b, err := st.EnsureBoard(ctx, "Acme", "acme.test", "workday", "acme", "acme", "Careers", "wd1", true)
@@ -132,6 +139,7 @@ func TestPublicationAgeIsDisplayOnly(t *testing.T) {
 }
 
 func TestCreationThresholdAcrossWindows(t *testing.T) {
+	defer publicationFailure(t)
 	st := testStore(t)
 	ctx := t.Context()
 	board := quillBoard(t, st, "lever")
@@ -223,6 +231,7 @@ func TestCreationThresholdAcrossWindows(t *testing.T) {
 }
 
 func TestStoredOnlyPublicationAndUndoConflict(t *testing.T) {
+	defer publicationFailure(t)
 	st := testStore(t)
 	ctx := t.Context()
 	in := quillBoard(t, st, "lever")
@@ -279,6 +288,7 @@ func TestStoredOnlyPublicationAndUndoConflict(t *testing.T) {
 }
 
 func TestCreationFirstSeenAndStrength(t *testing.T) {
+	defer publicationFailure(t)
 	first := *platform.PublicationTime("2024-01-01T01:00:00Z")
 	for _, source := range []string{"lever.createdAt", "careerpage.createdAt", "created_at", "jsonld.createdAt"} {
 		p := platform.Posting{Title: "Developer", SourceJobID: "A"}
@@ -304,6 +314,7 @@ func TestCreationFirstSeenAndStrength(t *testing.T) {
 }
 
 func TestPublicationSameDayFutureInstant(t *testing.T) {
+	defer publicationFailure(t)
 	r := PublicationRow{FirstSeen: *platform.PublicationTime("2024-03-02T10:00:00Z"), SourceJobID: "job", title: "Developer"}
 	p := platform.Posting{SourceJobID: "job", Title: r.title}
 	p.OfferDate("jsonld.datePosted", "2024-03-02 10:01:00 UTC")
@@ -320,6 +331,7 @@ func TestPublicationSameDayFutureInstant(t *testing.T) {
 }
 
 func TestCoarsePeriodAndStrongerPosting(t *testing.T) {
+	defer publicationFailure(t)
 	st := testStore(t)
 	ctx := t.Context()
 	in := quillBoard(t, st, "lever")
@@ -348,6 +360,7 @@ func TestCoarsePeriodAndStrongerPosting(t *testing.T) {
 }
 
 func TestDuplicateSourceEvidenceOrder(t *testing.T) {
+	defer publicationFailure(t)
 	for _, reverse := range []bool{true, false} {
 		st := testStore(t)
 		in := quillBoard(t, st, "lever")
@@ -367,4 +380,24 @@ func TestDuplicateSourceEvidenceOrder(t *testing.T) {
 			t.Fatal(reverse, ok, err)
 		}
 	}
+}
+
+// Report only the failing synthetic assertion's location, never its row or connection.
+func publicationFailure(t *testing.T) {
+	if !t.Failed() {
+		return
+	}
+	var pc [20]uintptr
+	frames := runtime.CallersFrames(pc[:runtime.Callers(2, pc[:])])
+	for {
+		f, more := frames.Next()
+		if strings.HasSuffix(f.File, "_test.go") {
+			fmt.Printf("::error file=%s,line=%d,title=%s::Publication assertion failed\n", f.File, f.Line, t.Name())
+			return
+		}
+		if !more {
+			break
+		}
+	}
+	fmt.Printf("::error title=%s::Synthetic publication fixture failed\n", t.Name())
 }

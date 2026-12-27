@@ -392,6 +392,7 @@ func stringsJoin(v []string, sep string) string {
 }
 
 func TestPublicationMigrationPreservesLegacyRows(t *testing.T) {
+	defer publicationFailure(t)
 	st := testStore(t)
 	ctx := t.Context()
 	names, err := fs.Glob(migrations.FS, "*.sql")

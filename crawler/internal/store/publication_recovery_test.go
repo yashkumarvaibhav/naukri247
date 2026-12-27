@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +18,11 @@ import (
 )
 
 func TestStoredCareerCardAndRecovery(t *testing.T) {
+	defer func() {
+		if t.Failed() {
+			fmt.Printf("::error title=%s::Synthetic publication fixture failed\n", t.Name())
+		}
+	}()
 	ctx := context.Background()
 	st, db := store.CrawlTestStore(t)
 	var mode, calls atomic.Int32

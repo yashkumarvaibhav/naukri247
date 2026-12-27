@@ -86,6 +86,11 @@ func TestModernDateFallback(t *testing.T) {
 
 // Synthetic shapes only. The hostname exercises normal SuccessFactors code.
 func TestHCLTechPublication(t *testing.T) {
+	defer func() {
+		if t.Failed() {
+			fmt.Printf("::error title=%s::Synthetic publication fixture failed\n", t.Name())
+		}
+	}()
 	for _, tc := range []struct{ html, day string }{
 		{`<span data-careersite-propertyid="postingStartDate">28/10/2025</span>`, "2025-10-28"},
 		{`<span class="joblayouttoken-label">Job Posting Date:</span><span lang="en-IN">02/03/2025</span>`, "2025-03-02"},
