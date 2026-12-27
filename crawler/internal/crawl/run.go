@@ -64,7 +64,7 @@ type Applier interface {
 
 // Options is one crawl or verify invocation.
 type Options struct {
-	careerDetails *sync.Map // company domain -> *atomic.Int64, shared across boards and retries
+	careerDetails *sync.Map // company domain -> *careerpage.DetailBudget, shared across boards and retries
 	Client        *httpclient.Client
 	Applier       Applier
 	Seeds         []seed.Board
@@ -871,10 +871,8 @@ func (opt Options) ownPage(b seed.Board, history sourceHistory) careerpage.Sourc
 		}
 	}
 	if opt.careerDetails != nil {
-		counter, _ := opt.careerDetails.LoadOrStore(strings.ToLower(b.Domain), new(atomic.Int64))
-		used := counter.(*atomic.Int64)
-		source.TakeDetail = func() bool { return used.Add(1) <= careerpage.MaxDetails }
-		source.StopDetails = func() { used.Store(careerpage.MaxDetails) }
+		budget, _ := opt.careerDetails.LoadOrStore(strings.ToLower(b.Domain), new(careerpage.DetailBudget))
+		source.Budget = budget.(*careerpage.DetailBudget)
 	}
 	return source
 }
@@ -1418,8 +1416,8 @@ func cardDetailReport(b seed.Board, err error) (BoardFailure, string) {
 		return BoardFailure{}, ""
 	}
 	status, _ := classify(err)
-	if status == "robots" {
-		return BoardFailure{}, " detail_issue=robots"
+	if status == "robots" || status == "timeout" {
+		return BoardFailure{}, " detail_issue=" + status
 	}
 	failure := BoardFailure{
 		Company: b.Company, Platform: b.Platform, Board: boardKey(b),

@@ -2,6 +2,7 @@ package careerpage
 
 import (
 	"bytes"
+	"context"
 	"net/url"
 	"path"
 	"regexp"
@@ -357,7 +358,7 @@ func hasPageApply(parts []*section) bool {
 	return false
 }
 
-func (src Source) inline(body []byte, raw string, get loader) (platform.Result, error) {
+func (src Source) inline(ctx context.Context, body []byte, raw string, get loader) (platform.Result, error) {
 	var out platform.Result
 	root, err := html.Parse(bytes.NewReader(body))
 	if err != nil {
@@ -413,7 +414,7 @@ func (src Source) inline(body []byte, raw string, get loader) (platform.Result, 
 		pending = append(pending, s.card)
 		out.Postings = append(out.Postings, p)
 	}
-	if err := src.enrichCards(&out, pending, root, get); err != nil {
+	if err := src.enrichCards(ctx, &out, pending, root, get); err != nil {
 		return platform.Result{}, err
 	}
 	if len(out.Postings) == 0 && (len(parts) > 1 || !empty.MatchString(parts[0].body.String())) {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"net"
 	"strings"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
@@ -14,7 +15,7 @@ import (
 
 // Keep the listing intact until all responses are known. A generic page
 // sometimes displays the same vacancy at every URL, including its own.
-func (s Source) enrichCards(out *platform.Result, cards []jobCard, list *html.Node, get loader) error {
+func (s Source) enrichCards(ctx context.Context, out *platform.Result, cards []jobCard, list *html.Node, get loader) error {
 	rows := out.Postings
 	type proof struct {
 		row         int
@@ -24,8 +25,14 @@ func (s Source) enrichCards(out *platform.Result, cards []jobCard, list *html.No
 	var proved []proof
 	owners := map[string]string{}
 	listFingerprint := responseFingerprint(list)
+	if s.Budget == nil {
+		s.Budget = new(DetailBudget)
+	}
 	attempts := 0
 	for i, card := range cards {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if card.link == "" {
 			continue
 		}
@@ -54,15 +61,19 @@ func (s Source) enrichCards(out *platform.Result, cards []jobCard, list *html.No
 			continue
 		}
 		body, err := get(card.link)
+		if boardErr := ctx.Err(); boardErr != nil {
+			return boardErr
+		}
 		if err != nil {
-			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-				return err
-			}
+			// Wire and pacing deadlines belong to individual requests.
+			// A live board keeps the inline row and can try the next card.
 			if stopOptional(err) {
 				out.DetailStop = err
-				if s.StopDetails != nil {
-					s.StopDetails()
-				}
+			} else if requestTimedOut(err) && s.Budget.timeouts.Add(1) >= 2 {
+				out.DetailStop = context.DeadlineExceeded
+			}
+			if out.DetailStop != nil {
+				s.Budget.used.Store(MaxDetails)
 			}
 			s.retainCard(inline, card, true)
 			continue
@@ -124,6 +135,11 @@ func removeForms(root *html.Node) {
 	for _, form := range forms {
 		form.Parent.RemoveChild(form)
 	}
+}
+
+func requestTimedOut(err error) bool {
+	var timeout net.Error
+	return errors.Is(err, context.DeadlineExceeded) || errors.As(err, &timeout) && timeout.Timeout()
 }
 
 func stopOptional(err error) bool {

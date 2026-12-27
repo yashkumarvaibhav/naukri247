@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
@@ -18,11 +19,16 @@ import (
 
 const MaxDetails = 40
 
+// DetailBudget is shared by the employer's boards and late passes in one run.
+type DetailBudget struct {
+	used     atomic.Int64
+	timeouts atomic.Int32
+}
+
 type Source struct {
 	// Known matches the last proven list signature, including cached exclusions.
-	Known       func(*platform.Posting) bool
-	TakeDetail  func() bool
-	StopDetails func() // close the shared employer budget on refusal
+	Known  func(*platform.Posting) bool
+	Budget *DetailBudget
 	// Retain restores a previously proved detail after an inconclusive
 	// optional read. Its old signature is left in place for a future retry.
 	Retain func(*platform.Posting) bool
@@ -55,7 +61,7 @@ func (s Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Boar
 	if err != nil || override.Scheme != "http" || override.Hostname() != "127.0.0.1" || override.User != nil || override.Port() == "" {
 		ctx = httpclient.WithPublicPeers(ctx)
 	}
-	result, err := s.read(b, func(raw string) ([]byte, error) {
+	result, err := s.readContext(ctx, b, func(raw string) ([]byte, error) {
 		u, err := url.Parse(raw)
 		if err != nil {
 			return nil, err
@@ -89,10 +95,12 @@ type loader func(string) ([]byte, error)
 func Read(b platform.Board, get loader) (platform.Result, error) {
 	return Source{}.read(b, func(u string) ([]byte, error) {
 		data, err := get(u)
-		if b.Site == "page" && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
-			return nil, err
-		}
 		if err != nil && u != b.Token {
+			// Offline reads have no board deadline. Keep individual timeouts
+			// visible to the same detail budget as live reads.
+			if b.Site == "page" && requestTimedOut(err) {
+				return nil, err
+			}
 			return nil, fmt.Errorf("%w: %v", ErrMissingFile, err)
 		}
 		return data, err
@@ -100,6 +108,10 @@ func Read(b platform.Board, get loader) (platform.Result, error) {
 }
 
 func (s Source) read(b platform.Board, get loader) (platform.Result, error) {
+	return s.readContext(context.Background(), b, get)
+}
+
+func (s Source) readContext(ctx context.Context, b platform.Board, get loader) (platform.Result, error) {
 	var out platform.Result
 	if !b.Valid(platform.CareerPage) {
 		return out, platform.ErrInvalidPortal
@@ -114,7 +126,7 @@ func (s Source) read(b platform.Board, get loader) (platform.Result, error) {
 	case "json":
 		out, err = rows(body, b.Tenant, b.Token)
 	case "page":
-		out, err = s.inline(body, b.Token, get)
+		out, err = s.inline(ctx, body, b.Token, get)
 	}
 	if err != nil {
 		return platform.Result{}, err
@@ -256,7 +268,7 @@ func (s Source) loadDetail(p *platform.Posting, strict bool, get loader, attempt
 }
 
 func (s Source) reserve(attempts *int) bool {
-	if *attempts >= MaxDetails || s.TakeDetail != nil && !s.TakeDetail() {
+	if *attempts >= MaxDetails || s.Budget != nil && s.Budget.used.Add(1) > MaxDetails {
 		return false
 	}
 	*attempts++

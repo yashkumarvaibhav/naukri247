@@ -260,3 +260,35 @@ func TestOfflineCardRequestErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestCardTimeoutBudgetAcrossLists(t *testing.T) {
+	budget := new(DetailBudget)
+	for i, want := range []int{1, 1, 0, 2} {
+		src := Source{Budget: budget}
+		if i == 3 {
+			// A fresh crawl can retry both unchanged cards.
+			src.Budget = new(DetailBudget)
+		}
+		calls := 0
+		list := actionCard("Data Engineer", "/jobs/1", "Apply")
+		if i > 0 {
+			list += actionCard("Backend Engineer", "/jobs/2", "Apply")
+		}
+		r, err := src.read(board("page"), func(u string) ([]byte, error) {
+			if u == base {
+				return []byte(list), nil
+			}
+			calls++
+			if i < 3 {
+				return nil, fmt.Errorf("host pacing wait: %w", context.DeadlineExceeded)
+			}
+			return []byte("<p>unproved</p>"), nil
+		})
+		if err != nil || calls != want || r.Truncated || (i == 1) != errors.Is(r.DetailStop, context.DeadlineExceeded) {
+			t.Fatalf("pass %d: calls=%d stop=%v err=%v", i, calls, r.DetailStop, err)
+		}
+		if i < 3 && r.Postings[0].ListSignature != "" {
+			t.Fatal("cached a timed out or deferred detail")
+		}
+	}
+}
