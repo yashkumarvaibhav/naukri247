@@ -272,3 +272,16 @@ func TestSingleJobMetadataAndUnrelatedCreation(t *testing.T) {
 		}
 	}
 }
+
+func TestReaderPrecisionPreservesClockAndCalendar(t *testing.T) {
+	for _, tc := range []struct{ raw, precision string }{
+		{"2023-08-02", "day"}, {"2023-08-02T15:02:11", "day"}, {"2023-08-02T00:00:00Z", "instant"},
+		{"Wed, 02 Aug 2023 00:00:00 GMT", "instant"}, {"1700000000000", "instant"},
+	} {
+		var p Posting
+		p.OfferParsedDate("job.datePosted", tc.raw, PublicationTime(tc.raw))
+		if fact := p.ResolveDate(time.Time{}); fact == nil || fact.Precision != tc.precision || fact.Approximate {
+			t.Errorf("%s: %+v", tc.raw, fact)
+		}
+	}
+}

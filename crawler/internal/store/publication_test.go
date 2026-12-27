@@ -302,3 +302,19 @@ func TestCreationFirstSeenAndStrength(t *testing.T) {
 		}
 	}
 }
+
+func TestPublicationSameDayFutureInstant(t *testing.T) {
+	r := PublicationRow{FirstSeen: *platform.PublicationTime("2024-03-02T10:00:00Z"), SourceJobID: "job", title: "Developer"}
+	p := platform.Posting{SourceJobID: "job", Title: r.title}
+	p.OfferDate("jsonld.datePosted", "2024-03-02 10:01:00 UTC")
+	r.Assess(platform.Freshteam, p)
+	if r.Status != "after_first_seen" {
+		t.Fatal(r)
+	}
+	p = platform.Posting{SourceJobID: "job", Title: r.title}
+	p.OfferDate("Date_Opened", "2024-03-02")
+	r.Assess(platform.ZohoRecruit, p)
+	if !r.Eligible() {
+		t.Fatal(r)
+	}
+}
