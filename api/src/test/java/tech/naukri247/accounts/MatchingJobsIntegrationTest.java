@@ -1214,14 +1214,6 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     }
     // The visibility filter also reads this API-owned table.
     db.execute("ANALYZE app.job_actions");
-    long start = System.nanoTime();
-    var broad =
-        page(
-            person,
-            search(
-                "\"experienceMin\":null,\"experienceMax\":null,\"locations\":[],\"remoteIndia\":false",
-                null));
-    long broadMs = millisSince(start);
     long scan = System.nanoTime();
     long count =
         jobs.read.queryForObject(
@@ -1230,7 +1222,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertTrue(count >= 20_005);
     var report = new StringBuilder();
     report.append("rows=").append(count).append(" projection_ms=").append(scanMs);
-    report.append(" broad_page_ms=").append(broadMs);
+    var timings = java.nio.file.Path.of("target/surefire-reports/publication-cost.txt");
+    java.nio.file.Files.writeString(timings, report);
     try {
       for (String mode : List.of("off", "on")) {
         matchingRead.configureReady(mode);
@@ -1238,8 +1231,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         long before = System.nanoTime();
         var where = new MatchingJobsRead.Where();
         where.and("id BETWEEN 100001 AND 120005");
-        var batch =
-            matchingRead.candidates(where, FIXTURE_CAP, false, (job, text) -> rows[0]++);
+        var batch = matchingRead.candidates(where, FIXTURE_CAP, false, (job, text) -> rows[0]++);
         report.append(" candidates_").append(mode).append("_ms=").append(millisSince(before));
         assertTrue(batch.narrowed());
         assertEquals(FIXTURE_CAP, rows[0]);
@@ -1247,8 +1239,17 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     } finally {
       matchingRead.configureReady("off");
     }
-    java.nio.file.Files.writeString(
-        java.nio.file.Path.of("target/surefire-reports/publication-cost.txt"), report);
+    java.nio.file.Files.writeString(timings, report);
+    long start = System.nanoTime();
+    var broad =
+        page(
+            person,
+            search(
+                "\"experienceMin\":null,\"experienceMax\":null,\"locations\":[],\"remoteIndia\":false",
+                null));
+    long broadMs = millisSince(start);
+    report.append(" broad_page_ms=").append(broadMs);
+    java.nio.file.Files.writeString(timings, report);
     assertEquals(true, broad.get("narrowed"));
     assertEquals(FIXTURE_CAP, ((Number) broad.get("snapshotCount")).intValue());
     assertEquals("120005", slugs(broad).getFirst());
@@ -2273,7 +2274,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             withoutTimesAndCursors(
                 (ObjectNode) Profiles.JSON.readTree(post(person, filters).body()));
         matchingRead.configureReady("on");
-        try (var gate = SqlGate.counter("FROM jobs.published_ready_matching_jobs JOIN publication_keys")) {
+        try (var gate =
+            SqlGate.counter("FROM jobs.published_ready_matching_jobs JOIN publication_keys")) {
           assertEquals(
               expected,
               withoutTimesAndCursors(

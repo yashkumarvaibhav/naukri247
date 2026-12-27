@@ -180,8 +180,10 @@ final class OutageCatalog {
             && !current.confirmations().isEmpty()
             && current.refreshedAt().equals(refreshedAt);
     if (refreshedAt == null
-        || (current != null && !refreshedAt.isAfter(current.refreshedAt()) && !holdMoved && !upgrade))
-      return null;
+        || (current != null
+            && !refreshedAt.isAfter(current.refreshedAt())
+            && !holdMoved
+            && !upgrade)) return null;
     if (refreshedAt.isAfter(Instant.now())) throw new IllegalArgumentException("future refresh");
 
     try (var stream = sql.queryForStream(EXPORT_SQL, (rs, row) -> savedJob(rs), MAX_JOBS + 1)) {
