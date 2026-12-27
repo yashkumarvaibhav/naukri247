@@ -14,7 +14,7 @@ func sameFact(a, b *platform.DateFact) bool {
 // The +reposted suffix records multiple explicit days. A first-publication
 // field still proves the original even when a later publication was also seen.
 // A last-publication field alone cannot move established evidence forward.
-func lastPublicationOnly(f *platform.DateFact) bool {
+func mayBeRepost(f *platform.DateFact) bool {
 	if f == nil || strings.HasPrefix(f.Source, "original.") {
 		return false
 	}
@@ -35,18 +35,17 @@ func chooseDate(old *time.Time, prior *platform.DateFact, next *time.Time, fact 
 		return next, fact
 	}
 	if sameDate(old, next) {
-		if prior == nil || prior.Creation && fact != nil && !fact.Creation {
+		if prior == nil || fact != nil && !fact.Creation && (prior.Creation ||
+			strings.HasPrefix(fact.Source, "original.") && !strings.HasPrefix(prior.Source, "original.")) {
 			return old, fact
 		}
 		return old, prior
 	}
-	// Prefer the earlier creation over a known later republication in
-	// either input order. Ordinary job-local labels still beat creation.
-	if prior != nil && prior.Creation && lastPublicationOnly(fact) && next.After(*old) {
+	// An earlier stored creation prevents an ambiguous repost from advancing
+	// the job. Conversely, a creation-only refresh must never demote a
+	// verified posting, even when we observed multiple publication days.
+	if prior != nil && prior.Creation && mayBeRepost(fact) && next.After(*old) {
 		return old, prior
-	}
-	if fact != nil && fact.Creation && lastPublicationOnly(prior) && next.Before(*old) {
-		return next, fact
 	}
 	if fact == nil || fact.Creation && (prior == nil || !prior.Creation) {
 		return old, prior
