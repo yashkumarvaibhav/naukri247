@@ -107,26 +107,66 @@ func (r *PublicationRow) assessAt(name string, p platform.Posting, observed time
 		}
 		r.Evidence = r.Fact.Source
 	}
+	r.MatchedEdit = false
 	switch {
 	case p.SourceJobID != r.SourceJobID || titleKey(p.Title) != titleKey(r.title) || r.req != "" && p.RequisitionID != "" && r.req != p.RequisitionID:
 		r.Status = "identity_conflict"
 	case p.DateConflict:
 		r.Status = "conflict"
-	case r.Fact == nil:
-		r.Status = "unsupported"
-	case !dateAllowed(r.Proposed, r.Fact, r.FirstSeen, time.Now(), false):
-		r.Status = "after_first_seen"
 	case r.shared:
 		r.Status = "shared_review"
-	case r.Proposed != nil && name == platform.Greenhouse && strings.HasPrefix(r.Evidence, "original.") && p.LegacyDate != nil && sameDate(r.Stored, p.LegacyDate) && r.Proposed.Before(*r.Stored) && (r.SourceDate == nil || sameDate(r.SourceDate, r.Stored) || sameDate(r.SourceDate, r.Proposed)):
-		r.Status = "correct_edit"
-	case r.Stored != nil && r.SourceDate != nil && !sameDate(r.Stored, r.SourceDate):
-		r.Status = "conflict"
-	case sameDate(r.Stored, r.Proposed) && sameDate(r.SourceDate, r.Proposed) && r.Proposed != nil && r.StoredFact == nil && r.SourceFact == nil && !r.Fact.Creation:
-		r.Status = "unchanged"
 	default:
-		r.Status = r.change()
+		r.MatchedEdit = (name == platform.Greenhouse || name == platform.CareerPage) &&
+			p.LegacyDate != nil && sameDate(r.Stored, p.LegacyDate) && sameDate(r.SourceDate, r.Stored) &&
+			(r.StoredFact == nil || excludedLegacy(r.StoredFact)) && (r.SourceFact == nil || excludedLegacy(r.SourceFact))
+		r.Status = r.assessProof(name, p)
 	}
+}
+
+func (r *PublicationRow) assessProof(name string, p platform.Posting) string {
+	if r.Fact == nil {
+		switch {
+		case knownEdit(r.StoredFact):
+			return "edit_only"
+		case r.MatchedEdit && excludedLegacy(r.StoredFact) && excludedLegacy(r.SourceFact):
+			// Retain the raw value. This writes only an exclusion, never an
+			// edit-derived posting or an invented discovery date.
+			r.Evidence = "legacy.careerpage.edit"
+			if name == platform.Greenhouse {
+				r.Evidence = "legacy.greenhouse.updated_at"
+			}
+			r.Fact = &platform.DateFact{Kind: "first_seen", Source: r.Evidence, Precision: "instant"}
+			r.Proposed = r.Stored
+			return "mark_edit"
+		case excludedLegacy(r.StoredFact):
+			return "review_legacy"
+		default:
+			return "unsupported"
+		}
+	}
+	if !dateAllowed(r.Proposed, r.Fact, r.FirstSeen, time.Now(), false) {
+		return "after_first_seen"
+	}
+	if r.Proposed != nil && !mayBeRepost(r.Fact) {
+		if r.MatchedEdit || knownEdit(r.StoredFact) && sameDate(r.Stored, r.SourceDate) {
+			return "correct_edit"
+		}
+		// Retain the older Greenhouse correction path for source facts
+		// missing before 045, only with a matching edit and original field.
+		if name == platform.Greenhouse && r.StoredFact == nil && r.SourceFact == nil &&
+			strings.HasPrefix(r.Evidence, "original.") && p.LegacyDate != nil && sameDate(r.Stored, p.LegacyDate) &&
+			r.Proposed.Before(*r.Stored) && (r.SourceDate == nil || sameDate(r.SourceDate, r.Proposed)) {
+			return "correct_edit"
+		}
+	}
+	if r.Stored != nil && r.SourceDate != nil && !sameDate(r.Stored, r.SourceDate) {
+		return "conflict"
+	}
+	if r.Proposed != nil && sameDate(r.Stored, r.Proposed) && sameDate(r.SourceDate, r.Proposed) &&
+		r.StoredFact == nil && r.SourceFact == nil && !r.Fact.Creation && r.Fact.Precision == "unknown" {
+		return "unchanged"
+	}
+	return r.change()
 }
 
 func (r PublicationRow) change() string {
@@ -144,6 +184,12 @@ func (r PublicationRow) change() string {
 	if !sameDate(at, r.Proposed) || !sameFact(f, r.Fact) {
 		return "conflict"
 	}
+	if excludedLegacy(r.StoredFact) {
+		return "verify_legacy"
+	}
+	if r.Stored != nil && sameDate(r.Stored, r.Proposed) && sameDate(r.SourceDate, r.Proposed) {
+		return "verify_legacy"
+	}
 	if r.Stored != nil && !sameDate(r.Stored, r.Proposed) {
 		if r.StoredFact == nil && !r.StoredAfterFirstSeen {
 			return "conflict"
@@ -157,7 +203,11 @@ func (r PublicationRow) change() string {
 }
 
 func (r PublicationRow) Eligible() bool {
-	return r.Status == "fill" || r.Status == "correct_edit" || r.Status == "earlier" || r.Status == "stronger"
+	switch r.Status {
+	case "fill", "correct_edit", "earlier", "stronger", "verify_legacy", "mark_edit":
+		return true
+	}
+	return false
 }
 
 // PlanPublication projects the whole employer's creation-day totals after
@@ -262,7 +312,11 @@ func (s *Store) ApplyPublicationWindow(ctx context.Context, rows []PublicationRo
 			if !r.Eligible() {
 				continue
 			}
-			if r.BoardID != rows[0].BoardID || !dateAllowed(r.Proposed, r.Fact, r.FirstSeen, time.Now(), false) {
+			valid := dateAllowed(r.Proposed, r.Fact, r.FirstSeen, time.Now(), false)
+			if r.Status == "mark_edit" {
+				valid = r.MatchedEdit && knownEdit(r.Fact) && excludedLegacy(r.StoredFact) && excludedLegacy(r.SourceFact) && sameDate(r.Stored, r.Proposed) && sameDate(r.Stored, r.SourceDate)
+			}
+			if r.BoardID != rows[0].BoardID || !valid {
 				return errors.New("invalid publication proposal")
 			}
 			if batch == 0 {
@@ -339,7 +393,7 @@ func CountPublication(system string, rows []PublicationRow) PublicationCounts {
 		c.Evidence[evidence]++
 		c.Status[r.Status]++
 		switch r.Status {
-		case "conflict", "identity_conflict", "duplicate", "after_first_seen", "shared_review":
+		case "conflict", "identity_conflict", "duplicate", "after_first_seen", "shared_review", "review_legacy":
 			c.Conflicts++
 		}
 		if r.StoredAfterFirstSeen {
