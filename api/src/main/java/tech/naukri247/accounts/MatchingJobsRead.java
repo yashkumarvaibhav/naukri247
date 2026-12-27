@@ -199,6 +199,15 @@ final class MatchingJobsRead {
 
   record BrowseOpening(Matching.JobOpening opening, long text) {}
 
+  // Constrain each barrier view independently. The planner cannot always push
+  // the ranked ID restriction across the joins, especially with a lateral seek.
+  private static final String PAGE_DATES =
+      "WITH page_dates AS MATERIALIZED (SELECT id,"
+          + Publication.COLUMNS
+          + " FROM "
+          + Publication.PROJECTION
+          + " WHERE id = ANY (?::bigint[])) ";
+
   List<BrowseOpening> browseOpenings(Long[] ids, boolean texts) {
     return browseOpenings(ids, texts, false);
   }
@@ -206,13 +215,14 @@ final class MatchingJobsRead {
   List<BrowseOpening> browseOpenings(Long[] ids, boolean texts, boolean combined) {
     if (ids.length == 0 || ids.length > Jobs.PAGE) return List.of();
     return read.query(
-        "SELECT id,locations,experience_min,experience_max,posting,"
+        PAGE_DATES
+            + "SELECT id,locations,experience_min,experience_max,posting,"
             + facts(texts, combined)
             + " FROM "
             + currentView()
-            + Publication.JOIN
-            + " WHERE id = ANY (?::bigint[])",
+            + " JOIN page_dates USING (id) WHERE id = ANY (?::bigint[])",
         (rs, i) -> new BrowseOpening(opening(rs, combined), text(rs, texts)),
+        new SqlArrayValue("bigint", (Object[]) ids),
         new SqlArrayValue("bigint", (Object[]) ids));
   }
 
@@ -277,10 +287,12 @@ final class MatchingJobsRead {
             : view;
     var args = new ArrayList<Object>();
     args.add(new SqlArrayValue("bigint", (Object[]) remaining));
+    args.add(new SqlArrayValue("bigint", (Object[]) remaining));
     args.addAll(filters.args);
     args.add(Jobs.PAGE + 1);
     return read.query(
-        "SELECT "
+        PAGE_DATES
+            + "SELECT "
             + Jobs.CARD_COLUMNS
             + ",published.fresher_reason,published.last_checked_at"
             + ","
@@ -290,8 +302,7 @@ final class MatchingJobsRead {
             + " FROM unnest(?::bigint[]) WITH ORDINALITY AS ranked(id, ord)"
             + " JOIN "
             + source
-            + " AS p USING (id)"
-            + Publication.JOIN
+            + " AS p USING (id) JOIN page_dates USING (id)"
             + " CROSS JOIN LATERAL (SELECT fresher_reason,last_checked_at"
             + " FROM jobs.published_jobs WHERE id=p.id LIMIT 1) AS published"
             + filters.sql

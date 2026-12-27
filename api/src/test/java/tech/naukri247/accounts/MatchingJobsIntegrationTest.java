@@ -1240,6 +1240,12 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       matchingRead.configureReady("off");
     }
     java.nio.file.Files.writeString(timings, report);
+    long[] ranked = LongStream.rangeClosed(100001, 120000).toArray();
+    long seek = System.nanoTime();
+    var visible = matchingRead.page(ranked, 0, new MatchingJobsRead.Where(), false);
+    assertEquals(Jobs.PAGE + 1, visible.size());
+    report.append(" seek_ms=").append(millisSince(seek));
+    java.nio.file.Files.writeString(timings, report);
     long start = System.nanoTime();
     var broad =
         page(
@@ -1265,6 +1271,11 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(false, narrow.get("narrowed"));
     assertEquals(Set.of("100001", "100002"), Set.copyOf(slugs(narrow)));
     assertNull(narrow.get("next"));
+    long browse = System.nanoTime();
+    var all = jobs.list(person.id, Jobs.query(null, null, null, null, null, null, null, null, null));
+    assertEquals(Jobs.PAGE, all.rows().size());
+    report.append(" browse_ms=").append(millisSince(browse));
+    java.nio.file.Files.writeString(timings, report);
   }
 
   @Test
