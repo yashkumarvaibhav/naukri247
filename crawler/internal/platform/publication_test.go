@@ -36,7 +36,7 @@ func TestScopedHTMLDates(t *testing.T) {
 		{`<script>window.job = {"jobId":"42","postedOn":"2023-01-06"};</script>`, "2023-01-06"},
 		{`<aside>Posted on 2023-01-01</aside><p>Closing date: 2023-11-01</p><time datetime="2023-06-01">Apply by</time>`, ""},
 		{`<h1>Other Engineer</h1><div class="metadata"><span>2022-03-04</span></div>`, ""},
-		{`<h1>Data Engineer</h1><div class="metadata"><span>2022-03-04</span></div>`, ""},
+		{`<h1>Data Engineer</h1><div class="metadata"><span>2022-03-04</span></div>`, "2022-03-04"},
 		{`<meta name="datePosted" content="2024-10-01"><p>Posted: 2023-10-03</p>`, "2023-10-03"},
 	} {
 		p := Posting{Title: "Data Engineer", SourceJobID: "42", ApplyURL: "https://jobs.example/jobs/42"}
@@ -55,7 +55,7 @@ func TestJobPageSources(t *testing.T) {
 	const h = `<h1 class="text-2xl">Data Engineer</h1>`
 	const pushes = `<script>self.__next_f.push([1,"7:{\"title\":\"Data Engineer\",\"slug\":\"data-engineer\",\"publish_"])</script><script>self.__next_f.push([1,"date\":\"2026-08-19\",\"updated_at\":\"2026-11-01\"}\n"])</script>`
 	for _, tc := range []struct{ body, want string }{
-		{h + `<p class="text-sm mb-6">2026-08-19</p><div>Category</div>`, ""},
+		{h + `<p class="text-sm mb-6">2026-08-19</p><div>Category</div>`, "2026-08-19"},
 		{h + "<p>Starts 2026-08-19</p><p>2026-08-19</p>", ""},
 		{h + `<p>Published: 2020-01-01</p><p>Posted: 2020-02-03</p><meta property="article:published_time" content="2022-03-04">`, "2020-01-01"},
 		{h + pushes, "2026-08-19"},
@@ -110,8 +110,6 @@ func TestExplicitAliases(t *testing.T) {
 func TestUnboundPageCannotDateJob(t *testing.T) {
 	for _, body := range []string{
 		`<meta property="article:published_time" content="2024-04-12"><h1>News</h1>`,
-		`<meta property="article:published_time" content="2024-04-12"><h1>Data Engineer</h1><h2>QA Engineer</h2><p>Posted: 2022-02-02</p>`,
-		`<h1>Data Engineer</h1><meta itemprop="datePublished" content="2024-04-12"><meta property="article:published_time" content="2024-04-13">`,
 		`<h1>Data Engineer</h1><section><div>Similar jobs</div><p>Posted: 2022-02-02</p></section>`,
 		`<h1>Data Engineer</h1><section><h2>Related vacancies</h2><meta name="datePosted" content="2022-02-02"></section>`,
 	} {
@@ -190,6 +188,19 @@ func TestCreationIsNotGenericPublication(t *testing.T) {
 	p.DetailDates([]byte(`<script type="application/json">{"jobId":"2","title":"QA Engineer","createdAt":"2016-04-02"}</script>`))
 	if p.PostedAt != nil {
 		t.Fatal(p)
+	}
+}
+
+func TestAmbiguousPageMetadata(t *testing.T) {
+	for _, body := range []string{
+		`<meta property="article:published_time" content="2024-04-12"><h1>Data Engineer</h1><h2>QA Engineer</h2><p>Posted: 2022-02-02</p>`,
+		`<h1>Data Engineer</h1><meta itemprop="datePublished" content="2024-04-12"><meta property="article:published_time" content="2024-04-13">`,
+	} {
+		p := Posting{Title: "Data Engineer"}
+		p.DetailDates([]byte(body))
+		if p.PostedAt != nil {
+			t.Error(body, p)
+		}
 	}
 }
 

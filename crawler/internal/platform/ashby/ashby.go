@@ -154,13 +154,8 @@ func (j ashJob) posting() platform.Posting {
 			Text: s.Location, City: s.Address.Postal.City, Region: s.Address.Postal.Region, Country: s.Address.Postal.Country,
 		})
 	}
-	if p.DateEvidence == "" {
-		p.PostedAt = nil
+	if p.PostedAt == nil {
+		j.ApplyDates(&p)
 	}
-	var legacy string
-	if json.Unmarshal(j.PublishedDate, &legacy) == nil {
-		p.OfferDate("ashby.publishedDate", legacy)
-	}
-	j.ApplyDates(&p)
 	return p
 }

@@ -107,11 +107,7 @@ func wordpressPublication(p *platform.Posting, m map[string]any) {
 		gmt += "Z"
 	}
 	if t := platform.PublicationTime(gmt); t != nil {
-		local := platform.PublicationTime(field("date"))
-		if local != nil && (t.Sub(*local) > 36*time.Hour || local.Sub(*t) > 14*time.Hour) {
-			return
-		}
-		p.OfferDate("wordpress.date_gmt", gmt)
+		p.OfferTime("wordpress.date_gmt", t)
 	} else {
 		p.OfferDate("wordpress.date", field("date"))
 	}
@@ -271,8 +267,8 @@ func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool)
 	if wordpress {
 		wordpressPublication(&p, m)
 	}
-	p.LabelledDates(htmltext.ToText(p.DescriptionHTML))
-
+	p.LabelledDates(p.DescriptionPlain)
+	p.OfferDate("careerpage.createdAt", f.first("createdat"))
 	// Structural row evidence is separate from publication evidence.
 	if p.PostedAt != nil || f.first("createdat", "created", "createdon", "updatedat", "updated", "updatedon", "postdate", "postingdate", "startdate", "date", "modified", "modifiedat", "lastmodified", "lastupdated") != "" {
 		fieldCount++

@@ -42,7 +42,8 @@ func (p *Posting) PublicationFields(prefix string, fields map[string]any) {
 	}
 }
 
-// Only matched posting records may supply a publication.
+// Carry the creation fallback only for matching employer career records.
+// Generic ATS state and unrelated objects cannot grant it.
 type jobState struct {
 	*Posting
 	ownCareer bool
@@ -95,9 +96,11 @@ func (p jobState) stateDate(v any, depth int, jobRecord bool) {
 		}
 		titleMatch := title != "" && strings.EqualFold(title, p.Title)
 		identified := matchID || matchURL || matchSlug && titleMatch || titleMatch && id == "" && addr == "" && slug == "" && (typ == "JobPosting" || val("jobTitle", "job_title") != "" || p.ownCareer && jobRecord)
-		if (typ == "" || typ == "JobPosting" || typ == "https://schema.org/JobPosting") && (title == "" || titleMatch) && (slug == "" || matchSlug) && (addr == "" || matchURL) && (id == "" || matchID) && identified {
+		if (typ == "" || typ == "JobPosting" || typ == "https://schema.org/JobPosting") && (title == "" || titleMatch) && (slug == "" || matchSlug) && (addr == "" || matchURL) && identified {
 			p.PublicationFields("state.", x)
-
+			if p.ownCareer && (titleMatch || matchID) {
+				p.OfferDate("careerpage.createdAt", val("createdAt", "created_at"))
+			}
 		}
 		for key, child := range x {
 			switch strings.ToLower(key) {

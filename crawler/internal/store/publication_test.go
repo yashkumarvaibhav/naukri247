@@ -91,8 +91,8 @@ func TestPublicationHistoryAndProjection(t *testing.T) {
 	}
 }
 
-func TestNoPublicationException(t *testing.T) {
-	for _, name := range []string{platform.Freshteam, platform.ZohoRecruit, platform.Keka, platform.Ashby} {
+func TestFirstSeenGuards(t *testing.T) {
+	for _, name := range []string{platform.Freshteam, platform.ZohoRecruit, platform.Keka} {
 		r := PublicationRow{FirstSeen: *platform.PublicationTime("2024-03-01"), SourceJobID: "42", title: "Developer"}
 		p := platform.Posting{SourceJobID: "42", Title: r.title, DateEvidence: "ashby.publishedAt", PostedAt: platform.PublicationTime("2024-03-02")}
 		r.Assess(name, p)

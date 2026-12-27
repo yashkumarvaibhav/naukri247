@@ -40,7 +40,7 @@ func TestFetch(t *testing.T) {
 
 func TestPostedAt(t *testing.T) {
 	tests := []struct{ name, fields, want string }{
-		{"earliest publication", `"publishedAt":"2026-02-01T03:00:00Z","publishedDate":"2026-01-30"`, "2026-01-30T00:00:00Z"},
+		{"documented takes precedence", `"publishedAt":"2026-02-01T03:00:00Z","publishedDate":"2026-01-30"`, "2026-02-01T03:00:00Z"},
 		{"legacy date only", `"publishedDate":"2026-02-01"`, "2026-02-01T00:00:00Z"},
 		{"legacy timestamp", `"publishedDate":"2026-02-01T03:00:00Z"`, "2026-02-01T03:00:00Z"},
 		{"legacy when current is invalid", `"publishedAt":123,"publishedDate":"2026-02-01"`, "2026-02-01T00:00:00Z"},

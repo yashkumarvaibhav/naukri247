@@ -117,6 +117,9 @@ func (j lvJob) posting() platform.Posting {
 	}
 	p.OfferDate("lever.publishedAt", string(j.PublishedAt))
 	j.ApplyDates(&p)
+	if p.PostedAt == nil && !p.DateConflict {
+		p.OfferDate("lever.createdAt", string(j.CreatedAt))
+	}
 	locs := j.Categories.AllLocations
 	if len(locs) == 0 && j.Categories.Location != "" {
 		locs = []string{j.Categories.Location}

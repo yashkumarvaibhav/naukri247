@@ -102,7 +102,7 @@ func (p *Posting) OfferTime(kind string, t *time.Time) {
 }
 
 func (p *Posting) offer(kind string, t *time.Time, precision string) {
-	if t == nil || kind == "lever.createdAt" || kind == "careerpage.createdAt" || kind == "heading.date" {
+	if t == nil || p.DateEvidence == "ashby.publishedAt" {
 		return
 	}
 	const suffix = "+reposted"
@@ -120,7 +120,7 @@ func (p *Posting) offer(kind string, t *time.Time, precision string) {
 		p.PostedAt = nil
 		return
 	}
-	if p.PostedAt == nil {
+	if p.PostedAt == nil || incoming == "ashby.publishedAt" {
 		p.PostedAt, p.DateEvidence, p.datePrecision = t, kind, precision
 		return
 	}
@@ -188,7 +188,7 @@ func (p *Posting) LabelledDates(text string) {
 func (p *Posting) labelLines(text, source string) {
 	for line := range strings.SplitSeq(text, "\n") {
 		line = strings.Join(strings.Fields(line), " ")
-		if otherJobs.MatchString(line) {
+		if source != "label" && otherJobs.MatchString(line) {
 			break
 		}
 		if m := labelledDay.FindStringSubmatch(line); m != nil {
