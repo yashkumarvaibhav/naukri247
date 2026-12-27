@@ -1,6 +1,7 @@
 package careerpage
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -234,5 +235,28 @@ func TestSameLabelDifferentActionURLs(t *testing.T) {
 	})
 	if len(r.Postings) != 2 || r.Truncated || r.Postings[0].SourceJobID == r.Postings[1].SourceJobID {
 		t.Fatal(r)
+	}
+}
+
+func TestCardContextStopsRead(t *testing.T) {
+	for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
+		list := actionCard("Data Engineer", "/jobs/1", "Apply") +
+			actionCard("Backend Engineer", "/jobs/2", "Apply") +
+			actionCard("Software Engineer", "/jobs/3", "Apply")
+		lists, details := 0, 0
+		r, err := (Source{}).read(board("page"), func(u string) ([]byte, error) {
+			if u == base {
+				lists++
+				return []byte(list), nil
+			}
+			details++
+			if details == 2 {
+				return nil, fmt.Errorf("second job: %w", cause)
+			}
+			return []byte("<h1>Data Engineer</h1>"), nil
+		})
+		if !errors.Is(err, cause) || lists != 1 || details != 2 || len(r.Postings) != 0 {
+			t.Fatalf("want %v, got %v lists=%d details=%d jobs=%d", cause, err, lists, details, len(r.Postings))
+		}
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -154,5 +155,40 @@ func TestCareerCardSecondPageStop(t *testing.T) {
 				t.Fatalf("%s failures=%v output=%s", sum.String(), sum.Failures, out.String())
 			}
 		})
+	}
+}
+
+func TestCardStopSharedWithLatePass(t *testing.T) {
+	var details atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			_, _ = io.WriteString(w, "User-agent: *\nDisallow: /jobs/blocked\n")
+		case "/work", "/later":
+			id := "blocked"
+			if r.URL.Path == "/later" {
+				id = "open"
+			}
+			_, _ = fmt.Fprintf(w, `<article><h3>Data Engineer</h3><p>Location: Pune</p><p>Full time</p><a href="/jobs/%s">Apply</a></article>`, id)
+		case "/jobs/open":
+			details.Add(1)
+		default:
+			t.Errorf("unexpected path %s", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	ctx := platform.WithBaseURL(context.Background(), srv.URL)
+	opt := Options{Client: httpclient.New(httpclient.Options{HostRPS: 1000, Sleep: func(context.Context, time.Duration) error { return nil }}), careerDetails: new(sync.Map)}
+	for i, domain := range []string{"violet.example", "violet.example", "iris.example"} {
+		path := "/work"
+		if i > 0 {
+			opt.latePass = true
+			path = "/later"
+		}
+		b := seed.Board{Company: domain, Domain: domain, Platform: platform.CareerPage, Site: "page", Token: "https://" + domain + path, IndiaBased: true}
+		r := crawlOne(ctx, opt, b, nil)
+		if !r.ok || r.retryErr != nil || details.Load() != []int32{0, 0, 1}[i] {
+			t.Fatalf("pass %d: %s details=%d", i, r.line, details.Load())
+		}
 	}
 }
