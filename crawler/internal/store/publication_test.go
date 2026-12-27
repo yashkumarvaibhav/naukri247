@@ -499,3 +499,122 @@ func TestOriginalPublicationRecoveryAndRepeat(t *testing.T) {
 		t.Fatal(ok, err)
 	}
 }
+
+// Losing a confirmed job is different from retracting a mistaken creation.
+// Use the real two-miss path, including a 304 for the second confirmation.
+func TestCreationClusterSurvivesExpiry(t *testing.T) {
+	defer publicationFailure(t)
+	st := testStore(t)
+	ctx := t.Context()
+	in := quillBoard(t, st, platform.Lever)
+	b := seed.Board{Company: in.Company, Domain: "quill.test", Platform: in.Platform, Token: "quill"}
+	var posts []Posting
+	for i := 1; i <= 6; i++ {
+		p := quillJob(i, fmt.Sprintf("Engineer %d", i))
+		p.ApplyNorm = p.ApplyURL
+		var src platform.Posting
+		if i == 6 {
+			src.OfferDate("original.firstPublishedAt", "2024-05-01")
+		} else {
+			src.OfferDate("lever.createdAt", "2024-05-01")
+		}
+		p.PostedAt, p.DateFact = src.PostedAt, src.ResolveDate(time.Time{})
+		posts = append(posts, p)
+	}
+	check := func(want int) {
+		t.Helper()
+		var ok bool
+		err := st.pool.QueryRow(ctx, `SELECT count(*)=$1+1 AND count(*) FILTER(WHERE creation_cluster AND date_kind='online_since'
+ AND raw_posted_at='2024-05-01'::timestamptz AND date_source='lever.createdAt'
+ AND effective_posted_at IS NULL AND NOT newness_eligible AND NOT freshness_eligible AND NOT posted_within_eligible)=$1
+ AND count(*) FILTER(WHERE NOT creation_cluster AND date_source='original.firstPublishedAt' AND newness_eligible)=1
+ FROM jobs.published_job_dates`, want).Scan(&ok)
+		if err != nil || !ok {
+			t.Fatal(want, ok, err)
+		}
+		// Only one source in each preview. None of the other members is in scope.
+		var after int64
+		clustered := 0
+		for range want + 1 {
+			rows, err := st.StoredPublication(ctx, b, in.BoardID, after, 1, false)
+			if err != nil || len(rows) != 1 {
+				t.Fatal(rows, err)
+			}
+			if rows[0].CreationCluster && rows[0].EffectiveKind == "online_since" {
+				clustered++
+			}
+			after = rows[0].SourceID
+		}
+		if clustered != want {
+			t.Fatalf("preview found %d clustered jobs, want %d", clustered, want)
+		}
+	}
+	applyQuill(t, st, in, posts...)
+	check(5)
+	for _, want := range []int{4, 3} {
+		posts = posts[1:]
+		if r := applyQuill(t, st, in, posts...); r.Expired != 0 {
+			t.Fatal(r)
+		}
+		check(want + 1)
+		confirm := in
+		confirm.NotModified = true
+		if r := applyQuill(t, st, confirm); r.Expired != 1 {
+			t.Fatal(r)
+		}
+		check(want)
+		applyQuill(t, st, in, posts...)
+		check(want)
+	}
+}
+
+// An intentional correction of a bad vote must undo its effect even if
+// a different member of the group has expired in the meantime.
+func TestCreationClusterUndoAfterAnotherExpiry(t *testing.T) {
+	defer publicationFailure(t)
+	st := testStore(t)
+	ctx := t.Context()
+	in := quillBoard(t, st, platform.Lever)
+	b := seed.Board{Company: in.Company, Domain: "quill.test", Platform: in.Platform, Token: "quill"}
+	var posts []Posting
+	for i := 1; i <= 5; i++ {
+		p := quillJob(i, fmt.Sprintf("Developer %d", i))
+		p.ApplyNorm = p.ApplyURL
+		if i < 5 {
+			var src platform.Posting
+			src.OfferDate("lever.createdAt", "2024-04-01")
+			p.PostedAt, p.DateFact = src.PostedAt, src.ResolveDate(time.Time{})
+		}
+		posts = append(posts, p)
+	}
+	applyQuill(t, st, in, posts...)
+	rows, err := st.PublicationWindow(ctx, b, in.BoardID, 0, 5)
+	if err != nil || len(rows) != 5 {
+		t.Fatal(err)
+	}
+	rows = rows[4:]
+	src := platform.Posting{Title: posts[4].Title, SourceJobID: posts[4].SourceJobID}
+	src.OfferDate("lever.createdAt", "2024-04-01")
+	rows[0].Assess(in.Platform, src)
+	if err := st.ApplyPublicationWindow(ctx, rows); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		applyQuill(t, st, in, posts[1:]...)
+	}
+	var clustered int
+	if err := st.pool.QueryRow(ctx, "SELECT count(*) FROM jobs.published_job_dates WHERE creation_cluster").Scan(&clustered); err != nil || clustered != 4 {
+		t.Fatal(clustered, err)
+	}
+	n, err := st.UndoPublication(ctx, in.BoardID, rows[0].BatchID)
+	if err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	var ok bool
+	err = st.pool.QueryRow(ctx, `SELECT count(*)=4 AND bool_and(NOT creation_cluster)
+ AND count(*) FILTER(WHERE newness_eligible)=3
+ AND count(*) FILTER(WHERE date_kind='first_seen' AND NOT newness_eligible)=1 FROM jobs.published_job_dates`).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+}
