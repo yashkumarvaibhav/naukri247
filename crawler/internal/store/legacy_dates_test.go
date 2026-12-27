@@ -208,3 +208,98 @@ func TestIndiaDayPreservesLiteralAndInstant(t *testing.T) {
 		}
 	}
 }
+
+func TestLegacyMatchingAndUnchangedCrawl(t *testing.T) {
+	defer publicationFailure(t)
+	st := legacyDates(t)
+	ctx := t.Context()
+	in := ApplyInput{CompanyID: 1, BoardID: 1, Company: "Quill Orchard", Platform: platform.Greenhouse, Truncated: true}
+	post := quillJob(1, "Engineer 1")
+	post.ApplyURL = "https://quill.test/jobs/1"
+	post.ApplyNorm = post.ApplyURL
+	for range 2 {
+		applyQuill(t, st, in, post)
+		expectLegacy(t, st, 1, "first_seen", "2024-05-02", false, false)
+	}
+	var proof platform.Posting
+	proof.OfferDate("original.first_published", "2024-02-10T18:30:00Z")
+	post.PostedAt, post.DateFact = proof.PostedAt, proof.ResolveDate(time.Time{})
+	applyQuill(t, st, in, post)
+	expectLegacy(t, st, 1, "posted", "2024-02-11", true, false)
+	proof = platform.Posting{}
+	proof.OfferDate("published_at", "2024-04-01")
+	post.PostedAt, post.DateFact = proof.PostedAt, proof.ResolveDate(time.Time{})
+	applyQuill(t, st, in, post)
+	expectLegacy(t, st, 1, "posted", "2024-02-11", true, false)
+	if _, err := st.pool.Exec(ctx, "UPDATE jobs.job_sources SET missed_runs=1 WHERE job_id=3 AND board_id=5"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ApplyBoard(ctx, ApplyInput{BoardID: 5, CompanyID: 1, Platform: platform.Ashby, NotModified: true}); err != nil {
+		t.Fatal(err)
+	}
+	expectLegacy(t, st, 3, "posted", "2024-02-02", true, false)
+}
+
+func TestLegacyMixedPreviewAndReproof(t *testing.T) {
+	defer publicationFailure(t)
+	st := legacyDates(t)
+	ctx := t.Context()
+	b := seed.Board{Company: "Quill Orchard", Domain: "quill.test", Platform: platform.CareerPage, Token: "https://quill.test/careers", Site: "json", Tenant: "https://quill.test/jobs"}
+	rows, err := st.StoredPublication(ctx, b, 3, 0, 2, false)
+	if err != nil || len(rows) != 2 || rows[0].Status != "review_legacy" || rows[0].EffectiveKind != "first_seen" {
+		t.Fatal(rows, err)
+	}
+	for i := range rows {
+		r := &rows[i]
+		p := platform.Posting{Title: r.title, SourceJobID: r.SourceJobID, ApplyURL: r.ApplyNorm}
+		if i == 0 {
+			p.LegacyDate = r.Stored
+			p.OfferDate("postingdate", "2024-03-02")
+		} else {
+			p.OfferDate("dateposted", "2024-02-01T18:30:00Z")
+		}
+		r.Assess(b.Platform, p)
+		if !r.Eligible() {
+			t.Fatal(i, r)
+		}
+	}
+	if err := st.ApplyPublicationWindow(ctx, rows); err != nil {
+		t.Fatal(err)
+	}
+	expectLegacy(t, st, 4, "posted", "2024-03-02", true, false)
+	expectLegacy(t, st, 5, "posted", "2024-02-02", true, false)
+	if n, err := st.UndoPublication(ctx, 3, rows[0].BatchID); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+	expectLegacy(t, st, 4, "first_seen", "2024-05-02", false, false)
+	expectLegacy(t, st, 5, "first_seen", "2024-05-02", false, false)
+}
+
+func TestSameStampRecoveryRecordsEvidence(t *testing.T) {
+	defer publicationFailure(t)
+	st := legacyDates(t)
+	ctx := t.Context()
+	b := seed.Board{Company: "Quill Orchard", Domain: "quill.test", Platform: platform.Ashby, Token: "quill"}
+	rows, err := st.PublicationWindow(ctx, b, 5, 13, 1)
+	if err != nil || len(rows) != 1 {
+		t.Fatal(err)
+	}
+	p := platform.Posting{Title: "Engineer 14", SourceJobID: "14"}
+	p.OfferDate("ashby.publishedAt", "2024-02-01T18:30:00Z")
+	rows[0].Assess(b.Platform, p)
+	if !rows[0].Eligible() {
+		t.Fatal(rows)
+	}
+	if err := st.ApplyPublicationWindow(ctx, rows); err != nil {
+		t.Fatal(err)
+	}
+	var ok bool
+	err = st.pool.QueryRow(ctx, `SELECT date_source='ashby.publishedAt' AND date_precision='instant' AND publication_instant=raw_posted_at FROM jobs.published_job_dates WHERE id=14`).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if n, err := st.UndoPublication(ctx, 5, rows[0].BatchID); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	expectLegacy(t, st, 14, "posted", "2024-02-02", true, false)
+}
