@@ -533,7 +533,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
             testCatalog.latest().legacyDigest(), fallback.getHeader("X-Naukri247-Snapshot-SHA256"));
         request.header("X-Naukri247-Publication", "2");
         response = mvc.perform(request).andReturn().getResponse();
-        assertEquals(testCatalog.latest().digest(), response.getHeader("X-Naukri247-Snapshot-SHA256"));
+        assertEquals(
+            testCatalog.latest().digest(), response.getHeader("X-Naukri247-Snapshot-SHA256"));
         assertArrayEquals(testCatalog.latest().payload(), response.getContentAsByteArray());
         assertTrue(response.getContentAsString().contains("\"publication\""));
         assertEquals(401, get("/api/jobs/outage/catalog", null).statusCode());
@@ -1124,6 +1125,23 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   void publicationGrantsAreColumnOnly() throws Exception {
     String verify = Files.readString(Path.of("verify-publication-role.sql"));
     db.execute(verify);
+    for (String relation :
+        List.of(
+            "legacy_source_dates",
+            "legacy_job_dates",
+            "job_date_basis",
+            "creation_day_counts",
+            "expired_creation_counts",
+            "creation_clusters",
+            "publication_undo")) {
+      assertEquals(
+          false,
+          db.queryForObject(
+              "SELECT has_any_column_privilege(current_user,?::regclass,'SELECT')",
+              Boolean.class,
+              "jobs." + relation),
+          relation);
+    }
     try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"))) {
       JobSeed.publicationAccess(c, false);
       try {

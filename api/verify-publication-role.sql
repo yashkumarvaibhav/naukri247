@@ -5,7 +5,17 @@ DECLARE
     'first_seen_at','after_first_seen','creation_cluster','effective_posted_at',
     'posted_within_eligible','freshness_eligible','newness_eligible','date_period'];
 BEGIN
+  -- Earlier variants of 048 have the same public columns but different calendar
+  -- and legacy semantics. Require the final private objects without selecting them.
   IF current_user <> 'naukri247_api'
+     OR NOT has_schema_privilege(current_user,'jobs','USAGE')
+     OR has_schema_privilege(current_user,'jobs','CREATE')
+     OR EXISTS (SELECT FROM unnest(ARRAY['legacy_source_dates','legacy_job_dates','job_date_basis',
+             'creation_day_counts','expired_creation_counts','creation_clusters','publication_undo'])
+          AS private_relation(name)
+          WHERE to_regclass('jobs.' || name) IS NULL)
+     OR to_regprocedure('jobs.retain_creation_count()') IS NULL
+     OR NOT has_function_privilege(current_user,'jobs.prune_job_closures(timestamptz)','EXECUTE')
      OR (SELECT array_agg(attname::text ORDER BY attnum) FROM pg_attribute
          WHERE attrelid='jobs.published_job_dates'::regclass AND attnum>0 AND NOT attisdropped
            AND has_column_privilege(current_user,attrelid,attnum,'SELECT')) IS DISTINCT FROM expected
