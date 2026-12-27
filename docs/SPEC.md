@@ -327,8 +327,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Roll out the API with the existing Worker first, then the updated Worker, then the corrected
   writer. The updated Worker requests `X-Naukri247-Publication: 2`. Absent, unknown or earlier
   reader versions receive the strict ten-field row. Keep the v1 envelope and accept old files.
-  Both representations share the hold fence and have individual response digests. Upgrade old data at the next successful export without
-  changing the qualifying refresh timestamp.
+  Both representations share the hold fence and have individual response digests.
+  Upgrade old data at the next successful export without changing the qualifying refresh timestamp.
 
 ## 4. Crawler (milestone M1)
 

@@ -18,6 +18,10 @@ not verify the changes below.
 - `e788987` covers the old file upgrade, tracker, UTC filters and a simulated
   digest checkpoint. `f4116ee` and `7817b29` add the corrected outage reader
   capability while preserving the strict response for older Workers.
+- `176ffb0` checks the revised private relations are installed and unavailable
+  to the API. `fb07bb1` and `7e9ee3b` cover the missing null field on live
+  responses and India-day parity with timestamp-only clients. Outage files
+  still require the exact row shape, including the nullable `postedAt` key.
 
 ### Next authorized Actions session
 
