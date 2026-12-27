@@ -1,6 +1,8 @@
 # Career cards and publication dates
 
 ## Progress
+- 2026-12-27 — Continuing from `05fc0b8`. Added seven anonymized HTML layouts and regression checks before reader changes. Embedded job subtrees are reinserted into their original list positions.
+
 
 - 2026-12-27 — Request timeouts after `46bd70e`. Test-first `f9f46b5` passed
   static checks and failed at the test step in [Actions 52031444385](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52031444385).
