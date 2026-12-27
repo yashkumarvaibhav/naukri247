@@ -132,6 +132,7 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 		return ApplyResult{}, err
 	}
 	var res ApplyResult
+	touched := map[int64]bool{}
 	seen := map[string]struct{}{}
 	cities := map[string]int16{}
 	for _, p := range in.Postings {
@@ -146,10 +147,18 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 		}
 		seen[p.SourceJobID] = struct{}{}
 		move, moving := catalog.moved[p.SourceJobID]
-		if moving && p.PostedAt == nil {
-			p.PostedAt = move.posted
+		if moving && p.PostedAt == nil && p.DateFact == nil {
+			p.PostedAt, p.DateFact = move.posted, move.fact
 		}
 		if ex, ok := existing[p.SourceJobID]; ok && !moving {
+			// A sibling in this response may already have contributed earlier
+			// evidence. The initial board snapshot predates that write.
+			if touched[ex.JobID] {
+				if err := tx.QueryRow(ctx, "SELECT posted_at,date_fact FROM jobs.jobs WHERE id=$1", ex.JobID).Scan(&ex.PostedAt, &ex.JobFact); err != nil {
+					return ApplyResult{}, err
+				}
+			}
+			touched[ex.JobID] = true
 			if anchor, split := catalog.repair[ex.JobID]; split && anchor.board == in.BoardID && anchor.id == p.SourceJobID {
 				// Its own hash may still match even when a sibling overwrote the job.
 				ex.Hash = nil
@@ -183,6 +192,7 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 			return ApplyResult{}, err
 		}
 		if dupID != 0 {
+			touched[dupID] = true
 			if err := s.attach(ctx, tx, in.BoardID, dupID, p, cities, in.Ladder); err != nil {
 				return ApplyResult{}, err
 			}
@@ -526,12 +536,6 @@ func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posti
 func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Posting, cities map[string]int16, ladder *extract.CompanyLadder) error {
 	desc, descHash, skillIDs := s.materialize(p, nil)
 	sum := hashPosting(p, descHash, skillIDs)
-	if err := insertSource(ctx, tx, boardID, jobID, p, sum); err != nil {
-		return err
-	}
-	if err := noteApplyOverride(ctx, tx, jobID, p.ApplyURL); err != nil {
-		return err
-	}
 	var curLocs, curCodes []string
 	var curDescHash []byte
 	var curTitle, curType string
@@ -546,7 +550,16 @@ func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p P
 		FROM jobs.jobs WHERE id = $1`, jobID).Scan(&current, &prior, &first, &curLocs, &curCodes, &curDescHash, &curTitle, &curType, &curDetails, &curVersion, &companyID); err != nil {
 		return err
 	}
-	if dateAllowed(p.PostedAt, p.DateFact, first, time.Now(), false) {
+	if !dateAllowed(p.PostedAt, p.DateFact, first, time.Now(), false) && p.DateFact != nil {
+		p.PostedAt, p.DateFact = nil, nil
+	}
+	if err := insertSource(ctx, tx, boardID, jobID, p, sum); err != nil {
+		return err
+	}
+	if err := noteApplyOverride(ctx, tx, jobID, p.ApplyURL); err != nil {
+		return err
+	}
+	if p.DateFact != nil {
 		stamp, fact := chooseDate(current, prior, p.PostedAt, p.DateFact)
 		if !sameDate(stamp, current) || !sameFact(fact, prior) {
 			if err := writePublicationDate(ctx, tx, jobID, stamp, fact); err != nil {
