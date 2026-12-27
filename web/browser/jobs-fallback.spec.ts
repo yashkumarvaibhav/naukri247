@@ -35,6 +35,19 @@ test("a failed jobs read after a valid session shows the saved list with updated
   await expect(page.locator(".cards > .card")).toHaveCount(20);
   await expect(page.locator(".cards .match-score")).toHaveCount(0);
   await expect(page.locator(".cards")).not.toContainText("Outage CI Initial Private Row");
+  const cards = page.locator(".cards > .card");
+  await expect(cards.nth(2).locator(".publication-date")).toHaveText("2026-11-04");
+  await expect(cards.nth(3).locator(".publication-date")).toHaveText("2026-11-03");
+  await page.goto("/jobs?page=2");
+  await expect(cards).toHaveCount(4);
+  await expect(cards.nth(2).locator(".publication-date")).toHaveText("2026-10");
+  await expect(cards.nth(3).locator(".publication-date")).toHaveText("2025");
+  await expect(page.locator(".cards")).not.toContainText("(approximate)");
+  for (const [id, value] of [["9008", "2025"], ["9009", "2026-10"]] as const) {
+    await page.goto("/jobs/" + id + "?layout=job");
+    await expect(page.locator("#job-panel .publication-date")).toHaveText(value);
+    await expect(page.locator("#job-panel .job-facts")).not.toContainText("(approximate)");
+  }
   await page.goto("/jobs?q=Outage+CI+Current");
   await expect(page.locator(".cards")).toContainText("Outage CI Current Private Row");
   await expect(page.locator(".cards")).toContainText("Bengaluru Unicode Fixture");

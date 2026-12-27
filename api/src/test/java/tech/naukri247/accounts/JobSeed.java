@@ -738,6 +738,24 @@ public final class JobSeed {
     try (var c = crawler(args[0])) {
       publicationAccess(c, true);
       seed(c);
+      // Connected Worker tests use these same rows live and after a real catalog export.
+      // Keep the 24 visible IDs and existing cursor boundary intact.
+      try (var sql = c.createStatement()) {
+        sql.execute(
+            """
+            UPDATE jobs.jobs SET
+              posted_at=CASE id
+                WHEN 9001 THEN timestamptz '2026-11-03 18:29:59Z'
+                WHEN 9017 THEN timestamptz '2026-11-03 18:30:00Z'
+              END,
+              date_fact=CASE id
+                WHEN 9001 THEN '{"kind":"posted","source":"publishedAt","precision":"instant","approximate":false}'::jsonb
+                WHEN 9008 THEN '{"kind":"posted","source":"datePosted","precision":"year","date":"2025","approximate":false}'::jsonb
+                WHEN 9009 THEN '{"kind":"posted","source":"datePosted","precision":"month","date":"2026-10","approximate":false}'::jsonb
+              END
+            WHERE id IN (9001,9008,9009,9017)
+            """);
+      }
     }
     System.out.println("seeded " + jobs().size() + " CI jobs");
   }

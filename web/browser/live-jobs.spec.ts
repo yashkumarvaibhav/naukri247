@@ -102,6 +102,8 @@ test("live list → job-type filter → job page → apply link, newest first, b
   await expect(page.getByRole("heading", { name: "Browse jobs" })).toBeVisible();
   await expect(page.locator(".notice")).toHaveCount(0);
   await expect(page.getByText("Showing 1–20 of 24")).toBeVisible();
+  await expect(cards.nth(2).locator(".publication-date")).toHaveText("2026-11-04");
+  await expect(cards.nth(3).locator(".publication-date")).toHaveText("2026-11-03");
   for (const hidden of ["US Only Engineer", "Sales Executive"]) await expect(page.locator(".cards")).not.toContainText(hidden);
   await capture(page, info, "live-01-list");
 
@@ -109,6 +111,9 @@ test("live list → job-type filter → job page → apply link, newest first, b
   await expect(page).toHaveURL(/after=[0-9]+_9012&page=2$/);
   await expect(cards).toHaveCount(4);
   await expect(page.getByText("Showing 21–24 of 24")).toBeVisible();
+  await expect(cards.nth(2).locator(".publication-date")).toHaveText("2026-10");
+  await expect(cards.nth(3).locator(".publication-date")).toHaveText("2025");
+  await expect(page.locator(".cards")).not.toContainText("(approximate)");
   const pageCard = cards.first();
   await pageCard.click();
   await expect(page.locator("#job-panel")).toBeVisible();
