@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -70,5 +71,88 @@ func TestCareerPageRefreshAndAdmission(t *testing.T) {
 		if sum, err := Run(context.Background(), options()); err != nil || sum.BoardsFailed != 1 {
 			t.Fatal(sum, err)
 		}
+	}
+}
+
+func TestCareerCardSecondPageStop(t *testing.T) {
+	for _, tc := range []struct {
+		reason      string
+		code        int
+		wantDetails int32
+	}{
+		{"challenged", 200, 2},
+		{"http_403", 403, 2},
+		{"http_429", 429, 2},
+		{"robots", 0, 1},
+		{"cancelled", 0, 2},
+		{"retry_after_too_long", 503, 2},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			var lists, details atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/robots.txt":
+					if tc.reason == "robots" {
+						_, _ = io.WriteString(w, "User-agent: *\nDisallow: /jobs/2\n")
+					}
+				case "/work":
+					lists.Add(1)
+					for i, title := range []string{"Data Engineer", "Backend Engineer", "Software Engineer"} {
+						_, _ = fmt.Fprintf(w, `<article><div><h3>%s</h3><p>Location: Pune</p><p>Full time</p><p>Maintain the bronze queue.</p></div><div><a href="/jobs/%d">Apply</a></div></article>`, title, i+1)
+					}
+				case "/jobs/1":
+					details.Add(1)
+					_, _ = io.WriteString(w, "<h1>Data Engineer</h1>")
+				case "/jobs/2":
+					details.Add(1)
+					if tc.reason == "cancelled" {
+						cancel()
+						<-r.Context().Done()
+						return
+					}
+					if tc.code == 0 {
+						t.Error("requested disallowed page")
+						return
+					}
+					w.Header().Set("Content-Type", "text/html")
+					w.Header().Set("Retry-After", "99999")
+					w.WriteHeader(tc.code)
+					if tc.reason == "challenged" {
+						_, _ = io.WriteString(w, "<html><title>Just a moment...</title></html>")
+					}
+				default:
+					t.Errorf("unexpected request %s", r.URL.Path)
+				}
+			}))
+			defer srv.Close()
+			fake := &fakeApply{}
+			var out strings.Builder
+			b := seed.Board{Company: "Violet Works", Domain: "violet.example", Platform: platform.CareerPage, Site: "page", Token: "https://violet.example/work", IndiaBased: true}
+			sum, err := Run(ctx, Options{Client: httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000, Sleep: func(context.Context, time.Duration) error { return nil }}), Applier: fake, Out: &out, Seeds: []seed.Board{b}, BaseURL: srv.URL})
+			if err != nil || lists.Load() != 1 || details.Load() != tc.wantDetails || len(sum.Deferred429)+len(sum.DeferredRobots) != 0 {
+				t.Fatalf("lists=%d details=%d err=%v output=%s", lists.Load(), details.Load(), err, out.String())
+			}
+			if tc.reason == "cancelled" {
+				if fake.applied != 0 || sum.BoardsOK != 0 || sum.BoardsFailed != 1 || len(sum.Failures) != 1 || sum.Failures[0].Reason != "cancelled" || !strings.Contains(out.String(), "status=cancelled") {
+					t.Fatalf("applied=%d failures=%v output=%s", fake.applied, sum.Failures, out.String())
+				}
+				return
+			}
+			if fake.applied != 1 || len(fake.failed) != 0 || sum.BoardsOK != 1 || sum.Seen != 3 || sum.New != 3 || !fake.run.CatalogRefresh || len(fake.run.Boards) != 1 || fake.run.Boards[0].Outcome != "ok" || fake.run.Boards[0].New != 3 {
+				t.Fatalf("listing changed: %s records=%v output=%s", sum.String(), fake.run.Boards, out.String())
+			}
+			wantFailures, wantChallenges := 1, 0
+			if tc.reason == "robots" {
+				wantFailures = 0
+			}
+			if tc.reason == "challenged" {
+				wantChallenges = 1
+			}
+			if len(sum.Failures) != wantFailures || wantFailures == 1 && sum.Failures[0].Reason != tc.reason || sum.Challenged != wantChallenges || sum.Platforms[b.Platform].Challenged != wantChallenges || !strings.Contains(out.String(), "detail_issue="+tc.reason) || wantFailures == 1 && !strings.Contains(out.String(), "list read, job pages refused") {
+				t.Fatalf("%s failures=%v output=%s", sum.String(), sum.Failures, out.String())
+			}
+		})
 	}
 }
