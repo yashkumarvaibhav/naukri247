@@ -22,7 +22,6 @@ type jobCard struct {
 	link          string
 	optional      bool // Apply action, as opposed to a description link
 	whole         bool
-	repeat        bool // the same role is also rendered in another list layout
 }
 
 // A card supplies a real title. Slug discovery's word overlap would also
@@ -39,6 +38,56 @@ func cardTitleKey(title string) string {
 
 var pageDetailButton = regexp.MustCompile(`(?i)^(?:more details?|job description|(?:learn|read|know|view) more (?:and|&) apply|view (?:job )?description)\s*[→›»↗]*$`)
 var compactTitle = regexp.MustCompile(`^[\pL][\pL\d.+#-]{0,29}(?: [\pL\d.+#-]{1,20}){1,3}$`)
+
+var (
+	descriptionLabel = regexp.MustCompile(`(?i)^(?:full\s+)?(?:job|role|position)\s+descriptions?\s*:?$`)
+	filterClass      = regexp.MustCompile(`(?i)(?:^|[ _-])(?:filters?|categories|category|facets?|state-tile|listbox|option)(?:[ _-]|$)`)
+	filterQuery      = regexp.MustCompile(`(?i)(?:^|&)(?:state|category|department|location|filter|city)(?:_?id)?=`)
+)
+
+// A category chip can sit closer to the Details action than the title.
+// Do not treat the options, their list or a filter destination as headings.
+func filterControl(n *html.Node) bool {
+	if n.Type != html.ElementNode {
+		return false
+	}
+	if n.Data == "option" || attr(n, "data-filter") != "" || filterClass.MatchString(attr(n, "role")) {
+		return true
+	}
+	if filterClass.MatchString(attr(n, "class")+" "+attr(n, "id")) && (n.Data == "form" || n.Data == "a" || n.Data == "button" || simple(n)) {
+		return true
+	}
+	if n.Data == "a" {
+		_, query, _ := strings.Cut(attr(n, "href"), "?")
+		return filterQuery.MatchString(query)
+	}
+	return false
+}
+
+func filterHeading(n *html.Node) bool {
+	if filterControl(n) {
+		return true
+	}
+	for parent := range n.Ancestors() {
+		if parent.Data == "body" || parent.Data == "main" {
+			break
+		}
+		if filterControl(parent) {
+			return true
+		}
+	}
+	for child := range n.Descendants() {
+		if filterControl(child) {
+			return true
+		}
+	}
+	return false
+}
+
+func independentFacts(c jobCard) bool {
+	text := strings.Replace(visible(c.root), visible(c.heading), "", 1)
+	return jobTypeCue.MatchString(text) || hasKnownPlace(text) || detailYears.MatchString(text) || experienceCue.MatchString(text)
+}
 
 func cardFacts(n *html.Node) bool {
 	text := visible(n)
@@ -96,7 +145,7 @@ func findCard(a *html.Node, raw string, page bool) jobCard {
 			if v == a && !titleLink {
 				return whole
 			}
-			if other || ignored(v) {
+			if other || ignored(v) || page && filterControl(v) {
 				return false
 			}
 			if v.Type != html.ElementNode {
@@ -118,12 +167,15 @@ func findCard(a *html.Node, raw string, page bool) jobCard {
 			}
 			value := visible(v)
 			info := parseTitle(value)
+			if page && filterHeading(v) {
+				return false
+			}
 			if info.title != "" {
 				if page && len(strong) > 0 && cardTitleKey(strong[0].info.title) == cardTitleKey(info.title) {
 					return false
 				}
 				strong = append(strong, jobCard{root: n, heading: v, info: info, link: link, optional: optional || whole, whole: whole})
-			} else if possibleShortTitle(v.Data, value, page) {
+			} else if possibleShortTitle(v.Data, value, page) && (!page || !descriptionLabel.MatchString(value) && !genericHeading.MatchString(value) && !duties.MatchString(value)) {
 				weak = append(weak, jobCard{root: n, heading: v, info: titleInfo{title: value}, link: link, optional: optional || whole, whole: whole})
 			}
 			return false
@@ -135,12 +187,12 @@ func findCard(a *html.Node, raw string, page bool) jobCard {
 			if titleLink && cardTitleKey(strong[0].info.title) != cardTitleKey(labelTitle) {
 				return jobCard{}
 			}
-			if overlay && !cardFacts(n) {
+			if overlay && !independentFacts(strong[0]) {
 				return jobCard{}
 			}
 			return strong[0]
 		}
-		if len(weak) == 1 && !titleLink && !overlay && cardFacts(n) {
+		if len(weak) == 1 && !titleLink && !overlay && (!page && cardFacts(n) || page && link != "" && independentFacts(weak[0])) {
 			return weak[0]
 		}
 		if whole || n.Data == "li" || n.Data == "article" || n.Data == "tr" {
@@ -150,37 +202,16 @@ func findCard(a *html.Node, raw string, page bool) jobCard {
 	return jobCard{}
 }
 
-// A repeated destination can be an alternate layout of one vacancy or
-// a common action for distinct jobs. Conflicting local facts rule out reuse.
-func sameCard(a, b jobCard) bool {
-	if cardTitleKey(a.info.title) != cardTitleKey(b.info.title) {
-		return false
-	}
-	facts := func(c jobCard) (string, string) {
-		s := sections(c.root, false, nil)[0]
-		text := s.body.String()
-		locs := sectionLocations(text, s.place, c.info.place)
-		return strings.Join(locs, "|"), detailYears.FindString(text)
-	}
-	placeA, expA := facts(a)
-	placeB, expB := facts(b)
-	compatible := func(x, y string) bool { return x == "" || y == "" || strings.EqualFold(x, y) }
-	return compatible(placeA, placeB) && compatible(expA, expB)
-}
-
 func pageCards(root *html.Node, raw string) map[*html.Node]jobCard {
 	found := map[*html.Node]jobCard{}
-	var order []*html.Node
+
 	walk(root, func(n *html.Node) bool {
-		if ignored(n) {
+		if ignored(n) || filterControl(n) {
 			return false
 		}
 		if n.Type == html.ElementNode && n.Data == "a" {
 			if c := findCard(n, raw, true); c.heading != nil {
 				old, ok := found[c.heading]
-				if !ok {
-					order = append(order, c.heading)
-				}
 				if !ok || old.link == "" || c.link != "" && !c.optional {
 					found[c.heading] = c
 				}
@@ -189,34 +220,6 @@ func pageCards(root *html.Node, raw string) map[*html.Node]jobCard {
 		}
 		return true
 	})
-	// A featured card and its ordinary row can repeat one job. If distinct
-	// titles point at the same destination, none owns it.
-	owners := map[string]jobCard{}
-	for _, h := range order {
-		c := found[h]
-		if c.link == "" {
-			continue
-		}
-		key := normalize.ApplyURL(c.link)
-		if old, ok := owners[key]; !ok {
-			owners[key] = c
-		} else if old.root != nil && !sameCard(old, c) {
-			owners[key] = jobCard{}
-		}
-	}
-	seen := map[string]bool{}
-	for _, h := range order {
-		c := found[h]
-		key := normalize.ApplyURL(c.link)
-		if owners[key].root == nil {
-			c.optional = true
-			c.link = ""
-		} else {
-			c.repeat = seen[key]
-			seen[key] = true
-		}
-		found[h] = c
-	}
 	return found
 }
 

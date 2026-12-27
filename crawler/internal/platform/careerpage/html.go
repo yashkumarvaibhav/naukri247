@@ -80,6 +80,11 @@ func visible(n *html.Node) string {
 // Emit text in document order. Heading boundaries are recorded before proof,
 // so a section missing an apply action cannot use the next section's action.
 type section struct {
+	previewEnd                   int
+	heading                      *html.Node
+	controls, locations          []string
+	skip                         bool
+	description                  *html.Node
 	scripts                      []*html.Node
 	card                         jobCard
 	dates                        platform.Posting
@@ -168,8 +173,25 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 			s.action = true
 		}
 		if split && heading.MatchString(n.Data) && simple(n) {
-			info := parseTitle(visible(n))
+			value := visible(n)
+			info := parseTitle(value)
 			c := cards[n]
+			if info.title != "" && filterHeading(n) {
+				info = titleInfo{}
+			}
+			// Description labels introduce the body of this card. A role
+			// restated inside the same body is not another listing.
+			if descriptionLabel.MatchString(value) && s.card.heading != nil && descriptionContainer(n, s.card) {
+				s.description = n.Parent
+			}
+			if s.description != nil && c.heading == nil && info.title != "" {
+				for parent := range n.Ancestors() {
+					if parent == s.description {
+						info = titleInfo{}
+						break
+					}
+				}
+			}
 			if c.heading != nil {
 				info = c.info
 			}
@@ -184,7 +206,7 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 					}
 				}
 				prevAction := s.action
-				s = &section{card: c, name: info.title, exp: info.exp, titlePlace: info.place}
+				s = &section{heading: n, card: c, name: info.title, exp: info.exp, titlePlace: info.place}
 				for v := range n.Descendants() {
 					if v.Type == html.ElementNode && hasAction(v) {
 						if prevAction || v != n {
@@ -192,12 +214,14 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 						}
 					}
 				}
+				panelControl(s, n)
 				s.dates.HeadingDate(n)
 				all = append(all, s)
 				return false
 			}
 		}
 		if split {
+			panelControl(s, n)
 			s.dates.PublicationNode(n)
 		}
 		switch n.Data {
@@ -369,45 +393,58 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 	}
 	cards := pageCards(root, raw)
 	parts := sections(root, true, cards)
+	joinPanels(parts[1:])
+	groupDestinations(parts[1:])
 	// An old URL reserves an ID only if that card is still in this list.
 	present := map[string]bool{}
-	for _, c := range cards {
-		if c.link != "" {
-			present[normalize.ApplyURL(c.link)] = true
+	for _, part := range parts[1:] {
+		c := part.card
+		if !part.skip && c.link != "" {
+			present[cardURLKey(c.link)] = true
 		}
 	}
 	pageApply := hasPageApply(parts)
 	identities := map[string]bool{}
+	inlineSeen := map[string]bool{}
 	var pending []jobCard
 	for _, s := range parts[1:] {
-		if s.card.repeat {
+		if s.skip {
 			continue
 		}
 		text := strings.TrimSpace(s.body.String())
-		locs := sectionLocations(text, s.place, s.titlePlace)
+		locs := s.locations
 		hasEvidence := duties.MatchString(text) || experienceCue.MatchString(text) || jobTypeCue.MatchString(text) || len(locs) > 0
 		link := s.card.link
 		if link == "" && (!hasEvidence || (!s.card.optional && !pageApply && !s.action && !apply.MatchString(text))) {
 			out.Truncated = true
 			continue
 		}
-		exp := s.exp
-		if exp == "" {
-			exp = sectionExperience(text)
-		}
 		p := s.dates
-		p.Title, p.ApplyURL, p.SharedApply, p.DescriptionPlain, p.Experience = s.name, raw, true, text, exp
+		p.Title, p.ApplyURL, p.SharedApply, p.DescriptionPlain, p.Experience = s.name, raw, true, text, s.exp
 		locateAll(&p, locs)
 		identify(&p)
 		for _, script := range s.scripts {
 			p.CareerDates(script)
 		}
 		if link != "" {
-			norm := normalize.ApplyURL(link)
+			norm := cardURLKey(link)
 			if prior := src.byURL[norm]; prior != "" {
 				p.SourceJobID = prior
 			} else if identities[p.SourceJobID] || present[src.byID[p.SourceJobID]] {
 				p.SourceJobID = digest(p.SourceJobID, norm)
+			}
+		}
+		if link == "" {
+			key := digest(p.SourceJobID, clean(text))
+			if p.PostedAt != nil {
+				key = digest(key, p.PostedAt.String())
+			}
+			if inlineSeen[key] {
+				continue
+			}
+			inlineSeen[key] = true
+			if identities[p.SourceJobID] || present[src.byID[p.SourceJobID]] {
+				p.SourceJobID = key
 			}
 		}
 		identities[p.SourceJobID] = true
@@ -807,6 +844,7 @@ func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, o
 				(hasDetailApply || apply.MatchString(d.DescriptionPlain) || explicitJobURL(root, p.ApplyURL, d.ApplyURL)) {
 				d.Title = dt
 				if optional {
+					d.Locations = structuredPlaces(d.Locations)
 					exp, places := cardFactsFromText(text)
 					if d.Experience == "" {
 						d.Experience = exp
@@ -872,10 +910,7 @@ func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, o
 			p.Experience = exp
 		}
 		if len(locs) == 0 {
-			locs = sectionLocations(text, s.place, evidence.info.place)
-		}
-		if len(locs) == 0 && len(p.Locations) == 0 {
-			locs = groupedLocation(root)
+			locs = pageFallback(text, s.place, evidence.info.place)
 		}
 		if len(locs) > 0 {
 			locateAll(p, locs)

@@ -119,9 +119,13 @@ func TestSharedAddressAcrossWorksites(t *testing.T) {
 
 func TestCardFactGroup(t *testing.T) {
 	const list = `<a href="/r"><h3>Map Developer</h3><div>Full-time</div></a>`
-	const detail = `<main><h1>Map Developer</h1><div><div><img><span>3 -5 yrs</span></div><div><img><span>Riverbend</span></div><div><img><span>Full-time</span></div></div><h2>Responsibilities</h2><p>Maintain the atlas tools.</p></main>`
+	const detail = `<main><h1>Map Developer</h1><div><div><img><span>3 -5 yrs</span></div><div><img><span>Jaipur</span></div><div><img><span>Full-time</span></div></div><h2>Responsibilities</h2><p>Maintain the atlas tools.</p></main>`
 	r := parse(t, "page", list, map[string]string{cardHost + "/r": detail})
-	if len(r.Postings) != 1 || r.Postings[0].SharedApply || len(r.Postings[0].Locations) != 1 || r.Postings[0].Locations[0].Text != "Riverbend" {
+	if len(r.Postings) != 1 || r.Postings[0].SharedApply || len(r.Postings[0].Locations) != 1 || r.Postings[0].Locations[0].Text != "Jaipur" {
+		t.Fatal(r)
+	}
+	r = parse(t, "page", list, map[string]string{cardHost + "/r": strings.Replace(detail, "Jaipur", "Riverbend", 1)})
+	if len(r.Postings) != 1 || len(r.Postings[0].Locations) != 0 {
 		t.Fatal(r)
 	}
 }

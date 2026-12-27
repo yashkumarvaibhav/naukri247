@@ -1,0 +1,234 @@
+package careerpage
+
+import (
+	"regexp"
+	"strings"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
+	"golang.org/x/net/html"
+)
+
+var (
+	panelClass = regexp.MustCompile(`(?i)(?:^|[ _-])(?:panel|dialog|popup|modal|accordion|collapse|tabpanel|region)(?:[ _-]|$)`)
+	// Read only simple selectors from declarative popup settings. Never
+	// interpret scripts, arbitrary CSS or URLs.
+	triggerSelector = regexp.MustCompile(`"extra_selectors"\s*:\s*"([.#][a-zA-Z0-9_-]+)"`)
+)
+
+// A caption in a sibling block of the card header can introduce a
+// restatement of the job. Never suppress the following cards in a list.
+func descriptionContainer(n *html.Node, c jobCard) bool {
+	parent := n.Parent
+	if parent == nil || parent.Data == "body" || parent.Data == "main" {
+		return false
+	}
+	if parent == c.root || parent == c.root.Parent && (parent.Data == "article" || parent.Data == "li") {
+		return true
+	}
+	// A separate description block follows the header (sometimes wrapped
+	// together with its experience and location).
+	for prev := parent.PrevSibling; prev != nil; prev = prev.PrevSibling {
+		if prev.Type == html.ElementNode {
+			return prev == c.root || prev == c.root.Parent
+		}
+	}
+	return false
+}
+
+func panelControl(s *section, n *html.Node) {
+	if id := attr(n, "aria-controls"); id != "" {
+		s.controls = append(s.controls, "#"+id)
+	}
+	if n.Data != "a" && n.Data != "button" && attr(n, "role") != "button" {
+		return
+	}
+	// Record the end of the preview before unrelated page content
+	// between the last card and a distant popup can look like duties.
+	if label := visible(n); s.previewEnd == 0 && (descriptionLabel.MatchString(label) || strings.EqualFold(label, "Description") || detailButton.MatchString(label)) {
+		s.previewEnd = s.body.Len()
+	}
+	for _, k := range []string{"data-target", "data-bs-target", "href"} {
+		if v := attr(n, k); strings.HasPrefix(v, "#") && len(v) > 1 {
+			s.controls = append(s.controls, v)
+		}
+	}
+	for class := range strings.FieldsSeq(attr(n, "class")) {
+		s.controls = append(s.controls, "."+class)
+	}
+	if id := attr(n, "id"); id != "" {
+		s.controls = append(s.controls, "#"+id)
+	}
+}
+
+func panelKeys(h *html.Node) ([]string, bool) {
+	var keys []string
+	panel := false
+	for n := h.Parent; n != nil && n.Data != "body" && n.Data != "main"; n = n.Parent {
+		if id := attr(n, "id"); id != "" {
+			keys = append(keys, "#"+id)
+		}
+		if panelClass.MatchString(attr(n, "class")+" "+attr(n, "role")) || n.Data == "dialog" {
+			panel = true
+		}
+		for _, a := range n.Attr {
+			if strings.HasPrefix(a.Key, "data-") && strings.Contains(a.Val, "extra_selectors") {
+				for _, m := range triggerSelector.FindAllStringSubmatch(a.Val, -1) {
+					keys = append(keys, m[1])
+				}
+			}
+		}
+	}
+	return keys, panel
+}
+
+func (s *section) preview() string {
+	text := s.body.String()
+	if s.previewEnd > 0 {
+		return text[:s.previewEnd]
+	}
+	return text
+}
+
+func (s *section) facts() {
+	text := strings.TrimSpace(s.body.String())
+	s.locations = pageLocations(text, s.place, s.titlePlace)
+	if s.exp == "" {
+		s.exp = sectionExperience(text)
+	}
+	if s.exp == "" {
+		s.exp = detailExperience(text)
+	}
+}
+
+func compatibleFacts(a, b *section) bool {
+	same := func(x, y string) bool { return x == "" || y == "" || strings.EqualFold(x, y) }
+	return same(strings.Join(a.locations, "|"), strings.Join(b.locations, "|")) &&
+		same(a.exp, b.exp) && (a.dates.PostedAt == nil || b.dates.PostedAt == nil || a.dates.PostedAt.Equal(*b.dates.PostedAt))
+}
+
+func (s *section) absorb(other *section) {
+	if len(s.locations) == 0 {
+		s.locations = other.locations
+	}
+	if s.exp == "" {
+		s.exp = other.exp
+	}
+	s.action = s.action || other.action
+	s.dates.MergeDate(other.dates)
+	s.scripts = append(s.scripts, other.scripts...)
+	other.skip = true
+}
+
+// Only a unique control or an unambiguous title in a real panel can
+// associate distant DOM sections. Never join two independently described jobs.
+func joinPanels(parts []*section) {
+	controls := map[string]*section{}
+	byTitle := map[string]*section{}
+	bind := func(index map[string]*section, key string, s *section) {
+		if old, ok := index[key]; ok && old != s {
+			index[key] = nil
+			return
+		}
+		index[key] = s
+	}
+	for _, s := range parts {
+		s.facts()
+		if actionDuties(s.preview()) {
+			continue
+		}
+		for _, key := range s.controls {
+			bind(controls, key, s)
+		}
+		if len(s.controls) > 0 || s.card.heading != nil || s.previewEnd > 0 {
+			bind(byTitle, cardTitleKey(s.name), s)
+		}
+	}
+	for _, panel := range parts {
+		if panel.skip || panel.card.link != "" || !actionDuties(panel.body.String()) {
+			continue
+		}
+		keys, semantic := panelKeys(panel.heading)
+		var owner *section
+		for _, key := range keys {
+			if c := controls[key]; c != nil && c != panel {
+				if owner != nil && owner != c {
+					owner = nil
+					semantic = false
+					break
+				}
+				owner = c
+			}
+		}
+		if owner == nil && semantic {
+			owner = byTitle[cardTitleKey(panel.name)]
+		}
+		if owner == nil || owner.skip || actionDuties(owner.preview()) || !compatibleFacts(owner, panel) {
+			continue
+		}
+		if owner.previewEnd > 0 {
+			preview := owner.preview()
+			owner.body.Reset()
+			owner.body.WriteString(preview)
+		}
+		owner.previewEnd = 0
+		owner.body.WriteByte('\n')
+		owner.body.WriteString(panel.body.String())
+		owner.absorb(panel)
+	}
+}
+
+// Compare complete sections rather than just the smallest ancestor of
+// the link. Place, years or duties can be siblings of that ancestor.
+func groupDestinations(parts []*section) {
+	groups := map[string][]*section{}
+	for _, s := range parts {
+		if !s.skip && s.card.link != "" {
+			key := normalize.ApplyURL(s.card.link)
+			groups[key] = append(groups[key], s)
+		}
+	}
+	for _, group := range groups {
+		if len(group) < 2 {
+			continue
+		}
+		best := group[0]
+		for _, s := range group[1:] {
+			if len(clean(s.body.String())) > len(clean(best.body.String())) {
+				best = s
+			}
+		}
+		shared := false
+		for _, s := range group {
+			if cardTitleKey(s.name) != cardTitleKey(best.name) || !compatibleFacts(best, s) || differentDescriptions(best, s) {
+				shared = true
+				break
+			}
+		}
+		for _, s := range group {
+			if shared {
+				s.card.link = ""
+				s.card.optional = true
+			} else if s != best {
+				best.absorb(s)
+			}
+		}
+	}
+}
+
+func differentDescriptions(a, b *section) bool {
+	content := func(s *section) string {
+		var lines []string
+		for raw := range strings.SplitSeq(s.body.String(), "\n") {
+			line := clean(raw)
+			if line == "" || applyButton.MatchString(line) || detailButton.MatchString(line) || pageDetailButton.MatchString(line) ||
+				trailingExpParen.MatchString(line) || labelledYears.MatchString(line) || detailPlace.MatchString(line) ||
+				trailingMetaChip.MatchString(line) || isPurePlace(line) {
+				continue
+			}
+			lines = append(lines, line)
+		}
+		return strings.Join(lines, " ")
+	}
+	x, y := content(a), content(b)
+	return x != "" && y != "" && !strings.EqualFold(x, y)
+}

@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"golang.org/x/net/html"
 )
 
@@ -184,10 +186,11 @@ func (e cardEvidence) duties(text string) bool {
 }
 
 var (
-	detailYears   = regexp.MustCompile(`(?i)\b` + expRangePat + `\s*(?:years?|yrs?\.?|months?)\b`)
-	labelledYears = regexp.MustCompile(`(?i)^(?:total |work |relevant |required )?(?:experience|exp\.?)\s*[:–—-]?\s*(` + expRangePat + `)(?:\s*(?:years?|yrs?\.?|months?))?$`)
-	detailPlace   = regexp.MustCompile(`(?i)^(?:(?:job|work|office) )?(?:locations?|city|place of work)\s*(?:[:–-]\s*|\s+|$)(.*)$`)
-	placeNote     = regexp.MustCompile(`(?i)\s*\((?:candidates?|applicants?|locals?)\b[^)]*\)\s*$`)
+	detailYears     = regexp.MustCompile(`(?i)\b` + expRangePat + `\s*(?:years?|yrs?\.?|months?)\b`)
+	labelledYears   = regexp.MustCompile(`(?i)^(?:total |work |relevant |required )?(?:experience|exp\.?)\s*[:–—-]?\s*(` + expRangePat + `)(?:\s*(?:years?|yrs?\.?|months?))?$`)
+	detailPlace     = regexp.MustCompile(`(?i)^(?:(?:job|work|office) )?(?:locations?(?: of (?:posting|work))?|city|place of work)\s*(?:[:–-]\s*|\s+|$)(.*)$`)
+	yearsOnBothEnds = regexp.MustCompile(`(?i)^\d+\s*(?:years?|yrs?)\s*(?:to|[-–—])\s*\d+\s*(?:years?|yrs?)$`)
+	placeNote       = regexp.MustCompile(`(?i)\s*\((?:candidates?|applicants?|locals?)\b[^)]*\)\s*$`)
 )
 
 // Detail metadata may be split across elements or follow a long header.
@@ -207,8 +210,8 @@ func cardFactsFromText(text string) (experience string, places []string) {
 				if value == "" && i+1 < len(lines) {
 					value = lines[i+1]
 				}
-				if !duties.MatchString(value) && !jobTypeCue.MatchString(value) && !role.MatchString(value) {
-					places = splitLocations(placeNote.ReplaceAllString(value, ""))
+				if !duties.MatchString(value) && !role.MatchString(value) {
+					places = cardLocations(value)
 				}
 			}
 		}
@@ -225,7 +228,7 @@ func cardFactsFromText(text string) (experience string, places []string) {
 			}
 		} else if strings.EqualFold(strings.Trim(line, " :"), "Experience") && i+1 < len(lines) {
 			next := lines[i+1]
-			if labelledYears.MatchString("Experience: " + next) {
+			if labelledYears.MatchString("Experience: "+next) || yearsOnBothEnds.MatchString(next) {
 				experience = next
 			}
 		}
@@ -236,31 +239,73 @@ func cardFactsFromText(text string) (experience string, places []string) {
 	return experience, places
 }
 
-// Icon rows sometimes have no labels and use a city missing from the
-// gazetteer. Only use a single short cell bracketed by years and work type.
-func groupedLocation(root *html.Node) []string {
-	var places []string
-	walk(root, func(n *html.Node) bool {
-		if ignored(n) || len(places) > 0 {
-			return false
-		}
-		if n.Type != html.ElementNode || n.Data != "div" && n.Data != "ul" {
-			return true
-		}
-		var cells []string
-		for child := n.FirstChild; child != nil; child = child.NextSibling {
-			if child.Type == html.ElementNode && !ignored(child) {
-				cells = append(cells, visible(child))
-				if len(cells) > 3 {
-					return true
-				}
-			}
-		}
-		if len(cells) == 3 && trailingExpParen.MatchString(cells[0]) && jobTypeCue.MatchString(cells[2]) &&
-			len(strings.Fields(cells[1])) <= 3 && !role.MatchString(cells[1]) && !jobTypeCue.MatchString(cells[1]) && !genericCTA.MatchString(cells[1]) {
-			places = splitLocations(cells[1])
-		}
+// A label describes the field, not the validity of its value. Apply the
+// same recognition check to labelled cells, inline cards and JSON-LD.
+func recognizablePlace(v string) bool {
+	if v == "" || unnamedProse.MatchString(v) || duties.MatchString(v) || role.MatchString(v) {
+		return false
+	}
+	// Additional standalone city names are scoped to metadata here.
+	// They must not change which suffixes are removed from titles.
+	switch strings.ToLower(v) {
+	case "oslo", "stockholm", "copenhagen", "helsinki", "reykjavik":
 		return true
-	})
-	return places
+	}
+	return hasKnownPlace(v) || filter.HasIndiaCity(v) || filter.HasIndiaStateName(v) || filter.CountryNameCode(v) != ""
+}
+
+func cardLocations(raw string) []string {
+	var out []string
+	for _, place := range splitLocations(placeNote.ReplaceAllString(raw, "")) {
+		if recognizablePlace(place) {
+			out = append(out, place)
+		}
+	}
+	return out
+}
+
+func pageLocations(text, place, titlePlace string) []string {
+	if _, locs := cardFactsFromText(text); len(locs) > 0 {
+		return locs
+	}
+	return pageFallback(text, place, titlePlace)
+}
+
+func pageFallback(text, place, titlePlace string) []string {
+	if locs := cardLocations(place); len(locs) > 0 {
+		return locs
+	}
+	// Skip the label itself, including split labels with no usable value.
+	for line := range strings.SplitSeq(text, "\n") {
+		line = clean(line)
+		if line == "" || detailPlace.MatchString(line) || apply.MatchString(line) || duties.MatchString(line) || nonPlaceExact.MatchString(line) {
+			continue
+		}
+		if locs := splitPlaceText(line, false); len(locs) > 0 {
+			return locs
+		}
+	}
+	return cardLocations(titlePlace)
+}
+
+func structuredPlaces(locs []platform.Location) []platform.Location {
+	var out []platform.Location
+	for _, loc := range locs {
+		if !recognizablePlace(loc.Text) {
+			loc.Text = ""
+		}
+		if !recognizablePlace(loc.City) {
+			loc.City = ""
+		}
+		if !recognizablePlace(loc.Region) {
+			loc.Region = ""
+		}
+		if !recognizablePlace(loc.Country) && !(len(loc.Country) == 2 && strings.ToUpper(loc.Country) == loc.Country) {
+			loc.Country = ""
+		}
+		if loc.Text != "" || loc.City != "" || loc.Region != "" || loc.Country != "" {
+			out = append(out, loc)
+		}
+	}
+	return out
 }
