@@ -130,7 +130,8 @@ func TestPublicationAgeIsDisplayOnly(t *testing.T) {
 		}
 		var ok bool
 		err := st.pool.QueryRow(ctx, `SELECT d.date_kind=$1 AND j.posted_at IS NULL AND s.source_posted_at IS NULL AND q.posted_on IS NULL AND d.publication_instant IS NULL
- AND p.listed_at=d.first_seen_at AND CASE WHEN $2::text='' THEN NOT d.approximate AND d.date_value=(d.first_seen_at AT TIME ZONE 'Asia/Kolkata')::date ELSE d.approximate AND d.date_value::text=$2 AND d.observed_at IS NOT NULL END
+ AND NOT d.newness_eligible AND NOT d.freshness_eligible AND NOT d.posted_within_eligible
+ AND d.effective_posted_at IS NULL AND p.listed_at=d.first_seen_at AND CASE WHEN $2::text='' THEN NOT d.approximate AND d.date_value=(d.first_seen_at AT TIME ZONE 'Asia/Kolkata')::date ELSE d.approximate AND d.date_value::text=$2 AND d.observed_at IS NOT NULL END
  FROM jobs.jobs j JOIN jobs.job_sources s ON j.id=s.job_id JOIN jobs.job_search q ON j.id=q.job_id JOIN jobs.published_jobs p ON j.id=p.id JOIN jobs.published_job_dates d ON j.id=d.id`, step.kind, step.day).Scan(&ok)
 		if err != nil || !ok {
 			t.Fatal(step, ok, err)
@@ -248,7 +249,20 @@ func TestStoredOnlyPublicationAndUndoConflict(t *testing.T) {
 		}
 		return rows
 	}
+	checkEligibility := func(expected int) {
+		t.Helper()
+		var ok bool
+		err := st.pool.QueryRow(ctx, `SELECT count(*)=3 AND count(effective_posted_at)=$1
+ AND bool_and(posted_within_eligible=(effective_posted_at IS NOT NULL)
+ AND freshness_eligible=(effective_posted_at IS NOT NULL)
+ AND newness_eligible=(effective_posted_at IS NOT NULL))
+ FROM jobs.published_job_dates`, expected).Scan(&ok)
+		if err != nil || !ok {
+			t.Fatalf("expected %d eligible jobs: %v %v", expected, ok, err)
+		}
+	}
 	preview := run(false)
+	checkEligibility(0)
 	counts := CountPublication(board.Platform, preview)
 	if counts.Kind["posted"] != 2 || counts.Kind["first_seen"] != 1 || counts.Evidence["text.label"] != 2 || counts.Status["unsupported"] != 1 {
 		t.Fatal(counts)
@@ -262,6 +276,7 @@ func TestStoredOnlyPublicationAndUndoConflict(t *testing.T) {
 	}
 	old := snapshot()
 	applied := run(true)
+	checkEligibility(2)
 	id := applied[0].BatchID
 	if id == 0 || applied[1].BatchID != id || run(true)[0].BatchID != 0 || snapshot() != old {
 		t.Fatal(applied)
@@ -285,6 +300,7 @@ func TestStoredOnlyPublicationAndUndoConflict(t *testing.T) {
 	if n != 2 || err != nil || snapshot() != old || run(false)[0].Status != "fill" {
 		t.Fatal(n, err)
 	}
+	checkEligibility(0)
 }
 
 func TestCreationFirstSeenAndStrength(t *testing.T) {
@@ -340,7 +356,7 @@ func TestCoarsePeriodAndStrongerPosting(t *testing.T) {
 	p.DateFact = src.ResolveDate(*platform.PublicationTime("2025-07-18"))
 	applyQuill(t, st, in, p)
 	var ok bool
-	if err := st.pool.QueryRow(ctx, `SELECT date_value IS NULL AND date_period='2022' AND date_precision='year' AND approximate AND raw_posted_at IS NULL AND effective_posted_at IS NULL AND NOT freshness_eligible FROM jobs.published_job_dates`).Scan(&ok); err != nil || !ok {
+	if err := st.pool.QueryRow(ctx, `SELECT date_value IS NULL AND date_period='2022' AND date_precision='year' AND approximate AND raw_posted_at IS NULL AND effective_posted_at IS NULL AND NOT freshness_eligible AND NOT newness_eligible AND NOT posted_within_eligible FROM jobs.published_job_dates`).Scan(&ok); err != nil || !ok {
 		t.Fatal(err, ok)
 	}
 	for _, source := range []string{"lever.createdAt", "label", "lever.createdAt"} {
