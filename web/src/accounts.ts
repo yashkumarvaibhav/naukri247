@@ -140,6 +140,7 @@ export async function readApi(request: Request, env: AccountEnv, upstream: typeo
   try {
     const headers = apiHeaders(request, env, anonymous ? [] : ["cookie"]);
     // The Worker asks for the Jobs activity section. The previous API ignores this header.
+    if (pathAndQuery === "/api/jobs/outage/catalog") headers.set("x-naukri247-publication", "1");
     if (ownerOverview) headers.set("x-naukri247-overview", "2");
     return await upstream(new URL(pathAndQuery, origin), { method: "GET", headers, redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
   } catch { return null; }

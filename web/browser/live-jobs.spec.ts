@@ -106,7 +106,7 @@ test("live list → job-type filter → job page → apply link, newest first, b
   await capture(page, info, "live-01-list");
 
   await page.getByRole("link", { name: "Next", exact: true }).click();
-  await expect(page).toHaveURL(/after=[0-9]+_9013&page=2$/);
+  await expect(page).toHaveURL(/after=[0-9]+_9012&page=2$/);
   await expect(cards).toHaveCount(4);
   await expect(page.getByText("Showing 21–24 of 24")).toBeVisible();
   const pageCard = cards.first();
@@ -115,7 +115,7 @@ test("live list → job-type filter → job page → apply link, newest first, b
   await expect(page.getByText("Showing 21–24 of 24")).toBeVisible();
   expect(decodeURIComponent(new URL(page.url()).searchParams.get("from") ?? "")).toContain("page=2");
   await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(/after=[0-9]+_9013&page=2$/);
+  await expect(page).toHaveURL(/after=[0-9]+_9012&page=2$/);
   await expect(page.locator("#job-panel")).toHaveCount(0);
   await expect(page.getByText("Showing 21–24 of 24")).toBeVisible();
   await expect(pageCard).toBeFocused();

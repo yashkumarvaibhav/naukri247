@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { employerApplyUrl } from "./apply.ts";
-import { SnapshotError, loadPreview, parseSnapshot } from "./snapshot.ts";
+import { SnapshotError, loadPreview, parseSnapshot, parseOutageCatalog } from "./snapshot.ts";
 import { formatIst } from "./time.ts";
 
 const raw = JSON.parse(readFileSync(new URL("../fixtures/preview-snapshot.json", import.meta.url), "utf8")) as {
@@ -54,4 +54,19 @@ test("duplicate ids and a mismatched meta count fail closed", () => {
     sourceName: "preview-snapshot.json",
   });
   assert.equal(loaded.ok, false);
+});
+
+test("old and extended saved copies survive rollback without inventing dates", () => {
+  const stamp = "2026-12-26T12:00:00Z";
+  const base = { ...(raw.jobs[0] as object), id: "1", postedAt: null, lastCheckedAt: stamp };
+  const publication = { kind: "posted", source: "relative", precision: "month", value: "2025-10", approximate: true };
+  const read = (job: unknown) => parseOutageCatalog({
+    schemaVersion: 1, exportedAt: stamp, refreshedAt: stamp, jobCount: 1, jobs: [job],
+  }, Date.parse(stamp)).jobs[0]!;
+  assert.equal(read(base).publication, undefined);
+  assert.deepEqual(read({ ...base, publication }).publication, publication);
+  assert.equal(read(base).postedAt, null);
+  for (const change of [{ value: "2025-13" }, { value: "2025-10-01" }, { approximate: false }, { extra: true }])
+    assert.throws(() => read({ ...base, publication: { ...publication, ...change } }), SnapshotError);
+  assert.throws(() => read({ ...base, publication, postedAt: stamp }), SnapshotError);
 });

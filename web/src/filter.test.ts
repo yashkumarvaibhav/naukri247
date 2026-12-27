@@ -165,3 +165,17 @@ test("job type and live cursors parse safely and reset on filter links", () => {
   // The saved list ignores job type: the snapshot has none.
   assert.equal(queryJobs(fixture.jobs, emptyQuery({ jobType: "internship" })).total, fixture.jobs.length);
 });
+
+test("offline order keeps microseconds, partial periods and descending numeric IDs", () => {
+  const base = fixture.jobs[0]!;
+  const stamp = "2020-12-01T00:00:00";
+  const period = (id: string, value: string, precision: "year" | "month"): PreviewJob => ({
+    ...base, id, postedAt: null, publication: { kind: "posted", source: "age", approximate: true, value, precision },
+  });
+  const jobs = [
+    period("19", "2026", "year"), period("2", "2026-02", "month"), period("10", "2026-02", "month"),
+    { ...base, id: "900", postedAt: stamp + "Z" }, { ...base, id: "13", postedAt: stamp + ".000001Z" },
+    { ...base, id: "901", postedAt: stamp + ".000Z" }, { ...base, id: "999", postedAt: null },
+  ];
+  assert.deepEqual(queryJobs(jobs, emptyQuery()).jobs.map(j => j.id), ["13", "901", "900", "10", "2", "19", "999"]);
+});

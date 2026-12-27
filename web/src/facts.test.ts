@@ -246,3 +246,38 @@ test("a relative period survives the wire without an invented day or posting ins
   assert.match(JSON.stringify(job), /"value":"2023"/);
   assert.doesNotMatch(JSON.stringify(job), /2023-01/);
 });
+
+test("publication evidence keeps its precision, provenance and calendar across reads", () => {
+  for (const [kind, source, precision, value, approximate, label] of [
+    ["posted", "metadata", "day", "2026-12-05", false, "Posted 2026-12-05"],
+    ["posted", "heading", "instant", "2026-12-05", false, "Posted 2026-12-05"],
+    ["posted", "lever.createdAt", "instant", "2026-12-05", false, "Posted 2026-12-05"],
+    ["posted", "career.createdAt", "instant", "2026-12-05", false, "Posted 2026-12-05"],
+    ["first_seen", "first_seen_at", "instant", "2026-12-06", false, "First seen by us 2026-12-06"],
+    ["online_since", "createdAt", "instant", "2026-12-05", false, "Online since at least 2026-12-05"],
+    ["posted", "age", "week", "2026-11-21", true, "Posted approximately week of 2026-11-21"],
+    ["posted", "age", "month", "2026-11", true, "Posted approximately 2026-11"],
+    ["online_since", "age", "year", "2023", true, "Online since at least approximately 2023"],
+  ] as const) {
+    const publication = { kind, source, value, precision, approximate };
+    const postedAt = kind === "posted" && !approximate ? "2026-12-05T19:00:00Z" : null;
+    for (const lastCheckedAt of ["2026-12-09T00:00:00Z", "2026-12-26T00:00:00Z"]) {
+      const job = parseLiveJob({ ...base, publication, postedAt, lastCheckedAt });
+      assert.ok(job);
+      assert.deepEqual(job.publication, publication);
+      assert.equal(postedLabel(job), label);
+      assert.equal((panel(job).match(/<dt>(Posted|Online since at least|First seen by us)<\/dt>/g) ?? []).length, 1);
+    }
+  }
+});
+
+test("malformed and conflicting evidence cannot promote an edit or raw stamp", () => {
+  for (const value of ["03/04/2026", "2026-02-29", "2023", "2026-11-03"]) {
+    const job = parseLiveCard({ ...base, updatedAt: base.postedAt, publication: {
+      kind: "online_since", source: "cluster", value, precision: "day", approximate: false,
+    } });
+    assert.ok(job);
+    assert.equal(job.postedAt, null);
+    assert.equal(postedLabel(job), "Date unavailable");
+  }
+});
