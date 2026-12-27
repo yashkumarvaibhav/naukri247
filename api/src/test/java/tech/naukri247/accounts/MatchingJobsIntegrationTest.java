@@ -1125,6 +1125,92 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void calendarEvidenceControlsBothReadersAndNotificationWindows() throws Exception {
+    var person = user(true);
+    try (var c = crawler()) {
+      for (int id = 100001; id <= 100011; id++) job(c, id, "Pune", 1, 1, GO);
+    }
+    // 18:30Z begins December 1 IST. Identical UTC midnight encodings for literal dates
+    // must not imply an exact publication time later than consent or discovery.
+    crawlerSql(
+        """
+        UPDATE jobs.jobs SET first_seen_at='2026-11-30 20:00Z',
+          posted_at=CASE
+            WHEN id=100001 THEN timestamptz '2026-12-01 00:00Z'
+            WHEN id=100002 THEN timestamptz '2026-11-30 18:29:59Z'
+            WHEN id=100003 THEN timestamptz '2026-11-30 18:30:00Z'
+            WHEN id IN (100004,100005) THEN NULL
+            WHEN id=100006 THEN timestamptz '2020-01-01 00:00Z'
+            WHEN id IN (100007,100008) THEN timestamptz '2026-11-30 21:00Z'
+            ELSE timestamptz '2026-11-30 19:00Z' END,
+          date_fact=CASE id
+            WHEN 100001 THEN '{"kind":"posted","source":"heading","precision":"day","date":"2026-12-01"}'::jsonb
+            WHEN 100003 THEN '{"kind":"posted","source":"publishedAt","precision":"instant"}'::jsonb
+            WHEN 100004 THEN '{"kind":"posted","source":"datePosted","precision":"month","date":"2026-11"}'::jsonb
+            WHEN 100005 THEN '{"kind":"posted","source":"datePosted","precision":"year","date":"2025"}'::jsonb
+            WHEN 100007 THEN '{"kind":"posted","source":"publishedAt","precision":"instant"}'::jsonb
+            WHEN 100009 THEN '{"kind":"first_seen","source":"legacy.greenhouse.updated_at","precision":"instant"}'::jsonb
+            WHEN 100010 THEN '{"kind":"posted","source":"modified","precision":"instant"}'::jsonb
+            WHEN 100011 THEN '{"kind":"posted","source":"updated_at","precision":"instant"}'::jsonb
+          END
+        WHERE id BETWEEN 100001 AND 100011
+        """);
+    long[] ids = LongStream.rangeClosed(100001, 100011).toArray();
+    var priorDay = OffsetDateTime.parse("2026-11-30T18:29:59Z");
+    var sameDay = priorDay.plusSeconds(1);
+    try {
+      for (String mode : List.of("off", "on")) {
+        matchingRead.configureReady(mode);
+        var rows = matchingRead.page(ids, 0, new MatchingJobsRead.Where(), false);
+        assertEquals(ids.length, rows.size());
+        var days =
+            List.of("2026-12-01", "2026-11-30", "2026-12-01", "2026-11", "2025", "2020-01-01");
+        for (int i = 0; i < rows.size(); i++) {
+          var row = rows.get(i);
+          var fact = (Publication) row.card().get("publication");
+          assertEquals(i < days.size() ? days.get(i) : "2026-12-01", fact.value());
+          assertFalse(fact.approximate());
+          if (i >= days.size()) assertEquals("first_seen", fact.kind());
+          if (i == 3 || i == 4 || i >= days.size()) {
+            assertNull(row.opening().postedAt());
+            assertNull(row.card().get("postedAt"));
+          }
+        }
+        for (int daysBack : List.of(1, 3, 7, 30)) {
+          var query =
+              Matching.SearchQuery.builder()
+                  .asOf(LocalDate.of(2026, 12, 1))
+                  .postedWithinDays(daysBack)
+                  .build();
+          var where = matchingRead.filters(person.id, query, Matching.ProfileSignals.empty());
+          where.and("id BETWEEN 100001 AND 100011");
+          var selected = new ArrayList<Long>();
+          matchingRead.candidates(where, 11, false, (job, text) -> selected.add(job.id()));
+          assertEquals(List.of(100001L, 100003L, 100002L), selected);
+        }
+        assertEquals(
+            List.of(100001L, 100003L),
+            matchingRead
+                .alertCandidates(new MatchingJobsRead.Where(), priorDay, 100000, 100011, 11, false)
+                .stream()
+                .map(row -> row.opening().id())
+                .toList());
+        assertTrue(
+            matchingRead
+                .alertCandidates(new MatchingJobsRead.Where(), sameDay, 100000, 100011, 11, false)
+                .isEmpty());
+        var all = new MatchingJobsRead.Where();
+        all.and("id BETWEEN 100001 AND 100011");
+        assertFalse(matchingRead.newJobs(all, new MatchingJobsRead.Watermark(sameDay, 100000)));
+        assertTrue(matchingRead.newJobs(all, new MatchingJobsRead.Watermark(priorDay, 100000)));
+        assertFalse(matchingRead.newJobs(all, new MatchingJobsRead.Watermark(priorDay, 100011)));
+      }
+    } finally {
+      matchingRead.configureReady("off");
+    }
+  }
+
+  @Test
   void publicationBeforeCapsWindowsAndAlertsOnBothProjections() throws Exception {
     var user = user(true);
     save(user, 0, "Go");
@@ -1181,7 +1267,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       }
       crawlerSql(
           """
-          UPDATE jobs.jobs SET date_fact='{"kind":"posted","source":"heading","precision":"day"}'
+          UPDATE jobs.jobs SET posted_at='2026-12-21 00:00Z',
+            date_fact='{"kind":"posted","source":"heading","precision":"day","date":"2026-12-21"}'
           WHERE id=100008
           """);
       var changed = new MatchingJobsRead.Where();

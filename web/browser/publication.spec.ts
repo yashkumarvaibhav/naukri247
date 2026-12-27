@@ -21,12 +21,14 @@ const facts: (Publication | undefined)[] = [
   { kind: "posted", source: "relative", precision: "month", value: "2026-10", approximate: true },
   { kind: "posted", source: "relative", precision: "year", value: "2023", approximate: true },
   undefined,
+  { kind: "posted", source: "datePosted", precision: "month", value: "2026-09", approximate: false },
+  { kind: "posted", source: "datePosted", precision: "year", value: "2024", approximate: false },
 ];
 const jobs = facts.map((publication, index) => ({
   id: String(index + 1), slug: String(index + 1), title: "Platform Engineer " + (index + 1),
   company: "Northwind Labs", locations: ["Bengaluru"], experienceMin: 1, experienceMax: 3,
   domains: ["software_it" as const], jobType: "full-time" as const, applyUrl: "https://example.test/jobs",
-  postedAt: publication?.kind === "posted" && !publication.approximate ? publication.value + "T00:00:00Z" : null,
+  postedAt: publication?.kind === "posted" && !publication.approximate && publication.value.length === 10 ? publication.value + "T00:00:00Z" : null,
   publication, matchPercent: 82, band: "Strong match", reasons: { matchedSkills: ["Java"], missingSkills: [], experience: "1–3 years" },
 }));
 const entries = jobs.map(job => ({ id: job.id, jobId: job.id, title: job.title, company: job.company, location: "Bengaluru",
@@ -66,6 +68,31 @@ for (const theme of ["light", "dark"] as const) {
     const gallery: string[] = [];
     async function capture(screen: string, i: number) {
       const fact = facts[i];
+      const target = screen === "saved" ? page.locator(".tracker-card").nth(i)
+        : screen === "tracked-detail" ? page.locator(".tracker-editing")
+        : screen === "for-you" ? page.locator("[data-match-cards] .card").nth(i)
+        : screen === "all" || screen === "outage" ? page.locator(".cards > .card").nth(i)
+        : screen.endsWith("-loading") ? page.locator("#job-panel [data-pending-facts]")
+        : page.locator("#job-panel .detail .job-facts");
+      const token = target.locator(".publication-date");
+      await expect(token).toHaveCount(fact ? 1 : 0);
+      if (fact) {
+        await expect(token).toHaveText(fact.value);
+        await page.evaluate(() => document.fonts.ready);
+        await token.scrollIntoViewIfNeeded();
+        const fits = await token.evaluate(el => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const lines = Array.from(range.getClientRects());
+          const host = el.parentElement!;
+          const bounds = host.getBoundingClientRect();
+          return lines.length === 1 && lines[0]!.width > 0 && lines[0]!.height > 0 &&
+            lines[0]!.left >= Math.max(0, bounds.left) - 1 &&
+            lines[0]!.right <= Math.min(innerWidth, bounds.right) + 1 &&
+            host.scrollWidth <= host.clientWidth + 1;
+        });
+        expect(fits, screen + " " + fact.value).toBe(true);
+      }
       const state = fact ? fact.kind + "-" + fact.precision : "unavailable";
       const file = `publication-${info.project.name}-${theme}-${screen}-${i + 1}-${state}.png`;
       const path = info.outputPath(file);

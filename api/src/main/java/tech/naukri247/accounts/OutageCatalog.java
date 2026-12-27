@@ -525,7 +525,7 @@ final class OutageCatalog {
         extended ? digest(legacy) : digest);
   }
 
-  private static void validatePublication(JsonNode fact, JsonNode posted) {
+  static void validatePublication(JsonNode fact, JsonNode posted) {
     String kind = fact.path("kind").asText();
     String precision = fact.path("precision").asText();
     boolean approximate = fact.path("approximate").asBoolean();

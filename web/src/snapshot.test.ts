@@ -66,7 +66,40 @@ test("old and extended saved copies survive rollback without inventing dates", (
   assert.equal(read(base).publication, undefined);
   assert.deepEqual(read({ ...base, publication }).publication, publication);
   assert.equal(read(base).postedAt, null);
-  for (const change of [{ value: "2025-13" }, { value: "2025-10-01" }, { approximate: false }, { extra: true }])
+  for (const [precision, value] of [["month", "2025-10"], ["year", "2025"]]) {
+    const literal = { ...publication, source: "datePosted", approximate: false, precision, value };
+    assert.deepEqual(read({ ...base, publication: literal }).publication, literal);
+    assert.throws(() => read({ ...base, publication: literal, postedAt: stamp }), SnapshotError);
+  }
+  for (const change of [{ value: "2025-13" }, { value: "2025-10-01" }, { value: "0000-10" }, { extra: true }])
     assert.throws(() => read({ ...base, publication: { ...publication, ...change } }), SnapshotError);
   assert.throws(() => read({ ...base, publication, postedAt: stamp }), SnapshotError);
+});
+
+test("catalog honors IST instants, literal employer days and strict evidence shapes", () => {
+  const exportedAt = "2026-12-26T12:00:00Z";
+  const base = { ...(raw.jobs[0] as object), id: "1", lastCheckedAt: exportedAt };
+  const read = (postedAt: string | null, publication?: unknown) => parseOutageCatalog({
+    schemaVersion: 1, exportedAt, refreshedAt: exportedAt, jobCount: 1,
+    jobs: [{ ...base, postedAt, ...(publication ? { publication } : {}) }],
+  }, Date.parse(exportedAt)).jobs[0]!;
+  const before = "2026-11-30T18:29:59Z", after = "2026-11-30T18:30:00Z";
+  for (const precision of ["instant", "unknown", "day"]) {
+    const first = { kind: "posted", precision, value: "2026-11-30", approximate: false,
+      source: precision === "unknown" ? "legacy.posted_at" : "datePosted" };
+    const next = { ...first, value: "2026-12-01" };
+    assert.deepEqual(read(before, first).publication, first);
+    assert.throws(() => read(before, next), SnapshotError);
+    const expected = precision === "day" ? first : next;
+    assert.deepEqual(read(after, expected).publication, expected);
+    assert.throws(() => read(after, precision === "day" ? next : first), SnapshotError);
+    assert.throws(() => read(null, expected), SnapshotError);
+    assert.throws(() => read(after, { ...expected, source: "legacy.greenhouse.updated_at" }), SnapshotError);
+  }
+  assert.equal(read(after).postedAt, after);
+  const week = { kind: "posted", source: "relative", precision: "week", value: "2026-12-01", approximate: true };
+  assert.deepEqual(read(null, week).publication, week);
+  assert.throws(() => read(after, { ...week, approximate: false }), SnapshotError);
+  assert.throws(() => read(null, { ...week, precision: "unknown" }), SnapshotError);
+  assert.throws(() => read(null, { ...week, precision: "instant" }), SnapshotError);
 });

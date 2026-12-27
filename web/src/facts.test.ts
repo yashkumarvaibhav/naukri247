@@ -69,7 +69,7 @@ test("a recovered Ashby publication instant uses the IST day, and an absent date
   const dated = parseLiveJob({ ...base, postedAt });
   assert.ok(dated);
   assert.equal(postedLabel(dated), "Posted 2026-12-06");
-  assert.match(panel(dated), /<dt>Posted<\/dt><dd>2026-12-06<\/dd>/);
+  assert.match(panel(dated), /<dt>Posted<\/dt><dd><span class="publication-date">2026-12-06<\/span><\/dd>/);
   const undated = parseLiveJob({ ...base, postedAt: null, lastCheckedAt: postedAt });
   assert.ok(undated);
   assert.equal(postedLabel(undated), "Date unavailable");
@@ -250,17 +250,19 @@ test("a relative period survives the wire without an invented day or posting ins
 test("publication evidence keeps its precision, provenance and calendar across reads", () => {
   for (const [kind, source, precision, value, approximate, label] of [
     ["posted", "metadata", "day", "2026-12-05", false, "Posted 2026-12-05"],
-    ["posted", "heading", "instant", "2026-12-05", false, "Posted 2026-12-05"],
-    ["posted", "lever.createdAt", "instant", "2026-12-05", false, "Posted 2026-12-05"],
-    ["posted", "career.createdAt", "instant", "2026-12-05", false, "Posted 2026-12-05"],
+    ["posted", "heading", "instant", "2026-12-06", false, "Posted 2026-12-06"],
+    ["posted", "lever.createdAt", "instant", "2026-12-06", false, "Posted 2026-12-06"],
+    ["posted", "career.createdAt", "instant", "2026-12-06", false, "Posted 2026-12-06"],
     ["first_seen", "first_seen_at", "instant", "2026-12-06", false, "First seen by us 2026-12-06"],
     ["online_since", "createdAt", "instant", "2026-12-05", false, "Online since at least 2026-12-05"],
     ["posted", "age", "week", "2026-11-21", true, "Posted week of 2026-11-21 (approximate)"],
+    ["posted", "datePosted", "month", "2026-11", false, "Posted 2026-11"],
+    ["posted", "datePosted", "year", "2023", false, "Posted 2023"],
     ["posted", "age", "month", "2026-11", true, "Posted 2026-11 (approximate)"],
     ["online_since", "age", "year", "2023", true, "Online since at least 2023 (approximate)"],
   ] as const) {
     const publication = { kind, source, value, precision, approximate };
-    const postedAt = kind === "posted" && !approximate ? "2026-12-05T19:00:00Z" : null;
+    const postedAt = kind === "posted" && !approximate && value.length === 10 ? "2026-12-05T19:00:00Z" : null;
     for (const lastCheckedAt of ["2026-12-09T00:00:00Z", "2026-12-26T00:00:00Z"]) {
       const job = parseLiveJob({ ...base, publication, postedAt, lastCheckedAt });
       assert.ok(job);
