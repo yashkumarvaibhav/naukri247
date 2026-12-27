@@ -1,6 +1,8 @@
 package store
 
 import (
+	"fmt"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
 	"testing"
 	"time"
 
@@ -126,5 +128,92 @@ func TestPublicationAgeIsDisplayOnly(t *testing.T) {
 		if err != nil || !ok {
 			t.Fatal(step, ok, err)
 		}
+	}
+}
+
+func TestCreationThresholdAcrossWindows(t *testing.T) {
+	st := testStore(t)
+	ctx := t.Context()
+	board := quillBoard(t, st, "lever")
+	c, b, err := st.EnsureBoard(ctx, "Other", "other.test", "lever", "other", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := ApplyInput{CompanyID: c, BoardID: b, Platform: "lever", Company: "Other"}
+	job := func(i int, source string) Posting {
+		p := quillJob(i, fmt.Sprintf("Engineer %d", i))
+		p.Plain = p.Title
+		p.ApplyNorm = p.ApplyURL
+		var src platform.Posting
+		stamp := "2024-01-02T02:00:00Z"
+		if i == 41 {
+			stamp = "2024-01-01T20:00:00Z"
+		}
+		if source != "" {
+			src.OfferDate(source, stamp)
+		}
+		p.DateFact = src.ResolveDate(time.Time{})
+		p.PostedAt = src.PostedAt
+		return p
+	}
+	const creation = "lever.createdAt"
+	applyQuill(t, st, other, job(42, creation))
+	var ps []Posting
+	for i := 1; i <= 41; i++ {
+		source := ""
+		if i <= 4 {
+			source = creation
+		}
+		if i == 5 {
+			source = "lever.publishedAt"
+		}
+		ps = append(ps, job(i, source))
+	}
+	ps = append(ps, ps[0])
+	applyQuill(t, st, board, ps...)
+	check := func(n int) {
+		t.Helper()
+		var muted, explicit, isolated int
+		err := st.pool.QueryRow(ctx, `SELECT count(*) FILTER(WHERE d.date_kind='online_since' AND d.creation_cluster AND d.raw_posted_at=j.posted_at AND d.effective_posted_at IS NULL AND NOT d.posted_within_eligible AND NOT d.freshness_eligible AND NOT d.newness_eligible AND d.publication_instant IS NULL),
+ count(*) FILTER(WHERE d.date_source='lever.publishedAt' AND d.date_kind='posted' AND d.posted_within_eligible),
+ count(*) FILTER(WHERE j.company_id=$1 AND d.date_kind='posted')
+ FROM jobs.published_job_dates d JOIN jobs.jobs j ON j.id=d.id`, c).Scan(&muted, &explicit, &isolated)
+		if err != nil || muted != n || explicit != 1 || isolated != 1 {
+			t.Fatal(n, muted, explicit, isolated, err)
+		}
+	}
+	check(0)
+	seedBoard := seed.Board{Company: board.Company, Domain: "quill.test", Token: "quill", Platform: "lever"}
+	window := func(cursor int64) []PublicationRow {
+		rows, err := st.PublicationWindow(ctx, seedBoard, board.BoardID, cursor, 40)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	first := window(0)
+	if len(first) != 40 {
+		t.Fatal(len(first))
+	}
+	rows := window(first[39].SourceID)
+	if len(rows) != 1 {
+		t.Fatal(len(rows))
+	}
+	src := platform.Posting{SourceJobID: "41", Title: ps[40].Title}
+	src.OfferDate(creation, "2024-01-01T20:00:00Z")
+	rows[0].Assess("lever", src)
+	if err := st.ApplyPublicationWindow(ctx, rows); err != nil {
+		t.Fatal(err)
+	}
+	check(5)
+	var restored int
+	if err := st.pool.QueryRow(ctx, "SELECT jobs.undo_publication($1,$2)", board.BoardID, rows[0].BatchID).Scan(&restored); err != nil || restored != 1 {
+		t.Fatal(restored, err)
+	}
+	check(0)
+	ps[40] = job(41, creation)
+	for range 2 {
+		applyQuill(t, st, board, ps...)
+		check(5)
 	}
 }

@@ -227,3 +227,21 @@ func TestObservedAgesAndJobText(t *testing.T) {
 		t.Fatalf("%+v", f)
 	}
 }
+
+func TestCreationOnlyOnJobRecord(t *testing.T) {
+	for _, field := range []string{"createdAt", "created_at"} {
+		var a PublicationAliases
+		if err := json.Unmarshal([]byte(`{"`+field+`":"2024-02-02","updated_at":"2025-01-01"}`), &a); err != nil {
+			t.Fatal(err)
+		}
+		var p Posting
+		a.ApplyDates(&p)
+		if f := p.ResolveDate(time.Time{}); p.PostedAt == nil || f == nil || !f.Creation || f.Date != "2024-02-02" {
+			t.Fatal(field, f)
+		}
+		p.OfferDate("datePosted", "2024-02-02")
+		if f := p.ResolveDate(time.Time{}); f == nil || f.Creation || f.Source != "datePosted" {
+			t.Fatal(field, f)
+		}
+	}
+}
