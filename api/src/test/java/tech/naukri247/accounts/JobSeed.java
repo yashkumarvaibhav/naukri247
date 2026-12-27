@@ -375,6 +375,21 @@ public final class JobSeed {
     return DriverManager.getConnection(url, properties);
   }
 
+  static void publicationAccess(Connection c, boolean grant) throws SQLException {
+    String action = grant ? "GRANT " : "REVOKE ";
+    String recipient = grant ? " TO naukri247_api" : " FROM naukri247_api";
+    String function = action + "EXECUTE ON FUNCTION jobs.creation_day_threshold()" + recipient;
+    try (var s = c.createStatement()) {
+      if (grant) s.execute(function);
+      s.execute(action + """
+          SELECT (id,date_kind,date_source,date_value,date_precision,approximate,first_seen_at,
+            after_first_seen,creation_cluster,effective_posted_at,posted_within_eligible,
+            freshness_eligible,newness_eligible,date_period) ON jobs.published_job_dates
+          """ + recipient);
+      if (!grant) s.execute(function);
+    }
+  }
+
   static void seed(Connection c) throws Exception {
     try (var s = c.createStatement()) {
       s.execute("TRUNCATE jobs.companies RESTART IDENTITY CASCADE");
@@ -671,7 +686,7 @@ public final class JobSeed {
           11,
           job.posted() == null ? null : OffsetDateTime.parse(job.posted()),
           Types.TIMESTAMP_WITH_TIMEZONE);
-      ps.setObject(12, OffsetDateTime.parse("2026-10-20T00:00:00Z"), Types.TIMESTAMP_WITH_TIMEZONE);
+      ps.setObject(12, job.posted() == null ? OffsetDateTime.parse("2026-10-20T00:00:00Z") : OffsetDateTime.now(), Types.TIMESTAMP_WITH_TIMEZONE);
       ps.setString(13, job.apply());
       ps.setBytes(14, text.isEmpty() ? new byte[0] : gzip(text));
       ps.setBytes(15, sha(text));
@@ -713,6 +728,7 @@ public final class JobSeed {
   /** java ... JobSeed jdbc:postgresql://127.0.0.1:5432/naukri247_browser */
   public static void main(String[] args) throws Exception {
     try (var c = crawler(args[0])) {
+      publicationAccess(c, true);
       seed(c);
     }
     System.out.println("seeded " + jobs().size() + " CI jobs");
