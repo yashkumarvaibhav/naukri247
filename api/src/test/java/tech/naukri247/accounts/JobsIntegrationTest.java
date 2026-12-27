@@ -122,6 +122,68 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void literalPeriodSurvivesTrackerAndUpgradeOfTheOldCopy(@TempDir Path state) throws Exception {
+    Files.setPosixFilePermissions(
+        state, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+    var catalog = new OutageCatalog(dataSource, manager, true, state.toString());
+    var refresh = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(30);
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var sql = c.createStatement()) {
+      try {
+        sql.execute("DELETE FROM jobs.crawl_runs WHERE notes = 'outage-fixture'");
+        putCatalogRefresh(c, refresh, true);
+        assertTrue(catalog.refresh());
+        var old = catalog.latest();
+        // Recreate the strict ten-field file the old API wrote, including its own fence.
+        var fence = state.resolve("publication-fence");
+        String revision = Files.readAllLines(fence).getFirst();
+        Files.writeString(fence, revision + "\n" + old.legacyDigest() + "\n");
+        Files.writeString(
+            state.resolve(OutageCatalog.FILE),
+            old.legacyDigest() + "\n" + new String(old.legacyPayload(), StandardCharsets.UTF_8));
+        catalog.cached = null;
+        assertArrayEquals(old.legacyPayload(), catalog.latest().payload());
+
+        sql.execute(
+            """
+            UPDATE jobs.jobs SET date_fact=
+              '{"kind":"posted","source":"datePosted","date":"2026-09","precision":"month","approximate":false}'
+            WHERE id=9008
+            """);
+        var detail = json("/api/jobs/9008");
+        assertNull(detail.get("postedAt"));
+        var fact = (Map<?, ?>) detail.get("publication");
+        assertEquals("2026-09", fact.get("value"));
+        assertEquals(false, fact.get("approximate"));
+        assertEquals(fact, jobs(json("/api/jobs?q=Razorpay")).getFirst().get("publication"));
+        tracker.act(token, "9008", Profiles.JSON.readTree("{\"action\":\"save\"}"));
+        var entry = tracker.list(token).getFirst();
+        var period = new Publication("posted", "datePosted", "2026-09", "month", false);
+        assertEquals(period, entry.get("publication"));
+        assertEquals(period, tracker.entry(token, (UUID) entry.get("id")).get("publication"));
+
+        assertTrue(catalog.refresh());
+        var upgraded = new OutageCatalog(dataSource, manager, true, state.toString()).latest();
+        assertEquals(refresh, upgraded.refreshedAt());
+        var body = JSONObjectUtils.parse(new String(upgraded.payload(), StandardCharsets.UTF_8));
+        assertEquals(24, jobs(body).size());
+        var row =
+            jobs(body).stream().filter(j -> "9008".equals(j.get("id"))).findFirst().orElseThrow();
+        assertEquals(fact, row.get("publication"));
+        assertNull(row.get("postedAt"));
+        var legacy =
+            JSONObjectUtils.parse(new String(upgraded.legacyPayload(), StandardCharsets.UTF_8));
+        assertEquals(24, jobs(legacy).size());
+        assertTrue(jobs(legacy).stream().noneMatch(j -> j.containsKey("publication")));
+        assertFalse(catalog.refresh());
+      } finally {
+        sql.execute("UPDATE jobs.jobs SET date_fact=NULL WHERE id=9008");
+        sql.execute("DELETE FROM jobs.crawl_runs WHERE notes = 'outage-fixture'");
+      }
+    }
+  }
+
+  @Test
   void savedCatalogAdvancesOnlyAfterCompleteQualifyingExports(@TempDir Path state)
       throws Exception {
     Files.setPosixFilePermissions(

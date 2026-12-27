@@ -213,6 +213,47 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void nextIndiaDayQualifiesButOldAndReclassifiedJobsCannotReopenTheDigest() throws Exception {
+    var user = user("calendar", true);
+    optIn(user); // 23:50 IST on December 7
+    clock.advance(Duration.ofMinutes(11));
+    for (int i = 1; i <= 3; i++) job(i, "Bengaluru", clock.instant(), STRONG, List.of());
+    crawlerSql(
+        """
+        UPDATE jobs.jobs SET
+          posted_at=CASE id WHEN 150001 THEN timestamptz '2026-12-08 00:00Z'
+                            WHEN 150002 THEN timestamptz '2020-01-01 00:00Z' END,
+          date_fact=CASE id
+            WHEN 150001 THEN '{"kind":"posted","precision":"day","source":"heading","date":"2026-12-08"}'::jsonb
+            WHEN 150003 THEN '{"kind":"posted","precision":"month","source":"datePosted","date":"2026-12"}'::jsonb
+          END
+        WHERE id BETWEEN 150001 AND 150003
+        """);
+    dispatch(publisher);
+    assertEquals(List.of(BASE + 1), mail.ids(0));
+    assertEquals(BASE + 3, checkpoint(user));
+
+    // A stronger date arrives on the discovery day after this ID was covered.
+    crawlerSql(
+        """
+        UPDATE jobs.jobs SET posted_at='2026-11-30 00:00Z',
+          date_fact='{"kind":"posted","precision":"day","source":"heading","date":"2026-11-30"}'
+        WHERE id=150002
+        """);
+    crawlerSql(
+        """
+        UPDATE jobs.jobs SET posted_at='2026-12-08 00:00Z',
+          date_fact='{"kind":"posted","precision":"day","source":"heading","date":"2026-12-08"}'
+        WHERE id=150003
+        """);
+    clock.advance(Duration.ofDays(1));
+    job(4, "Bengaluru", clock.instant(), STRONG, List.of());
+    dispatch(publisher);
+    assertEquals(List.of(BASE + 4), mail.ids(1));
+    assertEquals(BASE + 4, checkpoint(user));
+  }
+
+  @Test
   void aResolvedJobAboveTheAlertCheckpointIsNotNew() throws Exception {
     var user = user("recovered", true);
     optIn(user);

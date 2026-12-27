@@ -835,6 +835,26 @@ class MatchingTest {
   }
 
   @Test
+  void allPostingWindowsKeepTheUtcSearchCutoffAndIgnoreDisplayOnlyEvidence() {
+    var profile = Matching.ProfileSignals.empty();
+    var plain = query().build();
+    for (int days : List.of(1, 3, 7, 30)) {
+      var window = query().postedWithinDays(days).build();
+      var start = DAY.minusDays(days).atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
+      var end = DAY.plusDays(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
+      for (var inside : List.of(start, end.minusNanos(1))) {
+        var opening = job().postedAt(inside).build();
+        assertEquals(
+            matching.evaluate(profile, plain, opening).score(),
+            matching.evaluate(profile, window, opening).score());
+      }
+      for (var outside : List.of(start.minusNanos(1), end))
+        assertNull(matching.evaluate(profile, window, job().postedAt(outside).build()).score());
+      assertNull(matching.evaluate(profile, window, job().build()).score());
+    }
+  }
+
+  @Test
   void minimumMatchHidesWithoutChangingThePercentage() {
     var opening = Matching.JobOpening.empty();
     var shown = matching.evaluate(null, query().build(), opening);
