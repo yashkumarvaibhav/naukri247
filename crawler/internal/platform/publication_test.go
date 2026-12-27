@@ -216,7 +216,7 @@ func TestObservedAgesAndJobText(t *testing.T) {
 		{"Posted Yesterday", "posted", "2025-03-09", "day"},
 		{"Updated 4 days ago", "", "", ""}, {"Posted 99999 days ago", "", "", ""},
 		{"Posted 3 days ago\nPosted 8 days ago", "", "", ""},
-		{"Joining date: 2025-02-01", "", "", ""}, {"Posted: 04/05/2024", "", "", ""},
+		{"Posted: 2024-04-10\nPosted: 2024-05-11", "", "", ""}, {"Joining date: 2025-02-01", "", "", ""}, {"Posted: 04/05/2024", "", "", ""},
 	} {
 		p := Posting{Title: "Engineer", DescriptionPlain: tc.text}
 		fact := p.ResolveDate(now)

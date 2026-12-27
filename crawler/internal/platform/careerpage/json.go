@@ -107,7 +107,7 @@ func wordpressPublication(p *platform.Posting, m map[string]any) {
 		gmt += "Z"
 	}
 	if t := platform.PublicationTime(gmt); t != nil {
-		p.OfferTime("wordpress.date_gmt", t)
+		p.OfferParsedDate("wordpress.date_gmt", gmt, t)
 	} else {
 		p.OfferDate("wordpress.date", field("date"))
 	}

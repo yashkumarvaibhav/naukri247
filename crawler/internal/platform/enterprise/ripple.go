@@ -31,7 +31,7 @@ func (j rippleJob) fields(p *platform.Posting) {
 		}
 	}
 	j.ApplyDates(p)
-	p.OfferTime("ripplehire.jobPostingDate", date(j.JobPostingDate))
+	p.OfferParsedDate("ripplehire.jobPostingDate", j.JobPostingDate, date(j.JobPostingDate))
 	exp := strings.TrimSpace(j.JobReqExp)
 	if exp == "" {
 		switch {

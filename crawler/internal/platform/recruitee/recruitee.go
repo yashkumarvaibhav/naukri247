@@ -329,8 +329,8 @@ func (o offer) posting(host string) (platform.Posting, string, bool, error) {
 		DescriptionPlain: plain,
 		Workplace:        workplace(remote, hybrid, onsite),
 	}
-	p.OfferTime("recruitee.published-at", publishedAt(o.PublishedAt))
-	p.OfferTime("recruitee.published_at", publishedAt(o.PublishedAtUnder))
+	p.OfferParsedDate("recruitee.published-at", o.PublishedAt, publishedAt(o.PublishedAt))
+	p.OfferParsedDate("recruitee.published_at", o.PublishedAtUnder, publishedAt(o.PublishedAtUnder))
 	if code := pick(o.Employment, o.EmploymentUnder); parse.JobType(code, "", "") != "unknown" {
 		p.Employment = code
 	}

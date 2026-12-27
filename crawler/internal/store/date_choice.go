@@ -45,13 +45,18 @@ func dateAllowed(at *time.Time, f *platform.DateFact, first, now time.Time, ashb
 	if f.Approximate {
 		return at == nil && f.Date != "" && f.Date <= first.In(indiaDay).Format(time.DateOnly) && f.Date <= now.In(indiaDay).Format(time.DateOnly)
 	}
-	if at == nil || platform.Publication(*at) == nil || laterDay(at, now) || f.Precision == "instant" && at.After(now) {
+	if at == nil || platform.Publication(*at) == nil || laterDay(at, now) || f.Precision != "day" && at.After(now) {
 		return false
 	}
-	if f.Creation && f.Precision == "instant" && at.After(first) {
-		return false
+	if ashby && !f.Creation && f.Source == "ashby.publishedAt" && laterDay(at, first) {
+		// Retain 302ecc5's raw last-publication stamp for compatibility.
+		// The companion view excludes late stamps from all date eligibility.
+		return true
 	}
-	return !laterDay(at, first) || ashby && !f.Creation && f.Source == "ashby.publishedAt"
+	if f.Precision == "instant" {
+		return !at.After(first)
+	}
+	return !laterDay(at, first)
 }
 
 func (p *Posting) resolveSource(name string, ex existingSource, now time.Time) {

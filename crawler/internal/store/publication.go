@@ -131,7 +131,7 @@ func (r PublicationRow) change() string {
 		return "conflict"
 	}
 	if r.Stored != nil && !sameDate(r.Stored, r.Proposed) {
-		if r.StoredFact == nil && !r.StoredAfterFirstSeen {
+		if r.StoredFact == nil && !r.StoredAfterFirstSeen && !sameDate(r.Stored, r.SourceDate) {
 			return "conflict"
 		}
 		return "earlier"

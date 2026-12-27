@@ -80,33 +80,35 @@ func civilDay(t time.Time) time.Time {
 
 func (p *Posting) OfferDate(kind, raw string) {
 	if raw != "" {
-		t := PublicationTime(raw)
-		if t == nil {
-			if creationEvidence(kind) {
-				return
-			}
-			p.relative(kind, strings.TrimPrefix(strings.TrimSpace(raw), "Posted "))
-			return
-		}
-		precision := "instant"
-		s := strings.TrimSpace(raw)
-		if fullDay.MatchString(s) || (len(s) == 10 && strings.Contains(s, "/")) || (len(s) > 10 && strings.Contains(s, ":") && !strings.ContainsAny(s[10:], "Zz+-") && !strings.HasSuffix(s, " UTC") && !strings.HasSuffix(s, " GMT")) {
-			precision = "day"
-		}
-		p.offer(kind, t, precision)
+		p.OfferParsedDate(kind, raw, PublicationTime(raw))
 	}
 }
 
-// OfferTime is for observations already bound to this job. Never pass a
-// stored date here. A second distinct publication day establishes a repost,
-// regardless of which document arrived first. Keep that flag across merges.
-func (p *Posting) OfferTime(kind string, t *time.Time) {
-	precision := "instant"
-	if strings.HasPrefix(kind, "sf.") {
-		precision = "day"
+// OfferParsedDate preserves the reader's locale and format validation.
+// Only zoned clocks or epoch fields identify an instant. A calendar day
+// or floating ATS clock cannot be made more precise by parsing it.
+func (p *Posting) OfferParsedDate(kind, raw string, t *time.Time) {
+	s := strings.TrimSpace(raw)
+	if t == nil {
+		if !creationEvidence(kind) && s != "" {
+			p.relative(kind, strings.TrimPrefix(s, "Posted "))
+		}
+		return
+	}
+	precision := "day"
+	if colon := strings.IndexByte(s, ':'); colon >= 0 {
+		zone := s[colon:]
+		if strings.ContainsAny(zone, "Zz+-") || strings.HasSuffix(zone, " UTC") || strings.HasSuffix(zone, " GMT") {
+			precision = "instant"
+		}
+	} else if (len(s) == 10 || len(s) == 13) && strings.Trim(s, "0123456789") == "" {
+		precision = "instant"
 	}
 	p.offer(kind, t, precision)
 }
+
+// OfferTime receives a verified instant from a typed timestamp field.
+func (p *Posting) OfferTime(kind string, t *time.Time) { p.offer(kind, t, "instant") }
 
 func (p *Posting) offer(kind string, t *time.Time, precision string) {
 	if t == nil || p.DateEvidence == "ashby.publishedAt" {

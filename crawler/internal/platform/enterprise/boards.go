@@ -111,7 +111,7 @@ func bambooDetail(b platform.Board, p *platform.Posting, read request) error {
 	p.DescriptionHTML = j.Description
 	p.DescriptionPlain = htmltext.ToText(j.Description)
 	j.ApplyDates(p)
-	p.OfferTime("bamboo.datePosted", date(j.DatePosted))
+	p.OfferParsedDate("bamboo.datePosted", j.DatePosted, date(j.DatePosted))
 	p.Experience = j.MinimumExperience
 	p.NeedsDetail = false
 	return nil
@@ -142,7 +142,7 @@ func breezy(b platform.Board, read request) (platform.Result, error) {
 	var rows []platform.Posting
 	for _, j := range jobs {
 		p := platform.Posting{SourceJobID: j.ID, Title: j.Name, Department: j.Department, ApplyURL: j.URL, Employment: j.Type.Name}
-		p.OfferTime("breezy.published_date", date(j.Published))
+		p.OfferParsedDate("breezy.published_date", j.Published, date(j.Published))
 		j.ApplyDates(&p)
 		if !jobAddress(platform.Breezy, b, &p) {
 			return platform.Result{}, errInvalid

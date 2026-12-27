@@ -118,7 +118,14 @@ func (p *Posting) ResolveDate(observed time.Time) *DateFact {
 		if !p.SharedApply && !p.ScopedDates {
 			fallback.labelLines(p.DescriptionPlain, "text.label")
 		}
-		p.MergeDate(fallback)
+		// Two inconsistent text fallbacks alone cannot prove a repost.
+		if strings.HasSuffix(fallback.DateEvidence, "+reposted") {
+			if p.PostedAt == nil {
+				p.DateConflict = true
+			}
+		} else {
+			p.MergeDate(fallback)
+		}
 	}
 	if p.DateConflict {
 		return nil
@@ -132,7 +139,10 @@ func (p *Posting) ResolveDate(observed time.Time) *DateFact {
 	}
 	precision := p.datePrecision
 	if precision == "" {
-		precision = "instant"
+		precision = "unknown"
+		if p.DateEvidence == "teamtailor.pubDate" {
+			precision = "instant"
+		}
 	}
 	return &DateFact{Kind: "posted", Creation: creationEvidence(p.DateEvidence), Source: p.DateEvidence, Date: p.PostedAt.UTC().Format(time.DateOnly), Precision: precision}
 }
