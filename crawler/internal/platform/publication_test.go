@@ -333,3 +333,28 @@ func publicationFailure(t *testing.T) {
 		fmt.Printf("::error title=%s::Synthetic publication fixture failed\n", t.Name())
 	}
 }
+
+func TestHeadingDayRespectsFieldSemantics(t *testing.T) {
+	for _, tc := range []struct {
+		attrs  string
+		accept bool
+	}{
+		{"", true}, {`data-careersite-propertyid="postingStartDate"`, true},
+		{`data-careersite-propertyid="postingEndDate"`, false},
+		{`itemprop="dateModified"`, false}, {`itemprop="validThrough"`, false},
+		{`data-careersite-propertyid="lastModified"`, false},
+		{`class="posting-end-date"`, false}, {`class="joining-date"`, false},
+	} {
+		for _, wrapper := range []bool{false, true} {
+			fact := "<span " + tc.attrs + ">2026-08-19</span>"
+			if wrapper {
+				fact = `<div class="metadata">` + fact + "<span>India</span></div>"
+			}
+			p := Posting{Title: "Engineer"}
+			p.DetailDates([]byte("<h1>Engineer</h1>" + fact))
+			if (p.PostedAt != nil) != tc.accept {
+				t.Errorf("%s: %v", fact, p.PostedAt)
+			}
+		}
+	}
+}
