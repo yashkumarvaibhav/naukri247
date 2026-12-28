@@ -176,3 +176,57 @@ func TestPartialJSONReviewedWindow(t *testing.T) {
 		}
 	}
 }
+
+func TestPartialJSONInsufficientEvidence(t *testing.T) {
+	st, db := store.LegacyCrawlTestStore(t)
+	ctx := t.Context()
+	b, options, body, calls := quillReader(t, st)
+	for _, bad := range []seed.Board{{Platform: platform.Lever}, {Platform: platform.CareerPage, Site: "links"}, {Platform: platform.CareerPage, Site: "page"}} {
+		if _, _, err := crawl.PartialJSONPublication(ctx, st, options(), bad, 3, 0, 2, false, ""); err == nil {
+			t.Fatal("unsupported board")
+		}
+	}
+	for _, token := range []string{"", "bad", strings.Repeat("x", 64)} {
+		if _, _, err := crawl.PartialJSONPublication(ctx, st, options(), b, 3, 0, 2, true, token); err == nil {
+			t.Fatal("invalid replay")
+		}
+	}
+	if _, _, err := crawl.PartialJSONPublication(ctx, st, options(), b, 3, 0, 41, false, ""); err == nil || calls.Load() != 0 {
+		t.Fatal("invalid request reached reader")
+	}
+	replace := func(old, new string) string { return strings.Replace(quillFour, old, new, 1) }
+	for _, tc := range []struct{ row, status string }{
+		{quillFive, "missing"},
+		{replace(`"id":"4",`, ""), "missing"},
+		{quillFour + "," + quillFour, "duplicate"},
+		{quillFour + `,{"id":"4","active":false}`, "duplicate"},
+		{replace("/jobs/4", "/jobs/9"), "identity_conflict"},
+		{replace("Engineer 4", "Software Engineer"), "identity_conflict"},
+		{replace("/jobs/4", "/jobs"), "shared_review"},
+		{quillFour + "," + strings.Replace(quillFive, "/jobs/5", "/jobs/4", 1), "shared_review"},
+		{replace("datePosted", "modifiedAt"), "edit_only"},
+		{replace("datePosted", "date"), "insufficient_evidence"},
+		{replace("2024-02-01T18:30:00Z", "Yesterday"), "insufficient_evidence"},
+		{replace("2024-02-01T18:30:00Z", "2024-01"), "insufficient_evidence"},
+		{replace("2024-02-01T18:30:00Z", "03/04/2024"), "insufficient_evidence"},
+		{replace("2024-02-01T18:30:00Z", "2024-05-01T18:30:01Z"), "after_first_seen"},
+		{replace("2024-02-01T18:30:00Z", "2024-05-03"), "after_first_seen"},
+		{replace("datePosted", `publishedAt":"2024-02-01T18:30:01Z","datePosted`), "conflict"},
+		{replace("datePosted", `publishedAt":"2024-01-31","datePosted`), "conflict"},
+	} {
+		body.Store(quillList(tc.row))
+		rows, token, err := crawl.PartialJSONPublication(ctx, st, options(), b, 3, 0, 1, false, "")
+		if err != nil || len(rows) != 1 || rows[0].Eligible() || rows[0].Status != tc.status || rows[0].EffectiveKind != "first_seen" {
+			fmt.Printf("::error title=%s::Expected %s on synthetic refusal, got %+v, err=%v\n", t.Name(), tc.status, store.CountPublication(b.Platform, rows).Status, err)
+			t.Fatal(tc, rows, err)
+		}
+		if _, _, err := crawl.PartialJSONPublication(ctx, st, options(), b, 3, 0, 1, true, token); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var unchanged bool
+	if err := db.QueryRow(ctx, `SELECT NOT EXISTS(SELECT FROM jobs.publication_undo) AND
+ (SELECT count(*) FROM jobs.published_job_dates WHERE id IN (4,5) AND effective_posted_at IS NULL)=2`).Scan(&unchanged); err != nil || !unchanged {
+		t.Fatal("unexpected date write", err)
+	}
+}
