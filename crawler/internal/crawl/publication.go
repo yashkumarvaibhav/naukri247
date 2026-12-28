@@ -2,6 +2,7 @@ package crawl
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
@@ -78,6 +79,7 @@ func PublicationBatch(ctx context.Context, st *store.Store, opt Options, b seed.
 	}
 	if result.Truncated {
 		for i := range rows {
+			rows[i].PartialList = true
 			if rows[i].Eligible() || rows[i].Status == "unverified" {
 				rows[i].Status = "partial_list"
 			}
@@ -93,4 +95,48 @@ func PublicationBatch(ctx context.Context, st *store.Store, opt Options, b seed.
 		}
 	}
 	return rows, nil
+}
+
+// ValidJSONReview keeps preview and replay mutually exclusive, including at
+// the command boundary before opening a database or signing any requests.
+func ValidJSONReview(apply bool, token string) bool {
+	if !apply {
+		return token == ""
+	}
+	if len(token) != 64 {
+		return false
+	}
+	_, err := hex.DecodeString(token)
+	return err == nil
+}
+
+// PartialJSONPublication never falls through to the complete-list writer.
+func PartialJSONPublication(ctx context.Context, st *store.Store, opt Options, b seed.Board, board, after int64, limit int, apply bool, token string) ([]store.PublicationRow, string, error) {
+	if b.Platform != platform.CareerPage || b.Site != "json" || !ValidJSONReview(apply, token) {
+		return nil, "", errors.New("invalid partial JSON review")
+	}
+	rows, err := st.PublicationWindow(ctx, b, board, after, limit)
+	if err != nil {
+		return nil, "", err
+	}
+	if len(rows) == 0 {
+		if apply {
+			return nil, "", errors.New("missing publication window")
+		}
+		return rows, "", nil
+	}
+	block, err := st.BoardCrawlBlock(ctx, b.Platform, b.Token, b.Tenant, b.Site)
+	if err != nil || block != "" {
+		return nil, "", errors.New("board unavailable for publication review")
+	}
+	if opt.BaseURL != "" {
+		ctx = platform.WithBaseURL(ctx, opt.BaseURL)
+	}
+	var review careerpage.JSONReview
+	reader := careerpage.Source{JSONReview: &review}
+	list, err := reader.Fetch(ctx, opt.Client, boardOf(b, opt))
+	if err != nil {
+		return nil, "", err
+	}
+	return st.PartialJSONPublication(ctx, b, board, after, limit, list, review, apply, token)
 }

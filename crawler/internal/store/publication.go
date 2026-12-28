@@ -41,7 +41,7 @@ type PublicationRow struct {
 	shared                       bool
 	hash                         []byte
 	title                        string
-	partial                      bool
+	PartialList                  bool `json:",omitempty"`
 }
 
 var indiaDay = time.FixedZone("IST", 19800)
@@ -319,7 +319,7 @@ func (s *Store) ApplyPublicationWindow(ctx context.Context, rows []PublicationRo
 			return err
 		}
 		for _, r := range rows {
-			if r.partial {
+			if r.PartialList {
 				return errors.New("partial JSON requires reviewed replay")
 			}
 		}
@@ -407,6 +407,8 @@ func (s *Store) PublicationBoard(ctx context.Context, id int64, seeds []seed.Boa
 }
 
 type PublicationCounts struct {
+	PartialList                                bool   `json:",omitempty"`
+	Review                                     string `json:",omitempty"`
 	System                                     string
 	Kind, Evidence, Status                     map[string]int
 	Conflicts, StoredAfterFirstSeen, Clustered int
@@ -415,6 +417,7 @@ type PublicationCounts struct {
 func CountPublication(system string, rows []PublicationRow) PublicationCounts {
 	c := PublicationCounts{System: system, Kind: map[string]int{}, Evidence: map[string]int{}, Status: map[string]int{}}
 	for _, r := range rows {
+		c.PartialList = c.PartialList || r.PartialList
 		c.Kind[r.EffectiveKind]++
 		evidence := r.Evidence
 		if evidence == "" {

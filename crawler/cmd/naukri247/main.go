@@ -73,7 +73,7 @@ func main() {
 
 func usage() {
 	fmt.Fprintf(os.Stderr, `naukri247 %s
-  naukri247 publication-dates --board-id N [--after-source-id N] [--limit 1..40] [--apply]
+  naukri247 publication-dates --board-id N [--after-source-id N] [--limit 1..40] [--partial-json] [--apply [--review TOKEN]]
   naukri247 migrate
   naukri247 check-matching [--apply]
   naukri247 crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] [--seed PATH] [--decisions PATH] [--recover-publication-dates]
@@ -681,9 +681,12 @@ func runPublicationDates(args []string) int {
 	limit := fs.Int("limit", 20, "source rows (1 to 40)")
 	apply := fs.Bool("apply", false, "commit eligible dates only (default preview)")
 	stored := fs.Bool("stored-only", false, "use only retained job text, no network reader")
+	partial := fs.Bool("partial-json", false, "review exact legacy evidence on incomplete careerpage JSON lists only")
+	review := fs.String("review", "", "partial JSON preview token, required with --partial-json --apply")
 	undo := fs.Int64("undo-batch", 0, "restore one applied board batch (requires --apply)")
 
-	if fs.Parse(args) != nil || fs.NArg() != 0 || *id <= 0 || *after < 0 || *limit < 1 || *limit > 40 || *undo < 0 || *undo > 0 && (!*apply || *stored || *after != 0) {
+	if fs.Parse(args) != nil || fs.NArg() != 0 || *id <= 0 || *after < 0 || *limit < 1 || *limit > 40 || *undo < 0 || *undo > 0 && (!*apply || *stored || *after != 0) ||
+		*partial && (*stored || *undo != 0 || !crawl.ValidJSONReview(*apply, *review)) || !*partial && *review != "" {
 		return 2
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
@@ -716,6 +719,7 @@ func runPublicationDates(args []string) int {
 		return 1
 	}
 	var rows []store.PublicationRow
+	var token string
 	if *stored {
 		rows, err = st.StoredPublication(ctx, b, *id, *after, *limit, *apply)
 	} else {
@@ -724,14 +728,22 @@ func runPublicationDates(args []string) int {
 			fmt.Fprintln(os.Stderr, "signing configuration unavailable")
 			return 1
 		}
-		rows, err = crawl.PublicationBatch(ctx, st, crawl.Options{Client: newClient(cfg, signer), CareerPages: 100}, b, *id, *after, *limit, *apply)
-
+		opt := crawl.Options{Client: newClient(cfg, signer), CareerPages: 100}
+		if *partial {
+			rows, token, err = crawl.PartialJSONPublication(ctx, st, opt, b, *id, *after, *limit, *apply, *review)
+		} else {
+			rows, err = crawl.PublicationBatch(ctx, st, opt, b, *id, *after, *limit, *apply)
+		}
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "publication batch failed, retain previous cursor")
 		return 1
 	}
-	if err := json.NewEncoder(os.Stderr).Encode(store.CountPublication(b.Platform, rows)); err != nil {
+	counts := store.CountPublication(b.Platform, rows)
+	if !*apply {
+		counts.Review = token
+	}
+	if err := json.NewEncoder(os.Stderr).Encode(counts); err != nil {
 		return 1
 	}
 	if err := json.NewEncoder(os.Stdout).Encode(rows); err != nil {
