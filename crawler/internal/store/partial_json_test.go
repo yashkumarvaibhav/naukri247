@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -62,5 +63,116 @@ func TestPartialJSONDefaultRefusesAndReportsDuplicate(t *testing.T) {
 	if err := db.QueryRow(t.Context(), `SELECT NOT EXISTS(SELECT FROM jobs.publication_undo)
  AND (SELECT count(*) FROM jobs.published_job_dates WHERE id IN (4,5) AND effective_posted_at IS NULL)=2`).Scan(&untouched); err != nil || !untouched || calls.Load() != 2 {
 		t.Fatal(untouched, err, calls.Load())
+	}
+}
+
+func TestPartialJSONReviewedWindow(t *testing.T) {
+	ctx := t.Context()
+	st, db := store.LegacyCrawlTestStore(t)
+	b, options, body, calls := quillReader(t, st)
+	snapshot := func(all bool) string {
+		t.Helper()
+		var state string
+		err := db.QueryRow(ctx, `SELECT jsonb_build_array(
+ (SELECT jsonb_agg(to_jsonb(b) ORDER BY id) FROM jobs.boards b),
+ (SELECT jsonb_agg(to_jsonb(j)-CASE WHEN $1 OR id NOT IN (4,5) THEN '{}'::text[] ELSE '{posted_at,date_fact}'::text[] END ORDER BY id) FROM jobs.jobs j),
+ (SELECT jsonb_agg(to_jsonb(s)-CASE WHEN $1 OR job_id NOT IN (4,5) THEN '{}'::text[] ELSE '{source_posted_at,date_fact}'::text[] END ORDER BY id) FROM jobs.job_sources s),
+ (SELECT jsonb_agg(to_jsonb(q)-CASE WHEN $1 OR job_id NOT IN (4,5) THEN '{}'::text[] ELSE '{posted_on}'::text[] END ORDER BY job_id) FROM jobs.job_search q),
+ (SELECT jsonb_agg(to_jsonb(h) ORDER BY job_id) FROM jobs.publication_holds h),
+ (SELECT count(*) FROM jobs.publication_undo WHERE $1))::text`, all).Scan(&state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	check := func(token string, refuse bool) ([]store.PublicationRow, string) {
+		t.Helper()
+		before := calls.Load()
+		rows, review, err := crawl.PartialJSONPublication(ctx, st, options(), b, 3, 0, 2, token != "", token)
+		if calls.Load() != before+1 || (err != nil) != refuse || !refuse && (len(rows) != 2 || !rows[0].PartialList || !rows[1].PartialList || len(review) != 64) {
+			fmt.Printf("::error title=%s::Review refused=%t, rows=%d, requests=%d, error=%v\n", t.Name(), refuse, len(rows), calls.Load()-before, err)
+			t.Fatal(rows, err)
+		}
+		return rows, review
+	}
+	initial, unrelated := snapshot(true), snapshot(false)
+	rows, token := check("", false)
+	if rows[0].Status != "verify_legacy" || rows[1].Status != "correct_edit" || rows[0].Fact.Precision != "instant" || rows[1].Fact.Precision != "day" {
+		fmt.Printf("::error title=%s::Expected legacy instant and corrected day, got %s and %s\n", t.Name(), rows[0].Status, rows[1].Status)
+		t.Fatal(rows)
+	}
+	if _, again := check("", false); again != token || snapshot(true) != initial {
+		t.Fatal("unstable or mutating preview")
+	}
+	if err := st.ApplyPublicationWindow(ctx, rows); err == nil {
+		t.Fatal("bypassed review")
+	}
+	original := body.Load().(string)
+	for _, changed := range []string{
+		quillList(quillFour), quillList(quillFive), quillList(quillFour + "," + quillFive + "," + quillFive),
+		strings.Replace(original, "datePosted", "publishedAt", 1),
+		strings.Replace(original, "2024-05-02", "2024-04-02", 1),
+		strings.Replace(original, "/jobs/5", "/jobs/new", 1),
+		strings.Replace(original, "Engineer 5", "Engineer 6", 1),
+		strings.Replace(original, "99", "2", 1),
+	} {
+		body.Store(changed)
+		check(token, true)
+		if snapshot(true) != initial {
+			t.Fatal("partial commit on changed response")
+		}
+	}
+	body.Store(original)
+	if _, _, err := crawl.PartialJSONPublication(ctx, st, options(), b, 3, 0, 1, true, token); err == nil {
+		t.Fatal("changed limit accepted")
+	}
+	exec := func(query string) {
+		t.Helper()
+		if _, err := db.Exec(ctx, query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, pair := range [][2]string{
+		{"UPDATE jobs.jobs SET first_seen_at=first_seen_at+interval '1 second' WHERE id=5", "UPDATE jobs.jobs SET first_seen_at=first_seen_at-interval '1 second' WHERE id=5"},
+		{"UPDATE jobs.job_sources SET first_seen_at=first_seen_at+interval '1 second' WHERE job_id=5", "UPDATE jobs.job_sources SET first_seen_at=first_seen_at-interval '1 second' WHERE job_id=5"},
+		{"UPDATE jobs.job_sources SET content_hash='z' WHERE job_id=5; UPDATE jobs.jobs SET content_hash='z' WHERE id=5", "UPDATE jobs.job_sources SET content_hash='x' WHERE job_id=5; UPDATE jobs.jobs SET content_hash='x' WHERE id=5"},
+		{"UPDATE jobs.job_search SET posted_on=NULL WHERE job_id=5", "UPDATE jobs.job_search SET posted_on='2024-02-01' WHERE job_id=5"},
+		{"UPDATE jobs.job_sources SET source_title=NULL WHERE job_id=5", "UPDATE jobs.job_sources SET source_title='Engineer 5' WHERE job_id=5"},
+		{"UPDATE jobs.job_sources SET source_job_id='other' WHERE job_id=5", "UPDATE jobs.job_sources SET source_job_id='5' WHERE job_id=5"},
+		{"UPDATE jobs.boards SET enabled=false WHERE id=3", "UPDATE jobs.boards SET enabled=true WHERE id=3"},
+		{"INSERT INTO jobs.job_sources(job_id,board_id,source_job_id,content_hash) VALUES(5,1,'other','z')", "DELETE FROM jobs.job_sources WHERE job_id=5 AND board_id=1"},
+	} {
+		exec(pair[0])
+		if _, _, err := crawl.PartialJSONPublication(ctx, st, options(), b, 3, 0, 2, true, token); err == nil {
+			t.Fatal("accepted changed basis", pair[0])
+		}
+		exec(pair[1])
+		if snapshot(true) != initial {
+			t.Fatal("basis drift wrote dates", pair[0])
+		}
+	}
+	rows, _ = check(token, false)
+	batch := rows[0].BatchID
+	if batch == 0 || rows[1].BatchID != batch || snapshot(false) != unrelated {
+		t.Fatal("batch or unrelated drift", rows)
+	}
+	var projected bool
+	if err := db.QueryRow(ctx, `SELECT count(*)=2 AND bool_and(j.posted_at=s.source_posted_at AND j.date_fact=s.date_fact AND d.newness_eligible AND
+ ((j.id=4 AND d.date_value='2024-02-02' AND q.posted_on='2024-02-01' AND d.date_precision='instant') OR
+ (j.id=5 AND d.date_value='2024-05-02' AND q.posted_on='2024-05-02' AND d.date_precision='day')))
+ FROM jobs.jobs j JOIN jobs.job_sources s ON s.job_id=j.id JOIN jobs.job_search q ON q.job_id=j.id JOIN jobs.published_job_dates d ON d.id=j.id WHERE j.id IN (4,5)`).Scan(&projected); err != nil || !projected {
+		t.Fatal("projection", err)
+	}
+	applied := snapshot(true)
+	check(token, true)
+	_, again := check("", false)
+	repeat, _ := check(again, false)
+	if repeat[0].Status != "unchanged" || repeat[1].Status != "unchanged" || repeat[0].BatchID != 0 || snapshot(true) != applied {
+		t.Fatal("repeat", repeat)
+	}
+	for _, want := range []int{2, 0} {
+		if n, err := st.UndoPublication(ctx, 3, batch); err != nil || n != want || snapshot(true) != initial {
+			t.Fatal("undo", n, err)
+		}
 	}
 }
