@@ -94,7 +94,8 @@ test("catalog honors IST instants, literal employer days and strict evidence sha
     assert.deepEqual(read(after, expected).publication, expected);
     assert.throws(() => read(after, precision === "day" ? next : first), SnapshotError);
     assert.throws(() => read(null, expected), SnapshotError);
-    assert.throws(() => read(after, { ...expected, source: "legacy.greenhouse.updated_at" }), SnapshotError);
+    for (const source of ["legacy.greenhouse.updated_at", "dateUpdated", "lastEditedAt", "wordpress.modified_gmt"])
+      assert.throws(() => read(after, { ...expected, source }), SnapshotError, source);
   }
   assert.equal(read(after).postedAt, after);
   const week = { kind: "posted", source: "relative", precision: "week", value: "2026-12-01", approximate: true };

@@ -175,7 +175,8 @@ test("offline order keeps microseconds, partial periods and descending numeric I
   const jobs = [
     period("19", "2026", "year"), period("2", "2026-02", "month"), period("10", "2026-02", "month"),
     { ...base, id: "900", postedAt: stamp + "Z" }, { ...base, id: "13", postedAt: stamp + ".000001Z" },
+    { ...base, id: "12", postedAt: "2020-12-01T05:30:00.000002+05:30" },
     { ...base, id: "901", postedAt: stamp + ".000Z" }, { ...base, id: "999", postedAt: null },
   ];
-  assert.deepEqual(queryJobs(jobs, emptyQuery()).jobs.map(j => j.id), ["13", "901", "900", "10", "2", "19", "999"]);
+  assert.deepEqual(queryJobs(jobs, emptyQuery()).jobs.map(j => j.id), ["12", "13", "901", "900", "10", "2", "19", "999"]);
 });

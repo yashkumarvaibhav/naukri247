@@ -108,6 +108,10 @@ for (const theme of ["light", "dark"] as const) {
       const cards = page.locator(screen === "saved" ? ".tracker-card" :
         screen === "for-you" ? "[data-match-cards] .card" : ".cards > .card");
       await expect(cards).toHaveCount(jobs.length);
+      // Inline validators must reject edits without adding a freshness claim to the page.
+      const visible = await page.locator("body").innerText();
+      if (screen === "outage") expect(visible).toMatch(/saved list, updated/i);
+      else expect(visible).not.toMatch(/updated/i);
       await page.evaluate(() => document.fonts.ready);
       for (const [i, job] of jobs.entries()) {
         const card = cards.nth(i);

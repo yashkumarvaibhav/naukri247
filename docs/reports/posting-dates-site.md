@@ -2,6 +2,14 @@
 
 ## Progress
 
+### Actions repair from cdf19c6 on 2026-12-28
+
+Web 52108242356 searched inline validation code for the word updated.
+API 52108242231 measured 1,450 / 1,496 ms for combined scoring off / on,
+46 ms extra against 40 allowed. The previous run measured 41 ms extra.
+First add regression cases for visible copy, edit aliases on both matching
+paths and saved rows, and offset timestamps separated by microseconds.
+
 ### Local follow-up on 2026-12-27
 
 Local only. Started at the orchestrator's integration `b1839cc` of `5c63f8f`

@@ -1128,7 +1128,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   void calendarEvidenceControlsBothReadersAndNotificationWindows() throws Exception {
     var person = user(true);
     try (var c = crawler()) {
-      for (int id = 100001; id <= 100011; id++) job(c, id, "Pune", 1, 1, GO);
+      for (int id = 100001; id <= 100014; id++) job(c, id, "Pune", 1, 1, GO);
     }
     // 18:30Z begins December 1 IST. Identical UTC midnight encodings for literal dates
     // must not imply an exact publication time later than consent or discovery.
@@ -1152,10 +1152,13 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             WHEN 100009 THEN '{"kind":"first_seen","source":"legacy.greenhouse.updated_at","precision":"instant"}'::jsonb
             WHEN 100010 THEN '{"kind":"posted","source":"modified","precision":"instant"}'::jsonb
             WHEN 100011 THEN '{"kind":"posted","source":"updated_at","precision":"instant"}'::jsonb
+            WHEN 100012 THEN '{"kind":"posted","source":"dateUpdated","precision":"instant"}'::jsonb
+            WHEN 100013 THEN '{"kind":"posted","source":"lastEditedAt","precision":"instant"}'::jsonb
+            WHEN 100014 THEN '{"kind":"posted","source":"wordpress.modified_gmt","precision":"instant"}'::jsonb
           END
-        WHERE id BETWEEN 100001 AND 100011
+        WHERE id BETWEEN 100001 AND 100014
         """);
-    long[] ids = LongStream.rangeClosed(100001, 100011).toArray();
+    long[] ids = LongStream.rangeClosed(100001, 100014).toArray();
     var priorDay = OffsetDateTime.parse("2026-11-30T18:29:59Z");
     var sameDay = priorDay.plusSeconds(1);
     try {
@@ -1183,27 +1186,27 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
                   .postedWithinDays(daysBack)
                   .build();
           var where = matchingRead.filters(person.id, query, Matching.ProfileSignals.empty());
-          where.and("id BETWEEN 100001 AND 100011");
+          where.and("id BETWEEN 100001 AND 100014");
           var selected = new ArrayList<Long>();
-          matchingRead.candidates(where, 11, false, (job, text) -> selected.add(job.id()));
+          matchingRead.candidates(where, 14, false, (job, text) -> selected.add(job.id()));
           assertEquals(List.of(100001L, 100003L, 100002L), selected);
         }
         assertEquals(
             List.of(100001L, 100003L),
             matchingRead
-                .alertCandidates(new MatchingJobsRead.Where(), priorDay, 100000, 100011, 11, false)
+                .alertCandidates(new MatchingJobsRead.Where(), priorDay, 100000, 100014, 14, false)
                 .stream()
                 .map(row -> row.opening().id())
                 .toList());
         assertTrue(
             matchingRead
-                .alertCandidates(new MatchingJobsRead.Where(), sameDay, 100000, 100011, 11, false)
+                .alertCandidates(new MatchingJobsRead.Where(), sameDay, 100000, 100014, 14, false)
                 .isEmpty());
         var all = new MatchingJobsRead.Where();
-        all.and("id BETWEEN 100001 AND 100011");
+        all.and("id BETWEEN 100001 AND 100014");
         assertFalse(matchingRead.newJobs(all, new MatchingJobsRead.Watermark(sameDay, 100000)));
         assertTrue(matchingRead.newJobs(all, new MatchingJobsRead.Watermark(priorDay, 100000)));
-        assertFalse(matchingRead.newJobs(all, new MatchingJobsRead.Watermark(priorDay, 100011)));
+        assertFalse(matchingRead.newJobs(all, new MatchingJobsRead.Watermark(priorDay, 100014)));
       }
     } finally {
       matchingRead.configureReady("off");
