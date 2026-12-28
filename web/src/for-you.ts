@@ -268,8 +268,10 @@ function forYouClient(
     append(title, element("p", "meta", job.company), element("h2", "", job.title));
     append(headline, title, badge(job));
     const mode = job.workMode === "remote" ? "Remote" : job.workMode === "hybrid" ? "Hybrid" : job.workMode === "onsite" ? "On-site" : "";
+    // A missing nullable field on a ranked card is null. Only tracker facts
+    // intentionally omit the compatibility timestamp for confirmed postings.
     const posted = job.postedAt != null && !validTime(job.postedAt)
-      ? "Date unavailable" : dateParts(job, validateDate).join(" ");
+      ? "Date unavailable" : dateParts({ publication: job.publication, postedAt: job.postedAt ?? null }, validateDate).join(" ");
     link.dataset.publication = posted;
     const suggestion = job.reasons?.experience?.startsWith("Naukri24x7 suggested") ? job.reasons.experience : "";
     const hasEmployerYears = job.experienceMin !== null || job.experienceMax !== null;
