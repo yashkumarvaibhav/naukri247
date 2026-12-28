@@ -222,6 +222,8 @@ func TestPartialJSONInsufficientEvidence(t *testing.T) {
 		{replace("2024-02-01T18:30:00Z", "2024-05-03"), "after_first_seen"},
 		{replace("datePosted", `publishedAt":"2024-02-01T18:30:01Z","datePosted`), "conflict"},
 		{replace("datePosted", `publishedAt":"2024-01-31","datePosted`), "conflict"},
+		{replace("datePosted", `date_posted":"2024-01-31","datePosted`), "conflict"},
+		{replace(`"id":"4"`, `"id":"unrelated","attributes":{"id":"4"}`), "conflict"},
 	} {
 		body.Store(quillList(tc.row))
 		rows, token, err := crawl.PartialJSONPublication(ctx, st, options(), b, 3, 0, 1, false, "")

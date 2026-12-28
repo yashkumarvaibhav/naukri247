@@ -23,10 +23,14 @@ var formName = regexp.MustCompile(`(?i)^[a-z][a-z0-9_-]*(?:form|modal|popup)$`)
 
 type fields map[string]any
 
+func fieldName(k string) string {
+	return strings.ToLower(keyCleaner.Replace(k))
+}
+
 func keys(m map[string]any) fields {
 	f := fields{}
 	for _, k := range slices.Sorted(maps.Keys(m)) {
-		f[strings.ToLower(keyCleaner.Replace(k))] = m[k]
+		f[fieldName(k)] = m[k]
 	}
 	return f
 }
@@ -136,9 +140,11 @@ func legacyEdit(f fields) *time.Time {
 	return nil
 }
 
+var jobWrappers = []string{"fields", "attributes", "data", "node"}
+
 func jobFields(m map[string]any) fields {
 	f := keys(m)
-	for _, k := range []string{"fields", "attributes", "data", "node"} {
+	for _, k := range jobWrappers {
 		if nested, ok := m[k].(map[string]any); ok {
 			maps.Copy(f, keys(nested))
 		}
@@ -400,7 +406,7 @@ func rows(body []byte, base, endpoint string, review *JSONReview) (platform.Resu
 		return best, platform.ErrInvalidPortal
 	}
 	if review != nil {
-		review.capture(body, selected)
+		review.capture(body, selected, best.Postings)
 	}
 	return best, nil
 }

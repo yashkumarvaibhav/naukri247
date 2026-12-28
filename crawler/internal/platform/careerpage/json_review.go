@@ -3,6 +3,7 @@ package careerpage
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"reflect"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
@@ -11,14 +12,16 @@ import (
 // Count even rejected records that claim the same ID. Never treat a generated
 // hash or a URL fallback as a publisher-issued identifier.
 type JSONReview struct {
-	Selected map[string]bool
-	Digest   [sha256.Size]byte
-	byID     map[string]fields
+	Selected  map[string]bool
+	Digest    [sha256.Size]byte
+	byID      map[string]fields
+	ambiguous map[string]bool
 }
 
-func (r *JSONReview) capture(body []byte, selected []any) {
+func (r *JSONReview) capture(body []byte, selected []any, posts []platform.Posting) {
 	r.Digest = sha256.Sum256(body)
 	r.byID = make(map[string]fields)
+	r.ambiguous = make(map[string]bool)
 	for _, v := range selected {
 		m, ok := v.(map[string]any)
 		if !ok {
@@ -34,7 +37,34 @@ func (r *JSONReview) capture(body []byte, selected []any) {
 			continue
 		}
 		r.byID[id] = f
+		// The normal reader flattens wrappers and normalizes key spellings.
+		// A different value hidden by either operation invalidates proof.
+		r.ambiguous[id] = shadowed(m, f)
+		for _, key := range jobWrappers {
+			if nested, ok := m[key].(map[string]any); ok && shadowed(nested, f) {
+				r.ambiguous[id] = true
+			}
+		}
 	}
+	// A derived key colliding with a direct ID also makes that ID unsafe.
+	seen := make(map[string]bool)
+	for _, p := range posts {
+		if id := p.SourceJobID; r.Selected[id] {
+			if seen[id] {
+				r.byID[id] = nil
+			}
+			seen[id] = true
+		}
+	}
+}
+
+func shadowed(m map[string]any, f fields) bool {
+	for k, v := range m {
+		if !reflect.DeepEqual(v, f[fieldName(k)]) {
+			return true
+		}
+	}
+	return false
 }
 
 func (r JSONReview) Duplicate(id string) bool {
@@ -59,6 +89,9 @@ func (r JSONReview) Direct(id string) bool {
 // Ordinary crawling can retain the earliest repost. Partial recovery needs
 // concordant evidence, including clocks that differ within a single day.
 func (r JSONReview) Conflict(p platform.Posting) bool {
+	if r.ambiguous[p.SourceJobID] {
+		return true
+	}
 	f := r.byID[p.SourceJobID]
 	for _, names := range [][]string{originalFields, postingFields} {
 		for _, key := range names {

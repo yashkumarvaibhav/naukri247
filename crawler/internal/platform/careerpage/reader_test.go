@@ -950,3 +950,23 @@ func TestJobPostingStringControls(t *testing.T) {
 		})
 	}
 }
+
+func TestJSONReviewDoesNotTrustDerivedIdentity(t *testing.T) {
+	const id = "https://lilac.example/jobs/42"
+	const fallback = `{"url":"/jobs/42","title":"Software Engineer","datePosted":"2024-01-02"}`
+	const explicit = `{"id":"` + id + `","title":"Software Engineer","url":"/jobs/42","datePosted":"2024-01-02"}`
+	for _, tc := range []struct {
+		body      string
+		duplicate bool
+	}{
+		{fallback, false}, {explicit + "," + fallback, true}, {fallback + "," + explicit, true},
+	} {
+		review := JSONReview{Selected: map[string]bool{id: true}}
+		result, err := (Source{JSONReview: &review}).read(board("json"), func(string) ([]byte, error) {
+			return []byte(`{"hasMore":true,"jobs":[` + tc.body + `]}`), nil
+		})
+		if err != nil || len(result.Postings) != 1 || !result.Truncated || result.Postings[0].SourceJobID != id || review.Direct(id) || review.Duplicate(id) != tc.duplicate {
+			t.Fatalf("derived ID accepted or reader changed: %+v, %v", result, err)
+		}
+	}
+}
