@@ -54,6 +54,8 @@ func TestSignedAndPaced(t *testing.T) {
 			_, _ = io.WriteString(w, `<a href="/jobs/1">Software Engineer</a>`)
 		case "/jobs/1":
 			_, _ = io.WriteString(w, proof)
+		case "/partial":
+			_, _ = io.WriteString(w, `{"hasMore":true,"jobs":[{"id":"1","title":"Software Engineer","location":"Pune","url":"/jobs/1","datePosted":"2024-03-01"}]}`)
 		default:
 			t.Error(r.URL)
 		}
@@ -64,9 +66,18 @@ func TestSignedAndPaced(t *testing.T) {
 	if _, err = (Source{}).Fetch(ctx, c, board("links")); err != nil {
 		t.Fatal(err)
 	}
+	// The ordinary JSON list request supplies the entire review. Even a
+	// partial response with a detail URL adds no follow-up or page fetch.
+	b := board("json")
+	b.Token = "https://jobs.lilac.example/partial"
+	review := JSONReview{Selected: map[string]bool{"1": true}}
+	result, err := (Source{JSONReview: &review}).Fetch(ctx, c, b)
+	if err != nil || !result.Truncated || !review.Direct("1") || len(result.Postings) != 1 {
+		t.Fatal(result, err)
+	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(times) != 3 || times[2].Sub(times[0]) < 1800*time.Millisecond {
+	if len(times) != 4 || times[2].Sub(times[0]) < 1800*time.Millisecond {
 		t.Fatal(times)
 	}
 }
