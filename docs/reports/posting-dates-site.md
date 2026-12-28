@@ -2,13 +2,73 @@
 
 ## Progress
 
-### Actions repair from cdf19c6 on 2026-12-28
+### Actions repair from cdf19c6, 2026-12-28 to 2026-12-29 IST
 
-Web 52108242356 searched inline validation code for the word updated.
-API 52108242231 measured 1,450 / 1,496 ms for combined scoring off / on,
-46 ms extra against 40 allowed. The previous run measured 41 ms extra.
-First add regression cases for visible copy, edit aliases on both matching
-paths and saved rows, and offset timestamps separated by microseconds.
+Work stayed on `task/posting-dates-site`. Only Actions ran tests, builds,
+synthetic PostgreSQL fixtures and browsers. No live reads, rollout or grant changes.
+
+- Web 52108242356 failed at http.test.ts lines 120 and 337. Both looked
+  through the inline source of `validPublication` for the word updated.
+  API 52108242231 measured 1,450 / 1,496 ms for combined scoring off / on,
+  46 ms extra against 40 allowed. Run 52107700655 measured 41 ms extra.
+- Tests first in `1da2d001`. Web 52358430650 reproduced both failures,
+  accepted dateUpdated and ordered offset timestamps at millisecond precision.
+  API 52358430675 returned posted instead of first_seen for an edit and
+  measured +26 ms for role labels against 25 allowed.
+- `9410e17c` exempts only the serialized validator inside a nonce script.
+  The markup checks still cover notices, attributes and other script copy.
+  Playwright checks actual visible body text in live and offline states.
+  Both validators reject dateUpdated, lastEditedAt and modified_gmt alongside
+  the existing aliases. Sorting keeps offset fractions for preview inputs.
+  The strict outage file still requires UTC timestamps.
+- `15592f44` and `df3f9d54` distinguish a missing ranked timestamp from a
+  tracker-only fact. The inline client rejects an unconfirmed exact posting
+  and keeps a literal month. Detail checks assert the term and value separately.
+  Web 52359375475 passed unit tests, then exposed TS2554 on the three-argument
+  append. `6aef32b3` appends the two pieces of text and the calendar span
+  separately without changing their order.
+- `a1d81059` adds 100,005 synthetic jobs to exercise the ready path with
+  the actual cap. The five newest IDs carry edit stamps. Check that the
+  page starts at 200000, has a continuation and reports exactly 100,000
+  ranked jobs and narrowing. The ordinary and ready 20,005-job fixtures
+  still run separately with the 20,000 test cap.
+
+### Timing investigation
+
+All times below are elapsed milliseconds on synthetic Actions fixtures.
+The columns off and on refer to the original and ready matching views.
+
+| API run | Visible | Companion | Scan off / on | Seek | First page off / on | Browse | Ready 100k |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 52108242231 | 20,029 | 310 | 943 / 454 | 174 | 1307 / 709 | 669 | — |
+| 52358430675 | 20,029 | 305 | 1034 / 512 | 197 | 1294 / 745 | 710 | — |
+| 52359375426 | 20,029 | 323 | 1020 / 491 | 199 | 1329 / 804 | 763 | 4054 |
+| 52360619085 | 20,029 | 312 | 975 / 486 | 209 | 1281 / 783 | 776 | 4007 |
+
+The first two 100k runs missed the three-second target. The 20k original
+path also exceeded 800 ms. Combined scoring measured +63 and +61 ms.
+An experiment in 52359375426 evaluated the same date acceptance predicate
+once per row. The identical aggregates took 348 and 345 ms versus 357 and
+352 ms inline. That small difference did not justify a projection change.
+
+The [synthetic plans](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52360619085/artifacts/18077912540)
+show why a small card read was expensive. For 40 IDs, ANY restricted the
+date basis but PostgreSQL materialized all 20,029 visible rows and discarded
+801,120 join pairs. The probe took 264 ms. The candidate plan sorted both
+inputs by ID for a merge, then sorted again by publication order, spilling
+3,176 KiB. Both scoring settings use these reads. This does not attribute
+the entire difference between settings to dates.
+
+`3868c2ff` uses a bounded equality lookup inside the same statement for up
+to 40 IDs and keeps the set scan for longer seeks. The broad ranking
+transaction prefers a hash join. The optional scoring settings, six timed
+samples per arm, assertions, timeouts and query limits remain unchanged.
+The temporary plan and aggregate comparisons are preserved in the Actions
+artifacts. The permanent timing probes run with the tests.
+
+[Web 52360618780](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52360618780)
+passed at `4fa4f3f6` with the [browser gallery](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52360618780/artifacts/18077841817).
+Use the two task checks attached to the final commit for exact-tip evidence.
 
 ### Local follow-up on 2026-12-27
 
@@ -20,7 +80,7 @@ not verify the changes below.
 - `b784e1c` added the regression cases first, including literal periods, both
   India midnight edges, notification windows and date wrapping. The Java
   validator became package-visible for synthetic tests. Failures on the
-  previous implementation are expected from inspection and remain unrun.
+  previous implementation were expected from inspection at that point.
 - `0ce8b02` and `956e0a9` corrected evidence and calendar validation.
   `7392812` keeps only the calendar token together so labels still wrap.
 - `e788987` covers the old file upgrade, tracker, UTC filters and a simulated
@@ -31,25 +91,19 @@ not verify the changes below.
   responses and India-day parity with timestamp-only clients. Outage files
   still require the exact row shape, including the nullable `postedAt` key.
 
-### Next authorized Actions session
+### Reading the CI evidence
 
-Push only this branch. Verify formatting, role isolation, the synthetic
-database and browser suites, recorded searches and digests, catalog upgrades
-and the jobs-only outage. Check the new API artifact's `publication-cost.txt`
-for the companion read, both ordinary and ready scans and first pages, page
-seek and browse. The fixture now gives the synthetic postings discovery times
-at or after their publication. Keep the 800 ms target through 20k, the
-three-second statement timeout and the 100,000 cap. This follow-up has no
-new latency measurements. A 20,005-row fixture cannot validate a 100,000-row
-database scan.
+The API test artifact contains `publication-cost.txt`, `publication-limit.txt`
+and the JUnit reports. The cost file covers the companion, candidate scans,
+page seek, both first pages and browse. The limit file measures a full
+ready first page. MA-9 targets 800 ms through 20k and three seconds at
+100k. The three-second JDBC timeout is unchanged.
 
-The planned web gallery contains 13 fixtures across seven surfaces and four
-panel states per layout and theme, 380 captures in total. Compare mobile light
-all-5, desktop light saved-5 and tracked-detail-5 with the previous captures.
-The new Playwright assertions count line rectangles and check the date fits
-its parent and the viewport. Look for each `index.html` in the future
-`test-results/publication-publication-gallery-{dark,light}-{desktop-1280,mobile-360}/`
-directories. The earlier gallery has no images of the new implementation.
+In the preview browser artifact open each
+`test-results/publication-publication-gallery-{dark,light}-{desktop-1280,mobile-360}/index.html`.
+There are 13 examples on seven surfaces and four additional panel states
+per layout and theme, 95 images per index. The line checks measure the
+calendar text against its parent and viewport after fonts load.
 
 ### Previous site milestone at 5c63f8f
 

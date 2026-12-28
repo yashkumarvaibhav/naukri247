@@ -1882,3 +1882,16 @@ age, creation and recovery rules above. No change to API or website code.
 | CR-7, CR-9, CR-17 | Live, migrated and expired creation evidence shares the same employer/IST-day count. Recovery uses raw facts for its optimistic write check and effective facts for selection. | `TestLegacyLeverProofExpiryAndBoundaries`, `TestMigratedLeverAndNewCreationShareOneGroup`, `TestLegacyRecoveryAndUndo` |
 | CR-7, EX-A3, EX-31 | `platform/careerpage/json.go` compares old edit aliases without adding them to publication evidence. `store/publication.go` distinguishes proof, edit exclusion, correction and outstanding review. | `TestLegacyJSONEditOnlyForComparison`, `TestLegacyMixedPreviewAndReproof`, `TestSameStampRecoveryRecordsEvidence`, `TestLegacyEditComparisonRequiresExactProof` |
 | CR-7, LJ-1, matching | `platform/{observed,publication}.go` and `jobs.published_job_dates` distinguish IST instants, literal calendar days and periods. The existing public columns and role boundary stay unchanged. | `TestIndiaDayPreservesLiteralAndInstant`, `TestEmployerPeriodNeverInventsInstant`, `TestCoarseAgesAndStrongerLocalLabels` |
+
+## Posting dates on the site (LJ-14)
+
+[Reader contract, measurements, gallery and rollback](reports/posting-dates-site.md).
+Migration 048 owns the source decision. These readers have column-only access.
+
+| Requirements | Implementation | Synthetic verification |
+|---|---|---|
+| LJ-1, LJ-14, EX-A3, EX-31 | `Publication`, `Jobs`, `Tracker`, `OutageCatalog` and `web/src/publication.ts` distinguish IST instants, employer days, literal and approximate periods, creation bounds and discovery. | `PublicationCalendarTest`, `discoveryIsEvidenceEvenWithoutAPosting`, `literalPeriodSurvivesTrackerAndUpgradeOfTheOldCopy`, `facts.test.ts`, `snapshot.test.ts` |
+| SF-4, SF-5, MA-1, MA-6, MA-7, AL-2 | `MatchingJobsRead` applies the effective UTC window and publication order before the limit. `MatchingJobs` keeps snapshot order, and `AlertPublisher` advances the covered ID independently of posting eligibility. | `calendarEvidenceControlsBothReadersAndNotificationWindows`, `publicationBeforeCapsWindowsAndAlertsOnBothProjections`, `nextIndiaDayQualifiesButOldAndReclassifiedJobsCannotReopenTheDigest` |
+| MA-9, MA-13…15 | Candidate and card reads, cap, scoring and memory budgets | `narrowsTheFullTwentyThousandCandidatePathAfterSqlFilters`, `readyRankingAppliesPublicationOrderBeforeTheFullCap`, `ReadyLimitsTest`, `meaningStaysWithinItsLimitsForTwentyThousandJobs` |
+| LJ-13, LJ-14, MA-8 | Strict legacy and extended saved copies, fences, per-response digests, backward paging and restarted old cursors | `publicationGrantsAreColumnOnly`, `api/verify-publication-role.sql`, `newestFirstCursorPagesOfTwentyAndHiddenRows`, `BoundedCatalogTest`, `filter.test.ts`, `http.test.ts` |
+| LJ-14, MA-11, tracker, UX §5 | `render.ts`, `for-you.ts`, `panel.ts`, `tracker.ts`, `styles.ts` keep only the calendar token together. | `web/browser/publication.spec.ts` exercises list, loading, detail, tracker and outage in both themes and layouts. Connected Worker tests use `JobSeed` and the saved export. |

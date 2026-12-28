@@ -116,6 +116,13 @@ function assertNoUpdateClaim(html: string): void {
   assert.doesNotMatch(markup, /updated/i);
 }
 
+test("the inline edit validator cannot mask a visible update claim", () => {
+  const script = `<script nonce="fixture">${validPublication.toString()}</script>`;
+  assertNoUpdateClaim(script);
+  assert.throws(() => assertNoUpdateClaim(script + "<p>Updated today</p>"), assert.AssertionError);
+  assert.throws(() => assertNoUpdateClaim('<span aria-label="Updated"></span>' + script), assert.AssertionError);
+});
+
 test("pages leave the export log, crawl log, and file hash off the screen", async () => {
   for (const path of ["/", "/jobs", "/jobs/soft-paypal"]) {
     const body = await text(await get(path));
