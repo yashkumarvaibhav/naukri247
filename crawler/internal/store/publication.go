@@ -41,6 +41,7 @@ type PublicationRow struct {
 	shared                       bool
 	hash                         []byte
 	title                        string
+	partial                      bool
 }
 
 var indiaDay = time.FixedZone("IST", 19800)
@@ -55,10 +56,14 @@ func laterDay(t *time.Time, first time.Time) bool {
 // PublicationWindow never provisions boards, runs migrations or touches
 // validators. Use only a currently enabled board matching the active seed.
 func (s *Store) PublicationWindow(ctx context.Context, b seed.Board, board, after int64, limit int) ([]PublicationRow, error) {
+	return publicationWindow(ctx, s.pool, b, board, after, limit)
+}
+
+func publicationWindow(ctx context.Context, db heldQuery, b seed.Board, board, after int64, limit int) ([]PublicationRow, error) {
 	if board <= 0 || after < 0 || limit < 1 || limit > 40 || b.InactiveReason != "" || b.Valid() != nil {
 		return nil, errors.New("invalid board or publication window")
 	}
-	rows, err := s.pool.Query(ctx, `
+	rows, err := db.Query(ctx, `
  SELECT s.id,j.id,s.source_job_id,j.posted_at,s.source_posted_at,j.first_seen_at,
  EXISTS(SELECT FROM jobs.job_sources other WHERE other.job_id=j.id AND other.id<>s.id),
  s.content_hash,COALESCE(s.source_title,j.title),s.apply_url_norm,j.date_fact,s.date_fact,coalesce(j.date_fact,lj.fact),coalesce(s.date_fact,ls.fact),j.company_id,j.description,s.requisition_id
@@ -214,15 +219,19 @@ func (r PublicationRow) Eligible() bool {
 // PlanPublication projects the whole employer's creation-day totals after
 // replacing only eligible identities. This read never takes a writer lock.
 func (s *Store) PlanPublication(ctx context.Context, rows []PublicationRow) error {
+	return planPublication(ctx, s.pool, rows)
+}
+
+func planPublication(ctx context.Context, db heldQuery, rows []PublicationRow) error {
 	if len(rows) == 0 {
 		return nil
 	}
 	counts := map[string]int{}
 	var threshold int
-	if err := s.pool.QueryRow(ctx, "SELECT jobs.creation_day_threshold()").Scan(&threshold); err != nil {
+	if err := db.QueryRow(ctx, "SELECT jobs.creation_day_threshold()").Scan(&threshold); err != nil {
 		return err
 	}
-	groups, err := s.pool.Query(ctx, `SELECT creation_day::text,votes
+	groups, err := db.Query(ctx, `SELECT creation_day::text,votes
  FROM jobs.creation_day_counts WHERE company_id=$1`, rows[0].company)
 	if err != nil {
 		return err
@@ -310,24 +319,47 @@ func (s *Store) ApplyPublicationWindow(ctx context.Context, rows []PublicationRo
 			return err
 		}
 		for _, r := range rows {
-			if !r.Eligible() {
-				continue
+			if r.partial {
+				return errors.New("partial JSON requires reviewed replay")
 			}
-			stamp := r.Proposed
-			valid := dateAllowed(stamp, r.Fact, r.FirstSeen, time.Now(), false)
-			if r.Status == "mark_edit" {
-				stamp = r.Stored
-				valid = r.MatchedEdit && knownEdit(r.Fact) && excludedLegacy(r.StoredFact) && excludedLegacy(r.SourceFact) && stamp != nil && r.Proposed == nil && sameDate(stamp, r.SourceDate)
+		}
+		return writePublicationWindow(ctx, tx, rows, &batch)
+	})
+	if err == nil {
+		setPublicationBatch(rows, batch)
+	}
+	return err
+}
+
+func setPublicationBatch(rows []PublicationRow, batch int64) {
+	for i := range rows {
+		if rows[i].Eligible() {
+			rows[i].BatchID = batch
+		}
+	}
+}
+
+// Caller holds the job writer lock. Assign batch IDs to results only after commit.
+func writePublicationWindow(ctx context.Context, tx pgx.Tx, rows []PublicationRow, batch *int64) error {
+	for _, r := range rows {
+		if !r.Eligible() {
+			continue
+		}
+		stamp := r.Proposed
+		valid := dateAllowed(stamp, r.Fact, r.FirstSeen, time.Now(), false)
+		if r.Status == "mark_edit" {
+			stamp = r.Stored
+			valid = r.MatchedEdit && knownEdit(r.Fact) && excludedLegacy(r.StoredFact) && excludedLegacy(r.SourceFact) && stamp != nil && r.Proposed == nil && sameDate(stamp, r.SourceDate)
+		}
+		if r.BoardID != rows[0].BoardID || !valid {
+			return errors.New("invalid publication proposal")
+		}
+		if *batch == 0 {
+			if err := tx.QueryRow(ctx, "SELECT nextval('jobs.publication_batch')").Scan(batch); err != nil {
+				return err
 			}
-			if r.BoardID != rows[0].BoardID || !valid {
-				return errors.New("invalid publication proposal")
-			}
-			if batch == 0 {
-				if err := tx.QueryRow(ctx, "SELECT nextval('jobs.publication_batch')").Scan(&batch); err != nil {
-					return err
-				}
-			}
-			tag, err := tx.Exec(ctx, `INSERT INTO jobs.publication_undo
+		}
+		tag, err := tx.Exec(ctx, `INSERT INTO jobs.publication_undo
  (batch_id,board_id,source_id,job_id,source_key,source_hash,first_seen,old_job,old_source,old_search,old_job_fact,old_source_fact,new_stamp,new_fact)
  SELECT $1,s.board_id,s.id,j.id,s.source_job_id,s.content_hash,j.first_seen_at,j.posted_at,s.source_posted_at,q.posted_on,j.date_fact,s.date_fact,$12,$13
  FROM jobs.job_sources s JOIN jobs.jobs j ON j.id=s.job_id JOIN jobs.job_search q ON q.job_id=j.id
@@ -338,34 +370,25 @@ func (s *Store) ApplyPublicationWindow(ctx context.Context, rows []PublicationRo
  AND j.date_fact IS NOT DISTINCT FROM $10 AND s.date_fact IS NOT DISTINCT FROM $11
  AND NOT EXISTS(SELECT FROM jobs.board_quarantine h WHERE h.board_id=b.id AND h.active)
  AND NOT EXISTS(SELECT FROM jobs.job_sources sibling WHERE sibling.job_id=j.id AND sibling.id<>s.id)
- FOR UPDATE OF s,j,q`, batch, r.SourceID, r.BoardID, r.JobID, r.SourceJobID, r.hash, r.FirstSeen, r.Stored, r.SourceDate, r.rawJobFact, r.rawSourceFact, stamp, r.Fact)
-			if err != nil {
-				return err
-			}
-			if tag.RowsAffected() != 1 {
-				return errors.New("publication basis changed, repeat preview")
-			}
-			if _, err := tx.Exec(ctx, "UPDATE jobs.job_sources SET source_posted_at=$1,date_fact=$2 WHERE id=$3", stamp, r.Fact, r.SourceID); err != nil {
-				return err
-			}
-			if sameDate(stamp, r.Stored) {
-				if _, err := tx.Exec(ctx, "UPDATE jobs.jobs SET date_fact=$2 WHERE id=$1", r.JobID, r.Fact); err != nil {
-					return err
-				}
-			} else if err := writePublicationDate(ctx, tx, r.JobID, stamp, r.Fact); err != nil {
-				return err
-			}
+ FOR UPDATE OF s,j,q`, *batch, r.SourceID, r.BoardID, r.JobID, r.SourceJobID, r.hash, r.FirstSeen, r.Stored, r.SourceDate, r.rawJobFact, r.rawSourceFact, stamp, r.Fact)
+		if err != nil {
+			return err
 		}
-		return nil
-	})
-	if err == nil {
-		for i := range rows {
-			if rows[i].Eligible() {
-				rows[i].BatchID = batch
+		if tag.RowsAffected() != 1 {
+			return errors.New("publication basis changed, repeat preview")
+		}
+		if _, err := tx.Exec(ctx, "UPDATE jobs.job_sources SET source_posted_at=$1,date_fact=$2 WHERE id=$3", stamp, r.Fact, r.SourceID); err != nil {
+			return err
+		}
+		if sameDate(stamp, r.Stored) {
+			if _, err := tx.Exec(ctx, "UPDATE jobs.jobs SET date_fact=$2 WHERE id=$1", r.JobID, r.Fact); err != nil {
+				return err
 			}
+		} else if err := writePublicationDate(ctx, tx, r.JobID, stamp, r.Fact); err != nil {
+			return err
 		}
 	}
-	return err
+	return nil
 }
 
 // PublicationBoard resolves a numeric board only against the active roster.
