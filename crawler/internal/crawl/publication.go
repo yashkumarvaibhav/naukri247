@@ -34,7 +34,7 @@ func PublicationBatch(ctx context.Context, st *store.Store, opt Options, b seed.
 	for i := range rows {
 		selected[rows[i].SourceJobID] = &rows[i]
 	}
-	var review careerpage.JSONReview
+	review := newJSONReview(rows)
 	if b.Platform == platform.CareerPage {
 		reader := careerpage.Source{Known: func(p *platform.Posting) bool { return selected[p.SourceJobID] == nil }}
 		if b.Site == "json" {
@@ -132,11 +132,19 @@ func PartialJSONPublication(ctx context.Context, st *store.Store, opt Options, b
 	if opt.BaseURL != "" {
 		ctx = platform.WithBaseURL(ctx, opt.BaseURL)
 	}
-	var review careerpage.JSONReview
+	review := newJSONReview(rows)
 	reader := careerpage.Source{JSONReview: &review}
 	list, err := reader.Fetch(ctx, opt.Client, boardOf(b, opt))
 	if err != nil {
 		return nil, "", err
 	}
 	return st.PartialJSONPublication(ctx, b, board, after, limit, list, review, apply, token)
+}
+
+func newJSONReview(rows []store.PublicationRow) careerpage.JSONReview {
+	selected := make(map[string]bool, len(rows))
+	for _, r := range rows {
+		selected[r.SourceJobID] = true
+	}
+	return careerpage.JSONReview{Selected: selected}
 }

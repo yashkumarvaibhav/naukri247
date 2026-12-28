@@ -11,8 +11,9 @@ import (
 // Count even rejected records that claim the same ID. Never treat a generated
 // hash or a URL fallback as a publisher-issued identifier.
 type JSONReview struct {
-	Digest [sha256.Size]byte
-	byID   map[string]fields
+	Selected map[string]bool
+	Digest   [sha256.Size]byte
+	byID     map[string]fields
 }
 
 func (r *JSONReview) capture(body []byte, selected []any) {
@@ -25,7 +26,7 @@ func (r *JSONReview) capture(body []byte, selected []any) {
 		}
 		f := jobFields(m)
 		id := f.first(idFields...)
-		if isPlaceholder(id) {
+		if !r.Selected[id] || isPlaceholder(id) {
 			continue
 		}
 		if _, exists := r.byID[id]; exists {

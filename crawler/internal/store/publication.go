@@ -35,6 +35,7 @@ type PublicationRow struct {
 	MatchedEdit                  bool   `json:",omitempty"`
 	rawJobFact, rawSourceFact    *platform.DateFact
 	CreationCluster              bool
+	CreationVotes                int `json:",omitempty"`
 	company                      int64
 	description                  []byte
 	req                          string
@@ -226,13 +227,30 @@ func planPublication(ctx context.Context, db heldQuery, rows []PublicationRow) e
 	if len(rows) == 0 {
 		return nil
 	}
+	key := func(at *time.Time, f *platform.DateFact) string {
+		if at != nil && f != nil && f.Creation {
+			return at.In(indiaDay).Format(time.DateOnly)
+		}
+		return ""
+	}
+	// Count the employer across boards, but only for days touched by this
+	// window. No unbounded history is returned to the preview process.
+	days := make([]string, 0, 2*len(rows))
+	for _, r := range rows {
+		if day := key(r.Stored, r.StoredFact); day != "" {
+			days = append(days, day)
+		}
+		if day := key(r.Proposed, r.Fact); day != "" && r.Eligible() {
+			days = append(days, day)
+		}
+	}
 	counts := map[string]int{}
 	var threshold int
 	if err := db.QueryRow(ctx, "SELECT jobs.creation_day_threshold()").Scan(&threshold); err != nil {
 		return err
 	}
 	groups, err := db.Query(ctx, `SELECT creation_day::text,votes
- FROM jobs.creation_day_counts WHERE company_id=$1`, rows[0].company)
+ FROM jobs.creation_day_counts WHERE company_id=$1 AND creation_day=ANY($2::text[]::date[])`, rows[0].company, days)
 	if err != nil {
 		return err
 	}
@@ -247,12 +265,6 @@ func planPublication(ctx context.Context, db heldQuery, rows []PublicationRow) e
 	}
 	if err := groups.Err(); err != nil {
 		return err
-	}
-	key := func(at *time.Time, f *platform.DateFact) string {
-		if at != nil && f != nil && f.Creation {
-			return at.In(indiaDay).Format(time.DateOnly)
-		}
-		return ""
 	}
 	for _, r := range rows {
 		if r.Eligible() {
@@ -275,6 +287,9 @@ func planPublication(ctx context.Context, db heldQuery, rows []PublicationRow) e
 		}
 		day := key(at, f)
 		r.CreationCluster = day != "" && counts[day] >= threshold
+		if r.PartialList && day != "" {
+			r.CreationVotes = counts[day]
+		}
 		if r.CreationCluster {
 			r.EffectiveKind = "online_since"
 		}
