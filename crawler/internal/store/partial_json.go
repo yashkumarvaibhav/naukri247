@@ -37,11 +37,11 @@ func partialIdentities(ctx context.Context, tx pgx.Tx, rows []PublicationRow, lo
  AND s.apply_url=j.apply_url AND s.apply_url<>'' AND s.apply_url_norm<>''
  AND s.source_posted_at=j.posted_at AND q.posted_on=(j.posted_at AT TIME ZONE 'UTC')::date,false),
  EXISTS(SELECT FROM jobs.job_sources x WHERE x.apply_url_norm<>'' AND x.apply_url_norm=s.apply_url_norm AND x.id<>s.id),
- jsonb_build_array(b.company_id,j.company_id,s.source_title,j.title,s.apply_url,s.apply_url_norm,j.apply_url,
+ jsonb_build_array(b.platform,b.token,b.tenant,b.site,b.wd,c.domain,b.company_id,j.company_id,s.source_title,j.title,s.apply_url,s.apply_url_norm,j.apply_url,
  s.requisition_id,s.content_hash,j.content_hash,s.date_fact,j.date_fact,q.posted_on,s.job_id,s.board_id,s.source_job_id,
  j.first_seen_at,s.source_posted_at,j.posted_at)::text
  FROM jobs.job_sources s JOIN jobs.jobs j ON j.id=s.job_id JOIN jobs.boards b ON b.id=s.board_id
- JOIN jobs.job_search q ON q.job_id=j.id
+ JOIN jobs.companies c ON c.id=b.company_id JOIN jobs.job_search q ON q.job_id=j.id
  WHERE s.id=ANY($1) AND b.enabled AND NOT EXISTS(SELECT FROM jobs.staged_sources x
  WHERE x.platform=b.platform AND x.token=b.token AND x.tenant=b.tenant AND x.site=b.site AND x.status<>'enrolled')
  ORDER BY s.id`

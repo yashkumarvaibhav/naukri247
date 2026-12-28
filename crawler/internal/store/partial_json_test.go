@@ -170,6 +170,15 @@ func TestPartialJSONReviewedWindow(t *testing.T) {
 	if repeat[0].Status != "unchanged" || repeat[1].Status != "unchanged" || repeat[0].BatchID != 0 || snapshot(true) != applied {
 		t.Fatal("repeat", repeat)
 	}
+	// Undo visits source 4 first. A failure at 5 must also roll back 4.
+	exec("UPDATE jobs.job_search SET posted_on=NULL WHERE job_id=5")
+	if _, err := st.UndoPublication(ctx, 3, batch); err == nil {
+		t.Fatal("undo accepted stale search day")
+	}
+	exec("UPDATE jobs.job_search SET posted_on='2024-05-02' WHERE job_id=5")
+	if snapshot(true) != applied {
+		t.Fatal("failed undo changed earlier job")
+	}
 	for _, want := range []int{2, 0} {
 		if n, err := st.UndoPublication(ctx, 3, batch); err != nil || n != want || snapshot(true) != initial {
 			t.Fatal("undo", n, err)
