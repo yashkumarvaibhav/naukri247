@@ -79,5 +79,7 @@ export function appendPublication(parent: HTMLElement, label: string): void {
   const date = document.createElement("span");
   date.className = "publication-date";
   date.textContent = match[0];
-  parent.append(label.slice(0, match.index), date, label.slice(match.index + match[0].length));
+  parent.append(label.slice(0, match.index));
+  parent.appendChild(date);
+  parent.append(label.slice(match.index + match[0].length));
 }
