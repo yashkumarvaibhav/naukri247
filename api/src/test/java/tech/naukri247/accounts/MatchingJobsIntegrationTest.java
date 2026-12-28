@@ -1287,6 +1287,159 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     }
   }
 
+  // RoomBenchmark's distribution and search, sharing the suite's published seed rows.
+  // Fill to the exact count without deleting other fixtures or adding a company filter.
+  @Test
+  void broadReadyPublicationBudget() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler();
+        var s = c.createStatement()) {
+      int existing =
+          db.queryForObject("SELECT count(*) FROM jobs.published_matching_jobs", Integer.class);
+      int last = 100_000 - existing;
+      try {
+        job(c, 100001, "Pune", 0, 1, STACK);
+        s.executeUpdate(
+            """
+            INSERT INTO jobs.jobs(id,company_id,title,locations,country_codes,work_mode,job_type,
+              posted_at,first_seen_at,description_hash,content_hash,domains,subdomains,seniority,
+              experience_min,experience_max,details)
+            OVERRIDING SYSTEM VALUE
+            SELECT 100000+g,company_id,'Synthetic engineer '||g,
+              CASE WHEN g%%99=0 THEN ARRAY['Pune'] ELSE ARRAY['Mumbai'] END,
+              country_codes,mode,job_type,now()-g%%180 * interval '1 day',
+              first_seen_at,description_hash,content_hash,
+              CASE WHEN g%%101=0 THEN ARRAY['hardware_electronics'] ELSE domains END,
+              '{backend}','senior',(g%%50)::smallint,(g%%50+4)::smallint,
+              '{"skills_required":{"value":["golang","Java","React"]},"skills_preferred":{"value":["Docker","Python"]},"seniority":{"value":"senior","confidence":"high"}}'::jsonb ||
+              jsonb_build_object('work_mode',jsonb_build_object('value',mode,'source','api','confidence','high'))
+            FROM jobs.jobs CROSS JOIN generate_series(2,%d) g
+            CROSS JOIN LATERAL (SELECT CASE WHEN g%%100=0 THEN 'remote' ELSE 'hybrid' END AS mode) m
+            WHERE id=100001
+            """
+                .formatted(last));
+        JobSeed.confirmFixtures(c, 100002, 100000 + last);
+        JobSeed.analyzePublishedJobs(c);
+        s.execute("ANALYZE jobs.ready_matching");
+        db.execute("ANALYZE app.job_actions");
+        matchingRead.configureReady("on");
+        measureBroadReady(person.id);
+      } finally {
+        matchingRead.configureReady("off");
+        s.executeUpdate("DELETE FROM jobs.jobs WHERE id BETWEEN 100001 AND 200000");
+        s.execute("VACUUM jobs.jobs, jobs.job_sources, jobs.ready_matching");
+        JobSeed.analyzePublishedJobs(c);
+        s.execute("ANALYZE jobs.ready_matching");
+      }
+    }
+  }
+
+  private void measureBroadReady(long user) throws Exception {
+    var filters =
+        Profiles.JSON.readTree(
+            """
+            {"experienceMin":null,"experienceMax":null,"locations":[],"roles":[],"jobTypes":[],
+             "workModes":[],"remoteIndia":false,"showMore":true}
+            """);
+    var report = java.nio.file.Path.of("target/surefire-reports/publication-room.txt");
+    var result = new StringBuilder();
+    result.append(db.queryForMap("SELECT version(),current_setting('jit') AS jit,"
+            + "current_setting('work_mem') AS work_mem"));
+    var times = new ArrayList<Long>();
+    MatchingJobs.Page first = null;
+    String sql;
+    try (var gate =
+        SqlGate.counter("FROM jobs.published_ready_matching_jobs JOIN publication_keys")) {
+      for (int i = 0; i < 4; i++) {
+        clock.advance(Duration.ofSeconds(61));
+        long start = System.nanoTime();
+        var page = matchingJobs.search(user, filters, null);
+        times.add(millisSince(start));
+        assertEquals(i + 1, gate.seen());
+        assertEquals(100_000, page.snapshotCount());
+        assertFalse(page.narrowed());
+        assertNotNull(page.next());
+        assertEquals(Jobs.PAGE, page.jobs().size());
+        if (first == null) first = page;
+        assertEquals(first.jobs(), page.jobs());
+      }
+      sql = gate.statement();
+    }
+    var sorted = times.stream().sorted().toList();
+    double median = (sorted.get(1) + sorted.get(2)) / 2.0;
+    result.append("\nready_ms=").append(times).append(" median_ms=").append(median);
+    java.nio.file.Files.writeString(report, result);
+    var next = matchingJobs.search(user, filters, first.next());
+    assertEquals(100_000, next.snapshotCount());
+    assertNotNull(next.next());
+    assertEquals(Jobs.PAGE, next.jobs().size());
+    var slugs =
+        Stream.concat(first.jobs().stream(), next.jobs().stream())
+            .map(card -> card.get("slug"))
+            .toList();
+    assertEquals(2 * Jobs.PAGE, new HashSet<>(slugs).size());
+    result.append("\nfirst_two_pages=").append(slugs);
+    java.nio.file.Files.writeString(report, result);
+    broadPlans(sql, user);
+
+    var ids = new ArrayList<Long>();
+    var where = new MatchingJobsRead.Where();
+    where.and(Tracker.visibleJob("id"), user);
+    var batch =
+        matchingRead.candidates(where, MatchingJobs.CANDIDATE_CAP, false, (job, text) -> ids.add(job.id()));
+    assertFalse(batch.narrowed());
+    assertEquals(100_000, ids.size());
+    assertEquals(100_000, new HashSet<>(ids).size());
+    var canonical = db.queryForList("SELECT id FROM jobs.published_matching_jobs", Long.class);
+    assertEquals(100_000, canonical.size());
+    assertTrue(new HashSet<>(ids).containsAll(canonical));
+    var ordered =
+        db.queryForList("SELECT id FROM " + Publication.PROJECTION + Publication.ORDER, Long.class);
+    assertEquals(ids.size(), ordered.size());
+    for (int i = 0; i < ids.size(); i++) assertEquals(ordered.get(i), ids.get(i), "position " + i);
+    result.append("\n100000 unique candidates, canonical membership and LJ-14 order verified");
+    java.nio.file.Files.writeString(report, result);
+    assertTrue(median <= 1500, "broad ready first page median " + median + " ms");
+  }
+
+  private void broadPlans(String sql, long user) throws Exception {
+    var plans = new StringBuilder();
+    accounts.tx.executeWithoutResult(
+        status -> {
+          // The room listed-at plan is diagnostic only. No service request uses this order.
+          explainBroad(
+              plans,
+              "Room control",
+              """
+              SELECT id,locations,experience_min,experience_max,fresher_tier,subdomains,seniority,
+                seniority_confidence,published_work_mode,remote_scope,skills_required,skills_preferred,
+                suggested_min,suggested_max,suggested_label,suggested_cohort,suggested_method,
+                suggested_evidence_date,suggested_employers,suggested_posts
+              FROM jobs.published_ready_matching_jobs WHERE
+              """
+                  + Tracker.visibleJob("id")
+                  + " ORDER BY listed_at DESC,id DESC LIMIT 100001",
+              user);
+          db.execute("SET LOCAL enable_nestloop = off");
+          db.execute("SET LOCAL enable_mergejoin = off");
+          explainBroad(plans, "Ready candidates", sql, user, 100001);
+          explainBroad(plans, "Evidence keys", "SELECT id,posting,publication_order FROM " + Publication.PROJECTION);
+          explainBroad(plans, "Companion", "SELECT id,effective_posted_at,first_seen_at,date_value,date_source,"
+              + "date_kind,date_precision,date_period,approximate,after_first_seen,creation_cluster,"
+              + "posted_within_eligible,freshness_eligible FROM jobs.published_job_dates");
+        });
+    java.nio.file.Files.writeString(
+        java.nio.file.Path.of("target/surefire-reports/publication-room-plans.txt"), plans);
+  }
+
+  private void explainBroad(StringBuilder plans, String label, String sql, Object... args) {
+    plans.append(label).append('\n');
+    for (String line :
+        db.queryForList("EXPLAIN (ANALYZE, BUFFERS, TIMING OFF) " + sql, String.class, args))
+      plans.append(line).append('\n');
+  }
+
   @Test
   void readyRankingAppliesPublicationOrderBeforeTheFullCap() throws Exception {
     var person = user(true);
