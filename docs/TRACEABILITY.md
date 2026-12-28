@@ -1864,3 +1864,11 @@ age, creation and recovery rules above. No change to API or website code.
 | CR-7, CR-9, CR-17 | Live, migrated and expired creation evidence shares the same employer/IST-day count. Recovery uses raw facts for its optimistic write check and effective facts for selection. | `TestLegacyLeverProofExpiryAndBoundaries`, `TestMigratedLeverAndNewCreationShareOneGroup`, `TestLegacyRecoveryAndUndo` |
 | CR-7, EX-A3, EX-31 | `platform/careerpage/json.go` compares old edit aliases without adding them to publication evidence. `store/publication.go` distinguishes proof, edit exclusion, correction and outstanding review. | `TestLegacyJSONEditOnlyForComparison`, `TestLegacyMixedPreviewAndReproof`, `TestSameStampRecoveryRecordsEvidence`, `TestLegacyEditComparisonRequiresExactProof` |
 | CR-7, LJ-1, matching | `platform/{observed,publication}.go` and `jobs.published_job_dates` distinguish IST instants, literal calendar days and periods. The existing public columns and role boundary stay unchanged. | `TestIndiaDayPreservesLiteralAndInstant`, `TestEmployerPeriodNeverInventsInstant`, `TestCoarseAgesAndStrongerLocalLabels` |
+
+### Calendar markers and incomplete career JSON
+
+| Requirements | Implementation | Synthetic verification |
+|---|---|---|
+| CR-3, CR-7, EX-A3, EX-31 | `platform/publication{,_html,_fact}.go` bounds marked dates to a labelled line and checks the job heading on a document. | `TestCalendarPublicationLines`, `TestCalendarNeedsJobScope` |
+| CR-1, CR-2, CR-9, CR-17 | `platform/careerpage/{reader,json,json_review}.go` preserves direct IDs before deduplication for review. `crawl/publication.go` and `cmd/naukri247/main.go` keep the [opt-in](reports/posting-dates-all.md#reviewed-partial-json) separate from the default refusal. | `TestSignedAndPaced`, `TestPartialJSONDefaultRefusesAndReportsDuplicate`, `TestPartialJSONInsufficientEvidence` |
+| CR-7, CR-8, CR-17, LJ-1, AL-2 | `store/{partial_json,publication}.go` binds the whole response, selected rows and stored identity, rechecks under lock and shares the existing transaction and undo. | `TestPartialJSONReviewedWindow`, `TestPartialJSONCreationAndMissingNeighbor` |

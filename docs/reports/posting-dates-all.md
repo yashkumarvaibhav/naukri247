@@ -2,6 +2,26 @@
 
 ## Progress
 
+### Calendar lines and incomplete JSON from fd4790a0
+
+Started with synthetic regression commits `5960d666` and `4ae95577`. Run
+`52369926112` was superseded by the combined test-only push. Verification
+of the combined regressions and implementation is pending. All execution
+is confined to the existing crawler Actions workflow and its synthetic
+PostgreSQL 18 service. No live action or consumer rollout is enabled here.
+
+The calendar grammar in `b2c1c30b` accepts a single 📅, 📆 or 🗓 with an optional
+emoji presentation selector, then an existing anchored label. A marked day
+must end the line. A full HTML document needs a matching job heading and no
+competing role. Explicit days outrank relative ages in either order.
+`f906d316` retains the publisher ID evidence before deduplication for
+publication review. `166bf0b0` and `1b32bce8` reuse the transaction and
+before-images for [reviewed partial JSON](#reviewed-partial-json).
+`3a11f977` bounds retained review identities and creation days.
+The ordinary crawler keeps its existing request and truncation behavior.
+
+### Previous historical cutover
+
 Fix4 complete. [Crawler 52096492791](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52096492791)
 passed on `a6bc3e1`. [API compatibility 52095262818](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52095262818)
 passed on `e7e0054` with identical migration files. The final handoff changes
@@ -262,7 +282,7 @@ Stored-only uses the retained title and attributable body without a signer
 or reader requests. Omit `--stored-only` for the existing bounded reader pass
 only when live access is authorized. That pass rechecks current evidence,
 using the usual robots, pacing, host, detail and stop rules. Shared canonical
-rows need review. Truncation prevents every write. The ordinary crawl recovery
+rows need review. Truncation prevents every write by default. The ordinary crawl recovery
 flag remains a crawl, with observation consequences.
 
 Stdout retains the row array. Stderr gives a per-system JSON summary by
@@ -309,6 +329,56 @@ before-images and returns a restored count. An already undone batch or wrong
 board/batch returns zero. An uncertain commit can be located by the board and
 source IDs in the crawler-only jobs.publication_undo table. Undo rows remain
 until explicitly restored. No automatic purge or schema rollback was added.
+
+### Reviewed partial JSON
+
+This is an opt-in for a **later authorized** reader pass on one active
+`careerpage` board with site `json`. The default keeps refusing truncated
+lists. The opt-in rejects complete lists, other readers, stored-only mode,
+undo and malformed or missing replay tokens. Keep the existing outer lock,
+30-minute command timeout, board checks, source cursor and 1–40 row limit.
+Use the same signed client, robots rules and paced list GET. No pagination
+or extra details are fetched. Neither mode marks the list complete.
+
+For preview, add `--partial-json` to the existing reader command without
+`--apply`. Inspect every stdout row, including `PartialList`, `Status`,
+`LegacyReview`, both raw dates, `Proposed`, `Fact`, `EffectiveKind` and
+`CreationVotes` where applicable. Only eligible rows form the proposed
+write set. Preserve the stderr summary's `Review` string with the exact
+board, cursor and limit. For an independently authorized replay, keep
+the same arguments and add `--apply --review "$REVIEW"`. A token detects
+change. It grants no permissions and does not replace human review.
+
+Replay repeats the ordinary read and recomputes the entire window under
+the job writer lock. Its SHA-256 comparison includes the response bytes,
+board and window, IDs, source and job titles, links, requisition, hashes,
+both discovery times, raw stamps, facts, search day, status and projected
+evidence. New, changed or lost proposals invalidate the entire review.
+Even formatting or unrelated changes within the JSON response require
+a fresh preview. A vanished or now-complete list cannot fall through to
+the complete-list writer. On any error keep the cursor and repeat preview.
+After success confirm the returned BatchID, re-preview, and use the existing
+guarded batch undo above if needed. A stale pre-write token must fail.
+An unchanged fresh review and replay creates no further batch.
+
+Only directly identified, single-source legacy JSON rows with concordant
+stored identity, URL, hashes and stamps can change. The winning list must
+supply a unique direct ID, matching title and normalized application URL.
+A synthetic ID, shared URL, missing title or job, contradictory publication
+fields, later discovery violation or divergent source stays unresolved.
+Check days on the India calendar and instants against both original
+discovery clocks. An independently verified publication can correct a
+proved edit. An edit alone stays excluded. Only a matching exact creation
+instant can verify a creation fallback. Employer-wide creation groups
+remain subject to the existing cluster rule and eligibility flags.
+
+`missing`, `duplicate`, `identity_conflict`, `shared_review`, `conflict`,
+`after_first_seen`, `edit_only` and `insufficient_evidence` are non-writing
+outcomes. A period or age cannot supply a date here. A previously withheld
+row without adequate proof keeps its first-seen display and raw stamp.
+Absent pages, aliases lost to historical storage and unverified identities
+cannot be reconstructed. The preview proves nothing about unseen pages,
+live coverage or the number of historical jobs that can be recovered.
 
 ## Verification
 
