@@ -230,3 +230,34 @@ func TestPartialJSONInsufficientEvidence(t *testing.T) {
 		t.Fatal("unexpected date write", err)
 	}
 }
+
+func TestPartialJSONCreationAndMissingNeighbor(t *testing.T) {
+	ctx := t.Context()
+	st, db := store.LegacyCrawlTestStore(t)
+	b, options, body, _ := quillReader(t, st)
+	body.Store(quillList(strings.Replace(quillFour, "datePosted", "createdAt", 1)))
+	rows, token, err := crawl.PartialJSONPublication(ctx, st, options(), b, 3, 0, 2, false, "")
+	if err != nil || len(rows) != 2 || !rows[0].CreationCluster || rows[0].EffectiveKind != "online_since" ||
+		rows[1].Status != "missing" || rows[1].Eligible() {
+		t.Fatal(rows, err)
+	}
+	body.Store(quillList(strings.Replace(quillFour, "datePosted", "createdAt", 1) + "," + quillFive))
+	if _, _, err := crawl.PartialJSONPublication(ctx, st, options(), b, 3, 0, 2, true, token); err == nil {
+		t.Fatal("new candidate slipped into replay")
+	}
+	body.Store(quillList(strings.Replace(quillFour, "datePosted", "createdAt", 1)))
+	rows, _, err = crawl.PartialJSONPublication(ctx, st, options(), b, 3, 0, 2, true, token)
+	if err != nil || len(rows) != 2 || rows[0].BatchID == 0 || rows[1].BatchID != 0 {
+		t.Fatal(rows, err)
+	}
+	var ok bool
+	if err := db.QueryRow(ctx, `SELECT count(*)=2 AND bool_and(effective_posted_at IS NULL AND NOT newness_eligible
+ AND NOT freshness_eligible AND NOT posted_within_eligible
+ AND ((id=4 AND date_kind='online_since' AND creation_cluster) OR (id=5 AND date_kind='first_seen')))
+ FROM jobs.published_job_dates WHERE id IN (4,5)`).Scan(&ok); err != nil || !ok {
+		t.Fatal("creation cluster or missing job promoted", err)
+	}
+	if n, err := st.UndoPublication(ctx, 3, rows[0].BatchID); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+}
