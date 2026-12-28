@@ -9,7 +9,14 @@ Started with synthetic regression commits `5960d666` and `4ae95577`. Run
 [52370198393](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52370198393)
 on `4ae95577` failed at the test step with both expected annotations,
 `TestCalendarPublicationLines` and `TestPartialJSONDefaultRefusesAndReportsDuplicate`.
-Implementation verification is pending. All execution
+The implementation passed the race-enabled Go and PostgreSQL tests on
+`b0c6826b` in [52372280949](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52372280949).
+That run failed in the separate publication preview and company calibration
+step after 10m03s. The annotation reports exit code 1 without a specific
+cause. Builds were skipped. Commit `8c32a175` adds synthetic coverage and
+refusal for shadowed JSON values and collisions with generated IDs.
+For the final result use the crawler (task) run on this report's commit.
+All execution
 is confined to the existing crawler Actions workflow and its synthetic
 PostgreSQL 18 service. No live action or consumer rollout is enabled here.
 
@@ -368,7 +375,8 @@ Only directly identified, single-source legacy JSON rows with concordant
 stored identity, URL, hashes and stamps can change. The winning list must
 supply a unique direct ID, matching title and normalized application URL.
 A synthetic ID, shared URL, missing title or job, contradictory publication
-fields, later discovery violation or divergent source stays unresolved.
+fields, values masked by field normalization, a date after discovery or a
+divergent source stays unresolved.
 Check days on the India calendar and instants against both original
 discovery clocks. An independently verified publication can correct a
 proved edit. An edit alone stays excluded. Only a matching exact creation
@@ -384,6 +392,25 @@ cannot be reconstructed. The preview proves nothing about unseen pages,
 live coverage or the number of historical jobs that can be recovered.
 
 ## Verification
+
+### Calendar and partial JSON follow-up
+
+The task branch push invokes `crawler-task.yml` and its existing `crawler.yml`
+job. The runner executes `go vet ./...`, `staticcheck ./...`, `gosec ./...`,
+`govulncheck ./...`, `go test -race ./...`, the classifier and extraction
+samples, publication preview and company calibration, then the linux/amd64
+and linux/arm64 builds. Use `gh run list --commit "$(git rev-parse HEAD)"`
+and check the numeric ID with `gh run view` to verify the exact result.
+Local verification used `git diff --check fd4790a0 HEAD` and
+`git diff --name-only fd4790a0 HEAD`. No local tests or builds.
+
+The tests use invented pre-048 rows, loopback JSON and a signed transport
+fixture. They compare state across a repeat, rejection, two-row apply,
+stale undo and successful undo. They also check a disappearing or arriving
+candidate, duplicate IDs, alias or timestamp changes, late instants, literal
+days, conflicting sources, scope, links and a pre-existing creation cluster.
+There is no live board count, production measurement or authorization to run
+a recovery in this handoff.
 
 ### Historical cutover
 
