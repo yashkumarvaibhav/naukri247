@@ -5,8 +5,11 @@
 ### Calendar lines and incomplete JSON from fd4790a0
 
 Started with synthetic regression commits `5960d666` and `4ae95577`. Run
-`52369926112` was superseded by the combined test-only push. Verification
-of the combined regressions and implementation is pending. All execution
+`52369926112` was superseded by the combined test-only push. Run
+[52370198393](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52370198393)
+on `4ae95577` failed at the test step with both expected annotations,
+`TestCalendarPublicationLines` and `TestPartialJSONDefaultRefusesAndReportsDuplicate`.
+Implementation verification is pending. All execution
 is confined to the existing crawler Actions workflow and its synthetic
 PostgreSQL 18 service. No live action or consumer rollout is enabled here.
 
