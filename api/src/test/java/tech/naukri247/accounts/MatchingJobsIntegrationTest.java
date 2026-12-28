@@ -43,7 +43,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       "method":"employer-median nearest-rank middle half","evidence_date":"2026-12-02",
       "evidence_employers":39,"evidence_posts":100}}
       """;
-  private static final String TWENTY_THOUSAND =
+  private static final String SYNTHETIC_JOBS =
       """
       INSERT INTO jobs.jobs
         (id, company_id, title, locations, country_codes, work_mode, job_type,
@@ -54,8 +54,9 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         country_codes, work_mode, job_type,
         CASE WHEN g = 100003 THEN now() - interval '5 days' ELSE now() END,
         now(), description_hash, content_hash, domains, subdomains, seniority, details
-      FROM jobs.jobs CROSS JOIN generate_series(100002, 120005) AS g WHERE id=100001
+      FROM jobs.jobs CROSS JOIN generate_series(100002, %d) AS g WHERE id=100001
       """;
+  private static final String TWENTY_THOUSAND = SYNTHETIC_JOBS.formatted(120005);
 
   static final AtomicLong USERS = new AtomicLong();
   static final HttpClient HTTP = HttpClient.newHttpClient();
@@ -1287,6 +1288,55 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void readyRankingAppliesPublicationOrderBeforeTheFullCap() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler();
+        var s = c.createStatement()) {
+      try {
+        job(c, 100001, "Pune", 0, 1, "{}");
+        s.executeUpdate(SYNTHETIC_JOBS.formatted(200005));
+        JobSeed.confirmFixtures(c, 100002, 200005);
+        // The five highest IDs tie for the newest raw stamp, but are only edits.
+        s.executeUpdate(
+            """
+            UPDATE jobs.jobs SET date_fact='{"kind":"posted","source":"updated_at","precision":"instant"}'
+            WHERE id BETWEEN 200001 AND 200005
+            """);
+        JobSeed.analyzePublishedJobs(c);
+        s.execute("ANALYZE jobs.ready_matching");
+        matchingRead.configureReady("on");
+        String body =
+            search(
+                """
+                "experienceMin":null,"experienceMax":null,"locations":[],"remoteIndia":false,"sort":"newest"
+                """,
+                null);
+        try (var gate =
+            SqlGate.counter("FROM jobs.published_ready_matching_jobs JOIN publication_keys")) {
+          long start = System.nanoTime();
+          var result = page(person, body);
+          long elapsed = millisSince(start);
+          assertEquals(1, gate.seen());
+          assertEquals(true, result.get("narrowed"));
+          assertEquals(100_000, ((Number) result.get("snapshotCount")).intValue());
+          assertEquals("200000", slugs(result).getFirst());
+          assertNotNull(result.get("next"));
+          java.nio.file.Files.writeString(
+              java.nio.file.Path.of("target/surefire-reports/publication-limit.txt"),
+              "eligible=100005 ranked=100000 ready_page_ms=" + elapsed);
+        }
+      } finally {
+        matchingRead.configureReady("off");
+        s.executeUpdate("DELETE FROM jobs.jobs WHERE id BETWEEN 100001 AND 200005");
+        s.execute("VACUUM jobs.jobs, jobs.job_sources, jobs.ready_matching");
+        JobSeed.analyzePublishedJobs(c);
+        s.execute("ANALYZE jobs.ready_matching");
+      }
+    }
+  }
+
+  @Test
   void narrowsTheFullTwentyThousandCandidatePathAfterSqlFilters() throws Exception {
     matchingJobs.candidateCap = FIXTURE_CAP;
     assertEquals("off", jobs.read.queryForObject("SHOW jit", String.class));
@@ -1375,6 +1425,23 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(Jobs.PAGE, all.rows().size());
     report.append(" browse_ms=").append(millisSince(browse));
     java.nio.file.Files.writeString(timings, report);
+
+    // Compare identical candidate keys with and without repeated evaluation of
+    // the eligibility CASE. Run after all measured requests on this fixture.
+    String inline = Publication.PROJECTION;
+    String once = inline.replace(") facts", ") facts OFFSET 0");
+    assertNotEquals(inline, once);
+    Map<String, Object> expected = null;
+    for (var sql : List.of(inline, once, once, inline)) {
+      long began = System.nanoTime();
+      var totals =
+          jobs.read.queryForMap(
+              "SELECT count(posting), sum(publication_order) FROM " + sql);
+      report.append(sql.equals(once) ? " once_ms=" : " inline_ms=").append(millisSince(began));
+      if (expected == null) expected = totals;
+      else assertEquals(expected, totals);
+      java.nio.file.Files.writeString(timings, report);
+    }
   }
 
   @Test
