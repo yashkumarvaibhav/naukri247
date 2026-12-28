@@ -1425,43 +1425,6 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(Jobs.PAGE, all.rows().size());
     report.append(" browse_ms=").append(millisSince(browse));
     java.nio.file.Files.writeString(timings, report);
-
-    explainDates("keys", "SELECT id,posting,publication_order FROM " + Publication.PROJECTION);
-    explainDates(
-        "seek",
-        "SELECT id,"
-            + Publication.COLUMNS
-            + " FROM "
-            + Publication.PROJECTION
-            + " WHERE id = ANY (ARRAY(SELECT generate_series(100001,100040)::bigint))");
-    accounts.transaction(
-        () -> {
-          jobs.read.execute("SET LOCAL enable_nestloop = off");
-          explainDates(
-              "scan",
-              "WITH publication_keys AS MATERIALIZED (SELECT id,posting,publication_order FROM "
-                  + Publication.PROJECTION
-                  + ") SELECT id,locations,experience_min,experience_max,posting,fresher_tier,"
-                  + " subdomains,seniority,seniority_confidence,published_work_mode,remote_scope,"
-                  + " skills_required,skills_preferred,suggested_min,suggested_max,suggested_label,"
-                  + " suggested_cohort,suggested_method,suggested_evidence_date,suggested_employers,"
-                  + " suggested_posts FROM jobs.published_matching_jobs JOIN publication_keys"
-                  + " USING (id) WHERE id BETWEEN 100001 AND 120005"
-                  + Publication.ORDER
-                  + " LIMIT 20001");
-          return true;
-        });
-  }
-
-  private void explainDates(String name, String query) {
-    try {
-      java.nio.file.Files.write(
-          java.nio.file.Path.of("target/surefire-reports/publication-plan-" + name + ".txt"),
-          jobs.read.queryForList(
-              "EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF) " + query, String.class));
-    } catch (java.io.IOException e) {
-      throw new AssertionError(e);
-    }
   }
 
   @Test

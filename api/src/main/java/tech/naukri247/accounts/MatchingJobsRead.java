@@ -147,6 +147,9 @@ final class MatchingJobsRead {
           // Two barrier views can otherwise produce a quadratic nested loop. Scope the
           // planner preference to this read-only scan, leaving page and point reads alone.
           read.execute("SET LOCAL enable_nestloop = off");
+          // A merge here sorts both inputs by ID, then sorts the wide rows again
+          // by evidence. Prefer a hash join on the narrow keys for this scan.
+          read.execute("SET LOCAL enable_mergejoin = off");
           // Bound the companion to one narrow scan even when the planner underestimates
           // both security-barrier views. The filters and evidence order precede the cap.
           read.query(
@@ -208,6 +211,18 @@ final class MatchingJobsRead {
           + Publication.PROJECTION
           + " WHERE id = ANY (?::bigint[])) ";
 
+  // ANY can restrict the basis without restricting the visibility join inside
+  // 048. For a bounded window, equality reaches both sides of that join.
+  // Keep the set scan above for a long seek through withdrawn jobs.
+  private static final String WINDOW_DATES =
+      "WITH page_dates AS MATERIALIZED (SELECT evidence.*"
+          + " FROM unnest(?::bigint[]) AS wanted(job_id)"
+          + " CROSS JOIN LATERAL (SELECT id,"
+          + Publication.COLUMNS
+          + " FROM "
+          + Publication.PROJECTION
+          + " WHERE id=wanted.job_id LIMIT 1) AS evidence) ";
+
   List<BrowseOpening> browseOpenings(Long[] ids, boolean texts) {
     return browseOpenings(ids, texts, false);
   }
@@ -215,7 +230,7 @@ final class MatchingJobsRead {
   List<BrowseOpening> browseOpenings(Long[] ids, boolean texts, boolean combined) {
     if (ids.length == 0 || ids.length > Jobs.PAGE) return List.of();
     return read.query(
-        PAGE_DATES
+        WINDOW_DATES
             + "SELECT id,locations,experience_min,experience_max,posting,"
             + facts(texts, combined)
             + " FROM "
@@ -292,7 +307,7 @@ final class MatchingJobsRead {
     args.addAll(filters.args);
     args.add(Jobs.PAGE + 1);
     return read.query(
-        PAGE_DATES
+        (count <= 2 * Jobs.PAGE ? WINDOW_DATES : PAGE_DATES)
             + "SELECT "
             + Jobs.CARD_COLUMNS
             + ",published.fresher_reason,published.last_checked_at"
