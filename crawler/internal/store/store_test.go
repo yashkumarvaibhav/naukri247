@@ -800,3 +800,9 @@ func TestSyncRepairsAliasOwnerOnce(t *testing.T) {
 		previous = version
 	}
 }
+
+// LegacyCrawlTestStore exposes the same pre-048 fixture to signed-reader path tests.
+func LegacyCrawlTestStore(t *testing.T) (*Store, *pgxpool.Pool) {
+	s := legacyDates(t)
+	return s, s.pool
+}
