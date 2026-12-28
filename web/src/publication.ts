@@ -21,7 +21,7 @@ export function validPublication(raw: unknown, posted?: string | null): raw is P
   if (!raw || typeof raw !== "object" || Object.keys(raw).length !== 5) return false;
   const { kind, value, source, precision, approximate } = raw as Publication;
   if (typeof source !== "string" || !source.trim() || source.length > 256 ||
-      /(^|[._:/ -])(last[_ -]?)?(updated|modified|datemodified|edit)([_ -]?(at|on|date|time))?($|[.+:/ -])/i.test(source) ||
+      /(^|[._:/ -])(last[_ -]?)?(date[_ -]?)?(updated|modified|edit|edited)([_ -]?(at|on|date|time|gmt))?($|[.+:/ -])/i.test(source) ||
       typeof approximate !== "boolean" || typeof value !== "string" || value.startsWith("0000") ||
       !["posted", "online_since", "first_seen"].includes(kind) ||
       !["instant", "day", "week", "month", "year", "unknown"].includes(precision) ||

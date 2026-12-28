@@ -13,8 +13,8 @@ record Publication(
   static final long VERSION = 10_000_000_000_000_000L;
   // Reject a mislabeled edit as well as respecting the private legacy exclusions in 048.
   static final String EDIT_SOURCE =
-      "(^|[._:/ -])(last[_ -]?)?(updated|modified|datemodified|edit)([_ -]?(at|on|date|time))?"
-          + "($|[.+:/ -])";
+      "(^|[._:/ -])(last[_ -]?)?(date[_ -]?)?(updated|modified|edit|edited)"
+          + "([_ -]?(at|on|date|time|gmt))?($|[.+:/ -])";
 
   // A literal day can be encoded as UTC midnight after discovery in India. Only
   // instants and legacy stamps are comparable with the discovery clock itself.

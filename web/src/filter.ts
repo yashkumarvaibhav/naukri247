@@ -107,9 +107,12 @@ export function jobsHref(query: JobQuery, patch: Partial<JobQuery> = {}): string
 // sort below more specific evidence from the same period, as in Publication.ORDER.
 function evidenceKey(job: PreviewJob): string {
   if (!job.postedAt) return "0" + (job.publication?.value ?? "");
-  const utc = /^(.*T[0-9:]+)(?:\.(\d+))?Z$/.exec(job.postedAt);
-  if (utc) return "1" + utc[1] + "." + (utc[2] ?? "").padEnd(9, "0");
-  return "1" + new Date(job.postedAt).toISOString().slice(0, -1).padEnd(29, "0");
+  // Normalize the whole second only. Date would truncate an offset instant's
+  // fractional part to milliseconds before comparing it with a UTC timestamp.
+  const second = job.postedAt.endsWith("Z") ? job.postedAt.slice(0, 19)
+    : new Date(job.postedAt).toISOString().slice(0, 19);
+  const fraction = /\.(\d+)/.exec(job.postedAt)?.[1] ?? "";
+  return "1" + second + "." + fraction.padEnd(9, "0");
 }
 
 export function compareJobs(a: PreviewJob, b: PreviewJob): number {

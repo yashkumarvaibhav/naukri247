@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import test from "node:test";
+import { validPublication } from "./publication.ts";
 import { parseJobQuery, queryJobs } from "./filter.ts";
 import { handleRequest, jobSignInReturn, renderFailure, safeAdminNext, safeListReturn, safeNext, safeJobNext } from "./http.ts";
 import { EMPTY_FILTERS_MESSAGE, FOOTER_DISCLAIMER } from "./render.ts";
@@ -107,6 +108,14 @@ async function text(response: Response): Promise<string> {
   return response.text();
 }
 
+// The tracker and ranked clients inline the edit-source validator. Exempt only
+// that function inside the Worker script, preserving checks on copy and attributes.
+function assertNoUpdateClaim(html: string): void {
+  const markup = html.replace(/<script nonce="[^"]+">[\s\S]*?<\/script>/g,
+    script => script.replaceAll(validPublication.toString(), ""));
+  assert.doesNotMatch(markup, /updated/i);
+}
+
 test("pages leave the export log, crawl log, and file hash off the screen", async () => {
   for (const path of ["/", "/jobs", "/jobs/soft-paypal"]) {
     const body = await text(await get(path));
@@ -117,7 +126,7 @@ test("pages leave the export log, crawl log, and file hash off the screen", asyn
     assert.equal(body.includes("Public preview"), false);
     assert.equal(body.includes("/ snapshot"), false);
     assert.equal(body.includes("last refresh"), false);
-    assert.equal(body.toLowerCase().includes("updated"), false);
+    assertNoUpdateClaim(body);
   }
 });
 
@@ -334,7 +343,7 @@ test("live list: job type filter and badge, API query, cursor pages, no saved-li
   assert.match(body, /<input type="radio" name="type" value="internship" checked> Internship/);
   assert.match(body, /<input type="radio" name="type" value="full-time"> Full-time/);
   assert.match(body, /<h1 class="page-title">Browse jobs<\/h1>/);
-  assert.equal(body.toLowerCase().includes("updated"), false);
+  assertNoUpdateClaim(body);
   assert.equal(body.includes('class="notice"'), false);
   const all = await text(await get("/jobs"));
   assert.match(all, /Showing 1–14 of 14/);
