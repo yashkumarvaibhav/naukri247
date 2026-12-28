@@ -388,3 +388,19 @@ func TestCalendarPublicationLines(t *testing.T) {
 		t.Errorf("detail: %+v", f)
 	}
 }
+
+func TestCalendarNeedsJobScope(t *testing.T) {
+	for _, body := range []string{
+		"<p>📅 Posted: 2024-07-21</p><h1>Engineer</h1>",
+		"<h1>Other</h1><p>📅 Posted: 2024-07-21</p>",
+		"<h1>Engineer</h1><h1>Manager</h1><p>📅 Posted: 2024-07-21</p>",
+		"<h1>Engineer</h1><h2>Related jobs</h2><p>📅 Posted: 2024-07-21</p>",
+		"<h1>Engineer</h1><div class='deadline'>📅 Posted: 2024-07-21</div>",
+	} {
+		p := Posting{Title: "Engineer"}
+		p.DetailDates([]byte(body))
+		if f := p.ResolveDate(time.Now()); f != nil {
+			t.Errorf("%s: %+v", body, f)
+		}
+	}
+}

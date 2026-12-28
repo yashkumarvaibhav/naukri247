@@ -117,13 +117,13 @@ func factSibling(n *html.Node, next bool) *html.Node {
 	}
 }
 
-func (p *Posting) publicationFact(n *html.Node) {
+func (p *Posting) publicationFact(n *html.Node, marked *Posting) {
 	if nonPostingElement(n) || n.FirstChild == nil && n.Data != "time" {
 		return
 	}
 	text := factText(n)
 	if text != "" {
-		p.LabelledDates(text)
+		p.localLabels(text, "label", marked)
 		if labelOnly.MatchString(text) {
 			if next := factSibling(n, true); next != nil {
 				value := factText(next)

@@ -191,26 +191,47 @@ const calendarPattern = `(?:\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{4}|\d{1,2}[ -][
 const publicationLabel = `(?:job )?(originally |first )?(?:post date|posting date|posted date|date posted|posted(?: on)?|published(?: on)?|publication date|advertised on|date published|published date)`
 
 var labelOnly = regexp.MustCompile(`(?i)^` + publicationLabel + `\s*[:–—-]?$`)
-var labelledDay = regexp.MustCompile(`(?i)^` + publicationLabel + `(?:\s*[:–—-]\s*|\s+)(` + calendarPattern + `)(?:$|[ |·•,])`)
+
+const labelledCalendar = `(?i)^` + publicationLabel + `(?:\s*[:–—-]\s*|\s+)(` + calendarPattern + `)`
+
+var labelledDay = regexp.MustCompile(labelledCalendar + `(?:$|[ |·•,])`)
+var markedDay = regexp.MustCompile(labelledCalendar + `$`)
+var calendarMarker = regexp.MustCompile(`^[📅📆🗓]\x{FE0F}? *`)
 
 // LabelledDates takes job-local lines, never the flattened text of a board.
 func (p *Posting) LabelledDates(text string) {
 	p.labelLines(text, "label")
 }
 func (p *Posting) labelLines(text, source string) {
+	p.localLabels(text, source, p)
+}
+
+// A marked fact must occupy the entire line. A document reader can hold
+// these separately until it has verified the job heading and boundaries.
+func (p *Posting) localLabels(text, source string, marked *Posting) {
 	for line := range strings.SplitSeq(text, "\n") {
 		line = strings.Join(strings.Fields(line), " ")
-		if source != "label" && otherJobs.MatchString(line) {
-			break
+		if otherJobs.MatchString(line) {
+			if source != "label" {
+				break
+			}
+			marked = nil
 		}
-		if m := labelledDay.FindStringSubmatch(line); m != nil {
+		target, pattern := p, labelledDay
+		if prefix := calendarMarker.FindString(line); prefix != "" {
+			if marked == nil {
+				continue
+			}
+			line, target, pattern = line[len(prefix):], marked, markedDay
+		}
+		if m := pattern.FindStringSubmatch(line); m != nil {
 			kind := source
 			if m[1] != "" {
 				kind = "original.label"
 			}
-			p.OfferDate(kind, m[2])
+			target.OfferDate(kind, m[2])
 		} else if m := labelledAge.FindStringSubmatch(line); m != nil {
-			p.relative(source, m[2])
+			target.relative(source, m[2])
 		}
 	}
 }

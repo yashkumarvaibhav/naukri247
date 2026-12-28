@@ -71,6 +71,10 @@ func OtherJobs(n *html.Node, title string) bool {
 // PublicationNode examines just this element. Its caller owns the section
 // boundary. A bare time can equally well mean a deadline.
 func (p *Posting) PublicationNode(n *html.Node) {
+	p.publicationNode(n, p)
+}
+
+func (p *Posting) publicationNode(n *html.Node, marked *Posting) {
 	if n.Type != html.ElementNode || nonPostingElement(n) {
 		return
 	}
@@ -92,7 +96,7 @@ func (p *Posting) PublicationNode(n *html.Node) {
 			p.OfferDate(key+"."+attribute(n, key), v)
 		}
 	}
-	p.publicationFact(n)
+	p.publicationFact(n, marked)
 }
 
 // HeadingDate accepts only the whole date in the very next sibling.
@@ -139,6 +143,11 @@ func (p jobState) read(root *html.Node) {
 	var flight strings.Builder
 	var weak Posting
 	single := root.Type == html.DocumentNode
+	marked := p.Posting
+	var pending Posting
+	if single {
+		marked = nil // Ignore page chrome before the job heading.
+	}
 	matched := false
 	headings := 0
 	competing := false
@@ -147,7 +156,7 @@ func (p jobState) read(root *html.Node) {
 		if n.Type == html.TextNode && n.Parent != nil && n.Parent.Type == html.ElementNode {
 			switch n.Parent.Data {
 			case "body", "main", "article", "section", "li", "div", "p":
-				p.LabelledDates(n.Data)
+				p.localLabels(n.Data, "label", marked)
 			}
 		}
 		if n.Type == html.ElementNode {
@@ -202,10 +211,13 @@ func (p jobState) read(root *html.Node) {
 				}
 				if strings.EqualFold(dateText(n), p.Title) {
 					matched = true
+					if single {
+						marked = &pending
+					}
 					p.HeadingDate(n)
 				}
 			}
-			p.PublicationNode(n)
+			p.publicationNode(n, marked)
 		}
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
 			if c.Type == html.ElementNode && (c.Data == "h2" || c.Data == "h3" || c.Data == "h4") && roleHeading.MatchString(dateText(c)) && !strings.EqualFold(dateText(c), p.Title) {
@@ -221,6 +233,7 @@ func (p jobState) read(root *html.Node) {
 	visit(root)
 	p.flightDates(flight.String())
 	if single && !competing && matched && headings <= 1 && !p.DateConflict {
+		p.MergeDate(pending)
 		if !weak.DateConflict || p.PostedAt == nil {
 			p.MergeDate(weak)
 		}
