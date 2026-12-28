@@ -74,6 +74,15 @@ for (const theme of ["light", "dark"] as const) {
         : screen === "all" || screen === "outage" ? page.locator(".cards > .card").nth(i)
         : screen.endsWith("-loading") ? page.locator("#job-panel [data-pending-facts]")
         : page.locator("#job-panel .detail .job-facts");
+      if (screen === "deep-link" || screen === "outage-detail" || screen.endsWith("-panel")) {
+        const label = !fact ? "Date" : fact.kind === "first_seen" ? "First seen by us"
+          : fact.kind === "online_since" ? "Online since at least" : "Posted";
+        const value = !fact ? "unavailable" : (fact.precision === "week" ? "week of " : "") +
+          fact.value + (fact.approximate ? " (approximate)" : "");
+        const term = target.locator("dt").filter({ hasText: /^(Posted|Online since at least|First seen by us|Date)$/ });
+        await expect(term).toHaveText(label);
+        await expect(term.locator("..").locator("dd")).toHaveText(value);
+      }
       const token = target.locator(".publication-date");
       await expect(token).toHaveCount(fact ? 1 : 0);
       if (fact) {
@@ -158,6 +167,23 @@ for (const theme of ["light", "dark"] as const) {
       main{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:2rem}
       figure{margin:0}img{width:100%}figcaption{margin-top:.5rem}</style>
       <h1>Publication dates · ${info.project.name} · ${theme}</h1><main>${gallery.join("")}</main>`);
+    // Exercise the shipped inline validator with incomplete and contradictory cards.
+    const mixed = [
+      { ...jobs[0]!, postedAt: undefined },
+      { ...jobs[1]!, publication: { ...facts[1]!, source: "legacy.greenhouse.updated_at" } },
+      { ...jobs[11]!, postedAt: undefined },
+    ];
+    await page.route("**/api/matching/jobs", route => route.fulfill({ json: {
+      jobs: mixed, next: null, snapshotCount: mixed.length,
+    } }));
+    await page.goto("/jobs");
+    await page.addScriptTag({ content: JOB_PANEL_SCRIPT });
+    await page.locator('[data-jobs-view="ranked"]').click();
+    const cards = page.locator("[data-match-cards] .card");
+    await expect(cards).toHaveCount(3);
+    await expect(cards.nth(0)).toContainText("Date unavailable");
+    await expect(cards.nth(1)).toContainText("Date unavailable");
+    await expect(cards.nth(2)).toContainText("Posted 2026-09");
     expect(errors).toEqual([]);
   });
 }
