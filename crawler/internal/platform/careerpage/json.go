@@ -136,13 +136,22 @@ func legacyEdit(f fields) *time.Time {
 	return nil
 }
 
-func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool) {
+func jobFields(m map[string]any) fields {
 	f := keys(m)
 	for _, k := range []string{"fields", "attributes", "data", "node"} {
 		if nested, ok := m[k].(map[string]any); ok {
 			maps.Copy(f, keys(nested))
 		}
 	}
+	return f
+}
+
+var idFields = []string{"id", "jobid", "postingid", "requisitionid", "uuid", "jobcode"}
+var originalFields = []string{"firstpublished", "firstpublishedat", "originalpostingdate", "originaldateposted", "originalpublishedat"}
+var postingFields = []string{"dateposted", "posteddate", "postedat", "postedon", "publishedat", "publishedon", "postdate", "postingdate", "published", "publishdate", "publisheddate", "publicationdate", "datepublished", "jobpostingdate"}
+
+func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool) {
+	f := jobFields(m)
 	var p platform.Posting
 	for _, k := range []string{"sku", "skuid", "price", "productid", "courseid", "bio", "avatar", "employeeid", "emoji", "profileurl", "instructor", "permalinkauthor", "firstname", "lastname"} {
 		if _, ok := f[k]; ok {
@@ -165,7 +174,7 @@ func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool)
 	if p.Title == "" {
 		return p, false
 	}
-	p.SourceJobID = f.first("id", "jobid", "postingid", "requisitionid", "uuid", "jobcode")
+	p.SourceJobID = f.first(idFields...)
 	if dept := clean(normalize.Title(htmltext.ToText(f.first("department", "departments", "departmentname", "team", "jobcategory", "category", "categories", "division", "businessunit")))); !isPlaceholder(dept) {
 		p.Department = dept
 	}
@@ -187,10 +196,10 @@ func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool)
 	if p.Experience == "" && titleMeta.exp != "" {
 		p.Experience = titleMeta.exp
 	}
-	for _, key := range []string{"firstpublished", "firstpublishedat", "originalpostingdate", "originaldateposted", "originalpublishedat"} {
+	for _, key := range originalFields {
 		p.OfferDate("original."+key, f.first(key))
 	}
-	for _, key := range []string{"dateposted", "posteddate", "postedat", "postedon", "publishedat", "publishedon", "postdate", "postingdate", "published", "publishdate", "publisheddate", "publicationdate", "datepublished", "jobpostingdate"} {
+	for _, key := range postingFields {
 		p.OfferDate(key, f.first(key))
 	}
 	p.DescriptionHTML = f.first("jobdescription", "description", "content", "jd", "details", "desc")
@@ -322,7 +331,7 @@ func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool)
 
 // Search deterministically, keeping pagination evidence on the path to
 // the winning array. Never combine fields or proof across sibling rows.
-func rows(body []byte, base, endpoint string) (platform.Result, error) {
+func rows(body []byte, base, endpoint string, review *JSONReview) (platform.Result, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil {
 		return platform.Result{}, platform.ErrInvalidPortal
@@ -336,6 +345,7 @@ func rows(body []byte, base, endpoint string) (platform.Result, error) {
 		return platform.Result{}, platform.ErrInvalidPortal
 	}
 	var best platform.Result
+	var selected []any
 	explicit := false
 	var visit func(any, int, int, bool)
 	visit = func(v any, depth, total int, partial bool) {
@@ -380,6 +390,7 @@ func rows(body []byte, base, endpoint string) (platform.Result, error) {
 				visit(item, depth+1, total, partial)
 			}
 			if len(posts) > len(best.Postings) {
+				selected = x
 				best = platform.Result{Postings: posts, Truncated: partial || total > len(posts) || len(posts) != len(x)}
 			}
 		}
@@ -387,6 +398,9 @@ func rows(body []byte, base, endpoint string) (platform.Result, error) {
 	visit(data, 0, 0, false)
 	if len(best.Postings) == 0 && !explicit {
 		return best, platform.ErrInvalidPortal
+	}
+	if review != nil {
+		review.capture(body, selected)
 	}
 	return best, nil
 }

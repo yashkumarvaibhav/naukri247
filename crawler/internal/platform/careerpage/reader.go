@@ -32,6 +32,8 @@ type DetailBudget struct {
 }
 
 type Source struct {
+	// Optional metadata for publication review only, before list deduplication.
+	JSONReview *JSONReview
 	// Known matches the last proven list signature, including cached exclusions.
 	Known  func(*platform.Posting) bool
 	Budget *DetailBudget
@@ -150,7 +152,7 @@ func (s Source) readContext(ctx context.Context, b platform.Board, get loader) (
 	case "links":
 		return s.links(b, body, get)
 	case "json":
-		out, err = rows(body, b.Tenant, b.Token)
+		out, err = rows(body, b.Tenant, b.Token, s.JSONReview)
 	case "page":
 		out, err = s.inline(ctx, body, b.Token, get)
 	}

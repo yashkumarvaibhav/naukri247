@@ -33,8 +33,12 @@ func PublicationBatch(ctx context.Context, st *store.Store, opt Options, b seed.
 	for i := range rows {
 		selected[rows[i].SourceJobID] = &rows[i]
 	}
+	var review careerpage.JSONReview
 	if b.Platform == platform.CareerPage {
 		reader := careerpage.Source{Known: func(p *platform.Posting) bool { return selected[p.SourceJobID] == nil }}
+		if b.Site == "json" {
+			reader.JSONReview = &review
+		}
 		if b.Site == "page" {
 			for _, r := range rows {
 				reader.Remember(r.SourceJobID, r.ApplyNorm)
@@ -56,7 +60,7 @@ func PublicationBatch(ctx context.Context, st *store.Store, opt Options, b seed.
 		if r == nil {
 			continue
 		}
-		if seen[p.SourceJobID] {
+		if seen[p.SourceJobID] || result.Truncated && review.Duplicate(p.SourceJobID) {
 			r.Status = "duplicate"
 			continue
 		}
