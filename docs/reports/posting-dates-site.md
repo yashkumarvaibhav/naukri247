@@ -44,6 +44,7 @@ The columns off and on refer to the original and ready matching views.
 | 52358430675 | 20,029 | 305 | 1034 / 512 | 197 | 1294 / 745 | 710 | — |
 | 52359375426 | 20,029 | 323 | 1020 / 491 | 199 | 1329 / 804 | 763 | 4054 |
 | 52360619085 | 20,029 | 312 | 975 / 486 | 209 | 1281 / 783 | 776 | 4007 |
+| 52361926673 | 20,029 | 174 | 535 / 272 | 11 | 591 / 333 | 389 | 1669 |
 
 The first two 100k runs missed the three-second target. The 20k original
 path also exceeded 800 ms. Combined scoring measured +63 and +61 ms.
@@ -68,7 +69,34 @@ artifacts. The permanent timing probes run with the tests.
 
 [Web 52360618780](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52360618780)
 passed at `4fa4f3f6` with the [browser gallery](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52360618780/artifacts/18077841817).
-Use the two task checks attached to the final commit for exact-tip evidence.
+Verified all four indexes and 380 PNGs in memory. Inspected light mobile
+all-5, light desktop saved-5 and tracked-detail-5. The entire day stayed
+on one line, including in the narrow lane. [Web 52361926576](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52361926576)
+also passed, including a negative test for visible and accessible update claims.
+The gallery now requires 95 distinct entries per project and theme.
+
+[API 52361926673](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52361926673)
+at `9cc226cc` passed the date and cap tests and measured 722 / 746 ms
+for combined scoring (+24 ms). The judge comparison on page 1 measured
+679 / 700 ms (+21 against 20), the only failure in 371 tests. Page 16
+measured 10 / 10. The [timing artifact](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52361926673/artifacts/18078502045)
+includes the 100k case. The seek improvement agrees with the plan.
+The companion time also changed substantially without a change to that
+query, so the whole improvement cannot be attributed to this patch.
+Runner variation remains a risk for the paired thresholds.
+
+### Reproducing verification
+
+Used `git diff --check cdf19c6a`, `git push origin HEAD:task/posting-dates-site`,
+`gh run list -b task/posting-dates-site` and numeric watches such as
+`gh run watch 52361926673 --exit-status --interval 35`.
+Read Actions job output and artifact ZIP entries through `gh api` in
+memory. Use the two task checks on the final commit for exact-tip results.
+Both workflows use path filters. A subsequent report-only push would
+leave that new commit without checks. The web check runs the fixture,
+unit, type, build, Playwright and release package checks. The API check
+runs formatting, synthetic database tests, role isolation, connected
+Worker checks and outage exercises. See the run steps for their commands.
 
 ### Local follow-up on 2026-12-27
 

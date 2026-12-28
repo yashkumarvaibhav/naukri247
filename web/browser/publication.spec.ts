@@ -161,6 +161,9 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page.locator("#job-panel .detail dt").filter({ hasText: "Online since at least" })).toHaveCount(1);
       await capture(screen + "-panel", 4);
     }
+    // Seven surfaces for each of 13 fixtures, plus two states in each list.
+    expect(gallery).toHaveLength(95);
+    expect(new Set(gallery).size).toBe(95);
     await writeFile(info.outputPath("index.html"), `<!doctype html><meta charset="utf-8">
       <title>Publication dates · ${info.project.name} · ${theme}</title>
       <style>body{font:16px system-ui;margin:2rem;color-scheme:${theme};background:Canvas;color:CanvasText}
