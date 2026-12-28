@@ -358,3 +358,33 @@ func TestHeadingDayRespectsFieldSemantics(t *testing.T) {
 		}
 	}
 }
+
+func TestCalendarPublicationLines(t *testing.T) {
+	defer publicationFailure(t)
+	for _, line := range []string{"📅 Posted on: 21 July 2024", "📆Published — 2024-07-21", "🗓️ Job Posting Date: 21-Jul-2024", "🗓 Date Posted 21/07/2024"} {
+		for _, body := range []string{line, line + "\nPosted yesterday", "Published 2 days ago\n" + line} {
+			p := Posting{DescriptionPlain: body}
+			f := p.ResolveDate(time.Date(2024, 8, 1, 0, 0, 0, 0, time.UTC))
+			if f == nil || f.Approximate || f.Precision != "day" || f.Date != "2024-07-21" || p.PostedAt == nil {
+				t.Errorf("%q: %+v", body, f)
+			}
+		}
+	}
+	for _, line := range []string{
+		"📅 Last updated: 2024-07-21", "📅 Application deadline: 2024-07-21", "📅 Posted on: 03/04/2024",
+		"See 📅 Posted: 2024-07-21", "📅 2024-07-21", "Related jobs\n📅 Posted: 2024-07-21",
+		"📅 Posted: 2024-07-21 at another company", "📅 Posted: 2024-07-21 12:30:00Z",
+		"📅📅 Posted: 2024-07-21", "📅 Posted: 2024-02-31",
+	} {
+		p := Posting{DescriptionPlain: line}
+		if f := p.ResolveDate(time.Now()); f != nil {
+			t.Errorf("%q: %+v", line, f)
+		}
+	}
+	p := Posting{Title: "Software Engineer"}
+	p.DetailDates([]byte(`<h1>Software Engineer</h1><p>Posted yesterday</p><p>🗓️ Posted on: 21 July 2024</p>
+		<aside>📅 Posted: 2020-01-01</aside><section class="related-jobs"><p>📅 Posted: 2019-01-01</p></section>`))
+	if f := p.ResolveDate(time.Now()); f == nil || f.Date != "2024-07-21" || f.Approximate {
+		t.Errorf("detail: %+v", f)
+	}
+}
