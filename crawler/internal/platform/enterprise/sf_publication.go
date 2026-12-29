@@ -68,10 +68,7 @@ func (s sfDateScope) blocked(n *dom.Node) bool {
 			if a.Val != "" && !s.matchesID(a.Val) {
 				return true
 			}
-		case "href", "itemid", "data-job-url":
-			if n.Data == "link" && strings.EqualFold(attr(n, "rel"), "canonical") {
-				continue // A conflicting canonical invalidates the whole detail.
-			}
+		case "itemid", "data-job-url":
 			if strings.Contains(a.Val, "/job/") && !s.matchesURL(a.Val) {
 				return true
 			}
@@ -82,12 +79,12 @@ func (s sfDateScope) blocked(n *dom.Node) bool {
 
 func (s sfDateScope) listField(n *dom.Node) bool {
 	for a := n; a != nil; a = a.Parent {
-		if s.blocked(a) || platform.OtherJobs(a, s.job.Title) {
+		if s.blocked(a) || s.foreignLink(a) || sfRelated(a) {
 			return false
 		}
 	}
 	for c := range n.Descendants() {
-		if c.Type == dom.ElementNode && (s.blocked(c) || platform.OtherJobs(c, s.job.Title)) {
+		if c.Type == dom.ElementNode && (s.blocked(c) || s.foreignLink(c) || platform.OtherJobs(c, s.job.Title)) {
 			return false
 		}
 	}
@@ -96,60 +93,99 @@ func (s sfDateScope) listField(n *dom.Node) bool {
 
 var sfRoleHeading = regexp.MustCompile(`(?i)\b(?:engineer|developer|designer|manager|analyst|consultant|architect|scientist|specialist|intern|tester|executive|lead|administrator)\b`)
 
-// Filter once for layout pairs, properties, scripts and the shared JobDates
-// pass. Leave an empty element at each boundary so adjacent labels cannot
-// cross it or pick up hidden text through an ancestor's textContent.
-func (s sfDateScope) prune(root *dom.Node) {
-	stop := false
-	for n := root.FirstChild; n != nil; n = n.NextSibling {
-		if !stop && n.Type != dom.ElementNode {
-			continue
-		}
-		if !stop && !s.blocked(n) {
-			other := platform.OtherJobs(n, s.job.Title)
-			switch n.Data {
-			case "h2", "h3", "h4":
-				heading := text(n)
-				stop = other || sfRoleHeading.MatchString(heading) && !strings.EqualFold(heading, s.job.Title)
-			}
-			if !stop && !other && !s.otherCard(n) {
-				s.prune(n)
-				continue
-			}
-		}
-		n.Type, n.Data, n.DataAtom, n.Attr = dom.ElementNode, "span", 0, nil
-		n.FirstChild, n.LastChild = nil, nil
-	}
+// Only inspect this element's markers. A broad container can start
+// with a navigation link or an unrelated heading before the selected h1.
+func sfRelated(n *dom.Node) bool {
+	return platform.OtherJobs(&dom.Node{Type: n.Type, Data: "span", Attr: n.Attr}, "")
 }
 
-func (s sfDateScope) otherCard(n *dom.Node) bool {
-	switch n.Data {
-	case "article", "section", "li", "div", "tr":
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			if c.Type != dom.ElementNode {
-				continue
+func (s sfDateScope) foreignLink(n *dom.Node) bool {
+	if n.Data != "a" && !strings.EqualFold(attr(n, "itemprop"), "url") {
+		return false
+	}
+	raw := attr(n, "href")
+	if raw == "" {
+		raw = attr(n, "content")
+	}
+	return strings.Contains(raw, "/job/") && !s.matchesURL(raw)
+}
+
+// A section about the job can contain a role noun without naming another
+// opening. Do not let the generic role-heading heuristic end the job there.
+var sfSectionHeading = regexp.MustCompile(`(?i)^(?:meet |what |how |why |about |your |our |the role |life as |a day |responsibilities |requirements |skills |hiring manager\b)`)
+
+func sfMask(n *dom.Node) {
+	// Keep a boundary between adjacent fields after removing unsafe text.
+	n.Type, n.Data, n.DataAtom, n.Attr = dom.ElementNode, "span", 0, nil
+	n.FirstChild, n.LastChild = nil, nil
+}
+
+// The detail's non-date fields have already been extracted. Restrict all
+// date passes to this DOM, including the fallback HTML and state readers.
+func (s sfDateScope) prune(root *dom.Node, jobs *sfStructuredDates) {
+	other := false
+	for n := root.FirstChild; n != nil; n = n.NextSibling {
+		if n.Type != dom.ElementNode {
+			if other {
+				sfMask(n)
 			}
-			if c.Data == "a" || strings.EqualFold(attr(c, "itemprop"), "url") {
-				raw := attr(c, "href")
-				if raw == "" {
-					raw = attr(c, "content")
+			continue
+		}
+		if s.blocked(n) || sfRelated(n) {
+			sfMask(n)
+			continue
+		}
+		if n.Data == "script" && n.FirstChild != nil {
+			s.readScript(n, jobs, other)
+			if other {
+				sfMask(n)
+			}
+			continue
+		}
+		switch n.Data {
+		case "h1", "h2", "h3", "h4":
+			heading := text(n)
+			switch {
+			case platform.OtherJobs(n, s.job.Title):
+				other = true
+			case strings.EqualFold(heading, s.job.Title):
+				if n.Data == "h1" {
+					other = false
 				}
-				if strings.Contains(raw, "/job/") && !s.matchesURL(raw) {
-					return true
+			case sfSectionHeading.MatchString(heading):
+				sfMask(n)
+				continue
+			case sfRoleHeading.MatchString(heading):
+				other = true
+			}
+		case "main":
+			if other {
+				for c := range n.Descendants() {
+					if c.Data == "h1" && !s.blocked(c) && strings.EqualFold(text(c), s.job.Title) {
+						other = false
+						break
+					}
 				}
 			}
 		}
+		if s.foreignLink(n) {
+			other = true
+		}
+		if other {
+			sfMask(n)
+			continue
+		}
+		s.prune(n, jobs)
 	}
-	return false
 }
 
 func sfDetailDates(doc *dom.Node, p *platform.Posting, address string) {
 	scope := sfScope(p, address)
-	scope.prune(doc)
+	var jobs sfStructuredDates
+	scope.prune(doc, &jobs)
 	p.ScopedDates = true
 	locale := sfAddressLocale(address)
 	var fields platform.Posting
-	var jobs sfStructuredDates
 	for n := range doc.Descendants() {
 		if n.Type != dom.ElementNode {
 			continue
@@ -162,10 +198,6 @@ func sfDetailDates(doc *dom.Node, p *platform.Posting, address string) {
 			if locale == "" && scope.matchesURL(href) {
 				locale = sfAddressLocale(href)
 			}
-		}
-		if n.Data == "script" && n.FirstChild != nil {
-			scope.readScript(n, &jobs)
-			continue
 		}
 		if slices.Contains(strings.Fields(attr(n, "class")), "joblayouttoken-label") {
 			switch strings.ToLower(strings.TrimSuffix(text(n), ":")) {
@@ -287,7 +319,7 @@ func (s sfDateScope) identity(obj map[string]any) (bound, conflict bool) {
 
 // The shared HTML pass also reads script state. Remove handled JobPostings
 // and conflicting records from that input so it cannot re-admit them.
-func (s sfDateScope) readScript(n *dom.Node, jobs *sfStructuredDates) {
+func (s sfDateScope) readScript(n *dom.Node, jobs *sfStructuredDates, requireID bool) {
 	raw := strings.TrimSpace(n.FirstChild.Data)
 	if _, tail, ok := strings.Cut(raw, "="); ok && strings.HasPrefix(raw, "window.") {
 		raw = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(tail), ";"))
@@ -325,10 +357,14 @@ func (s sfDateScope) readScript(n *dom.Node, jobs *sfStructuredDates) {
 						}
 					}
 				}
-				if !conflict && (bound || titled || attr(n, "type") == "application/ld+json") {
+				if !conflict && (bound || !requireID && (titled || attr(n, "type") == "application/ld+json")) {
 					jobs.matches = append(jobs.matches, sfStructuredDate{n, x, bound, titled})
 				}
 				return nil
+			}
+			// A generic envelope ID need not identify its nested job.
+			if typ == "" && len(x) > 1 && x["id"] != nil && x["job"] != nil && x["jobTitle"] == nil && x["title"] == nil {
+				delete(x, "id")
 			}
 			if _, conflict := s.identity(x); conflict && (typ == "" || typ == "WebPage") {
 				return nil
