@@ -25,6 +25,15 @@ same refresh used job and source keys and took 0.156 or 0.142 ms.
 Next probe checks concurrent statistics collection during the uncommitted
 board transaction and one-row estimates. No production change yet.
 
+[Concurrent probe 52635366631](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52635366631/job/162883682443)
+at `4a40814a7680147d666d7776bd2ea871136536eb` passed the time bounds but
+exposed repeated scans on **both** versions. After 100 uncommitted
+pairs, another session recorded zero visible jobs on seven pages. On
+048 the 400th source refresh in 043 took 65.094 ms and hit 22,918
+buffers. The planner estimated one row for j_2 and got 400. It scanned
+400 rows of j_3 400 times. Testing other page counts and asserting
+against that repeated work before deciding on a fix.
+
 ### Earlier discovery checks
 
 **Discovery-only restore fixed.** [Crawler 52625085746](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52625085746)

@@ -39,7 +39,7 @@ func (p *insertTrace) TraceQueryStart(ctx context.Context, c *pgx.Conn, q pgx.Tr
 		if i == 0 && p.observe != nil {
 			p.observe(n)
 		}
-		sample := n == 8 || n == 16 || n == 64 || n == 256 || n == 400
+		sample := n%16 == 0
 		if sample != p.sample {
 			level := "25ms"
 			if sample {
@@ -66,7 +66,9 @@ func (p *insertTrace) TraceQueryEnd(_ context.Context, _ *pgx.Conn, _ pgx.TraceQ
 
 func (p *insertTrace) notice(_ *pgconn.PgConn, n *pgconn.Notice) {
 	if i := p.table; i >= 0 && strings.Contains(n.Message, "WITH wanted AS MATERIALIZED") {
-		p.plan[i] = fmt.Sprintf("insert %d %s", len(p.us[i])+1, n.Message)
+		if strings.Contains(n.Message, "actual rows=400.00 loops=400") || len(p.plan[i]) == 0 || len(p.us[i]) == 399 || strings.Contains(n.Message, "loops="+fmt.Sprint(len(p.us[i])+1)+")") {
+			p.plan[i] = fmt.Sprintf("insert %d %s", len(p.us[i])+1, n.Message)
+		}
 	}
 }
 
@@ -87,8 +89,8 @@ func TestBoardWritePlans(t *testing.T) {
 	}
 	var replay []pgx.TraceQueryStartData
 	for _, version := range []string{"048", "047"} {
-		for _, state := range []string{"never", "during-1", "during-8", "during-40", "during-100", "during-jobs", "during-sources", "during-both", "tiny", "tiny-truncated", "small-truncated", "during-tiny", "during-no-index"} {
-			if version == "047" && (state == "never" || state == "during-no-index") {
+		for _, state := range []string{"never", "jobs", "both", "all", "sources", "no-index", "jobs-100", "both-100", "all-100", "jobs-128", "jobs-80", "jobs-60", "jobs-160", "jobs-240"} {
+			if version == "047" && (state == "never" || state == "no-index") {
 				continue
 			}
 			auto := false
@@ -121,57 +123,30 @@ func TestBoardWritePlans(t *testing.T) {
 				if err := s.reset(ctx); err != nil {
 					t.Fatal(err)
 				}
-				if strings.Contains(state, "tiny") || state == "small-truncated" {
-					cutoverExec(t, s, "SET statement_timeout='45s'")
-					count := 40
-					if strings.Contains(state, "tiny") {
-						count = 1
-					}
-					cutoverExec(t, s, `INSERT INTO jobs.companies(name,domain) VALUES ('Other','other.test');
-							INSERT INTO jobs.boards(company_id,platform,token) VALUES(1,'greenhouse','other')`)
-					if _, err := s.pool.Exec(ctx, `INSERT INTO jobs.jobs(company_id,title,work_mode,job_type,country_codes,domains,subdomains,
-							content_hash,description_hash,apply_url)
-							SELECT 1,'Engineer '||i,'hybrid','full-time','{IN}','{software_it}','{backend}',
-							'x','x','https://other.test/jobs/'||i FROM generate_series(1,$1::int) i`, count); err != nil {
-						t.Fatal(err)
-					}
-					cutoverExec(t, s, `INSERT INTO jobs.job_sources(job_id,board_id,source_job_id,source_title,apply_url,content_hash,last_seen_at)
-							SELECT id,1,id::text,title,apply_url,content_hash,now() FROM jobs.jobs`)
-				}
-				if state == "during-no-index" {
+				if state == "no-index" {
 					cutoverExec(t, s, "DROP INDEX jobs.jobs_creation_day")
 				}
 				const statsSQL = `SELECT string_agg(relname||'='||reltuples||'/'||relpages,',' ORDER BY relname)
                         FROM pg_class WHERE relnamespace='jobs'::regnamespace AND relname IN ('jobs','job_sources','ready_matching','companies','boards')`
 				const all = "ANALYZE jobs.jobs,jobs.job_sources,jobs.ready_matching,jobs.boards,jobs.companies"
-				if state == "tiny" || strings.HasSuffix(state, "truncated") {
-					cutoverExec(t, s, all)
-					if state != "tiny" {
-						if err := s.reset(ctx); err != nil {
-							t.Fatal(err)
-						}
-					}
-				}
 				stats := cutoverText(t, s, statsSQL)
 				p := &insertTrace{table: -1}
-				if strings.HasPrefix(state, "during-") {
-					at, sql := 8, all
-					switch state {
-					case "during-1":
-						at = 1
-					case "during-40":
-						at = 40
-					case "during-100":
-						at = 100
-					case "during-jobs":
-						sql = "ANALYZE jobs.jobs"
-					case "during-sources":
+				if state != "never" {
+					target, one, _ := strings.Cut(state, "-")
+					sql := "ANALYZE jobs.jobs"
+					switch target {
+					case "all":
+						sql = all
+					case "sources":
 						sql = "ANALYZE jobs.job_sources"
-					case "during-both":
+					case "both":
 						sql = "ANALYZE jobs.jobs,jobs.job_sources"
 					}
+					if state == "no-index" {
+						one = ""
+					}
 					p.observe = func(n int) {
-						if n == at+1 {
+						if one != "" && fmt.Sprint(n-1) == one || one == "" && n%16 == 10 {
 							cutoverExec(t, s, sql)
 							stats = cutoverText(t, s, statsSQL)
 						}
@@ -189,13 +164,15 @@ func TestBoardWritePlans(t *testing.T) {
 				cutoverExec(t, w, `LOAD 'auto_explain'; SET auto_explain.log_nested_statements=on;
 						SET auto_explain.log_analyze=on; SET auto_explain.log_buffers=on;
 						SET auto_explain.log_timing=off; SET auto_explain.log_level=notice;
-						SET auto_explain.log_min_duration='25ms'; SET statement_timeout='300ms'; SET transaction_timeout='50s'`)
+						SET auto_explain.log_min_duration='25ms'; SET statement_timeout='200ms'; SET transaction_timeout='35s'`)
 				defer func() {
 					for i, table := range []string{"jobs", "job_sources"} {
 						writeEvidence(t, s, fmt.Sprintf("BOARD %s %s %s n=%d us=%v", name, table, stats, len(p.us[i]), p.us[i]))
 						writeEvidence(t, s, fmt.Sprintf("NESTED %s %s %s", name, table, p.plan[i]))
 						if len(p.us[i]) != 400 || p.plan[i] == "" {
 							t.Errorf("incomplete %s sample", table)
+						} else if strings.Contains(p.plan[i], "actual rows=400.00 loops=400") {
+							t.Errorf("%s: 400 full rescans for one affected ID", table)
 						}
 					}
 				}()
