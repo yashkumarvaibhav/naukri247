@@ -2095,3 +2095,9 @@ The two merge commits preserve the crawler and site histories above.
 |---|---|---|
 | CR-3, CR-7, CR-8, CR-10 | `store/reader_recovery_test.go` through `crawl.Run`, `crawl.PublicationBatch` and `store.StoredPublication` | `TestReaderRecovery` seeds undated SuccessFactors, Freshteam, Zoho Recruit and Keka jobs. It checks ordinary reuse, preview, explicit recovery, another ordinary read, list and detail counts, foreign IDs, stored identity, discovery and body preservation. |
 | CR-7, LJ-14, EX-A3, EX-31 | `store/reader_recovery_test.go` through `jobs.job_search`, `jobs.published_jobs` and `jobs.published_job_dates` | `TestReaderRecovery` compares source and canonical facts, India day versus UTC search, literal periods, discovery fallback, rejected late evidence, effective timestamp and all three eligibility flags. `TestKekaRecoveryDisagreement` checks the earlier explicit day with repost provenance. |
+
+## Historical Lever creation votes · 2026-12-30
+
+| Requirements | Existing implementation | Synthetic evidence |
+|---|---|---|
+| CR-7, CR-8, LJ-14, EX-A3, EX-31 | 048 source and canonical snapshots, `creation_day_counts`, `published_job_dates` and store publication preview | [TestLegacyLeverConflicts](../crawler/internal/store/lever_conflicts_test.go) covers 18 pre-048 cases. A disputed legacy job casts zero votes alongside four or five verified peers. Concordant links count once. [Fixture failure 52605135204 and passing run 52606712236](reports/posting-dates-lever-conflicts.md) |
