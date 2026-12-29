@@ -1824,6 +1824,30 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     return control;
   }
 
+  // Keep both source checks but project only IDs through the 048 barrier. The listed
+  // baseline also removes that join, so its gap includes the second visibility check.
+  private static String membershipControl(String listed) {
+    String source = " FROM jobs.published_matching_jobs";
+    assertEquals(listed.indexOf(source), listed.lastIndexOf(source));
+    return "WITH publication_keys AS MATERIALIZED (SELECT id FROM jobs.published_job_dates) "
+        + listed.replace(source, source + " JOIN publication_keys USING (id)");
+  }
+
+  private void comparePlans(
+      StringBuilder plans, String full, String membership, String listed, Object[] binds, int size) {
+    // Each shape goes first, second and last once. Keep every execution, including round one.
+    var queries = List.of(full, membership, listed);
+    var labels = List.of("Full ordinary", "Membership ordinary", "Listed ordinary");
+    for (int round = 0; round < 3; round++) {
+      for (int position = 0; position < 3; position++) {
+        int arm = (round + position) % 3;
+        String label = labels.get(arm) + " round " + (round + 1);
+        var lines = explainBroad(plans, label, queries.get(arm), binds);
+        checkConfirmationPlan(lines, arm == 2 ? 1 : 2, size);
+      }
+    }
+  }
+
   private void compareBroadDates(long user, MatchingJobsRead.Where where, List<Long> ids)
       throws Exception {
     compareDates("broad", where, MatchingJobs.CANDIDATE_CAP, ids, true);
@@ -1885,13 +1909,15 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             var args = new ArrayList<>(where.args);
             args.add(cap + 1);
             var binds = args.toArray();
-            var dated = explainBroad(plans, "Full ordinary", full, binds);
-            var listed = explainBroad(plans, "Listed ordinary", control, binds);
+            String membership = membershipControl(control);
+            comparePlans(plans, full, membership, control, binds, ranked.size());
             // Same output width as each plan, bounded JDBC fetches, no control scoring.
             var reader = new JdbcTemplate(Objects.requireNonNull(db.getDataSource()));
             reader.setFetchSize(1024);
             var datedRows = reader.query(full, (rs, i) -> rs.getLong("id"), binds);
             var rows = reader.query(control, (rs, i) -> rs.getLong("id"), binds);
+            var members = reader.query(membership, (rs, i) -> rs.getLong("id"), binds);
+            assertEquals(rows, members, "membership-only control changed listed order");
             int size = ranked.size();
             plans.append("ranked=").append(size).append(" listed_rows=").append(rows.size());
             plans.append(" dated_rows=").append(datedRows.size());
@@ -1917,8 +1943,6 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
               }
             }
             plans.append("\npositions_changed=").append(changed).append('\n');
-            checkConfirmationPlan(dated, 2, size);
-            checkConfirmationPlan(listed, 1, size);
           });
     } finally {
       String file = "target/surefire-reports/publication-pair-" + name + ".txt";
