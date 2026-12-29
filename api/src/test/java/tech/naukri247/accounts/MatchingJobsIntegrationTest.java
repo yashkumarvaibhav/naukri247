@@ -1126,6 +1126,29 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void publicationReadsDateBasisFromTheVisibilityScan() {
+    // Plan just the companion. Hidden-tech picks and creation counts legitimately
+    // have their own jobs scans, independent of the job whose dates we publish.
+    var plan =
+        db.queryForObject(
+            "EXPLAIN (VERBOSE, COSTS OFF, FORMAT JSON) " + Publication.RANKING_KEYS, String.class);
+    var scans = new ArrayList<String>();
+    publicationScans(Profiles.JSON.readTree(plan).get(0).path("Plan"), scans);
+    assertEquals(List.of("visibility + dates"), scans);
+  }
+
+  private static void publicationScans(JsonNode node, List<String> scans) {
+    if (node.has("Relation Name") && "jobs".equals(node.path("Relation Name").asString())) {
+      boolean visibility = node.path("Filter").toString().contains(".domains");
+      boolean dates = node.path("Output").toString().contains(".first_seen_at");
+      if (visibility && dates) scans.add("visibility + dates");
+      else if (visibility) scans.add("visibility");
+      else if (dates) scans.add("dates");
+    }
+    for (var child : node.path("Plans")) publicationScans(child, scans);
+  }
+
+  @Test
   void calendarEvidenceControlsBothReadersAndNotificationWindows() throws Exception {
     var person = user(true);
     try (var c = crawler()) {
