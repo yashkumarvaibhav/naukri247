@@ -3,6 +3,20 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Legacy writer guard in unreleased 048 · 2026-12-30
+
+See [writer guard results and rollback limits](reports/posting-dates-writer-guard.md).
+[Crawler 52606511016](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52606511016)
+and [API 52604635673](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52604635673)
+passed on identical 048 SQL. The original cutover evidence below describes the earlier migration.
+
+| Requirements | Implementation in 048 | Store tests |
+|---|---|---|
+| CR-3/7/17, LJ-11/14, AL-2 | `bind_date_fact` separates supplied proof from inherited JSON. `capture_legacy_dates` records risky source and job stamps without changing raw or discovery fields. | `TestCutoverLegacyWriter`, `TestCutoverLegacyClocks`, `TestCutoverInheritedEvidence`, `TestCutoverConfirmation` |
+| CR-7/8/9, LJ-14 | `legacy_source_candidates` and `legacy_job_candidates` check identity, exact stamps and independent proof. The companion and preview use the same private keys. | `TestCutoverSourceChanges`, `TestCutoverWriterSourceIdentity`, `TestCutoverLiveCorroboration`, `TestLegacyLeverProofExpiryAndBoundaries` |
+| CR-7, RL-4, LJ-11/14 | File retry skips the initial capture after commit. Existing rollback, ACLs, raw readers and guarded undo remain in effect. | `TestCutoverMigration`, `TestCutoverInterruptedVersionRecord`, `TestCutoverWriterBetweenFileAndMarker`, `TestCutoverWriterRecoveryUndo`, `TestCutoverReaders` |
+| CR-7/10, LJ-14, MA-6 | Keyed capture and date basis, no history writes for undated attachments, partial index for legacy creation votes, unchanged public view SQL | `TestCutoverWriterCost`, `TestCutoverUndatedWriterCost`, `TestPublicationVisibility` |
+
 ## Posting date cutover · 2026-12-30
 
 Synthetic PostgreSQL 18 checks in `crawler/internal/store`. [Run 52593740727](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52593740727/job/162741612861)
