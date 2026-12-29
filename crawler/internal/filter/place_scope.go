@@ -59,7 +59,7 @@ func placeAlternatives(loc Loc) []string {
 		return nil
 	}
 	// A slash can join regions sharing a time-zone and remote label.
-	if apacTimeZones(low) {
+	if regionalTimeScope(low) == 3 {
 		return nil
 	}
 	parts := strings.FieldsFunc(low, func(r rune) bool { return strings.ContainsRune("/;|", r) })
@@ -104,7 +104,10 @@ var apacPlace = regexp.MustCompile(`\b(?:` + apacPlaces + `)\b`)
 // it as a structured flag. Require complete region and country names so
 // "Japan (APAC)" and residence requirements remain country-specific.
 var regionJoin = regexp.MustCompile(`,|\b(?:or|and)\b`)
-var regionName = regexp.MustCompile(`^(?:apac|(?:south )?asia(?: pacific)?)$`)
+
+const indiaRegion = `(?:apac|asia(?: pacific)?|south asia)`
+
+var regionName = regexp.MustCompile(`^` + indiaRegion + `$`)
 var remotePrefix = regexp.MustCompile(`^` + remoteWording + `(?: (?:in|within|across|from))?\b`)
 var remoteSuffix = regexp.MustCompile(`\b` + remoteWording + `$`)
 
@@ -133,16 +136,31 @@ func regionAndCountry(low string) bool {
 
 // Match the complete list of time zones. An APAC time zone mentioned
 // alongside a required work country does not override that requirement.
-const zoneRegion = `(?:apac|asia(?: pacific)?|south asia|emea|eu|europe|americas?|(?:north|south|latin) america|latam|africa|middle east|anz|oceania)`
+const zoneRegion = `(?:` + indiaRegion + `|emea|eu|europe(?:an)?|america[sn]?|(?:north|south|latin) american?|` +
+	`latam|african?|middle east|anz|oceania|australian|pacific)`
 const zonePart = zoneRegion + `(?: time ?zones?)?`
 
-var regionalZones = regexp.MustCompile(`^` + zonePart + `(?: (?:and |or )?` + zonePart + `)*$`)
+var regionalZones = regexp.MustCompile(`^(?:time ?zones? (?:across |in )?)?` + zonePart + `(?: (?:and |or )?` + zonePart + `)*$`)
 
-func apacTimeZones(low string) bool {
-	if !strings.Contains(low, "zone") || !asiaRegion.MatchString(low) {
-		return false
+// Use the same ranks as remoteScope. An explicit foreign zone must not
+// become a plain remote job through the employer fallback.
+func regionalTimeScope(low string) int {
+	if !strings.Contains(low, "zone") {
+		return 0
 	}
-	return regionalZones.MatchString(withoutRemoteLabel(low))
+	label := withoutRemoteLabel(low)
+	// "APAC and Europe time zones only" qualifies the entire list.
+	// A separate "Europe only" restriction must remain intact.
+	if strings.HasSuffix(label, "zones only") || strings.HasSuffix(label, "zone only") {
+		label = strings.TrimSuffix(label, " only")
+	}
+	if !regionalZones.MatchString(label) {
+		return 0
+	}
+	if asiaRegion.MatchString(label) {
+		return 3
+	}
+	return -1
 }
 
 func apacCountry(code string) bool {

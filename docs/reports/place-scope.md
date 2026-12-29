@@ -2,6 +2,15 @@
 
 ## Progress
 
+`a977ef6be651256b5172682250117471528fa77d` failed in
+[52639141025 · crawler / other](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52639141025/job/162896424908).
+`TestPlaceScopeComparison` line 166 dropped four shared time-zone labels
+for both employers and kept four foreign-only zone labels at Indian employers
+through `remote_india_company`. All 388 earlier cases passed. The temporary
+main witness matched all 404 rows and was removed after verification.
+The next push handles named zone lists in both orders and blocks the
+employer fallback for explicit foreign time zones.
+
 Pushed `574b9bed` for the first 388 cases. Added eight more synthetic labels
 before refining the time-zone rule. These cover the “time zones” prefix,
 a shared list ending in “only”, and regions whose adjectives can otherwise fall
@@ -84,15 +93,15 @@ CR-3 and CR-4 govern refresh and detail selection. CR-6 title rules are unchange
 
 ## Comparison with main b040d921
 
-`TestPlaceScopeComparison` checks 194 synthetic locations for both Indian and
+`TestPlaceScopeComparison` checks 202 synthetic locations for both Indian and
 non-Indian employers. The outcome is drop, unknown, India (including the
 plain-remote employer fallback), APAC or worldwide. The comparison covers
 eligibility and remote scope. Separate tests check canonical cities, codes and
 mode. The tests-first commit ran the same rows through main's decision functions
 with renamed references. Shared lookup helpers were unchanged at that commit.
 
-The table below lists all 81 intended changes out of 388 employer/location
-combinations. The other 307 retain main's outcome. Each “both” row applies to both
+The table below lists all 85 intended changes out of 404 employer/location
+combinations. The other 319 retain main's outcome. Each “both” row applies to both
 employer countries. Structured fields are empty except where stated.
 
 | Employer | Text and fields | Main → v7 | Count |
@@ -111,19 +120,21 @@ employer countries. Structured fields are empty except where stated.
 | Both | `APAC and Japan remote excluding India` | India → drop | 2 |
 | Both | `Worldwide or hybrid in France` | worldwide → drop | 2 |
 | Both | `Remote APAC or Australia` with Country AU | APAC → drop | 2 |
+| Indian | `Remote - European time zones`, `Remote - American timezones`, `Remote - Pacific time zone`, `Remote - Australian time zones` | India → drop | 4 |
 
 ### Joined wording since cbca2549
 
-These 40 new rows each run with both employer countries. All 308 previous
-outcomes are retained. The last four difference rows above cover the 12 new
-cases where a restriction or structured country takes precedence over main.
+These 48 new rows each run with both employer countries. All 308 previous
+outcomes are retained. The last five difference rows above cover the 16 new
+cases where a limit, structured country or foreign time zone takes precedence over main.
 
 | New cases | Example | Expected outcome | Count |
 |---|---|---|---:|
 | Region and member country, both orders, including structured remote | Remote – Japan or APAC | APAC | 24 |
-| Single and shared regional time zones | Remote – EMEA / APAC time zones | APAC | 20 |
+| Single and shared regional time zones | Remote – EMEA / APAC time zones | APAC | 28 |
 | Worldwide with a work mode | Hybrid or remote – worldwide | worldwide | 16 |
 | Foreign country or time zones outside India | Remote – North America timezones | drop, same as main | 8 |
+| Foreign regional adjectives and Pacific time | Remote – European time zones | drop, differs from main for Indian employers | 8 |
 | Restrictions and structured country | Remote APAC or Australia with Country AU | drop, differs from main | 12 |
 
 `TestJoinedRemoteScope` checks both orders, all three country-list joiners,
@@ -207,6 +218,8 @@ step with `go test -timeout=25m -race` over the selected packages. No local test
 
 | Commit | Command | Result |
 |---|---|---|
+| a977ef6b | `gh run watch 52639141025 --interval 20 --exit-status` | Other failed on 12 added time-zone cases. |
+| 574b9bed | `gh run watch 52638916664 --interval 25 --exit-status` | Superseded by additional time-zone tests. Only build had completed. |
 | afd149ea | `gh run watch 52638504957 --interval 20 --exit-status` | Other failed on joined wording. |
 | cdf97038 | `gh run watch 52637000538 --interval 25 --exit-status` | Success, six of six jobs. Verified with `gh run view 52637000538 --json workflowName,status,conclusion,headBranch,headSha,url,jobs`. |
 | 310d406b | `gh run watch 52636513397 --interval 20 --exit-status` | Other failed on city retention and APAC office wording. Next push cancelled samples, crawl and store. |
