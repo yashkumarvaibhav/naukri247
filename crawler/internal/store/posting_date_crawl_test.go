@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"html"
 	"io"
 	"net/http"
@@ -518,4 +519,69 @@ func kekaDateList(published, description string) []byte {
 		},
 	})
 	return body
+}
+
+func TestWorkdayOrdinaryPostingEvidence(t *testing.T) {
+	ctx := t.Context()
+	st, db := store.CrawlTestStore(t)
+	b := seed.Board{Company: "Quill Orchard", Domain: "quill.test", Platform: platform.Workday, Tenant: "quill", Site: "Careers", WD: "wd5"}
+	const path = "/job/Bengaluru/Engineer_JR4"
+	type response struct{ age, bullet, title, req, start string }
+	var current atomic.Value
+	var details atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		f := current.Load().(response)
+		if strings.HasSuffix(r.URL.Path, path) {
+			details.Add(1)
+			_, _ = io.WriteString(w, `{"jobPostingInfo":{"title":"`+f.title+`","jobReqId":"`+f.req+`","startDate":"`+f.start+`","jobDescription":"<p>Build backend APIs in Go.</p>","location":"Bengaluru","country":{"descriptor":"India"},"timeType":"Full time"}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"total":1,"jobPostings":[{"title":"Software Engineer","externalPath":"`+path+`","locationsText":"Bengaluru","postedOn":"`+f.age+`","bulletFields":["JR4","Full time","`+f.bullet+`"]}]}`)
+	}))
+	defer srv.Close()
+	var first, anchor time.Time
+	for i, step := range []struct {
+		response
+		reads  int32
+		posted bool
+	}{
+		{response{"Posted 30+ Days Ago", "A", "Software Engineer", "JR4", ""}, 1, false},
+		{response{"Posted Yesterday", "A", "Software Engineer", "JR4", ""}, 1, false},
+		{response{"Posted 30+ Days Ago", "B", "Marketing Director", "", "2023-01-01"}, 2, false},
+		{response{"Posted 30+ Days Ago", "C", "Software Engineer", "JR4", "2024-03-15"}, 3, true},
+		{response{"Posted Today", "C", "Software Engineer", "JR4", ""}, 3, true},
+		{response{"Posted Today", "D", "Software Engineer", "JR4", "2024-03-18"}, 4, true},
+		{response{"Posted Today", "E", "Software Engineer", "JR9", "2023-01-01"}, 5, true},
+	} {
+		current.Store(step.response)
+		sum, err := crawl.Run(ctx, dateCrawlOptions(st, srv.URL, b.Platform, b))
+		if err != nil || sum.BoardsOK != 1 || details.Load() != step.reads {
+			t.Fatal(i, details.Load(), sum.BoardsOK, err)
+		}
+		var seen time.Time
+		var observed *time.Time
+		var ok bool
+		err = db.QueryRow(ctx, `SELECT d.first_seen_at,d.observed_at,
+ CASE WHEN $1 THEN d.date_kind='posted' AND d.date_source='original.workday.startDate'
+ AND d.date_value=DATE '2024-03-15' AND d.date_precision='day' AND NOT d.approximate
+ AND d.effective_posted_at='2024-03-15 00:00Z' AND s.source_posted_at=d.effective_posted_at
+ AND q.posted_on=DATE '2024-03-15' AND d.posted_within_eligible AND d.freshness_eligible AND d.newness_eligible
+ ELSE d.date_kind='online_since' AND d.date_source='workday.postedOn' AND d.approximate
+ AND d.date_precision='day' AND d.date_value=(d.observed_at AT TIME ZONE 'Asia/Kolkata')::date-30
+ AND d.raw_posted_at IS NULL AND s.source_posted_at IS NULL AND q.posted_on IS NULL AND d.effective_posted_at IS NULL
+ AND NOT d.posted_within_eligible AND NOT d.freshness_eligible AND NOT d.newness_eligible END
+ FROM jobs.published_job_dates d JOIN jobs.job_sources s ON s.job_id=d.id
+ JOIN jobs.job_search q ON q.job_id=d.id WHERE s.source_job_id=$2 AND d.publication_instant IS NULL`, step.posted, path).Scan(&seen, &observed, &ok)
+		if i == 0 && observed != nil {
+			first, anchor = seen, *observed
+		}
+		if err != nil || !ok || !first.Equal(seen) || step.posted != (observed == nil) || observed != nil && !anchor.Equal(*observed) {
+			fmt.Printf("::error title=%s::unexpected ordinary Workday evidence on pass %d\n", t.Name(), i)
+			t.Fatal(i, err)
+		}
+	}
 }

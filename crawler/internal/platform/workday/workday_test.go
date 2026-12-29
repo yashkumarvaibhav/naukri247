@@ -181,3 +181,29 @@ func TestDuplicateExternalPathKeptOnce(t *testing.T) {
 		t.Fatalf("n=%d trunc=%v", len(res.Postings), res.Truncated)
 	}
 }
+
+func TestWorkdayListAgePrecision(t *testing.T) {
+	// The observation crosses midnight in India. A label is not an instant,
+	// and a stored copy without the list clock cannot reconstruct this fact.
+	obs := time.Date(2024, 4, 1, 18, 30, 3, 0, time.UTC)
+	var sig string
+	for _, tc := range []struct{ raw, kind, precision, value string }{
+		{"Posted Today", "posted", "day", "2024-04-02"},
+		{"Posted Yesterday", "posted", "day", "2024-04-01"},
+		{"Posted 3 Days Ago", "posted", "day", "2024-03-30"},
+		{"Posted 30+ Days Ago", "online_since", "day", "2024-03-03"},
+		{"Posted 2 Weeks Ago", "posted", "week", "2024-03-19"},
+		{"Posted 2+ Months Ago", "online_since", "month", "2024-02"},
+		{"Posted 1 Year Ago", "posted", "year", "2023"},
+	} {
+		p := wdJob{Title: "Engineer", ExternalPath: "/job/India/Engineer_JR4", PostedOn: tc.raw}.posting(platform.Board{Tenant: "quill", Site: "Careers", WD: "wd5"})
+		if sig != "" && sig != p.ListSignature || p.ResolveDate(time.Time{}) != nil || platform.ParsePostedOn(tc.raw, obs) != nil {
+			t.Fatal(tc.raw)
+		}
+		sig = p.ListSignature
+		f := p.ResolveDate(obs)
+		if p.PostedAt != nil || f == nil || !f.Approximate || f.Kind != tc.kind || f.Precision != tc.precision || f.Date != tc.value || f.ObservedAt != obs.Format(time.RFC3339Nano) || f.Source != "workday.postedOn" {
+			t.Fatal(tc.raw, f)
+		}
+	}
+}

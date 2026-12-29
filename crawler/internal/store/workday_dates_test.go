@@ -85,7 +85,7 @@ func TestWorkdayHistoryPreviewAndUndo(t *testing.T) {
 		return rows
 	}
 	rows := preview()
-	for _, i := range []int{0, 3, 4, 5, 6, 12} {
+	for _, i := range []int{0, 3, 4, 5, 6, 12, 13} {
 		r := rows[i]
 		if r.Eligible() || r.Status != "review_legacy" || r.LegacyReview == "" || r.EffectiveKind != "first_seen" || r.Fact != nil {
 			fmt.Printf("::error title=%s::job %d preview %s %s\n", t.Name(), r.JobID, r.Status, r.EffectiveKind)
@@ -167,11 +167,54 @@ func TestWorkdayHistoryOrdinaryRepeat(t *testing.T) {
 			t.Fatal(raw, ok, err)
 		}
 	}
+	for _, raw := range []string{"2024-04-03", "2024-04-01T18:30:04Z"} {
+		var src platform.Posting
+		src.OfferDate("original.workday.startDate", raw)
+		p.DateFact, p.PostedAt = src.ResolveDate(time.Time{}), src.PostedAt
+		applyQuill(t, st, in, p)
+		expectLegacy(t, st, 6, "first_seen", "2024-04-02", false, false)
+	}
 	for _, raw := range []string{"2024-03-15", "2024-03-19", "30+ Days Ago", ""} {
 		var src platform.Posting
 		src.OfferDate("original.workday.startDate", raw)
 		p.DateFact, p.PostedAt = src.ResolveDate(time.Time{}), src.PostedAt
 		applyQuill(t, st, in, p)
 		expectLegacy(t, st, 6, "posted", "2024-03-15", true, false)
+	}
+}
+
+func TestWorkdayIndependentPostingSurvives(t *testing.T) {
+	defer publicationFailure(t)
+	st := workdayHistory(t)
+	in := ApplyInput{CompanyID: 1, BoardID: 1, Company: "Quill Orchard", Platform: platform.Workday, Truncated: true}
+	p := sample("/job/India/Engineer_JR10", "https://quill.wd5.myworkdayjobs.com/en-US/Careers/job/India/Engineer_JR10", "JR10")
+	p.Title, p.ApplyNorm = "Engineer 10", p.ApplyURL
+	for _, raw := range []string{"30+ Days Ago", "2024-03-15", ""} {
+		var src platform.Posting
+		src.OfferDate("original.workday.startDate", raw)
+		p.DateFact, p.PostedAt = src.ResolveDate(*platform.PublicationTime("2024-04-01")), src.PostedAt
+		applyQuill(t, st, in, p)
+		expectLegacy(t, st, 10, "posted", "2024-03-02", true, false)
+	}
+}
+
+func TestWorkdayUnprovedClockCannotVerifyHistory(t *testing.T) {
+	defer publicationFailure(t)
+	// A caller passing only a raw timestamp cannot distinguish a prior
+	// relative conversion from the reader's absolute field evidence.
+	old := platform.PublicationTime("2024-03-02T18:29:59.123456Z")
+	first := *platform.PublicationTime("2024-04-01T18:30:03Z")
+	held := &platform.DateFact{Kind: "first_seen", Source: "legacy.workday.postedOn", Precision: "instant"}
+	for _, raw := range []string{"2024-03-02T18:29:59.123456Z", "2024-03-01T17:12:09Z"} {
+		p := sample("/job/India/Engineer_JR4", "https://quill.test/job/4", "JR4")
+		p.PostedAt = platform.PublicationTime(raw)
+		ex := existingSource{FirstSeen: first, SourceTitle: p.Title, Req: "JR4", SourceDate: old, SourceFact: held, PostedAt: old, JobFact: held}
+		r := PublicationRow{SourceJobID: p.SourceJobID, title: p.Title, req: ex.Req, FirstSeen: first, Stored: old, SourceDate: old, StoredFact: held, SourceFact: held}
+		r.Assess(platform.Workday, platform.Posting{SourceJobID: p.SourceJobID, Title: p.Title, RequisitionID: p.RequisitionID, PostedAt: p.PostedAt})
+		p.resolveSource(platform.Workday, ex, first)
+		if !sameFact(p.DateFact, held) || !sameDate(p.PostedAt, old) || r.Eligible() {
+			fmt.Printf("::error title=%s::unproved clock accepted in ordinary read or preview (%s)\n", t.Name(), r.Status)
+			t.Fatal(raw)
+		}
 	}
 }
