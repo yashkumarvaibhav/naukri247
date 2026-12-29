@@ -1287,6 +1287,68 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     }
   }
 
+  @Test
+  void broadConfirmationExcludesStaleSourcesBeforeCounting() throws Exception {
+    try (var c = crawler();
+        var s = c.createStatement()) {
+      c.setAutoCommit(false);
+      try {
+        s.executeUpdate("DELETE FROM jobs.last_checked_backfill");
+        job(c, 100001, "Pune", 0, 1, STACK);
+        job(c, 100002, "Mumbai", 0, 1, STACK);
+        assertEquals(
+            1,
+            s.executeUpdate(
+                "UPDATE jobs.job_sources SET last_seen_at=now()-interval '10 days'"
+                    + " WHERE job_id=100002"));
+        checkBroadVisibility(s, false);
+        requireBroadConfirmation(s);
+        checkBroadVisibility(s, true);
+      } finally {
+        c.rollback();
+      }
+    }
+  }
+
+  private static void checkBroadVisibility(Statement s, boolean confirmed) throws Exception {
+    for (String view :
+        List.of(
+            "published_jobs",
+            "published_job_dates",
+            "published_matching_jobs",
+            "published_ready_matching_jobs")) {
+      try (var rows =
+          s.executeQuery(
+              "SELECT id FROM jobs." + view + " WHERE id IN (100001,100002) ORDER BY id")) {
+        var ids = new ArrayList<Long>();
+        while (rows.next()) ids.add(rows.getLong(1));
+        assertEquals(confirmed ? List.of(100001L) : List.of(100001L, 100002L), ids, view);
+      }
+    }
+    // The marker trigger must reproject an already present job, including its IST deadline.
+    try (var row =
+        s.executeQuery(
+            """
+            SELECT r.seen_until, (s.last_seen_at AT TIME ZONE 'Asia/Kolkata')::date + 7
+            FROM jobs.ready_matching r JOIN jobs.job_sources s ON s.job_id=r.id
+            WHERE r.id=100001
+            """)) {
+      assertTrue(row.next());
+      assertEquals(confirmed ? row.getDate(2) : null, row.getDate(1));
+    }
+  }
+
+  private static void requireBroadConfirmation(Statement s) throws Exception {
+    try (var row =
+        s.executeQuery(
+            "SELECT (SELECT count(*) FROM jobs.last_checked_backfill), complete"
+                + " FROM jobs.published_matching_status")) {
+      assertTrue(row.next());
+      assertEquals(1, row.getInt(1), "broad search requires last_checked_backfill before count");
+      assertTrue(row.getBoolean(2), "ready projection incomplete");
+    }
+  }
+
   // RoomBenchmark's distribution and search, sharing the suite's published seed rows.
   // Fill to the exact count without deleting other fixtures or adding a company filter.
   @Test
@@ -1295,6 +1357,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     save(person, 0, "Go");
     try (var c = crawler();
         var s = c.createStatement()) {
+      requireBroadConfirmation(s);
       int existing =
           db.queryForObject("SELECT count(*) FROM jobs.published_matching_jobs", Integer.class);
       int last = 100_000 - existing;
