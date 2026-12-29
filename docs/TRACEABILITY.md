@@ -8,6 +8,7 @@ the code is and which tests prove it. Auditors check it against the code._
 CR-7/8/9, MA-9 · [Investigation](reports/posting-dates-writer-guard.md#progress)
 in progress. `TestBoardWritePlans` compares 047 and 048 on the 400-job
 input from `TestCompanyLadderCost/ReextractWithVectors` under controlled statistics.
+The initial 24 cases passed in 52633074212. Testing a concurrent statistics snapshot.
 
 ## Lever discovery after a source move · 2026-12-30
 

@@ -15,7 +15,15 @@ The stacks identify the source upsert but do not identify its slow work.
 Test-first probe `TestBoardWritePlans` uses disposable Actions databases.
 It records individual job and source insert times and sampled auto_explain
 nested statements on the vector board, and replays the paired writes without
-the new column on 047. The original ladder test is unchanged. Diagnosis pending.
+the new column on 047. The original ladder test is unchanged. [Probe 52633074212, store 162876036741](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52633074212/job/162876036741)
+at `a3e47d2d587c8fd8a35e027f0680b23cadd99eab` passed all 24 cases.
+The maximum of 19,200 insert calls was 19.476 ms. ANALYZE before any
+inserts gave 0 rows and 0 pages. At insert 400 the 048 source matching
+refresh scanned 400 sources twice, each once, and took 0.786 ms.
+With 30,000 visible rows, analyzed or loaded without statistics, the
+same refresh used job and source keys and took 0.156 or 0.142 ms.
+Next probe checks concurrent statistics collection during the uncommitted
+board transaction and one-row estimates. No production change yet.
 
 ### Earlier discovery checks
 
