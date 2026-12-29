@@ -1973,3 +1973,10 @@ The two merge commits preserve the crawler and site histories above.
 | CR-7, CR-17, LJ-11 | Oracle offices and aliases, Phenom routes and dates, partial confirmation in crawl and store | `TestOracleOfficeTowns`, `TestPhenomInvalidPrefix`, `TestPhenomJobPrefixCanonical`, `TestRepostedPhenom`, `TestEmbeddedAndMarkupRepost`, `TestPartialListConfirmation` |
 | CR-7, LJ-14, AL-2 | 048 historical exclusions and discovery cutoff in the single-scan visibility view | `TestWorkdayHistoryBeforeFetchAnd304`, `TestPublicationViewDiscoveryBoundary`, `TestPartialJSONBulkCreation`, `TestPublicationVisibility` |
 | LJ-13/14, MA-6/7/9/14/15, UX §5 | Pinned age API and Worker, ordinary and ready publication order and saved-list age | `broadReadyPublicationBudget`, `meaningStaysWithinItsLimitsForTwentyThousandJobs`, Worker outage ordering, browser publication and connected API checks |
+
+### Listing integrity
+
+| Requirement | Coverage | Evidence |
+|---|---|---|
+| CR-1, CR-2, CR-7, CR-8, CR-9 | Employee stories beside openings, same-title identity, date and link isolation, optional detail fallback, incomplete totals | `careerpage.TestEmployeeStoryBesideOpenings`, `TestStoryCannotProveDetail` |
+| CR-6, EX-1 | Enterprise implementation versus routine accounting from job duties | `careerpage.TestEnterpriseDutiesFromCard`, `filter.TestSystemIntegrationVersusAccounting`, [progress](reports/listing-integrity.md) |

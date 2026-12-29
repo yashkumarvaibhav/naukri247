@@ -64,3 +64,27 @@ func TestElectronicsProductDuties(t *testing.T) {
 		}
 	}
 }
+
+func TestSystemIntegrationVersusAccounting(t *testing.T) {
+	for _, work := range []string{
+		"Implement enterprise software and configure financial modules. Integrate procurement with accounts payable.",
+		"Configure the ERP finance module. Design interfaces between the general ledger and inventory.",
+		"Implement and configure the accounting platform. Map and test integrations with accounts payable.",
+	} {
+		d := ClassifyWithBoilerplate("Consultant", "Finance", "Responsibilities\n"+work, nil)
+		if !d.Keep || d.Unsure || d.Reason != "jd_role" || !sameSet(d.Subdomains, []string{"it_systems"}) {
+			t.Errorf("%s: %+v", work, d)
+		}
+	}
+	for _, work := range []string{
+		"Use enterprise software for general ledger reconciliations. Process invoices in the ERP finance module.",
+		"Implement accounting policies and configure reports in the ERP. Review accounts payable.",
+		"Process invoices and reconcile the general ledger.\nPreferred\nImplement and configure the accounting platform. Map and test integrations with accounts payable.",
+		"About us\nWe implement and configure enterprise software.\nResponsibilities\nPost invoices to accounts payable.",
+	} {
+		d := ClassifyWithBoilerplate("Consultant", "Finance", "Responsibilities\n"+work, nil)
+		if d.Keep && !d.Unsure {
+			t.Errorf("business use promoted: %s: %+v", work, d)
+		}
+	}
+}
