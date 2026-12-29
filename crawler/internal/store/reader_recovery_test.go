@@ -162,7 +162,7 @@ func (r recoveryReader) exercise(t *testing.T, candidate readerEvidence, status 
 		t.Fatal(err)
 	}
 	b := r.board
-	var board, source int64
+	var board, source, batch int64
 	var before publicationRow
 	var applyNorm string
 	// Pin both discovery clocks to midnight in India. The literal May 16
@@ -236,6 +236,9 @@ func (r recoveryReader) exercise(t *testing.T, candidate readerEvidence, status 
 				t.Fatalf("%s batch: %d rows, %v", phase, len(rows), err)
 			}
 			row := rows[0]
+			if phase == "apply" {
+				batch = row.BatchID
+			}
 			if row.SourceID != source || row.SourceJobID != r.key || row.JobID != before.id || !row.FirstSeen.Equal(first) ||
 				row.ApplyNorm != applyNorm || row.PartialList || (row.BatchID != 0) != (phase == "apply" && status == "fill") ||
 				row.Status != status || row.Eligible() != (status == "fill") || !candidate.matches(row.Fact, row.Proposed) {
@@ -277,6 +280,19 @@ func (r recoveryReader) exercise(t *testing.T, candidate readerEvidence, status 
 	saved := empty
 	if status == "fill" {
 		saved = candidate
+	}
+	// Exercise the batch writer while both stored dates are still NULL.
+	// Recovery below must still work on the restored row.
+	if status == "fill" && candidate.stamp != "" && (b.Platform == platform.Freshteam || b.Platform == platform.ZohoRecruit) {
+		pass("apply", candidate.raw, r.batch, saved)
+		if batch <= 0 {
+			t.Fatal("missing publication batch ID")
+		}
+		if n, err := st.UndoPublication(ctx, board, batch); err != nil || n != 1 {
+			t.Fatalf("undo batch %d: restored %d, err=%v", batch, n, err)
+		}
+		check("undo", empty)
+		pass("preview", candidate.raw, r.batch, empty)
 	}
 	if b.Platform == platform.SuccessFactors {
 		// An unchanged classic signature short-circuits even the recovery crawl.
