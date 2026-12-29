@@ -2,6 +2,8 @@ package tech.naukri247.accounts;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Statement;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -9,8 +11,82 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Synthetic sources only. Keep the public and matching expectations independent of the lookup. */
-final class ConfirmationProbe {
-  private record Seen(long id, Instant checked) {}
+final class ConfirmationProbe implements AutoCloseable {
+  private record View(long id, String grants, String body) {}
+
+  // The real API login cannot see the inputs. Change only the private view body in the
+  // disposable fixture. Keep its OID, grants and both public security barriers intact.
+  private final Statement fixture;
+  private final String original;
+  private final String grouped;
+  private final View installed;
+  private boolean usingGroup;
+
+  ConfirmationProbe(Statement fixture) throws Exception {
+    this.fixture = fixture;
+    try (var row = fixture.executeQuery("SELECT current_database(),current_user")) {
+      assertTrue(row.next());
+      assertEquals("naukri247_test", row.getString(1));
+      assertEquals("naukri247_crawler", row.getString(2));
+    }
+    installed = definition();
+    var migration = Path.of("../crawler/internal/store/migrations/040_job_roles.sql");
+    String sql = Files.readString(migration);
+    int start = sql.indexOf("CREATE VIEW jobs.publication_candidates AS");
+    String body = sql.substring(start, sql.indexOf(';', start));
+    original = body.replace("CREATE VIEW", "CREATE OR REPLACE VIEW");
+    int lookup = original.indexOf("LEFT JOIN LATERAL (");
+    int cutoff = original.indexOf("s.last_seen_at >=", lookup);
+    int order = original.indexOf("ORDER BY s.last_seen_at DESC", cutoff);
+    int end = original.indexOf("WHERE (NOT backfill.complete", order);
+    grouped =
+        original.substring(0, lookup)
+            + """
+            LEFT JOIN (
+              SELECT s.job_id,max(s.last_seen_at) AS last_seen_at
+              FROM jobs.job_sources s JOIN jobs.boards b ON b.id=s.board_id
+              WHERE
+            """
+            + original.substring(cutoff, order)
+            + """
+              GROUP BY s.job_id
+            ) AS checked ON backfill.complete AND checked.job_id=j.id
+            """
+            + original.substring(end);
+  }
+
+  private View definition() throws Exception {
+    try (var row =
+        fixture.executeQuery(
+            """
+            SELECT oid,relacl,pg_get_viewdef(oid),
+                   has_table_privilege('naukri247_api',oid,'SELECT')
+            FROM pg_class
+            WHERE oid='jobs.publication_candidates'::regclass
+            """)) {
+      assertTrue(row.next());
+      assertFalse(row.getBoolean(4), "API must not see the private candidates");
+      return new View(row.getLong(1), row.getString(2), row.getString(3));
+    }
+  }
+
+  void select(boolean group) throws Exception {
+    if (usingGroup == group) return;
+    fixture.execute(group ? grouped : original);
+    usingGroup = group;
+    var current = definition();
+    assertEquals(installed.id(), current.id());
+    assertEquals(installed.grants(), current.grants());
+    assertEquals(!group, installed.body().equals(current.body()));
+  }
+
+  @Override
+  public void close() throws Exception {
+    select(false);
+    assertEquals(installed, definition());
+  }
+
+  record Seen(long id, Instant checked) {}
 
   static void checkFixtures(Statement s) throws Exception {
     // Last digits: 1/2 and 3/4 straddle the two IST midnights. A newer stale normal
@@ -65,7 +141,8 @@ final class ConfirmationProbe {
     s.executeUpdate(
         "INSERT INTO jobs.publication_holds(job_id,reason,batch_id) VALUES (100009,'test','test')");
     s.executeUpdate(
-        "INSERT INTO jobs.job_moderation(job_id,hidden,reason) VALUES (100010,true,'fixture hide')");
+        "INSERT INTO jobs.job_moderation(job_id,hidden,reason) VALUES (100010,true,'fixture"
+            + " hide')");
     Instant midnight;
     try (var row = s.executeQuery("SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date")) {
       assertTrue(row.next());
@@ -84,28 +161,52 @@ final class ConfirmationProbe {
             new Seen(100003, midnight.minusSeconds(14 * 86400)),
             new Seen(100001, midnight.minusSeconds(7 * 86400)),
             new Seen(100015, midnight.minusSeconds(86400)));
-    assertVisibility(s, before);
-    s.executeUpdate("INSERT INTO jobs.last_checked_backfill DEFAULT VALUES");
+    try (var probe = new ConfirmationProbe(s)) {
+      assertVisibility(s, before);
+      probe.select(true);
+      assertVisibility(s, before);
+      probe.select(false);
+      s.executeUpdate("INSERT INTO jobs.last_checked_backfill DEFAULT VALUES");
+      assertVisibility(s, after);
+      probe.select(true);
+      assertVisibility(s, after);
+    }
     assertVisibility(s, after);
   }
 
   private static void assertVisibility(Statement s, List<Seen> expected) throws Exception {
     // Expired ordinary jobs still have public dates. Matching alone drops them.
     for (boolean matching : List.of(false, true)) {
-      String sql =
-          "SELECT id,last_checked_at FROM jobs.published_jobs"
-              + (matching ? " JOIN jobs.published_matching_jobs USING (id)" : "")
-              + Publication.JOIN
-              + " WHERE id BETWEEN 100001 AND 100015"
-              + Publication.ORDER;
-      var actual = new ArrayList<Seen>();
-      try (var rows = s.executeQuery(sql)) {
-        while (rows.next()) {
-          var stamp = rows.getTimestamp(2);
-          actual.add(new Seen(rows.getLong(1), stamp == null ? null : stamp.toInstant()));
-        }
+      var wanted = expected.stream().filter(r -> !matching || r.id != 100012).toList();
+      String view = matching ? "published_matching_jobs" : "published_jobs";
+      String range = " WHERE id BETWEEN 100001 AND 100015";
+      // Check 040 alone first. An inner join to 048 could mask a leaked row.
+      var ids = new ArrayList<Long>();
+      try (var rows = s.executeQuery("SELECT id FROM jobs." + view + range + " ORDER BY id")) {
+        while (rows.next()) ids.add(rows.getLong(1));
       }
-      assertEquals(expected.stream().filter(r -> !matching || r.id != 100012).toList(), actual);
+      assertEquals(wanted.stream().map(Seen::id).sorted().toList(), ids);
+      String join = matching ? " JOIN jobs.published_matching_jobs USING (id)" : "";
+      assertEquals(wanted, read(s, join + Publication.JOIN + range + Publication.ORDER));
+    }
+  }
+
+  static List<Seen> read(Statement s, String suffix) throws Exception {
+    var result = new ArrayList<Seen>();
+    try (var rows = s.executeQuery("SELECT id,last_checked_at FROM jobs.published_jobs" + suffix)) {
+      while (rows.next()) {
+        var stamp = rows.getTimestamp(2);
+        result.add(new Seen(rows.getLong(1), stamp == null ? null : stamp.toInstant()));
+      }
+    }
+    return result;
+  }
+
+  static void compareAll(List<Seen> expected, Statement s) throws Exception {
+    var actual = read(s, " ORDER BY id");
+    assertEquals(expected.size(), actual.size());
+    for (int i = 0; i < expected.size(); i++) {
+      assertEquals(expected.get(i), actual.get(i));
     }
   }
 }

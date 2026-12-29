@@ -1618,7 +1618,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     result.append("\n100000 unique candidates, canonical membership and LJ-14 order verified");
     java.nio.file.Files.writeString(report, result);
     // Separate diagnostics only after all ready measurements and verification.
-    List<String> ordinaryPlan;
+    OrdinaryPlan ordinaryPlan;
     try {
       ordinaryPlan = checkOrdinaryPublication(user, filters, first, next, where, ids);
     } finally {
@@ -1626,8 +1626,111 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     }
     checkBroadSources(confirmation, existing);
     checkConfirmationPlan(readyPlan, 1);
-    checkConfirmationPlan(ordinaryPlan, 2);
-    assertTrue(median <= 1500, "broad ready first page median " + median + " ms");
+    checkConfirmationPlan(ordinaryPlan.lines(), 2);
+    var page = first;
+    assertAll(
+        () -> assertTrue(median <= 1500, "broad ready first page median " + median + " ms"),
+        () ->
+            compareConfirmation(
+                confirmation.s(), ordinaryPlan, user, filters, where, ids, page, next));
+  }
+
+  // All original measurements and assertions above run before touching the private fixture view.
+  private void compareConfirmation(
+      Statement s,
+      OrdinaryPlan plan,
+      long user,
+      JsonNode filters,
+      MatchingJobsRead.Where where,
+      List<Long> ids,
+      MatchingJobs.Page first,
+      MatchingJobs.Page next)
+      throws Exception {
+    var out = new StringBuilder();
+    var report = java.nio.file.Path.of("target/surefire-reports/publication-probe.txt");
+    var stamps = ConfirmationProbe.read(s, " ORDER BY id");
+    assertTrue(stamps.size() >= ids.size());
+    try (var probe = new ConfirmationProbe(s)) {
+      // Alternate the first lookup in each pair. Keep EXPLAIN separate from service calls.
+      var order = List.of(false, true, true, false, false, true, true, false);
+      for (int i = 0; i < order.size(); i++) {
+        boolean group = order.get(i);
+        probe.select(group);
+        requireBroadConfirmation(s);
+        out.append(group ? "Grouped" : "Current").append(" pair=").append(i / 2).append('\n');
+        confirmationPlans(out, plan.sql(), user, i < 2);
+      }
+      // Check public stamps including ordinary jobs past apply_by separately from ranking.
+      probe.select(true);
+      ConfirmationProbe.compareAll(stamps, s);
+      var grouped = new ArrayList<Long>();
+      var batch =
+          matchingRead.candidates(
+              where, MatchingJobs.CANDIDATE_CAP, false, (job, text) -> grouped.add(job.id()));
+      assertFalse(batch.narrowed());
+      assertEquals(ids.size(), grouped.size());
+      for (int i = 0; i < ids.size(); i++) assertEquals(ids.get(i), grouped.get(i));
+      out.append("equal_public_timestamps=").append(stamps.size());
+      out.append(" equal_positions=").append(ids.size()).append('\n');
+
+      String candidate = "FROM jobs.published_matching_jobs JOIN publication_keys";
+      for (boolean group : order) {
+        probe.select(group);
+        clock.advance(Duration.ofSeconds(61));
+        try (var gate = SqlGate.counter(candidate)) {
+          long start = System.nanoTime();
+          var page = matchingJobs.search(user, filters, null);
+          long ms = millisSince(start);
+          out.append(group ? "Grouped" : "Current").append(" service_ms=").append(ms).append('\n');
+          assertEquals(1, gate.seen());
+          assertEquals(plan.sql(), gate.statement());
+          assertEquals(100_000, page.snapshotCount());
+          assertFalse(page.narrowed());
+          assertEquals(first.jobs(), page.jobs());
+          assertNotNull(page.next());
+          assertEquals(next.jobs(), matchingJobs.search(user, filters, page.next()).jobs());
+        }
+      }
+    } finally {
+      java.nio.file.Files.writeString(report, out);
+    }
+  }
+
+  private void confirmationPlans(StringBuilder out, String sql, long user, boolean profile) {
+    accounts.tx.executeWithoutResult(
+        status -> {
+          db.execute("SET LOCAL enable_nestloop = off");
+          db.execute("SET LOCAL enable_mergejoin = off");
+          checkConfirmationPlan(explainBroad(out, "Candidates", sql, user, 100001), 2);
+          if (profile) {
+            // Keep node timer overhead out of the repeated candidate samples.
+            out.append("040 only, node timing on\n");
+            var lines =
+                db.queryForList(
+                    """
+                    EXPLAIN (ANALYZE, BUFFERS, TIMING ON)
+                    SELECT id,last_checked_at FROM jobs.published_jobs
+                    """,
+                    String.class);
+            for (String line : lines) out.append(line).append('\n');
+          }
+        });
+    // Include 040 here. The original keyed check exercises only 048.
+    String keyed = "SELECT id,last_checked_at,posting FROM jobs.published_jobs" + Publication.JOIN;
+    explainBroad(out, "One ID", keyed + " WHERE id=?", 100001);
+    explainBroad(out, "Twenty IDs", keyed + " WHERE id BETWEEN ? AND ?", 100001, 100020);
+    if (profile) {
+      // The card seek also passes a changing outer ID. A constant can hide a rescanned group.
+      explainBroad(
+          out,
+          "Twenty lateral 040 lookups",
+          """
+          SELECT wanted.id,card.last_checked_at FROM generate_series(100001,100020) wanted(id)
+          CROSS JOIN LATERAL (
+            SELECT last_checked_at FROM jobs.published_jobs WHERE id=wanted.id LIMIT 1
+          ) card
+          """);
+    }
   }
 
   // Run only after both series. A preflight scan of the filled views would warm the fixture.
@@ -1692,7 +1795,9 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(expected, checks, "executed source confirmation filters");
   }
 
-  private List<String> checkOrdinaryPublication(
+  private record OrdinaryPlan(String sql, List<String> lines) {}
+
+  private OrdinaryPlan checkOrdinaryPublication(
       long user,
       JsonNode filters,
       MatchingJobs.Page first,
@@ -1744,7 +1849,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         });
     java.nio.file.Files.writeString(
         java.nio.file.Path.of("target/surefire-reports/publication-ordinary.txt"), plans);
-    return candidates;
+    return new OrdinaryPlan(sql, candidates);
   }
 
   private void checkKeyedPublication() throws Exception {
