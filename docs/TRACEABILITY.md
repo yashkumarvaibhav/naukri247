@@ -3,6 +3,20 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Lever discovery after a source move · 2026-12-30
+
+[Regression 52623432466](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52623432466/job/162843477437)
+confirmed stale and missing creation votes after discovery alone changed.
+[Crawler 52625085746](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52625085746)
+and [API 52625085730](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52625085730)
+passed at `df031c4391d934161b4b57019281dfe0f6d139c2`.
+See the [restore checks and limitations](reports/posting-dates-writer-guard.md#discovery-only-restore).
+
+| Requirements | Implementation in unreleased 048 | Store tests |
+|---|---|---|
+| CR-7/8/9, LJ-14, AL-2 | `capture_legacy_job` rechecks a clock-only change across the inclusive posting cutoff. Preview, votes, all three flags and expiry use the restored decision. | `TestLeverMoveDiscoveryOnly` with four and five identities, earlier discovery, exact tie, repeat and expiry |
+| CR-7/8, LJ-14 | Existing link equality still gates creation proof when the clock changes. | `TestLeverMoveNonemptyURL` changes nonempty source and canonical URLs independently |
+
 ## Lever sibling concordance in unreleased 048 · 2026-12-30
 
 See the [writer guard follow-up](reports/posting-dates-writer-guard.md#progress).

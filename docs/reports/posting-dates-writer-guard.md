@@ -2,6 +2,11 @@
 
 ## Progress
 
+**Discovery-only restore fixed.** [Crawler 52625085746](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52625085746)
+and [API 52625085730](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52625085730)
+passed on `df031c4391d934161b4b57019281dfe0f6d139c2`, including
+connected Worker checks. No reruns, workflow edits or operational changes.
+
 2026-12-30 · Discovery-only restore follow-up from `7f157d158bebaa0344ececf0ebe7cf677d777523`.
 Test-first move fixture compares earlier discovery and an exact tie with
 four and five jobs, including nonempty URL changes, one-row previews,
@@ -14,6 +19,66 @@ discovery kept 4 instead of 3 votes or 5 instead of 4. The tie kept 3
 instead of 4 or 4 instead of 5. The five-job previews inverted cluster
 status. Line 122 showed one false expiry credit and one missing credit.
 The changed nonempty URL control passed.
+
+### Discovery-only restore
+
+A split can move a source to a new job before restoring that job's
+`first_seen_at` in a separate statement. See `apply.go` in `applyFull`
+and the retained-job repair in `folded.go` in `catalog.restore`.
+The migration already checked the canonical clock while deciding a
+creation vote. The trigger did not listen for changes to that clock,
+so a vote based on the temporary discovery time could survive the move.
+
+At `df031c4391d934161b4b57019281dfe0f6d139c2` only the 048
+`capture_legacy_job` trigger changes production behavior. A clock-only
+update now refreshes legacy evidence when the truth of
+`posted_at <= first_seen_at` changes. Exact ties qualify. A repeat or
+a change on the same side of the cutoff adds no refresh. The existing
+guard for live facts and missing raw postings remains. The trigger
+does not write either clock. The public projections, identity tests,
+expiry transfer, undo, grants, indexes and reader queries are unchanged.
+
+The synthetic SQL fixture moves a link from job 8 to job 9, then
+restores discovery alone from the moved link. The stamp is 2024-02-01
+18:30:01 UTC. Both adjacent microseconds and the tie are on February 2
+in India. This isolates the instant guard from the later-day guard.
+The two one-row stored previews cover an unaffected member and the
+moved job. The tests repeat the migration and restore, then delete
+the last source before deleting the canonical job to exercise the
+existing expiry trigger. They check the source, canonical, companion
+and UTC search values, including unchanged discovery on the source.
+A different nonempty source URL prevents a vote even at the exact tie.
+Matching the canonical URL restores it and a new mismatch removes it.
+
+The workflow uses the existing `go test -timeout=25m -race ./internal/store`
+command from `crawler/`. I used `gh run watch 52623432466 --interval 20 --exit-status`
+to check the failing job, filtered the diagnostic log with
+`gh api repos/{owner}/{repo}/actions/jobs/162843477437/logs` and pushed
+the fix with the evidence. The two watches for the code SHA were
+`gh run watch 52625085746 --interval 30 --exit-status` and
+`gh run watch 52625085730 --interval 30 --exit-status`.
+
+[Crawler 52625085746](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52625085746/job/162849031720)
+passed all six jobs. Store finished in 472.600 seconds. Its package-level
+success covers these assertions, the nonempty URL control, earlier
+writer and sibling tests, undo, role checks and existing cost limits.
+
+| Jobs | Restored discovery | Votes | Clustered | Eligible | Expiry credit for job 9 |
+|---:|---|---:|---:|---:|---:|
+| 4 | One microsecond before posting | 3 | 0 | 3 | 0 |
+| 4 | Equal to posting | 4 | 0 | 4 | 0 |
+| 5 | One microsecond before posting | 4 | 0 | 4 | 0 |
+| 5 | Equal to posting | 5 | 5 | 0 | 1 |
+
+[API 52625085730 synthetic reports](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52625085730/artifacts/18188414360)
+show 376 tests, zero failures, errors or skips. Both matching paths
+agreed on all 100,000 positions with confirmation enabled. Ready and
+ordinary four-call medians were 1,095 and 3,380 ms. The broad companion
+plan took 253.101 ms. One and twenty IDs took 0.331 and 0.614 ms.
+These are single-run synthetic read costs. The fixture models the legacy
+SQL sequence without starting an old binary. No production throughput,
+deployed roles or live expiry behavior was measured. The old-reader
+and recorded-version limits below still apply.
 
 ### Earlier Lever sibling work
 
