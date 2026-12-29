@@ -65,7 +65,7 @@ func TestLegacyLeverConflicts(t *testing.T) {
  INSERT INTO jobs.job_sources(job_id,board_id,source_job_id,source_title,apply_url,apply_url_norm,
                               content_hash,source_posted_at,first_seen_at,last_seen_at)
  SELECT id,1,id::text,title,apply_url,apply_url,content_hash,posted_at,first_seen_at,now()
- FROM jobs.jobs WHERE id BETWEEN %[6]d AND %[1]d ORDER BY id;
+ FROM jobs.jobs AS j WHERE j.id BETWEEN %[6]d AND %[1]d ORDER BY j.id;
  INSERT INTO jobs.job_sources(job_id,board_id,source_job_id,source_title,apply_url,apply_url_norm,
                               content_hash,source_posted_at,first_seen_at,last_seen_at)
  SELECT id,2,'copy-'||id,title,link,link,CASE WHEN %[7]t THEN 'y'::bytea ELSE content_hash END,
