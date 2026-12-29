@@ -2,6 +2,12 @@
 
 ## Progress
 
+`aab3cf5dc8c11c72283e9962b6d2a2beafec105a` passed
+[52636052378 · crawler / other](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52636052378/job/162886091024)
+including the two unmodified state tests. Review identified a city lost when
+a structured region agrees and a regional label lost beside “office in”.
+Added synthetic regressions first, plus an assertion for the comparison totals.
+
 Tests-first commit `a5b7610b20571603d3aed4a06d8b9953b9c14a58` failed in
 [52635624546 · crawler / other](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52635624546/job/162884546315).
 `TestPinnedMain` had no mismatches. `TestPlaceScopeComparison` dropped Block 3/4 with
@@ -34,6 +40,32 @@ Started on task/place-scope at freshly fetched origin/main `1900266`.
 Pushed synthetic regression tests first in `8d8617f` (Actions run 52060720139).
 The implementation changes only the filter and its tests. CR-5 describes the place rule.
 CR-3 and CR-4 govern refresh and detail selection. CR-6 title rules are unchanged.
+
+## Comparison with main b040d921
+
+`TestPlaceScopeComparison` checks 154 synthetic locations for both Indian and
+non-Indian employers. The outcome is drop, unknown, India (including the
+plain-remote employer fallback), APAC or worldwide. The comparison covers
+eligibility and remote scope. Separate tests check canonical cities, codes and
+mode. The tests-first commit ran the same rows through main's decision functions
+with renamed references. Shared lookup helpers were unchanged at that commit.
+
+The table below lists all 69 intended changes out of 308 employer/location
+combinations. The other 239 retain main's outcome. Each “both” row applies to both
+employer countries. Structured fields are empty except where stated.
+
+| Employer | Text and fields | Main → v7 | Count |
+|---|---|---|---:|
+| Indian | Each of `Block 3/4`, `Unit 2\|5`, `Floor 7;8`, `N/A`, `Fernapur` with either City London or Region California | unknown → drop | 10 |
+| Indian | Each of `Remote/Hybrid`, `Remote \| Hybrid`, `Remote; Hybrid` with either City London or Region California | India → drop | 6 |
+| Both | `Global`, `Global global`, `Home based global` | drop (foreign employer) or unknown (Indian employer) → worldwide | 6 |
+| Both | `Worldwide; Europe only`, `Japan only / Anywhere`, `Anywhere in UK`, `Remote - Global Business Park`, `Remote anywhere, Zorvia` | worldwide → drop | 10 |
+| Both | `Anywhere in Southeast Asia`, `Remote APAC - Singapore only` | APAC → drop | 4 |
+| Both | `Worldwide \| excluding India`, `Except India; Anywhere` | India → drop | 4 |
+| Indian | `Guadalajara`, `Cupertino`, `Menlo Park`, `San-Francisco` | unknown → drop | 4 |
+| Indian | `Remote / London`, `Guadalajara \| Remote`, `Remote; Cupertino` | India → drop | 3 |
+| Both | `Hyderabad, Pakistan`, `Kochi, Japan`, `Punjab, Pakistan` | India → drop | 6 |
+| Both | Each of `Worldwide / London`, `Remote worldwide \| Berlin`, `Anywhere; Paris`, `Global anywhere` with either Country FR or City London | worldwide → drop | 16 |
 
 ## Decision
 

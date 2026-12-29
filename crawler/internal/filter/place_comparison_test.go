@@ -110,13 +110,23 @@ func scopeOutcome(p Place) string {
 }
 
 func TestPlaceScopeComparison(t *testing.T) {
+	checked, changes := 0, 0
 	for _, local := range []bool{false, true} {
 		for _, tc := range scopeCases(local) {
 			p := Decide([]Loc{tc.loc}, local)
-			if scopeOutcome(p) != tc.want {
+			checked++
+			got := scopeOutcome(p)
+			if got != tc.main {
+				changes++
+			}
+			if got != tc.want {
 				t.Errorf("%+v local=%t main=%s want=%s got %+v", tc.loc, local, tc.main, tc.want, p)
 			}
 		}
+	}
+	// Keep the published comparison totals in sync when adding cases.
+	if checked != 308 || changes != 69 {
+		t.Errorf("comparison against b040d921: %d changes in %d cases, review docs/reports/place-scope.md", changes, checked)
 	}
 }
 
@@ -152,6 +162,52 @@ func TestPlaceLimitsAndOffices(t *testing.T) {
 					t.Errorf("%q lost worldwide %+v", text, p)
 				}
 			}
+		}
+	}
+}
+
+func TestStructuredPlaceDetails(t *testing.T) {
+	for _, tc := range []struct {
+		loc  Loc
+		city string
+	}{
+		{Loc{Text: "Bangalore", Region: "Karnataka"}, "Bengaluru"},
+		{Loc{Text: "Bangalore / Block 3", Region: "Karnataka"}, "Bengaluru"},
+		{Loc{Text: "Pune | Bangalore", Region: "Karnataka"}, "Bengaluru"},
+		{Loc{Text: "Wing 2/3", City: "Gurgaon", Remote: boolPtr(true)}, "Gurugram"},
+	} {
+		p := Decide([]Loc{tc.loc}, false)
+		if !p.Keep || !containsStr(p.Cities, tc.city) || !containsStr(p.CountryCodes, "IN") || (tc.loc.Remote != nil && p.RemoteScope != "india") {
+			t.Errorf("lost city or scope for %+v: %+v", tc.loc, p)
+		}
+	}
+	for _, loc := range []Loc{
+		{Text: "Fern Town, KA; West", City: "London"},
+		{Text: "Pune / India", Region: "California"},
+		{Text: "Block 3/4", City: "London", Remote: boolPtr(true)},
+		{Text: "Remote APAC | Singapore", Country: "SG"},
+	} {
+		if p := Decide([]Loc{loc}, true); p.Keep {
+			t.Errorf("foreign structured place %+v kept %+v", loc, p)
+		}
+	}
+}
+
+func TestRegionalOfficeWording(t *testing.T) {
+	for _, text := range []string{
+		"Remote APAC - office in Singapore", "Office in Tokyo, Japan - APAC remote",
+		"Sydney office (Remote APAC)", "Remote, APAC - Tokyo office",
+	} {
+		if p := Decide([]Loc{{Text: text}}, false); !p.Keep || p.RemoteScope != "apac" {
+			t.Errorf("lost %q: %+v", text, p)
+		}
+	}
+	for _, text := range []string{
+		"Remote APAC - only in Japan", "Remote in Singapore (APAC)", "Remote APAC within Australia",
+		"Remote APAC - Europe only", "APAC remote from Tokyo only", "Remote APAC - London office",
+	} {
+		if p := Decide([]Loc{{Text: text}}, true); p.Keep {
+			t.Errorf("kept %q: %+v", text, p)
 		}
 	}
 }
