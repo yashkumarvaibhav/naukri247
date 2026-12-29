@@ -1629,6 +1629,46 @@ test("bounded outage lists identify a subset only on saved pages", async () => {
   }
 });
 
+test("server HTML distinguishes an old clock from evidenced posting before any scripts run", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-29T12:00:00Z") });
+  const exported = "2026-12-29T10:00:00Z";
+  const raw = { ...outageRows("2026-12-24T12:00:00Z")[0]!, postedAt: "2026-12-14T18:30:00Z" };
+  const publication = { kind: "posted", precision: "unknown", source: "legacy.posted_at", value: "2026-12-15", approximate: false };
+  for (const saved of [false, true]) for (const evidenced of [false, true]) {
+    const row = evidenced ? { ...raw, publication } : raw;
+    const live = { ...row, slug: row.id };
+    const upstream: typeof fetch = async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      if (path === OUTAGE_CATALOG_PATH) return outageResponse(outagePayload(exported, [row]));
+      if (path === "/api/jobs" || path === "/api/jobs/9001") {
+        if (saved) return new Response(null, { status: 503 });
+        return Response.json(path === "/api/jobs" ? { jobs: [live], total: 1 } : live);
+      }
+      return apiFetch(input, init);
+    };
+    for (const path of ["/jobs", "/jobs/9001", "/jobs/9001?layout=job"]) {
+      const response = await get(path, "", upstream);
+      assert.equal(response.status, 200);
+      const html = (await response.text()).replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "");
+      const card = html.match(/<a class="card"[^>]*>[\s\S]*?<\/a>/)?.[0];
+      const panel = html.match(/<aside id="job-panel"[\s\S]*?<\/aside>/)?.[0];
+      assert.equal(Boolean(card), !path.includes("layout=job"), path);
+      assert.equal(Boolean(panel), path !== "/jobs", path);
+      assert.equal(html.includes("saved list, updated 2 hours ago"), saved);
+      for (const block of [card, panel]) {
+        if (!block) continue;
+        assert.match(block, /Last checked 5 days ago/);
+        const plain = block.replace(/<[^>]*>/g, "");
+        if (evidenced) assert.match(plain, /Posted ?2026-12-15 · 14 days ago/);
+        else {
+          assert.match(plain, /Date ?unavailable/);
+          assert.doesNotMatch(block, /publication-age|publication-date|2026-12-1[45]|Posted/);
+        }
+      }
+    }
+  }
+});
+
 test("a subset still requires a complete, counted envelope within the row limit", () => {
   const now = Date.now();
   const exported = new Date(now - 60_000).toISOString();

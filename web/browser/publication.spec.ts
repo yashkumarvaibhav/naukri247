@@ -54,6 +54,7 @@ const jobs = facts.map((publication, index) => ({
   domains: ["software_it" as const], jobType: "full-time" as const, applyUrl: "https://example.test/jobs",
   postedAt: index === 16 || publication?.source === "legacy.posted_at" ? "2026-12-14T18:30:00Z"
     : publication?.kind === "posted" && !publication.approximate && publication.value.length === 10 ? publication.value + "T00:00:00Z" : null,
+  ...(index === 16 ? { lastCheckedAt: "2026-12-24T12:00:00Z" } : {}),
   publication, matchPercent: 82, band: "Strong match", reasons: { matchedSkills: ["Java"], missingSkills: [], experience: "1–3 years" },
 }));
 const entries = jobs.map(job => ({ id: job.id, jobId: job.id, title: job.title, company: job.company, location: "Bengaluru",
@@ -63,7 +64,7 @@ const entries = jobs.map(job => ({ id: job.id, jobId: job.id, title: job.title, 
 
 for (const theme of ["light", "dark"] as const) {
   test("publication gallery " + theme, async ({ page }, info) => {
-    test.setTimeout(180_000);
+    test.setTimeout(240_000);
     const midnight = new Date("2026-12-28T18:30Z");
     await page.clock.setFixedTime(midnight);
     async function restoreAt(time: Date) {
@@ -133,6 +134,11 @@ for (const theme of ["light", "dark"] as const) {
         await expect(target.locator(".tracker-closed")).toContainText("Closed on 23 Dec 2026");
         await expect(target.locator(".publication")).toHaveText("Date unavailable");
       }
+      const line = target.locator(".publication, dt").filter({ hasText: /^(Posted|Online since at least|First seen by us|Date)\b/ });
+      await line.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+      await expect(line).toBeVisible();
+      if (!fact) await expect(target.locator(".publication-age")).toHaveCount(0);
+      if (i === 16 && screen === "for-you") await expect(target.locator(".last-checked")).toHaveText("Last checked 5 days ago");
       const token = target.locator(".publication-date");
       await expect(token).toHaveCount(fact ? 1 : 0);
       if (fact) {
@@ -153,6 +159,15 @@ for (const theme of ["light", "dark"] as const) {
         });
         expect(fits, screen + " " + fact.value).toBe(true);
       }
+      const text = target.locator(".publication, dt + dd").filter({ hasText: fact ? fact.value : "unavailable" });
+      const inView = await text.evaluate(el => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const boxes = Array.from(range.getClientRects()).filter(box => box.width && box.height);
+        return !el.closest('[aria-hidden="true"], [inert]') && boxes.length > 0 && boxes.every(box =>
+          box.left >= -1 && box.right <= innerWidth + 1 && box.top >= -1 && box.bottom <= innerHeight + 1);
+      });
+      expect(inView, screen + " " + expected[i]).toBe(true);
       const state = fact ? fact.kind + "-" + fact.precision : "unavailable";
       const file = `publication-${info.project.name}-${theme}-${screen}-${i + 1}-${state}.png`;
       const path = info.outputPath(file);
@@ -243,7 +258,7 @@ for (const theme of ["light", "dark"] as const) {
     await writeFile(info.outputPath("index.html"), `<!doctype html><meta charset="utf-8">
       <title>Publication dates · ${info.project.name} · ${theme}</title>
       <style>body{font:16px system-ui;margin:2rem;color-scheme:${theme};background:Canvas;color:CanvasText}
-      main{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:2rem}
+      main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:2rem}
       figure{margin:0}img{width:100%}figcaption{margin-top:.5rem}</style>
       <h1>Publication dates · ${info.project.name} · ${theme}</h1><main>${gallery.join("")}</main>`);
     // All jobs is detached while For you is active. Restore it on a different India day.
@@ -278,6 +293,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(cards.nth(0)).toContainText("Date unavailable");
     await expect(cards.nth(1)).toContainText("Date unavailable");
     await expect(cards.nth(2)).toContainText("Posted 2026-09");
+    await expect(cards.locator(".publication-age")).toHaveCount(1);
     expect(errors).toEqual([]);
   });
 }
@@ -307,4 +323,39 @@ test("a saved list and its open panel roll over at India midnight and on restore
   await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
   for (const target of [card, detail]) await expect(target).toContainText("2026-12-29 · 3 days ago");
   expect(requests).toEqual([]);
+});
+
+test.describe("server-rendered publication labels", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("live and saved cards, direct and standalone details need no client correction", async ({ page }) => {
+    const chrome = { theme: "dark" as const, account: true, returnTo: "/jobs", jobsSession: "fixture" };
+    const rows = [jobs[16]!, jobs[2]!];
+    const days = Math.floor((Date.now() + 19_800_000 - Date.parse("2026-12-15")) / 86_400_000);
+    const age = days < 0 ? "" : days === 0 ? " · today" : days === 1 ? " · 1 day ago" : " · " + days + " days ago";
+    const value = "2026-12-15" + age;
+    for (const live of [true, false]) {
+      const savedAt = live ? null : "2026-12-21T12:00:00Z";
+      const view: ListView = { live, jobs: rows, page: 1, total: 2, pageCount: 1, problem: "none",
+        savedAt, firstHref: "/jobs", prevHref: null, nextHref: null, lastHref: null, typePaused: false };
+      await page.setContent(renderJobs(emptyQuery(), view, chrome));
+      const cards = page.locator(".cards > .card");
+      await expect(cards.nth(0).locator(".publication")).toHaveText("Date unavailable");
+      await expect(cards.nth(1).locator(".publication")).toHaveText("Posted " + value);
+      for (const [i, job] of rows.entries()) {
+        const panel = renderJobPanel(job, "/jobs", "http://127.0.0.1:4173", savedAt);
+        for (const html of [
+          renderJobs(emptyQuery(), view, chrome, { selectedId: job.id, documentTitle: job.title, panel }),
+          renderJobFrame(panel, chrome, job.title, "", "job"),
+        ]) {
+          await page.setContent(html);
+          const detail = page.locator("#job-panel");
+          const term = detail.locator("dt").filter({ hasText: /^(Posted|Date)$/ });
+          await expect(term).toHaveText(i ? "Posted" : "Date");
+          await expect(term.locator("..").locator("dd")).toHaveText(i ? value : "unavailable");
+          await expect(detail.locator(".notice")).toHaveCount(live ? 0 : 1);
+        }
+      }
+    }
+  });
 });
