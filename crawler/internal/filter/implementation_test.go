@@ -99,6 +99,7 @@ func TestEnterpriseDeliveryEvidence(t *testing.T) {
 		"Implementing and configuring financial modules. Designing and testing integrations between procurement and accounts payable.",
 		"Implement the new business software. Configure workflows and integrate inventory with the general ledger.",
 		"Configure financial modules and test integration with accounts payable. Train users to process invoices.",
+		"Implementation and configuration of financial modules. Build interfaces with the general ledger.",
 	} {
 		d := ClassifyWithBoilerplate("Functional Consultant", "", "Responsibilities\n"+body, nil)
 		if !d.Keep || d.Unsure || len(d.Primary) != 1 || d.Primary[0].ID != "it_systems" || d.Primary[0].Provenance != "duties" {
@@ -114,6 +115,8 @@ func TestEnterpriseDeliveryEvidence(t *testing.T) {
 		"Responsibilities\nImplement tax policies in ERP. Post invoices to accounts payable.",
 		"Responsibilities\nConfigure reports in accounting software and reconcile the general ledger.",
 		"Responsibilities\nUse the accounting platform to process invoices. Attend integration testing.",
+		"Responsibilities\nImplement accounting policies in ERP. Configure reports in ERP for the finance team.",
+		"Responsibilities\nMaintain the general ledger in ERP. Use automated integrations to post invoices.",
 		"Responsibilities\nProcess invoices and reconcile the general ledger.\nRequirements\nExperience implementing and configuring enterprise software.",
 		"Responsibilities\n" + work + "\nPost invoices to accounts payable.",
 	} {

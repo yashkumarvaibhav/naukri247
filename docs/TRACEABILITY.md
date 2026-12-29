@@ -1979,4 +1979,4 @@ The two merge commits preserve the crawler and site histories above.
 | Requirement | Coverage | Evidence |
 |---|---|---|
 | CR-1, CR-2, CR-7, CR-8, CR-9 | `careerpage/{stories,html,optional}.go` removes local employee stories before identity, date and link proof. Shared budgets and incomplete lists retain their existing rules. | `TestEmployeeStoryBesideOpenings`, `TestLocalStoryBoundaries`, `TestStoryCannotProveDetail`, `TestStoryAmongRequiredLinks`, `TestVacancyWithEmployeeQuote`, `TestStoryDoesNotSpendLastDetailOrClaimKnownID` |
-| CR-6, EX-1 | Enterprise implementation versus routine accounting from job duties | `careerpage.TestEnterpriseDutiesFromCard`, `filter.TestSystemIntegrationVersusAccounting`, [progress](reports/listing-integrity.md) |
+| CR-6, EX-1 | `filter/implementation.go` separates enterprise implementation from routine accounting using duties | `careerpage.TestEnterpriseDutiesFromCard`, `filter.TestSystemIntegrationVersusAccounting`, `TestEnterpriseDeliveryEvidence`, [progress](reports/listing-integrity.md) |

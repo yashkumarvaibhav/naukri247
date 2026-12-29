@@ -12,9 +12,16 @@ var (
 	applicationSetup = rx(`(?i)\bconfigur(?:e|es|ing)\b[^.!?;\n]{0,45}\bapplication (?:requirements?|settings?|components?)\b[^.!?;]{0,65}\bcase types?\b[^.!?;]{0,65}\bdata objects?\b`)
 
 	enterpriseSetup = rx(`(?i)\b(?:implement|configur|deploy|integrat)\w* (?:the |an? )?(?:enterprise (?:applications?|systems?)|(?:erp|crm|hris) (?:systems?|modules?|workflows?|integrations?))\b`)
-	interfaceBuild  = rx(`(?i)\b(?:build|develop|design|implement|maintain)\w* (?:[\w/-]+ ){0,3}(?:workday|sap|erp|hris|crm) (?:[\w-]+ ){0,2}(?:interfaces?|integrations?|connectors?)\b`)
-	platformConfig  = rx(`(?i)\b(?:configur(?:e|es|ing)|implement(?:s|ing)?|deploy(?:s|ing)?) (?:the )?(?:(?:sap )?successfactors|(?:wms|mes)|(?:warehouse management|manufacturing execution) (?:systems?|software))\b`)
-	systemRollout   = rx(`(?i)\b(?:lead|manag|deliver|own|driv)\w* (?:the |a |an |end[- ]to[- ]end |global ){0,3}(?:` + rolloutSystem + ` (?:implementation|roll[- ]?out|deployment)s?|(?:implementation|roll[- ]?out|deployment) of (?:the |an? )?` + rolloutSystem + `)\b`)
+	// Bind setup to the system itself. "Configure reports in ERP" and
+	// "implement policies using software" have different objects.
+	softwareSetup = rx(`(?i)\b(?:implement(?:s|ing)?|configur(?:e|es|ing)|deploy(?:s|ing)?) (?:(?:the|an?|new|cloud) ){0,3}(?:(?:enterprise|business|accounting|financial) (?:software|platforms?|applications?|systems?)|erp (?:solutions?|(?:finance|financial|accounting|procurement|inventory) modules?))\b`)
+	// A product may be named without a system family. Require both hands-on
+	// setup and an integration deliverable in the person's duties.
+	moduleSetup         = rx(`(?i)\b(?:implementation (?:and|&) configuration of|implement(?:s|ing)? (?:and|&) configur(?:e|es|ing)|configur(?:e|es|ing) (?:the )?(?:financial|finance|accounting|procurement|inventory|functional) modules?)\b`)
+	integrationDelivery = rx(`(?i)\b(?:integrat(?:e|es|ing)\b[^.!?;•\n]{0,65}\b(?:with|into)|(?:(?:design|build|test|develop|implement)(?:s|ing)?|map(?:s|ping)?) (?:the |system |application )?(?:integrations?|interfaces?|connectors?))\b`)
+	interfaceBuild      = rx(`(?i)\b(?:build|develop|design|implement|maintain)\w* (?:[\w/-]+ ){0,3}(?:workday|sap|erp|hris|crm) (?:[\w-]+ ){0,2}(?:interfaces?|integrations?|connectors?)\b`)
+	platformConfig      = rx(`(?i)\b(?:configur(?:e|es|ing)|implement(?:s|ing)?|deploy(?:s|ing)?) (?:the )?(?:(?:sap )?successfactors|(?:wms|mes)|(?:warehouse management|manufacturing execution) (?:systems?|software))\b`)
+	systemRollout       = rx(`(?i)\b(?:lead|manag|deliver|own|driv)\w* (?:the |a |an |end[- ]to[- ]end |global ){0,3}(?:` + rolloutSystem + ` (?:implementation|roll[- ]?out|deployment)s?|(?:implementation|roll[- ]?out|deployment) of (?:the |an? )?` + rolloutSystem + `)\b`)
 	// A product name can intervene before the system family. Require evidence
 	// of delivery as well as leadership for this less constrained phrasing.
 	qualifiedRollout = rx(`(?i)\b(?:lead|manag|deliver|own|driv)\w* (?:[\w-]+ ){1,4}` + rolloutSystem + ` (?:implementation|roll[- ]?out|deployment)s?\b`)
@@ -56,6 +63,7 @@ var (
 	processCompliance = rx(`(?i)\b(?:process (?:compliance|adherence|audits?)|(?:compliance with|adherence to) (?:the |internal |quality ){0,3}(?:processes|procedures|standards|sops))\b`)
 	correctiveWork    = rx(`(?i)\b(?:corrective (?:(?:and|&) preventive )?(?:actions?|measures?)|capa)\b`)
 
+	ledgerWork       = rx(`(?i)\b(?:(?:post|process|match|verify)\w* (?:vendor |supplier )?invoices?|(?:maintain|reconcil|clos)\w* (?:the )?(?:general ledger|accounts? payable)|implement(?:s|ing)? (?:tax|accounting|finance) policies|configur(?:e|es|ing) (?:financial |accounting )?reports? (?:in|using) (?:the )?(?:erp|accounting software))\b`)
 	recordKeeping    = rx(`(?i)\b(?:maintain|updat|enter|record|log|track|clos|creat)\w*\b[^.!?;•\n]{0,35}\b(?:records?|case (?:details|status|fields|entries)|cases|leads?|contacts?|sales opportunities|call logs?|customer (?:data|details))\b`)
 	businessPlatform = rx(`(?i)\b(?:crm|erp|case management|salesforce|pega|servicenow|workday)\b`)
 	// Only an inventory consisting entirely of generic tools and familiarity
@@ -86,7 +94,9 @@ func systemsImplementation(actions string) bool {
 	if applicationSetup.MatchString(actions) && (caseDesign.MatchString(actions) || lifecycleDesign.MatchString(actions)) {
 		return true
 	}
-	return enterpriseSetup.MatchString(actions) || interfaceBuild.MatchString(actions) ||
+	return enterpriseSetup.MatchString(actions) || softwareSetup.MatchString(actions) ||
+		moduleSetup.MatchString(actions) && integrationDelivery.MatchString(actions) ||
+		interfaceBuild.MatchString(actions) ||
 		platformConfig.MatchString(actions) || systemRollout.MatchString(actions) ||
 		qualifiedRollout.MatchString(actions) && rolloutDelivery.MatchString(actions) ||
 		interfaceDesign.MatchString(actions) && (validationTests.MatchString(actions) ||
@@ -134,7 +144,10 @@ func implementationDecision(title, department, actions, roleText string, quality
 	}
 	partnerSales := prospecting.MatchString(actions) && prospectTracking.MatchString(actions) &&
 		partnerContext.MatchString(title+" "+department+" "+actions)
-	if !partnerSales && !quality && !routinePlatformUse(actions) && !toolInventory.MatchString(roleText) {
+	// A ledger entry can look like system maintenance to the wider delivery
+	// patterns. Qualifications alone cannot turn that entry into implementation.
+	accounting := ledgerWork.MatchString(actions) && !namesTechnicalRole(title)
+	if !accounting && !partnerSales && !quality && !routinePlatformUse(actions) && !toolInventory.MatchString(roleText) {
 		return Decision{}, false
 	}
 	// Maintaining records "in CRM" also matches the broad client delivery
@@ -144,7 +157,7 @@ func implementationDecision(title, department, actions, roleText string, quality
 		boardDesignWork.MatchString(actions) && primaryBoardWork.MatchString(actions) {
 		return Decision{}, false
 	}
-	if partnerSales || quality {
+	if accounting || partnerSales || quality {
 		return Decision{Stage: StageJD, DropReason: "contrary_duties"}, true
 	}
 	if d, ok := fromDepartment(department); ok && !d.Keep {
