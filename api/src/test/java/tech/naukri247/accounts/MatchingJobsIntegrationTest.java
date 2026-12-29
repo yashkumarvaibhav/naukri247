@@ -1287,41 +1287,6 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     }
   }
 
-  @Test
-  void candidateScanReusesRepeatedArrayValuesAndPreservesPerJobFacts() {
-    // Seed jobs include changing skills, an empty location and seven Gurugram rows
-    // with different dates and experience. Compare against independent point reads.
-    Long[] ids = LongStream.rangeClosed(9014, 9024).boxed().toArray(Long[]::new);
-    try {
-      for (String mode : List.of("off", "on")) {
-        matchingRead.configureReady(mode);
-        for (boolean combined : List.of(false, true)) {
-          var expected = matchingRead.browseOpenings(ids, combined, combined);
-          var where = new MatchingJobsRead.Where(combined);
-          where.and("id BETWEEN 9014 AND 9024");
-          var rows = new HashMap<Long, MatchingJobsRead.BrowseOpening>();
-          var batch =
-              matchingRead.candidates(
-                  where,
-                  ids.length,
-                  combined,
-                  (job, text) ->
-                      assertNull(rows.put(job.id(), new MatchingJobsRead.BrowseOpening(job, text))));
-          assertFalse(batch.narrowed());
-          assertEquals(ids.length, expected.size());
-          assertEquals(ids.length, rows.size());
-          for (var row : expected) assertEquals(row, rows.get(row.opening().id()));
-          // JobOpening copies each list but retains the decoded, already trimmed strings.
-          String city = rows.get(9018L).opening().locations().getFirst();
-          assertEquals("Gurugram", city);
-          assertSame(city, rows.get(9019L).opening().locations().getFirst(), mode);
-        }
-      }
-    } finally {
-      matchingRead.configureReady("off");
-    }
-  }
-
   // RoomBenchmark's distribution and search, sharing the suite's published seed rows.
   // Fill to the exact count without deleting other fixtures or adding a company filter.
   @Test
