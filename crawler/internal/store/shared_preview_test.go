@@ -305,6 +305,43 @@ func runSharedStudy(t *testing.T, study sharedStudy) {
 	if versions(11) != initial {
 		t.Fatal("preview or refused replay rewrote a job, source or search row")
 	}
+	if study.short != "" {
+		// Keep the reviewed bytes identical. Only the source discovery
+		// clock now contradicts one of the seven matching clock pairs.
+		setDiscovery := func(at time.Time) {
+			t.Helper()
+			tag, err := db.Exec(ctx, `UPDATE jobs.job_sources SET first_seen_at=$1
+				WHERE id=$2 AND board_id=$3 AND source_job_id=$4`,
+				at, preview[0].SourceID, board, preview[0].SourceJobID)
+			if err != nil || tag.RowsAffected() != 1 {
+				t.Fatal("change source discovery", tag, err)
+			}
+		}
+		var discovery time.Time
+		if err := db.QueryRow(ctx, "SELECT first_seen_at FROM jobs.job_sources WHERE id=$1",
+			preview[0].SourceID).Scan(&discovery); err != nil {
+			t.Fatal(err)
+		}
+		setDiscovery(preview[0].Stored.Add(-time.Microsecond))
+		changedBase, changedVersions := base(), versions(11)
+		revised, revisedToken := window("")
+		if revisedToken == token || revised[0].Status != "after_first_seen" || revised[0].Eligible() ||
+			revised[0].EffectiveKind != "first_seen" || revised[0].CreationVotes != 0 {
+			t.Fatal("creation after source discovery", revised[0])
+		}
+		for _, r := range revised[1:7] {
+			if !r.Eligible() || r.CreationVotes != 6 || r.EffectiveKind != "online_since" {
+				t.Fatal("remaining UUID evidence", r)
+			}
+		}
+		got, digest, err := crawl.PartialJSONPublication(ctx, st, options(), b, board, 0, 40, true, token)
+		if err == nil || !strings.Contains(err.Error(), "publication review changed") || len(got) != 0 ||
+			digest != "" || base() != changedBase || versions(11) != changedVersions {
+			t.Fatal("stale source discovery replay", len(got), err)
+		}
+		setDiscovery(discovery)
+		assertState("restored source discovery", 0)
+	}
 	applied, replay := window(token)
 	batch := applied[0].BatchID
 	if replay != token || batch <= 0 {
