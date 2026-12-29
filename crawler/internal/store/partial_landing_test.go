@@ -147,6 +147,7 @@ func checkLandingConfirmation(t *testing.T, ordinary bool) {
 		refuse(backend + `,{"_id":"65bb14c68bf2a1c947b0d304","active":false}`)
 		for _, pair := range [][2]string{
 			{"Pune", "Mumbai"}, {"order fulfilment", "payroll"}, {"3-5 years", "6-8 years"},
+			{"Backend Engineer", "Backend Developer"}, {"65bb14c68bf2a1c947b0d304", "65bb14c68bf2a1c947b0d305"},
 			{"00:00:00.123456Z", "00:00:00.123455Z"},
 			{"2024-02-01T00:00:00.123456Z", "2024-02-01"},
 			{`"_id"`, `"applyUrl":"https://quill.test/jobs","_id"`},
@@ -159,6 +160,16 @@ func checkLandingConfirmation(t *testing.T, ordinary bool) {
 		review(token, true)
 		refuse(backend)
 		exec("UPDATE jobs.job_sources SET requisition_id='' WHERE id=1")
+		stage = "matching stored locations with stale hashes"
+		exec(`UPDATE jobs.jobs SET locations=ARRAY['Mumbai'] WHERE id=1;
+ UPDATE jobs.job_sources SET source_locations=ARRAY['Mumbai'] WHERE id=1`)
+		refuse(backend)
+		exec(`UPDATE jobs.jobs SET locations=ARRAY['Pune'] WHERE id=1;
+ UPDATE jobs.job_sources SET source_locations=ARRAY['Pune'] WHERE id=1`)
+		stage = "after canonical discovery"
+		exec("UPDATE jobs.jobs SET first_seen_at=posted_at-interval '1 microsecond' WHERE id=1")
+		refuse(backend)
+		exec("UPDATE jobs.jobs SET first_seen_at=$1 WHERE id=1", rows[0].FirstSeen)
 	} else {
 		for _, pair := range [][2]string{
 			{`"id":71204,`, ""}, {"71204", "81204"}, {"REQ-401", "REQ-402"},
@@ -217,7 +228,8 @@ func checkLandingConfirmation(t *testing.T, ordinary bool) {
 	review(token, true)
 	_, fresh := review("", false)
 	repeat, _ := review(fresh, false)
-	if repeat[0].BatchID != 0 || repeat[1].BatchID != 0 || snapshot(true) != applied {
+	if repeat[0].Status != "unchanged" || repeat[1].Status != "unchanged" ||
+		repeat[0].BatchID != 0 || repeat[1].BatchID != 0 || snapshot(true) != applied {
 		t.Fatal("repeat wrote dates")
 	}
 	stage = "stale undo"

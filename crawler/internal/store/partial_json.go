@@ -7,10 +7,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/careerpage"
@@ -28,6 +30,8 @@ type partialBasis struct {
 	Landing         bool
 	DescriptionHash []byte
 	Skills          []int32
+	SkillNames      []string
+	Locations       []string
 	Stored          string
 }
 
@@ -43,6 +47,8 @@ func partialIdentities(ctx context.Context, tx pgx.Tx, rows []PublicationRow, lo
  EXISTS(SELECT FROM jobs.job_sources x WHERE x.apply_url_norm<>'' AND x.apply_url_norm=s.apply_url_norm AND x.id<>s.id),
  coalesce(s.apply_url_norm='' AND s.apply_url=b.tenant AND s.source_locations=j.locations AND NOT s.scope_geo,false),
  j.description_hash, ARRAY(SELECT skill_id FROM jobs.job_skills WHERE job_id=j.id ORDER BY skill_id),
+ ARRAY(SELECT k.name FROM jobs.job_skills js JOIN jobs.skills k ON k.id=js.skill_id WHERE js.job_id=j.id ORDER BY k.id),
+ j.locations,
  jsonb_build_array(b.platform,b.token,b.tenant,b.site,b.wd,c.domain,b.company_id,j.company_id,s.source_title,j.title,s.apply_url,s.apply_url_norm,j.apply_url,
  s.requisition_id,s.content_hash,j.content_hash,s.date_fact,j.date_fact,q.posted_on,s.job_id,s.board_id,s.source_job_id,
  j.first_seen_at,s.source_posted_at,j.posted_at)::text
@@ -71,15 +77,29 @@ func partialIdentities(ctx context.Context, tx pgx.Tx, rows []PublicationRow, lo
 
 // The landing URL is only a consistency check. Independently reproduce
 // the current posting's content using the same encoder as ingestion.
-func (r *PublicationRow) landingMatches(b seed.Board, basis partialBasis, p platform.Posting, convert func(platform.Posting) Posting) bool {
+func (r *PublicationRow) landingMatches(b seed.Board, basis partialBasis, p platform.Posting, observed careerpage.JSONReview, convert func(platform.Posting) Posting) bool {
 	if !basis.Landing || !basis.Identity || r.ApplyNorm != "" || basis.URL != b.Tenant || convert == nil ||
 		p.ApplyURL != b.Tenant || p.SourceJobID != r.SourceJobID || p.Title == "" || p.Title != r.title ||
-		r.req == "" || p.RequisitionID != r.req {
+		p.RequisitionID != r.req {
+		return false
+	}
+	if r.req == "" && !observed.FallbackLanding(p, b.Token, b.Tenant) {
 		return false
 	}
 	current := cleanPosting(convert(p))
 	if current.ApplyNorm != "" || current.Plain == "" || len(current.Plain) > 80000 {
 		return false
+	}
+	if r.req == "" {
+		// No registry sync on review. Check the stored skill IDs against
+		// independently extracted names through the read-only registry join.
+		names := extract.CoverageSkills(current.Details)
+		slices.Sort(names)
+		if current.RequisitionID != "" || current.SourceJobID != r.SourceJobID || current.ApplyURL != b.Tenant ||
+			len(current.Locations) == 0 || !slices.Equal(current.Locations, basis.Locations) ||
+			len(basis.Skills) != len(basis.SkillNames) || !sameSet(slices.Compact(names), basis.SkillNames) {
+			return false
+		}
 	}
 	stored, err := readDescription(r.description)
 	sum := sha256.Sum256([]byte(current.Plain))
@@ -97,8 +117,10 @@ func (r *PublicationRow) assessPartial(b seed.Board, basis partialBasis, p platf
 	case r.shared || basis.SharedURL:
 		r.Status = "shared_review"
 	case p.SharedApply:
-		p.RequisitionID = observed.LandingRequisition(p, b.Tenant)
-		if !r.landingMatches(b, basis, p, convert) {
+		if r.req != "" {
+			p.RequisitionID = observed.LandingRequisition(p, b.Tenant)
+		}
+		if !r.landingMatches(b, basis, p, observed, convert) {
 			r.Status = "shared_review"
 			return
 		}
