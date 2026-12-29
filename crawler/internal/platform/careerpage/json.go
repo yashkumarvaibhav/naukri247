@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"maps"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -22,10 +23,14 @@ var formName = regexp.MustCompile(`(?i)^[a-z][a-z0-9_-]*(?:form|modal|popup)$`)
 
 type fields map[string]any
 
+func fieldName(k string) string {
+	return strings.ToLower(keyCleaner.Replace(k))
+}
+
 func keys(m map[string]any) fields {
 	f := fields{}
 	for _, k := range slices.Sorted(maps.Keys(m)) {
-		f[strings.ToLower(keyCleaner.Replace(k))] = m[k]
+		f[fieldName(k)] = m[k]
 	}
 	return f
 }
@@ -82,53 +87,6 @@ func isPlaceholder(s string) bool {
 	return false
 }
 
-func parseDate(s string) *time.Time {
-	if t := platform.ParseTime(s); t != nil {
-		return t
-	}
-	s = clean(s)
-	if s == "" {
-		return nil
-	}
-	if n, err := strconv.ParseInt(s, 10, 64); err == nil {
-		if n >= 1e12 {
-			n /= 1000
-		}
-		if n >= 946684800 && n <= 4102444800 {
-			t := time.Unix(n, 0).UTC()
-			return &t
-		}
-	}
-	for _, layout := range []string{
-		"2006-01-02T15:04:05.999999999",
-		"2006-01-02T15:04:05-0700",
-		"2006-01-02T15:04:05.000-0700",
-		"2006-01-02T15:04:05",
-		"2006-01-02 15:04:05",
-		"2006/01/02",
-		"2006-01",
-		"Jan 2006",
-		"January 2006",
-		"02 Jan 2006",
-		"2 Jan 2006",
-		"02 January 2006",
-		"2 January 2006",
-		"Jan 02, 2006",
-		"Jan 2, 2006",
-		"January 02, 2006",
-		"January 2, 2006",
-		"02-Jan-2006",
-		"2-Jan-2006",
-		time.RFC1123,
-		time.RFC1123Z,
-	} {
-		if t, err := time.Parse(layout, s); err == nil && t.Year() >= 2 {
-			return &t
-		}
-	}
-	return nil
-}
-
 func hasPositiveCount(s string) bool {
 	if isPlaceholder(s) {
 		return false
@@ -139,13 +97,68 @@ func hasPositiveCount(s string) bool {
 	return false
 }
 
-func row(m map[string]any, base string) (platform.Posting, bool) {
+// A bare "date" has publication semantics only on a WordPress REST
+// collection with the fields of a published post. Use the original row,
+// never attributes flattened from an unrelated nested object.
+func wordpressPublication(p *platform.Posting, m map[string]any) {
+	field := func(k string) string { v, _ := m[k].(string); return strings.TrimSpace(v) }
+	if field("status") != "publish" || field("type") == "" || field("date") == "" || field("modified") == "" || field("link") == "" {
+		return
+	}
+	// WordPress date_gmt is UTC even when serialized without a zone.
+	gmt := field("date_gmt")
+	if _, err := time.Parse("2006-01-02T15:04:05", gmt); err == nil {
+		gmt += "Z"
+	}
+	if t := platform.PublicationTime(gmt); t != nil {
+		p.OfferParsedDate("wordpress.date_gmt", gmt, t)
+	} else {
+		p.OfferDate("wordpress.date", field("date"))
+	}
+}
+
+// Only for comparison to an unattributed raw stamp in a recovery preview.
+// Reproduce b040d92's first-present precedence, never its publication output.
+// Unknown historical formats require review, including partial dates.
+func legacyEdit(f fields) *time.Time {
+	if f.first("dateposted", "posteddate", "postedat", "publishedat", "publishedon",
+		"createdat", "created", "createdon", "date", "startdate") != "" {
+		return nil
+	}
+	raw := f.first("updatedat", "updated", "updatedon", "modifiedat", "modified", "lastmodified", "lastupdated")
+	if raw == "" {
+		return nil
+	}
+	if t := platform.ParseTime(raw); t != nil {
+		return platform.Publication(*t)
+	}
+	for _, format := range []string{"2006-01-02T15:04:05-0700", "2006-01-02T15:04:05", "2006-01-02 15:04:05", time.RFC1123Z, time.RFC1123} {
+		if t, err := time.Parse(format, raw); err == nil {
+			return platform.Publication(t)
+		}
+	}
+	return nil
+}
+
+var jobWrappers = []string{"fields", "attributes", "data", "node"}
+
+func jobFields(m map[string]any) fields {
 	f := keys(m)
-	for _, k := range []string{"fields", "attributes", "data", "node"} {
+	for _, k := range jobWrappers {
 		if nested, ok := m[k].(map[string]any); ok {
 			maps.Copy(f, keys(nested))
 		}
 	}
+	return f
+}
+
+var addressFields = []string{"applyurl", "applicationurl", "applylink", "applicationlink", "joburl", "url", "link"}
+var idFields = []string{"id", "jobid", "postingid", "requisitionid", "uuid", "jobcode"}
+var originalFields = []string{"firstpublished", "firstpublishedat", "originalpostingdate", "originaldateposted", "originalpublishedat"}
+var postingFields = []string{"dateposted", "posteddate", "postedat", "postedon", "publishedat", "publishedon", "postdate", "postingdate", "published", "publishdate", "publisheddate", "publicationdate", "datepublished", "jobpostingdate"}
+
+func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool) {
+	f := jobFields(m)
 	var p platform.Posting
 	for _, k := range []string{"sku", "skuid", "price", "productid", "courseid", "bio", "avatar", "employeeid", "emoji", "profileurl", "instructor", "permalinkauthor", "firstname", "lastname"} {
 		if _, ok := f[k]; ok {
@@ -168,7 +181,7 @@ func row(m map[string]any, base string) (platform.Posting, bool) {
 	if p.Title == "" {
 		return p, false
 	}
-	p.SourceJobID = f.first("id", "jobid", "postingid", "requisitionid", "uuid", "jobcode")
+	p.SourceJobID = f.first(idFields...)
 	if dept := clean(normalize.Title(htmltext.ToText(f.first("department", "departments", "departmentname", "team", "jobcategory", "category", "categories", "division", "businessunit")))); !isPlaceholder(dept) {
 		p.Department = dept
 	}
@@ -190,12 +203,12 @@ func row(m map[string]any, base string) (platform.Posting, bool) {
 	if p.Experience == "" && titleMeta.exp != "" {
 		p.Experience = titleMeta.exp
 	}
-	p.PostedAt = parseDate(f.first(
-		"dateposted", "posteddate", "postedat", "publishedat", "publishedon",
-		"createdat", "created", "createdon", "date", "startdate",
-		"updatedat", "updated", "updatedon", "modifiedat", "modified",
-		"lastmodified", "lastupdated", "postdate", "postingdate", "published", "publishdate",
-	))
+	for _, key := range originalFields {
+		p.OfferDate("original."+key, f.first(key))
+	}
+	for _, key := range postingFields {
+		p.OfferDate(key, f.first(key))
+	}
 	p.DescriptionHTML = f.first("jobdescription", "description", "content", "jd", "details", "desc")
 	var description strings.Builder
 	description.WriteString(normalize.Title(htmltext.ToText(p.DescriptionHTML)))
@@ -215,7 +228,7 @@ func row(m map[string]any, base string) (platform.Posting, bool) {
 		}
 	}
 	p.DescriptionPlain = strings.TrimSpace(description.String())
-	address := strings.TrimSpace(f.first("applyurl", "applicationurl", "applylink", "applicationlink", "joburl", "url", "link"))
+	address := strings.TrimSpace(f.first(addressFields...))
 	isUnusableAddress := strings.HasPrefix(strings.ToLower(address), "mailto:") ||
 		(!strings.ContainsAny(address, "/:?#.") && (strings.ContainsAny(address, " \t") || formName.MatchString(address)))
 	if address != "" && !isUnusableAddress {
@@ -290,7 +303,18 @@ func row(m map[string]any, base string) (platform.Posting, bool) {
 	if p.Employment != "" {
 		fieldCount++
 	}
-	if p.PostedAt != nil {
+	p.LegacyDate = legacyEdit(f)
+	if wordpress {
+		wordpressPublication(&p, m)
+	}
+	p.ListingLabels(p.DescriptionPlain)
+	// Preserve original line boundaries for labels after the first paragraph.
+	if p.PostedAt == nil {
+		p.ListingLabels(htmltext.ToText(p.DescriptionHTML))
+	}
+	p.OfferDate("careerpage.createdAt", f.first("createdat"))
+	// Structural row evidence is separate from publication evidence.
+	if p.PostedAt != nil || f.first("createdat", "created", "createdon", "updatedat", "updated", "updatedon", "postdate", "postingdate", "startdate", "date", "modified", "modifiedat", "lastmodified", "lastupdated") != "" {
 		fieldCount++
 	}
 	if len(p.DescriptionPlain) >= 200 && (duties.MatchString(p.DescriptionPlain) || experienceCue.MatchString(p.DescriptionPlain) || descEvidence.MatchString(p.DescriptionPlain)) {
@@ -309,12 +333,21 @@ func row(m map[string]any, base string) (platform.Posting, bool) {
 	}
 
 	identify(&p)
+	if !p.SharedApply {
+		p.LabelledDates(p.DescriptionPlain)
+	}
 	return p, true
 }
 
 // Search deterministically, keeping pagination evidence on the path to
 // the winning array. Never combine fields or proof across sibling rows.
-func rows(body []byte, base string) (platform.Result, error) {
+func rows(body []byte, base, endpoint string, review *JSONReview) (platform.Result, error) {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return platform.Result{}, platform.ErrInvalidPortal
+	}
+	_, collection, wp := strings.Cut(u.Path, "/wp-json/wp/v2/")
+	wordpress := wp && strings.Trim(collection, "/") != ""
 	var data any
 	d := json.NewDecoder(bytes.NewReader(body))
 	d.UseNumber()
@@ -322,6 +355,7 @@ func rows(body []byte, base string) (platform.Result, error) {
 		return platform.Result{}, platform.ErrInvalidPortal
 	}
 	var best platform.Result
+	var selected []any
 	explicit := false
 	var visit func(any, int, int, bool)
 	visit = func(v any, depth, total int, partial bool) {
@@ -359,13 +393,14 @@ func rows(body []byte, base string) (platform.Result, error) {
 			var posts []platform.Posting
 			for _, item := range x {
 				if m, ok := item.(map[string]any); ok {
-					if p, valid := row(m, base); valid {
+					if p, valid := row(m, base, wordpress && depth == 0); valid {
 						posts = append(posts, p)
 					}
 				}
 				visit(item, depth+1, total, partial)
 			}
 			if len(posts) > len(best.Postings) {
+				selected = x
 				best = platform.Result{Postings: posts, Truncated: partial || total > len(posts) || len(posts) != len(x)}
 			}
 		}
@@ -373,6 +408,9 @@ func rows(body []byte, base string) (platform.Result, error) {
 	visit(data, 0, 0, false)
 	if len(best.Postings) == 0 && !explicit {
 		return best, platform.ErrInvalidPortal
+	}
+	if review != nil {
+		review.capture(body, selected, best.Postings, endpoint, base)
 	}
 	return best, nil
 }

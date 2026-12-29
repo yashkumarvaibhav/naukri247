@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/skills"
 )
 
@@ -107,6 +108,8 @@ func (s *Store) callHook(ctx context.Context, snaps []Snapshot) error {
 
 // Posting is a filtered job ready to store.
 type Posting struct {
+	DateFact                *platform.DateFact `json:"date_fact,omitempty"`
+	Republication           bool               `json:"-"`
 	SourceJobID             string
 	ListSignature           string `json:"-"`
 	RequisitionID           string
@@ -124,6 +127,7 @@ type Posting struct {
 	SalaryCurrency          string
 	SalaryPeriod            string
 	PostedAt                *time.Time
+	LegacyDate              *time.Time `json:"-"` // Old field comparison only. Never a posting.
 	ApplyURL                string
 	ApplyNorm               string
 	Plain                   string

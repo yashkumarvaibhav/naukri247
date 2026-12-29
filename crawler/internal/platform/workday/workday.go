@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
@@ -58,7 +57,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 		}
 	}
 	var all []platform.Posting
-	seenPath := map[string]struct{}{}
+	seenPath := map[string]int{}
 	page := first
 	offset := 0
 	for n := 0; n < capPages; n++ {
@@ -71,10 +70,11 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 		for _, j := range page.JobPostings {
 			p := j.posting(b)
 			if p.SourceJobID != "" {
-				if _, dup := seenPath[p.SourceJobID]; dup {
+				if idx, dup := seenPath[p.SourceJobID]; dup {
+					all[idx].MergeRepeatedDate(p)
 					continue
 				}
-				seenPath[p.SourceJobID] = struct{}{}
+				seenPath[p.SourceJobID] = len(all)
 			}
 			all = append(all, p)
 		}
@@ -107,8 +107,13 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	}
 	var body struct {
 		Info struct {
+			platform.PublicationAliases
 			Title          string   `json:"title"`
 			JobDescription string   `json:"jobDescription"`
+			PostedOn       string   `json:"postedOn"`
+			StartDate      string   `json:"startDate"`
+			DatePosted     string   `json:"datePosted"`
+			PostedDate     string   `json:"postedDate"`
 			Location       string   `json:"location"`
 			Additional     []string `json:"additionalLocations"`
 			TimeType       string   `json:"timeType"`
@@ -125,6 +130,19 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 		return err
 	}
 	info := body.Info
+	// The request targets the list path. A contradictory response cannot
+	// supply dates, including labels embedded in the detail description.
+	title := strings.Join(strings.Fields(info.Title), " ")
+	p.ScopedDates = info.JobReqID != "" && p.RequisitionID != "" && info.JobReqID != p.RequisitionID ||
+		title != "" && !strings.EqualFold(title, strings.Join(strings.Fields(p.Title), " "))
+	if !p.ScopedDates {
+		// Workday defines this detail field as the first day of the posting.
+		p.OfferDate("original.workday.startDate", info.StartDate)
+		info.ApplyDates(p)
+		p.OfferDate("datePosted", info.DatePosted)
+		p.OfferDate("postedDate", info.PostedDate)
+		p.OfferDate("postedOn", strings.TrimPrefix(info.PostedOn, "Posted "))
+	}
 	p.DescriptionHTML = info.JobDescription
 	p.DescriptionPlain = htmltext.ToText(info.JobDescription)
 	if info.ExternalURL != "" {
@@ -247,6 +265,7 @@ func (v wdFacetValue) id() string {
 }
 
 type wdJob struct {
+	platform.PublicationAliases
 	Title         string   `json:"title"`
 	ExternalPath  string   `json:"externalPath"`
 	LocationsText string   `json:"locationsText"`
@@ -271,17 +290,20 @@ func (j wdJob) posting(b platform.Board) platform.Posting {
 	bullets := slices.Clone(j.BulletFields)
 	slices.Sort(bullets)
 	metadata, _ := json.Marshal(append([]string{j.Title, j.ExternalPath, j.LocationsText, emp}, bullets...))
-	return platform.Posting{
+	p := platform.Posting{
 		SourceJobID:   j.ExternalPath,
 		RequisitionID: req,
 		Title:         j.Title,
 		ApplyURL:      apply,
-		PostedAt:      platform.ParsePostedOn(j.PostedOn, time.Now()),
+
 		Employment:    emp,
 		NeedsDetail:   true,
 		ListSignature: fmt.Sprintf("%x", sha256.Sum256(metadata)),
 		Locations:     []platform.Location{{Text: j.LocationsText}},
 	}
+	p.OfferDate("workday.postedOn", strings.TrimPrefix(strings.TrimSpace(j.PostedOn), "Posted "))
+	j.ApplyDates(&p)
+	return p
 }
 
 func indiaFacet(facets []wdFacet) (string, []string) {

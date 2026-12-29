@@ -31,6 +31,8 @@ func main() {
 		os.Exit(2)
 	}
 	switch os.Args[1] {
+	case "publication-dates":
+		os.Exit(runPublicationDates(os.Args[2:]))
 	case "check-matching":
 		os.Exit(runCheckMatching(os.Args[2:]))
 	case "migrate":
@@ -71,6 +73,7 @@ func main() {
 
 func usage() {
 	fmt.Fprintf(os.Stderr, `naukri247 %s
+  naukri247 publication-dates --board-id N [--after-source-id N] [--limit 1..40] [--partial-json] [--apply [--review TOKEN]]
   naukri247 migrate
   naukri247 check-matching [--apply]
   naukri247 crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] [--seed PATH] [--decisions PATH] [--recover-publication-dates]
@@ -666,6 +669,84 @@ func runFoldedJobs(args []string) int {
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return 0
+}
+
+func runPublicationDates(args []string) int {
+	fs := flag.NewFlagSet("publication-dates", flag.ContinueOnError)
+	id := fs.Int64("board-id", 0, "one enabled board ID in the active seed roster")
+	after := fs.Int64("after-source-id", 0, "exclusive job_sources.id cursor")
+	limit := fs.Int("limit", 20, "source rows (1 to 40)")
+	apply := fs.Bool("apply", false, "commit eligible dates only (default preview)")
+	stored := fs.Bool("stored-only", false, "use only retained job text, no network reader")
+	partial := fs.Bool("partial-json", false, "review exact legacy evidence on incomplete careerpage JSON lists only")
+	review := fs.String("review", "", "partial JSON preview token, required with --partial-json --apply")
+	undo := fs.Int64("undo-batch", 0, "restore one applied board batch (requires --apply)")
+
+	if fs.Parse(args) != nil || fs.NArg() != 0 || *id <= 0 || *after < 0 || *limit < 1 || *limit > 40 || *undo < 0 || *undo > 0 && (!*apply || *stored || *after != 0) ||
+		*partial && (*stored || *undo != 0 || !crawl.ValidJSONReview(*apply, *review)) || !*partial && *review != "" {
+		return 2
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	defer cancel()
+	cfg, st, err := openDBContext(ctx)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "database unavailable")
+		return 1
+	}
+	defer st.Close()
+	if *undo > 0 {
+		n, err := st.UndoPublication(ctx, *id, *undo)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "undo failed, check original batch and current dates")
+			return 1
+		}
+		if err := json.NewEncoder(os.Stdout).Encode(map[string]int{"restored": n}); err != nil {
+			return 1
+		}
+		return 0
+	}
+	roster, err := seed.Load(cfg.SeedPath)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "seed unavailable")
+		return 1
+	}
+	b, err := st.PublicationBoard(ctx, *id, roster)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "board unavailable")
+		return 1
+	}
+	var rows []store.PublicationRow
+	var token string
+	if *stored {
+		rows, err = st.StoredPublication(ctx, b, *id, *after, *limit, *apply)
+	} else {
+		signer, signErr := cfg.CrawlerSigner()
+		if signErr != nil {
+			fmt.Fprintln(os.Stderr, "signing configuration unavailable")
+			return 1
+		}
+		opt := crawl.Options{Client: newClient(cfg, signer), CareerPages: 100}
+		if *partial {
+			rows, token, err = crawl.PartialJSONPublication(ctx, st, opt, b, *id, *after, *limit, *apply, *review)
+		} else {
+			rows, err = crawl.PublicationBatch(ctx, st, opt, b, *id, *after, *limit, *apply)
+		}
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "publication batch failed, retain previous cursor")
+		return 1
+	}
+	counts := store.CountPublication(b.Platform, rows)
+	if !*apply {
+		counts.Review = token
+	}
+	if err := json.NewEncoder(os.Stderr).Encode(counts); err != nil {
+		return 1
+	}
+	if err := json.NewEncoder(os.Stdout).Encode(rows); err != nil {
 		return 1
 	}
 	return 0

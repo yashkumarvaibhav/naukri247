@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
 
 // Keep level numbers and seniority. A change in word order alone is harmless.
@@ -41,19 +42,20 @@ type storedEntry struct {
 	identity
 	canonical, link, label string
 	posted                 *time.Time
+	fact                   *platform.DateFact
 	first                  time.Time
 }
 
 const entrySQL = `SELECT j.company_id,c.name,j.id,j.title,j.apply_url,s.board_id,s.source_job_id,
  COALESCE(s.source_title,''),s.requisition_id,s.apply_url,s.apply_url_norm,COALESCE(s.source_locations,j.locations),
- s.source_posted_at,s.first_seen_at,s.missed_runs>0
- FROM jobs.jobs j JOIN jobs.companies c ON c.id=j.company_id JOIN jobs.job_sources s ON s.job_id=j.id `
+ s.source_posted_at,coalesce(s.date_fact,ls.fact),s.first_seen_at,s.missed_runs>0
+ FROM jobs.jobs j JOIN jobs.companies c ON c.id=j.company_id JOIN jobs.job_sources s ON s.job_id=j.id ` + legacySourceJoin
 
 func readEntry(rows pgx.Rows) (int64, string, storedEntry, error) {
 	var e storedEntry
 	var company int64
 	var name, storedNorm string
-	err := rows.Scan(&company, &name, &e.job, &e.canonical, &e.link, &e.board, &e.id, &e.label, &e.req, &e.url, &storedNorm, &e.locations, &e.posted, &e.first, &e.absent)
+	err := rows.Scan(&company, &name, &e.job, &e.canonical, &e.link, &e.board, &e.id, &e.label, &e.req, &e.url, &storedNorm, &e.locations, &e.posted, &e.fact, &e.first, &e.absent)
 	// An empty identity marks a shared destination. It supplies neither
 	// duplicate evidence nor a canonical-link tie breaker.
 	if storedNorm == "" {
@@ -161,8 +163,8 @@ func loadCatalog(ctx context.Context, tx pgx.Tx, in ApplyInput) (*catalog, error
 			if p, ok := current[e.id]; ok {
 				e.identity = identify(in.BoardID, e.job, p)
 				e.label = p.Title
-				if p.PostedAt != nil {
-					e.posted = p.PostedAt
+				if p.PostedAt != nil || p.DateFact != nil {
+					e.posted, e.fact = p.PostedAt, p.DateFact
 				}
 			} else if !in.Truncated {
 				e.absent = !present[e.id]
@@ -299,8 +301,8 @@ func (c *catalog) restore(ctx context.Context, tx pgx.Tx) error {
   ) WHERE id=$1`, job); err != nil {
 			return err
 		}
-		if anchor.posted != nil {
-			if err := writePublicationDate(ctx, tx, job, anchor.posted); err != nil {
+		if anchor.posted != nil || anchor.fact != nil {
+			if err := writePublicationDate(ctx, tx, job, anchor.posted, anchor.fact); err != nil {
 				return err
 			}
 		}

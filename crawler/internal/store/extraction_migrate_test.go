@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"io/fs"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -9,7 +11,7 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store/migrations"
 )
 
-const crawlerMigrationVersions = "001,002,003,006,007,009,010,011,012,013,014,015,016,017,018,019,020,021,022,023,024,026,027,028,029,031,032,033,034,035,036,037,038,039,040,041,042,043,044,045,046,047"
+const crawlerMigrationVersions = "001,002,003,006,007,009,010,011,012,013,014,015,016,017,018,019,020,021,022,023,024,026,027,028,029,031,032,033,034,035,036,037,038,039,040,041,042,043,044,045,046,047,048"
 
 func TestFreshExtractionMigration(t *testing.T) {
 	s := testStore(t)
@@ -387,4 +389,45 @@ func stringsJoin(v []string, sep string) string {
 		out += s
 	}
 	return out
+}
+
+func TestPublicationMigrationPreservesLegacyRows(t *testing.T) {
+	defer publicationFailure(t)
+	st := testStore(t)
+	ctx := t.Context()
+	names, err := fs.Glob(migrations.FS, "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	installMigrationFixture(t, ctx, st, slices.DeleteFunc(names, func(name string) bool { return name[:3] > "047" }))
+	if _, err := st.pool.Exec(ctx, `
+ INSERT INTO jobs.companies(name,domain) VALUES('Old','old.test');
+ INSERT INTO jobs.boards(company_id,platform,token) VALUES (1,'lever','old');
+ INSERT INTO jobs.jobs(company_id,title,work_mode,job_type,country_codes,domains,subdomains,content_hash,description_hash,posted_at,first_seen_at)
+ SELECT 1,'Engineer '||i,'hybrid','full-time','{IN}','{software_it}','{backend}','','',
+ CASE WHEN i<6 THEN '2023-02-01'::timestamptz WHEN i=6 THEN '2024-03-01'::timestamptz END,'2024-01-01'
+ FROM generate_series(1,7) i;
+ INSERT INTO jobs.job_sources(job_id,board_id,source_job_id,content_hash,source_posted_at,last_seen_at)
+ SELECT id,1,id::text,'',posted_at,now() FROM jobs.jobs;`); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := st.Migrate(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var ok bool
+		err := st.pool.QueryRow(ctx, `SELECT count(*)=7 AND bool_and(j.date_fact IS NULL AND s.date_fact IS NULL AND NOT d.creation_cluster
+ AND d.raw_posted_at IS NOT DISTINCT FROM s.source_posted_at AND d.publication_instant IS NULL)
+ AND count(*) FILTER(WHERE d.date_source='legacy.posted_at' AND d.date_precision='unknown' AND d.date_kind='posted')=6
+ AND count(*) FILTER(WHERE d.after_first_seen AND NOT d.newness_eligible AND d.effective_posted_at IS NULL)=1
+ AND count(*) FILTER(WHERE d.date_kind='first_seen')=1
+ AND count(*) FILTER(WHERE d.effective_posted_at IS NOT NULL)=5
+ AND bool_and(d.posted_within_eligible=(d.effective_posted_at IS NOT NULL)
+ AND d.freshness_eligible=(d.effective_posted_at IS NOT NULL)
+ AND d.newness_eligible=(d.effective_posted_at IS NOT NULL))
+ FROM jobs.jobs j JOIN jobs.job_sources s ON j.id=s.job_id JOIN jobs.published_job_dates d ON d.id=j.id`).Scan(&ok)
+		if err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+	}
 }

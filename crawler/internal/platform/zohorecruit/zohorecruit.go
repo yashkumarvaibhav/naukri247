@@ -77,8 +77,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 // Date_Opened. The requested id has to be the only matching record. A missing,
 // empty, mismatched or unreadable payload returns an error and does not change
 // the posting, so a later crawl can keep the description it already stored.
-// A list that already has description text keeps that text. A list date is not
-// replaced. A missing or unparseable Date_Opened stays unknown.
+// Preserve the list description. Merge dates only from this same job ID.
 func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board, p *platform.Posting) error {
 	id := ""
 	if p != nil {
@@ -105,26 +104,15 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	if err != nil {
 		return err
 	}
-	// Date_Opened is the publication date when this record includes it. A list
-	// that already has a date keeps that date. An unusable value stays unknown.
-	filledDate := false
-	if p.PostedAt == nil {
-		if posted := platform.ParseTime(record.DateOpened); posted != nil {
-			p.PostedAt = posted
-			filledDate = true
-		}
+	if p.NeedsDetail && strings.TrimSpace(htmltext.ToText(record.Description)) == "" {
+		return fmt.Errorf("%w: zohorecruit detail has no description", platform.ErrInvalidPortal)
 	}
+	record.dates(p)
+	p.DetailDates(res.Body)
 	if !p.NeedsDetail {
-		// The list already supplied the description. Do not replace it.
 		return nil
 	}
 	plain := htmltext.ToText(record.Description)
-	if strings.TrimSpace(plain) == "" {
-		if filledDate {
-			p.PostedAt = nil
-		}
-		return fmt.Errorf("%w: zohorecruit detail has no description", platform.ErrInvalidPortal)
-	}
 	p.DescriptionHTML = record.Description
 	p.DescriptionPlain = plain
 	p.NeedsDetail = false
@@ -176,9 +164,9 @@ func parseJobs(body []byte, base, portal string, b platform.Board) (platform.Res
 			continue
 		}
 		if i, ok := seen[id]; ok {
-			if b.AdmissionIssue != nil {
-				b.CheckDuplicate(out.Postings[i], j.posting(id, title, base, portal), false)
-			}
+			next := j.posting(id, title, base, portal)
+			b.CheckDuplicate(out.Postings[i], next, false)
+			out.Postings[i].MergeRepeatedDate(next)
 			continue
 		}
 		if len(out.Postings) >= MaxJobs {
@@ -311,6 +299,15 @@ func (f *flexBool) UnmarshalJSON(b []byte) error {
 }
 
 type job struct {
+	platform.PublicationAliases
+	FirstPublished  string `json:"firstPublishedAt"`
+	DatePosted      string `json:"datePosted"`
+	PublishedAt     string `json:"publishedAt"`
+	PostedOn        string `json:"postedOn"`
+	PublishedOn     string `json:"Published_On"`
+	PostingDate     string `json:"Posting_Date"`
+	DatePostedUnder string `json:"Date_Posted"`
+
 	ID           platform.FlexID `json:"id"`
 	PostingTitle string          `json:"Posting_Title"`
 	OpeningName  string          `json:"Job_Opening_Name"`
@@ -338,11 +335,11 @@ func (j job) posting(id, title, base, portal string) platform.Posting {
 	}
 	plain := htmltext.ToText(j.Description)
 	p := platform.Posting{
-		SourceJobID:      id,
-		RequisitionID:    req,
-		Title:            title,
-		ApplyURL:         base + "/jobs/" + url.PathEscape(portal) + "/" + id + "/" + Slug(title) + "?source=CareerSite",
-		PostedAt:         platform.ParseTime(j.DateOpened),
+		SourceJobID:   id,
+		RequisitionID: req,
+		Title:         title,
+		ApplyURL:      base + "/jobs/" + url.PathEscape(portal) + "/" + id + "/" + Slug(title) + "?source=CareerSite",
+
 		DescriptionHTML:  j.Description,
 		DescriptionPlain: plain,
 		NeedsDetail:      strings.TrimSpace(plain) == "",
@@ -352,6 +349,7 @@ func (j job) posting(id, title, base, portal string) platform.Posting {
 	if city != "" || state != "" || country != "" || remote {
 		p.Locations = []platform.Location{{Text: platform.JoinFields(city, state, country), City: city, Region: state, Country: country, Remote: &remote}}
 	}
+	j.dates(&p)
 	if remote {
 		p.Workplace = "remote"
 	}
@@ -614,4 +612,20 @@ func jsUnicodeEscape(s string) (r rune, n int, ok bool) {
 		return 0, 0, false
 	}
 	return r, 10, true
+}
+
+func (j job) dates(p *platform.Posting) {
+	j.ApplyDates(p)
+	p.OfferDate("original.firstPublishedAt", j.FirstPublished)
+	p.OfferDate("datePosted", j.DatePosted)
+	p.OfferDate("publishedAt", j.PublishedAt)
+	p.OfferDate("postedOn", j.PostedOn)
+	p.OfferDate("Published_On", j.PublishedOn)
+	p.OfferDate("Posting_Date", j.PostingDate)
+	p.OfferDate("Date_Posted", j.DatePostedUnder)
+	if platform.ParseTime(j.DateOpened) != nil {
+		p.OfferDate("Date_Opened", j.DateOpened)
+	}
+
+	p.LabelledDates(htmltext.ToText(j.Description))
 }

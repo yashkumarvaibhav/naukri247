@@ -36,6 +36,13 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 	if hasPlain {
 		text = plainOf(p)
 	}
+	if p.DescriptionPlain == "" {
+		p.DescriptionPlain = text
+	}
+	fact := p.ResolveDate(p.Observation())
+	if fact == nil {
+		p.PostedAt = nil
+	}
 	var primary string
 	if len(d.Primary) > 0 {
 		primary = d.Primary[0].ID
@@ -76,6 +83,9 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 		SalaryCurrency:    currency,
 		SalaryPeriod:      period,
 		PostedAt:          p.PostedAt,
+		DateFact:          fact,
+		LegacyDate:        p.LegacyDate,
+		Republication:     p.DateEvidence == "ashby.publishedAt",
 		ApplyURL:          p.ApplyURL,
 		ApplyNorm:         applyIdentity(p),
 		Plain:             text,

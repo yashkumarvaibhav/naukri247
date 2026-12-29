@@ -2,6 +2,7 @@ package careerpage
 
 import (
 	"bytes"
+	"context"
 	"net/url"
 	"path"
 	"regexp"
@@ -79,6 +80,15 @@ func visible(n *html.Node) string {
 // Emit text in document order. Heading boundaries are recorded before proof,
 // so a section missing an apply action cannot use the next section's action.
 type section struct {
+	previewEnd                   int
+	heading                      *html.Node
+	controls, locations          []string
+	skip                         bool
+	description                  *html.Node
+	scripts                      []*html.Node
+	card                         jobCard
+	dates                        platform.Posting
+	inlineDates                  platform.Posting
 	name, exp, place, titlePlace string
 	body                         strings.Builder
 	action                       bool
@@ -109,14 +119,28 @@ func hasAction(n *html.Node) bool {
 	return false
 }
 
-func sections(root *html.Node, split bool) []*section {
+func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*section {
 	s := &section{}
 	all := []*section{s}
-	walk(root, func(n *html.Node) bool {
+	entries := make(map[*html.Node]jobCard)
+	for _, c := range cards {
+		if c.bounded {
+			entries[c.root] = c
+		}
+	}
+	var visit func(*html.Node) bool
+	visit = func(n *html.Node) bool {
+		if split && s.name != "" && n.Type == html.ElementNode && n.Data == "script" {
+			s.scripts = append(s.scripts, n)
+			return false
+		}
 		if ignored(n) || n.Type == html.ElementNode && n.Data == "header" && attr(n, "role") == "banner" {
 			return false
 		}
 		if n.Type == html.TextNode {
+			if split {
+				s.dates.ListingLabels(n.Data)
+			}
 			if prev := n.PrevSibling; prev != nil && prev.Type == html.ElementNode {
 				switch prev.Data {
 				case "h1", "h2", "h3", "h4", "h5", "h6", "p", "div", "section", "li", "summary", "td", "th", "dd":
@@ -135,6 +159,27 @@ func sections(root *html.Node, split bool) []*section {
 		}
 		if n.Type != html.ElementNode {
 			return true
+		}
+		if split && !s.card.bounded {
+			c := entries[n]
+			if accordionItem.MatchString(attr(n, "class")) {
+				c = accordionCard(n, cards)
+			}
+			if c.heading != nil {
+				// Read this subtree once. Resume outside it without an open job
+				// that could acquire the next entry's label, action or facts.
+				s = &section{heading: c.heading, card: c, name: c.info.title, exp: c.info.exp, titlePlace: c.info.place}
+				all = append(all, s)
+				for child := n.FirstChild; child != nil; child = child.NextSibling {
+					walk(child, visit)
+				}
+				s = all[0]
+				return false
+			}
+		}
+		if s.card.bounded && n == s.heading {
+			s.dates.HeadingDate(n)
+			return false
 		}
 		if n.PrevSibling != nil && n.PrevSibling.Type == html.ElementNode {
 			switch n.PrevSibling.Data {
@@ -156,10 +201,52 @@ func sections(root *html.Node, split bool) []*section {
 		if hasAction(n) {
 			s.action = true
 		}
-		if split && heading.MatchString(n.Data) && simple(n) {
-			if info := parseTitle(visible(n)); info.title != "" {
+		if split && !s.card.bounded && heading.MatchString(n.Data) && simple(n) {
+			value := visible(n)
+			info := parseTitle(value)
+			if info.title == "" && inlineShort(n, value) {
+				info.title = value
+			}
+			c := cards[n]
+			// A standalone count or unit is not a title. Its following
+			// metadata cannot extend the previous card.
+			if bracketCount.MatchString(info.title) {
+				if isHeading(n) {
+					s = all[0]
+				}
+				return false
+			}
+			if info.title != "" && filterHeading(n) {
+				info = titleInfo{}
+			}
+			// Description labels introduce the body of this card. A role
+			// restated inside the same body is not another listing.
+			if descriptionLabel.MatchString(value) && s.card.heading != nil && descriptionContainer(n, s.card) {
+				s.description = n.Parent
+			}
+			if s.description != nil && c.heading == nil && info.title != "" {
+				for parent := range n.Ancestors() {
+					if parent == s.description {
+						info = titleInfo{}
+						break
+					}
+				}
+			}
+			if c.heading != nil {
+				info = c.info
+			}
+			if info.title != "" {
+				// An overlay or a repeated bold title in the same card is not a
+				// second job. Leave genuine sibling sections alone.
+				if s.card.root != nil && cardTitleKey(info.title) == cardTitleKey(s.name) {
+					for parent := range n.Ancestors() {
+						if parent == s.card.root {
+							return false
+						}
+					}
+				}
 				prevAction := s.action
-				s = &section{name: info.title, exp: info.exp, titlePlace: info.place}
+				s = &section{heading: n, card: c, name: info.title, exp: info.exp, titlePlace: info.place}
 				for v := range n.Descendants() {
 					if v.Type == html.ElementNode && hasAction(v) {
 						if prevAction || v != n {
@@ -167,8 +254,17 @@ func sections(root *html.Node, split bool) []*section {
 						}
 					}
 				}
+				panelControl(s, n)
+				s.dates.HeadingDate(n)
 				all = append(all, s)
 				return false
+			}
+		}
+		if split {
+			panelControl(s, n)
+			s.dates.PublicationNode(n)
+			if s.name != "" {
+				s.inlineDates.InlinePublication(n, s.name)
 			}
 		}
 		switch n.Data {
@@ -178,7 +274,8 @@ func sections(root *html.Node, split bool) []*section {
 			s.body.WriteString(": ")
 		}
 		return true
-	})
+	}
+	walk(root, visit)
 	return all
 }
 
@@ -282,6 +379,26 @@ func sectionExperience(text string) string {
 	return ""
 }
 
+// Details include a title and layout whitespace. Count meaningful
+// metadata lines only, without changing the historical inline ID input.
+func detailExperience(text string) string {
+	var lines []string
+	for line := range strings.SplitSeq(text, "\n") {
+		line = clean(line)
+		if line == "" {
+			continue
+		}
+		if trailingExpLabel.MatchString(line) && parseTitle(line).title != "" {
+			continue
+		}
+		lines = append(lines, line)
+		if len(lines) == 7 {
+			break
+		}
+	}
+	return sectionExperience(strings.Join(lines, "\n"))
+}
+
 func hasPageApply(parts []*section) bool {
 	for _, s := range parts {
 		if s.action {
@@ -309,7 +426,7 @@ func hasPageApply(parts []*section) bool {
 	return false
 }
 
-func inline(body []byte, raw string) (platform.Result, error) {
+func (src Source) inline(ctx context.Context, body []byte, raw string, get loader) (platform.Result, error) {
 	var out platform.Result
 	root, err := html.Parse(bytes.NewReader(body))
 	if err != nil {
@@ -318,24 +435,72 @@ func inline(body []byte, raw string) (platform.Result, error) {
 	if nonCareer(root) {
 		return out, platform.ErrInvalidPortal
 	}
-	parts := sections(root, true)
+	cards := pageCards(root, raw)
+	parts := sections(root, true, cards)
+	joinPanels(parts[1:])
+	groupInline(parts[1:])
+	groupDestinations(parts[1:])
+	// An old URL reserves an ID only if that card is still in this list.
+	present := map[string]bool{}
+	for _, part := range parts[1:] {
+		c := part.card
+		if !part.skip && c.link != "" {
+			present[cardURLKey(c.link)] = true
+		}
+	}
 	pageApply := hasPageApply(parts)
+	identities := map[string]bool{}
+	inlineSeen := map[string]bool{}
+	var pending []jobCard
 	for _, s := range parts[1:] {
+		if s.skip {
+			continue
+		}
 		text := strings.TrimSpace(s.body.String())
-		locs := sectionLocations(text, s.place, s.titlePlace)
+		locs := s.locations
 		hasEvidence := duties.MatchString(text) || experienceCue.MatchString(text) || jobTypeCue.MatchString(text) || len(locs) > 0
-		if !hasEvidence || (!pageApply && !s.action && !apply.MatchString(text)) {
+		link := s.card.link
+		if link == "" && (!hasEvidence || (!s.card.optional && !pageApply && !s.action && !apply.MatchString(text))) {
 			out.Truncated = true
 			continue
 		}
-		exp := s.exp
-		if exp == "" {
-			exp = sectionExperience(text)
-		}
-		p := platform.Posting{Title: s.name, ApplyURL: raw, SharedApply: true, DescriptionPlain: text, Experience: exp}
+		p := s.dates
+		p.Title, p.ApplyURL, p.SharedApply, p.DescriptionPlain, p.Experience = s.name, raw, true, text, s.exp
 		locateAll(&p, locs)
 		identify(&p)
+		for _, script := range s.scripts {
+			p.CareerDates(script)
+		}
+		if link != "" {
+			norm := cardURLKey(link)
+			if prior := src.byURL[norm]; prior != "" {
+				p.SourceJobID = prior
+			} else if identities[p.SourceJobID] || present[src.byID[p.SourceJobID]] {
+				p.SourceJobID = digest(p.SourceJobID, norm)
+			}
+		}
+		if link == "" {
+			key := digest(p.SourceJobID, clean(text))
+			if p.PostedAt != nil {
+				key = digest(key, p.PostedAt.String())
+			}
+			if inlineSeen[key] {
+				continue
+			}
+			inlineSeen[key] = true
+			if identities[p.SourceJobID] || present[src.byID[p.SourceJobID]] {
+				p.SourceJobID = key
+			}
+		}
+		identities[p.SourceJobID] = true
+		// Additional label evidence must not enter grouping or the inline key.
+		p.MergeDate(s.inlineDates)
+		p.ScopedDates = true
+		pending = append(pending, s.card)
 		out.Postings = append(out.Postings, p)
+	}
+	if err := src.enrichCards(ctx, &out, pending, root, get); err != nil {
+		return platform.Result{}, err
 	}
 	if len(out.Postings) == 0 && (len(parts) > 1 || !empty.MatchString(parts[0].body.String())) {
 		return out, platform.ErrInvalidPortal
@@ -450,7 +615,22 @@ func jobLinks(body []byte, raw string) listing {
 		if badPath.MatchString(u.Path) {
 			return false
 		}
-		info, locs, entry, fromSlug := card(n, raw, link)
+		c := findCard(n, raw, false)
+		var info titleInfo
+		var locs []string
+		var entry string
+		var fromSlug bool
+		if c.heading != nil {
+			if c.link == "" {
+				l.partial = true
+				return false
+			}
+			info, entry, fromSlug = c.info, visible(c.root), true
+			local := sections(c.root, false, nil)[0]
+			locs = sectionLocations(local.body.String(), local.place, info.place)
+		} else {
+			info, locs, entry, fromSlug = card(n, raw, link)
+		}
 		if info.title == "" {
 			return false
 		}
@@ -470,6 +650,11 @@ func jobLinks(body []byte, raw string) listing {
 			SourceJobID:   id,
 			Experience:    info.exp,
 			ListSignature: digest(link, info.title, strings.Join(locs, ";"), entry),
+		}
+		if c.root != nil {
+			p.CareerDates(c.root)
+		} else {
+			p.CareerDates(listDateRoot(n))
 		}
 		locateAll(&p, locs)
 		groups[folder] = append(groups[folder], p)
@@ -607,6 +792,9 @@ func detailTitleInfo(root *html.Node, listTitle string) titleInfo {
 	})
 	for _, group := range [][]string{primary, secondary, docTitle, strongs} {
 		for _, raw := range group {
+			if shortTitle.MatchString(listTitle) && strings.EqualFold(clean(raw), listTitle) {
+				return titleInfo{title: listTitle}
+			}
 			if cand := parseTitle(raw); cand.title != "" && titlesMatch(cand.title, listTitle) {
 				return cand
 			}
@@ -637,17 +825,38 @@ func asideHasAction(root *html.Node) bool {
 }
 
 func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
-	raw := string(body)
 	root, err := html.Parse(bytes.NewReader(body))
 	if err != nil {
 		return false
 	}
-	if nonCareer(root) {
+	return proveDocument(p, root, string(body), fromSlug, false)
+}
+
+func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, optional bool) bool {
+	if nonCareer(root) || !optional && !scopeDetail(root, p.Title) {
 		return false
 	}
-	s := sections(root, false)[0]
+	var evidence cardEvidence
+	if optional {
+		stripRelated(root)
+		var valid bool
+		evidence, valid = cardHeading(root, p.Title)
+		if !valid {
+			return false
+		}
+	}
+	s := sections(root, false, nil)[0]
 	text := strings.TrimSpace(s.body.String())
-	hasDetailApply := apply.MatchString(text) || s.action || asideHasAction(root)
+	// A card action can itself lead to the application page. Optional
+	// destinations still need the exact title and actual duty content.
+	hasDetailApply := optional || apply.MatchString(text) || s.action || asideHasAction(root)
+	hasDuties := duties.MatchString
+	if optional {
+		if servicePitch.MatchString(text) {
+			return false
+		}
+		hasDuties = evidence.duties
+	}
 	if jobMarkup.MatchString(raw) {
 		// ParseJobPostings takes HTML. Pass only the JSON-LD scripts so the
 		// quoted-string scan never crosses HTML attributes or script boundaries.
@@ -663,13 +872,35 @@ func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
 			scripts.WriteString("</script>")
 		}
 		jobs, broken := jsonld.ParseJobPostings(scripts.String(), p.ApplyURL, time.Now())
+		if optional && len(jobs) > 1 {
+			return false
+		}
 		if !broken && len(jobs) == 1 {
 			d := jobs[0]
 			dtInfo := parseTitle(d.Title)
 			dt := dtInfo.title
-			if dt != "" && titlesMatch(dt, p.Title) && duties.MatchString(d.DescriptionPlain) && platform.ValidOwnPageURL(d.ApplyURL) &&
+			if dt == "" && shortTitle.MatchString(p.Title) && strings.EqualFold(d.Title, p.Title) {
+				dt = p.Title
+			}
+			if optional {
+				if cardTitleKey(dt) != cardTitleKey(p.Title) && cardTitleKey(d.Title) != cardTitleKey(p.Title) {
+					return false
+				}
+				dt = p.Title
+			}
+			if dt != "" && (!fromSlug || strings.EqualFold(dt, p.Title) || slugTitle(p.ApplyURL) != "") && titlesMatch(dt, p.Title) && hasDuties(d.DescriptionPlain) && platform.ValidOwnPageURL(d.ApplyURL) &&
 				(hasDetailApply || apply.MatchString(d.DescriptionPlain) || explicitJobURL(root, p.ApplyURL, d.ApplyURL)) {
 				d.Title = dt
+				if optional {
+					d.Locations = structuredPlaces(d.Locations)
+					exp, places := cardFactsFromText(text)
+					if d.Experience == "" {
+						d.Experience = exp
+					}
+					if len(d.Locations) == 0 && len(places) > 0 {
+						locateAll(&d, places)
+					}
+				}
 				if d.Experience == "" {
 					if dtInfo.exp != "" {
 						d.Experience = dtInfo.exp
@@ -704,20 +935,54 @@ func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
 				} else {
 					d.Locations = p.Locations
 				}
+				d.ApplyURL = p.ApplyURL
+				d.MergeDate(*p)
+				d.CareerDates(root)
+				if d.Experience == "" {
+					d.Experience = detailExperience(text)
+				}
 				*p = d
 				return true
 			}
 		}
 	}
+	if optional {
+		if evidence.info.title == "" || !hasDuties(text) {
+			return false
+		}
+		exp, locs := cardFactsFromText(text)
+		if exp == "" {
+			exp = evidence.info.exp
+		}
+		if exp != "" {
+			p.Experience = exp
+		}
+		if len(locs) == 0 {
+			locs = pageFallback(text, s.place, evidence.info.place)
+		}
+		if len(locs) > 0 {
+			locateAll(p, locs)
+		}
+		// As with other detail reads, use the verified page spelling for
+		// heading-local evidence. Keep the list spelling on the stored job.
+		listTitle := p.Title
+		if evidence.heading != "" {
+			p.Title = evidence.heading
+		}
+		p.CareerDates(root)
+		p.Title = listTitle
+		p.DescriptionPlain = text
+		return true
+	}
 	if !hasDetailApply {
 		return false
 	}
 	locs := sectionLocations(text, s.place, "")
-	if !duties.MatchString(text) && !(experienceCue.MatchString(text) && (len(text) > 120 || len(locs) > 0 || len(p.Locations) > 0)) {
+	if !hasDuties(text) && !(experienceCue.MatchString(text) && (len(text) > 120 || len(locs) > 0 || len(p.Locations) > 0)) {
 		return false
 	}
 	dtInfo := detailTitleInfo(root, p.Title)
-	if fromSlug && dtInfo.title == "" {
+	if fromSlug && (dtInfo.title == "" || !hasDuties(text) || slugTitle(p.ApplyURL) == "" && !strings.EqualFold(dtInfo.title, p.Title)) {
 		return false
 	}
 	if dtInfo.title != "" {
@@ -726,6 +991,10 @@ func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
 	if p.Experience == "" && dtInfo.exp != "" {
 		p.Experience = dtInfo.exp
 	}
+	if exp := detailExperience(text); exp != "" && dtInfo.exp == "" {
+		p.Experience = exp
+	}
+	p.CareerDates(root)
 	p.DescriptionPlain = text
 	if len(locs) > 0 {
 		locateAll(p, locs)

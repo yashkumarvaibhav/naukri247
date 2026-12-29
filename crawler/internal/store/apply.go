@@ -17,26 +17,28 @@ import (
 )
 
 type existingSource struct {
-	RowID           int64
-	CompanyID       int64
-	SourceID        string
-	JobID           int64
-	Missed          int
-	Hash            []byte
-	ListSignature   string
-	Req             string
-	ApplyNorm       string
-	ApplyURL        string
-	Title           string
-	PostedAt        *time.Time
-	Version         int
-	Desc            []byte
-	DescHash        []byte
-	Details         []byte
-	SkillIDs        []int32
-	SourceTitle     string
-	SourceDate      *time.Time
-	SourceLocations []string
+	SourceFact, JobFact *platform.DateFact
+	FirstSeen           time.Time
+	RowID               int64
+	CompanyID           int64
+	SourceID            string
+	JobID               int64
+	Missed              int
+	Hash                []byte
+	ListSignature       string
+	Req                 string
+	ApplyNorm           string
+	ApplyURL            string
+	Title               string
+	PostedAt            *time.Time
+	Version             int
+	Desc                []byte
+	DescHash            []byte
+	Details             []byte
+	SkillIDs            []int32
+	SourceTitle         string
+	SourceDate          *time.Time
+	SourceLocations     []string
 }
 
 // ApplyBoard merges one successful board observation. It is the only writer of job rows.
@@ -117,11 +119,29 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 	if err != nil {
 		return ApplyResult{}, err
 	}
+	// Resolve source dates before CR-8 considers a partition. An edit or a
+	// conflicting new observation must not follow a source into another job.
+	in.Postings = slices.Clone(in.Postings)
+	now := time.Now()
+	firstByID := make(map[string]int, len(in.Postings))
+	for i := range in.Postings {
+		p := &in.Postings[i]
+		p.resolveSource(in.Platform, existing[p.SourceJobID], now)
+		if idx, ok := firstByID[p.SourceJobID]; ok {
+			prior := &in.Postings[idx]
+			if prior.Title == p.Title && prior.RequisitionID == p.RequisitionID && prior.ApplyNorm == p.ApplyNorm {
+				prior.PostedAt, prior.DateFact = chooseDate(prior.PostedAt, prior.DateFact, p.PostedAt, p.DateFact)
+			}
+		} else {
+			firstByID[p.SourceJobID] = i
+		}
+	}
 	catalog, err := loadCatalog(ctx, tx, in)
 	if err != nil {
 		return ApplyResult{}, err
 	}
 	var res ApplyResult
+	touched := map[int64]bool{}
 	seen := map[string]struct{}{}
 	cities := map[string]int16{}
 	for _, p := range in.Postings {
@@ -136,18 +156,26 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 		}
 		seen[p.SourceJobID] = struct{}{}
 		move, moving := catalog.moved[p.SourceJobID]
-		if moving && p.PostedAt == nil {
-			p.PostedAt = move.posted
+		if moving && p.PostedAt == nil && p.DateFact == nil {
+			p.PostedAt, p.DateFact = move.posted, move.fact
 		}
 		if ex, ok := existing[p.SourceJobID]; ok && !moving {
+			// A sibling in this response may already have contributed earlier
+			// evidence. The initial board snapshot predates that write.
+			if touched[ex.JobID] {
+				if err := tx.QueryRow(ctx, "SELECT posted_at,date_fact FROM jobs.job_date_basis WHERE id=$1", ex.JobID).Scan(&ex.PostedAt, &ex.JobFact); err != nil {
+					return ApplyResult{}, err
+				}
+			}
+			touched[ex.JobID] = true
 			if anchor, split := catalog.repair[ex.JobID]; split && anchor.board == in.BoardID && anchor.id == p.SourceJobID {
 				// Its own hash may still match even when a sibling overwrote the job.
 				ex.Hash = nil
 				if p.PostedAt == nil {
-					p.PostedAt = ex.PostedAt
+					p.PostedAt, p.DateFact = ex.PostedAt, ex.JobFact
 				}
 			}
-			changed, err := s.touchSource(ctx, tx, ex, p, cities, in.Ladder, in.Platform)
+			changed, err := s.touchSource(ctx, tx, ex, p, cities, in.Ladder)
 			if err != nil {
 				return ApplyResult{}, err
 			}
@@ -173,6 +201,7 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 			return ApplyResult{}, err
 		}
 		if dupID != 0 {
+			touched[dupID] = true
 			if err := s.attach(ctx, tx, in.BoardID, dupID, p, cities, in.Ladder); err != nil {
 				return ApplyResult{}, err
 			}
@@ -289,11 +318,12 @@ func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]exis
 		SELECT s.id, j.company_id, s.source_job_id, s.job_id, s.missed_runs,
 		       CASE WHEN NOT s.scope_geo THEN s.content_hash END, s.list_signature,
 		       s.requisition_id, s.apply_url_norm, s.apply_url,COALESCE(s.source_title,''),s.source_posted_at,s.source_locations,
-		       j.title, j.posted_at, j.extraction_version, j.description, j.description_hash, j.details,
+		       j.title, j.posted_at,coalesce(s.date_fact,ls.fact),coalesce(j.date_fact,lj.fact),j.first_seen_at, j.extraction_version, j.description, j.description_hash, j.details,
 		       COALESCE((SELECT array_agg(skill_id ORDER BY skill_id) FROM jobs.job_skills js WHERE js.job_id = j.id), '{}')
 		FROM jobs.job_sources s
 		JOIN jobs.jobs j ON j.id = s.job_id
-		WHERE s.board_id = $1`, boardID)
+ `+legacyJoins+`
+ WHERE s.board_id = $1`, boardID)
 	if err != nil {
 		return nil, err
 	}
@@ -302,7 +332,7 @@ func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]exis
 	for rows.Next() {
 		var ex existingSource
 		if err := rows.Scan(&ex.RowID, &ex.CompanyID, &ex.SourceID, &ex.JobID, &ex.Missed, &ex.Hash, &ex.ListSignature,
-			&ex.Req, &ex.ApplyNorm, &ex.ApplyURL, &ex.SourceTitle, &ex.SourceDate, &ex.SourceLocations, &ex.Title, &ex.PostedAt, &ex.Version, &ex.Desc, &ex.DescHash, &ex.Details, &ex.SkillIDs); err != nil {
+			&ex.Req, &ex.ApplyNorm, &ex.ApplyURL, &ex.SourceTitle, &ex.SourceDate, &ex.SourceLocations, &ex.Title, &ex.PostedAt, &ex.SourceFact, &ex.JobFact, &ex.FirstSeen, &ex.Version, &ex.Desc, &ex.DescHash, &ex.Details, &ex.SkillIDs); err != nil {
 			return nil, err
 		}
 		if ex.SkillIDs == nil {
@@ -313,28 +343,13 @@ func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]exis
 	return out, rows.Err()
 }
 
-func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p Posting, cities map[string]int16, ladder *extract.CompanyLadder, platformName string) (bool, error) {
+func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p Posting, cities map[string]int16, ladder *extract.CompanyLadder) (bool, error) {
 	if p.ExtractionVersion > 0 && ex.Version > p.ExtractionVersion {
 		return false, errors.New("stored extraction version is newer than this crawler")
 	}
-	if p.PostedAt == nil {
-		p.PostedAt = ex.SourceDate
-	}
-	sourceDate := p.PostedAt
-	// A later list can omit the publication date. Keep a date already stored, and
-	// let a newly parsed date fill only a null. Ashby still replaces a changed
-	// publishedAt; that rule is unchanged.
-	if fillNullPublicationDate(platformName) {
-		if ex.PostedAt != nil || p.PostedAt == nil {
-			p.PostedAt = ex.PostedAt
-		}
-	} else if platformName == platform.Ashby && p.PostedAt == nil {
-		p.PostedAt = ex.PostedAt
-	}
+	sourceDate, sourceFact := p.PostedAt, p.DateFact
+	p.PostedAt, p.DateFact = chooseDate(ex.PostedAt, p.comparedFact(ex.PostedAt, ex.JobFact), sourceDate, sourceFact)
 	if !p.HasPlain && p.ExtractionVersion > 0 {
-		if p.PostedAt == nil {
-			p.PostedAt = ex.PostedAt
-		}
 		if p.Title != ex.Title || p.StoredExtractionVersion != ex.Version || ex.Version < p.ExtractionVersion {
 			facts, err := reextractPosting(p.Title, p.JobType, ex.Desc, p.Details)
 			if err != nil {
@@ -357,9 +372,9 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 	}
 	if unchanged {
 		// A source date can change independently of the content hash.
-		dateChanged := sourceDate != nil && (ex.SourceDate == nil || !sourceDate.Truncate(time.Microsecond).Equal(*ex.SourceDate))
+		dateChanged := !sameDate(sourceDate, ex.SourceDate) || !sameFact(sourceFact, ex.SourceFact)
 		if p.Title != ex.SourceTitle || !slices.Equal(p.Locations, ex.SourceLocations) || dateChanged {
-			if _, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET source_title=$2,source_posted_at=$3,source_locations=$4 WHERE id=$1`, ex.RowID, p.Title, sourceDate, p.Locations); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET source_title=$2,source_posted_at=$3,source_locations=$4,date_fact=$5 WHERE id=$1`, ex.RowID, p.Title, sourceDate, p.Locations, sourceFact); err != nil {
 				return false, err
 			}
 		}
@@ -373,11 +388,8 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 		}
 		// Publication time is outside the content hash. Write a date-only change
 		// without reapplying this source's other fields to a shared canonical job.
-		ashbyDate := platformName == platform.Ashby && p.PostedAt != nil &&
-			(ex.PostedAt == nil || !p.PostedAt.Truncate(time.Microsecond).Equal(*ex.PostedAt))
-		fillNull := fillNullPublicationDate(platformName) && ex.PostedAt == nil && p.PostedAt != nil
-		if ashbyDate || fillNull {
-			err := writePublicationDate(ctx, tx, ex.JobID, p.PostedAt)
+		if !sameDate(ex.PostedAt, p.PostedAt) || !sameFact(ex.JobFact, p.DateFact) {
+			err := writePublicationDate(ctx, tx, ex.JobID, p.PostedAt, p.DateFact)
 			return err == nil, err
 		}
 		return ex.Missed != 0, nil
@@ -390,35 +402,26 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 			scope_decision = 'keep', scope_domains = $7, scope_subdomains = $8, scope_unsure = $9,
 			scope_evidence = $10::jsonb, scope_country_codes = $11, scope_remote_scope = $12,
 			scope_location_unknown = $13, scope_work_mode = $14, scope_geo = false,
-			source_title = $15, source_posted_at = $16, source_locations = $17
+			source_title = $15, source_posted_at = $16, source_locations = $17,date_fact=$18
 		WHERE id = $1`, ex.RowID, p.RequisitionID, p.ApplyURL, p.ApplyNorm, sum, p.ListSignature,
 		textSlice(p.Domains), textSlice(p.Subdomains), p.TechUnsure, string(scopeEvidence(p.Details)),
-		textSlice(p.CountryCodes), p.RemoteScope, p.LocationUnknown, p.WorkMode, p.Title, sourceDate, p.Locations)
+		textSlice(p.CountryCodes), p.RemoteScope, p.LocationUnknown, p.WorkMode, p.Title, sourceDate, p.Locations, sourceFact)
 	if err := updateJob(ctx, tx, &writes, ex.JobID, p, desc, descHash, sum, skillIDs, cities); err != nil {
 		return false, err
 	}
 	return true, nil
 }
 
-func fillNullPublicationDate(platformName string) bool {
-	switch platformName {
-	case platform.Freshteam, platform.ZohoRecruit, platform.Keka:
-		return true
-	default:
-		return false
-	}
-}
-
-func writePublicationDate(ctx context.Context, tx pgx.Tx, jobID int64, posted *time.Time) error {
+func writePublicationDate(ctx context.Context, tx pgx.Tx, jobID int64, posted *time.Time, fact *platform.DateFact) error {
 	_, err := tx.Exec(ctx, `
 		WITH dated AS (
-			UPDATE jobs.jobs SET posted_at = $2, updated_at = now()
+			UPDATE jobs.jobs SET posted_at = $2, date_fact=$3
 			WHERE id = $1
 			RETURNING id, posted_at
 		)
 		UPDATE jobs.job_search AS s
 		SET posted_on = (dated.posted_at AT TIME ZONE 'UTC')::date
-		FROM dated WHERE s.job_id = dated.id`, jobID, posted)
+		FROM dated WHERE s.job_id = dated.id`, jobID, posted, fact)
 	return err
 }
 
@@ -486,7 +489,7 @@ func updateJob(ctx context.Context, tx pgx.Tx, writes *pgx.Batch, jobID int64, p
 			department = $24, team = $25,
 			seniority = $26, office_days = $27, shift = $28, education_level = $29, min_cgpa = $30,
 			batch_years = $31, notice_period_max_days = $32, stipend_min = $33, stipend_max = $34,
-			bond_months = $35, via_agency = $36, apply_by = $37, details = $38::jsonb, extraction_version = $39,
+			bond_months = $35, via_agency = $36, apply_by = $37, details = $38::jsonb, extraction_version = $39,date_fact=$40,
 			updated_at = now()
 		WHERE id = $1`,
 		jobID, p.Title, locs, codes, p.WorkMode, p.RemoteScope, p.LocationUnknown, p.JobType,
@@ -495,7 +498,7 @@ func updateJob(ctx context.Context, tx pgx.Tx, writes *pgx.Batch, jobID int64, p
 		p.TechUnsure, p.Fresher, sum, p.Department, p.Team,
 		p.Seniority, p.OfficeDays, p.Shift, p.EducationLevel, p.MinCGPA,
 		i16Slice(p.BatchYears), p.NoticeDays, p.StipendMin, p.StipendMax,
-		p.BondMonths, p.ViaAgency, p.ApplyBy, string(extract.CanonicalDetails(p.Details)), p.ExtractionVersion)
+		p.BondMonths, p.ViaAgency, p.ApplyBy, string(extract.CanonicalDetails(p.Details)), p.ExtractionVersion, p.DateFact)
 	if !sameSet(curDomains, p.Domains) || !sameSet(curSubs, p.Subdomains) || curUnsure != p.TechUnsure ||
 		curUnknown != p.LocationUnknown || curRemote != p.RemoteScope || !sameSet(curCodes, codes) {
 		writes.Queue(bumpHoldSQL).QueryRow(func(row pgx.Row) error {
@@ -518,9 +521,9 @@ func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posti
 			posted_at, apply_url, description, description_hash, domains, subdomains, tech_unsure,
 			fresher_friendly, content_hash, department, team,
 			seniority, office_days, shift, education_level, min_cgpa, batch_years,
-			notice_period_max_days, stipend_min, stipend_max, bond_months, via_agency, apply_by, details, extraction_version)
+			notice_period_max_days, stipend_min, stipend_max, bond_months, via_agency, apply_by, details, extraction_version,date_fact)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,
-			$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38::jsonb,$39)
+			$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38::jsonb,$39,$40)
 		RETURNING id`,
 		in.CompanyID, p.Title, p.Locations, p.CountryCodes, p.WorkMode, p.RemoteScope, p.LocationUnknown,
 		p.JobType, p.ExpMin, p.ExpMax, p.SalaryMin, p.SalaryMax, p.SalaryCurrency, p.SalaryPeriod,
@@ -528,7 +531,7 @@ func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posti
 		p.TechUnsure, p.Fresher, sum, p.Department, p.Team,
 		p.Seniority, p.OfficeDays, p.Shift, p.EducationLevel, p.MinCGPA, i16Slice(p.BatchYears),
 		p.NoticeDays, p.StipendMin, p.StipendMax, p.BondMonths, p.ViaAgency, p.ApplyBy,
-		string(extract.CanonicalDetails(p.Details)), p.ExtractionVersion).Scan(&jobID)
+		string(extract.CanonicalDetails(p.Details)), p.ExtractionVersion, p.DateFact).Scan(&jobID)
 	if err != nil {
 		return 0, err
 	}
@@ -543,22 +546,37 @@ func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posti
 func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Posting, cities map[string]int16, ladder *extract.CompanyLadder) error {
 	desc, descHash, skillIDs := s.materialize(p, nil)
 	sum := hashPosting(p, descHash, skillIDs)
-	if err := insertSource(ctx, tx, boardID, jobID, p, sum); err != nil {
-		return err
-	}
-	if err := noteApplyOverride(ctx, tx, jobID, p.ApplyURL); err != nil {
-		return err
-	}
 	var curLocs, curCodes []string
 	var curDescHash []byte
 	var curTitle, curType string
 	var curDetails []byte
 	var curVersion int
 	var companyID int64
+	var current *time.Time
+	var prior *platform.DateFact
+	var first time.Time
 	if err := tx.QueryRow(ctx, `
-		SELECT locations, country_codes, description_hash, title, job_type, details, extraction_version, company_id
-		FROM jobs.jobs WHERE id = $1`, jobID).Scan(&curLocs, &curCodes, &curDescHash, &curTitle, &curType, &curDetails, &curVersion, &companyID); err != nil {
+ SELECT j.posted_at,coalesce(j.date_fact,lj.fact),j.first_seen_at,j.locations,j.country_codes,j.description_hash,j.title,j.job_type,j.details,j.extraction_version,j.company_id
+ FROM jobs.jobs j LEFT JOIN jobs.legacy_job_dates lj ON lj.job_id=j.id AND lj.company_id=j.company_id AND lj.stamp=j.posted_at
+ WHERE j.id=$1`, jobID).Scan(&current, &prior, &first, &curLocs, &curCodes, &curDescHash, &curTitle, &curType, &curDetails, &curVersion, &companyID); err != nil {
 		return err
+	}
+	if !dateAllowed(p.PostedAt, p.DateFact, first, time.Now(), false) && p.DateFact != nil {
+		p.PostedAt, p.DateFact = nil, nil
+	}
+	if err := insertSource(ctx, tx, boardID, jobID, p, sum); err != nil {
+		return err
+	}
+	if err := noteApplyOverride(ctx, tx, jobID, p.ApplyURL); err != nil {
+		return err
+	}
+	if p.DateFact != nil {
+		stamp, fact := chooseDate(current, prior, p.PostedAt, p.DateFact)
+		if !sameDate(stamp, current) || !sameFact(fact, prior) {
+			if err := writePublicationDate(ctx, tx, jobID, stamp, fact); err != nil {
+				return err
+			}
+		}
 	}
 	locs := unionStrings(curLocs, p.Locations)
 	codes := unionStrings(curCodes, p.CountryCodes)
@@ -636,19 +654,19 @@ func insertSource(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Postin
 		INSERT INTO jobs.job_sources (
 			job_id, board_id, source_job_id, requisition_id, apply_url, apply_url_norm, content_hash, list_signature,
 			scope_decision, scope_domains, scope_subdomains, scope_unsure, scope_evidence,
-			scope_country_codes, scope_remote_scope, scope_location_unknown, scope_work_mode, scope_geo,source_title,source_posted_at,source_locations)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'keep',$9,$10,$11,$12::jsonb,$13,$14,$15,$16,false,$17,$18,$19)
+			scope_country_codes, scope_remote_scope, scope_location_unknown, scope_work_mode, scope_geo,source_title,source_posted_at,source_locations,date_fact)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'keep',$9,$10,$11,$12::jsonb,$13,$14,$15,$16,false,$17,$18,$19,$20)
  ON CONFLICT (board_id,source_job_id) DO UPDATE SET
  job_id=excluded.job_id,requisition_id=excluded.requisition_id,apply_url=excluded.apply_url,
  apply_url_norm=excluded.apply_url_norm,content_hash=excluded.content_hash,list_signature=excluded.list_signature,
  missed_runs=0,source_title=excluded.source_title,source_posted_at=excluded.source_posted_at,
- source_locations=excluded.source_locations,scope_decision='keep',scope_domains=excluded.scope_domains,
+ source_locations=excluded.source_locations,date_fact=excluded.date_fact,scope_decision='keep',scope_domains=excluded.scope_domains,
  scope_subdomains=excluded.scope_subdomains,scope_unsure=excluded.scope_unsure,scope_evidence=excluded.scope_evidence,
  scope_country_codes=excluded.scope_country_codes,scope_remote_scope=excluded.scope_remote_scope,
  scope_location_unknown=excluded.scope_location_unknown,scope_work_mode=excluded.scope_work_mode,scope_geo=false`,
 		jobID, boardID, p.SourceJobID, p.RequisitionID, p.ApplyURL, p.ApplyNorm, sum, p.ListSignature,
 		textSlice(p.Domains), textSlice(p.Subdomains), p.TechUnsure, string(scopeEvidence(p.Details)),
-		textSlice(p.CountryCodes), p.RemoteScope, p.LocationUnknown, p.WorkMode, p.Title, p.PostedAt, p.Locations)
+		textSlice(p.CountryCodes), p.RemoteScope, p.LocationUnknown, p.WorkMode, p.Title, p.PostedAt, p.Locations, p.DateFact)
 	return err
 }
 

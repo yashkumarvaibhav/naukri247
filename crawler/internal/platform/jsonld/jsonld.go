@@ -141,6 +141,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 			}
 			if i, found := ids[p.SourceJobID]; found {
 				b.CheckDuplicate(out.Postings[i], p, false)
+				out.Postings[i].MergeRepeatedDate(p)
 			} else {
 				ids[p.SourceJobID] = len(out.Postings)
 				out.Postings = append(out.Postings, p)
@@ -203,6 +204,8 @@ func parseHTML(body, page string, now time.Time) ([]platform.Posting, []string, 
 	var posts []platform.Posting
 	var links []string
 	broken := false
+	records := 0
+	explicitURL, list := false, false
 	var walk func(*html.Node)
 	walk = func(n *html.Node) {
 		if n.Type == html.ElementNode && n.Data == "a" {
@@ -243,7 +246,12 @@ func parseHTML(body, page string, now time.Time) ([]platform.Posting, []string, 
 								visit(e, depth+1)
 							}
 						case map[string]any:
+							if v["@type"] == "ItemList" || v["itemListElement"] != nil {
+								list = true
+							}
 							if isJob(v["@type"]) {
+								records++
+								explicitURL = str(v["url"]) != ""
 								p, valid, malformed := posting(v, page, now)
 								broken = broken || malformed
 								if valid {
@@ -268,6 +276,11 @@ func parseHTML(body, page string, now time.Time) ([]platform.Posting, []string, 
 		}
 	}
 	walk(doc)
+	// A list may have only one remaining job. Require one complete record
+	// with its own URL equal to this page, never the default URL fallback.
+	if !broken && !list && records == 1 && len(posts) == 1 && explicitURL && posts[0].ApplyURL == page {
+		posts[0].JobDates(doc)
+	}
 	return posts, links, broken
 }
 func isJob(v any) bool {
@@ -301,7 +314,8 @@ func label(v any) string {
 }
 
 func posting(v map[string]any, page string, now time.Time) (platform.Posting, bool, bool) {
-	p := platform.Posting{Title: str(v["title"]), DescriptionHTML: str(v["description"]), PostedAt: platform.ParseTime(str(v["datePosted"]))}
+	p := platform.Posting{Title: str(v["title"]), DescriptionHTML: str(v["description"])}
+	p.PublicationFields("jsonld.", v)
 	if p.Title == "" || p.DescriptionHTML == "" {
 		return p, false, true
 	}
@@ -320,6 +334,7 @@ func posting(v map[string]any, page string, now time.Time) (platform.Posting, bo
 		}
 	}
 	p.DescriptionPlain = htmltext.ToText(p.DescriptionHTML)
+	p.LabelledDates(p.DescriptionPlain)
 	p.ApplyURL = str(v["url"])
 	if p.ApplyURL == "" {
 		p.ApplyURL = page

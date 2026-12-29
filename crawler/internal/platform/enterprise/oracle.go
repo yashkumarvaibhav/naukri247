@@ -19,6 +19,7 @@ type oracleOffice struct {
 
 type requisition struct {
 	WorkLocation, OtherWorkLocations                       []oracleOffice
+	platform.PublicationAliases
 	ID                                                     platform.FlexID
 	Title, PostedDate                                      string
 	PrimaryLocation, PrimaryLocationCountry                string
@@ -31,7 +32,7 @@ type requisition struct {
 
 func (r requisition) posting(b platform.Board) platform.Posting {
 	id := string(r.ID)
-	p := platform.Posting{SourceJobID: id, RequisitionID: id, Title: r.Title, PostedAt: platform.ParseTime(r.PostedDate), Employment: platform.JoinFields(r.JobSchedule, r.JobType, r.ContractType), Workplace: r.WorkplaceType,
+	p := platform.Posting{SourceJobID: id, RequisitionID: id, Title: r.Title, Employment: platform.JoinFields(r.JobSchedule, r.JobType, r.ContractType), Workplace: r.WorkplaceType,
 		ApplyURL: "https://" + b.Token + "/hcmUI/CandidateExperience/en/sites/" + b.Site + "/job/" + id}
 	if r.PrimaryLocation != "" || r.PrimaryLocationCountry != "" {
 		p.Locations = append(p.Locations, platform.Location{Text: r.PrimaryLocation, Country: r.PrimaryLocationCountry})
@@ -39,7 +40,9 @@ func (r requisition) posting(b platform.Board) platform.Posting {
 	for _, l := range r.SecondaryLocations {
 		p.Locations = append(p.Locations, platform.Location{Text: l.Name, Country: l.CountryCode})
 	}
+	p.OfferDate("oracle.postedDate", r.PostedDate)
 	sign(&p, r.ShortDescriptionStr)
+	r.ApplyDates(&p)
 	return p
 }
 func oracle(b platform.Board, read request) (platform.Result, error) {
@@ -225,9 +228,8 @@ func oracleDetail(b platform.Board, p *platform.Posting, read request) error {
 	if info.Workplace != "" {
 		p.Workplace = info.Workplace
 	}
-	if t := platform.ParseTime(r.ExternalPostedStartDate); t != nil {
-		p.PostedAt = t
-	}
+	p.MergeDate(info)
+	p.OfferDate("original.oracle.externalPostedStartDate", r.ExternalPostedStartDate)
 	for _, loc := range info.Locations {
 		if !slices.Contains(p.Locations, loc) {
 			p.Locations = append(p.Locations, loc)

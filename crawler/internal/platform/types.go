@@ -304,6 +304,15 @@ type Posting struct {
 	ApplyURL         string
 	SharedApply      bool // A public list or common form is not a CR-8 job identity.
 	PostedAt         *time.Time
+	LegacyDate       *time.Time `json:"-"` // audit only, never emitted as publication
+	DateEvidence     string     `json:"-"`
+	DateConflict     bool       `json:"-"`
+	ScopedDates      bool       `json:"-"` // Reader already scoped facts within HTML.
+	datePrecision    string
+	age              postingAge
+	ageConflict      bool
+	period           *DateFact
+	periodConflict   bool
 	DescriptionHTML  string
 	DescriptionPlain string
 	Employment       string
@@ -320,6 +329,8 @@ type Posting struct {
 
 // Result is one board fetch.
 type Result struct {
+	// DetailStop explains why optional job pages stopped after a successful list.
+	DetailStop     error  `json:"-"`
 	SFListIssue    string `json:"-"` // incomplete SuccessFactors page, safe for the board line
 	Postings       []Posting
 	ETag           string

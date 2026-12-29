@@ -89,9 +89,9 @@ func parseJobs(body []byte, base string, b platform.Board) (platform.Result, err
 			return platform.Result{}, fmt.Errorf("keka job missing id or title")
 		}
 		if i, ok := byID[id]; ok {
-			if b.AdmissionIssue != nil {
-				b.CheckDuplicate(out.Postings[i], j.posting(id, base), true)
-			}
+			next := j.posting(id, base)
+			b.CheckDuplicate(out.Postings[i], next, true)
+			out.Postings[i].MergeRepeatedDate(next)
 			out.Postings[i].Locations = append(out.Postings[i].Locations, j.locations()...)
 			continue
 		}
@@ -114,16 +114,25 @@ type location struct {
 }
 
 type job struct {
-	ID          platform.FlexID `json:"id"`
-	Title       string          `json:"title"`
-	Description string          `json:"description"`
-	Excerpt     string          `json:"excerpt"`
-	Department  string          `json:"departmentName"`
-	Locations   []location      `json:"jobLocations"`
-	JobType     platform.FlexID `json:"jobType"`
-	Experience  string          `json:"experience"`
-	JobNumber   string          `json:"jobNumber"`
-	PublishedOn string          `json:"publishedOn"`
+	platform.PublicationAliases
+	FirstPublished  string `json:"firstPublishedAt"`
+	DatePosted      string `json:"datePosted"`
+	PublishedAt     string `json:"publishedAt"`
+	PostedOn        string `json:"postedOn"`
+	PostedDate      string `json:"postedDate"`
+	PublicationDate string `json:"publicationDate"`
+
+	ID                 platform.FlexID `json:"id"`
+	Title              string          `json:"title"`
+	Description        string          `json:"description"`
+	Excerpt            string          `json:"excerpt"`
+	Department         string          `json:"departmentName"`
+	Locations          []location      `json:"jobLocations"`
+	JobType            platform.FlexID `json:"jobType"`
+	Experience         string          `json:"experience"`
+	JobNumber          string          `json:"jobNumber"`
+	PublishedOn        string          `json:"publishedOn"`
+	PublishedSinceDays json.RawMessage `json:"publishedSinceDays"`
 }
 
 var remoteWord = regexp.MustCompile(`(?i)\b(?:remote|work from home|wfh)\b`)
@@ -161,17 +170,18 @@ func (j job) posting(id, base string) platform.Posting {
 		plain = htmltext.ToText(j.Excerpt)
 	}
 	p := platform.Posting{
-		SourceJobID:      id,
-		RequisitionID:    strings.TrimSpace(j.JobNumber),
-		Title:            strings.TrimSpace(j.Title),
-		Department:       strings.TrimSpace(j.Department),
-		Locations:        j.locations(),
-		ApplyURL:         base + "/careers/jobdetails/" + id,
-		PostedAt:         platform.ParseTime(j.PublishedOn),
+		SourceJobID:   id,
+		RequisitionID: strings.TrimSpace(j.JobNumber),
+		Title:         strings.TrimSpace(j.Title),
+		Department:    strings.TrimSpace(j.Department),
+		Locations:     j.locations(),
+		ApplyURL:      base + "/careers/jobdetails/" + id,
+
 		DescriptionHTML:  j.Description,
 		DescriptionPlain: plain,
 		Experience:       strings.TrimSpace(j.Experience),
 	}
+	j.dates(&p)
 	p.Employment = Employment(string(j.JobType), p.Title, plain)
 	if len(p.Locations) > 0 {
 		all := true
@@ -203,4 +213,20 @@ func Employment(jobType, title, plain string) string {
 	default:
 		return ""
 	}
+}
+
+func (j job) dates(p *platform.Posting) {
+	j.ApplyDates(p)
+	p.OfferDate("original.firstPublishedAt", j.FirstPublished)
+	p.OfferDate("datePosted", j.DatePosted)
+	p.OfferDate("publishedAt", j.PublishedAt)
+	p.OfferDate("postedOn", j.PostedOn)
+	p.OfferDate("publishedOn", j.PublishedOn)
+	if strings.TrimSpace(j.PublishedOn) == "" && len(j.PublishedSinceDays) > 0 {
+		p.OfferDate("keka.publishedSinceDays", strings.Trim(string(j.PublishedSinceDays), "\"")+" days ago")
+	}
+	p.OfferDate("postedDate", j.PostedDate)
+	p.OfferDate("publicationDate", j.PublicationDate)
+
+	p.LabelledDates(htmltext.ToText(j.Description))
 }

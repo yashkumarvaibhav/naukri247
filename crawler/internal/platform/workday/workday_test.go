@@ -24,7 +24,7 @@ func TestFacetPaginationAndDetail(t *testing.T) {
 			return
 		}
 		if strings.Contains(r.URL.Path, "/job/") {
-			_, _ = w.Write([]byte(`{"jobPostingInfo":{"title":"Software Engineer","jobDescription":"<p>Build GPUs</p><ul><li>CUDA</li></ul>","location":"Bengaluru","country":{"descriptor":"India"},"timeType":"Full time","externalUrl":"https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/Bengaluru/Software-Engineer_JR1","jobReqId":"JR1"}}`))
+			_, _ = w.Write([]byte(`{"jobPostingInfo":{"postedOn":"Posted 5 Days Ago","startDate":"2026-12-21","title":"Software Engineer","jobDescription":"<p>Build GPUs</p><ul><li>CUDA</li></ul>","location":"Bengaluru","country":{"descriptor":"India"},"timeType":"Full time","externalUrl":"https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/Bengaluru/Software-Engineer_JR1","jobReqId":"JR1"}}`))
 			return
 		}
 		body, _ := io.ReadAll(r.Body)
@@ -58,6 +58,9 @@ func TestFacetPaginationAndDetail(t *testing.T) {
 	p := res.Postings[0]
 	if err := (Source{}).Detail(ctx, c, platform.Board{Tenant: "nvidia", Site: "NVIDIAExternalCareerSite", WD: "wd5"}, &p); err != nil {
 		t.Fatal(err)
+	}
+	if p.PostedAt == nil || p.PostedAt.Format(time.DateOnly) != "2026-12-21" {
+		t.Fatal(p)
 	}
 	if !strings.Contains(p.DescriptionPlain, "CUDA") || p.RequisitionID != "JR1" || p.Employment != "Full time" {
 		t.Fatalf("%+v plain %q", p, p.DescriptionPlain)
@@ -176,5 +179,31 @@ func TestDuplicateExternalPathKeptOnce(t *testing.T) {
 	}
 	if len(res.Postings) != 1 || res.Truncated {
 		t.Fatalf("n=%d trunc=%v", len(res.Postings), res.Truncated)
+	}
+}
+
+func TestWorkdayListAgePrecision(t *testing.T) {
+	// The observation crosses midnight in India. A label is not an instant,
+	// and a stored copy without the list clock cannot reconstruct this fact.
+	obs := time.Date(2024, 4, 1, 18, 30, 3, 0, time.UTC)
+	var sig string
+	for _, tc := range []struct{ raw, kind, precision, value string }{
+		{"Posted Today", "posted", "day", "2024-04-02"},
+		{"Posted Yesterday", "posted", "day", "2024-04-01"},
+		{"Posted 3 Days Ago", "posted", "day", "2024-03-30"},
+		{"Posted 30+ Days Ago", "online_since", "day", "2024-03-03"},
+		{"Posted 2 Weeks Ago", "posted", "week", "2024-03-19"},
+		{"Posted 2+ Months Ago", "online_since", "month", "2024-02"},
+		{"Posted 1 Year Ago", "posted", "year", "2023"},
+	} {
+		p := wdJob{Title: "Engineer", ExternalPath: "/job/India/Engineer_JR4", PostedOn: tc.raw}.posting(platform.Board{Tenant: "quill", Site: "Careers", WD: "wd5"})
+		if sig != "" && sig != p.ListSignature || p.ResolveDate(time.Time{}) != nil || platform.ParsePostedOn(tc.raw, obs) != nil {
+			t.Fatal(tc.raw)
+		}
+		sig = p.ListSignature
+		f := p.ResolveDate(obs)
+		if p.PostedAt != nil || f == nil || !f.Approximate || f.Kind != tc.kind || f.Precision != tc.precision || f.Date != tc.value || f.ObservedAt != obs.Format(time.RFC3339Nano) || f.Source != "workday.postedOn" {
+			t.Fatal(tc.raw, f)
+		}
 	}
 }

@@ -365,9 +365,9 @@ func TestDetailPublicationDate(t *testing.T) {
 			listPlain: "List description stays.", wantPlain: "List description stays.",
 		},
 		{
-			name: "known list date is not replaced", keepKnown: true,
+			name: "earlier detail corrects later observation", keepKnown: true,
 			records:   `[{"id":"7826000000090105","Date_Opened":"2024-05-16","Job_Description":"<p>Detail text.</p>"}]`,
-			listPlain: "List description stays.", wantPlain: "List description stays.", wantDate: "2026-01-02",
+			listPlain: "List description stays.", wantPlain: "List description stays.", wantDate: "2024-05-16",
 		},
 		{
 			name: "empty list description copies both", needs: true,

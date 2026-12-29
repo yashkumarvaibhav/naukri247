@@ -2,6 +2,7 @@ package greenhouse
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -149,5 +150,18 @@ func TestNotFound(t *testing.T) {
 	var se *httpclient.StatusError
 	if !errors.As(err, &se) || se.Status != 404 {
 		t.Fatalf("err %v", err)
+	}
+}
+
+func TestFirstPublicationOnly(t *testing.T) {
+	for _, original := range []string{"", "2020-02-03"} {
+		var j ghJob
+		if err := json.Unmarshal([]byte(`{"updated_at":"2025-01-01","first_published":"`+original+`"}`), &j); err != nil {
+			t.Fatal(err)
+		}
+		got := j.posting().PostedAt
+		if original == "" && got != nil || original != "" && (got == nil || got.Year() != 2020) {
+			t.Errorf("%q got %v", original, got)
+		}
 	}
 }

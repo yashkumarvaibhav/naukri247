@@ -1736,3 +1736,171 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
   completeness. See [Phenom recovery](reports/phenom-fix.md).
 
 Parallel crawler CI and coverage evidence for the crawler requirements are documented in [crawler-tests-parallel](reports/crawler-tests-parallel.md).
+
+## Career cards and publication dates
+
+- **CR-1, CR-2, CR-3, CR-7.** `crawler/internal/platform/careerpage/{cards,html,reader}.go`
+  and `internal/crawl/run.go` handle bounded detail proof within page and links seeds.
+  `TestCousinCards`, `TestMixedCardFailure`, `TestLocalActionsStayInline`, `TestCardProgress`
+  and `TestReorderedEqualCards` cover direct queries, isolation, cache reuse and identity.
+- **CR-4, CR-7.** `internal/platform/publication*.go` and the individual readers parse
+  publication fields, labelled text and scoped structured evidence. See `TestJobPageSources`,
+  `TestAdjacentPublicationDays`, `TestExplicitAliases`, `TestFirstPublicationOnly`,
+  `TestFacetPaginationAndDetail`, `TestPreferPublished` and `TestNoAgeOrEpoch`.
+- **CR-5 to CR-9, CR-17, LJ-1, LJ-11.** `cmd/naukri247/main.go`,
+  `internal/crawl/publication.go` and `internal/store/{publication,apply}.go` separate
+  date repair from board observations. `TestPublicationAssessment` and
+  `TestStoredCareerCardAndRecovery` check first seen, preserved IDs, hold, search date,
+  preview, idempotence and confirmation. [Reader matrix and runbook](reports/career-card-details.md).
+
+### Publication dates on reposted jobs
+
+- **CR-3, CR-4, CR-7.** `platform.Posting.OfferTime` and `MergeDate` retain the
+  earliest explicit job publication and annotate distinct days with `+reposted`.
+  `TestRepostedPhenom`, `TestEmbeddedAndMarkupRepost`, `TestRepostedBreezy`,
+  `TestRippleRepost`, `TestModernDateFallback` and `TestRepostOrderAndFallback`
+  check both orders and matching. Ashby keeps its separate `publishedAt` rule.
+- **CR-1, CR-7.** `publication_fact.go`, `publication_state.go` and careerpage's
+  HTML and JSON readers bind neighbouring facts to one job. See
+  `TestLocalPublicationLabels`, `TestNeighbourDatesStayLocal`,
+  `TestEmptyLabelCannotBorrowDeadline`, `TestOwnCreationFallback`,
+  `TestInlineJobStateFallback` and `TestCreationIsNotGenericPublication`.
+- **CR-7, CR-8, CR-17.** `TestRepostPreviewProtectsStoredDate` distinguishes a
+  proposed fill with repost evidence from a protected stored-date mismatch.
+  [Per-reader audit and recovery outcomes](reports/career-card-details.md).
+
+### Optional page actions and WordPress dates
+
+- **CR-1, CR-2, CR-3.** `platform/careerpage/{cards,html,optional,reader}.go` and
+  `crawl/run.go` bind actions to one card, preserve query IDs, reuse direct or
+  inline-only outcomes and share the employer budget. `TestPageActionDetails`,
+  `TestWholeLinkedCard`, `TestAvoidApplicationDestinations`,
+  `TestOptionalDetailProofAndCache`, `TestProtectionStopsDetailsOnly`
+  and `TestOptionalProgressAndMixedPage` check discovery, rejection and reuse.
+- **CR-7.** `careerpage/json.go` and `platform/publication_fact.go` scope
+  WordPress dates to published REST rows and nested facts to adjacent wrappers.
+  See `TestWordPressPublication` and `TestDeepPublicationPair`.
+- **CR-8, CR-9, CR-17.** `TestSameLabelDifferentActionURLs` distinguishes
+  same-title actions. `TestStoredCareerCardAndRecovery` follows one held source
+  across an inline form, verified Apply detail, warm reuse and failed refresh.
+  [Runbook and results](reports/career-card-details.md).
+
+### Employer page card coverage
+
+- **CR-1, CR-3, CR-7.** `careerpage/{cards,card_proof,html}.go` associate
+  title, overlay and action links and verify titles, work and metadata.
+  `TestCardLayouts`, `TestQueryCards`, `TestCardTitleBoundaries`, `TestCardFactGroup` and `TestRejectNonDetails`
+  cover presentation differences, technology titles, queries and negative proof.
+- **CR-2, CR-3, CR-8, CR-9, CR-17.** `careerpage/optional.go` applies detail
+  results after comparing responses. `TestDisallowedCardPaths` checks the
+  transport. `TestProtectionStopsDetailsOnly`, `TestMixedCardFailure`,
+  `TestCardProgress`, `TestRepeatedDetailBody`, `TestSharedAddressAcrossWorksites`
+  and `TestSelfLinkListReplay` cover fallback, caching and destination ownership.
+  See the [task report](reports/career-card-details.md).
+- **CR-2, CR-9, CR-12, CR-17.** `platform.Result.DetailStop` carries the
+  optional refusal from `careerpage/optional.go` to `crawl/run.go`.
+  `TestCareerCardSecondPageStop` checks requests, reporting, stored outcomes
+  and freshness, including a cancelled board. `TestExpiredCardBoard` checks
+  board expiry. `TestCareerCardRequestTimeouts`, `TestOfflineCardRequestErrors`
+  and `TestCardTimeoutBudgetAcrossLists` cover individual request deadlines,
+  the two-timeout stop, shared pacing timeouts and a fresh crawl.
+  `TestCardStopSharedWithLatePass` checks employer isolation across passes.
+  `TestCardCooldownReport` checks the family reason.
+
+### Career card regressions on saved layouts
+
+- **CR-1, CR-3, CR-5, CR-8.** `platform/careerpage/{cards,card_proof,html,panels}.go`
+  bind headings to local evidence, keep full panel text and reject unusable
+  locations. In `layouts_test.go`, `TestSavedLayouts` checks each title, URL,
+  place, experience and minimum description length. `TestUnusableDetailLocation`,
+  `TestUnmarkedCategoryColumn`, `TestCardAndBodyBoundaries`,
+  `TestIndependentInlineVacancies` and `TestCardSharedDestinationConflicts`
+  cover misleading labels, repeated titles and conflicting job facts.
+- **CR-2, CR-3, CR-8.** `httpclient/{career,client}.go` and
+  `careerpage/{reader,card_request,optional}.go` expose one optional redirect,
+  validate the destination and charge the second request. See
+  `TestOverlayCanonicalRedirect`, `TestMixedOverlayDestinations`,
+  `TestCanonicalDetailScope`, `TestNegativeCardRedirects` and `TestRedirectBudgetBoundary`.
+- **CR-2, CR-9, CR-12, CR-17.** `careerpage/card_request.go` and `crawl/run.go`
+  share the employer pause and stop, order deferred requests and keep the list
+  successful. `TestIntermittentServerStop`, `TestCardFailuresAndRecovery` and
+  `crawl/TestCareerServerStopAndResume` cover timing, reporting and the next crawl.
+  See the [layout results and limits](reports/career-card-details.md).
+
+### Complete entries and repeated card renderings
+
+- **CR-1, CR-3, CR-8.** `platform/careerpage/{entries,cards,html,panels}.go`
+  keep accordion content local, require evidence for short headings, check
+  panel ownership and group repeated cards before enrichment. In
+  `boundaries_test.go`, `TestCompleteCardLists` checks ordered titles, exact
+  whitespace-normalized sizes and row markers. `TestFeaturedAndTable` checks
+  the complete roster, proved URLs, length floors and one read per job.
+  `TestDistinctPanelTitles`, `TestEquivalentCardLinks` and
+  `TestLocalCardEvidence` check conflicting controls, URL variants and
+  linkless cards. [Inputs and verification limits](reports/career-card-details.md#entry-boundaries).
+
+## Posting dates across readers (2026-12-27)
+
+The [bounded runbook](reports/posting-dates-all.md) and SPEC §4 supersede the older
+age, creation and recovery rules above. No change to API or website code.
+
+| Requirements | Implementation | Synthetic evidence |
+|---|---|---|
+| CR-1, CR-3, CR-7, CR-8, EX-A3, EX-31 | `platform/publication_{fact,html}.go` bounds indented disclosure values and reads a delimited multipart JOB reference only on a complete line within the selected career role. The reference cannot establish identity. | `careerpage.TestReadDetailPublicationFields` covers raw and meaningful limits, line and node splits, valid and ambiguous days, age precedence, edits, hidden fields, other cards and table ownership. `TestReadCachedInlineBodyCannotSupplyDay` checks signature reuse. See [Progress](reports/posting-dates-all.md#progress). |
+| CR-1, CR-3, CR-7, CR-8, EX-A3, EX-31 | `platform/publication_{html,fact,text}.go`, `platform/publication.go` and `platform/careerpage/{html,panels}.go` bind disclosure fields to a heading, table fields to a local title and extra inline dates to the selected section after identity assignment. | `TestReadDetailPublicationFields`, `TestReadInlinePublicationFields`, `TestReadCachedInlineBodyCannotSupplyDay`, `TestStoredPublicationTextDays` |
+| CR-7, LJ-1, matching, AL-2 | Uninstalled 048 checks timestamps against discovery and preserves the separate India day comparison. | `TestPublicationViewDiscoveryBoundary` starts with 047 history and checks all flags, raw and effective clocks, literal days, discovery fallback, Workday and lower bounds. |
+| CR-3, CR-7, EX-A3, EX-31 | `crawler/internal/platform/{publication*,observed}.go`, job-specific aliases, previously scoped card and detail parsers, Workday and Keka ages, `crawl/convert.go` | `TestCoarseAgesAndStrongerLocalLabels`, `TestObservedAgesAndJobText`, `TestReaderPrecisionPreservesClockAndCalendar`, `TestSingleJobMetadataAndUnrelatedCreation`, `TestCreationOnlyOnJobRecord`, `TestPublicationMetadataRequiresOwnURL`, original Lever, WordPress and heading cases |
+| CR-1, CR-2, CR-7 | `platform/enterprise/successfactors.go` accepts additional verified detail property IDs and posting labels without changing the request path | `TestHCLTechPublication`, `TestHeadingDayRespectsFieldSemantics`, `TestSFLayoutDate`, `TestModernDateFallback`. HCLTech evidence is synthetic only. |
+| CR-7, CR-8, LJ-1, matching, AL-2 | Migration 048, `store/{apply,date_choice,folded}.go`. Read effective date and flags by ID from `jobs.published_job_dates`. Private until the coordinated API grant. | `TestPublicationMigrationPreservesLegacyRows`, `TestPublicationHistoryAndProjection`, `TestPublicationAgeIsDisplayOnly`, `TestCoarsePeriodAndStrongerPosting`, `TestDuplicateSourceEvidenceOrder`, `TestCreationThresholdAcrossWindows`, `TestCreationFirstSeenAndStrength`, `TestPublicationSameDayFutureInstant` |
+| CR-3, CR-9, CR-17, LJ-11 | `cmd/naukri247/main.go`, `crawl/publication.go`, `store/publication.go` and `jobs.undo_publication`. Preview, source cursor, explicit apply, transactional undo and no observation writes. | `TestStoredCareerCardAndRecovery`, `TestStoredOnlyPublicationAndUndoConflict`, `TestFirstSeenGuards` and existing Freshteam, Zoho, Keka and Ashby full-refresh tests |
+
+### D-238 to D-240 follow-up from 303aee7
+
+- **LJ-1, matching, AL-2.** Migration 048 gates all three eligibility flags with
+  the same condition as the effective posting. `TestPublicationMigrationPreservesLegacyRows`,
+  `TestPublicationAgeIsDisplayOnly`, `TestCoarsePeriodAndStrongerPosting` and
+  `TestStoredOnlyPublicationAndUndoConflict` cover migrations, ingestion and recovery.
+- **CR-7, CR-8.** `store/date_choice.go` distinguishes the proved original from
+  a possible repost. `TestOriginalVersusRepostAfterCreation`,
+  `TestOriginalPublicationRecoveryAndRepeat` and `TestRetainEarlierPublicationAcrossWeakerRepeat`
+  cover first seen, timestamp ties, repeated evidence and stronger sources.
+- **CR-3, CR-9, CR-17.** Migration 048 and `store/publication.go` use the same
+  employer-day totals for publication and preview. `TestCreationClusterSurvivesExpiry`
+  covers real two-miss deletion with a 304 and one-row previews.
+  `TestCreationClusterUndoAfterAnotherExpiry` and `TestCreationThresholdAcrossWindows`
+  distinguish a guarded correction from expiry, including the 40-row boundary.
+
+### Historical writer and India calendar follow-up from b2f61c1
+
+| Requirement | Implementation | Synthetic verification |
+|---|---|---|
+| CR-3, CR-7, CR-8, LJ-1, AL-2 | Migration 048 snapshots the affected legacy evidence once. `store/{apply,date_choice,folded}.go` preserve exclusions and verified postings after repeat observation. | `TestLegacyBeforeFetchAnd304`, `TestLegacyMatchingAndUnchangedCrawl`, `TestLegacyLiveJSONProofAndProtectedEarlierDate` |
+| CR-7, CR-9, CR-17 | Live, migrated and expired creation evidence shares the same employer/IST-day count. Recovery uses raw facts for its optimistic write check and effective facts for selection. | `TestLegacyLeverProofExpiryAndBoundaries`, `TestMigratedLeverAndNewCreationShareOneGroup`, `TestLegacyRecoveryAndUndo` |
+| CR-7, EX-A3, EX-31 | `platform/careerpage/json.go` compares old edit aliases without adding them to publication evidence. `store/publication.go` distinguishes proof, edit exclusion, correction and outstanding review. | `TestLegacyJSONEditOnlyForComparison`, `TestLegacyMixedPreviewAndReproof`, `TestSameStampRecoveryRecordsEvidence`, `TestLegacyEditComparisonRequiresExactProof` |
+| CR-7, LJ-1, matching | `platform/{observed,publication}.go` and `jobs.published_job_dates` distinguish IST instants, literal calendar days and periods. The existing public columns and role boundary stay unchanged. | `TestIndiaDayPreservesLiteralAndInstant`, `TestEmployerPeriodNeverInventsInstant`, `TestCoarseAgesAndStrongerLocalLabels` |
+
+### Job-local text days from e417f155
+
+| Requirements | Implementation | Repository fixtures |
+|---|---|---|
+| CR-3, CR-7, EX-A3, EX-31 | `platform/{publication,publication_text,observed}.go` bind a posting label to an exact day on the same or next nonempty line. The day wins over an age. Stored preview supplies no observation. | `TestExactPublicationText`, `TestPublicationTextBoundary`, `TestDescriptionDayBeforePublishedAge`, `TestStoredPublicationTextDays` |
+| CR-3, CR-7, CR-8, CR-17 | `platform/{publication_fact,publication_html}.go` keep detail scope. `enterprise/sf_date.go` retains field and address locale order. `careerpage/{html,json}.go` keep new matches out of inline keys and row admission. | `TestScopedPublicationTextDays`, `TestSFPublicationTextDay`, `TestSFLayoutDate`, `TestPublicationTextDoesNotAdmitRowsOrChangeCardKeys` |
+
+### Workday posting history at 048
+
+| Requirements | Implementation | Synthetic verification |
+|---|---|---|
+| CR-3, CR-7, CR-8, LJ-1, matching, AL-2 | Migration 048 independently excludes unproved Workday clocks on sources and jobs. Only independent matching publication evidence can protect a mixed legacy posting. | `TestWorkdayHistoryBeforeFetchAnd304`, `TestWorkdayHistoryOrdinaryRepeat` and `TestWorkdayIndependentPostingSurvives` cover drift, absent stamps, risky siblings, matching proof, raw values and eligibility. |
+| CR-3, CR-4, CR-7, EX-A3, EX-31 | `platform/workday/workday.go` scopes detail dates to the listing. `store/date_choice.go` requires absolute evidence for a timestamp. | `TestWorkdayListAgePrecision` and `TestWorkdayOrdinaryPostingEvidence` cover India days, reporting units, lower bounds, ordinary cold and warm reads, detail counts, conflicts and original posting start. |
+| CR-7, CR-9, CR-17 | `store/publication.go` reports withheld history and shares the Workday evidence guard with ingestion. | `TestWorkdayUnprovedClockCannotVerifyHistory` and `TestWorkdayHistoryPreviewAndUndo` cover bare clocks, discovery guards, shared and divergent rows, stale preview, repeat and exact undo. |
+
+### Calendar markers and incomplete career JSON
+
+| Requirements | Implementation | Synthetic verification |
+|---|---|---|
+| CR-3, CR-7, EX-A3, EX-31 | `platform/publication{,_html,_fact}.go` bounds marked dates to a labelled line and checks the job heading on a document. | `TestCalendarPublicationLines`, `TestCalendarNeedsJobScope` |
+| CR-1, CR-2, CR-9, CR-17 | `platform/careerpage/{reader,json,json_review}.go` preserves direct IDs before deduplication for review. `crawl/publication.go` and `cmd/naukri247/main.go` keep the [opt-in](reports/posting-dates-all.md#reviewed-partial-json) separate from the default refusal. | `TestSignedAndPaced`, `TestJSONReviewDoesNotTrustDerivedIdentity`, `TestPartialJSONDefaultRefusesAndReportsDuplicate`, `TestPartialJSONInsufficientEvidence`, `TestPartialJSONCommandGuards` |
+| CR-7, CR-8, CR-17, LJ-1, AL-2 | `store/{partial_json,publication}.go` binds the whole response, selected rows and stored identity, rechecks under lock and shares the existing transaction and undo. | `TestPartialJSONReviewedWindow`, `TestPartialJSONCreationAndMissingNeighbor` |
+| CR-1, CR-3, CR-7, CR-8, CR-9, CR-17, LJ-1, AL-2 | [Shared careers page confirmation](reports/posting-dates-all.md#confirming-a-job-on-a-shared-careers-page) in `platform/careerpage/json_landing.go`, `crawl/publication.go` and `store/partial_json.go`. The explicit-link case requires a reviewed partial list, direct ID, retained requisition and reproduced posting hash for an identical legacy instant. The normalized URL stays empty. | `TestJSONLandingProof` and `TestPartialJSONLandingConfirmation` cover two independent jobs, refusals, request counts, stale replay, unchanged observations, projection and atomic undo. |
+| CR-1, CR-3, CR-7, CR-8, CR-9, CR-10, CR-17, LJ-1, AL-2 | [Ordinary JSON fallback](reports/posting-dates-all.md#confirming-a-job-on-a-shared-careers-page) in `platform/careerpage/json_{review,fallback}.go` and `store/partial_json.go`. One opaque key, absent requisition and links, exact converted content and one job clock matching both withheld stamps. Shared URLs supply no identity or date. | `TestJSONFallbackLanding` checks field presence, duplicate claims, clocks and board binding. `TestPartialJSONOrdinaryLanding` runs ordinary ingestion through PostgreSQL, then checks refusals, replay, unchanged observations and visibility, idempotence and atomic undo. |
+| CR-1, CR-3, CR-7, CR-8, CR-9, CR-10, CR-17, LJ-1, AL-2 | [Bulk creation review](reports/posting-dates-all.md#bulk-creation-review) in `platform/careerpage/json_{bulk,review,landing}.go` and `store/{partial_json,publication,date_choice}.go`. Count newly proved canonical jobs by employer and IST day within one review. Migration 048 preserves the explicit lower bound in `date_kind` after a cluster shrinks. | `TestJSONBulkCreation` rejects ambiguous IDs, fields and clocks. `TestPartialJSONBulkCreation` covers ordinary ingestion, withheld snapshots, short groups, stale locked replay, guarded undo, repeat ingestion and effective view exclusions before and after loss of a vote. |

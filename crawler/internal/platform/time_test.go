@@ -1,6 +1,9 @@
 package platform
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestParsePublicationTime(t *testing.T) {
 	got := ParseTime("2026-03-02 04:52:14 UTC")
@@ -22,6 +25,14 @@ func TestParsePublicationTime(t *testing.T) {
 	} {
 		if got := ParseTime(raw); got != nil {
 			t.Fatalf("%q parsed as %v", raw, got)
+		}
+	}
+}
+
+func TestNoAgeOrEpoch(t *testing.T) {
+	for _, s := range []string{"Posted Today", "Posted Yesterday", "Posted 30+ Days Ago", "3 Days Ago", "1970-01-01", "1900-01-01", "9999-12-31"} {
+		if ParsePostedOn(s, time.Now()) != nil {
+			t.Error(s)
 		}
 	}
 }

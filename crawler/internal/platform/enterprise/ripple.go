@@ -13,6 +13,7 @@ import (
 var jobNumber = regexp.MustCompile(`^[0-9]+$`)
 
 type rippleJob struct {
+	platform.PublicationAliases
 	JobSeq, JobCode, JobMinExp, JobMaxExp                                           platform.FlexID
 	JobTitle, Locations, JobLocation, JobReqExp, JobPostingDate, JobSkills, JobDesc string
 }
@@ -29,9 +30,8 @@ func (j rippleJob) fields(p *platform.Posting) {
 			modernPlaces(p, place)
 		}
 	}
-	if d := date(j.JobPostingDate); d != nil {
-		p.PostedAt = d
-	}
+	j.ApplyDates(p)
+	p.OfferParsedDate("ripplehire.jobPostingDate", j.JobPostingDate, date(j.JobPostingDate))
 	exp := strings.TrimSpace(j.JobReqExp)
 	if exp == "" {
 		switch {

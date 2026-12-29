@@ -64,7 +64,7 @@ type Applier interface {
 
 // Options is one crawl or verify invocation.
 type Options struct {
-	careerDetails *sync.Map // company domain -> *atomic.Int64, shared across boards and retries
+	careerDetails *sync.Map // company domain -> *careerpage.DetailBudget, shared across boards and retries
 	Client        *httpclient.Client
 	Applier       Applier
 	Seeds         []seed.Board
@@ -147,12 +147,13 @@ func (s Summary) String() string {
 		s.BoardsOK, s.BoardsNotModified, s.BoardsFailed, s.BoardsTruncated, s.Seen, s.Kept, s.New, s.Updated, s.Merged, s.Expired, s.Bytes, s.Duration.Round(time.Second), s.EmptyJDAttachment, s.DecisionRows, s.WebBotAuthSigning, s.Challenged)
 }
 
-// BoardFailure identifies a failed seed and its machine-readable reason.
+// BoardFailure reports a failed board or a refused optional detail read.
 type BoardFailure struct {
 	Company  string
 	Platform string
 	Board    string
 	Reason   string
+	Note     string `json:",omitempty"`
 }
 
 // LogBoardKey omits query and user information from URL-based board labels.
@@ -179,6 +180,7 @@ type BoardEffort struct {
 type boardResult struct {
 	ok, notModified               bool
 	failure                       BoardFailure
+	detailFailure                 BoardFailure
 	truncated                     bool
 	name                          string
 	seen, kept, dropLoc, dropTech int
@@ -338,11 +340,19 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 			sum.BoardsNotModified++
 			platform.NotModified++
 		}
-		if r.failure.Reason != "" {
-			sum.Failures = append(sum.Failures, r.failure)
+		// A refused optional page belongs in diagnostics. Only a failed
+		// listing counts against completed boards and stored run totals.
+		failure := r.failure
+		if failure.Reason != "" {
+			sum.BoardsFailed++
 			platform.Failed++
+		} else {
+			failure = r.detailFailure
 		}
-		if r.failure.Reason == "challenged" {
+		if failure.Reason != "" {
+			sum.Failures = append(sum.Failures, failure)
+		}
+		if failure.Reason == "challenged" {
 			sum.Challenged++
 			platform.Challenged++
 		}
@@ -424,7 +434,6 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 			count(r, true)
 		}
 	}
-	sum.BoardsFailed = len(sum.Failures)
 	sort.Slice(sum.Failures, func(i, j int) bool {
 		a, b := sum.Failures[i], sum.Failures[j]
 		return a.Platform+"/"+a.Board < b.Platform+"/"+b.Board
@@ -708,7 +717,7 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) (
 		if err != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("known sources: %w", err))
 		}
-		if queue, ok := opt.Applier.(waitingStore); ok && (enterpriseBoard(b) || b.Platform == platform.Phenom) {
+		if queue, ok := opt.Applier.(waitingStore); ok && (enterpriseBoard(b) || b.Platform == platform.Phenom || b.Platform == platform.CareerPage && b.Site == "page") {
 			history.waiting, err = queue.DetailWaiting(ctx, boardID)
 			if err != nil {
 				return failBoard(ctx, opt, boardID, b, err)
@@ -808,7 +817,7 @@ func usesListSignatures(b seed.Board) bool {
 	}
 	switch b.Platform {
 	case platform.CareerPage:
-		return b.Site == "links"
+		return b.Site == "links" || b.Site == "page"
 	case platform.Workday, platform.Eightfold, platform.Phenom, platform.Freshteam:
 		return true
 	case platform.JSONLD:
@@ -821,40 +830,65 @@ func usesListSignatures(b seed.Board) bool {
 // Keep one detail budget per employer even across a late retry. Verification
 // has no durable history and must prove the jobs it counts from scratch.
 func (opt Options) ownPage(b seed.Board, history sourceHistory) careerpage.Source {
-	source := careerpage.Source{Known: func(p *platform.Posting) bool {
-		info, ok := history.sources[p.SourceJobID]
-		if ok && info.Stored && info.ListSignature == p.ListSignature {
-			// The detail may be the only evidence of an Indian worksite.
-			// Restore it before CR-5 runs on this unchanged listing.
-			p.Locations = nil
-			if info.RemoteScope != "" {
-				p.Locations = append(p.Locations, platform.Location{Text: "Remote " + info.RemoteScope})
-			}
-			for _, city := range info.Locations {
-				p.Locations = append(p.Locations, platform.Location{Text: city})
-			}
-			for _, country := range info.CountryCodes {
-				p.Locations = append(p.Locations, platform.Location{Country: country})
-			}
-			p.Workplace = info.WorkMode
-			p.ApplyURL = info.ApplyURL
-			p.SharedApply = info.ApplyNorm == ""
-			return true
+	restore := func(p *platform.Posting, info store.SourceInfo) {
+		// The detail may be the only evidence of an Indian worksite.
+		// Restore it before CR-5 runs on this unchanged listing.
+		p.Locations = nil
+		if info.RemoteScope != "" {
+			p.Locations = append(p.Locations, platform.Location{Text: "Remote " + info.RemoteScope})
 		}
-		return history.excluded[p.ListSignature] || history.excluded["location:"+p.ListSignature]
-	}}
+		for _, city := range info.Locations {
+			p.Locations = append(p.Locations, platform.Location{Text: city})
+		}
+		for _, country := range info.CountryCodes {
+			p.Locations = append(p.Locations, platform.Location{Country: country})
+		}
+		p.Workplace = info.WorkMode
+		p.ApplyURL = info.ApplyURL
+		p.SharedApply = info.ApplyNorm == ""
+	}
+	source := careerpage.Source{
+		Known: func(p *platform.Posting) bool {
+			info, ok := history.sources[p.SourceJobID]
+			if ok && info.Stored && info.ListSignature == p.ListSignature {
+				restore(p, info)
+				return true
+			}
+			return history.excluded[p.ListSignature] || history.excluded["location:"+p.ListSignature]
+		},
+		Retain: func(p *platform.Posting) bool {
+			info, ok := history.sources[p.SourceJobID]
+			if !ok || !info.Stored || info.ApplyNorm == "" || info.ListSignature == "" {
+				return false
+			}
+			restore(p, info)
+			return true
+		},
+	}
+	if b.Site == "page" {
+		for id, info := range history.sources {
+			source.Remember(id, info.ApplyNorm)
+		}
+	}
 	if opt.careerDetails != nil {
-		counter, _ := opt.careerDetails.LoadOrStore(strings.ToLower(b.Domain), new(atomic.Int64))
-		source.TakeDetail = func() bool { return counter.(*atomic.Int64).Add(1) <= careerpage.MaxDetails }
+		budget, _ := opt.careerDetails.LoadOrStore(strings.ToLower(b.Domain), new(careerpage.DetailBudget))
+		source.Budget = budget.(*careerpage.DetailBudget)
 	}
 	return source
 }
 
 func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source, pb platform.Board, companyID, boardID int64, history sourceHistory, enc *lockedJSON) (result boardResult) {
 	label := boardLabel(b)
-	ownLinks := b.Platform == platform.CareerPage && b.Site == "links"
+	ownLinks := b.Platform == platform.CareerPage && usesListSignatures(b)
+	var waiting []string
 	if ownLinks {
-		src = opt.ownPage(b, history)
+		reader := opt.ownPage(b, history)
+		if b.Site == "page" {
+			waiting = []string{}
+			reader.Waiting = history.waiting
+			reader.Defer = func(id string) { waiting = append(waiting, id) }
+		}
+		src = reader
 	}
 	res, err := src.Fetch(ctx, opt.Client, pb)
 	if err != nil {
@@ -894,7 +928,6 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	}
 	limited := enterpriseBoard(b)
 	queueDetails := limited || b.Platform == platform.Phenom
-	var waiting []string
 	if queueDetails {
 		waiting = []string{}
 		waitingFirst(res.Postings, history.waiting)
@@ -1053,7 +1086,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		if !isSitemapRow {
 			place = postingPlace(b, p)
 			if !place.Keep {
-				if ownLinks {
+				if ownLinks && listSignature != "" {
 					excluded = append(excluded, locationExclusion)
 				}
 				remember(p.SourceJobID, filter.Decision{Reason: place.Reason, EvidenceStrength: "strong"}, true)
@@ -1063,7 +1096,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			dept := platform.JoinFields(p.Department, p.Team)
 			d = filter.ClassifyListing(p.Title, dept)
 			if !d.Keep && !d.NeedsJD {
-				if ownLinks {
+				if ownLinks && listSignature != "" {
 					excluded = append(excluded, listSignature)
 				}
 				dropTech++
@@ -1221,7 +1254,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			plain = plainOf(p)
 		}
 		if confirmedWorksite(place, p, plain) {
-			if ownLinks || limited {
+			if ownLinks && listSignature != "" || limited {
 				excluded = append(excluded, locationExclusion)
 			}
 			remember(p.SourceJobID, filter.Decision{Reason: "foreign_worksite", EvidenceStrength: "strong"}, true)
@@ -1229,7 +1262,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			continue
 		}
 		if gated := filter.GateOverseas(place, plain); !gated.Keep {
-			if ownLinks || limited {
+			if ownLinks && listSignature != "" || limited {
 				excluded = append(excluded, locationExclusion)
 			}
 			remember(p.SourceJobID, filter.Decision{Reason: gated.Reason, EvidenceStrength: "strong"}, true)
@@ -1382,13 +1415,15 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	if limited {
 		trunc += fmt.Sprintf(" waiting=%d", len(waiting))
 	}
+	detailFailure, note := cardDetailReport(b, res.DetailStop)
 	return boardResult{
-		ok: true, truncated: res.Truncated, name: label,
+		detailFailure: detailFailure,
+		ok:            true, truncated: res.Truncated, name: label,
 		listedTotal: res.ListedTotal,
 		seen:        len(res.Postings), kept: len(kept), dropLoc: dropLoc, dropTech: dropTech,
 		new: applied.New, updated: applied.Updated, expired: applied.Expired, merged: applied.Merged,
 		line: fmt.Sprintf("%s status=ok seen=%d kept=%d drop_location=%d drop_tech=%d new=%d updated=%d merged=%d expired=%d%s",
-			label, len(res.Postings), len(kept), dropLoc, dropTech, applied.New, applied.Updated, applied.Merged, applied.Expired, trunc),
+			label, len(res.Postings), len(kept), dropLoc, dropTech, applied.New, applied.Updated, applied.Merged, applied.Expired, trunc+note),
 	}
 }
 
@@ -1398,6 +1433,38 @@ func boardKey(b seed.Board) string {
 
 func boardLabel(b seed.Board) string {
 	return b.Platform + "/" + b.Key()
+}
+
+// cardDetailReport never schedules a retry or marks a list as failed.
+func cardDetailReport(b seed.Board, err error) (BoardFailure, string) {
+	if err == nil {
+		return BoardFailure{}, ""
+	}
+	if errors.Is(err, careerpage.ErrUnreliable) {
+		return BoardFailure{}, " detail_issue=server"
+	}
+	status, _ := classify(err)
+	if status == "robots" || status == "timeout" {
+		return BoardFailure{}, " detail_issue=" + status
+	}
+	failure := BoardFailure{
+		Company: b.Company, Platform: b.Platform, Board: boardKey(b),
+		Reason: failureReason(status), Note: "list read, job pages refused",
+	}
+	if errors.Is(err, httpclient.ErrRetryAfterTooLong) {
+		if strings.HasPrefix(status, "http_") {
+			failure.Note += " (" + status + ")"
+		}
+		failure.Reason = "retry_after_too_long"
+	}
+	return failure, fmt.Sprintf(" detail_issue=%s note=%q", failure.Reason, failure.Note)
+}
+
+func failureReason(status string) string {
+	if status == "forbidden" {
+		return "http_403"
+	}
+	return status
 }
 
 func failedResult(b seed.Board, status, reason string) boardResult {
@@ -1415,11 +1482,7 @@ func failBoard(ctx context.Context, opt Options, boardID int64, b seed.Board, er
 			status, msg = issue, issue
 		}
 	}
-	reason := status
-	if status == "forbidden" {
-		reason = "http_403"
-	}
-	result := failedResult(b, status, reason)
+	result := failedResult(b, status, failureReason(status))
 	var robots *httpclient.RobotsFailure
 	if errors.As(err, &robots) {
 		result.line += " robots_failure=" + robots.Category()

@@ -52,16 +52,18 @@ func (Source) Detail(context.Context, *httpclient.Client, platform.Board, *platf
 }
 
 type lvJob struct {
-	ID          string `json:"id"`
-	Text        string `json:"text"`
-	Description string `json:"description"`
-	Plain       string `json:"descriptionPlain"`
-	Additional  string `json:"additionalPlain"`
-	HostedURL   string `json:"hostedUrl"`
-	ApplyURL    string `json:"applyUrl"`
-	CreatedAt   int64  `json:"createdAt"`
-	Country     string `json:"country"`
-	Workplace   string `json:"workplaceType"`
+	platform.PublicationAliases
+	ID          string          `json:"id"`
+	Text        string          `json:"text"`
+	Description string          `json:"description"`
+	Plain       string          `json:"descriptionPlain"`
+	Additional  string          `json:"additionalPlain"`
+	HostedURL   string          `json:"hostedUrl"`
+	ApplyURL    string          `json:"applyUrl"`
+	CreatedAt   platform.FlexID `json:"createdAt"`
+	PublishedAt platform.FlexID `json:"publishedAt"`
+	Country     string          `json:"country"`
+	Workplace   string          `json:"workplaceType"`
 	Categories  struct {
 		Commitment   string   `json:"commitment"`
 		Department   string   `json:"department"`
@@ -101,17 +103,22 @@ func (j lvJob) posting() platform.Posting {
 		apply = j.HostedURL
 	}
 	p := platform.Posting{
-		SourceJobID:      j.ID,
-		Title:            j.Text,
-		Department:       strings.TrimSpace(j.Categories.Department),
-		Team:             strings.TrimSpace(j.Categories.Team),
-		ApplyURL:         apply,
-		PostedAt:         platform.ParseMillis(j.CreatedAt),
+		SourceJobID: j.ID,
+		Title:       j.Text,
+		Department:  strings.TrimSpace(j.Categories.Department),
+		Team:        strings.TrimSpace(j.Categories.Team),
+		ApplyURL:    apply,
+
 		DescriptionHTML:  j.Description,
 		DescriptionPlain: strings.TrimSpace(plain.String()),
 		Employment:       j.Categories.Commitment,
 		Workplace:        j.Workplace,
 		NeedsDetail:      false,
+	}
+	p.OfferDate("lever.publishedAt", string(j.PublishedAt))
+	j.ApplyDates(&p)
+	if p.PostedAt == nil && !p.DateConflict {
+		p.OfferDate("lever.createdAt", string(j.CreatedAt))
 	}
 	locs := j.Categories.AllLocations
 	if len(locs) == 0 && j.Categories.Location != "" {

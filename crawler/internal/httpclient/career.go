@@ -76,3 +76,11 @@ func (c *Client) stopCareer(ctx context.Context, host string, status *StatusErro
 		c.careerStops[challengeKey(original)] = status
 	}
 }
+
+type careerDetailKey struct{}
+
+// WithCareerDetail returns the redirect response to the page reader without
+// following it. Robots lookups still reject redirects outright.
+func WithCareerDetail(ctx context.Context) context.Context {
+	return context.WithValue(WithCareerRequestsNoRedirects(ctx), careerDetailKey{}, true)
+}

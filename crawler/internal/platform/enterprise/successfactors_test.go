@@ -68,7 +68,7 @@ func TestModernDateFallback(t *testing.T) {
 		{"", `<span data-careersite-propertyid="date">Dec 3, 2026</span>`, "2026-12-03"},
 		{"", `<meta itemprop="datePosted" content="2026-11-01">`, "2026-11-01"},
 		{"", `<script type="application/ld+json">{"@type":"JobPosting","datePosted":"2026-10-02"}</script>`, "2026-10-02"},
-		{"", "", ""}, {"12/04/26", `<meta itemprop="datePosted" content="2026-11-01">`, "2026-12-04"},
+		{"", "", ""}, {"12/04/26", `<meta itemprop="datePosted" content="2026-11-01">`, "2026-11-01"},
 	} {
 		p := platform.Posting{SourceJobID: "7", Title: "Engineer", PostedAt: date(tc.start)}
 		if err := htmlDetail([]byte(tc.detail+`<span itemprop="description">Build APIs</span>`), &p); err != nil {
@@ -80,6 +80,31 @@ func TestModernDateFallback(t *testing.T) {
 		}
 		if got != tc.want {
 			t.Fatal(tc, got)
+		}
+	}
+}
+
+// Synthetic shapes only. The hostname exercises normal SuccessFactors code.
+func TestHCLTechPublication(t *testing.T) {
+	for idx, tc := range []struct{ html, day string }{
+		{`<span data-careersite-propertyid="postingStartDate">28/10/2025</span>`, "2025-10-28"},
+		{`<span class="joblayouttoken-label">Job Posting Date:</span><span lang="en-IN">02/03/2025</span>`, "2025-03-02"},
+		{`<span data-careersite-propertyid="postingEndDate">2025-11-04</span>`, ""},
+		{`<span data-careersite-propertyid="postingStartDate">02/03/2025</span>`, ""},
+		{`<meta property="article:published_time" content="2025-09-12">`, "2025-09-12"},
+		{`<script type="application/ld+json">{"@type":"JobPosting","title":"Engineer","datePosted":"2025-10-01"}</script>`, "2025-10-01"},
+	} {
+		p := platform.Posting{Title: "Engineer", SourceJobID: "7", ApplyURL: "https://careers.hcltech.com/job/Engineer/7/"}
+		if err := htmlDetail([]byte("<h1>Engineer</h1>"+tc.html+`<span itemprop="description">Build APIs</span>`), &p); err != nil {
+			t.Fatal(err)
+		}
+		day := ""
+		if p.PostedAt != nil {
+			day = p.PostedAt.Format("2006-01-02")
+		}
+		if day != tc.day {
+			fmt.Printf("::error title=%s::Synthetic case %d got %q want %q\n", t.Name(), idx, day, tc.day)
+			t.Errorf("%s got %s want %s", tc.html, day, tc.day)
 		}
 	}
 }

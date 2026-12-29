@@ -72,6 +72,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 			p := j.posting()
 			if index, ok := byID[p.SourceJobID]; ok {
 				b.CheckDuplicate(out.Postings[index], p, true)
+				out.Postings[index].MergeRepeatedDate(p)
 				out.Postings[index].Locations = mergeLocations(out.Postings[index].Locations, p.Locations)
 			} else {
 				byID[p.SourceJobID] = len(out.Postings)
@@ -135,6 +136,7 @@ type location struct {
 	Region  string `json:"region"`
 }
 type job struct {
+	platform.PublicationAliases
 	Shortcode   string     `json:"shortcode"`
 	Code        string     `json:"code"`
 	Title       string     `json:"title"`
@@ -157,7 +159,7 @@ func (j job) posting() platform.Posting {
 		apply = j.URL
 	}
 	p := platform.Posting{SourceJobID: j.Shortcode, RequisitionID: j.Code, Title: j.Title, Department: j.Department,
-		ApplyURL: apply, PostedAt: platform.ParseTime(j.Published), DescriptionHTML: j.Description,
+		ApplyURL: apply, DescriptionHTML: j.Description,
 		DescriptionPlain: htmltext.ToText(j.Description), Employment: j.Employment}
 	if j.Remote {
 		p.Workplace = "remote"
@@ -172,5 +174,7 @@ func (j job) posting() platform.Posting {
 	if len(p.Locations) == 0 {
 		p.Locations = []platform.Location{{Text: strings.TrimSpace(j.City + " " + j.State), City: j.City, Region: j.State, Country: j.Country, Remote: &j.Remote}}
 	}
+	p.OfferDate("workable.published_on", j.Published)
+	j.ApplyDates(&p)
 	return p
 }

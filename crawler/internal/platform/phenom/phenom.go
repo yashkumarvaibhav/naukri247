@@ -47,6 +47,7 @@ type listing struct {
 }
 
 type job struct {
+	platform.PublicationAliases
 	ID          platform.FlexID `json:"jobId"`
 	Requisition platform.FlexID `json:"reqId"`
 	Title       string          `json:"title"`
@@ -84,7 +85,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 		limit = maxPages
 	}
 	var out platform.Result
-	seen := map[string]string{}
+	seen := map[string]int{}
 	total, offset := 0, 0
 	// Retry pages containing duplicates first, then the pages where those
 	// IDs were originally seen. A moving row can leave a gap on either side.
@@ -129,7 +130,9 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 				out.Truncated = true
 				continue
 			}
-			if signature, duplicate := seen[posting.SourceJobID]; duplicate {
+			if idx, duplicate := seen[posting.SourceJobID]; duplicate {
+				signature := out.Postings[idx].ListSignature
+				out.Postings[idx].MergeRepeatedDate(posting)
 				out.Truncated = out.Truncated || signature != posting.ListSignature
 				if !repairing {
 					duplicates = append(duplicates, offset)
@@ -138,7 +141,7 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 				continue
 			}
 			first[posting.SourceJobID] = offset
-			seen[posting.SourceJobID] = posting.ListSignature
+			seen[posting.SourceJobID] = len(out.Postings)
 			out.Postings = append(out.Postings, posting)
 		}
 		if b.ShouldStop != nil && b.ShouldStop(out.Postings) {
@@ -244,14 +247,11 @@ func (j job) posting(detail string) (platform.Posting, bool) {
 		SourceJobID: id, RequisitionID: req, Title: title, ApplyURL: detail + id,
 		Department: platform.JoinFields(j.Department, j.Category),
 		Employment: j.Employment, Workplace: strings.TrimSpace(j.RemoteType),
-		PostedAt: platform.ParseTime(j.PostedDate), NeedsDetail: true,
+		NeedsDetail:   true,
 		ListSignature: fmt.Sprintf("%x", sha256.Sum256(metadata)),
 	}
-	if posting.PostedAt == nil {
-		if date, err := time.Parse("2006-01-02T15:04:05.000-0700", j.PostedDate); err == nil {
-			posting.PostedAt = &date
-		}
-	}
+	posting.OfferDate("phenom.postedDate", j.PostedDate)
+	j.ApplyDates(&posting)
 	primary := platform.Location{Text: j.Location, City: j.City, Region: j.State, Country: j.Country}
 	if strings.EqualFold(posting.Workplace, "Remote") || string(j.Remote) == "true" || strings.EqualFold(string(j.Remote), `"yes"`) {
 		remote := true
@@ -295,40 +295,45 @@ func publicVisibility(v string) bool {
 
 func applyDetail(body []byte, page string, p *platform.Posting) error {
 	postings, _ := jsonld.ParseJobPostings(string(body), page, time.Now())
-	var anonymous *platform.Posting
+	var anonymous, matched *platform.Posting
 	for i := range postings {
 		detail := &postings[i]
 		if detail.DescriptionPlain == "" {
 			continue
 		}
 		if detail.RequisitionID == p.RequisitionID && p.RequisitionID != "" {
-			return useDetail(p, detail)
+			if matched == nil {
+				matched = detail
+			} else {
+				matched.MergeDate(*detail)
+			}
 		}
 		if detail.RequisitionID == "" {
 			anonymous = detail
 		}
+	}
+	if matched != nil {
+		// Markup proves the requisition. Only merge embedded evidence that
+		// independently passes the same identity and public status checks.
+		if state, err := matchedEmbedded(body, p); err == nil {
+			j := state.Data.Job
+			p.OfferDate("phenom.postedDate", j.PostedDate)
+			j.ApplyDates(p)
+		}
+		return useDetail(p, matched)
 	}
 	// A page-level identity cannot disambiguate multiple anonymous descriptions
 	// or override an explicit identifier for another vacancy.
 	if len(postings) > 1 || len(postings) == 1 && anonymous == nil {
 		return fmt.Errorf("%w: Phenom JobPosting identity unavailable", platform.ErrInvalidPortal)
 	}
-	var detail embedded
-	if err := decodeEmbedded(body, detailField, &detail); err != nil {
+	detail, err := matchedEmbedded(body, p)
+	if err != nil {
 		return err
 	}
 	j := detail.Data.Job
-	if detail.Status != http.StatusOK || (j.Status != "" && j.Status != "OPEN") ||
-		(j.Visibility != "" && !publicVisibility(j.Visibility)) || (j.Requisition != "" && string(j.Requisition) != p.RequisitionID) ||
-		(string(j.ID) != p.SourceJobID && string(j.Sequence) != p.SourceJobID) {
-		return fmt.Errorf("%w: Phenom embedded detail identity or status unavailable", platform.ErrInvalidPortal)
-	}
-	if j.PostingEnd != "" {
-		end := platform.ParseTime(j.PostingEnd)
-		if end == nil || time.Now().After(*end) {
-			return fmt.Errorf("%w: Phenom embedded posting is no longer current", platform.ErrInvalidPortal)
-		}
-	}
+	p.OfferDate("phenom.postedDate", j.PostedDate)
+	j.ApplyDates(p)
 	if anonymous != nil && canonicalMatches(body, page, string(j.ID), string(j.Sequence)) {
 		return useDetail(p, anonymous)
 	}
@@ -341,7 +346,28 @@ func applyDetail(body []byte, page string, p *platform.Posting) error {
 	return useDetail(p, &platform.Posting{DescriptionHTML: j.Description, DescriptionPlain: plain, Employment: j.Employment})
 }
 
+func matchedEmbedded(body []byte, p *platform.Posting) (embedded, error) {
+	var detail embedded
+	if err := decodeEmbedded(body, detailField, &detail); err != nil {
+		return detail, err
+	}
+	j := detail.Data.Job
+	if detail.Status != http.StatusOK || (j.Status != "" && j.Status != "OPEN") ||
+		(j.Visibility != "" && !publicVisibility(j.Visibility)) || (j.Requisition != "" && string(j.Requisition) != p.RequisitionID) ||
+		(string(j.ID) != p.SourceJobID && string(j.Sequence) != p.SourceJobID) {
+		return detail, fmt.Errorf("%w: Phenom embedded detail identity or status unavailable", platform.ErrInvalidPortal)
+	}
+	if j.PostingEnd != "" {
+		end := platform.ParseTime(j.PostingEnd)
+		if end == nil || time.Now().After(*end) {
+			return detail, fmt.Errorf("%w: Phenom embedded posting is no longer current", platform.ErrInvalidPortal)
+		}
+	}
+	return detail, nil
+}
+
 func useDetail(p, detail *platform.Posting) error {
+	p.MergeDate(*detail)
 	p.DescriptionHTML, p.DescriptionPlain = detail.DescriptionHTML, detail.DescriptionPlain
 	if detail.Employment != "" {
 		p.Employment = detail.Employment
@@ -354,6 +380,8 @@ type embedded struct {
 	Status int `json:"status"`
 	Data   struct {
 		Job struct {
+			platform.PublicationAliases
+			PostedDate  string          `json:"postedDate"`
 			Sequence    platform.FlexID `json:"jobSeqNo"`
 			ID          platform.FlexID `json:"jobId"`
 			Requisition platform.FlexID `json:"reqId"`

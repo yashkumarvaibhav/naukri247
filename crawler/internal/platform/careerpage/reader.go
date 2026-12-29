@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
@@ -18,10 +20,55 @@ import (
 
 const MaxDetails = 40
 
+// DetailBudget is shared by the employer's boards and late passes in one run.
+type DetailBudget struct {
+	used     atomic.Int64
+	timeouts atomic.Int32
+	// Serialize optional requests across boards so the next request observes
+	// the previous response, including its backoff.
+	mu          sync.Mutex
+	resume      time.Time
+	consecutive int
+}
+
 type Source struct {
+	// Optional metadata for publication review only, before list deduplication.
+	JSONReview *JSONReview
 	// Known matches the last proven list signature, including cached exclusions.
-	Known      func(*platform.Posting) bool
-	TakeDetail func() bool
+	Known  func(*platform.Posting) bool
+	Budget *DetailBudget
+	// Waiting orders requests only. Defer records unrequested listing IDs.
+	Waiting []string
+	Defer   func(string)
+	// Retain restores a previously proved detail after an inconclusive
+	// optional read. Its old signature is left in place for a future retry.
+	Retain func(*platform.Posting) bool
+	byURL  map[string]string
+	byID   map[string]string
+}
+
+// Keep a proved www redirect associated with the original list address.
+func cardURLKey(raw string) string {
+	return strings.Replace(normalize.ApplyURL(raw), "https://www.", "https://", 1)
+}
+
+// Remember binds a previously proved direct detail to its listing ID.
+// Shared list URLs and form destinations have no identity.
+func (s *Source) Remember(id, norm string) {
+	if norm == "" {
+		return
+	}
+	norm = cardURLKey(norm)
+	if s.byURL == nil {
+		s.byURL = map[string]string{}
+		s.byID = map[string]string{}
+	}
+	if old, ok := s.byURL[norm]; ok && old != id {
+		s.byURL[norm] = ""
+	} else {
+		s.byURL[norm] = id
+	}
+	s.byID[id] = norm
 }
 
 func (s Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board) (platform.Result, error) {
@@ -31,22 +78,37 @@ func (s Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Boar
 	if err != nil || override.Scheme != "http" || override.Hostname() != "127.0.0.1" || override.User != nil || override.Port() == "" {
 		ctx = httpclient.WithPublicPeers(ctx)
 	}
-	return s.read(b, func(raw string) ([]byte, error) {
+	result, err := s.readContext(ctx, b, func(raw string) ([]byte, error) {
 		u, err := url.Parse(raw)
 		if err != nil {
 			return nil, err
 		}
 		base := platform.BaseURL(ctx, "https://"+u.Host)
 		c.MinimumHostDelay(base, time.Second)
-		res, err := c.Get(ctx, base+u.RequestURI(), nil)
+		requestCtx := ctx
+		optional := b.Site == "page" && raw != b.Token
+		if optional {
+			requestCtx = httpclient.WithCareerDetail(ctx)
+		}
+		res, err := c.Get(requestCtx, base+u.RequestURI(), nil)
 		if err != nil {
 			return nil, err
+		}
+		if optional {
+			switch res.Status {
+			case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+				return nil, &cardRedirect{location: res.Header.Get("Location")}
+			}
 		}
 		if res.Status != http.StatusOK {
 			return nil, &httpclient.StatusError{Status: res.Status, Path: u.Path}
 		}
 		return res.Body, nil
 	})
+	if b.Site == "page" && ctx.Err() != nil {
+		return platform.Result{}, ctx.Err()
+	}
+	return result, err
 }
 
 // Details are proved before exposing the result to either admission or expiry.
@@ -62,6 +124,11 @@ func Read(b platform.Board, get loader) (platform.Result, error) {
 	return Source{}.read(b, func(u string) ([]byte, error) {
 		data, err := get(u)
 		if err != nil && u != b.Token {
+			// Offline reads have no board deadline. Keep individual timeouts
+			// visible to the same detail budget as live reads.
+			if b.Site == "page" && (requestTimedOut(err) || serverError(err)) {
+				return nil, err
+			}
 			return nil, fmt.Errorf("%w: %v", ErrMissingFile, err)
 		}
 		return data, err
@@ -69,6 +136,10 @@ func Read(b platform.Board, get loader) (platform.Result, error) {
 }
 
 func (s Source) read(b platform.Board, get loader) (platform.Result, error) {
+	return s.readContext(context.Background(), b, get)
+}
+
+func (s Source) readContext(ctx context.Context, b platform.Board, get loader) (platform.Result, error) {
 	var out platform.Result
 	if !b.Valid(platform.CareerPage) {
 		return out, platform.ErrInvalidPortal
@@ -81,9 +152,9 @@ func (s Source) read(b platform.Board, get loader) (platform.Result, error) {
 	case "links":
 		return s.links(b, body, get)
 	case "json":
-		out, err = rows(body, b.Tenant)
+		out, err = rows(body, b.Tenant, b.Token, s.JSONReview)
 	case "page":
-		out, err = inline(body, b.Token)
+		out, err = s.inline(ctx, body, b.Token, get)
 	}
 	if err != nil {
 		return platform.Result{}, err
@@ -185,27 +256,13 @@ func (s Source) links(b platform.Board, body []byte, get loader) (platform.Resul
 				continue
 			}
 			seen[p.SourceJobID] = true
-			if s.Known != nil && s.Known(&p) {
-				p.NeedsDetail = true // reuse the stored body in the crawl pipeline
-			} else {
-				if attempts >= MaxDetails || s.TakeDetail != nil && !s.TakeDetail() {
-					out.Truncated = true
-					continue
-				}
-				attempts++
-				detail, err := get(p.ApplyURL)
-				if err != nil {
-					var status *httpclient.StatusError
-					if errors.As(err, &status) && (status.Status == 404 || status.Status == 410) || errors.Is(err, ErrMissingFile) {
-						out.Truncated = true
-						continue
-					}
-					return platform.Result{}, err
-				}
-				if !proveDetail(&p, detail, list.fromSlug[p.SourceJobID]) {
-					out.Truncated = true
-					continue
-				}
+			ok, err := s.loadDetail(&p, list.fromSlug[p.SourceJobID], get, &attempts)
+			if err != nil {
+				return platform.Result{}, err
+			}
+			if !ok {
+				out.Truncated = true
+				continue
 			}
 			out.Postings = append(out.Postings, p)
 		}
@@ -218,3 +275,30 @@ func (s Source) links(b platform.Board, body []byte, get loader) (platform.Resul
 }
 
 var ErrMissingFile = errors.New("detail absent from saved files")
+
+func (s Source) loadDetail(p *platform.Posting, strict bool, get loader, attempts *int) (bool, error) {
+	if s.Known != nil && s.Known(p) {
+		p.NeedsDetail = true
+		return true, nil
+	}
+	if !s.reserve(attempts) {
+		return false, nil
+	}
+	body, err := get(p.ApplyURL)
+	if err != nil {
+		var status *httpclient.StatusError
+		if errors.As(err, &status) && (status.Status == 404 || status.Status == 410) || errors.Is(err, ErrMissingFile) {
+			return false, nil
+		}
+		return false, err
+	}
+	return proveDetail(p, body, strict), nil
+}
+
+func (s Source) reserve(attempts *int) bool {
+	if *attempts >= MaxDetails || s.Budget != nil && s.Budget.used.Add(1) > MaxDetails {
+		return false
+	}
+	*attempts++
+	return true
+}

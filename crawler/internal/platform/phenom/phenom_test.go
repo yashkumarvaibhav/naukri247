@@ -279,3 +279,25 @@ func TestPhenomJobPrefixCanonical(t *testing.T) {
 		t.Fatal(page)
 	}
 }
+
+func TestRepostedPhenom(t *testing.T) {
+	p, ok := (job{ID: "R-700", Requisition: "R-700", Title: "Data Engineer", PostedDate: "2026-09-29"}).posting("https://larkpond.example/job/")
+	if !ok {
+		t.Fatal("list row")
+	}
+	err := applyDetail([]byte(`<script type="application/ld+json">{"@type":"JobPosting","identifier":"R-700","title":"Data Engineer","description":"Build cloud tooling","datePosted":"2026-11-25"}</script>`), p.ApplyURL, &p)
+	if err != nil || p.PostedAt == nil || p.PostedAt.Format("2006-01-02") != "2026-09-29" || !strings.Contains(p.DateEvidence, "reposted") {
+		t.Fatal(err, p)
+	}
+}
+
+func TestEmbeddedAndMarkupRepost(t *testing.T) {
+	const markup = `<script type="application/ld+json">{"@type":"JobPosting","identifier":"Q-990","title":"QA Engineer","description":"Design test plans","datePosted":"2026-11-25"}</script>`
+	for _, tc := range []struct{ id, want string }{{"Q-990", "2026-09-29"}, {"Q-991", "2026-11-25"}} {
+		p := platform.Posting{Title: "QA Engineer", SourceJobID: "Q-990", RequisitionID: "Q-990"}
+		body := markup + `<script>phApp.ddo={"jobDetail":{"status":200,"data":{"job":{"jobId":"` + tc.id + `","reqId":"Q-990","postedDate":"2026-09-29","postingStatus":"OPEN","visibilityType":"External"}}}};</script>`
+		if err := applyDetail([]byte(body), "https://birchpond.example/job/Q-990", &p); err != nil || p.PostedAt == nil || p.PostedAt.Format("2006-01-02") != tc.want {
+			t.Fatal(err, p)
+		}
+	}
+}

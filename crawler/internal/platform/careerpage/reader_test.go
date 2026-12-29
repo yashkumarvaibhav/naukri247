@@ -308,13 +308,13 @@ func TestJSONExtendedPatterns(t *testing.T) {
 	if r.Postings[0].Title != "Backend – Engineer" {
 		t.Fatalf("expected decoded entity title, got %q", r.Postings[0].Title)
 	}
-	if r.Postings[1].Title != "Platform Engineer" || r.Postings[1].ApplyURL != "https://lilac.example/careers" || !r.Postings[1].SharedApply || r.Postings[1].PostedAt == nil || r.Postings[1].Locations[0].Text != "Pune" || r.Postings[1].Locations[0].Country != "India" {
+	if r.Postings[1].Title != "Platform Engineer" || r.Postings[1].ApplyURL != "https://lilac.example/careers" || !r.Postings[1].SharedApply || r.Postings[1].PostedAt != nil || r.Postings[1].Locations[0].Text != "Pune" || r.Postings[1].Locations[0].Country != "India" {
 		t.Fatalf("posting 1: %+v", r.Postings[1])
 	}
 	if r.Postings[2].Department != "Cloud, Infra" || len(r.Postings[2].Locations) != 2 || r.Postings[2].ApplyURL != "https://lilac.example/careers" || !r.Postings[2].SharedApply {
 		t.Fatalf("posting 2: %+v", r.Postings[2])
 	}
-	if r.Postings[3].ApplyURL != "https://lilac.example/careers" || !r.Postings[3].SharedApply || r.Postings[3].PostedAt == nil {
+	if r.Postings[3].ApplyURL != "https://lilac.example/careers" || !r.Postings[3].SharedApply || r.Postings[3].PostedAt != nil {
 		t.Fatalf("posting 3: %+v", r.Postings[3])
 	}
 
@@ -948,5 +948,115 @@ func TestJobPostingStringControls(t *testing.T) {
 				t.Fatalf("accepted=%v description=%q", ok, p.DescriptionHTML)
 			}
 		})
+	}
+}
+
+func TestJSONReviewDoesNotTrustDerivedIdentity(t *testing.T) {
+	const id = "https://lilac.example/jobs/42"
+	const fallback = `{"url":"/jobs/42","title":"Software Engineer","datePosted":"2024-01-02"}`
+	const explicit = `{"id":"` + id + `","title":"Software Engineer","url":"/jobs/42","datePosted":"2024-01-02"}`
+	for _, tc := range []struct {
+		body      string
+		duplicate bool
+	}{
+		{fallback, false}, {explicit + "," + fallback, true}, {fallback + "," + explicit, true},
+	} {
+		review := JSONReview{Selected: map[string]bool{id: true}}
+		result, err := (Source{JSONReview: &review}).read(board("json"), func(string) ([]byte, error) {
+			return []byte(`{"hasMore":true,"jobs":[` + tc.body + `]}`), nil
+		})
+		if err != nil || len(result.Postings) != 1 || !result.Truncated || result.Postings[0].SourceJobID != id || review.Direct(id) || review.Duplicate(id) != tc.duplicate {
+			t.Fatalf("derived ID accepted or reader changed: %+v, %v", result, err)
+		}
+	}
+}
+
+func TestJSONLandingProof(t *testing.T) {
+	stage := "positive"
+	defer func() {
+		if t.Failed() {
+			fmt.Printf("::error title=%s::Landing reader assertion failed during %s\n", t.Name(), stage)
+		}
+	}()
+	const row = `{"id":"ENG-7341","requisition_id":"R-234","title":"Software Engineer","location":"Pune","description":"Build our platform.","url":"https://lilac.example/careers","publishedAt":"2024-01-02T00:00:00Z"}`
+	read := func(raw, id string) (JSONReview, platform.Posting) {
+		t.Helper()
+		review := JSONReview{Selected: map[string]bool{id: true}, CheckLanding: true}
+		result, err := (Source{JSONReview: &review}).read(board("json"), func(url string) ([]byte, error) {
+			if url != base {
+				t.Fatalf("unexpected detail %s", url)
+			}
+			return []byte(`{"hasMore":true,"datePosted":"2024-01-02T00:00:00Z","jobs":[` + raw + `]}`), nil
+		})
+		if err != nil || !result.Truncated || len(result.Postings) != 1 || !result.Postings[0].SharedApply || result.Postings[0].RequisitionID != "" {
+			t.Fatal("reader changed", result, err)
+		}
+		return review, result.Postings[0]
+	}
+	const id = "ENG-7341"
+	landing := board("json").Tenant
+	review, p := read(row, id)
+	if review.LandingRequisition(p, landing) != "R-234" || !review.LandingInstant(p) {
+		t.Fatal("lost direct evidence")
+	}
+	for _, pair := range [][2]string{
+		{"publishedAt", "updatedAt"}, {"publishedAt", "date"},
+		{"00:00:00Z", "00:00:00.0000001Z"}, {"00:00:00Z", "00:00:00.0000000001Z"},
+		{"2024-01-02T00:00:00Z", "Yesterday"}, {"2024-01-02T00:00:00Z", "02/01/2024"},
+		{"publishedAt", `postedAt":"Yesterday","publishedAt`},
+		{"publishedAt", `modifiedAt":"2024-01-02T00:00:00Z","publishedAt`},
+		{"publishedAt", `createdAt":"2024-01-01T00:00:00Z","publishedAt`},
+		{`"2024-01-02T00:00:00Z"`, `{"value":"2024-01-02T00:00:00Z"}`},
+		{"Build our platform.", "Posted: 2024-01-03"},
+		{`,"publishedAt":"2024-01-02T00:00:00Z"`, ""},
+	} {
+		stage = "date " + pair[1]
+		review, p = read(strings.Replace(row, pair[0], pair[1], 1), id)
+		if review.LandingInstant(p) {
+			t.Fatal("non-direct or ambiguous evidence", pair)
+		}
+	}
+	for _, pair := range [][2]string{
+		{`"url":"https://lilac.example/careers",`, ""}, {"careers", "careers?utm_source=other"},
+		{`"requisition_id":"R-234",`, ""}, {"R-234", "ENG-7341"},
+		{"publishedAt", `publishedAt":"2024-01-31","publishedAt`},
+		{"publishedAt", `published_at":"2024-01-31","publishedAt`},
+	} {
+		stage = "identity " + pair[0]
+		review, p = read(strings.Replace(row, pair[0], pair[1], 1), id)
+		if review.LandingRequisition(p, landing) != "" {
+			t.Fatal("unreliable record accepted", pair)
+		}
+	}
+	stage = "derived key"
+	generated := strings.Replace(row, `"id":"ENG-7341","requisition_id":"R-234",`, "", 1)
+	_, p = read(generated, id)
+	review, p = read(generated, p.SourceJobID)
+	if review.LandingRequisition(p, landing) != "" || review.Direct(p.SourceJobID) {
+		t.Fatal("generated key accepted")
+	}
+	for _, key := range []string{p.SourceJobID, "software-engineer", "SoftwareEngineer", "software-engineer-1", "software_engineer_1", "job-software-engineer-71204", landing, "R-234"} {
+		review, p = read(strings.Replace(row, id, key, 1), key)
+		if review.LandingRequisition(p, landing) != "" {
+			t.Fatal("reusable key accepted", key)
+		}
+	}
+}
+
+func TestPublicationTextDoesNotAdmitRowsOrChangeCardKeys(t *testing.T) {
+	thin := map[string]any{"title": "Software Engineer", "description": "Posted on:\n21st July, 2024"}
+	if _, ok := row(thin, base, false); ok {
+		t.Fatal("a text fallback admitted a thin record")
+	}
+	const first = "<h2>Software Engineer</h2><p>Requirements: Java. Apply now</p>"
+	const second = "<h2>Software Engineer</h2><p>Requirements: Go. Apply now</p><p>Posted on: 21st July, 2024</p>"
+	r := parse(t, "page", first+second, nil)
+	reportRoster(t, &r)
+	if len(r.Postings) != 2 {
+		t.Fatal(r)
+	}
+	a, b := r.Postings[0], r.Postings[1]
+	if !a.SharedApply || !b.SharedApply || b.SourceJobID != digest(a.SourceJobID, clean(b.DescriptionPlain)) {
+		t.Fatal("date text changed the existing key", a.SourceJobID, b.SourceJobID)
 	}
 }

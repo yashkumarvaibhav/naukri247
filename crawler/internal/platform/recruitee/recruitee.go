@@ -239,7 +239,8 @@ type offer struct {
 	Status            string  `xml:"status"`
 	PublishedAt       string  `xml:"published-at"`
 	PublishedAtUnder  string  `xml:"published_at"`
-	CreatedAt         string  `xml:"created-at"`
+	CreatedAt         string  `xml:"createdAt"`
+	CreatedAtUnder    string  `xml:"created_at"`
 	Department        string  `xml:"department"`
 	CompanyName       string  `xml:"company-name"`
 	CompanyNameUnder  string  `xml:"company_name"`
@@ -318,21 +319,23 @@ func (o offer) posting(host string) (platform.Posting, string, bool, error) {
 	remote, hybrid, onsite := flag(o.Remote), flag(o.Hybrid), flag(pick(o.OnSite, o.OnSiteUnder))
 	html, plain := description(o.Description.Raw, o.Requirements.Raw)
 	p := platform.Posting{
-		SourceJobID:      id,
-		Title:            title,
-		Department:       strings.TrimSpace(o.Department),
-		Locations:        o.locations(remote),
-		ApplyURL:         link,
-		PostedAt:         publishedAt(pick(o.PublishedAt, o.PublishedAtUnder)),
+		SourceJobID: id,
+		Title:       title,
+		Department:  strings.TrimSpace(o.Department),
+		Locations:   o.locations(remote),
+		ApplyURL:    link,
+
 		DescriptionHTML:  html,
 		DescriptionPlain: plain,
 		Workplace:        workplace(remote, hybrid, onsite),
 	}
+	p.OfferParsedDate("recruitee.published-at", o.PublishedAt, publishedAt(o.PublishedAt))
+	p.OfferParsedDate("recruitee.published_at", o.PublishedAtUnder, publishedAt(o.PublishedAtUnder))
 	if code := pick(o.Employment, o.EmploymentUnder); parse.JobType(code, "", "") != "unknown" {
 		p.Employment = code
 	}
-	// created-at is not the publication time. A missing published-at stays unset.
-	_ = o.CreatedAt
+	p.OfferDate("recruitee.createdAt", o.CreatedAt)
+	p.OfferDate("recruitee.created_at", o.CreatedAtUnder)
 	return p, name, true, nil
 }
 
@@ -464,13 +467,13 @@ func description(body, requirements string) (string, string) {
 }
 
 func publishedAt(s string) *time.Time {
-	if t := platform.ParseTime(s); t != nil {
+	if t := platform.PublicationTime(s); t != nil {
 		return t
 	}
 	s = strings.TrimSpace(s)
 	for _, layout := range []string{"2006-01-02 15:04:05 UTC", "2006-01-02 15:04:05 -0700"} {
 		if t, err := time.Parse(layout, s); err == nil {
-			return &t
+			return platform.Publication(t)
 		}
 	}
 	return nil

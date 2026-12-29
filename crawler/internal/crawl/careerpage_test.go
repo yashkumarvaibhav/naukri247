@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -87,5 +89,238 @@ func TestCareerPageRefreshAndAdmission(t *testing.T) {
 		if sum, err := Run(context.Background(), options()); err != nil || sum.BoardsFailed != 1 {
 			t.Fatal(sum, err)
 		}
+	}
+}
+
+func TestCareerCardSecondPageStop(t *testing.T) {
+	for _, tc := range []struct {
+		reason      string
+		code        int
+		wantDetails int32
+	}{
+		{"challenged", 200, 2},
+		{"http_403", 403, 2},
+		{"http_429", 429, 2},
+		{"robots", 0, 1},
+		{"cancelled", 0, 2},
+		{"retry_after_too_long", 503, 2},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			var lists, details atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/robots.txt":
+					if tc.reason == "robots" {
+						_, _ = io.WriteString(w, "User-agent: *\nDisallow: /jobs/2\n")
+					}
+				case "/work":
+					lists.Add(1)
+					for i, title := range []string{"Data Engineer", "Backend Engineer", "Software Engineer"} {
+						_, _ = fmt.Fprintf(w, `<article><div><h3>%s</h3><p>Location: Pune</p><p>Full time</p><p>Maintain the bronze queue.</p></div><div><a href="/jobs/%d">Apply</a></div></article>`, title, i+1)
+					}
+				case "/jobs/1":
+					details.Add(1)
+					_, _ = io.WriteString(w, "<h1>Data Engineer</h1>")
+				case "/jobs/2":
+					details.Add(1)
+					if tc.reason == "cancelled" {
+						cancel()
+						<-r.Context().Done()
+						return
+					}
+					if tc.code == 0 {
+						t.Error("requested disallowed page")
+						return
+					}
+					w.Header().Set("Content-Type", "text/html")
+					w.Header().Set("Retry-After", "99999")
+					w.WriteHeader(tc.code)
+					if tc.reason == "challenged" {
+						_, _ = io.WriteString(w, "<html><title>Just a moment...</title></html>")
+					}
+				default:
+					t.Errorf("unexpected request %s", r.URL.Path)
+				}
+			}))
+			defer srv.Close()
+			fake := &fakeApply{}
+			var out strings.Builder
+			b := seed.Board{Company: "Violet Works", Domain: "violet.example", Platform: platform.CareerPage, Site: "page", Token: "https://violet.example/work", IndiaBased: true}
+			sum, err := Run(ctx, Options{Client: httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000, Sleep: func(context.Context, time.Duration) error { return nil }}), Applier: fake, Out: &out, Seeds: []seed.Board{b}, BaseURL: srv.URL})
+			if err != nil || lists.Load() != 1 || details.Load() != tc.wantDetails || len(sum.Deferred429)+len(sum.DeferredRobots) != 0 {
+				t.Fatalf("lists=%d details=%d err=%v output=%s", lists.Load(), details.Load(), err, out.String())
+			}
+			if tc.reason == "cancelled" {
+				if fake.applied != 0 || sum.BoardsOK != 0 || sum.BoardsFailed != 1 || len(sum.Failures) != 1 || sum.Failures[0].Reason != "cancelled" || !strings.Contains(out.String(), "status=cancelled") {
+					t.Fatalf("applied=%d failures=%v output=%s", fake.applied, sum.Failures, out.String())
+				}
+				return
+			}
+			if fake.applied != 1 || len(fake.failed) != 0 || sum.BoardsOK != 1 || sum.BoardsFailed != 0 ||
+				sum.Seen != 3 || sum.New != 3 || !fake.run.CatalogRefresh || len(fake.run.Boards) != 1 ||
+				fake.run.Boards[0].Outcome != "ok" || fake.run.Boards[0].New != 3 {
+				t.Fatalf("listing changed: %s records=%v output=%s", sum.String(), fake.run.Boards, out.String())
+			}
+			wantFailures, wantChallenges := 1, 0
+			if tc.reason == "robots" {
+				wantFailures = 0
+			}
+			if tc.reason == "challenged" {
+				wantChallenges = 1
+			}
+			if len(sum.Failures) != wantFailures || sum.Challenged != wantChallenges ||
+				sum.Platforms[b.Platform].Challenged != wantChallenges ||
+				!strings.Contains(out.String(), "detail_issue="+tc.reason) {
+				t.Fatalf("%s failures=%v output=%s", sum.String(), sum.Failures, out.String())
+			}
+			if wantFailures == 1 && (sum.Failures[0].Reason != tc.reason ||
+				!strings.Contains(sum.Failures[0].Note, "list read, job pages refused") ||
+				!strings.Contains(out.String(), sum.Failures[0].Note)) {
+				t.Fatalf("%s failures=%v output=%s", sum.String(), sum.Failures, out.String())
+			}
+		})
+	}
+}
+
+func TestCardStopSharedWithLatePass(t *testing.T) {
+	var details atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			_, _ = io.WriteString(w, "User-agent: *\nDisallow: /jobs/blocked\n")
+		case "/work", "/later":
+			id := "blocked"
+			if r.URL.Path == "/later" {
+				id = "open"
+			}
+			_, _ = fmt.Fprintf(w, `<article><h3>Data Engineer</h3><p>Location: Pune</p><p>Full time</p><a href="/jobs/%s">Apply</a></article>`, id)
+		case "/jobs/open":
+			details.Add(1)
+		default:
+			t.Errorf("unexpected path %s", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	ctx := platform.WithBaseURL(context.Background(), srv.URL)
+	opt := Options{Client: httpclient.New(httpclient.Options{HostRPS: 1000, Sleep: func(context.Context, time.Duration) error { return nil }}), careerDetails: new(sync.Map)}
+	for i, domain := range []string{"violet.example", "violet.example", "iris.example"} {
+		path := "/work"
+		if i > 0 {
+			opt.latePass = true
+			path = "/later"
+		}
+		b := seed.Board{Company: domain, Domain: domain, Platform: platform.CareerPage, Site: "page", Token: "https://" + domain + path, IndiaBased: true}
+		r := crawlOne(ctx, opt, b, nil)
+		if !r.ok || r.retryErr != nil || details.Load() != []int32{0, 0, 1}[i] {
+			t.Fatalf("pass %d: %s details=%d", i, r.line, details.Load())
+		}
+	}
+}
+
+func TestCardCooldownReport(t *testing.T) {
+	b := seed.Board{Company: "Iris", Platform: platform.CareerPage, Token: "https://iris.example/work", Site: "page"}
+	err := &httpclient.FamilyCooldownError{Family: "iris", Status: 429}
+	failure, note := cardDetailReport(b, fmt.Errorf("second detail: %w", err))
+	if failure.Reason != "iris_cooldown" || !strings.Contains(note, "detail_issue=iris_cooldown") {
+		t.Fatal(failure, note)
+	}
+}
+
+func TestCareerCardRequestTimeouts(t *testing.T) {
+	for _, twice := range []bool{false, true} {
+		t.Run(fmt.Sprintf("twice=%t", twice), func(t *testing.T) {
+			titles := []string{"Data Engineer", "Backend Engineer", "Software Engineer"}
+			var lists, details atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/robots.txt":
+					return
+				case "/work":
+					lists.Add(1)
+					for i, title := range titles {
+						_, _ = fmt.Fprintf(w, `<article><div><h3>%s</h3><p>Location: Pune</p><p>Full time</p><p>Maintain the bronze queue.</p></div><div><a href="/jobs/%d">Apply</a></div></article>`, title, i+1)
+					}
+				case "/jobs/1", "/jobs/2", "/jobs/3":
+					details.Add(1)
+					if r.URL.Path == "/jobs/2" || twice && r.URL.Path == "/jobs/1" {
+						<-r.Context().Done()
+						return
+					}
+					title := titles[0]
+					if r.URL.Path == "/jobs/3" {
+						title = titles[2]
+					}
+					_, _ = fmt.Fprintf(w, `<main><h1>%s</h1><p>Location: Mumbai</p><p>Experience: 4-6 years</p><p>Responsibilities: Build reliable payment systems and maintain Go services for %s.</p></main>`, title, title)
+				default:
+					t.Errorf("unexpected path %s", r.URL.Path)
+				}
+			}))
+			defer srv.Close()
+			client := httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000, Timeout: 150 * time.Millisecond})
+			b := seed.Board{Company: "Saffron Labs", Domain: "saffron.example", Platform: platform.CareerPage, Site: "page", Token: "https://saffron.example/work", IndiaBased: true}
+			fake := &fakeApply{}
+			var out strings.Builder
+			sum, err := Run(context.Background(), Options{Client: client, Applier: fake, Out: &out, Seeds: []seed.Board{b}, BaseURL: srv.URL})
+			want := int32(3)
+			if twice {
+				want = 2
+			}
+			if err != nil || lists.Load() != 1 || details.Load() != want || sum.BoardsOK != 1 || sum.BoardsTruncated != 0 ||
+				sum.Challenged != 0 || len(sum.Failures) != 0 || len(fake.postings) != 3 || !fake.run.CatalogRefresh ||
+				strings.Contains(out.String(), "detail_issue=timeout") != twice {
+				t.Fatalf("lists=%d details=%d err=%v %s failures=%v output=%s", lists.Load(), details.Load(), err, sum.String(), sum.Failures, out.String())
+			}
+			for _, p := range fake.postings {
+				wantDetail := !twice && p.Title != titles[1]
+				if strings.Contains(p.Plain, "payment systems") != wantDetail || strings.Contains(p.Plain, "bronze queue") == wantDetail {
+					t.Errorf("%s: want detail=%t got %q", p.Title, wantDetail, p.Plain)
+				}
+			}
+		})
+	}
+}
+
+type deferredCards struct{ fakeApply }
+
+func (f *deferredCards) DetailWaiting(context.Context, int64) ([]string, error) {
+	return f.last.DetailWaiting, nil
+}
+
+func TestCareerServerStopAndResume(t *testing.T) {
+	var requests []string
+	var mu sync.Mutex
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			return
+		case "/work":
+			for i := range 5 {
+				_, _ = fmt.Fprintf(w, `<article><h3>Data Engineer %d</h3><p>Location: Pune</p><p>Requirements: Build data pipelines with SQL and Python.</p><a href="/jobs/%d">Apply</a></article>`, i, i)
+			}
+		default:
+			mu.Lock()
+			defer mu.Unlock()
+			requests = append(requests, r.URL.Path)
+			if len(requests) <= 3 {
+				w.WriteHeader(522)
+			}
+		}
+	}))
+	defer srv.Close()
+	b := seed.Board{Company: "Iris", Domain: "iris.example", Platform: platform.CareerPage, Site: "page", Token: "https://iris.example/work", IndiaBased: true}
+	fake := new(deferredCards)
+	for i := range 2 {
+		var out strings.Builder
+		sum, err := Run(context.Background(), Options{Client: httpclient.New(httpclient.Options{HostRPS: 1000, UserAgent: version.UserAgent}), Applier: fake, Out: &out, Seeds: []seed.Board{b}, BaseURL: srv.URL})
+		if err != nil || sum.BoardsOK != 1 || sum.BoardsTruncated != 0 || len(sum.Failures) != 0 || sum.Challenged != 0 || strings.Contains(out.String(), "detail_issue=server") != (i == 0) || len(fake.last.DetailWaiting) != 2*(1-i) {
+			t.Fatal(i, err, sum.String(), out.String(), fake.last.DetailWaiting)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if got := strings.Join(requests, ","); got != "/jobs/0,/jobs/1,/jobs/2,/jobs/3,/jobs/4,/jobs/0,/jobs/1,/jobs/2" {
+		t.Fatal(got)
 	}
 }

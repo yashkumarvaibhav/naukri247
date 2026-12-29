@@ -350,8 +350,78 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   sections end at the next job heading. JSON fields belong to one row. Require a source title,
   duties or requirements and an application route. Take location only from the job, then apply
   CR-5. Use a detail address, row ID or stable title and location hash. A shared landing page
-  cannot establish a CR-8 match. Apply CR-2 and refuse redirects. Only explicit vacancy-free
+  cannot establish a CR-8 match. Apply CR-2. Refuse redirects except for the single
+  canonical card hop below. Only explicit vacancy-free
   notices count as empty. Unreadable lists fail and incomplete observations cannot confirm absence.
+
+  **Career card details (CR-1, CR-2, CR-3, CR-7, CR-8).** In `page` mode the list
+  establishes the opening. Preserve its title, listing identity and inline fallback
+  before enriching it. Reuse an established direct address to distinguish same-title
+  jobs. A shared list address cannot identify a posting. Keep fragment, script and
+  same-page actions inline. A title link, whole card, empty overlay with local facts,
+  Apply or description link can identify a same-origin detail. Keep its query. Prefer
+  Details when Apply leads elsewhere. Group repeated renderings of one card and skip
+  common destinations, forms, login, downloads and off-origin targets.
+
+  An optional job page may redirect once to the same HTTPS site with the same
+  path and query. Allow a final slash change, a www change or an HTTPS upgrade.
+  Never downgrade or switch jobs. Reject a list, home page or second redirect.
+  Send the second request through the same client with a separate budget slot,
+  robots check, pacing and signing. Use the final address only on proof.
+
+  Ignore filter options, category and state tiles, rotating words, description
+  captions and counts or units before a bracketed role. Prefer a role heading
+  over metadata next to an action. A short title can also stand on its own
+  beside local years and place. Each accordion item owns its header facts
+  (including a place before its title) and its entire content. A shared
+  application route suffices. Email actions, downloads and local View More
+  switches supply no job URL.
+
+  A description can extend a separate card only with a unique control or an
+  unambiguous title match in a panel. Never pair a section with itself or
+  another job title. A directly controlled dialog may use a regional prefix
+  in its caption when it has no independent job facts or application action.
+  Keep the first position and longest text of repeated renderings. Match
+  featured cards to rows across final slash, www and HTTP/HTTPS variants,
+  using only an independently eligible same-origin link for a read. Conflicting
+  places, experience, dates, links or independent duties distinguish jobs.
+  A location label can span lines or include “of posting” or “of work”. Take
+  only a recognizable place. If detail metadata supplies none, keep the list
+  location. Apply the same check to structured job page locations.
+
+  Require the same title and actual work or qualifications outside forms and related
+  jobs. Ignore case, layout spacing, quotes and dash style. Treat an ampersand like
+  “and”. Preserve distinguishing words, levels and technical symbols such as + and #.
+  A generic career heading may be supplemented by the document title, breadcrumb or
+  a smaller heading. Short technology labels require local job facts. Substantive
+  prose under a matching primary heading can describe the work without a duties
+  heading. Reject conflicting jobs, list replays, service pitches, expired notices
+  and identical responses observed for different titles. Only a proved detail can
+  supply replacement text, location, experience or publication evidence.
+
+  Keep the inline text and list URL on negative proof. Cache the completed decision
+  by list signature. Transport failures and deferrals remain retryable. Retain a
+  previously proved detail for the same address on transient failure. When a unique
+  anchor encloses the title and card, its URL can stand on its own if the page
+  cannot be read. CR-2 protections stop further detail reads without discarding
+  observed page jobs. All reads use the existing client and shared 40-detail cap.
+  A refusal closes that employer's remaining detail budget for the run, including
+  late retries. It never schedules a list retry. Only cancellation or expiry of
+  the board context passed to `Fetch` aborts enrichment for context reasons.
+  With a live board, a single optional request timeout (including host pacing)
+  leaves that job retryable and the reader continues. On the second timeout
+  for the employer in one run, stop further details across boards and late passes.
+  Log `detail_issue=timeout` without a failure or challenge. Preserve the list
+  and any proved details. A fresh crawl starts with a fresh budget.
+  After a job page returns 5xx or a connection fails, leave about five seconds
+  before the employer's next detail request. Continue honoring Retry-After and
+  the existing refusal and timeout rules. After three consecutive server or
+  connection errors, close the employer's remaining detail budget across passes.
+  Keep the list successful and report only `detail_issue=server`. Put unattempted
+  listing IDs first on the next crawl using the existing board queue. Preserve
+  the original list order in the result.
+  Unreadable or incomplete lists and required `links` details retain their existing
+  CR-9 and CR-17 safeguards.
 
   **Oracle Recruiting and SAP SuccessFactors.** Migration 042 admits `oracle` and
   `successfactors`. Oracle seeds use a host under `oraclecloud.com` as token and the public
@@ -409,24 +479,186 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Space requests at least one second apart per host and serialize the Oracle family with
   the same minimum gap.
 
-  **02c-5 Ashby posting date (D-112):** Use the public Ashby board's `publishedAt` as the source's
-  last-publication time. A missing or invalid source date remains unstated. Keep first-seen and
-  last-confirmed dates separate. A valid full refresh can fill existing null dates without changing
-  canonical IDs, first seen, or alerts' new-listing window. A 304 remains a source confirmation.
-  **02c-15 Freshteam, Zoho Recruit and Keka posting dates:** Freshteam's public JobPosting
-  `datePosted` is the absolute UTC timestamp `YYYY-MM-DD hh:mm:ss UTC`. Zoho Recruit's publication
-  date is `Date_Opened` when the public list or the matching public detail record includes it as a
-  calendar date. Keka's publication date is `publishedOn`. A missing value, an unparseable value, and
-  a year-1 sentinel stay unstated. Do not turn a relative age into a publication date. A normal crawl
-  fills a null date only from a response it already reads: the list, or a detail page fetched for a
-  new or changed listing. An already-known Freshteam or Zoho listing with no date does not add a
-  detail request on a normal crawl. `naukri247 crawl --recover-publication-dates` is the bounded pass
-  that omits `If-None-Match` and reads those detail pages. An ordinary failure of that optional page
-  does not mark the board truncated. A rate, robots or challenge response still stops the board. A
-  truncated or failed board does not confirm closure. A recovered date fills only a null canonical
-  `posted_at` and the search date, without changing canonical IDs, first seen, a date already stored,
-  source confirmation, or alerts' new-listing window. A later response that omits the date or repeats
-  a sentinel does not clear or replace a known date. A 304 remains a source confirmation.
+  **Publication dates (CR-3, CR-7, CR-9, CR-17, owner correction 2026-12-27).**
+  Preserve all posting evidence accepted at 302ecc5. Use explicit structured job and feed
+  fields, job-local labels, then clear posting labels in the title or description. For
+  differing explicit days on one verified job keep the earliest and mark `+reposted`.
+  Equal instants are one observation. Do not merge ambiguous identities. Ashby's documented
+  RFC3339 `publishedAt` retains precedence. A regular Ashby crawl can still preserve a later
+  last-publication day in the raw compatibility field as in 302ecc5. It is flagged
+  `after_first_seen`, excluded from all three eligibility flags, and cannot authorize a
+  later recovery write. No creation timestamp has this exception.
+  Keep the earlier defensible observation on subsequent refreshes. A proved original
+  publication for the same job can replace a creation fallback even if it falls later,
+  subject to the first-seen guard. A later Ashby last-publication or a winning field
+  marked `+reposted` without original evidence cannot advance that fallback.
+  `original.*+reposted` retains the explicit original. A later original claim cannot
+  displace a true earlier posting. On equal instants prefer original provenance.
+  A creation-only repeat cannot demote a verified posting. The owner confirms a
+  whole day immediately below the matching title or first in its metadata row (Path Infotech),
+  the job record’s own `createdAt` / `created_at` (including Lever and career pages) as Posted fallbacks.
+  Preserve their provenance. No general creation, edit, joining, deadline, copyright or
+  discovery timestamp is a publication. Never borrow another job's or a shared page's date.
+  Require one matching detail for page `article:published_time` or `datePublished`.
+  On an ordinary career detail, a brand heading can precede the matching job
+  heading. A visible label and adjacent value inside a disclosure form one
+  field. A short date in the adjacent value may have substantial template
+  indentation. Bound the raw input separately and require the padded date
+  to occupy one intact text node and line. A two-cell title row matching
+  the selected role can establish scope for that table alone. Reject
+  competing titles, unrelated sections, hidden text, deadline fields
+  and ambiguous numeric order. A delimited job code
+  can precede the label but supplies no identity. A bare multipart numeric
+  JOB code requires hyphens between parts, an explicit separator and the
+  complete posting label and unambiguous day-first date on the same line.
+  Keep extra inline label evidence out of section grouping and duplicate
+  keys. Never recover a scoped HTML date from a flattened or cached description.
+  For a top-level WordPress REST job under `/wp-json/wp/v2/` require publish status, type,
+  link, date and modified. Use UTC date_gmt or the local date day, never modified.
+
+  Preserve Freshteam JobPosting UTC datePosted, Zoho Date_Opened on the selected record,
+  Keka publishedOn, Workday posting start and existing locale rules. Ambiguous slashes
+  need corroboration. Reject sentinels, future dates and new fills later than first seen
+  in India except the raw Ashby rule above. Compare a verified instant to first_seen_at
+  itself and a calendar day to the first-seen day. Leave established dates intact on omissions,
+  invalid observations and 304s. The old `crawl --recover-publication-dates` remains a
+  crawl. No new ordinary detail requests. Keep failures, pacing, expiry, confirmation,
+  holds, identity and alerts independent of date recovery.
+
+  **Ages supersede EX-A3.** Resolve a job-specific posted/published age once against
+  the observation. Never substitute a 304, backfill time or current clock for a missing
+  historic observation. Today, yesterday, minute, hour and day ages give approximate
+  India days. Week, month and year ages retain their reporting unit. An approximate year or month
+  supplies only a period. For example “Posted 3 years ago” observed during 2026 IST
+  supplies `2023` and never a January 1 date. A number with a plus
+  sign gives only `online_since`. An age cannot overwrite an absolute date. Do not
+  convert an age into a timestamp, a listing event or an alert. No archive lookup.
+
+  **SQL contract for cards, search and matching (048).** Join
+  `jobs.published_job_dates d ON d.id=p.id` from `jobs.published_jobs`,
+  `jobs.published_matching_jobs` or `jobs.published_ready_matching_jobs`. Use
+  `d.id=q.job_id` for crawler-side `jobs.job_search q`. This security-barrier
+  view returns one row per visible job. Keep current columns, filters and grants on the
+  existing views. Migration 048 leaves the companion private until the API rollout
+  adds this view and function to its access policy. The jobs owner then grants only the
+  following permissions. Keep existing reads until both installation and grants are confirmed.
+
+  ```sql
+  GRANT EXECUTE ON FUNCTION jobs.creation_day_threshold() TO naukri247_api;
+  GRANT SELECT (id,date_kind,date_source,date_value,date_precision,approximate,
+                first_seen_at,publication_instant,observed_at,after_first_seen,creation_cluster,
+                raw_posted_at,effective_posted_at,posted_within_eligible,freshness_eligible,newness_eligible,date_period)
+    ON jobs.published_job_dates TO naukri247_api;
+  ```
+
+  | Column | Type | Meaning |
+  |---|---|---|
+  | id | bigint | Canonical job ID |
+  | date_kind | text | `posted` (Posted), `online_since` (Online since at least, evidence of existence only), `first_seen` (First seen by us) |
+  | date_source | text | Evidence field or label, `legacy.posted_at` for unverified history, `first_seen_at` for discovery. Treat as an open vocabulary. |
+  | date_value | date nullable | Display day. Asia/Kolkata for instants, legacy timestamps, discovery and observation-based days. Preserve employer calendar dates literally. NULL for months and years. |
+  | date_period | text nullable | YYYY-MM for month precision or YYYY for year precision. Preserve employer periods literally. Derive relative periods in Asia/Kolkata. NULL otherwise. Never append a day. |
+  | date_precision | text | `instant`, `day`, `week`, `month`, `year` or `unknown` for historical stamps. Display only the supplied precision. |
+  | approximate | boolean | True for rounded ages, including lower bounds. False does not confer instant precision. |
+  | first_seen_at | timestamptz | Original discovery, independent of every other field. Use for new-job alerts. |
+  | publication_instant | timestamptz nullable | Only for an absolute posted instant. Never reconstruct one from a day or an age. |
+  | observed_at | timestamptz nullable | Observation anchoring a relative age. No recalculation at read time. |
+  | after_first_seen | boolean | Stored posting day later than discovery in India. Surface for review without clearing history. |
+  | creation_cluster | boolean | True only for verified creation-only evidence in a possible employer system move. Overrides raw Posted to Online since at least. |
+  | raw_posted_at | timestamptz nullable | Preserved absolute value including clustered creation dates and legacy rows. |
+  | effective_posted_at | timestamptz nullable | Raw value only when eligible for posting filters. Includes exact calendar days encoded at UTC midnight. |
+  | posted_within_eligible | boolean | Required for posting date windows. Compare against effective_posted_at only. |
+  | freshness_eligible | boolean | Required for freshness scores and boosts. No substitution of listed_at or discovery when false. |
+  | newness_eligible | boolean | Required for new-job labels and alerts. Still use original first_seen_at, never a repair or publication time. |
+
+  **Historical dates at the 048 cutover.** The predecessor for this migration is
+  `b040d92`. Capture only affected evidence in private source and job snapshots.
+  Keep every raw value. Do not equate an unchanged list, an equal day or an old
+  source link with proof of a particular field. Use indexed lookups on the saved
+  identities and matching stamps. A live verified fact overrides the snapshot.
+  Undo restores the original facts, including NULL, so the same snapshot applies again.
+
+  Workday formerly stored both literal postedOn values and the list clock minus
+  a displayed age, including 30+ days. Neither the label nor its observation
+  survived. Withhold unproved source stamps and evaluate the canonical stamp
+  separately, even when the current source stamp differs or is absent. Retain
+  raw values and show original first discovery with all three flags false.
+  A 304, midnight, an equal timestamp on another risky reader or a repeated
+  relative label cannot prove publication. Independent matching publication
+  evidence still protects the canonical date. On a fresh read, check the
+  identity and discovery guards above before accepting an absolute field
+  such as Workday posting start. Never backdate an observation to explain history.
+
+  Greenhouse formerly used only updated_at. Without independent publication proof,
+  show first seen for these edits. Career JSON mixed publication, creation, generic
+  dates and edit aliases. Unresolved JSON rows use first seen pending a bounded
+  reader preview. Keep page and links evidence including single-role heading days
+  and metadata. An independent matching publication protects the canonical job.
+  Lever formerly used only createdAt in milliseconds. Attribute a canonical creation
+  only for concordant Lever sources with positive identity and exact timestamp
+  evidence before discovery. Count those jobs once with new creation-only jobs
+  on the same IST day. A mixed or unproved origin cannot cast a creation vote.
+  See the [cutover and recovery rules](reports/posting-dates-all.md#historical-cutover)
+  for the checks, private reasons, preview actions and limits.
+
+  A raw stamp with no reliable link to an edit-capable reader or Workday stays legacy evidence.
+  An unknown or absent precision gets the same inclusive clock cutoff as
+  an instant. A stamp after discovery is ineligible even on the same India
+  day. Only an explicit literal day may use UTC midnight later than discovery
+  on that day. Keep `after_first_seen` as the India day comparison. Use
+  `coalesce(effective_posted_at, first_seen_at)` for listing recency without
+  conferring posting eligibility. Never infer a time from a literal date
+  or partial period. For timestamps, 18:29:59 UTC and 18:30:00 UTC fall on consecutive
+  India days. The search column retains its legacy UTC encoding. Public day comparisons
+  use date_value and eligibility, never the UTC search day.
+
+  **Eligibility invariant (D-238 to D-240).** Each of the three flags equals
+  `effective_posted_at IS NOT NULL`. A first-seen result, rounded estimate, online-since
+  bound, late day or creation cluster cannot qualify. A retained non-late legacy posting keeps
+  its raw timestamp and unknown precision unless its origin is proved. Discovery alone never provides eligibility.
+  An eligible date is necessary for newness. The original discovery window still applies.
+
+  **Rollout order.** Apply crawler migrations through the final 048 before starting
+  a writer or recovery binary built here. The migration creates the private companion.
+  Update the role allowlist and grant the permissions above as the jobs owner in the
+  coordinated API rollout. Verify the API role can read the named columns and cannot read
+  base tables, creation_clusters or publication_undo. Only then enable the join and
+  eligibility predicates. Do not enable clustered recovery ahead of compatible readers.
+  The migration runner skips versions already recorded. An intermediate development
+  copy of 048 must not be used as a release migration.
+
+  **Possible system moves.** The initial reviewable threshold is
+  `jobs.creation_day_threshold() = 5` distinct canonical job IDs per `jobs.jobs.company_id`
+  per Asia/Kolkata creation day. Count only verified creation-only winners across the stored
+  catalogue, including other boards and held rows. Duplicate links count once. Explicit
+  postings neither count nor change kind. The group is evaluated at read time, independent
+  of ingestion order, preview cursor or 40-row limit. The fifth qualifying identity changes
+  all five effective kinds immediately. Once the threshold is reached, canonical
+  expiry transfers the departing creation-only member's contribution to a private
+  employer-day count, capped at the threshold. A source disappearing while another
+  source still supports that job adds nothing. Expiry therefore cannot make the
+  remaining members new. A correction or a guarded recovery undo changes the live
+  evidence without adding expiry credit. It can reverse an erroneous classification.
+  Preview and publication both use `jobs.creation_day_counts`. The stored aggregate
+  has no job ID, content or link and is removed with the employer.
+  Do not classify a legacy timestamp by coincidence. Require job-level proof and reject
+  creation instants after first observation, including later on the same day.
+  Clustered creation dates retain date_value, source, precision and raw_posted_at.
+  Their publication_instant and effective_posted_at are NULL and all three flags false.
+  No time window, freshness or newness may use raw dates directly. This applies to **both**
+  matching views, published cards and search. Existing projections and job_search.posted_on
+  remain raw for compatibility. Join the companion by ID even on the ready path. The API
+  must consume these flags before enabling the exception in production. An older binary
+  cannot distinguish a clustered stamp. Do not substitute a date when the flag is false.
+
+  Only absolute Posted evidence populates `posted_at`, `source_posted_at` and UTC
+  `posted_on`. A date-only value keeps the existing midnight UTC encoding.
+  Do not sort or trigger alerts on approximate facts. `listed_at` remains
+  `COALESCE(posted_at,first_seen_at)`. Migration 048 adds nullable `date_fact jsonb`
+  on jobs and job_sources without rewriting base rows. Excluded legacy edits remain
+  raw historical values and cannot serve as an effective posting. No provenance can be inferred from
+  an old midnight value. See [bounded recovery and undo](reports/posting-dates-all.md).
+
   **02c-6 Zoho description recovery (D-113):** Use a usable description from the public board
   record when available. Eligible retained listings with missing text may fetch the original
   robots-allowed detail page through the bounded crawler detail flow. Verify the specific listing's
@@ -848,6 +1080,13 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   platform, board identity and reason (such as `challenged`, `workday_challenge_stop`, `http_403`, `http_404`, `timeout`,
   `empty_portal`, `invalid_portal` or a family cooldown). Workday and Zoho Recruit identities include the site.
   `--report PATH` includes per-platform `Challenged` board counts and per-board HTTP attempts and duration.
+  For optional career card pages, report a refusal in the board line and
+  `Failures` with the note “list read, job pages refused”. Use `challenged`,
+  `http_403`, `http_429`, the family cooldown or `retry_after_too_long`.
+  Count challenges in the run and platform totals. A robots exclusion only adds
+  `detail_issue=robots` to the board line. The list still determines board
+  success, closing, stored counts and freshness. Thus `Failures` can include
+  detail refusals beyond the number of failed boards.
   A pending robots or rate-limit retry discards partial decision and JSONL rows.
   The final attempt supplies the diagnostics.
   The summary line includes `challenged=N`. Optional `HEALTHCHECKS_PING_URL`.

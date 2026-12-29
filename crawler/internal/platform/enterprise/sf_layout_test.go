@@ -99,3 +99,28 @@ func TestSFBrandPlaceBeforePlainFields(t *testing.T) {
 		t.Fatalf("%v %+v", err, p.Locations)
 	}
 }
+
+func TestSFPublicationTextDay(t *testing.T) {
+	for _, tc := range []struct{ lang, suffix, value, want string }{
+		{"en-GB", "-en_US", "03-04-2024", "2024-04-03"},
+		{"en-US", "-en_IN", "03-04-2024", "2024-03-04"},
+		{"", "-en_IN", "03-04-2024", "2024-04-03"},
+		{"", "", "03-04-2024", ""},
+		{"", "", "21-04-2024", "2024-04-21"},
+		{"", "", "21/Apr/2024", "2024-04-21"},
+		{"", "", "21st April, 2024", "2024-04-21"},
+	} {
+		p := platform.Posting{ApplyURL: "https://jobs.quill.test/job/Engineer/123" + tc.suffix + "/"}
+		data := `<h1>Engineer</h1><span class="joblayouttoken-label">Job Posting Date:</span><span lang="` + tc.lang + `">` + tc.value + `</span><div itemprop="description">Build tools</div>`
+		if err := htmlDetail([]byte(data), &p); err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		if p.PostedAt != nil {
+			got = p.PostedAt.Format("2006-01-02")
+		}
+		if got != tc.want {
+			t.Errorf("%+v got %q", tc, got)
+		}
+	}
+}
