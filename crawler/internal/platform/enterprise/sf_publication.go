@@ -120,6 +120,55 @@ func sfMask(n *dom.Node) {
 	n.FirstChild, n.LastChild = nil, nil
 }
 
+// A link inside a heading can identify the entire card, including dates
+// before the heading or in a different child. Walk bottom-up before any
+// script or field is read. A complete card consumes its own link so it
+// cannot exclude a neighbouring card or the enclosing detail.
+func (s sfDateScope) maskForeignCards(n *dom.Node, inCard bool) (foreign, selected bool) {
+	if s.blocked(n) || sfRelated(n) {
+		return false, false
+	}
+	if strings.EqualFold(attr(n, "role"), "navigation") ||
+		n.Data == "a" && (strings.EqualFold(attr(n, "rel"), "next") || strings.EqualFold(attr(n, "rel"), "prev")) {
+		sfMask(n)
+		return false, false
+	}
+	// Only a title link or explicit job URL owns sibling fields. An
+	// ordinary next/previous link still has the existing local scope.
+	if s.foreignLink(n) {
+		return strings.EqualFold(attr(n, "itemprop"), "url") ||
+			strings.EqualFold(text(n), s.job.Title), false
+	}
+	card := n.Data == "article" || n.Data == "li" || n.Data == "tr" ||
+		slices.Contains(strings.Fields(attr(n, "class")), "job-card") ||
+		strings.HasSuffix(attr(n, "itemtype"), "/JobPosting")
+	children := 0
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type != dom.ElementNode {
+			continue
+		}
+		children++
+		other, own := s.maskForeignCards(c, (inCard || card) && !selected)
+		foreign = foreign || other
+		selected = selected || own
+	}
+	if n.Data == "h1" && !foreign && strings.EqualFold(text(n), s.job.Title) {
+		selected = true
+	}
+	if !foreign || selected {
+		return false, selected
+	}
+	// Inside an explicit card, a heading and location can share a wrapper
+	// with the date outside it. Otherwise use the nearest grouping element
+	// with sibling fields, skipping single-child title wrappers.
+	group := !inCard && children > 1 && (n.Data == "div" || n.Data == "section")
+	if !card && !group {
+		return true, false
+	}
+	sfMask(n)
+	return false, false
+}
+
 // The detail's non-date fields have already been extracted. Restrict all
 // date passes to this DOM, including the fallback HTML and state readers.
 func (s sfDateScope) prune(root *dom.Node, jobs *sfStructuredDates) {
@@ -181,6 +230,7 @@ func (s sfDateScope) prune(root *dom.Node, jobs *sfStructuredDates) {
 
 func sfDetailDates(doc *dom.Node, p *platform.Posting, address string) {
 	scope := sfScope(p, address)
+	scope.maskForeignCards(doc, false)
 	var jobs sfStructuredDates
 	scope.prune(doc, &jobs)
 	p.ScopedDates = true
