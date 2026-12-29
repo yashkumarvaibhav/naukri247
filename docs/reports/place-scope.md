@@ -9,11 +9,11 @@ that structured slash fields and restrictions were lost, `TestStateContext` acce
 `Remote - TS/SCI clearance required`, and `TestTownStateContext` accepted
 `Example Town, MH; Germany` and `Canada | Example Town, KA`.
 
-Fix commit `5f8f6701` is pushed; its CI run is [52636632466](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52636632466).
-That run was cancelled by the subsequent comparison-matrix push `bce68c4d`. A final filter
-refinement keeps bare Remote/Hybrid markers intact unless the segment also denotes a place or
-scope; the expanded matrix and this refinement are being validated on the latest push.
-RulesVersion remains 7.
+Final code SHA `fe31da207fb6b9d28f5354fb9a7bd3c47a297c71` passed all six required crawler
+jobs in [run 52637370966](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52637370966):
+`crawler / build`, `crawl`, `lint`, `other`, `samples`, and `store`. Intermediate runs
+`52636632466` and `52637145939` were cancelled by later pushes, not failures. RulesVersion
+remains 7.
 
 ## Place-text fusion · 2026-12-30
 
@@ -44,6 +44,15 @@ offices, both global/anywhere orders, `US only`, foreign-only/Europe remote reje
 home-based/repeated worldwide wording. Existing Mexico/US-town and unknown-Indian-town tests
 remain intact. RulesVersion stays at 7. The own-page stored-list trace below remains valid:
 this change is confined to the filter and does not change its inputs or crawl flow.
+
+## Current verification
+
+- `gofmt -w crawler/internal/filter/location.go crawler/internal/filter/place_scope_test.go`
+- `git diff --check`
+- No local builds or tests were run. GitHub Actions run `52637370966` passed all six jobs
+  listed above on the final code SHA `fe31da207fb6b9d28f5354fb9a7bd3c47a297c71`.
+- The report's own-page trace was not changed; filter inputs and the crawl/detail flow are
+  unchanged. No open issues.
 
 ## Decision
 
