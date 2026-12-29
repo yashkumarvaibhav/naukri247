@@ -576,7 +576,7 @@ func remoteScope(low, structured string, countries map[string]bool) int {
 	if structured != "" || narrowerAsia.MatchString(low) || clearance.MatchString(low) {
 		return -1
 	}
-	if apacOffice(low, countries) {
+	if apacOffice(low, countries) || apacTimeZones(low) {
 		return 3
 	}
 	if len(countries) > 0 || len(findCountries(low)) > 0 || hasForeignPlace(low) {

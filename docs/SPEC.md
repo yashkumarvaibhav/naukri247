@@ -637,11 +637,14 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   India” limits the whole label. A separate office imposes no such restriction.
   One Indian place or one remote alternative open to India suffices. An Indian city can
   share a list with a foreign country, and an APAC remote label can accompany an APAC
-  office. A country-specific remote requirement still governs.
+  office. A remote list joining APAC or Asia with a country in that region by “or”,
+  “and” or a comma retains the region. Regional time zones that include India qualify
+  alone or in a list with other regions. A country-specific remote requirement still
+  governs, including a requirement to reside there.
   A limit after “anywhere” governs eligibility, including comma-separated limits.
   India and APAC/Asia qualify. A narrower foreign region does not. Worldwide scope requires an
   unrestricted work location statement, including home-based wording, repeated global/anywhere
-  tokens, and a remote-work suffix. “Global” and “world” inside an office, company, park or street
+  tokens, and a remote or hybrid work mode joined to the worldwide wording. “Global” and “world” inside an office, company, park or street
   name supply no worldwide evidence. Recognised foreign cities (including common Mexico and US
   office towns, after hyphen/spacing normalisation), states and countries block the employer
   fallback even without a work-mode word, including a bare remote marker beside that office.

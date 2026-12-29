@@ -8,7 +8,12 @@ import (
 // Match whole scope statements. After removing workplace wording and punctuation,
 // any remaining qualifier must be accounted for, even an unfamiliar place name.
 var scopeWords = regexp.MustCompile(`[^a-z0-9\p{L}]+`)
-var remoteLabel = regexp.MustCompile(`\b(?:home[- ]based|(?:fully |100 |work )?remote(?:ly)?(?: work)?|work from home|wfh)\b`)
+
+const remoteWording = `(?:home[- ]based|(?:fully |100 |work )?remote(?:ly)?(?: work)?|work from home|wfh)`
+
+// Consume a conjunction only when it joins a mode. Other qualifiers must
+// still pass the whole-label check (e.g. "worldwide or hybrid in France").
+var workModeLabel = regexp.MustCompile(`\b(?:(?:and|or) )?(?:hybrid(?: work)?|` + remoteWording + `)(?: (?:and|or))?\b`)
 var worldToken = regexp.MustCompile(`^(?:anywhere|worldwide|world|wide|global|globally)$`)
 var worldSynonyms = regexp.MustCompile(`^(?:anywhere|worldwide|global|globally)(?: (?:anywhere|worldwide|global|globally))*$`)
 var worldLabel = regexp.MustCompile(`^(?:(?:(?:work|working) )?(?:from )?anywhere(?: (?:in |around |across |on )?(?:the )?(?:whole )?(?:world|globe|earth))?|` +
@@ -24,7 +29,7 @@ func normalizePlace(low string) string {
 }
 
 func worldwide(low string) bool {
-	words := remoteLabel.ReplaceAllString(normalizePlace(low), " ")
+	words := workModeLabel.ReplaceAllString(normalizePlace(low), " ")
 	var collapsed []string
 	for _, field := range strings.Fields(words) {
 		if len(collapsed) > 0 && worldToken.MatchString(field) && collapsed[len(collapsed)-1] == field {
@@ -51,6 +56,10 @@ func placeAlternatives(loc Loc) []string {
 	}
 	low := strings.ToLower(loc.Text)
 	if excludesIndia.MatchString(normalizePlace(low)) || scopeLimit.MatchString(low) || clearance.MatchString(low) {
+		return nil
+	}
+	// A slash can join regions sharing a time-zone and remote label.
+	if apacTimeZones(low) {
 		return nil
 	}
 	parts := strings.FieldsFunc(low, func(r rune) bool { return strings.ContainsRune("/;|", r) })
@@ -91,6 +100,59 @@ const apacPlaces = `sydney|melbourne|brisbane|perth|adelaide|auckland|wellington
 
 var apacPlace = regexp.MustCompile(`\b(?:` + apacPlaces + `)\b`)
 
+// A regional list can put the remote label on either end, or supply
+// it as a structured flag. Require complete region and country names so
+// "Japan (APAC)" and residence requirements remain country-specific.
+var regionJoin = regexp.MustCompile(`,|\b(?:or|and)\b`)
+var regionName = regexp.MustCompile(`^(?:apac|(?:south )?asia(?: pacific)?)$`)
+var remotePrefix = regexp.MustCompile(`^` + remoteWording + `(?: (?:in|within|across|from))?\b`)
+var remoteSuffix = regexp.MustCompile(`\b` + remoteWording + `$`)
+
+func withoutRemoteLabel(low string) string {
+	label := remotePrefix.ReplaceAllString(normalizePlace(low), "")
+	return strings.TrimSpace(remoteSuffix.ReplaceAllString(label, ""))
+}
+
+func regionAndCountry(low string) bool {
+	region, country := false, false
+	for _, part := range regionJoin.Split(low, -1) {
+		name := withoutRemoteLabel(part)
+		switch {
+		case name == "":
+			continue
+		case regionName.MatchString(name):
+			region = true
+		case apacCountry(canonicalCountry(name)):
+			country = true
+		default:
+			return false
+		}
+	}
+	return region && country
+}
+
+// Match the complete list of time zones. An APAC time zone mentioned
+// alongside a required work country does not override that requirement.
+const zoneRegion = `(?:apac|asia(?: pacific)?|south asia|emea|eu|europe|americas?|(?:north|south|latin) america|latam|africa|middle east|anz|oceania)`
+const zonePart = zoneRegion + `(?: time ?zones?)?`
+
+var regionalZones = regexp.MustCompile(`^` + zonePart + `(?: (?:and |or )?` + zonePart + `)*$`)
+
+func apacTimeZones(low string) bool {
+	if !strings.Contains(low, "zone") || !asiaRegion.MatchString(low) {
+		return false
+	}
+	return regionalZones.MatchString(withoutRemoteLabel(low))
+}
+
+func apacCountry(code string) bool {
+	switch code {
+	case "SG", "AU", "JP", "CN", "PH", "ID", "MY", "VN", "TH", "HK", "TW", "PK", "BD", "LK", "NP", "NZ", "KR":
+		return true
+	}
+	return false
+}
+
 // A regional remote label can accompany an APAC office. A country alone
 // or a country-qualified remote statement does not grant regional scope.
 var regionalRemote = regexp.MustCompile(`\b(?:remote (?:apac|asia)|(?:apac|asia|asia pacific) remote)\b`)
@@ -101,18 +163,20 @@ func apacOffice(low string, countries map[string]bool) bool {
 		return false
 	}
 	label := normalizePlace(low)
-	// "Office in" locates the office, while "work in" limits the worker.
-	if !regionalRemote.MatchString(label) || scopeLimit.MatchString(label) || countryLimit.MatchString(strings.ReplaceAll(label, "office in ", "office ")) {
+	if scopeLimit.MatchString(label) {
 		return false
 	}
 	for code := range countries {
-		switch code {
-		case "SG", "AU", "JP", "CN", "PH", "ID", "MY", "VN", "TH", "HK", "TW", "PK", "BD", "LK", "NP", "NZ", "KR":
-		default:
+		if !apacCountry(code) {
 			return false
 		}
 	}
-	return len(countries) > 0 || apacPlace.MatchString(label)
+	if len(countries) > 0 && regionAndCountry(low) {
+		return true
+	}
+	// "Office in" locates the office, while "work in" limits the worker.
+	return regionalRemote.MatchString(label) && !countryLimit.MatchString(strings.ReplaceAll(label, "office in ", "office ")) &&
+		(len(countries) > 0 || apacPlace.MatchString(label))
 }
 
 // Place-only vocabulary. Keep it separate from the title and description rules.

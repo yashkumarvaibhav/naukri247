@@ -2,6 +2,14 @@
 
 ## Progress
 
+Tests-first `afd149ea755a43b7a2c9227ec727cc540021fb26` failed in
+[52638504957 · crawler / other](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52638504957/job/162894126556).
+`TestPlaceScopeComparison` found 131 differences against main in 388 cases,
+including dropped “Remote - Japan or APAC”. `TestJoinedRemoteScope` lost
+“APAC or Singapore (Remote)” and “Hybrid or Worldwide”. All main outcomes
+matched the temporary witness. Removed it after verification. The fix handles
+region lists, shared time-zone labels and joined modes. Awaiting CI.
+
 Resumed at `cbca2549` for joined region and country names, regional time zones
 and worldwide work modes. Added synthetic tests first. The comparison includes
 40 additional locations under each employer country. Restored the temporary
@@ -71,15 +79,15 @@ CR-3 and CR-4 govern refresh and detail selection. CR-6 title rules are unchange
 
 ## Comparison with main b040d921
 
-`TestPlaceScopeComparison` checks 154 synthetic locations for both Indian and
+`TestPlaceScopeComparison` checks 194 synthetic locations for both Indian and
 non-Indian employers. The outcome is drop, unknown, India (including the
 plain-remote employer fallback), APAC or worldwide. The comparison covers
 eligibility and remote scope. Separate tests check canonical cities, codes and
 mode. The tests-first commit ran the same rows through main's decision functions
 with renamed references. Shared lookup helpers were unchanged at that commit.
 
-The table below lists all 69 intended changes out of 308 employer/location
-combinations. The other 239 retain main's outcome. Each “both” row applies to both
+The table below lists all 81 intended changes out of 388 employer/location
+combinations. The other 307 retain main's outcome. Each “both” row applies to both
 employer countries. Structured fields are empty except where stated.
 
 | Employer | Text and fields | Main → v7 | Count |
@@ -94,6 +102,28 @@ employer countries. Structured fields are empty except where stated.
 | Indian | `Remote / London`, `Guadalajara \| Remote`, `Remote; Cupertino` | India → drop | 3 |
 | Both | `Hyderabad, Pakistan`, `Kochi, Japan`, `Punjab, Pakistan` | India → drop | 6 |
 | Both | Each of `Worldwide / London`, `Remote worldwide \| Berlin`, `Anywhere; Paris`, `Global anywhere` with either Country FR or City London | worldwide → drop | 16 |
+| Both | `Remote EMEA or APAC time zones, must reside in Germany`, `Remote APAC or Singapore - Singapore only`, `Remote - East Asia time zones` | APAC → drop | 6 |
+| Both | `APAC and Japan remote excluding India` | India → drop | 2 |
+| Both | `Worldwide or hybrid in France` | worldwide → drop | 2 |
+| Both | `Remote APAC or Australia` with Country AU | APAC → drop | 2 |
+
+### Joined wording since cbca2549
+
+These 40 new rows each run with both employer countries. All 308 previous
+outcomes are retained. The last four difference rows above cover the 12 new
+cases where a restriction or structured country takes precedence over main.
+
+| New cases | Example | Expected outcome | Count |
+|---|---|---|---:|
+| Region and member country, both orders, including structured remote | Remote – Japan or APAC | APAC | 24 |
+| Single and shared regional time zones | Remote – EMEA / APAC time zones | APAC | 20 |
+| Worldwide with a work mode | Hybrid or remote – worldwide | worldwide | 16 |
+| Foreign country or time zones outside India | Remote – North America timezones | drop, same as main | 8 |
+| Restrictions and structured country | Remote APAC or Australia with Country AU | drop, differs from main | 12 |
+
+`TestJoinedRemoteScope` checks both orders, all three country-list joiners,
+retained country codes and remote versus hybrid work mode. `TestJoinedRemoteLimits`
+checks restrictions and structured overrides for both employers.
 
 ## Decision
 
@@ -172,6 +202,7 @@ step with `go test -timeout=25m -race` over the selected packages. No local test
 
 | Commit | Command | Result |
 |---|---|---|
+| afd149ea | `gh run watch 52638504957 --interval 20 --exit-status` | Other failed on joined wording. |
 | cdf97038 | `gh run watch 52637000538 --interval 25 --exit-status` | Success, six of six jobs. Verified with `gh run view 52637000538 --json workflowName,status,conclusion,headBranch,headSha,url,jobs`. |
 | 310d406b | `gh run watch 52636513397 --interval 20 --exit-status` | Other failed on city retention and APAC office wording. Next push cancelled samples, crawl and store. |
 | a5b7610b | `gh run watch 52635624546 --interval 20 --exit-status` | Other failed. Next push cancelled store and crawl. |
