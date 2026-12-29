@@ -167,6 +167,7 @@ func cardHeading(root *html.Node, title string) (cardEvidence, bool) {
 // A blank label or a row of metadata above a form is not a description.
 // Unlabelled work needs a matching primary heading and substantive prose.
 func (e cardEvidence) duties(text string) bool {
+	text = dutyText(text)
 	if actionDuties(text) {
 		return true
 	}

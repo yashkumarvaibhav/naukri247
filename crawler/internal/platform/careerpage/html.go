@@ -49,7 +49,7 @@ func ignored(n *html.Node) bool {
 	case "script", "style", "svg", "noscript", "footer", "address", "nav", "head", "template", "aside", "select", "datalist", "optgroup":
 		return true
 	}
-	return chrome.MatchString(attr(n, "class") + " " + attr(n, "id") + " " + attr(n, "role"))
+	return chrome.MatchString(attr(n, "class")+" "+attr(n, "id")+" "+attr(n, "role")) || isUIChrome(n)
 }
 
 func walk(n *html.Node, visit func(*html.Node) bool) {
@@ -64,7 +64,7 @@ func walk(n *html.Node, visit func(*html.Node) bool) {
 func visible(n *html.Node) string {
 	var buf strings.Builder
 	walk(n, func(v *html.Node) bool {
-		if ignored(v) {
+		if ignored(v) || v.Type == html.ElementNode && v.Data == "form" {
 			return false
 		}
 		if v.Type == html.TextNode {
@@ -131,6 +131,12 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 	visit = func(n *html.Node) bool {
 		if split && s.name != "" && n.Type == html.ElementNode && n.Data == "script" {
 			s.scripts = append(s.scripts, n)
+			return false
+		}
+		if n.Type == html.ElementNode && n.Data == "form" {
+			if !isNonApplyForm(n) && (hasAction(n) || formHasAction(n)) {
+				s.action = true
+			}
 			return false
 		}
 		if ignored(n) || n.Type == html.ElementNode && n.Data == "header" && attr(n, "role") == "banner" {
@@ -457,7 +463,7 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 		}
 		text := strings.TrimSpace(s.body.String())
 		locs := s.locations
-		hasEvidence := duties.MatchString(text) || experienceCue.MatchString(text) || jobTypeCue.MatchString(text) || len(locs) > 0
+		hasEvidence := duties.MatchString(dutyText(text)) || experienceCue.MatchString(text) || jobTypeCue.MatchString(text) || len(locs) > 0
 		link := s.card.link
 		if link == "" && (!hasEvidence || (!s.card.optional && !pageApply && !s.action && !apply.MatchString(text))) {
 			out.Truncated = true
@@ -849,7 +855,7 @@ func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, o
 	// A card action can itself lead to the application page. Optional
 	// destinations still need the exact title and actual duty content.
 	hasDetailApply := optional || apply.MatchString(text) || s.action || asideHasAction(root)
-	hasDuties := duties.MatchString
+	hasDuties := func(s string) bool { return duties.MatchString(dutyText(s)) }
 	if optional {
 		if servicePitch.MatchString(text) {
 			return false

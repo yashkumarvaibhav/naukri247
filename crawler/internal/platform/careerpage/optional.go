@@ -148,6 +148,7 @@ func stopOptional(err error) bool {
 
 // An empty section heading above an application form is not a description.
 func actionDuties(text string) bool {
+	text = dutyText(text)
 	match := duties.FindStringIndex(text)
 	if match == nil {
 		return false
