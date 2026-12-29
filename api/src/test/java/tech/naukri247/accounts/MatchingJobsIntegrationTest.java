@@ -1834,7 +1834,12 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   private void comparePlans(
-      StringBuilder plans, String full, String membership, String listed, Object[] binds, int size) {
+      StringBuilder plans,
+      String full,
+      String membership,
+      String listed,
+      Object[] binds,
+      int size) {
     // Each shape goes first, second and last once. Keep every execution, including round one.
     var queries = List.of(full, membership, listed);
     var labels = List.of("Full ordinary", "Membership ordinary", "Listed ordinary");
