@@ -199,3 +199,52 @@ func TestSFNestedSameTitleCard(t *testing.T) {
 		})
 	}
 }
+
+func TestSFPlainLocationWrapper(t *testing.T) {
+	const title = `<h1>Software Engineer</h1>`
+	const own = `<time itemprop="datePosted" datetime="2024-05-16"></time>`
+	const link = `<a href="/job/Software-Engineer/99/">Software Engineer</a>`
+	const group = `<div>` + link + `<span>Pune</span></div>`
+	const field = `<span data-careersite-propertyid="postingStartDate">2020-01-02</span>`
+	const after = `<div>` + group + field + `</div>`
+	const before = `<div>` + field + group + `</div>`
+	const current = `<div><div><a href="/job/Engineer/7-en_GB/">Software Engineer</a><span>Delhi</span></div>` + own + `</div>`
+	for _, tc := range []struct {
+		name, body string
+		dated      bool
+	}{
+		{"missing date after group", title + after, false},
+		{"missing date before group", title + before, false},
+		{"selected first date after group", title + own + after, true},
+		{"selected first date before group", title + own + before, true},
+		{"selected last date after group", title + after + own, true},
+		{"selected last date before group", title + before + own, true},
+		{"location before nested title", title + `<section><div><div>Pune</div><h3>` + link + `</h3></div><div><p>Posted on 2020-01-02</p></div></section>`, false},
+		{"month", title + `<div>` + group + `<meta itemprop="datePosted" content="2020-01"></div>`, false},
+		{"separate cards selected first", title + `<section>` + current + after + `</section>`, true},
+		{"separate cards selected last", title + `<section>` + before + current + `</section>`, true},
+		{"separate undated card", title + `<section>` + group + current + `</section>`, true},
+		{"navigation", title + `<div><nav>` + group + `</nav>` + own + `</div>`, true},
+		{"navigation after", title + `<div>` + own + `<div role="navigation">` + group + `</div></div>`, true},
+		{"heading after group", `<div>` + group + title + own + `</div>`, true},
+		{"hidden group", title + `<div><div hidden>` + group + `</div>` + own + `</div>`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := platform.Posting{Title: "Software Engineer", SourceJobID: "7", ApplyURL: "https://jobs.fable.test/job/Engineer/7/"}
+			if err := htmlDetail([]byte(tc.body+`<p itemprop="description">Build tools</p>`), &p); err != nil {
+				t.Fatal(err)
+			}
+			f := p.ResolveDate(time.Time{})
+			if !tc.dated {
+				if f != nil || p.PostedAt != nil {
+					t.Errorf("job 7 borrowed job 99 evidence: %+v %v", f, p.PostedAt)
+				}
+				return
+			}
+			want := platform.DateFact{Kind: "posted", Source: "sf.datePosted", Date: "2024-05-16", Precision: "day"}
+			if f == nil || *f != want || p.PostedAt == nil || p.PostedAt.UTC().Format(time.RFC3339) != "2024-05-16T00:00:00Z" {
+				t.Errorf("selected day lost or contaminated: %+v %v", f, p.PostedAt)
+			}
+		})
+	}
+}
