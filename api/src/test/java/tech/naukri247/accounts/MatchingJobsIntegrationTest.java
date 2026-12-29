@@ -3554,6 +3554,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         "\"experienceMin\":0,\"experienceMax\":1,\"locations\":[],\"remoteIndia\":false";
     var off = new ArrayList<Long>();
     var on = new ArrayList<Long>();
+    var warmup = new long[2];
+    var originals = new ArrayList<Map<String, Object>>();
     for (int round = 0; round < 14; round++) {
       clock.advance(Duration.ofSeconds(61));
       boolean active = round % 2 == 1;
@@ -3564,6 +3566,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       var found = page(person, search(filters, null));
       long took = millisSince(start);
       if (round >= 2) (active ? on : off).add(took);
+      else warmup[round] = took;
+      originals.add(found);
       assertEquals(FIXTURE_CAP, ((Number) found.get("snapshotCount")).intValue());
       // Five aligned vectors, then saturated negative meaning. Every job is near and
       // 1.2 levels above the search, costing 9.6 points in addition to the shift.
@@ -3574,8 +3578,36 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     }
     long extra = Collections.min(on) - Collections.min(off);
     System.out.println("SCORING 2 For you 20000 ms off " + off + " on " + on + " extra " + extra);
-    assertTrue(extra <= 40, "extra " + extra + " ms");
-    measureJudgePages(person, filters);
+    // The judge replaces 400 vectors. Pin the final combined points before that full reload.
+    // Keep the original verdict even if the judge or the separate comparison also fails.
+    var pinned = new ArrayList<ScoreCost>(1);
+    assertAll(
+        () -> assertTrue(extra <= 40, "extra " + extra + " ms"),
+        () -> {
+          var doc =
+              Profiles.JSON.readTree(
+                  db.queryForObject(
+                      "SELECT document::text FROM app.profiles WHERE user_id=?",
+                      String.class,
+                      person.id));
+          var day = LocalDate.now(clock);
+          var inputs =
+              MatchingFilters.parse(
+                  Profiles.JSON.readTree(search(filters, null)).path("filters"),
+                  doc.path("preferences"),
+                  ((Number) profiles.computed(doc, day).get("effectiveYears")).doubleValue(),
+                  day,
+                  catalog);
+          pinned.add(
+              new ScoreCost(
+                  matchingRead, scorer, person.id, Matching.ProfileSignals.fromDocument(doc),
+                  inputs, FIXTURE_CAP));
+        },
+        () -> measureJudgePages(person, filters),
+        () -> {
+          report("combined warmup ms [off, on] %s", Arrays.toString(warmup));
+          if (!pinned.isEmpty()) pinned.getFirst().compare(originals);
+        });
   }
 
   /** Keep MA-14 active for both arms. Page 16 crosses the 300 remaining Strong jobs. */

@@ -1973,3 +1973,11 @@ The two merge commits preserve the crawler and site histories above.
 | CR-7, CR-17, LJ-11 | Oracle offices and aliases, Phenom routes and dates, partial confirmation in crawl and store | `TestOracleOfficeTowns`, `TestPhenomInvalidPrefix`, `TestPhenomJobPrefixCanonical`, `TestRepostedPhenom`, `TestEmbeddedAndMarkupRepost`, `TestPartialListConfirmation` |
 | CR-7, LJ-14, AL-2 | 048 historical exclusions and discovery cutoff in the single-scan visibility view | `TestWorkdayHistoryBeforeFetchAnd304`, `TestPublicationViewDiscoveryBoundary`, `TestPartialJSONBulkCreation`, `TestPublicationVisibility` |
 | LJ-13/14, MA-6/7/9/14/15, UX §5 | Pinned age API and Worker, ordinary and ready publication order and saved-list age | `broadReadyPublicationBudget`, `meaningStaysWithinItsLimitsForTwentyThousandJobs`, Worker outage ordering, browser publication and connected API checks |
+
+## Combined scoring cost with publication evidence
+
+[Progress, samples and limits](reports/posting-dates-score-cost.md)
+
+| Requirements | API tests only | Evidence |
+|---|---|---|
+| LJ-14, MA-9, MA-14, MA-15 | `MatchingJobsIntegrationTest.measureCombinedPages`, `measureJudgePages`, `ScoreCost.compare` | Original HTTP and judge budgets, then both projections checked against the same 20,000 ordered confirmed postings, synthetic scores and page lookahead. |
