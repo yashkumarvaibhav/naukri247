@@ -2,6 +2,7 @@ package careerpage
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,7 +33,46 @@ func TestReadDetailPublicationFields(t *testing.T) {
 	const title = `<tr><th>Job Title</th><td>Data Engineer</td></tr>`
 	const other = `<tr><td>Job Title:</td><td>Cloud Architect</td></tr>`
 	const dateRow = `<tr><td>Posting Date</td><td>21-07-2024</td></tr>`
+	const ref = "JOB-123-45-678"
+	const posted = "Posted on: 21-07-2024"
+	const line = "<p>" + ref + " · " + posted + "</p>"
+	pad := "\n" + strings.Repeat(" \t", 1024)
+	disclosure := func(value string) string {
+		return `<details><summary>Overview</summary><div>Publication Date:</div><div>` + pad + value + pad + `</div></details>`
+	}
+	indented := disclosure("21-Jul-2024")
 	for _, tc := range []struct{ name, body, day string }{
+		{"indented disclosure", brand + indented, "2024-07-21"},
+		{"indented wrapper", brand + disclosure("<span>21-07-2024</span>"), "2024-07-21"},
+		{"over budget padding", brand + disclosure(strings.Repeat(" ", 128<<10)+"21-Jul-2024"), ""},
+		{"huge value", brand + disclosure("21-Jul-2024"+strings.Repeat("x", 128<<10)), ""},
+		{"multiline value", brand + disclosure("21 July\n2024"), ""},
+		{"fragmented value", brand + disclosure("<span>21 July</span>\n<span>2024</span>"), ""},
+		{"extra value", brand + disclosure("21-Jul-2024\n22-Jul-2024"), ""},
+		{"indented edit", brand + disclosure(`<span itemprop="dateModified">21-Jul-2024</span>`), ""},
+		{"indented hidden", brand + disclosure(`<span hidden>21-Jul-2024</span>`), ""},
+		{"indented ambiguous", brand + disclosure("03-04-2024"), ""},
+		{"indented invalid", brand + disclosure("31-Feb-2024"), ""},
+		{"bare job reference", brand + "<p>Posted yesterday</p>" + line, "2024-07-21"},
+		{"attached job reference", brand + "<div>JOB123-456 | Posted: 21-07-2024</div>", "2024-07-21"},
+		{"missing separator", brand + "<p>" + ref + " " + posted + "</p>", ""},
+		{"other prefix", brand + "<p>CASE-123-45-678 · " + posted + "</p>", ""},
+		{"bare numbers", brand + "<p>123-45-678 · " + posted + "</p>", ""},
+		{"single number", brand + "<p>JOB-123 · " + posted + "</p>", ""},
+		{"too many parts", brand + "<p>JOB-1-2-3-4-5 · " + posted + "</p>", ""},
+		{"oversized part", brand + "<p>JOB-123-123456789012345678901 · " + posted + "</p>", ""},
+		{"prose prefix", brand + "<p>See " + ref + " · " + posted + "</p>", ""},
+		{"prose suffix", brand + "<p>" + ref + " · " + posted + " for candidates</p>", ""},
+		{"split after label", brand + "<p>" + ref + " · Posted:\n21-07-2024</p>", ""},
+		{"split after reference", brand + "<div>" + ref + " · Posted:</div><div>21-07-2024</div>", ""},
+		{"ambiguous reference day", brand + "<p>" + ref + " · Posted: 03-04-2024</p>", ""},
+		{"invalid reference day", brand + "<p>" + ref + " · Posted: 31-02-2024</p>", ""},
+		{"edited reference", brand + "<p>" + ref + " · Updated: 21-07-2024</p>", ""},
+		{"hidden reference", brand + `<div style="display:none">` + line + "</div>", ""},
+		{"no identity", generic + line + indented, ""},
+		{"competing roles", brand + line + indented + "<h3>Senior Data Engineer</h3>", ""},
+		{"nested card", brand + "<article><h3>Cloud Architect</h3>" + line + indented + "</article>", ""},
+		{"other table", generic + "<table>" + other + "<tr><td>" + line + indented + "</td></tr></table>", ""},
 		{"disclosure", brand + field, "2024-07-21"},
 		{"secondary heading", `<h1>Careers</h1><h4>Data Engineer</h4><details><summary>Details</summary><div>Posted on</div><div>21-Sept-2024</div></details>`, "2024-09-21"},
 		{"split reference", brand + `<div>Job Code: 123-45-678 | Published on:</div><div>21-07-2024</div>`, "2024-07-21"},
@@ -57,7 +97,7 @@ func TestReadDetailPublicationFields(t *testing.T) {
 			r := parse(t, "links", list, map[string]string{url: "<main>" + tc.body + "<p>" + proof + "</p></main>"})
 			reportRoster(t, &r)
 			if r.Truncated || len(r.Postings) != 1 || r.Postings[0].Title != "Data Engineer" ||
-				r.Postings[0].ApplyURL != url || r.Postings[0].SharedApply || !r.Postings[0].ScopedDates {
+				r.Postings[0].ApplyURL != url || r.Postings[0].SourceJobID != url || r.Postings[0].SharedApply || !r.Postings[0].ScopedDates {
 				t.Fatal("detail selection changed")
 			}
 			checkReadDay(t, r.Postings[0], tc.day)
@@ -114,7 +154,7 @@ func TestReadCachedInlineBodyCannotSupplyDay(t *testing.T) {
 		}
 		saved = p
 		// A reused description has lost all its HTML job boundaries.
-		p.DescriptionPlain = "Job Code: 123-45-678 | Posted on: 21-07-2024"
+		p.DescriptionPlain = "Job Code: 123-45-678 | Posted on: 21-07-2024\nJOB-123-45-678 · Posted on: 21-07-2024"
 		checkReadDay(t, p, "")
 	}
 }
