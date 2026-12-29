@@ -1973,3 +1973,9 @@ The two merge commits preserve the crawler and site histories above.
 | CR-7, CR-17, LJ-11 | Oracle offices and aliases, Phenom routes and dates, partial confirmation in crawl and store | `TestOracleOfficeTowns`, `TestPhenomInvalidPrefix`, `TestPhenomJobPrefixCanonical`, `TestRepostedPhenom`, `TestEmbeddedAndMarkupRepost`, `TestPartialListConfirmation` |
 | CR-7, LJ-14, AL-2 | 048 historical exclusions and discovery cutoff in the single-scan visibility view | `TestWorkdayHistoryBeforeFetchAnd304`, `TestPublicationViewDiscoveryBoundary`, `TestPartialJSONBulkCreation`, `TestPublicationVisibility` |
 | LJ-13/14, MA-6/7/9/14/15, UX §5 | Pinned age API and Worker, ordinary and ready publication order and saved-list age | `broadReadyPublicationBudget`, `meaningStaysWithinItsLimitsForTwentyThousandJobs`, Worker outage ordering, browser publication and connected API checks |
+
+## Historical Lever creation votes · 2026-12-30
+
+| Requirements | Existing implementation | Synthetic evidence |
+|---|---|---|
+| CR-7, CR-8, LJ-14, EX-A3, EX-31 | 048 source and canonical snapshots, `creation_day_counts`, `published_job_dates` and store publication preview | [TestLegacyLeverConflicts](../crawler/internal/store/lever_conflicts_test.go) covers 18 pre-048 cases. A disputed legacy job casts zero votes alongside four or five verified peers. Concordant links count once. [Fixture failure 52605135204 and passing run 52606712236](reports/posting-dates-lever-conflicts.md) |
