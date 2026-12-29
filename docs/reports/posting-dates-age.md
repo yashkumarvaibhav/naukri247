@@ -2,6 +2,68 @@
 
 ## Progress
 
+### Saved list order
+
+2026-12-29 IST · Started clean on `task/posting-dates-age` at
+`a192f708115b944b0eff1f29d6e585484b99e651`. Pushed tests first at
+`a55b9f5364d2a53a73d9dcecc72a974e76f20636`.
+[Web 52544608789](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52544608789)
+failed four ordering assertions in 197 tests. The Worker returned raw-only
+IDs 2 and 9001 ahead of ID 1, which had explicit legacy evidence. IDs 9001
+and 1 shared the same clock down to the microsecond. The first page lost
+a confirmed employer day and a discovery date.
+[API 52544608773](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52544608773)
+was cancelled by branch concurrency when the fix was pushed.
+
+At `1ae85ab0b73f0b24e721dd195c7fa7855327cb20`, `queryJobs` computes one
+key per matching row using the same timestamp and publication checks as
+the label. Confirmed postings sort by descending UTC instant with the
+original fraction. Remaining valid facts sort by descending calendar value,
+so a day leads its month and a month leads its year. Missing or unusable
+evidence sorts last. Ties still use descending numeric IDs and the existing
+lexical fallback for preview IDs. Pagination returns the original objects.
+
+The fixture sends a jobs 503 through `handleRequest` with successful session
+and hidden-ID reads. A digest-checked file mixes ten-field and extended
+rows. Tests check two pages and a detail side list. The original precision
+tests now supply matching facts for their confirmed timestamps. Old files
+retain their clocks but cannot establish publication on their own. A strict
+catalog read still rejects malformed extended rows. This change cannot
+recover evidence or jobs omitted from a bounded export.
+
+[Web 52544851947](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52544851947)
+passed on the fix. All 197 unit tests passed, including the Worker outage
+test. Typecheck, build and private-output checks passed. The browser fixture
+step had 89 passes and 253 skips. Production fallback had four passes and
+the landing step had one.
+
+[API 52544851975](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52544851975)
+failed on the same fix. Of 376 tests, one failed with zero errors and zero
+skips. `MatchingJobsIntegrationTest.meaningStaysWithinItsLimitsForTwentyThousandJobs`
+failed in `measureCombinedPages` at line 3577 against the +40 ms limit.
+Actions reported the following measurements.
+
+```text
+SCORING 2 For you 20000 ms off [843, 810, 804, 1009, 879, 869] on [878, 859, 902, 881, 900, 877] extra 55
+org.opentest4j.AssertionFailedError: extra 55 ms ==> expected: <true> but was: <false>
+```
+
+The connected browser, catalog refresh, jobs-only outage and stopped-API
+steps were skipped. No workflow or job was rerun for the saved-order work.
+No API or timing threshold changed. Only Actions ran tests and builds.
+Pushed with `git push origin HEAD:refs/heads/task/posting-dates-age`.
+Used `gh run list`, `gh run view`, Actions job results via `gh api` and
+the following watches. The final docs-only push is outside both task
+workflows' path filters.
+
+```sh
+gh run watch 52544608789 --interval 10 --exit-status
+gh run watch 52544851947 --interval 30 --exit-status
+gh run watch 52544851975 --interval 90 --exit-status
+```
+
+### Earlier display fix
+
 2026-12-29 IST · Resumed at `99b6e147cee2984e49b15e3550ce39fcd90b5046`.
 Web 52520477470 and API accounts 52520477481 passed on that base only.
 Kept the interrupted browser changes and pushed the new tests before the fix.
@@ -69,7 +131,7 @@ API, Worker and writer sequence. The updated reader already requests version
 2 in the v1 envelope. Older APIs and old saved exports may have no evidence
 until a compatible read or the next successful export. The site cannot
 distinguish a genuine posting from an edit in those rows. Old Workers and
-already loaded pages can still display the previous inference. This change
+already loaded pages can still display the previous inference. The earlier display fix
 does not update them, repair data or change ordering, matching, filters,
 eligibility, permissions or requests. Without JavaScript the server supplies
 the age at render time. A new page load is needed to update it. Ranked and
