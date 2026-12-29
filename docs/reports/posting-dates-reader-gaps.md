@@ -2,6 +2,10 @@
 
 ## Progress
 
+- From `613c62d20727f835a616095249a84d488a739ede`, test-only commit `8bca1e0af2c8ebf915435aa87ba7a871e6b46a42` reproduced 34 failures in 40 synthetic `TestSFWrapperDateOwnership` cases in [run 52626004653, job 162852162147](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52626004653/job/162852162147). All four baseline combinations passed. Each of the seven unrelated additions exposed 2020-01-02 in both orders. Undated job 7 borrowed job 99’s day as `sf.postingstartdate`. A dated selection lost 2024-05-16 and gained `+reposted`. Both separate-card orders, structured sibling, label, period and anonymous-script cases also failed.
+
+## Plain-wrapper progress
+
 - Plain-wrapper follow-up from `111c7c49fddd627c7901f3556486d634bc416f78`. The test-only commit `52708d43a2a1a5c6cdbac5ca4d6d8ae8371ccfbb` reproduced 10 failures in 15 synthetic `TestSFPlainLocationWrapper` cases in [run 52623238370, job 162842814867](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52623238370/job/162842814867). In either field order, job 7 borrowed job 99’s 2020-01-02 or replaced its own 2024-05-16 with `sf.postingstartdate+reposted`. A labelled day and a 2020-01 month also crossed the boundary. Both separate-card orders failed.
 - The fix is `6dedf347f08a832d67de1db5929f420e89501b83`. Only the SuccessFactors detail date scope changed. After the reader failure was recorded, the fix push superseded the test-only run while its store and crawl jobs were still running.
 - [Actions 52623865566](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52623865566) passed all six jobs on `6dedf347f08a832d67de1db5929f420e89501b83`. The [reader package](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52623865566/job/162845084624) passed the 15 new cases and earlier controls. Crawl, store, samples, lint and Linux amd64 and arm64 builds passed. The final update changes documentation only.

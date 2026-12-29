@@ -120,28 +120,79 @@ func sfMask(n *dom.Node) {
 	n.FirstChild, n.LastChild = nil, nil
 }
 
-// This is a boundary hint only. The existing date readers still decide
-// whether a value is valid and how precise it is.
-var sfDateMarker = regexp.MustCompile(`(?i)\bdate\b|posted|published|posting|advertised|jobdate`)
-
-func sfDateField(n *dom.Node) bool {
-	switch n.Data {
-	case "time", "meta", "script":
-		return true
+// Probe with the same parsers used for the final observation. A tag name,
+// a template class or a word in prose cannot end a foreign card by itself.
+// Never merge this scratch evidence into the selected job.
+func (s sfDateScope) publicationField(n *dom.Node, locale string) bool {
+	var probe platform.Posting
+	probe.ScopedDates = true
+	if n.Data == "script" && n.FirstChild != nil {
+		// readScript filters its input for the later HTML pass. Probe a copy
+		// so that explicitly identified records remain available there.
+		node, body := *n, *n.FirstChild
+		node.FirstChild = &body
+		var jobs sfStructuredDates
+		s.readScript(&node, &jobs, false)
+		for _, j := range jobs.matches {
+			if !j.bound {
+				j.apply(&probe, locale)
+			}
+		}
+	} else {
+		sfPublicationField(n, locale, &probe)
+		probe.PublicationNode(n)
 	}
-	for _, a := range n.Attr {
-		if sfDateMarker.MatchString(a.Key) || (a.Key == "itemprop" || a.Key == "data-careersite-propertyid" || a.Key == "class") && sfDateMarker.MatchString(a.Val) {
-			return true
+	return probe.PostedAt != nil || probe.DateConflict || probe.ResolveDate(probe.Observation()) != nil
+}
+
+func sfPublicationField(n *dom.Node, locale string, fields *platform.Posting) {
+	if slices.Contains(strings.Fields(attr(n, "class")), "joblayouttoken-label") {
+		switch strings.ToLower(strings.TrimSuffix(text(n), ":")) {
+		case "date", "date posted", "posting date", "posted on", "posting start date", "job posting date", "job posted on":
+			next := n.NextSibling
+			for next != nil && next.Type != dom.ElementNode {
+				next = next.NextSibling
+			}
+			if next != nil {
+				v := text(next)
+				fields.OfferParsedDate("sf.postingLabel", v, sfDate(v, next, locale))
+			}
 		}
 	}
-	return false
+	key := attr(n, "itemprop")
+	if key == "" {
+		key = attr(n, "data-careersite-propertyid")
+	}
+	key = strings.ToLower(key)
+	switch key {
+	case "dateposted", "postingstartdate", "jobpostingdate":
+		source := "sf." + key
+		if key == "dateposted" {
+			source = "sf.datePosted"
+		}
+		for _, v := range []string{attr(n, "content"), attr(n, "datetime"), text(n)} {
+			if v == "" {
+				continue
+			}
+			t := sfDate(v, n, locale)
+			if t != nil || sfPeriod.MatchString(strings.TrimSpace(v)) {
+				fields.OfferParsedDate(source, v, t)
+			}
+			if t != nil {
+				break
+			}
+		}
+	case "date", "postingdate":
+		v := text(n)
+		fields.OfferParsedDate("sf.postingLabel", v, sfDate(v, n, locale))
+	}
 }
 
 // A link inside a heading can identify the entire card, including dates
 // before the heading or in a different child. Walk bottom-up before any
 // script or field is read. A complete card consumes its own link so it
 // cannot exclude a neighbouring card or the enclosing detail.
-func (s sfDateScope) maskForeignCards(n *dom.Node, inCard bool) (foreign, selected, field bool) {
+func (s sfDateScope) maskForeignCards(n *dom.Node, inCard bool, locale string) (foreign, selected, field bool) {
 	if s.blocked(n) || sfRelated(n) {
 		return false, false, false
 	}
@@ -159,18 +210,15 @@ func (s sfDateScope) maskForeignCards(n *dom.Node, inCard bool) (foreign, select
 	card := n.Data == "article" || n.Data == "li" || n.Data == "tr" ||
 		slices.Contains(strings.Fields(attr(n, "class")), "job-card") ||
 		strings.HasSuffix(attr(n, "itemtype"), "/JobPosting")
-	field = sfDateField(n)
+	field = s.publicationField(n, locale)
 	if n.Data == "a" && s.matchesURL(attr(n, "href")) && strings.EqualFold(text(n), s.job.Title) {
 		selected = true
 	}
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		if c.Type != dom.ElementNode {
-			if c.Type == dom.TextNode && sfDateMarker.MatchString(c.Data) {
-				field = true
-			}
 			continue
 		}
-		other, own, hasField := s.maskForeignCards(c, (inCard || card) && !selected)
+		other, own, hasField := s.maskForeignCards(c, (inCard || card) && !selected, locale)
 		field = field || hasField
 		foreign = foreign || other
 		selected = selected || own
@@ -252,11 +300,11 @@ func (s sfDateScope) prune(root *dom.Node, jobs *sfStructuredDates) {
 
 func sfDetailDates(doc *dom.Node, p *platform.Posting, address string) {
 	scope := sfScope(p, address)
-	scope.maskForeignCards(doc, false)
+	locale := sfAddressLocale(address)
+	scope.maskForeignCards(doc, false, locale)
 	var jobs sfStructuredDates
 	scope.prune(doc, &jobs)
 	p.ScopedDates = true
-	locale := sfAddressLocale(address)
 	var fields platform.Posting
 	for n := range doc.Descendants() {
 		if n.Type != dom.ElementNode {
@@ -271,46 +319,7 @@ func sfDetailDates(doc *dom.Node, p *platform.Posting, address string) {
 				locale = sfAddressLocale(href)
 			}
 		}
-		if slices.Contains(strings.Fields(attr(n, "class")), "joblayouttoken-label") {
-			switch strings.ToLower(strings.TrimSuffix(text(n), ":")) {
-			case "date", "date posted", "posting date", "posted on", "posting start date", "job posting date", "job posted on":
-				next := n.NextSibling
-				for next != nil && next.Type != dom.ElementNode {
-					next = next.NextSibling
-				}
-				if next != nil {
-					v := text(next)
-					fields.OfferParsedDate("sf.postingLabel", v, sfDate(v, next, locale))
-				}
-			}
-		}
-		key := attr(n, "itemprop")
-		if key == "" {
-			key = attr(n, "data-careersite-propertyid")
-		}
-		key = strings.ToLower(key)
-		switch key {
-		case "dateposted", "postingstartdate", "jobpostingdate":
-			source := "sf." + key
-			if key == "dateposted" {
-				source = "sf.datePosted"
-			}
-			for _, v := range []string{attr(n, "content"), attr(n, "datetime"), text(n)} {
-				if v == "" {
-					continue
-				}
-				t := sfDate(v, n, locale)
-				if t != nil || sfPeriod.MatchString(strings.TrimSpace(v)) {
-					fields.OfferParsedDate(source, v, t)
-				}
-				if t != nil {
-					break
-				}
-			}
-		case "date", "postingdate":
-			v := text(n)
-			fields.OfferParsedDate("sf.postingLabel", v, sfDate(v, n, locale))
-		}
+		sfPublicationField(n, locale, &fields)
 	}
 	p.MergeDate(fields)
 	for _, j := range jobs.matches {
