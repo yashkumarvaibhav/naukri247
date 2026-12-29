@@ -2,13 +2,27 @@
 
 ## Progress
 
+2026-12-30 · Complete on `task/place-scope`. Verified code SHA
+`34075b2d77593598cb9c2444eaf425052f358bb5` in
+[52639607789](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52639607789).
+All six checks passed. All 308 original comparison outcomes are intact.
+The 96 new comparisons bring the total to 404, with 319 matches and
+85 intended differences from `b040d921`. RulesVersion stays at 7.
+The last commit records verification in this report only.
+
+No open filter failures. The existing own-page limitation below remains.
+The wording tests use synthetic labels and a finite region vocabulary.
+No live replay, PR, merge or release.
+
+### Joined wording review
+
 `a977ef6be651256b5172682250117471528fa77d` failed in
 [52639141025 · crawler / other](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52639141025/job/162896424908).
 `TestPlaceScopeComparison` line 166 dropped four shared time-zone labels
 for both employers and kept four foreign-only zone labels at Indian employers
 through `remote_india_company`. All 388 earlier cases passed. The temporary
 main witness matched all 404 rows and was removed after verification.
-The next push handles named zone lists in both orders and blocks the
+The final code handles named zone lists in both orders and blocks the
 employer fallback for explicit foreign time zones.
 
 Pushed `574b9bed` for the first 388 cases. Added eight more synthetic labels
@@ -25,7 +39,7 @@ matched the temporary witness. Removed it after verification. The fix handles
 region lists, shared time-zone labels and joined modes.
 
 Resumed at `cbca2549` for joined region and country names, regional time zones
-and worldwide work modes. Added synthetic tests first. The comparison includes
+and worldwide work modes. Added synthetic tests first. The initial comparison added
 40 additional locations under each employer country. Restored the temporary
 main witness from `a5b7610b` for the tests-first run to verify all pinned outcomes.
 RulesVersion remains 7.
@@ -137,11 +151,33 @@ cases where a limit, structured country or foreign time zone takes precedence ov
 | Foreign regional adjectives and Pacific time | Remote – European time zones | drop, differs from main for Indian employers | 8 |
 | Restrictions and structured country | Remote APAC or Australia with Country AU | drop, differs from main | 12 |
 
+The first red run showed 25 lost labels, each dropped for both employers.
+Nine came from the country lists, eight from shared zones, and eight from
+worldwide work modes. The next red run recovered all 25 and identified four
+more lost shared-zone labels and four incorrect Indian-employer fallbacks.
+These are synthetic regression counts, not estimates of live jobs.
+
+| Group | Added wording that failed before its fix |
+|---|---|
+| Region with country | `Remote - Japan or APAC`, `Remote - Singapore and APAC`, `Remote - Australia, APAC`, `APAC or Singapore - Remote`, `APAC and Japan (Remote)`, `APAC, Australia - Remote`, `Remote in Asia or Malaysia`, `Remote in Japan, Asia`, `APAC or Japan` with Remote true |
+| Shared zones | `Remote (EMEA or APAC time zones)`, `APAC and Europe time zones - Remote`, `Remote - Americas, Asia timezones`, `Remote - EMEA / APAC time zones`, `APAC / EMEA timezones (Remote)`, `Remote across Europe & Asia Pacific time zones`, `Remote - APAC timezone or LATAM timezone`, `Remote in Asia and North America time-zones` |
+| Shared zone prefix or suffix | `Remote - time zones: Europe and APAC`, `Remote - time zones: EMEA / Asia`, `Remote - Europe and Asia timezones only`, `Remote - timezones across APAC & Americas` |
+| Worldwide work mode | `Worldwide or hybrid`, `Hybrid and global`, `Anywhere, hybrid`, `Global / Hybrid`, `Worldwide or remote`, `Remote and global`, `Hybrid or remote - worldwide`, `Global (remote/hybrid)` |
+| Foreign-only time zones | The four foreign labels in the last India-employer row of the main comparison above. |
+
 `TestJoinedRemoteScope` checks both orders, all three country-list joiners,
 retained country codes and remote versus hybrid work mode. `TestJoinedRemoteLimits`
 checks restrictions and structured overrides for both employers.
 
 ## Decision
+
+For remote work, read a region and a member country as a list when joined
+by “and”, “or” or a comma. Keep the country code and grant regional scope.
+Check the full time-zone phrase before splitting alternatives so that
+“EMEA / APAC” can share one remote label. Recognised zones outside India
+block the plain-remote employer fallback. Remove a conjunction with its
+work mode for the worldwide check while retaining the original mode and
+all geographic qualifiers.
 
 Interpret “anywhere” with its qualifier. Match a complete unrestricted work location for
 worldwide scope, including home-based wording, repeated global/anywhere tokens, and a
@@ -201,9 +237,9 @@ database, or production verification.
 ## Verification
 
 The crawler (task) workflow runs on task branch pushes that touch crawler code.
-Run 52637000538 passed all six jobs. The job IDs are lint `162889287348`,
-other `162889287699` (including filter tests), build `162889287835` (both Linux
-architectures), samples `162889287865`, store `162889287927` and crawl `162889288033`.
+Final run 52639607789 passed all six jobs. The job IDs are lint `162897974309`,
+other `162897974475` (including filter tests), build `162897974301` (both Linux
+architectures), samples `162897974334`, store `162897973887` and crawl `162897974151`.
 GitHub annotated the existing checkout and setup-go actions with a Node runtime
 deprecation warning. No workflow changes were made.
 
@@ -218,9 +254,10 @@ step with `go test -timeout=25m -race` over the selected packages. No local test
 
 | Commit | Command | Result |
 |---|---|---|
-| a977ef6b | `gh run watch 52639141025 --interval 20 --exit-status` | Other failed on 12 added time-zone cases. |
+| 34075b2d | `gh run watch 52639607789 --interval 25 --exit-status` | Success, six of six jobs. Verified with `gh run view 52639607789 --json workflowName,status,conclusion,headBranch,headSha,url,jobs`. |
+| a977ef6b | `gh run watch 52639141025 --interval 20 --exit-status` | Other failed on 12 added time-zone cases. Next push cancelled crawl and store. |
 | 574b9bed | `gh run watch 52638916664 --interval 25 --exit-status` | Superseded by additional time-zone tests. Only build had completed. |
-| afd149ea | `gh run watch 52638504957 --interval 20 --exit-status` | Other failed on joined wording. |
+| afd149ea | `gh run watch 52638504957 --interval 20 --exit-status` | Other failed on joined wording. Next push cancelled crawl and store. |
 | cdf97038 | `gh run watch 52637000538 --interval 25 --exit-status` | Success, six of six jobs. Verified with `gh run view 52637000538 --json workflowName,status,conclusion,headBranch,headSha,url,jobs`. |
 | 310d406b | `gh run watch 52636513397 --interval 20 --exit-status` | Other failed on city retention and APAC office wording. Next push cancelled samples, crawl and store. |
 | a5b7610b | `gh run watch 52635624546 --interval 20 --exit-status` | Other failed. Next push cancelled store and crawl. |
