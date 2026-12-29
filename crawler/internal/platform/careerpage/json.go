@@ -152,6 +152,7 @@ func jobFields(m map[string]any) fields {
 	return f
 }
 
+var addressFields = []string{"applyurl", "applicationurl", "applylink", "applicationlink", "joburl", "url", "link"}
 var idFields = []string{"id", "jobid", "postingid", "requisitionid", "uuid", "jobcode"}
 var originalFields = []string{"firstpublished", "firstpublishedat", "originalpostingdate", "originaldateposted", "originalpublishedat"}
 var postingFields = []string{"dateposted", "posteddate", "postedat", "postedon", "publishedat", "publishedon", "postdate", "postingdate", "published", "publishdate", "publisheddate", "publicationdate", "datepublished", "jobpostingdate"}
@@ -227,7 +228,7 @@ func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool)
 		}
 	}
 	p.DescriptionPlain = strings.TrimSpace(description.String())
-	address := strings.TrimSpace(f.first("applyurl", "applicationurl", "applylink", "applicationlink", "joburl", "url", "link"))
+	address := strings.TrimSpace(f.first(addressFields...))
 	isUnusableAddress := strings.HasPrefix(strings.ToLower(address), "mailto:") ||
 		(!strings.ContainsAny(address, "/:?#.") && (strings.ContainsAny(address, " \t") || formName.MatchString(address)))
 	if address != "" && !isUnusableAddress {

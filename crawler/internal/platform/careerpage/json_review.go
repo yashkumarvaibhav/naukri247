@@ -12,14 +12,17 @@ import (
 // Count even rejected records that claim the same ID. Never treat a generated
 // hash or a URL fallback as a publisher-issued identifier.
 type JSONReview struct {
-	Selected  map[string]bool
-	Digest    [sha256.Size]byte
-	byID      map[string]fields
-	ambiguous map[string]bool
+	Selected     map[string]bool
+	CheckLanding bool
+	cleanLanding bool
+	Digest       [sha256.Size]byte
+	byID         map[string]fields
+	ambiguous    map[string]bool
 }
 
 func (r *JSONReview) capture(body []byte, selected []any, posts []platform.Posting) {
 	r.Digest = sha256.Sum256(body)
+	r.cleanLanding = r.CheckLanding && uniqueMembers(body)
 	r.byID = make(map[string]fields)
 	r.ambiguous = make(map[string]bool)
 	for _, v := range selected {

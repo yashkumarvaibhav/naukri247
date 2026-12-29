@@ -970,3 +970,52 @@ func TestJSONReviewDoesNotTrustDerivedIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestJSONLandingProof(t *testing.T) {
+	const row = `{"id":"ENG-7341","requisition_id":"R-234","title":"Software Engineer","location":"Pune","description":"Build our platform.","url":"https://lilac.example/careers","publishedAt":"2024-01-02T00:00:00Z"}`
+	read := func(raw, id string) (JSONReview, platform.Posting) {
+		t.Helper()
+		review := JSONReview{Selected: map[string]bool{id: true}, CheckLanding: true}
+		result, err := (Source{JSONReview: &review}).read(board("json"), func(url string) ([]byte, error) {
+			if url != base {
+				t.Fatalf("unexpected detail %s", url)
+			}
+			return []byte(`{"hasMore":true,"datePosted":"2024-01-02T00:00:00Z","jobs":[` + raw + `]}`), nil
+		})
+		if err != nil || !result.Truncated || len(result.Postings) != 1 || !result.Postings[0].SharedApply || result.Postings[0].RequisitionID != "" {
+			t.Fatal("reader changed", result, err)
+		}
+		return review, result.Postings[0]
+	}
+	const id = "ENG-7341"
+	landing := board("json").Tenant
+	review, p := read(row, id)
+	if review.LandingRequisition(p, landing) != "R-234" || !review.LandingInstant(p) {
+		t.Fatal("lost direct evidence")
+	}
+	for _, pair := range [][2]string{
+		{"publishedAt", "updatedAt"}, {"publishedAt", "date"},
+		{"publishedAt", `modifiedAt":"2024-01-02T00:00:00Z","publishedAt`},
+		{"publishedAt", `createdAt":"2024-01-01T00:00:00Z","publishedAt`},
+		{`"2024-01-02T00:00:00Z"`, `{"value":"2024-01-02T00:00:00Z"}`},
+		{"Build our platform.", "Posted: 2024-01-03"},
+		{`,"publishedAt":"2024-01-02T00:00:00Z"`, ""},
+	} {
+		review, p = read(strings.Replace(row, pair[0], pair[1], 1), id)
+		if review.LandingInstant(p) {
+			t.Fatal("non-direct or ambiguous evidence", pair)
+		}
+	}
+	generated := strings.Replace(row, `"id":"ENG-7341","requisition_id":"R-234",`, "", 1)
+	_, p = read(generated, id)
+	review, p = read(generated, p.SourceJobID)
+	if review.LandingRequisition(p, landing) != "" || review.Direct(p.SourceJobID) {
+		t.Fatal("generated key accepted")
+	}
+	for _, key := range []string{p.SourceJobID, "software-engineer", "SoftwareEngineer", "software-engineer-1", "R-234"} {
+		review, p = read(strings.Replace(row, id, key, 1), key)
+		if review.LandingRequisition(p, landing) != "" {
+			t.Fatal("reusable key accepted", key)
+		}
+	}
+}
