@@ -1139,7 +1139,10 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
 
   private static void publicationScans(JsonNode node, List<String> scans) {
     if (node.has("Relation Name") && "jobs".equals(node.path("Relation Name").asString())) {
-      boolean visibility = node.path("Filter").toString().contains(".domains");
+      // A bitmap heap scan checks the domain predicate under Recheck Cond.
+      boolean visibility =
+          Stream.of("Filter", "Recheck Cond", "Index Cond")
+              .anyMatch(key -> node.path(key).toString().contains(".domains"));
       boolean dates = node.path("Output").toString().contains(".first_seen_at");
       if (visibility && dates) scans.add("visibility + dates");
       else if (visibility) scans.add("visibility");
