@@ -27,8 +27,8 @@ func parseCareerHTML(body []byte) (*html.Node, error) {
 }
 
 type storySignals struct {
-	label, personal, vacancy, action, removed bool
-	roles                                     int
+	label, personal, vacancy, action, detail, removed bool
+	roles                                             int
 }
 
 // Carry a caption or first-person account only to its enclosing card. Never
@@ -55,6 +55,7 @@ func stripStories(n *html.Node) storySignals {
 		s.removed = s.removed || c.removed
 		s.vacancy = s.vacancy || c.vacancy
 		s.action = s.action || c.action
+		s.detail = s.detail || c.detail
 		child = next
 	}
 	if s.personal && s.roles > 0 && (n.Data == "body" || n.Data == "main" || s.roles > 1) {
@@ -70,6 +71,9 @@ func stripStories(n *html.Node) storySignals {
 			s.roles++
 		}
 		s.action = s.action || applyButton.MatchString(label)
+		if n.Data == "a" && attr(n, "href") != "" && (detailButton.MatchString(label) || pageDetailButton.MatchString(label) || s.roles > 0) {
+			s.detail = true
+		}
 	}
 	marked := storyRegion.MatchString(attr(n, "class")) || storyRegion.MatchString(attr(n, "id")) || storyHeading.MatchString(attr(n, "aria-label"))
 	// A nested story card may already have been removed. Drop its section
@@ -78,6 +82,12 @@ func stripStories(n *html.Node) storySignals {
 	if !s.vacancy && (marked || !s.action && (caption || s.roles == 1 && (s.label || s.personal))) {
 		n.Parent.RemoveChild(n)
 		return storySignals{removed: true}
+	}
+	// A linked card that survived its own local checks is independent of
+	// a story caption or navigation link elsewhere in the parent. Wait until
+	// here because a personal account can itself have a Read more link.
+	if s.roles == 1 && s.detail && (n.Data == "article" || n.Data == "li" || n.Data == "div") {
+		s.action = true
 	}
 	if n.Data == "article" || n.Data == "section" || n.Data == "li" {
 		s.personal, s.label = false, false
