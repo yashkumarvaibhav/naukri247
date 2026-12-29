@@ -207,11 +207,9 @@ func stripUnmarkedUI(n *html.Node) uiSignals {
 	if isHeading(n) || n.Data == "p" || n.Data == "span" || n.Data == "strong" || n.Data == "b" || n.Data == "label" || n.Data == "summary" || n.Data == "legend" {
 		if uiWidgetHeading.MatchString(label) {
 			s.widget = true
-		}
-		if uiSearchHeading.MatchString(label) {
+		} else if uiSearchHeading.MatchString(label) {
 			s.search = true
-		}
-		if !strings.HasSuffix(label, "?") && role.MatchString(label) && parseTitle(label).title != "" {
+		} else if !strings.HasSuffix(label, "?") && role.MatchString(label) && parseTitle(label).title != "" {
 			s.hasRole = true
 		}
 	}

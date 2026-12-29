@@ -1,11 +1,13 @@
 package careerpage
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
 
 func TestUIChromeExcludedFromDescriptions(t *testing.T) {
@@ -91,8 +93,20 @@ func TestUIChromeExcludedFromDescriptions(t *testing.T) {
 	if qRes.Truncated || len(qRes.Postings) != 1 || !qRes.Postings[0].SharedApply || strings.Contains(qRes.Postings[0].DescriptionPlain, "integrate Product X") {
 		t.Errorf("question proved optional detail: %+v", qRes)
 	}
-	qLinks := parse(t, "links", `<a href="/job?id=62">Consultant</a>`, map[string]string{cardHost + "/job?id=62": qDetail})
-	if !qLinks.Truncated || len(qLinks.Postings) != 0 {
+	_, err = Read(board("links"), func(u string) ([]byte, error) {
+		if u == base {
+			return []byte(`<a href="/job?id=62">Consultant</a>`), nil
+		}
+		return []byte(qDetail), nil
+	})
+	if !errors.Is(err, platform.ErrInvalidPortal) {
+		t.Errorf("question proved sole required link detail: err=%v", err)
+	}
+	qLinks := parse(t, "links", `<a href="/job?id=61">Frontend Developer</a><a href="/job?id=62">Consultant</a>`, map[string]string{
+		cardHost + "/job?id=61": detailSecond,
+		cardHost + "/job?id=62": qDetail,
+	})
+	if !qLinks.Truncated || len(qLinks.Postings) != 1 || qLinks.Postings[0].Title != "Frontend Developer" {
 		t.Errorf("question proved required link detail: %+v", qLinks)
 	}
 
