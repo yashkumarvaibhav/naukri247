@@ -2,6 +2,190 @@
 
 ## Progress
 
+### One scan for visibility and date evidence
+
+**Ready passed at 1,374.5 ms. The full budget set failed.** Ordinary
+measured 4,329.5 ms and combined scoring added 42 ms against 40.
+Both judge timings were unreachable. Stopped after one implementation.
+
+Started clean at `b2431fd211e7afe94a192c3428f6bc4eced2a777` on
+`task/posting-dates-view-cost`. The [first supplied plan](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52476473425/artifacts/18127000033)
+and [second supplied plan](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52479258086/artifacts/18127002242)
+both show 048 selecting 100,000 visible IDs and separately scanning 100,003
+jobs for their date basis. Both paths hash that second input in two batches
+(4,156 KiB). The date companion alone took 599.576 and 587.075 ms. This
+includes real source confirmation. The plans do not time individual nodes.
+The same posting and discovery days also occur in the cluster join, display
+value, lateness check and eligibility expressions after SQL expansion.
+
+The separate ordinary matching view in 040 runs its own correlated source
+lookup, board scan and sort with LIMIT once per job. The candidate plans
+already took 3,124.465 and 3,018.717 ms on that path before accounting for
+the rest of the request. That work is outside this change.
+
+#### Regression and scope
+
+* [Test-only API 52481120212](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52481120212)
+  at `5e610308cc9c7a64a9dfd10d58046d2225bc6d44`
+  ([JUnit and plans](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52481120212/artifacts/18128526717))
+  passed 375 of 376 tests, with no errors or skips. Only the new
+  `publicationReadsDateBasisFromTheVisibilityScan` failed. Its planning-only
+  EXPLAIN of the actual ranking keys found a separate dates scan. It reported
+  `[dates]` instead of `[visibility + dates]`. The initial detector looked
+  for the domain predicate only in Filter. The executed ordinary plan shows
+  a bitmap heap scan with domains in Recheck Cond. The implementation push
+  checks Filter, Recheck Cond and Index Cond for the same predicate. It
+  still requires one jobs scan supplying both visibility and discovery.
+  The assertion depends on PostgreSQL's verbose JSON representation.
+  The existing broad budget **already passed** on this runner. The failure
+  stopped downstream login, packaging, browser and format gates. The changed
+  test matched the [formatter output](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52481120212/artifacts/18127008049).
+* One implementation at `ef1a7f15ddb1be336d8ae8f0dcfd7230ddc13193`.
+  Only the uninstalled 048 companion changes production SQL. The API
+  reads the same columns through the same security barrier. No change
+  to permissions, stored state, 040, 043, clocks, transaction, watermark,
+  fallback, filters, order, limit, scoring, judge, fixture, timing, resources
+  or workflows.
+  [API 52482338877](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52482338877)
+  ([JUnit and plans](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52482338877/artifacts/18127089623))
+  passed 375 of 376 tests with zero errors or skips. The new assertion and
+  `broadReadyPublicationBudget` passed. Only the combined comparison in
+  `meaningStaysWithinItsLimitsForTwentyThousandJobs` failed. Downstream
+  API-login isolation, packaging checks, connected browsers and format
+  gate were skipped again. The changed Java file matched the
+  [formatter output](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52482338877/artifacts/18128276717).
+* [Crawler 52482338879](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52482338879)
+  passed on the same implementation SHA, including vet, staticcheck,
+  gosec, govulncheck, `go test -race ./...`, the fixture checks and
+  linux/amd64 and linux/arm64 builds. The suite includes
+  `TestPublicationVisibility` for Browse parity and multiplicity,
+  split quarantine and confirmation, missing ready views and IST
+  day 7 / 14 boundaries. All three new runs were attempt 1.
+  The final report and traceability commit changes documentation only.
+
+The visible row already has the unique jobs primary key. Rejoining that ID
+to the same table in the same statement cannot supply a different row.
+048 now carries its timestamps and fact through visibility. As in
+`job_date_basis`, a legacy fact requires the same ID, company and exact
+stamp. Its job ID is unique. The left join retains missing matches and
+the live fact still wins. Keep those two definitions in sync. The lateral
+SELECT always returns one row, including for a null posting. OFFSET 0
+keeps the two India days as columns without fencing the jobs scan.
+The same days feed creation grouping, lateness and display. Literal days
+still use the encoded fact and periods still have no day. Creation counts
+remain global. No visibility or source predicate moved outside the barrier.
+
+#### Measurements with the backfill marker
+
+All times in ms. Allocations count the calling thread over four requests,
+including garbage and checks. Ordinary follows ready and is diagnostic.
+The median uses all four calls. The two supplied series are repeated here
+for comparison with the new runs.
+
+| API | Path | Calls in order | Median | Allocated bytes | Candidate plan |
+|---|---|---|---:|---:|---:|
+| 52476473425 | Ready | 2176, 1760, 1718, 1654 | 1739 | 1,363,782,616 | 1165.504 |
+| 52476473425 | Ordinary | 4593, 4558, 4528, 4441 | 4543 | 1,398,508,256 | 3124.465 |
+| 52479258086 | Ready | 2059, 1682, 1606, 1612 | 1647 | 1,360,041,296 | 1111.191 |
+| 52479258086 | Ordinary | 4419, 4410, 4424, 4508 | 4421.5 | 1,359,899,872 | 3018.717 |
+| 52481120212 | Ready | 1824, 1486, 1419, 1443 | 1464.5 | 1,398,444,440 | 942.207 |
+| 52481120212 | Ordinary | 3895, 3900, 3865, 3865 | 3880 | 1,398,302,504 | 2648.643 |
+| 52482338877 | Ready | 1765, 1395, 1354, 1288 | **1374.5** | 1,398,663,544 | 855.223 |
+| 52482338877 | Ordinary | 4247, 4327, 4352, 4332 | **4329.5** | 1,398,521,632 | 2915.771 |
+
+| API | Verification / statements | Listed | Keys | Companion | Ready allowing nested loops | One / twenty IDs |
+|---|---|---:|---:|---:|---:|---:|
+| 52481120212 | 1260 / 6 | 140.783 | 684.143 | 519.699 | 969.841 | 0.369 / 0.753 |
+| 52482338877 | 1149 / 6 | 144.296 | 514.067 | 311.488 | 888.704 | 0.398 / 0.757 |
+
+Both new API runs used PostgreSQL 18.7 x86-64, JIT off, 4 MB work memory
+and a 384 MiB heap cap. Each path issued exactly one fresh candidate
+statement for each timed search. The separate verification counter can
+include other threads. All ready calls met three seconds, all ordinary
+calls missed. Ready median fell 272.5 ms against 52479258086 and 90 ms
+against the test-only run. Ordinary fell 92 ms against 52479258086 but
+rose 449.5 ms against the test-only run. Listed control time also changed.
+EXPLAIN ANALYZE ran separately with TIMING OFF. These numbers cannot
+isolate a single cost or establish a repeatable improvement.
+
+#### Executed work and order
+
+* The two new runs started with the marker present and active before the
+  count, 24 existing and 99,976 added, 100,000 distinct ready IDs and
+  100,000 current source deadlines. The independent rolled-back test
+  exercised both initial marker states and cleanup on failure. In both
+  paths the 048 confirmation hash join read 100,003 sources and 17 boards
+  once, with 100,002 matches and one rejected. The second quarantine scan
+  never ran. The plans passed the existing one / two executed confirmation
+  assertions. Ordinary still has the separate 040 check with 100,001
+  source index probes, board scans and sorts with LIMIT. The one and
+  twenty ID controls retained the source index and one and twenty board
+  scans respectively.
+* Both final plans show one 100,000-row bitmap heap scan for visibility
+  and basis in 048. The extra 100,003-row scan and two-batch hash are
+  gone. Creation counts and hidden picks remain independent. PostgreSQL
+  chose statement-local Memoize for the two calendar conversions keyed
+  by exact posting and discovery timestamps, 99,795 hits, 205 misses,
+  25 KiB and no evictions. The fixture repeats timestamp pairs heavily.
+  More distinct timestamps can reduce that benefit. No source decision,
+  job result or cross-request data is cached by this change.
+* Each final plan read checked evidence and the materialized keys once,
+  hashed and sorted 100,000 joined rows by descending publication order
+  and numeric ID before LIMIT 100001. Sort estimates were 9,323,014 rows
+  of width 357 ready and 20,551,780 of width 399 ordinary. Both external
+  merges still spilled 22,928 KiB. Ready temp blocks read/written fell
+  from 3,354/3,775 to 2,866/3,287, ordinary from 12,903/13,324 to
+  12,415/12,836. Final shared hits were 16,079 and 438,561.
+* Both runs matched canonical membership and every position against the
+  separate API projection and LJ-14 ordering, then matched ordinary to
+  ready across all 100,000 IDs without narrowing. That oracle shares the
+  048 view. The explicit 14-row calendar order and keyed opening checks
+  also passed. The first two pages agreed and the 40 slugs matched the
+  supplied runs. With 100,005 eligible jobs and five edits, 200000 led
+  the narrowed 100,000. Column grants, read/write restrictions, tracker,
+  missing and incomplete ready fallback, recorded searches, Browse, alerts,
+  digest and judge privacy/version tests passed.
+
+#### Other budgets
+
+| API | 20k pages ordinary / ready | Scans off / on | Seek / Browse | 100,005 ready | Meaning | Roles | Combined | Judge page 1 | Judge page 16 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 52481120212 | 820 / 333 | 723 / 273 | 16 / 496 | 1506 | 802 → 818 (+16) | 797 → 811 (+14) | 801 → 825 (+24) | 796 → 798 (+2) | 13 → 15 (+2) |
+| 52482338877 | 887 / 325 | 750 / 218 | 13 / 537 | 1353 | 848 → 865 (+17) | 852 → 849 (−3) | 843 → 885 (**+42**) | unreached | unreached |
+
+The 20k fixture counted 20,029 rows. The ready page met 800 ms and
+ordinary missed in both runs. Meaning and roles met <100 and ≤25 ms.
+Final combined off samples were 849, 874, 843, 896, 861, 875 and on
+samples were 902, 886, 885, 895, 917, 913. The existing minimum
+comparison missed by 2 ms. The evidence does not isolate its cause.
+Neither ≤20 ms judge comparison ran on the implementation. The test-only
+results cannot stand in for them.
+
+Both runs retained 9.7 MB with the vector and profile tables and 14.07 MB
+after replacements. After background steps they held 13.7 and 12.1 MB.
+With a reload and 64 lists they held 33.98 / 33.93 MB and 34.04 / 34.01 MB
+(regular / combined). All within the 15, 25 and 35 MB limits. These are
+decimal MB. No peak 100k heap or process RSS measurement.
+
+The ordinary candidate SQL alone used 2,915.771 ms in its separate plan.
+Changing the correlated 040 check would require wider scope. No second
+attempt, timing retry, release or repair. All results use synthetic data.
+
+#### Verification commands
+
+Used Git for branch and diff inspection, `git diff --check` and pushes.
+Used `gh run list`, `gh run view` and `gh api` for run metadata and
+in-memory inspection of the repository fixture artifacts. Only Actions
+ran builds and tests, following the existing workflows and Maven command
+under Reproduction and limits. No reruns or live checks.
+
+```sh
+git push origin HEAD:refs/heads/task/posting-dates-view-cost
+gh run watch 52481120212 --interval 30 --exit-status
+gh run watch 52482338877 --interval 30 --exit-status
+gh run watch 52482338879 --interval 30 --exit-status
+```
+
 ### Ranking date validation
 
 **The implementation still misses the ready gate by 147 ms.** Ready
