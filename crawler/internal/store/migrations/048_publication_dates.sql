@@ -177,6 +177,9 @@ WITH facts AS (
       AND c.creation_day=(j.posted_at AT TIME ZONE 'Asia/Kolkata')::date
 ), eligible AS (
     SELECT *,posted_at IS NOT NULL AND NOT clustered AND NOT late
+             -- Only a literal day may be encoded later than discovery.
+             -- Missing and unknown precision cannot prove a day encoding.
+             AND (posted_at<=first_seen_at OR coalesce(date_fact->>'precision'='day',false))
              AND coalesce(date_fact->>'kind','posted')='posted'
              AND NOT coalesce((date_fact->>'approximate')::boolean,false) AS usable
     FROM facts
