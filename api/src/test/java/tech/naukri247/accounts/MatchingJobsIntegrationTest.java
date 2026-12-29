@@ -1344,11 +1344,16 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             """);
     var report = java.nio.file.Path.of("target/surefire-reports/publication-room.txt");
     var result = new StringBuilder();
-    result.append(db.queryForMap("SELECT version(),current_setting('jit') AS jit,"
-            + "current_setting('work_mem') AS work_mem"));
+    result.append(
+        db.queryForMap(
+            "SELECT version(),current_setting('jit') AS jit,"
+                + "current_setting('work_mem') AS work_mem"));
     var times = new ArrayList<Long>();
     MatchingJobs.Page first = null;
     String sql;
+    var memory =
+        (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+    long allocated = memory.getCurrentThreadAllocatedBytes();
     try (var gate =
         SqlGate.counter("FROM jobs.published_ready_matching_jobs JOIN publication_keys")) {
       for (int i = 0; i < 4; i++) {
@@ -1369,6 +1374,9 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     var sorted = times.stream().sorted().toList();
     double median = (sorted.get(1) + sorted.get(2)) / 2.0;
     result.append("\nready_ms=").append(times).append(" median_ms=").append(median);
+    result
+        .append("\ncalling_thread_allocated_bytes_for_four=")
+        .append(memory.getCurrentThreadAllocatedBytes() - allocated);
     java.nio.file.Files.writeString(report, result);
     var next = matchingJobs.search(user, filters, first.next());
     assertEquals(100_000, next.snapshotCount());
@@ -1386,8 +1394,15 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     var ids = new ArrayList<Long>();
     var where = new MatchingJobsRead.Where();
     where.and(Tracker.visibleJob("id"), user);
-    var batch =
-        matchingRead.candidates(where, MatchingJobs.CANDIDATE_CAP, false, (job, text) -> ids.add(job.id()));
+    MatchingJobsRead.Batch batch;
+    try (var statements = SqlGate.counter("")) {
+      long start = System.nanoTime();
+      batch =
+          matchingRead.candidates(
+              where, MatchingJobs.CANDIDATE_CAP, false, (job, text) -> ids.add(job.id()));
+      result.append("\nverification_scan_ms=").append(millisSince(start));
+      result.append(" statements=").append(statements.seen());
+    }
     assertFalse(batch.narrowed());
     assertEquals(100_000, ids.size());
     assertEquals(100_000, new HashSet<>(ids).size());
@@ -1424,10 +1439,19 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
           db.execute("SET LOCAL enable_nestloop = off");
           db.execute("SET LOCAL enable_mergejoin = off");
           explainBroad(plans, "Ready candidates", sql, user, 100001);
-          explainBroad(plans, "Evidence keys", "SELECT id,posting,publication_order FROM " + Publication.PROJECTION);
-          explainBroad(plans, "Companion", "SELECT id,effective_posted_at,first_seen_at,date_value,date_source,"
-              + "date_kind,date_precision,date_period,approximate,after_first_seen,creation_cluster,"
-              + "posted_within_eligible,freshness_eligible FROM jobs.published_job_dates");
+          explainBroad(
+              plans,
+              "Evidence keys",
+              "SELECT id,posting,publication_order FROM " + Publication.PROJECTION);
+          explainBroad(
+              plans,
+              "Companion",
+              "SELECT id,effective_posted_at,first_seen_at,date_value,date_source,"
+                  + "date_kind,date_precision,date_period,approximate,after_first_seen,creation_cluster,posted_within_eligible,freshness_eligible"
+                  + " FROM jobs.published_job_dates");
+          // Same statement and fixture. Is the outer join preference hurting source lookups?
+          db.execute("SET LOCAL enable_nestloop = on");
+          explainBroad(plans, "Ready allowing nested loops", sql, user, 100001);
         });
     java.nio.file.Files.writeString(
         java.nio.file.Path.of("target/surefire-reports/publication-room-plans.txt"), plans);

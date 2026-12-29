@@ -2,6 +2,57 @@
 
 ## Progress
 
+### Broad ready latency investigation, 2026-12-29 IST
+
+Started at `74b341f31d3b9734744e208e4ec3a4f74ec9689b`. All three attempts of
+[API 52362834321](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52362834321)
+used that SHA. The first two each failed only the role comparison in
+`meaningStaysWithinItsLimitsForTwentyThousandJobs`. The third was already
+complete. No attempts were restarted for this investigation.
+
+| Attempt and API artifact | 20k role off / on minima (ms) | Extra vs 25 ms | Companion (ms) | 20k ready scan / page (ms) | 100,005 ready page (ms) |
+|---|---:|---:|---:|---:|---:|
+| [1](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52362834321/artifacts/18077558561) | 582 / 612 | +30 | 174 | 282 / 346 | 1,814 |
+| [2](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52362834321/artifacts/18078492966) | 984 / 1,010 | +26 | 311 | 467 / 588 | 2,943 |
+| [3](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52362834321/artifacts/18079717107) | 470 / 482 | +12 | 129 | 221 / 300 | 1,603 |
+
+The role test takes the minimum of six measured samples on each side.
+It never switches publication off. An overhead miss there cannot identify
+a date regression. Companion, broad read and both role arms also slowed in
+attempt 2. The companion counted 20,029 rows on attempts 1 and 2 and 20,005
+on 3. The 100,005 test makes one HTTP request with company and profile
+filters, Newest sort, five edit stamps and a 100,000 cap. It proves
+narrowing and first position. These observations span separate runners.
+
+#### Comparable service measurement
+
+Tests first in `522fdce586820c25f25b4433b3681649b0c62980`,
+[API 52379505667](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52379505667).
+Use the API task workflow on a branch push. It runs
+`mvn -B -f api/pom.xml -DargLine=-Xmx384m -Drelease.sha="$GITHUB_SHA" verify`.
+The API artifact includes `publication-room.txt`, `publication-room-plans.txt`,
+`publication-cost.txt`, `publication-limit.txt` and the JUnit reports.
+
+[Room for jobs](room-for-jobs.md#measurements) recorded 1,130, 1,093, 1,055
+and 1,055 ms, median 1,074 ms. Its ready SQL plan took 95.045 ms.
+Use the same broad search with cleared role, experience, work mode, job type
+and location filters, Show more, default Best match, two years of experience
+and five skills. Count the whole service call through snapshot creation and
+cards. Each call starts a new ranking. Report the first call as cold for
+this fixture only. The JVM and database can already be warm. Take the
+middle pair of all four samples, including the first, against **1,500 ms**.
+
+The API fixture reuses the room job distribution, retains any existing
+published test jobs and fills to exactly 100,000. It uses the normal suite,
+without the manual benchmark's preceding 10k stage, alternating original
+view calls, vector memory exercise or forced garbage collections. Measure
+the ready path directly. Collect plans after timing. Compare the earlier
+listed-at SQL only as a diagnostic on the same data. It cannot serve
+publication-ordered results. The other plans separate the actual ready
+statement from evidence keys and the underlying public companion. Plan
+times omit JDBC transfer, scoring, snapshot and card creation.
+
+
 ### Actions repair from cdf19c6, 2026-12-28 to 2026-12-29 IST
 
 Work stayed on `task/posting-dates-site`. Only Actions ran tests, builds,
