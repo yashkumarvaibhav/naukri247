@@ -3,6 +3,18 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Posting date cutover · 2026-12-30
+
+Synthetic PostgreSQL 18 checks in `crawler/internal/store`. [Run 52593740727](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52593740727/job/162741612861)
+at `19c70bf5` failed only `TestCutoverLegacyWriter`. Six risky stamps qualified after old writes and again after repeat.
+Old reads retained raw dates. See [048 cutover results and limits](reports/posting-dates-cutover.md).
+
+| Requirements | Boundary | Tests |
+|---|---|---|
+| CR-7, RL-4 | 047 fixture, real 048 migrator, rollback, separate version record, repeat and private history | `TestCutoverMigration`, `TestCutoverInterruptedVersionRecord` |
+| RL-4, LJ-1/11/14 | Old view signatures, access and raw reads, staged grants, visibility before and after legacy inserts | `TestCutoverReaders`, `TestCutoverConfirmation` |
+| CR-3/7/17, LJ-11/14, AL-2 | Legacy source-only updates, changed canonical dates, new rows, discovery clocks and three eligibility flags | `TestCutoverLegacyWriter`, `TestCutoverLegacyClocks` |
+
 ## Partial lists and Oracle offices · 2026-12-26
 
 | Requirements | Implementation under `crawler/internal/` | Evidence |
