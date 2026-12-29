@@ -10,8 +10,10 @@ that structured slash fields and restrictions were lost, `TestStateContext` acce
 `Example Town, MH; Germany` and `Canada | Example Town, KA`.
 
 Fix commit `5f8f6701` is pushed; its CI run is [52636632466](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52636632466).
-The main-comparison matrix is expanded with structured field, work scope, employer fallback
-and known-place cases. RulesVersion remains 7.
+That run was cancelled by the subsequent comparison-matrix push `bce68c4d`. A final filter
+refinement keeps bare Remote/Hybrid markers intact unless the segment also denotes a place or
+scope; the expanded matrix and this refinement are being validated on the latest push.
+RulesVersion remains 7.
 
 ## Place-text fusion · 2026-12-30
 

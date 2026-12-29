@@ -409,9 +409,9 @@ func placeAlternative(part string) bool {
 	if low == "" {
 		return false
 	}
-	if worldLabel.MatchString(normalizePlace(low)) || hasRemoteWord(low) ||
-		hybridIsWorkplace(low) || len(findCountries(low)) > 0 || len(findCities(low)) > 0 ||
-		hasForeignPlace(low) || stateIndia(low) || containsTerm(low, "india") || containsTerm(low, "bharat") {
+	if worldwide(low) || asiaRegion.MatchString(low) || len(findCountries(low)) > 0 ||
+		len(findCities(low)) > 0 || hasForeignPlace(low) || stateIndia(low) ||
+		containsTerm(low, "india") || containsTerm(low, "bharat") {
 		return true
 	}
 	return false
