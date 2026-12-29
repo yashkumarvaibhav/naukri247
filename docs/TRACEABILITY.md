@@ -3,7 +3,7 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
-## Place scope · 2026-12-27
+## Place scope · 2026-12-30
 
 | Requirement | Implementation | Evidence |
 |---|---|---|
