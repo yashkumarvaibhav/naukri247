@@ -1979,3 +1979,4 @@ The two merge commits preserve the crawler and site histories above.
 | Requirements | API test | Evidence |
 |---|---|---|
 | LJ-14, CR-7, MA-9 | `MatchingJobsIntegrationTest.ordinaryConfirmationParity`, `ConfirmationProbe` | [040 confirmation investigation](reports/posting-dates-confirm-plan.md) covers exact IST cutoffs, source selection, backfill, visibility and ordered public and matching IDs. |
+| LJ-14, MA-9, RL-4 | `MatchingJobsIntegrationTest.broadReadyPublicationBudget`, `ConfirmationProbe` | [API 52570323087](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52570323087) checks all 100,000 positions and confirmation stamps, both pages, two ordinary confirmation filters, private view restoration and grants. [Paired results and keyed range regression](reports/posting-dates-confirm-plan.md#where-the-plans-differ) cover the test-only grouped alternative. |
