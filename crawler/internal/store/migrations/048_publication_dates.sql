@@ -266,11 +266,15 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION jobs.capture_legacy_dates() FROM PUBLIC;
 
+-- A split can attach the link first and restore discovery in a separate
+-- UPDATE. Reassess a clock-only change when it crosses the inclusive
+-- instant cutoff, even within one India day. Live facts remain authoritative.
 CREATE OR REPLACE TRIGGER capture_legacy_job
-AFTER UPDATE OF posted_at,company_id,title,apply_url,content_hash ON jobs.jobs
+AFTER UPDATE OF posted_at,company_id,title,apply_url,content_hash,first_seen_at ON jobs.jobs
 FOR EACH ROW WHEN (NEW.date_fact IS NULL AND NEW.posted_at IS NOT NULL AND
-    (NEW.posted_at,NEW.company_id,NEW.title,NEW.apply_url,NEW.content_hash,NEW.date_fact) IS DISTINCT FROM
-    (OLD.posted_at,OLD.company_id,OLD.title,OLD.apply_url,OLD.content_hash,OLD.date_fact))
+    ((NEW.posted_at<=NEW.first_seen_at) IS DISTINCT FROM (OLD.posted_at<=OLD.first_seen_at)
+     OR (NEW.posted_at,NEW.company_id,NEW.title,NEW.apply_url,NEW.content_hash,NEW.date_fact) IS DISTINCT FROM
+        (OLD.posted_at,OLD.company_id,OLD.title,OLD.apply_url,OLD.content_hash,OLD.date_fact)))
 EXECUTE FUNCTION jobs.capture_legacy_dates();
 CREATE OR REPLACE TRIGGER capture_legacy_source
 AFTER INSERT OR UPDATE OF source_posted_at,board_id,source_job_id,job_id,source_title,apply_url,content_hash

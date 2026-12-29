@@ -7,6 +7,14 @@ Test-first move fixture compares earlier discovery and an exact tie with
 four and five jobs, including nonempty URL changes, one-row previews,
 repeat and expiry.
 
+[Run 52623432466, failed store job 162843477437](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52623432466/job/162843477437)
+at `ec216b78ecfbc4bafd760fa06aebeaeaf7e0280b` failed only
+`TestLeverMoveDiscoveryOnly` in store. At lines 103 and 108 earlier
+discovery kept 4 instead of 3 votes or 5 instead of 4. The tie kept 3
+instead of 4 or 4 instead of 5. The five-job previews inverted cluster
+status. Line 122 showed one false expiry credit and one missing credit.
+The changed nonempty URL control passed.
+
 ### Earlier Lever sibling work
 
 **Lever regression confirmed and fixed.** [Crawler 52617773723](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52617773723)
