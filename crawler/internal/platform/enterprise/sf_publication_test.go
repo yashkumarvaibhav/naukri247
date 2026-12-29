@@ -37,6 +37,8 @@ func TestSFDateBoundaries(t *testing.T) {
 		{"related markup and label", `<div class="related-jobs"><span itemprop="title">Data Engineer</span><p>Posted on 2023-06-04</p></div>`},
 		{"unmatched page title", `<script type="application/ld+json">{"@type":"JobPosting","title":"Data Engineer","jobId":"7","datePosted":"2023-06-04"}</script>`},
 		{"canonical conflict", `<link rel="canonical" href="/job/Engineer/99/">` + prop},
+		{"hidden locale", `<link hidden rel="canonical" href="/job/Engineer/7-en_IN/"><span data-careersite-propertyid="postingStartDate">03/04/2023</span>`},
+		{"other card member", `<article itemscope itemtype="https://schema.org/JobPosting"><link itemprop="url" href="/job/Engineer/99/">` + prop + `</article>`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := platform.Posting{SourceJobID: "7", Title: "Software Engineer", RequisitionID: "R7", ApplyURL: "https://jobs.fable.test/job/Software-Engineer/7/"}

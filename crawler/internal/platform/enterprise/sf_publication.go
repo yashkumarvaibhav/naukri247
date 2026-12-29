@@ -1,0 +1,354 @@
+package enterprise
+
+import (
+	"encoding/json"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	dom "golang.org/x/net/html"
+)
+
+// A forward can change the public URL number. The employer's requisition
+// can differ from both public numbers and is never a substitute for a URL.
+type sfDateScope struct {
+	job         *platform.Posting
+	base        *url.URL
+	destination string
+}
+
+func sfScope(p *platform.Posting, address string) sfDateScope {
+	base, err := url.Parse(address)
+	if err != nil {
+		base = &url.URL{}
+	}
+	id, _, _ := sfJobPathParts(base.Path)
+	return sfDateScope{p, base, id}
+}
+
+func (s sfDateScope) matchesURL(raw string) bool {
+	if strings.TrimSpace(raw) == "" {
+		return false
+	}
+	u, err := s.base.Parse(strings.TrimSpace(raw))
+	if err != nil || u.User != nil || u.Scheme != "https" || !strings.EqualFold(u.Host, s.base.Host) {
+		return false
+	}
+	id, _, ok := sfJobPathParts(u.Path)
+	return ok && (id == s.job.SourceJobID || id == s.destination)
+}
+
+func (s sfDateScope) matchesID(id string) bool {
+	id, _ = sfNumberLocale(strings.TrimSpace(id))
+	return id != "" && (id == s.job.SourceJobID || id == s.destination || id == s.job.RequisitionID)
+}
+
+var sfHiddenStyle = regexp.MustCompile(`(?i)(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\b`)
+
+func (s sfDateScope) blocked(n *dom.Node) bool {
+	switch n.Data {
+	case "aside", "nav", "footer", "template", "noscript", "style", "address":
+		return true
+	}
+	for _, a := range n.Attr {
+		switch a.Key {
+		case "hidden":
+			return true
+		case "aria-hidden":
+			if strings.EqualFold(strings.TrimSpace(a.Val), "true") {
+				return true
+			}
+		case "style":
+			if sfHiddenStyle.MatchString(a.Val) {
+				return true
+			}
+		case "data-job-id", "data-jobid", "data-requisition-id":
+			if a.Val != "" && !s.matchesID(a.Val) {
+				return true
+			}
+		case "href", "itemid", "data-job-url":
+			if n.Data == "link" && strings.EqualFold(attr(n, "rel"), "canonical") {
+				continue // A conflicting canonical invalidates the whole detail.
+			}
+			if strings.Contains(a.Val, "/job/") && !s.matchesURL(a.Val) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (s sfDateScope) listField(n *dom.Node) bool {
+	for a := n; a != nil; a = a.Parent {
+		if s.blocked(a) || platform.OtherJobs(a, s.job.Title) {
+			return false
+		}
+	}
+	for c := range n.Descendants() {
+		if c.Type == dom.ElementNode && (s.blocked(c) || platform.OtherJobs(c, s.job.Title)) {
+			return false
+		}
+	}
+	return true
+}
+
+var sfRoleHeading = regexp.MustCompile(`(?i)\b(?:engineer|developer|designer|manager|analyst|consultant|architect|scientist|specialist|intern|tester|executive|lead|administrator)\b`)
+
+// Filter once for layout pairs, properties, scripts and the shared JobDates
+// pass. Leave an empty element at each boundary so adjacent labels cannot
+// cross it or pick up hidden text through an ancestor's textContent.
+func (s sfDateScope) prune(root *dom.Node) {
+	stop := false
+	for n := root.FirstChild; n != nil; n = n.NextSibling {
+		if !stop && n.Type != dom.ElementNode {
+			continue
+		}
+		if !stop && !s.blocked(n) {
+			other := platform.OtherJobs(n, s.job.Title)
+			switch n.Data {
+			case "h2", "h3", "h4":
+				heading := text(n)
+				stop = other || sfRoleHeading.MatchString(heading) && !strings.EqualFold(heading, s.job.Title)
+			}
+			if !stop && !other && !s.otherCard(n) {
+				s.prune(n)
+				continue
+			}
+		}
+		n.Type, n.Data, n.DataAtom, n.Attr = dom.ElementNode, "span", 0, nil
+		n.FirstChild, n.LastChild = nil, nil
+	}
+}
+
+func (s sfDateScope) otherCard(n *dom.Node) bool {
+	switch n.Data {
+	case "article", "section", "li", "div", "tr":
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if c.Type != dom.ElementNode {
+				continue
+			}
+			if c.Data == "a" || strings.EqualFold(attr(c, "itemprop"), "url") {
+				raw := attr(c, "href")
+				if raw == "" {
+					raw = attr(c, "content")
+				}
+				if strings.Contains(raw, "/job/") && !s.matchesURL(raw) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func sfDetailDates(doc *dom.Node, p *platform.Posting, address string) {
+	scope := sfScope(p, address)
+	scope.prune(doc)
+	p.ScopedDates = true
+	locale := sfAddressLocale(address)
+	var fields platform.Posting
+	var jobs sfStructuredDates
+	for n := range doc.Descendants() {
+		if n.Type != dom.ElementNode {
+			continue
+		}
+		if n.Data == "link" && strings.EqualFold(attr(n, "rel"), "canonical") {
+			href := attr(n, "href")
+			if strings.Contains(href, "/job/") && !scope.matchesURL(href) {
+				return
+			}
+			if locale == "" && scope.matchesURL(href) {
+				locale = sfAddressLocale(href)
+			}
+		}
+		if n.Data == "script" && n.FirstChild != nil {
+			scope.readScript(n, &jobs)
+			continue
+		}
+		if slices.Contains(strings.Fields(attr(n, "class")), "joblayouttoken-label") {
+			switch strings.ToLower(strings.TrimSuffix(text(n), ":")) {
+			case "date", "date posted", "posting date", "posted on", "posting start date", "job posting date", "job posted on":
+				next := n.NextSibling
+				for next != nil && next.Type != dom.ElementNode {
+					next = next.NextSibling
+				}
+				if next != nil {
+					v := text(next)
+					fields.OfferParsedDate("sf.postingLabel", v, sfDate(v, next, locale))
+				}
+			}
+		}
+		key := attr(n, "itemprop")
+		if key == "" {
+			key = attr(n, "data-careersite-propertyid")
+		}
+		key = strings.ToLower(key)
+		switch key {
+		case "dateposted", "postingstartdate", "jobpostingdate":
+			source := "sf." + key
+			if key == "dateposted" {
+				source = "sf.datePosted"
+			}
+			for _, v := range []string{attr(n, "content"), attr(n, "datetime"), text(n)} {
+				if v == "" {
+					continue
+				}
+				t := sfDate(v, n, locale)
+				if t != nil || sfPeriod.MatchString(strings.TrimSpace(v)) {
+					fields.OfferParsedDate(source, v, t)
+				}
+				if t != nil {
+					break
+				}
+			}
+		case "date", "postingdate":
+			v := text(n)
+			fields.OfferParsedDate("sf.postingLabel", v, sfDate(v, n, locale))
+		}
+	}
+	p.MergeDate(fields)
+	for _, j := range jobs.matches {
+		if j.bound || len(jobs.matches) == 1 && (j.titled || jobs.total == 1) {
+			j.apply(p, locale)
+		}
+	}
+	p.JobDates(doc)
+}
+
+var sfPeriod = regexp.MustCompile(`^[0-9]{4}(-[0-9]{2})?$`)
+
+// Keep structured jobs separate until all scripts have been read. Only
+// one unbound job may rely on the page title or an anonymous detail.
+type sfStructuredDates struct {
+	total   int
+	matches []sfStructuredDate
+}
+
+type sfStructuredDate struct {
+	node          *dom.Node
+	fields        map[string]any
+	bound, titled bool
+}
+
+func (j sfStructuredDate) apply(p *platform.Posting, locale string) {
+	raw, err := json.Marshal(j.fields)
+	if err != nil {
+		return
+	}
+	var aliases platform.PublicationAliases
+	if json.Unmarshal(raw, &aliases) != nil {
+		return
+	}
+	aliases.ApplyDates(p)
+	if v, ok := j.fields["datePosted"].(string); ok {
+		if t := sfDate(v, j.node, locale); t != nil {
+			p.OfferParsedDate("sf.jsonld.datePosted", v, t)
+		}
+	}
+	// Keep job-specific keys supported by the shared state reader too.
+	p.PublicationFields("state.", j.fields)
+}
+
+func sfString(v any) string {
+	switch v := v.(type) {
+	case string:
+		return strings.TrimSpace(v)
+	case json.Number:
+		return v.String()
+	}
+	return ""
+}
+
+// All supplied identifiers must agree. A matching title or URL alone
+// cannot erase another, conflicting identifier on the same record.
+func (s sfDateScope) identity(obj map[string]any) (bound, conflict bool) {
+	for _, key := range []string{"url", "jobUrl", "job_url", "@id", "jobId", "jobID", "job_id", "id", "requisitionId", "requisitionID", "reqId", "jobReqId", "jobReqID", "identifier"} {
+		value := obj[key]
+		if value == nil || value == "" {
+			continue
+		}
+		if identifier, ok := value.(map[string]any); key == "identifier" && ok {
+			value = identifier["value"]
+		}
+		raw := sfString(value)
+		if key == "url" || key == "jobUrl" || key == "job_url" || key == "@id" && (strings.Contains(raw, "/") || strings.HasPrefix(raw, "#")) {
+			if !s.matchesURL(raw) {
+				return false, true
+			}
+		} else if !s.matchesID(raw) {
+			return false, true
+		}
+		bound = true
+	}
+	return bound, false
+}
+
+// The shared HTML pass also reads script state. Remove handled JobPostings
+// and conflicting records from that input so it cannot re-admit them.
+func (s sfDateScope) readScript(n *dom.Node, jobs *sfStructuredDates) {
+	raw := strings.TrimSpace(n.FirstChild.Data)
+	if _, tail, ok := strings.Cut(raw, "="); ok && strings.HasPrefix(raw, "window.") {
+		raw = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(tail), ";"))
+	}
+	if !strings.HasPrefix(raw, "{") && !strings.HasPrefix(raw, "[") {
+		return
+	}
+	var data any
+	decoder := json.NewDecoder(strings.NewReader(raw))
+	decoder.UseNumber()
+	if decoder.Decode(&data) != nil {
+		return
+	}
+	var visit func(any, int) any
+	visit = func(v any, depth int) any {
+		if depth > 18 {
+			return nil
+		}
+		switch x := v.(type) {
+		case []any:
+			for i, child := range x {
+				x[i] = visit(child, depth+1)
+			}
+		case map[string]any:
+			typ := sfString(x["@type"])
+			if typ == "JobPosting" || typ == "https://schema.org/JobPosting" {
+				jobs.total++
+				bound, conflict := s.identity(x)
+				titled := false
+				for _, key := range []string{"title", "jobTitle", "job_title", "postingTitle", "Posting_Title"} {
+					if title := sfString(x[key]); title != "" {
+						titled = true
+						if !strings.EqualFold(title, s.job.Title) {
+							return nil
+						}
+					}
+				}
+				if !conflict && (bound || titled || attr(n, "type") == "application/ld+json") {
+					jobs.matches = append(jobs.matches, sfStructuredDate{n, x, bound, titled})
+				}
+				return nil
+			}
+			if _, conflict := s.identity(x); conflict && (typ == "" || typ == "WebPage") {
+				return nil
+			}
+			for key, child := range x {
+				switch strings.ToLower(key) {
+				case "company", "companies", "organization", "employer", "hiringorganization", "template", "pagetemplate", "site", "board", "author", "publisher", "department", "brand", "navigation", "menu",
+					"related", "relatedjobs", "related_jobs", "recommendedjobs", "recommended_jobs", "similarjobs", "similar_jobs", "recommendations", "recentjobs", "recent_jobs", "articles", "footer":
+					delete(x, key)
+				default:
+					x[key] = visit(child, depth+1)
+				}
+			}
+		}
+		return v
+	}
+	safe, err := json.Marshal(visit(data, 0))
+	if err != nil {
+		n.FirstChild.Data = ""
+		return
+	}
+	n.FirstChild.Data = string(safe)
+}

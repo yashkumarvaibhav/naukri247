@@ -2,7 +2,6 @@ package enterprise
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -150,7 +149,7 @@ func classicPage(data []byte, origin string, offset, width int) (page, error) {
 			continue
 		}
 		var p platform.Posting
-		var jobDate *dom.Node
+		var jobDates []*dom.Node
 		for c := range n.Descendants() {
 			if href := attr(c, "href"); c.Data == "a" && strings.HasPrefix(href, "/job/") && p.SourceJobID == "" {
 				u, e := url.Parse(href)
@@ -170,15 +169,21 @@ func classicPage(data []byte, origin string, offset, width int) (page, error) {
 			case slices.Contains(classes, "jobLocation"):
 				addLocation(&p, text(c))
 			case slices.Contains(classes, "jobDate"):
-				jobDate = c
+				jobDates = append(jobDates, c)
 			case slices.Contains(classes, "jobType"):
 				p.Employment = text(c)
 			case slices.Contains(classes, "jobWorkplace"):
 				p.Workplace = text(c)
 			}
 		}
-		if jobDate != nil {
-			p.OfferParsedDate("sf.jobDate", text(jobDate), sfDate(text(jobDate), jobDate, sfAddressLocale(p.ApplyURL)))
+		if len(jobDates) != 0 {
+			scope := sfScope(&p, p.ApplyURL)
+			for _, field := range jobDates {
+				if scope.listField(field) {
+					v := text(field)
+					p.OfferParsedDate("sf.jobDate", v, sfDate(v, field, sfAddressLocale(p.ApplyURL)))
+				}
+			}
 		}
 		if p.SourceJobID != "" {
 			sign(&p, text(n))
@@ -311,15 +316,12 @@ func htmlDetail(data []byte, p *platform.Posting) error {
 }
 
 func htmlDetailAt(data []byte, p *platform.Posting, address string) error {
-	locale := sfAddressLocale(address)
 	doc, err := dom.Parse(bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
 	var desc strings.Builder
 	var pageTitle, pageID, canonical, plainLocation string
-	var observed platform.Posting
-	var structured []*dom.Node
 	var scripts strings.Builder
 	var layoutTokens, placeTokens []*dom.Node
 	for n := range doc.Descendants() {
@@ -338,9 +340,6 @@ func htmlDetailAt(data []byte, p *platform.Posting, address string) error {
 		}
 		if n.Data == "link" && strings.EqualFold(attr(n, "rel"), "canonical") {
 			canonical = attr(n, "href")
-			if locale == "" {
-				locale = sfAddressLocale(canonical)
-			}
 		}
 		if n.Data == "h1" && pageTitle == "" {
 			if t := cleanHeadingTitle(n); t != "" {
@@ -348,9 +347,6 @@ func htmlDetailAt(data []byte, p *platform.Posting, address string) error {
 			}
 		}
 		key := strings.ToLower(attr(n, "itemprop"))
-		if n.Data == "script" && attr(n, "type") == "application/ld+json" && n.FirstChild != nil {
-			structured = append(structured, n)
-		}
 		if slices.Contains(strings.Fields(attr(n, "class")), "joblayouttoken-label") {
 			label := strings.ToLower(strings.TrimSuffix(text(n), ":"))
 			next := n.NextSibling
@@ -367,8 +363,6 @@ func htmlDetailAt(data []byte, p *platform.Posting, address string) error {
 							return err
 						}
 						desc.WriteByte('\n')
-					case "date", "date posted", "posting date", "posted on", "posting start date", "job posting date", "job posted on":
-						observed.OfferParsedDate("sf.postingLabel", v, sfDate(v, next, locale))
 					case "employment type", "position type", "job type", "contract type":
 						p.Employment = v
 					case "place of work", "work model", "workplace type", "work arrangement", "work site":
@@ -406,19 +400,6 @@ func htmlDetailAt(data []byte, p *platform.Posting, address string) error {
 				}
 				desc.WriteByte('\n')
 			}
-		case "dateposted", "postingstartdate", "jobpostingdate":
-			for _, v := range []string{attr(n, "content"), attr(n, "datetime"), text(n)} {
-				if t := sfDate(v, n, locale); t != nil {
-					source := "sf.datePosted"
-					if key != "dateposted" {
-						source = "sf." + key
-					}
-					observed.OfferParsedDate(source, v, t)
-					break
-				}
-			}
-		case "date", "postingdate":
-			observed.OfferParsedDate("sf.postingLabel", text(n), sfDate(text(n), n, locale))
 		case "employmenttype", "jobtype":
 			p.Employment = platform.JoinFields(attr(n, "content"), text(n))
 		case "joblocationtype", "workplacetype":
@@ -483,11 +464,9 @@ func htmlDetailAt(data []byte, p *platform.Posting, address string) error {
 	if pageID != "" {
 		p.RequisitionID = pageID
 	}
-	p.MergeDate(observed)
-	for _, field := range structured {
-		jobPostingDates(p, field, locale)
-	}
-	p.JobDates(doc)
+	// Date scoping can now trim the DOM without changing the description,
+	// requisition, locations or the list identity used to validate a forward.
+	sfDetailDates(doc, p, address)
 	p.DescriptionHTML = desc.String()
 	p.NeedsDetail = false
 	return nil
@@ -566,47 +545,6 @@ func applyTokenConfig(script string, tokens []*dom.Node, p *platform.Posting, pa
 			if *pageID == "" {
 				*pageID = v
 			}
-		}
-	}
-}
-
-// Bind structured dates to the job after the detail has established
-// its title. A single anonymous JobPosting can supply the date too.
-func jobPostingDates(p *platform.Posting, field *dom.Node, locale string) {
-	type item struct {
-		platform.PublicationAliases
-		Type              string `json:"@type"`
-		Title, DatePosted string
-		Graph             []item `json:"@graph"`
-	}
-	raw := field.FirstChild.Data
-	var nodes []item
-	if strings.HasPrefix(strings.TrimSpace(raw), "[") {
-		if json.Unmarshal([]byte(raw), &nodes) != nil {
-			return
-		}
-	} else {
-		var root item
-		if json.Unmarshal([]byte(raw), &root) != nil {
-			return
-		}
-		nodes = append(nodes, root)
-	}
-	var jobs []item
-	for len(nodes) > 0 {
-		n := nodes[0]
-		nodes = append(nodes[1:], n.Graph...)
-		if n.Type == "JobPosting" {
-			jobs = append(jobs, n)
-		}
-	}
-	for _, n := range jobs {
-		if !strings.EqualFold(n.Title, p.Title) && (n.Title != "" || len(jobs) != 1) {
-			continue
-		}
-		n.ApplyDates(p)
-		if t := sfDate(n.DatePosted, field, locale); t != nil {
-			p.OfferParsedDate("sf.jsonld.datePosted", n.DatePosted, t)
 		}
 	}
 }
