@@ -186,10 +186,17 @@ BEGIN
               AND b.platform NOT IN ('greenhouse','lever','workday')
               AND NOT (b.platform='careerpage' AND b.site='json')
         ) THEN RETURN NULL; END IF;
-        IF NEW.source_posted_at IS NULL AND coalesce(btrim(NEW.source_title),'')=''
-           AND NEW.apply_url='' AND NOT EXISTS (
-               SELECT FROM jobs.boards WHERE id=NEW.board_id AND platform='workday'
-           ) THEN RETURN NULL; END IF;
+        IF NEW.source_posted_at IS NULL THEN
+            -- An undated attachment has nothing to snapshot unless a raw
+            -- canonical date needs assessment. A later job write fires its
+            -- own trigger, including when the source date is still NULL.
+            IF NOT EXISTS (SELECT FROM jobs.jobs WHERE id=target
+                           AND posted_at IS NOT NULL AND date_fact IS NULL)
+            THEN RETURN NULL; END IF;
+            IF coalesce(btrim(NEW.source_title),'')='' AND NEW.apply_url=''
+               AND NOT EXISTS (SELECT FROM jobs.boards WHERE id=NEW.board_id AND platform='workday')
+            THEN RETURN NULL; END IF;
+        END IF;
     END IF;
 
     -- Re-key a source only from its new board and key. Do not copy the
