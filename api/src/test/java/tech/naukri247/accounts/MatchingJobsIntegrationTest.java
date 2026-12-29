@@ -1360,6 +1360,23 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void ordinaryConfirmationParity() throws Exception {
+    try (var c = crawler();
+        var s = c.createStatement()) {
+      c.setAutoCommit(false);
+      try {
+        s.executeUpdate("DELETE FROM jobs.last_checked_backfill");
+        job(c, 100001, "Pune", 0, 1, STACK);
+        s.executeUpdate(SYNTHETIC_JOBS.formatted(100015));
+        JobSeed.confirmFixtures(c, 100002, 100015);
+        ConfirmationProbe.checkFixtures(s);
+      } finally {
+        c.rollback();
+      }
+    }
+  }
+
+  @Test
   void broadConfirmationExcludesStaleSourcesBeforeCounting() throws Exception {
     try (var c = crawler();
         var s = c.createStatement()) {
