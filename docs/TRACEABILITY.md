@@ -3,6 +3,61 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Lever discovery after a source move · 2026-12-30
+
+[Regression 52623432466](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52623432466/job/162843477437)
+confirmed stale and missing creation votes after discovery alone changed.
+[Crawler 52625085746](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52625085746)
+and [API 52625085730](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52625085730)
+passed at `df031c4391d934161b4b57019281dfe0f6d139c2`.
+See the [restore checks and limitations](reports/posting-dates-writer-guard.md#discovery-only-restore).
+
+| Requirements | Implementation in unreleased 048 | Store tests |
+|---|---|---|
+| CR-7/8/9, LJ-14, AL-2 | `capture_legacy_job` rechecks a clock-only change across the inclusive posting cutoff. Preview, votes, all three flags and expiry use the restored decision. | `TestLeverMoveDiscoveryOnly` with four and five identities, earlier discovery, exact tie, repeat and expiry |
+| CR-7/8, LJ-14 | Existing link equality still gates creation proof when the clock changes. | `TestLeverMoveNonemptyURL` changes nonempty source and canonical URLs independently |
+
+## Lever sibling concordance in unreleased 048 · 2026-12-30
+
+See the [writer guard follow-up](reports/posting-dates-writer-guard.md#progress).
+[Regression 52615059301](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52615059301/job/162814869506)
+confirmed a stale fifth vote after a matching link arrived first.
+[Crawler 52617773723](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52617773723)
+passed the four combinations of timing and order and the existing writer and cost assertions.
+[API 52617010618](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52617010618)
+passed on the same SQL, including role isolation and the 100,000-job comparison.
+
+| Requirements | Implementation in 048 | Store tests |
+|---|---|---|
+| CR-7/8, LJ-14, AL-2 | `legacy_job_candidates` checks every current Lever link. `refresh_legacy_dates` drops a disputed creation inference at the current job, employer and stamp. The preview, creation counts and companion agree. | `TestLeverSiblingCutoverOrder`, `TestLeverSiblingEdits`, `TestLeverSiblingMissingAndLiveEvidence` |
+| CR-3/7/8/9, LJ-11/14 | `capture_legacy_dates` revisits source moves and surviving siblings. Only canonical expiry transfers a proved vote. Explicit proof, private exclusions and batch undo remain independent. | `TestLeverSiblingRekeyAndExpiry`, `TestLeverConflictNoExpiryCredit`, `TestLeverSiblingUndoAndRealPosting`, `TestLeverSiblingRiskAndIndependentProof` |
+
+## Legacy writer guard in unreleased 048 · 2026-12-30
+
+See [writer guard results and rollback limits](reports/posting-dates-writer-guard.md).
+[Crawler 52606511016](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52606511016)
+and [API 52604635673](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52604635673)
+passed on identical 048 SQL. The original cutover evidence below describes the earlier migration.
+
+| Requirements | Implementation in 048 | Store tests |
+|---|---|---|
+| CR-3/7/17, LJ-11/14, AL-2 | `bind_date_fact` separates supplied proof from inherited JSON. `capture_legacy_dates` records risky source and job stamps without changing raw or discovery fields. | `TestCutoverLegacyWriter`, `TestCutoverLegacyClocks`, `TestCutoverInheritedEvidence`, `TestCutoverConfirmation` |
+| CR-7/8/9, LJ-14 | `legacy_source_candidates` and `legacy_job_candidates` check identity, exact stamps and independent proof. The companion and preview use the same private keys. | `TestCutoverSourceChanges`, `TestCutoverWriterSourceIdentity`, `TestCutoverLiveCorroboration`, `TestLegacyLeverProofExpiryAndBoundaries` |
+| CR-7, RL-4, LJ-11/14 | File retry skips the initial capture after commit. Existing rollback, ACLs, raw readers and guarded undo remain in effect. | `TestCutoverMigration`, `TestCutoverInterruptedVersionRecord`, `TestCutoverWriterBetweenFileAndMarker`, `TestCutoverWriterRecoveryUndo`, `TestCutoverReaders` |
+| CR-7/10, LJ-14, MA-6 | Keyed capture and date basis, no history writes for undated attachments, partial index for legacy creation votes, unchanged public view SQL | `TestCutoverWriterCost`, `TestCutoverUndatedWriterCost`, `TestPublicationVisibility` |
+
+## Posting date cutover · 2026-12-30
+
+Synthetic PostgreSQL 18 checks in `crawler/internal/store`. [Run 52593740727](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52593740727/job/162741612861)
+at `19c70bf5` failed only `TestCutoverLegacyWriter`. Six risky stamps qualified after old writes and again after repeat.
+Old reads retained raw dates. See [048 cutover results and limits](reports/posting-dates-cutover.md).
+
+| Requirements | Boundary | Tests |
+|---|---|---|
+| CR-7, RL-4 | 047 fixture, real 048 migrator, rollback, separate version record, repeat and private history | `TestCutoverMigration`, `TestCutoverInterruptedVersionRecord` |
+| RL-4, LJ-1/11/14 | Old view signatures, access and raw reads, staged grants, visibility before and after legacy inserts | `TestCutoverReaders`, `TestCutoverConfirmation` |
+| CR-3/7/17, LJ-11/14, AL-2 | Legacy source-only updates, changed canonical dates, new rows, discovery clocks and three eligibility flags | `TestCutoverLegacyWriter`, `TestCutoverLegacyClocks` |
+
 ## Partial lists and Oracle offices · 2026-12-26
 
 | Requirements | Implementation under `crawler/internal/` | Evidence |
