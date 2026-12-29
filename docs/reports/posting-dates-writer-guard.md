@@ -2,6 +2,14 @@
 
 ## Progress
 
+2026-12-30 · Lever follow-up from `925a62b827d73ebac98e2437d7754e9e5ca9dac1`.
+Added a regression comparing the same four established creations and a fifth
+job with two Lever sources before and after 048 in both arrival orders.
+The clocks differ by one millisecond within one India day. A second test
+checks source edits, stored preview and all three flags at the threshold.
+
+### Original writer guard
+
 **Passed on the final 048 SQL.** [API 52604635673](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52604635673)
 at `4c948cc3` passed the API, isolation and connected Worker checks.
 [Crawler 52606511016](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52606511016)
