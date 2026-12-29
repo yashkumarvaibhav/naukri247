@@ -484,12 +484,17 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Require one matching detail for page `article:published_time` or `datePublished`.
   On an ordinary career detail, a brand heading can precede the matching job
   heading. A visible label and adjacent value inside a disclosure form one
-  field. A two-cell title row matching the selected role can establish scope
-  for that table alone. Reject competing titles, unrelated sections, hidden
-  text, deadline fields and ambiguous numeric order. A delimited job code
-  can precede the label but supplies no identity. Keep extra inline label
-  evidence out of section grouping and duplicate keys. Never recover a
-  scoped HTML date from a flattened or cached description.
+  field. A short date in the adjacent value may have substantial template
+  indentation. Bound the raw input separately and require the padded date
+  to occupy one intact text node and line. A two-cell title row matching
+  the selected role can establish scope for that table alone. Reject
+  competing titles, unrelated sections, hidden text, deadline fields
+  and ambiguous numeric order. A delimited job code
+  can precede the label but supplies no identity. A bare multipart numeric
+  JOB code requires hyphens between parts, an explicit separator and the
+  complete posting label and unambiguous day-first date on the same line.
+  Keep extra inline label evidence out of section grouping and duplicate
+  keys. Never recover a scoped HTML date from a flattened or cached description.
   For a top-level WordPress REST job under `/wp-json/wp/v2/` require publish status, type,
   link, date and modified. Use UTC date_gmt or the local date day, never modified.
 

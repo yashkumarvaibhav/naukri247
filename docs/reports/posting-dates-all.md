@@ -2,6 +2,47 @@
 
 ## Progress
 
+### Indented disclosure days and bare JOB references from 185b7674
+
+Started clean on `task/posting-dates-all` at `185b767451a72d6d0b61cfe65257a1f8211fb740`.
+The tests-only push `40fc5b60d8c6e9ef865c98acd096e766a41d5a8f` failed in
+the race suite in [crawler 52538074273](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52538074273).
+Four `TestReadDetailPublicationFields` annotations reproduced the misses.
+The padded value, padded wrapper and `JOB123-456` returned no date.
+`JOB-123-45-678 · Posted on: 21-07-2024` left an approximate yesterday in place.
+
+On an ordinary career page, a publication label can take the adjacent
+value inside `details` even when indentation exceeds the old field limit.
+The additional pass allows 32 KiB of node data and 64 nodes, with the
+existing depth limit of 10. It trims only the outside of one nonempty
+text node, rejects internal line breaks and retains the 180-byte field
+limit and the existing whole-day parser. It never joins date fragments.
+
+The JOB prefix takes two to four hyphen-separated numeric parts, with
+an optional hyphen immediately after JOB. The first part allows 1–20
+digits and each following part 1–12. A separator such as `·` or `|`,
+the posting label and an unambiguous day-first date must fit with the
+reference on one line in one text node of at most 180 bytes. Only an
+independently selected job can receive the day. Existing heading and
+table checks still decide which evidence survives. Shared and cached
+descriptions cannot complete a field. The source key, links, request
+path, roster, closure rules and 048 discovery guard are unchanged.
+
+Implementation `0f522f746e52a85f89e40e8c91dc91c3393698fb` passed
+[crawler 52540529468](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52540529468)
+on the first attempt. Vet, staticcheck, gosec, govulncheck,
+`go test -race ./...`, the classifier benchmark, extraction sample,
+publication preview and company calibration, and Linux amd64 and arm64
+builds all passed. Only documentation follows this tested revision.
+
+Used `gh run watch 52538074273 --exit-status --interval 30` and
+`gh run watch 52540529468 --exit-status --interval 30`, run metadata and
+failure annotations. Local checks were Go formatting and
+`git diff --check 185b767451a72d6d0b61cfe65257a1f8211fb740`.
+No local builds or tests, live requests, data changes, installation or
+deployment. The earlier connected API fixture reset failure remains
+outside this change and was not retried. Live coverage is unknown.
+
 ### Ordinary HTML fields and the 048 discovery cutoff from 9c6e9ce4
 
 Started clean on `task/posting-dates-all` at `9c6e9ce4862415b204e6335fae5b6c594dc69684`.
