@@ -1247,7 +1247,9 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         status -> {
           db.execute("SET LOCAL enable_nestloop = off");
           db.execute("SET LOCAL enable_mergejoin = off");
-          return db.queryForList("EXPLAIN (VERBOSE, COSTS OFF) " + sql, String.class, limit).stream()
+          return db
+              .queryForList("EXPLAIN (VERBOSE, COSTS OFF) " + sql, String.class, limit)
+              .stream()
               .filter(line -> line.stripLeading().startsWith("Output:"))
               .mapToInt(
                   line ->
@@ -1740,10 +1742,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
           db.execute("SET LOCAL enable_nestloop = off");
           db.execute("SET LOCAL enable_mergejoin = off");
           candidates.addAll(explainBroad(plans, "Ready candidates", sql, user, 100001));
-          explainBroad(
-              plans,
-              "Evidence keys",
-              "SELECT id,posting,publication_order FROM " + Publication.PROJECTION);
+          explainBroad(plans, "Evidence keys", Publication.RANKING_KEYS);
           explainBroad(
               plans,
               "Companion",

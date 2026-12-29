@@ -18,7 +18,7 @@ record Publication(
 
   // A literal day can be encoded as UTC midnight after discovery in India. Only
   // instants and legacy stamps are comparable with the discovery clock itself.
-  static final String PROJECTION =
+  private static final String PROJECTION_SQL =
       """
        (
          SELECT id, date_kind, date_source, date_value, date_period, date_precision, approximate,
@@ -68,12 +68,20 @@ record Publication(
                       posted_within_eligible,freshness_eligible,newness_eligible,
                       (first_seen_at AT TIME ZONE 'Asia/Kolkata')::date AS seen_day
                FROM jobs.published_job_dates
-             ) facts
+             ) facts%s
            ) checked
          ) evidence
        ) dates
-      """
-          .formatted(EDIT_SOURCE);
+      """;
+
+  static final String PROJECTION = PROJECTION_SQL.formatted(EDIT_SOURCE, "");
+
+  // Ranking already scans the whole companion. Keep PostgreSQL from pulling up
+  // checked and repeating accepted in posting and the order key. Leave keyed reads
+  // unfenced so their ID restrictions can still reach the publication view.
+  static final String RANKING_KEYS =
+      "SELECT id,posting,publication_order FROM "
+          + PROJECTION_SQL.formatted(EDIT_SOURCE, " OFFSET 0");
 
   // A written day cannot establish publication after a checkpoint on that same day.
   // Compare in India before considering the ID and original discovery window.

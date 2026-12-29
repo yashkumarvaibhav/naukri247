@@ -154,8 +154,8 @@ final class MatchingJobsRead {
           // Bound the companion to one narrow scan even when the planner underestimates
           // both security-barrier views. The filters and evidence order precede the cap.
           read.query(
-              "WITH publication_keys AS MATERIALIZED (SELECT id,posting,publication_order FROM "
-                  + Publication.PROJECTION
+              "WITH publication_keys AS MATERIALIZED ("
+                  + Publication.RANKING_KEYS
                   + ") SELECT id,locations,experience_min,experience_max,posting,"
                   + facts(texts, filters.combined)
                   + " FROM "
