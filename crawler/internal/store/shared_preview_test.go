@@ -33,7 +33,7 @@ func sharedKey(i int) string {
 func sharedLists() (string, string) {
 	var jobs []string
 	for i, role := range []string{"Backend", "Data", "Software", "Cloud", "Platform", "Frontend", "DevOps",
-		"Mobile", "Android", "Full Stack", "Site Reliability"} {
+		"React", "Android", "Full Stack", "Site Reliability"} {
 		slug := strings.ReplaceAll(strings.ToLower(role), " ", "-")
 		jobs = append(jobs, fmt.Sprintf(`{"id":"%s","title":"%s Engineer","department":"Engineering",
 			"location":"Pune","description":"Develop %s services in Python for order fulfilment.",
@@ -106,12 +106,24 @@ func TestSharedPreviewCutover(t *testing.T) {
 			AND j.first_seen_at='2024-05-01 18:30Z' AND s.first_seen_at='2024-05-02 08:00Z') IS TRUE)
 		FROM jobs.jobs j JOIN jobs.job_sources s ON s.job_id=j.id JOIN jobs.job_search q ON q.job_id=j.id`,
 		board, b.Tenant, sharedInstant)
-	check("047 visibility", `SELECT count(*)=10 AND count(DISTINCT p.id)=10 AND bool_and((p.id BETWEEN 11 AND 20
-		AND p.posted_at=j.posted_at AND p.listed_at=j.posted_at AND p.last_checked_at=s.last_seen_at
-		AND m.posted_at=p.posted_at AND r.posted_at=p.posted_at) IS TRUE)
-		FROM jobs.published_jobs p JOIN jobs.published_matching_jobs m USING(id)
-		JOIN jobs.published_ready_matching_jobs r USING(id) JOIN jobs.jobs j USING(id)
-		JOIN jobs.job_sources s ON s.job_id=p.id`)
+	// Check each view separately, including the stale control. An inner
+	// join could conceal a leak in just one of the matching projections.
+	var mismatches string
+	err = db.QueryRow(ctx, `SELECT coalesce(string_agg(format(
+		'%s unsure=%s card=%s matching=%s ready=%s',j.title,j.tech_unsure,p.id,m.id,r.id),', '),'')
+		FROM jobs.jobs j JOIN jobs.job_sources s ON s.job_id=j.id
+		LEFT JOIN jobs.published_jobs p ON p.id=j.id
+		LEFT JOIN jobs.published_matching_jobs m ON m.id=j.id
+		LEFT JOIN jobs.published_ready_matching_jobs r ON r.id=j.id
+		WHERE (CASE WHEN j.id=21 THEN p.id IS NULL AND m.id IS NULL AND r.id IS NULL
+			ELSE p.posted_at=j.posted_at AND p.listed_at=j.posted_at AND p.last_checked_at=s.last_seen_at
+				AND m.posted_at=j.posted_at AND r.posted_at=j.posted_at END) IS NOT TRUE`).Scan(&mismatches)
+	if err != nil || mismatches != "" {
+		t.Errorf("047 visibility: %s (error %v)", mismatches, err)
+	}
+	check("047 public counts", `SELECT (SELECT count(*) FROM jobs.published_jobs)=10
+		AND (SELECT count(*) FROM jobs.published_matching_jobs)=10
+		AND (SELECT count(*) FROM jobs.published_ready_matching_jobs)=10`)
 	before := base()
 	if err := st.Migrate(ctx); err != nil {
 		t.Fatal(err)
