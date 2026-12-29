@@ -2,6 +2,15 @@
 
 ## Progress
 
+2026-12-30 · Resumed at `d7cd6067c3d193cfe696148fa4c86e7faaa5e7ce`.
+[Run 52633585453](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52633585453/job/162877859533)
+failed in `crawler / other`, Remaining tests. `TestStateContext` line 49 accepted
+`Remote - TS/SCI clearance required` at an Indian employer. `TestTownStateContext`
+line 101 accepted `Example Town, MH; Germany` and `Canada | Example Town, KA`.
+Both existing tests stay unchanged. Added synthetic comparisons and field, restriction
+and office tests first. A temporary test-only copy of main's decision functions
+checks the pinned table against `b040d921` in Actions. RulesVersion stays at 7.
+
 Merged `origin/main` (`b040d921`) into `task/place-scope` at `35e595e0` → merge `df6bb0de`.
 Failing review regressions `06e754c2` — [run 52632975498](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52632975498),
 job `crawler / other` (162875852157). Failures: `TestHomeBasedAndRepeatedWorldWording`,
