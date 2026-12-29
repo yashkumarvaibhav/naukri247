@@ -1416,7 +1416,11 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     result.append("\n100000 unique candidates, canonical membership and LJ-14 order verified");
     java.nio.file.Files.writeString(report, result);
     // Separate diagnostics only after all ready measurements and verification.
-    checkOrdinaryPublication(user, filters, first, next, where, ids);
+    try {
+      checkOrdinaryPublication(user, filters, first, next, where, ids);
+    } finally {
+      checkKeyedPublication();
+    }
     assertTrue(median <= 1500, "broad ready first page median " + median + " ms");
   }
 
@@ -1469,6 +1473,11 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
           db.execute("SET LOCAL enable_mergejoin = off");
           explainBroad(plans, "Ordinary candidates", sql, user, 100001);
         });
+    java.nio.file.Files.writeString(
+        java.nio.file.Path.of("target/surefire-reports/publication-ordinary.txt"), plans);
+  }
+
+  private void checkKeyedPublication() throws Exception {
     var point = new StringBuilder();
     explainBroad(
         point, "One ID", "SELECT * FROM " + Publication.PROJECTION + " WHERE id=?", 100001);
@@ -1478,9 +1487,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         "SELECT * FROM " + Publication.PROJECTION + " WHERE id BETWEEN ? AND ?",
         100001,
         100020);
-    plans.append(point);
     java.nio.file.Files.writeString(
-        java.nio.file.Path.of("target/surefire-reports/publication-ordinary.txt"), plans);
+        java.nio.file.Path.of("target/surefire-reports/publication-keyed.txt"), point);
     // Neither keyed lookup should read the entire source table for confirmation.
     assertFalse(point.toString().contains("Seq Scan on job_sources"));
   }

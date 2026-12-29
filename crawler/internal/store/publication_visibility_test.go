@@ -34,6 +34,15 @@ func TestPublicationVisibility(t *testing.T) {
 		}
 	}
 	check(1, 2, 3, 4)
+	exec(`SAVEPOINT scope;
+		UPDATE jobs.jobs SET domains='{}' WHERE id=1;
+		UPDATE jobs.jobs SET country_codes='{US}',remote_scope='',location_unknown=false WHERE id>1`)
+	check()
+	exec(`UPDATE jobs.jobs SET remote_scope='apac' WHERE id=2;
+		UPDATE jobs.jobs SET location_unknown=true WHERE id=3;
+		UPDATE jobs.jobs SET domains='{hardware_electronics}' WHERE id=1`)
+	check(1, 2, 3)
+	exec("ROLLBACK TO scope")
 	exec(`DELETE FROM jobs.job_sources WHERE job_id=3;
 		UPDATE jobs.job_sources SET last_seen_at=NULL WHERE job_id=4;
 		UPDATE jobs.jobs SET posted_at=first_seen_at+interval '2 days' WHERE id=1;
@@ -73,6 +82,13 @@ func TestPublicationVisibility(t *testing.T) {
 		VALUES(1,'{backend}','backend',0.5,'test',0.3,2)`)
 	check(2)
 	exec("UPDATE jobs.hidden_tech SET enabled=true")
+	check(1, 2)
+	exec(`SAVEPOINT resolver;
+		UPDATE jobs.jobs SET apply_by=(now() AT TIME ZONE 'Asia/Kolkata')::date-1 WHERE id=1`)
+	check(2)
+	exec("ROLLBACK TO resolver; UPDATE jobs.jobs SET title='Invalidated' WHERE id=1")
+	check(2)
+	exec("ROLLBACK TO resolver")
 	check(1, 2)
 	exec("SAVEPOINT damage; TRUNCATE jobs.ready_matching")
 	check(1, 2)

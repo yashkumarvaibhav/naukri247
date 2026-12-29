@@ -160,25 +160,42 @@ EXECUTE FUNCTION jobs.retain_creation_count();
 REVOKE ALL ON jobs.creation_clusters FROM PUBLIC;
 
 CREATE OR REPLACE VIEW jobs.published_job_dates WITH (security_barrier=true) AS
--- Only membership is needed here, not 040's latest qualifying timestamp.
--- Keep 032's facts barrier (including moderation and quarantine) and 040's
--- holds and resolver. Matching IDs would also exclude ordinary jobs past
--- apply_by. Keep these gates in sync with published_jobs, not matching.
+-- ID-only form of 032 published_jobs_facts and 040 published_jobs.
+-- Keep these gates in sync with Browse. Even complete matching IDs exclude
+-- ordinary jobs past apply_by. The date basis and all policy checks below
+-- stay inside this barrier, independent of matching installation or state.
 WITH visible AS (
-    SELECT p.id
-    FROM jobs.published_jobs_facts p JOIN jobs.jobs j ON j.id=p.id
-    WHERE NOT EXISTS (SELECT FROM jobs.publication_holds h WHERE h.job_id=j.id AND h.active)
+    SELECT j.id
+    FROM jobs.jobs j JOIN jobs.companies c ON c.id=j.company_id
+    WHERE j.domains && ARRAY['software_it','hardware_electronics']::text[]
+      AND ('IN'=ANY(j.country_codes) OR j.remote_scope IN ('india','apac','worldwide')
+           OR j.location_unknown)
+      AND NOT EXISTS (SELECT FROM jobs.job_moderation m WHERE m.job_id=j.id AND m.hidden)
+      -- 032 rejects exactly jobs with one or more sources and all of them
+      -- quarantined. Only IDs with a quarantined source need a second probe.
+      AND (NOT EXISTS (
+          SELECT FROM jobs.job_sources s JOIN jobs.board_quarantine q ON q.board_id=s.board_id
+          WHERE s.job_id=j.id AND q.active
+      ) OR EXISTS (
+          SELECT FROM jobs.job_sources s LEFT JOIN jobs.board_quarantine q
+            ON q.board_id=s.board_id AND q.active
+          WHERE s.job_id=j.id AND q.board_id IS NULL
+      ))
+      AND NOT EXISTS (SELECT FROM jobs.publication_holds h WHERE h.job_id=j.id AND h.active)
       AND (NOT j.tech_unsure OR j.id IN (
           SELECT id FROM jobs.hidden_tech_picks WHERE (SELECT enabled FROM jobs.hidden_tech)
       ))
-      -- EXISTS permits a hashed set for a broad read and a keyed probe for
-      -- one card. Confirmation and quarantine need not use the same source.
+      -- 040 needs the newest qualifying stamp. Here its existence suffices.
+      -- Keep the two statement-constant midnights out of the source loop.
+      -- Any source may confirm, independently of the quarantine test above.
       AND (NOT EXISTS (SELECT FROM jobs.last_checked_backfill) OR EXISTS (
           SELECT FROM jobs.job_sources s JOIN jobs.boards b ON b.id=s.board_id
-          WHERE s.job_id=p.id
-            AND s.last_seen_at >= (((statement_timestamp() AT TIME ZONE 'Asia/Kolkata')::date
-                                    - CASE WHEN b.platform='workday' THEN 14 ELSE 7 END)::timestamp
-                                   AT TIME ZONE 'Asia/Kolkata')
+          WHERE s.job_id=j.id AND s.last_seen_at >= CASE WHEN b.platform='workday'
+              THEN (SELECT (((statement_timestamp() AT TIME ZONE 'Asia/Kolkata')::date-14)::timestamp
+                             AT TIME ZONE 'Asia/Kolkata'))
+              ELSE (SELECT (((statement_timestamp() AT TIME ZONE 'Asia/Kolkata')::date-7)::timestamp
+                             AT TIME ZONE 'Asia/Kolkata'))
+          END
       ))
 ), facts AS (
     SELECT p.id,j.posted_at,j.first_seen_at,j.date_fact,
