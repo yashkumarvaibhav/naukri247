@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -44,7 +45,8 @@ func recoveryReaders(t *testing.T) []recoveryReader {
 			board: seed.Board{Company: "Acme", Domain: "acme.example", Platform: platform.Freshteam, Token: "acme.freshteam.com"},
 			key:   "FS123", list: "/jobs", detail: "/jobs/FS123/software-engineer", cold: 1, recovery: 1, batch: 1,
 			pages: func(date string) (string, string) {
-				return freshteamList("Build Go APIs."), freshteamDetail(date)
+				other := strings.ReplaceAll(freshteamDetail("2020-01-02"), "FS123", "OTHER")
+				return freshteamList("Build Go APIs."), freshteamDetail(date) + other
 			},
 		},
 		{
@@ -94,9 +96,63 @@ func TestReaderRecovery(t *testing.T) {
 	}
 	for _, r := range recoveryReaders(t) {
 		t.Run(r.board.Platform, func(t *testing.T) {
-			r.exercise(t, absolute[r.board.Platform], "fill")
+			full := absolute[r.board.Platform]
+			t.Run("absolute", func(t *testing.T) { r.exercise(t, full, "fill") })
+			t.Run("period", func(t *testing.T) {
+				period, precision := "2024-04", "month"
+				if r.board.Platform == platform.Freshteam || r.board.Platform == platform.ZohoRecruit {
+					period, precision = "2024", "year"
+				}
+				r.exercise(t, readerEvidence{period, full.source, period, precision, ""}, "fill")
+			})
+			t.Run("after discovery", func(t *testing.T) {
+				late := readerEvidence{"2024-05-17", full.source, "2024-05-17", "day", "2024-05-17T00:00:00Z"}
+				if full.precision == "instant" {
+					late = readerEvidence{"2024-05-15T18:30:01Z", full.source, "2024-05-16", "instant", "2024-05-15T18:30:01Z"}
+				}
+				r.exercise(t, late, "after_first_seen")
+			})
+			t.Run("no matching evidence", func(t *testing.T) {
+				switch r.board.Platform {
+				case platform.Freshteam, platform.ZohoRecruit:
+					// Seed the correct job, then supply only other IDs on the
+					// optional detail. Presence still comes from the full list.
+					mismatch := r
+					mismatch.pages = func(date string) (string, string) {
+						list, detail := r.pages(date)
+						if date != "" {
+							detail = strings.ReplaceAll(detail, r.key, "987654321")
+						}
+						return list, detail
+					}
+					mismatch.exercise(t, readerEvidence{raw: "2024-03-01"}, "detail_failed")
+				case platform.SuccessFactors:
+					r.exercise(t, readerEvidence{}, "unsupported") // only job 99 has a day
+				case platform.Keka:
+					r.exercise(t, readerEvidence{raw: "0001-01-01T00:00:00"}, "unsupported")
+				}
+			})
 		})
 	}
+}
+
+func TestKekaRecoveryDisagreement(t *testing.T) {
+	for _, r := range recoveryReaders(t) {
+		if r.board.Platform != platform.Keka {
+			continue
+		}
+		pages := r.pages
+		r.pages = func(date string) (string, string) {
+			list, detail := pages(date)
+			if date != "" {
+				list = strings.Replace(list, `"publishedOn":`, `"datePosted":"2024-04-10","publishedOn":`, 1)
+			}
+			return list, detail
+		}
+		r.exercise(t, readerEvidence{"2024-04-15", "datePosted+reposted", "2024-04-10", "day", "2024-04-10T00:00:00Z"}, "fill")
+		return
+	}
+	t.Fatal("missing Keka fixture")
 }
 
 func (r recoveryReader) exercise(t *testing.T, candidate readerEvidence, status string) {
@@ -108,6 +164,7 @@ func (r recoveryReader) exercise(t *testing.T, candidate readerEvidence, status 
 	b := r.board
 	var board, source int64
 	var before publicationRow
+	var applyNorm string
 	// Pin both discovery clocks to midnight in India. The literal May 16
 	// encodes later than discovery in UTC but belongs to the same India day.
 	first := time.Date(2024, 5, 15, 18, 30, 0, 0, time.UTC)
@@ -120,6 +177,7 @@ func (r recoveryReader) exercise(t *testing.T, candidate readerEvidence, status 
 		}
 		row := rows[0]
 		if row.SourceJobID != r.key || row.SourceID != source || row.JobID != before.id || !row.FirstSeen.Equal(first) ||
+			row.ApplyNorm == "" || row.ApplyNorm != applyNorm ||
 			row.Status != "unsupported" || row.Eligible() || row.Proposed != nil || row.Fact != nil ||
 			!want.matches(row.StoredFact, row.Stored) || !want.matches(row.SourceFact, row.SourceDate) {
 			t.Errorf("%s stored preview: %+v job=%+v source=%+v want %+v", phase, row, row.StoredFact, row.SourceFact, want)
@@ -172,21 +230,26 @@ func (r recoveryReader) exercise(t *testing.T, candidate readerEvidence, status 
 		}))
 		defer srv.Close()
 		opt := dateCrawlOptions(st, srv.URL, b.Platform, b)
-		if phase == "preview" || phase == "apply" {
-			rows, err := crawl.PublicationBatch(ctx, st, opt, b, board, 0, 2, phase == "apply")
+		if phase == "preview" || phase == "apply" || phase == "later" {
+			rows, err := crawl.PublicationBatch(ctx, st, opt, b, board, 0, 2, phase != "preview")
 			if err != nil || len(rows) != 1 {
 				t.Fatalf("%s batch: %d rows, %v", phase, len(rows), err)
 			}
 			row := rows[0]
 			if row.SourceID != source || row.SourceJobID != r.key || row.JobID != before.id || !row.FirstSeen.Equal(first) ||
+				row.ApplyNorm != applyNorm || row.PartialList || (row.BatchID != 0) != (phase == "apply" && status == "fill") ||
 				row.Status != status || row.Eligible() != (status == "fill") || !candidate.matches(row.Fact, row.Proposed) {
 				t.Errorf("%s batch: %+v fact=%+v want %s %+v", phase, row, row.Fact, status, candidate)
 			}
 		} else {
 			opt.RecoverPublicationDates = phase == "recovery"
 			sum, err := crawl.Run(ctx, opt)
+			newJobs := 0
+			if phase == "seed" {
+				newJobs = 1
+			}
 			if err != nil || sum.BoardsFailed != 0 || sum.BoardsTruncated != 0 || sum.Expired != 0 || sum.Merged != 0 ||
-				sum.BoardsOK+sum.BoardsNotModified != 1 || (sum.BoardsNotModified == 1) != cached || (sum.New == 1) != (phase == "seed") {
+				sum.BoardsOK+sum.BoardsNotModified != 1 || (sum.BoardsNotModified == 1) != cached || sum.New != newJobs {
 				t.Fatalf("%s crawl: %s err=%v", phase, sum.String(), err)
 			}
 		}
@@ -195,7 +258,7 @@ func (r recoveryReader) exercise(t *testing.T, candidate readerEvidence, status 
 		}
 		if phase == "seed" {
 			before = readDateRow(t, db, ctx, r.key)
-			if err := db.QueryRow(ctx, "SELECT board_id,id FROM jobs.job_sources WHERE source_job_id=$1", r.key).Scan(&board, &source); err != nil {
+			if err := db.QueryRow(ctx, "SELECT board_id,id,apply_url_norm FROM jobs.job_sources WHERE source_job_id=$1", r.key).Scan(&board, &source, &applyNorm); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := db.Exec(ctx, "UPDATE jobs.jobs SET first_seen_at=$1 WHERE id=$2", first, before.id); err != nil {
@@ -223,6 +286,13 @@ func (r recoveryReader) exercise(t *testing.T, candidate readerEvidence, status 
 		pass("recovery", candidate.raw, r.recovery, saved)
 	}
 	pass("repeat", "", 0, saved)
+	// A later, otherwise valid instant predating discovery cannot advance
+	// the established instant. Exercise the batch writer's refusal as well.
+	if saved.precision == "instant" {
+		status = "conflict"
+		candidate = readerEvidence{"2024-05-01T12:00:00Z", saved.source, "2024-05-01", "instant", "2024-05-01T12:00:00Z"}
+		pass("later", candidate.raw, r.batch, saved)
+	}
 }
 
 func checkReaderProjection(t *testing.T, db *pgxpool.Pool, phase string, job publicationRow, source int64, first time.Time, want readerEvidence) {
@@ -262,10 +332,14 @@ func checkReaderProjection(t *testing.T, db *pgxpool.Pool, phase string, job pub
 			}
 		}
 	}
+	gotSearch := ""
+	if job.searchDate != nil {
+		gotSearch = *job.searchDate
+	}
 	if !consistent || got != expected || readerStamp(raw) != want.stamp || readerStamp(effective) != want.stamp ||
 		readerStamp(instant) != clock || readerStamp(job.posted) != want.stamp || readerStamp(job.listed) != listed ||
-		(job.searchDate == nil) != (search == "") || job.searchDate != nil && *job.searchDate != search {
-		t.Errorf("%s consistent=%t public=%+v raw=%v effective=%v instant=%v posted=%v listed=%v search=%v want %+v %+v",
-			phase, consistent, got, raw, effective, instant, job.posted, job.listed, job.searchDate, expected, want)
+		gotSearch != search {
+		t.Errorf("%s consistent=%t public=%+v raw=%v effective=%v instant=%v posted=%v listed=%v search=%q want %+v %+v",
+			phase, consistent, got, raw, effective, instant, job.posted, job.listed, gotSearch, expected, want)
 	}
 }
