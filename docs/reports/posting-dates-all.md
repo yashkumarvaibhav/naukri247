@@ -2,6 +2,51 @@
 
 ## Progress
 
+### Ordinary HTML fields and the 048 discovery cutoff from 9c6e9ce4
+
+Started clean on `task/posting-dates-all` at `9c6e9ce4862415b204e6335fae5b6c594dc69684`.
+The tests-only push `ab501a46` failed in the race suite in
+[52526488858](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52526488858).
+The annotations showed two missing detail days, a month estimate and yesterday
+winning over exact dates, and a date accepted without a matching title.
+They did not expose an independent SQL failure. The same push included the
+047 migration fixture. The implementation push ends at `5e7fadbe`.
+
+The ordinary reader keeps label evidence separate until a matching job heading
+or a single title row establishes ownership. A brand heading supplies no proof.
+A table title cannot validate another table or page metadata. Skip competing
+titles, nested tables with uncertain ownership, unrelated roles, hidden fields,
+deadlines and ambiguous order. An adjacent disclosure field may supply a day.
+A bounded job code must be separated from the posting label and cannot select
+a job. Inline strong labels use their immediate value within the same section.
+Merge those days after building the original duplicate key. A cached description
+cannot restore lost HTML boundaries. No new detail request or flattened fallback.
+
+In uninstalled 048, a raw stamp at or before discovery passes the clock check.
+Missing and unknown precision have no exception. A literal day can be encoded
+at UTC midnight after discovery on that India day. Later days still fail and
+only they set `after_first_seen`. All three eligibility flags use the effective
+posting guard. A withheld stamp remains raw and the listing falls back to
+original discovery. The 16 synthetic rows cover both sides of midnight IST,
+equality, precision, Workday and a lower bound. No historical row was repaired.
+
+On `5e7fadbe78124bcbdaa8c6242a0d84f4f829f07a`,
+[crawler 52529231479](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52529231479)
+passed vet, staticcheck, gosec, govulncheck, `go test -race ./...`, classifier
+benchmark, extraction sample, publication preview and company calibration,
+and both Linux builds. [API 52529231521](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52529231521)
+passed the crawler migration, grants, API suites and isolation steps. It failed
+in “Production Worker connected accounts, profile, private jobs and privacy
+(no skipped tests)”. The failure annotation reported exit code 1 without an
+assertion or cause. No logs or artifacts were opened and no run was retried.
+
+Used `gh run watch 52526488858 --exit-status --interval 30`,
+`gh run watch 52529231479 --exit-status --interval 30` and
+`gh run watch 52529231521 --exit-status --interval 30`. Checked run metadata
+and annotations, formatted Go changes and ran `git diff --check 9c6e9ce4`.
+Only documentation follows the tested implementation. No local build or
+test, live sampling, installation or deployment. Live coverage is unknown.
+
 ### Job-local text days from e417f155
 
 Started clean on `task/posting-dates-all`. The tests-only push `19cbe484` failed

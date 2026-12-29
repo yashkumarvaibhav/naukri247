@@ -482,6 +482,14 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Preserve their provenance. No general creation, edit, joining, deadline, copyright or
   discovery timestamp is a publication. Never borrow another job's or a shared page's date.
   Require one matching detail for page `article:published_time` or `datePublished`.
+  On an ordinary career detail, a brand heading can precede the matching job
+  heading. A visible label and adjacent value inside a disclosure form one
+  field. A two-cell title row matching the selected role can establish scope
+  for that table alone. Reject competing titles, unrelated sections, hidden
+  text, deadline fields and ambiguous numeric order. A delimited job code
+  can precede the label but supplies no identity. Keep extra inline label
+  evidence out of section grouping and duplicate keys. Never recover a
+  scoped HTML date from a flattened or cached description.
   For a top-level WordPress REST job under `/wp-json/wp/v2/` require publish status, type,
   link, date and modified. Use UTC date_gmt or the local date day, never modified.
 
@@ -571,7 +579,12 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   for the checks, private reasons, preview actions and limits.
 
   A raw stamp with no reliable link to an edit-capable reader or Workday stays legacy evidence.
-  An unverified late day remains ineligible. Never infer a time from a literal date
+  An unknown or absent precision gets the same inclusive clock cutoff as
+  an instant. A stamp after discovery is ineligible even on the same India
+  day. Only an explicit literal day may use UTC midnight later than discovery
+  on that day. Keep `after_first_seen` as the India day comparison. Use
+  `coalesce(effective_posted_at, first_seen_at)` for listing recency without
+  conferring posting eligibility. Never infer a time from a literal date
   or partial period. For timestamps, 18:29:59 UTC and 18:30:00 UTC fall on consecutive
   India days. The search column retains its legacy UTC encoding. Public day comparisons
   use date_value and eligibility, never the UTC search day.
