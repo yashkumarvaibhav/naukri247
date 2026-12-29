@@ -8,8 +8,12 @@ Test-only commit `37d44cf8` failed as expected in
 [52424126025](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52424126025).
 The PostgreSQL fixture reported `shared_review` for both jobs. Commit
 `1ffb2051` checks direct fields and `1bc68b31` binds current content to
-the locked window. This revision adds a guard against fractional digits
-lost during parsing. See [confirmation limits](#confirming-a-job-on-a-shared-careers-page).
+the locked window. Commit `faaaa8cd` guards against fractional digits
+lost during parsing. Run [52426082751](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52426082751)
+failed in the test step after 11m11s. The annotation gave only exit code 1.
+The next revision moves field combinations to the offline reader and
+checks stale response replay once per window to reduce paced loopback
+calls. Both tests now identify failing stages in Actions annotations. See [confirmation limits](#confirming-a-job-on-a-shared-careers-page).
 The final verification target is the crawler (task) run for this revision.
 Look up the exact commit with `gh run list --commit "$(git rev-parse HEAD)"`
 and run `gh run watch <numeric-run-id> --exit-status` with its numeric ID.
@@ -386,10 +390,11 @@ guarded batch undo above if needed. A stale pre-write token must fail.
 An unchanged fresh review and replay creates no further batch.
 
 Only directly identified, single-source legacy JSON rows with concordant
-stored identity, URL, hashes and stamps can change. The ordinary individual-link case requires a unique direct ID, matching
+stored identity, URL, hashes and stamps can change. The ordinary individual-link case
+requires a unique direct ID, matching
 title and normalized application URL. The only shared destination exception
-is the confirmation below. A synthetic ID, missing title or job, contradictory publication
-fields, values masked by field normalization, a date after discovery or a
+is the confirmation below. A synthetic ID, missing title or job,
+contradictory publication fields, values masked by field normalization, a date after discovery or a
 divergent source stays unresolved.
 Check days on the India calendar and instants against both original
 discovery clocks. An independently verified publication can correct a
@@ -416,7 +421,8 @@ the page’s date, fetch another page or populate the normalized identity.
 
 The winning list must independently supply a unique publisher key,
 a separate nonempty matching `requisitionId`, an exact title and
-reproducible job content. The review retains direct fields before deduplication. It accepts numeric
+reproducible job content. The review retains direct fields before
+deduplication. It accepts numeric
 IDs, short alphabetic prefixes with a numeric suffix and UUIDs. The ID
 and requisition must be distinct. A repeated object member anywhere in
 the response disables shared-page confirmation for that response.

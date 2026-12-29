@@ -30,6 +30,12 @@ func (s landingFixture) ApplyBoard(ctx context.Context, in store.ApplyInput) (st
 }
 
 func TestPartialJSONLandingConfirmation(t *testing.T) {
+	stage := "fixture"
+	defer func() {
+		if t.Failed() {
+			fmt.Printf("::error title=%s::Shared landing assertion failed during %s\n", t.Name(), stage)
+		}
+	}()
 	ctx := t.Context()
 	st, db := store.CrawlTestStore(t)
 	b, options, body, calls := quillReader(t, st)
@@ -78,6 +84,7 @@ func TestPartialJSONLandingConfirmation(t *testing.T) {
 		}
 		return rows, next
 	}
+	stage = "default and reviewed preview"
 	initial, fixed := snapshot(true), snapshot(false)
 	if rows, err := crawl.PublicationBatch(ctx, st, options(), b, 1, 0, 2, true); err != nil || len(rows) != 2 || rows[0].Eligible() || rows[1].Eligible() || snapshot(true) != initial {
 		t.Fatal("default changed", rows, err)
@@ -88,6 +95,7 @@ func TestPartialJSONLandingConfirmation(t *testing.T) {
 		fmt.Printf("::error title=%s::Expected two independent legacy confirmations, got %s and %s\n", t.Name(), rows[0].Status, rows[1].Status)
 		t.Fatal(rows)
 	}
+	stage = "refused records"
 	refuse := func(first string) {
 		t.Helper()
 		body.Store(quillList(first + "," + landingData))
@@ -96,34 +104,28 @@ func TestPartialJSONLandingConfirmation(t *testing.T) {
 			fmt.Printf("::error title=%s::Expected refusal and unchanged candidate set for neighbor, got %s and %s for %s\n", t.Name(), got[0].Status, got[1].Status, first)
 			t.Fatal("unsafe confirmation or lost neighbor", first, got)
 		}
-		review(token, true)
 		body.Store(original)
 	}
+	// Exercise stale replay once for the whole window. Keep field grammar
+	// cases in the offline reader test, without repeated paced list calls.
+	body.Store(strings.Replace(original, "order fulfilment", "payroll", 1))
+	review(token, true)
 	for _, pair := range [][2]string{
-		{`"id":71204,`, ""}, {"71204", "81204"}, {`"requisitionId":"REQ-401",`, ""}, {"REQ-401", "REQ-402"},
+		{`"id":71204,`, ""}, {"71204", "81204"}, {"REQ-401", "REQ-402"},
 		{"Backend Engineer", "Backend Developer"}, {"Pune", "Mumbai"}, {"order fulfilment", "payroll"},
-		{"https://quill.test/jobs", "https://quill.test/careers"}, {"jobs", "jobs?utm_source=other"},
-		{`"applyUrl":"https://quill.test/jobs",`, ""}, {"datePosted", "updatedAt"}, {"datePosted", "date"}, {"00:00:00Z", "00:00:01Z"},
-		{"00:00:00Z", "00:00:00.0000001Z"}, {"00:00:00Z", "00:00:00.0000000001Z"}, {"2024-02-01T00:00:00Z", "2024-02-01"},
-		{"2024-02-01T00:00:00Z", "Yesterday"}, {"2024-02-01T00:00:00Z", "02/01/2024"},
-		{"datePosted", `publishedAt":"Yesterday","datePosted`},
-		{"datePosted", `date_posted":"2024-01-31","datePosted`},
-		{"datePosted", `createdAt":"2024-01-30T00:00:00Z","datePosted`},
+		{"https://quill.test/jobs", "https://quill.test/careers"},
+		{"00:00:00Z", "00:00:01Z"}, {"2024-02-01T00:00:00Z", "2024-02-01"},
 		{"datePosted", `publishedAt":"2024-02-01T00:00:01Z","datePosted`},
 	} {
 		refuse(strings.Replace(landingBackend, pair[0], pair[1], 1))
 	}
 	refuse(landingBackend + `,{"id":71204,"active":false}`)
-	body.Store(strings.Replace(original, "datePosted", `datePosted":"2024-01-31","datePosted`, 1))
-	if bad, _ := review("", false); bad[0].Eligible() || bad[1].Eligible() {
-		t.Fatal("duplicate JSON member accepted", bad)
-	}
-	body.Store(original)
+	stage = "stored identity changes"
 	exec("UPDATE jobs.job_sources SET requisition_id='' WHERE id=1")
 	refuse(landingBackend)
 	refuse(strings.Replace(landingBackend, `"requisitionId":"REQ-401",`, "", 1))
 	exec("UPDATE jobs.job_sources SET requisition_id='REQ-401' WHERE id=1")
-	for _, key := range []string{"backend-engineer", "backend_engineer_1", "job-backend-engineer-71204", strings.Repeat("af12", 16), "https://quill.test/jobs"} {
+	for _, key := range []string{"backend-engineer", strings.Repeat("af12", 16)} {
 		exec("UPDATE jobs.job_sources SET source_job_id=$1 WHERE id=1", key)
 		exec("UPDATE jobs.legacy_source_dates SET source_key=$1 WHERE source_id=1", key)
 		refuse(strings.Replace(landingBackend, "71204", `"`+key+`"`, 1))
@@ -145,17 +147,20 @@ func TestPartialJSONLandingConfirmation(t *testing.T) {
 	if snapshot(true) != initial {
 		t.Fatal("preview or stale replay changed data")
 	}
+	stage = "apply"
 	rows, _ = review(token, false)
 	batch := rows[0].BatchID
 	if batch == 0 || rows[1].BatchID != batch || snapshot(false) != fixed {
 		t.Fatal("unexpected writes", rows)
 	}
+	stage = "projection"
 	var ok bool
 	if err := db.QueryRow(ctx, `SELECT count(*)=2 AND bool_and(j.date_fact=s.date_fact AND d.effective_posted_at=j.posted_at
  AND d.date_precision='instant' AND ((j.id=1 AND d.date_source='dateposted') OR (j.id=2 AND d.date_source='careerpage.createdAt')))
  FROM jobs.jobs j JOIN jobs.job_sources s ON s.job_id=j.id JOIN jobs.published_job_dates d ON d.id=j.id`).Scan(&ok); err != nil || !ok {
 		t.Fatal("projection", err)
 	}
+	stage = "repeat"
 	applied := snapshot(true)
 	review(token, true)
 	_, fresh := review("", false)
@@ -163,6 +168,7 @@ func TestPartialJSONLandingConfirmation(t *testing.T) {
 	if repeat[0].BatchID != 0 || repeat[1].BatchID != 0 || snapshot(true) != applied {
 		t.Fatal("repeat wrote dates")
 	}
+	stage = "stale undo"
 	exec("UPDATE jobs.job_search SET posted_on=NULL WHERE job_id=2")
 	if _, err := st.UndoPublication(ctx, 1, batch); err == nil {
 		t.Fatal("stale undo accepted")
@@ -171,6 +177,7 @@ func TestPartialJSONLandingConfirmation(t *testing.T) {
 	if snapshot(true) != applied {
 		t.Fatal("partial rollback")
 	}
+	stage = "batch undo"
 	if n, err := st.UndoPublication(ctx, 1, batch); err != nil || n != 2 || snapshot(true) != initial {
 		t.Fatal("undo", n, err)
 	}
