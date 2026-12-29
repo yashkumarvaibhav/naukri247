@@ -2028,3 +2028,55 @@ The two merge commits preserve the crawler and site histories above.
 | CR-7, CR-17, LJ-11 | Oracle offices and aliases, Phenom routes and dates, partial confirmation in crawl and store | `TestOracleOfficeTowns`, `TestPhenomInvalidPrefix`, `TestPhenomJobPrefixCanonical`, `TestRepostedPhenom`, `TestEmbeddedAndMarkupRepost`, `TestPartialListConfirmation` |
 | CR-7, LJ-14, AL-2 | 048 historical exclusions and discovery cutoff in the single-scan visibility view | `TestWorkdayHistoryBeforeFetchAnd304`, `TestPublicationViewDiscoveryBoundary`, `TestPartialJSONBulkCreation`, `TestPublicationVisibility` |
 | LJ-13/14, MA-6/7/9/14/15, UX §5 | Pinned age API and Worker, ordinary and ready publication order and saved-list age | `broadReadyPublicationBudget`, `meaningStaysWithinItsLimitsForTwentyThousandJobs`, Worker outage ordering, browser publication and connected API checks |
+
+## Publication evidence in four readers · 2026-12-30
+
+[Reader audit and Actions results](reports/posting-dates-reader-gaps.md). Tests and documentation only. Actions 52604484893 left four SuccessFactors and two Zoho Recruit subtests failing. The four-platform store checks passed. No production coverage was measured.
+
+| Requirements | Path under `crawler/internal/` | Regression evidence |
+|---|---|---|
+| CR-1, CR-3, CR-7, CR-8, EX-A3, EX-31 | `platform/enterprise/{successfactors,sf_detail,sf_date,sitemap}.go` through `crawl/{run,convert}.go` | `TestSuccessFactorsReaderDates` checks classic rows, detail provenance, locale, unrelated and hidden dates and precision. `TestSuccessFactorsRobotsForbidsServices` checks that sitemap lastmod supplies no fact. |
+| CR-1, CR-3, CR-7, CR-8, EX-A3, EX-31 | `platform/{freshteam,jsonld,zohorecruit,keka}` through `crawl/reader_dates_test.go` | `TestFreshteamReaderDates`, `TestZohoReaderDates` and `TestKekaReaderDates` check fixture fields, synthetic conflicts and omissions, precision, warm reads, selected details and age anchors as applicable. |
+| CR-7, CR-10, LJ-14, EX-A3, EX-31 | `store/{apply,date_choice,publication}.go` | `TestReaderStoredDates` checks rejection of a future input and stored-only preview of labelled, conflicting, future, edited, relative, unrelated and unlabelled text on all four platforms. |
+
+### SuccessFactors and Zoho reader fixes · 2026-12-30
+
+[Progress and reader changes](reports/posting-dates-reader-gaps.md#progress). The six crawl assertions from the original audit are unchanged. [Actions 52612037213](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52612037213) passed all six jobs on `6b40fb3c`, including those assertions and the added controls.
+
+| Requirements | Path under `crawler/internal/platform/` | Regression evidence |
+|---|---|---|
+| CR-1, CR-3, CR-7, CR-8, EX-A3, EX-31 | `enterprise/{successfactors,sf_publication}.go` | `TestSFClassicDateScope`, `TestSFDateBoundaries` and `TestSFForwardPublicationIdentity` cover hidden and related elements, conflicting URLs and IDs, script state and localized destination identity. `TestSFDateContainers` checks valid evidence beside navigation and non-job headings as well as isolation from competing jobs. |
+| CR-7, LJ-14, EX-A3, EX-31 | `enterprise/sf_publication.go`, `zohorecruit/zohorecruit.go` | `TestSFVerifiedDateFields` and `TestDateOpenedPrecision` preserve full dates, month and year precision, and reject malformed values. `crawl.TestSuccessFactorsReaderDates` and `crawl.TestZohoReaderDates` check actual store input and detail counts. |
+
+### SuccessFactors nested same-title cards
+
+[Reproduction and fix](reports/posting-dates-reader-gaps.md#nested-same-title-successfactors-cards) from `6c3c7622`. The first [test-only run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52614320988) confirmed both a borrowed day and replacement of the selected day with an incorrect repost. That package job failed before the store job was cancelled. [Actions 52615910030](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52615910030) passed all six jobs on `357b39c7` with 25 nested-card cases.
+
+| Requirements | Path under `crawler/internal/platform/enterprise/` | Regression evidence |
+|---|---|---|
+| CR-1, CR-3, CR-7, CR-8, EX-A3, EX-31, LJ-14 | `sf_publication.go` scopes nested job links before reading detail fields or scripts. | `sf_publication_test.go` · `TestSFNestedSameTitleCard` checks missing and present dates, both field orders, title and location wrappers, month-only evidence, navigation, headings and isolated sibling cards. |
+
+### SuccessFactors plain title and location wrappers
+
+[Actions 52623865566](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52623865566) passed all six jobs on `6dedf347` after 10 of 15 new cases failed on `52708d43`.
+
+| Requirements | Path under `crawler/internal/platform/enterprise/` | Regression evidence |
+|---|---|---|
+| CR-7, CR-8, LJ-14, EX-A3, EX-31 | `sf_publication.go` carries a foreign same-title link past a location-only group to its sibling date without changing fetch logic. | `sf_publication_test.go` · `TestSFPlainLocationWrapper` covers both field orders, missing and present selected dates, month precision, navigation and separate records. [Diagnostics and checks](reports/posting-dates-reader-gaps.md#plain-title-and-location-wrappers). |
+
+### SuccessFactors wrapper ownership
+
+[Reproduction and verification](reports/posting-dates-reader-gaps.md#successfactors-wrapper-ownership) from `613c62d2`. [Test-only job 162852162147](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52626004653/job/162852162147) failed 34 of the 40 new cases before the fix. [Run 52626539309](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52626539309) passed all six jobs on `000b699e`, including the complete regression matrix.
+
+| Requirements | Path under `crawler/internal/platform/enterprise/` | Regression evidence |
+|---|---|---|
+| CR-7, CR-8, LJ-14, EX-A3, EX-31 | `sf_publication.go` uses isolated publication parsing to decide whether an unmarked wrapper holds a date. | `sf_publication_test.go` · `TestSFWrapperDateOwnership` checks unrelated metadata, scripts, prose, style classes, edits and deadlines in both orders with and without a selected date. It also verifies structured records, navigation, separate cards and month evidence. |
+
+### Stored missing dates across four readers · 2026-12-30
+
+[Connected recovery tests](reports/posting-dates-reader-gaps.md#connected-recovery-tests) from `65f92570`. [Actions 52628843662](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52628843662) passed all six jobs on `80d7d74c`, including [PostgreSQL store 162861883991](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52628843662/job/162861883991). Tests and documentation only.
+
+| Requirements | Path under `crawler/internal/` | Regression evidence |
+|---|---|---|
+| CR-3, CR-7, CR-8, CR-10 | `store/reader_recovery_test.go` through `crawl.Run`, `crawl.PublicationBatch` and `store.StoredPublication` | `TestReaderRecovery` seeds undated SuccessFactors, Freshteam, Zoho Recruit and Keka jobs. It checks ordinary reuse, preview, explicit recovery, another ordinary read, list and detail counts, foreign IDs, stored identity, discovery and body preservation. |
+| CR-7, LJ-14, EX-A3, EX-31 | `store/reader_recovery_test.go` through `jobs.job_search`, `jobs.published_jobs` and `jobs.published_job_dates` | `TestReaderRecovery` compares source and canonical facts, India day versus UTC search, literal periods, discovery fallback, rejected late evidence, effective timestamp and all three eligibility flags. `TestKekaRecoveryDisagreement` checks the earlier explicit day with repost provenance. |
