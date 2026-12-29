@@ -2,6 +2,34 @@
 
 ## Progress
 
+### Follow-up from 0fb91a93
+
+- Pushed failing synthetic tests first in `67f0aaf995aa21daaea8125f29f164c3e9216762`. [Run 52634638982](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52634638982), [job 162881260322](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52634638982/job/162881260322) (`crawler / other`) failed in `TestEnterpriseSystemsCombinationDuties`, `TestQuestionsNeverCountAsDuties`, `TestUIChromeExcludedFromDescriptions` and `TestQuoteFirstAndGroupedStories`. Per D-266, stopped watching after capturing the `other` failure and baseline `samples` metrics (`162881260335`).
+- Pushed `2b2767d5f128ad99ad8dc5877d62290a76475caa` (`filter/`: `StripQuestions`, orthogonal enterprise delivery combination scoring, `RulesVersion = "7"`) and `e4136fb81bae06b113d21bd8c79c1ba202600ba5` (`careerpage/`: `ui_chrome.go` widget/search/cookie/form stripping, question-free duty checks, expanded first-person openings and quote-first/grouped story removal). [Run 52636083961](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52636083961) passed `lint`, `build`, `crawl`, `samples` and `store`, failing only in [job 162886063536](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52636083961/job/162886063536) (`crawler / other`) because `Ask our assistant` matched `role` (`assistant`) in `stripUnmarkedUI` and the sole-link question test expected an empty slice instead of `platform.ErrInvalidPortal`.
+- Pushed `6c5de5bb89481341066ea016602122187c5f99c8` to keep assistant/search headings from setting `hasRole` and assert both sole-link `ErrInvalidPortal` and mixed-list `Truncated`. [Run 52637369884](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52637369884) **passed all six jobs** on the final code SHA:
+  - `crawler / lint` (`162890348146`) — 2m8s (`vet`, `staticcheck`, `gosec`, `govulncheck`)
+  - `crawler / build` (`162890348083`) — 34s (`linux/amd64`, `linux/arm64`)
+  - `crawler / samples` (`162890348049`) — 2m6s
+  - `crawler / crawl` (`162890348161`) — 3m49s
+  - `crawler / other` (`162890348110`) — 4m30s (`-race`, including `filter` and `careerpage`)
+  - `crawler / store` (`162890347789`) — 9m25s (`-race`, full `store` suite)
+- Exact `samples` metrics in `162890348049` match `162881260335` (`67f0aaf9`) unchanged:
+  - `benchmark precision=0.960 recall=0.988 domain=0.988 subdomain_f1=0.954 keep_tp=168 keep_fp=7 keep_fn=2 sub_tp=199 sub_fp=5 sub_fn=14`
+  - `holdout provenance=synthetic-author-split precision=1.000 recall=1.000 domain=1.000 subdomain_f1=1.000 keep_tp=9 keep_fp=0 keep_fn=0`
+  - `audit_regressions round=round1 cases=39 gold_keep=27 gold_drop=12 before_correct_keep=0 before_correct_drop=0 after_correct_keep=27 after_correct_drop=12 after_unsure_keep=4`
+  - `audit_regressions round=round2 cases=28 gold_keep=23 gold_drop=5 before_correct_keep=0 before_correct_drop=0 after_correct_keep=23 after_correct_drop=5 after_unsure_keep=1`
+  - `incidents provenance=production-shaped-synthetic rows=13 baseline_published=13`
+  - `experience-context2 already right, keep 42/42`; `TestPublicSample` passed (0.04s); `TestCompanyLadderCost` passed (67.25s without `-race`).
+- Local checks used only `git diff --check`. All builds, lint and tests ran in GitHub Actions and were watched by numeric run ID (`gh run watch 52634638982`, `52636083961`, `52637369884`). Final report/traceability commit is documentation only and does not trigger `crawler-task.yml`.
+
+#### Open items
+
+- Changes are prospective only: stored descriptions, exclusions and old dates refresh on future crawls once `RulesVersion = "7"` invalidates v6 conditional boards and HTML careerpage decision signatures.
+- Unmarked site-assistant prompts or visitor questions that lack recognizable widget markup/headings and do not end in `?` remain outside these rules.
+- Other platform readers outside `careerpage` and `filter` keep independent HTML/cache handling.
+- The prior `TestCompanyLadderCost` race timeout in `52625273213` did not recur in `52636083961` or `52637369884`, though its earlier cause was not separately investigated.
+- No live career pages, database or server were accessed in this task.
+
 ### Follow-up from cbe65c7d
 
 - Pushed tests first in `69ab3f91ca9034419d7a74a3da18830f50ae6883`. [Run 52623425901](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52623425901), [job 162843454863](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52623425901/job/162843454863) failed in both packages. The two-opening fixture produced three or four rows and one extra detail request on adjacent linked cards. All five old cache cases made zero requests. Implementation duties were rejected, while ERP report filters were promoted.
