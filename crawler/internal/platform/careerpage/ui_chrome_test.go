@@ -123,6 +123,76 @@ func TestUIChromeExcludedFromDescriptions(t *testing.T) {
 	}
 }
 
+func TestBrandAssistantPanel(t *testing.T) {
+	const inlineFirst = `<h3>Backend Developer</h3><p>Location: Pune</p><p>Posted on: 2024-03-04</p><p>Responsibilities: Build order APIs in Go.</p><button>Apply</button>`
+	const linkedSecond = `<article><h3>Frontend Developer</h3><p>Location: Delhi</p><a href="/job?id=61">View details</a></article>`
+	const detailSecond = `<main><h1>Frontend Developer</h1><p>Location: Delhi</p><p>Posted on: 2024-03-05</p><h2>Responsibilities</h2><p>Build web interfaces in TypeScript.</p><a href="/apply">Apply now</a></main>`
+	details := map[string]string{cardHost + "/job?id=61": detailSecond}
+
+	cleanPage := parse(t, "page", inlineFirst+linkedSecond, details)
+	if len(cleanPage.Postings) != 2 || cleanPage.Truncated {
+		t.Fatalf("clean page control: %+v", cleanPage)
+	}
+	listLinks := `<a href="/job?id=61">Frontend Developer</a>`
+	cleanLinks := parse(t, "links", listLinks, details)
+
+	// Brand-named widgets without words like chat, bot, assistant, cookie, search or suggested.
+	for name, panel := range map[string]string{
+		"textarea and hidden verify": `<div class="lumen-drawer"><h3>Have a question?</h3><textarea placeholder="Type here"></textarea><button>How do I integrate Lumen with our ERP?</button><button>Does Lumen support single sign-on?</button><div hidden>Verify you are human</div></div>`,
+		"input and aria-hidden":      `<section id="vega-panel"><h2>Ask Vega?</h2><input type="text" placeholder="Type message"><button>What modules does Vega include?</button><button>Can Vega connect to our ledger?</button><span aria-hidden="true">Verify you are human</span></section>`,
+		"form input and displaynone": `<div class="orchid-box"><h4>Want to know more?</h4><form><input type="text" name="entry"><button type="submit">Send</button></form><button>How does Orchid deploy to cloud?</button><button>Which regions does Orchid support?</button><div style="display:none">Verify you are human</div></div>`,
+		"without verify block":       `<div class="petal-panel"><h3>Got a question?</h3><div role="textbox" contenteditable="true"></div><button>Can I integrate Petal with Salesforce?</button><button>How is Petal licensed?</button></div>`,
+		"three role buttons":         `<aside-panel class="amber-overlay"><h3>Curious about Amber?</h3><textarea name="query"></textarea><div role="button">How does Amber sync inventory?</div><div role="button">Does Amber expose webhooks?</div><div role="button">Where is Amber hosted?</div></aside-panel>`,
+	} {
+		t.Run("page/"+name, func(t *testing.T) {
+			got := parse(t, "page", inlineFirst+panel+linkedSecond, details)
+			if got.Truncated || !reflect.DeepEqual(got.Postings, cleanPage.Postings) {
+				t.Errorf("brand panel leaked on page: truncated=%v got=%+v want=%+v", got.Truncated, got.Postings, cleanPage.Postings)
+			}
+		})
+		t.Run("detail/"+name, func(t *testing.T) {
+			got := parse(t, "page", inlineFirst+linkedSecond, map[string]string{cardHost + "/job?id=61": detailSecond + panel})
+			if got.Truncated || !reflect.DeepEqual(got.Postings, cleanPage.Postings) {
+				t.Errorf("brand panel leaked on detail: truncated=%v got=%+v want=%+v", got.Truncated, got.Postings, cleanPage.Postings)
+			}
+		})
+		t.Run("links/"+name, func(t *testing.T) {
+			got := parse(t, "links", listLinks+panel, map[string]string{cardHost + "/job?id=61": detailSecond + panel})
+			if got.Truncated || !reflect.DeepEqual(got.Postings, cleanLinks.Postings) {
+				t.Errorf("brand panel leaked on links: truncated=%v got=%+v want=%+v", got.Truncated, got.Postings, cleanLinks.Postings)
+			}
+		})
+	}
+
+	// A real application form (including a div-based one) with a text box and
+	// questions stays intact and keeps supplying the application route.
+	const applyDivJob = `<article><h1>Data Engineer</h1><p>Location: Pune</p><h2>Responsibilities</h2><p>Build SQL pipelines.</p><div class="application-step"><h3>Ready to apply?</h3><textarea name="notes" placeholder="Tell us about your work"></textarea><input type="file" name="resume"><button>Do you have work authorization?</button><button>Are you open to hybrid?</button><button>Submit application</button></div></article>`
+	appRes := parse(t, "page", applyDivJob, nil)
+	if appRes.Truncated || len(appRes.Postings) != 1 || !strings.Contains(appRes.Postings[0].DescriptionPlain, "Build SQL pipelines") || !strings.Contains(appRes.Postings[0].DescriptionPlain, "Submit application") {
+		t.Errorf("real div application form removed: %+v", appRes)
+	}
+
+	const applyFormJob = `<h3>Data Engineer</h3><p>Location: Pune</p><p>Responsibilities: Build SQL pipelines.</p><form class="apply-form"><h3>Ready to apply?</h3><textarea name="cover"></textarea><input type="file" name="cv"><button>Do you need sponsorship?</button><button>Can you relocate?</button><button type="submit">Apply now</button></form>`
+	formRes := parse(t, "page", applyFormJob, nil)
+	if formRes.Truncated || len(formRes.Postings) != 1 || !strings.Contains(formRes.Postings[0].DescriptionPlain, "Build SQL pipelines") {
+		t.Errorf("real apply form lost job: %+v", formRes)
+	}
+
+	// Duties shown in an accordion whose headings are questions stay intact,
+	// even when a text box shares the enclosing section.
+	const accordionJob = `<section><input type="text" placeholder="Filter roles"><article><h1>Backend Developer</h1><p>Location: Pune</p><div class="accordion"><div class="accordion-item"><h3><button aria-expanded="false" aria-controls="p1">What will you build?</button></h3><div id="p1"><p>Build reliable Go microservices and PostgreSQL schemas across regions.</p></div></div><div class="accordion-item"><h3><button aria-expanded="false" aria-controls="p2">What skills do you need?</button></h3><div id="p2"><p>Hands-on Go, SQL, Docker, and Kubernetes experience.</p></div></div><div class="accordion-item"><h3><button aria-expanded="false" aria-controls="p3">How does our team work?</button></h3><div id="p3"><p>Ship weekly with code reviews and automated testing.</p></div></div></div><button>Apply</button></article></section>`
+	accRes := parse(t, "page", accordionJob, nil)
+	if accRes.Truncated || len(accRes.Postings) != 1 {
+		t.Fatalf("accordion job lost: %+v", accRes)
+	}
+	desc := accRes.Postings[0].DescriptionPlain
+	for _, want := range []string{"Build reliable Go microservices", "Docker, and Kubernetes", "automated testing"} {
+		if !strings.Contains(desc, want) {
+			t.Errorf("accordion duties lost %q: %q", want, desc)
+		}
+	}
+}
+
 func TestQuoteFirstAndGroupedStories(t *testing.T) {
 	const realInline = `<h3>Data Engineer</h3><p>Location: Mumbai</p><p>Posted on: 2024-04-02</p><p>Responsibilities: Build batch pipelines.</p><button>Apply</button>`
 	const realLinked = `<article><h3>Platform Engineer</h3><p>Location: Kochi</p><a href="/job?id=71">View details</a></article>`

@@ -42,3 +42,80 @@ func TestQuestionsNeverCountAsDuties(t *testing.T) {
 		}
 	}
 }
+
+func TestStripQuestionsPreservesUnpunctuatedText(t *testing.T) {
+	for _, tc := range []struct {
+		in, want string
+	}{
+		{
+			"Build backend APIs in Go Design database schemas Manage Kubernetes clusters Who can apply? Graduates",
+			"Build backend APIs in Go Design database schemas Manage Kubernetes clusters Graduates",
+		},
+		{
+			"Java Spring Boot Microservices Kubernetes AWS Docker Why join us? Health insurance",
+			"Java Spring Boot Microservices Kubernetes AWS Docker Health insurance",
+		},
+		{
+			"What you'll build Build Go APIs Design schemas Who can apply?",
+			"What you'll build Build Go APIs Design schemas",
+		},
+		{
+			"Build Go APIs and PostgreSQL services Why Join Acme? Flexible hours",
+			"Build Go APIs and PostgreSQL services Flexible hours",
+		},
+		{
+			"Build Go APIs Design schemas What's in it for you?",
+			"Build Go APIs Design schemas",
+		},
+		{
+			"Build Go APIs Design schemas Do you love distributed systems?",
+			"Build Go APIs Design schemas",
+		},
+		{
+			"Java Spring Boot Microservices Kubernetes AWS Docker Who are you? A builder",
+			"Java Spring Boot Microservices Kubernetes AWS Docker A builder",
+		},
+		{
+			"Process vendor invoices How do I integrate Product X with our ERP?",
+			"Process vendor invoices",
+		},
+		{
+			"Build Go APIs • Who can apply?",
+			"Build Go APIs •",
+		},
+		{
+			"Suggested question: How do I build API integrations with Salesforce?",
+			"",
+		},
+		{
+			"How do I integrate Product X with our ERP system?",
+			"",
+		},
+		{
+			// Unclear question start: keep the preceding text rather than deleting it.
+			"Java Spring Boot Microservices Kubernetes AWS Docker unusual ending?",
+			"Java Spring Boot Microservices Kubernetes AWS Docker unusual ending?",
+		},
+		{
+			"Build backend APIs in Go Design database schemas deploy to production?",
+			"Build backend APIs in Go Design database schemas deploy to production?",
+		},
+	} {
+		if got := StripQuestions(tc.in); got != tc.want {
+			t.Errorf("StripQuestions(%q)\n got: %q\nwant: %q", tc.in, got, tc.want)
+		}
+	}
+
+	// Real ambiguous-title roles with no full stops before "Who can apply?" or
+	// "Why join us?" must stay confidently kept instead of turning unsure.
+	for _, tc := range []struct{ title, body string }{
+		{"Analyst", "Java Spring Boot Microservices Kubernetes AWS Docker Who can apply? Engineers with 2 years experience"},
+		{"Engineer", "Build backend APIs in Go Design database schemas Manage Kubernetes clusters Why join us? Great culture"},
+		{"Specialist", "Configure purchasing and inventory Design integrated flows from goods receipt to the general ledger Troubleshoot interface errors Who can apply? Consultants"},
+	} {
+		d := ClassifyWithBoilerplate(tc.title, "", tc.body, nil)
+		if !d.Keep || d.Unsure {
+			t.Errorf("%s / %q: real role became unsure or dropped: %+v", tc.title, tc.body, d)
+		}
+	}
+}
