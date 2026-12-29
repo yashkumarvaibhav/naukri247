@@ -1415,7 +1415,73 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     for (int i = 0; i < ids.size(); i++) assertEquals(ordered.get(i), ids.get(i), "position " + i);
     result.append("\n100000 unique candidates, canonical membership and LJ-14 order verified");
     java.nio.file.Files.writeString(report, result);
+    // Separate diagnostics only after all ready measurements and verification.
+    checkOrdinaryPublication(user, filters, first, next, where, ids);
     assertTrue(median <= 1500, "broad ready first page median " + median + " ms");
+  }
+
+  private void checkOrdinaryPublication(
+      long user,
+      JsonNode filters,
+      MatchingJobs.Page first,
+      MatchingJobs.Page next,
+      MatchingJobsRead.Where where,
+      List<Long> readyIds)
+      throws Exception {
+    matchingRead.configureReady("off");
+    var times = new ArrayList<Long>();
+    var memory =
+        (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+    long allocated = memory.getCurrentThreadAllocatedBytes();
+    String sql;
+    MatchingJobs.Page ordinary = null;
+    try (var gate = SqlGate.counter("FROM jobs.published_matching_jobs JOIN publication_keys")) {
+      for (int i = 0; i < 4; i++) {
+        clock.advance(Duration.ofSeconds(61));
+        long start = System.nanoTime();
+        ordinary = matchingJobs.search(user, filters, null);
+        times.add(millisSince(start));
+        assertEquals(i + 1, gate.seen());
+        assertEquals(100_000, ordinary.snapshotCount());
+        assertFalse(ordinary.narrowed());
+        assertNotNull(ordinary.next());
+        assertEquals(first.jobs(), ordinary.jobs());
+      }
+      sql = gate.statement();
+    }
+    long bytes = memory.getCurrentThreadAllocatedBytes() - allocated;
+    var sorted = times.stream().sorted().toList();
+    double median = (sorted.get(1) + sorted.get(2)) / 2.0;
+    assertEquals(next.jobs(), matchingJobs.search(user, filters, ordinary.next()).jobs());
+    var ids = new ArrayList<Long>();
+    var batch =
+        matchingRead.candidates(
+            where, MatchingJobs.CANDIDATE_CAP, false, (job, text) -> ids.add(job.id()));
+    assertFalse(batch.narrowed());
+    assertEquals(readyIds, ids);
+    var plans = new StringBuilder();
+    plans.append("ordinary_ms=").append(times).append(" median_ms=").append(median);
+    plans.append(" calling_thread_allocated_bytes_for_four=").append(bytes);
+    plans.append("\n4 candidate statements, both pages and all 100000 positions match ready\n");
+    accounts.tx.executeWithoutResult(
+        status -> {
+          db.execute("SET LOCAL enable_nestloop = off");
+          db.execute("SET LOCAL enable_mergejoin = off");
+          explainBroad(plans, "Ordinary candidates", sql, user, 100001);
+        });
+    var point = new StringBuilder();
+    explainBroad(point, "One ID", "SELECT * FROM " + Publication.PROJECTION + " WHERE id=?", 100001);
+    plans.append(point);
+    explainBroad(
+        plans,
+        "Twenty IDs",
+        "SELECT * FROM " + Publication.PROJECTION + " WHERE id BETWEEN ? AND ?",
+        100001,
+        100020);
+    java.nio.file.Files.writeString(
+        java.nio.file.Path.of("target/surefire-reports/publication-ordinary.txt"), plans);
+    // A point lookup must not read the entire source table for confirmation.
+    assertFalse(point.toString().contains("Seq Scan on job_sources"));
   }
 
   private void broadPlans(String sql, long user) throws Exception {

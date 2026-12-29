@@ -21,6 +21,12 @@ The local follow-up uses the revised 048 from `fd4790a`. The following coverage 
 
 [API contract, checks and staged rollback](reports/posting-dates-site.md)
 
+### Publication visibility cost · 2026-12-29
+
+| Requirement | Implementation | Synthetic evidence |
+|---|---|---|
+| CR-6/7/17, LJ-1/11/14, RL-4, MA-6/9 | Migration 048 date companion, independent of matching readiness | `TestPublicationVisibility` compares IDs and multiplicity through expiry and policy changes. `broadReadyPublicationBudget` and `checkOrdinaryPublication` compare both paths and keyed plans. [Progress and measurements](reports/posting-dates-view-cost.md) |
+
 ### Publication performance · 2026-12-29
 
 | Requirement | Implementation | Actions evidence |
