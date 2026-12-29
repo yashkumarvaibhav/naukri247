@@ -1,4 +1,5 @@
 import type { Page, TestInfo } from "@playwright/test";
+import { confirmationFixture } from "./confirmation-fixture.ts";
 import { isolatedSession } from "./auth-fixture.ts";
 import { expect, test } from "./ci-test.ts";
 
@@ -58,6 +59,18 @@ test("confirmed jobs at two and four IST days display correctly; eight days is h
   test.skip(process.env.NAUKRI247_ACCOUNT_CI !== "1" || process.env.NAUKRI247_JOBS_DOWN === "1", "Needs the connected jobs API");
   const width = info.project.name === "mobile-360" ? 360 : 1440;
   await page.setViewportSize({ width, height: 900 });
+  const { ages } = confirmationFixture();
+  // The Worker renders these documents outside page.clock. Sample each response
+  // separately, before screenshots or hydration can cross another calendar day.
+  async function readCisco(path: string) {
+    const response = await page.goto(path, { waitUntil: "commit" });
+    const committed = Date.now();
+    const sent = response?.headers().date;
+    const read = sent ? Date.parse(sent) : committed;
+    expect(response?.status()).toBe(200);
+    const [, age] = ages(read);
+    return `Last checked ${age} days ago`;
+  }
   const gone = "This job isn't open any more, or the link is out of date.";
   const unsigned = await page.goto("/jobs/9027");
   expect(unsigned?.status()).toBe(404);
@@ -86,18 +99,18 @@ test("confirmed jobs at two and four IST days display correctly; eight days is h
 
   for (const theme of themes) {
     await page.context().addCookies([{ name: "naukri247_theme", value: theme, url: ORIGIN }]);
-    await page.goto("/jobs?q=Cisco");
+    const cardLabel = await readCisco("/jobs?q=Cisco");
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     if (width === 360 && await page.locator("#filters-toggle").isChecked()) {
       await page.locator(".filters-toggle-label").click();
     }
     const note = page.locator(".cards .card").filter({ hasText: "Platform Engineer" }).locator(".meta.last-checked");
-    await expect(note).toHaveText("Last checked 4 days ago");
+    await expect(note).toHaveText(cardLabel);
     await expect(note).toBeInViewport();
     await capture(page, info, `card-${theme}`);
-    await page.goto("/jobs/9002?layout=job");
+    const detailLabel = await readCisco("/jobs/9002?layout=job");
     await expect(page.getByRole("heading", { name: "Platform Engineer", exact: true })).toBeVisible();
-    await expect(page.locator(".job-panel-head .meta.last-checked")).toHaveText("Last checked 4 days ago");
+    await expect(page.locator(".job-panel-head .meta.last-checked")).toHaveText(detailLabel);
     await expect(page.locator(".job-panel-head .meta.last-checked")).toBeInViewport();
     await capture(page, info, `detail-${theme}`);
   }
