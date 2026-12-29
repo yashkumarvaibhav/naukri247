@@ -111,9 +111,11 @@ export function appendPublication(parent: HTMLElement, parts: ReturnType<typeof 
     age.toggleAttribute("data-approximate", parts.approximate);
     age.toggleAttribute("data-bound", parts.bound);
     age.textContent = parts.age;
-    line.append(date, parts.qualifier, age);
+    line.appendChild(date);
+    line.append(parts.qualifier);
+    line.appendChild(age);
   } else line.append(parts.qualifier);
-  parent.append(line);
+  parent.appendChild(line);
 }
 
 // One timer per jobs workspace. Re-read only the displayed calendar facts, including

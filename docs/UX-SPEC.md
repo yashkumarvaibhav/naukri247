@@ -321,15 +321,29 @@ The detail term supplies the label once. Keep last checked, saved-copy age, appl
 dates separate. Keep just the calendar value on one line in both themes, including when space
 is tight on the phone or in a tracker lane. Allow the label and qualifier to wrap naturally.
 
-- **Posted 2026-12-05** for a written employer day. Show instants and legacy timestamps in India.
-  On December 5, 18:29:59 UTC still displays December 5 and 18:30 UTC displays December 6.
-- **Posted 2026-11** or **Posted 2023** for a literal employer period. Never append a day.
-- **Posted 2026-11 (approximate)** or **Posted 2023 (approximate)** for a relative month or year.
-  Show approximate weeks as a week and relative days as approximate days.
-- **Online since at least 2026-12-05** for a proven bound, including likely bulk creation days.
-  Mark rounded bounds approximate.
-- **First seen by us 2026-12-06** for original discovery in India. Never use a refresh or edit.
-- **Date unavailable** when there is no evidence in an older copy or a closed tracker entry.
+Append elapsed age after a middle dot. Count changes of calendar day in India,
+including in saved copies. The examples below use 2026-12-29 IST.
+
+- **Posted 2026-12-24 · 5 days ago** for a written employer day. Show instants and legacy
+  timestamps in India. On December 5, 18:29:59 UTC still displays December 5 and 18:30 UTC
+  displays December 6. Use **today** and **1 day ago** on the first two days.
+- **First seen by us 2026-12-28 · 1 day ago** measures time since original discovery.
+- **Online since at least 2026-12-12 · at least 17 days ago** preserves a proven bound,
+  including likely bulk creation days. A current-day bound says **today or earlier**.
+- **Posted 2026-11 · 1 month ago** and **Posted 2023 · 3 years ago** compare calendar
+  months or years. Use **this month** or **this year** for the current period. Never infer a day.
+- **Posted week of 2026-12-01 (approximate) · about 4 weeks ago** keeps the supplied
+  week anchor. Count complete seven-day intervals. Use **within the past week** for fewer
+  than seven days. Keep **(approximate)** for every relative observation, including days,
+  months, years and rounded lower bounds. Qualify the age too, as in **about 2 months ago**
+  or **at least about 38 days ago**.
+- **Date unavailable** stands alone when an older copy or closed tracker entry has no
+  usable evidence. For a future calendar value, keep the dated label without an age.
+
+Read the age from the displayed fact alone. Never use a refresh, edit, save, last check or
+device time zone. Recalculate at India midnight, on return to a tab or restored page, and
+on in-page navigation, including prefetched details. Keep the age in the accessible text
+without moving focus or announcing every change. No network request is needed.
 
 Confirmed postings lead Newest. Other evidence follows in descending calendar order, then
 descending ID. Only confirmed new postings can produce the refresh prompt. Posting filters

@@ -1912,3 +1912,12 @@ Migration 048 owns the source decision. These readers have column-only access.
 | MA-9, MA-13…15 | Candidate and card reads, cap, scoring and memory budgets | `narrowsTheFullTwentyThousandCandidatePathAfterSqlFilters`, `readyRankingAppliesPublicationOrderBeforeTheFullCap`, `ReadyLimitsTest`, `meaningStaysWithinItsLimitsForTwentyThousandJobs` |
 | LJ-13, LJ-14, MA-8 | Strict legacy and extended saved copies, fences, per-response digests, backward paging and restarted old cursors | `publicationGrantsAreColumnOnly`, `api/verify-publication-role.sql`, `newestFirstCursorPagesOfTwentyAndHiddenRows`, `BoundedCatalogTest`, `filter.test.ts`, `http.test.ts` |
 | LJ-14, MA-11, tracker, UX §5 | `render.ts`, `for-you.ts`, `panel.ts`, `tracker.ts`, `styles.ts` keep only the calendar token together. | `web/browser/publication.spec.ts` exercises list, loading, detail, tracker and outage in both themes and layouts. Connected Worker tests use `JobSeed` and the saved export. |
+
+### Elapsed age on job dates
+
+[Progress and Actions evidence](reports/posting-dates-age.md)
+
+| Requirement | Web implementation | Verification |
+|---|---|---|
+| LJ-14, EX-A3, EX-31, UX §5 | `publication.ts` and `labels.ts` use the validated display calendar, including discovery, approximate periods, lower bounds and the legacy instant fallback. `render.ts` keeps the detail term separate. | `facts.test.ts` fixes the clock for India midnight, leap day, year rollover, legacy agreement, future dates, contradictory and missing evidence. |
+| WE-1, WE-2, MA-11, tracker, UX §5 | `panel.ts`, `for-you.ts` and `tracker.ts` keep card, pending, mounted, restored and saved labels current without fetching. | `browser/publication.spec.ts` checks names, terms, wrapping, in-page navigation, outage rollover and restoration in a non-India timezone. The Web preview gallery covers both themes on phone and desktop. |
