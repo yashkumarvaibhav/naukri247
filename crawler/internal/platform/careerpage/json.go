@@ -307,10 +307,10 @@ func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool)
 	if wordpress {
 		wordpressPublication(&p, m)
 	}
-	p.LabelledDates(p.DescriptionPlain)
+	p.ListingLabels(p.DescriptionPlain)
 	// Preserve original line boundaries for labels after the first paragraph.
 	if p.PostedAt == nil {
-		p.LabelledDates(htmltext.ToText(p.DescriptionHTML))
+		p.ListingLabels(htmltext.ToText(p.DescriptionHTML))
 	}
 	p.OfferDate("careerpage.createdAt", f.first("createdat"))
 	// Structural row evidence is separate from publication evidence.
@@ -333,6 +333,9 @@ func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool)
 	}
 
 	identify(&p)
+	if !p.SharedApply {
+		p.LabelledDates(p.DescriptionPlain)
+	}
 	return p, true
 }
 

@@ -190,6 +190,7 @@ func slashDay(raw string) *time.Time {
 const calendarPattern = `(?:\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{4}|\d{1,2}[ -][a-z]{3,9}[ -]\d{4}|[a-z]{3,9} \d{1,2}, \d{4})`
 const publicationLabel = `(?:job )?(originally |first )?(?:post date|posting date|posted date|date posted|posted(?: on)?|published(?: on)?|publication date|advertised on|date published|published date)`
 
+var labelledValue = regexp.MustCompile(`(?i)^` + publicationLabel + `(?:\s*[:–—-]\s*|\s+)(.+)$`)
 var labelOnly = regexp.MustCompile(`(?i)^` + publicationLabel + `\s*[:–—-]?$`)
 
 const labelledCalendar = `(?i)^` + publicationLabel + `(?:\s*[:–—-]\s*|\s+)(` + calendarPattern + `)`
@@ -202,17 +203,29 @@ var calendarMarker = regexp.MustCompile(`^[📅📆🗓]\x{FE0F}? *`)
 func (p *Posting) LabelledDates(text string) {
 	p.labelLines(text, "label")
 }
+
 func (p *Posting) labelLines(text, source string) {
-	p.localLabels(text, source, p)
+	p.localLabels(text, source, p, true)
+}
+
+// ListingLabels preserves the original set of dates used in career-page
+// row admission and inline duplicate keys. New text evidence is only for
+// a job that has already been identified.
+func (p *Posting) ListingLabels(text string) {
+	p.localLabels(text, "label", p, false)
 }
 
 // A marked fact must occupy the entire line. A document reader can hold
 // these separately until it has verified the job heading and boundaries.
-func (p *Posting) localLabels(text, source string, marked *Posting) {
+func (p *Posting) localLabels(text, source string, marked *Posting, exact bool) {
+	var pending string
 	for line := range strings.SplitSeq(text, "\n") {
 		line = strings.Join(strings.Fields(line), " ")
+		if line == "" {
+			continue
+		}
 		if otherJobs.MatchString(line) {
-			if source != "label" {
+			if source != "label" || exact {
 				break
 			}
 			marked = nil
@@ -225,12 +238,14 @@ func (p *Posting) localLabels(text, source string, marked *Posting) {
 			line, target, pattern = line[len(prefix):], marked, markedDay
 		}
 		if m := pattern.FindStringSubmatch(line); m != nil {
-			kind := source
-			if m[1] != "" {
-				kind = "original.label"
-			}
-			target.OfferDate(kind, m[2])
-		} else if m := labelledAge.FindStringSubmatch(line); m != nil {
+			target.OfferDate(labelKind(source, m[1]), m[2])
+			pending = ""
+			continue
+		}
+		if exact && marked != nil {
+			pending = marked.exactLabel(line, source, pending)
+		}
+		if m := labelledValue.FindStringSubmatch(line); m != nil {
 			target.relative(source, m[2])
 		}
 	}

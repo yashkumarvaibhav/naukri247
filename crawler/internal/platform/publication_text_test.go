@@ -22,6 +22,7 @@ func TestExactPublicationText(t *testing.T) {
 		{"Posted: 12th March, 2024", "2024-03-12"},
 		{"Posted: 13th March, 2024", "2024-03-13"},
 		{"Publication Date: 29/February/2024", "2024-02-29"},
+		{"Posted: Feb/29/2024", "2024-02-29"},
 		{"Posted on 29-2-2024", "2024-02-29"},
 		{"Job ID: JR-72 | Posted on: 21 July, 2024", "2024-07-21"},
 		{"Job Ref: 7412 • Date Posted: 21/07/2024", "2024-07-21"},
@@ -76,5 +77,29 @@ func TestPublicationTextBoundary(t *testing.T) {
 	p.LabelledDates("Other openings\nPosted on: 21 July, 2024")
 	if p.PostedAt != nil {
 		t.Fatal("crossed a job boundary", p.PostedAt)
+	}
+}
+
+func TestScopedPublicationTextDays(t *testing.T) {
+	defer publicationFailure(t)
+	for _, tc := range []struct{ body, want string }{
+		{"<h1>Engineer</h1><p>Posted on</p><p>: 21st July, 2024.</p>", "2024-07-21"},
+		{"<h1>Engineer</h1><p>Posted on\n\n21/Jul/2024</p>", "2024-07-21"},
+		{"<h1>Engineer</h1><p>Posted on\n21st July,\n2024</p>", ""},
+		{"<h1>Engineer</h1><p>Posted on</p><p hidden>21st July, 2024</p>", ""},
+		{"<h1>Engineer</h1><p style='display:none'>Published: 21st July, 2024</p>", ""},
+		{"<h1>Engineer</h1><p>Posted on</p><p class='closing-date'>21/Jul/2024</p>", ""},
+		{"<h1>Other</h1><p>Published: 21st July, 2024</p>", ""},
+		{"<h1>Engineer</h1><p>Posted on</p><h2>Data Scientist</h2><p>21/Jul/2024</p>", ""},
+	} {
+		p := Posting{Title: "Engineer"}
+		p.DetailDates([]byte(tc.body))
+		got := ""
+		if p.PostedAt != nil {
+			got = p.PostedAt.Format(time.DateOnly)
+		}
+		if got != tc.want {
+			t.Errorf("%s: %s", tc.body, got)
+		}
 	}
 }

@@ -21,9 +21,24 @@ func nonPostingElement(n *html.Node) bool {
 	return false
 }
 
+var hiddenStyle = regexp.MustCompile(`(?i)(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\b`)
+
+func hiddenFact(n *html.Node) bool {
+	for _, a := range n.Attr {
+		if a.Key == "hidden" || a.Key == "aria-hidden" && strings.EqualFold(a.Val, "true") || a.Key == "style" && hiddenStyle.MatchString(a.Val) {
+			return true
+		}
+	}
+	return false
+}
+
 // factText flattens one short fact, never a container of cards. Ignore
 // icon and comment nodes. A single wrapper may surround a label or value.
 func factText(n *html.Node) string {
+	return strings.Join(strings.Fields(factLines(n)), " ")
+}
+
+func factLines(n *html.Node) string {
 	var text strings.Builder
 	var add func(*html.Node, int) bool
 	add = func(v *html.Node, depth int) bool {
@@ -41,7 +56,7 @@ func factText(n *html.Node) string {
 		case html.CommentNode:
 			return true
 		case html.ElementNode:
-			if nonPostingElement(v) {
+			if nonPostingElement(v) || hiddenFact(v) {
 				return false
 			}
 			switch v.Data {
@@ -95,7 +110,7 @@ func factText(n *html.Node) string {
 	if !add(n, 0) {
 		return ""
 	}
-	return strings.Join(strings.Fields(text.String()), " ")
+	return text.String()
 }
 
 // Do not climb ancestors here. Wrappers are inspected independently by the
@@ -121,14 +136,19 @@ func (p *Posting) publicationFact(n *html.Node, marked *Posting) {
 	if nonPostingElement(n) || n.FirstChild == nil && n.Data != "time" {
 		return
 	}
-	text := factText(n)
+	lines := factLines(n)
+	text := strings.Join(strings.Fields(lines), " ")
 	if text != "" {
-		p.localLabels(text, "label", marked)
-		if labelOnly.MatchString(text) {
+		// Keep the old inline grammar, but do not assemble new dates from
+		// fragments on separate lines.
+		p.localLabels(text, "label", marked, p.ScopedDates && !strings.Contains(strings.TrimSpace(lines), "\n"))
+		if label := labelOnly.FindStringSubmatch(text); label != nil {
 			if next := factSibling(n, true); next != nil {
 				value := factText(next)
 				if fullDay.MatchString(value) || agePattern.MatchString(value) {
-					p.LabelledDates(text + " " + value)
+					p.ListingLabels(text + " " + value)
+				} else if p.ScopedDates && marked != nil {
+					marked.offer(labelKind("label", label[1]), lineDay(strings.TrimSpace(factLines(next))), "day")
 				}
 			}
 		}

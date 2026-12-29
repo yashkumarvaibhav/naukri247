@@ -138,7 +138,7 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 		}
 		if n.Type == html.TextNode {
 			if split {
-				s.dates.LabelledDates(n.Data)
+				s.dates.ListingLabels(n.Data)
 			}
 			if prev := n.PrevSibling; prev != nil && prev.Type == html.ElementNode {
 				switch prev.Data {

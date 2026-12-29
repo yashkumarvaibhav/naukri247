@@ -64,7 +64,6 @@ type postingAge struct {
 }
 
 var agePattern = regexp.MustCompile(`(?i)^(today|yesterday|([0-9]{1,4})(\+?) (minute|hour|day|week|month|year)s? ago)$`)
-var labelledAge = regexp.MustCompile(`(?i)^` + publicationLabel + `(?:\s*[:–—-]\s*|\s+)(.+)$`)
 var titleFact = regexp.MustCompile(`(?:^|\s+[|·•–—-]\s+|\s+[([])(?i:(?:job )?(?:posted|published|date posted|posting date|advertised on)\b[^|·•)\]]+)[)\]]?$`)
 var india = time.FixedZone("IST", 19800)
 

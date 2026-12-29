@@ -1042,3 +1042,21 @@ func TestJSONLandingProof(t *testing.T) {
 		}
 	}
 }
+
+func TestPublicationTextDoesNotAdmitRowsOrChangeCardKeys(t *testing.T) {
+	thin := map[string]any{"title": "Software Engineer", "description": "Posted on:\n21st July, 2024"}
+	if _, ok := row(thin, base, false); ok {
+		t.Fatal("a text fallback admitted a thin record")
+	}
+	const first = "<h2>Software Engineer</h2><p>Requirements: Java. Apply now</p>"
+	const second = "<h2>Software Engineer</h2><p>Requirements: Go. Apply now</p><p>Posted on: 21st July, 2024</p>"
+	r := parse(t, "page", first+second, nil)
+	reportRoster(t, &r)
+	if len(r.Postings) != 2 {
+		t.Fatal(r)
+	}
+	a, b := r.Postings[0], r.Postings[1]
+	if !a.SharedApply || !b.SharedApply || b.SourceJobID != digest(a.SourceJobID, clean(b.DescriptionPlain)) {
+		t.Fatal("date text changed the existing key", a.SourceJobID, b.SourceJobID)
+	}
+}

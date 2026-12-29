@@ -156,11 +156,11 @@ func (p jobState) read(root *html.Node) {
 		if n.Type == html.TextNode && n.Parent != nil && n.Parent.Type == html.ElementNode {
 			switch n.Parent.Data {
 			case "body", "main", "article", "section", "li", "div", "p":
-				p.localLabels(n.Data, "label", marked)
+				p.localLabels(n.Data, "label", marked, true)
 			}
 		}
 		if n.Type == html.ElementNode {
-			if n != root && (OtherJobs(n, p.Title) || nonPostingElement(n)) {
+			if n != root && (OtherJobs(n, p.Title) || nonPostingElement(n) || hiddenFact(n)) {
 				return
 			}
 			switch n.Data {
