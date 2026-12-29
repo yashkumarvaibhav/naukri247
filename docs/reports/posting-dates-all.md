@@ -2,6 +2,29 @@
 
 ## Progress
 
+### Ordinary JSON landing verification from 4ab2f1db
+
+The test-only push `8856e21a` failed in [crawler 52432996366](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52432996366).
+The watch command was `gh run watch 52432996366 --exit-status --interval 35`.
+The two new jobs passed ordinary storage checks, then both returned
+`shared_review` at the expected `verify_legacy` assertions.
+`TestPartialJSONOrdinaryLanding` uses the unmodified store with `crawl.Run`.
+It simulates the cutover only after ingestion by clearing current date
+facts and copying the actual source and job stamps into the legacy tables.
+The retained-requisition fixture still exercises its separate rule.
+
+Commit `88a907d3` adds the [fallback proof](#confirming-a-job-on-a-shared-careers-page)
+and offline reader tests. Commit `da61c0f0` checks it against the stored
+window, including exact locations and skills. Coverage includes two
+different instants, duplicate and stale input, same-day discovery,
+changed content, review replay, visibility, unchanged timestamps and
+observations, repeat application and guarded undo.
+
+For the final crawler result, use `gh run list --commit "$(git rev-parse HEAD)"`
+and `gh run watch` with the numeric crawler run ID and `--exit-status --interval 35`.
+Only GitHub Actions executes the fixtures, PostgreSQL tests and builds.
+Local checks were gofmt and `git diff --check`. No live verification or repair.
+
 ### Shared careers page confirmation from a351c8ac
 
 Test-only commit `37d44cf8` failed as expected in
@@ -392,8 +415,7 @@ An unchanged fresh review and replay creates no further batch.
 Only directly identified, single-source legacy JSON rows with concordant
 stored identity, URL, hashes and stamps can change. The ordinary individual-link case
 requires a unique direct ID, matching
-title and normalized application URL. The only shared destination exception
-is the confirmation below. A synthetic ID, missing title or job,
+title and normalized application URL. Shared destinations require one of the two proofs below. A synthetic ID, missing title or job,
 contradictory publication fields, values masked by field normalization, a date after discovery or a
 divergent source stays unresolved.
 Check days on the India calendar and instants against both original
@@ -413,33 +435,45 @@ live coverage or the number of historical jobs that can be recovered.
 #### Confirming a job on a shared careers page
 
 Only `--partial-json` can confirm an existing legacy JSON stamp when the
-normalized URL is already empty. The board’s public careers page is
-`tenant`. The list endpoint is `token`. Require the exact public address
-on the source, canonical job and current application field. A fallback
-address cannot prove this. Never look up a job by the landing page, assign
-the page’s date, fetch another page or populate the normalized identity.
+normalized URL is already empty. The source and canonical raw URLs must
+both equal the configured public careers address (`tenant`). The list
+endpoint is `token`. Never look up a job by the landing page, assign the
+page’s date, fetch another page or populate the normalized identity.
 
-The winning list must independently supply a unique publisher key,
-a separate nonempty matching `requisitionId`, an exact title and
-reproducible job content. The review retains direct fields before
-deduplication. It accepts numeric
-IDs, short alphabetic prefixes with a numeric suffix and UUIDs. The ID
-and requisition must be distinct. A repeated object member anywhere in
-the response disables shared-page confirmation for that response.
-The review reuses crawl conversion and compares the current description
-and posting hash against storage, including locations and extraction results.
-Both private 048 snapshots must still apply with identical raw stamps and no
-overriding facts. Only one direct publication or creation instant matching
-both stamps exactly can yield `verify_legacy`. Both first-seen clocks and
-the existing creation cluster rules still apply. This case can change
-provenance and effective date eligibility only.
+Both cases require a unique direct publisher key on the selected board,
+one source on the canonical job, matching titles and locations, and a
+reproducible description and posting hash. Review inspects the winning
+list before deduplication. A repeated object member anywhere in the
+response disables shared-page confirmation for that response.
 
-Ordinary career JSON ingestion does not fill a separate requisition.
-The fixture models an independently retained one. Two empty values,
-an ID derived from a title, a URL or generated hash, or an ID alone
-cannot qualify. Missing bodies, changed extraction output, ambiguous
-keys, unsupported ID formats, edits, reposts, ages, text labels and days
-without a clock remain unresolved. No live coverage is implied.
+* **Retained requisition.** The job explicitly supplies the exact landing
+  address and a separate, nonempty matching `requisitionId`. The existing
+  key rules accept numeric IDs, short alphabetic prefixes with a numeric
+  suffix and UUIDs. The ID and requisition must be distinct.
+* **Ordinary reader fallback.** The job must omit every requisition and
+  link field. The stored requisition and normalized URL must both be
+  empty. Neither omission identifies the job. Require a direct string
+  key of 24 hexadecimal characters containing both digits and letters
+  in `_id`, `id`, job ID or posting ID. Secondary claims on rejected
+  records also disqualify it. No clock is decoded from the key.
+  Accept only a flat row with a single title, location, description and
+  supported clock. Optional scalar fields are country, department,
+  employment type and experience. Unknown fields, wrappers, blank or null
+  values, normalized collisions and competing aliases require review.
+  Compare the newly converted nonempty locations with storage and the
+  extracted skill names with the registered IDs used by the hash.
+
+Both private 048 snapshots must still apply with identical raw stamps and
+no overriding facts. Only one direct publication or creation instant
+matching both stamps exactly can yield `verify_legacy`. The fallback case
+accepts zoned RFC3339 clocks with no precision loss or ten- or thirteen-digit
+epochs. Both discovery clocks and creation cluster rules still apply.
+Verification can change provenance and effective date eligibility only.
+The ordinary reader does not persist original JSON field presence. This
+proof concerns the reviewed response and the retained posting. It cannot
+recover an earlier payload, certify a publisher's key history or measure
+live coverage. If conversion, extraction or calibration differs enough
+to change the hash, the row stays unresolved.
 
 ## Verification
 
