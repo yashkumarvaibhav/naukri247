@@ -64,7 +64,9 @@ test("confirmed jobs at two and four IST days display correctly; eight days is h
   // separately, before screenshots or hydration can cross another calendar day.
   async function readCisco(path: string) {
     const response = await page.goto(path, { waitUntil: "commit" });
-    const read = Date.now();
+    const committed = Date.now();
+    const sent = response?.headers().date;
+    const read = sent ? Date.parse(sent) : committed;
     expect(response?.status()).toBe(200);
     const [, age] = ages(read);
     return `Last checked ${age} days ago`;

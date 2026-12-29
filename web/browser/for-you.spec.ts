@@ -1,5 +1,5 @@
 import type { Page, Request, TestInfo } from "@playwright/test";
-import { confirmationFixture } from "./confirmation-fixture.ts";
+import { checkConfirmationRender, confirmationFixture } from "./confirmation-fixture.ts";
 import { isolatedSession } from "./auth-fixture.ts";
 import { expect, onlyLoopback, test } from "./ci-test.ts";
 
@@ -655,24 +655,30 @@ test("For you shows the check note and excludes unchecked roles from its match c
     [midnight, "Last checked 5 days ago"],
   ] as const) {
     await page.clock.setFixedTime(new Date(read));
-    await page.goto("/jobs");
-    const response = page.waitForResponse(r => matching(r.request()));
-    await page.getByRole("button", { name: "For you", exact: true }).click();
-    const result = await response;
-    expect(result.status()).toBe(200);
-    const { jobs } = await result.json() as { jobs: { slug: string; lastCheckedAt: string }[] };
-    for (const id of ["9001", "9002"] as const) {
-      expect(jobs.find(job => job.slug === id)?.lastCheckedAt).toBe(seed[id]);
+    for (const theme of ["dark", "light"] as const) {
+      await page.context().addCookies([{ name: "naukri247_theme", value: theme, url: ORIGIN }]);
+      await page.goto("/jobs");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      const response = page.waitForResponse(r => matching(r.request()));
+      await page.getByRole("button", { name: "For you", exact: true }).click();
+      const result = await response;
+      expect(result.status()).toBe(200);
+      const { jobs } = await result.json() as { jobs: { slug: string; lastCheckedAt: string }[] };
+      for (const id of ["9001", "9002"] as const) {
+        expect(jobs.find(job => job.slug === id)?.lastCheckedAt).toBe(seed[id]);
+      }
+      const cards = page.locator("[data-match-cards] .card");
+      const aged = cards.filter({ has: page.getByRole("heading", { name: "Platform Engineer", exact: true }) });
+      const fresh = cards.filter({ has: page.getByRole("heading", { name: "Sr Software Engineer", exact: true }) });
+      await expect(aged.locator(".last-checked")).toHaveText(label);
+      await checkConfirmationRender(page, jobs, read, label, theme);
+      await expect(fresh).toBeVisible();
+      await expect(fresh.locator(".last-checked")).toHaveCount(0);
+      await expect(cards).toHaveCount(2);
+      await expect(page.locator("[data-match-count]")).toHaveText("2 matches");
+      await expect(cards.filter({ hasText: "Unchecked Fixture" })).toHaveCount(0);
     }
-    const cards = page.locator("[data-match-cards] .card");
-    const aged = cards.filter({ has: page.getByRole("heading", { name: "Platform Engineer", exact: true }) });
-    const fresh = cards.filter({ has: page.getByRole("heading", { name: "Sr Software Engineer", exact: true }) });
-    await expect(aged.locator(".last-checked")).toHaveText(label);
-    await expect(fresh).toBeVisible();
-    await expect(fresh.locator(".last-checked")).toHaveCount(0);
-    await expect(cards).toHaveCount(2);
-    await expect(page.locator("[data-match-count]")).toHaveText("2 matches");
-    await expect(cards.filter({ hasText: "Unchecked Fixture" })).toHaveCount(0);
+    console.log("LJ-11 card, detail and For you", JSON.stringify(seed), new Date(read).toISOString(), label);
   }
 });
 
