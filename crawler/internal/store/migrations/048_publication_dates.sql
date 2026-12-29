@@ -69,7 +69,17 @@ CREATE OR REPLACE FUNCTION jobs.legacy_job_candidates(at_cutover boolean)
 RETURNS SETOF jobs.legacy_job_dates LANGUAGE sql STABLE AS $$
 WITH history AS (
     SELECT j.id,j.company_id,j.posted_at,
-           bool_and(coalesce(l.fact->>'creation'='true',false)) AS only_lever,
+           -- Recheck today's identity even when a saved source stamp matches.
+           -- A live source fact takes precedence over that source's history.
+           bool_and(coalesce(b.platform='lever' AND b.company_id=j.company_id
+              AND s.source_posted_at=j.posted_at AND j.posted_at<=j.first_seen_at
+              AND j.posted_at=date_trunc('milliseconds',j.posted_at)
+              AND j.posted_at>='1971-01-01'::timestamptz
+              AND btrim(s.source_job_id)<>'' AND btrim(s.source_title)<>''
+              AND s.source_title=j.title AND s.apply_url=j.apply_url
+              AND s.apply_url<>'' AND s.content_hash=j.content_hash
+              AND coalesce(s.date_fact,l.fact) @> '{"kind":"posted","source":"lever.createdAt","creation":true,"precision":"instant"}'
+              AND NOT coalesce(s.date_fact,l.fact) @> '{"approximate":true}',false)) AS only_lever,
            bool_and(coalesce(l.fact->>'source'='legacy.greenhouse.updated_at',false)) AS only_edit,
            -- A bare post-cutover confirmation link supplies no date evidence.
            -- Workday remains suspect even with no saved source fields.
@@ -166,6 +176,41 @@ FOR EACH ROW WHEN (OLD.date_fact IS NOT NULL AND NEW.date_fact IS NOT NULL AND
     (OLD.source_posted_at,OLD.board_id,OLD.source_job_id))
 EXECUTE FUNCTION jobs.bind_date_fact('bind');
 
+-- Refresh only the affected job and its siblings. The public and preview
+-- queries keep the same indexed historical keys, with no source recount.
+CREATE OR REPLACE FUNCTION jobs.refresh_legacy_dates(target bigint) RETURNS void
+LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+DECLARE
+    candidate jobs.legacy_job_dates%ROWTYPE;
+BEGIN
+    -- Re-key a source only from its new board and key. Do not copy the
+    -- previous identity's proof, or index an unbounded external key twice.
+    INSERT INTO jobs.legacy_source_dates AS saved
+    SELECT source_id,board_id,source_key,stamp,fact FROM jobs.legacy_source_candidates()
+    WHERE owner_id=target
+    ON CONFLICT (source_id,stamp) DO UPDATE
+        SET board_id=excluded.board_id,source_key=excluded.source_key,fact=excluded.fact
+    WHERE (saved.board_id,saved.source_key) IS DISTINCT FROM (excluded.board_id,excluded.source_key);
+
+    -- An empty result means there is no longer a provable creation.
+    -- Retire just that inference at the current raw key. Other stamps,
+    -- real publication proof and exclusions remain available for undo.
+    SELECT * INTO candidate FROM jobs.legacy_job_candidates(false) WHERE job_id=target;
+    IF NOT FOUND THEN
+        DELETE FROM jobs.legacy_job_dates l USING jobs.jobs j
+        WHERE j.id=target AND j.date_fact IS NULL AND l.job_id=j.id
+          AND l.company_id=j.company_id AND l.stamp=j.posted_at
+          AND l.fact->>'creation'='true';
+    ELSE
+        INSERT INTO jobs.legacy_job_dates AS saved VALUES (candidate.job_id,candidate.company_id,candidate.stamp,candidate.fact)
+        ON CONFLICT (job_id,company_id,stamp) DO UPDATE SET fact=excluded.fact
+        WHERE (excluded.fact->>'source'='legacy.posted_at'
+               AND saved.fact->>'source'<>'legacy.posted_at')
+           OR (saved.fact->>'creation'='true' AND excluded.fact->>'kind'='first_seen');
+    END IF;
+END $$;
+REVOKE ALL ON FUNCTION jobs.refresh_legacy_dates(bigint) FROM PUBLIC;
+
 -- A job is inserted before its sources. Capture on attachment and on either
 -- side of a later rewrite, in either order. Keep a proved posting when a link
 -- moves or expires. Only independent corroboration may upgrade an exclusion.
@@ -177,14 +222,29 @@ BEGIN
     IF TG_TABLE_NAME='jobs' THEN
         target := NEW.id;
     ELSE
+        -- A surviving Lever sibling can regain concordance. Leave the
+        -- final link's decision intact until retain_creation_count sees
+        -- the departing job. Source removal itself earns no expiry credit.
+        IF TG_OP='DELETE' OR (TG_OP='UPDATE' AND OLD.job_id<>NEW.job_id) THEN
+            IF EXISTS (SELECT FROM jobs.job_sources s JOIN jobs.boards b ON b.id=s.board_id
+                       JOIN jobs.jobs j ON j.id=s.job_id
+                       WHERE s.job_id=OLD.job_id AND b.platform='lever'
+                         AND j.date_fact IS NULL AND j.posted_at IS NOT NULL) THEN
+                PERFORM jobs.refresh_legacy_dates(OLD.job_id);
+            END IF;
+            IF TG_OP='DELETE' THEN RETURN NULL; END IF;
+        END IF;
         target := NEW.job_id;
-        -- Supplied facts normally have a live canonical counterpart.
-        -- Only revisit a matching raw job for an independent source.
+        -- Even an undated or live link can invalidate a legacy vote.
+        -- A corrected live link can also restore it.
         IF NEW.date_fact IS NOT NULL AND NOT EXISTS (
             SELECT FROM jobs.jobs j JOIN jobs.boards b ON b.id=NEW.board_id
-            WHERE j.id=target AND j.date_fact IS NULL AND j.posted_at=NEW.source_posted_at
-              AND b.platform NOT IN ('greenhouse','lever','workday')
-              AND NOT (b.platform='careerpage' AND b.site='json')
+            WHERE j.id=target AND j.date_fact IS NULL AND j.posted_at IS NOT NULL
+              AND (b.platform='lever' OR (j.posted_at=NEW.source_posted_at
+                  AND b.platform NOT IN ('greenhouse','workday')
+                  AND NOT (b.platform='careerpage' AND b.site='json'))
+                  OR EXISTS (SELECT FROM jobs.legacy_job_dates l WHERE l.job_id=j.id
+                     AND l.company_id=j.company_id AND l.stamp=j.posted_at AND l.fact->>'creation'='true'))
         ) THEN RETURN NULL; END IF;
         IF NEW.source_posted_at IS NULL THEN
             -- An undated attachment has nothing to snapshot unless a raw
@@ -194,25 +254,14 @@ BEGIN
                            AND posted_at IS NOT NULL AND date_fact IS NULL)
             THEN RETURN NULL; END IF;
             IF coalesce(btrim(NEW.source_title),'')='' AND NEW.apply_url=''
-               AND NOT EXISTS (SELECT FROM jobs.boards WHERE id=NEW.board_id AND platform='workday')
+               AND NOT EXISTS (SELECT FROM jobs.boards WHERE id=NEW.board_id AND platform IN ('workday','lever'))
+               AND NOT EXISTS (SELECT FROM jobs.legacy_job_dates l
+                               WHERE l.job_id=target AND l.fact->>'creation'='true')
             THEN RETURN NULL; END IF;
         END IF;
     END IF;
 
-    -- Re-key a source only from its new board and key. Do not copy the
-    -- previous identity's proof, or index an unbounded external key twice.
-    INSERT INTO jobs.legacy_source_dates AS saved
-    SELECT source_id,board_id,source_key,stamp,fact FROM jobs.legacy_source_candidates()
-    WHERE owner_id=target
-    ON CONFLICT (source_id,stamp) DO UPDATE
-        SET board_id=excluded.board_id,source_key=excluded.source_key,fact=excluded.fact
-    WHERE (saved.board_id,saved.source_key) IS DISTINCT FROM (excluded.board_id,excluded.source_key);
-
-    INSERT INTO jobs.legacy_job_dates AS saved
-    SELECT * FROM jobs.legacy_job_candidates(false) WHERE job_id=target
-    ON CONFLICT (job_id,company_id,stamp) DO UPDATE SET fact=excluded.fact
-    WHERE excluded.fact->>'source'='legacy.posted_at'
-      AND saved.fact->>'source'<>'legacy.posted_at';
+    PERFORM jobs.refresh_legacy_dates(target);
     RETURN NULL;
 END $$;
 REVOKE ALL ON FUNCTION jobs.capture_legacy_dates() FROM PUBLIC;
@@ -220,16 +269,19 @@ REVOKE ALL ON FUNCTION jobs.capture_legacy_dates() FROM PUBLIC;
 CREATE OR REPLACE TRIGGER capture_legacy_job
 AFTER UPDATE OF posted_at,company_id,title,apply_url,content_hash ON jobs.jobs
 FOR EACH ROW WHEN (NEW.date_fact IS NULL AND NEW.posted_at IS NOT NULL AND
-    (NEW.posted_at,NEW.company_id,NEW.title,NEW.apply_url,NEW.content_hash) IS DISTINCT FROM
-    (OLD.posted_at,OLD.company_id,OLD.title,OLD.apply_url,OLD.content_hash))
+    (NEW.posted_at,NEW.company_id,NEW.title,NEW.apply_url,NEW.content_hash,NEW.date_fact) IS DISTINCT FROM
+    (OLD.posted_at,OLD.company_id,OLD.title,OLD.apply_url,OLD.content_hash,OLD.date_fact))
 EXECUTE FUNCTION jobs.capture_legacy_dates();
 CREATE OR REPLACE TRIGGER capture_legacy_source
 AFTER INSERT OR UPDATE OF source_posted_at,board_id,source_job_id,job_id,source_title,apply_url,content_hash
 ON jobs.job_sources FOR EACH ROW WHEN (NEW.date_fact IS NULL)
 EXECUTE FUNCTION jobs.capture_legacy_dates();
+CREATE OR REPLACE TRIGGER capture_departing_source
+AFTER DELETE ON jobs.job_sources FOR EACH ROW
+EXECUTE FUNCTION jobs.capture_legacy_dates();
 CREATE OR REPLACE TRIGGER capture_publication_proof
-AFTER INSERT OR UPDATE OF date_fact,source_posted_at,board_id,source_job_id,job_id,source_title
-ON jobs.job_sources FOR EACH ROW WHEN (NEW.date_fact IS NOT NULL AND NEW.source_posted_at IS NOT NULL)
+AFTER INSERT OR UPDATE OF date_fact,source_posted_at,board_id,source_job_id,job_id,source_title,apply_url,content_hash
+ON jobs.job_sources FOR EACH ROW WHEN (NEW.date_fact IS NOT NULL)
 EXECUTE FUNCTION jobs.capture_legacy_dates();
 
 -- Live facts override the snapshot. Undo can restore the exact NULLs and

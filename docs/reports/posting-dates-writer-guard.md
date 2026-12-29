@@ -8,6 +8,18 @@ job with two Lever sources before and after 048 in both arrival orders.
 The clocks differ by one millisecond within one India day. A second test
 checks source edits, stored preview and all three flags at the threshold.
 
+[52610388665](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52610388665)
+at `b902a534` timed out in store and samples at 25 minutes during
+`TestCompanyLadderCost/ReextractWithVectors`. Neither timeout demonstrated
+the Lever problem. Added rekey, expiry and recovery cases and placed the
+Lever fixture earlier in store. [52615059301](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52615059301/job/162814869506)
+at `3d73ace3` completed store in 533.449 seconds. Both pre-048 orders and
+conflict-first after 048 passed. Match-first after 048 reported five
+votes, five clustered jobs and zero eligible jobs twice, including after
+repeat. Stored preview returned the stale creation for ID 9. All six
+source-edit cases also failed. The other five jobs passed. Added bare and
+live source controls and disputed expiry at `243bf225` before editing SQL.
+
 ### Original writer guard
 
 **Passed on the final 048 SQL.** [API 52604635673](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52604635673)
