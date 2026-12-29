@@ -21,6 +21,7 @@ func TestPersonalStoriesAdjacentToJobs(t *testing.T) {
 	}
 	for name, html := range map[string]string{
 		"flat":               first + personal + second,
+		"story control":      first + personal + `<a href="/journal/123">Read my story</a>` + second,
 		"before":             personal + first + second,
 		"after":              first + second + personal,
 		"nested quote":       first + `<div><h3>Mobile Developer</h3><p>Location: Mumbai</p>` + quote + `</div>` + second,
