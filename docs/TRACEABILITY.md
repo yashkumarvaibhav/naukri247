@@ -1974,10 +1974,12 @@ The two merge commits preserve the crawler and site histories above.
 | CR-7, LJ-14, AL-2 | 048 historical exclusions and discovery cutoff in the single-scan visibility view | `TestWorkdayHistoryBeforeFetchAnd304`, `TestPublicationViewDiscoveryBoundary`, `TestPartialJSONBulkCreation`, `TestPublicationVisibility` |
 | LJ-13/14, MA-6/7/9/14/15, UX §5 | Pinned age API and Worker, ordinary and ready publication order and saved-list age | `broadReadyPublicationBudget`, `meaningStaysWithinItsLimitsForTwentyThousandJobs`, Worker outage ordering, browser publication and connected API checks |
 
-## Java ranking cost · 2026-12-29
+## Java ranking cost · 2026-12-29 to 2026-12-30
 
-[Progress and Actions samples](reports/posting-dates-java-fix.md)
+[Progress and Actions samples](reports/posting-dates-java-fix.md). Run 52583243464
+passed Java parity, heap and latency checks. Four connected last-checked browser
+assertions failed after midnight IST. Later workflow steps were skipped.
 
 | Requirements | Path | Evidence |
 |---|---|---|
-| LJ-14, MA-1/3a/4/6/7/9/12–15 | Java scoring and stable ordering | `RankingParityTest` compares whole scores and ranked rows across modes, levels, absent and changed text versions. `meaningStaysWithinItsLimitsForTwentyThousandJobs` measures the existing page, heap and judge budgets before a separate Java loop diagnostic. |
+| LJ-14, MA-1/3a/4/6/7/9/12–15 | `Matching.RankingScorer.rank` shares the full score calculation, reuses adjacent equal experience and place inputs and defers card assembly in `MatchingJobs.Ranking.add` | `RankingParityTest` compares whole scores and ranked rows across modes, levels, absent and changed text versions. `meaningStaysWithinItsLimitsForTwentyThousandJobs` measures the existing page, heap and judge budgets before a separate Java loop diagnostic. |

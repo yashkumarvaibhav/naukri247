@@ -1,4 +1,4 @@
-# Java ranking cost · 2026-12-29
+# Java ranking cost · 2026-12-29 to 2026-12-30
 
 ## Progress
 
@@ -10,7 +10,84 @@
   Tests-only commit `2fa0f5fd06f1a19a3da9f0cafc9c8dfe944dc33d` passed the whole workflow
   in run 52577419949 (377 + 2 tests, none skipped). MA-14 was +28 ms before production changes, showing variation.
 - Implementation changes only `Matching` and the scoring call in `MatchingJobs.Ranking.add`.
-  Actions results for the implementation are pending.
+  Commit `2dfb0a35f10b1ddccfc703e280763a72e1e2ae6e` passed the API suite
+  in run 52583243464 (377 + 2 tests, zero failures, errors or skips). The workflow
+  **failed** in the production Worker browser checks. Stopped at the scoring boundary.
+  No retry, merge, release or deployment.
+
+## Remaining failure · 2026-12-30 IST
+
+[Job 162705362062](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52583243464/job/162705362062)
+passed the API tests, isolated homepage (1), tracker (14) and first connected suite
+(278 passed, 64 skipped). The production Worker suite had 228 passes, 12 skips
+and four failures. Both mobile-360 and desktop-1280 expected “Last checked 4 days ago”
+and received “Last checked 5 days ago” for Platform Engineer in For you
+(`web/browser/for-you.spec.ts:655`) and All jobs (`web/browser/last-checked.spec.ts:95`).
+
+The timing matches an IST midnight rollover. `JobSeed.java:421–424` assigns job 9002
+the India calendar date at seed time minus four days. The isolated API started at
+18:19 UTC on December 29 (23:49 IST). The first connected suite crossed 18:30 UTC.
+The failing suite began at 18:30:28 UTC (00:00:28 IST December 30), when that date
+was five days old. The raw fixture timestamp was not logged. This is consistent
+with a date-sensitive expectation in both views. No date or browser changes made.
+
+The subsequent admin gallery, catalog refresh and outage checks, stopped-API
+check and final formatting step were skipped. The four changed Java sources
+matched Actions formatted-source artifact 18169264451 byte for byte.
+The final documentation-only commit does not trigger the API workflow.
+
+## Results and limitations
+
+| Measurement | Tests only | Changed loop | Original limit |
+|---|---:|---:|---:|
+| MA-12, fastest on minus fastest off | +16 ms | +12 ms | <100 ms |
+| MA-13, same comparison | +8 ms | +15 ms | ≤25 ms |
+| MA-14, same comparison | +28 ms | +32 ms | ≤40 ms |
+| MA-15 page 1 / page 16 | +5 / +1 ms | +12 / 0 ms | ≤20 ms each |
+| Vectors with table / after replacements | 9.7 / 14.05 MB | 9.7 / 14.05 MB | ≤15 MB each |
+| Reload and 64 lists, meaning / combined | 33.89 / 33.92 MB | 33.88 / 33.91 MB | ≤35 MB each |
+| After background steps | 11.3 MB | 14.5 MB | <25 MB |
+| Java loop off, median of six | 5.268 ms | 1.559 ms | diagnostic |
+| Java loop combined, median of six | 16.3715 ms | 5.659 ms | diagnostic |
+| Java loop off, bytes allocated per 20,000 rows | 21,538,136 | 4,738,848 | diagnostic |
+| Java loop combined, bytes allocated per 20,000 rows | 25,538,280 | 5,858,960 | diagnostic |
+
+The strongest evidence is lower allocation in every diagnostic round (78.0% off,
+77.1% combined). The extra allocation for combined scoring fell from 4,000,144
+to 1,120,112 bytes. Times include a 12.140 ms off outlier after the change.
+The new runner also read vectors and scanned the publication projection faster.
+The runs cannot isolate how much wall time the change saved. The combined page
+delta increased by 4 ms relative to tests only, within budget on both runs.
+Neither a repeatable end-to-end improvement nor protection against future
+timing failures is established. Real streams with fewer adjacent equal fields
+can save less work.
+
+The initial and tests-only ordinary 20,000-job page timings missed MA-9's
+<800 ms target. Ordinary 100,000-job medians also missed <3 s.
+On the changed run, all measured 20,000-job pages were below 800 ms,
+including background steps. The 100,000-job ordinary median was 2,565.5 ms
+and ready median was 846 ms, also below the separate 1,500 ms ready gate.
+The 100,005-eligible case ranked 100,000 in 820 ms. No remaining measured
+budget miss on this run. These are CI fixtures only.
+
+## Verification
+
+Used numeric `gh run watch 52577419949 --interval 15 --exit-status` and
+`gh run watch 52583243464 --interval 15 --exit-status`. Read job logs and
+Surefire reports from Actions, including the two supplied failures. Used
+`git diff --check` locally. No local build or suite.
+
+Both new runs passed `RankingParityTest` (1), `MatchingTest` (29),
+`MatchingRankingTest` (3), `ScoringFTest` (5), `JobVectorsTest` (5),
+`MatchingSnapshotsTest` (2), `ReadyLimitsTest` (2), `JudgeFactsTest` (4),
+`PublicationCalendarTest` (2) and `MatchingJobsIntegrationTest` (57).
+Integration coverage includes `combinedNeedsFreshLevelCoverageButStandaloneMeaningDoesNot`,
+`combinedPagesKeepTheirScaleAcrossSafetyStopAndRecovery`,
+`editedJobsUseCurrentFactsEvenWithZeroPointsOrNoVector`,
+`bestMatchOrdersCappedJobsByFullFitEvenOnLaterPages`,
+`judgePrivacyRotationAndVersions`, `readyJudgeKeepsAllPrivacyAndVersionChecks`,
+`publicationBeforeCapsWindowsAndAlertsOnBothProjections`,
+`broadReadyPublicationBudget` and `meaningStaysWithinItsLimitsForTwentyThousandJobs`.
 
 ## What changed
 
@@ -178,4 +255,47 @@ publication-cost.txt rows=20029 projection_ms=77 candidates_off_ms=684 candidate
 publication-limit.txt eligible=100005 ranked=100000 ready_page_ms=1353
 publication-ordinary.txt ordinary_ms=[3807, 3825, 3828, 3804] median_ms=3816.0 calling_thread_allocated_bytes_for_four=1340678592
 publication-room.txt ready_ms=[1730, 1310, 1278, 1187] median_ms=1294.0 calling_thread_allocated_bytes_for_four=1343743160 verification_scan_ms=1066 statements=7
+```
+
+### Changed loop 2dfb0a35 · [run 52583243464](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52583243464)
+
+Job 162705362062, API test reports artifact 18169759689.
+
+```text
+MEANING 20,000 vectors in memory: 8.3 MB, all points once: 3.9 ms (-6000000)
+MEANING one changed row among 20,000: 0.14 ms, 800 KB allocated
+MEANING 20,000 vectors written in one statement: 228 ms
+MEANING read 9,000 vectors from PostgreSQL: 200 ms
+MEANING read 20,000 vectors from PostgreSQL: 202 ms
+MEANING profile table: 4 ms, held 1.3 MB
+MEANING 20,000 vectors loaded in 249 ms, held with the table: 9.7 MB
+MEANING background step after 1,900 new vectors, ms: [37, 36, 36, 39, 37]
+MEANING held after 11,024 replacements: 14.05 MB, with reload and 64 full lists: 33.88 MB
+MEANING scoring 2 with reload and 64 full lists: 33.91 MB
+MEANING background step after 5,000 new vectors: 307 ms
+MEANING For you during such background steps, ms: [587, 601, 707, 647, 726, 622]
+MEANING held after all of this: 14.5 MB
+MEANING For you with 20,000 jobs, ms: off [497, 509, 513, 517, 519, 555], on [509, 511, 513, 517, 520, 560]
+ROLE LABELS For you 20000 ms off [522, 493, 507, 507, 496, 494] on [518, 524, 508, 512, 527, 558] extra 15
+SCORING 2 For you 20000 ms off [532, 518, 537, 538, 545, 533] on [560, 550, 556, 659, 569, 557] extra 32
+MEANING JUDGE 20000/400/100 page 1 ms off [555, 579, 560, 527, 522, 488] on [563, 546, 533, 520, 530, 500] extra 12
+MEANING JUDGE 20000/400/100 page 16 ms off [12, 12, 14, 11, 11, 12] on [14, 12, 12, 16, 11, 11] extra 0
+RANK LOOP round=0 on=false ms=2.470 bytes=4738848
+RANK LOOP round=1 on=true ms=7.705 bytes=5858960
+RANK LOOP round=2 on=false ms=12.140 bytes=4738848
+RANK LOOP round=3 on=true ms=6.911 bytes=5858960
+RANK LOOP round=4 on=false ms=1.928 bytes=4738848
+RANK LOOP round=5 on=true ms=6.834 bytes=5858960
+RANK LOOP round=6 on=false ms=2.029 bytes=4738848
+RANK LOOP round=7 on=true ms=6.039 bytes=5858960
+RANK LOOP round=8 on=false ms=1.085 bytes=4738848
+RANK LOOP round=9 on=true ms=5.245 bytes=5858960
+RANK LOOP round=10 on=false ms=1.190 bytes=4738848
+RANK LOOP round=11 on=true ms=5.266 bytes=5858960
+RANK LOOP round=12 on=false ms=1.167 bytes=4738848
+RANK LOOP round=13 on=true ms=5.279 bytes=5858960
+publication-cost.txt rows=20029 projection_ms=49 candidates_off_ms=439 candidates_on_ms=176 seek_ms=12 broad_page_ms=500 ready_page_ms=178 browse_ms=308
+publication-limit.txt eligible=100005 ranked=100000 ready_page_ms=820
+publication-ordinary.txt ordinary_ms=[2579, 2580, 2552, 2546] median_ms=2565.5 calling_thread_allocated_bytes_for_four=1020469248
+publication-room.txt ready_ms=[1089, 890, 802, 784] median_ms=846.0 calling_thread_allocated_bytes_for_four=1023681520 verification_scan_ms=736 statements=6
 ```
