@@ -3574,8 +3574,10 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     }
     long extra = Collections.min(on) - Collections.min(off);
     System.out.println("SCORING 2 For you 20000 ms off " + off + " on " + on + " extra " + extra);
-    assertTrue(extra <= 40, "extra " + extra + " ms");
-    measureJudgePages(person, filters);
+    assertAll(
+        () -> assertTrue(extra <= 40, "extra " + extra + " ms"),
+        () -> measureJudgePages(person, filters),
+        RankingParityTest::measureRankingLoop);
   }
 
   /** Keep MA-14 active for both arms. Page 16 crosses the 300 remaining Strong jobs. */
