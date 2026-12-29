@@ -2,12 +2,161 @@
 
 ## Progress
 
+### Controlled post-backfill measurement
+
+**Ready missed the 1,500 ms median gate by 239 ms.** The corrected run
+measured 1,739 ms ready and 4,543 ms ordinary with source confirmation active.
+All four ready calls met the broader MA-9 three-second target. All four
+ordinary calls missed it. Ordinary remains diagnostic. Stopped after this
+one corrected run without changing the budget, tuning or retrying.
+
+Started clean at `24636ee8f9db56876dd201b7caa0b765969271f0` on
+`task/posting-dates-view-cost`. Run 52465378241 measured the pre-backfill
+branch. Both attempts of 52440453236 had a marker. The earlier table below
+retains those results separately.
+
+1. [Regression 52475427589](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52475427589)
+   at `55b4c7930268b0dc86dea47ad3c20a7531c78fc2`
+   ([JUnit and plans](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52475427589/artifacts/18124359340))
+   failed as intended. Inside a rolled-back transaction the new test removed the
+   singleton and installed two jobs with fresh and ten-day-old Greenhouse
+   confirmations. Both were visible before backfill. The shared pre-count
+   assertion required one marker and saw zero. The independent broad test
+   inherited a marker in this run. Of 375 tests, 372 passed and three failed
+   with no errors or skips. The other failures were the ready median and
+   combined scoring overhead. The latter stopped the timed judge checks.
+2. [Corrected run 52476473425](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52476473425)
+   at `d98966f7326a8486e1ee894d77d9753e56608fae`
+   ([JUnit and plans](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52476473425/artifacts/18127000033))
+   passed 374 of 375 tests, with no errors or skips. Only the final ready
+   median assertion failed. The controlled regression passed. The large
+   fixture started with the singleton present, counted 24 existing jobs
+   and filled 99,976. The absent starting state was exercised by the small
+   control only. No cleanup failure was reported.
+
+#### Fixture and evidence
+
+`MatchingJobsIntegrationTest.broadReadyPublicationBudget` records the original
+marker state on the fixture connection. It registers cleanup before writing,
+inserts only when absent and verifies one marker and complete ready status
+before counting. Even a conflicting insert could fire the statement trigger.
+The ordinary and ready seed counts must agree. The original generator fills
+the remaining positions, and the real source triggers populate matching facts.
+The test rechecks the marker and status before timing. After the existing
+fixture cleanup, resource closure removes only a test-owned marker and checks
+the starting state, including on assertion failure.
+
+`broadConfirmationExcludesStaleSourcesBeforeCounting` exercises both starting
+states with a deliberate exception inside the scope. It checks the marker,
+the fresh job's seven-day IST deadline and both IDs in Browse, the date
+companion and both matching views before, during and after the scope. The
+marker trigger must drop the stale job and set the deadline without another
+source write. Rollback isolates the two-job control from the broad sample.
+
+No new warm-up or trial searches. The original four calls per path include
+the first call. Ready still precedes its diagnostics and ordinary. Each call
+advances the test clock by 61 seconds, times the service with `nanoTime`
+and requires one fresh candidate statement. The median averages the middle
+two elapsed milliseconds. Allocations are cumulative calling-thread bytes
+over four calls including garbage and checks, without a peak heap or RSS
+measurement. Distributions, filters, caps, fallback cases, sample counts,
+timing loops, role and judge comparisons and budgets are unchanged.
+
+After both series, `publication-confirmation.txt` records source rows and the
+number of distinct ready IDs with a current deadline matching the maximum
+source day plus seven days, or fourteen for Workday. The test checks the
+actual candidate EXPLAINs for at least 100,000 rows across loops at each
+timestamp filter, once for ready and twice for ordinary. This uses PostgreSQL
+18 text node output and depends on that format and filter placement.
+EXPLAIN ANALYZE re-executes the captured statements separately. Its times
+are not individual components of the timed searches.
+
+#### Measurement results
+
+All times in milliseconds. PostgreSQL 18.7 x86-64, JIT off, 4 MB work memory
+and the existing 384 MiB Java heap cap.
+
+| Run | Path | Calls in order | Median | Four-call bytes | Candidate SQL |
+|---|---|---|---:|---:|---:|
+| 52475427589 | Ready | 1965, 1667, 1632, 1592 | 1649.5 | 1,360,027,976 | 1103.520 |
+| 52475427589 | Ordinary | 4421, 4428, 4423, 4440 | 4425.5 | 1,359,886,784 | 3034.984 |
+| 52476473425 | Ready | 2176, 1760, 1718, 1654 | **1739** | 1,363,782,616 | 1165.504 |
+| 52476473425 | Ordinary | 4593, 4558, 4528, 4441 | **4543** | 1,398,508,256 | 3124.465 |
+
+| Run | Ready verification / statements | Listed control | Evidence keys | Companion | Nested loops allowed | One / twenty IDs |
+|---|---:|---:|---:|---:|---:|---:|
+| 52475427589 | 1597 / 6 | 154.079 | 817.070 | 624.341 | 1099.027 | 0.415 / 0.782 |
+| 52476473425 | 1525 / 6 | 152.215 | 861.357 | 599.576 | 1178.884 | 0.402 / 1.023 |
+
+In both runs the marker scan returned one row. Each candidate plan's 048
+hash join read 100,003 source rows and 17 boards once. Its timestamp filter
+accepted 100,002 source rows and rejected one. The ordinary 040 lateral
+confirmation also ran 100,001 times, each probing the source index and
+scanning 17 boards. The unused second quarantine probe is separate.
+The corrected fixture had exactly 100,000 ready rows, 100,000 distinct
+IDs and 100,000 matching current source deadlines. Keyed lookups used the
+source index with one and twenty board probes and no sequential source scan.
+
+Both runs sorted 100,000 joined rows by descending publication order then
+numeric ID under LIMIT 100001. Each external merge spilled 22,928 KiB.
+Ready read/wrote 3,354/3,775 temp blocks and ordinary 12,903/13,324.
+Corrected sort estimates were 9,327,536 rows at width 379 and 20,572,000
+at width 399 respectively. The separate ID verification statement counter
+can include other threads. Both paths returned 100,000 unique candidates
+without narrowing, matched canonical membership, agreed at every LJ-14
+position and returned identical first and second pages. The same 40 slugs
+ran from 199901 to 192881 in both runs. The separate 100,005-job case
+marked the five highest IDs as edits, narrowed to 100,000 and returned
+200000 first. Missing, incomplete and damaged ready projection fallback,
+recorded searches, publication windows, alerts and digest checks passed.
+
+| Run | 20k ordinary / ready | Scans off / on | Seek / Browse | 100,005 ready | Meaning | Role | Combined | Judge first / later |
+|---|---:|---:|---:|---:|---|---|---|---|
+| 52475427589 | 938 / 375 | 804 / 298 | 14 / 545 | 1734 | 899 → 932 (+33) | 855 → 873 (+18) | 918 → 962 (+44) | neither reached |
+| 52476473425 | 1012 / 408 | 846 / 292 | 15 / 569 | 1772 | 887 → 930 (+43) | 877 → 880 (+3) | 943 → 959 (+16) | 960 → 954 (−6) / 14 → 15 (+1) |
+
+The 20k fixture had 20,029 rows in both runs. Only ready met the 800 ms
+page target in each. The last four columns use the original minima from
+six samples per arm. Limits are <100 ms for meaning, ≤25 for role, ≤40
+for combined and ≤20 for each judge page. The corrected judge comparison
+used scoring 2 with 400 answers, 100 below the line, on pages 1 and 16.
+Both assertions ran. The negative first delta is within runner variation.
+Judge privacy and version tests passed in both runs. Retained vectors with
+the profile table measured 9.7 MB both times. Reload with 64 lists measured
+33.96 / 33.97 MB (standard / combined) then 33.94 / 33.92 MB, under 35 MB.
+
+The JUnit API-login read/write restrictions and column-only publication
+grant checks passed in both runs. Both failed Maven verification and skipped
+the separate API-login isolation step, packaging checks, connected browser
+checks and final format gate. The test source matched the CI-formatted
+artifacts [18125800836](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52475427589/artifacts/18125800836)
+and [18125272894](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52476473425/artifacts/18125272894).
+Both runs were attempt 1. These synthetic timings do not establish production
+latency or isolate the cost of any individual plan node.
+
+#### Commands and scope
+
+Only the API integration test and repository documentation changed. Actions
+ran the existing Maven verify command shown under Reproduction and limits.
+Used Git for source and diff inspection, `git diff --check` and the branch
+push below. Identified runs by SHA with `gh run list` and `gh api`, checked
+conclusions and steps with `gh run view` and read the synthetic JUnit, plans
+and formatted-source ZIPs in memory via `gh api`.
+
+```sh
+git push origin HEAD:refs/heads/task/posting-dates-view-cost
+gh run watch 52475427589 --interval 30 --exit-status
+gh run watch 52476473425 --interval 30 --exit-status
+```
+
+### Previous API result
+
 **[API 52465378241](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52465378241)
 passed all 56 steps and 374 JUnit tests on the first attempt.** This includes
 API login isolation, packaging, connected browser and outage checks. Ready median was
 1,027 ms, ordinary 2,134 ms and judge overhead −6 ms / +1 ms. This run
-measured before confirmation backfill. Consistency after backfill remains
-unverified. See the plan comparison below.
+measured before confirmation backfill. See the controlled measurement above
+for the subsequent post-backfill result.
 
 ### API candidate read follow-up
 
