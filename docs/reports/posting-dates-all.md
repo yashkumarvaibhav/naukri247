@@ -2,6 +2,20 @@
 
 ## Progress
 
+### Shared careers page confirmation from a351c8ac
+
+Test-only commit `37d44cf8` failed as expected in
+[52424126025](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52424126025).
+The PostgreSQL fixture reported `shared_review` for both jobs. Commit
+`1ffb2051` checks direct fields and `1bc68b31` binds current content to
+the locked window. This revision adds a guard against fractional digits
+lost during parsing. See [confirmation limits](#confirming-a-job-on-a-shared-careers-page).
+The final verification target is the crawler (task) run for this revision.
+Look up the exact commit with `gh run list --commit "$(git rev-parse HEAD)"`
+and run `gh run watch <numeric-run-id> --exit-status` with its numeric ID.
+Local checks used gofmt and `git diff --check`. All tests and builds use the
+existing Actions workflow. No live data or recovery was used.
+
 ### Calendar lines and incomplete JSON from fd4790a0
 
 Started with synthetic regression commits `5960d666` and `4ae95577`. Run
@@ -372,9 +386,9 @@ guarded batch undo above if needed. A stale pre-write token must fail.
 An unchanged fresh review and replay creates no further batch.
 
 Only directly identified, single-source legacy JSON rows with concordant
-stored identity, URL, hashes and stamps can change. The winning list must
-supply a unique direct ID, matching title and normalized application URL.
-A synthetic ID, shared URL, missing title or job, contradictory publication
+stored identity, URL, hashes and stamps can change. The ordinary individual-link case requires a unique direct ID, matching
+title and normalized application URL. The only shared destination exception
+is the confirmation below. A synthetic ID, missing title or job, contradictory publication
 fields, values masked by field normalization, a date after discovery or a
 divergent source stays unresolved.
 Check days on the India calendar and instants against both original
@@ -390,6 +404,36 @@ row without adequate proof keeps its first-seen display and raw stamp.
 Absent pages, aliases lost to historical storage and unverified identities
 cannot be reconstructed. The preview proves nothing about unseen pages,
 live coverage or the number of historical jobs that can be recovered.
+
+#### Confirming a job on a shared careers page
+
+Only `--partial-json` can confirm an existing legacy JSON stamp when the
+normalized URL is already empty. The board’s public careers page is
+`tenant`. The list endpoint is `token`. Require the exact public address
+on the source, canonical job and current application field. A fallback
+address cannot prove this. Never look up a job by the landing page, assign
+the page’s date, fetch another page or populate the normalized identity.
+
+The winning list must independently supply a unique publisher key,
+a separate nonempty matching `requisitionId`, an exact title and
+reproducible job content. The review retains direct fields before deduplication. It accepts numeric
+IDs, short alphabetic prefixes with a numeric suffix and UUIDs. The ID
+and requisition must be distinct. A repeated object member anywhere in
+the response disables shared-page confirmation for that response.
+The review reuses crawl conversion and compares the current description
+and posting hash against storage, including locations and extraction results.
+Both private 048 snapshots must still apply with identical raw stamps and no
+overriding facts. Only one direct publication or creation instant matching
+both stamps exactly can yield `verify_legacy`. Both first-seen clocks and
+the existing creation cluster rules still apply. This case can change
+provenance and effective date eligibility only.
+
+Ordinary career JSON ingestion does not fill a separate requisition.
+The fixture models an independently retained one. Two empty values,
+an ID derived from a title, a URL or generated hash, or an ID alone
+cannot qualify. Missing bodies, changed extraction output, ambiguous
+keys, unsupported ID formats, edits, reposts, ages, text labels and days
+without a clock remain unresolved. No live coverage is implied.
 
 ## Verification
 

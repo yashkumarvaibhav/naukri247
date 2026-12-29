@@ -99,6 +99,10 @@ func (r JSONReview) LandingRequisition(p platform.Posting, landing string) strin
 	return req
 }
 
+// PostgreSQL stores microseconds. Reject fractional input that the time
+// parser could silently truncate before the exact comparison.
+var excessFraction = regexp.MustCompile(`[.,][0-9]{6}[0-9]*[1-9]`)
+
 // A single scalar clock must account for the winning evidence itself.
 // A second field, including an invalid or weaker one, needs manual review.
 func (r JSONReview) LandingInstant(p platform.Posting) bool {
@@ -113,7 +117,11 @@ func (r JSONReview) LandingInstant(p platform.Posting) bool {
 			if f[k] == nil {
 				continue
 			}
-			stamp := platform.PublicationTime(directValue(f[k]))
+			raw := directValue(f[k])
+			if excessFraction.MatchString(raw) {
+				return false
+			}
+			stamp := platform.PublicationTime(raw)
 			source := strings.TrimPrefix(p.DateEvidence, "original.")
 			if k == "createdat" {
 				k = "careerpage.createdAt"

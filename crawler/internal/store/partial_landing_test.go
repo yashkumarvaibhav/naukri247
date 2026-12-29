@@ -104,7 +104,7 @@ func TestPartialJSONLandingConfirmation(t *testing.T) {
 		{"Backend Engineer", "Backend Developer"}, {"Pune", "Mumbai"}, {"order fulfilment", "payroll"},
 		{"https://quill.test/jobs", "https://quill.test/careers"}, {"jobs", "jobs?utm_source=other"},
 		{`"applyUrl":"https://quill.test/jobs",`, ""}, {"datePosted", "updatedAt"}, {"datePosted", "date"}, {"00:00:00Z", "00:00:01Z"},
-		{"00:00:00Z", "00:00:00.0000001Z"}, {"2024-02-01T00:00:00Z", "2024-02-01"},
+		{"00:00:00Z", "00:00:00.0000001Z"}, {"00:00:00Z", "00:00:00.0000000001Z"}, {"2024-02-01T00:00:00Z", "2024-02-01"},
 		{"2024-02-01T00:00:00Z", "Yesterday"}, {"2024-02-01T00:00:00Z", "02/01/2024"},
 		{"datePosted", `publishedAt":"Yesterday","datePosted`},
 		{"datePosted", `date_posted":"2024-01-31","datePosted`},
