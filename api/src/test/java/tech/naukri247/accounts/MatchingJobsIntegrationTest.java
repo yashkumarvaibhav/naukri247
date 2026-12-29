@@ -1162,6 +1162,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     long[] ids = LongStream.rangeClosed(100001, 100014).toArray();
     var priorDay = OffsetDateTime.parse("2026-11-30T18:29:59Z");
     var sameDay = priorDay.plusSeconds(1);
+    var copies = new LinkedHashMap<String, Integer>();
     try {
       for (String mode : List.of("off", "on")) {
         matchingRead.configureReady(mode);
@@ -1208,10 +1209,53 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         assertFalse(matchingRead.newJobs(all, new MatchingJobsRead.Watermark(sameDay, 100000)));
         assertTrue(matchingRead.newJobs(all, new MatchingJobsRead.Watermark(priorDay, 100000)));
         assertFalse(matchingRead.newJobs(all, new MatchingJobsRead.Watermark(priorDay, 100014)));
+
+        // Compare every opening with the keyed reader, including edits and partial periods.
+        var ranked = new ArrayList<Long>();
+        String sql;
+        try (var gate = SqlGate.counter("JOIN publication_keys")) {
+          var batch =
+              matchingRead.candidates(
+                  all,
+                  ids.length,
+                  false,
+                  (job, text) -> {
+                    ranked.add(job.id());
+                    assertEquals(rows.get(Math.toIntExact(job.id() - 100001)).opening(), job);
+                  });
+          assertFalse(batch.narrowed());
+          assertEquals(1, gate.seen());
+          sql = gate.statement();
+        }
+        assertEquals(
+            List.of(
+                100001L, 100003L, 100002L, 100006L, 100014L, 100013L, 100012L, 100011L, 100010L,
+                100009L, 100008L, 100007L, 100004L, 100005L),
+            ranked);
+        copies.put(mode, validationCopies(sql, ids.length + 1));
       }
+      assertEquals(Map.of("off", 1, "on", 1), copies, "date checks per candidate projection");
     } finally {
       matchingRead.configureReady("off");
     }
+  }
+
+  // PostgreSQL 18 can inline accepted into both keys and each calendar component.
+  // Count its distinctive edit predicate in a single output list, not again at parent nodes.
+  private int validationCopies(String sql, int limit) {
+    return accounts.tx.execute(
+        status -> {
+          db.execute("SET LOCAL enable_nestloop = off");
+          db.execute("SET LOCAL enable_mergejoin = off");
+          return db.queryForList("EXPLAIN (VERBOSE, COSTS OFF) " + sql, String.class, limit).stream()
+              .filter(line -> line.stripLeading().startsWith("Output:"))
+              .mapToInt(
+                  line ->
+                      org.springframework.util.StringUtils.countOccurrencesOf(
+                          line, Publication.EDIT_SOURCE))
+              .max()
+              .orElseThrow();
+        });
   }
 
   @Test
