@@ -71,3 +71,18 @@ The revised, uninstalled 049 selects the same maximum via DISTINCT ON
 ordered by qualifying time. A zero limit for default reads stops the
 broad branch above Unique. The enabled branch has no source cap.
 Check for dormant grouping and collect five samples on each small query.
+
+### Remaining broad work
+
+`681e62edf121a983425600e9fd6ebcc6361b2c0d` passed crawler 52584096134.
+API 52584096340 (artifact 18170509192) ran 377 tests with a single
+failure in `meaningStaysWithinItsLimitsForTwentyThousandJobs` (+47 ms
+against +40). Connected checks skipped. 20k took 615 ms. Ordinary median
+2995 ms, ready 1135.5 ms, mixed 3173 ms. Both fixtures matched 100000
+stamps and positions. The disabled aggregate allocation disappeared.
+Mixed point / range / changing key medians were 0.151 / 0.395 / 0.440 ms
+for 040 and 0.148 / 0.399 / 0.453 ms for this candidate.
+
+The mixed broad plan still started an empty lateral sort 100001 times.
+Stop the disabled keyed path at its limit too. Reject per-job sorts as
+well as repeated board scans in the broad comparisons.

@@ -67,13 +67,14 @@ LEFT JOIN LATERAL (
     SELECT s.last_seen_at
     FROM jobs.job_sources AS s
     JOIN jobs.boards AS b ON b.id = s.board_id
-    WHERE (SELECT current_setting('naukri247.broad_candidates', true) IS DISTINCT FROM 'on')
-      AND backfill.complete AND s.job_id = j.id
+    WHERE backfill.complete AND s.job_id = j.id
       AND s.last_seen_at >= (((statement_timestamp() AT TIME ZONE 'Asia/Kolkata')::date
                               - CASE WHEN b.platform = 'workday' THEN 14 ELSE 7 END)::timestamp
                              AT TIME ZONE 'Asia/Kolkata')
     ORDER BY s.last_seen_at DESC
-    LIMIT 1
+    -- Do not start an empty top-one sort per job during a broad scan.
+    LIMIT CASE WHEN (SELECT current_setting('naukri247.broad_candidates', true) = 'on')
+               THEN 0 ELSE 1 END
 ) AS checked ON true
 WHERE (NOT backfill.complete OR checked.last_seen_at IS NOT NULL OR grouped.last_seen_at IS NOT NULL)
   AND NOT EXISTS (

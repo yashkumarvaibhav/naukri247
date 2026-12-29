@@ -1660,8 +1660,10 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
                 var plan = explainBroad(out, "Candidates", sql, user, 100001);
                 if (!old) {
                   for (String line : plan) {
-                    if (line.contains("Scan on boards") && line.matches(".*loops=[0-9]{4,}.*"))
+                    if ((line.contains("Scan on boards") || line.contains("Sort  ("))
+                        && line.matches(".*loops=[0-9]{4,}.*")) {
                       scans.add(line);
+                    }
                   }
                 }
               });
@@ -1716,7 +1718,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     } finally {
       java.nio.file.Files.writeString(report, out);
     }
-    assertTrue(scans.isEmpty(), "boards rescanned per candidate " + scans);
+    assertTrue(scans.isEmpty(), "per-candidate board scans or sorts " + scans);
   }
 
   private void checkSmallPlans(StringBuilder out) {
