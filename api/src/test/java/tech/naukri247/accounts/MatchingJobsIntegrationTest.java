@@ -1301,9 +1301,25 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             s.executeUpdate(
                 "UPDATE jobs.job_sources SET last_seen_at=now()-interval '10 days'"
                     + " WHERE job_id=100002"));
-        checkBroadVisibility(s, false);
-        requireBroadConfirmation(s);
-        checkBroadVisibility(s, true);
+        for (boolean present : List.of(false, true)) {
+          if (present) s.executeUpdate("INSERT INTO jobs.last_checked_backfill DEFAULT VALUES");
+          checkBroadVisibility(s, present);
+          var failure = new IllegalStateException("interrupted measurement");
+          var thrown =
+              assertThrows(
+                  IllegalStateException.class,
+                  () -> {
+                    try (var confirmation = new BroadConfirmation(s)) {
+                      confirmation.enable();
+                      checkBroadVisibility(s, true);
+                      throw failure;
+                    }
+                  });
+          assertSame(failure, thrown);
+          assertEquals(0, thrown.getSuppressed().length);
+          assertEquals(present, hasBackfill(s));
+          checkBroadVisibility(s, present);
+        }
       } finally {
         c.rollback();
       }
@@ -1338,6 +1354,33 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     }
   }
 
+  private static boolean hasBackfill(Statement s) throws Exception {
+    try (var row = s.executeQuery("SELECT EXISTS (SELECT FROM jobs.last_checked_backfill)")) {
+      assertTrue(row.next());
+      return row.getBoolean(1);
+    }
+  }
+
+  // Register cleanup before the first write. Even a no-op INSERT would fire the statement
+  // trigger and rebuild ready_matching, so leave a pre-existing singleton untouched.
+  private record BroadConfirmation(Statement s, boolean present) implements AutoCloseable {
+    BroadConfirmation(Statement s) throws Exception {
+      this(s, hasBackfill(s));
+    }
+
+    void enable() throws Exception {
+      if (!present)
+        assertEquals(1, s.executeUpdate("INSERT INTO jobs.last_checked_backfill DEFAULT VALUES"));
+      requireBroadConfirmation(s);
+    }
+
+    @Override
+    public void close() throws Exception {
+      if (!present) assertEquals(1, s.executeUpdate("DELETE FROM jobs.last_checked_backfill"));
+      assertEquals(present, hasBackfill(s));
+    }
+  }
+
   private static void requireBroadConfirmation(Statement s) throws Exception {
     try (var row =
         s.executeQuery(
@@ -1356,10 +1399,15 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     var person = user(true);
     save(person, 0, "Go");
     try (var c = crawler();
-        var s = c.createStatement()) {
-      requireBroadConfirmation(s);
+        var s = c.createStatement();
+        var confirmation = new BroadConfirmation(s)) {
+      confirmation.enable();
       int existing =
           db.queryForObject("SELECT count(*) FROM jobs.published_matching_jobs", Integer.class);
+      assertEquals(
+          existing,
+          db.queryForObject(
+              "SELECT count(id) FROM jobs.published_ready_matching_jobs", Integer.class));
       int last = 100_000 - existing;
       try {
         job(c, 100001, "Pune", 0, 1, STACK);
@@ -1387,7 +1435,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         s.execute("ANALYZE jobs.ready_matching");
         db.execute("ANALYZE app.job_actions");
         matchingRead.configureReady("on");
-        measureBroadReady(person.id);
+        requireBroadConfirmation(s);
+        measureBroadReady(person.id, confirmation, existing);
       } finally {
         matchingRead.configureReady("off");
         s.executeUpdate("DELETE FROM jobs.jobs WHERE id BETWEEN 100001 AND 200000");
@@ -1398,7 +1447,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     }
   }
 
-  private void measureBroadReady(long user) throws Exception {
+  private void measureBroadReady(long user, BroadConfirmation confirmation, int existing)
+      throws Exception {
     var filters =
         Profiles.JSON.readTree(
             """
@@ -1452,7 +1502,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(2 * Jobs.PAGE, new HashSet<>(slugs).size());
     result.append("\nfirst_two_pages=").append(slugs);
     java.nio.file.Files.writeString(report, result);
-    broadPlans(sql, user);
+    var readyPlan = broadPlans(sql, user);
 
     var ids = new ArrayList<Long>();
     var where = new MatchingJobsRead.Where();
@@ -1479,15 +1529,81 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     result.append("\n100000 unique candidates, canonical membership and LJ-14 order verified");
     java.nio.file.Files.writeString(report, result);
     // Separate diagnostics only after all ready measurements and verification.
+    List<String> ordinaryPlan;
     try {
-      checkOrdinaryPublication(user, filters, first, next, where, ids);
+      ordinaryPlan = checkOrdinaryPublication(user, filters, first, next, where, ids);
     } finally {
       checkKeyedPublication();
     }
+    checkBroadSources(confirmation, existing);
+    checkConfirmationPlan(readyPlan, 1);
+    checkConfirmationPlan(ordinaryPlan, 2);
     assertTrue(median <= 1500, "broad ready first page median " + median + " ms");
   }
 
-  private void checkOrdinaryPublication(
+  // Run only after both series. A preflight scan of the filled views would warm the fixture.
+  private static void checkBroadSources(BroadConfirmation confirmation, int existing)
+      throws Exception {
+    var s = confirmation.s();
+    requireBroadConfirmation(s);
+    try (var row =
+        s.executeQuery(
+            """
+            WITH deadlines AS (
+              SELECT src.job_id, max((src.last_seen_at AT TIME ZONE 'Asia/Kolkata')::date
+                + CASE WHEN b.platform='workday' THEN 14 ELSE 7 END) AS deadline
+              FROM jobs.job_sources src JOIN jobs.boards b ON b.id=src.board_id
+              GROUP BY src.job_id
+            )
+            SELECT (SELECT count(*) FROM jobs.job_sources), count(*), count(DISTINCT p.id),
+              count(*) FILTER (WHERE r.seen_until=d.deadline AND
+                d.deadline >= (statement_timestamp() AT TIME ZONE 'Asia/Kolkata')::date)
+            FROM jobs.published_ready_matching_jobs p JOIN jobs.ready_matching r USING(id)
+            LEFT JOIN deadlines d ON d.job_id=p.id
+            """)) {
+      assertTrue(row.next());
+      java.nio.file.Files.writeString(
+          java.nio.file.Path.of("target/surefire-reports/publication-confirmation.txt"),
+          """
+          marker_before=%s marker_active=true existing=%d filled=%d
+          sources=%d ready=%d distinct=%d current_source_deadlines=%d
+          """
+              .formatted(
+                  confirmation.present(),
+                  existing,
+                  100_000 - existing,
+                  row.getInt(1),
+                  row.getInt(2),
+                  row.getInt(3),
+                  row.getInt(4)));
+      assertEquals(100_000, row.getInt(2), "ready rows");
+      assertEquals(100_000, row.getInt(3), "distinct ready IDs");
+      assertEquals(100_000, row.getInt(4), "ready deadlines backed by current sources");
+    }
+  }
+
+  // PostgreSQL 18 text EXPLAIN reports actual rows per loop on the node above its filter.
+  // Ignore source scans for quarantine. Both candidates need 048, ordinary also needs 040.
+  private static void checkConfirmationPlan(List<String> lines, int expected) {
+    var actual = java.util.regex.Pattern.compile("actual rows=([0-9.]+) loops=([0-9]+)");
+    double rows = 0;
+    int checks = 0;
+    for (String line : lines) {
+      var match = actual.matcher(line);
+      if (match.find()) {
+        rows = Double.parseDouble(match.group(1)) * Long.parseLong(match.group(2));
+      } else if (line.contains("(never executed)")) {
+        rows = 0;
+      }
+      if (line.contains(".last_seen_at >=")) {
+        assertTrue(rows >= 100_000, "confirmation did not cover the fixture: " + line);
+        checks++;
+      }
+    }
+    assertEquals(expected, checks, "executed source confirmation filters");
+  }
+
+  private List<String> checkOrdinaryPublication(
       long user,
       JsonNode filters,
       MatchingJobs.Page first,
@@ -1530,14 +1646,16 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     plans.append("ordinary_ms=").append(times).append(" median_ms=").append(median);
     plans.append(" calling_thread_allocated_bytes_for_four=").append(bytes);
     plans.append("\n4 candidate statements, both pages and all 100000 positions match ready\n");
+    var candidates = new ArrayList<String>();
     accounts.tx.executeWithoutResult(
         status -> {
           db.execute("SET LOCAL enable_nestloop = off");
           db.execute("SET LOCAL enable_mergejoin = off");
-          explainBroad(plans, "Ordinary candidates", sql, user, 100001);
+          candidates.addAll(explainBroad(plans, "Ordinary candidates", sql, user, 100001));
         });
     java.nio.file.Files.writeString(
         java.nio.file.Path.of("target/surefire-reports/publication-ordinary.txt"), plans);
+    return candidates;
   }
 
   private void checkKeyedPublication() throws Exception {
@@ -1556,8 +1674,9 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertFalse(point.toString().contains("Seq Scan on job_sources"));
   }
 
-  private void broadPlans(String sql, long user) throws Exception {
+  private List<String> broadPlans(String sql, long user) throws Exception {
     var plans = new StringBuilder();
+    var candidates = new ArrayList<String>();
     accounts.tx.executeWithoutResult(
         status -> {
           // The room listed-at plan is diagnostic only. No service request uses this order.
@@ -1576,7 +1695,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
               user);
           db.execute("SET LOCAL enable_nestloop = off");
           db.execute("SET LOCAL enable_mergejoin = off");
-          explainBroad(plans, "Ready candidates", sql, user, 100001);
+          candidates.addAll(explainBroad(plans, "Ready candidates", sql, user, 100001));
           explainBroad(
               plans,
               "Evidence keys",
@@ -1593,13 +1712,15 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         });
     java.nio.file.Files.writeString(
         java.nio.file.Path.of("target/surefire-reports/publication-room-plans.txt"), plans);
+    return candidates;
   }
 
-  private void explainBroad(StringBuilder plans, String label, String sql, Object... args) {
+  private List<String> explainBroad(StringBuilder plans, String label, String sql, Object... args) {
     plans.append(label).append('\n');
-    for (String line :
-        db.queryForList("EXPLAIN (ANALYZE, BUFFERS, TIMING OFF) " + sql, String.class, args))
-      plans.append(line).append('\n');
+    var lines =
+        db.queryForList("EXPLAIN (ANALYZE, BUFFERS, TIMING OFF) " + sql, String.class, args);
+    for (String line : lines) plans.append(line).append('\n');
+    return lines;
   }
 
   @Test
