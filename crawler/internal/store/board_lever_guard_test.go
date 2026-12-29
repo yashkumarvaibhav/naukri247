@@ -246,3 +246,38 @@ func TestLeverSiblingRiskAndIndependentProof(t *testing.T) {
 		AND (SELECT votes FROM jobs.creation_day_counts WHERE company_id=1 AND creation_day='2024-02-02')=4
 		FROM jobs.published_job_dates WHERE id=9`)
 }
+
+func TestLeverSiblingMissingAndLiveEvidence(t *testing.T) {
+	s := leverGuardFixture(t)
+	cutoverExec(t, s, `INSERT INTO jobs.job_sources(job_id,board_id,source_job_id,content_hash,last_seen_at)
+		VALUES (9,6,'bare','x',now())`)
+	leverVotes(t, s, 4)
+	cutoverExec(t, s, "DELETE FROM jobs.job_sources WHERE source_job_id='bare'")
+	leverVotes(t, s, 5)
+	cutoverExec(t, s, `INSERT INTO jobs.job_sources(job_id,board_id,source_job_id,source_title,apply_url,
+		content_hash,source_posted_at,first_seen_at,last_seen_at,date_fact)
+		SELECT id,6,'live',title,apply_url,content_hash,posted_at+interval '1 millisecond',first_seen_at,now(),
+			'{"kind":"posted","source":"lever.createdAt","creation":true,"precision":"instant","date":"2024-02-02"}'
+		FROM jobs.jobs WHERE id=9`)
+	leverVotes(t, s, 4)
+	cutoverExec(t, s, `UPDATE jobs.job_sources SET source_posted_at='2024-02-01 18:30Z',date_fact=date_fact
+		WHERE source_job_id='live'`)
+	leverVotes(t, s, 5)
+	cutoverExec(t, s, "UPDATE jobs.jobs SET content_hash='different' WHERE id=9")
+	leverVotes(t, s, 4)
+	cutoverExec(t, s, "UPDATE jobs.jobs SET content_hash='x' WHERE id=9")
+	leverVotes(t, s, 5)
+	requireWriterState(t, s, `SELECT date_fact->>'source'='lever.createdAt' AND date_fact->>'creation'='true'
+		FROM jobs.job_sources WHERE source_job_id='live'`)
+}
+
+func TestLeverConflictNoExpiryCredit(t *testing.T) {
+	s := leverGuardFixture(t)
+	cutoverExec(t, s, leverConflict)
+	leverVotes(t, s, 4)
+	cutoverExec(t, s, "DELETE FROM jobs.job_sources WHERE job_id=9; DELETE FROM jobs.jobs WHERE id=9")
+	requireWriterState(t, s, `SELECT NOT EXISTS (SELECT FROM jobs.expired_creation_counts)
+		AND (SELECT votes FROM jobs.creation_day_counts WHERE company_id=1 AND creation_day='2024-02-02')=4
+		AND count(*)=4 AND bool_and(NOT creation_cluster AND newness_eligible)
+		FROM jobs.published_job_dates WHERE id BETWEEN 5 AND 8`)
+}
