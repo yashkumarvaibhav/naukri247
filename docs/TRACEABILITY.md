@@ -1973,3 +1973,13 @@ The two merge commits preserve the crawler and site histories above.
 | CR-7, CR-17, LJ-11 | Oracle offices and aliases, Phenom routes and dates, partial confirmation in crawl and store | `TestOracleOfficeTowns`, `TestPhenomInvalidPrefix`, `TestPhenomJobPrefixCanonical`, `TestRepostedPhenom`, `TestEmbeddedAndMarkupRepost`, `TestPartialListConfirmation` |
 | CR-7, LJ-14, AL-2 | 048 historical exclusions and discovery cutoff in the single-scan visibility view | `TestWorkdayHistoryBeforeFetchAnd304`, `TestPublicationViewDiscoveryBoundary`, `TestPartialJSONBulkCreation`, `TestPublicationVisibility` |
 | LJ-13/14, MA-6/7/9/14/15, UX §5 | Pinned age API and Worker, ordinary and ready publication order and saved-list age | `broadReadyPublicationBudget`, `meaningStaysWithinItsLimitsForTwentyThousandJobs`, Worker outage ordering, browser publication and connected API checks |
+
+## Publication evidence in four readers · 2026-12-30
+
+[Reader audit and Actions results](reports/posting-dates-reader-gaps.md). Tests and documentation only. Actions 52604484893 left four SuccessFactors and two Zoho Recruit subtests failing. The four-platform store checks passed. No production coverage was measured.
+
+| Requirements | Path under `crawler/internal/` | Regression evidence |
+|---|---|---|
+| CR-1, CR-3, CR-7, CR-8, EX-A3, EX-31 | `platform/enterprise/{successfactors,sf_detail,sf_date,sitemap}.go` through `crawl/{run,convert}.go` | `TestSuccessFactorsReaderDates` checks classic rows, detail provenance, locale, unrelated and hidden dates and precision. `TestSuccessFactorsRobotsForbidsServices` checks that sitemap lastmod supplies no fact. |
+| CR-1, CR-3, CR-7, CR-8, EX-A3, EX-31 | `platform/{freshteam,jsonld,zohorecruit,keka}` through `crawl/reader_dates_test.go` | `TestFreshteamReaderDates`, `TestZohoReaderDates` and `TestKekaReaderDates` check fixture fields, synthetic conflicts and omissions, precision, warm reads, selected details and age anchors as applicable. |
+| CR-7, CR-10, LJ-14, EX-A3, EX-31 | `store/{apply,date_choice,publication}.go` | `TestReaderStoredDates` checks rejection of a future input and stored-only preview of labelled, conflicting, future, edited, relative, unrelated and unlabelled text on all four platforms. |

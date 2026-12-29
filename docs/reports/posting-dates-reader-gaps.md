@@ -1,0 +1,76 @@
+# Publication dates in four crawler readers
+
+## Progress
+
+- 2026-12-30 · `task/posting-dates-reader-gaps` from `d9387efb4d6285f01716f9c38035ca650cadc770`. Reviewed SPEC §4, LJ-14 and the existing crawler fixtures. Tests and documentation only.
+- `1bf14a9325e0449c2e467735ded8cf8b3e3a148a` added SuccessFactors and Freshteam tests. [Actions 52602945651](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52602945651) failed three SuccessFactors controls. All other jobs passed.
+- `c1bd69af0bdd4ee375258789db7cd5d7c17d4dee` added Zoho Recruit and Keka coverage, plus hidden-field and sitemap controls. Pushed together with `1629610e5dd79ae23966a6266cd5fa769d680a1c` for the four stored previews and future-date checks. [Actions 52604484893](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52604484893) checked both commits. Six synthetic subtests failed in crawl, four for SuccessFactors and two for Zoho Recruit. Store, other packages, samples, lint and both architectures passed. All six failures remain visible.
+
+## Evidence and limits
+
+The full dates in the checked-in examples have reader paths. A job can still stay undated when only its detail has a date and the normal crawl reuses prior work. There is a separate correctness risk on SuccessFactors. Its detail parser can attribute another job's day to the selected job.
+
+The files under `crawler/internal/platform/*/testdata` are examples. Inline Go fixtures, replacement fields, synthetic URLs and synthetic old rows test behavior. They cannot establish what any employer currently serves, how often a format occurs or how many jobs can be repaired. [02c-15](02c-15-posting-date-coverage.md#verified-causes) describes earlier observations of Freshteam UTC timestamps, Zoho detail days and Keka sentinels. Those historical descriptions give context only. The [later publication report](posting-dates-all.md) and current SPEC supersede its old precedence and age rules.
+
+### SuccessFactors
+
+- **List.** [Classic search](../../crawler/internal/platform/enterprise/successfactors.go) reads the selected table row's `jobDate` text as `sf.jobDate`. [TestSuccessFactorsPaging](../../crawler/internal/platform/enterprise/enterprise_test.go) supplies inline rows. Our synthetic December 11 day and October month reach the store input at their original precision. A bare ambiguous slash date stays unknown. [sfDate](../../crawler/internal/platform/enterprise/sf_date.go) uses a unique reading, then a regional field or ancestor language, then the job address locale.
+- **Sitemap and reuse.** [Sitemap](../../crawler/internal/platform/enterprise/sitemap.go) supplies identity and a candidate URL. The existing [robots fixture](../../crawler/internal/platform/enterprise/sitemap_test.go) now asserts that `lastmod` cannot supply a date, even after an undated detail. A matching classic signature can confirm presence without producing a new row. Sitemap jobs have a bounded recheck path of up to 40 per company inside the 300-detail budget. The older recovery flag adds no SuccessFactors date-only request.
+- **Detail.** [sfDetail](../../crawler/internal/platform/enterprise/sf_detail.go) keeps the list identity through a validated forward. `htmlDetailAt` merges layout labels, property IDs, microdata, JobPosting JSON-LD and the shared HTML reader. The earlier of two explicit days wins with `+reposted`. A labelled field with `en-IN` resolves 02/03/2024 to March 2. The separate property loop and JSON-LD title match are the sources of the scope failures below.
+- **Missing evidence.** The [HCLTech examples](../../crawler/internal/platform/enterprise/successfactors_test.go) are explicitly synthetic. There is no paired employer capture here establishing which list, posting property, label, script or feed is available for an undated HCLTech job. A sitemap edit, an unrelated card and a same-title job at a different URL cannot supply that proof.
+
+### Freshteam
+
+- **List.** [list.html](../../crawler/internal/platform/freshteam/testdata/list.html) has no publication field. The test removes only its next-page link. [cardPosting](../../crawler/internal/platform/freshteam/freshteam.go) scopes HTML dates to the anchor. Its signature uses ID, title, link, location, remote and job-type markers and teaser. The added `data-portal-published-at` attribute is a synthetic conflict control.
+- **Detail.** [detail.html](../../crawler/internal/platform/freshteam/testdata/detail.html) has `JobPosting.datePosted=2026-11-28`. [JSON-LD parsing](../../crawler/internal/platform/jsonld/jsonld.go) yields `jsonld.datePosted`. Freshteam requires one matching tenant and ID and usable text, tolerating an encoded title instead of the list slug. It merges that record, scans page fields only for a single parsed job and reads selected description labels. An unrelated second record contributes nothing. The UTC control keeps 18:30 UTC on April 1 as the timestamp and displays April 2 in India. A literal year has no timestamp.
+- **Reuse.** An unchanged card with a stored null date skips detail. The test shows an empty incoming date on that pass and the fixture day on explicit recovery. The body alone cannot reconstruct a lost JSON-LD field. There is no fixture evidence of another missing absolute field, or a paired original observation and later edit explaining historical late dates.
+
+### Zoho Recruit
+
+- **List.** [careers.html](../../crawler/internal/platform/zohorecruit/testdata/careers.html) has a hidden `jobs` array. The selected record supplies `Date_Opened=2026-11-04`. [job.dates](../../crawler/internal/platform/zohorecruit/zohorecruit.go) also checks typed publication aliases, `Published_On`, `Posting_Date`, `Date_Posted` and labelled description text. These alternate names are code paths. The added original-date alias is a synthetic control. [missing.html](../../crawler/internal/platform/zohorecruit/testdata/missing.html) represents a closed or invalid portal.
+- **Detail.** The [existing detail tests](../../crawler/internal/platform/zohorecruit/zohorecruit_test.go) build inline `var jobs = JSON.parse(...)` payloads. A single matching ID in one payload can supply the date. A required text read also needs usable text. The test places another dated ID first, checks that an earlier matching detail day beats a later list day and verifies the list description survives optional recovery. Detail HTML also goes through `DetailDates`.
+- **Reuse.** A complete list description can avoid detail even when the date is absent. A stored null and a list without a timestamp qualify for the explicit recovery read. A 304 supplies no evidence. No captured paired list and detail here establishes how many such dates remain available. The partial `Date_Opened` cases are synthetic.
+
+### Keka
+
+- **List only.** [active.json](../../crawler/internal/platform/keka/testdata/active.json) supplies `publishedOn=2026-11-04T10:28:36.353Z` and `publishedSinceDays=1` for ID 101. [The reader](../../crawler/internal/platform/keka/keka.go) keeps the clock, checks aliases and job-local labels, and merges dates on matching split-location records only when title and requisition permit it. Its detail method does nothing.
+- **Age and reuse.** A blank `publishedOn` permits a bounded day count. The synthetic age-only check derives the India day from the fact's own observation and requires a null timestamp. The year-one sentinel with 739955 days supplies nothing. A nonempty invalid clock also suppresses the age branch. No fixture establishes a trustworthy age beside such a clock. A 304 cannot refresh an observation. There is no evidence here of a missed employer detail date or a basis for adding requests.
+
+## From a response to stored evidence
+
+1. [Run](../../crawler/internal/crawl/run.go) checks list validators, presence, location, title, history and the reader's detail rules. [KnownSources](../../crawler/internal/store/store.go) derives `PostedMissing` from the canonical `j.posted_at IS NULL`. When enabled, the older recovery crawl omits the list validator and can add a Freshteam or Zoho read under the conditions above. Separately, [PublicationBatch](../../crawler/internal/crawl/publication.go) selects a source window, reads without a validator and requests details for `NeedsDetail` or undated Zoho candidates. It checks identity and blocks writes on incomplete evidence. Neither command ran against any board.
+2. [OfferDate and MergeDate](../../crawler/internal/platform/publication.go) compare explicit days and rely on the caller to establish job identity. [ResolveDate](../../crawler/internal/platform/observed.go) handles fallbacks, literal periods and relative observations. [toStore](../../crawler/internal/crawl/convert.go) sets `store.Posting.PostedAt` and `DateFact` before `reuseStoredBody`. A warm row with no incoming date leaves an established date intact. The [reader tests](../../crawler/internal/crawl/reader_dates_test.go) use local fixture servers in Actions, count detail calls and intercept `ApplyBoard` for the requested ID. They check source, day or period, precision, approximation and the raw UTC timestamp independently.
+3. [applyFull](../../crawler/internal/store/apply.go) calls [resolveSource](../../crawler/internal/store/date_choice.go) before deduplication. A syntactically valid future date can reach that boundary. The writer checks now and first seen, comparing instants to the clock and days to the India calendar. `chooseDate` protects established evidence on omission and invalid refresh. Source and canonical winners carry separate `date_fact` values alongside `source_posted_at` and `posted_at`. Search retains the UTC `posted_on`. Under [LJ-14 and §4](../SPEC.md#4-crawler-milestone-m1), only eligible absolute postings can populate the effective timestamp. A literal period stays at its written precision. An age needs an observation and cannot qualify for freshness, posted-within or newness. Missing evidence falls back to discovery.
+4. [StoredPublication](../../crawler/internal/store/publication.go) is a separate path. It uses the retained title and decompressed plain body with a zero observation time. Shared jobs require review. A missing normalized application link disables body evidence. Only explicit job-local text can support a stored day. There is no original DOM, list field, JSON-LD or age observation to reconstruct. The [store test](../../crawler/internal/store/reader_dates_test.go) submits synthetic rows to the real writer in Actions PostgreSQL, then previews without applying repairs. It checks one labelled leap day, conflicting labels, an unanchored age, edits and deadlines, related jobs, a bare day and a future date on each platform. This exercises the shared store contract independently of the HTTP tests.
+
+## Fix priority
+
+1. **Protect SuccessFactors identity and visibility first.** In `htmlDetailAt`, check the owning job and visible ancestors before collecting properties or layout pairs. A later guarded `JobDates` walk cannot retract an already merged day. In `jobPostingDates`, reject conflicting URLs and identifiers before accepting even an exact title match. Retain validated forwards and the locale controls. A borrowed exact day can wrongly qualify for filters and ordering even when it predates discovery.
+2. **Preserve partial periods on verified fields.** The SuccessFactors property loop only calls `OfferParsedDate` after `sfDate` returns a timestamp. The Zoho list and detail both require `ParseTime(Date_Opened)` before offering the field. Both gates can discard a literal period before the shared period parser sees it. Keep such values display-only, preserve existing day and locale validation and avoid manufacturing midnight on the first of the month. No input fixture shows that these partial formats are common.
+3. **Separate missed reads from parser work.** A full Freshteam or Zoho detail could fill a null that an ordinary repeat leaves alone. The existing bounded paths already cover this condition. No evidence supports broadening normal requests, treating edits as dates, enabling extra aliases by guesswork or deriving an absolute date from Keka ages. Quantifying recoverable jobs needs matched dated and undated source examples, with original discovery and observation times and the actual list, detail and validator history. Those inputs were unavailable in this review.
+
+## Verification
+
+The crawler task workflow selects pushes that touch crawler files. Both test pushes ran the existing workflow. The report and traceability update are documentation only. The tests run in Actions with fixture HTTP servers and the workflow's disposable PostgreSQL service. No local builds or tests, workflow modifications, reruns, live board requests or production operations.
+
+```sh
+gh run watch 52602945651 --exit-status --interval 20
+gh run watch 52604484893 --interval 20 --exit-status
+```
+
+The workflow runs `go test -timeout=25m -race ./internal/crawl`, `go test -timeout=25m -race ./internal/store` and the remaining packages with the race detector. It also runs samples, lint and Linux amd64 and arm64 builds. The first run's [crawl job](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52602945651/job/162773279448) failed only `related_job`, `same_title_different_URL` and `detail_period` in `TestSuccessFactorsReaderDates`. Both incorrect assignments produced 2024-01-02 for job 7. The period returned no fact.
+
+The second [crawl job](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52604484893/job/162778577689) had exactly six failing subtests. These are the open synthetic regressions, including the same three as the first run.
+
+| Reader and subtest | Selected evidence expected at store input | Actual input |
+|---|---|---|
+| SuccessFactors `hidden` | None from a hidden subtree | `sf.postingstartdate` day 2024-04-03 |
+| SuccessFactors `related_job` | None from another card in an aside | `sf.datePosted` day 2024-01-02 |
+| SuccessFactors `same_title_different_URL` | None from job 99 on job 7 | `datePosted` day 2024-01-02 |
+| SuccessFactors `detail_period` | `postingStartDate` month 2024-10 | No fact |
+| Zoho Recruit `period` | List `Date_Opened` month 2024-05 | No fact |
+| Zoho Recruit `detail_period` | Detail `Date_Opened` year 2024 | No fact |
+
+Each of the first three produced an unwanted UTC-midnight timestamp. Each of the last three correctly had a null timestamp but lost the literal display period. All Freshteam and Keka reader cases passed. None of the tested full fixture dates was dropped when the corresponding response was read.
+
+The second [store job](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52604484893/job/162778578004) passed. All four platforms rejected the synthetic future input at storage. Preview proposed the explicit leap day, flagged conflicting days and refused the future label. The remaining text cases provided no usable evidence. These results cover the separate store test inputs. The synthetic wrong-job cases were intercepted before storage, so their downstream production impact remains unknown.
