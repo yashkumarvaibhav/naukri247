@@ -2000,3 +2000,11 @@ The two merge commits preserve the crawler and site histories above.
 | Requirements | Path under `crawler/internal/platform/enterprise/` | Regression evidence |
 |---|---|---|
 | CR-1, CR-3, CR-7, CR-8, EX-A3, EX-31, LJ-14 | `sf_publication.go` scopes nested job links before reading detail fields or scripts. | `sf_publication_test.go` · `TestSFNestedSameTitleCard` checks missing and present dates, both field orders, title and location wrappers, month-only evidence, navigation, headings and isolated sibling cards. |
+
+### SuccessFactors plain title and location wrappers
+
+[Actions 52623865566](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52623865566) passed all six jobs on `6dedf347` after 10 of 15 new cases failed on `52708d43`.
+
+| Requirements | Path under `crawler/internal/platform/enterprise/` | Regression evidence |
+|---|---|---|
+| CR-7, CR-8, LJ-14, EX-A3, EX-31 | `sf_publication.go` carries a foreign same-title link past a location-only group to its sibling date without changing fetch logic. | `sf_publication_test.go` · `TestSFPlainLocationWrapper` covers both field orders, missing and present selected dates, month precision, navigation and separate records. [Diagnostics and checks](reports/posting-dates-reader-gaps.md#plain-title-and-location-wrappers). |
