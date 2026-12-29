@@ -1669,6 +1669,50 @@ test("server HTML distinguishes an old clock from evidenced posting before any s
   }
 });
 
+test("a jobs outage orders mixed v1 rows before slicing the saved list and detail side list", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-29T12:00:00Z") });
+  const exported = "2026-12-29T10:00:00Z";
+  const raw = { ...outageRows(exported)[0]!, postedAt: "2026-12-14T18:30:00.123456Z" };
+  const day = { kind: "posted", precision: "day", source: "datePosted", value: "2026-12-10", approximate: false } as const;
+  const rows = [
+    raw,
+    { ...raw, id: "2", postedAt: exported },
+    { ...raw, id: "10", postedAt: null },
+    { ...raw, id: "11", postedAt: null, publication: { ...day, precision: "month", value: "2026-12" } },
+    { ...raw, id: "12", postedAt: null, publication: { ...day, kind: "first_seen", source: "first_seen_at",
+      precision: "instant", value: "2026-12-28" } },
+    ...Array.from({ length: 18 }, (_, i) => ({ ...raw, id: String(20 + i),
+      postedAt: "2026-12-10T00:00:00Z", publication: day })),
+    { ...raw, id: "1", lastCheckedAt: "2026-12-24T12:00:00Z",
+      publication: { ...day, source: "legacy.posted_at", precision: "unknown", value: "2026-12-15" } },
+  ];
+  const payload = outagePayload(exported, rows);
+  const parsed = parseOutageCatalog(payload, Date.now());
+  assert.equal(parsed.jobs[0]!.postedAt, raw.postedAt);
+  assert.equal(parsed.jobs[0]!.publication, undefined);
+  assert.equal(parsed.jobs.at(-1)!.postedAt, raw.postedAt);
+  const down = jobsAnswer(503);
+  const upstream: typeof fetch = async (input, init) => new URL(String(input)).pathname === OUTAGE_CATALOG_PATH
+    ? outageResponse(payload) : down(input, init);
+  const read = async (path: string) => {
+    const response = await get(path, "", upstream);
+    assert.equal(response.status, 200);
+    const html = (await response.text()).replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "");
+    assert.match(html, /saved list, updated 2 hours ago/);
+    return [...html.matchAll(/<a class="card" href="\/jobs\/(\d+)\?[^>]*>[\s\S]*?<\/a>/g)]
+      .map(match => ({ id: match[1], text: match[0].replace(/<[^>]*>/g, "") }));
+  };
+  const first = await read("/jobs");
+  const second = await read("/jobs?page=2");
+  assert.deepEqual(first.map(c => c.id), ["1", ...Array.from({ length: 18 }, (_, i) => String(37 - i)), "12"]);
+  assert.deepEqual(second.map(c => c.id), ["11", "9001", "10", "2"]);
+  assert.match(first[0]!.text, /Posted ?2026-12-15/);
+  assert.match(first[19]!.text, /First seen by us ?2026-12-28/);
+  assert.match(second[0]!.text, /Posted ?2026-12 ·/);
+  for (const card of second.slice(1)) assert.match(card.text, /Date ?unavailable/);
+  assert.deepEqual(await read("/jobs/1"), first);
+});
+
 test("a subset still requires a complete, counted envelope within the row limit", () => {
   const now = Date.now();
   const exported = new Date(now - 60_000).toISOString();
