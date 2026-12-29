@@ -238,7 +238,12 @@ func (p *Posting) localLabels(text, source string, marked *Posting, exact bool) 
 			line, target, pattern = line[len(prefix):], marked, markedDay
 		}
 		if m := pattern.FindStringSubmatch(line); m != nil {
-			target.OfferDate(labelKind(source, m[1]), m[2])
+			kind := labelKind(source, m[1])
+			if exact && marked != nil && strings.HasSuffix(line, m[2]) {
+				target.offer(kind, PublicationDay(m[2]), "day")
+			} else {
+				target.OfferDate(kind, m[2])
+			}
 			pending = ""
 			continue
 		}

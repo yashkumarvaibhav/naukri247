@@ -71,10 +71,10 @@ func OtherJobs(n *html.Node, title string) bool {
 // PublicationNode examines just this element. Its caller owns the section
 // boundary. A bare time can equally well mean a deadline.
 func (p *Posting) PublicationNode(n *html.Node) {
-	p.publicationNode(n, p)
+	p.publicationNode(n, p, p)
 }
 
-func (p *Posting) publicationNode(n *html.Node, marked *Posting) {
+func (p *Posting) publicationNode(n *html.Node, labels, marked *Posting) {
 	if n.Type != html.ElementNode || nonPostingElement(n) {
 		return
 	}
@@ -96,7 +96,9 @@ func (p *Posting) publicationNode(n *html.Node, marked *Posting) {
 			p.OfferDate(key+"."+attribute(n, key), v)
 		}
 	}
-	p.publicationFact(n, marked)
+	if labels != nil {
+		labels.publicationFact(n, marked)
+	}
 }
 
 // HeadingDate accepts only the whole date in the very next sibling.
@@ -143,20 +145,34 @@ func (p jobState) read(root *html.Node) {
 	var flight strings.Builder
 	var weak Posting
 	single := root.Type == html.DocumentNode
-	marked := p.Posting
-	var pending Posting
-	if single {
-		marked = nil // Ignore page chrome before the job heading.
-	}
+	// A table title binds its own fields, never a sibling table or page
+	// metadata. Hold text separately from ID-bound structured evidence.
+	detail := single && p.ownCareer
+	pending := Posting{ScopedDates: true}
+	var tables Posting
+	matchingTables := 0
 	matched := false
 	headings := 0
 	competing := false
-	var visit func(*html.Node)
-	visit = func(n *html.Node) {
-		if n.Type == html.TextNode && n.Parent != nil && n.Parent.Type == html.ElementNode {
+	var visit func(*html.Node, *publicationTable)
+	visit = func(n *html.Node, table *publicationTable) {
+		marked := p.Posting
+		if single {
+			marked = nil
+			if table != nil {
+				marked = &table.dates
+			} else if matched {
+				marked = &pending
+			}
+		}
+		labels := p.Posting
+		if detail {
+			labels = marked
+		}
+		if labels != nil && n.Type == html.TextNode && n.Parent != nil && n.Parent.Type == html.ElementNode {
 			switch n.Parent.Data {
 			case "body", "main", "article", "section", "li", "div", "p":
-				p.localLabels(n.Data, "label", marked, true)
+				labels.localLabels(n.Data, "label", marked, true)
 			}
 		}
 		if n.Type == html.ElementNode {
@@ -164,6 +180,19 @@ func (p jobState) read(root *html.Node) {
 				return
 			}
 			switch n.Data {
+			case "table":
+				if detail {
+					if table != nil {
+						table.conflict = true
+						return
+					}
+					table = &publicationTable{}
+					table.dates.ScopedDates = true
+				}
+			case "tr":
+				if table != nil {
+					table.checkTitle(n, p.Title)
+				}
 			case "meta", "time", "span":
 				for _, key := range []string{"property", "itemprop", "name"} {
 					switch strings.ToLower(attribute(n, key)) {
@@ -202,22 +231,28 @@ func (p jobState) read(root *html.Node) {
 					}
 				}
 				return
-			case "h1", "h2", "h3":
-				if n.Data != "h1" && roleHeading.MatchString(dateText(n)) && !strings.EqualFold(dateText(n), p.Title) {
+			case "h1", "h2", "h3", "h4", "h5", "h6":
+				if !detail && (n.Data == "h4" || n.Data == "h5" || n.Data == "h6") {
+					break
+				}
+				title := dateText(n)
+				same := strings.EqualFold(title, p.Title)
+				if (detail || n.Data != "h1") && !same && roleHeading.MatchString(title) {
 					competing = true
 				}
 				if n.Data == "h1" {
 					headings++
 				}
-				if strings.EqualFold(dateText(n), p.Title) {
+				if table == nil && same {
 					matched = true
-					if single {
-						marked = &pending
+					if detail {
+						pending.HeadingDate(n)
+					} else {
+						p.HeadingDate(n)
 					}
-					p.HeadingDate(n)
 				}
 			}
-			p.publicationNode(n, marked)
+			p.publicationNode(n, labels, marked)
 		}
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
 			if c.Type == html.ElementNode && (c.Data == "h2" || c.Data == "h3" || c.Data == "h4") && roleHeading.MatchString(dateText(c)) && !strings.EqualFold(dateText(c), p.Title) {
@@ -227,15 +262,28 @@ func (p jobState) read(root *html.Node) {
 			if c.Type == html.ElementNode && (c.Data == "h2" || c.Data == "h3" || c.Data == "h4") && OtherJobs(c, p.Title) {
 				break
 			}
-			visit(c)
+			visit(c, table)
+		}
+		if table != nil && n.Type == html.ElementNode && n.Data == "table" && !table.conflict {
+			if table.matched {
+				matchingTables++
+				tables.MergeDate(table.dates)
+			} else if matched {
+				pending.MergeDate(table.dates)
+			}
 		}
 	}
-	visit(root)
+	visit(root, nil)
 	p.flightDates(flight.String())
-	if single && !competing && matched && headings <= 1 && !p.DateConflict {
-		p.MergeDate(pending)
-		if !weak.DateConflict || p.PostedAt == nil {
-			p.MergeDate(weak)
+	if single && !competing && headings <= 1 && !p.DateConflict {
+		if matchingTables == 1 {
+			p.MergeDate(tables)
+		}
+		if matched {
+			p.MergeDate(pending)
+			if !weak.DateConflict || p.PostedAt == nil {
+				p.MergeDate(weak)
+			}
 		}
 	}
 }

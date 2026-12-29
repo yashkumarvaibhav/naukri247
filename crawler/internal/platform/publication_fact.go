@@ -142,13 +142,17 @@ func (p *Posting) publicationFact(n *html.Node, marked *Posting) {
 		// Keep the old inline grammar, but do not assemble new dates from
 		// fragments on separate lines.
 		p.localLabels(text, "label", marked, p.ScopedDates && !strings.Contains(strings.TrimSpace(lines), "\n"))
+		if p.ScopedDates && marked != nil {
+			text = strings.TrimPrefix(text, jobReference.FindString(text))
+		}
 		if label := labelOnly.FindStringSubmatch(text); label != nil {
 			if next := factSibling(n, true); next != nil {
-				value := factText(next)
-				if fullDay.MatchString(value) || agePattern.MatchString(value) {
+				raw := strings.TrimSpace(factLines(next))
+				value := strings.Join(strings.Fields(raw), " ")
+				if agePattern.MatchString(value) || (!p.ScopedDates || marked == nil) && fullDay.MatchString(value) {
 					p.ListingLabels(text + " " + value)
 				} else if p.ScopedDates && marked != nil {
-					marked.offer(labelKind("label", label[1]), lineDay(strings.TrimSpace(factLines(next))), "day")
+					marked.offer(labelKind("label", label[1]), lineDay(raw), "day")
 				}
 			}
 		}
@@ -171,4 +175,54 @@ func (p *Posting) publicationFact(n *html.Node, marked *Posting) {
 			p.OfferDate("posted.element", text)
 		}
 	}
+}
+
+// Only a visible, two-cell title row can bind a table to the selected job.
+// A second title could introduce another vacancy even if the names agree.
+type publicationTable struct {
+	dates             Posting
+	matched, conflict bool
+}
+
+var roleField = regexp.MustCompile(`(?i)^(?:(?:job |role |position )?title|(?:job )?role|position|designation)\s*:?$`)
+
+func (t *publicationTable) checkTitle(row *html.Node, title string) {
+	for cell := row.FirstChild; cell != nil; cell = cell.NextSibling {
+		if cell.Type != html.ElementNode {
+			continue
+		}
+		if !roleField.MatchString(factText(cell)) {
+			return
+		}
+		value := factSibling(cell, true)
+		if t.matched || value == nil || value.Data != "td" || factSibling(value, true) != nil ||
+			title == "" || !strings.EqualFold(factText(value), title) {
+			t.conflict = true
+			return
+		}
+		t.matched = true
+		return
+	}
+}
+
+// InlinePublication reads only a label and its next sibling inside the
+// current section. It cannot authorize a job or complete a neighbouring card.
+func (p *Posting) InlinePublication(n *html.Node, title string) {
+	if n.Data != "strong" && n.Data != "b" {
+		return
+	}
+	label := labelOnly.FindStringSubmatch(factText(n))
+	if label == nil {
+		return
+	}
+	for a := range n.Ancestors() {
+		if hiddenFact(a) || nonPostingElement(a) || OtherJobs(a, title) {
+			return
+		}
+	}
+	next := factSibling(n, true)
+	if next == nil || next.Type != html.TextNode && next.Data != "span" && next.Data != "time" {
+		return
+	}
+	p.offer(labelKind("label", label[1]), lineDay(strings.TrimSpace(factLines(next))), "day")
 }

@@ -10,7 +10,7 @@ import (
 var (
 	dayMonth   = regexp.MustCompile(`(?i)^(\d{1,2})(st|nd|rd|th)? ([a-z]{3,9}),? (\d{4})$`)
 	monthDay   = regexp.MustCompile(`(?i)^([a-z]{3,9}) (\d{1,2})(st|nd|rd|th)?,? (\d{4})$`)
-	slashMonth = regexp.MustCompile(`(?i)^(?:\d{1,2}(?:st|nd|rd|th)?/[a-z]{3,9}|[a-z]{3,9}/\d{1,2}(?:st|nd|rd|th)?)/\d{4}$`)
+	splitMonth = regexp.MustCompile(`(?i)^(?:\d{1,2}(?:st|nd|rd|th)?[/-][a-z]{3,9}|[a-z]{3,9}[/-]\d{1,2}(?:st|nd|rd|th)?)[/-]\d{4}$`)
 	numericDay = regexp.MustCompile(`^\d{1,2}-\d{1,2}-\d{4}$`)
 )
 
@@ -27,8 +27,11 @@ func PublicationDay(raw string) *time.Time {
 		}
 		return Publication(dmy)
 	}
-	if slashMonth.MatchString(raw) {
-		raw = strings.ReplaceAll(raw, "/", " ")
+	if splitMonth.MatchString(raw) {
+		if strings.Contains(raw, "/") && strings.Contains(raw, "-") {
+			return nil
+		}
+		raw = strings.ReplaceAll(strings.ReplaceAll(raw, "/", " "), "-", " ")
 	}
 	if m := dayMonth.FindStringSubmatch(raw); m != nil {
 		return englishDay(m[1], m[2], m[3], m[4])
@@ -75,7 +78,7 @@ func englishDay(day, suffix, month, year string) *time.Time {
 // A reference is a bounded prefix, never an identity or a source of dates.
 // Require a numeric component and a second, explicit field delimiter.
 const referenceLabel = `(?:job (?:id|code|number|no\.?)|(?:job )?(?:req(?:uisition)?|ref(?:erence)?\.?)(?: id| number| no\.?)?)`
-const referenceCode = `(?:[a-z]{1,12}[-_]?)?\d{1,20}`
+const referenceCode = `(?:[a-z]{1,12}[-_]?)?\d{1,20}(?:[-_/]\d{1,12}){0,3}`
 
 var jobReference = regexp.MustCompile(`(?i)^(?:` + referenceLabel + `(?: *[:#-] *| )` + referenceCode +
 	`|(?:JR|REQ)[-_]?\d{1,20}) *(?:[|•·;,–—]| - ) *`)
