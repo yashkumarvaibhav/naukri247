@@ -2,6 +2,50 @@
 
 ## Progress
 
+- Started the connected reader and database tests from `65f92570d6b0698668891a46c154bcdf656b1f68` on `task/posting-dates-reader-gaps`. [Run 52628531817](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52628531817) on `1dce85080ac2437ed41b6c6396c4ebdf46dd3d60` built both Linux targets. The second test push superseded it and GitHub cancelled the five other jobs, including [store 162860706912](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52628531817/job/162860706912).
+- Expanded the same tests in `80d7d74cd39cf65df024c46f7e24bdd6d2c116a7`. [Run 52628843662](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52628843662) passed all six jobs. [Store 162861883991](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52628843662/job/162861883991) reported `ok` for `internal/store` in 528.438s with the [17 connected recovery cases](#connected-recovery-tests) included. Crawl 162861883883, other 162861883875, samples 162861883827, lint 162861883982 and Linux amd64/arm64 build 162861883311 passed. No unexpected failure or product change. Only documentation followed this tested commit.
+
+## Connected recovery tests
+
+[TestReaderRecovery and TestKekaRecoveryDisagreement](../../crawler/internal/store/reader_recovery_test.go) use the external store test package so the actual crawl and publication readers share the disposable Actions PostgreSQL 18 fixture. Each case serves synthetic responses through a loopback server, seeds one undated job through `crawl.Run` and pins both discovery clocks to 2024-05-15 18:30:00 UTC, midnight on May 16 in India. The test never inserts a proposed date directly.
+
+The ordinary read reuses the stored job. A separate `crawl.PublicationBatch` preview reads the candidate without applying it. The recovery crawl sets `RecoverPublicationDates` for exactly one pass. SuccessFactors then needs the batch apply for this unchanged classic row. The next ordinary read omits the selected date. Each step checks the source and canonical IDs, application identity, title, compressed description, content hash, discovery, stored facts, `KnownSources.PostedMissing`, UTC search day, listing timestamp and the public date view. Every network pass expects one list request. Counts below are additional detail requests, excluding robots.
+
+| Reader | Seed | Ordinary | Batch preview | Recovery crawl | Separate batch apply | Ordinary again |
+|---|---:|---:|---:|---:|---:|---:|
+| SuccessFactors classic | 1 | 0 | 1 | 0 | 1 | 0 |
+| Freshteam | 1 | 0 | 1 | 1 | — | 0 |
+| Zoho Recruit with complete list text | 0 | 0 | 1 | 1 | — | 0 |
+| Keka | 0 | 0 (304) | 0 | 0 | — | 0 |
+
+### Recovery limits
+
+- **SuccessFactors** skips detail when the classic list signature matches, even on the recovery crawl. The batch reads the selected detail. A same-title link to job 99 beside employment metadata cannot supply job 7’s date. With only the other job dated, the batch returns `unsupported`.
+- **Freshteam and Zoho Recruit** can request one optional detail for a stored null. A response containing only different IDs gives `detail_failed` in the batch preview. The list still confirms presence during the recovery crawl.
+- **Keka** has no detail recovery. The first conditional request returns 304. Recovery fetches a full list without the validator. A year-one sentinel gives `unsupported`.
+- **Stored text alone** contains no publication field on these four fixtures. After each pass `StoredPublication(..., false)` returns the saved source and canonical facts, if any, but reports `unsupported` for a new proposal from the retained title and plain description.
+
+### Precision and eligibility
+
+The four cases per reader cover absolute evidence, a literal period, a late observation and no matching evidence. A seventeenth case supplies two explicit Keka days together. The earlier 2024-04-10 wins with `datePosted+reposted`.
+
+| Field | Accepted absolute evidence | Separate period case | Rejected when first seen at 2024-05-15 18:30:00 UTC |
+|---|---|---|---|
+| `sf.postingstartdate` | 2024-05-16 calendar day | 2024-04 | 2024-05-17 |
+| `jsonld.datePosted` | 2024-04-01 18:30:00 UTC | 2024 | 2024-05-15 18:30:01 UTC |
+| `Date_Opened` | 2024-05-16 calendar day | 2024 | 2024-05-17 |
+| `publishedOn` | 2024-04-01 18:30:00.353 UTC | 2024-04 | 2024-05-15 18:30:01 UTC |
+
+The calendar day remains valid even though its UTC midnight encoding falls after discovery. Both instants display 2024-04-02 in India while search keeps 2024-04-01. For both instant cases, a subsequent batch apply with 2024-05-01 12:00:00 UTC must return `conflict` and preserve the earlier posting. That pass adds one list per reader and only Freshteam requests a detail.
+
+Only accepted absolute dates can set the effective timestamp and all three eligibility flags. A literal month or year remains a non-approximate period with a null timestamp. This leaves `PostedMissing` true. Missing and rejected evidence retain first-seen display.
+
+**Scope.** This checks the crawler and SQL projection for one source per job. It does not measure employer coverage, historical recoverability, shared jobs, sitemap scheduling, application rendering or alert delivery. No product code, workflows, migrations, live reads or historical repairs.
+
+**Verification.** Both pushes used the existing crawler task workflow. The store job runs `go test -timeout=25m -race ./internal/store`. The two watches were `gh run watch 52628531817 --interval 15 --exit-status` and `gh run watch 52628843662 --interval 15 --exit-status`. No local builds, local test runs or reruns.
+
+## Earlier wrapper progress
+
 - From `613c62d20727f835a616095249a84d488a739ede`, test-only commit `8bca1e0af2c8ebf915435aa87ba7a871e6b46a42` reproduced 34 failures in 40 synthetic `TestSFWrapperDateOwnership` cases in [run 52626004653, job 162852162147](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52626004653/job/162852162147). All four baseline combinations passed. Each of the seven unrelated additions exposed 2020-01-02 in both orders. Undated job 7 borrowed job 99’s day as `sf.postingstartdate`. A dated selection lost 2024-05-16 and gained `+reposted`. Both separate-card orders, structured sibling, label, period and anonymous-script cases also failed.
 - The fix push `000b699ea2e1ba340eaf6b098ef5077e6e192b68` followed the recorded reader failure under D-266. The [test-only run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52626004653) concluded as cancelled. The reader job had failed, lint, samples and builds had passed, and GitHub cancelled the unfinished crawl and store jobs.
 - [Fix run 52626539309](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52626539309) passed all six jobs on `000b699ea2e1ba340eaf6b098ef5077e6e192b68`. The [reader package](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52626539309/job/162854125931) passed all 40 new cases and existing controls. Crawl, PostgreSQL store, samples, lint and Linux amd64 and arm64 builds passed. Only documentation changed after this tested revision.

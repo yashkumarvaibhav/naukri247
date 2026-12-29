@@ -2016,3 +2016,12 @@ The two merge commits preserve the crawler and site histories above.
 | Requirements | Path under `crawler/internal/platform/enterprise/` | Regression evidence |
 |---|---|---|
 | CR-7, CR-8, LJ-14, EX-A3, EX-31 | `sf_publication.go` uses isolated publication parsing to decide whether an unmarked wrapper holds a date. | `sf_publication_test.go` · `TestSFWrapperDateOwnership` checks unrelated metadata, scripts, prose, style classes, edits and deadlines in both orders with and without a selected date. It also verifies structured records, navigation, separate cards and month evidence. |
+
+### Stored missing dates across four readers · 2026-12-30
+
+[Connected recovery tests](reports/posting-dates-reader-gaps.md#connected-recovery-tests) from `65f92570`. [Actions 52628843662](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52628843662) passed all six jobs on `80d7d74c`, including [PostgreSQL store 162861883991](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52628843662/job/162861883991). Tests and documentation only.
+
+| Requirements | Path under `crawler/internal/` | Regression evidence |
+|---|---|---|
+| CR-3, CR-7, CR-8, CR-10 | `store/reader_recovery_test.go` through `crawl.Run`, `crawl.PublicationBatch` and `store.StoredPublication` | `TestReaderRecovery` seeds undated SuccessFactors, Freshteam, Zoho Recruit and Keka jobs. It checks ordinary reuse, preview, explicit recovery, another ordinary read, list and detail counts, foreign IDs, stored identity, discovery and body preservation. |
+| CR-7, LJ-14, EX-A3, EX-31 | `store/reader_recovery_test.go` through `jobs.job_search`, `jobs.published_jobs` and `jobs.published_job_dates` | `TestReaderRecovery` compares source and canonical facts, India day versus UTC search, literal periods, discovery fallback, rejected late evidence, effective timestamp and all three eligibility flags. `TestKekaRecoveryDisagreement` checks the earlier explicit day with repost provenance. |
