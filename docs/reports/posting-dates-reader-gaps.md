@@ -3,6 +3,20 @@
 ## Progress
 
 - From `613c62d20727f835a616095249a84d488a739ede`, test-only commit `8bca1e0af2c8ebf915435aa87ba7a871e6b46a42` reproduced 34 failures in 40 synthetic `TestSFWrapperDateOwnership` cases in [run 52626004653, job 162852162147](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52626004653/job/162852162147). All four baseline combinations passed. Each of the seven unrelated additions exposed 2020-01-02 in both orders. Undated job 7 borrowed job 99’s day as `sf.postingstartdate`. A dated selection lost 2024-05-16 and gained `+reposted`. Both separate-card orders, structured sibling, label, period and anonymous-script cases also failed.
+- The fix push `000b699ea2e1ba340eaf6b098ef5077e6e192b68` followed the recorded reader failure under D-266. The [test-only run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52626004653) concluded as cancelled. The reader job had failed, lint, samples and builds had passed, and GitHub cancelled the unfinished crawl and store jobs.
+- [Fix run 52626539309](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52626539309) passed all six jobs on `000b699ea2e1ba340eaf6b098ef5077e6e192b68`. The [reader package](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52626539309/job/162854125931) passed all 40 new cases and existing controls. Crawl, PostgreSQL store, samples, lint and Linux amd64 and arm64 builds passed. Only documentation changed after this tested revision.
+
+## SuccessFactors wrapper ownership
+
+**Why the date leaked.** The [old check](https://github.com/yashkumarvaibhav/naukri247/blob/613c62d20727f835a616095249a84d488a739ede/crawler/internal/platform/enterprise/sf_publication.go#L123-L192) treated every meta, time or script element and common words such as “date” as signs of a publication field. An unrelated element beside the foreign title and location therefore ended the card search one level early. The title disappeared while its adjacent date remained available to the selected job.
+
+**Change.** [The SuccessFactors reader](../../crawler/internal/platform/enterprise/sf_publication.go) now checks field values using the same property, layout, and HTML publication parsers used for extraction. It tests script evidence on a copy so the normal reader can still evaluate the original data and the identity of each structured record. An independently identified matching JobPosting does not serve as an anonymous date for a foreign title group. The temporary evidence only determines scope. It is never merged into the selected job. Existing title and URL identity rules, locale, precision, forwarding, request budgets and storage are unchanged.
+
+**Regression matrix.** [TestSFWrapperDateOwnership](../../crawler/internal/platform/enterprise/sf_publication_test.go) compares the baseline against employment metadata, an edit field, a department script, Organization JSON-LD, descriptive prose, a location class and an expiry time. Each runs with the foreign date before and after the title group and with a missing or present selected day. Eight more cases cover separate records in both orders, navigation, a label, a month, an anonymous script and two placements of a matching structured posting. The assertions check the complete selected fact and UTC timestamp or absence of evidence and conflict.
+
+**Limits.** These are synthetic fixtures. The markup of live employers, the prevalence of this bug and any impact on stored rows are unknown. Plain wrappers still require a structural inference when the employer supplies no explicit card identity. No historical repairs or requests to employer sites were made.
+
+Used `gh run watch 52626004653 --interval 15 --exit-status` and `gh run watch 52626539309 --interval 15 --exit-status`. All tests and builds ran in Actions. No reruns.
 
 ## Plain-wrapper progress
 

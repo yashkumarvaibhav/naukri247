@@ -2008,3 +2008,11 @@ The two merge commits preserve the crawler and site histories above.
 | Requirements | Path under `crawler/internal/platform/enterprise/` | Regression evidence |
 |---|---|---|
 | CR-7, CR-8, LJ-14, EX-A3, EX-31 | `sf_publication.go` carries a foreign same-title link past a location-only group to its sibling date without changing fetch logic. | `sf_publication_test.go` · `TestSFPlainLocationWrapper` covers both field orders, missing and present selected dates, month precision, navigation and separate records. [Diagnostics and checks](reports/posting-dates-reader-gaps.md#plain-title-and-location-wrappers). |
+
+### SuccessFactors wrapper ownership
+
+[Reproduction and verification](reports/posting-dates-reader-gaps.md#successfactors-wrapper-ownership) from `613c62d2`. [Test-only job 162852162147](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52626004653/job/162852162147) failed 34 of the 40 new cases before the fix. [Run 52626539309](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52626539309) passed all six jobs on `000b699e`, including the complete regression matrix.
+
+| Requirements | Path under `crawler/internal/platform/enterprise/` | Regression evidence |
+|---|---|---|
+| CR-7, CR-8, LJ-14, EX-A3, EX-31 | `sf_publication.go` uses isolated publication parsing to decide whether an unmarked wrapper holds a date. | `sf_publication_test.go` · `TestSFWrapperDateOwnership` checks unrelated metadata, scripts, prose, style classes, edits and deadlines in both orders with and without a selected date. It also verifies structured records, navigation, separate cards and month evidence. |
