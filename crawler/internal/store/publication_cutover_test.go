@@ -96,7 +96,7 @@ func legacyInsert(t *testing.T, s *Store) {
 		INSERT INTO jobs.job_sources(job_id,board_id,source_job_id,source_title,apply_url,apply_url_norm,
 			content_hash,source_posted_at,first_seen_at,last_seen_at)
 		SELECT id,(id-1)%4+1,id::text,title,apply_url,apply_url,content_hash,posted_at,first_seen_at,now()
-		FROM jobs.jobs j WHERE NOT EXISTS (SELECT FROM jobs.job_sources WHERE job_id=j.id) ORDER BY id;
+		FROM jobs.jobs j WHERE NOT EXISTS (SELECT FROM jobs.job_sources WHERE job_id=j.id) ORDER BY j.id;
 		INSERT INTO jobs.job_search(job_id,subdomains,job_type,work_mode,fresher_friendly,posted_on)
 		SELECT id,subdomains,job_type,work_mode,false,(posted_at AT TIME ZONE 'UTC')::date
 		FROM jobs.jobs j WHERE NOT EXISTS (SELECT FROM jobs.job_search WHERE job_id=j.id)`)
@@ -111,7 +111,7 @@ func checkCutoverDates(t *testing.T, s *Store, first int, stamp, day string) {
 		var intact, within, fresh, newJob bool
 		var kind, source, precision, value, effective string
 		err := s.pool.QueryRow(t.Context(), `
-			SELECT j.posted_at=$2::timestamptz AND s.source_posted_at=j.posted_at
+			SELECT j.posted_at=$2::text::timestamptz AND s.source_posted_at=j.posted_at
 				AND q.posted_on=(j.posted_at AT TIME ZONE 'UTC')::date
 				AND j.date_fact IS NULL AND s.date_fact IS NULL
 				AND j.first_seen_at='2024-05-01 18:30Z' AND s.first_seen_at=j.first_seen_at
@@ -122,7 +122,7 @@ func checkCutoverDates(t *testing.T, s *Store, first int, stamp, day string) {
 				AND NOT (d.creation_cluster OR d.approximate OR d.after_first_seen)
 				AND d.publication_instant IS NULL AND d.date_period IS NULL,
 				d.date_kind,d.date_source,d.date_precision,d.date_value::text,
-				coalesce((d.effective_posted_at=$2::timestamptz)::text,'null'),
+				coalesce((d.effective_posted_at=$2::text::timestamptz)::text,'null'),
 				d.posted_within_eligible,d.freshness_eligible,d.newness_eligible
 			FROM jobs.jobs j JOIN jobs.job_sources s ON s.job_id=j.id
 			JOIN jobs.job_search q ON q.job_id=j.id JOIN jobs.published_jobs p ON p.id=j.id
@@ -173,5 +173,39 @@ func TestCutoverLegacyWriter(t *testing.T) {
 		}
 		t.Run(stage+"/update", func(t *testing.T) { checkCutoverDates(t, s, 1, "2024-03-01 18:29Z", "2024-03-01") })
 		t.Run(stage+"/insert", func(t *testing.T) { checkCutoverDates(t, s, 5, "2024-02-01 18:30Z", "2024-02-02") })
+	}
+}
+
+// Controls for the unsafe writes. A missing value, a real instant just
+// after discovery and a later India day must all fail closed independently
+// of any historical snapshot. An exact discovery tie remains inclusive.
+func TestCutoverLegacyClocks(t *testing.T) {
+	s, _ := cutover047(t)
+	if err := s.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	legacyInsert(t, s)
+	cutoverExec(t, s, `
+		UPDATE jobs.jobs SET posted_at=CASE id
+			WHEN 5 THEN first_seen_at
+			WHEN 6 THEN first_seen_at+interval '1 microsecond'
+			WHEN 7 THEN first_seen_at+interval '1 day' END WHERE id>4;
+		UPDATE jobs.job_sources s SET source_posted_at=j.posted_at
+			FROM jobs.jobs j WHERE j.id=s.job_id AND j.id>4;
+		UPDATE jobs.job_search q SET posted_on=(j.posted_at AT TIME ZONE 'UTC')::date
+			FROM jobs.jobs j WHERE j.id=q.job_id AND j.id>4`)
+	var ok bool
+	err := s.pool.QueryRow(t.Context(), `
+		SELECT array_agg(d.id ORDER BY d.id)=ARRAY[5,6,7,8]::bigint[] AND bool_and(
+			d.first_seen_at='2024-05-01 18:30Z' AND p.listed_at=coalesce(d.raw_posted_at,d.first_seen_at)
+			AND d.after_first_seen=(d.id=7)
+			AND d.effective_posted_at IS NOT DISTINCT FROM CASE WHEN d.id=5 THEN d.first_seen_at END
+			AND d.posted_within_eligible=(d.id=5) AND d.freshness_eligible=(d.id=5)
+			AND d.newness_eligible=(d.id=5)
+			AND (d.id<>8 OR (d.date_kind='first_seen' AND d.date_source='first_seen_at'
+				AND d.raw_posted_at IS NULL AND d.date_value='2024-05-02')))
+		FROM jobs.published_job_dates d JOIN jobs.published_jobs p USING(id) WHERE d.id>4`).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatalf("legacy discovery clock or fallback mismatch: %v", err)
 	}
 }
