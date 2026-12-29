@@ -17,6 +17,8 @@ import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -1610,7 +1612,10 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     checkBroadSources(confirmation, existing);
     checkConfirmationPlan(readyPlan, 1);
     checkConfirmationPlan(ordinaryPlan, 2);
-    assertTrue(median <= 1500, "broad ready first page median " + median + " ms");
+    // Run last, even on a budget miss. A diagnostic failure cannot mask that failure.
+    try (AutoCloseable diagnostics = () -> compareBroadDates(user, where, ids)) {
+      assertTrue(median <= 1500, "broad ready first page median " + median + " ms");
+    }
   }
 
   // Run only after both series. A preflight scan of the filled views would warm the fixture.
@@ -1657,6 +1662,10 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   // PostgreSQL 18 text EXPLAIN reports actual rows per loop on the node above its filter.
   // Ignore source scans for quarantine. Both candidates need 048, ordinary also needs 040.
   private static void checkConfirmationPlan(List<String> lines, int expected) {
+    checkConfirmationPlan(lines, expected, 100_000);
+  }
+
+  private static void checkConfirmationPlan(List<String> lines, int expected, int minimum) {
     var actual = java.util.regex.Pattern.compile("actual rows=([0-9.]+) loops=([0-9]+)");
     double rows = 0;
     int checks = 0;
@@ -1668,7 +1677,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         rows = 0;
       }
       if (line.contains(".last_seen_at >=")) {
-        assertTrue(rows >= 100_000, "confirmation did not cover the fixture: " + line);
+        assertTrue(rows >= minimum, "confirmation did not cover the fixture: " + line);
         checks++;
       }
     }
@@ -1790,6 +1799,142 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         db.queryForList("EXPLAIN (ANALYZE, BUFFERS, TIMING OFF) " + sql, String.class, args);
     for (String line : lines) plans.append(line).append('\n');
     return lines;
+  }
+
+  // Reconstruct the pre-LJ-14 candidate shape only for filters independent of publication.
+  // Require the entire suffix so dropping tracker visibility or changing a bind fails closed.
+  private static String listedControl(String full, MatchingJobsRead.Where where) {
+    String prefix = "WITH publication_keys AS MATERIALIZED (" + Publication.RANKING_KEYS + ") ";
+    String source = " FROM jobs.published_matching_jobs";
+    String join = " JOIN publication_keys USING (id)";
+    String columns = "SELECT id,locations,experience_min,experience_max,";
+    String tail = source + join + where.sql + Publication.ORDER + " LIMIT ?";
+    String head = prefix + columns + "posting,";
+    assertTrue(full.startsWith(head));
+    assertTrue(full.endsWith(tail));
+    assertTrue(where.sql.toString().contains(Tracker.visibleJob("id")));
+    String facts = full.substring(head.length(), full.length() - tail.length());
+    assertTrue(facts.contains("skills_required,skills_preferred"));
+    assertEquals(where.combined, facts.endsWith(",text_version,job_level"));
+    String control =
+        columns + facts + source + where.sql + " ORDER BY listed_at DESC, id DESC LIMIT ?";
+    assertFalse(control.contains("posting"));
+    assertFalse(control.contains("publication_"));
+    assertFalse(control.contains("published_job_dates"));
+    return control;
+  }
+
+  private void compareBroadDates(long user, MatchingJobsRead.Where where, List<Long> ids)
+      throws Exception {
+    compareDates("broad", where, MatchingJobs.CANDIDATE_CAP, ids);
+    var field = Matching.SearchQuery.builder().field("hardware_electronics").build();
+    var selective = matchingRead.filters(user, field, Matching.ProfileSignals.empty());
+    compareDates("hardware", selective, MatchingJobs.CANDIDATE_CAP, null);
+  }
+
+  private void compareSmallDates(long user, String request, String name, boolean combined)
+      throws Exception {
+    var today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
+    var profile = searches.matchingProfile(user, today);
+    var inputs =
+        MatchingFilters.parse(
+            Profiles.JSON.readTree(request).path("filters"),
+            profile.document().path("preferences"),
+            profile.years(),
+            today,
+            catalog);
+    var signals = Matching.ProfileSignals.fromDocument(profile.document());
+    var where = matchingRead.filters(user, inputs.search(), signals, combined);
+    compareDates(name, where, FIXTURE_CAP, null);
+  }
+
+  private void compareDates(String name, MatchingJobsRead.Where where, int cap, List<Long> expected)
+      throws Exception {
+    var plans = new StringBuilder();
+    var snapshot = new TransactionTemplate(accounts.tx.getTransactionManager());
+    snapshot.setReadOnly(true);
+    snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+    try {
+      snapshot.executeWithoutResult(
+          status -> {
+            // Capture the actual statement, scorer columns and ranked input IDs. The reader
+            // sets both LOCAL join preferences in this same transaction before the pair.
+            var ranked = new ArrayList<Long>();
+            String full;
+            String ordinary = "FROM jobs.published_matching_jobs JOIN publication_keys";
+            try (var gate = SqlGate.counter(ordinary)) {
+              var batch =
+                  matchingRead.candidates(
+                      where, cap, where.combined, (job, text) -> ranked.add(job.id()));
+              assertEquals(1, gate.seen());
+              assertEquals(cap == FIXTURE_CAP, batch.narrowed());
+              full = gate.statement();
+            }
+            String control = listedControl(full, where);
+            var args = new ArrayList<>(where.args);
+            args.add(cap + 1);
+            var binds = args.toArray();
+            var dated = explainBroad(plans, "Full ordinary", full, binds);
+            var listed = explainBroad(plans, "Listed ordinary", control, binds);
+            // Read only the IDs from the same wide SELECT. Never rank or serve the control.
+            var rows = db.query(control, (rs, i) -> rs.getLong("id"), binds);
+            int size = ranked.size();
+            plans.append("ranked=").append(size).append(" listed_rows=").append(rows.size());
+            assertEquals(size + (cap == FIXTURE_CAP ? 1 : 0), rows.size());
+            assertEquals(rows.size(), new HashSet<>(rows).size());
+            var ids = rows.subList(0, size);
+            assertEquals(size, new HashSet<>(ranked).size());
+            assertTrue(new HashSet<>(ids).containsAll(ranked), "candidate membership differs");
+            if (expected != null) assertEquals(expected, ranked);
+            else if (cap == FIXTURE_CAP) {
+              assertEquals(cap, size);
+              checkSmallMembership(where, ranked, rows, plans);
+            } else assertTrue(size > 0 && size < cap, "field must be selective");
+            int changed = 0;
+            for (int i = 0; i < size; i++) {
+              if (ranked.get(i).equals(ids.get(i))) continue;
+              if (changed++ == 0) {
+                plans.append("\nfirst_difference_1based=").append(i + 1);
+                plans.append(" full=").append(ranked.get(i)).append(" listed=").append(ids.get(i));
+                plans.append(
+                    db.queryForList(
+                        "SELECT id,listed_at,posting,discovery,publication_order"
+                            + " FROM jobs.published_matching_jobs"
+                            + Publication.JOIN
+                            + " WHERE id IN (?,?)",
+                        ranked.get(i),
+                        ids.get(i)));
+              }
+            }
+            plans.append("\npositions_changed=").append(changed).append('\n');
+            checkConfirmationPlan(dated, 2, size);
+            checkConfirmationPlan(listed, 1, size);
+          });
+    } finally {
+      String file = "target/surefire-reports/publication-pair-" + name + ".txt";
+      java.nio.file.Files.writeString(java.nio.file.Path.of(file), plans);
+    }
+  }
+
+  // Verify even the five jobs beyond the ranking cap. Only these independent ID oracles
+  // are unbounded. Neither contributes to plan times or feeds a search.
+  private void checkSmallMembership(
+      MatchingJobsRead.Where where, List<Long> ranked, List<Long> rows, StringBuilder plans) {
+    String base = "SELECT id FROM jobs.published_matching_jobs";
+    var args = where.args.toArray();
+    var full =
+        db.queryForList(base + Publication.JOIN + where.sql + Publication.ORDER, Long.class, args);
+    var listed =
+        db.queryForList(base + where.sql + " ORDER BY listed_at DESC, id DESC", Long.class, args);
+    plans.append(" eligible_full=").append(full.size()).append(" listed=").append(listed.size());
+    assertEquals(20_005, full.size());
+    assertEquals(full.size(), listed.size());
+    assertEquals(full.size(), new HashSet<>(full).size());
+    assertEquals(new HashSet<>(full), new HashSet<>(listed));
+    assertEquals(full.subList(0, ranked.size()), ranked);
+    assertEquals(listed.subList(0, rows.size()), rows);
+    plans.append(" full_tail=").append(full.subList(FIXTURE_CAP, full.size()));
+    plans.append(" listed_tail=").append(listed.subList(FIXTURE_CAP, listed.size()));
   }
 
   @Test
@@ -1930,6 +2075,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(Jobs.PAGE, all.rows().size());
     report.append(" browse_ms=").append(millisSince(browse));
     java.nio.file.Files.writeString(timings, report);
+    compareSmallDates(person.id, request, "20k", false);
   }
 
   @Test
@@ -3574,8 +3720,15 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     }
     long extra = Collections.min(on) - Collections.min(off);
     System.out.println("SCORING 2 For you 20000 ms off " + off + " on " + on + " extra " + extra);
-    assertTrue(extra <= 40, "extra " + extra + " ms");
-    measureJudgePages(person, filters);
+    try (AutoCloseable diagnostics =
+        () -> {
+          String request = search(filters, null);
+          compareSmallDates(person.id, request, "combined-off", false);
+          compareSmallDates(person.id, request, "combined-on", true);
+        }) {
+      assertTrue(extra <= 40, "extra " + extra + " ms");
+      measureJudgePages(person, filters);
+    }
   }
 
   /** Keep MA-14 active for both arms. Page 16 crosses the 300 remaining Strong jobs. */
