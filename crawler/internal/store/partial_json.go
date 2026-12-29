@@ -77,13 +77,10 @@ func partialIdentities(ctx context.Context, tx pgx.Tx, rows []PublicationRow, lo
 
 // The landing URL is only a consistency check. Independently reproduce
 // the current posting's content using the same encoder as ingestion.
-func (r *PublicationRow) landingMatches(b seed.Board, basis partialBasis, p platform.Posting, observed careerpage.JSONReview, convert func(platform.Posting) Posting) bool {
+func (r *PublicationRow) landingMatches(b seed.Board, basis partialBasis, p platform.Posting, convert func(platform.Posting) Posting) bool {
 	if !basis.Landing || !basis.Identity || r.ApplyNorm != "" || basis.URL != b.Tenant || convert == nil ||
 		p.ApplyURL != b.Tenant || p.SourceJobID != r.SourceJobID || p.Title == "" || p.Title != r.title ||
 		p.RequisitionID != r.req {
-		return false
-	}
-	if r.req == "" && !observed.FallbackLanding(p, b.Token, b.Tenant) {
 		return false
 	}
 	current := cleanPosting(convert(p))
@@ -117,14 +114,18 @@ func (r *PublicationRow) assessPartial(b seed.Board, basis partialBasis, p platf
 	case r.shared || basis.SharedURL:
 		r.Status = "shared_review"
 	case p.SharedApply:
+		bulk := r.req == "" && observed.BulkCreation(p, b.Token, b.Tenant)
 		if r.req != "" {
 			p.RequisitionID = observed.LandingRequisition(p, b.Tenant)
-		}
-		if !r.landingMatches(b, basis, p, observed, convert) {
+		} else if !bulk && !observed.FallbackLanding(p, b.Token, b.Tenant) {
 			r.Status = "shared_review"
 			return
 		}
-		r.confirmLanding(basis, p, observed)
+		if !r.landingMatches(b, basis, p, convert) {
+			r.Status = "shared_review"
+			return
+		}
+		r.confirmLanding(basis, p, observed, bulk)
 	case !basis.Identity || !observed.Direct(r.SourceJobID) || p.SourceJobID != r.SourceJobID ||
 		strings.TrimSpace(p.Title) == "" || p.Title != r.title || r.req != p.RequisitionID ||
 		len(r.hash) == 0 || r.ApplyNorm == "" || normalize.ApplyURL(basis.URL) != r.ApplyNorm || normalize.ApplyURL(p.ApplyURL) != r.ApplyNorm ||
@@ -155,10 +156,10 @@ func (r *PublicationRow) assessPartial(b seed.Board, basis partialBasis, p platf
 
 // Shared destinations never authorize a fill, correction or precision
 // guess. Both cutover snapshots must still apply to the exact raw instant.
-func (r *PublicationRow) confirmLanding(basis partialBasis, p platform.Posting, observed careerpage.JSONReview) {
+func (r *PublicationRow) confirmLanding(basis partialBasis, p platform.Posting, observed careerpage.JSONReview, bulk bool) {
 	if r.Stored == nil || r.SourceDate == nil || !r.Stored.Equal(*r.SourceDate) ||
 		!sameFact(r.StoredFact, r.SourceFact) || !sameFact(r.rawJobFact, r.rawSourceFact) ||
-		p.DateConflict || observed.Conflict(p) || !observed.LandingInstant(p) || !r.Stored.Equal(*p.PostedAt) {
+		p.DateConflict || observed.Conflict(p) || (!bulk && !observed.LandingInstant(p)) || !r.Stored.Equal(*p.PostedAt) {
 		r.Status = "conflict"
 		return
 	}
@@ -169,10 +170,53 @@ func (r *PublicationRow) confirmLanding(basis partialBasis, p platform.Posting, 
 		r.Status = "insufficient_evidence"
 	case !dateAllowed(r.Proposed, r.Fact, basis.First, time.Now(), false):
 		r.Status = "after_first_seen"
+	case bulk && !r.Fact.Creation:
+		r.Status = "conflict"
 	case r.Status == "unchanged" || r.Status == "after_first_seen":
+		if bulk && r.Status == "unchanged" {
+			r.Fact = r.StoredFact
+		}
 		return
 	case r.Status != "verify_legacy" || r.LegacyReview != "legacy.careerpage.json" || r.rawJobFact != nil || r.rawSourceFact != nil:
 		r.Status = "conflict"
+	case bulk:
+		// Both facts must be the exact withheld cutover evidence. The
+		// creation instant is retained only as an existence bound.
+		if !sameFact(r.StoredFact, &platform.DateFact{Kind: "first_seen", Source: "legacy.careerpage.json", Precision: "instant"}) {
+			r.Status = "conflict"
+			return
+		}
+		r.Fact.Kind = "online_since"
+	}
+}
+
+// A stored or expired vote can affect the catalogue projection, but it
+// cannot complete a short review. Count only new, fully checked bounds.
+func requireBulkProof(rows []PublicationRow, threshold int) {
+	type group struct {
+		company int64
+		day     string
+	}
+	groups := make(map[group][]*PublicationRow)
+	for i := range rows {
+		r := &rows[i]
+		if !r.PartialList || r.Status != "verify_legacy" || r.Fact == nil || !r.Fact.Creation || r.Fact.Kind != "online_since" {
+			continue
+		}
+		g := group{r.company, r.Proposed.In(indiaDay).Format(time.DateOnly)}
+		groups[g] = append(groups[g], r)
+	}
+	for _, candidates := range groups {
+		jobs := make(map[int64]bool)
+		for _, r := range candidates {
+			jobs[r.JobID] = true
+		}
+		if len(jobs) < threshold {
+			for _, r := range candidates {
+				r.Status = "insufficient_evidence"
+				r.Proposed, r.Fact = nil, nil
+			}
+		}
 	}
 }
 

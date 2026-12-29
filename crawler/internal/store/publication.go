@@ -227,6 +227,11 @@ func planPublication(ctx context.Context, db heldQuery, rows []PublicationRow) e
 	if len(rows) == 0 {
 		return nil
 	}
+	var threshold int
+	if err := db.QueryRow(ctx, "SELECT jobs.creation_day_threshold()").Scan(&threshold); err != nil {
+		return err
+	}
+	requireBulkProof(rows, threshold)
 	key := func(at *time.Time, f *platform.DateFact) string {
 		if at != nil && f != nil && f.Creation {
 			return at.In(indiaDay).Format(time.DateOnly)
@@ -245,10 +250,6 @@ func planPublication(ctx context.Context, db heldQuery, rows []PublicationRow) e
 		}
 	}
 	counts := map[string]int{}
-	var threshold int
-	if err := db.QueryRow(ctx, "SELECT jobs.creation_day_threshold()").Scan(&threshold); err != nil {
-		return err
-	}
 	groups, err := db.Query(ctx, `SELECT creation_day::text,votes
  FROM jobs.creation_day_counts WHERE company_id=$1 AND creation_day=ANY($2::text[]::date[])`, rows[0].company, days)
 	if err != nil {

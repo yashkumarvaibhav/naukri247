@@ -58,6 +58,11 @@ func chooseDate(old *time.Time, prior *platform.DateFact, next *time.Time, fact 
 	if old == nil {
 		return next, fact
 	}
+	// A repeat creation (even a changed clock) cannot turn a reviewed
+	// lower bound into a posting. An independent publication can still win.
+	if prior != nil && prior.Creation && prior.Kind == "online_since" && fact != nil && fact.Creation {
+		return old, prior
+	}
 	if sameDate(old, next) {
 		if prior == nil || fact != nil && !fact.Creation && (prior.Creation ||
 			strings.HasPrefix(fact.Source, "original.") && !strings.HasPrefix(prior.Source, "original.")) {

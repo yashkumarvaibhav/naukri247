@@ -177,7 +177,7 @@ WITH facts AS (
 )
 SELECT j.id,
        CASE WHEN j.date_fact->>'kind'='first_seen' THEN 'first_seen'
-            WHEN clustered THEN 'online_since'
+            WHEN clustered OR j.date_fact->>'kind'='online_since' THEN 'online_since'
             WHEN j.posted_at IS NOT NULL THEN 'posted'
             ELSE coalesce(j.date_fact->>'kind','first_seen') END AS date_kind,
        CASE WHEN j.date_fact->>'kind'='first_seen' THEN 'first_seen_at'
