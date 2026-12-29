@@ -2,6 +2,10 @@
 
 ## Progress
 
+- Plain-wrapper follow-up from `111c7c49fddd627c7901f3556486d634bc416f78`. The test-only commit `52708d43a2a1a5c6cdbac5ca4d6d8ae8371ccfbb` reproduced 10 failures in 15 synthetic `TestSFPlainLocationWrapper` cases in [run 52623238370, job 162842814867](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52623238370/job/162842814867). In either field order, job 7 borrowed job 99’s 2020-01-02 or replaced its own 2024-05-16 with `sf.postingstartdate+reposted`. A labelled day and a 2020-01 month also crossed the boundary. Both separate-card orders failed.
+
+## Earlier nested-link progress
+
 - Nested-link follow-up from `6c3c7622ef2c07d8d2cf6be8d484d3b5c256e175`. The test-only push `947444326a8b98df45cf53098086aaf33759c43e` confirmed the leak in [Actions 52614320988](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52614320988). Nine of the first twelve `TestSFNestedSameTitleCard` cases failed. The package job completed with those failures. The overall run was cancelled during the store job. Crawl, samples, build and lint passed.
 - Further controls in `19fcbe58`, `28b932bf` and `738e0d33` brought the table to 25 cases. The fix in `357b39c72d8da39f1c50c39301479b6f7116c6a8` changes only SuccessFactors detail date scoping.
 - [Actions 52615910030](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52615910030) passed all six jobs on `357b39c7`. The [enterprise package](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52615910030/job/162817914987) passed all 25 cases. The original [crawl checks](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52615910030/job/162817914986), [store suite](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52615910030/job/162817914895), samples, lint and Linux amd64 and arm64 builds passed. Only documentation changed after this tested revision.

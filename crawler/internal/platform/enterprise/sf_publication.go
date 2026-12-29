@@ -120,35 +120,58 @@ func sfMask(n *dom.Node) {
 	n.FirstChild, n.LastChild = nil, nil
 }
 
+// This is a boundary hint only. The existing date readers still decide
+// whether a value is valid and how precise it is.
+var sfDateMarker = regexp.MustCompile(`(?i)\bdate\b|posted|published|posting|advertised|jobdate`)
+
+func sfDateField(n *dom.Node) bool {
+	switch n.Data {
+	case "time", "meta", "script":
+		return true
+	}
+	for _, a := range n.Attr {
+		if sfDateMarker.MatchString(a.Key) || (a.Key == "itemprop" || a.Key == "data-careersite-propertyid" || a.Key == "class") && sfDateMarker.MatchString(a.Val) {
+			return true
+		}
+	}
+	return false
+}
+
 // A link inside a heading can identify the entire card, including dates
 // before the heading or in a different child. Walk bottom-up before any
 // script or field is read. A complete card consumes its own link so it
 // cannot exclude a neighbouring card or the enclosing detail.
-func (s sfDateScope) maskForeignCards(n *dom.Node, inCard bool) (foreign, selected bool) {
+func (s sfDateScope) maskForeignCards(n *dom.Node, inCard bool) (foreign, selected, field bool) {
 	if s.blocked(n) || sfRelated(n) {
-		return false, false
+		return false, false, false
 	}
 	if strings.EqualFold(attr(n, "role"), "navigation") ||
 		n.Data == "a" && (strings.EqualFold(attr(n, "rel"), "next") || strings.EqualFold(attr(n, "rel"), "prev")) {
 		sfMask(n)
-		return false, false
+		return false, false, false
 	}
 	// Only a title link or explicit job URL owns sibling fields. An
 	// ordinary next/previous link still has the existing local scope.
 	if s.foreignLink(n) {
 		return strings.EqualFold(attr(n, "itemprop"), "url") ||
-			strings.EqualFold(text(n), s.job.Title), false
+			strings.EqualFold(text(n), s.job.Title), false, false
 	}
 	card := n.Data == "article" || n.Data == "li" || n.Data == "tr" ||
 		slices.Contains(strings.Fields(attr(n, "class")), "job-card") ||
 		strings.HasSuffix(attr(n, "itemtype"), "/JobPosting")
-	children := 0
+	field = sfDateField(n)
+	if n.Data == "a" && s.matchesURL(attr(n, "href")) && strings.EqualFold(text(n), s.job.Title) {
+		selected = true
+	}
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		if c.Type != dom.ElementNode {
+			if c.Type == dom.TextNode && sfDateMarker.MatchString(c.Data) {
+				field = true
+			}
 			continue
 		}
-		children++
-		other, own := s.maskForeignCards(c, (inCard || card) && !selected)
+		other, own, hasField := s.maskForeignCards(c, (inCard || card) && !selected)
+		field = field || hasField
 		foreign = foreign || other
 		selected = selected || own
 	}
@@ -156,17 +179,16 @@ func (s sfDateScope) maskForeignCards(n *dom.Node, inCard bool) (foreign, select
 		selected = true
 	}
 	if !foreign || selected {
-		return false, selected
+		return false, selected, field && !selected && !card
 	}
-	// Inside an explicit card, a heading and location can share a wrapper
-	// with the date outside it. Otherwise use the nearest grouping element
-	// with sibling fields, skipping single-child title wrappers.
-	group := !inCard && children > 1 && (n.Data == "div" || n.Data == "section")
+	// A link and a location alone do not complete a plain card. Propagate
+	// the foreign identity to the group containing its date in either order.
+	group := !inCard && field && (n.Data == "div" || n.Data == "section")
 	if !card && !group {
-		return true, false
+		return true, false, false
 	}
 	sfMask(n)
-	return false, false
+	return false, false, false
 }
 
 // The detail's non-date fields have already been extracted. Restrict all
