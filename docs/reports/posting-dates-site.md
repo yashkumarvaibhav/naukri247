@@ -4,6 +4,13 @@
 
 ### Publication performance follow-up, 2026-12-29 IST
 
+**Stopped after one implementation round. The 1,500 ms budget remains blocked.**
+[`485be00ef4cfe8ad072125c8ede30d57fe53aae4`, API 52431574484](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52431574484)
+passed 372 of 373 tests with zero errors or skips. Only `broadReadyPublicationBudget`
+failed, at 2,248 ms. The [API artifact](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52431574484/artifacts/18107082686)
+contains the plans, service samples and JUnit results. The five changed Java
+files matched the [formatted source](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52431574484/artifacts/18107351410).
+
 Base `522fdce586820c25f25b4433b3681649b0c62980` failed two of 372 tests
 in [API 52379505667](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52379505667).
 The [API artifact](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52379505667/artifacts/18085257608)
@@ -53,6 +60,76 @@ switch. Experience, location, text version, vector effects, level, score, band
 and cutoffs still run per job. Cards score independently. No inputs or components
 are shared across rankings. `ProfileCatalog` compiles the same normalization
 patterns once and uses a fresh matcher for each string.
+
+#### Comparable Actions results
+
+PostgreSQL 18.7 x86-64, JIT off, 4 MB work memory, Java heap capped at 384 MiB.
+Same exact 100,000-job test, filters, ranking, timing boundaries and four samples
+including the first. Cold means first for this fixture. The suite has already used
+the database and JVM. These are separate runners. The control and companion vary
+even without SQL edits, so the entire latency difference cannot be attributed to Java.
+All timings below are milliseconds.
+
+| Run | Cold | Warm in order | Median | Verification scan without scoring | Role off / on minima | Extra |
+|---|---:|---|---:|---:|---:|---:|
+| 52379505667 base | 4,099 | 3,374 / 3,313 / 3,398 | 3,386 | — | 966 / 992 | 26 |
+| 52430649213 tests only | 4,399 | 3,830 / 3,872 / 3,772 | 3,851 | 2,477 | 1,018 / 1,047 | 29 |
+| 52431574484 round one | 2,612 | 2,243 / 2,197 / 2,253 | 2,248 | 2,050 | 844 / 857 | 13 |
+
+| Run | Listed control | Ready | Keys | Companion | Ready allowing nested loops |
+|---|---:|---:|---:|---:|---:|
+| 52379505667 | 131.582 | 1,736.156 | 1,480.605 | 1,244.508 | — |
+| 52430649213 | 157.963 | 2,015.772 | 1,662.757 | 1,393.148 | 2,077.250 |
+| 52431574484 | 149.132 | 1,712.645 | 1,436.739 | 1,263.732 | 1,775.110 |
+
+All ready plans kept the same hash join, 17 × 100,001 board scan, sort order and
+spill sizes. Every timed call executed the ready candidate statement exactly once.
+The separate verification scan measured through JDBC mapping and ID collection.
+Its unfiltered `SqlGate.counter("")` observed 6 then 9 executions. This gate watches
+all wrapped data sources across threads. It cannot identify the extra three.
+The unchanged ready path issues six explicit statements for installation, completeness,
+watermark, two transaction-local join preferences and the candidate read. No new
+SQL was added to the service. The verification counter is not a per-request total.
+
+| Run | Four calls, thread allocation (decimal GB) | 20k vector table + vectors (MB) | Reload + 64 lists / combined (MB) | 20k original / ready page (ms) | 100,005 ready (ms) |
+|---|---:|---:|---:|---:|---:|
+| 52379505667 | — | 9.7 | 33.96 / 33.91 | 1,007 / 563 | 2,340 |
+| 52430649213 | 15.402 | 9.7 | 34.04 / 34.03 | 1,074 / 550 | 2,676 |
+| 52431574484 | 2.347 | 9.7 | 33.97 / 33.99 | 914 / 450 | 2,214 |
+
+The calling thread allocated 15,401,642,440 then 2,347,006,200 bytes across
+the four calls and their checks, down 84.8%. This counts cumulative allocations,
+including garbage. The retained heap deltas come from the separate existing 20k
+test. Peak 100k heap and process RSS were not measured. The fixture repeats
+skill lists heavily. More varied inputs may see less reuse. Round one reached
+combined scoring (+33 of 40 ms allowed) and judge (+6 and +1 of 20 ms allowed).
+The 20k original path still missed the 800 ms target. The ready path met it.
+
+Every run confirmed 100,000 distinct candidates, equality to canonical membership
+and every position against the full evidence order. The 40 slugs on the first two
+pages matched across runs. The separate five-edit fixture still narrowed 100,005
+to 100,000 with 200000 first. The recorded response, fallback, calendar, eligibility
+and permission tests passed in round one.
+
+#### Remaining blocker and verification
+
+The median fell 1,138 ms from the requested base but still needs 748 ms.
+The last ready plan alone exceeded the service budget by 213 ms. Even the
+separate evidence projection took 1,437 ms before the matching join, sort,
+transfer, scoring and cards. Changing the outer join preference did not eliminate
+the per-job confirmation work. No safe API-only change identified can close this
+gap while retaining the companion and the complete ordered eligible set.
+Stopped without a speculative second round. Reducing that database work would
+require separate review of how the companion supplies confirmed public evidence.
+No schema, grant, fixture, timing gate or resource changes were made.
+
+Only branch-push Actions ran builds and tests, using the Maven command in the next
+section. Watched `gh run watch 52379505667 --exit-status`, `gh run watch 52430649213
+--interval 30 --exit-status` and `gh run watch 52431574484 --interval 30 --exit-status`.
+Verified run SHAs with `gh run view` and read the API artifact ZIPs in memory with
+`gh api`. Compared `publication-room.txt`, `publication-room-plans.txt`,
+`publication-cost.txt`, `publication-limit.txt` and the JUnit reports. Used
+`git diff --check` locally. No restarts, local builds, local tests or live data.
 
 ### Broad ready latency investigation, 2026-12-29 IST
 

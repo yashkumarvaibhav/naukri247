@@ -21,6 +21,13 @@ The local follow-up uses the revised 048 from `fd4790a`. The following coverage 
 
 [API contract, checks and staged rollback](reports/posting-dates-site.md)
 
+### Publication performance · 2026-12-29
+
+| Requirement | Implementation | Actions evidence |
+|---|---|---|
+| LJ-14, SF-4/5, MA-6/7/9 | `MatchingJobsRead.candidates` keeps the repeatable-read watermark, companion, joined filters and order before the cap. | `broadReadyPublicationBudget` checks a fresh statement per ranking, two pages, canonical membership and all 100,000 ordered IDs. `readyRankingAppliesPublicationOrderBeforeTheFullCap` covers 100,005 eligible rows with five edits. [Plans and timing results](reports/posting-dates-site.md#publication-performance-follow-up-2026-12-29-ist) |
+| MA-1/1b, MA-3/4, MA-13/14 | `MatchingJobs.Ranking` owns a `Matching.RankingScorer` per search. Equal adjacent skill and role inputs can share only that component. `ProfileCatalog.norm` reuses compiled patterns. | `MatchingRankingTest.adjacentEqualSkillsNeedOneEvaluationButOtherFactsStillChangeTheScore`, recorded scoring comparisons and `meaningStaysWithinItsLimitsForTwentyThousandJobs` |
+
 ## Radancy · 2026-12-26
 
 | Requirements | Implementation under `crawler/` | Evidence |
