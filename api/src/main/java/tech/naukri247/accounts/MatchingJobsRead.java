@@ -6,7 +6,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowCallbackHandler;
+import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.TransactionDefinition;
@@ -133,45 +133,83 @@ final class MatchingJobsRead {
   Batch candidates(Where filters, int cap, boolean texts, Candidate score) {
     return snapshotRead.execute(
         status -> {
-          String source = rankingView();
-          Watermark watermark =
-              read.queryForObject(
-                  "SELECT statement_timestamp(), COALESCE((SELECT id FROM "
-                      + source
-                      + " ORDER BY id DESC LIMIT 1), 0)",
-                  (rs, index) ->
-                      new Watermark(rs.getObject(1, OffsetDateTime.class), rs.getLong(2)));
+          boolean ordinary = VIEW.equals(rankingView());
+          // Keep the original database clock and establish the snapshot before scan setup.
+          Watermark start =
+              ordinary
+                  ? new Watermark(
+                      read.queryForObject("SELECT statement_timestamp()", OffsetDateTime.class), 0)
+                  : read.queryForObject(
+                      "SELECT statement_timestamp(), COALESCE((SELECT id FROM "
+                          + READY
+                          + " ORDER BY id DESC LIMIT 1), 0)",
+                      (rs, index) ->
+                          new Watermark(rs.getObject(1, OffsetDateTime.class), rs.getLong(2)));
           var args = new ArrayList<>(filters.args);
           args.add(cap + 1);
-          int[] count = {0};
-          var arrays = new CandidateArrays();
           // Two barrier views can otherwise produce a quadratic nested loop. Scope the
           // planner preference to this read-only scan, leaving page and point reads alone.
           read.execute("SET LOCAL enable_nestloop = off");
           // A merge here sorts both inputs by ID, then sorts the wide rows again
           // by evidence. Prefer a hash join on the narrow keys for this scan.
           read.execute("SET LOCAL enable_mergejoin = off");
-          // Bound the companion to one narrow scan even when the planner underestimates
-          // both security-barrier views. The filters and evidence order precede the cap.
-          read.query(
+          // 049 groups qualifying sources only for this scan. In 048 this is inert.
+          if (ordinary) read.execute("SET LOCAL naukri247.broad_candidates = 'on'");
+          String columns =
+              "SELECT id,locations,experience_min,experience_max,posting,"
+                  + facts(texts, filters.combined);
+          String candidates =
+              ordinary
+                  ? ordinaryCandidates(columns, filters)
+                  : columns
+                      + " FROM "
+                      + READY
+                      + " JOIN publication_keys USING (id)"
+                      + filters.sql
+                      + Publication.ORDER;
+          return read.query(
               "WITH publication_keys AS MATERIALIZED ("
                   + Publication.RANKING_KEYS
-                  + ") SELECT id,locations,experience_min,experience_max,posting,"
-                  + facts(texts, filters.combined)
-                  + " FROM "
-                  + source
-                  + " JOIN publication_keys USING (id)"
-                  + filters.sql
-                  + Publication.ORDER
+                  + ") "
+                  + candidates
                   + " LIMIT ?",
-              (RowCallbackHandler)
+              (ResultSetExtractor<Batch>)
                   rs -> {
-                    if (count[0]++ < cap)
-                      score.accept(opening(rs, filters.combined, arrays), text(rs, texts));
+                    var arrays = new CandidateArrays();
+                    int count = 0;
+                    long highest = start.highestId();
+                    while (rs.next()) {
+                      if (ordinary) {
+                        highest = rs.getLong("highest_id");
+                        if (rs.wasNull()) {
+                          // An unmatched maximum carries only its own ID as the watermark.
+                          highest = rs.getLong("id");
+                          continue;
+                        }
+                      }
+                      if (count++ < cap)
+                        score.accept(opening(rs, filters.combined, arrays), text(rs, texts));
+                    }
+                    return new Batch(new Watermark(start.time(), highest), count > cap);
                   },
               args.toArray());
-          return new Batch(watermark, count[0] > cap);
         });
+  }
+
+  // Window over the entire visible input before the companion or any personal restriction.
+  // Keep the maximum row even when it lacks a date row or fails a predicate. Sort that
+  // metadata-only row last so it never displaces a candidate or the one-row lookahead.
+  // The nullable high ID doubles as the marker, avoiding a second field on every row.
+  private static String ordinaryCandidates(String columns, Where filters) {
+    return columns
+        + ",CASE WHEN evidence.key_id IS NOT NULL THEN highest_id END AS highest_id"
+        + " FROM (SELECT *,max(id) OVER () AS highest_id FROM "
+        + VIEW
+        + ") visible LEFT JOIN publication_keys AS evidence(key_id,posting,publication_order)"
+        + " ON evidence.key_id=id AND ("
+        + filters.predicate()
+        + ") WHERE evidence.key_id IS NOT NULL OR id=highest_id"
+        + " ORDER BY (evidence.key_id IS NULL), publication_order DESC, id DESC";
   }
 
   boolean newJobs(Where filters, Watermark seenThrough) {
@@ -450,8 +488,13 @@ final class MatchingJobsRead {
       this.combined = combined;
     }
 
-    final StringBuilder sql = new StringBuilder(" WHERE true");
+    private static final String WHERE = " WHERE ";
+    final StringBuilder sql = new StringBuilder(WHERE + "true");
     final List<Object> args = new ArrayList<>();
+
+    String predicate() {
+      return sql.substring(WHERE.length());
+    }
 
     void and(String condition, Object... values) {
       sql.append(" AND ").append(condition);

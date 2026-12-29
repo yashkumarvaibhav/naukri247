@@ -66,6 +66,18 @@ final class SqlGate implements AutoCloseable {
     return new SqlGate(part, false, 0, false);
   }
 
+  // Opt in only on extra diagnostic scans. Never stop the query or wrap its result.
+  static SqlGate timestamp(String part, boolean after) {
+    return new SqlGate(part, after, -1, false);
+  }
+
+  private volatile long mark;
+
+  long mark() {
+    assertEquals(1, seen(), part);
+    return mark;
+  }
+
   private volatile String statement;
 
   String statement() {
@@ -99,6 +111,7 @@ final class SqlGate implements AutoCloseable {
       throws InterruptedException {
     for (var gate : CLOSED) {
       if (gate.after != after || !sql.contains(gate.part)) continue;
+      if (gate.stopAt == -1) gate.mark = System.nanoTime();
       gate.statement = sql;
       if (gate.seen.incrementAndGet() != gate.stopAt) continue;
       gate.held = owner;

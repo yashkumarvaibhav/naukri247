@@ -84,6 +84,8 @@ Old reads retained raw dates. See [048 cutover results and limits](reports/posti
 
 | Requirement | Implementation | Synthetic evidence |
 |---|---|---|
+| LJ-11/14, SF-4/5, MA-6/7/9 | `MatchingJobsRead.candidates` and `ordinaryCandidates` take the original statement clock and one full visible maximum before the date join, exclusions and cap. | `ordinaryRankingReadsTheVisibleInputOnce`, `watermarkPrecedesFiltersTrackerLookaheadAndCap`, missing companion, empty catalogue and concurrent arrival tests. `broadReadyPublicationBudget` and `CandidateTransferProbe` verified 100k rows in one window on 17 and 2065 boards. [52606587585](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52606587585) at `c3637867` passed all 56 steps and 382 JUnit tests. Ordinary medians 2795.5 and 2963.5 ms. Both plans spilled 20,990 kB for the window. [Earlier failures, plans, allocations and limits](reports/posting-dates-watermark.md) |
+| LJ-11/14, MA-6/7/9 | API tests only. `MatchingJobsIntegrationTest.broadReadyPublicationBudget`, `CandidateTransferProbe`, `SqlGate` | 52596699333 passed at `6ae21648`. Mixed cards and both cursors, 100k ordered IDs, posting and confirmation instants, keyed reads after same-backend commit and rollback. Watermark took 28–29% of two extra mixed calls. Mixed service median 2280 ms, previously 3283.5 ms in 52594895182. [Raw timings, failed gate and limits](reports/posting-dates-transfer.md) |
 | RL-4, LJ-1, CR-7 | `api/verify-publication-role.sql`, `Publication`, 048 companion only | `JobSeed.publicationAccess`, `publicationGrantsAreColumnOnly`, existing closed role checks |
 | LJ-2/3/14, SF-4/5, MA-6/7/9/11, AL-2 | `Jobs`, `MatchingJobsRead`, `MatchingJobs`, `Matching` | `JobsIntegrationTest` cursor and discovery cases, `publicationBeforeCapsWindowsAndAlertsOnBothProjections`, 20k fixture, recorded searches and digest suites |
 | LJ-11/13/14, TR, U-11/13/15 | `OutageCatalog`, `JobsController`, `Tracker`, web publication, labels, render, panel, live, for-you, tracker, snapshot and filter modules | `facts.test.ts`, `filter.test.ts`, `snapshot.test.ts`, `live-jobs.spec.ts`, `publication.spec.ts`, tracker and outage integration tests |
@@ -2101,3 +2103,17 @@ The two merge commits preserve the crawler and site histories above.
 | Requirements | Existing implementation | Synthetic evidence |
 |---|---|---|
 | CR-7, CR-8, LJ-14, EX-A3, EX-31 | 048 source and canonical snapshots, `creation_day_counts`, `published_job_dates` and store publication preview | [TestLegacyLeverConflicts](../crawler/internal/store/lever_conflicts_test.go) covers 18 pre-048 cases. A disputed legacy job casts zero votes alongside four or five verified peers. Concordant links count once. [Fixture failure 52605135204 and passing run 52606712236](reports/posting-dates-lever-conflicts.md) |
+
+## Ordinary candidate SQL · 2026-12-29
+
+| Requirements | Scope | Regression evidence |
+|---|---|---|
+| CR-7, LJ-14, MA-6, MA-7, MA-9 | [Ordinary matching](reports/posting-dates-broad-fix.md) | `ordinaryConfirmationParity`, `broadReadyPublicationBudget` and `ConfirmationProbe` compare visibility, stamps, exact candidate order and broad versus small plans with mixed boards. |
+| CR-7, LJ-14, MA-6, MA-9 | `MatchingJobsRead.candidates` after watermark and `049_broad_confirmation.sql` select grouped or keyed confirmation within the same private view. | `checkConfirmationPlan`, `compareOrdinaryPlans`, `checkSmallPlans`, migration inventory and existing 20k and 100k service benchmarks. |
+
+2026-12-30 · [Measured results and limits](reports/posting-dates-broad-fix.md#final-measurements)
+at `ef9c2a07`. Crawler 52585752974 passed. API 52585753033 passed
+visibility, ordered IDs, timestamps, caps and page comparisons, failed
+the +42 ms combined scoring delta and skipped connected checks. MA-9
+met at 20k, missed at 100k. Small plans avoided the broad scan with
+0.011–0.042 ms higher execution medians.

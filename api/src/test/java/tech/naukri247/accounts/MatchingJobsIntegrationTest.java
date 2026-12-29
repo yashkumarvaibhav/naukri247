@@ -17,6 +17,8 @@ import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -1360,6 +1362,150 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void ordinaryRankingReadsTheVisibleInputOnce() throws Exception {
+    try (var c = crawler()) {
+      job(c, 100001, "Pune", 1, 1, GO);
+    }
+    try (var reads = SqlGate.counter("FROM jobs.published_matching_jobs")) {
+      var batch =
+          matchingRead.candidates(new MatchingJobsRead.Where(), 1, false, (job, text) -> {});
+      assertEquals(100001, batch.seenThrough().highestId());
+      assertEquals(1, reads.seen(), "separate highest-ID scan");
+      assertEquals(
+          1,
+          org.springframework.util.StringUtils.countOccurrencesOf(
+              reads.statement(), "jobs.published_matching_jobs"));
+    }
+  }
+
+  @Test
+  void missingCompanionCannotLowerTheVisibleMaximum() throws Exception {
+    try (var c = crawler()) {
+      job(c, 100001, "Pune", 1, 1, GO);
+    }
+    var where = new MatchingJobsRead.Where();
+    where.and("id=100001");
+    String sql;
+    try (var gate = SqlGate.counter(CandidateTransferProbe.SCAN)) {
+      checkWatermark(where, 1, 100001, false, 100001L);
+      sql = gate.statement();
+    }
+    // The installed views agree. Omit just the high key from a replay under the API role.
+    String missing =
+        sql.replace(Publication.RANKING_KEYS, Publication.RANKING_KEYS + " WHERE id<>100001");
+    assertNotEquals(sql, missing);
+    var row = db.queryForMap(missing, 2);
+    assertEquals(100001L, row.get("id"));
+    assertTrue(row.containsKey("highest_id"));
+    assertNull(row.get("highest_id"));
+  }
+
+  @Test
+  void watermarkPrecedesFiltersTrackerLookaheadAndCap() throws Exception {
+    var person = user(true);
+    try (var c = crawler()) {
+      for (int id = 100001; id <= 100005; id++) job(c, id, "Pune", 1, 1, GO);
+    }
+    crawlerSql(
+        """
+        UPDATE jobs.jobs SET posted_at=now()-(id-100000)*interval '1 day', first_seen_at=now(),
+          apply_by=CASE WHEN id=100005 THEN date '2000-01-01' END
+        WHERE id BETWEEN 100001 AND 100005
+        """);
+    db.update("INSERT INTO app.job_actions VALUES (?,100004,'hidden')", person.id);
+    try {
+      for (String mode : List.of("off", "on")) {
+        matchingRead.configureReady(mode);
+        var where = new MatchingJobsRead.Where();
+        where.and("id >= 100001");
+        checkWatermark(where, 1, 100004, true, 100001L);
+        where.and(Tracker.visibleJob("id"), person.id);
+        checkWatermark(where, 3, 100004, false, 100001L, 100002L, 100003L);
+        where.and("id < ?", 100002);
+        checkWatermark(where, 1, 100004, false, 100001L);
+        where.and("id > ?", 100002);
+        checkWatermark(where, 1, 100004, false);
+      }
+    } finally {
+      matchingRead.configureReady("off");
+      db.update("DELETE FROM app.job_actions WHERE user_id=?", person.id);
+    }
+  }
+
+  private void checkWatermark(
+      MatchingJobsRead.Where where, int cap, long highest, boolean narrowed, Long... expected) {
+    var ids = new ArrayList<Long>();
+    var batch = matchingRead.candidates(where, cap, false, (job, text) -> ids.add(job.id()));
+    assertEquals(List.of(expected), ids);
+    assertEquals(narrowed, batch.narrowed());
+    assertEquals(highest, batch.seenThrough().highestId());
+    assertNotNull(batch.seenThrough().time());
+  }
+
+  @Test
+  void emptyVisibleCatalogueHasZeroWatermarkAndNoCallback() throws Exception {
+    try {
+      crawlerSql(
+          """
+          INSERT INTO jobs.publication_holds(job_id,reason,batch_id)
+          SELECT id,'empty test','empty-watermark' FROM jobs.published_matching_jobs
+          """);
+      checkWatermark(new MatchingJobsRead.Where(), 1, 0, false);
+    } finally {
+      crawlerSql("DELETE FROM jobs.publication_holds WHERE batch_id='empty-watermark'");
+    }
+  }
+
+  @Test
+  void arrivalAfterSnapshotIsNewEvenWhenRankingWasEmpty() throws Exception {
+    try (var c = crawler()) {
+      job(c, 100001, "Pune", 1, 1, GO);
+    }
+    var where = new MatchingJobsRead.Where();
+    where.and("id > 100001");
+    var before = db.queryForObject("SELECT statement_timestamp()", OffsetDateTime.class);
+    try (var workers = Executors.newSingleThreadExecutor();
+        var gate = SqlGate.before("SET LOCAL enable_nestloop", 1)) {
+      var work =
+          workers.submit(() -> matchingRead.candidates(where, 1, false, (job, text) -> fail()));
+      gate.await(work);
+      var cut = db.queryForObject("SELECT statement_timestamp()", OffsetDateTime.class);
+      try (var c = crawler()) {
+        job(c, 100002, "Pune", 1, 1, GO);
+      }
+      crawlerSql("UPDATE jobs.jobs SET first_seen_at=now(),posted_at=now() WHERE id=100002");
+      gate.open();
+      var batch = work.get();
+      var mark = batch.seenThrough();
+      assertFalse(batch.narrowed());
+      assertEquals(100001, mark.highestId());
+      assertFalse(mark.time().isBefore(before));
+      assertFalse(mark.time().isAfter(cut));
+      assertTrue(matchingRead.newJobs(where, mark));
+      assertFalse(matchingRead.newJobs(where, new MatchingJobsRead.Watermark(mark.time(), 100002)));
+      crawlerSql("UPDATE jobs.jobs SET posted_at=now()-interval '1 day' WHERE id=100002");
+      assertFalse(matchingRead.newJobs(where, mark));
+    }
+  }
+
+  @Test
+  void ordinaryConfirmationParity() throws Exception {
+    try (var c = crawler();
+        var s = c.createStatement()) {
+      c.setAutoCommit(false);
+      try {
+        s.executeUpdate("DELETE FROM jobs.last_checked_backfill");
+        job(c, 100001, "Pune", 0, 1, STACK);
+        s.executeUpdate(SYNTHETIC_JOBS.formatted(100015));
+        JobSeed.confirmFixtures(c, 100002, 100015);
+        ConfirmationProbe.checkFixtures(s);
+      } finally {
+        c.rollback();
+      }
+    }
+  }
+
+  @Test
   void broadConfirmationExcludesStaleSourcesBeforeCounting() throws Exception {
     try (var c = crawler();
         var s = c.createStatement()) {
@@ -1601,7 +1747,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     result.append("\n100000 unique candidates, canonical membership and LJ-14 order verified");
     java.nio.file.Files.writeString(report, result);
     // Separate diagnostics only after all ready measurements and verification.
-    List<String> ordinaryPlan;
+    OrdinaryPlan ordinaryPlan;
     try {
       ordinaryPlan = checkOrdinaryPublication(user, filters, first, next, where, ids);
     } finally {
@@ -1609,8 +1755,254 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     }
     checkBroadSources(confirmation, existing);
     checkConfirmationPlan(readyPlan, 1);
-    checkConfirmationPlan(ordinaryPlan, 2);
+    checkConfirmationPlan(ordinaryPlan.lines(), 2);
     assertTrue(median <= 1500, "broad ready first page median " + median + " ms");
+    compareOrdinaryPlans(confirmation.s(), user, ordinaryPlan.sql(), where, ids, filters);
+    new CandidateTransferProbe(db, matchingRead, where, ordinaryPlan.sql(), user, ids)
+        .measure(confirmation.s(), () -> matchingJobs.search(user, filters, null));
+  }
+
+  // Keep all original service measurements, page checks and gates ahead of this comparison.
+  private void compareOrdinaryPlans(
+      Statement s,
+      long user,
+      String sql,
+      MatchingJobsRead.Where where,
+      List<Long> ids,
+      JsonNode filters)
+      throws Exception {
+    var out = new StringBuilder();
+    var report = java.nio.file.Path.of("target/surefire-reports/publication-comparison.txt");
+    var scans = new ArrayList<String>();
+    try (var probe = new ConfirmationProbe(s)) {
+      for (boolean mixed : List.of(false, true)) {
+        if (mixed) ConfirmationProbe.addBoards(s);
+        out.append("mixed=").append(mixed).append('\n');
+        probe.select(true);
+        var expected = ConfirmationProbe.read(s, " ORDER BY id");
+        for (boolean old : List.of(true, false)) {
+          probe.select(old);
+          out.append(old ? "040\n" : "Installed\n");
+          accounts.tx.executeWithoutResult(
+              status -> {
+                db.execute("SET LOCAL enable_nestloop = off");
+                db.execute("SET LOCAL enable_mergejoin = off");
+                db.execute("SET LOCAL naukri247.broad_candidates = 'on'");
+                var plan = explainBroad(out, "Candidates", sql, user, 100001);
+                if (!old) {
+                  checkConfirmationPlan(plan, 2);
+                  var windows = plan.stream().filter(line -> line.contains("WindowAgg")).toList();
+                  assertEquals(1, windows.size(), "one visible watermark window");
+                  assertTrue(
+                      windows.getFirst().matches(".*actual rows=100000([.]0+)? loops=1[)].*"),
+                      windows.toString());
+                  for (String line : plan) {
+                    if ((line.contains("Scan on boards") || line.contains("Sort  ("))
+                        && line.matches(".*loops=[0-9]{4,}.*")) {
+                      scans.add(line);
+                    }
+                  }
+                }
+              });
+          for (int i = 0; i < 5; i++) checkSmallPlans(out);
+          // The joined range includes independent 048 work. Time it separately.
+          explainBroad(
+              out,
+              "Joined range",
+              "SELECT id,last_checked_at,posting FROM jobs.published_jobs"
+                  + Publication.JOIN
+                  + " WHERE id BETWEEN ? AND ?",
+              100001,
+              100020);
+        }
+        assertEquals(100_000, expected.size());
+        var c = s.getConnection();
+        c.setAutoCommit(false);
+        try {
+          s.execute("SET LOCAL naukri247.broad_candidates = 'on'");
+          var actual = ConfirmationProbe.read(s, " ORDER BY id");
+          assertEquals(expected.size(), actual.size());
+          for (int i = 0; i < actual.size(); i++) assertEquals(expected.get(i), actual.get(i));
+          out.append("equal_stamps=").append(actual.size()).append('\n');
+        } finally {
+          c.rollback();
+          c.setAutoCommit(true);
+        }
+        var ordered = new ArrayList<Long>();
+        try (var setting = SqlGate.counter("SET LOCAL naukri247.broad_candidates")) {
+          long start = System.nanoTime();
+          var batch =
+              matchingRead.candidates(
+                  where, MatchingJobs.CANDIDATE_CAP, false, (job, text) -> ordered.add(job.id()));
+          out.append("installed_candidate_ms=").append(millisSince(start)).append('\n');
+          assertFalse(batch.narrowed());
+          assertEquals(1, setting.seen());
+        }
+        assertEquals(ids, ordered);
+        out.append("equal_positions=").append(ids.size()).append('\n');
+        if (mixed) {
+          var pages = new ArrayList<MatchingJobs.Page>();
+          var memory =
+              (com.sun.management.ThreadMXBean)
+                  java.lang.management.ManagementFactory.getThreadMXBean();
+          long allocated = memory.getCurrentThreadAllocatedBytes();
+          for (int i = 0; i < 4; i++) {
+            clock.advance(Duration.ofSeconds(61));
+            long start = System.nanoTime();
+            var page = matchingJobs.search(user, filters, null);
+            out.append("mixed_service_ms=").append(millisSince(start)).append('\n');
+            assertEquals(ids.size(), page.snapshotCount());
+            assertFalse(page.narrowed());
+            assertNotNull(page.next());
+            assertEquals(Jobs.PAGE, page.jobs().size());
+            pages.add(page);
+          }
+          out.append("calling_thread_allocated_bytes_for_four=")
+              .append(memory.getCurrentThreadAllocatedBytes() - allocated)
+              .append('\n');
+          checkMixedPages(probe, user, filters, pages);
+          out.append("mixed full cards and cursor chains matched 040 + ready x4\n");
+        }
+        checkSelectorReuse(expected);
+        out.append("same backend keyed after commit and rollback\n");
+      }
+    } finally {
+      java.nio.file.Files.writeString(report, out);
+    }
+    assertTrue(scans.isEmpty(), "per-candidate board scans or sorts " + scans);
+  }
+
+  // Follow every installed cursor before a fifth search can evict the oldest snapshot.
+  private void checkMixedPages(
+      ConfirmationProbe probe, long user, JsonNode filters, List<MatchingJobs.Page> pages)
+      throws Exception {
+    var chains = pages.stream().map(p -> follow(user, filters, p)).toList();
+    // 040 ordinary ranking exceeds the real statement timeout here. Rank with ready
+    // on the same mixed fixture and get the public cards (including stamps) through 040.
+    probe.select(true);
+    matchingRead.configureReady("on");
+    try (var gate =
+        SqlGate.counter("FROM jobs.published_ready_matching_jobs JOIN publication_keys")) {
+      var control = follow(user, filters, matchingJobs.search(user, filters, null));
+      assertEquals(1, gate.seen());
+      for (var chain : chains) {
+        for (int i = 0; i < control.size(); i++) {
+          var wanted = control.get(i);
+          var actual = chain.get(i);
+          assertEquals(wanted.jobs(), actual.jobs());
+          assertEquals(wanted.snapshotCount(), actual.snapshotCount());
+          assertEquals(wanted.narrowed(), actual.narrowed());
+          assertEquals(wanted.hasShowMore(), actual.hasShowMore());
+          assertEquals(wanted.newJobsAvailable(), actual.newJobsAvailable());
+          assertEquals(wanted.next().split("[.]")[1], actual.next().split("[.]")[1]);
+        }
+      }
+    } finally {
+      matchingRead.configureReady("off");
+      probe.select(false);
+    }
+  }
+
+  private List<MatchingJobs.Page> follow(long user, JsonNode filters, MatchingJobs.Page first) {
+    var pages = new ArrayList<MatchingJobs.Page>();
+    var slugs = new HashSet<Object>();
+    var page = first;
+    for (int i = 1; i <= 3; i++) {
+      assertEquals(first.snapshotAt(), page.snapshotAt());
+      assertEquals(100_000, page.snapshotCount());
+      assertFalse(page.narrowed());
+      assertEquals(Jobs.PAGE, page.jobs().size());
+      for (var job : page.jobs()) assertTrue(slugs.add(job.get("slug")));
+      assertNotNull(page.next());
+      var parts = page.next().split("[.]");
+      assertEquals(first.next().split("[.]")[0], parts[0]);
+      assertEquals(Integer.toString(i * Jobs.PAGE), parts[1]);
+      pages.add(page);
+      if (i < 3) page = matchingJobs.search(user, filters, page.next());
+    }
+    return pages;
+  }
+
+  private void checkSelectorReuse(List<ConfirmationProbe.Seen> expected) {
+    var keys = expected.stream().filter(r -> r.id() >= 100001 && r.id() <= 100020).toList();
+    assertEquals(20, keys.size());
+    String state =
+        "SELECT pg_backend_pid() AS pid,"
+            + " coalesce(current_setting('naukri247.broad_candidates',true),'') AS selector";
+    for (boolean abort : List.of(false, true)) {
+      var sessions = new ArrayList<Map<String, Object>>();
+      var completed = new ArrayList<Integer>();
+      var results = new ArrayList<List<ConfirmationProbe.Seen>>();
+      var where = new MatchingJobsRead.Where();
+      where.and("id=?", 100001);
+      var stop = new IllegalStateException("force rollback");
+      Runnable scan =
+          () ->
+              matchingRead.candidates(
+                  where,
+                  1,
+                  false,
+                  (job, text) -> {
+                    sessions.add(db.queryForMap(state));
+                    TransactionSynchronizationManager.registerSynchronization(
+                        new TransactionSynchronization() {
+                          @Override
+                          public void afterCompletion(int status) {
+                            // Spring still owns this exact connection until cleanup. The
+                            // following SELECT starts a new transaction on that backend.
+                            completed.add(status);
+                            sessions.add(db.queryForMap(state));
+                            String source = "SELECT id,last_checked_at FROM jobs.published_jobs";
+                            results.add(shortRead(source + " WHERE id=100001"));
+                            results.add(
+                                shortRead(
+                                    source + " WHERE id BETWEEN 100001 AND 100020 ORDER BY id"));
+                            results.add(shortRead(CHANGING_KEYS + " ORDER BY wanted.id"));
+                          }
+                        });
+                    if (abort) throw stop;
+                  });
+      if (abort) assertSame(stop, assertThrows(IllegalStateException.class, scan::run));
+      else scan.run();
+      assertEquals(
+          List.of(
+              abort
+                  ? TransactionSynchronization.STATUS_ROLLED_BACK
+                  : TransactionSynchronization.STATUS_COMMITTED),
+          completed);
+      assertEquals(2, sessions.size());
+      assertEquals(sessions.getFirst().get("pid"), sessions.getLast().get("pid"));
+      assertEquals("on", sessions.getFirst().get("selector"));
+      assertEquals("", sessions.getLast().get("selector"));
+      assertEquals(List.of(keys.subList(0, 1), keys, keys), results);
+    }
+  }
+
+  private List<ConfirmationProbe.Seen> shortRead(String sql) {
+    return db.query(
+        sql, (rs, n) -> new ConfirmationProbe.Seen(rs.getLong(1), rs.getTimestamp(2).toInstant()));
+  }
+
+  private static final String CHANGING_KEYS =
+      """
+      SELECT wanted.id,card.last_checked_at FROM generate_series(100001,100020) wanted(id)
+      CROSS JOIN LATERAL (
+        SELECT last_checked_at FROM jobs.published_jobs WHERE id=wanted.id LIMIT 1
+      ) card
+      """;
+
+  private void checkSmallPlans(StringBuilder out) {
+    String source = "SELECT id,last_checked_at FROM jobs.published_jobs";
+    var plans = new ArrayList<String>();
+    plans.addAll(explainBroad(out, "One", source + " WHERE id=?", 100001));
+    plans.addAll(explainBroad(out, "Range", source + " WHERE id BETWEEN ? AND ?", 100001, 100020));
+    plans.addAll(explainBroad(out, "Changing keys", CHANGING_KEYS));
+    for (String line : plans) {
+      if (line.contains("HashAggregate") || line.contains("Unique  ("))
+        assertTrue(line.contains("never executed"), line);
+      if (line.contains("Seq Scan on job_sources") && !line.contains("never executed"))
+        assertFalse(line.matches(".*actual rows=[0-9]{4,}.*"), line);
+    }
   }
 
   // Run only after both series. A preflight scan of the filled views would warm the fixture.
@@ -1660,22 +2052,31 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     var actual = java.util.regex.Pattern.compile("actual rows=([0-9.]+) loops=([0-9]+)");
     double rows = 0;
     int checks = 0;
+    int dormant = 0;
     for (String line : lines) {
       var match = actual.matcher(line);
       if (match.find()) {
         rows = Double.parseDouble(match.group(1)) * Long.parseLong(match.group(2));
       } else if (line.contains("(never executed)")) {
-        rows = 0;
+        rows = -1;
       }
       if (line.contains(".last_seen_at >=")) {
+        // 049 must leave the keyed alternative completely idle. A zero-row scan still fails.
+        if (rows == -1) {
+          dormant++;
+          continue;
+        }
         assertTrue(rows >= 100_000, "confirmation did not cover the fixture: " + line);
         checks++;
       }
     }
     assertEquals(expected, checks, "executed source confirmation filters");
+    assertEquals(expected == 2 ? 1 : 0, dormant, "unused keyed alternative");
   }
 
-  private List<String> checkOrdinaryPublication(
+  private record OrdinaryPlan(String sql, List<String> lines) {}
+
+  private OrdinaryPlan checkOrdinaryPublication(
       long user,
       JsonNode filters,
       MatchingJobs.Page first,
@@ -1690,7 +2091,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     long allocated = memory.getCurrentThreadAllocatedBytes();
     String sql;
     MatchingJobs.Page ordinary = null;
-    try (var gate = SqlGate.counter("FROM jobs.published_matching_jobs JOIN publication_keys")) {
+    try (var gate = SqlGate.counter(CandidateTransferProbe.SCAN)) {
       for (int i = 0; i < 4; i++) {
         clock.advance(Duration.ofSeconds(61));
         long start = System.nanoTime();
@@ -1723,11 +2124,12 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         status -> {
           db.execute("SET LOCAL enable_nestloop = off");
           db.execute("SET LOCAL enable_mergejoin = off");
+          db.execute("SET LOCAL naukri247.broad_candidates = 'on'");
           candidates.addAll(explainBroad(plans, "Ordinary candidates", sql, user, 100001));
         });
     java.nio.file.Files.writeString(
         java.nio.file.Path.of("target/surefire-reports/publication-ordinary.txt"), plans);
-    return candidates;
+    return new OrdinaryPlan(sql, candidates);
   }
 
   private void checkKeyedPublication() throws Exception {
@@ -2958,7 +3360,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
               "TRUNCATE jobs.ready_matching")) {
         clock.advance(Duration.ofSeconds(61));
         s.execute(damage);
-        try (var old = SqlGate.counter("FROM jobs.published_matching_jobs JOIN publication_keys")) {
+        try (var old = SqlGate.counter(CandidateTransferProbe.SCAN)) {
           var result = page(person, filters);
           assertEquals(Set.of("100001", "100002"), Set.copyOf(slugs(result)));
           assertEquals("Synthetic engineer", card(result, "100002").get("title"));
