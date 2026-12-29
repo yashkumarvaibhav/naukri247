@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"testing"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
@@ -180,12 +181,21 @@ func TestLeverSiblingRekeyAndExpiry(t *testing.T) {
 	cutoverExec(t, s, "DELETE FROM jobs.job_sources WHERE board_id=6")
 	leverVotes(t, s, 5)
 	requireWriterState(t, s, "SELECT NOT EXISTS (SELECT FROM jobs.expired_creation_counts)")
+	// cutover047 builds the owner store directly, without Open's hook.
+	var departing []Snapshot
+	s.SetPreDeleteHook(func(_ context.Context, snaps []Snapshot) error {
+		departing = append(departing, snaps...)
+		return nil
+	})
 	// Real expiry removes the last link before the canonical job.
 	cutoverExec(t, s, "UPDATE jobs.job_sources SET missed_runs=1 WHERE job_id=9")
 	result, err := s.ApplyBoard(t.Context(), ApplyInput{BoardID: 5, CompanyID: 1, Company: "Cutover",
 		Platform: platform.Lever, NotModified: true})
 	if err != nil || result.Expired != 1 {
 		t.Fatal(result, err)
+	}
+	if len(departing) != 1 || departing[0].JobID != 9 {
+		t.Fatalf("unexpected expiry snapshots: %v", departing)
 	}
 	requireWriterState(t, s, `SELECT (SELECT expired FROM jobs.expired_creation_counts
 			WHERE company_id=1 AND creation_day='2024-02-02')=1
