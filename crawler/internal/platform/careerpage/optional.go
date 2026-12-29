@@ -1,7 +1,6 @@
 package careerpage
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"net"
@@ -69,7 +68,7 @@ func (s Source) enrichCards(ctx context.Context, out *platform.Result, cards []j
 			s.retainCard(inline, card, unavailable)
 			continue
 		}
-		root, err := html.Parse(bytes.NewReader(body))
+		root, err := parseCareerHTML(body)
 		if err != nil {
 			s.retainCard(inline, card, false)
 			continue

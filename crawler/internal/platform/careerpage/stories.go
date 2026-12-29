@@ -1,0 +1,83 @@
+package careerpage
+
+import (
+	"bytes"
+	"regexp"
+
+	"golang.org/x/net/html"
+)
+
+var (
+	storyRegion    = regexp.MustCompile(`(?i)(?:^|[ _-])(?:employee|career|staff|team[-_ ]?member)[-_ ]*(?:career[-_ ]*)?(?:stor(?:y|ies)|spotlights?|journeys?|testimonials?)(?:[ _-]|$)`)
+	storyHeading   = regexp.MustCompile(`(?i)^(?:our )?(?:employee|career|staff|team member) (?:career )?(?:stor(?:y|ies)|spotlights?|journeys?|testimonials?)[:!]?$`)
+	storyAction    = regexp.MustCompile(`(?i)^(?:read|watch|discover|explore) (?:my|her|his|their|the|our) (?:full |career |employee )*(?:story|journey)\b`)
+	personalCareer = regexp.MustCompile(`(?i)\b(?:my (?:career )?journey (?:at|with|here|began|started)|i (?:joined|started (?:here|as)|began my career)|since i joined)\b`)
+	vacancyText    = regexp.MustCompile(`(?i)^(?:(?:key |job )?(?:responsibilities|requirements|qualifications|job description)\b|what you(?:['’]ll| will) (?:do|bring)|you will|we(?:['’]re| are) (?:hiring|looking for)|(?:open|current|available) (?:positions|roles|openings|jobs)\b)`)
+)
+
+// Remove editorial blocks before card discovery, grouping, date extraction and
+// detail fingerprints. A story can have the same heading and city as a job.
+// Merely ignoring its link would still let it borrow the page's Apply button.
+func parseCareerHTML(body []byte) (*html.Node, error) {
+	root, err := html.Parse(bytes.NewReader(body))
+	if err == nil {
+		stripStories(root)
+	}
+	return root, err
+}
+
+type storySignals struct {
+	label, personal, vacancy, action, removed bool
+	roles                                     int
+}
+
+// Carry a caption or first-person account only to its enclosing card. Never
+// discard a shared container with independent hiring evidence or the page
+// itself. A mention in the work (e.g. building a stories portal) is not a label.
+func stripStories(n *html.Node) storySignals {
+	var s storySignals
+	if ignored(n) {
+		return s
+	}
+	if n.Type == html.TextNode {
+		s.personal = personalCareer.MatchString(n.Data)
+		line := clean(n.Data)
+		s.label = storyHeading.MatchString(line)
+		s.vacancy = vacancyText.MatchString(line)
+		return s
+	}
+	for child := n.FirstChild; child != nil; {
+		next := child.NextSibling
+		c := stripStories(child)
+		s.label = s.label || c.label
+		s.personal = s.personal || c.personal
+		s.roles += c.roles
+		s.removed = s.removed || c.removed
+		s.vacancy = s.vacancy || c.vacancy
+		s.action = s.action || c.action
+		child = next
+	}
+	if n.Type != html.ElementNode || n.Data == "html" || n.Data == "body" || n.Data == "main" {
+		return s
+	}
+	if isHeading(n) || n.Data == "a" || n.Data == "button" || n.Data == "strong" {
+		label := visible(n)
+		s.label = s.label || storyHeading.MatchString(label) || storyAction.MatchString(label)
+		if s.roles == 0 && role.MatchString(label) {
+			s.roles++
+		}
+		s.action = s.action || applyButton.MatchString(label)
+	}
+	marked := storyRegion.MatchString(attr(n, "class")) || storyRegion.MatchString(attr(n, "id")) || storyHeading.MatchString(attr(n, "aria-label"))
+	// A nested story card may already have been removed. Drop its section
+	// caption too, so it cannot extend the preceding inline description.
+	caption := s.label && s.removed && s.roles == 0
+	if !s.vacancy && (marked || !s.action && (caption || s.roles == 1 && (s.label || s.personal))) {
+		n.Parent.RemoveChild(n)
+		return storySignals{removed: true}
+	}
+	if n.Data == "article" || n.Data == "section" || n.Data == "li" {
+		s.personal, s.label = false, false
+	}
+	return s
+}

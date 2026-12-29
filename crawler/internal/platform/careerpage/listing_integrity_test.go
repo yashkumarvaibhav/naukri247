@@ -115,6 +115,8 @@ func TestLocalStoryBoundaries(t *testing.T) {
 		<p>Responsibilities: Build a portal for employee career stories.</p><button>Apply</button></article>`
 	const title = `<h3>Software Developer</h3><p>Location: Mumbai</p>`
 	for _, story := range []string{
+		`<article>` + title + `<div><a href="/journal/7">Read her story</a></div></article>`,
+		`<div><span>Employee career story</span>` + title + `<p>Five years on the team.</p></div>`,
 		`<div class="career-stories"><div>` + title + `<p>I started here as an intern.</p></div></div>`,
 		`<article>` + title + `<p>My career journey started in testing.</p><a href="/journal/12">Read my story</a></article>`,
 		`<section><h1>Employee spotlight</h1>` + title + `<blockquote>I joined this team last year.</blockquote></section>`,
@@ -147,5 +149,51 @@ func TestStoryAmongRequiredLinks(t *testing.T) {
 	r = parse(t, "links", real+`<a href="/openings/2">Go Developer</a>`, details)
 	if !r.Truncated || !reflect.DeepEqual(r.Postings, want.Postings) {
 		t.Fatalf("required detail failure lost: %+v", r)
+	}
+}
+
+func TestVacancyWithEmployeeQuote(t *testing.T) {
+	const body = `<article><h3>Backend Developer</h3><p>Location: Pune</p>
+		<h4>Responsibilities</h4><p>Build our payment service.</p>
+		<blockquote>I joined as a trainee and grew with the team.</blockquote>
+		<button>Apply</button></article>`
+	r := parse(t, "page", body, nil)
+	if r.Truncated || len(r.Postings) != 1 || !strings.Contains(r.Postings[0].DescriptionPlain, "payment service") {
+		t.Fatal(r)
+	}
+}
+
+func TestStoryDoesNotSpendLastDetailOrClaimKnownID(t *testing.T) {
+	const role = "Backend Developer"
+	const path = "/openings/view?id=27"
+	const story = `<article class="employee-story"><h3>Backend Developer</h3>
+		<p>Location: Pune</p><a href="/openings/view?id=94">Read more</a></article>`
+	src := Source{Budget: new(DetailBudget)}
+	src.Budget.used.Store(MaxDetails - 1)
+	src.Remember("established", cardHost+path)
+	var saved platform.Posting
+	src.Known = func(p *platform.Posting) bool {
+		return saved.ListSignature != "" && p.ListSignature == saved.ListSignature
+	}
+	var reads int
+	for pass := range 2 {
+		r, err := src.read(board("page"), func(url string) ([]byte, error) {
+			if url == base {
+				return []byte(story + actionCard(role, path, "View details")), nil
+			}
+			if url != cardHost+path {
+				t.Fatal(url)
+			}
+			reads++
+			return []byte(fullRole(role)), nil
+		})
+		if err != nil || r.Truncated || len(r.Postings) != 1 || reads != 1 {
+			t.Fatalf("pass=%d reads=%d err=%v result=%+v", pass, reads, err, r)
+		}
+		p := r.Postings[0]
+		if p.SourceJobID != "established" || p.ApplyURL != cardHost+path || p.SharedApply || p.ListSignature == "" || p.NeedsDetail != (pass == 1) {
+			t.Fatalf("pass=%d posting=%+v", pass, p)
+		}
+		saved = p
 	}
 }

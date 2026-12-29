@@ -1,7 +1,6 @@
 package careerpage
 
 import (
-	"bytes"
 	"context"
 	"net/url"
 	"path"
@@ -428,7 +427,7 @@ func hasPageApply(parts []*section) bool {
 
 func (src Source) inline(ctx context.Context, body []byte, raw string, get loader) (platform.Result, error) {
 	var out platform.Result
-	root, err := html.Parse(bytes.NewReader(body))
+	root, err := parseCareerHTML(body)
 	if err != nil {
 		return out, platform.ErrInvalidPortal
 	}
@@ -588,7 +587,7 @@ func linkGroup(u *url.URL) string {
 }
 
 func jobLinks(body []byte, raw string) listing {
-	root, err := html.Parse(bytes.NewReader(body))
+	root, err := parseCareerHTML(body)
 	if err != nil {
 		return listing{}
 	}
@@ -825,7 +824,7 @@ func asideHasAction(root *html.Node) bool {
 }
 
 func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
-	root, err := html.Parse(bytes.NewReader(body))
+	root, err := parseCareerHTML(body)
 	if err != nil {
 		return false
 	}
