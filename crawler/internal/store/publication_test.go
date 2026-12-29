@@ -637,3 +637,32 @@ func TestRetainEarlierPublicationAcrossWeakerRepeat(t *testing.T) {
 		t.Fatal("original evidence lost on equal day", at, f)
 	}
 }
+
+func TestStoredPublicationTextDays(t *testing.T) {
+	defer publicationFailure(t)
+	st := testStore(t)
+	in := quillBoard(t, st, platform.Lever)
+	board := seed.Board{Company: in.Company, Platform: in.Platform, Domain: "quill.test", Token: "quill"}
+	a, b, c, d, e := quillJob(1, "Developer"), quillJob(2, "Designer"), quillJob(3, "Engineer"), quillJob(4, "Architect"), quillJob(5, "Analyst")
+	a.Plain = "Posted yesterday\nPosted on:\n\n- 21st July, 2024."
+	b.Plain = "Job ID: 2 | Published: 18/May/2024"
+	c.Plain = "Published 4 weeks ago"
+	d.Plain = "Posted on\n03-04-2024"
+	e.Plain = "Posted:\n21 July, 2024"
+	e.ApplyNorm = ""
+	applyQuill(t, st, in, a, b, c, d, e)
+	rows, err := st.StoredPublication(t.Context(), board, in.BoardID, 0, 5, false)
+	if err != nil || len(rows) != 5 {
+		t.Fatal(rows, err)
+	}
+	for _, r := range rows {
+		want := map[string]string{"1": "2024-07-21", "2": "2024-05-18"}[r.SourceJobID]
+		if want == "" {
+			if r.Status != "unsupported" || r.Fact != nil || r.Proposed != nil {
+				t.Errorf("unexpected evidence: %+v", r)
+			}
+		} else if r.Status != "fill" || r.Proposed == nil || r.Proposed.Format(time.DateOnly) != want || r.Fact == nil || r.Fact.Date != want || r.Fact.Precision != "day" || r.Fact.Source != "text.label" || r.Fact.Approximate || r.Fact.ObservedAt != "" {
+			t.Errorf("want %s for %s: %+v", want, r.SourceJobID, r)
+		}
+	}
+}

@@ -271,3 +271,13 @@ func TestRepeatedOpeningPublication(t *testing.T) {
 		t.Fatal(p)
 	}
 }
+
+func TestDescriptionDayBeforePublishedAge(t *testing.T) {
+	p := job{Title: "Data Engineer", JobNumber: "A-41", PublishedSinceDays: json.RawMessage("30"),
+		Description: "<p>Published on:</p><p>21st July, 2024.</p><p>Joining date: 2024-10-01</p>"}.posting("41", "https://acme.keka.com")
+	f := p.ResolveDate(time.Date(2024, 9, 1, 0, 0, 0, 0, time.UTC))
+	if f == nil || f.Approximate || f.Date != "2024-07-21" || f.Source != "label" || p.PostedAt == nil || p.SourceJobID != "41" || p.RequisitionID != "A-41" {
+		fmt.Printf("::error title=%s::Expected the job description day before the rounded age\n", t.Name())
+		t.Fatalf("%+v, %+v", p, f)
+	}
+}
