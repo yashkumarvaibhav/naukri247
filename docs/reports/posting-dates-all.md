@@ -2,6 +2,37 @@
 
 ## Progress
 
+### Bulk creation lower bounds from 6336cf09
+
+The test-only push `f45dbf2f` failed as expected in [crawler 52469688480](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52469688480).
+The command was `gh run watch 52469688480 --exit-status --interval 35`.
+`TestPartialJSONBulkCreation` sends six synthetic jobs through `crawl.Run`,
+ordinary conversion and the unmodified store. It checks independent stored
+identities, hashes, locations, skills and raw clocks before clearing live
+facts and copying the actual stamps into both private 048 snapshots.
+Actions reported that stored job 1 returned `shared_review`, `first_seen`
+and zero votes at the five-job assertion.
+
+Commit `c7e4473a` adds the reader proof. Commit `c0be2d19` gates writes
+and retains the bound. Commit `7d1b9164` extends the regression through
+undo and ordinary observation. To verify the combined revision, use
+`gh run list --commit "$(git rev-parse HEAD)"` and pass the numeric crawler
+run ID to `gh run watch` with `--exit-status --interval 35`.
+
+[Bulk creation review](#bulk-creation-review) reuses the existing opt-in
+and transaction. The reader fixture exercises the closed field set and
+competing claims. The PostgreSQL fixture checks separate IST days, a
+four-job window with outside support, stale response and stored evidence,
+a writer committing a source snapshot change while replay waits, atomic
+undo, fresh replay, ordinary repeat and loss of a vote through an
+independently verified publication.
+
+At this base the numbered LJ entries in SPEC end at LJ-13. The effective
+view and eligibility requirements are in §4, with visibility under LJ-1.
+Local work used only file editing, gofmt, Git and Actions metadata.
+All execution uses the existing crawler Actions workflow. No live evidence,
+repair, deployment or consumer change.
+
 ### Ordinary JSON landing verification from 4ab2f1db
 
 The test-only push `8856e21a` failed in [crawler 52432996366](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52432996366).
@@ -218,7 +249,8 @@ Both the view and preview use `jobs.creation_day_counts`. With five creations,
 losing one job leaves four live contributions and one retained contribution.
 All four remain online-since only. Deliberately undoing a mistaken creation
 on a different surviving job then leaves three live and one retained contribution.
-The remaining three no longer meet the threshold. A stronger posting similarly
+The remaining three no longer meet the threshold. An explicit
+[bulk creation bound](#bulk-creation-review) survives that change. A stronger posting similarly
 removes the corrected job from creation-only membership. A guarded undo still
 refuses to restore a job that itself expired.
 
@@ -418,7 +450,7 @@ An unchanged fresh review and replay creates no further batch.
 Only directly identified, single-source legacy JSON rows with concordant
 stored identity, URL, hashes and stamps can change. The ordinary individual-link case
 requires a unique direct ID, matching
-title and normalized application URL. Shared destinations require one of the two proofs below. A synthetic ID, missing title or job,
+title and normalized application URL. Shared destinations require one of the proofs below. A synthetic ID, missing title or job,
 contradictory publication fields, values masked by field normalization, a date after discovery or a
 divergent source stays unresolved.
 Check days on the India calendar and instants against both original
@@ -443,7 +475,7 @@ both equal the configured public careers address (`tenant`). The list
 endpoint is `token`. Never look up a job by the landing page, assign the
 page’s date, fetch another page or populate the normalized identity.
 
-Both cases require a unique direct publisher key on the selected board,
+All cases require a unique direct publisher key on the selected board,
 one source on the canonical job, matching titles and locations, and a
 reproducible description and posting hash. Review inspects the winning
 list before deduplication. A repeated object member anywhere in the
@@ -477,6 +509,42 @@ proof concerns the reviewed response and the retained posting. It cannot
 recover an earlier payload, certify a publisher's key history or measure
 live coverage. If conversion, extraction or calibration differs enough
 to change the hash, the row stays unresolved.
+
+#### Bulk creation review
+
+The additional shared-page case requires a literal top-level `id` with
+a canonical, independent UUID v4 and standard variant. Reject extra
+row members, even null ones. Require non-placeholder strings for
+`title`, `department`, `location`, `description`, `requirements`, `jobType`,
+`slug`, `benefits` and `salaryRange`. Require `status` equal to `ACTIVE`,
+boolean `isActive` true, and explicit nulls for `closingDate`, `deletedAt`
+and `createdById`. There can be no requisition or link field. An additional
+UUID claim anywhere in the response, even on a rejected row, blocks proof.
+The slug and descriptive metadata cannot establish identity. The same
+converted content, location and skill checks as the ordinary fallback apply.
+
+Only `createdAt` can supply the exact zoned RFC3339 instant. Require
+lossless comparison at PostgreSQL precision. The optional `updatedAt`
+must repeat the identical string, even when a different spelling would
+represent the same instant. It never supplies evidence. This exception
+does not extend to any other proof.
+
+Before projecting catalogue totals, group only independently eligible
+new confirmations in the reviewed window by employer and IST day.
+Require `jobs.creation_day_threshold()` distinct canonical IDs, currently
+five. Four remain withheld even with outside, expired or already verified
+votes. Short groups return `insufficient_evidence`. Replay recomputes
+the groups after acquiring the writer lock.
+
+Store `kind=online_since` with creation provenance on both rows. Preserve
+the raw instant and UTC search day. Ordinary creation observations cannot
+promote the bound. A stronger independent publication can replace it.
+If the group shrinks, `creation_cluster` can become false while the
+remaining bounds still display **Online since at least**. Both publication
+and effective instants stay NULL and all three eligibility flags stay
+false. This requires the final 048 `date_kind` expression. An installation
+already recording an earlier 048 will skip it. Do not use this path
+there without a separately authorized migration decision.
 
 ## Verification
 
