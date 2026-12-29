@@ -125,6 +125,15 @@ func scopeCases(local bool) []scopeCase {
 	add(Loc{Text: "APAC and Japan remote excluding India"}, "india", "drop")
 	add(Loc{Text: "Worldwide or hybrid in France"}, "worldwide", "drop")
 	add(Loc{Text: "Remote APAC or Australia", Country: "AU"}, "apac", "drop")
+	for _, text := range []string{
+		"Remote - time zones: Europe and APAC", "Remote - time zones: EMEA / Asia",
+		"Remote - Europe and Asia timezones only", "Remote - timezones across APAC & Americas",
+	} {
+		add(Loc{Text: text}, "apac", "apac")
+	}
+	for _, text := range []string{"Remote - European time zones", "Remote - American timezones", "Remote - Pacific time zone", "Remote - Australian time zones"} {
+		add(Loc{Text: text}, remote, "drop")
+	}
 	return rows
 }
 
@@ -159,7 +168,7 @@ func TestPlaceScopeComparison(t *testing.T) {
 		}
 	}
 	// Keep the published comparison totals in sync when adding cases.
-	if checked != 388 || changes != 81 {
+	if checked != 404 || changes != 85 {
 		t.Errorf("comparison against b040d921: %d changes in %d cases, review docs/reports/place-scope.md", changes, checked)
 	}
 }

@@ -2,13 +2,18 @@
 
 ## Progress
 
+Pushed `574b9bed` for the first 388 cases. Added eight more synthetic labels
+before refining the time-zone rule. These cover the “time zones” prefix,
+a shared list ending in “only”, and regions whose adjectives can otherwise fall
+through to the employer default. The comparison checks both employer countries.
+
 Tests-first `afd149ea755a43b7a2c9227ec727cc540021fb26` failed in
 [52638504957 · crawler / other](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52638504957/job/162894126556).
 `TestPlaceScopeComparison` found 131 differences against main in 388 cases,
 including dropped “Remote - Japan or APAC”. `TestJoinedRemoteScope` lost
 “APAC or Singapore (Remote)” and “Hybrid or Worldwide”. All main outcomes
 matched the temporary witness. Removed it after verification. The fix handles
-region lists, shared time-zone labels and joined modes. Awaiting CI.
+region lists, shared time-zone labels and joined modes.
 
 Resumed at `cbca2549` for joined region and country names, regional time zones
 and worldwide work modes. Added synthetic tests first. The comparison includes
