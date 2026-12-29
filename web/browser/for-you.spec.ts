@@ -1,4 +1,5 @@
 import type { Page, Request, TestInfo } from "@playwright/test";
+import { confirmationFixture } from "./confirmation-fixture.ts";
 import { isolatedSession } from "./auth-fixture.ts";
 import { expect, onlyLoopback, test } from "./ci-test.ts";
 
@@ -647,17 +648,32 @@ test("For you shows the check note and excludes unchecked roles from its match c
     },
   });
   expect(saved.status(), await saved.text()).toBe(200);
-  await page.goto("/jobs");
-  await page.getByRole("button", { name: "For you", exact: true }).click();
-  const cards = page.locator("[data-match-cards] .card");
-  const aged = cards.filter({ has: page.getByRole("heading", { name: "Platform Engineer", exact: true }) });
-  const fresh = cards.filter({ has: page.getByRole("heading", { name: "Sr Software Engineer", exact: true }) });
-  await expect(aged.locator(".last-checked")).toHaveText("Last checked 4 days ago");
-  await expect(fresh).toBeVisible();
-  await expect(fresh.locator(".last-checked")).toHaveCount(0);
-  await expect(cards).toHaveCount(2);
-  await expect(page.locator("[data-match-count]")).toHaveText("2 matches");
-  await expect(cards.filter({ hasText: "Unchecked Fixture" })).toHaveCount(0);
+  const { seed, midnight } = confirmationFixture();
+  // Same connected rows and account on both reads. Only the browser clock advances.
+  for (const [read, label] of [
+    [midnight - 1, "Last checked 4 days ago"],
+    [midnight, "Last checked 5 days ago"],
+  ] as const) {
+    await page.clock.setFixedTime(new Date(read));
+    await page.goto("/jobs");
+    const response = page.waitForResponse(r => matching(r.request()));
+    await page.getByRole("button", { name: "For you", exact: true }).click();
+    const result = await response;
+    expect(result.status()).toBe(200);
+    const { jobs } = await result.json() as { jobs: { slug: string; lastCheckedAt: string }[] };
+    for (const id of ["9001", "9002"] as const) {
+      expect(jobs.find(job => job.slug === id)?.lastCheckedAt).toBe(seed[id]);
+    }
+    const cards = page.locator("[data-match-cards] .card");
+    const aged = cards.filter({ has: page.getByRole("heading", { name: "Platform Engineer", exact: true }) });
+    const fresh = cards.filter({ has: page.getByRole("heading", { name: "Sr Software Engineer", exact: true }) });
+    await expect(aged.locator(".last-checked")).toHaveText(label);
+    await expect(fresh).toBeVisible();
+    await expect(fresh.locator(".last-checked")).toHaveCount(0);
+    await expect(cards).toHaveCount(2);
+    await expect(page.locator("[data-match-count]")).toHaveText("2 matches");
+    await expect(cards.filter({ hasText: "Unchecked Fixture" })).toHaveCount(0);
+  }
 });
 
 test("All jobs scores the same opening as For you and keeps its own page and filters", async ({ page, request }, info) => {
