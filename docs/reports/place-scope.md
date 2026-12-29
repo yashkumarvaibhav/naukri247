@@ -2,10 +2,13 @@
 
 ## Progress
 
-Merged `origin/main` (`b040d921`) into `task/place-scope` at `35e595e0` → merge `df6bb0de` (seed enrollments only).
-Pushed failing review regressions next (home-based / repeated world wording, combined alternatives,
-bare remote beside a foreign office, Mexico and US office towns with hyphen and spacing variants).
-Implementation and RulesVersion bump still open. Work stays in `crawler/internal/filter` and docs.
+Merged `origin/main` (`b040d921`) into `task/place-scope` at `35e595e0` → merge `df6bb0de`.
+Failing review regressions `06e754c2` — [run 52632975498](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52632975498),
+job `crawler / other` (162875852157). Failures: `TestHomeBasedAndRepeatedWorldWording`,
+`TestWorldwideOrIndiaBesideForeignOffice` (combined `/` alternatives),
+`TestBareRemoteBesideForeignOffice` (employer fallback with London/Guadalajara/Cupertino),
+`TestMexicoAndUSOfficeTowns` (unknown-location keep for those towns under `local=true`).
+Filter fix + RulesVersion 6→7 pushed next. Work stays in `crawler/internal/filter` and docs.
 
 Final prior code c4cacdd passed all six crawler jobs in [run 52068027320](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52068027320).
 Watched with `gh run watch 52068027320 --interval 25 --exit-status` and verified headSha and conclusion with `gh run view`.
@@ -18,27 +21,50 @@ CR-3 and CR-4 govern refresh and detail selection. CR-6 title rules are unchange
 ## Decision
 
 Interpret “anywhere” with its qualifier. Match a complete unrestricted work location for
-worldwide scope. Reject known foreign places before the Indian employer fallback.
-Keep unrecognised locations at Indian employers flagged unknown. Resolve shared names
-against their own country's evidence. Test each eligible alternative alongside a foreign
-onsite location in both orders. The foreign vocabulary is finite and supplies no inferred
-country codes for cities.
+worldwide scope, including home-based wording, repeated global/anywhere tokens, and a
+remote-work suffix. Split `/;|` alternatives so one worldwide or Indian place can keep the
+posting beside a foreign office without treating a building name as worldwide. A bare
+remote marker beside a recognised foreign office does not use the Indian employer fallback.
+Normalise hyphens, spaces and letter case before the foreign-place vocabulary. Reject known
+foreign places before the Indian employer fallback. Keep unrecognised locations at Indian
+employers flagged unknown. Resolve shared names against their own country's evidence.
+Test each eligible alternative alongside a foreign onsite location in both orders. The
+foreign vocabulary is finite and supplies no inferred country codes for cities.
 
 ## Stored listings
 
-RulesVersion advances once from 5 to 6. In `crawler/internal/crawl/run.go`, the version
-comparison near line 734 suppresses the previous ETag on refresh. The list loop near
-line 1055 calls postingPlace before detail selection. A rejected stored source goes through
-remember and `crawler/internal/crawl/convert.go:107` (scopeUpdate replaces geography).
+RulesVersion advances once from 6 to 7 on this review fix (earlier place-scope work used 5→6).
+In `crawler/internal/crawl/run.go`, the version comparison near line 734 suppresses the
+previous ETag on refresh. The list loop near line 1055 calls postingPlace before detail
+selection. A rejected stored source goes through remember and
+`crawler/internal/crawl/convert.go:107` (scopeUpdate replaces geography).
 The filter performs no I/O. Existing list and detail budgets still apply.
 
-**Open** — In `crawl/run.go:824–842`, ownPage.Known replaces unchanged list locations
-with previously derived scope, cities and country codes. A stored “Remote worldwide”
-alone cannot reveal an original “Anywhere in UK”. For parity, pass through the original
-list evidence or replay the stored raw place fields before restoring derived values,
-preserving genuine detail-only India evidence. If neither source retains the original
-text, the filter cannot recover that restriction. No reader, crawl or store changes here.
-This is a code-path review. No live job, database, or production verification.
+### Own-page unchanged listing (code-path review)
+
+In `crawl/run.go:824–842`, `ownPage.Known` clears the list row's places when the stored
+list signature matches, then rebuilds `p.Locations` from derived fields only:
+`Remote ` + `SourceInfo.RemoteScope`, each string in `SourceInfo.Locations` (canonical
+cities), and each `SourceInfo.CountryCodes` entry. `Workplace` is restored from
+`WorkMode`. No title change.
+
+Still available for that re-check: derived remote scope, canonical cities, country codes,
+and work mode from `KnownSources`. The crawl also writes joined list place text into
+`jobs.job_sources.raw_location` via `ApplyInput.RawLocations` (`run.go` ~1040–1046,
+`store/apply.go`), including rejected rows.
+
+Lost on the unchanged own-page path: the original list wording (for example
+“Anywhere in UK”, a building name, or a slash-separated foreign office).
+`KnownSources` does not load `raw_location`, and `ownPage.Known` discards the fresh list
+`Locations` before CR-5 runs. A stored “Remote worldwide” alone cannot reveal that
+restriction.
+
+Smallest safe follow-up outside the filter (not done here): load `raw_location` into
+`SourceInfo` in `KnownSources`, and in `ownPage.Known` prefer that original text (or the
+untouched list `Locations`) when re-running CR-5, while still merging any detail-only
+Indian cities/country codes that the list never carried. If a row has no raw text and the
+list was already overwritten, the filter cannot recover the restriction. No live job,
+database, or production verification.
 
 ## Verification
 
@@ -55,6 +81,7 @@ and numbered gh run watch. No local build or test.
 | 8d8617f | `gh run watch 52060720139 --interval 20 --exit-status` | Tests-only change failed at test |
 | f044609 | `gh run watch 52061709519 --interval 30 --exit-status` | Failed at test |
 | 6783324 | `gh run watch 52062781911 --interval 30 --exit-status` | Failed at test |
+| 06e754c2 | `gh run watch 52632975498 --interval 25 --exit-status` | Review regressions failed at `crawler / other` |
 
 Static review after the first implementation found a remote address could fall back
 to employer location when the building name contained a compound word. Commit

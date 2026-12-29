@@ -629,14 +629,17 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   India-based or a structured field says India. Prefer structured location/country fields over text. Normalise
   cities (Bangalore→Bengaluru, Gurgaon→Gurugram, Bombay→Mumbai, New Delhi/Delhi NCR→Delhi NCR, …). Postings with
   **no location at all** from an India-based company are kept with `location_unknown = true` (see SF-6).
-  **Place scope (rules v6).** Evaluate each listed place independently. One Indian place or one
-  remote alternative open to India suffices. A limit after “anywhere” governs eligibility, including
-  comma-separated limits. India and APAC/Asia qualify. A narrower foreign region does not.
-  Worldwide scope requires an unrestricted work location statement. “Global” and “world” inside
-  an office, company, park or street name supply no worldwide evidence. Recognised foreign cities,
-  states and countries block the employer fallback even without a work-mode word. Prefer an Indian
-  place of the same name unless its country identifies a foreign location. Unrecognised or misspelled
-  locations at Indian employers retain the unknown-location fallback.
+  **Place scope (rules v7).** Evaluate each listed place independently, including `/;|`
+  alternatives inside one combined place field. One Indian place or one remote alternative open to
+  India suffices. A limit after “anywhere” governs eligibility, including comma-separated limits.
+  India and APAC/Asia qualify. A narrower foreign region does not. Worldwide scope requires an
+  unrestricted work location statement, including home-based wording, repeated global/anywhere
+  tokens, and a remote-work suffix. “Global” and “world” inside an office, company, park or street
+  name supply no worldwide evidence. Recognised foreign cities (including common Mexico and US
+  office towns, after hyphen/spacing normalisation), states and countries block the employer
+  fallback even without a work-mode word, including a bare remote marker beside that office.
+  Prefer an Indian place of the same name unless its country identifies a foreign location.
+  Unrecognised or misspelled locations at Indian employers retain the unknown-location fallback.
   Apply the same rules to original list locations for new and stored jobs before detail selection.
   A scope change alone requires no additional detail request.
   An explicit on-site location in a non-India country is dropped before that company-India guess, including
