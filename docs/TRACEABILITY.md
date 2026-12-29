@@ -25,6 +25,7 @@ The local follow-up uses the revised 048 from `fd4790a`. The following coverage 
 
 | Requirement | Implementation | Synthetic evidence |
 |---|---|---|
+| LJ-14, MA-6/7/9/14/15, RL-4, SF-4/5 | `MatchingJobsRead.CandidateArrays` reuses each equal adjacent text array only within one candidate scan. SQL, snapshot, date and permission gates are unchanged. | `JobsIntegrationTest.candidateScanReusesRepeatedArrayValuesAndPreservesPerJobFacts` compares eleven openings with point reads in both modes. Failed on distinct strings in 52464420173. At `df6e82c8`, 52465378241 passed all 374 JUnit tests including both judge checks, cap and full ordered parity. Ready 1,027 ms and ordinary 2,134 ms before confirmation backfill. [Plans and post-backfill limitation](reports/posting-dates-view-cost.md#api-candidate-read-follow-up) |
 | CR-6/7/17, LJ-1/11/14, RL-4, MA-6/9 | 048 `published_job_dates` evaluates 032/040 visibility and statement-time source membership independently of matching readiness | `TestPublicationVisibility` compares IDs and multiplicity through expiry and policy changes. `broadReadyPublicationBudget` and `checkOrdinaryPublication` compare both paths and keyed plans. [Plans, parity and limits](reports/posting-dates-view-cost.md) at `b837b7d5`. Crawler passed. Ready median 1,331.5 ms passed. API failed the 27 ms judge delta against 20 ms. |
 
 ### Publication performance · 2026-12-29

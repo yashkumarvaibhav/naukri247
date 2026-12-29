@@ -2,8 +2,177 @@
 
 ## Progress
 
-**Ready passed at 1,331.5 ms. API CI remains red.** Both implementation
-rounds are used. Stop here. At `b837b7d58b53b0bb90d0501793ebe2c2c5db05d9`,
+**[API 52465378241](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52465378241)
+passed all 56 steps and 374 JUnit tests on the first attempt.** This includes
+API login isolation, packaging, connected browser and outage checks. Ready median was
+1,027 ms, ordinary 2,134 ms and judge overhead −6 ms / +1 ms. This run
+measured before confirmation backfill. Consistency after backfill remains
+unverified. See the plan comparison below.
+
+### API candidate read follow-up
+
+Started with a clean `task/posting-dates-view-cost` at
+`0f052546aaf8a84792de30bc6a17455ffd07a3c9`. Only documentation differed from
+the code in both attempts of API 52440453236 at `b837b7d58b53b0bb90d0501793ebe2c2c5db05d9`.
+Each had one failure in 373 tests, with zero errors or skips.
+[Attempt 1](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52440453236/attempts/1)
+missed the first judge check.
+[Attempt 2](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52440453236/attempts/2)
+([artifact 18112077641](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52440453236/artifacts/18112077641))
+passed both judge checks but missed the ready median. Neither run established
+consistent compliance. All times below are milliseconds.
+
+| Run | Ready in call order | Median | ID scan / statements | Four calls allocated bytes |
+|---|---|---:|---:|---:|
+| 52440453236 / 1 | 1486, 1394, 1269, 1131 | 1331.5 | 1132 / 6 | 2,347,003,704 |
+| 52440453236 / 2 | 2292, 1912, 1856, 1859 | 1885.5 | 1752 / 9 | 2,308,602,360 |
+| 52463368067 | 1366, 1114, 1065, 1055 | 1089.5 | 964 / 6 | 2,341,046,696 |
+| 52464420173 | 2445, 1839, 1875, 1798 | 1857 | 1680 / 9 | 2,346,976,352 |
+| 52465378241 | 1242, 1033, 1021, 991 | **1027** | 872 / 6 | 1,353,417,424 |
+
+| Run | Ordinary in call order | Median | Four calls allocated bytes | SQL | One / twenty IDs |
+|---|---|---:|---:|---:|---:|
+| 52440453236 / 1 | 2933, 2894, 2823, 2829 | 2861.5 | 2,346,861,744 | 1988.435 | 0.332 / 0.557 |
+| 52440453236 / 2 | 4674, 4621, 4600, 4620 | 4620.5 | 2,308,459,816 | 3161.416 | 0.388 / 0.811 |
+| 52463368067 | 2250, 2259, 2256, 2271 | 2257.5 | 2,346,401,768 | 1583.532 | 0.326 / 0.469 |
+| 52464420173 | 4714, 4678, 4670, 4616 | 4674 | 2,346,834,088 | 3172.768 | 0.373 / 0.782 |
+| 52465378241 | 2125, 2142, 2137, 2131 | **2134** | 1,387,876,168 | 1566.504 | 0.297 / 0.431 |
+
+| Run | Listed control | Ready SQL | Evidence keys | Companion | Nested loops allowed | Sort estimate / width |
+|---|---:|---:|---:|---:|---:|---:|
+| 52440453236 / 1 | 89.241 | 735.920 | 516.791 | 374.703 | 746.579 | 9,322,343 / 331 |
+| 52440453236 / 2 | 158.207 | 1147.768 | 844.091 | 610.607 | 1175.252 | 9,335,576 / 358 |
+| 52463368067 | 86.249 | 699.499 | 510.003 | 350.183 | 769.997 | 9,325,358 / 383 |
+| 52464420173 | 130.587 | 1161.016 | 845.945 | 603.371 | 1143.340 | 9,331,891 / 331 |
+| 52465378241 | 87.084 | 683.614 | 500.747 | 343.818 | 771.668 | 9,326,363 / 383 |
+
+Both prior ready plans hashed the narrow keys and sorted 100,000 joined rows
+by publication key and ID descending before LIMIT. Each external merge used
+22,928 KiB. Ready temp blocks read/written were 3,354/3,775, including
+488/902 below the sort. Ordinary had the same final spill, width 399 and
+12,903/13,324 temp blocks. Its separate matching view still scanned 17 boards
+100,001 times. Attempt 2 ordinary SQL alone exceeded the 3 s service target.
+A narrow sort followed by fetching facts would need another join and an order
+guarantee. Limiting the dates before matching would drop eligible replacements.
+
+The keys plans exceeded their companion controls by 142.088 and 233.484 ms.
+Ready SQL exceeded the keys plans by 219.129 and 303.677 ms including the
+matching scan, join and wide sort. The separate unscored ID scans took 396
+and 604 ms longer than ready SQL, including transaction setup, watermark,
+transfer, row conversion and collection. These differences are indications
+of scale only. The plans are separate executions with node timing disabled.
+Even listed control varied by 77%. No isolated sort, key or JDBC latency
+can be inferred. The verification statement counter spans threads.
+
+| Run | 20k ordinary / ready pages | Candidate scans off / on | Seek / Browse | 100,005 ready | Meaning / role / combined extra | Judge page 1 off / on (extra) | Page 16 off / on (extra) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 52440453236 / 1 | 529 / 208 | 476 / 186 | 10 / 325 | 1104 | 16 / 18 / 36 | 508 / 535 (+27) | 8 / 9 (+1 measured only) |
+| 52440453236 / 2 | 887 / 360 | 818 / 312 | 19 / 557 | 1823 | 46 / 7 / 38 | 923 / 917 (−6) | 14 / 16 (+2) |
+| 52463368067 | 473 / 239 | 403 / 177 | 10 / 237 | 1233 | 13 / 19 / 21 | 440 / 442 (+2) | 9 / 10 (+1) |
+| 52464420173 | 967 / 369 | 829 / 298 | 14 / 579 | 1837 | 23 / 48 / — | — | — |
+| 52465378241 | 492 / 230 | 377 / 174 | 11 / 238 | 1123 | 12 / 11 / 21 | 454 / 448 (−6) | 9 / 10 (+1) |
+
+Judge uses the minima of six alternating samples per arm with combined scoring.
+Both pages have a 20 ms limit. Attempt 1 failed before asserting page 16.
+The 20k ordinary page missed 800 ms on attempt 2.
+
+#### Regression and one implementation
+
+- [API 52463368067](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52463368067)
+  at `366d4c7e4b1f6c0fb741f9e1aff92680b30a7099`
+  ([artifact 18120169107](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52463368067/artifacts/18120169107))
+  had 373 passes and one setup failure in my new test. I assumed the matching
+  suite could see the eleven seed jobs. It saw zero. The smaller benchmark had
+  20,005 rows instead of 20,029 and the ordinary plan never ran its board scan.
+  Its lower times cannot be used as evidence of a speedup.
+- Moved the regression to `JobsIntegrationTest`, which already installs those
+  rows in `@BeforeAll`, and applied the formatter wrap. No seed changes.
+  [API 52464420173](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52464420173)
+  at `61fd9ae6e9ab46bb58fa9cefeed70c0ce43eb7f7`
+  ([artifact 18122100444](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52464420173/artifacts/18122100444))
+  passed 371 of 374 tests. Point reads matched, then the new regression found
+  two distinct decoded Gurugram strings for jobs 9018 and 9019. The other
+  failures were the 1,857 ms ready median and +48 ms role overhead against
+  25 ms. The latter stopped combined and both judge checks. This run again had
+  20,029 rows and 100,001 ordinary board scans.
+- [API 52465378241](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52465378241)
+  at `df6e82c8f582ddebb26e7b6e70548e115f9e9bc2` is the only implementation run.
+
+`MatchingJobsRead.candidates` keeps at most four previous array values, one
+each for subdomains, locations, required skills and preferred skills. For
+each column it compares the complete PostgreSQL text representation, including
+element order and escaping. A change goes through the existing typed JDBC
+array reader and frees the SQL array. SQL null clears that column. The opening
+constructor still cleans and copies the lists. A scan owns the map and discards
+it on return. A different result set, page, alert or point read cannot reuse it.
+Changing arrays incur an extra string read. Benefit depends on adjacent
+repetition and the driver's text conversion cost.
+
+No SQL changed. The same repeatable-read choice and watermark, visibility and
+tracker gates, posting and discovery boundaries, eligibility, hard filters,
+evidence order, numeric tiebreak and cap plus one still run. Only row conversion
+after the limit changed. All scalar values including posting, level, experience
+and text version are still read per job. No changes to grants, settings,
+fixtures, benchmarks, scoring, judge or snapshot handling.
+
+#### What the green JUnit result proves
+
+[Artifact 18121351874](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52465378241/artifacts/18121351874)
+has 374 passes, no errors, failures or skips. The new regression compared all
+eleven openings and text versions against the independent point reader in
+both configured modes with combined off and on. The two pages matched across
+paths and all 40 slugs matched both original attempts. Each timed search still
+issued one candidate statement. Both paths returned all 100,000 distinct jobs
+in canonical membership and LJ-14 order. Five edits in 100,005 jobs still
+left 100,000 ranked with 200000 first. Date windows, fallback, permissions,
+alerts, digest and recorded searches passed. Neither keyed plan scanned the
+full source table. Both judge assertions ran. The negative difference on
+page 1 is within run variation. The 20k retained vector and table delta was
+9.7 MB, with reload and 64 lists at 34.10 MB or 34.00 MB combined.
+
+**The benchmark database state varied across runs.** In 52465378241 and
+52463368067, the plans show zero rows in `last_checked_backfill`. The ready
+confirmation scan and ordinary lateral board scan both say `never executed`.
+Both smaller cases had 20,005 rows. In both supplied attempts and 52464420173,
+the ready confirmation scan saw 100,003 sources and ordinary executed 100,001
+board scans. This is consistent with suite ordering. `JobsIntegrationTest`
+installs the seed and inserts the backfill marker. The matching benchmark
+fills around existing rows. No fixture, ordering or timing changes were made
+to control this variation.
+
+The closest comparison is 52463368067 to 52465378241. Both used the same
+pre-backfill branch and nearly equal controls. Ready and ordinary allocated
+42.2% and 40.9% fewer bytes over four calls. These are cumulative allocations,
+including garbage, not retained heap. Ready median fell 62.5 ms, ordinary
+123.5 ms and verification 92 ms across different runners. The final ready
+and ordinary hash joins still sorted wide rows, spilled 22,928 KiB each and
+used 3,354/3,775 and 12,903/13,324 temp blocks respectively. No evidence of a
+cheaper sort or publication expression. The post-backfill budgets remain
+unproven on this implementation, especially ordinary SQL and judge variance.
+No further implementation or rerun.
+
+#### Follow-up verification
+
+Pushed each revision with `git push origin HEAD:refs/heads/task/posting-dates-view-cost`.
+Used `gh api` for attempt metadata, run IDs by SHA and artifact ZIPs in memory,
+and `gh run view` to verify heads and conclusions. Watched with numeric IDs only.
+
+```sh
+gh run watch 52463368067 --interval 30 --exit-status
+gh run watch 52464420173 --interval 30 --exit-status
+gh run watch 52465378241 --interval 30 --exit-status
+```
+
+Local watchers lagged after Actions reported completion. Used the completed
+run metadata and JUnit artifacts to verify outcomes. Both changed Java
+files match the [CI formatter output](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52465378241/artifacts/18120998282).
+Same Actions verification command and diagnostic files as below. Local checks
+were limited to source, Git and reading the synthetic Actions evidence.
+Final report and traceability changes are documentation only.
+
+### Earlier visibility work
+
+At `b837b7d58b53b0bb90d0501793ebe2c2c5db05d9`, the first attempt of
 [API 52440453236](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52440453236)
 had 372 passes, one failure, no errors and no skips in 373 JUnit tests.
 The first-page judge comparison cost 27 ms against 20 ms.
