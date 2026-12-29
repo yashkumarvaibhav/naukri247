@@ -13,6 +13,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Supplier;
@@ -27,7 +28,8 @@ record CandidateTransferProbe(
     long user,
     List<Long> ids) {
   private static final int LIMIT = MatchingJobs.CANDIDATE_CAP + 1;
-  private static final String SCAN = "FROM jobs.published_matching_jobs JOIN publication_keys";
+  static final String SCAN = "FROM jobs.published_matching_jobs) visible";
+  private static final String CLOCK = "SELECT statement_timestamp()";
 
   void measure(Statement fixture, Supplier<MatchingJobs.Page> search) throws Exception {
     var out = new StringBuilder();
@@ -58,10 +60,9 @@ record CandidateTransferProbe(
 
   // Partition a single real first page at a time. Do not subtract clocks from other runs.
   private void service(Supplier<MatchingJobs.Page> search, StringBuilder out) {
-    String watermark = "SELECT statement_timestamp(), COALESCE";
     for (int sample = 0; sample < 2; sample++) {
-      try (var mark = SqlGate.timestamp(watermark, false);
-          var marked = SqlGate.timestamp(watermark, true);
+      try (var mark = SqlGate.timestamp(CLOCK, false);
+          var marked = SqlGate.timestamp(CLOCK, true);
           var query = SqlGate.timestamp(SCAN, false);
           var fetched = SqlGate.timestamp(SCAN, true);
           var seek = SqlGate.timestamp("WITH ORDINALITY AS ranked(id, ord)", false)) {
@@ -76,7 +77,7 @@ record CandidateTransferProbe(
         out.append(
             String.format(
                 Locale.ROOT,
-                "service_ms total=%.3f before=%.3f watermark=%.3f setup=%.3f"
+                "service_ms total=%.3f before=%.3f clock=%.3f setup=%.3f"
                     + " execute=%.3f through_rank=%.3f page=%.3f%n",
                 ms(end - start),
                 ms(mark.mark() - start),
@@ -111,14 +112,14 @@ record CandidateTransferProbe(
     assertEquals(ids, keys.stream().map(Key::id).toList());
     for (int round = 1; round <= 3; round++) {
       out.append("round=").append(round).append('\n');
-      String watermark = actual(keys, out);
+      String clock = actual(keys, out);
       try (var c = db.getDataSource().getConnection()) {
         c.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
         c.setReadOnly(true);
         c.setAutoCommit(false);
         try (var s = c.createStatement()) {
-          out.append("watermark plan\n");
-          try (var plan = s.executeQuery("EXPLAIN (ANALYZE, BUFFERS, TIMING OFF) " + watermark)) {
+          out.append("snapshot clock plan\n");
+          try (var plan = s.executeQuery("EXPLAIN (ANALYZE, BUFFERS, TIMING OFF) " + clock)) {
             while (plan.next()) out.append(plan.getString(1)).append('\n');
           }
           s.execute("SET LOCAL enable_nestloop = off");
@@ -147,8 +148,8 @@ record CandidateTransferProbe(
   // A real scan, including transaction, watermark and Spring callbacks. The execute interval
   // ends when JDBC returns its first block. The tail still includes all later fetches.
   private String actual(List<Key> keys, StringBuilder out) {
-    try (var mark = SqlGate.timestamp("SELECT statement_timestamp(), COALESCE", false);
-        var marked = SqlGate.timestamp("SELECT statement_timestamp(), COALESCE", true);
+    try (var mark = SqlGate.timestamp(CLOCK, false);
+        var marked = SqlGate.timestamp(CLOCK, true);
         var query = SqlGate.timestamp(SCAN, false);
         var fetched = SqlGate.timestamp(SCAN, true)) {
       int[] count = {0};
@@ -165,18 +166,20 @@ record CandidateTransferProbe(
               });
       long end = System.nanoTime();
       assertEquals(sql, query.statement());
+      assertEquals(Collections.max(ids), batch.seenThrough().highestId());
       assertFalse(batch.narrowed());
       assertEquals(keys.size(), count[0]);
       out.append(
           String.format(
               Locale.ROOT,
-              "actual_ms total=%.3f before=%.3f watermark=%.3f setup=%.3f execute=%.3f tail=%.3f%n",
+              "actual_ms total=%.3f before=%.3f clock=%.3f setup=%.3f execute=%.3f tail=%.3f%n",
               ms(end - start),
               ms(mark.mark() - start),
               ms(marked.mark() - mark.mark()),
               ms(query.mark() - marked.mark()),
               ms(fetched.mark() - query.mark()),
               ms(end - fetched.mark())));
+      assertEquals(CLOCK, mark.statement());
       return mark.statement();
     }
   }

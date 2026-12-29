@@ -1367,7 +1367,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       job(c, 100001, "Pune", 1, 1, GO);
     }
     try (var reads = SqlGate.counter("FROM jobs.published_matching_jobs")) {
-      var batch = matchingRead.candidates(new MatchingJobsRead.Where(), 1, false, (job, text) -> {});
+      var batch =
+          matchingRead.candidates(new MatchingJobsRead.Where(), 1, false, (job, text) -> {});
       assertEquals(100001, batch.seenThrough().highestId());
       assertEquals(1, reads.seen(), "separate highest-ID scan");
       assertEquals(
@@ -1375,6 +1376,27 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
           org.springframework.util.StringUtils.countOccurrencesOf(
               reads.statement(), "jobs.published_matching_jobs"));
     }
+  }
+
+  @Test
+  void missingCompanionCannotLowerTheVisibleMaximum() throws Exception {
+    try (var c = crawler()) {
+      job(c, 100001, "Pune", 1, 1, GO);
+    }
+    var where = new MatchingJobsRead.Where();
+    where.and("id=100001");
+    String sql;
+    try (var gate = SqlGate.counter(CandidateTransferProbe.SCAN)) {
+      checkWatermark(where, 1, 100001, false, 100001L);
+      sql = gate.statement();
+    }
+    // The installed views agree. Omit just the high key from a replay under the API role.
+    String missing =
+        sql.replace(Publication.RANKING_KEYS, Publication.RANKING_KEYS + " WHERE id<>100001");
+    assertNotEquals(sql, missing);
+    var row = db.queryForMap(missing, 2);
+    assertEquals(100001L, row.get("highest_id"));
+    assertEquals(false, row.get("eligible"));
   }
 
   @Test
@@ -1767,6 +1789,12 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
                 db.execute("SET LOCAL naukri247.broad_candidates = 'on'");
                 var plan = explainBroad(out, "Candidates", sql, user, 100001);
                 if (!old) {
+                  checkConfirmationPlan(plan, 2);
+                  var windows = plan.stream().filter(line -> line.contains("WindowAgg")).toList();
+                  assertEquals(1, windows.size(), "one visible watermark window");
+                  assertTrue(
+                      windows.getFirst().matches(".*actual rows=100000([.]0+)? loops=1[)].*"),
+                      windows.toString());
                   for (String line : plan) {
                     if ((line.contains("Scan on boards") || line.contains("Sort  ("))
                         && line.matches(".*loops=[0-9]{4,}.*")) {
@@ -1813,6 +1841,10 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         out.append("equal_positions=").append(ids.size()).append('\n');
         if (mixed) {
           var pages = new ArrayList<MatchingJobs.Page>();
+          var memory =
+              (com.sun.management.ThreadMXBean)
+                  java.lang.management.ManagementFactory.getThreadMXBean();
+          long allocated = memory.getCurrentThreadAllocatedBytes();
           for (int i = 0; i < 4; i++) {
             clock.advance(Duration.ofSeconds(61));
             long start = System.nanoTime();
@@ -1824,6 +1856,9 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             assertEquals(Jobs.PAGE, page.jobs().size());
             pages.add(page);
           }
+          out.append("calling_thread_allocated_bytes_for_four=")
+              .append(memory.getCurrentThreadAllocatedBytes() - allocated)
+              .append('\n');
           checkMixedPages(probe, user, filters, pages);
           out.append("mixed full cards and cursor chains matched 040 + ready x4\n");
         }
@@ -2055,7 +2090,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     long allocated = memory.getCurrentThreadAllocatedBytes();
     String sql;
     MatchingJobs.Page ordinary = null;
-    try (var gate = SqlGate.counter("FROM jobs.published_matching_jobs JOIN publication_keys")) {
+    try (var gate = SqlGate.counter(CandidateTransferProbe.SCAN)) {
       for (int i = 0; i < 4; i++) {
         clock.advance(Duration.ofSeconds(61));
         long start = System.nanoTime();
@@ -3324,7 +3359,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
               "TRUNCATE jobs.ready_matching")) {
         clock.advance(Duration.ofSeconds(61));
         s.execute(damage);
-        try (var old = SqlGate.counter("FROM jobs.published_matching_jobs JOIN publication_keys")) {
+        try (var old = SqlGate.counter(CandidateTransferProbe.SCAN)) {
           var result = page(person, filters);
           assertEquals(Set.of("100001", "100002"), Set.copyOf(slugs(result)));
           assertEquals("Synthetic engineer", card(result, "100002").get("title"));
