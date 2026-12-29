@@ -407,7 +407,7 @@ func rows(body []byte, base, endpoint string, review *JSONReview) (platform.Resu
 		return best, platform.ErrInvalidPortal
 	}
 	if review != nil {
-		review.capture(body, selected, best.Postings)
+		review.capture(body, selected, best.Postings, endpoint, base)
 	}
 	return best, nil
 }
