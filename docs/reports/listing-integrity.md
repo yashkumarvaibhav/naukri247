@@ -9,6 +9,20 @@
 - The reader tests compare real openings with and without adjacent personal accounts and exercise prior successful summaries, exclusions and inline fallbacks across two reads.
 - Per D-266, pushed the ready changes through `9b8d2e02650586df78039f4a3057c23715ce65c1` after capturing the failing job. Run 52623425901 ended cancelled. [Run 52623920525](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52623920525) passed both packages under the race detector, lint, builds, samples and crawl. Store was cancelled by the next test push.
 - Added a separate check in `92f9801bf16c109cd3b811fe0cc4844253b418f3` for real cards that have independent detail links and share a container with story navigation. [Run 52624645003](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52624645003), [job 162847701696](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52624645003/job/162847701696) failed with zero rows and an invalid portal in all six cases. A linked card that passes its own checks now protects the parent from a neighboring story label.
+- Pushed `af76a90e1d71988c649709cf8725fe6dc1035b7e` immediately after capturing that failure. Run 52624645003 was cancelled. [Final code run 52625273213](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52625273213) **failed overall**. Five jobs passed including crawl, lint, both builds, samples and [remaining race tests](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52625273213/job/162849823618) with filter and careerpage. The final report update changes only this document.
+
+#### Follow-up verification
+
+[Store job 162849823470](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52625273213/job/162849823470) hit the 25-minute race-suite timeout. `TestCompanyLadderCost` had run for 24m57s. The stack shows `ReextractWithVectors` seeding its synthetic board in `vectorBoard` at `job_vectors_test.go:42`, through `ApplyBoard` to `insertSource` at `apply.go:653`. The same test passed in 44.78 seconds without the race detector in [samples job 162849823888](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52625273213/job/162849823888). The cause is unconfirmed and the store suite remains unverified. No rerun or store or workflow changes.
+
+Compared the printed precision and holdout lines in samples jobs 162843455054 and 162849823888. They match, including labeled precision 0.960, recall 0.988, domain accuracy 0.988, micro-F1 0.954, holdout 1.000 throughout and the extraction scores below. Local checks used `gofmt -w` and `git diff --check`. Only Actions ran tests and builds. Watched each push using the numeric run ID.
+
+```sh
+gh run watch 52623425901 --exit-status --interval 15
+gh run watch 52623920525 --exit-status --interval 15
+gh run watch 52624645003 --exit-status --interval 15
+gh run watch 52625273213 --exit-status --interval 15
+```
 
 ### Initial changes through cbe65c7d
 
