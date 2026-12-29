@@ -108,3 +108,36 @@ func TestSFClassicDateScope(t *testing.T) {
 		}
 	}
 }
+
+func TestSFDateContainers(t *testing.T) {
+	const title = `<h1>Software Engineer</h1>`
+	const day = `<time itemprop="datePosted" datetime="2024-05-16"></time>`
+	const other = `<a href="/job/Analyst/99/">Data Analyst</a>`
+	const earlier = `<span data-careersite-propertyid="postingStartDate">2020-01-01</span>`
+	const matching = `<script type="application/ld+json">{"@type":"JobPosting","title":"Software Engineer","url":"/job/Engineer/7/","datePosted":"2024-05-16"}</script>`
+	for _, tc := range []struct{ name, body string }{
+		{"later job navigation", `<div>` + title + day + other + earlier + `</div>`},
+		{"earlier navigation", `<section>` + other + earlier + title + day + `</section>`},
+		{"nested main", `<div>` + other + earlier + `<main>` + title + day + `</main></div>`},
+		{"same role after related", `<div><h2>Related jobs</h2>` + earlier + title + day + `</div>`},
+		{"hiring manager", title + `<h2>Meet the hiring manager</h2>` + day},
+		{"description heading", title + `<section><h3>What you will do as an engineer</h3><p>Posted on 2024-05-16</p></section>`},
+		{"hidden heading", title + `<div><h2 hidden>Data Engineer</h2>` + day + `</div>`},
+		{"nested other card", title + day + `<article><h3>` + other + `</h3>` + earlier + `</article>`},
+		{"independent script", title + `<h2>Related jobs</h2>` + earlier + matching},
+		{"matching sibling", title + `<section><h2>Data Engineer</h2>` + earlier + `</section>` + day},
+		{"hidden link", title + `<div><a hidden href="/job/Analyst/99/">Data Analyst</a>` + day + `</div>`},
+		{"other wrapper ID", title + `<script>window.state={"id":"page","job":{"jobTitle":"Software Engineer","jobId":"7","datePosted":"2024-05-16"}}</script>`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := platform.Posting{Title: "Software Engineer", SourceJobID: "7", ApplyURL: "https://jobs.fable.test/job/Engineer/7/"}
+			if err := htmlDetail([]byte(tc.body+`<p itemprop="description">Build tools</p>`), &p); err != nil {
+				t.Fatal(err)
+			}
+			f := p.ResolveDate(time.Time{})
+			if f == nil || f.Date != "2024-05-16" || f.Precision != "day" || p.PostedAt == nil || p.PostedAt.Format(time.DateOnly) != f.Date {
+				t.Fatalf("selected day lost or contaminated: %+v %v", f, p.PostedAt)
+			}
+		})
+	}
+}
