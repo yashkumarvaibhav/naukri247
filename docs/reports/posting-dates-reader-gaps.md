@@ -2,6 +2,22 @@
 
 ## Progress
 
+- Nested-link follow-up from `6c3c7622ef2c07d8d2cf6be8d484d3b5c256e175`. The test-only push `947444326a8b98df45cf53098086aaf33759c43e` confirmed the leak in [Actions 52614320988](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52614320988). Nine of the first twelve `TestSFNestedSameTitleCard` cases failed. The package job completed with those failures. The overall run was cancelled during the store job. Crawl, samples, build and lint passed.
+- Further controls in `19fcbe58`, `28b932bf` and `738e0d33` brought the table to 25 cases. The fix in `357b39c72d8da39f1c50c39301479b6f7116c6a8` changes only SuccessFactors detail date scoping.
+- [Actions 52615910030](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52615910030) passed all six jobs on `357b39c7`. The [enterprise package](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52615910030/job/162817914987) passed all 25 cases. The original [crawl checks](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52615910030/job/162817914986), [store suite](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52615910030/job/162817914895), samples, lint and Linux amd64 and arm64 builds passed. Only documentation changed after this tested revision.
+
+## Nested same-title SuccessFactors cards
+
+The [failing package log](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52614320988/job/162812324053) shows job 7 taking job 99’s 2020-01-02 when its own date was missing. With a selected date of 2024-05-16, the earlier day won as `sf.postingstartdate+reposted`. A labelled day and a literal month also crossed the card boundary. Both links used the title Software Engineer. These are synthetic outcomes, with no estimate of affected live jobs.
+
+**Cause and fix.** The existing walk discarded the other job's link within a heading. When it returned from that heading it could still read a sibling field in the same card. The [SuccessFactors date reader](../../crawler/internal/platform/enterprise/sf_publication.go) now checks nested links before reading any date or script. A visible same-title link to another job or a conflicting job URL property identifies the containing card, including fields that precede the link. The check stops at the owning card to protect adjacent records. It skips hidden and navigation regions and respects a selected primary heading. URL matching still uses the original job or validated destination on the same host.
+
+**Checks and limits.** [TestSFNestedSameTitleCard](../../crawler/internal/platform/enterprise/sf_publication_test.go) checks the absence of both timestamp and fact, or the complete original day, source and UTC timestamp when the selected job has a date. Controls include title wrappers, icons, location badges, card scripts, literal periods, named navigation, localized matching URLs and separate cards. An unmarked div or section uses sibling structure to infer the boundary. Unseen employer layouts remain unverified. The change neither requests additional pages nor rewrites existing jobs. The original identity, forwarding, locale, precision and request-count assertions remain in place.
+
+Both pushes used the existing crawler task workflow. Checked them with `gh run watch 52614320988 --interval 20 --exit-status` and `gh run watch 52615910030 --interval 20 --exit-status`. No reruns or local builds or tests.
+
+## Earlier reader fix progress
+
 - 2026-12-30 · Reader fixes started at `0b6c0f3f8492819ec5351038b5d6a4f653983555` on the same branch. Kept all six original crawl assertions and the store checks intact.
 - `fc73fdbd1a6392e3a0e6a444f4b390d72cc826c3` added reader controls before implementation. [Actions 52606907948](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52606907948) reproduced all six original failures and failures in the new controls. The vector timing sample failed separately and the store suite timed out. See the run details below.
 - `a2bb8138` handles Zoho periods. `18372d48` adds more SuccessFactors identity controls. `46a89f40` scopes the SuccessFactors date paths and keeps verified periods.

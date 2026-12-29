@@ -1992,3 +1992,11 @@ The two merge commits preserve the crawler and site histories above.
 |---|---|---|
 | CR-1, CR-3, CR-7, CR-8, EX-A3, EX-31 | `enterprise/{successfactors,sf_publication}.go` | `TestSFClassicDateScope`, `TestSFDateBoundaries` and `TestSFForwardPublicationIdentity` cover hidden and related elements, conflicting URLs and IDs, script state and localized destination identity. `TestSFDateContainers` checks valid evidence beside navigation and non-job headings as well as isolation from competing jobs. |
 | CR-7, LJ-14, EX-A3, EX-31 | `enterprise/sf_publication.go`, `zohorecruit/zohorecruit.go` | `TestSFVerifiedDateFields` and `TestDateOpenedPrecision` preserve full dates, month and year precision, and reject malformed values. `crawl.TestSuccessFactorsReaderDates` and `crawl.TestZohoReaderDates` check actual store input and detail counts. |
+
+### SuccessFactors nested same-title cards
+
+[Reproduction and fix](reports/posting-dates-reader-gaps.md#nested-same-title-successfactors-cards) from `6c3c7622`. The first [test-only run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52614320988) confirmed both a borrowed day and replacement of the selected day with an incorrect repost. That package job failed before the store job was cancelled. [Actions 52615910030](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52615910030) passed all six jobs on `357b39c7` with 25 nested-card cases.
+
+| Requirements | Path under `crawler/internal/platform/enterprise/` | Regression evidence |
+|---|---|---|
+| CR-1, CR-3, CR-7, CR-8, EX-A3, EX-31, LJ-14 | `sf_publication.go` scopes nested job links before reading detail fields or scripts. | `sf_publication_test.go` · `TestSFNestedSameTitleCard` checks missing and present dates, both field orders, title and location wrappers, month-only evidence, navigation, headings and isolated sibling cards. |
