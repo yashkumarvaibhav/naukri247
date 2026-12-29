@@ -2,6 +2,48 @@ package filter
 
 import "testing"
 
+func TestPlaceScopeMainComparison(t *testing.T) {
+	tests := []struct {
+		name         string
+		loc          Loc
+		companyIndia bool
+		mainKeep     bool
+		wantKeep     bool
+		wantScope    string
+	}{
+		{name: "slash building keeps foreign country", loc: Loc{Text: "Block 3/4", Country: "US"}, companyIndia: true, mainKeep: false, wantKeep: false},
+		{name: "slash building keeps Indian city and country", loc: Loc{Text: "Block 3/4", City: "Bengaluru", Country: "IN"}, mainKeep: true, wantKeep: true},
+		{name: "remote slash N/A keeps foreign country", loc: Loc{Text: "Remote / N/A", Country: "US"}, companyIndia: true, mainKeep: false, wantKeep: false},
+		{name: "remote hybrid wording keeps foreign country", loc: Loc{Text: "Remote/Hybrid", Country: "US"}, companyIndia: true, mainKeep: false, wantKeep: false},
+		{name: "TS SCI is not an alternative place", loc: Loc{Text: "Remote - TS/SCI clearance required"}, companyIndia: true, mainKeep: false, wantKeep: false},
+		{name: "Chantilly TS SCI is not an alternative place", loc: Loc{Text: "Chantilly, VA - TS/SCI clearance"}, companyIndia: true, mainKeep: false, wantKeep: false},
+		{name: "safe town state retains foreign context", loc: Loc{Text: "Canada | Example Town, KA"}, mainKeep: true, wantKeep: false},
+		{name: "Indian city alternative beside foreign country", loc: Loc{Text: "Bengaluru, India / United States"}, mainKeep: true, wantKeep: true},
+		{name: "APAC remote beside other APAC office", loc: Loc{Text: "Remote APAC / Singapore"}, mainKeep: false, wantKeep: true, wantScope: "apac"},
+		{name: "APAC office before remote label", loc: Loc{Text: "Singapore; Remote APAC"}, mainKeep: false, wantKeep: true, wantScope: "apac"},
+		{name: "global followed by anywhere", loc: Loc{Text: "Global / Anywhere"}, mainKeep: false, wantKeep: true, wantScope: "worldwide"},
+		{name: "anywhere followed by global", loc: Loc{Text: "Anywhere; Global"}, mainKeep: false, wantKeep: true, wantScope: "worldwide"},
+		{name: "worldwide beside foreign office is eligible", loc: Loc{Text: "Remote worldwide / Paris, France"}, mainKeep: false, wantKeep: true, wantScope: "worldwide"},
+		{name: "separate foreign office is not a restriction", loc: Loc{Text: "Worldwide; London"}, mainKeep: false, wantKeep: true, wantScope: "worldwide"},
+		{name: "US-only restriction after worldwide", loc: Loc{Text: "Remote worldwide / US only"}, mainKeep: false, wantKeep: false},
+		{name: "US-only restriction before worldwide", loc: Loc{Text: "US only; Remote worldwide"}, mainKeep: false, wantKeep: false},
+		{name: "India exclusion constrains global", loc: Loc{Text: "Excluding India; Global"}, mainKeep: false, wantKeep: false},
+		{name: "India exclusion constrains worldwide", loc: Loc{Text: "Remote worldwide; excluding India"}, mainKeep: false, wantKeep: false},
+		{name: "Europe remote remains ineligible", loc: Loc{Text: "Remote Europe"}, mainKeep: false, wantKeep: false},
+		{name: "single foreign-country remote remains ineligible", loc: Loc{Text: "Remote in Germany"}, mainKeep: false, wantKeep: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := Decide([]Loc{tt.loc}, tt.companyIndia)
+			if got.Keep != tt.wantKeep || got.RemoteScope != tt.wantScope {
+				t.Errorf("Decide(%+v, companyIndia=%t) = %+v; main b040d921 keep=%t, want keep=%t scope=%q",
+					tt.loc, tt.companyIndia, got, tt.mainKeep, tt.wantKeep, tt.wantScope)
+			}
+		})
+	}
+}
+
 func TestPlaceScope(t *testing.T) {
 	for _, loc := range []Loc{
 		{Text: "Anywhere in Latin America"}, {Text: "Anywhere in France, Belgium, Spain"},
