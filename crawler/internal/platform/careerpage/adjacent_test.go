@@ -125,3 +125,34 @@ func TestCareerPriorDecisions(t *testing.T) {
 		}
 	}
 }
+
+func TestStoryNavigationBesideRealLinks(t *testing.T) {
+	const cards = `<article><h3>Data Engineer</h3><p>Location: Pune</p><a href="/job?id=46">View details</a></article><article><h3>Java Developer</h3><p>Location: Delhi</p><a href="/job?id=47">Read more</a></article>`
+	const navigation = `<a href="/journal/team">Read my story</a>`
+	const account = `<article><h3>Java Developer</h3><p>Location: Delhi</p><p>I joined this team as a trainee.</p></article>`
+	details := map[string]string{cardHost + "/job?id=46": fullRole("Data Engineer"), cardHost + "/job?id=47": fullRole("Java Developer")}
+	for _, mode := range []string{"page", "links"} {
+		want := parse(t, mode, cards, details)
+		if len(want.Postings) != 2 || want.Truncated {
+			t.Fatalf("%s control: %+v", mode, want)
+		}
+		for _, body := range []string{
+			"<div>" + navigation + cards + "</div>",
+			"<section><h2>Employee stories</h2>" + account + cards + "</section>",
+			"<div>" + cards + navigation + "</div>",
+		} {
+			r, err := Read(board(mode), func(u string) ([]byte, error) {
+				if u == base {
+					return []byte(body), nil
+				}
+				if _, ok := details[u]; !ok {
+					t.Fatalf("unexpected detail %s", u)
+				}
+				return []byte(details[u]), nil
+			})
+			if err != nil || r.Truncated || !reflect.DeepEqual(r.Postings, want.Postings) {
+				t.Errorf("%s: err=%v count=%d partial=%v", mode, err, len(r.Postings), r.Truncated)
+			}
+		}
+	}
+}
