@@ -614,6 +614,8 @@ func jsUnicodeEscape(s string) (r rune, n int, ok bool) {
 	return r, 10, true
 }
 
+var openingPeriod = regexp.MustCompile(`^[0-9]{4}(-[0-9]{2})?$`)
+
 func (j job) dates(p *platform.Posting) {
 	j.ApplyDates(p)
 	p.OfferDate("original.firstPublishedAt", j.FirstPublished)
@@ -623,8 +625,10 @@ func (j job) dates(p *platform.Posting) {
 	p.OfferDate("Published_On", j.PublishedOn)
 	p.OfferDate("Posting_Date", j.PostingDate)
 	p.OfferDate("Date_Posted", j.DatePostedUnder)
-	if platform.ParseTime(j.DateOpened) != nil {
-		p.OfferDate("Date_Opened", j.DateOpened)
+	// Keep the existing full-date grammar. Resolve literal periods through
+	// the shared validator without inventing a timestamp or admitting ages.
+	if raw := strings.TrimSpace(j.DateOpened); platform.ParseTime(raw) != nil || openingPeriod.MatchString(raw) {
+		p.OfferDate("Date_Opened", raw)
 	}
 
 	p.LabelledDates(htmltext.ToText(j.Description))
