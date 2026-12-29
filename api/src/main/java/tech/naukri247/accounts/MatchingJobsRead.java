@@ -144,6 +144,7 @@ final class MatchingJobsRead {
           var args = new ArrayList<>(filters.args);
           args.add(cap + 1);
           int[] count = {0};
+          var arrays = new CandidateArrays();
           // Two barrier views can otherwise produce a quadratic nested loop. Scope the
           // planner preference to this read-only scan, leaving page and point reads alone.
           read.execute("SET LOCAL enable_nestloop = off");
@@ -166,7 +167,7 @@ final class MatchingJobsRead {
               (RowCallbackHandler)
                   rs -> {
                     if (count[0]++ < cap)
-                      score.accept(opening(rs, filters.combined), text(rs, texts));
+                      score.accept(opening(rs, filters.combined, arrays), text(rs, texts));
                   },
               args.toArray());
           return new Batch(watermark, count[0] > cap);
@@ -356,6 +357,39 @@ final class MatchingJobsRead {
   }
 
   private static Matching.JobOpening opening(ResultSet rs, boolean combined) throws SQLException {
+    return opening(rs, combined, MatchingJobsRead::strings);
+  }
+
+  @FunctionalInterface
+  private interface ArrayReader {
+    List<String> read(ResultSet rs, String column) throws SQLException;
+  }
+
+  // One previous value per text[] column, scoped to this candidate result set.
+  // Compare the complete PostgreSQL representation (including quotes and escapes).
+  // Let JDBC decode every change. JobOpening copies the lists during normalization.
+  private static final class CandidateArrays implements ArrayReader {
+    private record Decoded(String encoded, List<String> values) {}
+
+    private final Map<String, Decoded> previous = new HashMap<>();
+
+    @Override
+    public List<String> read(ResultSet rs, String column) throws SQLException {
+      String encoded = rs.getString(column);
+      if (encoded == null) {
+        previous.remove(column);
+        return List.of();
+      }
+      var last = previous.get(column);
+      if (last != null && encoded.equals(last.encoded())) return last.values();
+      var values = strings(rs, column);
+      previous.put(column, new Decoded(encoded, values));
+      return values;
+    }
+  }
+
+  private static Matching.JobOpening opening(ResultSet rs, boolean combined, ArrayReader arrays)
+      throws SQLException {
     Integer min = rs.getObject("experience_min", Integer.class);
     Integer max = rs.getObject("experience_max", Integer.class);
     var posted = rs.getObject("posting", OffsetDateTime.class);
@@ -364,17 +398,17 @@ final class MatchingJobsRead {
         .id(rs.getLong("id"))
         .jobLevel(combined ? rs.getObject("job_level", Double.class) : null)
         .fresherTier(rs.getString("fresher_tier"))
-        .subdomains(strings(rs, "subdomains"))
+        .subdomains(arrays.read(rs, "subdomains"))
         .seniority(rs.getString("seniority"))
         .seniorityConfidence(rs.getString("seniority_confidence"))
         .experienceMin(min)
         .experienceMax(max)
         .employerExperience(min != null || max != null)
         .workMode(rs.getString("published_work_mode"))
-        .locations(strings(rs, "locations"))
+        .locations(arrays.read(rs, "locations"))
         .remoteScope(rs.getString("remote_scope"))
-        .skillsRequired(strings(rs, "skills_required"))
-        .skillsPreferred(strings(rs, "skills_preferred"))
+        .skillsRequired(arrays.read(rs, "skills_required"))
+        .skillsPreferred(arrays.read(rs, "skills_preferred"))
         .suggestion(suggestion(rs))
         .build();
   }
