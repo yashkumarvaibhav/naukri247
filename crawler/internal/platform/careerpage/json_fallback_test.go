@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-
-	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
 
 func TestJSONFallbackLanding(t *testing.T) {

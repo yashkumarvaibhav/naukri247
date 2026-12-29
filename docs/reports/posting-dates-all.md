@@ -20,6 +20,9 @@ different instants, duplicate and stale input, same-day discovery,
 changed content, review replay, visibility, unchanged timestamps and
 observations, repeat application and guarded undo.
 
+[Crawler 52434745144](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52434745144)
+on `0022b743` stopped at vet. The annotation identified an unused platform
+import in the offline test. Removed that import before repeating Actions.
 For the final crawler result, use `gh run list --commit "$(git rev-parse HEAD)"`
 and `gh run watch` with the numeric crawler run ID and `--exit-status --interval 35`.
 Only GitHub Actions executes the fixtures, PostgreSQL tests and builds.
