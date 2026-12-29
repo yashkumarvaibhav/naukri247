@@ -1628,12 +1628,17 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     checkConfirmationPlan(readyPlan, 1);
     checkConfirmationPlan(ordinaryPlan.lines(), 2);
     assertTrue(median <= 1500, "broad ready first page median " + median + " ms");
-    compareOrdinaryPlans(confirmation.s(), user, ordinaryPlan.sql(), where, ids);
+    compareOrdinaryPlans(confirmation.s(), user, ordinaryPlan.sql(), where, ids, filters);
   }
 
   // Keep all original service measurements, page checks and gates ahead of this comparison.
   private void compareOrdinaryPlans(
-      Statement s, long user, String sql, MatchingJobsRead.Where where, List<Long> ids)
+      Statement s,
+      long user,
+      String sql,
+      MatchingJobsRead.Where where,
+      List<Long> ids,
+      JsonNode filters)
       throws Exception {
     var out = new StringBuilder();
     var report = java.nio.file.Path.of("target/surefire-reports/publication-comparison.txt");
@@ -1675,12 +1680,29 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
           c.setAutoCommit(true);
         }
         var ordered = new ArrayList<Long>();
-        var batch =
-            matchingRead.candidates(
-                where, MatchingJobs.CANDIDATE_CAP, false, (job, text) -> ordered.add(job.id()));
-        assertFalse(batch.narrowed());
+        try (var setting = SqlGate.counter("SET LOCAL naukri247.broad_candidates")) {
+          long start = System.nanoTime();
+          var batch =
+              matchingRead.candidates(
+                  where, MatchingJobs.CANDIDATE_CAP, false, (job, text) -> ordered.add(job.id()));
+          out.append("installed_candidate_ms=").append(millisSince(start)).append('\n');
+          assertFalse(batch.narrowed());
+          assertEquals(1, setting.seen());
+        }
         assertEquals(ids, ordered);
         out.append("equal_positions=").append(ids.size()).append('\n');
+        if (mixed) {
+          for (int i = 0; i < 4; i++) {
+            clock.advance(Duration.ofSeconds(61));
+            long start = System.nanoTime();
+            var page = matchingJobs.search(user, filters, null);
+            out.append("mixed_service_ms=").append(millisSince(start)).append('\n');
+            assertEquals(ids.size(), page.snapshotCount());
+            assertFalse(page.narrowed());
+            assertNotNull(page.next());
+            assertEquals(Jobs.PAGE, page.jobs().size());
+          }
+        }
       }
     } finally {
       java.nio.file.Files.writeString(report, out);
@@ -1765,19 +1787,26 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     var actual = java.util.regex.Pattern.compile("actual rows=([0-9.]+) loops=([0-9]+)");
     double rows = 0;
     int checks = 0;
+    int dormant = 0;
     for (String line : lines) {
       var match = actual.matcher(line);
       if (match.find()) {
         rows = Double.parseDouble(match.group(1)) * Long.parseLong(match.group(2));
       } else if (line.contains("(never executed)")) {
-        rows = 0;
+        rows = -1;
       }
       if (line.contains(".last_seen_at >=")) {
+        // 049 must leave the keyed alternative completely idle. A zero-row scan still fails.
+        if (rows == -1) {
+          dormant++;
+          continue;
+        }
         assertTrue(rows >= 100_000, "confirmation did not cover the fixture: " + line);
         checks++;
       }
     }
     assertEquals(expected, checks, "executed source confirmation filters");
+    assertEquals(expected == 2 ? 1 : 0, dormant, "unused keyed alternative");
   }
 
   private record OrdinaryPlan(String sql, List<String> lines) {}
@@ -1830,6 +1859,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         status -> {
           db.execute("SET LOCAL enable_nestloop = off");
           db.execute("SET LOCAL enable_mergejoin = off");
+          db.execute("SET LOCAL naukri247.broad_candidates = 'on'");
           candidates.addAll(explainBroad(plans, "Ordinary candidates", sql, user, 100001));
         });
     java.nio.file.Files.writeString(

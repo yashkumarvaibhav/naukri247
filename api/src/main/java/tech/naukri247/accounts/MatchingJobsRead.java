@@ -151,6 +151,9 @@ final class MatchingJobsRead {
           // A merge here sorts both inputs by ID, then sorts the wide rows again
           // by evidence. Prefer a hash join on the narrow keys for this scan.
           read.execute("SET LOCAL enable_mergejoin = off");
+          // 049 groups qualifying sources only for this scan. Leave the watermark,
+          // page seeks and ready projection on the default path. In 048 this is inert.
+          if (VIEW.equals(source)) read.execute("SET LOCAL naukri247.broad_candidates = 'on'");
           // Bound the companion to one narrow scan even when the planner underestimates
           // both security-barrier views. The filters and evidence order precede the cap.
           read.query(

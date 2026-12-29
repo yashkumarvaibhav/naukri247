@@ -1979,3 +1979,4 @@ The two merge commits preserve the crawler and site histories above.
 | Requirements | Scope | Regression evidence |
 |---|---|---|
 | CR-7, LJ-14, MA-6, MA-7, MA-9 | [Ordinary matching](reports/posting-dates-broad-fix.md) | `ordinaryConfirmationParity`, `broadReadyPublicationBudget` and `ConfirmationProbe` compare visibility, stamps, exact candidate order and broad versus small plans with mixed boards. |
+| CR-7, LJ-14, MA-6, MA-9 | `MatchingJobsRead.candidates` after watermark and `049_broad_confirmation.sql` select grouped or keyed confirmation within the same private view. | `checkConfirmationPlan`, `compareOrdinaryPlans`, `checkSmallPlans`, migration inventory and existing 20k and 100k service benchmarks. |
