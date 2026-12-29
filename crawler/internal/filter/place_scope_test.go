@@ -46,3 +46,94 @@ func TestRepeatedWorldwidePlace(t *testing.T) {
 		t.Fatalf("repeated worldwide label: %+v", p)
 	}
 }
+
+func TestHomeBasedAndRepeatedWorldWording(t *testing.T) {
+	for _, text := range []string{
+		"Home-based worldwide",
+		"Home based - anywhere in the world",
+		"Global global",
+		"Anywhere anywhere",
+		"Worldwide worldwide remote work",
+		"Global remote work",
+		"Anywhere - remote work",
+		"Home-based global remote work",
+	} {
+		if p := Decide([]Loc{{Text: text}}, false); !p.Keep || p.RemoteScope != "worldwide" {
+			t.Errorf("%q want worldwide got %+v", text, p)
+		}
+	}
+}
+
+func TestWorldwideOrIndiaBesideForeignOffice(t *testing.T) {
+	for _, locs := range [][]Loc{
+		{{Text: "Remote worldwide"}, {Text: "London"}},
+		{{Text: "London"}, {Text: "Anywhere in the world"}},
+		{{Text: "Remote worldwide / London"}},
+		{{Text: "London / Anywhere in the world"}},
+		{{Text: "Anywhere in UK / Remote worldwide"}},
+		{{Text: "Berlin / Remote - India"}},
+		{{Text: "Bengaluru / Berlin"}},
+		{{Text: "Berlin / Pune"}},
+		{{Text: "Remote - Global Business Park"}, {Text: "Anywhere in the world"}},
+	} {
+		p := Decide(locs, false)
+		if !p.Keep {
+			t.Errorf("%+v dropped %+v", locs, p)
+		}
+	}
+	for _, text := range []string{
+		"Anywhere in UK",
+		"Worldwide - Europe only",
+		"Remote - Global Business Park / London",
+		"Remote - World Plaza, Paris",
+		"Kitefern Global - London",
+	} {
+		if p := Decide([]Loc{{Text: text}}, false); p.Keep {
+			t.Errorf("%q kept %+v", text, p)
+		}
+	}
+}
+
+func TestBareRemoteBesideForeignOffice(t *testing.T) {
+	for _, locs := range [][]Loc{
+		{{Text: "Remote"}, {Text: "London"}},
+		{{Text: "London"}, {Text: "Remote"}},
+		{{Text: "Remote / London"}},
+		{{Text: "Remote - London"}},
+		{{Text: "Remote"}, {Text: "Guadalajara"}},
+		{{Text: "Remote"}, {City: "Cupertino"}},
+	} {
+		for _, local := range []bool{false, true} {
+			if p := Decide(locs, local); p.Keep {
+				t.Errorf("%+v local=%t kept %+v", locs, local, p)
+			}
+		}
+	}
+	if p := Decide([]Loc{{Text: "Remote"}}, true); !p.Keep || p.RemoteScope != "india" {
+		t.Fatalf("plain remote at Indian employer %+v", p)
+	}
+}
+
+func TestMexicoAndUSOfficeTowns(t *testing.T) {
+	for _, text := range []string{
+		"Guadalajara", "Monterrey", "Mexico City", "Querétaro", "Queretaro",
+		"Cupertino", "Plano", "Redwood City", "Menlo Park",
+		"San-Francisco", "SAN  JOSE", "mexico-city", "New-York",
+		"  Mountain   View ", "palo-alto",
+	} {
+		for _, local := range []bool{false, true} {
+			if p := Decide([]Loc{{Text: text}}, local); p.Keep {
+				t.Errorf("%q local=%t kept %+v", text, local, p)
+			}
+		}
+	}
+	if p := Decide([]Loc{{Text: "Koraput"}}, true); !p.Keep || !p.LocationUnknown {
+		t.Errorf("unknown Indian town %+v", p)
+	}
+	if p := Decide([]Loc{{Text: "12 MG Road, Bengaluru"}}, false); !p.Keep {
+		t.Errorf("Indian address %+v", p)
+	}
+	if p := Decide([]Loc{{Text: "Sriperumbudur"}}, false); !p.Keep {
+		t.Errorf("Indian place name %+v", p)
+	}
+}

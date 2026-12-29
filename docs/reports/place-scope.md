@@ -2,7 +2,12 @@
 
 ## Progress
 
-Final code c4cacdd passed all six crawler jobs in [run 52068027320](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52068027320).
+Merged `origin/main` (`b040d921`) into `task/place-scope` at `35e595e0` → merge `df6bb0de` (seed enrollments only).
+Pushed failing review regressions next (home-based / repeated world wording, combined alternatives,
+bare remote beside a foreign office, Mexico and US office towns with hyphen and spacing variants).
+Implementation and RulesVersion bump still open. Work stays in `crawler/internal/filter` and docs.
+
+Final prior code c4cacdd passed all six crawler jobs in [run 52068027320](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52068027320).
 Watched with `gh run watch 52068027320 --interval 25 --exit-status` and verified headSha and conclusion with `gh run view`.
 
 Started on task/place-scope at freshly fetched origin/main `1900266`.
