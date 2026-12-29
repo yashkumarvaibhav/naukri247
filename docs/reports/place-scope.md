@@ -2,6 +2,19 @@
 
 ## Progress
 
+2026-12-30 · Code complete on `task/place-scope` at
+`cdf97038108af15da3f2486e120c3046fe83219e`. Verified the head SHA and all six
+successful jobs in [crawler (task) 52637000538](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52637000538).
+The comparison passed with 239 unchanged outcomes and 69 intended differences.
+`TestStateContext` and `TestTownStateContext` passed unchanged. RulesVersion remains 7.
+The follow-up report commit changes documentation only.
+
+No filter test or CI failure remains open. The unchanged own-page limitation below
+still applies. Place recognition uses a finite vocabulary. This comparison measures
+synthetic cases only. No live replay, release, merge or PR.
+
+### Review history
+
 `310d406b32782b8af9d0598aee4e576134ee5246` failed in
 [52636513397 · crawler / other](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52636513397/job/162887621029).
 `TestStructuredPlaceDetails` lost Bengaluru with Region Karnataka and let a weak
@@ -30,7 +43,7 @@ failed in `crawler / other`, Remaining tests. `TestStateContext` line 49 accepte
 line 101 accepted `Example Town, MH; Germany` and `Canada | Example Town, KA`.
 Both existing tests stay unchanged. Added synthetic comparisons and field, restriction
 and office tests first. A temporary test-only copy of main's decision functions
-checks the pinned table against `b040d921` in Actions. RulesVersion stays at 7.
+checked the pinned table against `b040d921` in Actions. RulesVersion stays at 7.
 
 Merged `origin/main` (`b040d921`) into `task/place-scope` at `35e595e0` → merge `df6bb0de`.
 Failing review regressions `06e754c2` — [run 52632975498](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52632975498),
@@ -133,11 +146,12 @@ database, or production verification.
 
 ## Verification
 
-Use the crawler (task) push workflow. In CI, `cd crawler && go test -race ./...`
-includes TestPlaceScope and TestLocationTable. The workflow also checks lint,
-vulnerabilities, benchmarks and both Linux builds. Locally used git fetch, status,
-rev-parse, diff, grep, file inspection, gofmt, git commit and push, gh run list/view
-and numbered gh run watch. No local build or test.
+The crawler (task) workflow runs on task branch pushes that touch crawler code.
+Run 52637000538 passed all six jobs. The job IDs are lint `162889287348`,
+other `162889287699` (including filter tests), build `162889287835` (both Linux
+architectures), samples `162889287865`, store `162889287927` and crawl `162889288033`.
+GitHub annotated the existing checkout and setup-go actions with a Node runtime
+deprecation warning. No workflow changes were made.
 
 ### Actions results
 
@@ -150,7 +164,8 @@ step with `go test -timeout=25m -race` over the selected packages. No local test
 
 | Commit | Command | Result |
 |---|---|---|
-| 310d406b | `gh run watch 52636513397 --interval 20 --exit-status` | Other failed on city retention and APAC office wording. |
+| cdf97038 | `gh run watch 52637000538 --interval 25 --exit-status` | Success, six of six jobs. Verified with `gh run view 52637000538 --json workflowName,status,conclusion,headBranch,headSha,url,jobs`. |
+| 310d406b | `gh run watch 52636513397 --interval 20 --exit-status` | Other failed on city retention and APAC office wording. Next push cancelled samples, crawl and store. |
 | a5b7610b | `gh run watch 52635624546 --interval 20 --exit-status` | Other failed. Next push cancelled store and crawl. |
 | aab3cf5d | `gh run watch 52636052378 --interval 20 --exit-status` | Other, samples, build and lint passed. Follow-up tests superseded store and crawl. |
 | 8d8617f | `gh run watch 52060720139 --interval 20 --exit-status` | Tests-only change failed at test |
