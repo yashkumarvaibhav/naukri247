@@ -5,7 +5,9 @@ ALTER TABLE jobs.jobs ADD COLUMN IF NOT EXISTS date_fact jsonb;
 ALTER TABLE jobs.job_sources ADD COLUMN IF NOT EXISTS date_fact jsonb;
 
 -- b040d92 wrote Greenhouse edits, Lever millisecond creation instants
--- and a mixture of publication and edit aliases in career JSON. Capture
+-- and a mixture of publication and edit aliases in career JSON. Workday
+-- postedOn could be literal or computed from a lost list clock (even 30+).
+-- Neither midnight nor matching source and job values prove which. Capture
 -- only affected historical evidence, never rewrite jobs, links or stamps.
 -- The migration transaction holds the DDL locks on both source tables.
 CREATE TABLE IF NOT EXISTS jobs.legacy_source_dates (
@@ -31,7 +33,7 @@ WITH candidates AS (
     FROM jobs.job_sources s JOIN jobs.jobs j ON j.id=s.job_id
     JOIN jobs.boards b ON b.id=s.board_id
     WHERE s.date_fact IS NULL AND j.date_fact IS NULL AND s.source_posted_at IS NOT NULL
-      AND (b.platform IN ('greenhouse','lever') OR (b.platform='careerpage' AND b.site='json'))
+      AND (b.platform IN ('greenhouse','lever','workday') OR (b.platform='careerpage' AND b.site='json'))
 )
 INSERT INTO jobs.legacy_source_dates(source_id,board_id,source_key,stamp,fact)
 SELECT id,board_id,source_job_id,stamp,
@@ -41,6 +43,7 @@ SELECT id,board_id,source_job_id,stamp,
                  'precision','instant','approximate',false)
             ELSE jsonb_build_object('kind','first_seen','precision','instant','source',
                  CASE WHEN platform='careerpage' THEN 'legacy.careerpage.json'
+                      WHEN platform='workday' THEN 'legacy.workday.postedOn'
                       WHEN matched THEN 'legacy.greenhouse.updated_at'
                       ELSE 'legacy.greenhouse.review' END)
        END
@@ -49,16 +52,18 @@ WHERE platform<>'lever' OR (matched AND stamp=date_trunc('milliseconds',stamp)
       AND stamp >= '1971-01-01'::timestamptz AND stamp<=first_seen_at)
 ON CONFLICT DO NOTHING;
 
--- Decide once per canonical ID. A corroborating non-edit source protects
--- its own publication. Disagreement never turns into a Lever cluster vote.
+-- Decide once per canonical ID. Include Workday even if its current source
+-- stamp moved or is missing. Only independent matching publication evidence
+-- protects the job. Disagreement never turns into a Lever cluster vote.
 WITH history AS (
     SELECT j.id,j.company_id,j.posted_at,
            bool_and(coalesce(l.fact->>'creation'='true',false)) AS only_lever,
            bool_and(coalesce(l.fact->>'source'='legacy.greenhouse.updated_at',false)) AS only_edit,
            bool_or(b.platform='greenhouse' OR (b.platform='careerpage' AND b.site='json')) AS risky,
            bool_or(b.platform='lever') AS has_lever,
+           bool_or(b.platform='workday') AS has_workday,
            bool_or(b.platform='careerpage' AND b.site='json') AS mixed_json,
-           bool_or(b.platform NOT IN ('greenhouse','lever') AND
+           bool_or(b.platform NOT IN ('greenhouse','lever','workday') AND
               NOT (b.platform='careerpage' AND b.site='json') AND b.company_id=j.company_id
               AND s.source_posted_at=j.posted_at AND s.source_title=j.title
               AND btrim(s.source_job_id)<>'') AS corroborated
@@ -78,11 +83,12 @@ SELECT id,company_id,posted_at,
                'precision','instant','approximate',false)
             ELSE jsonb_build_object('kind','first_seen','precision','instant','source',
                CASE WHEN only_edit THEN 'legacy.greenhouse.updated_at'
+                    WHEN has_workday THEN 'legacy.workday.postedOn'
                     WHEN mixed_json THEN 'legacy.careerpage.json'
                     ELSE 'legacy.greenhouse.review' END)
        END
 FROM history
-WHERE only_lever OR risky OR (has_lever AND corroborated)
+WHERE only_lever OR risky OR has_workday OR (has_lever AND corroborated)
 ON CONFLICT DO NOTHING;
 
 -- Live facts override the snapshot. Undo can restore the exact NULLs and
