@@ -1980,3 +1980,10 @@ The two merge commits preserve the crawler and site histories above.
 |---|---|---|
 | CR-7, LJ-14, MA-6, MA-7, MA-9 | [Ordinary matching](reports/posting-dates-broad-fix.md) | `ordinaryConfirmationParity`, `broadReadyPublicationBudget` and `ConfirmationProbe` compare visibility, stamps, exact candidate order and broad versus small plans with mixed boards. |
 | CR-7, LJ-14, MA-6, MA-9 | `MatchingJobsRead.candidates` after watermark and `049_broad_confirmation.sql` select grouped or keyed confirmation within the same private view. | `checkConfirmationPlan`, `compareOrdinaryPlans`, `checkSmallPlans`, migration inventory and existing 20k and 100k service benchmarks. |
+
+2026-12-30 · [Measured results and limits](reports/posting-dates-broad-fix.md#final-measurements)
+at `ef9c2a07`. Crawler 52585752974 passed. API 52585753033 passed
+visibility, ordered IDs, timestamps, caps and page comparisons, failed
+the +42 ms combined scoring delta and skipped connected checks. MA-9
+met at 20k, missed at 100k. Small plans avoided the broad scan with
+0.011–0.042 ms higher execution medians.
