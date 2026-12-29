@@ -74,12 +74,8 @@ export function publicationAge(date: string, unit: string, approximate: boolean,
 export function publicationParts(job: { publication?: Publication; postedAt?: string | null },
                                  validate: typeof validPublication, validTime: typeof validPostingTime,
                                  elapsed: typeof publicationAge) {
-  let fact = job.publication;
-  // Only pre-048 responses may have a timestamp alone. Never repair a rejected fact.
-  if (fact === undefined && validTime(job.postedAt)) {
-    const value = new Date(Date.parse(job.postedAt) + 330 * 60_000).toISOString().slice(0, 10);
-    fact = { kind: "posted", source: "legacy.posted_at", value, precision: "unknown", approximate: false };
-  }
+  // Old rows can carry an edit clock. Only supplied evidence can identify a posting.
+  const fact = job.publication;
   if ((job.postedAt != null && !validTime(job.postedAt)) || !validate(fact, job.postedAt)) {
     return { label: "Date", prefix: "", date: "", qualifier: "unavailable", age: "", unit: "", approximate: false, bound: false };
   }

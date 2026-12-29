@@ -324,8 +324,8 @@ is tight on the phone or in a tracker lane. Allow the label and qualifier to wra
 Append elapsed age after a middle dot. Count changes of calendar day in India,
 including in saved copies. The examples below use 2026-12-29 IST.
 
-- **Posted 2026-12-24 · 5 days ago** for a written employer day. Show instants and legacy
-  timestamps in India. On December 5, 18:29:59 UTC still displays December 5 and 18:30 UTC
+- **Posted 2026-12-24 · 5 days ago** for a written employer day. Show evidenced instants
+  and explicit `legacy.posted_at` facts in India. On December 5, 18:29:59 UTC still displays December 5 and 18:30 UTC
   displays December 6. Use **today** and **1 day ago** on the first two days.
 - **First seen by us 2026-12-28 · 1 day ago** measures time since original discovery.
 - **Online since at least 2026-12-12 · at least 17 days ago** preserves a proven bound,
@@ -337,8 +337,12 @@ including in saved copies. The examples below use 2026-12-29 IST.
   than seven days. Keep **(approximate)** for every relative observation, including days,
   months, years and rounded lower bounds. Qualify the age too, as in **about 2 months ago**
   or **at least about 38 days ago**.
-- **Date unavailable** stands alone when an older copy or closed tracker entry has no
-  usable evidence. For a future calendar value, keep the dated label without an age.
+- **Date unavailable** stands alone when a job has no usable publication or discovery
+  evidence. Keep the job visible even if an older API or v1 saved row supplies only
+  `postedAt`. A valid zoned timestamp can confirm the calendar day of a supplied legacy
+  fact. It cannot establish a posting by itself or replace rejected evidence. Keep
+  the closure and retention dates on closed tracker entries. For a future calendar
+  value, keep the dated label without an age.
 
 Read the age from the displayed fact alone. Never use a refresh, edit, save, last check or
 device time zone. Recalculate at India midnight, on return to a tab or restored page, and
