@@ -648,7 +648,7 @@ func jobLinks(body []byte, raw string) listing {
 			ApplyURL:      link,
 			SourceJobID:   id,
 			Experience:    info.exp,
-			ListSignature: digest(link, info.title, strings.Join(locs, ";"), entry),
+			ListSignature: decisionSignature(link, info.title, strings.Join(locs, ";"), entry),
 		}
 		if c.root != nil {
 			p.CareerDates(c.root)

@@ -2,6 +2,14 @@
 
 ## Progress
 
+### Follow-up from cbe65c7d
+
+- Pushed tests first in `69ab3f91ca9034419d7a74a3da18830f50ae6883`. [Run 52623425901](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52623425901), [job 162843454863](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52623425901/job/162843454863) failed in both packages. The two-opening fixture produced three or four rows and one extra detail request on adjacent linked cards. All five old cache cases made zero requests. Implementation duties were rejected, while ERP report filters were promoted.
+- The new synthetic fixtures pair a purchasing and inventory configuration duty with ledger integration or interface repair. They also cover the same business vocabulary in routine operations, preferred or qualification sections, and repeated prose.
+- The reader tests compare real openings with and without adjacent personal accounts and exercise prior successful summaries, exclusions and inline fallbacks across two reads.
+
+### Initial changes through cbe65c7d
+
 2026-12-30. Started on `task/listing-integrity` at `d9387efb4d6285f01716f9c38035ca650cadc770`.
 Offline synthetic tests were pushed before the implementation. No live data was accessed.
 
@@ -22,7 +30,7 @@ The mixed list is compared with the clean list, including source IDs, signatures
 - The same ambiguous title can describe ordinary accounting. Invoice processing, ledger maintenance and policy or report setup can trigger broad technology patterns when a platform is mentioned nearby. Keep the checks for separate engineering work and technical roles. Tool use, familiarity and a preferred implementation skill alone cannot establish the new delivery evidence.
 - No company, exact title, source ID or product-specific exception was added. The taxonomy, frozen dictionaries, benchmarks and thresholds are unchanged.
 
-## Stored rows and limits
+## Stored rows at cbe65c7d (superseded below)
 
 The changes affect newly read HTML and duties that reach classification. The board rules version and signature format are unchanged. No stored data was reclassified or cleaned up. `crawl/run.go` loads list exclusions independently of the board validator. Its `ownPage` callback can reuse a detail or exclusion on an unchanged signature. A previously excluded consultant may remain excluded, and an old story detail on a real card can remain cached. A 304 on a conditional source also supplies no fresh duties. A board rules version bump alone would not clear those exclusions.
 
@@ -42,3 +50,13 @@ Push the task branch with crawler changes to run the existing crawler task workf
 | Public extraction sample | 42/42 correct | 42/42 correct |
 
 Local checks used `gofmt -w` on edited Go files and `git diff --check`. Actions checks used `gh run watch 52610428842 --exit-status --interval 15`, `gh run watch 52612114043 --exit-status --interval 15` and `gh run watch 52615918236 --exit-status --interval 15`. Verified commit IDs and job conclusions with `gh run view` and inspected the relevant Actions job logs with `gh api`. No reruns or workflow changes.
+
+## Follow-up behavior and remaining cache limits
+
+The filter requires independent duties. It accepts configuration of purchasing or inventory with integration, ledger flow design or testing, or interface troubleshooting. Designing or testing integrated ledger flows together with interface repair also qualifies. Report filters, routine purchasing, reconciliation, logging a failure and sending it to support do not establish this work.
+
+The HTML reader checks individual stories in shared containers and recognizes personal career accounts in summary headings and quotations. An opening can contain a quotation. The controlled fixtures compare the entire postings, including the original order, dates, links, ID and description.
+
+Rules version 6 prevents conditional board reuse under version 5 until a complete list commits. Both HTML modes include the rules version in the decision signature. This invalidates old successful and excluded signatures together, including derived fallback signatures. It leaves job IDs, URL normalization and publication evidence unchanged. A current hit still reuses its detail. Reproof uses the existing shared 40-request cap and ordinary failure and deferral rules. Under load, reproof may require several crawls. A required detail that cannot be proved leaves the list incomplete.
+
+This is prospective code only. It does not directly change existing stored jobs or undo old dates. A previously proved detail can still survive a transient failure. Unchanged current signatures can still hide detail-only changes. Other readers have independent caches outside this task. Only eligible complete absences count for CR-9 expiry. No live data or private records were used.

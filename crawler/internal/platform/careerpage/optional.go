@@ -44,7 +44,7 @@ func (s Source) enrichCards(ctx context.Context, out *platform.Result, cards []j
 		if card.optional {
 			kind = "optional-v2"
 		}
-		candidate.ListSignature = digest(kind, card.link, inline.SourceJobID, visible(card.root), inline.DescriptionPlain)
+		candidate.ListSignature = decisionSignature(kind, card.link, inline.SourceJobID, visible(card.root), inline.DescriptionPlain)
 		fallback := *inline
 		fallback.ListSignature = digest("inline", candidate.ListSignature)
 		if s.Known != nil {
