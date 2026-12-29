@@ -49,7 +49,7 @@ func InsertShared047(t *testing.T, s *Store, in ApplyInput) {
 				domains,subdomains,tech_unsure,department,details,extraction_version)
 			VALUES ($1,$2,$3,$4,$5,$6,$7,'2024-05-01 18:30Z',$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
 			RETURNING id`, in.CompanyID, p.Title, p.Locations, p.CountryCodes, p.WorkMode, p.JobType,
-			p.PostedAt, p.ApplyURL, desc, digest, hash, p.Domains, p.Subdomains, p.TechUnsure,
+			p.PostedAt, p.ApplyURL, desc, digest, hash, textSlice(p.Domains), textSlice(p.Subdomains), p.TechUnsure,
 			p.Department, p.Details, p.ExtractionVersion).Scan(&job)
 		if err != nil {
 			t.Fatal(err)
@@ -62,7 +62,7 @@ func InsertShared047(t *testing.T, s *Store, in ApplyInput) {
 				CASE WHEN $11 THEN now()-interval '10 days' ELSE now()-interval '1 day' END,
 				'keep',$12,$13,$14)`, job, in.BoardID, p.SourceJobID, p.Title, p.Locations,
 			p.ApplyURL, p.ApplyNorm, p.RequisitionID, hash, p.PostedAt,
-			i == len(in.Postings)-1, p.Domains, p.Subdomains, p.CountryCodes)
+			i == len(in.Postings)-1, textSlice(p.Domains), textSlice(p.Subdomains), p.CountryCodes)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -40,15 +40,15 @@ func sharedLists() (string, string) {
 			"requirements":"Experience with SQL","jobType":"Full-time","slug":"%s-engineer",
 			"benefits":"Health insurance","salaryRange":"INR 12-16 lakh","status":"ACTIVE",
 			"isActive":true,"closingDate":null,"deletedAt":null,"createdById":null,"createdAt":"%s"}`,
-			sharedKey(i), role, slug, sharedInstant))
+			sharedKey(i), role, slug, slug, sharedInstant))
 	}
 	original := quillList(strings.Join(jobs, ","))
-	// Two lookalikes and two absent IDs. Reverse the response to prevent
+	// Two lookalikes and two absent IDs. Reverse the proven rows to prevent
 	// positional matches against the source cursor.
 	jobs[7] = strings.Replace(jobs[7], "Python", "Java", 1)
 	jobs[8] = strings.Replace(jobs[8], "{", `{"unknown":null,`, 1)
 	jobs = jobs[:9]
-	slices.Reverse(jobs)
+	slices.Reverse(jobs[:7])
 	return original, quillList(strings.Join(jobs, ","))
 }
 
@@ -220,6 +220,7 @@ func TestSharedPreviewCutover(t *testing.T) {
 	// to a refused row must invalidate review of the whole window.
 	for _, changed := range []string{
 		strings.Replace(review, "backend services", "backend APIs", 1),
+		strings.Replace(review, "00.123456Z", "00.123457Z", 1),
 		strings.Replace(review, "Java", "Rust", 1),
 	} {
 		body.Store(changed)
