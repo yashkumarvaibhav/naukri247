@@ -2,6 +2,23 @@
 
 ## Progress
 
+### Board insert investigation · 2026-12-30
+
+Started at `dbb9af34fe88d2b51d1f9f72a1a9c90d96bac7b5`.
+[52625273213](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52625273213/job/162849823470)
+at `af76a90e1d71988c649709cf8725fe6dc1035b7e` and
+[52623428326](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52623428326/job/162843463598)
+at `7bebd23146cdea31c09d6e29e77d5caacb43a487` both timed out in
+crawler / store after 24m56s in ReextractWithVectors at apply.go:653.
+The stacks identify the source upsert but do not identify its slow work.
+
+Test-first probe `TestBoardWritePlans` uses disposable Actions databases.
+It records individual job and source insert times and sampled auto_explain
+nested statements on the vector board, and replays the paired writes without
+the new column on 047. The original ladder test is unchanged. Diagnosis pending.
+
+### Earlier discovery checks
+
 **Discovery-only restore fixed.** [Crawler 52625085746](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52625085746)
 and [API 52625085730](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52625085730)
 passed on `df031c4391d934161b4b57019281dfe0f6d139c2`, including

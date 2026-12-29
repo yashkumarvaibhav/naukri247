@@ -3,6 +3,12 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Board insert plans · 2026-12-30
+
+CR-7/8/9, MA-9 · [Investigation](reports/posting-dates-writer-guard.md#progress)
+in progress. `TestBoardWritePlans` compares 047 and 048 on the 400-job
+input from `TestCompanyLadderCost/ReextractWithVectors` under controlled statistics.
+
 ## Lever discovery after a source move · 2026-12-30
 
 [Regression 52623432466](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52623432466/job/162843477437)
