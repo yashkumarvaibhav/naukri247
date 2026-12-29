@@ -2,6 +2,13 @@
 
 ## Progress
 
+2026-12-30 · Discovery-only restore follow-up from `7f157d158bebaa0344ececf0ebe7cf677d777523`.
+Test-first move fixture compares earlier discovery and an exact tie with
+four and five jobs, including nonempty URL changes, one-row previews,
+repeat and expiry.
+
+### Earlier Lever sibling work
+
 **Lever regression confirmed and fixed.** [Crawler 52617773723](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52617773723)
 and [API 52617010618](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52617010618)
 passed on identical unreleased 048 SQL, including isolation, matching and
