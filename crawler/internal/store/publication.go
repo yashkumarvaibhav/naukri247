@@ -86,6 +86,8 @@ func publicationWindow(ctx context.Context, db heldQuery, b seed.Board, board, a
 		}
 		if excludedLegacy(r.StoredFact) {
 			r.LegacyReview = r.StoredFact.Source
+		} else if b.Platform == platform.Workday && r.Stored == nil && excludedLegacy(r.SourceFact) {
+			r.LegacyReview = r.SourceFact.Source
 		} else if b.Platform == platform.Lever && r.Stored != nil && r.StoredFact == nil {
 			r.LegacyReview = "legacy.lever.unverified"
 		}
@@ -109,6 +111,9 @@ func (r *PublicationRow) Assess(name string, p platform.Posting) {
 func (r *PublicationRow) assessAt(name string, p platform.Posting, observed time.Time) {
 	r.Fact = p.ResolveDate(observed)
 	r.Proposed, r.Evidence = p.PostedAt, p.DateEvidence
+	if unprovedWorkdayClock(name, r.Proposed, r.Fact) {
+		r.Proposed, r.Fact, r.Evidence = nil, nil, ""
+	}
 	if r.Fact != nil {
 		if r.Fact.Source == "" {
 			r.Fact.Source = name + ".publication"

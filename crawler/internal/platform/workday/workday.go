@@ -130,7 +130,12 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 		return err
 	}
 	info := body.Info
-	if info.JobReqID == "" || p.RequisitionID == "" || info.JobReqID == p.RequisitionID {
+	// The request targets the list path. A contradictory response cannot
+	// supply dates, including labels embedded in the detail description.
+	title := strings.Join(strings.Fields(info.Title), " ")
+	p.ScopedDates = info.JobReqID != "" && p.RequisitionID != "" && info.JobReqID != p.RequisitionID ||
+		title != "" && !strings.EqualFold(title, strings.Join(strings.Fields(p.Title), " "))
+	if !p.ScopedDates {
 		// Workday defines this detail field as the first day of the posting.
 		p.OfferDate("original.workday.startDate", info.StartDate)
 		info.ApplyDates(p)
@@ -138,7 +143,6 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 		p.OfferDate("postedDate", info.PostedDate)
 		p.OfferDate("postedOn", strings.TrimPrefix(info.PostedOn, "Posted "))
 	}
-	p.ScopedDates = info.JobReqID != "" && p.RequisitionID != "" && info.JobReqID != p.RequisitionID
 	p.DescriptionHTML = info.JobDescription
 	p.DescriptionPlain = htmltext.ToText(info.JobDescription)
 	if info.ExternalURL != "" {

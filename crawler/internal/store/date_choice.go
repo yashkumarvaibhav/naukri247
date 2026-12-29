@@ -131,18 +131,34 @@ func (p Posting) comparedFact(old *time.Time, prior *platform.DateFact) *platfor
 	return prior
 }
 
+// A bare Workday clock is indistinguishable from b040d92's observation
+// minus an age. Only the reader's absolute field can verify such a stamp.
+// Ages and periods have no stamp and follow the normal observation guards.
+func unprovedWorkdayClock(name string, at *time.Time, f *platform.DateFact) bool {
+	return name == platform.Workday && at != nil && (f == nil || f.Source == "" ||
+		f.Kind != "posted" || f.Precision != "day" && f.Precision != "instant")
+}
+
 func (p *Posting) resolveSource(name string, ex existingSource, now time.Time) {
 	first := ex.FirstSeen
 	if first.IsZero() {
 		first = now
 	}
-	if p.DateFact == nil && p.PostedAt != nil {
+	if unprovedWorkdayClock(name, p.PostedAt, p.DateFact) {
+		p.PostedAt, p.DateFact = nil, nil
+	} else if p.DateFact == nil && p.PostedAt != nil {
 		p.DateFact = &platform.DateFact{Kind: "posted", Date: p.PostedAt.In(indiaDay).Format(time.DateOnly), Precision: "unknown", Source: name + ".publication"}
 	}
 	if !dateAllowed(p.PostedAt, p.DateFact, first, now, name == platform.Ashby && p.Republication) {
 		p.PostedAt, p.DateFact = nil, nil
 	}
-	if excludedLegacy(ex.SourceFact) && (ex.SourceTitle != "" && titleKey(p.Title) != titleKey(ex.SourceTitle) ||
+	// The predecessor may have a canonical date but no source fields
+	// (pre-045). Use the retained title in that case, just as preview does.
+	title := ex.SourceTitle
+	if name == platform.Workday && title == "" {
+		title = ex.Title
+	}
+	if (excludedLegacy(ex.SourceFact) || name == platform.Workday) && (title != "" && titleKey(p.Title) != titleKey(title) ||
 		ex.Req != "" && p.RequisitionID != "" && ex.Req != p.RequisitionID) {
 		p.PostedAt, p.DateFact = ex.SourceDate, ex.SourceFact
 		return
