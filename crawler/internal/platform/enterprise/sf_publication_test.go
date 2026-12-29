@@ -248,3 +248,65 @@ func TestSFPlainLocationWrapper(t *testing.T) {
 		})
 	}
 }
+
+// Adding a non-publication node cannot change who owns the adjacent field.
+func TestSFWrapperDateOwnership(t *testing.T) {
+	const title = `<h1>Software Engineer</h1>`
+	const link = `<a href="/job/Software-Engineer/99/">Software Engineer</a><span>Pune</span>`
+	const foreign = `<span data-careersite-propertyid="postingStartDate">2020-01-02</span>`
+	const own = `<time itemprop="datePosted" datetime="2024-05-16"></time>`
+	const current = `<div><a href="/job/Engineer/7-en_GB/">Software Engineer</a>` + own + `</div>`
+	const structured = `<script type="application/ld+json">{"@type":"JobPosting","jobId":7,"title":"Software Engineer","datePosted":"2024-05-16"}</script>`
+	check := func(t *testing.T, body, source string) {
+		t.Helper()
+		p := platform.Posting{Title: "Software Engineer", SourceJobID: "7", ApplyURL: "https://jobs.fable.test/job/Engineer/7/"}
+		if err := htmlDetail([]byte(title+body+`<p itemprop="description">Build tools</p>`), &p); err != nil {
+			t.Fatal(err)
+		}
+		f := p.ResolveDate(time.Time{})
+		if source == "" {
+			if f != nil || p.PostedAt != nil || p.DateConflict {
+				t.Errorf("foreign evidence reached job 7: %+v %v conflict=%t", f, p.PostedAt, p.DateConflict)
+			}
+			return
+		}
+		want := platform.DateFact{Kind: "posted", Source: source, Date: "2024-05-16", Precision: "day"}
+		if f == nil || *f != want || p.PostedAt == nil || p.PostedAt.UTC().Format(time.RFC3339) != "2024-05-16T00:00:00Z" {
+			t.Errorf("selected evidence changed: %+v %v, want %+v", f, p.PostedAt, want)
+		}
+	}
+	for _, extra := range []struct{ name, html string }{
+		{"baseline", ""},
+		{"metadata", `<meta itemprop="employmentType" content="FULL_TIME">`},
+		{"edit", `<meta itemprop="dateModified" content="2023-04-05">`},
+		{"script", `<script type="application/json">{"department":"Engineering"}</script>`},
+		{"organization", `<script type="application/ld+json">{"@type":"Organization","name":"Fable"}</script>`},
+		{"description", `<p>Keep the release date up to date and track published reports.</p>`},
+		{"style class", `<span class="posting-location">India</span>`},
+		{"deadline", `<time itemprop="validThrough" datetime="2025-06-01"></time>`},
+	} {
+		group := `<div>` + link + extra.html + `</div>`
+		for _, order := range []struct{ name, fields string }{
+			{"before", foreign + group}, {"after", group + foreign},
+		} {
+			card := `<div>` + order.fields + `</div>`
+			t.Run(extra.name+"/"+order.name+"/missing", func(t *testing.T) { check(t, card, "") })
+			t.Run(extra.name+"/"+order.name+"/present", func(t *testing.T) { check(t, own+card, "sf.datePosted") })
+		}
+	}
+	const noise = `<meta itemprop="jobLocation" content="Pune"><script>window.page={"theme":"blue"}</script>`
+	const group = `<div>` + link + noise + `</div>`
+	const card = `<div>` + group + foreign + `</div>`
+	for _, tc := range []struct{ name, body, source string }{
+		{"separate first", `<section>` + current + card + `</section>`, "sf.datePosted"},
+		{"separate last", `<section>` + card + current + `</section>`, "sf.datePosted"},
+		{"navigation", `<div><nav>` + group + `</nav>` + own + `</div>`, "sf.datePosted"},
+		{"structured sibling", card + structured, "datePosted"},
+		{"label", `<section>` + group + `<p>Posted on 2020-01-02</p></section>`, ""},
+		{"period", `<section><meta itemprop="datePosted" content="2020-01">` + group + `</section>`, ""},
+		{"anonymous script", `<div>` + group + `<script type="application/ld+json">{"@type":"JobPosting","title":"Software Engineer","datePosted":"2020-01-02"}</script></div>`, ""},
+		{"selected script beside group", `<div>` + group + structured + `</div>`, "datePosted"},
+	} {
+		t.Run(tc.name, func(t *testing.T) { check(t, tc.body, tc.source) })
+	}
+}
