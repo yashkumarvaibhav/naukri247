@@ -34,6 +34,15 @@ buffers. The planner estimated one row for j_2 and got 400. It scanned
 400 rows of j_3 400 times. Testing other page counts and asserting
 against that repeated work before deciding on a fix.
 
+**Confirmed failure.** [52637288385, crawler / store 162890089701](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52637288385/job/162890089701)
+at `232f7509e2a9afbebffae0f7eb78cdd58d642538` failed
+`TestBoardWritePlans` with SQLSTATE 57014 in `jobs.refresh_matching()`
+line 110, the 043 `WITH wanted` query. Both versions stopped on job 129
+after collecting zero rows on eight pages at 128. The page sweep
+stopped at job 122 with or without the 048 index. Source statistics
+alone passed. No change to 043. Testing a singleton equality branch
+in a disposable schema and capturing the eight-page plan at lower density.
+
 ### Earlier discovery checks
 
 **Discovery-only restore fixed.** [Crawler 52625085746](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52625085746)

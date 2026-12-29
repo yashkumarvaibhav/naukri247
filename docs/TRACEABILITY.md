@@ -10,6 +10,10 @@ in progress. `TestBoardWritePlans` compares 047 and 048 on the 400-job
 input from `TestCompanyLadderCost/ReextractWithVectors` under controlled statistics.
 The initial 24 cases passed in 52633074212. 52635366631 found 400 scans for a single key during concurrent statistics collection on both versions.
 
+232f7509 / 52637288385 failed inside the 043 matching refresh on both
+versions with eight occupied pages and zero visible jobs. Testing a
+separate migration proposal on the disposable service only.
+
 ## Lever discovery after a source move · 2026-12-30
 
 [Regression 52623432466](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52623432466/job/162843477437)

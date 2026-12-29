@@ -66,9 +66,7 @@ func (p *insertTrace) TraceQueryEnd(_ context.Context, _ *pgx.Conn, _ pgx.TraceQ
 
 func (p *insertTrace) notice(_ *pgconn.PgConn, n *pgconn.Notice) {
 	if i := p.table; i >= 0 && strings.Contains(n.Message, "WITH wanted AS MATERIALIZED") {
-		if strings.Contains(n.Message, "actual rows=400.00 loops=400") || len(p.plan[i]) == 0 || len(p.us[i]) == 399 || strings.Contains(n.Message, "loops="+fmt.Sprint(len(p.us[i])+1)+")") {
-			p.plan[i] = fmt.Sprintf("insert %d %s", len(p.us[i])+1, n.Message)
-		}
+		p.plan[i] = fmt.Sprintf("insert %d %s", len(p.us[i])+1, n.Message)
 	}
 }
 
@@ -83,14 +81,29 @@ func writeEvidence(t *testing.T, s *Store, msg string) {
 	cutoverExec(t, s, `DO $$ BEGIN RAISE LOG '%',current_setting('probe.result'); END $$`)
 }
 
+// Disposable proof of the proposed follow-up. Never run on a persistent
+// schema. Keep both migration files and the normal tests on their original SQL.
+func proposedMatchingLookup(t *testing.T, s *Store) {
+	t.Helper()
+	ddl := cutoverText(t, s, "SELECT pg_get_functiondef('jobs.refresh_matching()'::regprocedure)")
+	const old = "SELECT * FROM jobs.matching_expected WHERE id=ANY(affected)"
+	const proposed = `SELECT * FROM jobs.matching_expected WHERE cardinality(affected)=1 AND id=affected[1]
+        UNION ALL
+        SELECT * FROM jobs.matching_expected WHERE cardinality(affected)<>1 AND id=ANY(affected)`
+	if strings.Count(ddl, old) != 1 {
+		t.Fatal("unexpected matching definition")
+	}
+	cutoverExec(t, s, strings.Replace(ddl, old, proposed, 1))
+}
+
 func TestBoardWritePlans(t *testing.T) {
 	if os.Getenv("GITHUB_ACTIONS") != "true" {
 		t.Skip("disposable Actions PostgreSQL only")
 	}
 	var replay []pgx.TraceQueryStartData
 	for _, version := range []string{"048", "047"} {
-		for _, state := range []string{"never", "jobs", "both", "all", "sources", "no-index", "jobs-100", "both-100", "all-100", "jobs-128", "jobs-80", "jobs-60", "jobs-160", "jobs-240"} {
-			if version == "047" && (state == "never" || state == "no-index") {
+		for _, state := range []string{"never", "jobs", "both", "all", "sources", "jobs-100", "jobs-128", "jobs-160", "jobs-240", "control"} {
+			if version == "047" && state != "jobs-128" && state != "control" {
 				continue
 			}
 			auto := false
@@ -123,8 +136,11 @@ func TestBoardWritePlans(t *testing.T) {
 				if err := s.reset(ctx); err != nil {
 					t.Fatal(err)
 				}
-				if state == "no-index" {
-					cutoverExec(t, s, "DROP INDEX jobs.jobs_creation_day")
+				if state == "control" {
+					// Reach eight occupied pages before a single refresh exceeds the diagnostic deadline.
+					cutoverExec(t, s, "ALTER TABLE jobs.jobs SET (fillfactor=20)")
+				} else if state != "never" {
+					proposedMatchingLookup(t, s)
 				}
 				const statsSQL = `SELECT string_agg(relname||'='||reltuples||'/'||relpages,',' ORDER BY relname)
                         FROM pg_class WHERE relnamespace='jobs'::regnamespace AND relname IN ('jobs','job_sources','ready_matching','companies','boards')`
@@ -142,11 +158,14 @@ func TestBoardWritePlans(t *testing.T) {
 					case "both":
 						sql = "ANALYZE jobs.jobs,jobs.job_sources"
 					}
-					if state == "no-index" {
-						one = ""
-					}
+
 					p.observe = func(n int) {
-						if one != "" && fmt.Sprint(n-1) == one || one == "" && n%16 == 10 {
+						if state == "control" {
+							if n > 40 || !strings.Contains(stats, "jobs=-1/0") || cutoverText(t, s, "SELECT (pg_relation_size('jobs.jobs')/8192)::text") != "8" {
+								return
+							}
+						}
+						if state == "control" || one != "" && fmt.Sprint(n-1) == one || one == "" && n%16 == 10 {
 							cutoverExec(t, s, sql)
 							stats = cutoverText(t, s, statsSQL)
 						}
@@ -178,6 +197,13 @@ func TestBoardWritePlans(t *testing.T) {
 				}()
 				if version == "048" {
 					vectorBoard(t, w, 400)
+					if d, err := s.CheckMatching(ctx, false); err != nil || d.Total() != 0 || !d.Complete {
+						t.Fatalf("matching %+v %v", d, err)
+					}
+					cutoverExec(t, s, "UPDATE jobs.jobs SET title='Edited' WHERE id BETWEEN 1 AND 20")
+					if d, err := s.CheckMatching(ctx, false); err != nil || d.Total() != 0 || !d.Complete {
+						t.Fatalf("multi-key matching %+v %v", d, err)
+					}
 					if len(replay) == 0 {
 						replay = p.replay
 					}
