@@ -1980,4 +1980,4 @@ The two merge commits preserve the crawler and site histories above.
 
 | Requirements | API tests only | Evidence |
 |---|---|---|
-| LJ-14, MA-9, MA-14, MA-15 | `MatchingJobsIntegrationTest.measureCombinedPages`, `measureJudgePages`, `ScoreCost.compare` | Original HTTP and judge budgets, then both projections checked against the same 20,000 ordered confirmed postings, synthetic scores and page lookahead. |
+| LJ-14, MA-9, MA-14, MA-15 | `MatchingJobsIntegrationTest.measureCombinedPages`, `measureJudgePages`, `ScoreCost.compare`, `ScoreQueryClock` | Original HTTP and judge budgets, then both projections checked against the same 20,000 ordered confirmed postings, synthetic scores and page lookahead. Separate SQL plan, JDBC, decoding, scoring, sort and page timings. |

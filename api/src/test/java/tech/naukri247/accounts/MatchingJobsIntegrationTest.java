@@ -3600,13 +3600,23 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
                   catalog);
           pinned.add(
               new ScoreCost(
-                  matchingRead, scorer, person.id, Matching.ProfileSignals.fromDocument(doc),
-                  inputs, FIXTURE_CAP));
+                  matchingRead,
+                  scorer,
+                  person.id,
+                  Matching.ProfileSignals.fromDocument(doc),
+                  inputs,
+                  FIXTURE_CAP));
         },
         () -> measureJudgePages(person, filters),
         () -> {
           report("combined warmup ms [off, on] %s", Arrays.toString(warmup));
-          if (!pinned.isEmpty()) pinned.getFirst().compare(originals);
+          if (pinned.isEmpty()) {
+            report("SCORE COST skipped because the search could not be pinned");
+            return;
+          }
+          var diagnostic =
+              new MatchingJobsRead(jobs, catalog, vectors, matchingRead.labels, matchingRead.judge);
+          pinned.getFirst().compare(originals, diagnostic);
         });
   }
 
