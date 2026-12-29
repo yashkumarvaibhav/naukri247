@@ -28,11 +28,11 @@ func TestCutoverWriterCost(t *testing.T) {
 		FROM jobs.published_job_dates`)
 
 	type node struct {
-		Type     string `json:"Node Type"`
-		Relation string `json:"Relation Name"`
-		Rows     int    `json:"Actual Rows"`
-		Loops    int    `json:"Actual Loops"`
-		Buffers  int    `json:"Shared Hit Blocks"`
+		Type     string  `json:"Node Type"`
+		Relation string  `json:"Relation Name"`
+		Rows     float64 `json:"Actual Rows"`
+		Loops    int     `json:"Actual Loops"`
+		Buffers  int     `json:"Shared Hit Blocks"`
 		Plans    []node
 	}
 	for _, q := range []string{
