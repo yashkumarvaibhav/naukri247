@@ -577,3 +577,26 @@ func TestBoardIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestDateOpenedPrecision(t *testing.T) {
+	for _, tc := range []struct{ raw, value, precision string }{
+		{"2024", "2024", "year"}, {"2024-09", "2024-09", "month"},
+		{"2024-09-13", "2024-09-13", "day"}, {"2024-09-13T18:30:00Z", "2024-09-14", "instant"},
+		{"0001", "", ""}, {"2024-13", "", ""}, {"2024-2", "", ""}, {"02/03/2024", "", ""},
+		{"16 May 2024", "", ""}, {"3 days ago", "", ""}, {"", "", ""},
+	} {
+		p := platform.Posting{}
+		job{DateOpened: tc.raw}.dates(&p)
+		f := p.ResolveDate(p.Observation())
+		if tc.value == "" {
+			if f != nil || p.PostedAt != nil {
+				t.Errorf("%q supplied %+v %v", tc.raw, f, p.PostedAt)
+			}
+			continue
+		}
+		if f == nil || f.Source != "Date_Opened" || f.Kind != "posted" || f.Date != tc.value || f.Precision != tc.precision ||
+			f.Approximate || f.ObservedAt != "" || (p.PostedAt != nil) != (tc.precision == "day" || tc.precision == "instant") {
+			t.Errorf("%q got %+v %v", tc.raw, f, p.PostedAt)
+		}
+	}
+}

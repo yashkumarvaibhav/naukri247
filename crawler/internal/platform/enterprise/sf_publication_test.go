@@ -1,0 +1,97 @@
+package enterprise
+
+import (
+	"testing"
+	"time"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+)
+
+func TestSFDateBoundaries(t *testing.T) {
+	const prop = `<span data-careersite-propertyid="jobPostingDate">2023-06-04</span>`
+	const label = `<span class="joblayouttoken-label">Posting Start Date:</span>`
+	const script = `<script type="application/ld+json">{"@type":"JobPosting","title":"Software Engineer","datePosted":"2023-06-04",`
+	for _, tc := range []struct{ name, html string }{
+		{"hidden descendant", `<span itemprop="datePosted"><b hidden>2023-06-04</b></span>`},
+		{"hidden value", label + `<span aria-hidden="true">2023-06-04</span>`},
+		{"hidden label", `<span hidden class="joblayouttoken-label">Posting Start Date:</span><span>2023-06-04</span>`},
+		{"hidden script", `<div style="display: none !important">` + script + `"jobId":"7"}</script></div>`},
+		{"related label", `<section class="recommended-jobs">` + label + `<span>2023-06-04</span></section>`},
+		{"related heading", `<h2>Similar jobs</h2>` + prop},
+		{"related script", `<aside>` + script + `"jobId":"7"}</script></aside>`},
+		{"other card", `<article><a href="/job/Software-Engineer/99/">Software Engineer</a>` + prop + `</article>`},
+		{"other id", `<div data-job-id="99"><time itemprop="datePosted" datetime="2023-06-04"></time></div>`},
+		{"different host", script + `"url":"https://elsewhere.test/job/Software-Engineer/7/"}</script>`},
+		{"url and id disagree", script + `"url":"/job/Software-Engineer/7/","jobId":99}</script>`},
+		{"identifier object", script + `"identifier":{"@type":"PropertyValue","value":"R99"}}</script>`},
+		{"graph alias", `<script type="application/ld+json">{"@graph":[{"@type":"JobPosting","title":"Software Engineer","url":"/job/Engineer/99/","firstPublishedAt":"2023-06-04"}]}</script>`},
+		{"anonymous conflict", `<script type="application/ld+json">{"@type":"JobPosting","url":"/job/Engineer/99/","datePosted":"2023-06-04"}</script>`},
+		{"ambiguous scripts", `<script type="application/ld+json">{"@type":"JobPosting","datePosted":"2023-06-04"}</script><script type="application/ld+json">{"@type":"JobPosting","datePosted":"2023-06-05"}</script>`},
+		{"embedded conflict", `<script>window.data={"jobTitle":"Software Engineer","jobId":99,"url":"/job/Software-Engineer/7/","publishedAt":"2023-06-04"}</script>`},
+		{"canonical conflict", `<link rel="canonical" href="/job/Engineer/99/">` + prop},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := platform.Posting{SourceJobID: "7", Title: "Software Engineer", RequisitionID: "R7", ApplyURL: "https://jobs.fable.test/job/Software-Engineer/7/"}
+			p.OfferDate("sf.jobDate", "2024-01-15")
+			if err := htmlDetail([]byte(`<h1>Software Engineer</h1><p itemprop="description">Build APIs</p>`+tc.html), &p); err != nil {
+				t.Fatal(err)
+			}
+			f := p.ResolveDate(time.Time{})
+			if f == nil || f.Source != "sf.jobDate" || f.Date != "2024-01-15" || p.PostedAt == nil || p.PostedAt.Format(time.DateOnly) != f.Date {
+				t.Errorf("foreign evidence altered list date: %+v %v", f, p.PostedAt)
+			}
+		})
+	}
+}
+
+func TestSFVerifiedDateFields(t *testing.T) {
+	for _, tc := range []struct{ name, html, want, precision string }{
+		{"year content", `<meta data-careersite-propertyid="jobPostingDate" content="2023">`, "2023", "year"},
+		{"month datetime", `<time data-careersite-propertyid="postingStartDate" datetime="2023-09"></time>`, "2023-09", "month"},
+		{"full before period", `<time data-careersite-propertyid="postingStartDate" content="2023" datetime="2023-09-04"></time>`, "2023-09-04", "day"},
+		{"visible beside hidden", `<span hidden itemprop="datePosted">2020-01-01</span><span itemprop="datePosted" lang="en-US">03/04/2024</span>`, "2024-03-04", "day"},
+		{"single anonymous month", `<script type="application/ld+json">{"@type":"JobPosting","datePosted":"2023-10"}</script>`, "2023-10", "month"},
+		{"matching graph", `<script type="application/ld+json">{"@graph":[{"@type":"JobPosting","title":"Software Engineer","url":"/job/Engineer/99/","datePosted":"2020-02-01"},{"@type":"JobPosting","title":"Software Engineer","url":"/job/Engineer/7-en_GB/","identifier":{"value":"R7"},"datePosted":"2024-06-01"}]}</script>`, "2024-06-01", "day"},
+		{"matched state", `<script>window.data={"jobTitle":"Software Engineer","jobId":7,"publishedAt":"2024-06-01"}</script>`, "2024-06-01", "day"},
+		{"visible label", `<div>Posted on 2024-06-01</div>`, "2024-06-01", "day"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := platform.Posting{SourceJobID: "7", Title: "Software Engineer", RequisitionID: "R7", ApplyURL: "https://jobs.fable.test/job/Engineer/7/"}
+			if err := htmlDetail([]byte(`<h1>Software Engineer</h1>`+tc.html+`<p itemprop="description">Build tools</p>`), &p); err != nil {
+				t.Fatal(err)
+			}
+			f := p.ResolveDate(time.Time{})
+			if f == nil || f.Date != tc.want || f.Precision != tc.precision || f.Kind != "posted" || f.Approximate || f.ObservedAt != "" ||
+				(p.PostedAt != nil) != (tc.precision == "day") {
+				t.Fatalf("stamp %v fact %+v", p.PostedAt, f)
+			}
+		})
+	}
+}
+
+func TestSFForwardPublicationIdentity(t *testing.T) {
+	b := platform.Board{Token: "jobs.fable.test"}
+	p := platform.Posting{SourceJobID: "7", ApplyURL: "https://jobs.fable.test/job/Pune-Software-Engineer/7/"}
+	final := "https://jobs.fable.test/brand/job/Software-Engineer/88-en_GB/"
+	err := sfDetail(b, &p, func(string, []byte) ([]byte, error) {
+		return []byte(`<h1>Software Engineer</h1><p itemprop="description">Build tools</p>
+		<script type="application/ld+json">[{"@type":"JobPosting","title":"Software Engineer","url":"/brand/job/Software-Engineer/88/","jobId":88,"datePosted":"02/03/2024"},
+		{"@type":"JobPosting","title":"Software Engineer","url":"/job/Software-Engineer/99/","datePosted":"2020-02-03"}]</script>`), nil
+	}, &final)
+	f := p.ResolveDate(time.Time{})
+	if err != nil || p.ApplyURL != final || p.SourceJobID != "7" || p.RequisitionID != "88" || f == nil || f.Date != "2024-03-02" {
+		t.Fatalf("forward err %v, job %s, req %s, date %+v", err, p.SourceJobID, p.RequisitionID, f)
+	}
+}
+
+func TestSFClassicDateScope(t *testing.T) {
+	for _, extra := range []string{`<span class="jobDate" hidden>Jan 2, 2020</span>`,
+		`<span class="related-jobs"><span class="jobDate">Jan 2, 2020</span></span>`,
+		`<a href="/job/Other/88/"><span class="jobDate">Jan 2, 2020</span></a>`} {
+		result, err := classic([]byte(`Results 1 - 1 of 1<table><tr><td><a href="/job/Engineer/7/">Software Engineer</a>
+			<span class="jobDate">Jan 2, 2024</span>`+extra+`</td></tr></table>`), "https://jobs.fable.test", 0)
+		if err != nil || len(result.rows) != 1 || result.rows[0].PostedAt == nil || result.rows[0].PostedAt.Format(time.DateOnly) != "2024-01-02" {
+			t.Errorf("%s: got %+v %v", extra, result.rows, err)
+		}
+	}
+}
