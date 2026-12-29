@@ -1,5 +1,5 @@
 import type { Domain, FresherReason, JobType, LiveJob, PreviewJob } from "./types.ts";
-import { publicationParts, validPublication } from "./publication.ts";
+import { displayPublication } from "./publication.ts";
 
 export function domainLabel(domain: Domain): string {
   return domain === "software_it" ? "Software & IT" : "Chips & Electronics";
@@ -101,7 +101,8 @@ export function locationLabel(job: PreviewJob): string {
 }
 
 export function postedLabel(job: Pick<PreviewJob, "postedAt" | "publication">): string {
-  return publicationParts(job, validPublication).join(" ");
+  const { label, prefix, date, qualifier, age } = displayPublication(job);
+  return label + " " + prefix + date + qualifier + age;
 }
 
 export function domainList(job: PreviewJob): string {

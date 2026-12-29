@@ -1,4 +1,4 @@
-import { appendPublication, publicationParts, validPublication, validPostingTime, type Publication } from "./publication.ts";
+import { appendPublication, type publicationAge, publicationParts, validPublication, validPostingTime, type Publication } from "./publication.ts";
 import { experienceInterval, FRESHER_LABELS, jobTypeLabel } from "./labels.ts";
 import { SEARCH_CONTROLS, SEARCH_PREFERENCES_CONFIG, type SearchPreferencesClient } from "./search-preferences.ts";
 import { checkedAge, checkedLabel } from "./time.ts";
@@ -126,6 +126,7 @@ function forYouClient(
   validateDate: typeof validPublication,
   validTime: typeof validPostingTime,
   appendDate: typeof appendPublication,
+  elapsed: typeof publicationAge,
 ) {
   const template = root.querySelector<HTMLTemplateElement>("#for-you-template");
   if (!template) return null;
@@ -270,9 +271,7 @@ function forYouClient(
     const mode = job.workMode === "remote" ? "Remote" : job.workMode === "hybrid" ? "Hybrid" : job.workMode === "onsite" ? "On-site" : "";
     // A missing nullable field on a ranked card is null. Only tracker facts
     // intentionally omit the compatibility timestamp for confirmed postings.
-    const posted = job.postedAt != null && !validTime(job.postedAt)
-      ? "Date unavailable" : dateParts({ publication: job.publication, postedAt: job.postedAt ?? null }, validateDate).join(" ");
-    link.dataset.publication = posted;
+    const posted = dateParts({ publication: job.publication, postedAt: job.postedAt ?? null }, validateDate, validTime, elapsed);
     const suggestion = job.reasons?.experience?.startsWith("Naukri24x7 suggested") ? job.reasons.experience : "";
     const hasEmployerYears = job.experienceMin !== null || job.experienceMax !== null;
     const metadata = [locations, mode, hasEmployerYears ? experience : ""].filter(Boolean).join(" · ");

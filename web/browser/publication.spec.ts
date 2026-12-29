@@ -78,11 +78,12 @@ for (const theme of ["light", "dark"] as const) {
       return route.fulfill({ json: key === "session" ? session : key === "tracker" ? entries : entries[Number(key) - 1] });
     });
     let pausePanel: Promise<void> | undefined;
+    let offlinePanel = false;
     await page.route(url => /^\/jobs(\/\d+)?$/.test(url.pathname), async route => {
       if (route.request().headers()["x-naukri247-panel"]) await pausePanel;
       const url = new URL(route.request().url());
       const job = jobs[Number(url.pathname.split("/")[2]) - 1];
-      const offline = url.searchParams.has("offline") || route.request().headers()["referer"]?.includes("?offline") === true;
+      const offline = url.searchParams.has("offline") || offlinePanel;
       const savedAt = offline ? "2026-12-21T12:00:00Z" : null;
       const open = job ? { selectedId: job.id, documentTitle: job.title,
         panel: renderJobPanel(job, "/jobs", url.origin, savedAt, offline) } : null;
@@ -179,6 +180,7 @@ for (const theme of ["light", "dark"] as const) {
     }
     // Hold the signed-in panel request to capture its real loading state.
     for (const screen of ["all", "for-you", "outage"]) {
+      offlinePanel = screen === "outage";
       for (const i of facts.keys()) {
         await page.goto(screen === "outage" ? "/jobs?offline" : "/jobs");
         await page.addScriptTag({ content: JOB_PANEL_SCRIPT });
@@ -192,9 +194,11 @@ for (const theme of ["light", "dark"] as const) {
           await capture(screen + "-loading", i);
         } finally { release(); }
         await expect(page.locator("#job-panel .detail .job-facts")).toBeVisible();
+        if (offlinePanel) await expect(page.locator("#job-panel")).toContainText(/saved list, updated/i);
         await capture(screen + "-panel", i);
       }
     }
+    offlinePanel = false;
     // Seven surfaces plus loading and mounted panels from all three lists.
     expect(gallery).toHaveLength(208);
     expect(new Set(gallery).size).toBe(208);
@@ -204,6 +208,21 @@ for (const theme of ["light", "dark"] as const) {
       main{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:2rem}
       figure{margin:0}img{width:100%}figcaption{margin-top:.5rem}</style>
       <h1>Publication dates · ${info.project.name} · ${theme}</h1><main>${gallery.join("")}</main>`);
+    // All jobs is detached while For you is active. Restore it on a different India day.
+    if (info.project.name === "mobile-360") await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto("/jobs");
+    await page.addScriptTag({ content: JOB_PANEL_SCRIPT });
+    await page.locator('[data-jobs-view="ranked"]').click();
+    const ranked = page.locator("[data-match-cards] .card").nth(7);
+    await expect(ranked).toContainText(expected[7]!);
+    await page.clock.setFixedTime(new Date("2026-12-29T18:30Z"));
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(ranked).toContainText("at least about 39 days ago");
+    await page.locator('[data-jobs-view="all"]').click();
+    const restored = page.locator(".cards > .card").nth(7);
+    await expect(restored).toContainText("at least about 39 days ago");
+    expect(await restored.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await expect(page.locator(".cards > .card").nth(15)).toContainText("Posted 2026-12-30 · today");
     // Exercise the shipped inline validator with incomplete and contradictory cards.
     const mixed = [
       { ...jobs[0]!, postedAt: undefined },

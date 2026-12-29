@@ -1,10 +1,12 @@
-import { appendPublication } from "./publication.ts";
+import { publicationAge, watchPublicationAges } from "./publication.ts";
 import { FOR_YOU_CLIENT, FOR_YOU_CONFIG } from "./for-you.ts";
 
 /** Signed-in job panel: history, Escape, focus return, and same-origin panel fetches. */
 export const JOB_PANEL_SCRIPT = `(function(){
   var root = document.querySelector(".jobs-shell");
   if (!root) return;
+  var elapsed = ${publicationAge.toString()};
+  var refreshAges = (${watchPublicationAges.toString()})(root, elapsed);
   var ticket = 0;
   var flight = null;
   var lastFocus = null;
@@ -466,6 +468,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
     var focusHeading = select || !current || current.contains(previousFocus);
     if (current) current.replaceWith(next);
     else root.insertBefore(next, root.firstChild);
+    refreshAges(next);
     matching?.paintWhy(next);
     listTitle(false);
     var titled = next.getAttribute("data-document-title");
@@ -510,7 +513,6 @@ export const JOB_PANEL_SCRIPT = `(function(){
     listTitle(false);
     syncChrome();
   }
-  var appendDate = ${appendPublication.toString()};
   function showPending(href) {
     var panel = document.createElement("aside");
     panel.id = "job-panel";
@@ -536,9 +538,11 @@ export const JOB_PANEL_SCRIPT = `(function(){
     var facts = panel.querySelector("[data-pending-facts]");
     if (card) {
       facts.textContent = card.dataset.years || "";
-      if (card.dataset.publication) {
+      var publication = card.querySelector(".publication");
+      if (publication) {
         if (facts.textContent) facts.append(" · ");
-        appendDate(facts, card.dataset.publication);
+        facts.append(publication.cloneNode(true));
+        refreshAges(facts);
       }
     }
     placePanel(panel);
@@ -786,6 +790,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
         next.querySelector(".filters-toggle").checked = mobileOpen;
         browse.replaceWith(next);
       }
+      refreshAges(next);
       matching?.enable(next);
       listHref = href;
       if (push) writeWorkspace(true, panel?.dataset.jobId);
@@ -1067,6 +1072,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
       root.querySelector(".results")?.removeAttribute("aria-busy");
     },
     changed: function(settled) {
+      if (settled) refreshAges(root);
       var panel = detailPane();
       syncChrome();
       listTitle(!panel);
@@ -1082,7 +1088,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
       updateResults(listHref, false, false);
     },
     leave: function(path) { scrub(); location.assign(path); }
-  }, ${FOR_YOU_CONFIG});
+  }, ${FOR_YOU_CONFIG}, elapsed);
   syncReturn();
   syncChrome();
   var initial = document.getElementById("job-panel");
