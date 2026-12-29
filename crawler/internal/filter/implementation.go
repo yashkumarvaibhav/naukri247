@@ -19,9 +19,18 @@ var (
 	// setup and an integration deliverable in the person's duties.
 	moduleSetup         = rx(`(?i)\b(?:implementation (?:and|&) configuration of|implement(?:s|ing)? (?:and|&) configur(?:e|es|ing)|configur(?:e|es|ing) (?:the )?(?:financial|finance|accounting|procurement|inventory|functional) modules?)\b`)
 	integrationDelivery = rx(`(?i)\b(?:integrat(?:e|es|ing)\b[^.!?;•\n]{0,65}\b(?:with|into)|(?:(?:design|build|test|develop|implement)(?:s|ing)?|map(?:s|ping)?) (?:the |system |application )?(?:integrations?|interfaces?|connectors?))\b`)
-	interfaceBuild      = rx(`(?i)\b(?:build|develop|design|implement|maintain)\w* (?:[\w/-]+ ){0,3}(?:workday|sap|erp|hris|crm) (?:[\w-]+ ){0,2}(?:interfaces?|integrations?|connectors?)\b`)
-	platformConfig      = rx(`(?i)\b(?:configur(?:e|es|ing)|implement(?:s|ing)?|deploy(?:s|ing)?) (?:the )?(?:(?:sap )?successfactors|(?:wms|mes)|(?:warehouse management|manufacturing execution) (?:systems?|software))\b`)
-	systemRollout       = rx(`(?i)\b(?:lead|manag|deliver|own|driv)\w* (?:the |a |an |end[- ]to[- ]end |global ){0,3}(?:` + rolloutSystem + ` (?:implementation|roll[- ]?out|deployment)s?|(?:implementation|roll[- ]?out|deployment) of (?:the |an? )?` + rolloutSystem + `)\b`)
+
+	// Purchasing and inventory can be the objects of configuration without
+	// the JD naming a product. Require a second, independent delivery duty.
+	purchasingSetup = rx(`(?i)\b(?:(?:purchasing|procurement) (?:and|&) inventory (?:management )?configuration\b|(?:configur(?:e|es|ing)|configuration of|set(?:ting)? up) (?:the )?(?:(?:purchasing|procurement|inventory)(?: management)?(?: (?:and|&) (?:purchasing|procurement|inventory)(?: management)?)?(?: (?:modules?|workflows?|valuation rules?|posting rules?|parameters?|settings?))?|purchase order approvals?|stock movements?)(?:[.,;:\n]|$| (?:and|for|to|in|with)\b))`)
+	ledgerFlow      = rx(`(?i)\b(?:(?:design|test|validat|map|implement|configur)\w* (?:the )?integrated (?:` +
+		`(?:general )?ledger flows?|(?:[\w-]+ ){0,3}flows?\b[^.!?;•\n]{0,95}\b(?:ledger|accounts? payable|gl))` +
+		`|(?:map|route|integrate)\w* (?:inventory|stock|goods receipt|purchasing) postings?\b[^.!?;•\n]{0,55}\b(?:ledger|gl))\b`)
+	interfaceRepair = rx(`(?i)\b(?:troubleshoot(?:s|ing)?|diagnos(?:e|es|ing)|resolv(?:e|es|ing)|fix(?:es|ing)?|debug(?:s|ging)?) (?:the |failed |inbound |outbound |system |application |integration |data ){0,3}interfaces?\b`)
+
+	interfaceBuild = rx(`(?i)\b(?:build|develop|design|implement|maintain)\w* (?:[\w/-]+ ){0,3}(?:workday|sap|erp|hris|crm) (?:[\w-]+ ){0,2}(?:interfaces?|integrations?|connectors?)\b`)
+	platformConfig = rx(`(?i)\b(?:configur(?:e|es|ing)|implement(?:s|ing)?|deploy(?:s|ing)?) (?:the )?(?:(?:sap )?successfactors|(?:wms|mes)|(?:warehouse management|manufacturing execution) (?:systems?|software))\b`)
+	systemRollout  = rx(`(?i)\b(?:lead|manag|deliver|own|driv)\w* (?:the |a |an |end[- ]to[- ]end |global ){0,3}(?:` + rolloutSystem + ` (?:implementation|roll[- ]?out|deployment)s?|(?:implementation|roll[- ]?out|deployment) of (?:the |an? )?` + rolloutSystem + `)\b`)
 	// A product name can intervene before the system family. Require evidence
 	// of delivery as well as leadership for this less constrained phrasing.
 	qualifiedRollout = rx(`(?i)\b(?:lead|manag|deliver|own|driv)\w* (?:[\w-]+ ){1,4}` + rolloutSystem + ` (?:implementation|roll[- ]?out|deployment)s?\b`)
@@ -63,7 +72,7 @@ var (
 	processCompliance = rx(`(?i)\b(?:process (?:compliance|adherence|audits?)|(?:compliance with|adherence to) (?:the |internal |quality ){0,3}(?:processes|procedures|standards|sops))\b`)
 	correctiveWork    = rx(`(?i)\b(?:corrective (?:(?:and|&) preventive )?(?:actions?|measures?)|capa)\b`)
 
-	ledgerWork       = rx(`(?i)\b(?:(?:post|process|match|verify)\w* (?:vendor |supplier )?invoices?|(?:maintain|reconcil|clos)\w* (?:the )?(?:general ledger|accounts? payable)|implement(?:s|ing)? (?:tax|accounting|finance) policies|configur(?:e|es|ing) (?:financial |accounting )?reports? (?:in|using) (?:the )?(?:erp|accounting software))\b`)
+	ledgerWork       = rx(`(?i)\b(?:(?:post|process|match|verify)\w* (?:vendor |supplier )?invoices?|(?:maintain|reconcil|clos)\w* (?:the )?(?:general ledger|accounts? payable)|implement(?:s|ing)? (?:tax|accounting|finance) policies|configur(?:e|es|ing) (?:financial |accounting |purchasing |inventory )?reports? (?:filters? )?(?:in|using) (?:the )?(?:erp|accounting software))\b`)
 	recordKeeping    = rx(`(?i)\b(?:maintain|updat|enter|record|log|track|clos|creat)\w*\b[^.!?;•\n]{0,35}\b(?:records?|case (?:details|status|fields|entries)|cases|leads?|contacts?|sales opportunities|call logs?|customer (?:data|details))\b`)
 	businessPlatform = rx(`(?i)\b(?:crm|erp|case management|salesforce|pega|servicenow|workday)\b`)
 	// Only an inventory consisting entirely of generic tools and familiarity
@@ -92,6 +101,13 @@ func systemsImplementation(actions string) bool {
 		return true
 	}
 	if applicationSetup.MatchString(actions) && (caseDesign.MatchString(actions) || lifecycleDesign.MatchString(actions)) {
+		return true
+	}
+	setup := purchasingSetup.MatchString(actions)
+	if setup && (interfaceRepair.MatchString(actions) || integrationDelivery.MatchString(actions)) {
+		return true
+	}
+	if ledgerFlow.MatchString(actions) && (setup || interfaceRepair.MatchString(actions)) {
 		return true
 	}
 	return enterpriseSetup.MatchString(actions) || softwareSetup.MatchString(actions) ||
