@@ -2,6 +2,52 @@
 
 ## Progress
 
+### Job-local text days from e417f155
+
+Started clean on `task/posting-dates-all`. The tests-only push `19cbe484` failed
+at the race-enabled test step in [52509806264](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52509806264).
+The annotations identified `TestExactPublicationText`,
+`TestDescriptionDayBeforePublishedAge` and `TestStoredPublicationTextDays`.
+The two implementation commits `a27cacfb` and `9834fbef` were pushed together.
+Use the combined revision. The first commit references the label matcher
+introduced in the second and was not built independently.
+
+On `9834fbef`, [52512024872 attempt 1](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52512024872/attempts/1)
+passed the race suite, classifier benchmark and extraction sample. The separate
+publication preview and company calibration step failed after 10m03s with
+exit code 1. Both builds were skipped. The annotations gave no further
+cause. After `gh run rerun 52512024872 --failed`,
+[attempt 2](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52512024872/attempts/2)
+passed on the same SHA, including vet, staticcheck, gosec, govulncheck,
+`go test -race ./...`, all three follow-up checks and both Linux builds
+(amd64 and arm64). One watch connection failed. The resumed watch and run
+metadata confirmed success. To inspect these results use
+`gh run view 52509806264` and `gh run view 52512024872`. Watch commands
+used `gh run watch 52509806264 --exit-status --interval 30` and
+`gh run watch 52512024872 --exit-status --interval 30`.
+
+The existing label parser now accepts a complete day immediately after a
+bare posting label, skipping blank lines only. A field separator or terminal
+punctuation can surround the day. A delimited job reference can precede the
+label but never supplies identity. The parser validates English ordinal
+suffixes and the actual calendar day. It accepts forms such as
+`21st July, 2024`, `21/Jul/2024` and `21-07-2024`. A generic `03-04-2024`
+remains unresolved. SuccessFactors can use a known field locale, then the
+job address locale, as for slash dates.
+
+The next line must stand alone. An intervening field consumes the opportunity
+and a separate call cannot complete the label. Scoped HTML keeps the existing
+job boundaries. Career JSON checks row admission first and inline cards keep
+their existing key inputs. An exact day outranks a rounded age in either order.
+Stored preview still has no observation for ages and ignores shared descriptions.
+No changes to precision, eligibility, Workday history, storage or requests.
+
+Verification uses repository fixtures and the existing crawler Actions workflow.
+Local checks were Go formatting, `git diff --check e417f155` and review of the
+test diff. No local builds or tests, live sampling, data repair or release.
+The number of affected jobs is unknown. Labels outside the supported forms
+and titles or descriptions that cannot be attributed remain unresolved.
+
 ### Workday historical clocks from 7add53c7
 
 This section supersedes the Workday exception in [Historical cutover](#historical-cutover).

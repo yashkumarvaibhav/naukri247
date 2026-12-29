@@ -1865,6 +1865,13 @@ age, creation and recovery rules above. No change to API or website code.
 | CR-7, EX-A3, EX-31 | `platform/careerpage/json.go` compares old edit aliases without adding them to publication evidence. `store/publication.go` distinguishes proof, edit exclusion, correction and outstanding review. | `TestLegacyJSONEditOnlyForComparison`, `TestLegacyMixedPreviewAndReproof`, `TestSameStampRecoveryRecordsEvidence`, `TestLegacyEditComparisonRequiresExactProof` |
 | CR-7, LJ-1, matching | `platform/{observed,publication}.go` and `jobs.published_job_dates` distinguish IST instants, literal calendar days and periods. The existing public columns and role boundary stay unchanged. | `TestIndiaDayPreservesLiteralAndInstant`, `TestEmployerPeriodNeverInventsInstant`, `TestCoarseAgesAndStrongerLocalLabels` |
 
+### Job-local text days from e417f155
+
+| Requirements | Implementation | Repository fixtures |
+|---|---|---|
+| CR-3, CR-7, EX-A3, EX-31 | `platform/{publication,publication_text,observed}.go` bind a posting label to an exact day on the same or next nonempty line. The day wins over an age. Stored preview supplies no observation. | `TestExactPublicationText`, `TestPublicationTextBoundary`, `TestDescriptionDayBeforePublishedAge`, `TestStoredPublicationTextDays` |
+| CR-3, CR-7, CR-8, CR-17 | `platform/{publication_fact,publication_html}.go` keep detail scope. `enterprise/sf_date.go` retains field and address locale order. `careerpage/{html,json}.go` keep new matches out of inline keys and row admission. | `TestScopedPublicationTextDays`, `TestSFPublicationTextDay`, `TestSFLayoutDate`, `TestPublicationTextDoesNotAdmitRowsOrChangeCardKeys` |
+
 ### Workday posting history at 048
 
 | Requirements | Implementation | Synthetic verification |
