@@ -20,13 +20,24 @@ type JSONReview struct {
 	ambiguous         map[string]bool
 	endpoint, landing string
 	fallback          map[string]bool
+	bulkRows          map[string]bool
+	uuidClaims        map[string]int
 }
 
 func (r *JSONReview) capture(body []byte, selected []any, posts []platform.Posting, endpoint, landing string) {
 	r.endpoint, r.landing = endpoint, landing
 	r.fallback = make(map[string]bool)
 	r.Digest = sha256.Sum256(body)
-	r.cleanLanding = r.CheckLanding && uniqueMembers(body)
+	r.bulkRows = make(map[string]bool)
+	r.uuidClaims = make(map[string]int)
+	if r.CheckLanding {
+		for id := range r.Selected {
+			if uuidV4.MatchString(id) {
+				r.uuidClaims[compactUUID(id)] = 0
+			}
+		}
+	}
+	r.cleanLanding = r.CheckLanding && r.uniqueMembers(body)
 	r.byID = make(map[string]fields)
 	r.ambiguous = make(map[string]bool)
 	for _, v := range selected {
@@ -47,6 +58,9 @@ func (r *JSONReview) capture(body []byte, selected []any, posts []platform.Posti
 			continue
 		}
 		r.byID[id] = f
+		if r.cleanLanding && len(r.uuidClaims) != 0 {
+			r.bulkRows[id] = bulkRecord(m, id)
+		}
 		// The normal reader flattens wrappers and normalizes key spellings.
 		// A different value hidden by either operation invalidates proof.
 		r.ambiguous[id] = shadowed(m, f)

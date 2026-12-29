@@ -12,7 +12,7 @@ import (
 // The ordinary decoder keeps the last occurrence of an object member.
 // Refuse landing-page proof for an ambiguous response, even if the last
 // value looks convincing. Only the opt-in review requests this check.
-func uniqueMembers(body []byte) bool {
+func (r JSONReview) uniqueMembers(body []byte) bool {
 	d := json.NewDecoder(bytes.NewReader(body))
 	d.UseNumber()
 	var value func(int) bool
@@ -39,6 +39,14 @@ func uniqueMembers(body []byte) bool {
 				}
 			}
 		default:
+			// A secondary UUID anywhere in the response can veto a bulk
+			// proof, even inside an ignored wrapper or a rejected row.
+			if s, ok := t.(string); ok && len(r.uuidClaims) != 0 {
+				key := compactUUID(s)
+				if _, selected := r.uuidClaims[key]; selected {
+					r.uuidClaims[key]++
+				}
+			}
 			return true
 		}
 		_, err = d.Token()
