@@ -3,6 +3,21 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Lever sibling concordance in unreleased 048 · 2026-12-30
+
+See the [writer guard follow-up](reports/posting-dates-writer-guard.md#progress).
+[Regression 52615059301](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52615059301/job/162814869506)
+confirmed a stale fifth vote after a matching link arrived first.
+[Crawler 52617773723](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52617773723)
+passed the four combinations of timing and order and the existing writer and cost assertions.
+[API 52617010618](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52617010618)
+passed on the same SQL, including role isolation and the 100,000-job comparison.
+
+| Requirements | Implementation in 048 | Store tests |
+|---|---|---|
+| CR-7/8, LJ-14, AL-2 | `legacy_job_candidates` checks every current Lever link. `refresh_legacy_dates` drops a disputed creation inference at the current job, employer and stamp. The preview, creation counts and companion agree. | `TestLeverSiblingCutoverOrder`, `TestLeverSiblingEdits`, `TestLeverSiblingMissingAndLiveEvidence` |
+| CR-3/7/8/9, LJ-11/14 | `capture_legacy_dates` revisits source moves and surviving siblings. Only canonical expiry transfers a proved vote. Explicit proof, private exclusions and batch undo remain independent. | `TestLeverSiblingRekeyAndExpiry`, `TestLeverConflictNoExpiryCredit`, `TestLeverSiblingUndoAndRealPosting`, `TestLeverSiblingRiskAndIndependentProof` |
+
 ## Legacy writer guard in unreleased 048 · 2026-12-30
 
 See [writer guard results and rollback limits](reports/posting-dates-writer-guard.md).

@@ -2,6 +2,12 @@
 
 ## Progress
 
+**Lever regression confirmed and fixed.** [Crawler 52617773723](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52617773723)
+and [API 52617010618](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52617010618)
+passed on identical unreleased 048 SQL, including isolation, matching and
+connected Worker checks. A disputed fifth job now leaves four votes in
+both arrival orders. No release or operational action was taken.
+
 2026-12-30 · Lever follow-up from `925a62b827d73ebac98e2437d7754e9e5ca9dac1`.
 Added a regression comparing the same four established creations and a fifth
 job with two Lever sources before and after 048 in both arrival orders.
@@ -20,9 +26,101 @@ repeat. Stored preview returned the stale creation for ID 9. All six
 source-edit cases also failed. The other five jobs passed. Added bare and
 live source controls and disputed expiry at `243bf225` before editing SQL.
 
+### Why order mattered
+
+The first matching link inserted a canonical creation snapshot. A later
+conflict returned no candidate. The old upsert could promote independent
+proof, but an empty input left the earlier vote intact. A stored source
+stamp also survived title, hash or link changes that invalidated the match.
+
+At `f053d9478da7d0669bb003daf27ad0d73e4e4041`, the write path checks
+current employer, source key, nonempty matching title and link, content
+hash, exact millisecond stamp, discovery and creation evidence for every
+link. Live source evidence takes precedence. A job with no remaining
+proof loses only its current inferred creation row. A risky origin can
+replace that inference with a private exclusion. Independent publication
+proof and existing exclusions remain protected. All reads still use the
+same keys. No public view, threshold, visibility, grant or undo SQL changed.
+The new helper runs as caller with PUBLIC execution revoked.
+
+The fixture uses jobs 5–9. Job 9 has a matching timestamp of
+2024-02-01 18:30:00 UTC and a sibling one millisecond later. The expected
+creation day is 2024-02-02 in India in both cases. With a conflict the
+first four jobs keep creation evidence and job 9 retains its raw posting
+with unknown precision. All five remain eligible. With full concordance
+the fifth identity counts once, all five show an online-since bound
+and none is eligible. Source-only removal contributes no expiry credit.
+The departing last source leaves the last decision available to the
+existing canonical expiry trigger.
+
+### Lever verification
+
+[Crawler 52617010605](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52617010605/job/162821531803)
+at `f053d947` passed five jobs. Store reached the expiry case after the
+order and edit checks. The direct owner fixture omitted the pre-delete
+hook normally installed by `Open`. It panicked at `Store.callHook`.
+Test-only commit `51868862f910a3967701d45cdf07f5cb66b6f309`
+installs a recording hook and asserts that only job 9 departs.
+
+[Crawler 52617773723](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52617773723/job/162824215440)
+at `51868862` passed all six jobs including `go test -timeout=25m -race ./internal/store`
+in 537.919 seconds. The SQL blob is `823709c4c26d4cb813f686f7e3b6fef9880f2181`
+on both `f053d947` and `51868862`. Store emits a package result, without
+individual success logs. These are the assertions exercised on the fixture.
+
+| Conflicting fifth job | Before 048 | After 048 | After repeat |
+|---|---:|---:|---:|
+| Matching link first | 4 votes | 4 votes | 4 votes |
+| Conflicting link first | 4 votes | 4 votes | 4 votes |
+
+* Both rows of the matrix check the private preview and all five visible
+  projections. There are zero clustered jobs and five eligible postings.
+  The primary preview marks ID 9 as unverified legacy Lever history.
+* A second matching source counts once. A changed or missing stamp, title,
+  content hash, link or blank key removes the fifth vote. Restoring the
+  match restores the cluster. A bare sibling and a conflicting live
+  creation also prevent that vote. The canonical hash is checked too.
+* Moving the conflicting link between jobs 9 and 8 changes which job has
+  the disputed origin. Deleting a conflicting link restores concordance.
+  A duplicate disappearing adds no expiry credit. The real store expiry
+  path removes the last link and job, credits exactly one vote and keeps
+  the four survivors clustered. Removing both disputed links in one SQL
+  statement before deleting their job adds no credit.
+* A verified original at the same instant wins over a creation. A new
+  sibling blocks batch undo. Removing it permits exactly one restore,
+  followed by a zero-row repeat. Reintroducing a conflict removes the
+  restored vote. A Workday exclusion and matching independent Ashby
+  publication take precedence over legacy creation in separate checks.
+* The previous six writer cases, discovery clocks, marker interruption,
+  current and staged role checks, 4,100-row plan assertions and undated
+  attachment guard remain in the unchanged suite.
+
+The [API 52617010618 synthetic reports](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52617010618/artifacts/18186315369)
+at `f053d947` show 376 tests with zero failures, errors or skips.
+Confirmation was active for 100,000 current sources. Both matching
+paths agreed on all 100,000 positions. Ready and ordinary four-call
+medians were 856.5 ms and 2,363 ms. The broad companion executed in
+197.392 ms and keyed reads for one and twenty IDs took 0.289 and
+0.404 ms. These measurements use synthetic data and do not estimate
+production throughput for large sibling sets.
+
+This change is limited to the inferred canonical vote. It preserves raw
+history and live facts and assumes the repository's writer serialization
+and stable board definitions. It does not reclassify an already recorded
+048. Older readers still cannot apply the evidence rules. The rollback
+and operational limits at the end of this report still apply.
+
+The tests use the existing store suite and PostgreSQL 18 service. I watched
+the Lever pushes with `gh run watch 52610388665 --interval 30 --exit-status`,
+`gh run watch 52615059301 --interval 30 --exit-status`,
+`gh run watch 52617010605 --interval 30 --exit-status`,
+`gh run watch 52617010618 --interval 30 --exit-status` and
+`gh run watch 52617773723 --interval 30 --exit-status`.
+No workflow or timeout changed and no run was restarted.
+
 ### Original writer guard
 
-**Passed on the final 048 SQL.** [API 52604635673](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52604635673)
+**Passed on the earlier writer-guard revision.** [API 52604635673](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52604635673)
 at `4c948cc3` passed the API, isolation and connected Worker checks.
 [Crawler 52606511016](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52606511016)
 at `aba6813e` passed after a test-only decoder correction. The six original
@@ -165,8 +263,8 @@ current deadlines. Both matching paths agreed on all 100,000 positions.
 | Companion alone, broad EXPLAIN execution | 160.500 |
 | Companion, one ID / twenty IDs, EXPLAIN execution | 0.310 / 0.489 |
 
-The [API run 52604635673 reports](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52604635673/artifacts/18180850896)
-on the final SQL at `4c948cc3` show 376 tests with zero errors, failures
+The [earlier API run 52604635673 reports](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52604635673/artifacts/18180850896)
+on the previous guard SQL at `4c948cc3` show 376 tests with zero errors, failures
 or skips. The same confirmation and 100,000-position checks passed.
 
 | Measurement | Milliseconds |
