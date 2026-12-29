@@ -405,7 +405,7 @@ final class MatchingJobs {
     void add(Matching.JobOpening opening, long text) {
       var query = inputs.search();
       var moved = JobVectors.Signal.of(points, opening.id(), text);
-      var score = scorer.score(opening, moved);
+      var score = scorer.rank(opening, moved);
       if (query.minimumMatchPercent() != null && score.score() < query.minimumMatchPercent())
         return;
       int band = Matching.bandRank(score.band());

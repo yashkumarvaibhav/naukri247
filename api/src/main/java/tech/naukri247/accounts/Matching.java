@@ -15,6 +15,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -161,8 +162,11 @@ public class Matching {
   private record RoleInputs(
       List<String> subdomains, String seniority, String seniorityConfidence, boolean near) {}
 
-  // One stream, one immutable profile and search. Only adjacent equal inputs can share
-  // a component. The component methods receive exactly the fields compared for equality.
+  record RankScore(
+      int score, int rankPercent, String band, Components components, String levelReason) {}
+
+  // One stream, one immutable profile and search. Reuse individual components only for
+  // adjacent equal inputs. Never reuse a job's vector, level deduction or final score.
   final class RankingScorer {
     private final Indexed index;
     private final SearchQuery query;
@@ -170,6 +174,9 @@ public class Matching {
     private SkillPart skills;
     private RoleInputs lastRoles;
     private RolePart roles;
+    private JobOpening previous;
+    private ExpPart experience;
+    private LocPart location;
 
     RankingScorer(PreparedSkills prepared, SearchQuery search) {
       index = new Indexed(prepared == null ? Map.of() : prepared.strength());
@@ -178,6 +185,23 @@ public class Matching {
 
     Scored score(JobOpening opening, JobVectors.Signal signal) {
       JobOpening job = opening == null ? JobOpening.empty() : opening;
+      var result = rank(job, signal);
+      String line = experience.line;
+      if (!result.levelReason.isEmpty()) line += "\n" + result.levelReason;
+      return new Scored(
+          result.score,
+          result.rankPercent,
+          result.band,
+          result.components,
+          new Evidence(skills.evidence, roles.evidence, experience.evidence, location.evidence),
+          new Reasons(skills.matched, skills.missing, line, location.line, roles.line),
+          experience.provenance,
+          experience.stated,
+          experience.suggested);
+    }
+
+    // Ranking needs both percentages and the band, but only cards need assembled reasons.
+    RankScore rank(JobOpening job, JobVectors.Signal signal) {
       var skillInputs =
           new SkillInputs(job.skillsRequired(), job.skillsPreferred(), signal.combined());
       if (!skillInputs.equals(lastSkills)) {
@@ -194,43 +218,34 @@ public class Matching {
         roles = rolePart(query, labels);
         lastRoles = labels;
       }
-      return finish(query, job, signal, skills, roles);
+      if (previous == null
+          || previous.employerExperience() != job.employerExperience()
+          || !Objects.equals(previous.experienceMin(), job.experienceMin())
+          || !Objects.equals(previous.experienceMax(), job.experienceMax())
+          || !Objects.equals(previous.suggestion(), job.suggestion())) {
+        experience = experiencePart(query, job);
+      }
+      if (previous == null
+          || !previous.locations().equals(job.locations())
+          || previous.locationUnknown() != job.locationUnknown()
+          || !previous.workMode().equals(job.workMode())
+          || !previous.remoteScope().equals(job.remoteScope())) {
+        location = locationPart(query, job);
+      }
+      previous = job;
+      var parts = new Components(skills.milli, roles.milli, experience.milli, location.milli);
+      boolean stated = "employer".equals(experience.provenance);
+      if (signal.combined()) {
+        var years = query.experienceMax() == null ? query.experienceMin() : query.experienceMax();
+        var marks =
+            ScoringF.marks(parts, signal.cosine(), !query.roles().isEmpty(), job.jobLevel(), years);
+        int shown = marks.shown(stated);
+        return new RankScore(shown, marks.percent(), band(shown), parts, marks.reason());
+      }
+      int percent = Math.max(0, Math.min(100, percentage(parts) + signal.points()));
+      return new RankScore(
+          percent, percent, band(stated ? percent : Math.min(percent, 59)), parts, "");
     }
-  }
-
-  private Scored finish(
-      SearchQuery query,
-      JobOpening job,
-      JobVectors.Signal signal,
-      SkillPart skills,
-      RolePart roles) {
-    var experience = experiencePart(query, job);
-    var location = locationPart(query, job);
-    var components = new Components(skills.milli, roles.milli, experience.milli, location.milli);
-    int percentage, rankPercent;
-    String line = experience.line;
-    if (signal.combined()) {
-      var years = query.experienceMax() == null ? query.experienceMin() : query.experienceMax();
-      var marks =
-          ScoringF.marks(
-              components, signal.cosine(), !query.roles().isEmpty(), job.jobLevel(), years);
-      rankPercent = marks.percent();
-      percentage = marks.shown("employer".equals(experience.provenance));
-      if (!marks.reason().isEmpty()) line += "\n" + marks.reason();
-    } else {
-      percentage = Math.max(0, Math.min(100, percentage(components) + signal.points()));
-      rankPercent = percentage;
-    }
-    return new Scored(
-        percentage,
-        rankPercent,
-        band("employer".equals(experience.provenance) ? percentage : Math.min(percentage, 59)),
-        components,
-        new Evidence(skills.evidence, roles.evidence, experience.evidence, location.evidence),
-        new Reasons(skills.matched, skills.missing, line, location.line, roles.line),
-        experience.provenance,
-        experience.stated,
-        experience.suggested);
   }
 
   /** Filters, then the score when they pass, then the minimum-match filter. */
