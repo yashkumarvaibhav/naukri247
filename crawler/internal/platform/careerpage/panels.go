@@ -114,6 +114,7 @@ func (s *section) absorb(other *section) {
 	}
 	s.action = s.action || other.action
 	s.dates.MergeDate(other.dates)
+	s.inlineDates.MergeDate(other.inlineDates)
 	s.scripts = append(s.scripts, other.scripts...)
 	other.skip = true
 }

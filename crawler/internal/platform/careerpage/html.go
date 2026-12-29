@@ -88,6 +88,7 @@ type section struct {
 	scripts                      []*html.Node
 	card                         jobCard
 	dates                        platform.Posting
+	inlineDates                  platform.Posting
 	name, exp, place, titlePlace string
 	body                         strings.Builder
 	action                       bool
@@ -262,6 +263,9 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 		if split {
 			panelControl(s, n)
 			s.dates.PublicationNode(n)
+			if s.name != "" {
+				s.inlineDates.InlinePublication(n, s.name)
+			}
 		}
 		switch n.Data {
 		case "br", "p", "div", "li", "section", "tr", "td", "th", "dd", "h1", "h2", "h3", "h4", "h5", "h6", "button", "summary":
@@ -489,6 +493,9 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 			}
 		}
 		identities[p.SourceJobID] = true
+		// Additional label evidence must not enter grouping or the inline key.
+		p.MergeDate(s.inlineDates)
+		p.ScopedDates = true
 		pending = append(pending, s.card)
 		out.Postings = append(out.Postings, p)
 	}
