@@ -1973,3 +1973,9 @@ The two merge commits preserve the crawler and site histories above.
 | CR-7, CR-17, LJ-11 | Oracle offices and aliases, Phenom routes and dates, partial confirmation in crawl and store | `TestOracleOfficeTowns`, `TestPhenomInvalidPrefix`, `TestPhenomJobPrefixCanonical`, `TestRepostedPhenom`, `TestEmbeddedAndMarkupRepost`, `TestPartialListConfirmation` |
 | CR-7, LJ-14, AL-2 | 048 historical exclusions and discovery cutoff in the single-scan visibility view | `TestWorkdayHistoryBeforeFetchAnd304`, `TestPublicationViewDiscoveryBoundary`, `TestPartialJSONBulkCreation`, `TestPublicationVisibility` |
 | LJ-13/14, MA-6/7/9/14/15, UX §5 | Pinned age API and Worker, ordinary and ready publication order and saved-list age | `broadReadyPublicationBudget`, `meaningStaysWithinItsLimitsForTwentyThousandJobs`, Worker outage ordering, browser publication and connected API checks |
+
+## Ordinary candidate SQL · 2026-12-29
+
+| Requirements | Scope | Regression evidence |
+|---|---|---|
+| CR-7, LJ-14, MA-6, MA-7, MA-9 | [Ordinary matching](reports/posting-dates-broad-fix.md) | `ordinaryConfirmationParity`, `broadReadyPublicationBudget` and `ConfirmationProbe` compare visibility, stamps, exact candidate order and broad versus small plans with mixed boards. |
