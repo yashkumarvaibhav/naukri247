@@ -1632,7 +1632,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertTrue(median <= 1500, "broad ready first page median " + median + " ms");
     compareOrdinaryPlans(confirmation.s(), user, ordinaryPlan.sql(), where, ids, filters);
     new CandidateTransferProbe(db, matchingRead, where, ordinaryPlan.sql(), user, ids)
-        .measure(confirmation.s());
+        .measure(confirmation.s(), () -> matchingJobs.search(user, filters, null));
   }
 
   // Keep all original service measurements, page checks and gates ahead of this comparison.

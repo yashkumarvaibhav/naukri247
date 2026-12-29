@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Supplier;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Replay the captured ordinary command only after the original workloads and gates. */
@@ -28,10 +29,11 @@ record CandidateTransferProbe(
   private static final int LIMIT = MatchingJobs.CANDIDATE_CAP + 1;
   private static final String SCAN = "FROM jobs.published_matching_jobs JOIN publication_keys";
 
-  void measure(Statement fixture) throws Exception {
+  void measure(Statement fixture, Supplier<MatchingJobs.Page> search) throws Exception {
     var out = new StringBuilder();
     try {
       measureSize(fixture, 2065, out);
+      service(search, out);
       // Restore only the synthetic additions. Keep the identical jobs and original sources.
       assertEquals(
           98304,
@@ -48,8 +50,42 @@ record CandidateTransferProbe(
       fixture.execute("VACUUM jobs.job_sources, jobs.boards, jobs.ready_matching");
       JobSeed.analyzePublishedJobs(fixture.getConnection());
       measureSize(fixture, 17, out);
+      service(search, out);
     } finally {
       Files.writeString(Path.of("target/surefire-reports/publication-transfer.txt"), out);
+    }
+  }
+
+  // Partition a single real first page at a time. Do not subtract clocks from other runs.
+  private void service(Supplier<MatchingJobs.Page> search, StringBuilder out) {
+    String watermark = "SELECT statement_timestamp(), COALESCE";
+    for (int sample = 0; sample < 2; sample++) {
+      try (var mark = SqlGate.timestamp(watermark, false);
+          var marked = SqlGate.timestamp(watermark, true);
+          var query = SqlGate.timestamp(SCAN, false);
+          var fetched = SqlGate.timestamp(SCAN, true);
+          var seek = SqlGate.timestamp("WITH ORDINALITY AS ranked(id, ord)", false)) {
+        long start = System.nanoTime();
+        var page = search.get();
+        long end = System.nanoTime();
+        assertEquals(sql, query.statement());
+        assertEquals(ids.size(), page.snapshotCount());
+        assertEquals(Jobs.PAGE, page.jobs().size());
+        assertFalse(page.narrowed());
+        assertNotNull(page.next());
+        out.append(
+            String.format(
+                Locale.ROOT,
+                "service_ms total=%.3f before=%.3f watermark=%.3f setup=%.3f"
+                    + " execute=%.3f through_rank=%.3f page=%.3f%n",
+                ms(end - start),
+                ms(mark.mark() - start),
+                ms(marked.mark() - mark.mark()),
+                ms(query.mark() - marked.mark()),
+                ms(fetched.mark() - query.mark()),
+                ms(seek.mark() - fetched.mark()),
+                ms(end - seek.mark())));
+      }
     }
   }
 
@@ -246,7 +282,9 @@ record CandidateTransferProbe(
             String.format(
                 Locale.ROOT,
                 "record_bytes min=%d mean=%.3f max=%d%n",
-                rows.getInt(2), rows.getDouble(3), rows.getInt(4)));
+                rows.getInt(2),
+                rows.getDouble(3),
+                rows.getInt(4)));
       }
     }
     try (var ps = c.prepareStatement(sql)) {
@@ -281,7 +319,12 @@ record CandidateTransferProbe(
             String.format(
                 Locale.ROOT,
                 "payload_bytes total=%d min=%d mean=%.3f max=%d data_rows=%d columns=%d%n",
-                total, min, (double) total / n, max, framed, columns));
+                total,
+                min,
+                (double) total / n,
+                max,
+                framed,
+                columns));
         for (int i = 0; i < columns; i++) {
           out.append(rows.getMetaData().getColumnLabel(i + 1))
               .append('=')

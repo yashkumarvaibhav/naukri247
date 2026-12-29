@@ -2,6 +2,15 @@
 
 ## Progress
 
+2026-12-30 · [52594895182](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52594895182)
+at `27453a26ee7f6f3c01ce273455fb875a72090743`, artifact 18175743013.
+The watermark alone took 866–879 ms on the mixed fixture. It still ran
+100001 keyed source sorts before the candidate selector was enabled.
+All probe assertions passed. The original combined 20k check failed at
++42 ms. Added separate first-page phase clocks after the measurements
+to test the finding inside the actual service call. Included the two
+formatter wraps from 18174594345.
+
 2026-12-30 · Regression [52592038717](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52592038717)
 at `1a9b0132733f2468271110c3eff0dc85209cf41c`, artifact 18173423983.
 377 JUnit tests including 58 matching passed. API isolation and JAR checks
@@ -11,7 +20,8 @@ ordinary [2294,2275,2201,2219], mixed [2672,2679,2637,2619].
 Medians 902.5, 2247 and 2654.5. Both fixtures matched all positions
 and exact last-checked times and passed keyed checks after commit and
 forced rollback. Mixed compared all four chains through page three.
-Diagnostic pass added next, pending Actions.
+The following push cancelled connected account flows. Later steps including
+the final formatter check did not finish.
 
 2026-12-30 · Started at `4f163dde149c9efb698151ef522080ed6d994f49` on
 `task/posting-dates-transfer`. Regression tests first. Preserve the original
