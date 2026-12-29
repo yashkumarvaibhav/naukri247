@@ -30,6 +30,18 @@ func (s landingFixture) ApplyBoard(ctx context.Context, in store.ApplyInput) (st
 }
 
 func TestPartialJSONLandingConfirmation(t *testing.T) {
+	checkLandingConfirmation(t, false)
+}
+
+func TestPartialJSONOrdinaryLanding(t *testing.T) {
+	checkLandingConfirmation(t, true)
+}
+
+const ordinaryBackend = `{"_id":"65bb14c68bf2a1c947b0d304","title":"Backend Engineer","location":"Pune","description":"Develop backend services in Python for order fulfilment.","experience":"3-5 years","datePosted":"2024-02-01T00:00:00.123456Z"}`
+const ordinaryData = `{"id":"65f0015ff1248ac6b509ad05","title":"Data Engineer","location":"Bengaluru","description":"Build data pipelines for the reporting team.","experience":"2-4 years","createdAt":"2024-03-12T07:15:00Z"}`
+
+func checkLandingConfirmation(t *testing.T, ordinary bool) {
+	t.Helper()
 	stage := "fixture"
 	defer func() {
 		if t.Failed() {
@@ -39,12 +51,33 @@ func TestPartialJSONLandingConfirmation(t *testing.T) {
 	ctx := t.Context()
 	st, db := store.CrawlTestStore(t)
 	b, options, body, calls := quillReader(t, st)
-	original := quillList(landingBackend + "," + landingData)
+	backend, data := landingBackend, landingData
+	if ordinary {
+		backend, data = ordinaryBackend, ordinaryData
+	}
+	original := quillList(backend + "," + data)
 	body.Store(original)
 	opt := options()
-	opt.Applier = landingFixture{st}
+	if !ordinary {
+		opt.Applier = landingFixture{st}
+	}
 	if result, err := crawl.Run(ctx, opt); err != nil || result.New != 2 || calls.Load() != 1 {
 		t.Fatal("fixture crawl", result, err, calls.Load())
+	}
+	if ordinary {
+		stage = "ordinary reader storage"
+		var retained bool
+		err := db.QueryRow(ctx, `SELECT count(*)=2 AND bool_and(
+ s.requisition_id='' AND s.apply_url_norm='' AND s.apply_url=b.tenant AND j.apply_url=b.tenant
+ AND b.tenant=$1 AND s.content_hash=j.content_hash AND octet_length(j.content_hash)=32
+ AND s.source_locations=j.locations AND cardinality(j.locations)>0 AND s.source_title=j.title
+ AND s.source_posted_at=j.posted_at AND
+ ((s.source_job_id='65bb14c68bf2a1c947b0d304' AND j.posted_at='2024-02-01T00:00:00.123456Z') OR
+  (s.source_job_id='65f0015ff1248ac6b509ad05' AND j.posted_at='2024-03-12T07:15:00Z')))
+ FROM jobs.job_sources s JOIN jobs.jobs j ON j.id=s.job_id JOIN jobs.boards b ON b.id=s.board_id`, b.Tenant).Scan(&retained)
+		if err != nil || !retained {
+			t.Fatal("ordinary storage", err)
+		}
 	}
 	exec := func(query string, args ...any) {
 		t.Helper()
@@ -98,7 +131,7 @@ func TestPartialJSONLandingConfirmation(t *testing.T) {
 	stage = "refused records"
 	refuse := func(first string) {
 		t.Helper()
-		body.Store(quillList(first + "," + landingData))
+		body.Store(quillList(first + "," + data))
 		got, _ := review("", false)
 		if got[0].Eligible() || got[0].EffectiveKind != "first_seen" || !got[1].Eligible() {
 			fmt.Printf("::error title=%s::Expected refusal and unchanged candidate set for neighbor, got %s and %s for %s\n", t.Name(), got[0].Status, got[1].Status, first)
@@ -110,27 +143,46 @@ func TestPartialJSONLandingConfirmation(t *testing.T) {
 	// cases in the offline reader test, without repeated paced list calls.
 	body.Store(strings.Replace(original, "order fulfilment", "payroll", 1))
 	review(token, true)
-	for _, pair := range [][2]string{
-		{`"id":71204,`, ""}, {"71204", "81204"}, {"REQ-401", "REQ-402"},
-		{"Backend Engineer", "Backend Developer"}, {"Pune", "Mumbai"}, {"order fulfilment", "payroll"},
-		{"https://quill.test/jobs", "https://quill.test/careers"},
-		{"00:00:00Z", "00:00:01Z"}, {"2024-02-01T00:00:00Z", "2024-02-01"},
-		{"datePosted", `publishedAt":"2024-02-01T00:00:01Z","datePosted`},
-	} {
-		refuse(strings.Replace(landingBackend, pair[0], pair[1], 1))
+	if ordinary {
+		refuse(backend + `,{"_id":"65bb14c68bf2a1c947b0d304","active":false}`)
+		for _, pair := range [][2]string{
+			{"Pune", "Mumbai"}, {"order fulfilment", "payroll"}, {"3-5 years", "6-8 years"},
+			{"00:00:00.123456Z", "00:00:00.123455Z"},
+			{"2024-02-01T00:00:00.123456Z", "2024-02-01"},
+			{`"_id"`, `"applyUrl":"https://quill.test/jobs","_id"`},
+			{`"_id"`, `"requisitionId":null,"_id"`},
+		} {
+			refuse(strings.Replace(backend, pair[0], pair[1], 1))
+		}
+		stage = "stale stored requisition"
+		exec("UPDATE jobs.job_sources SET requisition_id='REQ-401' WHERE id=1")
+		review(token, true)
+		refuse(backend)
+		exec("UPDATE jobs.job_sources SET requisition_id='' WHERE id=1")
+	} else {
+		for _, pair := range [][2]string{
+			{`"id":71204,`, ""}, {"71204", "81204"}, {"REQ-401", "REQ-402"},
+			{"Backend Engineer", "Backend Developer"}, {"Pune", "Mumbai"}, {"order fulfilment", "payroll"},
+			{"https://quill.test/jobs", "https://quill.test/careers"},
+			{"00:00:00Z", "00:00:01Z"}, {"2024-02-01T00:00:00Z", "2024-02-01"},
+			{"datePosted", `publishedAt":"2024-02-01T00:00:01Z","datePosted`},
+		} {
+			refuse(strings.Replace(landingBackend, pair[0], pair[1], 1))
+		}
+		refuse(landingBackend + `,{"id":71204,"active":false}`)
+		stage = "stored identity changes"
+		exec("UPDATE jobs.job_sources SET requisition_id='' WHERE id=1")
+		refuse(landingBackend)
+		refuse(strings.Replace(landingBackend, `"requisitionId":"REQ-401",`, "", 1))
+		exec("UPDATE jobs.job_sources SET requisition_id='REQ-401' WHERE id=1")
+		for _, key := range []string{"backend-engineer", strings.Repeat("af12", 16)} {
+			exec("UPDATE jobs.job_sources SET source_job_id=$1 WHERE id=1", key)
+			exec("UPDATE jobs.legacy_source_dates SET source_key=$1 WHERE source_id=1", key)
+			refuse(strings.Replace(landingBackend, "71204", `"`+key+`"`, 1))
+		}
+		exec("UPDATE jobs.job_sources SET source_job_id='71204' WHERE id=1; UPDATE jobs.legacy_source_dates SET source_key='71204' WHERE source_id=1")
 	}
-	refuse(landingBackend + `,{"id":71204,"active":false}`)
-	stage = "stored identity changes"
-	exec("UPDATE jobs.job_sources SET requisition_id='' WHERE id=1")
-	refuse(landingBackend)
-	refuse(strings.Replace(landingBackend, `"requisitionId":"REQ-401",`, "", 1))
-	exec("UPDATE jobs.job_sources SET requisition_id='REQ-401' WHERE id=1")
-	for _, key := range []string{"backend-engineer", strings.Repeat("af12", 16)} {
-		exec("UPDATE jobs.job_sources SET source_job_id=$1 WHERE id=1", key)
-		exec("UPDATE jobs.legacy_source_dates SET source_key=$1 WHERE source_id=1", key)
-		refuse(strings.Replace(landingBackend, "71204", `"`+key+`"`, 1))
-	}
-	exec("UPDATE jobs.job_sources SET source_job_id='71204' WHERE id=1; UPDATE jobs.legacy_source_dates SET source_key='71204' WHERE source_id=1")
+	stage = "stored source consistency"
 	for _, pair := range [][2]string{
 		{"UPDATE jobs.job_sources SET apply_url_norm=apply_url WHERE id=1", "UPDATE jobs.job_sources SET apply_url_norm='' WHERE id=1"},
 		{"UPDATE jobs.jobs SET apply_url='https://quill.test/other' WHERE id=1", "UPDATE jobs.jobs SET apply_url='https://quill.test/jobs' WHERE id=1"},
@@ -138,11 +190,11 @@ func TestPartialJSONLandingConfirmation(t *testing.T) {
 		{"INSERT INTO jobs.job_sources(job_id,board_id,source_job_id,content_hash) VALUES(1,1,'other','x')", "DELETE FROM jobs.job_sources WHERE source_job_id='other'"},
 	} {
 		exec(pair[0])
-		refuse(landingBackend)
+		refuse(backend)
 		exec(pair[1])
 	}
 	exec("UPDATE jobs.job_sources SET first_seen_at=first_seen_at-interval '5000 days' WHERE id=1")
-	refuse(landingBackend)
+	refuse(backend)
 	exec("UPDATE jobs.job_sources SET first_seen_at=first_seen_at+interval '5000 days' WHERE id=1")
 	if snapshot(true) != initial {
 		t.Fatal("preview or stale replay changed data")
