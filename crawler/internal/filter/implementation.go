@@ -1,5 +1,10 @@
 package filter
 
+import (
+	"regexp"
+	"strings"
+)
+
 const rolloutSystem = `(?:wms|mes|erp|hris|warehouse management systems?|manufacturing execution systems?)`
 
 var (
@@ -72,13 +77,169 @@ var (
 	processCompliance = rx(`(?i)\b(?:process (?:compliance|adherence|audits?)|(?:compliance with|adherence to) (?:the |internal |quality ){0,3}(?:processes|procedures|standards|sops))\b`)
 	correctiveWork    = rx(`(?i)\b(?:corrective (?:(?:and|&) preventive )?(?:actions?|measures?)|capa)\b`)
 
-	ledgerWork       = rx(`(?i)\b(?:(?:post|process|match|verify)\w* (?:vendor |supplier )?invoices?|(?:maintain|reconcil|clos)\w* (?:the )?(?:general ledger|accounts? payable)|implement(?:s|ing)? (?:tax|accounting|finance) policies|configur(?:e|es|ing) (?:financial |accounting |purchasing |inventory )?reports? (?:filters? )?(?:in|using) (?:the )?(?:erp|accounting software))\b`)
+	ledgerWork       = rx(`(?i)\b(?:(?:post|process|match|verify)\w* (?:vendor |supplier )?invoices?|(?:maintain|reconcil|clos)\w* (?:the )?(?:general ledger|accounts? payable)|implement(?:s|ing)? (?:tax|accounting|finance) policies|configur(?:e|es|ing) (?:(?:financial|accounting|purchasing|procurement|inventory|order management|warehouse|erp)[\s,&/]*(?:and\s+)?)+reports? (?:filters? )?(?:(?:in|using) (?:the )?(?:erp|accounting software)|$|[.,;:\n]))`)
 	recordKeeping    = rx(`(?i)\b(?:maintain|updat|enter|record|log|track|clos|creat)\w*\b[^.!?;•\n]{0,35}\b(?:records?|case (?:details|status|fields|entries)|cases|leads?|contacts?|sales opportunities|call logs?|customer (?:data|details))\b`)
 	businessPlatform = rx(`(?i)\b(?:crm|erp|case management|salesforce|pega|servicenow|workday)\b`)
 	// Only an inventory consisting entirely of generic tools and familiarity
 	// language is insufficient here. Leave real duty text to the normal rules.
 	toolInventory = rx(`(?i)^[\s•-]*(?:(?:experience with|knowledge of|familiarity with|proficiency in|skills|and|or|qa|quality assurance|excel|sql|python|pandas|numpy|power\s*bi|tableau|looker|crm|erp|pega|app studio|salesforce|servicenow|workday|sap|successfactors|wms|mes)\b[\s,;:/&.()•+-]*)+$`)
+
+	deliveryClauses = rx(`[.!?;•●\n]+`)
+	parenContent    = rx(`\([^()]*\)`)
+	businessModule  = rx(`(?i)\b(?:purchasing|procurement|sourcing|inventory(?: management)?|warehous(?:e|ing)(?: management)?|order management|supply chain(?: management)?|distribution|manufacturing|production(?: control| planning)?|mrp|accounts? payable|accounts? receivable|general ledger|fixed assets?|cash management|treasury|finance|financials?|accounting|costing|billing|project accounting|service management|asset management|quality management|human capital|hcm|payroll|master data|sub[- ]?ledgers?|tax(?:ation)?)\b`)
+	configVerb      = rx(`(?i)\b(?:(?:implement(?:s|ing)? (?:and|&) )?configur(?:e|es|ing)|configuration of|set(?:ting)? up)\b`)
+	nonModuleSetup  = rx(`(?i)\b(?:reports?|report filters?|dashboards?|spreadsheets?|records?|exports?|saved searches?|templates?|views?|policies|procedures|guidelines|sops|standards|controls?)\b`)
+	moduleNoun      = rx(`(?i)\b(?:modules?|workflows?|approvals?|valuation rules?|posting (?:rules?|groups?)|parameters?|settings?|stock movements?|chart of accounts|number series)\b`)
+	processListLead = rx(`(?i)\b(?:covering|including|encompassing|spanning|such as|specifically|like)\b`)
+
+	flowVerb     = rx(`(?i)\b(?:design(?:s|ing)?|architect(?:s|ing)?|defin(?:e|es|ing)|model(?:s|ing|ling)?|map(?:s|ping)?|rout(?:e|es|ing)|build(?:s|ing)?|configur(?:e|es|ing)|implement(?:s|ing)?|test(?:s|ing)?|validat(?:e|es|ing)|verif(?:y|ies|ying)|integrat(?:e|es|ing)|establish(?:es|ing)?)\b`)
+	flowLead     = rx(`(?i)\b(?:integrated|end[- ]to[- ]end|cross[- ]module|cross[- ]functional)\b[^.!?;•●\n]*\bflows?\b|\b(?:procure[- ]to[- ]pay|order[- ]to[- ]cash|record[- ]to[- ]report|inventory[- ]to[- ]ledger|plan[- ]to[- ]produce)\b|\b(?:inventory|stock|goods receipt|purchasing|procurement|order|sales|warehouse|manufacturing|production) postings?\b`)
+	ledgerTarget = rx(`(?i)\b(?:general ledger|sub[- ]?ledgers?|ledger|accounts? payable|accounts? receivable|gl|financial postings?|accounting entries|posting groups?)\b`)
+
+	passiveVerb  = rx(`(?i)\b(?:review|reconcil|check|monitor|audit|use|using|attend|observe|follow|understand|learn|report|log|escalat|notif|forward|route|refer|raise|submit|assign|track|inform|alert|contact|hand[- ]?off|pass)\w*\b`)
+	fixVerb      = rx(`(?i)\b(?:troubleshoot(?:s|ing)?|diagnos(?:e|es|ing)|resolv(?:e|es|ing)|fix(?:es|ing)?|debug(?:s|ging)?|remediat(?:e|es|ing))\b`)
+	fixTeamNoun  = rx(`(?i)^troubleshooting (?:team|group|queue|desk|owners?|specialists?|engineers?)\b`)
+	fixSplit     = rx(`(?i)(?:,\s*(?:then\s+)?|\s+and\s+(?:then\s+)?)(?:report|log|escalat|notif|forward|route|refer|raise|submit|assign|track|inform|alert|hand[- ]?off|pass|review|reconcil|check|use|attend|train|prepare|deliver|present)\w*\b`)
+	interfaceObj = rx(`(?i)\b(?:interfaces?|connectors?|middleware|data feeds?|edi (?:feeds?|messages?|transactions?)|api (?:integrations?|feeds?|errors?|failures?|issues?)|system integrations?)\b`)
+
+	designVerb  = rx(`(?i)\b(?:own(?:s|ing)?|lead(?:s|ing)?|driv(?:e|es|ing)|author(?:s|ing)?|writ(?:e|es|ing)|draft(?:s|ing)?|prepar(?:e|es|ing)|produc(?:e|es|ing)|creat(?:e|es|ing)|develop(?:s|ing)?|deliver(?:s|ing)?|defin(?:e|es|ing)|complet(?:e|es|ing)|finaliz(?:e|es|ing)|finalis(?:e|es|ing))\b`)
+	designObj   = rx(`(?i)\b(?:functional designs?(?: documents?| specs?| specifications?)?|functional specifications?|solution designs?(?: documents?)?|business blueprints?|fit[- ]gap (?:analysis|assessments?)|gap[- ]fit analysis|to[- ]be (?:process(?:es)?|designs?|workflows?)|system design documents?|process design documents?)\b|(?-i:\bFDDs?\b)`)
+	testVerb    = rx(`(?i)\b(?:own(?:s|ing)?|lead(?:s|ing)?|driv(?:e|es|ing)|manag(?:e|es|ing)|plan(?:s|ning)?|design(?:s|ing)?|author(?:s|ing)?|writ(?:e|es|ing)|prepar(?:e|es|ing)|execut(?:e|es|ing)|run(?:s|ning)?|perform(?:s|ing)?|conduct(?:s|ing)?|coordinat(?:e|es|ing)|deliver(?:s|ing)?|validat(?:e|es|ing)|oversee(?:s|ing)?)\b`)
+	testObj     = rx(`(?i)\b(?:(?:system |end[- ]to[- ]end )?integration test(?:s|ing| scripts?| scenarios?| plans?| cycles?| execution)?|end[- ]to[- ]end test(?:s|ing| scripts?| scenarios?)|user acceptance test(?:s|ing| scripts?| scenarios?| execution)?)\b|(?-i:\b(?:SIT|UAT)\b)`)
+	cutoverObj  = rx(`(?i)\b(?:cutover(?: (?:plan|planning|activities|execution|readiness|strategy|checklist|tasks?|runbooks?|window|weekend|migration))?|go[- ]live (?:readiness|preparation|execution|planning|activities|cutover|checklists?))\b`)
+	migrateVerb = rx(`(?i)\b(?:own(?:s|ing)?|lead(?:s|ing)?|driv(?:e|es|ing)|manag(?:e|es|ing)|plan(?:s|ning)?|execut(?:e|es|ing)|run(?:s|ning)?|perform(?:s|ing)?|conduct(?:s|ing)?|design(?:s|ing)?|map(?:s|ping)?|build(?:s|ing)?|prepar(?:e|es|ing)|validat(?:e|es|ing)|deliver(?:s|ing)?|oversee(?:s|ing)?)\b`)
+	migrateObj  = rx(`(?i)\b(?:data migration|data conversion|opening balances? (?:migration|load|conversion|upload)|master data (?:migration|conversion|mapping|load|cleansing))\b`)
+	trainerWork = rx(`(?i)\b(?:deliver|conduct|run|lead|prepare|write|develop|create|author)\w*\b[^.!?;•●\n]{0,55}\b(?:training (?:materials?|manuals?|sessions?|workshops?|curricul\w*)|classroom (?:training|sessions?)|end[- ]user training|user manuals?)\b`)
 )
+
+func stripParens(s string) string {
+	for {
+		next := parenContent.ReplaceAllString(s, " ")
+		if next == s {
+			return next
+		}
+		s = next
+	}
+}
+
+func hasReportTarget(obj string) bool {
+	head := obj
+	if idx := processListLead.FindStringIndex(obj); idx != nil {
+		head = obj[:idx[0]]
+	}
+	return nonModuleSetup.MatchString(head) && !moduleNoun.MatchString(head)
+}
+
+func moduleConfigClause(clause string) bool {
+	cleaned := stripParens(clause)
+	loc := configVerb.FindStringIndex(cleaned)
+	if loc == nil || passiveVerb.MatchString(cleaned[:loc[0]]) {
+		return false
+	}
+	obj := cleaned[loc[1]:]
+	if cut := fixSplit.FindStringIndex(obj); cut != nil {
+		obj = obj[:cut[0]]
+	}
+	if hasReportTarget(obj) {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, m := range businessModule.FindAllString(obj, -1) {
+		seen[strings.ToLower(m)] = true
+	}
+	return len(seen) >= 2 || len(seen) >= 1 && moduleNoun.MatchString(obj)
+}
+
+func integratedFlowClause(clause string) bool {
+	if !ledgerTarget.MatchString(clause) {
+		return false
+	}
+	for _, sub := range fixSplit.Split(clause, -1) {
+		loc := flowVerb.FindStringIndex(sub)
+		if loc == nil || passiveVerb.MatchString(sub[:loc[0]]) {
+			continue
+		}
+		tail := sub[loc[1]:]
+		if flowLead.MatchString(tail) && ledgerTarget.MatchString(tail) {
+			return true
+		}
+	}
+	return false
+}
+
+func interfaceFixClause(clause string) bool {
+	// Split before reporting/escalation/review verbs so "troubleshoot invoices
+	// and report interface failures" never binds troubleshooting to interfaces.
+	for _, sub := range fixSplit.Split(clause, -1) {
+		if !interfaceObj.MatchString(sub) {
+			continue
+		}
+		loc := fixVerb.FindStringIndex(sub)
+		if loc == nil || passiveVerb.MatchString(sub[:loc[0]]) {
+			continue
+		}
+		if fixTeamNoun.MatchString(strings.TrimSpace(sub[loc[0]:])) {
+			continue
+		}
+		if interfaceObj.MatchString(sub[loc[1]:]) {
+			return true
+		}
+	}
+	return false
+}
+
+func activeVerbObject(clause string, verbRE, objRE *regexp.Regexp) bool {
+	for _, sub := range fixSplit.Split(clause, -1) {
+		loc := verbRE.FindStringIndex(sub)
+		if loc == nil || passiveVerb.MatchString(sub[:loc[0]]) {
+			continue
+		}
+		if objRE.MatchString(sub[loc[1]:]) {
+			return true
+		}
+	}
+	return false
+}
+
+func boolCount(flags ...bool) int {
+	n := 0
+	for _, f := range flags {
+		if f {
+			n++
+		}
+	}
+	return n
+}
+
+// Evaluate orthogonal hands-on enterprise delivery dimensions instead of
+// matching a single fixed sentence shape.
+func enterpriseDeliveryCombination(actions string) bool {
+	var moduleConfig, flow, interfaceFix, design, testing, cutover, migration bool
+	for _, clause := range deliveryClauses.Split(actions, -1) {
+		clause = strings.TrimSpace(clause)
+		if clause == "" {
+			continue
+		}
+		moduleConfig = moduleConfig || moduleConfigClause(clause)
+		flow = flow || integratedFlowClause(clause)
+		interfaceFix = interfaceFix || interfaceFixClause(clause)
+		design = design || activeVerbObject(clause, designVerb, designObj)
+		testing = testing || activeVerbObject(clause, testVerb, testObj)
+		cutover = cutover || activeVerbObject(clause, testVerb, cutoverObj)
+		migration = migration || activeVerbObject(clause, migrateVerb, migrateObj)
+	}
+	core := boolCount(moduleConfig, flow, interfaceFix)
+	lifecycle := boolCount(design, testing, cutover, migration)
+	if core >= 2 || core >= 1 && lifecycle >= 1 {
+		return true
+	}
+	if lifecycle >= 3 {
+		nonDelivery := ledgerWork.MatchString(actions) || sellingDuty.MatchString(actions) ||
+			commercialDemoDuty.MatchString(actions) || trainerWork.MatchString(actions)
+		return !nonDelivery
+	}
+	return false
+}
 
 // An unrelated platform mention (for example, an application portal) does
 // not turn reporting or process improvement into routine platform use.
@@ -108,6 +269,9 @@ func systemsImplementation(actions string) bool {
 		return true
 	}
 	if ledgerFlow.MatchString(actions) && (setup || interfaceRepair.MatchString(actions)) {
+		return true
+	}
+	if enterpriseDeliveryCombination(actions) {
 		return true
 	}
 	return enterpriseSetup.MatchString(actions) || softwareSetup.MatchString(actions) ||

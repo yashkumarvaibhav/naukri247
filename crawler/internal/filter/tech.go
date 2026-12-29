@@ -291,7 +291,7 @@ func classify(title, department, plain string, boilerplate jd.Boilerplate, obser
 		return finish(d)
 	}
 	s := jd.Split(boilerplate.Remove(plain))
-	text, duties := s.SkillText(), s.RoleText()
+	text, duties := StripQuestions(s.SkillText()), StripQuestions(s.RoleText())
 	if observed {
 		if researchAssociate.MatchString(title) && expertSourcing.MatchString(title+" "+department+" "+s.Other+" "+duties) {
 			return finish(occupationDecision(title, s))
@@ -307,10 +307,10 @@ func classify(title, department, plain string, boilerplate jd.Boilerplate, obser
 		if !decided || d.Weak || d.NeedsJD || metrologyTitle.MatchString(title) {
 			// Some feeds flatten the introduction and the responsibilities onto
 			// one line. Use the suffix for actions without promoting qualifications.
-			actions := s.Duties()
+			actions := StripQuestions(s.Duties())
 			if s.Responsibilities == "" {
 				if parts := inlineDuties.Split(s.Other, 2); len(parts) == 2 {
-					actions = parts[1]
+					actions = StripQuestions(parts[1])
 					if duties == "" && (automationRole.MatchString(title) || strongAnalyticsTitle.MatchString(title)) {
 						duties = actions
 					}

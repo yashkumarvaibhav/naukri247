@@ -37,7 +37,7 @@ func ClassifyListing(title, department string) Decision {
 }
 
 func occupationDecision(title string, s jd.Sections) Decision {
-	duties := s.Duties()
+	duties := StripQuestions(s.Duties())
 	technical, business := 0, 0
 	for _, clause := range uniqueSignals(commercialClauses.Split(duties, -1)) {
 		if systemDuty.MatchString(clause) || engineeringDuty.MatchString(clause) {
@@ -52,7 +52,7 @@ func occupationDecision(title string, s jd.Sections) Decision {
 	}
 	if salesEngineering.MatchString(title) {
 		if business == technical {
-			return unsureFrom(title, "", s.SkillText())
+			return unsureFrom(title, "", StripQuestions(s.SkillText()))
 		}
 		return Decision{Stage: StageTitle, DropReason: "excluded"}
 	}
