@@ -2,21 +2,40 @@
 
 ## Progress
 
-Merged `origin/main` (`b040d921`) into `task/place-scope` at `35e595e0` → merge `df6bb0de`.
-Failing review regressions `06e754c2` — [run 52632975498](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52632975498),
-job `crawler / other` (162875852157). Failures: `TestHomeBasedAndRepeatedWorldWording`,
-`TestWorldwideOrIndiaBesideForeignOffice` (combined `/` alternatives),
-`TestBareRemoteBesideForeignOffice` (employer fallback with London/Guadalajara/Cupertino),
-`TestMexicoAndUSOfficeTowns` (unknown-location keep for those towns under `local=true`).
-Filter fix + RulesVersion 6→7 pushed next. Work stays in `crawler/internal/filter` and docs.
+2026-12-30: Test-first commit `779d8378` was pushed to `task/place-scope-fusion`.
+CI run [52635838985](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52635838985)
+failed in `crawler / other` (job `162885244694`), `Remaining tests`. Diagnostics confirmed
+the new slash/structured-field and restriction cases, plus unchanged `TestStateContext` and
+`TestTownStateContext`, fail against the current branch implementation. Fix is being pushed
+immediately; RulesVersion remains 7.
 
-Final prior code c4cacdd passed all six crawler jobs in [run 52068027320](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52068027320).
-Watched with `gh run watch 52068027320 --interval 25 --exit-status` and verified headSha and conclusion with `gh run view`.
+## Place-text fusion · 2026-12-30
 
-Started on task/place-scope at freshly fetched origin/main `1900266`.
-Pushed synthetic regression tests first in `8d8617f` (Actions run 52060720139).
-The implementation changes only the filter and its tests. CR-5 describes the place rule.
-CR-3 and CR-4 govern refresh and detail selection. CR-6 title rules are unchanged.
+The failing run showed that place splitting dropped `Country`, `City`, and `Region`, and
+treated number fractions, N/A, Remote/Hybrid and TS/SCI as alternatives. Alternatives now
+retain structured fields and are split only when every side is a recognized place or work
+scope. A recognized foreign country prevents a weaker unlisted-town/state suffix from
+establishing India. Whole-text restrictions constrain any worldwide/APAC scope found among
+the alternatives; a foreign office by itself does not.
+
+`TestPlaceScopeMainComparison` uses made-up text, structured fields and employer-country
+combinations. Its `mainKeep` column records the expected result from main `b040d921`; its
+`wantKeep`/`wantScope` columns assert this branch. Every intended main-to-branch difference:
+
+| Made-up case(s) | Main `b040d921` | This branch |
+|---|---|---|
+| `Canada \| Example Town, KA` | keep | drop; weak suffix is not India evidence with a foreign country present |
+| `Remote worldwide / London`; `London / Anywhere in the world` | drop | keep, worldwide; the unrestricted alternative suffices |
+| `Remote APAC / Singapore`; `Singapore; Remote APAC` | drop | keep, APAC |
+| `Global / Anywhere`; `Anywhere; Global` | drop | keep, worldwide |
+| `Remote worldwide / Paris, France`; `Worldwide; London`; `Anywhere in UK / Remote worldwide` | drop | keep, worldwide; separate foreign offices/countries are not restrictions |
+
+Other comparison rows explicitly retain main's decisions, including structured US/IN
+precedence for `Block 3/4`, the India city plus foreign-country alternative, `US only` and
+`excluding India` restrictions, and foreign-only/Europe remote rejection. Existing
+`TestHomeBasedAndRepeatedWorldWording`, foreign-office, Mexico/US-town, and unknown-Indian-town
+cases remain in place. RulesVersion stays at 7. The own-page stored-list trace below remains
+valid: this change is confined to the filter and does not change its inputs or crawl flow.
 
 ## Decision
 

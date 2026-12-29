@@ -251,6 +251,10 @@ func Decide(locs []Loc, companyIndia bool) Place {
 		}
 	}
 
+	if restrictedRemoteScope(joinedLocText(original)) && scopeRank > 0 {
+		scopeRank = -1
+	}
+
 	scope := ""
 	switch scopeRank {
 	case 4:
@@ -349,7 +353,7 @@ func splitPlaceAlternatives(locs []Loc) []Loc {
 			base = strings.TrimSpace(loc.City + " " + loc.Region)
 		}
 		parts := strings.FieldsFunc(base, func(r rune) bool { return strings.ContainsRune("/;|", r) })
-		if len(parts) <= 1 {
+		if len(parts) <= 1 || !placeAlternatives(base, parts) {
 			out = append(out, loc)
 			continue
 		}
@@ -358,13 +362,59 @@ func splitPlaceAlternatives(locs []Loc) []Loc {
 			if part == "" {
 				continue
 			}
-			out = append(out, Loc{Text: part, Remote: loc.Remote})
+			locPart := loc
+			locPart.Text = part
+			out = append(out, locPart)
 		}
 	}
 	if len(out) == 0 {
 		return locs
 	}
 	return out
+}
+
+var (
+	numericSlash = regexp.MustCompile(`\d\s*/\s*\d`)
+	tsSciSlash   = regexp.MustCompile(`(?i)\bts\s*/\s*sci\b`)
+	naSlash      = regexp.MustCompile(`(?i)\bn\s*/\s*a\b`)
+	remoteHybrid = regexp.MustCompile(`(?i)\b(?:remote\s*/\s*hybrid|hybrid\s*/\s*remote)\b`)
+)
+
+func placeAlternatives(base string, parts []string) bool {
+	if numericSlash.MatchString(base) || tsSciSlash.MatchString(base) ||
+		naSlash.MatchString(base) || remoteHybrid.MatchString(base) {
+		return false
+	}
+	hasForeignCountry := false
+	for _, code := range findCountries(strings.ToLower(base)) {
+		if code != "IN" {
+			hasForeignCountry = true
+			break
+		}
+	}
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if hasForeignCountry && safeTownState.MatchString(strings.ToLower(part)) {
+			return false
+		}
+		if !placeAlternative(part) {
+			return false
+		}
+	}
+	return true
+}
+
+func placeAlternative(part string) bool {
+	low := strings.ToLower(part)
+	if low == "" {
+		return false
+	}
+	if worldLabel.MatchString(normalizePlace(low)) || hasRemoteWord(low) ||
+		hybridIsWorkplace(low) || len(findCountries(low)) > 0 || len(findCities(low)) > 0 ||
+		hasForeignPlace(low) || stateIndia(low) || containsTerm(low, "india") || containsTerm(low, "bharat") {
+		return true
+	}
+	return false
 }
 
 func readLoc(loc Loc, companyIndia bool) signal {
@@ -416,6 +466,13 @@ func readLoc(loc Loc, companyIndia bool) signal {
 			s.scope = -1
 			return s
 		}
+		hasForeignCountry := false
+		for _, code := range findCountries(low) {
+			if code != "IN" {
+				hasForeignCountry = true
+				break
+			}
+		}
 		// A country qualifies the place in its own segment, not other alternatives.
 		for _, part := range strings.FieldsFunc(low, func(r rune) bool { return strings.ContainsRune("/;|", r) }) {
 			foreign := findCountries(part)
@@ -434,7 +491,7 @@ func readLoc(loc Loc, companyIndia bool) signal {
 			for _, city := range findCities(part) {
 				s.cities = appendUniq(s.cities, city)
 			}
-			if stateIndia(part) || len(s.cities) > 0 {
+			if (stateIndia(part) && (!safeTownState.MatchString(part) || !hasForeignCountry)) || len(s.cities) > 0 {
 				s.countries["IN"] = true
 			}
 		}
@@ -561,6 +618,24 @@ func GateOverseas(p Place, text string) Place {
 }
 
 var onsiteWord = regexp.MustCompile(`(?i)\b(on[- ]?site|onsite|in[- ]office|work from (?:the |our )?office)\b`)
+
+func restrictedRemoteScope(text string) bool {
+	if excludesIndia.MatchString(strings.ToLower(text)) {
+		return true
+	}
+	normalized := " " + normalizePlace(strings.ToLower(text)) + " "
+	if strings.Contains(normalized, " us only ") || strings.Contains(normalized, " usa only ") ||
+		strings.Contains(normalized, " uk only ") {
+		return true
+	}
+	for _, country := range countryNames {
+		name := normalizePlace(country.name)
+		if name != "" && strings.Contains(normalized, " "+name+" only ") {
+			return true
+		}
+	}
+	return false
+}
 
 func remoteScope(low, structured string, countries map[string]bool) int {
 	// 4 india, 3 apac, 2 worldwide, 1 unspecified, -1 foreign-only

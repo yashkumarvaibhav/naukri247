@@ -630,8 +630,13 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   cities (Bangalore→Bengaluru, Gurgaon→Gurugram, Bombay→Mumbai, New Delhi/Delhi NCR→Delhi NCR, …). Postings with
   **no location at all** from an India-based company are kept with `location_unknown = true` (see SF-6).
   **Place scope (rules v7).** Evaluate each listed place independently, including `/;|`
-  alternatives inside one combined place field. One Indian place or one remote alternative open to
-  India suffices. A limit after “anywhere” governs eligibility, including comma-separated limits.
+  alternatives inside one combined place field. Keep structured country, city and region attached
+  to every parsed alternative and let those values take precedence. Split only actual alternative
+  places, not building-number fractions, N/A, paired remote/hybrid wording or TS/SCI. One Indian
+  place or one remote alternative open to India suffices. A limit after “anywhere” governs
+  eligibility, including comma-separated limits; restrictions elsewhere in the same text also
+  constrain worldwide scope (for example “US only” or “excluding India”), while a separately
+  listed foreign office is not itself a restriction.
   India and APAC/Asia qualify. A narrower foreign region does not. Worldwide scope requires an
   unrestricted work location statement, including home-based wording, repeated global/anywhere
   tokens, and a remote-work suffix. “Global” and “world” inside an office, company, park or street
