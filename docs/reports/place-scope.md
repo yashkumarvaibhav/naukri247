@@ -5,9 +5,13 @@
 2026-12-30: Test-first commit `779d8378` was pushed to `task/place-scope-fusion`.
 CI run [52635838985](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52635838985)
 failed in `crawler / other` (job `162885244694`), `Remaining tests`. Diagnostics confirmed
-the new slash/structured-field and restriction cases, plus unchanged `TestStateContext` and
-`TestTownStateContext`, fail against the current branch implementation. Fix is being pushed
-immediately; RulesVersion remains 7.
+that structured slash fields and restrictions were lost, `TestStateContext` accepted
+`Remote - TS/SCI clearance required`, and `TestTownStateContext` accepted
+`Example Town, MH; Germany` and `Canada | Example Town, KA`.
+
+Fix commit `5f8f6701` is pushed; its CI run is [52636632466](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52636632466).
+The main-comparison matrix is expanded with structured field, work scope, employer fallback
+and known-place cases. RulesVersion remains 7.
 
 ## Place-text fusion · 2026-12-30
 
@@ -20,22 +24,24 @@ the alternatives; a foreign office by itself does not.
 
 `TestPlaceScopeMainComparison` uses made-up text, structured fields and employer-country
 combinations. Its `mainKeep` column records the expected result from main `b040d921`; its
-`wantKeep`/`wantScope` columns assert this branch. Every intended main-to-branch difference:
+`wantKeep`/`wantScope` columns assert this branch. Intended main-to-branch differences:
 
 | Made-up case(s) | Main `b040d921` | This branch |
 |---|---|---|
 | `Canada \| Example Town, KA` | keep | drop; weak suffix is not India evidence with a foreign country present |
-| `Remote worldwide / London`; `London / Anywhere in the world` | drop | keep, worldwide; the unrestricted alternative suffices |
-| `Remote APAC / Singapore`; `Singapore; Remote APAC` | drop | keep, APAC |
-| `Global / Anywhere`; `Anywhere; Global` | drop | keep, worldwide |
-| `Remote worldwide / Paris, France`; `Worldwide; London`; `Anywhere in UK / Remote worldwide` | drop | keep, worldwide; separate foreign offices/countries are not restrictions |
+| `Excluding India; Global`; `Remote worldwide; excluding India`; `Remote worldwide except India` | keep | drop; India exclusions constrain worldwide scope |
+| `Anywhere in Latin America`; `Anywhere in France, Belgium, Spain`; `Anywhere in UK` | keep | drop; a worldwide token does not override a country/region limit |
+| `Remote anywhere, Zorvia`; `Anywhere within Southeast Asia`; `Anywhere in East Asia`; `Worldwide - Europe only` | keep | drop; an unknown qualifier and narrower regions do not become worldwide/APAC |
+| `Remote - Global Business Park`; `Remote - 42 Global Street`; `Remote - World Plaza`; `Remote - Worldview Tower`; `Remote - World Trade Park, Paris` | keep | drop; scope words inside office/street/place names are not worldwide scope |
+| Indian-employer `Guadalajara` / `Cupertino`; `Remote` beside `London`, `Guadalajara` or `Cupertino` | keep | drop; recognized foreign locations block employer fallback |
+| `Remote / London`; `Remote / Guadalajara`; `Remote / Cupertino` at an Indian employer | keep | drop; a bare remote label does not override a foreign office |
 
-Other comparison rows explicitly retain main's decisions, including structured US/IN
-precedence for `Block 3/4`, the India city plus foreign-country alternative, `US only` and
-`excluding India` restrictions, and foreign-only/Europe remote rejection. Existing
-`TestHomeBasedAndRepeatedWorldWording`, foreign-office, Mexico/US-town, and unknown-Indian-town
-cases remain in place. RulesVersion stays at 7. The own-page stored-list trace below remains
-valid: this change is confined to the filter and does not change its inputs or crawl flow.
+Comparison rows which remain unchanged include structured-country precedence, the Indian
+city alternative beside foreign text, worldwide/APAC alternatives beside separate foreign
+offices, both global/anywhere orders, `US only`, foreign-only/Europe remote rejection, and
+home-based/repeated worldwide wording. Existing Mexico/US-town and unknown-Indian-town tests
+remain intact. RulesVersion stays at 7. The own-page stored-list trace below remains valid:
+this change is confined to the filter and does not change its inputs or crawl flow.
 
 ## Decision
 

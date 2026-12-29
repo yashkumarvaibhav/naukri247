@@ -6,10 +6,13 @@ func TestPlaceScopeMainComparison(t *testing.T) {
 	tests := []struct {
 		name         string
 		loc          Loc
+		other        Loc
+		hasOther     bool
 		companyIndia bool
 		mainKeep     bool
 		wantKeep     bool
 		wantScope    string
+		wantCity     string
 	}{
 		{name: "slash building keeps foreign country", loc: Loc{Text: "Block 3/4", Country: "US"}, companyIndia: true, mainKeep: false, wantKeep: false},
 		{name: "slash building keeps Indian city and country", loc: Loc{Text: "Block 3/4", City: "Bengaluru", Country: "IN"}, mainKeep: true, wantKeep: true},
@@ -22,30 +25,61 @@ func TestPlaceScopeMainComparison(t *testing.T) {
 		{name: "Indian city alternative beside foreign city", loc: Loc{Text: "Bengaluru / Berlin"}, mainKeep: true, wantKeep: true},
 		{name: "Indian city alternative after foreign city", loc: Loc{Text: "Berlin / Pune"}, mainKeep: true, wantKeep: true},
 		{name: "India remote alternative beside foreign city", loc: Loc{Text: "Berlin / Remote - India"}, mainKeep: true, wantKeep: true, wantScope: "india"},
-		{name: "worldwide alternative beside London", loc: Loc{Text: "Remote worldwide / London"}, mainKeep: false, wantKeep: true, wantScope: "worldwide"},
-		{name: "worldwide alternative after London", loc: Loc{Text: "London / Anywhere in the world"}, mainKeep: false, wantKeep: true, wantScope: "worldwide"},
-		{name: "business park does not become worldwide beside London", loc: Loc{Text: "Remote - Global Business Park / London"}, mainKeep: false, wantKeep: false},
-		{name: "APAC remote beside other APAC office", loc: Loc{Text: "Remote APAC / Singapore"}, mainKeep: false, wantKeep: true, wantScope: "apac"},
-		{name: "APAC office before remote label", loc: Loc{Text: "Singapore; Remote APAC"}, mainKeep: false, wantKeep: true, wantScope: "apac"},
-		{name: "global followed by anywhere", loc: Loc{Text: "Global / Anywhere"}, mainKeep: false, wantKeep: true, wantScope: "worldwide"},
-		{name: "anywhere followed by global", loc: Loc{Text: "Anywhere; Global"}, mainKeep: false, wantKeep: true, wantScope: "worldwide"},
-		{name: "worldwide beside foreign office is eligible", loc: Loc{Text: "Remote worldwide / Paris, France"}, mainKeep: false, wantKeep: true, wantScope: "worldwide"},
-		{name: "separate foreign office is not a restriction", loc: Loc{Text: "Worldwide; London"}, mainKeep: false, wantKeep: true, wantScope: "worldwide"},
-		{name: "UK alternative beside worldwide is eligible", loc: Loc{Text: "Anywhere in UK / Remote worldwide"}, mainKeep: false, wantKeep: true, wantScope: "worldwide"},
+		{name: "structured foreign country survives actual split", loc: Loc{Text: "Bengaluru / Berlin", Country: "US"}, companyIndia: true, mainKeep: false, wantKeep: false},
+		{name: "structured city and region survive actual split", loc: Loc{Text: "London / Berlin", City: "Bengaluru", Region: "Karnataka"}, mainKeep: true, wantKeep: true, wantCity: "Bengaluru"},
+		{name: "worldwide alternative beside London", loc: Loc{Text: "Remote worldwide / London"}, mainKeep: true, wantKeep: true, wantScope: "worldwide"},
+		{name: "worldwide alternative after London", loc: Loc{Text: "London / Anywhere in the world"}, mainKeep: true, wantKeep: true, wantScope: "worldwide"},
+		{name: "business park is not worldwide beside London", loc: Loc{Text: "Remote - Global Business Park / London"}, mainKeep: true, wantKeep: false},
+		{name: "APAC remote beside other APAC office", loc: Loc{Text: "Remote APAC / Singapore"}, mainKeep: true, wantKeep: true, wantScope: "apac"},
+		{name: "APAC office before remote label", loc: Loc{Text: "Singapore; Remote APAC"}, mainKeep: true, wantKeep: true, wantScope: "apac"},
+		{name: "global followed by anywhere", loc: Loc{Text: "Global / Anywhere"}, mainKeep: true, wantKeep: true, wantScope: "worldwide"},
+		{name: "anywhere followed by global", loc: Loc{Text: "Anywhere; Global"}, mainKeep: true, wantKeep: true, wantScope: "worldwide"},
+		{name: "worldwide beside foreign office is eligible", loc: Loc{Text: "Remote worldwide / Paris, France"}, mainKeep: true, wantKeep: true, wantScope: "worldwide"},
+		{name: "separate foreign office is not a restriction", loc: Loc{Text: "Worldwide; London"}, mainKeep: true, wantKeep: true, wantScope: "worldwide"},
+		{name: "UK alternative beside worldwide is eligible", loc: Loc{Text: "Anywhere in UK / Remote worldwide"}, mainKeep: true, wantKeep: true, wantScope: "worldwide"},
 		{name: "US-only restriction after worldwide", loc: Loc{Text: "Remote worldwide / US only"}, mainKeep: false, wantKeep: false},
 		{name: "US-only restriction before worldwide", loc: Loc{Text: "US only; Remote worldwide"}, mainKeep: false, wantKeep: false},
-		{name: "India exclusion constrains global", loc: Loc{Text: "Excluding India; Global"}, mainKeep: false, wantKeep: false},
-		{name: "India exclusion constrains worldwide", loc: Loc{Text: "Remote worldwide; excluding India"}, mainKeep: false, wantKeep: false},
+		{name: "India exclusion constrains global", loc: Loc{Text: "Excluding India; Global"}, mainKeep: true, wantKeep: false},
+		{name: "India exclusion constrains worldwide", loc: Loc{Text: "Remote worldwide; excluding India"}, mainKeep: true, wantKeep: false},
+		{name: "foreign remote office cannot use employer fallback", loc: Loc{Text: "Remote"}, other: Loc{Text: "London"}, hasOther: true, companyIndia: true, mainKeep: true, wantKeep: false},
+		{name: "bare remote slash foreign office cannot use fallback", loc: Loc{Text: "Remote / London"}, companyIndia: true, mainKeep: true, wantKeep: false},
+		{name: "bare remote slash Mexico town cannot use fallback", loc: Loc{Text: "Remote / Guadalajara"}, companyIndia: true, mainKeep: true, wantKeep: false},
+		{name: "bare remote slash US town cannot use fallback", loc: Loc{Text: "Remote / Cupertino"}, companyIndia: true, mainKeep: true, wantKeep: false},
+		{name: "foreign remote city cannot use employer fallback", loc: Loc{Text: "Remote"}, other: Loc{Text: "Guadalajara"}, hasOther: true, companyIndia: true, mainKeep: true, wantKeep: false},
+		{name: "foreign US town cannot use employer fallback", loc: Loc{Text: "Remote"}, other: Loc{City: "Cupertino"}, hasOther: true, companyIndia: true, mainKeep: true, wantKeep: false},
+		{name: "foreign office-name global is not worldwide", loc: Loc{Text: "Remote - Global Business Park"}, mainKeep: true, wantKeep: false},
+		{name: "foreign street-name global is not worldwide", loc: Loc{Text: "Remote - 42 Global Street"}, mainKeep: true, wantKeep: false},
+		{name: "world plaza is not worldwide", loc: Loc{Text: "Remote - World Plaza"}, mainKeep: true, wantKeep: false},
+		{name: "worldview tower is not worldwide", loc: Loc{Text: "Remote - Worldview Tower"}, mainKeep: true, wantKeep: false},
+		{name: "world trade park is not worldwide", loc: Loc{Text: "Remote - World Trade Park, Paris"}, mainKeep: true, wantKeep: false},
+		{name: "Latin America is not worldwide", loc: Loc{Text: "Anywhere in Latin America"}, mainKeep: true, wantKeep: false},
+		{name: "named foreign countries are not worldwide", loc: Loc{Text: "Anywhere in France, Belgium, Spain"}, mainKeep: true, wantKeep: false},
+		{name: "UK country limit is not worldwide", loc: Loc{Text: "Anywhere in UK"}, mainKeep: true, wantKeep: false},
+		{name: "unknown qualifier limits anywhere", loc: Loc{Text: "Remote anywhere, Zorvia"}, mainKeep: true, wantKeep: false},
+		{name: "Southeast Asia is narrower than APAC", loc: Loc{Text: "Anywhere within Southeast Asia"}, mainKeep: true, wantKeep: false},
+		{name: "Europe only limits worldwide", loc: Loc{Text: "Worldwide - Europe only"}, mainKeep: true, wantKeep: false},
+		{name: "worldwide excluding India is limited", loc: Loc{Text: "Remote worldwide except India"}, mainKeep: true, wantKeep: false},
+		{name: "East Asia is narrower than APAC", loc: Loc{Text: "Anywhere in East Asia"}, mainKeep: true, wantKeep: false},
+		{name: "Mexico town blocks company fallback", loc: Loc{Text: "Guadalajara"}, companyIndia: true, mainKeep: true, wantKeep: false},
+		{name: "US town blocks company fallback", loc: Loc{Text: "Cupertino"}, companyIndia: true, mainKeep: true, wantKeep: false},
 		{name: "Europe remote remains ineligible", loc: Loc{Text: "Remote Europe"}, mainKeep: false, wantKeep: false},
 		{name: "single foreign-country remote remains ineligible", loc: Loc{Text: "Remote in Germany"}, mainKeep: false, wantKeep: false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := Decide([]Loc{tt.loc}, tt.companyIndia)
+			locs := []Loc{tt.loc}
+			if tt.hasOther {
+				locs = append(locs, tt.other)
+			}
+			got := Decide(locs, tt.companyIndia)
 			if got.Keep != tt.wantKeep || got.RemoteScope != tt.wantScope {
 				t.Errorf("Decide(%+v, companyIndia=%t) = %+v; main b040d921 keep=%t, want keep=%t scope=%q",
-					tt.loc, tt.companyIndia, got, tt.mainKeep, tt.wantKeep, tt.wantScope)
+					locs, tt.companyIndia, got, tt.mainKeep, tt.wantKeep, tt.wantScope)
+			}
+			if tt.wantCity != "" && !containsStr(got.Cities, tt.wantCity) {
+				t.Errorf("Decide(%+v, companyIndia=%t) cities=%v, want %q; main b040d921 keep=%t",
+					locs, tt.companyIndia, got.Cities, tt.wantCity, tt.mainKeep)
 			}
 		})
 	}
