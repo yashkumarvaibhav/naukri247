@@ -32,6 +32,21 @@ passed on the same SQL, including role isolation and the 100,000-job comparison.
 | CR-7/8, LJ-14, AL-2 | `legacy_job_candidates` checks every current Lever link. `refresh_legacy_dates` drops a disputed creation inference at the current job, employer and stamp. The preview, creation counts and companion agree. | `TestLeverSiblingCutoverOrder`, `TestLeverSiblingEdits`, `TestLeverSiblingMissingAndLiveEvidence` |
 | CR-3/7/8/9, LJ-11/14 | `capture_legacy_dates` revisits source moves and surviving siblings. Only canonical expiry transfers a proved vote. Explicit proof, private exclusions and batch undo remain independent. | `TestLeverSiblingRekeyAndExpiry`, `TestLeverConflictNoExpiryCredit`, `TestLeverSiblingUndoAndRealPosting`, `TestLeverSiblingRiskAndIndependentProof` |
 
+## Shared career JSON preview across 048 · 2026-12-30
+
+[Crawler 52627799080](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52627799080)
+passed on `a56784b5`. The [equal-clock extension](reports/posting-dates-shared-preview.md#equal-clock-controls-under-cr-7-and-lj-14)
+checks changed JSON and stored discovery in two independent cutovers.
+
+[Crawler 52616375505](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52616375505)
+passed on `e649b530`. See [fixture, Actions evidence and limits](reports/posting-dates-shared-preview.md).
+
+| Requirements | Boundary | Store coverage |
+|---|---|---|
+| CR-7/8, RL-4 | Distinct 047 source and job IDs, identical landing URL and instant, genuine 048 source and job history | `SharedPreview047`, `InsertShared047`, `TestSharedPreviewCutover` |
+| CR-3/7/9/17, LJ-11/14 | Incomplete JSON, read-only review, changed response rejection, seven reviewed bounds, four controls and exact logical undo | `TestSharedPreviewCutover` checks raw dates, confirmation, card and matching visibility, three eligibility flags and the restored review token |
+| CR-7/8, LJ-14 | Equal creation and update fields, differing edits, non-UUID keys, indirect and duplicate claims | `TestSharedPreviewEqualEdits` checks seven existence bounds, refusal with only four proven jobs, stale replay, unchanged control row versions, no freshness credit and exact logical undo |
+
 ## Legacy writer guard in unreleased 048 · 2026-12-30
 
 See [writer guard results and rollback limits](reports/posting-dates-writer-guard.md).
