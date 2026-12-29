@@ -109,3 +109,43 @@ func TestEnterpriseDutiesFromCard(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalStoryBoundaries(t *testing.T) {
+	const opening = `<article><h3>Frontend Developer</h3><p>Location: Chennai</p>
+		<p>Responsibilities: Build a portal for employee career stories.</p><button>Apply</button></article>`
+	const title = `<h3>Software Developer</h3><p>Location: Mumbai</p>`
+	for _, story := range []string{
+		`<div class="career-stories"><div>` + title + `<p>I started here as an intern.</p></div></div>`,
+		`<article>` + title + `<p>My career journey started in testing.</p><a href="/journal/12">Read my story</a></article>`,
+		`<section><h1>Employee spotlight</h1>` + title + `<blockquote>I joined this team last year.</blockquote></section>`,
+		`<a href="/journal/12">` + title + `<p>I joined as a trainee and now lead this team.</p><span>Read the full story</span></a>`,
+		`<article>` + title + `<blockquote>I joined as a graduate. My journey here has been rewarding.</blockquote></article>`,
+	} {
+		r := parse(t, "page", "<main>"+story+opening+"</main>", nil)
+		if r.Truncated || len(r.Postings) != 1 || r.Postings[0].Title != "Frontend Developer" ||
+			!strings.Contains(r.Postings[0].DescriptionPlain, "employee career stories") {
+			t.Errorf("story=%s: %+v", story, r)
+		}
+	}
+	// Story navigation alone must not erase an independently advertised opening.
+	mixed := `<section><h2>Employee stories</h2><article>` + title + `<p>My journey started here.</p></article><h2>Open positions</h2>` + opening + `</section>`
+	if r := parse(t, "page", mixed, nil); r.Truncated || len(r.Postings) != 1 || r.Postings[0].Title != "Frontend Developer" {
+		t.Errorf("lost opening after stories: %+v", r)
+	}
+}
+
+func TestStoryAmongRequiredLinks(t *testing.T) {
+	const real = `<a href="/openings/1">Data Engineer</a>`
+	const story = `<article class="employee-story"><a href="/openings/2">Go Developer</a></article>`
+	details := map[string]string{cardHost + "/openings/1": fullRole("Data Engineer")}
+	want := parse(t, "links", real, details)
+	r := parse(t, "links", story+real, details)
+	if r.Truncated || len(r.Postings) != 1 || !reflect.DeepEqual(r.Postings, want.Postings) {
+		t.Fatalf("story influenced required list: %+v", r)
+	}
+	details[cardHost+"/openings/2"] = `<article class="employee-story"><h1>Go Developer</h1><p>My responsibilities have changed.</p><a href="/apply">Apply</a></article>`
+	r = parse(t, "links", real+`<a href="/openings/2">Go Developer</a>`, details)
+	if !r.Truncated || !reflect.DeepEqual(r.Postings, want.Postings) {
+		t.Fatalf("required detail failure lost: %+v", r)
+	}
+}
