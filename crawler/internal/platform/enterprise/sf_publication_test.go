@@ -141,3 +141,48 @@ func TestSFDateContainers(t *testing.T) {
 		})
 	}
 }
+
+func TestSFNestedSameTitleCard(t *testing.T) {
+	const title = `<h1>Software Engineer</h1>`
+	const selected = `<time itemprop="datePosted" datetime="2024-05-16"></time>`
+	const link = `<a href="/job/Software-Engineer/99/">Software Engineer</a>`
+	const heading = `<h3><span>` + link + `</span></h3>`
+	const field = `<span data-careersite-propertyid="postingStartDate">2020-01-02</span>`
+	const card = `<article>` + heading + field + `</article>`
+	const current = `<article><h3><a href="/job/Engineer/7-en_GB/">Software Engineer</a></h3>` + selected + `</article>`
+	for _, tc := range []struct {
+		name, body string
+		dated      bool
+	}{
+		{"missing selected day", title + card, false},
+		{"present selected day", title + selected + card, true},
+		{"field before link", title + `<article>` + field + heading + `</article>`, false},
+		{"nested card label", title + `<div class="job-card"><div><strong>` + link + `</strong></div><p>Posted on 2020-01-02</p></div>`, false},
+		{"list item period", title + `<ul><li><div>` + link + `</div><meta itemprop="datePosted" content="2020-01"></li></ul>`, false},
+		{"heading and sibling field", title + `<div>` + heading + field + `</div>`, false},
+		{"next to selected card", title + `<section>` + card + current + `</section>`, true},
+		{"selected after card", title + card + selected, true},
+		{"navigation in wrapper", `<article>` + title + `<nav>` + heading + `</nav>` + selected + `</article>`, true},
+		{"navigation before heading", `<div><div>` + link + `</div>` + title + selected + `</div>`, true},
+		{"hidden link", title + `<article><h3 hidden>` + link + `</h3>` + selected + `</article>`, true},
+		{"separate heading", title + `<h2>Meet the hiring manager</h2>` + selected + card, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := platform.Posting{Title: "Software Engineer", SourceJobID: "7", ApplyURL: "https://jobs.fable.test/job/Engineer/7/"}
+			if err := htmlDetail([]byte(tc.body+`<p itemprop="description">Build tools</p>`), &p); err != nil {
+				t.Fatal(err)
+			}
+			f := p.ResolveDate(time.Time{})
+			if !tc.dated {
+				if f != nil || p.PostedAt != nil {
+					t.Errorf("job 7 borrowed job 99 evidence: %+v %v", f, p.PostedAt)
+				}
+				return
+			}
+			want := platform.DateFact{Kind: "posted", Source: "sf.datePosted", Date: "2024-05-16", Precision: "day"}
+			if f == nil || *f != want || p.PostedAt == nil || p.PostedAt.UTC().Format(time.RFC3339) != "2024-05-16T00:00:00Z" {
+				t.Errorf("job 7 date lost or changed: %+v %v", f, p.PostedAt)
+			}
+		})
+	}
+}
