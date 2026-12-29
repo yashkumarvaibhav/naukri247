@@ -8,3 +8,9 @@ showed six false postings on insert or update and again on repeat.
 Added store regressions before changing SQL. They cover omitted versus supplied
 facts, changing source evidence, corroboration, recovery, undo and writes
 between file commit and marker retry. Verification uses Actions only.
+
+[Regression push 4d67a4ee](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52598259790/job/162757151623)
+failed the original writer test plus inherited evidence, source changes,
+recovery preview and the file/marker gap. Five other jobs passed.
+Added identity, live support and atomic refusal cases before committing the
+guard. The implementation also checks plans on 4,100 synthetic jobs.
