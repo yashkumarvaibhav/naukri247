@@ -47,19 +47,21 @@ CROSS JOIN LATERAL (
 CROSS JOIN (SELECT EXISTS (SELECT 1 FROM jobs.last_checked_backfill) AS complete) AS backfill
 -- The setting only selects between equivalent checks. NULL, a reset
 -- placeholder and unknown values all use the original keyed lookup.
--- Keep the guard independent of the job so a disabled scan never starts.
+-- A WHERE guard below a hash aggregate still allocates its full table
+-- for a small range. Stop above Unique instead. LIMIT NULL has no cap.
 LEFT JOIN (
-    SELECT s.job_id, max(s.last_seen_at) AS last_seen_at
+    SELECT DISTINCT ON (s.job_id) s.job_id, s.last_seen_at
     FROM jobs.job_sources s JOIN jobs.boards b ON b.id=s.board_id
-    WHERE current_setting('naukri247.broad_candidates', true) = 'on'
-      AND EXISTS (SELECT 1 FROM jobs.last_checked_backfill)
-      AND s.last_seen_at >= CASE WHEN b.platform='workday'
+    WHERE s.last_seen_at >= CASE WHEN b.platform='workday'
           THEN (SELECT (((statement_timestamp() AT TIME ZONE 'Asia/Kolkata')::date-14)::timestamp
                          AT TIME ZONE 'Asia/Kolkata'))
           ELSE (SELECT (((statement_timestamp() AT TIME ZONE 'Asia/Kolkata')::date-7)::timestamp
                          AT TIME ZONE 'Asia/Kolkata'))
       END
-    GROUP BY s.job_id
+    ORDER BY s.job_id, s.last_seen_at DESC
+    LIMIT CASE WHEN current_setting('naukri247.broad_candidates', true) = 'on'
+                AND EXISTS (SELECT 1 FROM jobs.last_checked_backfill)
+               THEN NULL ELSE 0 END
 ) AS grouped ON grouped.job_id=j.id
 LEFT JOIN LATERAL (
     SELECT s.last_seen_at

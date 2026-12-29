@@ -55,3 +55,19 @@ and other values choose keyed. Keep the same two executed full checks
 for ordinary and one for ready. The plan check also requires the unused
 ordinary alternative to be reported as never executed. The version
 inventory test expects 049. No budgets, sample counts or timeouts change.
+
+### First implementation and small-read correction
+
+`4913198971f0e4465164d8750f8274d3e910f799` passed API 52579111440
+(all 56 steps) and crawler 52579111552 (all six jobs). Artifact 18169541942
+records 447 ms for 20k, ordinary 2271.5 ms and ready 925 ms medians
+at 100k and mixed 2369 ms median. Mixed broad SQL fell from 12025.023 to
+1460.779 ms. All 100000 ordered IDs and checked times matched in each case.
+
+That first 049 draft still allocated 1057 / 2081 kB of empty hash aggregate
+state on the 20-ID ranges. Mixed point, range and changing-key execution
+went from 0.146 / 0.333 / 0.326 ms to 0.185 / 0.518 / 0.486 ms.
+The revised, uninstalled 049 selects the same maximum via DISTINCT ON
+ordered by qualifying time. A zero limit for default reads stops the
+broad branch above Unique. The enabled branch has no source cap.
+Check for dormant grouping and collect five samples on each small query.

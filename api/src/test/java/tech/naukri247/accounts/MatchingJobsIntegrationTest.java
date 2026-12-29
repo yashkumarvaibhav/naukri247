@@ -1665,7 +1665,16 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
                   }
                 }
               });
-          checkSmallPlans(out);
+          for (int i = 0; i < 5; i++) checkSmallPlans(out);
+          // The joined range includes independent 048 work. Time it separately.
+          explainBroad(
+              out,
+              "Joined range",
+              "SELECT id,last_checked_at,posting FROM jobs.published_jobs"
+                  + Publication.JOIN
+                  + " WHERE id BETWEEN ? AND ?",
+              100001,
+              100020);
         }
         var c = s.getConnection();
         c.setAutoCommit(false);
@@ -1726,18 +1735,11 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             ) card
             """));
     for (String line : plans) {
+      if (line.contains("HashAggregate") || line.contains("Unique  ("))
+        assertTrue(line.contains("never executed"), line);
       if (line.contains("Seq Scan on job_sources") && !line.contains("never executed"))
         assertFalse(line.matches(".*actual rows=[0-9]{4,}.*"), line);
     }
-    // The combined range also includes 048. Record its independent visibility work separately.
-    explainBroad(
-        out,
-        "Joined range",
-        "SELECT id,last_checked_at,posting FROM jobs.published_jobs"
-            + Publication.JOIN
-            + " WHERE id BETWEEN ? AND ?",
-        100001,
-        100020);
   }
 
   // Run only after both series. A preflight scan of the filled views would warm the fixture.
