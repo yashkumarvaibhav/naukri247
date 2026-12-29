@@ -10,6 +10,7 @@ import (
 var scopeWords = regexp.MustCompile(`[^a-z0-9\p{L}]+`)
 var remoteLabel = regexp.MustCompile(`\b(?:home[- ]based|(?:fully |100 |work )?remote(?:ly)?(?: work)?|work from home|wfh)\b`)
 var worldToken = regexp.MustCompile(`^(?:anywhere|worldwide|world|wide|global|globally)$`)
+var worldSynonyms = regexp.MustCompile(`^(?:anywhere|worldwide|global|globally)(?: (?:anywhere|worldwide|global|globally))*$`)
 var worldLabel = regexp.MustCompile(`^(?:(?:(?:work|working) )?(?:from )?anywhere(?: (?:in |around |across |on )?(?:the )?(?:whole )?(?:world|globe|earth))?|` +
 	`worldwide|world wide|globally|(?:the )?world|global|(?:work )?(?:from )?(?:around|across) the world)$`)
 var scopeMarker = regexp.MustCompile(`\b(?:anywhere|worldwide|world wide|world|global|globally)\b`)
@@ -31,11 +32,77 @@ func worldwide(low string) bool {
 		}
 		collapsed = append(collapsed, field)
 	}
-	return worldLabel.MatchString(strings.Join(collapsed, " "))
+	label := strings.Join(collapsed, " ")
+	return worldLabel.MatchString(label) || worldSynonyms.MatchString(label)
 }
 
 func hasForeignPlace(low string) bool {
 	return foreignPlace.MatchString(normalizePlace(low))
+}
+
+// A limit applies to the whole display label. An office or a qualified
+// alternative ("Anywhere in UK / Remote worldwide") is not itself a limit.
+var scopeLimit = regexp.MustCompile(`\b(?:only|limited to|restricted to|must (?:live|reside|be based) in)\b`)
+var clearance = regexp.MustCompile(`\bts\s*/\s*sci\b`)
+
+func placeAlternatives(loc Loc) []string {
+	if loc.Country != "" || loc.City != "" || loc.Region != "" || !strings.ContainsAny(loc.Text, "/;|") {
+		return nil
+	}
+	low := strings.ToLower(loc.Text)
+	if excludesIndia.MatchString(normalizePlace(low)) || scopeLimit.MatchString(low) || clearance.MatchString(low) {
+		return nil
+	}
+	parts := strings.FieldsFunc(low, func(r rune) bool { return strings.ContainsRune("/;|", r) })
+	if len(parts) < 2 {
+		return nil
+	}
+	for _, part := range parts {
+		// Never promote a bare work mode, building fragment, or ambiguous
+		// subdivision suffix to an independent place.
+		if !worldwide(part) && !asiaRegion.MatchString(part) && !containsTerm(part, "india") &&
+			!containsTerm(part, "bharat") && !stateIndia(part) && len(findCities(part)) == 0 &&
+			len(findCountries(part)) == 0 && !hasForeignPlace(part) {
+			return nil
+		}
+	}
+	return parts
+}
+
+// A named Indian city can appear in the same list as a foreign country.
+// Use country context to disambiguate names shared by the two countries.
+func localCities(low string, countries map[string]bool) []string {
+	cities := findCities(low)
+	if countries["IN"] {
+		return cities
+	}
+	out := cities[:0]
+	for _, city := range cities {
+		if (city == "Hyderabad" && countries["PK"]) || (city == "Kochi" && countries["JP"]) {
+			continue
+		}
+		out = append(out, city)
+	}
+	return out
+}
+
+// A regional remote label can accompany an APAC office. A country alone
+// or a country-qualified remote statement does not grant regional scope.
+var regionalRemote = regexp.MustCompile(`\b(?:remote (?:apac|asia)|(?:apac|asia|asia pacific) remote)\b`)
+var countryLimit = regexp.MustCompile(`\b(?:in|within|from|based in) (?:the )?\w+`)
+
+func apacOffice(low string, countries map[string]bool) bool {
+	if !regionalRemote.MatchString(normalizePlace(low)) || scopeLimit.MatchString(low) || countryLimit.MatchString(low) {
+		return false
+	}
+	for code := range countries {
+		switch code {
+		case "SG", "AU", "JP", "CN", "PH", "ID", "MY", "VN", "TH", "HK", "TW", "PK", "BD", "LK", "NP", "NZ", "KR":
+		default:
+			return false
+		}
+	}
+	return len(countries) > 0
 }
 
 // Place-only vocabulary. Keep it separate from the title and description rules.

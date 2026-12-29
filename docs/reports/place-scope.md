@@ -2,6 +2,14 @@
 
 ## Progress
 
+Tests-first commit `a5b7610b20571603d3aed4a06d8b9953b9c14a58` failed in
+[52635624546 · crawler / other](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52635624546/job/162884546315).
+`TestPinnedMain` had no mismatches. `TestPlaceScopeComparison` dropped Block 3/4 with
+Country India, `TestPlaceFieldPrecedence` kept the DE version as unknown, and
+`TestPlaceLimitsAndOffices` kept US only / Remote worldwide. Both state tests still
+failed. Removed the temporary main copy after checking the baseline. Pushing
+the filter fix with the comparison table and all pre-existing tests intact.
+
 2026-12-30 · Resumed at `d7cd6067c3d193cfe696148fa4c86e7faaa5e7ce`.
 [Run 52633585453](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52633585453/job/162877859533)
 failed in `crawler / other`, Remaining tests. `TestStateContext` line 49 accepted

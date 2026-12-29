@@ -343,25 +343,23 @@ type signal struct {
 // eligible alternative can keep the posting beside a foreign office.
 func splitPlaceAlternatives(locs []Loc) []Loc {
 	var out []Loc
-	for _, loc := range locs {
-		base := strings.TrimSpace(loc.Text)
-		if base == "" {
-			base = strings.TrimSpace(loc.City + " " + loc.Region)
-		}
-		parts := strings.FieldsFunc(base, func(r rune) bool { return strings.ContainsRune("/;|", r) })
-		if len(parts) <= 1 {
-			out = append(out, loc)
+	for i, loc := range locs {
+		parts := placeAlternatives(loc)
+		if parts == nil {
+			if out != nil {
+				out = append(out, loc)
+			}
 			continue
 		}
+		if out == nil {
+			out = append(out, locs[:i]...)
+		}
 		for _, part := range parts {
-			part = strings.TrimSpace(part)
-			if part == "" {
-				continue
-			}
-			out = append(out, Loc{Text: part, Remote: loc.Remote})
+			loc.Text = strings.TrimSpace(part)
+			out = append(out, loc)
 		}
 	}
-	if len(out) == 0 {
+	if out == nil {
 		return locs
 	}
 	return out
@@ -410,42 +408,41 @@ func readLoc(loc Loc, companyIndia bool) signal {
 			s.foreign = true
 		}
 	} else {
-		if excludesIndia.MatchString(low) {
+		if excludesIndia.MatchString(normalizePlace(low)) {
 			s.recognized = true
 			s.foreign = true
 			s.scope = -1
 			return s
 		}
-		// A country qualifies the place in its own segment, not other alternatives.
-		for _, part := range strings.FieldsFunc(low, func(r rune) bool { return strings.ContainsRune("/;|", r) }) {
-			foreign := findCountries(part)
-			for _, code := range foreign {
-				s.countries[code] = true
-				s.recognized = true
-				if code != "IN" {
-					s.foreign = true
-				}
-			}
-			if containsTerm(part, "india") || containsTerm(part, "bharat") {
-				s.countries["IN"] = true
-			} else if len(foreign) > 0 {
-				continue
-			}
-			for _, city := range findCities(part) {
-				s.cities = appendUniq(s.cities, city)
-			}
-			if stateIndia(part) || len(s.cities) > 0 {
-				s.countries["IN"] = true
+		// Keep weak town/state evidence in the context of the whole label.
+		// A recognised structured place outranks conflicting display text.
+		geo := low
+		if loc.City != "" || loc.Region != "" {
+			fields := placeText(Loc{City: loc.City, Region: loc.Region})
+			if hasForeignPlace(fields) || len(findCountries(fields)) > 0 || stateIndia(fields) || len(findCities(fields)) > 0 {
+				geo = fields
 			}
 		}
-		if hasForeignPlace(low) {
+		for _, code := range findCountries(geo) {
+			s.countries[code] = true
+			s.recognized = true
+			s.foreign = true
+		}
+		if containsTerm(geo, "india") || containsTerm(geo, "bharat") || (!s.foreign && stateIndia(geo)) {
+			s.countries["IN"] = true
+		}
+		s.cities = localCities(geo, s.countries)
+		if len(s.cities) > 0 {
+			s.countries["IN"] = true
+		}
+		if hasForeignPlace(geo) {
 			s.recognized = true
 			if !s.countries["IN"] && len(s.cities) == 0 {
 				s.foreign = true
 			}
 		}
 		s.recognized = s.recognized || s.countries["IN"]
-		if !s.countries["IN"] && (usState.MatchString(low) || strings.Contains(low, "ts/sci")) {
+		if !s.countries["IN"] && (usState.MatchString(low) || clearance.MatchString(low)) {
 			s.countries["US"] = true
 			s.recognized = true
 			s.foreign = true
@@ -567,7 +564,13 @@ func remoteScope(low, structured string, countries map[string]bool) int {
 	if structured == "IN" || countries["IN"] {
 		return 4
 	}
-	if structured != "" || len(countries) > 0 || len(findCountries(low)) > 0 || hasForeignPlace(low) || narrowerAsia.MatchString(low) {
+	if structured != "" || narrowerAsia.MatchString(low) || clearance.MatchString(low) {
+		return -1
+	}
+	if apacOffice(low, countries) {
+		return 3
+	}
+	if len(countries) > 0 || len(findCountries(low)) > 0 || hasForeignPlace(low) {
 		return -1
 	}
 	if asiaRegion.MatchString(low) {
