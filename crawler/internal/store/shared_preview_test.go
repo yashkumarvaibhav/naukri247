@@ -30,11 +30,19 @@ func sharedKey(i int) string {
 	return fmt.Sprintf("1cf937b2-b205-43b6-a184-300d372014%02d", i)
 }
 
-func sharedLists() (string, string) {
-	var jobs []string
+type sharedStudy struct {
+	original, review string
+	keys             []string
+	controls         [4]string
+	changed          []string
+	short            string
+}
+
+func sharedJobs() (jobs, keys []string) {
 	for i, role := range []string{"Backend", "Data", "Software", "Cloud", "Platform", "Frontend", "DevOps",
 		"React", "Android", "Full Stack", "Site Reliability"} {
 		slug := strings.ReplaceAll(strings.ToLower(role), " ", "-")
+		keys = append(keys, sharedKey(i))
 		jobs = append(jobs, fmt.Sprintf(`{"id":"%s","title":"%s Engineer","department":"Engineering",
 			"location":"Pune","description":"Develop %s services in Python for order fulfilment.",
 			"requirements":"Experience with SQL","jobType":"Full-time","slug":"%s-engineer",
@@ -42,6 +50,11 @@ func sharedLists() (string, string) {
 			"isActive":true,"closingDate":null,"deletedAt":null,"createdById":null,"createdAt":"%s"}`,
 			sharedKey(i), role, slug, slug, sharedInstant))
 	}
+	return jobs, keys
+}
+
+func TestSharedPreviewCutover(t *testing.T) {
+	jobs, keys := sharedJobs()
 	original := quillList(strings.Join(jobs, ","))
 	// Two lookalikes and two absent IDs. Reverse the proven rows to prevent
 	// positional matches against the source cursor.
@@ -49,15 +62,24 @@ func sharedLists() (string, string) {
 	jobs[8] = strings.Replace(jobs[8], "{", `{"unknown":null,`, 1)
 	jobs = jobs[:9]
 	slices.Reverse(jobs[:7])
-	return original, quillList(strings.Join(jobs, ","))
+	review := quillList(strings.Join(jobs, ","))
+	runSharedStudy(t, sharedStudy{
+		original: original, review: review, keys: keys,
+		controls: [4]string{"shared_review", "shared_review", "missing", "missing"},
+		changed: []string{
+			strings.Replace(review, "backend services", "backend APIs", 1),
+			strings.Replace(review, "00.123456Z", "00.123457Z", 1),
+			strings.Replace(review, "Java", "Rust", 1),
+		},
+	})
 }
 
-func TestSharedPreviewCutover(t *testing.T) {
+func runSharedStudy(t *testing.T, study sharedStudy) {
+	t.Helper()
 	ctx := t.Context()
 	st, db := store.SharedPreview047(t)
 	b, options, body, calls := quillReader(t, st)
-	original, review := sharedLists()
-	body.Store(original)
+	body.Store(study.original)
 	capture := &sharedCapture{Applier: st}
 	opt := options()
 	opt.Applier = capture
@@ -66,7 +88,14 @@ func TestSharedPreviewCutover(t *testing.T) {
 	if err != nil || calls.Load() != 1 || !in.Truncated || len(in.Postings) != 11 {
 		t.Fatal("047 conversion", result, err)
 	}
-	slices.SortFunc(in.Postings, func(a, b store.Posting) int { return strings.Compare(a.SourceJobID, b.SourceJobID) })
+	slices.SortFunc(in.Postings, func(a, b store.Posting) int {
+		return slices.Index(study.keys, a.SourceJobID) - slices.Index(study.keys, b.SourceJobID)
+	})
+	for i, p := range in.Postings {
+		if p.SourceJobID != study.keys[i] {
+			t.Fatalf("047 key %d: got %q, want %q", i, p.SourceJobID, study.keys[i])
+		}
+	}
 	store.InsertShared047(t, st, in)
 	board := in.BoardID
 	check := func(stage, sql string, args ...any) {
@@ -147,8 +176,26 @@ func TestSharedPreviewCutover(t *testing.T) {
 		return state
 	}
 	captured := history()
+	// Logical equality alone would miss a redundant UPDATE of a refused
+	// identity. Compare tuple versions on all rows until the genuine apply,
+	// and on the four controls throughout apply and undo.
+	versions := func(first int) string {
+		t.Helper()
+		var state string
+		err := db.QueryRow(ctx, `SELECT jsonb_agg(jsonb_build_array(j.id,j.xmin::text,s.xmin::text,q.xmin::text)
+			ORDER BY j.id)::text FROM jobs.jobs j JOIN jobs.job_sources s ON s.job_id=j.id
+			JOIN jobs.job_search q ON q.job_id=j.id WHERE j.id >= $1`, first).Scan(&state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	initial, controls := versions(11), versions(18)
 	assertState := func(stage string, batch int64) {
 		t.Helper()
+		if versions(18) != controls {
+			t.Fatalf("%s rewrote an unproven job, source or search row", stage)
+		}
 		if base() != before || history() != captured {
 			t.Fatalf("%s changed predecessor data, visibility or cutover history", stage)
 		}
@@ -176,7 +223,7 @@ func TestSharedPreviewCutover(t *testing.T) {
 			FROM jobs.published_job_dates d JOIN jobs.jobs j ON j.id=d.id`, batch > 0)
 	}
 	assertState("cutover", 0)
-	body.Store(review)
+	body.Store(study.review)
 	rows, err := crawl.PublicationBatch(ctx, st, options(), b, board, 0, 40, true)
 	if err != nil || len(rows) != 11 {
 		t.Fatal("ordinary review", len(rows), err)
@@ -197,65 +244,80 @@ func TestSharedPreviewCutover(t *testing.T) {
 		}
 		return got, digest
 	}
-	verify := func(rows []store.PublicationRow, batch int64) {
+	verify := func(rows []store.PublicationRow, batch int64, short bool) {
 		t.Helper()
 		for i, r := range rows {
 			if !r.PartialList || r.BoardID != board || r.JobID != int64(11+i) || r.SourceID != int64(101+i) ||
-				r.SourceJobID != sharedKey(i) || r.ApplyNorm != "" || r.Stored == nil || r.SourceDate == nil ||
+				r.SourceJobID != study.keys[i] || r.ApplyNorm != "" || r.Stored == nil || r.SourceDate == nil ||
 				r.Stored.UTC().Format(time.RFC3339Nano) != sharedInstant || !r.Stored.Equal(*r.SourceDate) ||
 				r.LegacyReview != "legacy.careerpage.json" {
 				t.Fatal("identity or raw date", r)
 			}
-			if i >= 7 {
+			if i >= 7 || short {
 				want := "shared_review"
-				if i >= 9 {
-					want = "missing"
+				if i >= 7 {
+					want = study.controls[i-7]
+				} else if i < 4 {
+					want = "insufficient_evidence"
 				}
 				if r.Status != want || r.Eligible() || r.BatchID != 0 || r.CreationCluster || r.CreationVotes != 0 ||
 					r.EffectiveKind != "first_seen" || r.Proposed != nil || r.Fact != nil {
-					t.Fatal("unproven control", r)
+					t.Fatalf("job %d: want %s without proof, got %+v", r.JobID, want, r)
 				}
 				continue
 			}
 			if !r.Eligible() || r.Status != "verify_legacy" || r.BatchID != batch || r.Proposed == nil ||
 				!r.Proposed.Equal(*r.Stored) || !r.CreationCluster || r.CreationVotes != 7 || r.EffectiveKind != "online_since" ||
 				r.Fact == nil || !r.Fact.Creation || r.Fact.Kind != "online_since" || r.Fact.Date != "2024-02-02" ||
-				r.Fact.Precision != "instant" || r.Fact.Source != "careerpage.createdAt" || r.Fact.Approximate {
+				r.Fact.Precision != "instant" || r.Fact.Source != "careerpage.createdAt" || r.Fact.Approximate ||
+				r.Evidence != "careerpage.createdAt" || r.MatchedEdit {
 				t.Fatalf("job %d: status=%s kind=%s votes=%d fact=%+v batch=%d", r.JobID, r.Status, r.EffectiveKind, r.CreationVotes, r.Fact, r.BatchID)
 			}
 		}
 	}
 	preview, token := window("")
-	verify(preview, 0)
+	verify(preview, 0, false)
 	assertState("preview", 0)
-	// Six still qualify after one content change. Even a change confined
-	// to a refused row must invalidate review of the whole window.
-	for _, changed := range []string{
-		strings.Replace(review, "backend services", "backend APIs", 1),
-		strings.Replace(review, "00.123456Z", "00.123457Z", 1),
-		strings.Replace(review, "Java", "Rust", 1),
-	} {
+	for i, changed := range study.changed {
+		if changed == study.review {
+			t.Fatalf("stale replay %d did not change the response", i)
+		}
 		body.Store(changed)
 		got, digest, err := crawl.PartialJSONPublication(ctx, st, options(), b, board, 0, 40, true, token)
 		if err == nil || !strings.Contains(err.Error(), "publication review changed") || len(got) != 0 || digest != "" {
-			t.Fatal("changed evidence", len(got), err)
+			t.Fatal("changed evidence", i, len(got), err)
 		}
 		assertState("rejected replay", 0)
 	}
-	body.Store(review)
+	if study.short != "" {
+		body.Store(study.short)
+		refused, shortToken := window("")
+		verify(refused, 0, true)
+		assertState("four proven preview", 0)
+		replayed, digest := window(shortToken)
+		if digest != shortToken || digest == token {
+			t.Fatal("review did not bind the four-job group")
+		}
+		verify(replayed, 0, true)
+		assertState("four proven reviewed apply", 0)
+	}
+	body.Store(study.review)
+	if versions(11) != initial {
+		t.Fatal("preview or refused replay rewrote a job, source or search row")
+	}
 	applied, replay := window(token)
 	batch := applied[0].BatchID
 	if replay != token || batch <= 0 {
 		t.Fatal("review or batch mismatch")
 	}
-	verify(applied, batch)
+	verify(applied, batch, false)
 	assertState("reviewed apply", batch)
 	if n, err := st.UndoPublication(ctx, board, batch); err != nil || n != 7 {
 		t.Fatal("undo", n, err)
 	}
 	assertState("undo", 0)
 	restored, again := window("")
-	verify(restored, 0)
+	verify(restored, 0, false)
 	if again != token {
 		t.Fatal("undo changed the review basis")
 	}
