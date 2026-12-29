@@ -155,6 +155,9 @@ func TestSuccessFactorsRobotsForbidsServices(t *testing.T) {
 	if p.Title != "Platform Engineer" || p.RequisitionID != "REQ-101" || len(p.Locations) == 0 {
 		t.Fatalf("unexpected posting: %+v", p)
 	}
+	if fact := p.ResolveDate(p.Observation()); fact != nil || p.PostedAt != nil {
+		t.Errorf("sitemap lastmod reached an undated job: %v %+v", p.PostedAt, fact)
+	}
 }
 
 func TestSitemapAddressTriageChinesePostcodeAndBrand(t *testing.T) {
