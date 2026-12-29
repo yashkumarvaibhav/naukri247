@@ -1631,6 +1631,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     checkConfirmationPlan(ordinaryPlan.lines(), 2);
     assertTrue(median <= 1500, "broad ready first page median " + median + " ms");
     compareOrdinaryPlans(confirmation.s(), user, ordinaryPlan.sql(), where, ids, filters);
+    new CandidateTransferProbe(db, matchingRead, where, ordinaryPlan.sql(), user, ids)
+        .measure(confirmation.s());
   }
 
   // Keep all original service measurements, page checks and gates ahead of this comparison.
@@ -1739,7 +1741,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     // on the same mixed fixture and get the public cards (including stamps) through 040.
     probe.select(true);
     matchingRead.configureReady("on");
-    try (var gate = SqlGate.counter("FROM jobs.published_ready_matching_jobs JOIN publication_keys")) {
+    try (var gate =
+        SqlGate.counter("FROM jobs.published_ready_matching_jobs JOIN publication_keys")) {
       var control = follow(user, filters, matchingJobs.search(user, filters, null));
       assertEquals(1, gate.seen());
       for (var chain : chains) {
@@ -1812,7 +1815,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
                             String source = "SELECT id,last_checked_at FROM jobs.published_jobs";
                             results.add(shortRead(source + " WHERE id=100001"));
                             results.add(
-                                shortRead(source + " WHERE id BETWEEN 100001 AND 100020 ORDER BY id"));
+                                shortRead(
+                                    source + " WHERE id BETWEEN 100001 AND 100020 ORDER BY id"));
                             results.add(shortRead(CHANGING_KEYS + " ORDER BY wanted.id"));
                           }
                         });
@@ -1836,8 +1840,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
 
   private List<ConfirmationProbe.Seen> shortRead(String sql) {
     return db.query(
-        sql,
-        (rs, n) -> new ConfirmationProbe.Seen(rs.getLong(1), rs.getTimestamp(2).toInstant()));
+        sql, (rs, n) -> new ConfirmationProbe.Seen(rs.getLong(1), rs.getTimestamp(2).toInstant()));
   }
 
   private static final String CHANGING_KEYS =
