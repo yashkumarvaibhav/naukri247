@@ -547,6 +547,17 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   identities and matching stamps. A live verified fact overrides the snapshot.
   Undo restores the original facts, including NULL, so the same snapshot applies again.
 
+  Workday formerly stored both literal postedOn values and the list clock minus
+  a displayed age, including 30+ days. Neither the label nor its observation
+  survived. Withhold unproved source stamps and evaluate the canonical stamp
+  separately, even when the current source stamp differs or is absent. Retain
+  raw values and show original first discovery with all three flags false.
+  A 304, midnight, an equal timestamp on another risky reader or a repeated
+  relative label cannot prove publication. Independent matching publication
+  evidence still protects the canonical date. On a fresh read, check the
+  identity and discovery guards above before accepting an absolute field
+  such as Workday posting start. Never backdate an observation to explain history.
+
   Greenhouse formerly used only updated_at. Without independent publication proof,
   show first seen for these edits. Career JSON mixed publication, creation, generic
   dates and edit aliases. Unresolved JSON rows use first seen pending a bounded
@@ -559,7 +570,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   See the [cutover and recovery rules](reports/posting-dates-all.md#historical-cutover)
   for the checks, private reasons, preview actions and limits.
 
-  A raw stamp with no reliable link to an edit-capable reader stays legacy evidence.
+  A raw stamp with no reliable link to an edit-capable reader or Workday stays legacy evidence.
   An unverified late day remains ineligible. Never infer a time from a literal date
   or partial period. For timestamps, 18:29:59 UTC and 18:30:00 UTC fall on consecutive
   India days. The search column retains its legacy UTC encoding. Public day comparisons

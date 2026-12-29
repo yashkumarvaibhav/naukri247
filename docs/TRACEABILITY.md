@@ -1865,6 +1865,14 @@ age, creation and recovery rules above. No change to API or website code.
 | CR-7, EX-A3, EX-31 | `platform/careerpage/json.go` compares old edit aliases without adding them to publication evidence. `store/publication.go` distinguishes proof, edit exclusion, correction and outstanding review. | `TestLegacyJSONEditOnlyForComparison`, `TestLegacyMixedPreviewAndReproof`, `TestSameStampRecoveryRecordsEvidence`, `TestLegacyEditComparisonRequiresExactProof` |
 | CR-7, LJ-1, matching | `platform/{observed,publication}.go` and `jobs.published_job_dates` distinguish IST instants, literal calendar days and periods. The existing public columns and role boundary stay unchanged. | `TestIndiaDayPreservesLiteralAndInstant`, `TestEmployerPeriodNeverInventsInstant`, `TestCoarseAgesAndStrongerLocalLabels` |
 
+### Workday posting history at 048
+
+| Requirements | Implementation | Synthetic verification |
+|---|---|---|
+| CR-3, CR-7, CR-8, LJ-1, matching, AL-2 | Migration 048 independently excludes unproved Workday clocks on sources and jobs. Only independent matching publication evidence can protect a mixed legacy posting. | `TestWorkdayHistoryBeforeFetchAnd304`, `TestWorkdayHistoryOrdinaryRepeat` and `TestWorkdayIndependentPostingSurvives` cover drift, absent stamps, risky siblings, matching proof, raw values and eligibility. |
+| CR-3, CR-4, CR-7, EX-A3, EX-31 | `platform/workday/workday.go` scopes detail dates to the listing. `store/date_choice.go` requires absolute evidence for a timestamp. | `TestWorkdayListAgePrecision` and `TestWorkdayOrdinaryPostingEvidence` cover India days, reporting units, lower bounds, ordinary cold and warm reads, detail counts, conflicts and original posting start. |
+| CR-7, CR-9, CR-17 | `store/publication.go` reports withheld history and shares the Workday evidence guard with ingestion. | `TestWorkdayUnprovedClockCannotVerifyHistory` and `TestWorkdayHistoryPreviewAndUndo` cover bare clocks, discovery guards, shared and divergent rows, stale preview, repeat and exact undo. |
+
 ### Calendar markers and incomplete career JSON
 
 | Requirements | Implementation | Synthetic verification |

@@ -2,6 +2,42 @@
 
 ## Progress
 
+### Workday historical clocks from 7add53c7
+
+This section supersedes the Workday exception in [Historical cutover](#historical-cutover).
+At `b040d92`, `wdJob.posting` passed `postedOn` and `time.Now()` to
+`ParsePostedOn`. The parser tried literal dates first, then Today, Yesterday
+and day counts after trimming a trailing plus. Even 30+ became an exact
+clock. On unchanged content, `touchSource` could update the source clock
+alone. No saved input can reliably distinguish those clocks from genuine
+literal dates, including midnight values.
+
+The test-only push `eeb1a63b` failed in [crawler 52501901856](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52501901856).
+Actions reported job 1 as `unsupported posted` in preview and unexpected
+projections for jobs 1 and 6, covering equal and divergent clocks.
+`e116d8fb` adds ordinary reader, identity and precision fixtures.
+`8ea5a3f9` changes only uninstalled 048. It snapshots each non-null Workday
+source stamp and independently withholds the canonical stamp, including
+when source evidence is missing. The private reason is `legacy.workday.postedOn`.
+Workday, Greenhouse, career JSON and Lever cannot supply an independent
+publication vote. A matching publication on an independent reader still counts.
+
+`e1aceaef` rejects bare Workday clocks and conflicting detail evidence.
+An unproved row keeps raw timestamps and the search day. The public fallback
+uses original first discovery, no observation and no eligibility. A fresh
+relative observation cannot explain the old stamp. A new listing can retain
+its own observed age or lower bound. A verified original on the matching job
+can replace withheld clocks within the discovery guards. Bounded preview
+continues to refuse divergent non-null stamps and shared rows. Exact undo
+restores the old facts, including NULL, and the saved search day.
+
+Verification uses repository fixtures in GitHub Actions only. Find runs with
+`gh run list --commit "$(git rev-parse HEAD)"` and watch each numeric ID with
+`gh run watch 52501901856 --exit-status --interval 35` (the test-only example).
+No live coverage was measured. This change neither installs 048 nor repairs
+existing data. A reader that never supplies an absolute date may leave a
+genuine historical posting on first discovery indefinitely.
+
 ### Bulk creation lower bounds from 6336cf09
 
 The test-only push `f45dbf2f` failed as expected in [crawler 52469688480](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52469688480).
