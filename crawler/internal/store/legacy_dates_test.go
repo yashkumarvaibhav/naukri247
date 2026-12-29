@@ -18,14 +18,7 @@ import (
 // updated independently from its canonical date. All records are invented.
 func legacyDates(t *testing.T) *Store {
 	t.Helper()
-	ctx := t.Context()
-	st := testStore(t)
-	names, err := fs.Glob(migrations.FS, "*.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	installMigrationFixture(t, ctx, st, slices.DeleteFunc(names, func(n string) bool { return n[:3] > "047" }))
-	_, err = st.pool.Exec(ctx, `
+	return migrateDateFixture(t, `
  INSERT INTO jobs.companies(name,domain) VALUES ('Quill Orchard','quill.test');
  INSERT INTO jobs.boards(company_id,platform,token,site,tenant) VALUES
  (1,'greenhouse','quill','',''),(1,'lever','quill','',''),
@@ -47,6 +40,18 @@ func legacyDates(t *testing.T) *Store {
  FROM jobs.jobs WHERE id IN (3,7,13);
  INSERT INTO jobs.job_search(job_id,subdomains,job_type,work_mode,fresher_friendly,posted_on)
  SELECT id,subdomains,job_type,work_mode,false,(posted_at AT TIME ZONE 'UTC')::date FROM jobs.jobs;`)
+}
+
+func migrateDateFixture(t *testing.T, fixture string) *Store {
+	t.Helper()
+	ctx := t.Context()
+	st := testStore(t)
+	names, err := fs.Glob(migrations.FS, "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	installMigrationFixture(t, ctx, st, slices.DeleteFunc(names, func(n string) bool { return n[:3] > "047" }))
+	_, err = st.pool.Exec(ctx, fixture)
 	if err != nil {
 		var pg *pgconn.PgError
 		if errors.As(err, &pg) {
