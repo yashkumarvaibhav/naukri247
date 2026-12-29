@@ -180,8 +180,12 @@ final class MatchingJobsRead {
                     long highest = start.highestId();
                     while (rs.next()) {
                       if (ordinary) {
-                        if (count == 0) highest = rs.getLong("highest_id");
-                        if (!rs.getBoolean("eligible")) continue;
+                        highest = rs.getLong("highest_id");
+                        if (rs.wasNull()) {
+                          // An unmatched maximum carries only its own ID as the watermark.
+                          highest = rs.getLong("id");
+                          continue;
+                        }
                       }
                       if (count++ < cap)
                         score.accept(opening(rs, filters.combined, arrays), text(rs, texts));
@@ -195,19 +199,17 @@ final class MatchingJobsRead {
   // Window over the entire visible input before the companion or any personal restriction.
   // Keep the maximum row even when it lacks a date row or fails a predicate. Sort that
   // metadata-only row last so it never displaces a candidate or the one-row lookahead.
-  // OFFSET 0 keeps the eligibility expression (including the tracker check) single-use.
+  // The nullable high ID doubles as the marker, avoiding a second field on every row.
   private static String ordinaryCandidates(String columns, Where filters) {
     return columns
-        + ",highest_id,eligible FROM ("
-        + "SELECT visible.*,posting,publication_order,"
-        + " (publication_keys.id IS NOT NULL AND "
-        + filters.predicate()
-        + ") IS TRUE AS eligible"
+        + ",CASE WHEN evidence.key_id IS NOT NULL THEN highest_id END AS highest_id"
         + " FROM (SELECT *,max(id) OVER () AS highest_id FROM "
         + VIEW
-        + ") visible LEFT JOIN publication_keys USING (id) OFFSET 0"
-        + ") checked WHERE eligible OR id=highest_id"
-        + " ORDER BY eligible DESC, publication_order DESC, id DESC";
+        + ") visible LEFT JOIN publication_keys AS evidence(key_id,posting,publication_order)"
+        + " ON evidence.key_id=id AND ("
+        + filters.predicate()
+        + ") WHERE evidence.key_id IS NOT NULL OR id=highest_id"
+        + " ORDER BY (evidence.key_id IS NULL), publication_order DESC, id DESC";
   }
 
   boolean newJobs(Where filters, Watermark seenThrough) {

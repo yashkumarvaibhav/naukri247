@@ -1395,8 +1395,9 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         sql.replace(Publication.RANKING_KEYS, Publication.RANKING_KEYS + " WHERE id<>100001");
     assertNotEquals(sql, missing);
     var row = db.queryForMap(missing, 2);
-    assertEquals(100001L, row.get("highest_id"));
-    assertEquals(false, row.get("eligible"));
+    assertEquals(100001L, row.get("id"));
+    assertTrue(row.containsKey("highest_id"));
+    assertNull(row.get("highest_id"));
   }
 
   @Test
