@@ -160,12 +160,32 @@ EXECUTE FUNCTION jobs.retain_creation_count();
 REVOKE ALL ON jobs.creation_clusters FROM PUBLIC;
 
 CREATE OR REPLACE VIEW jobs.published_job_dates WITH (security_barrier=true) AS
-WITH facts AS (
-    SELECT j.id,j.posted_at,j.first_seen_at,j.date_fact,
+-- Only membership is needed here, not 040's latest qualifying timestamp.
+-- Keep 032's facts barrier (including moderation and quarantine) and 040's
+-- holds and resolver. Matching IDs would also exclude ordinary jobs past
+-- apply_by. Keep these gates in sync with published_jobs, not matching.
+WITH visible AS (
+    SELECT p.id
+    FROM jobs.published_jobs_facts p JOIN jobs.jobs j ON j.id=p.id
+    WHERE NOT EXISTS (SELECT FROM jobs.publication_holds h WHERE h.job_id=j.id AND h.active)
+      AND (NOT j.tech_unsure OR j.id IN (
+          SELECT id FROM jobs.hidden_tech_picks WHERE (SELECT enabled FROM jobs.hidden_tech)
+      ))
+      -- EXISTS permits a hashed set for a broad read and a keyed probe for
+      -- one card. Confirmation and quarantine need not use the same source.
+      AND (NOT EXISTS (SELECT FROM jobs.last_checked_backfill) OR EXISTS (
+          SELECT FROM jobs.job_sources s JOIN jobs.boards b ON b.id=s.board_id
+          WHERE s.job_id=p.id
+            AND s.last_seen_at >= (((statement_timestamp() AT TIME ZONE 'Asia/Kolkata')::date
+                                    - CASE WHEN b.platform='workday' THEN 14 ELSE 7 END)::timestamp
+                                   AT TIME ZONE 'Asia/Kolkata')
+      ))
+), facts AS (
+    SELECT p.id,j.posted_at,j.first_seen_at,j.date_fact,
            c.company_id IS NOT NULL AS clustered,
            coalesce((j.posted_at AT TIME ZONE 'Asia/Kolkata')::date >
                     (j.first_seen_at AT TIME ZONE 'Asia/Kolkata')::date,false) AS late
-    FROM jobs.published_jobs p JOIN jobs.job_date_basis j ON j.id=p.id
+    FROM visible p JOIN jobs.job_date_basis j ON j.id=p.id
     LEFT JOIN jobs.creation_clusters c ON j.date_fact->>'creation'='true'
       AND c.company_id=j.company_id
       AND c.creation_day=(j.posted_at AT TIME ZONE 'Asia/Kolkata')::date

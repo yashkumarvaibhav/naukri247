@@ -1470,17 +1470,18 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
           explainBroad(plans, "Ordinary candidates", sql, user, 100001);
         });
     var point = new StringBuilder();
-    explainBroad(point, "One ID", "SELECT * FROM " + Publication.PROJECTION + " WHERE id=?", 100001);
-    plans.append(point);
     explainBroad(
-        plans,
+        point, "One ID", "SELECT * FROM " + Publication.PROJECTION + " WHERE id=?", 100001);
+    explainBroad(
+        point,
         "Twenty IDs",
         "SELECT * FROM " + Publication.PROJECTION + " WHERE id BETWEEN ? AND ?",
         100001,
         100020);
+    plans.append(point);
     java.nio.file.Files.writeString(
         java.nio.file.Path.of("target/surefire-reports/publication-ordinary.txt"), plans);
-    // A point lookup must not read the entire source table for confirmation.
+    // Neither keyed lookup should read the entire source table for confirmation.
     assertFalse(point.toString().contains("Seq Scan on job_sources"));
   }
 
