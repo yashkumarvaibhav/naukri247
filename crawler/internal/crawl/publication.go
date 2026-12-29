@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/careerpage"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
@@ -133,12 +134,24 @@ func PartialJSONPublication(ctx context.Context, st *store.Store, opt Options, b
 		ctx = platform.WithBaseURL(ctx, opt.BaseURL)
 	}
 	review := newJSONReview(rows)
+	review.CheckLanding = true
 	reader := careerpage.Source{JSONReview: &review}
 	list, err := reader.Fetch(ctx, opt.Client, boardOf(b, opt))
 	if err != nil {
 		return nil, "", err
 	}
-	return st.PartialJSONPublication(ctx, b, board, after, limit, list, review, apply, token)
+	// Reproduce only selected shared jobs, without a second reader pass,
+	// employer-wide queries or changes to ingestion.
+	convert := func(p platform.Posting) store.Posting {
+		plain := plainOf(p)
+		place := filter.GateOverseas(postingPlace(b, p), plain)
+		d := filter.ClassifyWithBoilerplate(p.Title, platform.JoinFields(p.Department, p.Team), plain, nil)
+		if !place.Keep || !d.Keep {
+			return store.Posting{}
+		}
+		return toStore(p, place, d, true)
+	}
+	return st.PartialJSONPublication(ctx, b, board, after, limit, list, review, convert, apply, token)
 }
 
 func newJSONReview(rows []store.PublicationRow) careerpage.JSONReview {

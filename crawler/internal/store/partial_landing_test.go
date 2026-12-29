@@ -73,6 +73,7 @@ func TestPartialJSONLandingConfirmation(t *testing.T) {
 		before := calls.Load()
 		rows, next, err := crawl.PartialJSONPublication(ctx, st, options(), b, 1, 0, 2, token != "", token)
 		if calls.Load() != before+1 || (err != nil) != stale || !stale && (len(rows) != 2 || len(next) != 64) {
+			fmt.Printf("::error title=%s::Stale=%t, requests=%d, rows=%d, err=%v\n", t.Name(), stale, calls.Load()-before, len(rows), err)
 			t.Fatal("review", rows, err, calls.Load()-before)
 		}
 		return rows, next
@@ -92,6 +93,7 @@ func TestPartialJSONLandingConfirmation(t *testing.T) {
 		body.Store(quillList(first + "," + landingData))
 		got, _ := review("", false)
 		if got[0].Eligible() || got[0].EffectiveKind != "first_seen" || !got[1].Eligible() {
+			fmt.Printf("::error title=%s::Expected refusal and unchanged candidate set for neighbor, got %s and %s for %s\n", t.Name(), got[0].Status, got[1].Status, first)
 			t.Fatal("unsafe confirmation or lost neighbor", first, got)
 		}
 		review(token, true)
@@ -101,20 +103,27 @@ func TestPartialJSONLandingConfirmation(t *testing.T) {
 		{`"id":71204,`, ""}, {"71204", "81204"}, {`"requisitionId":"REQ-401",`, ""}, {"REQ-401", "REQ-402"},
 		{"Backend Engineer", "Backend Developer"}, {"Pune", "Mumbai"}, {"order fulfilment", "payroll"},
 		{"https://quill.test/jobs", "https://quill.test/careers"}, {"jobs", "jobs?utm_source=other"},
-		{"datePosted", "updatedAt"}, {"datePosted", "date"}, {"00:00:00Z", "00:00:01Z"},
+		{`"applyUrl":"https://quill.test/jobs",`, ""}, {"datePosted", "updatedAt"}, {"datePosted", "date"}, {"00:00:00Z", "00:00:01Z"},
 		{"00:00:00Z", "00:00:00.0000001Z"}, {"2024-02-01T00:00:00Z", "2024-02-01"},
 		{"2024-02-01T00:00:00Z", "Yesterday"}, {"2024-02-01T00:00:00Z", "02/01/2024"},
+		{"datePosted", `publishedAt":"Yesterday","datePosted`},
+		{"datePosted", `date_posted":"2024-01-31","datePosted`},
 		{"datePosted", `createdAt":"2024-01-30T00:00:00Z","datePosted`},
 		{"datePosted", `publishedAt":"2024-02-01T00:00:01Z","datePosted`},
-		{"datePosted", `datePosted":"2024-01-31","datePosted`},
 	} {
 		refuse(strings.Replace(landingBackend, pair[0], pair[1], 1))
 	}
 	refuse(landingBackend + `,{"id":71204,"active":false}`)
+	body.Store(strings.Replace(original, "datePosted", `datePosted":"2024-01-31","datePosted`, 1))
+	if bad, _ := review("", false); bad[0].Eligible() || bad[1].Eligible() {
+		t.Fatal("duplicate JSON member accepted", bad)
+	}
+	body.Store(original)
 	exec("UPDATE jobs.job_sources SET requisition_id='' WHERE id=1")
+	refuse(landingBackend)
 	refuse(strings.Replace(landingBackend, `"requisitionId":"REQ-401",`, "", 1))
 	exec("UPDATE jobs.job_sources SET requisition_id='REQ-401' WHERE id=1")
-	for _, key := range []string{"backend-engineer", "backend_engineer_1", "https://quill.test/jobs"} {
+	for _, key := range []string{"backend-engineer", "backend_engineer_1", "job-backend-engineer-71204", strings.Repeat("af12", 16), "https://quill.test/jobs"} {
 		exec("UPDATE jobs.job_sources SET source_job_id=$1 WHERE id=1", key)
 		exec("UPDATE jobs.legacy_source_dates SET source_key=$1 WHERE source_id=1", key)
 		refuse(strings.Replace(landingBackend, "71204", `"`+key+`"`, 1))
@@ -130,6 +139,9 @@ func TestPartialJSONLandingConfirmation(t *testing.T) {
 		refuse(landingBackend)
 		exec(pair[1])
 	}
+	exec("UPDATE jobs.job_sources SET first_seen_at=first_seen_at-interval '5000 days' WHERE id=1")
+	refuse(landingBackend)
+	exec("UPDATE jobs.job_sources SET first_seen_at=first_seen_at+interval '5000 days' WHERE id=1")
 	if snapshot(true) != initial {
 		t.Fatal("preview or stale replay changed data")
 	}
@@ -146,6 +158,11 @@ func TestPartialJSONLandingConfirmation(t *testing.T) {
 	}
 	applied := snapshot(true)
 	review(token, true)
+	_, fresh := review("", false)
+	repeat, _ := review(fresh, false)
+	if repeat[0].BatchID != 0 || repeat[1].BatchID != 0 || snapshot(true) != applied {
+		t.Fatal("repeat wrote dates")
+	}
 	exec("UPDATE jobs.job_search SET posted_on=NULL WHERE job_id=2")
 	if _, err := st.UndoPublication(ctx, 1, batch); err == nil {
 		t.Fatal("stale undo accepted")
