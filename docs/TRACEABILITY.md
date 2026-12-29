@@ -1981,3 +1981,5 @@ The two merge commits preserve the crawler and site histories above.
 | Requirements | API tests only | Evidence |
 |---|---|---|
 | LJ-14, MA-9, MA-14, MA-15 | `MatchingJobsIntegrationTest.measureCombinedPages`, `measureJudgePages`, `ScoreCost.compare`, `ScoreQueryClock` | Original HTTP and judge budgets, then both projections checked against the same 20,000 ordered confirmed postings, synthetic scores and page lookahead. Separate SQL plan, JDBC, decoding, scoring, sort and page timings. |
+
+[Timing evidence](reports/posting-dates-score-cost.md#timing-run-52570450587) retains MA-14 failures of 41 and 52 ms. The intermediate 38 ms measurement passed the budget but its workflow failed formatting. MA-15 was unreached originally and passed both later measurements. MA-9 absolute time remains above target on two of the three runs.
