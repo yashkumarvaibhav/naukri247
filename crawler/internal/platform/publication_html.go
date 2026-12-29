@@ -71,10 +71,10 @@ func OtherJobs(n *html.Node, title string) bool {
 // PublicationNode examines just this element. Its caller owns the section
 // boundary. A bare time can equally well mean a deadline.
 func (p *Posting) PublicationNode(n *html.Node) {
-	p.publicationNode(n, p, p)
+	jobState{Posting: p}.publicationNode(n, p, p)
 }
 
-func (p *Posting) publicationNode(n *html.Node, labels, marked *Posting) {
+func (p jobState) publicationNode(n *html.Node, labels, marked *Posting) {
 	if n.Type != html.ElementNode || nonPostingElement(n) {
 		return
 	}
@@ -97,7 +97,7 @@ func (p *Posting) publicationNode(n *html.Node, labels, marked *Posting) {
 		}
 	}
 	if labels != nil {
-		labels.publicationFact(n, marked)
+		labels.publicationFact(n, marked, p.ownCareer)
 	}
 }
 
@@ -170,6 +170,14 @@ func (p jobState) read(root *html.Node) {
 			labels = marked
 		}
 		if labels != nil && n.Type == html.TextNode && n.Parent != nil && n.Parent.Type == html.ElementNode {
+			// Read a complete line from one node, before any whitespace folding
+			// across siblings. Only the already selected job can receive it.
+			if p.ownCareer && marked != nil {
+				switch n.Parent.Data {
+				case "body", "main", "article", "section", "li", "div", "p", "span", "td", "dd":
+					marked.careerJobLine(n.Data)
+				}
+			}
 			switch n.Parent.Data {
 			case "body", "main", "article", "section", "li", "div", "p":
 				labels.localLabels(n.Data, "label", marked, true)

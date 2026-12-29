@@ -39,18 +39,43 @@ func factText(n *html.Node) string {
 }
 
 func factLines(n *html.Node) string {
+	return readFact(n, false)
+}
+
+// Keep the original field and wrapper checks for padded values. Bound the
+// raw work before trimming, and allow just one nonempty text node so that
+// removing indentation cannot join date fragments across nodes or lines.
+func readFact(n *html.Node, padded bool) string {
+	remaining, nodes := 32<<10, 64
 	var text strings.Builder
 	var add func(*html.Node, int) bool
 	add = func(v *html.Node, depth int) bool {
 		if depth > 10 || text.Len() > 180 {
 			return false
 		}
-		switch v.Type {
-		case html.TextNode:
-			if len(v.Data) > 180 {
+		if padded {
+			if nodes == 0 || len(v.Data) > remaining {
 				return false
 			}
-			text.WriteString(v.Data)
+			nodes--
+			remaining -= len(v.Data)
+		}
+		switch v.Type {
+		case html.TextNode:
+			data := v.Data
+			if padded {
+				data = strings.TrimSpace(data)
+				if data == "" {
+					return true
+				}
+				if text.Len() != 0 || strings.ContainsAny(data, "\r\n") {
+					return false
+				}
+			}
+			if len(data) > 180 {
+				return false
+			}
+			text.WriteString(data)
 			text.WriteByte(' ')
 			return true
 		case html.CommentNode:
@@ -132,7 +157,44 @@ func factSibling(n *html.Node, next bool) *html.Node {
 	}
 }
 
-func (p *Posting) publicationFact(n *html.Node, marked *Posting) {
+// Only the adjacent value inside a disclosure may have extra template padding.
+func indentedDisclosureValue(n *html.Node) string {
+	for depth, a := 0, n.Parent; a != nil && depth < 10; depth, a = depth+1, a.Parent {
+		switch a.Data {
+		case "details":
+			return readFact(n, true)
+		case "article", "section", "table":
+			return ""
+		}
+	}
+	return ""
+}
+
+// A bare JOB code decorates one complete field. Never carry its label to
+// another line or let the code participate in selecting a job.
+var careerJobDay = regexp.MustCompile(`(?i)^JOB-?\d{1,20}(?:-\d{1,12}){1,3} *(?:[|•·;,–—]| - ) *` +
+	publicationLabel + `(?: *[:–—-] *| )((\d{1,2})(?:st|nd|rd|th)?[ /-].+)$`)
+
+func (p *Posting) careerJobLine(raw string) {
+	if len(raw) > 180 {
+		return
+	}
+	line := strings.TrimSpace(raw)
+	if len(line) < 3 || !strings.EqualFold(line[:3], "JOB") || strings.ContainsAny(line, "\r\n") {
+		return
+	}
+	m := careerJobDay.FindStringSubmatch(strings.Join(strings.Fields(line), " "))
+	if m == nil {
+		return
+	}
+	// The shared parser can also resolve US slash dates. Here the first
+	// number must be the day, and ambiguous orders still fail parsing.
+	if day := lineDay(m[2]); day != nil && strings.TrimPrefix(m[3], "0") == day.Format("2") {
+		p.offer(labelKind("label", m[1]), day, "day")
+	}
+}
+
+func (p *Posting) publicationFact(n *html.Node, marked *Posting, career bool) {
 	if nonPostingElement(n) || n.FirstChild == nil && n.Data != "time" {
 		return
 	}
@@ -152,6 +214,9 @@ func (p *Posting) publicationFact(n *html.Node, marked *Posting) {
 				if agePattern.MatchString(value) || (!p.ScopedDates || marked == nil) && fullDay.MatchString(value) {
 					p.ListingLabels(text + " " + value)
 				} else if p.ScopedDates && marked != nil {
+					if career && raw == "" {
+						raw = indentedDisclosureValue(next)
+					}
 					marked.offer(labelKind("label", label[1]), lineDay(raw), "day")
 				}
 			}
