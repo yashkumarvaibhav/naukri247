@@ -146,3 +146,103 @@ func TestLeverSiblingEdits(t *testing.T) {
 	}
 	requireWriterState(t, s, "SELECT NOT EXISTS (SELECT FROM jobs.expired_creation_counts)")
 }
+
+func leverGuardFixture(t *testing.T) *Store {
+	t.Helper()
+	s, _ := cutover047(t)
+	if err := s.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	cutoverExec(t, s, leverBoundary+";"+leverMatch)
+	leverVotes(t, s, 5)
+	return s
+}
+
+func TestLeverSiblingRekeyAndExpiry(t *testing.T) {
+	s := leverGuardFixture(t)
+	cutoverExec(t, s, leverConflict)
+	leverVotes(t, s, 4)
+	// Move the conflicting source to another canonical job. Both sides
+	// must change even though the total number of votes stays at four.
+	cutoverExec(t, s, "UPDATE jobs.job_sources SET job_id=8,source_job_id='moved' WHERE board_id=6")
+	requireWriterState(t, s, `SELECT count(*)=2 AND bool_and(
+		(d.id=9 AND d.date_source='lever.createdAt' AND d.publication_instant=d.raw_posted_at)
+		OR (d.id=8 AND d.date_source='legacy.posted_at' AND d.publication_instant IS NULL))
+		FROM jobs.published_job_dates d WHERE d.id IN (8,9)`)
+	cutoverExec(t, s, "UPDATE jobs.job_sources SET job_id=9,source_job_id='second' WHERE board_id=6")
+	leverVotes(t, s, 4)
+	// Removing a conflict lets the remaining matching link prove exactly
+	// one vote. Neither that deletion nor a duplicate earns expiry credit.
+	cutoverExec(t, s, "DELETE FROM jobs.job_sources WHERE board_id=6")
+	leverVotes(t, s, 5)
+	cutoverExec(t, s, leverConflict+"; UPDATE jobs.job_sources SET source_posted_at='2024-02-01 18:30Z' WHERE board_id=6")
+	leverVotes(t, s, 5)
+	cutoverExec(t, s, "DELETE FROM jobs.job_sources WHERE board_id=6")
+	leverVotes(t, s, 5)
+	requireWriterState(t, s, "SELECT NOT EXISTS (SELECT FROM jobs.expired_creation_counts)")
+	// Real expiry removes the last link before the canonical job.
+	cutoverExec(t, s, "UPDATE jobs.job_sources SET missed_runs=1 WHERE job_id=9")
+	result, err := s.ApplyBoard(t.Context(), ApplyInput{BoardID: 5, CompanyID: 1, Company: "Cutover",
+		Platform: platform.Lever, NotModified: true})
+	if err != nil || result.Expired != 1 {
+		t.Fatal(result, err)
+	}
+	requireWriterState(t, s, `SELECT (SELECT expired FROM jobs.expired_creation_counts
+			WHERE company_id=1 AND creation_day='2024-02-02')=1
+		AND (SELECT votes FROM jobs.creation_day_counts WHERE company_id=1 AND creation_day='2024-02-02')=5
+		AND NOT EXISTS (SELECT FROM jobs.jobs WHERE id=9)
+		AND count(*)=4 AND bool_and(creation_cluster AND effective_posted_at IS NULL
+			AND NOT (newness_eligible OR freshness_eligible OR posted_within_eligible))
+		FROM jobs.published_job_dates WHERE id BETWEEN 5 AND 8`)
+}
+
+func TestLeverSiblingUndoAndRealPosting(t *testing.T) {
+	s := leverGuardFixture(t)
+	ctx := t.Context()
+	b := seed.Board{Company: "Cutover", Domain: "cutover.test", Platform: platform.Lever, Token: "primary"}
+	rows, err := s.PublicationWindow(ctx, b, 5, 8, 1)
+	if err != nil || len(rows) != 1 || rows[0].JobID != 9 {
+		t.Fatal(rows, err)
+	}
+	p := platform.Posting{SourceJobID: "main-9", Title: "Developer 9"}
+	p.OfferDate("original.firstPublishedAt", "2024-02-01T18:30:00Z")
+	rows[0].Assess(b.Platform, p)
+	if err := s.PlanPublication(ctx, rows); err != nil || !rows[0].Eligible() || rows[0].CreationCluster {
+		t.Fatal(rows, err)
+	}
+	if err := s.ApplyPublicationWindow(ctx, rows); err != nil {
+		t.Fatal(err)
+	}
+	cutoverExec(t, s, leverConflict)
+	expectLegacy(t, s, 5, "posted", "2024-02-02", true, false)
+	requireWriterState(t, s, `SELECT date_source='original.firstPublishedAt' AND publication_instant=raw_posted_at
+		AND newness_eligible AND freshness_eligible AND posted_within_eligible AND NOT creation_cluster
+		FROM jobs.published_job_dates WHERE id=9`)
+	if _, err := s.UndoPublication(ctx, 5, rows[0].BatchID); err == nil {
+		t.Fatal("undo accepted a new sibling")
+	}
+	cutoverExec(t, s, "DELETE FROM jobs.job_sources WHERE board_id=6")
+	for _, want := range []int{1, 0} {
+		if n, err := s.UndoPublication(ctx, 5, rows[0].BatchID); err != nil || n != want {
+			t.Fatal(n, err)
+		}
+	}
+	leverVotes(t, s, 5)
+	cutoverExec(t, s, leverConflict)
+	leverVotes(t, s, 4)
+	requireWriterState(t, s, "SELECT NOT EXISTS (SELECT FROM jobs.expired_creation_counts)")
+}
+
+func TestLeverSiblingRiskAndIndependentProof(t *testing.T) {
+	s := leverGuardFixture(t)
+	cutoverExec(t, s, leverConflict+"; UPDATE jobs.job_sources SET board_id=4 WHERE board_id=6")
+	expectLegacy(t, s, 9, "first_seen", "2024-05-02", false, false)
+	expectLegacy(t, s, 5, "posted", "2024-02-02", true, false)
+	cutoverExec(t, s, `UPDATE jobs.job_sources SET board_id=1,source_posted_at='2024-02-01 18:30Z'
+		WHERE source_job_id='second'`)
+	expectLegacy(t, s, 9, "posted", "2024-02-02", true, false)
+	cutoverExec(t, s, "DELETE FROM jobs.job_sources WHERE source_job_id='second'")
+	requireWriterState(t, s, `SELECT date_source='legacy.posted_at' AND NOT creation_cluster AND newness_eligible
+		AND (SELECT votes FROM jobs.creation_day_counts WHERE company_id=1 AND creation_day='2024-02-02')=4
+		FROM jobs.published_job_dates WHERE id=9`)
+}
