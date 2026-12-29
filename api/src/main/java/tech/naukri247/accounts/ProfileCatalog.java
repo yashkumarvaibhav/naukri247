@@ -1,6 +1,7 @@
 package tech.naukri247.accounts;
 
 import java.util.*;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -59,13 +60,13 @@ public class ProfileCatalog {
     }
   }
 
+  private static final Pattern SEPARATORS = Pattern.compile("[^\\p{L}\\p{N}+#./]+");
+  private static final Pattern SPACES = Pattern.compile("\\s+");
+
   static String norm(String value) {
-    return value
-        .strip()
-        .toLowerCase(Locale.ROOT)
-        .replaceAll("[^\\p{L}\\p{N}+#./]+", " ")
-        .strip()
-        .replaceAll("\\s+", " ");
+    String lower = value.strip().toLowerCase(Locale.ROOT);
+    String words = SEPARATORS.matcher(lower).replaceAll(" ").strip();
+    return SPACES.matcher(words).replaceAll(" ");
   }
 
   String resolve(String value) {

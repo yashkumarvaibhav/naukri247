@@ -2,6 +2,58 @@
 
 ## Progress
 
+### Publication performance follow-up, 2026-12-29 IST
+
+Base `522fdce586820c25f25b4433b3681649b0c62980` failed two of 372 tests
+in [API 52379505667](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52379505667).
+The [API artifact](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52379505667/artifacts/18085257608)
+shows 4,099 ms on the first call and 3,374, 3,313 and 3,398 ms on the next three.
+The 3,386 ms median missed 1,500 ms. Role minima were 966 / 992 ms (+26 against
+25). The role assertion stopped that method before the combined and judge comparisons.
+
+#### Where the time goes
+
+The four plans below are separate executions on the same data. Their times overlap.
+The control omits publication and cannot implement LJ-14. The ready query reads
+the companion once, materializes narrow keys, joins by ID and sorts the filtered
+rows by publication key and numeric ID before taking the extra row for narrowing.
+Its estimate of 12,431,857 rows at the sort was high. It actually sorted 100,000,
+spilling 22,928 KiB. The keys also spilled at 4,097 KiB.
+
+Inside the companion, 100,003 job rows yielded 100,001 source checks and one
+failed confirmation, leaving 100,000 visible rows. Each check looked up sources
+by job ID and joined to boards to apply the platform deadline before taking the
+latest confirmation. The board side read all **17** rows 100,001 times, or
+1,700,017 row visits and 100,001 shared buffer hits. These were database loops
+inside one statement. The whole per-job confirmation subtree accounted for
+400,005 shared hits. With node timing off there is no isolated board time.
+The fixture reuses a board per synthetic company. The plan does not predict the
+access method or cost for a larger board table.
+
+The application can choose the outer join shape but cannot replace this internal
+visibility check through its existing column grants. Ready matching alone lacks
+the evidence needed to detect edits, legacy exclusions, clusters and corrections.
+Limiting it before the join would change which jobs survive the cap.
+
+#### Test-first measurement and round one
+
+[`c38afec9`, API 52430649213](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52430649213)
+failed three of 373 tests. The new regression saw the catalog resolution count
+rise from six to eight for identical adjacent skills. The two timing failures
+were 3,851 ms and +29 ms. The [API artifact](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52430649213/artifacts/18106813262)
+adds a fifth plan after all four measurements. Allowing nested loops with
+merge joins still off kept the same board scans and took 2,077 ms versus
+2,016 ms. Keep the outer join safeguards.
+
+Round one keeps the ranking SQL and transaction unchanged. `Matching.RankingScorer`
+belongs to a single ranking with a fixed profile and search. It reuses at most
+the last skill and role components independently. Each component sees exactly
+the immutable inputs in its equality check, including the applicable scoring
+switch. Experience, location, text version, vector effects, level, score, band
+and cutoffs still run per job. Cards score independently. No inputs or components
+are shared across rankings. `ProfileCatalog` compiles the same normalization
+patterns once and uses a fresh matcher for each string.
+
 ### Broad ready latency investigation, 2026-12-29 IST
 
 Started at `74b341f31d3b9734744e208e4ec3a4f74ec9689b`. All three attempts of
