@@ -1962,3 +1962,14 @@ Migration 048 owns the source decision. These readers have column-only access.
 | LJ-14, EX-A3, EX-31, UX §5 | `publication.ts` and `labels.ts` use the validated display calendar, including discovery, approximate periods, lower bounds and explicit legacy evidence. A raw clock alone produces Date unavailable. `render.ts` keeps the detail term separate. | `facts.test.ts` fixes the clock for India midnight, leap day, year rollover, legacy agreement, future dates, contradictory and missing evidence. `snapshot.test.ts` preserves ten-field rows and `http.test.ts` checks live and saved Worker HTML before scripts run. |
 | LJ-13, LJ-14, UX §5 | `filter.ts` validates saved dates with `validPostingTime` and `validPublication` before paging. Confirmed timestamps lead, then calendar facts, then unavailable dates. Original rows and ID ties are preserved. | `filter.test.ts` covers disagreements, edits, offsets, microseconds, literal prefixes, lower bounds, discovery and ties across pages. `http.test.ts` exercises a jobs 503 with a mixed v1 catalog, identical raw clocks, both pages and the detail side list. |
 | WE-1, WE-2, MA-11, tracker, UX §5 | `panel.ts`, `for-you.ts` and `tracker.ts` keep card, pending, mounted, restored and saved labels current without fetching. | `browser/publication.spec.ts` checks names, terms, wrapping, JavaScript-disabled pages, in-page navigation, outage rollover and restoration in a non-India timezone. The Web preview gallery covers both themes on phone and desktop. |
+
+## Combined posting dates and ages · 2026-12-29
+
+[Integration scope, Actions and rollback limits](reports/posting-dates-combined.md).
+The two merge commits preserve the crawler and site histories above.
+
+| Requirements | Integrated code | Existing evidence to check on this candidate |
+|---|---|---|
+| CR-7, CR-17, LJ-11 | Oracle offices and aliases, Phenom routes and dates, partial confirmation in crawl and store | `TestOracleOfficeTowns`, `TestPhenomInvalidPrefix`, `TestPhenomJobPrefixCanonical`, `TestRepostedPhenom`, `TestEmbeddedAndMarkupRepost`, `TestPartialListConfirmation` |
+| CR-7, LJ-14, AL-2 | 048 historical exclusions and discovery cutoff in the single-scan visibility view | `TestWorkdayHistoryBeforeFetchAnd304`, `TestPublicationViewDiscoveryBoundary`, `TestPartialJSONBulkCreation`, `TestPublicationVisibility` |
+| LJ-13/14, MA-6/7/9/14/15, UX §5 | Pinned age API and Worker, ordinary and ready publication order and saved-list age | `broadReadyPublicationBudget`, `meaningStaysWithinItsLimitsForTwentyThousandJobs`, Worker outage ordering, browser publication and connected API checks |
