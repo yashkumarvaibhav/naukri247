@@ -25,7 +25,7 @@ The local follow-up uses the revised 048 from `fd4790a`. The following coverage 
 
 | Requirement | Implementation | Synthetic evidence |
 |---|---|---|
-| CR-6/7/17, LJ-1/11/14, RL-4, MA-6/9 | Migration 048 date companion, independent of matching readiness | `TestPublicationVisibility` compares IDs and multiplicity through expiry and policy changes. `broadReadyPublicationBudget` and `checkOrdinaryPublication` compare both paths and keyed plans. [Progress and measurements](reports/posting-dates-view-cost.md) |
+| CR-6/7/17, LJ-1/11/14, RL-4, MA-6/9 | 048 `published_job_dates` evaluates 032/040 visibility and statement-time source membership independently of matching readiness | `TestPublicationVisibility` compares IDs and multiplicity through expiry and policy changes. `broadReadyPublicationBudget` and `checkOrdinaryPublication` compare both paths and keyed plans. [Plans, parity and limits](reports/posting-dates-view-cost.md) at `b837b7d5`. Crawler passed. Ready median 1,331.5 ms passed. API failed the 27 ms judge delta against 20 ms. |
 
 ### Publication performance · 2026-12-29
 
