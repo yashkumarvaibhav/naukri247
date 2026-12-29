@@ -66,6 +66,12 @@ final class SqlGate implements AutoCloseable {
     return new SqlGate(part, false, 0, false);
   }
 
+  private volatile String statement;
+
+  String statement() {
+    return statement;
+  }
+
   int seen() {
     return seen.get();
   }
@@ -93,6 +99,7 @@ final class SqlGate implements AutoCloseable {
       throws InterruptedException {
     for (var gate : CLOSED) {
       if (gate.after != after || !sql.contains(gate.part)) continue;
+      gate.statement = sql;
       if (gate.seen.incrementAndGet() != gate.stopAt) continue;
       gate.held = owner;
       if (!gate.atCommit) gate.stop();

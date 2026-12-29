@@ -309,10 +309,49 @@ and browse controls usable.
 ## 5. Job card (U-11) and job page (U-13)
 
 Card: match % badge (colour by band), title, company, **up to 3 sub-domain tags** (e.g. AI/ML · Full stack), location(s) or "Location not stated", work mode, job type,
-experience range, salary if stated, posted "2 days ago", experience-level chip (Fresher / Early career), Save/Hide icons.
+experience range, salary if stated, one publication or discovery label, experience-level chip (Fresher / Early career), Save/Hide icons.
 Job page adds a **Key facts** box with every extracted field that has a value (`docs/EXTRACTION.md` §5, with a
 "from the description" hint for less certain values), Why this job (matched skills ✓, missing skills, experience fit, location fit), full description,
 "Also posted on" sources, a **"Report incorrect info"** link, Apply button (opens the company page in a new tab) and Applied button.
+
+**Publication and discovery (LJ-14).** Put one label in the metadata line of All jobs and For you,
+in the pending panel, in the detail facts on direct and in-list opens, and on saved and tracked
+jobs and their details. Retain the label in an outage. Use the same typography as the other facts.
+The detail term supplies the label once. Keep last checked, saved-copy age, application and closure
+dates separate. Keep just the calendar value on one line in both themes, including when space
+is tight on the phone or in a tracker lane. Allow the label and qualifier to wrap naturally.
+
+Append elapsed age after a middle dot. Count changes of calendar day in India,
+including in saved copies. The examples below use 2026-12-29 IST.
+
+- **Posted 2026-12-24 · 5 days ago** for a written employer day. Show evidenced instants
+  and explicit `legacy.posted_at` facts in India. On December 5, 18:29:59 UTC still displays December 5 and 18:30 UTC
+  displays December 6. Use **today** and **1 day ago** on the first two days.
+- **First seen by us 2026-12-28 · 1 day ago** measures time since original discovery.
+- **Online since at least 2026-12-12 · at least 17 days ago** preserves a proven bound,
+  including likely bulk creation days. A current-day bound says **today or earlier**.
+- **Posted 2026-11 · 1 month ago** and **Posted 2023 · 3 years ago** compare calendar
+  months or years. Use **this month** or **this year** for the current period. Never infer a day.
+- **Posted week of 2026-12-01 (approximate) · about 4 weeks ago** keeps the supplied
+  week anchor. Count complete seven-day intervals. Use **within the past week** for fewer
+  than seven days. Keep **(approximate)** for every relative observation, including days,
+  months, years and rounded lower bounds. Qualify the age too, as in **about 2 months ago**
+  or **at least about 38 days ago**.
+- **Date unavailable** stands alone when a job has no usable publication or discovery
+  evidence. Keep the job visible even if an older API or v1 saved row supplies only
+  `postedAt`. A valid zoned timestamp can confirm the calendar day of a supplied legacy
+  fact. It cannot establish a posting by itself or replace rejected evidence. Keep
+  the closure and retention dates on closed tracker entries. For a future calendar
+  value, keep the dated label without an age.
+
+Read the age from the displayed fact alone. Never use a refresh, edit, save, last check or
+device time zone. Recalculate at India midnight, on return to a tab or restored page, and
+on in-page navigation, including prefetched details. Keep the age in the accessible text
+without moving focus or announcing every change. No network request is needed.
+
+Confirmed postings lead Newest. Other evidence follows in descending calendar order, then
+descending ID. Only confirmed new postings can produce the refresh prompt. Posting filters
+exclude partial periods, approximate dates, lower bounds and discovery dates.
 
 **Browse (D-068, D-081).** The compact **Browse jobs** heading includes the results count. The list reads live jobs
 newest first and keeps the filter rail and page links. At ≥1280 CSS px the open desktop filter column
@@ -354,8 +393,8 @@ starts a fresh ranked list. The first branded wait uses the 300 ms delay. The wo
 apply to both views. The ranked view stays in memory, with ordinary job URLs for the detail panel.
 
 **Sort and search preferences (05d–05e).** **Best match** is selected for a profile-derived search. Within each
-band it orders by match percentage, then listing recency and job ID. **Newest** orders within each band by
-listing recency and job ID. Changing sort starts a fresh ranked list and the detail pager follows that list.
+band it orders by match percentage, then the publication order above. **Newest** orders within each band by
+the publication order above. Changing sort starts a fresh ranked list and the detail pager follows that list.
 
 Compact, removable chips above the ranked cards are the always-visible summary of applied filters, including
 filters built from the profile. Removing a chip clears its filter and starts a fresh first page. Location

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { emptyQuery, jobsHref, PAGE_SIZE, parseJobQuery, queryJobs } from "./filter.ts";
+import { compareJobs, emptyQuery, jobsHref, PAGE_SIZE, parseJobQuery, queryJobs } from "./filter.ts";
 import { experienceLabel } from "./labels.ts";
 import { parseSnapshot } from "./snapshot.ts";
 import type { PreviewJob } from "./types.ts";
@@ -134,13 +134,19 @@ test("querying does not mutate the snapshot", () => {
   assert.doesNotThrow(() => queryJobs(frozen, emptyQuery({ text: "paypal", field: "software_it", min: 4, max: 7, minRaw: "4", maxRaw: "7" })));
 });
 
-test("missing and null posted times sort after dated jobs, then by id", () => {
-  const result = queryJobs(fixture.jobs, emptyQuery());
+test("missing and null posted times sort after confirmed jobs, then by id", () => {
+  const jobs = fixture.jobs.map((job): PreviewJob => job.postedAt === null ? job : ({
+    ...job, publication: { kind: "posted", source: "datePosted", precision: "instant",
+      approximate: false, value: job.postedAt.slice(0, 10) },
+  }));
+  const result = queryJobs(jobs, emptyQuery());
   const posted = result.jobs.map((job) => job.postedAt);
   const firstEmpty = posted.findIndex((value) => value === null);
   assert.ok(firstEmpty > 0);
   assert.ok(posted.slice(0, firstEmpty).every((value) => value !== null));
   assert.ok(posted.slice(firstEmpty).every((value) => value === null));
+  // The original preview has no facts at all, including on rows with clocks.
+  assert.deepEqual(ids(emptyQuery()), fixture.jobs.map(job => job.id).sort());
 });
 
 test("job type and live cursors parse safely and reset on filter links", () => {
@@ -164,4 +170,67 @@ test("job type and live cursors parse safely and reset on filter links", () => {
   assert.equal(both.before, null);
   // The saved list ignores job type: the snapshot has none.
   assert.equal(queryJobs(fixture.jobs, emptyQuery({ jobType: "internship" })).total, fixture.jobs.length);
+});
+
+test("offline order keeps microseconds, partial periods and descending numeric IDs", () => {
+  const base = fixture.jobs[0]!;
+  const stamp = "2020-12-01T00:00:00";
+  const period = (id: string, value: string, precision: "year" | "month"): PreviewJob => ({
+    ...base, id, postedAt: null, publication: { kind: "posted", source: "age", approximate: true, value, precision },
+  });
+  const instant = (id: string, postedAt: string): PreviewJob => ({
+    ...base, id, postedAt, publication: { kind: "posted", source: "datePosted", approximate: false,
+      value: "2020-12-01", precision: "instant" },
+  });
+  const jobs = [
+    period("19", "2026", "year"), period("2", "2026-02", "month"), period("10", "2026-02", "month"),
+    instant("900", stamp + "Z"), instant("13", stamp + ".000001Z"),
+    instant("12", "2020-12-01T05:30:00.000002+05:30"),
+    instant("901", stamp + ".000Z"), { ...base, id: "999", postedAt: null },
+  ];
+  assert.deepEqual(queryJobs(jobs, emptyQuery()).jobs.map(j => j.id), ["12", "13", "901", "900", "10", "2", "19", "999"]);
+});
+
+test("only matching evidence can rank a clock or supply a secondary date", () => {
+  const base = fixture.jobs[0]!;
+  const postedAt = "2026-12-14T18:30:00Z";
+  const legacy = { kind: "posted", source: "legacy.posted_at", precision: "unknown",
+    value: "2026-12-15", approximate: false } as const;
+  const discovery = { kind: "first_seen", source: "first_seen_at", precision: "instant",
+    value: "2026-12-27", approximate: false } as const;
+  // Exercise the comparator directly too. Strict file parsing rejects contradictions.
+  const jobs: PreviewJob[] = [
+    { ...base, id: "1", postedAt },
+    { ...base, id: "2", postedAt, publication: { ...legacy, value: "2026-12-14" } },
+    { ...base, id: "3", postedAt, publication: { ...legacy, source: "greenhouse.updated_at" } },
+    { ...base, id: "4", postedAt: null, publication: { ...discovery, value: "2026-12-32" } },
+    { ...base, id: "5", postedAt: null, publication: legacy },
+    { ...base, id: "6", postedAt: "2026-12-15", publication: legacy },
+    { ...base, id: "7", postedAt, publication: discovery },
+    { ...base, id: "10", postedAt: null },
+    { ...base, id: "8", postedAt: null, publication: discovery },
+    { ...base, id: "9", postedAt, publication: legacy },
+  ];
+  const expected = ["9", "8", "10", "7", "6", "5", "4", "3", "2", "1"];
+  assert.deepEqual([...jobs].sort(compareJobs).map(j => j.id), expected);
+  assert.deepEqual(queryJobs(jobs, emptyQuery()).jobs.map(j => j.id), expected);
+});
+
+test("secondary facts share calendar order across pages, including literal prefixes and bounds", () => {
+  const row = (id: string, publication: NonNullable<PreviewJob["publication"]>): PreviewJob =>
+    ({ ...fixture.jobs[0]!, id, postedAt: null, publication });
+  const literal = { kind: "posted", source: "datePosted", approximate: false } as const;
+  const jobs = [
+    row("91", { ...literal, precision: "year", value: "2026" }),
+    row("92", { ...literal, precision: "month", value: "2026-11" }),
+    row("3", { ...literal, kind: "online_since", precision: "day", value: "2026-11-02" }),
+    row("4", { ...literal, precision: "week", value: "2026-11-01", approximate: true }),
+    row("10", { kind: "first_seen", source: "first_seen_at", precision: "instant", approximate: false, value: "2026-11-02" }),
+    row("2", { ...literal, kind: "online_since", precision: "day", value: "2026-12-01", approximate: true }),
+    { ...fixture.jobs[0]!, id: "99" },
+  ];
+  for (const input of [jobs, [...jobs].reverse()]) {
+    const pages = [1, 2, 3, 4].map(page => queryJobs(input, emptyQuery({ page }), 2).jobs.map(j => j.id));
+    assert.deepEqual(pages, [["2", "10"], ["3", "4"], ["92", "91"], ["99"]]);
+  }
 });

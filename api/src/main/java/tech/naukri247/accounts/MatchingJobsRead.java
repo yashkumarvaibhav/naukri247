@@ -144,17 +144,30 @@ final class MatchingJobsRead {
           var args = new ArrayList<>(filters.args);
           args.add(cap + 1);
           int[] count = {0};
+          var arrays = new CandidateArrays();
+          // Two barrier views can otherwise produce a quadratic nested loop. Scope the
+          // planner preference to this read-only scan, leaving page and point reads alone.
+          read.execute("SET LOCAL enable_nestloop = off");
+          // A merge here sorts both inputs by ID, then sorts the wide rows again
+          // by evidence. Prefer a hash join on the narrow keys for this scan.
+          read.execute("SET LOCAL enable_mergejoin = off");
+          // Bound the companion to one narrow scan even when the planner underestimates
+          // both security-barrier views. The filters and evidence order precede the cap.
           read.query(
-              "SELECT id,locations,experience_min,experience_max,"
+              "WITH publication_keys AS MATERIALIZED ("
+                  + Publication.RANKING_KEYS
+                  + ") SELECT id,locations,experience_min,experience_max,posting,"
                   + facts(texts, filters.combined)
                   + " FROM "
                   + source
+                  + " JOIN publication_keys USING (id)"
                   + filters.sql
-                  + " ORDER BY listed_at DESC, id DESC LIMIT ?",
+                  + Publication.ORDER
+                  + " LIMIT ?",
               (RowCallbackHandler)
                   rs -> {
                     if (count[0]++ < cap)
-                      score.accept(opening(rs, filters.combined), text(rs, texts));
+                      score.accept(opening(rs, filters.combined, arrays), text(rs, texts));
                   },
               args.toArray());
           return new Batch(watermark, count[0] > cap);
@@ -163,14 +176,17 @@ final class MatchingJobsRead {
 
   boolean newJobs(Where filters, Watermark seenThrough) {
     var args = new ArrayList<>(filters.args);
-    args.add(seenThrough.time());
+    Collections.addAll(args, seenThrough.time(), seenThrough.time(), seenThrough.time());
     args.add(seenThrough.highestId());
     return Boolean.TRUE.equals(
         read.queryForObject(
             "SELECT EXISTS (SELECT 1 FROM "
                 + currentView()
+                + Publication.JOIN
                 + filters.sql
-                + " AND NOT resolved_tech AND (first_seen_at > ? OR id > ?))",
+                + " AND NOT resolved_tech AND "
+                + Publication.NEW_POST
+                + " AND id > ?)",
             Boolean.class,
             args.toArray()));
   }
@@ -187,6 +203,27 @@ final class MatchingJobsRead {
 
   record BrowseOpening(Matching.JobOpening opening, long text) {}
 
+  // Constrain each barrier view independently. The planner cannot always push
+  // the ranked ID restriction across the joins, especially with a lateral seek.
+  private static final String PAGE_DATES =
+      "WITH page_dates AS MATERIALIZED (SELECT id,"
+          + Publication.COLUMNS
+          + " FROM "
+          + Publication.PROJECTION
+          + " WHERE id = ANY (?::bigint[])) ";
+
+  // ANY can restrict the basis without restricting the visibility join inside
+  // 048. For a bounded window, equality reaches both sides of that join.
+  // Keep the set scan above for a long seek through withdrawn jobs.
+  private static final String WINDOW_DATES =
+      "WITH page_dates AS MATERIALIZED (SELECT evidence.*"
+          + " FROM unnest(?::bigint[]) AS wanted(job_id)"
+          + " CROSS JOIN LATERAL (SELECT id,"
+          + Publication.COLUMNS
+          + " FROM "
+          + Publication.PROJECTION
+          + " WHERE id=wanted.job_id LIMIT 1) AS evidence) ";
+
   List<BrowseOpening> browseOpenings(Long[] ids, boolean texts) {
     return browseOpenings(ids, texts, false);
   }
@@ -194,12 +231,14 @@ final class MatchingJobsRead {
   List<BrowseOpening> browseOpenings(Long[] ids, boolean texts, boolean combined) {
     if (ids.length == 0 || ids.length > Jobs.PAGE) return List.of();
     return read.query(
-        "SELECT id,locations,experience_min,experience_max,"
+        WINDOW_DATES
+            + "SELECT id,locations,experience_min,experience_max,posting,"
             + facts(texts, combined)
             + " FROM "
             + currentView()
-            + " WHERE id = ANY (?::bigint[])",
+            + " JOIN page_dates USING (id) WHERE id = ANY (?::bigint[])",
         (rs, i) -> new BrowseOpening(opening(rs, combined), text(rs, texts)),
+        new SqlArrayValue("bigint", (Object[]) ids),
         new SqlArrayValue("bigint", (Object[]) ids));
   }
 
@@ -212,18 +251,21 @@ final class MatchingJobsRead {
       boolean texts) {
     // An old unsure job can have a higher ID than every previously visible job.
     filters.and(
-        "NOT resolved_tech AND id > ? AND id <= ? AND first_seen_at > ?",
+        "NOT resolved_tech AND id > ? AND id <= ? AND " + Publication.NEW_POST,
         afterId,
         throughId,
+        optedIn,
+        optedIn,
         optedIn);
     var args = new ArrayList<>(filters.args);
     args.add(limit);
     return read.query(
-        "SELECT id, left(title,200) AS title, left(company,160) AS company,"
+        "SELECT id, posting, left(title,200) AS title, left(company,160) AS company,"
             + " locations,experience_min,experience_max,"
             + facts(texts, filters.combined)
             + " FROM "
             + currentView()
+            + Publication.JOIN
             + filters.sql
             + " ORDER BY id LIMIT ?",
         (rs, i) ->
@@ -245,7 +287,7 @@ final class MatchingJobsRead {
     // window by primary key for the cards, including a lookahead. If too many jobs
     // disappeared, use the original full seek in one statement for a consistent page.
     int window = 2 * Jobs.PAGE;
-    if ((ready || filters.combined || labels.enabled()) && ids.length - start > window) {
+    if (ids.length - start > window) {
       var nearby = seek(ids, start, window, filters, texts);
       if (nearby.size() > Jobs.PAGE) return nearby;
     }
@@ -262,10 +304,12 @@ final class MatchingJobsRead {
             : view;
     var args = new ArrayList<Object>();
     args.add(new SqlArrayValue("bigint", (Object[]) remaining));
+    args.add(new SqlArrayValue("bigint", (Object[]) remaining));
     args.addAll(filters.args);
     args.add(Jobs.PAGE + 1);
     return read.query(
-        "SELECT "
+        (count <= 2 * Jobs.PAGE ? WINDOW_DATES : PAGE_DATES)
+            + "SELECT "
             + Jobs.CARD_COLUMNS
             + ",published.fresher_reason,published.last_checked_at"
             + ","
@@ -275,7 +319,7 @@ final class MatchingJobsRead {
             + " FROM unnest(?::bigint[]) WITH ORDINALITY AS ranked(id, ord)"
             + " JOIN "
             + source
-            + " AS p USING (id)"
+            + " AS p USING (id) JOIN page_dates USING (id)"
             + " CROSS JOIN LATERAL (SELECT fresher_reason,last_checked_at"
             + " FROM jobs.published_jobs WHERE id=p.id LIMIT 1) AS published"
             + filters.sql
@@ -313,23 +357,58 @@ final class MatchingJobsRead {
   }
 
   private static Matching.JobOpening opening(ResultSet rs, boolean combined) throws SQLException {
+    return opening(rs, combined, MatchingJobsRead::strings);
+  }
+
+  @FunctionalInterface
+  private interface ArrayReader {
+    List<String> read(ResultSet rs, String column) throws SQLException;
+  }
+
+  // One previous value per text[] column, scoped to this candidate result set.
+  // Compare the complete PostgreSQL representation (including quotes and escapes).
+  // Let JDBC decode every change. JobOpening copies the lists during normalization.
+  private static final class CandidateArrays implements ArrayReader {
+    private record Decoded(String encoded, List<String> values) {}
+
+    private final Map<String, Decoded> previous = new HashMap<>();
+
+    @Override
+    public List<String> read(ResultSet rs, String column) throws SQLException {
+      String encoded = rs.getString(column);
+      if (encoded == null) {
+        previous.remove(column);
+        return List.of();
+      }
+      var last = previous.get(column);
+      if (last != null && encoded.equals(last.encoded())) return last.values();
+      var values = strings(rs, column);
+      previous.put(column, new Decoded(encoded, values));
+      return values;
+    }
+  }
+
+  private static Matching.JobOpening opening(ResultSet rs, boolean combined, ArrayReader arrays)
+      throws SQLException {
     Integer min = rs.getObject("experience_min", Integer.class);
     Integer max = rs.getObject("experience_max", Integer.class);
+    var posted = rs.getObject("posting", OffsetDateTime.class);
     return Matching.JobOpening.builder()
+        .postedAt(posted == null ? null : posted.toInstant())
         .id(rs.getLong("id"))
         .jobLevel(combined ? rs.getObject("job_level", Double.class) : null)
         .fresherTier(rs.getString("fresher_tier"))
-        .subdomains(strings(rs, "subdomains"))
+        .subdomains(arrays.read(rs, "subdomains"))
         .seniority(rs.getString("seniority"))
         .seniorityConfidence(rs.getString("seniority_confidence"))
         .experienceMin(min)
         .experienceMax(max)
         .employerExperience(min != null || max != null)
         .workMode(rs.getString("published_work_mode"))
-        .locations(strings(rs, "locations"))
+        .locations(arrays.read(rs, "locations"))
         .remoteScope(rs.getString("remote_scope"))
-        .skillsRequired(strings(rs, "skills_required"))
-        .skillsPreferred(strings(rs, "skills_preferred"))
+        .skillsRequired(arrays.read(rs, "skills_required"))
+        .skillsPreferred(arrays.read(rs, "skills_preferred"))
         .suggestion(suggestion(rs))
         .build();
   }
@@ -440,8 +519,9 @@ final class MatchingJobsRead {
       where.and("lower(btrim(company)) <> ALL (?::text[])", array(query.excludeCompanies()));
     if (query.postedWithinDays() != null)
       where.and(
-          "posted_at >= ?",
-          query.asOf().minusDays(query.postedWithinDays()).atStartOfDay().atOffset(ZoneOffset.UTC));
+          "posting >= ? AND posting < ?",
+          Matching.postedStart(query).atOffset(ZoneOffset.UTC),
+          Matching.postedEnd(query).atOffset(ZoneOffset.UTC));
     if (query.minimumSalaryInr() != null)
       where.and(
           query.hideUnstatedSalary()

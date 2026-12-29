@@ -1,6 +1,5 @@
 package tech.naukri247.accounts;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -153,11 +152,58 @@ public class Matching {
 
   Scored scorePrepared(
       PreparedSkills prepared, SearchQuery search, JobOpening opening, JobVectors.Signal signal) {
-    SearchQuery query = search == null ? SearchQuery.off(null) : search;
-    JobOpening job = opening == null ? JobOpening.empty() : opening;
-    var index = new Indexed(prepared == null ? Map.of() : prepared.strength());
-    var skills = skillPart(index, job, signal.combined());
-    var roles = rolePart(query, job, signal.combined() || readRoles());
+    return new RankingScorer(prepared, search).score(opening, signal);
+  }
+
+  private record SkillInputs(
+      List<String> skillsRequired, List<String> skillsPreferred, boolean combined) {}
+
+  private record RoleInputs(
+      List<String> subdomains, String seniority, String seniorityConfidence, boolean near) {}
+
+  // One stream, one immutable profile and search. Only adjacent equal inputs can share
+  // a component. The component methods receive exactly the fields compared for equality.
+  final class RankingScorer {
+    private final Indexed index;
+    private final SearchQuery query;
+    private SkillInputs lastSkills;
+    private SkillPart skills;
+    private RoleInputs lastRoles;
+    private RolePart roles;
+
+    RankingScorer(PreparedSkills prepared, SearchQuery search) {
+      index = new Indexed(prepared == null ? Map.of() : prepared.strength());
+      query = search == null ? SearchQuery.off(null) : search;
+    }
+
+    Scored score(JobOpening opening, JobVectors.Signal signal) {
+      JobOpening job = opening == null ? JobOpening.empty() : opening;
+      var skillInputs =
+          new SkillInputs(job.skillsRequired(), job.skillsPreferred(), signal.combined());
+      if (!skillInputs.equals(lastSkills)) {
+        skills = skillPart(index, skillInputs);
+        lastSkills = skillInputs;
+      }
+      var labels =
+          new RoleInputs(
+              job.subdomains(),
+              job.seniority(),
+              job.seniorityConfidence(),
+              signal.combined() || readRoles());
+      if (!labels.equals(lastRoles)) {
+        roles = rolePart(query, labels);
+        lastRoles = labels;
+      }
+      return finish(query, job, signal, skills, roles);
+    }
+  }
+
+  private Scored finish(
+      SearchQuery query,
+      JobOpening job,
+      JobVectors.Signal signal,
+      SkillPart skills,
+      RolePart roles) {
     var experience = experiencePart(query, job);
     var location = locationPart(query, job);
     var components = new Components(skills.milli, roles.milli, experience.milli, location.milli);
@@ -1275,16 +1321,24 @@ public class Matching {
     }
     if (search.asOf() == null) return fail("posted_within", "Search date is missing.");
     if (opening.postedAt() == null) return fail("posted_within", "Posted time not stated.");
-    Instant cutoff =
-        search
-            .asOf()
-            .atStartOfDay(ZoneOffset.UTC)
-            .toInstant()
-            .minus(Duration.ofDays(search.postedWithinDays()));
-    if (opening.postedAt().isBefore(cutoff)) {
+    if (opening.postedAt().isBefore(postedStart(search))
+        || !opening.postedAt().isBefore(postedEnd(search))) {
       return fail("posted_within", "Posted time is outside the window.");
     }
     return pass("posted_within", "Posted time is inside the window.");
+  }
+
+  // Share the existing inclusive UTC cutoff with the pre-cap SQL filter.
+  static Instant postedStart(SearchQuery search) {
+    return search
+        .asOf()
+        .minusDays(search.postedWithinDays())
+        .atStartOfDay(ZoneOffset.UTC)
+        .toInstant();
+  }
+
+  static Instant postedEnd(SearchQuery search) {
+    return search.asOf().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
   }
 
   private Prerequisite salaryCheck(SearchQuery search, JobOpening opening) {
@@ -1313,7 +1367,7 @@ public class Matching {
   private static final SkillPart EMPTY_JOB =
       new SkillPart(NO_JOB_SKILLS, "missing", List.of(), List.of());
 
-  private SkillPart skillPart(Indexed index, JobOpening opening, boolean combined) {
+  private SkillPart skillPart(Indexed index, SkillInputs opening) {
     boolean emptyProfile = index.strength.isEmpty();
     if (opening.skillsRequired().isEmpty() && opening.skillsPreferred().isEmpty()) {
       return emptyProfile ? EMPTY_PROFILE : EMPTY_JOB;
@@ -1332,7 +1386,7 @@ public class Matching {
       if (strength == null) misses.add(new Hit(skill.name, skill.required, 0));
       else {
         // MA-14 gives full credit while MA-4 still orders hits by actual strength.
-        weighted += (long) skill.weight * (combined ? 1000 : strength);
+        weighted += (long) skill.weight * (opening.combined() ? 1000 : strength);
         hits.add(new Hit(skill.name, skill.required, strength));
       }
     }
@@ -1352,7 +1406,7 @@ public class Matching {
     return new SkillPart(marks, "known", names(hits, 3), names(misses, 2));
   }
 
-  private RolePart rolePart(SearchQuery search, JobOpening opening, boolean near) {
+  private RolePart rolePart(SearchQuery search, RoleInputs opening) {
     List<String> wanted = knownRoles(search.roles());
     List<String> got = knownRoles(opening.subdomains());
     String base;
@@ -1374,7 +1428,7 @@ public class Matching {
       for (String role : got) {
         if (selected.contains(role)) {
           matched.add(roleNames.get(role));
-        } else if (near) {
+        } else if (opening.near()) {
           String target = RoleLabels.nearTarget(role, selected);
           if (target == null) continue;
           close++;

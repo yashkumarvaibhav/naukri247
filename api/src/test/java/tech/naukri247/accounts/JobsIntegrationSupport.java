@@ -22,6 +22,20 @@ import tools.jackson.databind.JsonNode;
 abstract class JobsIntegrationSupport {
   static final AccountIntegrationTest.TestClock clock = new AccountIntegrationTest.TestClock();
 
+  @org.junit.jupiter.api.BeforeAll
+  static void grantDates() throws Exception {
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"))) {
+      JobSeed.publicationAccess(c, true);
+    }
+  }
+
+  @org.junit.jupiter.api.AfterAll
+  static void revokeDates() throws Exception {
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"))) {
+      JobSeed.publicationAccess(c, false);
+    }
+  }
+
   static class Fixtures {
     @Bean
     @Primary

@@ -1,3 +1,4 @@
+import { appendPublication, publicationAge, validPostingTime, publicationParts, validPublication, type Publication } from "./publication.ts";
 const statuses = [
   ["saved", "Saved"], ["applied", "Applied"], ["assessment", "Assessment"],
   ["interview", "Interview"], ["offer", "Offer"], ["rejected", "Rejected"],
@@ -30,6 +31,7 @@ const fields = [
 ] as const;
 
 interface Entry {
+  publication?: Publication;
   id: string;
   jobId: string;
   status: string;
@@ -96,6 +98,11 @@ function trackerClient(
   safeLink: typeof trackerLink,
   localToday: typeof localTrackerDate,
   formatDate: typeof formatTrackerDate,
+  dateParts: typeof publicationParts,
+  validateDate: typeof validPublication,
+  appendDate: typeof appendPublication,
+  validTime: typeof validPostingTime,
+  elapsed: typeof publicationAge,
 ) {
   const workspace = document.querySelector<HTMLElement>(".jobs-shell");
   if (!workspace) return;
@@ -365,6 +372,9 @@ function trackerClient(
           const edit = button(entry.title, () => void openEntry(entry.id), "tracker-card");
           edit.dataset.trackerEntry = entry.id;
           append(edit, node("span", [entry.company, entry.location].filter(Boolean).join(" · "), "meta"));
+          const publication = node("span", "", "meta");
+          appendDate(publication, dateParts(entry, validateDate, validTime, elapsed));
+          append(edit, publication);
           if (entry.nextStep) {
             const next = node("span", entry.nextStep, "tracker-next");
             if (entry.nextStepOn) append(next, " · ", date(entry.nextStepOn));
@@ -451,6 +461,9 @@ function trackerClient(
     body.classList.add("tracker-editing");
     previousStep();
     append(body, node("p", [entry.company, entry.location].filter(Boolean).join(" · "), "tracker-company meta"));
+    const publication = node("p", "", "meta");
+    appendDate(publication, dateParts(entry, validateDate, validTime, elapsed));
+    append(body, publication);
     const expiry = closed(entry);
     if (expiry) append(body, expiry);
     const source = safeLink(entry.jobLink);
@@ -903,4 +916,4 @@ function trackerClient(
   window.addEventListener("pagehide", () => { observer.disconnect(); endSession(); });
 }
 
-export const TRACKER_SCRIPT = `(${trackerClient.toString()})(${JSON.stringify(statuses)},${JSON.stringify(statusHints)},${JSON.stringify(fields)},${JSON.stringify(earliestDate)},${groupTrackerEntries.toString()},${trackerLink.toString()},${localTrackerDate.toString()},${formatTrackerDate.toString()});`;
+export const TRACKER_SCRIPT = `(${trackerClient.toString()})(${JSON.stringify(statuses)},${JSON.stringify(statusHints)},${JSON.stringify(fields)},${JSON.stringify(earliestDate)},${groupTrackerEntries.toString()},${trackerLink.toString()},${localTrackerDate.toString()},${formatTrackerDate.toString()},${publicationParts.toString()},${validPublication.toString()},${appendPublication.toString()},${validPostingTime.toString()},${publicationAge.toString()});`;

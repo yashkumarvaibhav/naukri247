@@ -22,6 +22,7 @@ export interface PreviewJob {
   domains: Domain[];
   applyUrl: string;
   postedAt: string | null;
+  publication?: import("./publication.ts").Publication;
   locations: string[];
   experienceMin: number | null;
   experienceMax: number | null;

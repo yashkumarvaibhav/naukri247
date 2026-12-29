@@ -4,10 +4,59 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class MatchingRankingTest {
   private final Matching scorer = new Matching(new ProfileCatalog());
+
+  @Test
+  void adjacentEqualSkillsNeedOneEvaluationButOtherFactsStillChangeTheScore() {
+    class CountingCatalog extends ProfileCatalog {
+      int resolutions;
+
+      @Override
+      String resolve(String value) {
+        resolutions++;
+        return super.resolve(value);
+      }
+    }
+    var catalog = new CountingCatalog();
+    var matching = new Matching(catalog);
+    var query = Matching.SearchQuery.builder().roles(List.of("backend")).build();
+    var inputs = new MatchingFilters(query, true, "newest", false);
+    var skills = new Matching.PreparedSkills(Map.of(Matching.canonicalKey("Kubernetes"), 1000));
+    var ranking = new MatchingJobs.Ranking(matching, skills, inputs, null);
+    var jobs =
+        List.of(
+            Matching.JobOpening.builder()
+                .id(1)
+                .skillsRequired(List.of("k8s"))
+                .subdomains(List.of("backend"))
+                .build(),
+            Matching.JobOpening.builder()
+                .id(2)
+                .skillsRequired(List.of("k8s"))
+                .subdomains(List.of("frontend"))
+                .build(),
+            Matching.JobOpening.builder().id(3).skillsPreferred(List.of("k8s")).build(),
+            Matching.JobOpening.builder().id(4).skillsPreferred(List.of("Java")).build(),
+            Matching.JobOpening.builder().id(5).skillsRequired(List.of("k8s")).build());
+    ranking.add(jobs.getFirst(), 0);
+    int first = catalog.resolutions;
+    ranking.add(jobs.get(1), 0);
+    int second = catalog.resolutions;
+    for (var job : jobs.subList(2, jobs.size())) ranking.add(job, 0);
+    var rows = ranking.sorted();
+    assertEquals(jobs.size(), rows.size());
+    for (var row : rows) {
+      var job = jobs.get((int) row.id() - 1);
+      var expected = scorer.scorePrepared(skills, query, job);
+      assertEquals(expected.rankPercent(), row.score());
+      assertEquals(Matching.bandRank(expected.band()), row.band());
+    }
+    assertEquals(first, second, "repeated catalog work for identical skill lists");
+  }
 
   @Test
   void bestMatchBreaksBandTiesByScoreAndRetainsInputOrderForEqualScores() {

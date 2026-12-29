@@ -10,6 +10,41 @@ the code is and which tests prove it. Auditors check it against the code._
 | LJ-11, CR-1, CR-5, CR-6, CR-9, CR-17 | `crawl/run.go`, `store/apply.go`, `store/store.go` | `TestPartialListConfirmation`, `TestPartialEnterpriseStoredText`, `TestCareerPageRefreshAndAdmission`, `TestPartialPhenomPublication`, `TestPartialListVisibilityAndClosure` |
 | CR-1, CR-3, CR-4, CR-5 | `platform/enterprise/oracle.go`, `crawl/run.go`, `crawl/enterprise.go` | `TestOracleOfficeTowns`, `TestOracleTownCatchup`, [report](reports/partial-lists.md) |
 
+## Site publication dates · 2026-12-27
+
+| Requirement | Implementation | Synthetic evidence |
+|---|---|---|
+| RL-4, LJ-1, CR-7 | `api/verify-publication-role.sql`, `Publication`, 048 companion only | `JobSeed.publicationAccess`, `publicationGrantsAreColumnOnly`, existing closed role checks |
+| LJ-2/3/14, SF-4/5, MA-6/7/9/11, AL-2 | `Jobs`, `MatchingJobsRead`, `MatchingJobs`, `Matching` | `JobsIntegrationTest` cursor and discovery cases, `publicationBeforeCapsWindowsAndAlertsOnBothProjections`, 20k fixture, recorded searches and digest suites |
+| LJ-11/13/14, TR, U-11/13/15 | `OutageCatalog`, `JobsController`, `Tracker`, web publication, labels, render, panel, live, for-you, tracker, snapshot and filter modules | `facts.test.ts`, `filter.test.ts`, `snapshot.test.ts`, `live-jobs.spec.ts`, `publication.spec.ts`, tracker and outage integration tests |
+
+The local follow-up uses the revised 048 from `fd4790a`. The following coverage awaits Actions.
+
+| Requirement | Implementation | Synthetic regression |
+|---|---|---|
+| LJ-2/3/13/14, TR | `Publication`, `OutageCatalog`, `JobsController`, `accounts.ts`, `publication.ts`, `live.ts` | `PublicationCalendarTest`, `literalPeriodSurvivesTrackerAndUpgradeOfTheOldCopy`, `facts.test.ts`, `snapshot.test.ts`, `http.test.ts` |
+| SF-4/5, MA-6/7/9, AL-2 | Shared SQL evidence gate, `MatchingJobsRead` discovery and ID window, unchanged UTC search bounds | `calendarEvidenceControlsBothReadersAndNotificationWindows`, `allPostingWindowsKeepTheUtcSearchCutoffAndIgnoreDisplayOnlyEvidence`, `nextIndiaDayQualifiesButOldAndReclassifiedJobsCannotReopenTheDigest`, existing broad timing fixture |
+| U-11/13/15 | `render.ts`, `styles.ts`, `panel.ts`, `tracker.ts`, `for-you.ts` | `publication.spec.ts` checks the rendered token's text range and horizontal fit at 360 and 1280 in light and dark |
+
+[API contract, checks and staged rollback](reports/posting-dates-site.md)
+
+### Publication visibility cost · 2026-12-29
+
+| Requirement | Implementation | Synthetic evidence |
+|---|---|---|
+| LJ-14, MA-6/7/9/13/14/15, RL-4, CR-7 | 048 `published_job_dates` carries the date basis on the visible job and shares its two India days. Same barrier, legacy identity, independent confirmation and global creation counts. | `publicationReadsDateBasisFromTheVisibilityScan` failed in 52481120212 and passed at `ef1a7f15` in 52482338877. One / two executed source checks, every ordered ID, two pages, cap, grants and fallback passed. **Ready 1,374.5 ms passed. Ordinary 4,329.5 ms missed MA-9. Combined +42 ms failed and stopped both judge timings.** [Plans, other budgets and limits](reports/posting-dates-view-cost.md#one-scan-for-visibility-and-date-evidence) |
+| LJ-14, MA-6/7/9/13/14/15, RL-4, SF-4/5 | `MatchingJobsRead.candidates` uses `Publication.RANKING_KEYS` to reuse checked evidence within the existing scan. Keyed reads and the order oracle retain the original projection. | `calendarEvidenceControlsBothReadersAndNotificationWindows` saw six planned predicate copies on each path in 52478185952 and one in 52479258086 at `bc33437f`. Both confirmed all 100,000 positions, source and board work, two pages, cap and fallback. **Ready 1,647 ms failed** the 1,500 ms gate. Ordinary 4,421.5 ms missed MA-9. Combined +58 ms stopped both judge timings. [Runs and plans](reports/posting-dates-view-cost.md#ranking-date-validation) |
+| LJ-14, MA-6/7/9/13/14/15, RL-4 | `MatchingJobsIntegrationTest.BroadConfirmation` enables confirmation before the seed count and restores the original singleton state. The real ready trigger, source deadlines and executed candidate plan filters are checked. | `broadConfirmationExcludesStaleSourcesBeforeCounting` reproduced the missing marker in 52475427589 and passed both starting states with forced failure in 52476473425 at `d98966f7`. All 100,000 IDs, order, two pages, cap, fallback, role and judge checks passed in JUnit. Ready median **1,739 ms failed** the 1,500 ms gate. Ordinary 4,543 ms missed MA-9. Separate API-login step skipped. [Controlled measurement and plans](reports/posting-dates-view-cost.md#controlled-post-backfill-measurement) |
+| LJ-14, MA-6/7/9/14/15, RL-4, SF-4/5 | `MatchingJobsRead.CandidateArrays` reuses each equal adjacent text array only within one candidate scan. SQL, snapshot, date and permission gates are unchanged. | `JobsIntegrationTest.candidateScanReusesRepeatedArrayValuesAndPreservesPerJobFacts` compares eleven openings with point reads in both modes. Failed on distinct strings in 52464420173. At `df6e82c8`, 52465378241 passed all 374 JUnit tests including both judge checks, cap and full ordered parity. Ready 1,027 ms and ordinary 2,134 ms before confirmation backfill. [Plans and post-backfill limitation](reports/posting-dates-view-cost.md#api-candidate-read-follow-up) |
+| CR-6/7/17, LJ-1/11/14, RL-4, MA-6/9 | 048 `published_job_dates` evaluates 032/040 visibility and statement-time source membership independently of matching readiness | `TestPublicationVisibility` compares IDs and multiplicity through expiry and policy changes. `broadReadyPublicationBudget` and `checkOrdinaryPublication` compare both paths and keyed plans. [Plans, parity and limits](reports/posting-dates-view-cost.md) at `b837b7d5`. Crawler passed. Ready median 1,331.5 ms passed. API failed the 27 ms judge delta against 20 ms. |
+
+### Publication performance · 2026-12-29
+
+| Requirement | Implementation | Actions evidence |
+|---|---|---|
+| LJ-14, SF-4/5, MA-6/7/9 | `MatchingJobsRead.candidates` keeps the repeatable-read watermark, companion, joined filters and order before the cap. | `broadReadyPublicationBudget` checks a fresh statement per ranking, two pages, canonical membership and all 100,000 ordered IDs. `readyRankingAppliesPublicationOrderBeforeTheFullCap` covers 100,005 eligible rows with five edits. [Plans and timing results](reports/posting-dates-site.md#publication-performance-follow-up-2026-12-29-ist) |
+| MA-1/1b, MA-3/4, MA-13/14 | `MatchingJobs.Ranking` owns a `Matching.RankingScorer` per search. Equal adjacent skill and role inputs can share only that component. `ProfileCatalog.norm` reuses compiled patterns. | `MatchingRankingTest.adjacentEqualSkillsNeedOneEvaluationButOtherFactsStillChangeTheScore`, recorded scoring comparisons and `meaningStaysWithinItsLimitsForTwentyThousandJobs` |
+
 ## Radancy · 2026-12-26
 
 | Requirements | Implementation under `crawler/` | Evidence |
@@ -1904,3 +1939,26 @@ age, creation and recovery rules above. No change to API or website code.
 | CR-1, CR-3, CR-7, CR-8, CR-9, CR-17, LJ-1, AL-2 | [Shared careers page confirmation](reports/posting-dates-all.md#confirming-a-job-on-a-shared-careers-page) in `platform/careerpage/json_landing.go`, `crawl/publication.go` and `store/partial_json.go`. The explicit-link case requires a reviewed partial list, direct ID, retained requisition and reproduced posting hash for an identical legacy instant. The normalized URL stays empty. | `TestJSONLandingProof` and `TestPartialJSONLandingConfirmation` cover two independent jobs, refusals, request counts, stale replay, unchanged observations, projection and atomic undo. |
 | CR-1, CR-3, CR-7, CR-8, CR-9, CR-10, CR-17, LJ-1, AL-2 | [Ordinary JSON fallback](reports/posting-dates-all.md#confirming-a-job-on-a-shared-careers-page) in `platform/careerpage/json_{review,fallback}.go` and `store/partial_json.go`. One opaque key, absent requisition and links, exact converted content and one job clock matching both withheld stamps. Shared URLs supply no identity or date. | `TestJSONFallbackLanding` checks field presence, duplicate claims, clocks and board binding. `TestPartialJSONOrdinaryLanding` runs ordinary ingestion through PostgreSQL, then checks refusals, replay, unchanged observations and visibility, idempotence and atomic undo. |
 | CR-1, CR-3, CR-7, CR-8, CR-9, CR-10, CR-17, LJ-1, AL-2 | [Bulk creation review](reports/posting-dates-all.md#bulk-creation-review) in `platform/careerpage/json_{bulk,review,landing}.go` and `store/{partial_json,publication,date_choice}.go`. Count newly proved canonical jobs by employer and IST day within one review. Migration 048 preserves the explicit lower bound in `date_kind` after a cluster shrinks. | `TestJSONBulkCreation` rejects ambiguous IDs, fields and clocks. `TestPartialJSONBulkCreation` covers ordinary ingestion, withheld snapshots, short groups, stale locked replay, guarded undo, repeat ingestion and effective view exclusions before and after loss of a vote. |
+
+## Posting dates on the site (LJ-14)
+
+[Reader contract, measurements, gallery and rollback](reports/posting-dates-site.md).
+Migration 048 owns the source decision. These readers have column-only access.
+
+| Requirements | Implementation | Synthetic verification |
+|---|---|---|
+| LJ-1, LJ-14, EX-A3, EX-31 | `Publication`, `Jobs`, `Tracker`, `OutageCatalog` and `web/src/publication.ts` distinguish IST instants, employer days, literal and approximate periods, creation bounds and discovery. | `PublicationCalendarTest`, `discoveryIsEvidenceEvenWithoutAPosting`, `literalPeriodSurvivesTrackerAndUpgradeOfTheOldCopy`, `facts.test.ts`, `snapshot.test.ts` |
+| SF-4, SF-5, MA-1, MA-6, MA-7, AL-2 | `MatchingJobsRead` applies the effective UTC window and publication order before the limit. `MatchingJobs` keeps snapshot order, and `AlertPublisher` advances the covered ID independently of posting eligibility. | `calendarEvidenceControlsBothReadersAndNotificationWindows`, `publicationBeforeCapsWindowsAndAlertsOnBothProjections`, `nextIndiaDayQualifiesButOldAndReclassifiedJobsCannotReopenTheDigest` |
+| MA-9, MA-13…15 | Candidate and card reads, cap, scoring and memory budgets | `narrowsTheFullTwentyThousandCandidatePathAfterSqlFilters`, `readyRankingAppliesPublicationOrderBeforeTheFullCap`, `ReadyLimitsTest`, `meaningStaysWithinItsLimitsForTwentyThousandJobs` |
+| LJ-13, LJ-14, MA-8 | Strict legacy and extended saved copies, fences, per-response digests, backward paging and restarted old cursors | `publicationGrantsAreColumnOnly`, `api/verify-publication-role.sql`, `newestFirstCursorPagesOfTwentyAndHiddenRows`, `BoundedCatalogTest`, `filter.test.ts`, `http.test.ts` |
+| LJ-14, MA-11, tracker, UX §5 | `render.ts`, `for-you.ts`, `panel.ts`, `tracker.ts`, `styles.ts` keep only the calendar token together. | `web/browser/publication.spec.ts` exercises list, loading, detail, tracker and outage in both themes and layouts. Connected Worker tests use `JobSeed` and the saved export. |
+
+### Elapsed age on job dates
+
+[Progress and Actions evidence](reports/posting-dates-age.md)
+
+| Requirement | Web implementation | Verification |
+|---|---|---|
+| LJ-14, EX-A3, EX-31, UX §5 | `publication.ts` and `labels.ts` use the validated display calendar, including discovery, approximate periods, lower bounds and explicit legacy evidence. A raw clock alone produces Date unavailable. `render.ts` keeps the detail term separate. | `facts.test.ts` fixes the clock for India midnight, leap day, year rollover, legacy agreement, future dates, contradictory and missing evidence. `snapshot.test.ts` preserves ten-field rows and `http.test.ts` checks live and saved Worker HTML before scripts run. |
+| LJ-13, LJ-14, UX §5 | `filter.ts` validates saved dates with `validPostingTime` and `validPublication` before paging. Confirmed timestamps lead, then calendar facts, then unavailable dates. Original rows and ID ties are preserved. | `filter.test.ts` covers disagreements, edits, offsets, microseconds, literal prefixes, lower bounds, discovery and ties across pages. `http.test.ts` exercises a jobs 503 with a mixed v1 catalog, identical raw clocks, both pages and the detail side list. |
+| WE-1, WE-2, MA-11, tracker, UX §5 | `panel.ts`, `for-you.ts` and `tracker.ts` keep card, pending, mounted, restored and saved labels current without fetching. | `browser/publication.spec.ts` checks names, terms, wrapping, JavaScript-disabled pages, in-page navigation, outage rollover and restoration in a non-India timezone. The Web preview gallery covers both themes on phone and desktop. |

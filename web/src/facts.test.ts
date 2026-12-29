@@ -64,15 +64,44 @@ function panel(job: LiveJob | PreviewJob): string {
   return renderJobPanel(job, "/jobs", "https://preview.local");
 }
 
-test("a recovered Ashby publication instant uses the IST day, and an absent date stays unstated", () => {
+function legacyFact(value: string) {
+  return { kind: "posted", source: "legacy.posted_at", precision: "unknown", approximate: false, value } as const;
+}
+
+test("old live responses keep the job and its raw clock without claiming a posting", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-29T00:00Z") });
+  const postedAt = "2026-12-05T18:30:00.123456Z";
+  const job = parseLiveJob({ ...base, postedAt, lastCheckedAt: "2026-12-24T12:00:00Z" });
+  assert.ok(job);
+  assert.equal(job.postedAt, postedAt);
+  assert.equal(job.publication, undefined);
+  assert.match(panel(job), /Last checked 5 days ago/);
+  assert.match(panel(job), /<dt>Date<\/dt><dd>unavailable<\/dd>/);
+  assert.doesNotMatch(panel(job), /publication-age|publication-date|<dt>Posted/);
+  assert.equal(postedLabel(job), "Date unavailable");
+  const publication = legacyFact("2026-12-06");
+  assert.equal(postedLabel({ postedAt, publication }), "Posted 2026-12-06 · 23 days ago");
+  for (const rejected of [{ ...publication, source: "updated_at" }, legacyFact("2026-12-05")]) {
+    assert.equal(postedLabel({ postedAt, publication: rejected }), "Date unavailable");
+    const parsed = parseLiveJob({ ...base, postedAt, publication: rejected });
+    assert.ok(parsed);
+    assert.equal(postedLabel(parsed), "Date unavailable");
+  }
+});
+
+test("a recovered Ashby publication instant uses the IST day, and an absent date stays unstated", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-29T00:00Z") });
   const postedAt = "2026-12-05T19:00:00.393Z";
-  const dated = parseLiveJob({ ...base, postedAt });
+  const dated = parseLiveJob({ ...base, postedAt, publication: {
+    kind: "posted", source: "ashby.publishedAt", precision: "instant", value: "2026-12-06", approximate: false,
+  } });
   assert.ok(dated);
-  assert.equal(postedLabel(dated.postedAt), "Posted 2026-12-06");
-  assert.match(panel(dated), /<dt>Posted<\/dt><dd>2026-12-06<\/dd>/);
+  assert.equal(postedLabel(dated), "Posted 2026-12-06 · 23 days ago");
+  assert.match(panel(dated), /<dt>Posted<\/dt><dd>.*<span class="publication-date">2026-12-06<\/span>.* · 23 days ago.*<\/dd>/);
+  assert.ok(panel(dated).replace(/<[^>]*>/g, "").includes("Posted2026-12-06 · 23 days ago"));
   const undated = parseLiveJob({ ...base, postedAt: null, lastCheckedAt: postedAt });
   assert.ok(undated);
-  assert.equal(postedLabel(undated.postedAt), "Posted date not stated");
+  assert.equal(postedLabel(undated), "Date unavailable");
   assert.doesNotMatch(panel(undated), /<dt>Posted<\/dt>/);
 });
 
@@ -236,4 +265,139 @@ test("only a personal true flag carries a judge explanation through Browse", () 
     assert.equal(personal?.judgeMoved, judgeMoved === true ? true : undefined);
     assert.ok(page && !("judgeMoved" in page.jobs[0]!));
   }
+});
+
+test("a relative period survives the wire without an invented day or posting instant", () => {
+  const job = parseLiveJob({ ...base, postedAt: null, publication: {
+    kind: "posted", source: "relative", value: "2023", precision: "year", approximate: true,
+  } });
+  assert.ok(job);
+  assert.match(JSON.stringify(job), /"value":"2023"/);
+  assert.doesNotMatch(JSON.stringify(job), /2023-01/);
+});
+
+test("publication evidence keeps its precision, provenance and calendar across reads", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-29T00:00Z") });
+  for (const [kind, source, precision, value, approximate, label] of [
+    ["posted", "metadata", "day", "2026-12-05", false, "Posted 2026-12-05 · 24 days ago"],
+    ["posted", "heading", "instant", "2026-12-06", false, "Posted 2026-12-06 · 23 days ago"],
+    ["posted", "lever.createdAt", "instant", "2026-12-06", false, "Posted 2026-12-06 · 23 days ago"],
+    ["posted", "career.createdAt", "instant", "2026-12-06", false, "Posted 2026-12-06 · 23 days ago"],
+    ["first_seen", "first_seen_at", "instant", "2026-12-06", false, "First seen by us 2026-12-06 · 23 days ago"],
+    ["online_since", "createdAt", "instant", "2026-12-05", false, "Online since at least 2026-12-05 · at least 24 days ago"],
+    ["posted", "age", "week", "2026-11-21", true, "Posted week of 2026-11-21 (approximate) · about 5 weeks ago"],
+    ["posted", "datePosted", "month", "2026-11", false, "Posted 2026-11 · 1 month ago"],
+    ["posted", "datePosted", "year", "2023", false, "Posted 2023 · 3 years ago"],
+    ["posted", "age", "month", "2026-11", true, "Posted 2026-11 (approximate) · about 1 month ago"],
+    ["online_since", "age", "year", "2023", true, "Online since at least 2023 (approximate) · at least about 3 years ago"],
+  ] as const) {
+    const publication = { kind, source, value, precision, approximate };
+    const postedAt = kind === "posted" && !approximate && value.length === 10 ? "2026-12-05T19:00:00Z" : null;
+    for (const lastCheckedAt of ["2026-12-09T00:00:00Z", "2026-12-26T00:00:00Z"]) {
+      const job = parseLiveJob({ ...base, publication, postedAt, lastCheckedAt });
+      assert.ok(job);
+      assert.deepEqual(job.publication, publication);
+      assert.equal(postedLabel(job), label);
+      assert.equal((panel(job).match(/<dt>(Posted|Online since at least|First seen by us)<\/dt>/g) ?? []).length, 1);
+    }
+  }
+});
+
+test("malformed and conflicting evidence cannot promote an edit or raw stamp", () => {
+  for (const value of ["03/04/2026", "2026-02-29", "2023", "2026-11-03"]) {
+    const job = parseLiveCard({ ...base, updatedAt: base.postedAt, publication: {
+      kind: "online_since", source: "cluster", value, precision: "day", approximate: false,
+    } });
+    assert.ok(job);
+    assert.equal(job.postedAt, null);
+    assert.equal(postedLabel(job), "Date unavailable");
+  }
+});
+
+test("a legacy date requires a real zoned instant", () => {
+  for (const postedAt of ["03/04/2026", "2026-02-29T00:00:00Z", "2026-12-26T19:30:00"]) {
+    assert.equal(parseLiveCard({ ...base, postedAt })?.postedAt, null);
+  }
+});
+
+test("a period survives an omitted legacy timestamp but a conflicting clock cannot be promoted", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-29T00:00Z") });
+  const publication = { kind: "posted", source: "datePosted", precision: "month", value: "2026-11", approximate: false };
+  const partial = parseLiveCard({ ...base, postedAt: undefined, publication });
+  assert.ok(partial);
+  assert.equal(partial.postedAt, null);
+  assert.equal(postedLabel(partial), "Posted 2026-11 · 1 month ago");
+  for (const postedAt of ["2026-11-01T00:00:00Z", "2026-11", "invalid"]) {
+    const conflict = parseLiveCard({ ...base, postedAt, publication });
+    assert.ok(conflict);
+    assert.equal(conflict.postedAt, null);
+    assert.equal(postedLabel(conflict), "Date unavailable");
+  }
+});
+
+test("India midnight applies to explicit instant and legacy facts only", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-01T01:00Z") });
+  for (const [postedAt, value] of [
+    ["2026-11-30T18:29:59Z", "2026-11-30"],
+    ["2026-11-30T18:30:00Z", "2026-12-01"],
+    ["2026-12-01T00:00:00+05:30", "2026-12-01"],
+  ] as const) {
+    const legacy = parseLiveCard({ ...base, postedAt });
+    assert.ok(legacy);
+    assert.equal(legacy.postedAt, postedAt);
+    assert.equal(postedLabel(legacy), "Date unavailable");
+    for (const precision of ["instant", "unknown"]) {
+      const publication = { kind: "posted", source: precision === "instant" ? "publishedAt" : "legacy.posted_at",
+        precision, value, approximate: false };
+      const current = parseLiveCard({ ...base, postedAt, publication });
+      assert.ok(current);
+      assert.deepEqual(current.publication, publication);
+      assert.equal(postedLabel(current), "Posted " + value + (value === "2026-11-30" ? " · 1 day ago" : " · today"));
+      const wrong = parseLiveCard({ ...base, postedAt, publication: { ...publication, value: "2026-12-02" } });
+      assert.ok(wrong);
+      assert.equal(wrong.postedAt, null);
+      assert.equal(postedLabel(wrong), "Date unavailable");
+    }
+  }
+});
+
+test("elapsed India calendar days advance at midnight without changing the underlying evidence", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-28T18:29:59.999Z") });
+  const dated = parseLiveJob({ ...base, postedAt: "2026-12-24T00:00:00Z",
+    publication: { kind: "posted", source: "heading", precision: "day", value: "2026-12-24", approximate: false },
+    lastCheckedAt: "2026-12-28T13:00:00Z" })!;
+  const discovery = parseLiveJob({ ...base, postedAt: null, publication: {
+    kind: "first_seen", source: "first_seen_at", precision: "instant", value: "2026-12-28", approximate: false,
+  } })!;
+  assert.equal(postedLabel(dated), "Posted 2026-12-24 · 4 days ago");
+  assert.equal(postedLabel(discovery), "First seen by us 2026-12-28 · today");
+  t.mock.timers.tick(1);
+  assert.equal(postedLabel(dated), "Posted 2026-12-24 · 5 days ago");
+  assert.equal(postedLabel(discovery), "First seen by us 2026-12-28 · 1 day ago");
+  t.mock.timers.setTime(Date.parse("2028-03-01T00:00Z"));
+  assert.equal(postedLabel({ postedAt: "2028-02-28T18:29:59Z", publication: legacyFact("2028-02-28") }), "Posted 2028-02-28 · 2 days ago");
+  assert.equal(postedLabel({ postedAt: "2028-02-28T18:30:00Z", publication: legacyFact("2028-02-29") }), "Posted 2028-02-29 · 1 day ago");
+});
+
+test("age never adds precision, drops a bound or counts backwards", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-31T18:30:00Z") });
+  for (const [precision, value, approximate, bound, expected] of [
+    ["day", "2026-12-31", true, false, "Posted 2026-12-31 (approximate) · about 1 day ago"],
+    ["day", "2026-12-31", true, true, "Online since at least 2026-12-31 (approximate) · at least about 1 day ago"],
+    ["day", "2027-01-01", false, true, "Online since at least 2027-01-01 · today or earlier"],
+    ["week", "2026-12-26", true, false, "Posted week of 2026-12-26 (approximate) · within the past week"],
+    ["week", "2026-12-25", true, true, "Online since at least week of 2026-12-25 (approximate) · at least about 1 week ago"],
+    ["month", "2026-12", false, false, "Posted 2026-12 · 1 month ago"],
+    ["month", "2027-01", false, false, "Posted 2027-01 · this month"],
+    ["year", "2026", false, false, "Posted 2026 · 1 year ago"],
+    ["year", "2027", true, false, "Posted 2027 (approximate) · about this year"],
+    ["month", "2027-02", false, false, "Posted 2027-02"],
+    ["year", "2028", true, false, "Posted 2028 (approximate)"],
+    ["day", "2027-01-02", true, false, "Posted 2027-01-02 (approximate)"],
+  ] as const) {
+    assert.equal(postedLabel({ postedAt: null, publication: {
+      kind: bound ? "online_since" : "posted", source: "heading", precision, value, approximate,
+    } }), expected);
+  }
+  assert.equal(postedLabel({ postedAt: "2027-01-02T00:00:00Z", publication: legacyFact("2027-01-02") }), "Posted 2027-01-02");
 });

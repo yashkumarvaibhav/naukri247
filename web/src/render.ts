@@ -1,3 +1,4 @@
+import { displayPublication } from "./publication.ts";
 import { BOT_SIGNATURE_AGENT, KEY_DIRECTORY_URL } from "./web-bot-auth.ts";
 import { PROFILE_MAIN, PROFILE_VIEW_MAIN } from "./profile.ts";
 import { ACCOUNT_MAIN } from "./accounts.ts";
@@ -7,7 +8,7 @@ import { jobsHref, PAGE_SIZE } from "./filter.ts";
 import { BANDS, JUDGE_LINE, informationLine, forYouTemplate, jobsViewSwitch } from "./for-you.ts";
 import type { BrowseMatch } from "./live.ts";
 import { canonicalJobUrl, shareDestinations } from "./share.ts";
-import { experienceInterval, experienceLabel, fieldLabel, fresherLabel, jobTypeLabel, locationLabel, moneyAmount, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
+import { experienceInterval, experienceLabel, fieldLabel, fresherLabel, jobTypeLabel, locationLabel, moneyAmount, moneyInterval, yearInterval } from "./labels.ts";
 import { ownerDashboardMain } from "./admin.ts";
 import { jobReportForm, type AdminHeaderMeta } from "./admin-suite.ts";
 import type { OwnerView } from "./admin.ts";
@@ -192,6 +193,15 @@ function shell(options: {
 </html>`;
 }
 
+function publicationHtml(parts: ReturnType<typeof displayPublication>, detail = false): string {
+  const { label, prefix, date, qualifier, age, unit, approximate, bound } = parts;
+  const value = date
+    ? prefix + `<span class="publication-date">${escapeHtml(date)}</span>${qualifier}` +
+      `<span class="publication-age" data-unit="${unit}"${approximate ? " data-approximate" : ""}${bound ? " data-bound" : ""}>${age}</span>`
+    : qualifier;
+  return detail ? value : `<span class="publication">${label} ${value}</span>`;
+}
+
 function lastCheckedNote(job: PreviewJob): string {
   const text = checkedLabel(checkedAge(job.lastCheckedAt));
   return text ? `<p class="meta last-checked">${text}</p>` : "";
@@ -215,10 +225,11 @@ function jobCard(job: PreviewJob, href: string, selected: boolean, match?: Brows
     + (note ? `<p class="meta fact-note match-information" data-browse-match>${escapeHtml(note)}</p>` : "");
   const years = match?.experienceUnverified && job.experienceMin === null && job.experienceMax === null
     ? "" : ` · ${escapeHtml(experienceLabel(job))}`;
+  const date = displayPublication(job);
   return `<a class="card" href="${escapeHtml(href)}" data-location="${escapeHtml(locationLabel(job))}" data-years="${escapeHtml(experienceLabel(job))}"${selected ? ' aria-current="page"' : ""}>
     <p class="meta">${escapeHtml(job.company)}</p>
     <h2>${escapeHtml(job.title)}</h2>
-    <p class="meta">${escapeHtml(locationLabel(job))}${years} · ${escapeHtml(postedLabel(job.postedAt))}</p>
+    <p class="meta">${escapeHtml(locationLabel(job))}${years} · ${publicationHtml(date)}</p>
     ${lastCheckedNote(job)}
     <div class="chips">${score}${chips}</div>
     ${notes}
@@ -593,8 +604,8 @@ export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: 
   const workMode = "workMode" in job ? job.workMode : null;
   const work = workMode === "remote" ? "Remote" : workMode === "hybrid" ? "Hybrid" : workMode === "onsite" ? "On-site" : "";
   const workFact = work ? `<div><dt>Work mode</dt><dd>${work}${"workModeFromDescription" in job && job.workModeFromDescription ? '<span class="fact-note">From the description</span>' : ""}</dd></div>` : "";
-  const date = postedLabel(job.postedAt);
-  const posted = date.startsWith("Posted ") && date !== "Posted date not stated" ? `<div><dt>Posted</dt><dd>${escapeHtml(date.slice(7))}</dd></div>` : "";
+  const date = displayPublication(job);
+  const posted = `<div><dt>${escapeHtml(date.label)}</dt><dd>${publicationHtml(date, true)}</dd></div>`;
   const fresher = fresherLabel(job);
   const level = job.fresherTier === "fresher" ? "Fresher" : "Early career";
   const fresherFact = fresher === null ? "" : `<div class="fresher-fact"><dt>Experience level</dt><dd>${level}<span class="fact-note">${escapeHtml(fresher)}</span></dd></div>`;

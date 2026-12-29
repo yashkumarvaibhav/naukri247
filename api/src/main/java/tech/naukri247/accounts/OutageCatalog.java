@@ -51,6 +51,8 @@ final class OutageCatalog {
   private static final Instant FIRST = Instant.parse("0001-01-01T00:00:00Z");
   private static final Instant END = Instant.parse("+10000-01-01T00:00:00Z");
   private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
+  private static final Pattern EDIT_SOURCE =
+      Pattern.compile(Publication.EDIT_SOURCE, Pattern.CASE_INSENSITIVE);
   private static final Pattern ID = Pattern.compile("[1-9][0-9]{0,18}");
   private static final Pattern UTC =
       Pattern.compile(
@@ -62,11 +64,14 @@ final class OutageCatalog {
   private static final JsonMapper JSON = JsonMapper.builder().build();
   private static final Logger LOG = LoggerFactory.getLogger(OutageCatalog.class);
   private static final String EXPORT_SQL =
-      """
-      SELECT id,title,company,domains,apply_url,posted_at,locations,
-             experience_min,experience_max,last_checked_at
-      FROM jobs.published_jobs WHERE NOT resolved_tech ORDER BY listed_at DESC, id DESC LIMIT ?
-      """;
+      "SELECT id,title,company,domains,apply_url,locations,experience_min,experience_max,"
+          + "last_checked_at,"
+          + Publication.COLUMNS
+          + " FROM jobs.published_jobs"
+          + Publication.JOIN
+          + " WHERE NOT resolved_tech"
+          + Publication.ORDER
+          + " LIMIT ?";
   private static final String HOLD_REVISION_SQL =
       "SELECT revision FROM jobs.published_hold_revision";
   private static final String PUBLICATION_FENCE = "publication-fence";
@@ -81,7 +86,12 @@ final class OutageCatalog {
   private record Fence(long revision, String digest) {}
 
   record Copy(
-      Instant refreshedAt, String digest, byte[] payload, Map<Long, Instant> confirmations) {}
+      Instant refreshedAt,
+      String digest,
+      byte[] payload,
+      Map<Long, Instant> confirmations,
+      byte[] legacyPayload,
+      String legacyDigest) {}
 
   private record Export(byte[] payload, long holdRevision) {}
 
@@ -92,6 +102,7 @@ final class OutageCatalog {
       List<String> domains,
       String applyUrl,
       String postedAt,
+      Publication publication,
       List<String> locations,
       Integer experienceMin,
       Integer experienceMax,
@@ -165,9 +176,16 @@ final class OutageCatalog {
     // publication revision is still zero. A later revision withholds it.
     boolean legacy = revision == 0 && fence == null;
     boolean holdMoved = current != null && !legacy && stamped != revision;
+    boolean upgrade =
+        current != null
+            && current.legacyPayload() == current.payload()
+            && !current.confirmations().isEmpty()
+            && current.refreshedAt().equals(refreshedAt);
     if (refreshedAt == null
-        || (current != null && !refreshedAt.isAfter(current.refreshedAt()) && !holdMoved))
-      return null;
+        || (current != null
+            && !refreshedAt.isAfter(current.refreshedAt())
+            && !holdMoved
+            && !upgrade)) return null;
     if (refreshedAt.isAfter(Instant.now())) throw new IllegalArgumentException("future refresh");
 
     try (var stream = sql.queryForStream(EXPORT_SQL, (rs, row) -> savedJob(rs), MAX_JOBS + 1)) {
@@ -234,7 +252,7 @@ final class OutageCatalog {
     long id = row.getLong("id");
     List<String> domains = Jobs.domains(row.getArray("domains"));
     Instant checked = timestamp(row, "last_checked_at");
-    Instant posted = timestamp(row, "posted_at");
+    Instant posted = timestamp(row, "posting");
     return new SavedJob(
         Long.toString(id),
         catalogText(row.getString("title"), 300, "Untitled role"),
@@ -242,6 +260,7 @@ final class OutageCatalog {
         domains,
         applyUrl(row.getString("apply_url")),
         posted == null ? null : posted.toString(),
+        Publication.read(row),
         catalogLocations(row.getArray("locations")),
         Jobs.year(row.getObject("experience_min", Integer.class)),
         Jobs.year(row.getObject("experience_max", Integer.class)),
@@ -459,7 +478,7 @@ final class OutageCatalog {
     var confirmations = new HashMap<Long, Instant>();
     for (JsonNode row : rows) {
       if (!row.isObject()
-          || row.size() != 10
+          || row.size() != (row.has("publication") ? 11 : 10)
           || !ID.matcher(row.path("id").asText()).matches()
           || !row.path("id").isTextual()
           || !validText(row.path("title"), 300)
@@ -481,13 +500,78 @@ final class OutageCatalog {
       if (!locations.isArray() || locations.size() > 20) throw invalidRow();
       for (JsonNode location : locations) if (!validText(location, 120)) throw invalidRow();
       if (!row.path("postedAt").isNull()) wireTime(row.path("postedAt"));
+      if (row.has("publication"))
+        validatePublication(row.path("publication"), row.path("postedAt"));
       var checked = row.path("lastCheckedAt");
       Instant confirmed = checked.isNull() ? null : wireTime(checked);
       if (confirmations.containsKey(id) || (confirmed != null && confirmed.isAfter(exportedAt)))
         throw invalidRow();
       confirmations.put(id, confirmed);
     }
-    return new Copy(refreshedAt, digest, bytes, Collections.unmodifiableMap(confirmations));
+    // Old Workers reject additional row keys. Derive their representation only after
+    // validating the complete fenced payload, and cache it with that same digest.
+    boolean extended = false;
+    for (JsonNode row : rows) {
+      if (row.has("publication")) {
+        ((tools.jackson.databind.node.ObjectNode) row).remove("publication");
+        extended = true;
+      }
+    }
+    byte[] legacy = extended ? JSON.writeValueAsBytes(root) : bytes;
+    return new Copy(
+        refreshedAt,
+        digest,
+        bytes,
+        Collections.unmodifiableMap(confirmations),
+        legacy,
+        extended ? digest(legacy) : digest);
+  }
+
+  static void validatePublication(JsonNode fact, JsonNode posted) {
+    String kind = fact.path("kind").asText();
+    String source = fact.path("source").asText();
+    String precision = fact.path("precision").asText();
+    String value = fact.path("value").asText();
+    boolean approximate = fact.path("approximate").asBoolean();
+    boolean period = precision.equals("year") || precision.equals("month");
+    boolean timestamp = kind.equals("posted") && !approximate && !period;
+    if (!fact.isObject()
+        || fact.size() != 5
+        || !validText(fact.path("source"), 256)
+        || EDIT_SOURCE.matcher(source).find()
+        || !fact.path("value").isTextual()
+        || value.startsWith("0000")
+        || !fact.path("approximate").isBoolean()
+        || !Set.of("posted", "online_since", "first_seen").contains(kind)
+        || kind.equals("first_seen") != source.equals("first_seen_at")
+        || (kind.equals("first_seen") && (approximate || !precision.equals("instant")))
+        || (kind.equals("online_since")
+            && !approximate
+            && !Set.of("day", "instant").contains(precision))
+        || (approximate && Set.of("instant", "unknown").contains(precision))
+        || (precision.equals("week") && !approximate)
+        || timestamp == posted.isNull()) throw invalidRow();
+    switch (precision) {
+      case "year" -> {
+        if (!value.matches("[0-9]{4}")) throw invalidRow();
+      }
+      case "month" -> {
+        if (!value.matches("[0-9]{4}-(0[1-9]|1[0-2])")) throw invalidRow();
+      }
+      case "instant", "day", "week", "unknown" -> {
+        if (value.length() != 10) throw invalidRow();
+        var day = java.time.LocalDate.parse(value);
+        if (timestamp) {
+          var at = wireTime(posted);
+          var expected =
+              precision.equals("day")
+                  ? at.atOffset(java.time.ZoneOffset.UTC).toLocalDate()
+                  : Jobs.istDay(at);
+          if (!day.equals(expected)) throw invalidRow();
+        }
+      }
+      default -> throw invalidRow();
+    }
   }
 
   private static boolean validText(JsonNode value, int limit) {

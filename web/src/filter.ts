@@ -1,3 +1,4 @@
+import { validPostingTime, validPublication } from "./publication.ts";
 import { JOB_TYPES } from "./types.ts";
 import type { Field, JobQuery, JobType, PreviewJob, QueryResult, TypeFilter } from "./types.ts";
 
@@ -103,12 +104,32 @@ export function jobsHref(query: JobQuery, patch: Partial<JobQuery> = {}): string
   return search === "" ? "/jobs" : `/jobs?${search}`;
 }
 
+// Compare UTC timestamps without dropping PostgreSQL microseconds. Period prefixes
+// sort below more specific evidence from the same period, as in Publication.ORDER.
+function evidenceKey(job: PreviewJob): string {
+  // A ten-field row can retain an edit clock. Rank only evidence that agrees
+  // with the nullable saved timestamp, using the same checks as the label.
+  const postedAt = job.postedAt ?? null;
+  if ((postedAt !== null && !validPostingTime(postedAt)) || !validPublication(job.publication, postedAt)) return "";
+  if (postedAt === null) return "0" + job.publication.value;
+  // Normalize the whole second only. Date would truncate an offset instant's
+  // fractional part to milliseconds before comparing it with a UTC timestamp.
+  const second = postedAt.endsWith("Z") ? postedAt.slice(0, 19)
+    : new Date(postedAt).toISOString().slice(0, 19);
+  const fraction = /\.(\d+)/.exec(postedAt)?.[1] ?? "";
+  return "1" + second + "." + fraction.padEnd(9, "0");
+}
+
 export function compareJobs(a: PreviewJob, b: PreviewJob): number {
-  const aPosted = a.postedAt ?? "";
-  const bPosted = b.postedAt ?? "";
-  if (aPosted !== bPosted) return aPosted < bPosted ? 1 : -1;
-  if (a.id !== b.id) return a.id < b.id ? -1 : 1;
-  return 0;
+  return compareOrder(a, b, evidenceKey(a), evidenceKey(b));
+}
+
+function compareOrder(a: PreviewJob, b: PreviewJob, left: string, right: string): number {
+  if (left !== right) return left < right ? 1 : -1;
+  if (a.id === b.id) return 0;
+  if (/^\d+$/.test(a.id) && /^\d+$/.test(b.id))
+    return b.id.length - a.id.length || (a.id < b.id ? 1 : -1);
+  return a.id < b.id ? -1 : 1;
 }
 
 function matchesText(job: PreviewJob, text: string): boolean {
@@ -142,11 +163,12 @@ function matches(job: PreviewJob, query: JobQuery): boolean {
 export function queryJobs(jobs: readonly PreviewJob[], query: JobQuery, pageSize = PAGE_SIZE): QueryResult {
   if (query.yearsInvalid) return { total: 0, page: 1, pageCount: 1, jobs: [], problem: "years" };
   if (query.orderInvalid) return { total: 0, page: 1, pageCount: 1, jobs: [], problem: "order" };
-  const matched = jobs.filter((job) => matches(job, query));
-  matched.sort(compareJobs);
+  // Validate each matching row once, even when sorting the full saved catalog.
+  const matched = jobs.filter((job) => matches(job, query)).map(job => ({ job, key: evidenceKey(job) }));
+  matched.sort((a, b) => compareOrder(a.job, b.job, a.key, b.key));
   const pageCount = Math.max(1, Math.ceil(matched.length / pageSize));
   const start = (query.page - 1) * pageSize;
-  const pageJobs = start >= matched.length ? [] : matched.slice(start, start + pageSize);
+  const pageJobs = matched.slice(start, start + pageSize).map(entry => entry.job);
   return { total: matched.length, page: query.page, pageCount, jobs: pageJobs, problem: "none" };
 }
 

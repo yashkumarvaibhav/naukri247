@@ -381,10 +381,11 @@ final class MatchingJobs {
   /** {@code text} is the full version of the text the points belong to. */
   record Ranked(long id, byte score, int band, JobVectors.Signal signal, long text) {}
 
-  /** Feed candidates in SQL order (listed_at DESC, id DESC) before the stable sort. */
+  /**
+   * Feed candidates in SQL order (publication evidence, then descending ID) before the stable sort.
+   */
   static final class Ranking {
-    private final Matching scorer;
-    private final Matching.PreparedSkills prepared;
+    private final Matching.RankingScorer scorer;
     private final MatchingFilters inputs;
     private final JobVectors.Points points;
     private final List<Ranked> ranked = new ArrayList<>();
@@ -396,8 +397,7 @@ final class MatchingJobs {
         Matching.PreparedSkills prepared,
         MatchingFilters inputs,
         JobVectors.Points points) {
-      this.scorer = scorer;
-      this.prepared = prepared;
+      this.scorer = scorer.new RankingScorer(prepared, inputs.search());
       this.inputs = inputs;
       this.points = points;
     }
@@ -405,7 +405,7 @@ final class MatchingJobs {
     void add(Matching.JobOpening opening, long text) {
       var query = inputs.search();
       var moved = JobVectors.Signal.of(points, opening.id(), text);
-      var score = scorer.scorePrepared(prepared, query, opening, moved);
+      var score = scorer.score(opening, moved);
       if (query.minimumMatchPercent() != null && score.score() < query.minimumMatchPercent())
         return;
       int band = Matching.bandRank(score.band());

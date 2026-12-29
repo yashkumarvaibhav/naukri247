@@ -16,6 +16,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.LongStream;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,6 +50,42 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   static void seed() throws Exception {
     try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"))) {
       JobSeed.seed(c);
+    }
+  }
+
+  @Test
+  void candidateScanReusesRepeatedArrayValuesAndPreservesPerJobFacts() {
+    // Seed jobs include changing skills, an empty location and seven Gurugram rows
+    // with different dates and experience. Compare against independent point reads.
+    Long[] ids = LongStream.rangeClosed(9014, 9024).boxed().toArray(Long[]::new);
+    try {
+      for (String mode : List.of("off", "on")) {
+        matchingRead.configureReady(mode);
+        for (boolean combined : List.of(false, true)) {
+          var expected = matchingRead.browseOpenings(ids, combined, combined);
+          var where = new MatchingJobsRead.Where(combined);
+          where.and("id BETWEEN 9014 AND 9024");
+          var rows = new HashMap<Long, MatchingJobsRead.BrowseOpening>();
+          var batch =
+              matchingRead.candidates(
+                  where,
+                  ids.length,
+                  combined,
+                  (job, text) ->
+                      assertNull(
+                          rows.put(job.id(), new MatchingJobsRead.BrowseOpening(job, text))));
+          assertFalse(batch.narrowed());
+          assertEquals(ids.length, expected.size());
+          assertEquals(ids.length, rows.size());
+          for (var row : expected) assertEquals(row, rows.get(row.opening().id()));
+          // JobOpening copies each list but retains the decoded, already trimmed strings.
+          String city = rows.get(9018L).opening().locations().getFirst();
+          assertEquals("Gurugram", city);
+          assertSame(city, rows.get(9019L).opening().locations().getFirst(), mode);
+        }
+      }
+    } finally {
+      matchingRead.configureReady("off");
     }
   }
 
@@ -122,6 +159,68 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void literalPeriodSurvivesTrackerAndUpgradeOfTheOldCopy(@TempDir Path state) throws Exception {
+    Files.setPosixFilePermissions(
+        state, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+    var catalog = new OutageCatalog(dataSource, manager, true, state.toString());
+    var refresh = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(30);
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var sql = c.createStatement()) {
+      try {
+        sql.execute("DELETE FROM jobs.crawl_runs WHERE notes = 'outage-fixture'");
+        putCatalogRefresh(c, refresh, true);
+        assertTrue(catalog.refresh());
+        var old = catalog.latest();
+        // Recreate the strict ten-field file the old API wrote, including its own fence.
+        var fence = state.resolve("publication-fence");
+        String revision = Files.readAllLines(fence).getFirst();
+        Files.writeString(fence, revision + "\n" + old.legacyDigest() + "\n");
+        Files.writeString(
+            state.resolve(OutageCatalog.FILE),
+            old.legacyDigest() + "\n" + new String(old.legacyPayload(), StandardCharsets.UTF_8));
+        catalog.cached = null;
+        assertArrayEquals(old.legacyPayload(), catalog.latest().payload());
+
+        sql.execute(
+            """
+            UPDATE jobs.jobs SET date_fact=
+              '{"kind":"posted","source":"datePosted","date":"2026-09","precision":"month","approximate":false}'
+            WHERE id=9008
+            """);
+        var detail = json("/api/jobs/9008");
+        assertNull(detail.get("postedAt"));
+        var fact = (Map<?, ?>) detail.get("publication");
+        assertEquals("2026-09", fact.get("value"));
+        assertEquals(false, fact.get("approximate"));
+        assertEquals(fact, jobs(json("/api/jobs?q=Razorpay")).getFirst().get("publication"));
+        tracker.act(token, "9008", Profiles.JSON.readTree("{\"action\":\"save\"}"));
+        var entry = tracker.list(token).getFirst();
+        var period = new Publication("posted", "datePosted", "2026-09", "month", false);
+        assertEquals(period, entry.get("publication"));
+        assertEquals(period, tracker.entry(token, (UUID) entry.get("id")).get("publication"));
+
+        assertTrue(catalog.refresh());
+        var upgraded = new OutageCatalog(dataSource, manager, true, state.toString()).latest();
+        assertEquals(refresh, upgraded.refreshedAt());
+        var body = JSONObjectUtils.parse(new String(upgraded.payload(), StandardCharsets.UTF_8));
+        assertEquals(24, jobs(body).size());
+        var row =
+            jobs(body).stream().filter(j -> "9008".equals(j.get("id"))).findFirst().orElseThrow();
+        assertEquals(fact, row.get("publication"));
+        assertNull(row.get("postedAt"));
+        var legacy =
+            JSONObjectUtils.parse(new String(upgraded.legacyPayload(), StandardCharsets.UTF_8));
+        assertEquals(24, jobs(legacy).size());
+        assertTrue(jobs(legacy).stream().noneMatch(j -> j.containsKey("publication")));
+        assertFalse(catalog.refresh());
+      } finally {
+        sql.execute("UPDATE jobs.jobs SET date_fact=NULL WHERE id=9008");
+        sql.execute("DELETE FROM jobs.crawl_runs WHERE notes = 'outage-fixture'");
+      }
+    }
+  }
+
+  @Test
   void savedCatalogAdvancesOnlyAfterCompleteQualifyingExports(@TempDir Path state)
       throws Exception {
     Files.setPosixFilePermissions(
@@ -167,6 +266,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
               "domains",
               "applyUrl",
               "postedAt",
+              "publication",
               "locations",
               "experienceMin",
               "experienceMax",
@@ -455,7 +555,25 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         request.cookie(new Cookie("__Host-naukri247_session", token));
         var response = mvc.perform(request).andReturn().getResponse();
         assertEquals(200, response.getStatus(), response.getContentAsString());
+        assertArrayEquals(testCatalog.latest().legacyPayload(), response.getContentAsByteArray());
+        assertFalse(response.getContentAsString().contains("\"publication\""));
+        assertEquals(
+            testCatalog.latest().legacyDigest(), response.getHeader("X-Naukri247-Snapshot-SHA256"));
+        // The intermediate Worker expected UTC days and rejected unrounded periods.
+        var prior = MockMvcRequestBuilders.get("/api/jobs/outage/catalog");
+        prior.cookie(new Cookie("__Host-naukri247_session", token));
+        prior.header("X-Naukri247-Publication", "1");
+        var fallback = mvc.perform(prior).andReturn().getResponse();
+        assertEquals(200, fallback.getStatus());
+        assertArrayEquals(testCatalog.latest().legacyPayload(), fallback.getContentAsByteArray());
+        assertEquals(
+            testCatalog.latest().legacyDigest(), fallback.getHeader("X-Naukri247-Snapshot-SHA256"));
+        request.header("X-Naukri247-Publication", "2");
+        response = mvc.perform(request).andReturn().getResponse();
+        assertEquals(
+            testCatalog.latest().digest(), response.getHeader("X-Naukri247-Snapshot-SHA256"));
         assertArrayEquals(testCatalog.latest().payload(), response.getContentAsByteArray());
+        assertTrue(response.getContentAsString().contains("\"publication\""));
         assertEquals(401, get("/api/jobs/outage/catalog", null).statusCode());
         assertEquals(200, get("/api/auth/me", token).statusCode());
         assertEquals("hidden", testTracker.act(token, "9001", hide).get("visibility"));
@@ -1041,6 +1159,50 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void publicationGrantsAreColumnOnly() throws Exception {
+    String verify = Files.readString(Path.of("verify-publication-role.sql"));
+    db.execute(verify);
+    for (String relation :
+        List.of(
+            "legacy_source_dates",
+            "legacy_job_dates",
+            "job_date_basis",
+            "creation_day_counts",
+            "expired_creation_counts",
+            "creation_clusters",
+            "publication_undo")) {
+      assertEquals(
+          false,
+          db.queryForObject(
+              "SELECT has_any_column_privilege(current_user,?::regclass,'SELECT')",
+              Boolean.class,
+              "jobs." + relation),
+          relation);
+    }
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"))) {
+      JobSeed.publicationAccess(c, false);
+      try {
+        assertThrows(DataAccessException.class, () -> db.execute(verify));
+        assertEquals(503, get("/api/jobs/9008", token).statusCode());
+        assertEquals(200, get("/api/jobs/9008/preview", null).statusCode());
+      } finally {
+        JobSeed.publicationAccess(c, true);
+      }
+      db.execute(verify);
+    }
+  }
+
+  @Test
+  void discoveryIsEvidenceEvenWithoutAPosting() throws Exception {
+    var detail = json("/api/jobs/9008");
+    assertNull(detail.get("postedAt"));
+    assertEquals("first_seen", ((Map<?, ?>) detail.get("publication")).get("kind"));
+    assertEquals("first_seen_at", ((Map<?, ?>) detail.get("publication")).get("source"));
+    assertEquals(
+        "legacy.posted_at", ((Map<?, ?>) json("/api/jobs/9015").get("publication")).get("source"));
+  }
+
+  @Test
   void newestFirstCursorPagesOfTwentyAndHiddenRows() throws Exception {
     var first = json("/api/jobs");
     assertEquals(24L, ((Number) first.get("total")).longValue());
@@ -1074,6 +1236,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
             "experienceMax",
             "jobType",
             "postedAt",
+            "publication",
             "fresherFriendly",
             "fresherReason",
             "fresherTier",
@@ -1082,9 +1245,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals("internship", card.get("jobType"));
     assertEquals("2026-11-05T06:00:00Z", card.get("postedAt"));
     assertEquals(List.of("Bengaluru"), card.get("locations"));
-    // Data Analyst has no posted date and sorts by when we first saw it (2026-10-20).
-    assertEquals("9008", slugs(first).get(10));
-    assertEquals(List.of("9012", "9011", "9010", "9009"), slugs(second));
+    assertEquals(List.of("9011", "9010", "9009", "9008"), slugs(second));
+    assertEquals(slugs(first), slugs(json("/api/jobs?after=1793858400000000_9015")));
   }
 
   @Test
@@ -1130,6 +1292,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
             FROM jobs.jobs CROSS JOIN generate_series(1, 23) AS n WHERE id = 9015
             """);
         JobSeed.confirmFixtures(c, 9101, 9123);
+        s.executeUpdate(
+            "UPDATE jobs.jobs SET posted_at='2020-01-02' WHERE id BETWEEN 9115 AND 9123");
         JobSeed.analyzePublishedJobs(c);
         db.execute("ANALYZE app.job_actions");
         String filter = "/api/jobs?fresher=1&type=internship&q=cursor+fixture";
@@ -1240,6 +1404,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
             "experienceMax",
             "jobType",
             "postedAt",
+            "publication",
             "fresherFriendly",
             "fresherReason",
             "fresherTier",
@@ -1711,6 +1876,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
                 + " AND c.relkind='S' AND has_sequence_privilege(current_user, c.oid,"
                 + " 'USAGE,SELECT,UPDATE')) OR EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n"
                 + " ON n.oid=p.pronamespace WHERE n.nspname='jobs'"
+                + " AND p.oid <> 'jobs.creation_day_threshold()'::regprocedure"
                 + " AND p.oid <> 'jobs.prune_job_closures(timestamptz)'::regprocedure"
                 + " AND has_function_privilege(current_user, p.oid, 'EXECUTE'))",
             Boolean.class));

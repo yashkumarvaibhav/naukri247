@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import test from "node:test";
+import { validPublication } from "./publication.ts";
 import { parseJobQuery, queryJobs } from "./filter.ts";
 import { handleRequest, jobSignInReturn, renderFailure, safeAdminNext, safeListReturn, safeNext, safeJobNext } from "./http.ts";
 import { EMPTY_FILTERS_MESSAGE, FOOTER_DISCLAIMER } from "./render.ts";
@@ -107,6 +108,21 @@ async function text(response: Response): Promise<string> {
   return response.text();
 }
 
+// The tracker and ranked clients inline the edit-source validator. Exempt only
+// that function inside the Worker script, preserving checks on copy and attributes.
+function assertNoUpdateClaim(html: string): void {
+  const markup = html.replace(/<script nonce="[^"]+">[\s\S]*?<\/script>/g,
+    script => script.replaceAll(validPublication.toString(), ""));
+  assert.doesNotMatch(markup, /updated/i);
+}
+
+test("the inline edit validator cannot mask a visible update claim", () => {
+  const script = `<script nonce="fixture">${validPublication.toString()}</script>`;
+  assertNoUpdateClaim(script);
+  assert.throws(() => assertNoUpdateClaim(script + "<p>Updated today</p>"), assert.AssertionError);
+  assert.throws(() => assertNoUpdateClaim('<span aria-label="Updated"></span>' + script), assert.AssertionError);
+});
+
 test("pages leave the export log, crawl log, and file hash off the screen", async () => {
   for (const path of ["/", "/jobs", "/jobs/soft-paypal"]) {
     const body = await text(await get(path));
@@ -117,7 +133,7 @@ test("pages leave the export log, crawl log, and file hash off the screen", asyn
     assert.equal(body.includes("Public preview"), false);
     assert.equal(body.includes("/ snapshot"), false);
     assert.equal(body.includes("last refresh"), false);
-    assert.equal(body.toLowerCase().includes("updated"), false);
+    assertNoUpdateClaim(body);
   }
 });
 
@@ -334,7 +350,7 @@ test("live list: job type filter and badge, API query, cursor pages, no saved-li
   assert.match(body, /<input type="radio" name="type" value="internship" checked> Internship/);
   assert.match(body, /<input type="radio" name="type" value="full-time"> Full-time/);
   assert.match(body, /<h1 class="page-title">Browse jobs<\/h1>/);
-  assert.equal(body.toLowerCase().includes("updated"), false);
+  assertNoUpdateClaim(body);
   assert.equal(body.includes('class="notice"'), false);
   const all = await text(await get("/jobs"));
   assert.match(all, /Showing 1–14 of 14/);
@@ -790,6 +806,7 @@ test("the private catalog uses export age and reevaluates seven IST days across 
       reads++;
       assert.equal(new Headers(init?.headers).get("cookie"), unitCookie);
       assert.equal(init?.cache, "no-store");
+      assert.equal(new Headers(init?.headers).get("x-naukri247-publication"), "2");
       const response = outageResponse(payload);
       // Fetch exposes the decoded body while the headers can still describe the wire encoding.
       response.headers.set("content-encoding", "gzip");
@@ -1610,6 +1627,90 @@ test("bounded outage lists identify a subset only on saved pages", async () => {
       assert.equal((await response.text()).includes("only the newest jobs that fit"), partial === true);
     }
   }
+});
+
+test("server HTML distinguishes an old clock from evidenced posting before any scripts run", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-29T12:00:00Z") });
+  const exported = "2026-12-29T10:00:00Z";
+  const raw = { ...outageRows("2026-12-24T12:00:00Z")[0]!, postedAt: "2026-12-14T18:30:00Z" };
+  const publication = { kind: "posted", precision: "unknown", source: "legacy.posted_at", value: "2026-12-15", approximate: false };
+  for (const saved of [false, true]) for (const evidenced of [false, true]) {
+    const row = evidenced ? { ...raw, publication } : raw;
+    const live = { ...row, slug: row.id };
+    const upstream: typeof fetch = async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      if (path === OUTAGE_CATALOG_PATH) return outageResponse(outagePayload(exported, [row]));
+      if (path === "/api/jobs" || path === "/api/jobs/9001") {
+        if (saved) return new Response(null, { status: 503 });
+        return Response.json(path === "/api/jobs" ? { jobs: [live], total: 1 } : live);
+      }
+      return apiFetch(input, init);
+    };
+    for (const path of ["/jobs", "/jobs/9001", "/jobs/9001?layout=job"]) {
+      const response = await get(path, "", upstream);
+      assert.equal(response.status, 200);
+      const html = (await response.text()).replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "");
+      const card = html.match(/<a class="card"[^>]*>[\s\S]*?<\/a>/)?.[0];
+      const panel = html.match(/<aside id="job-panel"[\s\S]*?<\/aside>/)?.[0];
+      assert.equal(Boolean(card), !path.includes("layout=job"), path);
+      assert.equal(Boolean(panel), path !== "/jobs", path);
+      assert.equal(html.includes("saved list, updated 2 hours ago"), saved);
+      for (const block of [card, panel]) {
+        if (!block) continue;
+        assert.match(block, /Last checked 5 days ago/);
+        const plain = block.replace(/<[^>]*>/g, "");
+        if (evidenced) assert.match(plain, /Posted ?2026-12-15 · 14 days ago/);
+        else {
+          assert.match(plain, /Date ?unavailable/);
+          assert.doesNotMatch(block, /publication-age|publication-date|2026-12-1[45]|Posted/);
+        }
+      }
+    }
+  }
+});
+
+test("a jobs outage orders mixed v1 rows before slicing the saved list and detail side list", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-29T12:00:00Z") });
+  const exported = "2026-12-29T10:00:00Z";
+  const raw = { ...outageRows(exported)[0]!, postedAt: "2026-12-14T18:30:00.123456Z" };
+  const day = { kind: "posted", precision: "day", source: "datePosted", value: "2026-12-10", approximate: false } as const;
+  const rows = [
+    raw,
+    { ...raw, id: "2", postedAt: exported },
+    { ...raw, id: "10", postedAt: null },
+    { ...raw, id: "11", postedAt: null, publication: { ...day, precision: "month", value: "2026-12" } },
+    { ...raw, id: "12", postedAt: null, publication: { ...day, kind: "first_seen", source: "first_seen_at",
+      precision: "instant", value: "2026-12-28" } },
+    ...Array.from({ length: 18 }, (_, i) => ({ ...raw, id: String(20 + i),
+      postedAt: "2026-12-10T00:00:00Z", publication: day })),
+    { ...raw, id: "1", lastCheckedAt: "2026-12-24T12:00:00Z",
+      publication: { ...day, source: "legacy.posted_at", precision: "unknown", value: "2026-12-15" } },
+  ];
+  const payload = outagePayload(exported, rows);
+  const parsed = parseOutageCatalog(payload, Date.now());
+  assert.equal(parsed.jobs[0]!.postedAt, raw.postedAt);
+  assert.equal(parsed.jobs[0]!.publication, undefined);
+  assert.equal(parsed.jobs.at(-1)!.postedAt, raw.postedAt);
+  const down = jobsAnswer(503);
+  const upstream: typeof fetch = async (input, init) => new URL(String(input)).pathname === OUTAGE_CATALOG_PATH
+    ? outageResponse(payload) : down(input, init);
+  const read = async (path: string) => {
+    const response = await get(path, "", upstream);
+    assert.equal(response.status, 200);
+    const html = (await response.text()).replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "");
+    assert.match(html, /saved list, updated 2 hours ago/);
+    return [...html.matchAll(/<a class="card" href="\/jobs\/(\d+)\?[^>]*>[\s\S]*?<\/a>/g)]
+      .map(match => ({ id: match[1], text: match[0].replace(/<[^>]*>/g, "") }));
+  };
+  const first = await read("/jobs");
+  const second = await read("/jobs?page=2");
+  assert.deepEqual(first.map(c => c.id), ["1", ...Array.from({ length: 18 }, (_, i) => String(37 - i)), "12"]);
+  assert.deepEqual(second.map(c => c.id), ["11", "9001", "10", "2"]);
+  assert.match(first[0]!.text, /Posted ?2026-12-15/);
+  assert.match(first[19]!.text, /First seen by us ?2026-12-28/);
+  assert.match(second[0]!.text, /Posted ?2026-12 ·/);
+  for (const card of second.slice(1)) assert.match(card.text, /Date ?unavailable/);
+  assert.deepEqual(await read("/jobs/1"), first);
 });
 
 test("a subset still requires a complete, counted envelope within the row limit", () => {

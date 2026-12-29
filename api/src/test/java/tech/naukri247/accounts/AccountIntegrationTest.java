@@ -587,8 +587,14 @@ class AccountIntegrationTest {
     new Browser().signup(username, email);
   }
 
+  @BeforeAll
+  static void publicationGrant() throws Exception {
+    JobsIntegrationSupport.grantDates();
+  }
+
   @AfterAll
-  static void close() {
+  static void close() throws Exception {
+    JobsIntegrationSupport.revokeDates();
     provider.close();
   }
 

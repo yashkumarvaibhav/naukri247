@@ -43,7 +43,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       "method":"employer-median nearest-rank middle half","evidence_date":"2026-12-02",
       "evidence_employers":39,"evidence_posts":100}}
       """;
-  private static final String TWENTY_THOUSAND =
+  private static final String SYNTHETIC_JOBS =
       """
       INSERT INTO jobs.jobs
         (id, company_id, title, locations, country_codes, work_mode, job_type,
@@ -53,9 +53,10 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         CASE WHEN g <= 100003 THEN ARRAY['Pune'] ELSE ARRAY['Mumbai'] END,
         country_codes, work_mode, job_type,
         CASE WHEN g = 100003 THEN now() - interval '5 days' ELSE now() END,
-        first_seen_at, description_hash, content_hash, domains, subdomains, seniority, details
-      FROM jobs.jobs CROSS JOIN generate_series(100002, 120005) AS g WHERE id=100001
+        now(), description_hash, content_hash, domains, subdomains, seniority, details
+      FROM jobs.jobs CROSS JOIN generate_series(100002, %d) AS g WHERE id=100001
       """;
+  private static final String TWENTY_THOUSAND = SYNTHETIC_JOBS.formatted(120005);
 
   static final AtomicLong USERS = new AtomicLong();
   static final HttpClient HTTP = HttpClient.newHttpClient();
@@ -1037,7 +1038,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       s.executeUpdate("DELETE FROM jobs.jobs WHERE id=100001");
     }
     var second = page(alice, search(filters.replace("[\"Pune\"]", "[\"PUNE\",\"pune\"]"), next));
-    assertEquals(true, second.get("newJobsAvailable"));
+    assertEquals(false, second.get("newJobsAvailable")); // Old posting discovered today.
     assertEquals(20, slugs(second).size());
     assertEquals("100043", slugs(second).getFirst());
     assertTrue(Collections.disjoint(slugs(first), slugs(second)));
@@ -1125,6 +1126,722 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void publicationReadsDateBasisFromTheVisibilityScan() {
+    // Plan just the companion. Hidden-tech picks and creation counts legitimately
+    // have their own jobs scans, independent of the job whose dates we publish.
+    var plan =
+        db.queryForObject(
+            "EXPLAIN (VERBOSE, COSTS OFF, FORMAT JSON) " + Publication.RANKING_KEYS, String.class);
+    var scans = new ArrayList<String>();
+    publicationScans(Profiles.JSON.readTree(plan).get(0).path("Plan"), scans);
+    assertEquals(List.of("visibility + dates"), scans);
+  }
+
+  private static void publicationScans(JsonNode node, List<String> scans) {
+    if (node.has("Relation Name") && "jobs".equals(node.path("Relation Name").asString())) {
+      // A bitmap heap scan checks the domain predicate under Recheck Cond.
+      boolean visibility =
+          Stream.of("Filter", "Recheck Cond", "Index Cond")
+              .anyMatch(key -> node.path(key).toString().contains(".domains"));
+      boolean dates = node.path("Output").toString().contains(".first_seen_at");
+      if (visibility && dates) scans.add("visibility + dates");
+      else if (visibility) scans.add("visibility");
+      else if (dates) scans.add("dates");
+    }
+    for (var child : node.path("Plans")) publicationScans(child, scans);
+  }
+
+  @Test
+  void calendarEvidenceControlsBothReadersAndNotificationWindows() throws Exception {
+    var person = user(true);
+    try (var c = crawler()) {
+      for (int id = 100001; id <= 100014; id++) job(c, id, "Pune", 1, 1, GO);
+    }
+    // 18:30Z begins December 1 IST. Identical UTC midnight encodings for literal dates
+    // must not imply an exact publication time later than consent or discovery.
+    crawlerSql(
+        """
+        UPDATE jobs.jobs SET first_seen_at='2026-11-30 20:00Z',
+          posted_at=CASE
+            WHEN id=100001 THEN timestamptz '2026-12-01 00:00Z'
+            WHEN id=100002 THEN timestamptz '2026-11-30 18:29:59Z'
+            WHEN id=100003 THEN timestamptz '2026-11-30 18:30:00Z'
+            WHEN id IN (100004,100005) THEN NULL
+            WHEN id=100006 THEN timestamptz '2020-01-01 00:00Z'
+            WHEN id IN (100007,100008) THEN timestamptz '2026-11-30 21:00Z'
+            ELSE timestamptz '2026-11-30 19:00Z' END,
+          date_fact=CASE id
+            WHEN 100001 THEN '{"kind":"posted","source":"heading","precision":"day","date":"2026-12-01"}'::jsonb
+            WHEN 100003 THEN '{"kind":"posted","source":"publishedAt","precision":"instant"}'::jsonb
+            WHEN 100004 THEN '{"kind":"posted","source":"datePosted","precision":"month","date":"2026-11"}'::jsonb
+            WHEN 100005 THEN '{"kind":"posted","source":"datePosted","precision":"year","date":"2025"}'::jsonb
+            WHEN 100007 THEN '{"kind":"posted","source":"publishedAt","precision":"instant"}'::jsonb
+            WHEN 100009 THEN '{"kind":"first_seen","source":"legacy.greenhouse.updated_at","precision":"instant"}'::jsonb
+            WHEN 100010 THEN '{"kind":"posted","source":"modified","precision":"instant"}'::jsonb
+            WHEN 100011 THEN '{"kind":"posted","source":"updated_at","precision":"instant"}'::jsonb
+            WHEN 100012 THEN '{"kind":"posted","source":"dateUpdated","precision":"instant"}'::jsonb
+            WHEN 100013 THEN '{"kind":"posted","source":"lastEditedAt","precision":"instant"}'::jsonb
+            WHEN 100014 THEN '{"kind":"posted","source":"wordpress.modified_gmt","precision":"instant"}'::jsonb
+          END
+        WHERE id BETWEEN 100001 AND 100014
+        """);
+    long[] ids = LongStream.rangeClosed(100001, 100014).toArray();
+    var priorDay = OffsetDateTime.parse("2026-11-30T18:29:59Z");
+    var sameDay = priorDay.plusSeconds(1);
+    var copies = new LinkedHashMap<String, Integer>();
+    try {
+      for (String mode : List.of("off", "on")) {
+        matchingRead.configureReady(mode);
+        var rows = matchingRead.page(ids, 0, new MatchingJobsRead.Where(), false);
+        assertEquals(ids.length, rows.size());
+        var days =
+            List.of("2026-12-01", "2026-11-30", "2026-12-01", "2026-11", "2025", "2020-01-01");
+        for (int i = 0; i < rows.size(); i++) {
+          var row = rows.get(i);
+          var fact = (Publication) row.card().get("publication");
+          assertEquals(i < days.size() ? days.get(i) : "2026-12-01", fact.value());
+          assertFalse(fact.approximate());
+          if (i >= days.size()) assertEquals("first_seen", fact.kind());
+          if (i == 3 || i == 4 || i >= days.size()) {
+            assertNull(row.opening().postedAt());
+            assertNull(row.card().get("postedAt"));
+          }
+        }
+        for (int daysBack : List.of(1, 3, 7, 30)) {
+          var query =
+              Matching.SearchQuery.builder()
+                  .asOf(LocalDate.of(2026, 12, 1))
+                  .postedWithinDays(daysBack)
+                  .build();
+          var where = matchingRead.filters(person.id, query, Matching.ProfileSignals.empty());
+          where.and("id BETWEEN 100001 AND 100014");
+          var selected = new ArrayList<Long>();
+          matchingRead.candidates(where, 14, false, (job, text) -> selected.add(job.id()));
+          assertEquals(List.of(100001L, 100003L, 100002L), selected);
+        }
+        assertEquals(
+            List.of(100001L, 100003L),
+            matchingRead
+                .alertCandidates(new MatchingJobsRead.Where(), priorDay, 100000, 100014, 14, false)
+                .stream()
+                .map(row -> row.opening().id())
+                .toList());
+        assertTrue(
+            matchingRead
+                .alertCandidates(new MatchingJobsRead.Where(), sameDay, 100000, 100014, 14, false)
+                .isEmpty());
+        var all = new MatchingJobsRead.Where();
+        all.and("id BETWEEN 100001 AND 100014");
+        assertFalse(matchingRead.newJobs(all, new MatchingJobsRead.Watermark(sameDay, 100000)));
+        assertTrue(matchingRead.newJobs(all, new MatchingJobsRead.Watermark(priorDay, 100000)));
+        assertFalse(matchingRead.newJobs(all, new MatchingJobsRead.Watermark(priorDay, 100014)));
+
+        // Compare every opening with the keyed reader, including edits and partial periods.
+        var ranked = new ArrayList<Long>();
+        String sql;
+        try (var gate = SqlGate.counter("JOIN publication_keys")) {
+          var batch =
+              matchingRead.candidates(
+                  all,
+                  ids.length,
+                  false,
+                  (job, text) -> {
+                    ranked.add(job.id());
+                    assertEquals(rows.get(Math.toIntExact(job.id() - 100001)).opening(), job);
+                  });
+          assertFalse(batch.narrowed());
+          assertEquals(1, gate.seen());
+          sql = gate.statement();
+        }
+        assertEquals(
+            List.of(
+                100001L, 100003L, 100002L, 100006L, 100014L, 100013L, 100012L, 100011L, 100010L,
+                100009L, 100008L, 100007L, 100004L, 100005L),
+            ranked);
+        copies.put(mode, validationCopies(sql, ids.length + 1));
+      }
+      assertEquals(Map.of("off", 1, "on", 1), copies, "date checks per candidate projection");
+    } finally {
+      matchingRead.configureReady("off");
+    }
+  }
+
+  // PostgreSQL 18 can inline accepted into both keys and each calendar component.
+  // Count its distinctive edit predicate in a single output list, not again at parent nodes.
+  private int validationCopies(String sql, int limit) {
+    return accounts.tx.execute(
+        status -> {
+          db.execute("SET LOCAL enable_nestloop = off");
+          db.execute("SET LOCAL enable_mergejoin = off");
+          return db
+              .queryForList("EXPLAIN (VERBOSE, COSTS OFF) " + sql, String.class, limit)
+              .stream()
+              .filter(line -> line.stripLeading().startsWith("Output:"))
+              .mapToInt(
+                  line ->
+                      org.springframework.util.StringUtils.countOccurrencesOf(
+                          line, Publication.EDIT_SOURCE))
+              .max()
+              .orElseThrow();
+        });
+  }
+
+  @Test
+  void publicationBeforeCapsWindowsAndAlertsOnBothProjections() throws Exception {
+    var user = user(true);
+    save(user, 0, "Go");
+    try (var c = crawler()) {
+      for (int id = 100001; id <= 100012; id++) job(c, id, "Pune", 1, 1, GO);
+    }
+    crawlerSql(
+        """
+        UPDATE jobs.jobs SET first_seen_at='2026-12-20 19:00Z',
+          posted_at=CASE WHEN id <= 100004 THEN timestamptz '2026-12-20 00:00Z'
+                       - (ARRAY[1,3,7,30])[id::int-100000] * interval '1 day'
+                     WHEN id >= 100008 THEN timestamptz '2026-12-20 18:45Z' END,
+          date_fact=CASE WHEN id>=100008 THEN
+            '{"kind":"posted","creation":true,"source":"lever.createdAt","precision":"instant"}'::jsonb
+          WHEN id=100006 THEN
+            '{"kind":"posted","source":"relative","precision":"month","date":"2026-12","approximate":true}'::jsonb
+          WHEN id=100007 THEN
+            '{"kind":"online_since","source":"bound","precision":"year","date":"2025","approximate":true}'::jsonb END
+        WHERE id BETWEEN 100001 AND 100012
+        """);
+    var mark = new MatchingJobsRead.Watermark(OffsetDateTime.parse("2026-12-20T00:00:00Z"), 100000);
+    try {
+      for (String ready : List.of("off", "on")) {
+        matchingRead.configureReady(ready);
+        int count = 0;
+        for (int days : List.of(1, 3, 7, 30)) {
+          var search =
+              Matching.SearchQuery.builder()
+                  .asOf(LocalDate.of(2026, 12, 20))
+                  .postedWithinDays(days)
+                  .build();
+          var filters = matchingRead.filters(user.id, search, Matching.ProfileSignals.empty());
+          filters.and("id BETWEEN 100001 AND 100012");
+          var ids = new ArrayList<Long>();
+          matchingRead.candidates(
+              filters,
+              12,
+              false,
+              (job, text) -> {
+                assertNotNull(job.postedAt());
+                ids.add(job.id());
+              });
+          assertEquals(LongStream.rangeClosed(100001, 100000 + ++count).boxed().toList(), ids);
+        }
+        var all = new MatchingJobsRead.Where();
+        all.and("id BETWEEN 100001 AND 100012");
+        var ids = new ArrayList<Long>();
+        assertTrue(
+            matchingRead.candidates(all, 4, false, (job, text) -> ids.add(job.id())).narrowed());
+        assertEquals(List.of(100001L, 100002L, 100003L, 100004L), ids);
+        assertFalse(matchingRead.newJobs(all, mark));
+        assertTrue(
+            matchingRead.alertCandidates(all, mark.time(), 100000, 100012, 12, false).isEmpty());
+      }
+      crawlerSql(
+          """
+          UPDATE jobs.jobs SET posted_at='2026-12-21 00:00Z',
+            date_fact='{"kind":"posted","source":"heading","precision":"day","date":"2026-12-21"}'
+          WHERE id=100008
+          """);
+      var changed = new MatchingJobsRead.Where();
+      changed.and("id=100008");
+      assertTrue(matchingRead.newJobs(changed, mark));
+      assertFalse(
+          matchingRead.newJobs(changed, new MatchingJobsRead.Watermark(mark.time(), 100012)));
+      assertTrue(
+          matchingRead.alertCandidates(changed, mark.time(), 100012, 100012, 1, false).isEmpty());
+    } finally {
+      matchingRead.configureReady("off");
+    }
+  }
+
+  @Test
+  void broadConfirmationExcludesStaleSourcesBeforeCounting() throws Exception {
+    try (var c = crawler();
+        var s = c.createStatement()) {
+      c.setAutoCommit(false);
+      try {
+        s.executeUpdate("DELETE FROM jobs.last_checked_backfill");
+        job(c, 100001, "Pune", 0, 1, STACK);
+        job(c, 100002, "Mumbai", 0, 1, STACK);
+        assertEquals(
+            1,
+            s.executeUpdate(
+                "UPDATE jobs.job_sources SET last_seen_at=now()-interval '10 days'"
+                    + " WHERE job_id=100002"));
+        for (boolean present : List.of(false, true)) {
+          if (present) s.executeUpdate("INSERT INTO jobs.last_checked_backfill DEFAULT VALUES");
+          checkBroadVisibility(s, present);
+          var failure = new IllegalStateException("interrupted measurement");
+          var thrown =
+              assertThrows(
+                  IllegalStateException.class,
+                  () -> {
+                    try (var confirmation = new BroadConfirmation(s)) {
+                      confirmation.enable();
+                      checkBroadVisibility(s, true);
+                      throw failure;
+                    }
+                  });
+          assertSame(failure, thrown);
+          assertEquals(0, thrown.getSuppressed().length);
+          assertEquals(present, hasBackfill(s));
+          checkBroadVisibility(s, present);
+        }
+      } finally {
+        c.rollback();
+      }
+    }
+  }
+
+  private static void checkBroadVisibility(Statement s, boolean confirmed) throws Exception {
+    for (String view :
+        List.of(
+            "published_jobs",
+            "published_job_dates",
+            "published_matching_jobs",
+            "published_ready_matching_jobs")) {
+      try (var rows =
+          s.executeQuery(
+              "SELECT id FROM jobs." + view + " WHERE id IN (100001,100002) ORDER BY id")) {
+        var ids = new ArrayList<Long>();
+        while (rows.next()) ids.add(rows.getLong(1));
+        assertEquals(confirmed ? List.of(100001L) : List.of(100001L, 100002L), ids, view);
+      }
+    }
+    // The marker trigger must reproject an already present job, including its IST deadline.
+    try (var row =
+        s.executeQuery(
+            """
+            SELECT r.seen_until, (s.last_seen_at AT TIME ZONE 'Asia/Kolkata')::date + 7
+            FROM jobs.ready_matching r JOIN jobs.job_sources s ON s.job_id=r.id
+            WHERE r.id=100001
+            """)) {
+      assertTrue(row.next());
+      assertEquals(confirmed ? row.getDate(2) : null, row.getDate(1));
+    }
+  }
+
+  private static boolean hasBackfill(Statement s) throws Exception {
+    try (var row = s.executeQuery("SELECT EXISTS (SELECT FROM jobs.last_checked_backfill)")) {
+      assertTrue(row.next());
+      return row.getBoolean(1);
+    }
+  }
+
+  // Register cleanup before the first write. Even a no-op INSERT would fire the statement
+  // trigger and rebuild ready_matching, so leave a pre-existing singleton untouched.
+  private record BroadConfirmation(Statement s, boolean present) implements AutoCloseable {
+    BroadConfirmation(Statement s) throws Exception {
+      this(s, hasBackfill(s));
+    }
+
+    void enable() throws Exception {
+      if (!present)
+        assertEquals(1, s.executeUpdate("INSERT INTO jobs.last_checked_backfill DEFAULT VALUES"));
+      requireBroadConfirmation(s);
+    }
+
+    @Override
+    public void close() throws Exception {
+      if (!present) assertEquals(1, s.executeUpdate("DELETE FROM jobs.last_checked_backfill"));
+      assertEquals(present, hasBackfill(s));
+    }
+  }
+
+  private static void requireBroadConfirmation(Statement s) throws Exception {
+    try (var row =
+        s.executeQuery(
+            "SELECT (SELECT count(*) FROM jobs.last_checked_backfill), complete"
+                + " FROM jobs.published_matching_status")) {
+      assertTrue(row.next());
+      assertEquals(1, row.getInt(1), "broad search requires last_checked_backfill before count");
+      assertTrue(row.getBoolean(2), "ready projection incomplete");
+    }
+  }
+
+  // RoomBenchmark's distribution and search, sharing the suite's published seed rows.
+  // Fill to the exact count without deleting other fixtures or adding a company filter.
+  @Test
+  void broadReadyPublicationBudget() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler();
+        var s = c.createStatement();
+        var confirmation = new BroadConfirmation(s)) {
+      confirmation.enable();
+      int existing =
+          db.queryForObject("SELECT count(*) FROM jobs.published_matching_jobs", Integer.class);
+      assertEquals(
+          existing,
+          db.queryForObject(
+              "SELECT count(id) FROM jobs.published_ready_matching_jobs", Integer.class));
+      int last = 100_000 - existing;
+      try {
+        job(c, 100001, "Pune", 0, 1, STACK);
+        s.executeUpdate(
+            """
+            INSERT INTO jobs.jobs(id,company_id,title,locations,country_codes,work_mode,job_type,
+              posted_at,first_seen_at,description_hash,content_hash,domains,subdomains,seniority,
+              experience_min,experience_max,details)
+            OVERRIDING SYSTEM VALUE
+            SELECT 100000+g,company_id,'Synthetic engineer '||g,
+              CASE WHEN g%%99=0 THEN ARRAY['Pune'] ELSE ARRAY['Mumbai'] END,
+              country_codes,mode,job_type,now()-g%%180 * interval '1 day',
+              first_seen_at,description_hash,content_hash,
+              CASE WHEN g%%101=0 THEN ARRAY['hardware_electronics'] ELSE domains END,
+              '{backend}','senior',(g%%50)::smallint,(g%%50+4)::smallint,
+              '{"skills_required":{"value":["golang","Java","React"]},"skills_preferred":{"value":["Docker","Python"]},"seniority":{"value":"senior","confidence":"high"}}'::jsonb ||
+              jsonb_build_object('work_mode',jsonb_build_object('value',mode,'source','api','confidence','high'))
+            FROM jobs.jobs CROSS JOIN generate_series(2,%d) g
+            CROSS JOIN LATERAL (SELECT CASE WHEN g%%100=0 THEN 'remote' ELSE 'hybrid' END AS mode) m
+            WHERE id=100001
+            """
+                .formatted(last));
+        JobSeed.confirmFixtures(c, 100002, 100000 + last);
+        JobSeed.analyzePublishedJobs(c);
+        s.execute("ANALYZE jobs.ready_matching");
+        db.execute("ANALYZE app.job_actions");
+        matchingRead.configureReady("on");
+        requireBroadConfirmation(s);
+        measureBroadReady(person.id, confirmation, existing);
+      } finally {
+        matchingRead.configureReady("off");
+        s.executeUpdate("DELETE FROM jobs.jobs WHERE id BETWEEN 100001 AND 200000");
+        s.execute("VACUUM jobs.jobs, jobs.job_sources, jobs.ready_matching");
+        JobSeed.analyzePublishedJobs(c);
+        s.execute("ANALYZE jobs.ready_matching");
+      }
+    }
+  }
+
+  private void measureBroadReady(long user, BroadConfirmation confirmation, int existing)
+      throws Exception {
+    var filters =
+        Profiles.JSON.readTree(
+            """
+            {"experienceMin":null,"experienceMax":null,"locations":[],"roles":[],"jobTypes":[],
+             "workModes":[],"remoteIndia":false,"showMore":true}
+            """);
+    var report = java.nio.file.Path.of("target/surefire-reports/publication-room.txt");
+    var result = new StringBuilder();
+    result.append(
+        db.queryForMap(
+            "SELECT version(),current_setting('jit') AS jit,"
+                + "current_setting('work_mem') AS work_mem"));
+    var times = new ArrayList<Long>();
+    MatchingJobs.Page first = null;
+    String sql;
+    var memory =
+        (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+    long allocated = memory.getCurrentThreadAllocatedBytes();
+    try (var gate =
+        SqlGate.counter("FROM jobs.published_ready_matching_jobs JOIN publication_keys")) {
+      for (int i = 0; i < 4; i++) {
+        clock.advance(Duration.ofSeconds(61));
+        long start = System.nanoTime();
+        var page = matchingJobs.search(user, filters, null);
+        times.add(millisSince(start));
+        assertEquals(i + 1, gate.seen());
+        assertEquals(100_000, page.snapshotCount());
+        assertFalse(page.narrowed());
+        assertNotNull(page.next());
+        assertEquals(Jobs.PAGE, page.jobs().size());
+        if (first == null) first = page;
+        assertEquals(first.jobs(), page.jobs());
+      }
+      sql = gate.statement();
+    }
+    var sorted = times.stream().sorted().toList();
+    double median = (sorted.get(1) + sorted.get(2)) / 2.0;
+    result.append("\nready_ms=").append(times).append(" median_ms=").append(median);
+    result
+        .append("\ncalling_thread_allocated_bytes_for_four=")
+        .append(memory.getCurrentThreadAllocatedBytes() - allocated);
+    java.nio.file.Files.writeString(report, result);
+    var next = matchingJobs.search(user, filters, first.next());
+    assertEquals(100_000, next.snapshotCount());
+    assertNotNull(next.next());
+    assertEquals(Jobs.PAGE, next.jobs().size());
+    var slugs =
+        Stream.concat(first.jobs().stream(), next.jobs().stream())
+            .map(card -> card.get("slug"))
+            .toList();
+    assertEquals(2 * Jobs.PAGE, new HashSet<>(slugs).size());
+    result.append("\nfirst_two_pages=").append(slugs);
+    java.nio.file.Files.writeString(report, result);
+    var readyPlan = broadPlans(sql, user);
+
+    var ids = new ArrayList<Long>();
+    var where = new MatchingJobsRead.Where();
+    where.and(Tracker.visibleJob("id"), user);
+    MatchingJobsRead.Batch batch;
+    try (var statements = SqlGate.counter("")) {
+      long start = System.nanoTime();
+      batch =
+          matchingRead.candidates(
+              where, MatchingJobs.CANDIDATE_CAP, false, (job, text) -> ids.add(job.id()));
+      result.append("\nverification_scan_ms=").append(millisSince(start));
+      result.append(" statements=").append(statements.seen());
+    }
+    assertFalse(batch.narrowed());
+    assertEquals(100_000, ids.size());
+    assertEquals(100_000, new HashSet<>(ids).size());
+    var canonical = db.queryForList("SELECT id FROM jobs.published_matching_jobs", Long.class);
+    assertEquals(100_000, canonical.size());
+    assertTrue(new HashSet<>(ids).containsAll(canonical));
+    var ordered =
+        db.queryForList("SELECT id FROM " + Publication.PROJECTION + Publication.ORDER, Long.class);
+    assertEquals(ids.size(), ordered.size());
+    for (int i = 0; i < ids.size(); i++) assertEquals(ordered.get(i), ids.get(i), "position " + i);
+    result.append("\n100000 unique candidates, canonical membership and LJ-14 order verified");
+    java.nio.file.Files.writeString(report, result);
+    // Separate diagnostics only after all ready measurements and verification.
+    List<String> ordinaryPlan;
+    try {
+      ordinaryPlan = checkOrdinaryPublication(user, filters, first, next, where, ids);
+    } finally {
+      checkKeyedPublication();
+    }
+    checkBroadSources(confirmation, existing);
+    checkConfirmationPlan(readyPlan, 1);
+    checkConfirmationPlan(ordinaryPlan, 2);
+    assertTrue(median <= 1500, "broad ready first page median " + median + " ms");
+  }
+
+  // Run only after both series. A preflight scan of the filled views would warm the fixture.
+  private static void checkBroadSources(BroadConfirmation confirmation, int existing)
+      throws Exception {
+    var s = confirmation.s();
+    requireBroadConfirmation(s);
+    try (var row =
+        s.executeQuery(
+            """
+            WITH deadlines AS (
+              SELECT src.job_id, max((src.last_seen_at AT TIME ZONE 'Asia/Kolkata')::date
+                + CASE WHEN b.platform='workday' THEN 14 ELSE 7 END) AS deadline
+              FROM jobs.job_sources src JOIN jobs.boards b ON b.id=src.board_id
+              GROUP BY src.job_id
+            )
+            SELECT (SELECT count(*) FROM jobs.job_sources), count(*), count(DISTINCT p.id),
+              count(*) FILTER (WHERE r.seen_until=d.deadline AND
+                d.deadline >= (statement_timestamp() AT TIME ZONE 'Asia/Kolkata')::date)
+            FROM jobs.published_ready_matching_jobs p JOIN jobs.ready_matching r USING(id)
+            LEFT JOIN deadlines d ON d.job_id=p.id
+            """)) {
+      assertTrue(row.next());
+      java.nio.file.Files.writeString(
+          java.nio.file.Path.of("target/surefire-reports/publication-confirmation.txt"),
+          """
+          marker_before=%s marker_active=true existing=%d filled=%d
+          sources=%d ready=%d distinct=%d current_source_deadlines=%d
+          """
+              .formatted(
+                  confirmation.present(),
+                  existing,
+                  100_000 - existing,
+                  row.getInt(1),
+                  row.getInt(2),
+                  row.getInt(3),
+                  row.getInt(4)));
+      assertEquals(100_000, row.getInt(2), "ready rows");
+      assertEquals(100_000, row.getInt(3), "distinct ready IDs");
+      assertEquals(100_000, row.getInt(4), "ready deadlines backed by current sources");
+    }
+  }
+
+  // PostgreSQL 18 text EXPLAIN reports actual rows per loop on the node above its filter.
+  // Ignore source scans for quarantine. Both candidates need 048, ordinary also needs 040.
+  private static void checkConfirmationPlan(List<String> lines, int expected) {
+    var actual = java.util.regex.Pattern.compile("actual rows=([0-9.]+) loops=([0-9]+)");
+    double rows = 0;
+    int checks = 0;
+    for (String line : lines) {
+      var match = actual.matcher(line);
+      if (match.find()) {
+        rows = Double.parseDouble(match.group(1)) * Long.parseLong(match.group(2));
+      } else if (line.contains("(never executed)")) {
+        rows = 0;
+      }
+      if (line.contains(".last_seen_at >=")) {
+        assertTrue(rows >= 100_000, "confirmation did not cover the fixture: " + line);
+        checks++;
+      }
+    }
+    assertEquals(expected, checks, "executed source confirmation filters");
+  }
+
+  private List<String> checkOrdinaryPublication(
+      long user,
+      JsonNode filters,
+      MatchingJobs.Page first,
+      MatchingJobs.Page next,
+      MatchingJobsRead.Where where,
+      List<Long> readyIds)
+      throws Exception {
+    matchingRead.configureReady("off");
+    var times = new ArrayList<Long>();
+    var memory =
+        (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+    long allocated = memory.getCurrentThreadAllocatedBytes();
+    String sql;
+    MatchingJobs.Page ordinary = null;
+    try (var gate = SqlGate.counter("FROM jobs.published_matching_jobs JOIN publication_keys")) {
+      for (int i = 0; i < 4; i++) {
+        clock.advance(Duration.ofSeconds(61));
+        long start = System.nanoTime();
+        ordinary = matchingJobs.search(user, filters, null);
+        times.add(millisSince(start));
+        assertEquals(i + 1, gate.seen());
+        assertEquals(100_000, ordinary.snapshotCount());
+        assertFalse(ordinary.narrowed());
+        assertNotNull(ordinary.next());
+        assertEquals(first.jobs(), ordinary.jobs());
+      }
+      sql = gate.statement();
+    }
+    long bytes = memory.getCurrentThreadAllocatedBytes() - allocated;
+    var sorted = times.stream().sorted().toList();
+    double median = (sorted.get(1) + sorted.get(2)) / 2.0;
+    assertEquals(next.jobs(), matchingJobs.search(user, filters, ordinary.next()).jobs());
+    var ids = new ArrayList<Long>();
+    var batch =
+        matchingRead.candidates(
+            where, MatchingJobs.CANDIDATE_CAP, false, (job, text) -> ids.add(job.id()));
+    assertFalse(batch.narrowed());
+    assertEquals(readyIds, ids);
+    var plans = new StringBuilder();
+    plans.append("ordinary_ms=").append(times).append(" median_ms=").append(median);
+    plans.append(" calling_thread_allocated_bytes_for_four=").append(bytes);
+    plans.append("\n4 candidate statements, both pages and all 100000 positions match ready\n");
+    var candidates = new ArrayList<String>();
+    accounts.tx.executeWithoutResult(
+        status -> {
+          db.execute("SET LOCAL enable_nestloop = off");
+          db.execute("SET LOCAL enable_mergejoin = off");
+          candidates.addAll(explainBroad(plans, "Ordinary candidates", sql, user, 100001));
+        });
+    java.nio.file.Files.writeString(
+        java.nio.file.Path.of("target/surefire-reports/publication-ordinary.txt"), plans);
+    return candidates;
+  }
+
+  private void checkKeyedPublication() throws Exception {
+    var point = new StringBuilder();
+    explainBroad(
+        point, "One ID", "SELECT * FROM " + Publication.PROJECTION + " WHERE id=?", 100001);
+    explainBroad(
+        point,
+        "Twenty IDs",
+        "SELECT * FROM " + Publication.PROJECTION + " WHERE id BETWEEN ? AND ?",
+        100001,
+        100020);
+    java.nio.file.Files.writeString(
+        java.nio.file.Path.of("target/surefire-reports/publication-keyed.txt"), point);
+    // Neither keyed lookup should read the entire source table for confirmation.
+    assertFalse(point.toString().contains("Seq Scan on job_sources"));
+  }
+
+  private List<String> broadPlans(String sql, long user) throws Exception {
+    var plans = new StringBuilder();
+    var candidates = new ArrayList<String>();
+    accounts.tx.executeWithoutResult(
+        status -> {
+          // The room listed-at plan is diagnostic only. No service request uses this order.
+          explainBroad(
+              plans,
+              "Room control",
+              """
+              SELECT id,locations,experience_min,experience_max,fresher_tier,subdomains,seniority,
+                seniority_confidence,published_work_mode,remote_scope,skills_required,skills_preferred,
+                suggested_min,suggested_max,suggested_label,suggested_cohort,suggested_method,
+                suggested_evidence_date,suggested_employers,suggested_posts
+              FROM jobs.published_ready_matching_jobs WHERE
+              """
+                  + Tracker.visibleJob("id")
+                  + " ORDER BY listed_at DESC,id DESC LIMIT 100001",
+              user);
+          db.execute("SET LOCAL enable_nestloop = off");
+          db.execute("SET LOCAL enable_mergejoin = off");
+          candidates.addAll(explainBroad(plans, "Ready candidates", sql, user, 100001));
+          explainBroad(plans, "Evidence keys", Publication.RANKING_KEYS);
+          explainBroad(
+              plans,
+              "Companion",
+              "SELECT id,effective_posted_at,first_seen_at,date_value,date_source,"
+                  + "date_kind,date_precision,date_period,approximate,after_first_seen,creation_cluster,posted_within_eligible,freshness_eligible"
+                  + " FROM jobs.published_job_dates");
+          // Same statement and fixture. Is the outer join preference hurting source lookups?
+          db.execute("SET LOCAL enable_nestloop = on");
+          explainBroad(plans, "Ready allowing nested loops", sql, user, 100001);
+        });
+    java.nio.file.Files.writeString(
+        java.nio.file.Path.of("target/surefire-reports/publication-room-plans.txt"), plans);
+    return candidates;
+  }
+
+  private List<String> explainBroad(StringBuilder plans, String label, String sql, Object... args) {
+    plans.append(label).append('\n');
+    var lines =
+        db.queryForList("EXPLAIN (ANALYZE, BUFFERS, TIMING OFF) " + sql, String.class, args);
+    for (String line : lines) plans.append(line).append('\n');
+    return lines;
+  }
+
+  @Test
+  void readyRankingAppliesPublicationOrderBeforeTheFullCap() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler();
+        var s = c.createStatement()) {
+      try {
+        job(c, 100001, "Pune", 0, 1, "{}");
+        s.executeUpdate(SYNTHETIC_JOBS.formatted(200005));
+        JobSeed.confirmFixtures(c, 100002, 200005);
+        // The five highest IDs tie for the newest raw stamp, but are only edits.
+        s.executeUpdate(
+            """
+            UPDATE jobs.jobs SET date_fact='{"kind":"posted","source":"updated_at","precision":"instant"}'
+            WHERE id BETWEEN 200001 AND 200005
+            """);
+        JobSeed.analyzePublishedJobs(c);
+        s.execute("ANALYZE jobs.ready_matching");
+        matchingRead.configureReady("on");
+        String body =
+            search(
+                """
+                "experienceMin":null,"experienceMax":null,"locations":[],"remoteIndia":false,"sort":"newest"
+                """,
+                null);
+        try (var gate =
+            SqlGate.counter("FROM jobs.published_ready_matching_jobs JOIN publication_keys")) {
+          long start = System.nanoTime();
+          var result = page(person, body);
+          long elapsed = millisSince(start);
+          assertEquals(1, gate.seen());
+          assertEquals(true, result.get("narrowed"));
+          assertEquals(100_000, ((Number) result.get("snapshotCount")).intValue());
+          assertEquals("200000", slugs(result).getFirst());
+          assertNotNull(result.get("next"));
+          java.nio.file.Files.writeString(
+              java.nio.file.Path.of("target/surefire-reports/publication-limit.txt"),
+              "eligible=100005 ranked=100000 ready_page_ms=" + elapsed);
+        }
+      } finally {
+        matchingRead.configureReady("off");
+        s.executeUpdate("DELETE FROM jobs.jobs WHERE id BETWEEN 100001 AND 200005");
+        s.execute("VACUUM jobs.jobs, jobs.job_sources, jobs.ready_matching");
+        JobSeed.analyzePublishedJobs(c);
+        s.execute("ANALYZE jobs.ready_matching");
+      }
+    }
+  }
+
+  @Test
   void narrowsTheFullTwentyThousandCandidatePathAfterSqlFilters() throws Exception {
     matchingJobs.candidateCap = FIXTURE_CAP;
     assertEquals("off", jobs.read.queryForObject("SHOW jit", String.class));
@@ -1136,25 +1853,66 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       s.executeUpdate(TWENTY_THOUSAND);
       JobSeed.confirmFixtures(c, 100002, 120005);
       s.executeUpdate(
-          "UPDATE jobs.jobs SET posted_at=(SELECT posted_at FROM jobs.jobs WHERE id=120005) WHERE"
-              + " id=100001");
+          "UPDATE jobs.jobs SET posted_at=(SELECT posted_at FROM jobs.jobs WHERE id=120005),"
+              + " first_seen_at=now() WHERE id=100001");
       JobSeed.analyzePublishedJobs(c);
     }
     // The visibility filter also reads this API-owned table.
     db.execute("ANALYZE app.job_actions");
+    long scan = System.nanoTime();
+    long count =
+        jobs.read.queryForObject(
+            "SELECT count(publication_order) FROM " + Publication.PROJECTION, Long.class);
+    long scanMs = millisSince(scan);
+    assertTrue(count >= 20_005);
+    var report = new StringBuilder();
+    report.append("rows=").append(count).append(" projection_ms=").append(scanMs);
+    var timings = java.nio.file.Path.of("target/surefire-reports/publication-cost.txt");
+    java.nio.file.Files.writeString(timings, report);
+    try {
+      for (String mode : List.of("off", "on")) {
+        matchingRead.configureReady(mode);
+        int[] rows = {0};
+        long before = System.nanoTime();
+        var where = new MatchingJobsRead.Where();
+        where.and("id BETWEEN 100001 AND 120005");
+        var batch = matchingRead.candidates(where, FIXTURE_CAP, false, (job, text) -> rows[0]++);
+        report.append(" candidates_").append(mode).append("_ms=").append(millisSince(before));
+        assertTrue(batch.narrowed());
+        assertEquals(FIXTURE_CAP, rows[0]);
+      }
+    } finally {
+      matchingRead.configureReady("off");
+    }
+    java.nio.file.Files.writeString(timings, report);
+    long[] ranked = LongStream.rangeClosed(100001, 120000).toArray();
+    long seek = System.nanoTime();
+    var visible = matchingRead.page(ranked, 0, new MatchingJobsRead.Where(), false);
+    assertEquals(Jobs.PAGE + 1, visible.size());
+    report.append(" seek_ms=").append(millisSince(seek));
+    java.nio.file.Files.writeString(timings, report);
+    String request =
+        search(
+            "\"experienceMin\":null,\"experienceMax\":null,\"locations\":[],\"remoteIndia\":false",
+            null);
     long start = System.nanoTime();
-    var broad =
-        page(
-            person,
-            search(
-                "\"experienceMin\":null,\"experienceMax\":null,\"locations\":[],\"remoteIndia\":false",
-                null));
-    System.out.println(
-        "20k broad page ms: " + Duration.ofNanos(System.nanoTime() - start).toMillis());
+    var broad = page(person, request);
+    report.append(" broad_page_ms=").append(millisSince(start));
+    java.nio.file.Files.writeString(timings, report);
     assertEquals(true, broad.get("narrowed"));
     assertEquals(FIXTURE_CAP, ((Number) broad.get("snapshotCount")).intValue());
     assertEquals("120005", slugs(broad).getFirst());
     assertNotNull(broad.get("next"));
+    try {
+      matchingRead.configureReady("on");
+      start = System.nanoTime();
+      var ready = page(person, request);
+      report.append(" ready_page_ms=").append(millisSince(start));
+      assertEquals(slugs(broad), slugs(ready));
+    } finally {
+      matchingRead.configureReady("off");
+      java.nio.file.Files.writeString(timings, report);
+    }
     var narrow =
         page(
             person,
@@ -1166,6 +1924,12 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(false, narrow.get("narrowed"));
     assertEquals(Set.of("100001", "100002"), Set.copyOf(slugs(narrow)));
     assertNull(narrow.get("next"));
+    long browse = System.nanoTime();
+    var all =
+        jobs.list(person.id, Jobs.query(null, null, null, null, null, null, null, null, null));
+    assertEquals(Jobs.PAGE, all.rows().size());
+    report.append(" browse_ms=").append(millisSince(browse));
+    java.nio.file.Files.writeString(timings, report);
   }
 
   @Test
@@ -2175,7 +2939,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             withoutTimesAndCursors(
                 (ObjectNode) Profiles.JSON.readTree(post(person, filters).body()));
         matchingRead.configureReady("on");
-        try (var gate = SqlGate.counter("FROM jobs.published_ready_matching_jobs WHERE true")) {
+        try (var gate =
+            SqlGate.counter("FROM jobs.published_ready_matching_jobs JOIN publication_keys")) {
           assertEquals(
               expected,
               withoutTimesAndCursors(
@@ -2193,7 +2958,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
               "TRUNCATE jobs.ready_matching")) {
         clock.advance(Duration.ofSeconds(61));
         s.execute(damage);
-        try (var old = SqlGate.counter("FROM jobs.published_matching_jobs WHERE true")) {
+        try (var old = SqlGate.counter("FROM jobs.published_matching_jobs JOIN publication_keys")) {
           var result = page(person, filters);
           assertEquals(Set.of("100001", "100002"), Set.copyOf(slugs(result)));
           assertEquals("Synthetic engineer", card(result, "100002").get("title"));
@@ -2307,6 +3072,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertTrue(page.path("jobs").isArray(), page.toString());
     for (String varies : List.of("next", "prev", "snapshotAt")) page.remove(varies);
     for (var card : page.path("jobs")) {
+      assertTrue(card.path("publication").isObject());
+      ((ObjectNode) card).remove("publication"); // The golden predates the additive field.
       ((ObjectNode) card).remove("lastCheckedAt");
       var score = card.path("match").isObject() ? card.path("match") : card;
       if (score.has("experienceUnverified")) {
@@ -2981,8 +3748,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       s.executeUpdate(TWENTY_THOUSAND);
       JobSeed.confirmFixtures(c, 100002, 120005);
       s.executeUpdate(
-          "UPDATE jobs.jobs SET posted_at=(SELECT posted_at FROM jobs.jobs WHERE id=120005) WHERE"
-              + " id=100001");
+          "UPDATE jobs.jobs SET posted_at=(SELECT posted_at FROM jobs.jobs WHERE id=120005),"
+              + " first_seen_at=now() WHERE id=100001");
     }
   }
 
