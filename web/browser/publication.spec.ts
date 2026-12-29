@@ -5,10 +5,11 @@ import { JOB_PANEL_SCRIPT } from "../src/panel.ts";
 import { TRACKER_SCRIPT } from "../src/tracker.ts";
 import { renderJobs, renderJobPanel, type ListView } from "../src/render.ts";
 import type { Publication } from "../src/publication.ts";
-import { postedLabel } from "../src/labels.ts";
+
 
 test.skip(process.env.NAUKRI247_ACCOUNT_CI === "1", "Synthetic gallery in web Actions");
 
+test.use({ timezoneId: "America/Los_Angeles" });
 const facts: (Publication | undefined)[] = [
   { kind: "posted", source: "heading", precision: "day", value: "2026-12-17", approximate: false },
   { kind: "posted", source: "lever.createdAt", precision: "instant", value: "2026-12-16", approximate: false },
@@ -23,6 +24,28 @@ const facts: (Publication | undefined)[] = [
   undefined,
   { kind: "posted", source: "datePosted", precision: "month", value: "2026-09", approximate: false },
   { kind: "posted", source: "datePosted", precision: "year", value: "2024", approximate: false },
+  { kind: "posted", source: "heading", precision: "day", value: "2026-12-29", approximate: false },
+  { kind: "first_seen", source: "first_seen_at", precision: "instant", value: "2026-12-28", approximate: false },
+  { kind: "posted", source: "heading", precision: "day", value: "2026-12-30", approximate: false },
+];
+// Independent of the formatter, the browser timezone and the host running Playwright.
+const expected = [
+  "Posted 2026-12-17 · 12 days ago",
+  "Posted 2026-12-16 · 13 days ago",
+  "Posted 2026-12-15 · 14 days ago",
+  "First seen by us 2026-12-19 · 10 days ago",
+  "Online since at least 2026-12-12 · at least 17 days ago",
+  "Posted 2026-12-05 (approximate) · about 24 days ago",
+  "Posted week of 2026-12-01 (approximate) · about 4 weeks ago",
+  "Online since at least 2026-11-21 (approximate) · at least about 38 days ago",
+  "Posted 2026-10 (approximate) · about 2 months ago",
+  "Posted 2023 (approximate) · about 3 years ago",
+  "Date unavailable",
+  "Posted 2026-09 · 3 months ago",
+  "Posted 2024 · 2 years ago",
+  "Posted 2026-12-29 · today",
+  "First seen by us 2026-12-28 · 1 day ago",
+  "Posted 2026-12-30",
 ];
 const jobs = facts.map((publication, index) => ({
   id: String(index + 1), slug: String(index + 1), title: "Platform Engineer " + (index + 1),
@@ -37,7 +60,8 @@ const entries = jobs.map(job => ({ id: job.id, jobId: job.id, title: job.title, 
 
 for (const theme of ["light", "dark"] as const) {
   test("publication gallery " + theme, async ({ page }, info) => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
+    await page.clock.setFixedTime(new Date("2026-12-28T18:30Z"));
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     const session = { authenticated: true, profilePrompt: false, sessionId: "fixture", csrf: "fixture" };
@@ -58,7 +82,7 @@ for (const theme of ["light", "dark"] as const) {
       if (route.request().headers()["x-naukri247-panel"]) await pausePanel;
       const url = new URL(route.request().url());
       const job = jobs[Number(url.pathname.split("/")[2]) - 1];
-      const offline = url.searchParams.has("offline");
+      const offline = url.searchParams.has("offline") || route.request().headers()["referer"]?.includes("?offline") === true;
       const savedAt = offline ? "2026-12-21T12:00:00Z" : null;
       const open = job ? { selectedId: job.id, documentTitle: job.title,
         panel: renderJobPanel(job, "/jobs", url.origin, savedAt, offline) } : null;
@@ -77,11 +101,18 @@ for (const theme of ["light", "dark"] as const) {
       if (screen === "deep-link" || screen === "outage-detail" || screen.endsWith("-panel")) {
         const label = !fact ? "Date" : fact.kind === "first_seen" ? "First seen by us"
           : fact.kind === "online_since" ? "Online since at least" : "Posted";
-        const value = !fact ? "unavailable" : (fact.precision === "week" ? "week of " : "") +
-          fact.value + (fact.approximate ? " (approximate)" : "");
+        const value = expected[i]!.slice(label.length + 1);
         const term = target.locator("dt").filter({ hasText: /^(Posted|Online since at least|First seen by us|Date)$/ });
         await expect(term).toHaveText(label);
         await expect(term.locator("..").locator("dd")).toHaveText(value);
+        await expect(term).toBeVisible();
+        await expect(term.locator("..").locator("dd")).toBeVisible();
+      } else {
+        await expect(target).toContainText(expected[i]!, { useInnerText: true });
+        if (["all", "for-you", "outage", "saved"].includes(screen)) {
+          const name = expected[i]!.replaceAll("(", "[(]").replaceAll(")", "[)]");
+          await expect(target).toHaveAccessibleName(new RegExp(name));
+        }
       }
       const token = target.locator(".publication-date");
       await expect(token).toHaveCount(fact ? 1 : 0);
@@ -93,12 +124,13 @@ for (const theme of ["light", "dark"] as const) {
           const range = document.createRange();
           range.selectNodeContents(el);
           const lines = Array.from(range.getClientRects());
-          const host = el.parentElement!;
+          const host = el.closest<HTMLElement>(".meta, dd")!;
           const bounds = host.getBoundingClientRect();
           return lines.length === 1 && lines[0]!.width > 0 && lines[0]!.height > 0 &&
             lines[0]!.left >= Math.max(0, bounds.left) - 1 &&
             lines[0]!.right <= Math.min(innerWidth, bounds.right) + 1 &&
-            host.scrollWidth <= host.clientWidth + 1;
+            host.scrollWidth <= host.clientWidth + 1 && host.scrollHeight <= host.clientHeight + 1 &&
+            document.documentElement.scrollWidth <= innerWidth + 1;
         });
         expect(fits, screen + " " + fact.value).toBe(true);
       }
@@ -106,7 +138,7 @@ for (const theme of ["light", "dark"] as const) {
       const file = `publication-${info.project.name}-${theme}-${screen}-${i + 1}-${state}.png`;
       const path = info.outputPath(file);
       gallery.push(`<figure><a href="${file}"><img loading="lazy" src="${file}" alt="${screen}"></a>
-        <figcaption>${screen} · ${postedLabel(jobs[i]!)}</figcaption></figure>`);
+        <figcaption>${screen} · ${expected[i]!}</figcaption></figure>`);
       await page.screenshot({ path, animations: "disabled" });
     }
     for (const screen of ["all", "for-you", "outage", "saved"]) {
@@ -124,7 +156,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.evaluate(() => document.fonts.ready);
       for (const [i, job] of jobs.entries()) {
         const card = cards.nth(i);
-        await expect(card).toContainText(postedLabel(job));
+        await expect(card).toContainText(expected[i]!);
         await card.scrollIntoViewIfNeeded();
         await capture(screen, i);
       }
@@ -134,7 +166,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.addScriptTag({ content: JOB_PANEL_SCRIPT });
       await page.addScriptTag({ content: TRACKER_SCRIPT });
       await page.locator(".tracker-card").nth(i).click();
-      await expect(page.locator(".tracker-editing")).toContainText(postedLabel(job));
+      await expect(page.locator(".tracker-editing")).toContainText(expected[i]!);
       await capture("tracked-detail", i);
       for (const offline of [false, true]) {
         await page.goto("/jobs/" + job.id + (offline ? "?offline" : ""));
@@ -146,24 +178,26 @@ for (const theme of ["light", "dark"] as const) {
       }
     }
     // Hold the signed-in panel request to capture its real loading state.
-    for (const screen of ["all", "for-you"]) {
-      await page.goto("/jobs");
-      await page.addScriptTag({ content: JOB_PANEL_SCRIPT });
-      if (screen === "for-you") await page.locator('[data-jobs-view="ranked"]').click();
-      const cards = page.locator(screen === "for-you" ? "[data-match-cards] .card" : ".cards > .card");
-      let release!: () => void;
-      pausePanel = new Promise<void>(resolve => { release = resolve; });
-      try {
-        await cards.nth(4).click();
-        await expect(page.locator("#job-panel [data-pending-facts]")).toContainText(postedLabel(jobs[4]!));
-        await capture(screen + "-loading", 4);
-      } finally { release(); }
-      await expect(page.locator("#job-panel .detail dt").filter({ hasText: "Online since at least" })).toHaveCount(1);
-      await capture(screen + "-panel", 4);
+    for (const screen of ["all", "for-you", "outage"]) {
+      for (const i of facts.keys()) {
+        await page.goto(screen === "outage" ? "/jobs?offline" : "/jobs");
+        await page.addScriptTag({ content: JOB_PANEL_SCRIPT });
+        if (screen === "for-you") await page.locator('[data-jobs-view="ranked"]').click();
+        const cards = page.locator(screen === "for-you" ? "[data-match-cards] .card" : ".cards > .card");
+        let release!: () => void;
+        pausePanel = new Promise<void>(resolve => { release = resolve; });
+        try {
+          await cards.nth(i).click();
+          await expect(page.locator("#job-panel [data-pending-facts]")).toContainText(expected[i]!);
+          await capture(screen + "-loading", i);
+        } finally { release(); }
+        await expect(page.locator("#job-panel .detail .job-facts")).toBeVisible();
+        await capture(screen + "-panel", i);
+      }
     }
-    // Seven surfaces for each of 13 fixtures, plus two states in each list.
-    expect(gallery).toHaveLength(95);
-    expect(new Set(gallery).size).toBe(95);
+    // Seven surfaces plus loading and mounted panels from all three lists.
+    expect(gallery).toHaveLength(208);
+    expect(new Set(gallery).size).toBe(208);
     await writeFile(info.outputPath("index.html"), `<!doctype html><meta charset="utf-8">
       <title>Publication dates · ${info.project.name} · ${theme}</title>
       <style>body{font:16px system-ui;margin:2rem;color-scheme:${theme};background:Canvas;color:CanvasText}
@@ -190,3 +224,30 @@ for (const theme of ["light", "dark"] as const) {
     expect(errors).toEqual([]);
   });
 }
+
+test("a saved list and its open panel roll over at India midnight and on restore", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-29T18:29:30Z") });
+  const job = jobs[13]!;
+  const savedAt = "2026-12-29T12:00:00Z";
+  const view: ListView = { live: false, partial: true, jobs: [job], page: 1, total: 1, pageCount: 1,
+    problem: "none", savedAt, firstHref: "/jobs", prevHref: null, nextHref: null, lastHref: null, typePaused: false };
+  const chrome = { theme: "light" as const, account: true, returnTo: "/jobs", jobsSession: "fixture" };
+  await page.route("**/jobs/**", route => {
+    const panel = renderJobPanel(job, "/jobs", new URL(route.request().url()).origin, savedAt, true);
+    return route.fulfill({ contentType: "text/html", body: renderJobs(emptyQuery(), view, chrome,
+      { selectedId: job.id, documentTitle: job.title, panel }) });
+  });
+  await page.goto("/jobs/" + job.id);
+  await page.addScriptTag({ content: JOB_PANEL_SCRIPT });
+  const card = page.locator(".cards > .card");
+  const detail = page.locator("#job-panel .detail .job-facts");
+  for (const target of [card, detail]) await expect(target).toContainText("2026-12-29 · today");
+  const requests: string[] = [];
+  page.on("request", request => requests.push(request.url()));
+  await page.clock.fastForward(31_000);
+  for (const target of [card, detail]) await expect(target).toContainText("2026-12-29 · 1 day ago");
+  await page.clock.setSystemTime(new Date("2027-01-01T00:00Z"));
+  await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
+  for (const target of [card, detail]) await expect(target).toContainText("2026-12-29 · 3 days ago");
+  expect(requests).toEqual([]);
+});
