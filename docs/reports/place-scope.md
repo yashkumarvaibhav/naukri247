@@ -1,6 +1,13 @@
-# Place scope · 2026-12-27
+# Place scope · 2026-12-30
 
 ## Progress
+
+`310d406b32782b8af9d0598aee4e576134ee5246` failed in
+[52636513397 · crawler / other](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52636513397/job/162887621029).
+`TestStructuredPlaceDetails` lost Bengaluru with Region Karnataka and let a weak
+KA suffix override City London. `TestRegionalOfficeWording` dropped APAC remote
+labels beside Singapore, Tokyo and Sydney offices. The comparison totals passed.
+Fixed structured precedence and regional office recognition in the next push.
 
 `aab3cf5dc8c11c72283e9962b6d2a2beafec105a` passed
 [52636052378 · crawler / other](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52636052378/job/162886091024)
@@ -13,7 +20,7 @@ Tests-first commit `a5b7610b20571603d3aed4a06d8b9953b9c14a58` failed in
 `TestPinnedMain` had no mismatches. `TestPlaceScopeComparison` dropped Block 3/4 with
 Country India, `TestPlaceFieldPrecedence` kept the DE version as unknown, and
 `TestPlaceLimitsAndOffices` kept US only / Remote worldwide. Both state tests still
-failed. Removed the temporary main copy after checking the baseline. Pushing
+failed. Removed the temporary main copy after checking the baseline. Pushed
 the filter fix with the comparison table and all pre-existing tests intact.
 
 2026-12-30 · Resumed at `d7cd6067c3d193cfe696148fa4c86e7faaa5e7ce`.
@@ -71,8 +78,17 @@ employer countries. Structured fields are empty except where stated.
 
 Interpret “anywhere” with its qualifier. Match a complete unrestricted work location for
 worldwide scope, including home-based wording, repeated global/anywhere tokens, and a
-remote-work suffix. Split `/;|` alternatives so one worldwide or Indian place can keep the
-posting beside a foreign office without treating a building name as worldwide. A bare
+remote-work suffix. Keep structured country, city and region attached to the full
+display label. Preserve canonical cities when an Indian region agrees. A known foreign
+structured place blocks an employer fallback. Split free text on `/;|` only if every part
+has independent place or scope evidence. A foreign-only restriction or an India
+exclusion applies across that label. Building fragments, N/A, TS/SCI, bare work modes
+and weak town/state suffixes cannot create an alternative.
+
+Accept mixed global/anywhere wording, an Indian city listed alongside a foreign
+country, and a regional remote label beside an APAC office. “Office in” locates
+the office. “Remote in”, “within”, “from” and “only” can limit the remote worker.
+A separate listed office does not cancel an eligible location. A bare
 remote marker beside a recognised foreign office does not use the Indian employer fallback.
 Normalise hyphens, spaces and letter case before the foreign-place vocabulary. Reject known
 foreign places before the Indian employer fallback. Keep unrecognised locations at Indian
@@ -125,8 +141,18 @@ and numbered gh run watch. No local build or test.
 
 ### Actions results
 
+The 2026-12-30 continuation used `git status`, `git log`, `git show`, `git diff`,
+`git rev-parse`, `git ls-remote`, file inspection and editing, `gofmt -w` on changed
+Go files, `git diff --check`, `git commit`, and `git push origin HEAD:task/place-scope`.
+For CI, used `gh run list`, `gh run view`, `gh api repos/yashkumarvaibhav/naukri247/actions/jobs/<job-id>/logs`
+and the numbered watches below. The filter runs under the workflow's Remaining tests
+step with `go test -timeout=25m -race` over the selected packages. No local tests or builds.
+
 | Commit | Command | Result |
 |---|---|---|
+| 310d406b | `gh run watch 52636513397 --interval 20 --exit-status` | Other failed on city retention and APAC office wording. |
+| a5b7610b | `gh run watch 52635624546 --interval 20 --exit-status` | Other failed. Next push cancelled store and crawl. |
+| aab3cf5d | `gh run watch 52636052378 --interval 20 --exit-status` | Other, samples, build and lint passed. Follow-up tests superseded store and crawl. |
 | 8d8617f | `gh run watch 52060720139 --interval 20 --exit-status` | Tests-only change failed at test |
 | f044609 | `gh run watch 52061709519 --interval 30 --exit-status` | Failed at test |
 | 6783324 | `gh run watch 52062781911 --interval 30 --exit-status` | Failed at test |

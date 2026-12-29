@@ -86,13 +86,23 @@ func localCities(low string, countries map[string]bool) []string {
 	return out
 }
 
+const apacPlaces = `sydney|melbourne|brisbane|perth|adelaide|auckland|wellington|new south wales|victoria|queensland|` +
+	`tokyo|osaka|seoul|taipei|beijing|shanghai|shenzhen|guangzhou|bangkok|jakarta|manila|kuala lumpur|hanoi|ho chi minh city|dhaka|lahore|karachi|islamabad|colombo|kathmandu`
+
+var apacPlace = regexp.MustCompile(`\b(?:` + apacPlaces + `)\b`)
+
 // A regional remote label can accompany an APAC office. A country alone
 // or a country-qualified remote statement does not grant regional scope.
 var regionalRemote = regexp.MustCompile(`\b(?:remote (?:apac|asia)|(?:apac|asia|asia pacific) remote)\b`)
-var countryLimit = regexp.MustCompile(`\b(?:in|within|from|based in) (?:the )?\w+`)
+var countryLimit = regexp.MustCompile(`\b(?:in|within|from) `)
 
 func apacOffice(low string, countries map[string]bool) bool {
-	if !regionalRemote.MatchString(normalizePlace(low)) || scopeLimit.MatchString(low) || countryLimit.MatchString(low) {
+	if !asiaRegion.MatchString(low) {
+		return false
+	}
+	label := normalizePlace(low)
+	// "Office in" locates the office, while "work in" limits the worker.
+	if !regionalRemote.MatchString(label) || scopeLimit.MatchString(label) || countryLimit.MatchString(strings.ReplaceAll(label, "office in ", "office ")) {
 		return false
 	}
 	for code := range countries {
@@ -102,7 +112,7 @@ func apacOffice(low string, countries map[string]bool) bool {
 			return false
 		}
 	}
-	return len(countries) > 0
+	return len(countries) > 0 || apacPlace.MatchString(label)
 }
 
 // Place-only vocabulary. Keep it separate from the title and description rules.
@@ -116,8 +126,7 @@ var foreignPlace = regexp.MustCompile(`\b(?:` +
 	`paris|lyon|berlin|munich|frankfurt|hamburg|cologne|amsterdam|rotterdam|brussels|madrid|barcelona|lisbon|porto|` +
 	`rome|milan|zurich|zürich|geneva|vienna|prague|warsaw|krakow|kraków|wroclaw|budapest|bucharest|athens|istanbul|moscow|` +
 	`stockholm|copenhagen|oslo|helsinki|dubai|abu dhabi|sharjah|riyadh|jeddah|doha|muscat|tel aviv|cairo|nairobi|lagos|cape town|johannesburg|` +
-	`sydney|melbourne|brisbane|perth|adelaide|auckland|wellington|new south wales|victoria|queensland|` +
-	`tokyo|osaka|seoul|taipei|beijing|shanghai|shenzhen|guangzhou|bangkok|jakarta|manila|kuala lumpur|hanoi|ho chi minh city|dhaka|lahore|karachi|islamabad|colombo|kathmandu|` +
+	apacPlaces + `|` +
 	`toronto|vancouver|montreal|montréal|ottawa|calgary|waterloo|ontario|quebec|alberta|british columbia|s[aã]o paulo|rio de janeiro|buenos aires|bogot[aá]|` +
 	`mexico city|guadalajara|monterrey|quer[eé]taro|puebla|tijuana|le[oó]n|ju[aá]rez|m[eé]rida|canc[uú]n|` +
 	`alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|georgia|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|` +

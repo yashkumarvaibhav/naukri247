@@ -343,25 +343,23 @@ type signal struct {
 // eligible alternative can keep the posting beside a foreign office.
 func splitPlaceAlternatives(locs []Loc) []Loc {
 	var out []Loc
+	start := 0
 	for i, loc := range locs {
 		parts := placeAlternatives(loc)
 		if parts == nil {
-			if out != nil {
-				out = append(out, loc)
-			}
 			continue
 		}
-		if out == nil {
-			out = append(out, locs[:i]...)
-		}
+		out = append(out, locs[start:i]...)
 		for _, part := range parts {
 			loc.Text = strings.TrimSpace(part)
 			out = append(out, loc)
 		}
+		start = i + 1
 	}
-	if out == nil {
+	if start == 0 {
 		return locs
 	}
+	out = append(out, locs[start:]...)
 	return out
 }
 
@@ -416,26 +414,37 @@ func readLoc(loc Loc, companyIndia bool) signal {
 		}
 		// Keep weak town/state evidence in the context of the whole label.
 		// A recognised structured place outranks conflicting display text.
-		geo := low
+		structuredIndia := false
 		if loc.City != "" || loc.Region != "" {
 			fields := placeText(Loc{City: loc.City, Region: loc.Region})
-			if hasForeignPlace(fields) || len(findCountries(fields)) > 0 || stateIndia(fields) || len(findCities(fields)) > 0 {
-				geo = fields
+			structuredIndia = stateIndia(fields) || len(findCities(fields)) > 0 || containsTerm(fields, "india") || containsTerm(fields, "bharat")
+			foreign := findCountries(fields)
+			if !structuredIndia && (hasForeignPlace(fields) || len(foreign) > 0) {
+				// A foreign structured place rules out both a text-only Indian
+				// alternative and a remote fallback. Keep the office country for
+				// postings which also carry a separate eligible location.
+				for _, code := range foreign {
+					s.countries[code] = true
+				}
+				s.recognized = true
+				s.foreign = true
+				s.scope = -1
+				return s
 			}
 		}
-		for _, code := range findCountries(geo) {
+		for _, code := range findCountries(low) {
 			s.countries[code] = true
 			s.recognized = true
 			s.foreign = true
 		}
-		if containsTerm(geo, "india") || containsTerm(geo, "bharat") || (!s.foreign && stateIndia(geo)) {
+		if structuredIndia || containsTerm(low, "india") || containsTerm(low, "bharat") || (!s.foreign && stateIndia(low)) {
 			s.countries["IN"] = true
 		}
-		s.cities = localCities(geo, s.countries)
+		s.cities = localCities(low, s.countries)
 		if len(s.cities) > 0 {
 			s.countries["IN"] = true
 		}
-		if hasForeignPlace(geo) {
+		if hasForeignPlace(low) {
 			s.recognized = true
 			if !s.countries["IN"] && len(s.cities) == 0 {
 				s.foreign = true
