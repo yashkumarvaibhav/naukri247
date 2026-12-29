@@ -3,6 +3,8 @@ package tech.naukri247.accounts;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.sql.*;
 import java.time.OffsetDateTime;
@@ -393,7 +395,8 @@ public final class JobSeed {
     }
   }
 
-  static void seed(Connection c) throws Exception {
+  static Map<String, Object> seed(Connection c) throws Exception {
+    var confirmations = new TreeMap<String, Object>();
     try (var s = c.createStatement()) {
       s.execute("TRUNCATE jobs.companies RESTART IDENTITY CASCADE");
     }
@@ -415,14 +418,21 @@ public final class JobSeed {
             "https://example.com/jobs/unchecked",
             "Unchecked fixture description"));
     try (var statement = c.createStatement()) {
-      statement.executeUpdate(
+      statement.execute(
           """
           UPDATE jobs.job_sources
           SET last_seen_at = (((now() AT TIME ZONE 'Asia/Kolkata')::date -
               CASE job_id WHEN 9001 THEN 2 WHEN 9002 THEN 4 ELSE 8 END)::timestamp
               AT TIME ZONE 'Asia/Kolkata')
           WHERE job_id IN (9001, 9002, 9027)
+          RETURNING job_id, last_seen_at, now()
           """);
+      try (var rows = statement.getResultSet()) {
+        while (rows.next()) {
+          confirmations.put(rows.getString(1), rows.getTimestamp(2).toInstant().toString());
+          confirmations.put("setup", rows.getTimestamp(3).toInstant().toString());
+        }
+      }
       statement.executeUpdate(
           "INSERT INTO jobs.last_checked_backfill DEFAULT VALUES ON CONFLICT DO NOTHING");
     }
@@ -450,6 +460,7 @@ public final class JobSeed {
           ON CONFLICT (singleton) DO UPDATE SET boards = EXCLUDED.boards
           """);
     }
+    return confirmations;
   }
 
   /** 03f pay, suggestions, and numeric experience archives alongside the seeded filter years. */
@@ -737,7 +748,12 @@ public final class JobSeed {
   public static void main(String[] args) throws Exception {
     try (var c = crawler(args[0])) {
       publicationAccess(c, true);
-      seed(c);
+      var confirmations = seed(c);
+      // Both CI invocations run from test-classes, with different working directories.
+      var classes = JobSeed.class.getProtectionDomain().getCodeSource().getLocation();
+      Files.writeString(
+          Path.of(classes.toURI()).resolveSibling("confirmation-seed.json"),
+          com.nimbusds.jose.util.JSONObjectUtils.toJSONString(confirmations));
       // Connected Worker tests use these same rows live and after a real catalog export.
       // Keep the 24 visible IDs and existing cursor boundary intact.
       try (var sql = c.createStatement()) {
