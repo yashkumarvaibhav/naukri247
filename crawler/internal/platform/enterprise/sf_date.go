@@ -3,6 +3,7 @@ package enterprise
 import (
 	"net/url"
 	"path"
+	"regexp"
 	"strings"
 	"time"
 
@@ -22,10 +23,17 @@ func sfAddressLocale(raw string) string {
 	return locale
 }
 
-// Only numeric slash dates need a regional convention. A single valid
-// calendar interpretation is sufficient even when the locale is absent.
+var numericHyphen = regexp.MustCompile(`^\d{1,2}-\d{1,2}-\d{4}$`)
+
+// Numeric day/month pairs use the same regional convention for either separator.
+// A single valid interpretation is sufficient even when the locale is absent.
 func sfDate(value string, field *dom.Node, locale string) *time.Time {
 	value = strings.TrimSpace(value)
+	if numericHyphen.MatchString(value) {
+		value = strings.ReplaceAll(value, "-", "/")
+	} else if t := platform.PublicationDay(value); t != nil {
+		return t
+	}
 	if strings.Count(value, "/") != 2 {
 		return date(value)
 	}
