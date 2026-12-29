@@ -2,6 +2,187 @@
 
 ## Progress
 
+### Ranking date validation
+
+**The implementation still misses the ready gate by 147 ms.** Ready
+measured 1,647 ms and ordinary 4,421.5 ms. PostgreSQL planned one copy
+of validation per output list on both paths, down from six. The results
+do not establish a repeatable speedup. The test-only run with unchanged
+reader code was faster than both the supplied run and the implementation.
+Stopped after one implementation and no reruns.
+
+Started clean on `task/posting-dates-view-cost` at
+`616be0092ad9932a17d0f6b4784ffb6923451e3e`. Only documentation separates
+that commit from the supplied [API run 52476473425](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52476473425).
+The controlled test failed its 1,500 ms ready median at 1,739 ms. Ordinary
+measured 4,543 ms. The original four samples and allocations are below.
+
+#### What the plans suggest
+
+The supplied [plans](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52476473425/artifacts/18127000033)
+show a single materialized set of narrow keys. Materializing the result
+does not prevent PostgreSQL from expanding the expressions used to build
+each row. Both posting and order test `confirmed`, which checks `accepted`.
+The fallback also checks `accepted` for the period and for each of the year,
+month and day extractions. The evidence query took 861.357 ms against
+599.576 ms for the companion alone. These separate executions cannot
+isolate validation time. CASE branches can skip work.
+
+Allowing nested loops on ready took 1,178.884 ms against 1,165.504 ms
+with the two scan-local preferences. The hash join streams the wide
+matching side and builds on narrow keys. A merge could introduce ID sorts
+before the required evidence sort. Ordinary still executes a correlated
+limit and sort inside the matching view even with nested loops discouraged.
+Its source index probe and full 17-board scan ran 100,001 times. Changing
+the outer join does not remove that dependency. No evidence from these
+plans supports relaxing the preferences, bypassing the view or dropping
+either confirmation.
+
+#### Regression and one implementation
+
+1. [Test-only run 52478185952](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52478185952)
+   at `55eafb6293704f0698ed8a8aea0a7227e937720b`
+   ([JUnit and plans](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52478185952/artifacts/18127186604))
+   passed 374 of 375 tests with no errors or skips. Only the added assertion
+   in `calendarEvidenceControlsBothReadersAndNotificationWindows` failed.
+   Each captured query had **six** copies of the edit predicate in one
+   output list, expected one. All 14 openings matched the keyed reader and
+   the explicit order on both paths before that assertion. The unchanged
+   ready median already passed on this runner. Both judge checks passed.
+2. [Implementation run 52479258086](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52479258086)
+   at `bc33437fba0505b148e7125cfa2940e569f28a53`
+   ([JUnit and plans](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52479258086/artifacts/18127002242))
+   passed 373 of 375 tests with no errors or skips. The new regression
+   passed. The final ready median assertion and the combined scoring
+   comparison failed. The latter stopped both timed judge checks.
+
+`Publication.RANKING_KEYS` uses the same SQL template as `PROJECTION`.
+Only for the existing full candidate scan it adds `OFFSET 0` inside
+`checked`, after computing `accepted`. This skips zero rows. It keeps the
+validation result as a column for posting and ordering instead of expanding
+its expression. The materialized keys still contain only ID, posting and
+order. No extra stored results or cross-request state. All other uses keep
+the original SQL so that ID restrictions can still reach the barrier.
+
+The new small test uses a planning-only verbose EXPLAIN of the captured
+statement with the same cap plus one and local join preferences. It counts
+the maximum occurrences of the exact edit pattern in an output list.
+This depends on PostgreSQL 18's rendering and measures expression copies,
+not dynamic invocations. The full benchmark retains both SQL captures,
+both executed plans, the one/two confirmation assertions, and its original
+unmodified projection as the independent order oracle. The standalone
+evidence diagnostic uses the very same ranking keys as the candidate CTE.
+The listed, keyed, companion and nested-loop controls remain in place.
+
+#### Measurements with confirmation active
+
+Times in ms. Bytes are cumulative calling-thread allocations across four
+calls including checks and garbage. No peak heap or RSS measurement.
+
+| Run | Path | Four calls in order | Median | Bytes | Candidate SQL |
+|---|---|---|---:|---:|---:|
+| 52476473425 supplied | Ready | 2176, 1760, 1718, 1654 | 1739 | 1,363,782,616 | 1165.504 |
+| 52476473425 supplied | Ordinary | 4593, 4558, 4528, 4441 | 4543 | 1,398,508,256 | 3124.465 |
+| 52478185952 test | Ready | 1623, 1418, 1385, 1362 | 1401.5 | 1,359,945,928 | 956.312 |
+| 52478185952 test | Ordinary | 3696, 3668, 3634, 3701 | 3682 | 1,359,899,688 | 2583.688 |
+| 52479258086 implementation | Ready | 2059, 1682, 1606, 1612 | **1647** | 1,360,041,296 | 1111.191 |
+| 52479258086 implementation | Ordinary | 4419, 4410, 4424, 4508 | **4421.5** | 1,359,899,872 | 3018.717 |
+
+| Run | Ready verification / statements | Listed | Evidence keys | Companion | Ready allowing nested loops | One / twenty IDs |
+|---|---:|---:|---:|---:|---:|---:|
+| 52476473425 | 1525 / 6 | 152.215 | 861.357 | 599.576 | 1178.884 | 0.402 / 1.023 |
+| 52478185952 | 1286 / 6 | 124.132 | 695.783 | 507.310 | 942.882 | 0.306 / 0.633 |
+| 52479258086 | 1480 / 9 | 144.959 | 801.411 | 587.075 | 1073.473 | 0.526 / 0.784 |
+
+PostgreSQL 18.7 x86-64, JIT off, 4 MB work memory, 384 MiB Java heap
+cap. Both new runs started with the marker present, counted 24 jobs and
+filled 99,976. The separate rolled-back control passed both starting
+states, including cleanup after failure. Each path issued one candidate
+statement per timed call. The separate verification count includes all
+wrapped connections and can include other threads.
+
+Both new runs verified 100,000 distinct IDs and current source deadlines.
+The actual ready and ordinary candidate plans each show one marker row and
+a date-view hash join that scanned 100,003 sources and 17 boards once,
+accepted 100,002 source rows and rejected one. The unused second quarantine
+probe is separate. Ordinary also ran the 040 lateral timestamp check,
+source index probe, 17-row board scan and sort/limit 100,001 times. Its
+two other source reads for membership each saw 100,003 rows. The final
+keyed plans used the source index and one or twenty board scans without
+a sequential source scan.
+
+Both final plans show `Subquery Scan on checked` with 100,000 rows in one
+loop and one scan of the narrow materialized keys. The hash join still fed
+100,000 rows to a descending evidence and numeric ID sort below LIMIT
+100001. Estimated sort rows and widths were 9,324,855 / 307 and
+20,559,995 / 399 in the test run, then 9,331,556 / 355 and 20,589,735 / 399.
+Both runs spilled 22,928 KiB per sort with 3,354 / 3,775 temp blocks
+read / written for ready and 12,903 / 13,324 for ordinary across the
+whole statement. Final shared hits were 24,434 and 447,138.
+
+Ready and ordinary medians fell 92 and 121.5 ms against the supplied run
+but rose 245.5 and 739.5 ms against the test-only run. The listed control
+also moved. Candidate SQL fell 54.313 and 105.748 ms against the supplied
+run. The evidence minus companion difference went from 261.781 to 188.473
+to 214.336 ms. These are separate EXPLAIN ANALYZE executions with node
+timing off. They cannot apportion latency. The full companion, spilled
+sort, transfer, conversion, scoring and ordinary correlated lookup remain.
+All ready calls met MA-9's three-second target and all ordinary calls
+missed it. Ordinary is diagnostic. This fixture cannot predict live costs.
+
+#### Parity and other limits
+
+Both new runs matched canonical membership and every ordered ID across
+100,000 candidates without narrowing. The two pages matched on both
+paths, with the same 40 slugs as the supplied run. In the separate 100,005
+case the five edits left job 200000 first, exactly 100,000 ranked and a
+narrowed result. Window, tracker, missing and incomplete ready fallback,
+recorded search and Browse, digest, alert, judge privacy and version,
+API read/write restriction and column-only grant tests passed.
+
+| Run | 20k pages ordinary / ready | Scans off / on | Seek / Browse | 100,005 ready | Meaning | Roles | Combined | Judge page 1 | Judge page 16 |
+|---|---:|---:|---:|---:|---|---|---|---|---|
+| 52476473425 | 1012 / 408 | 846 / 292 | 15 / 569 | 1772 | 887 → 930 (+43) | 877 → 880 (+3) | 943 → 959 (+16) | 960 → 954 (−6) | 14 → 15 (+1) |
+| 52478185952 | 724 / 311 | 639 / 226 | 11 / 456 | 1407 | 714 → 737 (+23) | 690 → 708 (+18) | 732 → 755 (+23) | 774 → 778 (+4) | 11 → 11 (0) |
+| 52479258086 | 942 / 387 | 833 / 288 | 20 / 565 | 1687 | 916 → 947 (+31) | 859 → 859 (0) | 909 → 967 (**+58**) | unreached | unreached |
+
+The 20k fixture counted 20,029 rows. Final ready met the 800 ms target,
+ordinary missed it. Six-sample minima use the existing extra-time limits
+of <100 ms for meaning, ≤25 for roles, ≤40 for combined and ≤20 for
+each judge page. The judge comparison toggles only the judge with
+scoring 2 active in both arms, 400 answers and 100 below threshold.
+The implementation has no timed judge verdict. Both
+new runs retained 9.7 MB with vectors and the profile table (limit 15).
+After replacements, after background steps and with reload and 64 lists
+(regular / combined), the test measured 14.07, 13.7 and 34.06 / 34.05 MB.
+The implementation measured 14.06, 13.7 and 34.01 / 33.92 MB, within
+the 15, 25 and 35 MB limits respectively.
+
+#### Verification
+
+Both new runs were attempt 1. Actions ran the existing Maven verify
+command under Reproduction and limits. Both stopped before separate
+API-login isolation, packaging checks, connected browser checks and the
+format gate. Applied the [test formatter's](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52478185952/artifacts/18125509301)
+line wrap. All three changed Java files matched the
+[implementation formatter output](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52479258086/artifacts/18127221179).
+
+Used Git for inspection, `git diff --check` and branch pushes. Identified
+runs by SHA with `gh run list` and `gh api`, checked conclusions and steps
+with `gh run view` and read the synthetic plans, JUnit and formatted
+source artifacts in memory through `gh api`.
+
+```sh
+git push origin HEAD:refs/heads/task/posting-dates-view-cost
+gh run watch 52478185952 --interval 30 --exit-status
+gh run watch 52479258086 --interval 30 --exit-status
+```
+
+No changes to privileges, barrier views, transaction or watermark,
+clocks, candidate columns, filters, ordering, cap, fallback, scoring,
+judge, saved searches, fixture data, budgets, sampling, timing or resource
+settings. Final report and traceability commit changes documentation only.
+
 ### Controlled post-backfill measurement
 
 **Ready missed the 1,500 ms median gate by 239 ms.** The corrected run
