@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { employerApplyUrl } from "./apply.ts";
 import { SnapshotError, loadPreview, parseSnapshot, parseOutageCatalog } from "./snapshot.ts";
+import { postedLabel } from "./labels.ts";
 import { formatIst } from "./time.ts";
 
 const raw = JSON.parse(readFileSync(new URL("../fixtures/preview-snapshot.json", import.meta.url), "utf8")) as {
@@ -74,6 +75,23 @@ test("old and extended saved copies survive rollback without inventing dates", (
   for (const change of [{ value: "2025-13" }, { value: "2025-10-01" }, { value: "0000-10" }, { extra: true }])
     assert.throws(() => read({ ...base, publication: { ...publication, ...change } }), SnapshotError);
   assert.throws(() => read({ ...base, publication, postedAt: stamp }), SnapshotError);
+});
+
+test("v1 outage rows retain the same raw timestamp with or without legacy evidence", t => {
+  const exportedAt = "2026-12-29T00:00:00Z";
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(exportedAt) });
+  const postedAt = "2026-12-05T18:30:00Z";
+  const row = { ...(raw.jobs[0] as object), id: "1", postedAt, lastCheckedAt: exportedAt };
+  const publication = { kind: "posted", source: "legacy.posted_at", precision: "unknown", value: "2026-12-06", approximate: false };
+  const read = (job: object) => parseOutageCatalog({
+    schemaVersion: 1, exportedAt, refreshedAt: exportedAt, jobCount: 1, jobs: [job],
+  }, Date.parse(exportedAt)).jobs[0]!;
+  const old = read(row);
+  assert.equal(old.id, row.id);
+  assert.equal(old.postedAt, postedAt);
+  assert.equal(old.publication, undefined);
+  assert.equal(postedLabel(read({ ...row, publication })), "Posted 2026-12-06 · 23 days ago");
+  assert.equal(postedLabel(old), "Date unavailable");
 });
 
 test("catalog honors IST instants, literal employer days and strict evidence shapes", () => {
