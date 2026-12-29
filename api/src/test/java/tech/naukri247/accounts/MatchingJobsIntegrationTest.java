@@ -1362,6 +1362,110 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void ordinaryRankingReadsTheVisibleInputOnce() throws Exception {
+    try (var c = crawler()) {
+      job(c, 100001, "Pune", 1, 1, GO);
+    }
+    try (var reads = SqlGate.counter("FROM jobs.published_matching_jobs")) {
+      var batch = matchingRead.candidates(new MatchingJobsRead.Where(), 1, false, (job, text) -> {});
+      assertEquals(100001, batch.seenThrough().highestId());
+      assertEquals(1, reads.seen(), "separate highest-ID scan");
+      assertEquals(
+          1,
+          org.springframework.util.StringUtils.countOccurrencesOf(
+              reads.statement(), "jobs.published_matching_jobs"));
+    }
+  }
+
+  @Test
+  void watermarkPrecedesFiltersTrackerLookaheadAndCap() throws Exception {
+    var person = user(true);
+    try (var c = crawler()) {
+      for (int id = 100001; id <= 100005; id++) job(c, id, "Pune", 1, 1, GO);
+    }
+    crawlerSql(
+        """
+        UPDATE jobs.jobs SET posted_at=now()-(id-100000)*interval '1 day', first_seen_at=now(),
+          apply_by=CASE WHEN id=100005 THEN date '2000-01-01' END
+        WHERE id BETWEEN 100001 AND 100005
+        """);
+    db.update("INSERT INTO app.job_actions VALUES (?,100004,'hidden')", person.id);
+    try {
+      for (String mode : List.of("off", "on")) {
+        matchingRead.configureReady(mode);
+        var where = new MatchingJobsRead.Where();
+        where.and("id >= 100001");
+        checkWatermark(where, 1, 100004, true, 100001L);
+        where.and(Tracker.visibleJob("id"), person.id);
+        checkWatermark(where, 3, 100004, false, 100001L, 100002L, 100003L);
+        where.and("id < ?", 100002);
+        checkWatermark(where, 1, 100004, false, 100001L);
+        where.and("id > ?", 100002);
+        checkWatermark(where, 1, 100004, false);
+      }
+    } finally {
+      matchingRead.configureReady("off");
+      db.update("DELETE FROM app.job_actions WHERE user_id=?", person.id);
+    }
+  }
+
+  private void checkWatermark(
+      MatchingJobsRead.Where where, int cap, long highest, boolean narrowed, Long... expected) {
+    var ids = new ArrayList<Long>();
+    var batch = matchingRead.candidates(where, cap, false, (job, text) -> ids.add(job.id()));
+    assertEquals(List.of(expected), ids);
+    assertEquals(narrowed, batch.narrowed());
+    assertEquals(highest, batch.seenThrough().highestId());
+    assertNotNull(batch.seenThrough().time());
+  }
+
+  @Test
+  void emptyVisibleCatalogueHasZeroWatermarkAndNoCallback() throws Exception {
+    try {
+      crawlerSql(
+          """
+          INSERT INTO jobs.publication_holds(job_id,reason,batch_id)
+          SELECT id,'empty test','empty-watermark' FROM jobs.published_matching_jobs
+          """);
+      checkWatermark(new MatchingJobsRead.Where(), 1, 0, false);
+    } finally {
+      crawlerSql("DELETE FROM jobs.publication_holds WHERE batch_id='empty-watermark'");
+    }
+  }
+
+  @Test
+  void arrivalAfterSnapshotIsNewEvenWhenRankingWasEmpty() throws Exception {
+    try (var c = crawler()) {
+      job(c, 100001, "Pune", 1, 1, GO);
+    }
+    var where = new MatchingJobsRead.Where();
+    where.and("id > 100001");
+    var before = db.queryForObject("SELECT statement_timestamp()", OffsetDateTime.class);
+    try (var workers = Executors.newSingleThreadExecutor();
+        var gate = SqlGate.before("SET LOCAL enable_nestloop", 1)) {
+      var work =
+          workers.submit(() -> matchingRead.candidates(where, 1, false, (job, text) -> fail()));
+      gate.await(work);
+      var cut = db.queryForObject("SELECT statement_timestamp()", OffsetDateTime.class);
+      try (var c = crawler()) {
+        job(c, 100002, "Pune", 1, 1, GO);
+      }
+      crawlerSql("UPDATE jobs.jobs SET first_seen_at=now(),posted_at=now() WHERE id=100002");
+      gate.open();
+      var batch = work.get();
+      var mark = batch.seenThrough();
+      assertFalse(batch.narrowed());
+      assertEquals(100001, mark.highestId());
+      assertFalse(mark.time().isBefore(before));
+      assertFalse(mark.time().isAfter(cut));
+      assertTrue(matchingRead.newJobs(where, mark));
+      assertFalse(matchingRead.newJobs(where, new MatchingJobsRead.Watermark(mark.time(), 100002)));
+      crawlerSql("UPDATE jobs.jobs SET posted_at=now()-interval '1 day' WHERE id=100002");
+      assertFalse(matchingRead.newJobs(where, mark));
+    }
+  }
+
+  @Test
   void ordinaryConfirmationParity() throws Exception {
     try (var c = crawler();
         var s = c.createStatement()) {
