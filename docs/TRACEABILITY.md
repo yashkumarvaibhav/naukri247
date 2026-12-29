@@ -3,6 +3,16 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Shared career JSON preview across 048 · 2026-12-30
+
+[Crawler 52616375505](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52616375505)
+passed on `e649b530`. See [fixture, Actions evidence and limits](reports/posting-dates-shared-preview.md).
+
+| Requirements | Boundary | Store coverage |
+|---|---|---|
+| CR-7/8, RL-4 | Distinct 047 source and job IDs, identical landing URL and instant, genuine 048 source and job history | `SharedPreview047`, `InsertShared047`, `TestSharedPreviewCutover` |
+| CR-3/7/9/17, LJ-11/14 | Incomplete JSON, read-only review, changed response rejection, seven reviewed bounds, four controls and exact logical undo | `TestSharedPreviewCutover` checks raw dates, confirmation, card and matching visibility, three eligibility flags and the restored review token |
+
 ## Legacy writer guard in unreleased 048 · 2026-12-30
 
 See [writer guard results and rollback limits](reports/posting-dates-writer-guard.md).
