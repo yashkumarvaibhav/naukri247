@@ -1983,3 +1983,12 @@ The two merge commits preserve the crawler and site histories above.
 | CR-1, CR-3, CR-7, CR-8, EX-A3, EX-31 | `platform/enterprise/{successfactors,sf_detail,sf_date,sitemap}.go` through `crawl/{run,convert}.go` | `TestSuccessFactorsReaderDates` checks classic rows, detail provenance, locale, unrelated and hidden dates and precision. `TestSuccessFactorsRobotsForbidsServices` checks that sitemap lastmod supplies no fact. |
 | CR-1, CR-3, CR-7, CR-8, EX-A3, EX-31 | `platform/{freshteam,jsonld,zohorecruit,keka}` through `crawl/reader_dates_test.go` | `TestFreshteamReaderDates`, `TestZohoReaderDates` and `TestKekaReaderDates` check fixture fields, synthetic conflicts and omissions, precision, warm reads, selected details and age anchors as applicable. |
 | CR-7, CR-10, LJ-14, EX-A3, EX-31 | `store/{apply,date_choice,publication}.go` | `TestReaderStoredDates` checks rejection of a future input and stored-only preview of labelled, conflicting, future, edited, relative, unrelated and unlabelled text on all four platforms. |
+
+### SuccessFactors and Zoho reader fixes · 2026-12-30
+
+[Progress and reader changes](reports/posting-dates-reader-gaps.md#progress). The six crawl assertions from the original audit are unchanged. [Actions 52612037213](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52612037213) passed all six jobs on `6b40fb3c`, including those assertions and the added controls.
+
+| Requirements | Path under `crawler/internal/platform/` | Regression evidence |
+|---|---|---|
+| CR-1, CR-3, CR-7, CR-8, EX-A3, EX-31 | `enterprise/{successfactors,sf_publication}.go` | `TestSFClassicDateScope`, `TestSFDateBoundaries` and `TestSFForwardPublicationIdentity` cover hidden and related elements, conflicting URLs and IDs, script state and localized destination identity. `TestSFDateContainers` checks valid evidence beside navigation and non-job headings as well as isolation from competing jobs. |
+| CR-7, LJ-14, EX-A3, EX-31 | `enterprise/sf_publication.go`, `zohorecruit/zohorecruit.go` | `TestSFVerifiedDateFields` and `TestDateOpenedPrecision` preserve full dates, month and year precision, and reject malformed values. `crawl.TestSuccessFactorsReaderDates` and `crawl.TestZohoReaderDates` check actual store input and detail counts. |

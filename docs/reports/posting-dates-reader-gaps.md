@@ -2,11 +2,44 @@
 
 ## Progress
 
+- 2026-12-30 · Reader fixes started at `0b6c0f3f8492819ec5351038b5d6a4f653983555` on the same branch. Kept all six original crawl assertions and the store checks intact.
+- `fc73fdbd1a6392e3a0e6a444f4b390d72cc826c3` added reader controls before implementation. [Actions 52606907948](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52606907948) reproduced all six original failures and failures in the new controls. The vector timing sample failed separately and the store suite timed out. See the run details below.
+- `a2bb8138` handles Zoho periods. `18372d48` adds more SuccessFactors identity controls. `46a89f40` scopes the SuccessFactors date paths and keeps verified periods.
+- `4f24901a` added [container and heading controls](../../crawler/internal/platform/enterprise/sf_publication_test.go). `6b40fb3c01a24507d6cb2ca2cf447bedead6074b` narrows the exclusions to preserve selected-job dates.
+- [Actions 52612037213](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52612037213) passed all six jobs on `6b40fb3c`. The original six regressions now pass. The follow-up commit changes only this report and TRACEABILITY.
+
+## Reader changes
+
+**SuccessFactors.** [The date reader](../../crawler/internal/platform/enterprise/sf_publication.go) checks classic row dates against their own job and visibility. For details, [htmlDetailAt](../../crawler/internal/platform/enterprise/successfactors.go) first extracts the description and other fields. The date reader then filters that parsed document before layout pairs, properties, structured records and the shared HTML scan read it. Empty elements keep adjacent labels from jumping over removed content. A conflicting canonical job URL rules out detail dates while leaving the list evidence intact.
+
+Structured jobs must agree with the selected title when supplied. Explicit job URLs must identify the same host and original or validated destination number. An employer requisition can justify an identifier but cannot justify another URL. The reader checks multiple scripts together, retains a unique title match and allows a single anonymous JSON-LD job. It removes handled objects and conflicting records from the script data before the shared scan can accept them again. Locale and forwarding validation still use the existing reader rules.
+
+**Broad containers and headings.** A wrapper can contain the selected job and a link to another opening. Checking every child link before descending could discard the whole wrapper. Checking a role noun alone could also lose a date under “Meet the hiring manager”. The reader now walks siblings in order. Another job link or competing heading limits the following fields in its section. A matching primary heading can reestablish scope. A separate structured job after a competing heading requires matching identity. The controls cover both link orders, a nested main section, headings in the description, hidden navigation, other cards, and an independently identified job in script state.
+
+**Precision.** A verified SuccessFactors property can carry a literal year or month in content, datetime or text. A full calendar date or instant still wins. The [Zoho reader](../../crawler/internal/platform/zohorecruit/zohorecruit.go) passes literal YYYY and YYYY-MM values from `Date_Opened` to the shared validator on both list and selected detail. It retains the existing full-date parser. The new facts have month or year precision, no approximation, no observation clock and no `PostedAt`. They cannot confer freshness, posted-within or newness eligibility under LJ-14.
+
+**Scope.** The changes use only the existing responses. Fetch logic, validators, queues, request limits and recovery paths are unchanged. No shared reader, storage, API, website, workflow or migration changes. This does not repair previously stored rows. Current employer formats, historical recovery counts and live coverage remain unknown.
+
+## Reader fix verification
+
+- [Controls run 52606907948](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52606907948) failed on `fc73fdbd`. The [crawl job](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52606907948/job/162786864797) reproduced the original six failures. The [other packages job](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52606907948/job/162786865469) also exposed classic-list, scope, forwarding and period failures in the added tests. Lint and both Linux builds passed.
+- Two failures in that controls run concerned `TestCompanyLadderCost/ReextractWithVectors`. The [sample](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52606907948/job/162786865256) measured 976 ms with the trigger versus 308 ms without it for 400 jobs, above the 1.5× limit. The [race-enabled store suite](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52606907948/job/162786865346) hit its 25-minute timeout with that subtest running for 24m56s. Its stack was in `vectorBoard` at `job_vectors_test.go:42`, seeding a synthetic Greenhouse board through `ApplyBoard`. Neither check exercises these two readers. The logs do not establish a common cause. No vector or store changes were made.
+- [Fix run 52612037213](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52612037213) passed on `6b40fb3c01a24507d6cb2ca2cf447bedead6074b`. The [crawl suite](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52612037213/job/162804476186) passed with all original assertions. The three false dates were excluded and the three lost periods retained their literal month or year without timestamps. The [other packages](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52612037213/job/162804475569) included both reader packages. The [store suite](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52612037213/job/162804476055) passed in 9m19s. The [sample](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52612037213/job/162804475979) passed at 646 ms with the trigger versus 592 ms without it. Lint and Linux amd64 and arm64 builds passed. A green sample does not diagnose the earlier timing failure.
+
+Used the existing crawler task workflow for each test push. Builds and tests ran only in Actions. No reruns. The follow-up checks used numeric IDs.
+
+```sh
+gh run watch 52606907948 --exit-status --interval 20
+gh run watch 52612037213 --interval 20 --exit-status
+```
+
+## Original audit progress
+
 - 2026-12-30 · `task/posting-dates-reader-gaps` from `d9387efb4d6285f01716f9c38035ca650cadc770`. Reviewed SPEC §4, LJ-14 and the existing crawler fixtures. Tests and documentation only.
 - `1bf14a9325e0449c2e467735ded8cf8b3e3a148a` added SuccessFactors and Freshteam tests. [Actions 52602945651](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52602945651) failed three SuccessFactors controls. All other jobs passed.
-- `c1bd69af0bdd4ee375258789db7cd5d7c17d4dee` added Zoho Recruit and Keka coverage, plus hidden-field and sitemap controls. Pushed together with `1629610e5dd79ae23966a6266cd5fa769d680a1c` for the four stored previews and future-date checks. [Actions 52604484893](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52604484893) checked both commits. Six synthetic subtests failed in crawl, four for SuccessFactors and two for Zoho Recruit. Store, other packages, samples, lint and both architectures passed. All six failures remain visible.
+- `c1bd69af0bdd4ee375258789db7cd5d7c17d4dee` added Zoho Recruit and Keka coverage, plus hidden-field and sitemap controls. Pushed together with `1629610e5dd79ae23966a6266cd5fa769d680a1c` for the four stored previews and future-date checks. [Actions 52604484893](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52604484893) checked both commits. Six synthetic subtests failed in crawl, four for SuccessFactors and two for Zoho Recruit. Store, other packages, samples, lint and both architectures passed. All six failures were visible at the audit revision.
 
-## Evidence and limits
+## Evidence and limits at the audit revision
 
 The full dates in the checked-in examples have reader paths. A job can still stay undated when only its detail has a date and the normal crawl reuses prior work. There is a separate correctness risk on SuccessFactors. Its detail parser can attribute another job's day to the selected job.
 
@@ -43,13 +76,13 @@ The files under `crawler/internal/platform/*/testdata` are examples. Inline Go f
 3. [applyFull](../../crawler/internal/store/apply.go) calls [resolveSource](../../crawler/internal/store/date_choice.go) before deduplication. A syntactically valid future date can reach that boundary. The writer checks now and first seen, comparing instants to the clock and days to the India calendar. `chooseDate` protects established evidence on omission and invalid refresh. Source and canonical winners carry separate `date_fact` values alongside `source_posted_at` and `posted_at`. Search retains the UTC `posted_on`. Under [LJ-14 and §4](../SPEC.md#4-crawler-milestone-m1), only eligible absolute postings can populate the effective timestamp. A literal period stays at its written precision. An age needs an observation and cannot qualify for freshness, posted-within or newness. Missing evidence falls back to discovery.
 4. [StoredPublication](../../crawler/internal/store/publication.go) is a separate path. It uses the retained title and decompressed plain body with a zero observation time. Shared jobs require review. A missing normalized application link disables body evidence. Only explicit job-local text can support a stored day. There is no original DOM, list field, JSON-LD or age observation to reconstruct. The [store test](../../crawler/internal/store/reader_dates_test.go) submits synthetic rows to the real writer in Actions PostgreSQL, then previews without applying repairs. It checks one labelled leap day, conflicting labels, an unanchored age, edits and deadlines, related jobs, a bare day and a future date on each platform. This exercises the shared store contract independently of the HTTP tests.
 
-## Fix priority
+## Original fix priority
 
 1. **Protect SuccessFactors identity and visibility first.** In `htmlDetailAt`, check the owning job and visible ancestors before collecting properties or layout pairs. A later guarded `JobDates` walk cannot retract an already merged day. In `jobPostingDates`, reject conflicting URLs and identifiers before accepting even an exact title match. Retain validated forwards and the locale controls. A borrowed exact day can wrongly qualify for filters and ordering even when it predates discovery.
 2. **Preserve partial periods on verified fields.** The SuccessFactors property loop only calls `OfferParsedDate` after `sfDate` returns a timestamp. The Zoho list and detail both require `ParseTime(Date_Opened)` before offering the field. Both gates can discard a literal period before the shared period parser sees it. Keep such values display-only, preserve existing day and locale validation and avoid manufacturing midnight on the first of the month. No input fixture shows that these partial formats are common.
 3. **Separate missed reads from parser work.** A full Freshteam or Zoho detail could fill a null that an ordinary repeat leaves alone. The existing bounded paths already cover this condition. No evidence supports broadening normal requests, treating edits as dates, enabling extra aliases by guesswork or deriving an absolute date from Keka ages. Quantifying recoverable jobs needs matched dated and undated source examples, with original discovery and observation times and the actual list, detail and validator history. Those inputs were unavailable in this review.
 
-## Verification
+## Original audit verification
 
 The crawler task workflow selects pushes that touch crawler files. Both test pushes ran the existing workflow. The report and traceability update are documentation only. The tests run in Actions with fixture HTTP servers and the workflow's disposable PostgreSQL service. No local builds or tests, workflow modifications, reruns, live board requests or production operations.
 
@@ -60,7 +93,7 @@ gh run watch 52604484893 --interval 20 --exit-status
 
 The workflow runs `go test -timeout=25m -race ./internal/crawl`, `go test -timeout=25m -race ./internal/store` and the remaining packages with the race detector. It also runs samples, lint and Linux amd64 and arm64 builds. The first run's [crawl job](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52602945651/job/162773279448) failed only `related_job`, `same_title_different_URL` and `detail_period` in `TestSuccessFactorsReaderDates`. Both incorrect assignments produced 2024-01-02 for job 7. The period returned no fact.
 
-The second [crawl job](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52604484893/job/162778577689) had exactly six failing subtests. These are the open synthetic regressions, including the same three as the first run.
+The second [crawl job](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52604484893/job/162778577689) had exactly six failing subtests. These were the six synthetic regressions, including the same three as the first run.
 
 | Reader and subtest | Selected evidence expected at store input | Actual input |
 |---|---|---|
