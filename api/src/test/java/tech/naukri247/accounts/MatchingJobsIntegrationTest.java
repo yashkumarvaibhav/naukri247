@@ -1826,10 +1826,10 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
 
   private void compareBroadDates(long user, MatchingJobsRead.Where where, List<Long> ids)
       throws Exception {
-    compareDates("broad", where, MatchingJobs.CANDIDATE_CAP, ids);
+    compareDates("broad", where, MatchingJobs.CANDIDATE_CAP, ids, true);
     var field = Matching.SearchQuery.builder().field("hardware_electronics").build();
     var selective = matchingRead.filters(user, field, Matching.ProfileSignals.empty());
-    compareDates("hardware", selective, MatchingJobs.CANDIDATE_CAP, null);
+    compareDates("hardware", selective, MatchingJobs.CANDIDATE_CAP, null, true);
   }
 
   private void compareSmallDates(long user, String request, String name, boolean combined)
@@ -1845,12 +1845,23 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             catalog);
     var signals = Matching.ProfileSignals.fromDocument(profile.document());
     var where = matchingRead.filters(user, inputs.search(), signals, combined);
-    compareDates(name, where, FIXTURE_CAP, null);
+    assertNull(inputs.search().postedWithinDays());
+    assertTrue(where.sql.toString().contains("lower(btrim(company))"));
+    // Suite order can leave the original small fixture pre-backfill. Only after its
+    // measurements, use the existing scoped fixture to require real source checks.
+    try (var c = crawler();
+        var s = c.createStatement();
+        var confirmation = new BroadConfirmation(s)) {
+      confirmation.enable();
+      compareDates(name, where, FIXTURE_CAP, null, confirmation.present());
+    }
   }
 
-  private void compareDates(String name, MatchingJobsRead.Where where, int cap, List<Long> expected)
+  private void compareDates(
+      String name, MatchingJobsRead.Where where, int cap, List<Long> expected, boolean markerBefore)
       throws Exception {
     var plans = new StringBuilder();
+    plans.append("marker_before_pair=").append(markerBefore).append(" marker_active=true\n");
     var snapshot = new TransactionTemplate(accounts.tx.getTransactionManager());
     snapshot.setReadOnly(true);
     snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -1876,20 +1887,19 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             var binds = args.toArray();
             var dated = explainBroad(plans, "Full ordinary", full, binds);
             var listed = explainBroad(plans, "Listed ordinary", control, binds);
-            // Read only the IDs from the same wide SELECT. Never rank or serve the control.
-            var rows = db.query(control, (rs, i) -> rs.getLong("id"), binds);
+            // Same output width as each plan, bounded JDBC fetches, no control scoring.
+            var reader = new JdbcTemplate(Objects.requireNonNull(db.getDataSource()));
+            reader.setFetchSize(1024);
+            var datedRows = reader.query(full, (rs, i) -> rs.getLong("id"), binds);
+            var rows = reader.query(control, (rs, i) -> rs.getLong("id"), binds);
             int size = ranked.size();
             plans.append("ranked=").append(size).append(" listed_rows=").append(rows.size());
-            assertEquals(size + (cap == FIXTURE_CAP ? 1 : 0), rows.size());
-            assertEquals(rows.size(), new HashSet<>(rows).size());
+            plans.append(" dated_rows=").append(datedRows.size());
+            checkPairRows(where, cap, ranked, datedRows, rows, plans);
             var ids = rows.subList(0, size);
-            assertEquals(size, new HashSet<>(ranked).size());
-            assertTrue(new HashSet<>(ids).containsAll(ranked), "candidate membership differs");
             if (expected != null) assertEquals(expected, ranked);
-            else if (cap == FIXTURE_CAP) {
-              assertEquals(cap, size);
-              checkSmallMembership(where, ranked, rows, plans);
-            } else assertTrue(size > 0 && size < cap, "field must be selective");
+            else if (cap == FIXTURE_CAP) assertEquals(cap, size);
+            else assertTrue(size > 0 && size < cap, "field must be selective");
             int changed = 0;
             for (int i = 0; i < size; i++) {
               if (ranked.get(i).equals(ids.get(i))) continue;
@@ -1916,10 +1926,15 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     }
   }
 
-  // Verify even the five jobs beyond the ranking cap. Only these independent ID oracles
-  // are unbounded. Neither contributes to plan times or feeds a search.
-  private void checkSmallMembership(
-      MatchingJobsRead.Where where, List<Long> ranked, List<Long> rows, StringBuilder plans) {
+  // Unbounded ID oracles are outside every timing. Check the actual wide SELECTs too:
+  // candidates() does not send its lookahead row to the scorer.
+  private void checkPairRows(
+      MatchingJobsRead.Where where,
+      int cap,
+      List<Long> ranked,
+      List<Long> datedRows,
+      List<Long> listedRows,
+      StringBuilder plans) {
     String base = "SELECT id FROM jobs.published_matching_jobs";
     var args = where.args.toArray();
     var full =
@@ -1927,14 +1942,24 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     var listed =
         db.queryForList(base + where.sql + " ORDER BY listed_at DESC, id DESC", Long.class, args);
     plans.append(" eligible_full=").append(full.size()).append(" listed=").append(listed.size());
-    assertEquals(20_005, full.size());
     assertEquals(full.size(), listed.size());
     assertEquals(full.size(), new HashSet<>(full).size());
     assertEquals(new HashSet<>(full), new HashSet<>(listed));
-    assertEquals(full.subList(0, ranked.size()), ranked);
-    assertEquals(listed.subList(0, rows.size()), rows);
-    plans.append(" full_tail=").append(full.subList(FIXTURE_CAP, full.size()));
-    plans.append(" listed_tail=").append(listed.subList(FIXTURE_CAP, listed.size()));
+    if (cap == FIXTURE_CAP) {
+      assertEquals(20_005, full.size());
+      assertTrue(full.stream().allMatch(id -> id >= 100001 && id <= 120005));
+    }
+    int limit = Math.min(cap + 1, full.size());
+    assertEquals(full.subList(0, limit), datedRows);
+    assertEquals(listed.subList(0, limit), listedRows);
+    assertEquals(full.subList(0, Math.min(cap, full.size())), ranked);
+    int end = ranked.size();
+    plans.append(" full_tail=").append(full.subList(end, full.size()));
+    plans.append(" listed_tail=").append(listed.subList(end, listed.size()));
+    plans.append(" eligible_outside_generator=");
+    plans.append(full.stream().filter(id -> id < 100001 || id > 200000).sorted().toList());
+    assertEquals(new HashSet<>(ranked), new HashSet<>(listedRows.subList(0, end)));
+    assertEquals(new HashSet<>(datedRows), new HashSet<>(listedRows));
   }
 
   @Test
