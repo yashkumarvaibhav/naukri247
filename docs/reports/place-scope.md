@@ -2,6 +2,14 @@
 
 ## Progress
 
+Resumed at `cbca2549` for joined region and country names, regional time zones
+and worldwide work modes. Added synthetic tests first. The comparison includes
+40 additional locations under each employer country. Restored the temporary
+main witness from `a5b7610b` for the tests-first run to verify all pinned outcomes.
+RulesVersion remains 7.
+
+### Previous review
+
 2026-12-30 · Code complete on `task/place-scope` at
 `cdf97038108af15da3f2486e120c3046fe83219e`. Verified the head SHA and all six
 successful jobs in [crawler (task) 52637000538](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52637000538).

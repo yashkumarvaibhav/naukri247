@@ -91,6 +91,40 @@ func scopeCases(local bool) []scopeCase {
 		add(Loc{Text: text, City: "London"}, "worldwide", "drop")
 		add(Loc{Text: text, Region: "Karnataka"}, "india", "india")
 	}
+	// Region and country are alternatives in a remote label, in either order.
+	for _, text := range []string{
+		"Remote - Japan or APAC", "Remote - Singapore and APAC", "Remote - Australia, APAC",
+		"APAC or Singapore - Remote", "APAC and Japan (Remote)", "APAC, Australia - Remote",
+		"Remote in Asia or Malaysia", "Remote: Asia Pacific and New Zealand", "Remote in Japan, Asia",
+		"South Korea or Asia Pacific (Remote)", "Remote - Asia-Pacific, Philippines",
+	} {
+		add(Loc{Text: text}, "apac", "apac")
+	}
+	add(Loc{Text: "APAC or Japan", Remote: boolPtr(true)}, "apac", "apac")
+	for _, text := range []string{
+		"Remote - APAC time zones", "Remote within Asia-Pacific timezones",
+		"Remote (EMEA or APAC time zones)", "APAC and Europe time zones - Remote",
+		"Remote - Americas, Asia timezones", "Remote - EMEA / APAC time zones",
+		"APAC / EMEA timezones (Remote)", "Remote across Europe & Asia Pacific time zones",
+		"Remote - APAC timezone or LATAM timezone", "Remote in Asia and North America time-zones",
+	} {
+		add(Loc{Text: text}, "apac", "apac")
+	}
+	for _, text := range []string{
+		"Worldwide or hybrid", "Hybrid and global", "Anywhere, hybrid", "Global / Hybrid",
+		"Worldwide or remote", "Remote and global", "Hybrid or remote - worldwide", "Global (remote/hybrid)",
+	} {
+		add(Loc{Text: text}, "worldwide", "worldwide")
+	}
+	for _, text := range []string{"Remote Japan", "Remote - Europe time zones", "Remote - North America timezones", "Remote in EMEA and LATAM time zones"} {
+		add(Loc{Text: text}, "drop", "drop")
+	}
+	for _, text := range []string{"Remote EMEA or APAC time zones, must reside in Germany", "Remote APAC or Singapore - Singapore only", "Remote - East Asia time zones"} {
+		add(Loc{Text: text}, "apac", "drop")
+	}
+	add(Loc{Text: "APAC and Japan remote excluding India"}, "india", "drop")
+	add(Loc{Text: "Worldwide or hybrid in France"}, "worldwide", "drop")
+	add(Loc{Text: "Remote APAC or Australia", Country: "AU"}, "apac", "drop")
 	return rows
 }
 
@@ -125,7 +159,7 @@ func TestPlaceScopeComparison(t *testing.T) {
 		}
 	}
 	// Keep the published comparison totals in sync when adding cases.
-	if checked != 308 || changes != 69 {
+	if checked != 388 || changes != 81 {
 		t.Errorf("comparison against b040d921: %d changes in %d cases, review docs/reports/place-scope.md", changes, checked)
 	}
 }
@@ -208,6 +242,57 @@ func TestRegionalOfficeWording(t *testing.T) {
 	} {
 		if p := Decide([]Loc{{Text: text}}, true); p.Keep {
 			t.Errorf("kept %q: %+v", text, p)
+		}
+	}
+}
+
+func TestJoinedRemoteScope(t *testing.T) {
+	for _, sep := range []string{" or ", " and ", ", "} {
+		for _, pair := range [][2]string{{"APAC", "Singapore"}, {"Asia Pacific", "Japan"}, {"Asia", "Malaysia"}} {
+			for _, label := range []string{pair[0] + sep + pair[1], pair[1] + sep + pair[0]} {
+				for _, text := range []string{"Remote - " + label, label + " (Remote)"} {
+					p := Decide([]Loc{{Text: text}}, false)
+					if !p.Keep || p.RemoteScope != "apac" || p.WorkMode != "remote" || len(p.CountryCodes) != 1 || containsStr(p.CountryCodes, "IN") {
+						t.Errorf("lost regional scope or country %q: %+v", text, p)
+					}
+				}
+			}
+		}
+	}
+	for _, mode := range []string{"Hybrid", "Remote"} {
+		for _, sep := range []string{" or ", " and ", ", ", " / ", " | ", "; "} {
+			for _, text := range []string{mode + sep + "Worldwide", "Global" + sep + mode} {
+				if p := Decide([]Loc{{Text: text}}, false); !p.Keep || p.RemoteScope != "worldwide" || p.WorkMode != strings.ToLower(mode) {
+					t.Errorf("lost worldwide or mode %q: %+v", text, p)
+				}
+			}
+		}
+	}
+}
+
+func TestJoinedRemoteLimits(t *testing.T) {
+	for _, local := range []bool{true, false} {
+		for _, text := range []string{
+			"Remote - Europe or Americas time zones", "Remote - Americas timezone", "Remote - Southeast Asia time zones",
+			"Remote - APAC and Europe time zones, Europe only", "Remote within Singapore (APAC)",
+			"Remote APAC and Japan - must reside in Japan", "Remote - Singapore or APAC, excluding India",
+			"Remote - EMEA and APAC time zones | must reside in France", "Remote - APAC time zones, limited to Australia",
+			"Remote Japan (APAC time zones)", "Remote - APAC, Canada", "Remote - APAC or London",
+			"Global or hybrid - Europe only", "Global or remote | excluding India", "Hybrid - Global Business Park",
+		} {
+			if p := Decide([]Loc{{Text: text}}, local); p.Keep {
+				t.Errorf("kept %q local=%t: %+v", text, local, p)
+			}
+		}
+		for _, text := range []string{"Remote - Japan or APAC", "Remote - Europe and APAC time zones", "Hybrid or worldwide"} {
+			for _, loc := range []Loc{{Text: text, Country: "SG"}, {Text: text, City: "London"}, {Text: text, Region: "California"}} {
+				if p := Decide([]Loc{loc}, local); p.Keep {
+					t.Errorf("ignored structured limit %+v: %+v", loc, p)
+				}
+			}
+			if p := Decide([]Loc{{Text: text, Country: "IN"}}, local); !p.Keep || p.RemoteScope != "india" {
+				t.Errorf("lost structured India %q: %+v", text, p)
+			}
 		}
 	}
 }

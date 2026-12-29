@@ -7,7 +7,7 @@ the code is and which tests prove it. Auditors check it against the code._
 
 | Requirement | Implementation | Evidence |
 |---|---|---|
-| CR-3, CR-4, CR-5 | `crawler/internal/filter/{location,place_scope,version}.go` (rules v7) | `TestPlaceScopeComparison` (main `b040d921`), `TestPlaceFieldPrecedence`, `TestStructuredPlaceDetails`, `TestRegionalOfficeWording`, `TestPlaceLimitsAndOffices`, `TestStateContext`, `TestTownStateContext`, `TestPlaceScope`, `TestRepeatedWorldwidePlace`, `TestHomeBasedAndRepeatedWorldWording`, `TestWorldwideOrIndiaBesideForeignOffice`, `TestBareRemoteBesideForeignOffice`, `TestMexicoAndUSOfficeTowns`, `TestLocationTable`, Teamtailor `TestLocaleFeedMapsFieldsAndRemoteFlag`. [Stored location limits](reports/place-scope.md) |
+| CR-3, CR-4, CR-5 | `crawler/internal/filter/{location,place_scope,version}.go` (rules v7) | `TestPlaceScopeComparison` (main `b040d921`), `TestPlaceFieldPrecedence`, `TestStructuredPlaceDetails`, `TestRegionalOfficeWording`, `TestJoinedRemoteScope`, `TestJoinedRemoteLimits`, `TestPlaceLimitsAndOffices`, `TestStateContext`, `TestTownStateContext`, `TestPlaceScope`, `TestRepeatedWorldwidePlace`, `TestHomeBasedAndRepeatedWorldWording`, `TestWorldwideOrIndiaBesideForeignOffice`, `TestBareRemoteBesideForeignOffice`, `TestMexicoAndUSOfficeTowns`, `TestLocationTable`, Teamtailor `TestLocaleFeedMapsFieldsAndRemoteFlag`. [Stored location limits](reports/place-scope.md) |
 
 ## Partial lists and Oracle offices · 2026-12-26
 
