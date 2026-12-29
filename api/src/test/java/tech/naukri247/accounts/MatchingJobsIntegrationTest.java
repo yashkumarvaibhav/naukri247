@@ -17,6 +17,8 @@ import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -1678,6 +1680,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
               100001,
               100020);
         }
+        assertEquals(100_000, expected.size());
         var c = s.getConnection();
         c.setAutoCommit(false);
         try {
@@ -1703,6 +1706,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         assertEquals(ids, ordered);
         out.append("equal_positions=").append(ids.size()).append('\n');
         if (mixed) {
+          var pages = new ArrayList<MatchingJobs.Page>();
           for (int i = 0; i < 4; i++) {
             clock.advance(Duration.ofSeconds(61));
             long start = System.nanoTime();
@@ -1712,8 +1716,13 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             assertFalse(page.narrowed());
             assertNotNull(page.next());
             assertEquals(Jobs.PAGE, page.jobs().size());
+            pages.add(page);
           }
+          checkMixedPages(probe, user, filters, pages);
+          out.append("mixed full cards and cursor chains matched 040 + ready x4\n");
         }
+        checkSelectorReuse(expected);
+        out.append("same backend keyed after commit and rollback\n");
       }
     } finally {
       java.nio.file.Files.writeString(report, out);
@@ -1721,21 +1730,130 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertTrue(scans.isEmpty(), "per-candidate board scans or sorts " + scans);
   }
 
+  // Follow every installed cursor before a fifth search can evict the oldest snapshot.
+  private void checkMixedPages(
+      ConfirmationProbe probe, long user, JsonNode filters, List<MatchingJobs.Page> pages)
+      throws Exception {
+    var chains = pages.stream().map(p -> follow(user, filters, p)).toList();
+    // 040 ordinary ranking exceeds the real statement timeout here. Rank with ready
+    // on the same mixed fixture and get the public cards (including stamps) through 040.
+    probe.select(true);
+    matchingRead.configureReady("on");
+    try (var gate = SqlGate.counter("FROM jobs.published_ready_matching_jobs JOIN publication_keys")) {
+      var control = follow(user, filters, matchingJobs.search(user, filters, null));
+      assertEquals(1, gate.seen());
+      for (var chain : chains) {
+        for (int i = 0; i < control.size(); i++) {
+          var wanted = control.get(i);
+          var actual = chain.get(i);
+          assertEquals(wanted.jobs(), actual.jobs());
+          assertEquals(wanted.snapshotCount(), actual.snapshotCount());
+          assertEquals(wanted.narrowed(), actual.narrowed());
+          assertEquals(wanted.hasShowMore(), actual.hasShowMore());
+          assertEquals(wanted.newJobsAvailable(), actual.newJobsAvailable());
+          assertEquals(wanted.next().split("[.]")[1], actual.next().split("[.]")[1]);
+        }
+      }
+    } finally {
+      matchingRead.configureReady("off");
+      probe.select(false);
+    }
+  }
+
+  private List<MatchingJobs.Page> follow(long user, JsonNode filters, MatchingJobs.Page first) {
+    var pages = new ArrayList<MatchingJobs.Page>();
+    var slugs = new HashSet<Object>();
+    var page = first;
+    for (int i = 1; i <= 3; i++) {
+      assertEquals(first.snapshotAt(), page.snapshotAt());
+      assertEquals(100_000, page.snapshotCount());
+      assertFalse(page.narrowed());
+      assertEquals(Jobs.PAGE, page.jobs().size());
+      for (var job : page.jobs()) assertTrue(slugs.add(job.get("slug")));
+      assertNotNull(page.next());
+      var parts = page.next().split("[.]");
+      assertEquals(first.next().split("[.]")[0], parts[0]);
+      assertEquals(Integer.toString(i * Jobs.PAGE), parts[1]);
+      pages.add(page);
+      if (i < 3) page = matchingJobs.search(user, filters, page.next());
+    }
+    return pages;
+  }
+
+  private void checkSelectorReuse(List<ConfirmationProbe.Seen> expected) {
+    var keys = expected.stream().filter(r -> r.id() >= 100001 && r.id() <= 100020).toList();
+    assertEquals(20, keys.size());
+    String state =
+        "SELECT pg_backend_pid() AS pid,"
+            + " coalesce(current_setting('naukri247.broad_candidates',true),'') AS selector";
+    for (boolean abort : List.of(false, true)) {
+      var sessions = new ArrayList<Map<String, Object>>();
+      var completed = new ArrayList<Integer>();
+      var results = new ArrayList<List<ConfirmationProbe.Seen>>();
+      var where = new MatchingJobsRead.Where();
+      where.and("id=?", 100001);
+      var stop = new IllegalStateException("force rollback");
+      Runnable scan =
+          () ->
+              matchingRead.candidates(
+                  where,
+                  1,
+                  false,
+                  (job, text) -> {
+                    sessions.add(db.queryForMap(state));
+                    TransactionSynchronizationManager.registerSynchronization(
+                        new TransactionSynchronization() {
+                          @Override
+                          public void afterCompletion(int status) {
+                            // Spring still owns this exact connection until cleanup. The
+                            // following SELECT starts a new transaction on that backend.
+                            completed.add(status);
+                            sessions.add(db.queryForMap(state));
+                            String source = "SELECT id,last_checked_at FROM jobs.published_jobs";
+                            results.add(shortRead(source + " WHERE id=100001"));
+                            results.add(
+                                shortRead(source + " WHERE id BETWEEN 100001 AND 100020 ORDER BY id"));
+                            results.add(shortRead(CHANGING_KEYS + " ORDER BY wanted.id"));
+                          }
+                        });
+                    if (abort) throw stop;
+                  });
+      if (abort) assertSame(stop, assertThrows(IllegalStateException.class, scan::run));
+      else scan.run();
+      assertEquals(
+          List.of(
+              abort
+                  ? TransactionSynchronization.STATUS_ROLLED_BACK
+                  : TransactionSynchronization.STATUS_COMMITTED),
+          completed);
+      assertEquals(2, sessions.size());
+      assertEquals(sessions.getFirst().get("pid"), sessions.getLast().get("pid"));
+      assertEquals("on", sessions.getFirst().get("selector"));
+      assertEquals("", sessions.getLast().get("selector"));
+      assertEquals(List.of(keys.subList(0, 1), keys, keys), results);
+    }
+  }
+
+  private List<ConfirmationProbe.Seen> shortRead(String sql) {
+    return db.query(
+        sql,
+        (rs, n) -> new ConfirmationProbe.Seen(rs.getLong(1), rs.getTimestamp(2).toInstant()));
+  }
+
+  private static final String CHANGING_KEYS =
+      """
+      SELECT wanted.id,card.last_checked_at FROM generate_series(100001,100020) wanted(id)
+      CROSS JOIN LATERAL (
+        SELECT last_checked_at FROM jobs.published_jobs WHERE id=wanted.id LIMIT 1
+      ) card
+      """;
+
   private void checkSmallPlans(StringBuilder out) {
     String source = "SELECT id,last_checked_at FROM jobs.published_jobs";
     var plans = new ArrayList<String>();
     plans.addAll(explainBroad(out, "One", source + " WHERE id=?", 100001));
     plans.addAll(explainBroad(out, "Range", source + " WHERE id BETWEEN ? AND ?", 100001, 100020));
-    plans.addAll(
-        explainBroad(
-            out,
-            "Changing keys",
-            """
-            SELECT wanted.id,card.last_checked_at FROM generate_series(100001,100020) wanted(id)
-            CROSS JOIN LATERAL (
-              SELECT last_checked_at FROM jobs.published_jobs WHERE id=wanted.id LIMIT 1
-            ) card
-            """));
+    plans.addAll(explainBroad(out, "Changing keys", CHANGING_KEYS));
     for (String line : plans) {
       if (line.contains("HashAggregate") || line.contains("Unique  ("))
         assertTrue(line.contains("never executed"), line);
