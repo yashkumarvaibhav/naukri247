@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
@@ -333,12 +334,13 @@ func posting(v map[string]any, page string, now time.Time) (platform.Posting, bo
 		if expiry == nil {
 			return p, false, true
 		}
-		// Date-only validity includes that entire UTC day.
-		until := *expiry
-		if len(raw) == 10 {
-			until = until.Add(24 * time.Hour)
+		day := extract.IndiaDay(*expiry)
+		today := extract.IndiaDay(now)
+		if p.PostedAt != nil && day.Before(extract.IndiaDay(*p.PostedAt)) || day.After(today.AddDate(2, 0, 0)) {
+			return p, false, true
 		}
-		if now.After(until) {
+		p.ApplyBy = &day
+		if day.Before(today) {
 			return p, false, false
 		}
 	}

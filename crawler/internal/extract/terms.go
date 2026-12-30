@@ -83,12 +83,6 @@ var (
 	agencyMed  = regexp.MustCompile(`(?i)\bleading mnc\b|\ba leading (?:mnc|client|organization)\b`)
 )
 
-func dates(text string) (*time.Time, *time.Time) {
-	apply := firstDate(text, applyRe)
-	start := firstDate(text, startRe)
-	return apply, start
-}
-
 func firstDate(text string, re *regexp.Regexp) *time.Time {
 	m := re.FindStringSubmatch(text)
 	if m == nil {
@@ -108,7 +102,6 @@ func firstDate(text string, re *regexp.Regexp) *time.Time {
 }
 
 var (
-	applyRe = regexp.MustCompile(`(?i)(?:apply by|last date(?: to apply)?|closes on|valid through)\s*:?\s*(\d{1,2}\s+[A-Za-z]+\s+20\d{2}|\d{4}-\d{2}-\d{2})`)
 	startRe = regexp.MustCompile(`(?i)(?:date of joining|joining date|start date)\s*:?\s*(\d{1,2}\s+[A-Za-z]+\s+20\d{2}|\d{4}-\d{2}-\d{2})`)
 	months  = map[string]time.Month{
 		"january": time.January, "jan": time.January,

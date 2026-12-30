@@ -308,6 +308,7 @@ type Posting struct {
 	Team             string
 	Locations        []Location
 	ApplyURL         string
+	ApplyBy          *time.Time
 	SharedApply      bool // A public list or common form is not a CR-8 job identity.
 	PostedAt         *time.Time
 	LegacyDate       *time.Time `json:"-"` // audit only, never emitted as publication
