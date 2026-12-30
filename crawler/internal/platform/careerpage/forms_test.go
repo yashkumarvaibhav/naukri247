@@ -91,6 +91,7 @@ func TestListingsWithPageControls(t *testing.T) {
 	for name, body := range map[string]string{
 		"search results": `<form role="search" class="search-box"><label>Search jobs</label>` + search + job + second + `</form>`,
 		"cookie policy":  job + second + `<div><p>Cookie Policy</p></div>`,
+		"footer":         job + second + `<footer>Cookie Policy</footer>`,
 		"header address": `<header><p>Office address: Mumbai</p><div role="search">` + search + `</div></header>` + job + second,
 		"same title":     job + second,
 	} {

@@ -2,21 +2,32 @@
 
 ## Progress
 
-### Career forms from d70b4aa4
+### Career forms round 2
 
-- Baseline [crawler / other 163531435185](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52828362339/job/163531435185) failed. The page and title fixtures returned `invalid careers portal` with zero postings at forms_test.go:41, both detail modes returned the same error at line 74, and the dialog failed the clean posting check at line 102. Pushed the fix after capturing these failures under D-266.
+The owner reported that round 1 recovered 11 of 16 missing sites but lost five other sites in a saved 776-site comparison. The owner’s trial on `d70b4aa4` disabled the listing UI cleanup and retained the older optional detail handling. The saved pages are outside this worktree. This branch uses synthetic regressions and the existing Actions suites. The saved-site comparison remains with the owner.
 
-- Branch `task/career-forms`. Tests first in `d2bd06e2429b91ed17811510af0888f417d1a8ad`, [run 52828362339](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52828362339). Additional controls in `2dbaadac` cover application-only page proof, linked titles in applications, filter buttons and dialogs.
-- Reproduce by pushing the crawler changes on the task branch. The existing `crawler (task)` workflow runs the synthetic reader tests and saved layout and complete-list checks under `other` with the race detector. No live pages, database queries by the implementor, server access, workflow changes or local builds or tests. Local checks used `gofmt -w` on edited Go files and `git diff --check`.
+- Tests first in `b4d4ff14`, reader changes in `1257bdf7`. The earlier form classifier, nested-form rewriting and field removal from `c9003a44` are gone. Against `d70b4aa4`, `visible` and `sections` walk forms, `ignored` uses its older exclusions, and the parser calls only the existing story pass. Removing the call to the trial’s no-op `stripUI` accounts for the one-line difference in `stories.go`. The trial’s always-false `isUIChrome` and the unused helpers and patterns are gone.
+- `optional.go` is identical to `d70b4aa4`. **Optional details inside a page form are not read**, as before this branch. The older `removeForms(root)` runs before fingerprinting and proof. The inline job keeps its ID, place and shared page address when the detail cannot be proved. Required links can still prove a detail inside a page form.
+- Form prompts, widget text and controls can appear in descriptions. Visitor questions still go through `dutyText` and `StripQuestions` for duty decisions. Story logic, enterprise delivery rules, place and date handling, identity, decision signatures and RulesVersion 9 are unchanged. SPEC has no UI removal requirement.
+- `TestFormJobLists` pins IDs from the `25c87cb8` title, place and experience digest for page, filter and scripted title forms. `TestListingsWithPageControls` checks two same-title jobs with distinct cities, duties and IDs inside search results, beside plain Cookie Policy text, with a footer, under an address and search header, and on their own.
+- Local checks used `gofmt -w` on edited Go files and `git diff --check`. Push the task branch with crawler changes to run `crawler (task)`. The `other` job runs the reader regressions and saved layouts under the race detector. The `samples` job runs the classifier, extraction and calibration checks. Builds and tests run only in Actions.
 
-#### Where the form boundary matters
+#### Removed and changed cleanup tests
 
-The shared HTML parser preserves nested forms before HTML tree construction can ignore a nested opening tag. It classifies from the inside out. An independent title with duties, or job facts and an action, can establish a container. A title link submitting a hidden key needs no facts inside the heading. Collection forms cannot contribute titles, duties, links or dates. Application evidence survives as an empty marker. The assistant pass sees the text boxes before field cleanup. The story and assistant rules are unchanged.
+| Test | Change and reason |
+|---|---|
+| `TestCollectionForms` | Removed round-one application, choices, search, newsletter, login, chat and dialog cases. These required the retired classifier to hide prompts and isolate nested forms. |
+| `TestFormEvidenceBoundaries` | Removed round-one application link and prompt exclusion and exact field-free description assertions. These depended on the retired form and dialog removal. The historical optional proof cases in `TestRejectNonDetails` and `apply_card_test.go` remain unchanged. |
+| `TestFormJobLists` | Removed only the assertion that the filter labels, hints, options and buttons disappeared from visible text. Job count, IDs, titles, places, dates and script destination checks remain. |
+| `TestFormDetails/page` | Changed only the optional path to require the historical inline fallback, including the original ID and place, shared address and no enriched duties. The links assertions remain unchanged. |
+| `TestUIChromeExcludedFromDescriptions` | Renamed the retained checks to `TestApplicationRoutesAndVisitorQuestions`. Removed page, detail and links equality comparisons for each of the 17 cases below because widget text may remain. Removed text exclusion clauses for the application and file upload forms while preserving job and application checks. Removed the Apply search rejection because the trial reads buttons inside forms. The question-only detail checks and real assistant job classification remain. |
+| `TestBrandAssistantPanel` | Removed page, detail and links equality comparisons for each of the five panels below because there is no structural assistant panel deletion. Preserved the application, duty accordion and clean job controls. |
 
-- `visible`, `stripUnmarkedUI`, `filterHeading` and `pageCards` all need to see the same content. Converting result wrappers to ordinary containers before these walks also handles a search role or filter class on the form itself. `sections` reads those containers and recognizes the remaining application markers.
-- The links reader, required detail scoping, `detailTitleInfo`, `cardHeading` and `responseFingerprint` all consume the cleaned tree. No separate title or fingerprint exception was needed. The unconditional second form deletion in `optional.go` was removed. An optional detail can now supply duties from a page form and still falls back to the inline card on failed proof.
-- `TestFormJobLists` pins both IDs for each inline shape. From `25c87cb8`, `identify` and `digest` hash the lowercase title, joined location and experience, separated by NULs. The fixture inputs are `data engineer\0pune\0` and `backend developer\0delhi\0`. Distinct identities need no collision suffix. These constants were derived from the historical code without running an old build. Script submissions keep the shared page URL. The links reader still uses the normalized destination.
-- RulesVersion remains 9. No stored rows, cache policy, classification, location, date or role rules changed. Synthetic evidence only. The three original sites and the wider 62-site set were not contacted. Ambiguous markup with no independent vacancy evidence can still be omitted.
+The 17 UI cases were `chat widget class`, `chatbot id`, `assistant aria-label`, `assistant labelledby`, `unmarked assistant`, `suggested class`, `unmarked suggested list`, `inline suggested line`, `search element`, `search role`, `search box class`, `unmarked search box`, `non-apply form`, `cookies class`, `cookie camel id`, `cookie aria-label` and `unmarked cookie notice`.
+
+The five brand panel cases were `textarea and hidden verify`, `input and aria-hidden`, `form input and displaynone`, `without verify block` and `three role buttons`.
+
+The earlier reports below describe historical revisions. Round 2 supersedes their UI removal claims and limitations.
 
 ### Follow-up from 6843c726
 
