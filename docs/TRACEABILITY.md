@@ -3,6 +3,13 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Late retries for job reads · 2026-12-30
+
+- **CR-2 / CR-3 / CR-9.** [Report](reports/crawl-transient-retry.md).
+  Regression tests in `crawler/internal/crawl/transport_late_test.go` cover job list and
+  detail transport failures, final board accounting, valid empty lists and refusal cases.
+  Initial CI evidence pending.
+
 ## Partial lists and Oracle offices · 2026-12-26
 
 | Requirements | Implementation under `crawler/internal/` | Evidence |
