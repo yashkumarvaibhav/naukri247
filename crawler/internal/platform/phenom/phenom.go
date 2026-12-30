@@ -90,8 +90,8 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 	// Retry pages containing duplicates first, then the pages where those
 	// IDs were originally seen. A moving row can leave a gap on either side.
 	first := make(map[string]int)
-	var duplicates, originals, retries []int
-	repairing := false
+	var duplicates, originals []int
+	var repairs *pageRepairs
 	width := 0
 	for page := range limit {
 		if offset == 0 {
@@ -134,9 +134,13 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 				signature := out.Postings[idx].ListSignature
 				out.Postings[idx].MergeRepeatedDate(posting)
 				out.Truncated = out.Truncated || signature != posting.ListSignature
-				if !repairing {
+				if repairs == nil {
 					duplicates = append(duplicates, offset)
 					originals = append(originals, first[posting.SourceJobID])
+				} else {
+					// A second move can expose a different original page.
+					// Keep it behind every first-pass candidate.
+					repairs.add(first[posting.SourceJobID])
 				}
 				continue
 			}
@@ -151,39 +155,48 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 		if len(seen) >= total {
 			break
 		}
-		if !repairing {
+		if repairs == nil {
 			offset += n
 			if offset < total {
 				continue
 			}
-			repairing = true
-			retries = repairOffsets(page+1, width, duplicates, originals)
+			repairs = repairOffsets(page+1, width, duplicates, originals)
 		}
-		if out.Truncated || len(retries) == 0 {
+		if out.Truncated || repairs.next == len(repairs.offsets) {
 			break
 		}
-		offset, retries = retries[0], retries[1:]
+		offset = repairs.offsets[repairs.next]
+		repairs.next++
 	}
 	out.Truncated = out.Truncated || len(seen) != total
 	return out, nil
 }
 
-func repairOffsets(pages, width int, duplicates, originals []int) []int {
+type pageRepairs struct {
+	offsets []int // Includes consumed offsets so each is tried at most once.
+	next    int
+	budget  int
+}
+
+func (r *pageRepairs) add(offset int) {
+	if len(r.offsets) < r.budget && !slices.Contains(r.offsets, offset) {
+		r.offsets = append(r.offsets, offset)
+	}
+}
+
+func repairOffsets(pages, width int, duplicates, originals []int) *pageRepairs {
 	// Preserve the existing two-page boundary probe for tiny lists.
 	if pages == 2 && width > 1 && len(duplicates) > 0 {
-		return []int{width / 2}
+		return &pageRepairs{offsets: []int{width / 2}, budget: 1}
 	}
-	budget := pages / 4
-	var offsets []int
+	repairs := &pageRepairs{budget: pages / 4}
 	for _, offset := range append(duplicates, originals...) {
-		if len(offsets) == budget {
+		if len(repairs.offsets) == repairs.budget {
 			break
 		}
-		if !slices.Contains(offsets, offset) {
-			offsets = append(offsets, offset)
-		}
+		repairs.add(offset)
 	}
-	return offsets
+	return repairs
 }
 
 func parseList(body []byte) (listing, error) {
