@@ -203,6 +203,7 @@ Old reads retained raw dates. See [048 cutover results and limits](reports/posti
 |---|---|---|
 | LJ-11, CR-1, CR-5, CR-6, CR-9, CR-17 | `crawl/run.go`, `store/apply.go`, `store/store.go` | `TestPartialListConfirmation`, `TestPartialEnterpriseStoredText`, `TestCareerPageRefreshAndAdmission`, `TestPartialPhenomPublication`, `TestPartialListVisibilityAndClosure` |
 | CR-1, CR-3, CR-4, CR-5 | `platform/enterprise/oracle.go`, `crawl/run.go`, `crawl/enterprise.go` | `TestOracleOfficeTowns`, `TestOracleTownCatchup`, [report](reports/partial-lists.md) |
+| CR-1, CR-3, CR-4, CR-5 | `platform/enterprise/oracle.go` (unchanged; verified at `871aa32e` in run [52675752038](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52675752038)) | `TestOracleOfficeTownScenarios`, `TestOracleListCountry`, `TestOracleOfficeDetailRetryable`, [report](reports/oracle-office-check.md) |
 
 ## Site publication dates · 2026-12-27
 
