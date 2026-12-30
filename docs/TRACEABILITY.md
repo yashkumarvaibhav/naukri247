@@ -3,6 +3,12 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Phenom moving page boundaries · 2026-12-30
+
+| Requirement | Implementation | Evidence |
+|---|---|---|
+| CR-1, CR-2, CR-8, CR-9, CR-17 | `crawler/internal/platform/phenom/phenom.go` retains original offsets identified during repair within the same page and retry caps | `TestPhenomMovingBoundaries`, `TestBoundedPageRepair`, `TestOverlappingPagesRecoverUnstableBoundaries` and [305-card results](reports/phenom-reorder.md) |
+
 ## Matching lookup · 2026-12-30
 
 MA-6, LJ-11, MA-9 · [Migration 050 and CheckMatching](reports/matching-lookup.md).
