@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -253,6 +254,8 @@ func TestStoredJobUpdateClearsOnlyCorrectedTitles(t *testing.T) {
 // The stored-job update rewrites every job, usually without a new title or text. Then it must not
 // clear a vector, take a revision or get slower. TestCompanyLadderCost runs this beside the count of
 // its database trips, because CI prints that test's numbers.
+var probeVectors bool
+
 func measureStoredJobUpdateWithVectors(t *testing.T) {
 	ctx := context.Background()
 	s := testStore(t)
@@ -271,6 +274,11 @@ func measureStoredJobUpdateWithVectors(t *testing.T) {
 	}
 	start := sequence()
 
+	var send time.Duration
+	var a, b runtime.MemStats
+	if probeVectors {
+		ctx = context.WithValue(ctx, vectorProbeKey{}, &send)
+	}
 	run := func(trigger string) time.Duration {
 		t.Helper()
 		if _, err := s.pool.Exec(ctx, `ALTER TABLE jobs.jobs `+trigger+` TRIGGER job_vector_text_changed`); err != nil {
@@ -279,17 +287,132 @@ func measureStoredJobUpdateWithVectors(t *testing.T) {
 		if _, err := s.pool.Exec(ctx, `UPDATE jobs.jobs SET extraction_version = $1`, extract.Version-1); err != nil {
 			t.Fatal(err)
 		}
+		if probeVectors {
+			send = 0
+			runtime.ReadMemStats(&a)
+		}
 		began := time.Now()
 		result, err := s.Reextract(ctx, false, false, 100)
 		if err != nil || result.Updated != n {
 			t.Fatalf("stored-job update: %+v %v", result.Updated, err)
 		}
-		return time.Since(began)
+		elapsed := time.Since(began)
+		if probeVectors {
+			runtime.ReadMemStats(&b)
+			t.Logf("VRAW %s %d %d %d %d", trigger, elapsed.Microseconds(), send.Microseconds(), b.NumGC-a.NumGC, (b.PauseTotalNs-a.PauseTotalNs)/1000)
+		}
+		return elapsed
 	}
-	run("ENABLE") // warm up
-	without, with := run("DISABLE"), run("ENABLE")
-	for range 2 {
-		without, with = min(without, run("DISABLE")), min(with, run("ENABLE"))
+	var without, with time.Duration
+	if !probeVectors {
+		run("ENABLE") // warm up
+		without, with = run("DISABLE"), run("ENABLE")
+		for range 2 {
+			without, with = min(without, run("DISABLE")), min(with, run("ENABLE"))
+		}
+
+	} else {
+		exec := func(sql string) {
+			if _, err := s.pool.Exec(ctx, sql); err != nil {
+				t.Fatal(err)
+			}
+		}
+		stats := func() {
+			var v string
+			if err := s.pool.QueryRow(ctx, `select concat_ws('/',(select sum(autovacuum_count) from pg_stat_user_tables),(select sum(autoanalyze_count) from pg_stat_user_tables),num_timed,num_requested,(select n_dead_tup from pg_stat_user_tables where relid='jobs.jobs'::regclass)) from pg_stat_checkpointer`).Scan(&v); err != nil {
+				t.Fatal(err)
+			}
+			t.Log("VSTAT", v)
+		}
+		plans := func() {
+			for _, q := range []string{"UPDATE jobs.job_vectors SET vector=NULL WHERE job_id=1 AND vector IS NOT NULL", "UPDATE jobs.jobs SET title=title WHERE id=1", "UPDATE jobs.job_search SET seniority=seniority WHERE job_id=1", "DELETE FROM jobs.job_skills WHERE job_id=1"} {
+				rows, err := s.pool.Query(ctx, "EXPLAIN "+q)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for rows.Next() {
+					var line string
+					if err := rows.Scan(&line); err != nil {
+						t.Fatal(err)
+					}
+					t.Log("VPLAN", line)
+				}
+				if err := rows.Err(); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		obs, err := s.pool.Acquire(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer obs.Release()
+		sample := func(mode string) time.Duration {
+			stop := make(chan struct{})
+			done := make(chan map[string]int, 1)
+			go func() {
+				m := map[string]int{}
+				for {
+					select {
+					case <-stop:
+						done <- m
+						return
+					case <-time.After(5 * time.Millisecond):
+						var w string
+						if err := obs.QueryRow(ctx, `select coalesce(string_agg(coalesce(wait_event_type||'/'||wait_event,'running'),','),'idle') from pg_stat_activity where datname=current_database() and pid<>pg_backend_pid() and state='active'`).Scan(&w); err != nil {
+							w = "error"
+						}
+						m[w]++
+					}
+				}
+			}()
+			defer func() { close(stop); t.Log("VWAIT", <-done); stats() }()
+			return run(mode)
+		}
+		plans()
+		stats()
+		sample("ENABLE")
+		for phase := range 4 {
+			switch phase {
+			case 1:
+				exec("ANALYZE jobs.jobs, jobs.job_search, jobs.job_skills, jobs.job_vectors")
+			case 2:
+				exec("VACUUM ANALYZE jobs.jobs, jobs.job_search, jobs.job_skills, jobs.job_vectors")
+			case 3:
+				exec(`ALTER TRIGGER job_vector_text_changed ON jobs.jobs RENAME TO original_vector_probe;
+                ALTER TABLE jobs.jobs DISABLE TRIGGER original_vector_probe;
+                CREATE FUNCTION jobs.slow_probe() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(0.003); RETURN NULL; END $$;
+                CREATE TRIGGER job_vector_text_changed AFTER UPDATE OF title,description_hash ON jobs.jobs FOR EACH ROW EXECUTE FUNCTION jobs.slow_probe()`)
+			}
+			plans()
+			var off, on []time.Duration
+			pairs := 8
+			if phase == 3 {
+				pairs = 4
+			}
+			for i := range pairs {
+				if i%2 == 0 {
+					off = append(off, sample("DISABLE"))
+					on = append(on, sample("ENABLE"))
+				} else {
+					on = append(on, sample("ENABLE"))
+					off = append(off, sample("DISABLE"))
+				}
+			}
+			slices.Sort(off)
+			slices.Sort(on)
+			mid := func(v []time.Duration) time.Duration { return (v[len(v)/2-1] + v[len(v)/2]) / 2 }
+			t.Logf("VPHASE %d %v %v failed=%t", phase, mid(off), mid(on), mid(on) > mid(off)+mid(off)/2)
+			if phase == 0 {
+				without, with = mid(off), mid(on)
+			}
+			if phase == 3 {
+				exec(`DROP TRIGGER job_vector_text_changed ON jobs.jobs; DROP FUNCTION jobs.slow_probe(); ALTER TRIGGER original_vector_probe ON jobs.jobs RENAME TO job_vector_text_changed; ALTER TABLE jobs.jobs ENABLE TRIGGER job_vector_text_changed`)
+				if mid(on) <= mid(off)+mid(off)/2 {
+					t.Error("missed slow trigger")
+				}
+			}
+		}
 	}
 	if with > without+without/2 {
 		t.Errorf("the stored-job update got slower")
