@@ -333,6 +333,7 @@ func readLocation(n element, remote *bool) (platform.Location, bool) {
 		cityField = name
 	}
 	return platform.Location{
+		Label:   name,
 		Text:    platform.JoinFields(name, address, zip, city, region, country),
 		City:    cityField,
 		Region:  region,

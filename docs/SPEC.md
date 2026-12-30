@@ -629,9 +629,14 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   India-based or a structured field says India. Prefer structured location/country fields over text. Normalise
   cities (Bangalore→Bengaluru, Gurgaon→Gurugram, Bombay→Mumbai, New Delhi/Delhi NCR→Delhi NCR, …). Postings with
   **no location at all** from an India-based company are kept with `location_unknown = true` (see SF-6).
-  **Place scope (rules v7).** Evaluate each listed place independently, including `/;|`
-  alternatives inside one combined place field. Keep structured fields together and prefer
-  them over conflicting display text. Split free text only when each part has independent
+  **Place scope (rules v8).** Evaluate each listed place independently, including `/;|`
+  alternatives inside one combined place field. **A label beside an address** adds an
+  eligible place only when it pairs India with a known Indian city (including in a list
+  of country–city offices), or explicitly offers remote work across APAC/Asia beside
+  an office in that region. A remote flag counts, including for a region followed by
+  a list of member countries. A worker restriction or exclusion still governs. Otherwise
+  keep the address fields together and prefer them over conflicting display text.
+  Split free text only when each part has independent
   place or scope evidence. Building numbers, N/A, work modes, TS/SCI and weak town/state
   suffixes do not establish alternatives. A restriction such as “US only” or “excluding
   India” limits the whole label. A separate office imposes no such restriction.

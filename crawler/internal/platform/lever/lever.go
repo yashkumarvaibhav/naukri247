@@ -117,8 +117,13 @@ func (j lvJob) posting() platform.Posting {
 	if len(locs) == 0 && j.Categories.Location != "" {
 		locs = []string{j.Categories.Location}
 	}
+	var remote *bool
+	if strings.EqualFold(j.Workplace, "remote") {
+		on := true
+		remote = &on
+	}
 	for _, loc := range locs {
-		p.Locations = append(p.Locations, platform.Location{Text: loc, Country: j.Country})
+		p.Locations = append(p.Locations, platform.Location{Text: loc, Country: j.Country, Remote: remote})
 	}
 	if len(p.Locations) == 0 && j.Country != "" {
 		p.Locations = []platform.Location{{Country: j.Country}}

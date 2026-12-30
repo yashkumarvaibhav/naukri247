@@ -9,6 +9,7 @@ import (
 
 // Loc is one structured or free-text location from a source.
 type Loc struct {
+	Label   string // original label when Text also contains an address
 	Text    string
 	City    string
 	Region  string
@@ -385,6 +386,10 @@ func readLoc(loc Loc, companyIndia bool) signal {
 	if hasRemoteWord(workplaceRemote(low)) || (scopeMarker.MatchString(low) && worldwide(low)) {
 		s.remote = true
 		s.recognized = true
+	}
+
+	if labelBesideOffice(loc, structured, &s) {
+		return s
 	}
 
 	if structured == "" && hasForeignPlace(strings.ToLower(loc.Country)) {
