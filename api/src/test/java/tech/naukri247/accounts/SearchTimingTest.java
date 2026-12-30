@@ -6,6 +6,14 @@ import org.junit.jupiter.api.Test;
 
 class SearchTimingTest {
   @Test
+  void combinedUsesTheLargerAllowanceAndScalesOnlyTheFixedPart() {
+    var timing = new SearchTiming(125, 100);
+    assertEquals(50, timing.combinedLimit(400));
+    assertEquals(60, timing.combinedLimit(500));
+    assertEquals(61.8, timing.combinedLimit(515), 1e-9);
+  }
+
+  @Test
   void scalesOnlyOnSlowerMachines() {
     assertEquals(1, new SearchTiming(80, 100).factor());
     assertEquals(1, new SearchTiming(100, 100).factor());

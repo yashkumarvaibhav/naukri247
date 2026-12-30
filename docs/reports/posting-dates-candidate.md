@@ -1,6 +1,13 @@
 # Combined posting dates candidate
 
 ## Progress
+2026-12-30 · Release integration from 2179062f. Owner approved the greater
+of 40 ms × factor and 12% of fastest off for MA-14 only. Start with the
+old computation and a failing percentage test. Merge main b41b77d8 and
+audited lookup 34a3644c. Release measurements and verification pending.
+
+### Previous timing gate
+
 
 **Stopped at MA-14 on a803e32cd15c12cf755634db5627b9664bbf27f9.**
 [API 52660247559, accounts 162966490215](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52660247559/job/162966490215)

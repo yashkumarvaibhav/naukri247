@@ -4,6 +4,9 @@ _Implementors keep this table current: every requirement ID from `docs/SPEC.md` 
 the code is and which tests prove it. Auditors check it against the code._
 
 ## Combined posting dates candidate · 2026-12-30
+MA-14 · SearchTimingTest.combinedUsesTheLargerAllowanceAndScalesOnlyTheFixedPart
+exercises both arms of the approved combined scoring budget.
+
 
 MA-9, MA-12–15 · `MatchingJobsIntegrationTest.verifySearchBudgets` checks
 both 20k pages, the 100k ready and ordinary medians on the applicable

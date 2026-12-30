@@ -7,6 +7,10 @@ record SearchTiming(double measured, double normal) {
   // Median of three Actions run medians. See docs/reports/posting-dates-candidate.md.
   private static final double NORMAL_MS = 43.969765;
 
+  double combinedLimit(long fastestOff) {
+    return 40 * factor();
+  }
+
   double factor() {
     return Math.clamp(measured / normal, 1, 1.5);
   }
