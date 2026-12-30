@@ -876,6 +876,19 @@ function humanAuditAction(raw: unknown): string {
   } as Record<string, string>)[action] ?? action;
 }
 
+function readCrawlStatus(slot: Slot | undefined) {
+  const value = slot?.ok && isRecord(slot.value) ? slot.value : null;
+  return typeof value?.running === "boolean" && typeof value.paused === "boolean" ? value : null;
+}
+
+function runningLabel(status: Record<string, unknown>): string {
+  const done = numVal(status.currentBoardsDone);
+  const total = numVal(status.boardsTotal);
+  return done !== null && total !== null && total > 0 && done <= total
+    ? `Running · ${COUNTS.format(done)} of ${COUNTS.format(total)} boards`
+    : "Running";
+}
+
 function dashboardHtml(
   overviewSlot: Slot | undefined,
   summarySlot: Slot | undefined,
@@ -892,9 +905,9 @@ function dashboardHtml(
   const headingDate = formatIstHeadingDate(now);
   const updatedTime = overview?.generatedAt ? formatIstTime(overview.generatedAt) : formatIstTime(new Date(now).toISOString());
   const runs = listRows(runsSlot) ?? [];
-  const latestRun = runs[0];
+  const latestRun = runs.find((run) => instant(run.finishedAt));
   const audits = listRows(auditSlot)?.slice(0, 5) ?? [];
-  const crawlStatus = statusSlot?.ok && isRecord(statusSlot.value) ? statusSlot.value : null;
+  const crawlStatus = readCrawlStatus(statusSlot);
 
   const approvalsWaiting = summary?.approvalsWaiting ?? 0;
   const openReports = summary?.openReports ?? 0;
@@ -911,11 +924,17 @@ function dashboardHtml(
   const new7 = overview ? overview.accounts.newVerified.days7 : null;
   const nextCrawl = nextScheduledCrawlIst(summary?.crawlScheduleIst, now);
   const paused = crawlStatus?.paused === true;
-  const thirdCardTitle = nextCrawl ? "Next scheduled crawl" : "Last crawl ended";
-  const thirdCardValue = nextCrawl ?? (summary?.lastRunEndedAt ? (formatIstTime(summary.lastRunEndedAt) ?? "—") : (latestRun?.finishedAt ? shortTime(latestRun.finishedAt) : "—"));
-  const thirdCardNote = nextCrawl
-    ? (paused ? "IST · scheduled crawls paused" : "IST · crawl is running on schedule")
-    : (latestRun?.startedAt ? `${shortDay(latestRun.startedAt)} IST` : "No completed crawl yet");
+  const running = crawlStatus?.running === true;
+  const thirdCardTitle = running || paused || !crawlStatus ? "Crawl status" : nextCrawl ? "Next scheduled crawl" : "Last crawl ended";
+  const thirdCardValue = !crawlStatus ? "Status unavailable"
+    : running ? runningLabel(crawlStatus)
+    : paused ? "Paused"
+    : nextCrawl ?? (summary?.lastRunEndedAt ? formatIstTime(summary.lastRunEndedAt) : shortTime(latestRun?.finishedAt)) ?? "—";
+  const thirdCardNote = !crawlStatus ? "Live crawl status could not be loaded"
+    : paused ? "Scheduled crawls are paused"
+    : running ? (nextCrawl ? `Next scheduled crawl at ${nextCrawl} IST` : "Scheduled crawls are on")
+    : nextCrawl ? "IST"
+    : (latestRun?.finishedAt ? `${shortDay(latestRun.finishedAt)} IST` : "No completed crawl yet");
 
   let lastCrawlCard = emptyCard("Last crawl", "Runs appear after the crawler finishes its first run.", "No crawl runs recorded yet");
   if (latestRun) {
@@ -929,7 +948,7 @@ function dashboardHtml(
     const runSub = `${dur === "—" ? "Finished" : `Finished in ${dur}`}.${okBoards !== null ? ` ${okBoards} boards OK,` : ""} ${failN} failed.`;
     lastCrawlCard = `<section class="adm-card" style="flex:2 1 420px;min-width:0">
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
-        <h2 class="adm-h2">Last crawl · ${esc(when(latestRun.startedAt))}</h2>
+        <h2 class="adm-h2">Last crawl · ${esc(when(latestRun.finishedAt))}</h2>
         <a href="/admin/sections/runs" data-admin-section="runs" style="font-size:14px">All runs →</a>
       </div>
       <p class="adm-lbl" style="margin-top:6px">${esc(runSub)}</p>
@@ -986,7 +1005,7 @@ function dashboardHtml(
     <div class="adm-grid-3">
       <div class="adm-card"><p class="adm-lbl">Published jobs</p><p class="adm-num">${esc(publishedJobs)}</p><p class="adm-lbl">Open on the site now</p></div>
       <div class="adm-card"><p class="adm-lbl">Verified accounts</p><p class="adm-num">${esc(verifiedAccts)}</p><p class="adm-lbl">${new7 !== null ? `<span class="adm-card-ok-num">+${new7}</span> in the last 7 days · owner not counted` : "Owner not counted"}</p></div>
-      <div class="adm-card"><p class="adm-lbl">${esc(thirdCardTitle)}</p><p class="adm-num">${esc(thirdCardValue)}</p><p class="adm-lbl">${esc(thirdCardNote)}</p></div>
+      <div class="adm-card"><p class="adm-lbl">${esc(thirdCardTitle)}</p><p class="adm-num${running || !crawlStatus ? " sm" : ""}">${esc(thirdCardValue)}</p><p class="adm-lbl">${esc(thirdCardNote)}</p></div>
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:16px">
       ${lastCrawlCard}
@@ -2776,7 +2795,7 @@ function renderRunsSection(statusSlot: Slot | undefined, runsSlot: Slot | undefi
   const requestedRun = ident(query.get("run"));
   if (requestedRun) return renderRunDetail(runDetail, requestedRun);
 
-  const st = statusSlot?.ok && isRecord(statusSlot.value) ? statusSlot.value : null;
+  const st = readCrawlStatus(statusSlot);
   const runs = listRows(runsSlot);
   const running = st?.running === true;
   const paused = st?.paused === true;
@@ -2784,14 +2803,18 @@ function renderRunsSection(statusSlot: Slot | undefined, runsSlot: Slot | undefi
     ? `Crawls run at ${summary.crawlScheduleIst.join(", ")} IST on the crawl server. `
     : "The crawler runs on schedule on the crawl server. ";
   const next = nextScheduledCrawlIst(summary?.crawlScheduleIst, Date.now());
-  const stateHeading = running
-    ? `Running · ${numVal(st?.boardsDone) ?? 0} of ${numVal(st?.boardsTotal) ?? 0} boards`
+  const stateHeading = running && st
+    ? runningLabel(st)
     : paused
       ? "Paused · scheduled crawls are off"
       : next
         ? `Idle · next crawl at ${next} IST`
         : "Idle";
-  const lastEnd = st?.updatedAt ? `Last run update ${shortTime(st.updatedAt)} IST · ` : "";
+  const finished = instant(st?.lastFinishedAt ?? (st && !("lastFinishedAt" in st) ? st.updatedAt : null));
+  const saved = numVal(st?.boardsDone);
+  const lastEnd = finished && saved !== null
+    ? `Last finished run · ${COUNTS.format(saved)} ${saved === 1 ? "board" : "boards"} · ${when(finished)}`
+    : "";
 
   const tableRows = (runs ?? []).map((item) => {
     const id = ident(item.id) ?? "";
@@ -2818,7 +2841,8 @@ function renderRunsSection(statusSlot: Slot | undefined, runsSlot: Slot | undefi
     ${st === null ? degradedBlock("Live crawl status", "runs") : `<section class="adm-card" style="display:flex;flex-wrap:wrap;gap:20px;align-items:center;justify-content:space-between;padding:22px 24px;margin-bottom:28px">
       <div>
         <p class="adm-h2">${esc(stateHeading)}</p>
-        <p class="adm-lbl" style="margin-top:4px">${esc(lastEnd)}${paused ? "Scheduled crawls are paused" : "Scheduled crawls are on"}</p>
+        <p class="adm-lbl" style="margin-top:4px">${paused ? "Scheduled crawls are paused" : "Scheduled crawls are on"}</p>
+        ${lastEnd ? `<p class="adm-lbl" style="margin-top:12px">${esc(lastEnd)}</p>` : ""}
       </div>
       <div class="adm-actions" style="margin-top:0">
         ${allowed(session, "crawl.retry") ? '<a class="adm-btn" href="/admin/sections/requests" data-admin-section="requests">Retry one board</a>' : ""}
