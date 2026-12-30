@@ -125,6 +125,9 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	res, err := wire.RoundTrip(req)
 	if err != nil {
 		c.noteResponse(host, 0, nil, via)
+		if robotsHost == "" && ctx.Err() == nil {
+			err = jobTransportFailure(host, err)
+		}
 		done()
 		return nil, err
 	}

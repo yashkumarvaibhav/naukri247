@@ -8,7 +8,10 @@ the code is and which tests prove it. Auditors check it against the code._
 - **CR-2 / CR-3 / CR-9.** [Report](reports/crawl-transient-retry.md).
   Regression tests in `crawler/internal/crawl/transport_late_test.go` cover job list and
   detail transport failures, final board accounting, valid empty lists and refusal cases.
-  Initial CI evidence pending.
+  `httpclient/{job_failure,transport,client,challenge}.go` mark only failed job hops
+  and recheck challenges. `crawl/run.go` limits the transport queue and elapsed
+  time, preserves the shared budgets and records one outcome. `TestJobTransportEvidence`,
+  `TestLateJobTransportBurst` and `TestLateJobTransportStop` check eligibility and limits.
 
 ## Partial lists and Oracle offices · 2026-12-26
 

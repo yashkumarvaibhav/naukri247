@@ -53,6 +53,11 @@ func TestLateJobTransport(t *testing.T) {
 			if err != nil || json.Unmarshal(data, &report) != nil || len(report.DeferredTransport) != 1 || report.DeferredTransport[0].Reason != tc.kind {
 				t.Fatalf("missing first failure %s in report", tc.kind)
 			}
+			p := sum.Platforms["workday"]
+			if p.DeferredTransport != 1 || p.TransportRetried != 1 || p.TransportRecovered != sum.BoardsOK ||
+				sum.BoardEffort[0].EmptyList != (tc.final == "") {
+				t.Fatalf("counts=%+v effort=%+v", p, sum.BoardEffort)
+			}
 			row := f.run.Boards[0]
 			if tc.final == "" {
 				if sum.BoardsOK != 1 || sum.BoardsFailed != 0 || len(f.failed) != 0 || f.applied != 1 || row.Outcome != "ok" ||
@@ -155,5 +160,52 @@ func TestLateJobConnectionReset(t *testing.T) {
 		Seeds: []seed.Board{{Company: "Example", Platform: "greenhouse", Token: "example"}}})
 	if err != nil || jobs.Load() != 2 || sum.BoardsOK != 1 || f.applied != 1 || len(f.failed) != 0 {
 		t.Fatalf("jobs=%d err=%v failures=%v", jobs.Load(), err, sum.Failures)
+	}
+}
+
+func TestLateJobTransportStop(t *testing.T) {
+	var jobs atomic.Int32
+	opt := lateFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/robots.txt") {
+			_, _ = io.WriteString(w, lateAllow)
+			return
+		}
+		jobs.Add(1)
+		_, _ = io.WriteString(w, "exit6")
+	})
+	opt.Applier = &stopApplier{}
+	sum, err := Run(context.Background(), opt)
+	if err != nil || !sum.Partial || jobs.Load() != 1 || sum.BoardsFailed != 1 || sum.Failures[0].Reason != "dns" ||
+		strings.Contains(fmt.Sprint(opt.Out), "status=retried_transport") {
+		t.Fatalf("jobs=%d err=%v output=%s", jobs.Load(), err, opt.Out)
+	}
+}
+
+func TestLateJobTransportBurst(t *testing.T) {
+	// A single serialized family makes the pass boundary observable.
+	const boards = 67
+	var jobs atomic.Int32
+	opt := lateFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/robots.txt") {
+			_, _ = io.WriteString(w, lateAllow)
+			return
+		}
+		if jobs.Add(1) <= boards {
+			_, _ = io.WriteString(w, "exit7")
+			return
+		}
+		_, _ = io.WriteString(w, lateJobs)
+	})
+	opt.Seeds = nil
+	for i := range boards {
+		b := lateSeed("example")
+		b.Site = fmt.Sprintf("Board%d", i)
+		opt.Seeds = append(opt.Seeds, b)
+	}
+	f := opt.Applier.(*fakeApply)
+	sum, err := Run(context.Background(), opt)
+	if err != nil || jobs.Load() != boards+64 || len(f.run.Boards) != boards || f.applied != 64 ||
+		len(f.failed) != boards-64 || sum.BoardsFailed != boards-64 || sum.BoardsOK != 64 {
+		t.Fatalf("jobs=%d applied=%d failed=%d err=%v", jobs.Load(), f.applied, len(f.failed), err)
 	}
 }
