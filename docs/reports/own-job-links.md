@@ -8,6 +8,10 @@ Verified DONE and 53 files covering 234 exported jobs. Seven missing boards (28 
 
 - Red `4ef79fd95041093cd710977a6151d259c12604c4`, [run 52661489667, crawler / other 162970658827](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52661489667/job/162970658827). Both cases in `TestExactCardAddressWhenUnavailable` at line 52 retained SharedApply and the list URL after 503. `TestLeadingArrowApplyProof` at line 100 made zero detail calls. Pushed the fix on those failures per D-266.
 
+- `7e8026682d3c323f1c03731cdac04bccc4595933` added exact full-title path checks when the first probe encounters a temporary network or server failure. New arrow actions are matched after grouping, admission and identity and cannot supply new facts.
+- [Run 52662094322](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52662094322) passed the original and new reader race tests in job 162972791684, plus lint, builds and samples before the next test push.
+- Additional tests cover a second use of a destination outside the job, the last shared request slot, a second pass, reordering, cached proof, external links and shared destinations.
+
 ### Part 1
 
 2026-12-30, part 1 on `task/own-job-links` from `c1ce7972`. Matched 1,928 rows to 463 distinct seed tokens. Added synthetic tests first for offline selection, refusal reasons, shared destinations, cold budget, JSON precedence, required details, identity and invalid pages. The saved-page sample is pending. No seed changes or changes to production selection policy.
@@ -19,7 +23,90 @@ Verified DONE and 53 files covering 234 exported jobs. Seven missing boards (28 
 - Final code `11c5ac8247211327fc44c8c1b75e3fee296e2e75` passed all six checks in [run 52650315722](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52650315722). The final report and trace entry are documentation only.
 - Stopped after part 1. The permitted pages directory was empty and `pages/DONE` absent at the final check. No production repair claimed. On resumption, reconcile all 60 saved lists against the export, classify layouts and builders with uncertainty, test the largest supported miss first and verify identity, text, date, expiry and budget before any change. The current task workflow tests the command but does not export its binary. A local Go build remains outside scope.
 
-## Decision for the owner
+## Part 2 findings
+
+**Keep the general reader.** In this draw, the two largest local layouts account for 166 exported jobs and do not expose a usable individual job address in the saved markup. The largest single board uses submit buttons. A custom parser for each employer would not turn a form submission into a public job page. The best link opportunities are two corroborated address patterns and a missed Apply label. No production row has been changed or verified live.
+
+### Evidence and denominators
+
+The supplied collection was made once on 2026-12-30. The log starts at 07:37:57 IST and ends at 07:42:41. DONE exists. Matched all 60 numbers to seed tokens and used the complete export for titles, including all 44 at site 47. There are 47 HTML responses with 206 rows and six JSON responses with 28. The seven missing boards have 28 more rows. Blocked 7, 34, 41 and 45 account for 18. Site 42 returned 404 (three), robots failed at 56 (one) and 11 was outside the permitted scope (six). Those 28 are **unknown**, excluded from both outcome classes. No retries.
+
+The part 1 run published zero binary artifacts. Local builds, workflow changes and uploading snapshots are out of scope. For the saved files I ran an interpreted, read-only diagnostic with Python, BeautifulSoup and the installed lxml parser. It traversed all 234 (site number, source ID) pairs. This was a separate analysis of the same decision points, not a run of the compiled Go command. The Go reader and command were exercised with invented inputs in Actions. No assertion of exact production parser coverage or historical HTTP failure rates follows from this sample.
+
+For reproduction, match the full token including query to `sites.json.url`, group `jobs.jsonl` by board, open the numbered response and dispatch on the seed mode. For JSON walk nested records and match direct source IDs before comparing titles. For HTML remove non-content nodes, compare title text ignoring case, layout punctuation and spaces while retaining + and #, then inspect the enclosing card, title anchor, local action and sibling panels. Also scan the entire list for address collisions, control-only destinations, builder and form markers. Review each distinct target family against the original structure. A title mentioned in prose cannot establish a vacancy. The broad neighborhood scan returned 23 additional same-host leads. Manual inspection found eight shared inquiry links, five sets of site navigation, three prefills, three empty-path leads, one portfolio, one expired entry, one neighboring group and one shortened job address. None passed independent address proof.
+
+### Board classification
+
+Numbers below are sample positions, never employer names. Categories describe the dominant evidence for the affected openings on a board. They do not count other, correctly linked jobs. A route is evidence of the employer's intended address. Response status and contents of the destination were not supplied.
+
+| Evidence | Positions | Boards | Export rows | Decision |
+|---|---|---:|---:|---|
+| Individual same-origin paths | 14, 17 | 2 | 11 | Nine corroborated addresses, one shortened, one missing opening |
+| Individual external paths | 2, 3, 12, 33 | 4 | 18 | 17 consistent external routes, one conflicting card. No external reads |
+| Ambiguous category-like Apply path | 26 | 1 | 1 | A newly recognized action, requires full proof |
+| Local disclosures, popups or expanded card bodies | 8, 9, 10, 16, 18, 19, 21, 22, 24, 25, 29, 30, 32, 40, 43, 48, 51, 52, 54, 55 | 20 | 88 | Keep page mode. Form prefills, duplicate renderings and panel IDs do not establish job URLs |
+| Inline list, email, form, common destination or no local detail action | 4, 5, 13, 15, 28, 31, 35, 37, 38, 39, 44, 47, 50, 57, 58, 59 | 16 | 78 | Preserve list and application route. The largest has 44 matched rows with submit buttons |
+| JSON without an exposed usable row URL | 1, 23, 27, 46, 49 | 5 | 24 | 23 matched records. One absent at 27. Five matched records contain a slug without a proven route |
+| Script-dependent controls | 20, 36, 60 | 3 | 12 | Static cards or tables plus controls with no navigable target. One title absent at 60. The click result is unknown |
+| Expired-marked plugin entry | 6 | 1 | 1 | Do not promote its query address or expire it from this snapshot |
+| Testimonial | 53 | 1 | 1 | A project role in client feedback. Hold for a separate eligibility review, no link or expiry change |
+| Not observed | 7, 11, 34, 41, 42, 45, 56 | 7 | 28 | Unknown |
+| Total | | 60 | 262 | 53 received, 234 rows inspected |
+
+There is evidence of a per-job target on **6/53** readable boards, of which two are same-origin and four point outside. **41/53** expose only inline controls, shared routes or a feed with no independently usable row URL. Six others remain ambiguous, script-dependent, expired-marked or editorial. On some boards one article covers multiple exported titles. At 21 two equal titles occur in one accordion item. At 52 two punctuation variants correspond to a single article and a dialog. Counts are export rows, never a claim that all are distinct live vacancies. No deduplication or expiry changes.
+
+### Extrapolation
+
+The sampling unit is a board. If the 60 are a simple random sample of 463, estimates of **observable outcomes under the same collection conditions** are as follows. Limits invert the hypergeometric distribution, retaining population counts for which both inclusive tails are at least 0.025. Each interval is marginal.
+
+| Outcome | Sample out of 60 | Estimated boards out of 463 | 95% interval |
+|---|---:|---:|---:|
+| Separate target visible, any origin | 6 | 46 | 19–91 |
+| Of those, same-origin | 2 | 15 | 3–50 |
+| Of those, external | 4 | 31 | 10–72 |
+| No usable target exposed | 41 | 316 | 259–366 |
+| Other unresolved evidence | 6 | 46 | 19–91 |
+| No response in scope | 7 | 54 | 24–101 |
+
+These results estimate what a snapshot would show, without assigning a route to a missing board. If the 13 unknown or unresolved boards all had separate pages, the sample share with pages could be as high as 19/60. If none did, it is 6/60. This gives roughly 46–147 boards before sampling uncertainty. Script execution or undisclosed URLs could change even that interpretation. The address sample is too small to estimate the probability of a 503, timeout or successful proof.
+
+### Link outcomes and limits
+
+| Current input outcome | HTML rows | JSON rows | Observed rows | Approximate rows out of 1,928 |
+|---|---:|---:|---:|---:|
+| Exact address, usable under the temporary-failure rule | 9 | 0 | 9 | 74 |
+| Newly recognized action requiring proof | 1 | 0 | 1 | 8 |
+| No usable individual target in supplied content | 166 | 23 | 189 | 1,534 |
+| External destination outside the allowed reader scope | 13 | 4 | 17 | 137 |
+| Other unresolved | 17 | 1 | 18 | 147 |
+| Missing, held out | 28 | 0 | 28 | 28 |
+| Total | 234 | 28 | 262 | 1,928 |
+
+**Ten opportunities, zero confirmed end-to-end repairs.** Nine are already candidates in the old reader. Only an attempted temporary failure with sufficiently strong independent evidence changes their fallback. A known negative response, expired notice, replay, blocked or conflicting target stays general. One newly discoverable address must pass ordinary detail proof. No saved detail responses or cache history exist. A shorter slug at 14 omits parts of the title. A title anchor at 33 and its application action point to different roles. The three missing records are at 17, 27 and 60. No guessed replacements.
+
+For the projection, hold out the 28 missing rows, then estimate each cell as `1685 × HTML count / 206 + 215 × JSON count / 28`. This is a mode-adjusted ratio estimate, assuming the other boards resemble the readable ones in each mode. It suggests about **82 conditional opportunities**, **1,671 without a permissible target in the observed material**, 147 unresolved and 28 held out. It does not imply that 82 links will change. The number of additional successful repairs could be zero. Sampling 47 HTML and six JSON boards with replacement within each mode 20,000 times (Python random seed 1230, HTML then JSON per draw) puts the middle 95% of the opportunity estimates at **0–213**. Dropping board 47 alone raises the point estimate to 104. The 97-job feed is outside the sample. Treat these as planning numbers, not a census or a bound on possible future discoveries.
+
+### Shared systems and owner decisions
+
+The following signals overlap. A CMS, widget library and application form can occur together.
+
+| Signal in saved content | Boards / rows | What is enough |
+|---|---:|---|
+| WordPress asset path | 23 / 87 | General HTML. No single WordPress pattern describes these vacancies |
+| Elementor element markup | 11 / 47 | Shared toggle and accordion handling, local panels and forms. No dedicated reader |
+| WPBakery wrapper | 6 / 16 | Shared card and button handling. The exact title attribute pattern at 14 works independently of builder |
+| Contact Form 7 form elements | 5 / 13 | Shared form evidence only. A plugin asset alone does not establish a live job form |
+| Bootstrap-style toggle attributes | 19 / 123 | Reuse local control/target matching. Some toggles are unrelated navigation. Do not infer a detail route from the library |
+| Next.js markers | 6 / 20 | Use static markup or explicit structured job data. Rendered buttons without a target stay unresolved |
+| WordPress job openings list markup | 1 / 1 | Its listing is marked expired. One instance does not support a new plugin reader |
+| ASP.NET stateful grid | 1 / 44 | Form posts with paging controls. Keep page mode. Do not synthesize GET routes, replay hidden state or follow postbacks |
+| Public JSON feeds | 6 / 28 | Keep JSON mode. A CMS slug or numeric key is not a URL template. No common hidden job route was established |
+
+Some thin rows have substantial inline text nearby, particularly the button/panel siblings at 32. Others are metadata rows, shared forms, title repeats or script controls. These observations do not license reassigning text. Text and publication repair are outside this link-only change. The current export has 212 undated rows and 80 below 200 bytes among the received boards. Preserve all evidence and do not infer a date from a page or a list refresh.
+
+**Board list proposal for owner review only.** No automatic edits, no blanket mode changes, no dedicated employer reader. For 14, 17 and 26 retain page mode and use shared rules. For 33 investigate a separately authorized hosted recruiting source only after proving the canonical tenant and a one-to-one identity mapping. The two differing URLs on one card rule out a blanket host exception. For 27 and 49 request evidence of actual individual paths before considering a shared structured reader. For 47, a dedicated implementation would only be worth considering if a separate supported read-only source exists. No sample justifies selectors yet. The two optional settings and drift protections described below remain the maximum proposed scope.
+
+## Part 1 decision for the owner
 
 Keep one general reader with modes. **No existing board can safely switch modes on this evidence. No employer-specific reader is justified yet.** This is an evidence limit. Some pages may have perfectly good detail destinations. A switch to `links` would currently change the source IDs of every affected `page` job, including jobs where a detail exists. Preserve the listing ID and improve its link in place. No mode, seed, migration or stored job changed.
 
@@ -142,7 +229,7 @@ naukri247-own-links -site json -token https://jobs.example/feed -tenant https://
 
 `candidate` is a list choice only. `needs_detail` and `required_detail` remain unverified. `over_cold_budget` models a new isolated page with no remembered decisions or redirect cost. No history, prior exclusion, HTTP result, hidden script content or actual budget state is reconstructed. For HTML the nearby controls are display context. The reader's own card match, grouping and identity gates decide eligibility. For links mode smaller families are shown separately. For JSON inspect the winning list array and field order. URL-like scalar fields outside the supported aliases are inspection hints only. Form actions, data attributes and panel controls also supply hints without authorizing a request. Invalid pages return an error. Explicit vacancy-free lists can emit zero rows. Missing titles from the export must be recorded separately, never counted as successful proof.
 
-## Verification
+## Part 1 verification
 
 Only GitHub Actions built, linted and tested the changes. The command's synthetic stdin test and reader race tests are in the remaining packages job. The build job cross-compiles the existing main crawler for both Linux architectures. The workflow does not publish a standalone diagnostic binary. No employer input went to Actions. No local build, test suite, network crawl, server, database, workflow edit, rerun, PR, merge or release.
 

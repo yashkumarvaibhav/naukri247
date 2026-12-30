@@ -108,3 +108,99 @@ func TestLeadingArrowApplyProof(t *testing.T) {
 		t.Fatal(bad)
 	}
 }
+
+func TestAddressClaimOutsideCard(t *testing.T) {
+	for _, extra := range []string{
+		`<aside><a href="/atlas-engineer-maps-routing/?ref=sidebar">All teams</a></aside>`,
+		`<div><a href="/atlas-engineer-maps-routing">Contact the team</a></div>`,
+	} {
+		r, _ := addressResult(t, Source{}, labelledApply+extra, &httpclient.StatusError{Status: 503}, "")
+		if len(r.Postings) != 1 || !r.Postings[0].SharedApply {
+			t.Fatal(r)
+		}
+	}
+}
+
+func TestSupplementalProofUsesSpareSlot(t *testing.T) {
+	const extra = `<div><h3>Cloud Analyst</h3><p>Location: Pune</p><p>Posted on: 2024-02-01</p><p>Requirements: SQL</p><a href="/vacancy/37">→ Apply Now</a></div>`
+	const known = `<div><h3>Map Developer</h3><p>Location: Pune</p><a href="/vacancy/45">Details</a></div>`
+	budget := new(DetailBudget)
+	budget.used.Store(MaxDetails - 1)
+	var waiting []string
+	src := Source{Budget: budget, Defer: func(id string) { waiting = append(waiting, id) }}
+	r, calls := addressResult(t, src, extra+known, nil, fullRole("Map Developer"))
+	if len(r.Postings) != 2 || r.Truncated || len(calls) != 1 || calls[0] != cardHost+"/vacancy/45" ||
+		len(waiting) != 1 || waiting[0] != r.Postings[0].SourceJobID || r.Postings[1].SharedApply || !r.Postings[0].SharedApply {
+		t.Fatalf("calls=%v waiting=%v result=%+v", calls, waiting, r)
+	}
+	previous := r.Postings[1]
+	next := Source{Waiting: waiting, Known: func(p *platform.Posting) bool {
+		return p.SourceJobID == previous.SourceJobID && p.ListSignature == previous.ListSignature
+	}}
+	updated, calls := addressResult(t, next, extra+known, nil, fullRole("Cloud Analyst"))
+	if len(calls) != 1 || calls[0] != cardHost+"/vacancy/37" || len(updated.Postings) != 2 || updated.Truncated {
+		t.Fatal(calls, updated)
+	}
+	old, improved := r.Postings[0], updated.Postings[0]
+	if old.PostedAt == nil || improved.ListSignature == "" {
+		t.Fatal(old, improved)
+	}
+	old.ApplyURL, old.SharedApply, old.ListSignature = calls[0], false, improved.ListSignature
+	if !reflect.DeepEqual(old, improved) {
+		t.Errorf("changed inline facts %+v vs %+v", old, improved)
+	}
+	for _, p := range updated.Postings {
+		next.Remember(p.SourceJobID, p.ApplyURL)
+	}
+	next.Known = func(p *platform.Posting) bool {
+		for _, saved := range updated.Postings {
+			if p.SourceJobID == saved.SourceJobID && p.ListSignature == saved.ListSignature {
+				return true
+			}
+		}
+		return false
+	}
+	reordered, calls := addressResult(t, next, known+extra, ErrMissingFile, "")
+	if len(calls) != 0 || len(reordered.Postings) != 2 || reordered.Postings[1].SourceJobID != improved.SourceJobID ||
+		reordered.Postings[1].ApplyURL != improved.ApplyURL || !reordered.Postings[1].NeedsDetail {
+		t.Fatal(calls, reordered)
+	}
+}
+
+func TestSupplementalProofSafety(t *testing.T) {
+	for _, ref := range []string{"/application", "mailto:roles@example.org", "https://other.example/job/1", "/job.pdf", "#apply"} {
+		body := actionCard("Cloud Analyst", ref, "→ Apply")
+		r, calls := addressResult(t, Source{}, body, nil, fullRole("Cloud Analyst"))
+		if len(calls) != 0 || len(r.Postings) != 1 || !r.Postings[0].SharedApply {
+			t.Fatal(ref, calls, r)
+		}
+	}
+	a := actionCard("Cloud Analyst", "/single", "→ Apply")
+	for _, b := range []string{actionCard("Map Developer", "/single", "→ Apply"), actionCard("Cloud Analyst", "/other", "→ Apply")} {
+		r, calls := addressResult(t, Source{}, a+b, nil, fullRole("Cloud Analyst"))
+		if len(calls) != 0 || !r.Postings[0].SharedApply {
+			t.Fatal(calls, r)
+		}
+	}
+}
+
+func TestDiagnoseAddressProof(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		want bool
+	}{
+		{labelledApply, true},
+		{repeatedAction, true},
+		{strings.Replace(labelledApply, "maps-routing/", "maps/", 1), false},
+		{labelledApply + `<aside><a href="/atlas-engineer-maps-routing">Other</a></aside>`, false},
+	} {
+		rows, err := Diagnose(board("page"), []byte(tc.body))
+		if err != nil || len(rows) != 1 || rows[0].Candidate == "" {
+			t.Fatal(rows, err)
+		}
+		got := rows[0].Reason == "exact_address_pending_detail"
+		if got != tc.want {
+			t.Errorf("exact=%t want %t, %v", got, tc.want, rows)
+		}
+	}
+}
