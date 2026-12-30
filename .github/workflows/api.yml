@@ -236,7 +236,7 @@ jobs:
           name: part-accounts-browser-dev-mobile-${{ github.sha }}
           retention-days: 1
           path: |
-            web/test-results/connected/
+            web/test-results/
             web/playwright-report/connected-mobile-360/
 
   browser-dev-desktop:
@@ -267,7 +267,7 @@ jobs:
           name: part-accounts-browser-dev-desktop-${{ github.sha }}
           retention-days: 1
           path: |
-            web/test-results/connected/
+            web/test-results/
             web/playwright-report/connected-desktop-1280/
 
   browser-prod-mobile:
@@ -303,7 +303,7 @@ jobs:
           name: part-accounts-browser-prod-mobile-${{ github.sha }}
           retention-days: 1
           path: |
-            web/test-results/production-connected/
+            web/test-results/
             web/playwright-report/production-connected-mobile-360/
 
   browser-prod-desktop:
@@ -336,7 +336,7 @@ jobs:
           name: part-accounts-browser-prod-desktop-${{ github.sha }}
           retention-days: 1
           path: |
-            web/test-results/production-connected/
+            web/test-results/
             web/playwright-report/production-connected-desktop-1280/
 
   # Runs the order-dependent browser drills in their original order, then collects the
