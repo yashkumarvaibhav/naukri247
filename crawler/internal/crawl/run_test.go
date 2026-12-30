@@ -1625,3 +1625,18 @@ func TestOwnPageKnownPlaces(t *testing.T) {
 		})
 	}
 }
+
+func TestReuseListCities(t *testing.T) {
+	for text, city := range map[string]string{
+		"Chennai, TN":                      "Chennai",
+		"India (Noida) Austin Texas USA":    "Noida",
+		"Sanand - 303A - AT/SSD/MOD, India": "Sanand",
+	} {
+		p := platform.Posting{Locations: []platform.Location{{Text: text}}}
+		place := postingPlace(seed.Board{}, p)
+		row := reuseStoredBody(toStore(p, place, filter.Decision{}, false), store.SourceInfo{Stored: true})
+		if len(row.Locations) != 1 || row.Locations[0] != city {
+			t.Errorf("%s parsed %v stored %v", text, place.Cities, row.Locations)
+		}
+	}
+}
