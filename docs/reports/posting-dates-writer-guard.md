@@ -4,6 +4,12 @@
 
 ### Board inserts · 2026-12-30
 
+**Status at `62dbb26c7cf14b221ab7d3154374b301f084e56f`.**
+[Crawler 52645476490 passed](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52645476490).
+[API 52645476498 failed](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52645476498/job/162917531820)
+in a mobile profile test. The two-workflow gate remains open.
+The [049 proposal](#proposed-separate-migration-049) is tested in isolation only.
+
 **Reproduced in 043 on both 047 and 048.** No change to live migrations.
 The deadline fires in the matching refresh, which runs on both inserts
 when the confirmation marker is absent. The new date capture does not
@@ -19,6 +25,12 @@ crawler / store after 24m56s in ReextractWithVectors at apply.go:653.
 Their stacks show the source upsert. Neither historical run captured
 the plan or statistics at that moment. The observed six versus zero
 timeouts do not establish that 048 is necessary for the fault.
+
+[Saved insert timings and two full nested plans](posting-dates-writer-guard-evidence.txt)
+include the last completed eight-page control and a 400th candidate
+source insert. The negative control uses fewer rows per page, so compare
+the repeated work and completion status rather than computing a speedup
+from those two times.
 
 #### Controlled statistics
 
@@ -107,8 +119,8 @@ at `d76f483912b0e5d62018339d317acf321f4e49ad` finished the proposed
 25-minute package deadline in the separate unbounded CheckMatching
 comparison (board_write_plan_test.go:200, ready_matching.go:49).
 The writer session deadline did not cover this second connection.
-Bound both sessions and independently compare all 400 rows by key.
-Keep ordinary full comparisons before and after a 20-row update.
+The next probe bounded both sessions and compared all 400 rows by key.
+It retained ordinary full comparisons before and after a 20-row update.
 The broad check under pathological statistics remains a separate issue.
 
 [52643878417, store 162912125626](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52643878417/job/162912125626)
@@ -155,6 +167,81 @@ migration or production writer has changed. Before shipping a follow-up,
 check multi-key refreshes, broad comparison and repair under these
 statistics, plus the full matching, role, rollback and cost suites with
 the new migration actually installed.
+
+#### Final code checks
+
+[Crawler 52645476490](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52645476490)
+passed all six jobs at `62dbb26c7cf14b221ab7d3154374b301f084e56f`.
+[Store](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52645476490/job/162917531972)
+finished in 514.711 s with the isolated proposal and existing date,
+matching, preview, vote, expiry, undo, role and cost tests. The verbose
+[samples job](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52645476490/job/162917532075)
+reported ReextractWithVectors passing in 7.14 s. Its re-extraction
+comparison measured 587 ms without the vector trigger and 638 ms with
+it. Those two numbers do not measure the insert phase.
+
+[API reports 18196678209](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52645476498/artifacts/18196678209)
+on that SHA contain 376 tests, no failures, errors or skips. I read
+the Surefire XML and publication reports from
+`gh api repos/{owner}/{repo}/actions/artifacts/18196678209/zip`.
+Confirmation was active with 100,003 synthetic sources and 100,000
+current deadlines. Both paths agreed at all 100,000 positions. The
+four-call medians were 1,086 ms ready and 3,351.5 ms ordinary. The
+ordinary median exceeded the MA-9 three-second target. The broad
+companion executed in 257.811 ms. One and twenty IDs took 0.349 and
+0.610 ms. These are single-run read measurements on the existing
+migration set. They do not measure a deployed fix.
+
+**API workflow failure.** [52645476498, api / accounts 162917531820](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52645476498/job/162917531820)
+failed on `62dbb26c7cf14b221ab7d3154374b301f084e56f` in the production
+Worker connected browser step. The mobile-360 experienced profile
+scenario at `web/browser/profile.spec.ts:34` exceeded 30,000 ms.
+The log lists the final attachment `16-revoked-scrubbed` and gives
+no failing store statement. This step reported 231 passed, 12 skipped
+and one failure. The test also ran earlier in the connected suite.
+The evidence does not establish what consumed the browser deadline.
+No profile code, workflow, timeout or migration behavior changed.
+The store proposal runs in a separate crawler test database. No rerun
+or push just to restart CI was made. The evidence-only follow-up is
+outside the task workflow path filters.
+
+#### Reproducing the insert measurements
+
+All execution used the existing Actions PostgreSQL 18 service and
+`go test -timeout=25m -race ./internal/store`. The samples job also ran
+the original vector test with its usual verbose filter. The diagnostic
+commits preserve the independent experiments. Use `git show` to inspect
+their harnesses without changing branches. The service logs retain
+the individual microsecond arrays and last sampled plans for each case.
+The timings include client overhead. auto_explain used nested statements,
+ANALYZE, BUFFERS and TIMING OFF. At the failed checkpoint PostgreSQL
+also logged the statement and the PL/pgSQL function line.
+
+```sh
+git show a3e47d2d:crawler/internal/store/board_write_plan_test.go
+git show 4a40814a:crawler/internal/store/board_write_plan_test.go
+git show 232f7509:crawler/internal/store/board_write_plan_test.go
+git show d9fc9714:crawler/internal/store/board_write_plan_test.go
+gh api repos/{owner}/{repo}/actions/jobs/162890089701/logs | grep -A15 'ERROR:  canceling statement due to statement timeout' | head -16
+gh api repos/{owner}/{repo}/actions/jobs/162912125626/logs | grep -E 'LOG:  (BOARD|NESTED) '
+```
+
+I matched runs to their head SHAs with `gh run list` and `gh run view`,
+then used numeric watches and read the corresponding job logs.
+
+```sh
+gh run watch 52633074212 --interval 25 --exit-status
+gh run watch 52635366631 --interval 30 --exit-status
+gh run watch 52637288385 --interval 30 --exit-status
+gh run watch 52639716242 --interval 30 --exit-status
+gh run watch 52639716242 --interval 25 --exit-status
+gh run watch 52643878417 --interval 25 --exit-status
+gh run watch 52645476490 --interval 25 --exit-status
+gh run watch 52645476498 --interval 25 --exit-status
+```
+
+The second watch of 52639716242 resumed observation after an interruption.
+No reruns, local tests, live data, operational changes or release.
 
 ### Earlier discovery checks
 

@@ -8,6 +8,12 @@ the code is and which tests prove it. Auditors check it against the code._
 CR-7/8/9, MA-9 · [Insert plans and proposed migration](reports/posting-dates-writer-guard.md#progress).
 The 400-job seed exposed a 043 matching plan on both 047 and 048.
 No runtime changes to 048, 043 or the writer.
+At `62dbb26c7cf14b221ab7d3154374b301f084e56f`,
+[crawler 52645476490](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52645476490)
+passed. [API 52645476498](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52645476498/job/162917531820)
+passed the Java suite but failed the mobile profile browser deadline.
+The two-workflow gate and the production fix remain open.
+[Per-insert timings and nested plans](reports/posting-dates-writer-guard-evidence.txt).
 
 | Evidence | Result |
 |---|---|
