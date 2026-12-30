@@ -17,6 +17,8 @@ compares the untouched SQL with 043. Final test cleanup checks pending.
 ## Combined posting dates candidate · 2026-12-30
 MA-14 · SearchTimingTest.combinedUsesTheLargerAllowanceAndScalesOnlyTheFixedPart
 exercises both arms of the approved combined scoring budget.
+TestCompanyLadderCost/PostingDateUpgrade measures 048–050 file and marker
+times, samples exclusive locks and checks legacy date semantics.
 
 
 MA-9, MA-12–15 · `MatchingJobsIntegrationTest.verifySearchBudgets` checks

@@ -144,6 +144,9 @@ func TestCompanyLadderCrawlAndReextract(t *testing.T) {
 }
 
 func TestCompanyLadderCost(t *testing.T) {
+	if testing.Verbose() {
+		t.Run("PostingDateUpgrade", measurePostingDateUpgrade)
+	}
 	t.Run("ReextractBatchTrips", measureReextractBatchTrips)
 	t.Run("ReextractWithVectors", measureStoredJobUpdateWithVectors)
 	t.Run("RoleRefresh", measureRoleRefresh)

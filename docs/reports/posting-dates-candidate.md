@@ -13,6 +13,12 @@ tests allow 50 ms on a 400 ms page and 60 ms on a 500 ms page, reject
 51 and 61 respectively, and check 61.8 ms at 515. The prior 57 ms excess
 would fit the approved rule. This does not reclassify the earlier run.
 
+Red 8d74c76fdeaa02612d4096fce0bbfa0634b390d3 · API 52668540671 accounts
+162993887042, Surefire 18207690485. One failure in 388 tests. At factor
+1.25 and 500 ms off the old calculation returned 50 instead of 60.
+662522d1 implements the new rule. The verbose crawler samples now measure
+048–050 under the restricted fixture owner at 30k and 100k.
+
 Release verification pending.
 
 ### Previous timing gate
