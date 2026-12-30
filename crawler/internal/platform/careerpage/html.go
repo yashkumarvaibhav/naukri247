@@ -134,9 +134,8 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 			return false
 		}
 		if n.Type == html.ElementNode && n.Data == "form" {
-			if !isNonApplyForm(n) && (hasAction(n) || formHasAction(n)) {
-				s.action = true
-			}
+			// collapseForms retains only empty application markers.
+			s.action = true
 			return false
 		}
 		if ignored(n) || n.Type == html.ElementNode && n.Data == "header" && attr(n, "role") == "banner" {
