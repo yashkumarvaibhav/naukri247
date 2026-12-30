@@ -2,6 +2,13 @@
 
 ## Progress
 
+Complete on `task/place-scope-office`. Final code and tests
+`6473ae70779ad056e6bf813bebd5e3f9fb7272f6` passed all six checks in
+[crawler (task) 52778032804](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52778032804).
+The last commit changes only this report. No CI failures remain open.
+
+### First failing run
+
 2026-12-30 · Started on `task/place-scope-office` at `cbcfadb115ad472ddcdef0d5b739e72d103f374a`.
 Tests first. Synthetic loopback feeds exercise the connectors and postingPlace for
 both employer settings. Rules v7 failed at `75f54865db76a038bdd8b29fd4d9ea24f216914e`
@@ -10,7 +17,7 @@ in [run 52776417870, crawler / crawl 163353974522](https://github.com/yashkumarv
 line 161 got `drop_location` for all 23 positive shapes. Line 118 showed
 `Country="Romania - Bucharest"`. Career page JSON returned empty Text with USA
 because the top-level country stopped the search at an absent key. All
-negative controls passed. Pushing the fix without waiting for the store job.
+negative controls passed. Pushed the fix without waiting for the store job.
 
 ## Reader coverage
 
@@ -94,7 +101,7 @@ on the corrected implementation.
 | Shape | v7 | First v8 | Final v8 |
 |---|---|---|---|
 | Career page, USA with no label, description line “Location: Pune” | Drop | Pune | Drop |
-| Remote APAC, Australia, India, Japan beside Sydney, AU | Drop | Drop | APAC |
+| APAC, Australia, India, Japan beside Sydney, AU with remote flag | Drop | Drop | APAC |
 | APAC, Remote: Australia, Japan beside Sydney, AU | Drop | APAC | Drop |
 | Remote - APAC beside Residents of Australia, AU | Drop | APAC | Drop |
 | India (Kochi) beside Kochi, JP | Drop | Kochi | Drop |
@@ -122,7 +129,7 @@ on the corrected implementation.
   back to its top-level country. That country still precedes inferred text.
 * `RulesVersion` advances from 7 to 8. The existing check in `crawl/run.go`
   withholds the ETag for an older version until a complete board list commits.
-  No new requests or migration are needed to trigger the normal re-evaluation.
+  The scheduled refresh handles this without a new request path or migration.
   Existing list, detail and source-specific admission limits remain in force.
 
 ### Second failing run
@@ -135,3 +142,53 @@ kept two restricted rows as remote_apac, kept Kochi as IN and JP, and returned
 location_unknown for bare APAC at an Indian employer. The follow-up table
 records all six failures. Pushed the correction immediately after collecting
 the job evidence.
+
+## Verification and scope
+
+The two tables of baseline cases and the follow-up controls cover 56 synthetic
+responses across 17 readers. Each response goes through both employer settings
+for 112 decisions. The second tests-only push superseded the first implementation
+`4bb32a8c` in [52777148905](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52777148905).
+The two runs with failing crawl jobs were also superseded by their fixes.
+Cancellation of the remaining jobs does not change the captured failure evidence.
+
+Used file inspection, `gofmt -w` on changed Go files, `git diff --check`,
+branch commits and `git push origin HEAD:task/place-scope-office`. Used
+`gh run list`, `gh run view` and `gh api` for the individual Actions job
+results and diagnostics. To reproduce the reader checks in Actions, the
+crawler task workflow runs `go test -timeout=25m -race ./internal/crawl`
+from `crawler/` on crawler changes. Its other tests include the unchanged
+filter comparison. Builds and tests ran exclusively in GitHub Actions.
+
+No live requests to boards, production measurement, server operation, backfill,
+PR, merge or release. No existing test expectations changed. The city and
+regional vocabularies are finite. The number of live postings affected remains
+unknown. A future release and successful refresh are needed for stored boards.
+
+### Final Actions evidence
+
+Ran `gh run watch 52778032804 --interval 25 --exit-status` and verified
+`gh run view 52778032804 --json headBranch,headSha,status,conclusion,workflowName,url,jobs`
+against the code SHA above. All six jobs completed successfully.
+
+| Job | Actions ID |
+|---|---|
+| Crawl, including both new reader tests | [163359624673](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52778032804/job/163359624673) |
+| Other, including existing filter tests | [163359624196](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52778032804/job/163359624196) |
+| Store | [163359624470](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52778032804/job/163359624470) |
+| Samples | [163359624377](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52778032804/job/163359624377) |
+| Lint | [163359623809](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52778032804/job/163359623809) |
+| Build, Linux amd64 and arm64 | [163359624219](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52778032804/job/163359624219) |
+
+Actions reported the existing Node.js 20 deprecation warning for checkout
+and setup-go. Workflows were left unchanged.
+
+### Merge compatibility
+
+After `git fetch --no-tags origin main task/dates-legacy`, both
+`git merge-tree --write-tree --name-only origin/main HEAD` and
+`git merge-tree --write-tree --name-only origin/task/dates-legacy HEAD`
+exited 0 with no conflicts. The target tips were
+`c0e903b089596c43ccdbe086807676805c8458e8` and
+`efc3a4959d4f79a219da68d8b32192945d129a96`, respectively.
+No merge was performed.
