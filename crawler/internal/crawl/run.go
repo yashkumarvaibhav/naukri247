@@ -938,8 +938,15 @@ func ownPagePlaces(list []platform.Location, info store.SourceInfo) []platform.L
 		}
 	}
 	// The detail may be the only evidence of an Indian worksite.
-	for _, city := range info.Locations {
-		list = append(list, platform.Location{Text: city})
+	if len(info.Locations) > 0 {
+		// Do not turn a locality already resolved from this list into
+		// independent city evidence on the next observation.
+		listed := filter.Decide(toLocs(list), false).Cities
+		for _, city := range info.Locations {
+			if !slices.Contains(listed, city) {
+				list = append(list, platform.Location{Text: city})
+			}
+		}
 	}
 	for _, country := range info.CountryCodes {
 		list = append(list, platform.Location{Country: country})
@@ -1194,6 +1201,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 	}
 	rawLocations := make(map[string]string)
+	listCities := make(map[string][]string)
 	var scopeUpdates []store.ScopeUpdate
 	notePresent := func(id string) {
 		if id != "" {
@@ -1311,6 +1319,9 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				info.ListSignature == listSignature && len(info.Locations) == 0 &&
 				enterprise.OracleListCountry(p.Locations) != "" && opt.recheck.take(b)
 			if !isRecheck {
+				if info.Stored && !info.GeoRejected && len(info.Locations) == 0 && len(place.Cities) > 0 {
+					listCities[p.SourceJobID] = place.Cities
+				}
 				confirmStored(p.SourceJobID, info)
 				continue
 			}
@@ -1612,6 +1623,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			ETag: res.ETag, Truncated: res.Truncated, Postings: kept,
 			DetailWaiting: waiting, Ladder: opt.ladder, ListExcluded: excluded, ConfirmedPartialIDs: confirmedPartialIDs,
 			PresentSourceIDs: present, ScopeUpdates: scopeUpdates, RawLocations: rawLocations,
+			ListCities: listCities,
 		})
 		if aerr != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("apply: %w", aerr))

@@ -234,3 +234,10 @@ test("secondary facts share calendar order across pages, including literal prefi
     assert.deepEqual(pages, [["2", "10"], ["3", "4"], ["92", "91"], ["99"]]);
   }
 });
+
+test("city search accepts new locations from the feed", () => {
+  const job = { ...fixture.jobs[0]!, company: "Fablequartz", locations: ["Thrissur", "Pimpri-Chinchwad"] };
+  for (const text of ["thrissur", "Pimpri-Chinchwad"]) {
+    assert.equal(queryJobs([job], emptyQuery({ text })).total, 1);
+  }
+});

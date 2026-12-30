@@ -180,6 +180,8 @@ type ApplyInput struct {
 	PresentSourceIDs []string
 	// RawLocations contains public list location fields keyed by source ID, including rejected rows.
 	RawLocations map[string]string
+	// ListCities fills missing locations on presence-only enterprise rows.
+	ListCities map[string][]string
 	// ScopeUpdates rewrite eligibility for a source that is still present.
 	// They do not insert or delete the canonical job.
 	ScopeUpdates []ScopeUpdate

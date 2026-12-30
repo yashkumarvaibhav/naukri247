@@ -208,6 +208,12 @@ Old reads retained raw dates. See [048 cutover results and limits](reports/posti
 | RL-4, LJ-1/11/14 | Old view signatures, access and raw reads, staged grants, visibility before and after legacy inserts | `TestCutoverReaders`, `TestCutoverConfirmation` |
 | CR-3/7/17, LJ-11/14, AL-2 | Legacy source-only updates, changed canonical dates, new rows, discovery clocks and three eligibility flags | `TestCutoverLegacyWriter`, `TestCutoverLegacyClocks` |
 
+## City names · 2026-12-30
+
+| Requirement | Implementation | Evidence |
+|---|---|---|
+| CR-3, CR-5 | Rules v8, `filter/city_names.go`, `crawl/convert.go`, `crawl/run.go`, `store/apply.go`, `JudgeFacts.java` | `TestCityNames`, `TestDisplayCityDoesNotChangeScope`, `TestReuseListCities`, `TestPresenceCityRepair`, `TestJudgeCityAliases`, web city search. [190 decisions](reports/city-names.md) |
+
 ## Place scope · 2026-12-27
 
 | Requirement | Implementation | Evidence |
