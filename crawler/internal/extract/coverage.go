@@ -11,8 +11,8 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/skills"
 )
 
-// Version advances whenever the persisted experience or skill rules change.
-const Version = 8
+// Version advances whenever the persisted closing date, experience or skill rules change.
+const Version = 9
 
 // Coverage contains the facts that can be refreshed from the stored JD.
 // API-only facts such as compensation and workplace are outside this set.

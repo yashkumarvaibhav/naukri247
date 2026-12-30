@@ -35,8 +35,8 @@ func parseTestDetails(t *testing.T, raw []byte) testDetails {
 }
 
 func TestSkillsFromDutiesPostings(t *testing.T) {
-	if Version != 8 {
-		t.Fatalf("extract.Version = %d, want 8", Version)
+	if Version != 9 {
+		t.Fatalf("extract.Version = %d, want 9", Version)
 	}
 
 	t.Run("unknown_headings", func(t *testing.T) {
