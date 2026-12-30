@@ -21,7 +21,7 @@ func TestLeadParity(t *testing.T) {
 	checkParity(t, "testdata/lead-parity.json", true)
 }
 
-func checkParity(t *testing.T, path string, checkLead bool) {
+func checkParity(t *testing.T, path string, unsure bool) {
 	t.Helper()
 	table, err := Load()
 	if err != nil {
@@ -32,7 +32,7 @@ func checkParity(t *testing.T, path string, checkLead bool) {
 		t.Fatal(err)
 	}
 	var jobs []struct {
-		Title          string
+		Title, Text    string
 		Vector         []byte
 		Skills, Labels []string
 		Rules          []string `json:"rule_labels"`
@@ -48,12 +48,15 @@ func checkParity(t *testing.T, path string, checkLead bool) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if unsure {
+			job.UnsureText = &j.Text
+		}
 		scores := table.scores(job, j.Rules)
 		if len(scores) != len(j.Scores) {
 			t.Fatalf("job %d score count %d", i, len(scores))
 		}
 		for k, want := range j.Scores {
-			if !(math.Abs(scores[k]-want) <= 0.0005) {
+			if !(math.Abs(scores[k]-want) <= 1e-8) {
 				t.Errorf("job %d %s got %g want %g", i, columns[k], scores[k], want)
 			}
 		}
@@ -75,16 +78,14 @@ func checkParity(t *testing.T, path string, checkLead bool) {
 		if p.Lead != real-scores[slices.Index(columns, none)] {
 			t.Errorf("job %d lead %g", i, p.Lead)
 		}
-		if checkLead {
-			if j.Lead == nil || j.LeadReaches == nil {
-				t.Fatalf("job %d missing lead or lead_reaches", i)
-			}
-			if !(math.Abs(p.Lead-*j.Lead) <= 0.0005) {
-				t.Errorf("job %d lead %g want %g", i, p.Lead, *j.Lead)
-			}
-			if reaches := p.Lead >= 0.2; reaches != *j.LeadReaches {
-				t.Errorf("job %d lead_reaches %t want %t", i, reaches, *j.LeadReaches)
-			}
+		if j.Lead == nil || j.LeadReaches == nil {
+			t.Fatalf("job %d missing lead or lead_reaches", i)
+		}
+		if !(math.Abs(p.Lead-*j.Lead) <= 1e-8) {
+			t.Errorf("job %d lead %g want %g", i, p.Lead, *j.Lead)
+		}
+		if reaches := p.Lead >= 0.2; reaches != *j.LeadReaches {
+			t.Errorf("job %d lead_reaches %t want %t", i, reaches, *j.LeadReaches)
 		}
 		if j.Labels[0] == none {
 			want = nil
@@ -104,7 +105,7 @@ func TestContract(t *testing.T) {
 	}
 	// Pin even vocabulary rows that none of the parity jobs happen to use.
 	// Update only with a reviewed new ordered vocabulary and parity fixture.
-	const vocabulary = "0a576b8eb6a8a85d3e06a17620053a7df0df8bd2a5066c3c8c222cbd64d7db18"
+	const vocabulary = "268195988026763a3ac4ee06cb845871fa1305b0de63bf80e5a950b21bee2321"
 	namesInOrder := strings.Join(f.Title, "\n") + "\x00" + strings.Join(f.Skills, "\n")
 	if got := fmt.Sprintf("%x", sha256.Sum256([]byte(namesInOrder))); got != vocabulary {
 		t.Errorf("title or skill row count, name or order changed: %s", got)
@@ -130,6 +131,14 @@ func TestContract(t *testing.T) {
 		}
 		list[0], list[1] = list[1], list[0]
 	}
+	if len(data) >= 1_000_000 {
+		t.Fatal("role table too large")
+	}
+	f.Technical.Vector = f.Technical.Vector[:Dimensions-1]
+	if _, err := decode(f); err == nil {
+		t.Fatal("accepted short technical vector")
+	}
+	f.Technical.Vector = f.Technical.Vector[:Dimensions]
 	f.Weights = f.Weights[2:]
 	if _, err := decode(f); err == nil {
 		t.Fatal("accepted short table")
@@ -205,5 +214,21 @@ func TestLevelParity(t *testing.T) {
 		if math.Abs(got-j.Level) > 0.0005 {
 			t.Errorf("job %d got level %g want %g", i, got, j.Level)
 		}
+	}
+}
+
+func TestTechnicalLead(t *testing.T) {
+	fit := technicalFit{Vector: make([]float64, Dimensions), Base: -1, Cutoff: 1,
+		Words: map[string][2]float64{tokenID("alpha"): {3, 2}, tokenID("beta"): {4, 1}}}
+	body := strings.Repeat("क", 5978) + "Alpha beta ALPHA!     " + "gamma"
+	fit.Words[tokenID("gamma")] = [2]float64{1, 90}
+	job := &Features{UnsureText: &body}
+	// -1 + (3*2 + 4*1)/5 equals the cutoff exactly.
+	if got := fit.lead(job); got != 0.2 {
+		t.Fatalf("boundary lead %g", got)
+	}
+	body = ""
+	if got := fit.lead(job); got >= 0 {
+		t.Fatalf("missing text lead %g", got)
 	}
 }

@@ -3,9 +3,10 @@
 ## Progress
 
 - Started on `task/role-table-1230` from `cbcfadb1`. Read the MA-12 through MA-14 and CR-6 contracts and the earlier fits. No migration or change to publication settings.
-- Added a 40,000-job Actions measurement under the existing verbose store suite. After the previous comparison rolls back, add 20,000 synthetic unsure jobs to the 20,000 ordinary jobs. Measure a complete fill and unchanged repeat, including levels and coverage, with GOMAXPROCS=2. Log cumulative Go allocations and heap at both endpoints, excluding PostgreSQL memory. Endpoint heap is not peak RSS.
+- Added a 40,000-job Actions measurement under the existing verbose store suite. After the previous comparison rolls back, add 20,000 synthetic unsure jobs to the 20,000 ordinary jobs. Measure a complete fill and unchanged repeat, including levels and coverage, with GOMAXPROCS=2. Log cumulative Go allocations, both heap endpoints and the highest heap sample at 50 ms intervals. These exclude PostgreSQL memory and do not measure process RSS.
 - The benchmark landed in `58a6735c`. [Crawler 52652663211](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52652663211) passed on the old fit. Fill took 11.354 s, repeat 2.689 s with zero changes. The final benchmark also decodes synthetic descriptions for unsure jobs.
 - Selected a ridge fit for main roles and a separate linear technical decision for unsure jobs. The Go reader still consumes an embedded JSON file. No API code, settings, publication checks, level fit or schema changes.
+- Trainer pushed in `87e736f7`. Replaced the table and both role fixtures. Saved the table and 3,454 decisions outside Git. Actions measurements and final checks pending.
 
 ## Evaluation
 
@@ -13,7 +14,28 @@ Only the two supplied public files went into training. The group key is the case
 
 This is model selection on pooled out-of-fold predictions. The data were used to select settings and the cutoff, so these estimates can be optimistic. The three independent owner sets remain unseen. The 475 recent jobs were selected near the old line. Their 275/475 technical share is much higher than the estimated catalog share. Precision on this set cannot be extrapolated directly to the catalog.
 
-The [reproducible recipe](../../crawler/tools/roles/README.md) uses a single logistic score for technical work. On the selected folds the grid chose 1.90. The first pass at that cutoff recovered 139/275 technical hidden-new jobs with 2/200 false returns. Final artifact generation, sensitivity measurements and Go parity are pending.
+The [reproducible recipe](../../crawler/tools/roles/README.md) uses a single logistic score for technical work. On the selected folds the grid chose 1.90. The effective lead is 0.2 + (logit − 1.90) / 10. The selection rule takes the first 0.05 step with at most 1% false positives and at least 92% precision in each hidden source. With the fitted word and vector weights this meets half recall on each source. We tried description multipliers from 0.6 to 1.5, minimum document frequencies from 3 to 20, several L2 penalties and lower weights for doubtful labels and ordinary jobs. Some variants with minimum skill counts met the line but excluded otherwise promising jobs. The selected fit has no skill-count requirement.
+
+| Source | Technical recovered | Other jobs admitted | Precision | Main correct |
+|---|---:|---:|---:|---:|
+| **hidden-new** | **139/275 (50.55%)** | **2/200 (1.00%)** | **98.58%** | 291/475 |
+| hidden-b1 | 65/116 (56.03%) | 1/125 (0.80%) | 98.48% | 179/241 |
+| hidden-b2 | 61/102 (59.80%) | 1/137 (0.73%) | 98.39% | 167/239 |
+| All hidden | 265/493 (53.75%) | 4/462 (0.87%) | 98.51% | 637/955 |
+| shown | — | — | — | **1,840/2,499 (73.63%)** |
+
+Recovery counts technical vs none independently of the precise role chosen. Main correct counts the top column, including none, before any publication threshold. Hidden top-column accuracy fell by 8 jobs overall even as return quality improved. Ordinary publication never consults this threshold. The CSV includes the threshold bit on every row for audit.
+
+**Sensitivity.** Changing only the company permutation, holding the recipe and cutoff fixed, gave these extra checks. None of the three alternative partitions met both targets on hidden-new. These reuse the same data and are not independent tests.
+
+| Seed | hidden-new true / false | All hidden true / false |
+|---|---:|---:|
+| 3 (selection) | 139 / 2 | 265 / 4 |
+| 13 | 131 / 4 | 255 / 6 |
+| 23 | 127 / 4 | 252 / 10 |
+| 33 | 139 / 6 | 264 / 14 |
+
+With only 200 negatives on hidden-new, one additional mistake changes its false-positive rate by half a percentage point. Keep the independent evaluation open.
 
 ### Comparison
 
@@ -28,3 +50,21 @@ The old file already saw most of these jobs. Instead of evaluating that file in 
 | shown | — | — | — | 1,820/2,499 |
 
 With only the double-vector ridge change, hidden-new reached 94 true and 15 false returns. A direct technical fit can find related jobs even when the role score is split among several plausible roles. Vector alone, title and skill inputs, raw description counts, a scalar skill count, shorter text and squared hinge loss were explored. Raw repetition overweights boilerplate. For example, with the initial binary weighting and at half recall on hidden-new, the vector alone admitted 12 nontechnical jobs. Adding distinct description words brought this to four. Raw counts in place of distinct words admitted eight. Weighting by inverse document frequency and adjusting training weights helped further. No hand-maintained role vocabulary was added.
+
+## What runs
+
+The writer reads the packed description only for `tech_unsure`, in its existing 256-job batches. It uses the existing bounded decoder. Missing or corrupt text gives a negative lead. The ordinary scorer and level fit receive no extra text. Role and level predictions still precede the same guarded writes, safety counts and publication switch. There is no new SQL object, network access, embedding, process or model download.
+
+The JSON includes learned vocabulary keys and weights. Title words, title pairs and body words use truncated token digests to avoid storing text examples. Skill names and taxonomy labels retain their standard form. Training and Go both use distinct body words in token ID order. The logistic score uses the vector and normalized inverse document frequencies. It sets only the score of `none` for unsure jobs. The real-role order and second-label rule are untouched. The cutoff is mapped to the existing inclusive lead of 0.2. The displayed lead is a margin, not a probability. A score crossing is necessary but does not override any other publication condition.
+
+### Tests with fixed values
+
+- `TestContract` pins the ordered title and skill digest. It changed from `0a576b8eb6a8a85d3e06a17620053a7df0df8bd2a5066c3c8c222cbd64d7db18` to `268195988026763a3ac4ee06cb845871fa1305b0de63bf80e5a950b21bee2321` (1,377 title keys and 996 skills). It rejects a short technical vector and a table of 1,000,000 bytes or more.
+- `TestParity` and `TestLeadParity` replace both sets of 60 inputs with invented examples and synthetic signed vectors. Compare all 3,840 scores and 120 leads to Python within 1e−8 (previously 0.0005), ordered picks, output labels and exact decisions. The unsure examples split 30/30 around the line. Keep the original level parity file and all SQL threshold constants.
+- `TestTechnicalLead` checks a hand-calculated boundary with Unicode truncation and repeated words. `TestUnsureDescriptionScoring` checks the stored description and a corrupt payload, including no change to ordinary scoring and zero repeat writes.
+
+## Way back
+
+Version remains the SHA-256 of the exact embedded file. The previous table at `cbcfadb1` is `897feebc12d202edba61862be3c96b4836f69d89564f9ec54a70d03693eab9c6`. The existing change detector rewrites an old version even when the prediction is identical.
+
+For a separately approved rollback, turn off hidden-tech and verify status. Restore the previous crawler binary with its matching table and reader together. Run the normal unrestricted job-vectors pass and check coverage with `job-vectors --check`. Verify the old version, an unchanged repeat with zero writes and the preview before any separate decision to enable returns. Disabling the switch alone withdraws returns but does not restore ordinary role scores. Leave migrations, API settings and the level fit in place. No rollout was performed.

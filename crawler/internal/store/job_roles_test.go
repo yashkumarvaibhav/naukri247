@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"io/fs"
+	"math"
 	"net"
 	"runtime"
 	"slices"
@@ -328,18 +329,87 @@ func measureRoleTable40K(t *testing.T, s *Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Exercise decoding and feature extraction on the unsure half.
+	body := strings.Repeat("Maintain Linux systems and automate network monitoring. ", 70)
+	packed, _ := gzipText(body)
+	if _, err := s.pool.Exec(ctx, `UPDATE jobs.jobs SET description=$1 WHERE tech_unsure`, packed); err != nil {
+		t.Fatal(err)
+	}
 	for _, want := range []int{40000, 0} {
 		runtime.GC()
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
+		stop, peak := make(chan struct{}), make(chan uint64)
+		go func() {
+			ticker := time.NewTicker(50 * time.Millisecond)
+			defer ticker.Stop()
+			high := before.HeapAlloc
+			var sample runtime.MemStats
+			for {
+				select {
+				case <-stop:
+					peak <- high
+					return
+				case <-ticker.C:
+					runtime.ReadMemStats(&sample)
+					high = max(high, sample.HeapAlloc)
+				}
+			}
+		}()
 		start := time.Now()
 		n, err := s.RefreshRoles(ctx, testModel, testRecipe)
 		elapsed := time.Since(start)
+		close(stop)
+		high := <-peak
 		runtime.ReadMemStats(&after)
-		t.Logf("roles jobs=40000 GOMAXPROCS=2 writes=%d elapsed=%s allocated_bytes=%d heap_before=%d heap_after=%d",
-			n, elapsed, after.TotalAlloc-before.TotalAlloc, before.HeapAlloc, after.HeapAlloc)
+		t.Logf("roles jobs=40000 GOMAXPROCS=2 writes=%d elapsed=%s allocated_bytes=%d heap_before=%d heap_after=%d sampled_peak=%d",
+			n, elapsed, after.TotalAlloc-before.TotalAlloc, before.HeapAlloc, after.HeapAlloc, max(high, after.HeapAlloc))
 		if err != nil || n != want {
 			t.Fatalf("expected %d writes, got %d: %v", want, n, err)
 		}
 	}
+}
+
+func TestUnsureDescriptionScoring(t *testing.T) {
+	s := testStore(t)
+	ctx := t.Context()
+	in := vectorBoard(t, s, 2)
+	fillVectors(t, s, 7)
+	if _, err := s.pool.Exec(ctx, "UPDATE jobs.jobs SET tech_unsure=true WHERE id=2"); err != nil {
+		t.Fatal(err)
+	}
+	table, err := roles.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(want int) [2]float64 {
+		t.Helper()
+		if n, err := s.RefreshRoles(ctx, testModel, testRecipe); err != nil || n != want {
+			t.Fatalf("wrote %d want %d: %v", n, want, err)
+		}
+		var leads [2]float64
+		for i := range leads {
+			if err := s.pool.QueryRow(ctx, "SELECT lead FROM jobs.job_roles WHERE job_id=$1", i+1).Scan(&leads[i]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return leads
+	}
+	first := check(2)
+	text := in.Postings[1].Plain
+	job, err := roles.Prepare(vectorOf(7), in.Postings[1].Title, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job.UnsureText = &text
+	if want := table.Predict(job, nil).Lead; math.Abs(first[1]-want) > 1e-10 {
+		t.Fatalf("unsure lead %g want %g", first[1], want)
+	}
+	if _, err := s.pool.Exec(ctx, "UPDATE jobs.jobs SET description='invalid'::bytea"); err != nil {
+		t.Fatal(err)
+	}
+	if next := check(1); next[0] != first[0] || next[1] >= 0 {
+		t.Fatalf("invalid description changed ordinary lead or permitted a return: %v", next)
+	}
+	check(0)
 }

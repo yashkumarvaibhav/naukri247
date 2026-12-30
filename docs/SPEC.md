@@ -1305,7 +1305,10 @@ provide a bounded re-extraction plan for previously stored listings.
     records and in `job-vectors --check`. Preserve the MA-12 completion
     rules and commit the vector work first. A role failure fails the command independently.
     Use the unit vector, distinct lowercase title tokens and adjacent pairs, distinct skills
-    from required, preferred and duties, and CR-6 labels. See [the recipe](reports/role-labels.md).
+    from required, preferred and duties, and CR-6 labels. For unsure jobs only, score
+    `none` relative to the best real role using the vector and distinct words from the
+    first 6,000 characters of the stored description. Missing or corrupt text cannot qualify.
+    See [the fit and rollback](reports/role-table.md) and [original contract](reports/role-labels.md).
     Retain the best two when their scores differ by less than the fitted gap, otherwise the first.
     Table order settles ties. A winning `none` gives no replacement and a second-place `none` is omitted.
   - **Storage.** Migration 040 adds `jobs.job_roles` keyed by job with labels, winner, gap and

@@ -38,10 +38,12 @@ type file struct {
 	Base       []float64
 	Scale, Gap float64
 	Weights    []byte
+	Technical  *technicalFit
 }
 
 type Table struct {
 	Version              string
+	technical            *technicalFit
 	base                 []float64
 	gap                  float64
 	dense                [][Dimensions]float64
@@ -62,6 +64,9 @@ func decode(f file) (*Table, error) {
 	if f.Gap <= 0 {
 		return nil, fmt.Errorf("invalid role gap")
 	}
+	if f.Technical == nil || len(f.Technical.Vector) != Dimensions || len(f.Technical.Words) == 0 {
+		return nil, fmt.Errorf("invalid technical fit")
+	}
 	return decodeFit(f, data, columns, rules)
 }
 
@@ -72,7 +77,7 @@ func decodeFit(f file, raw []byte, outcomes, rules []string) (*Table, error) {
 		len(f.Weights) != 2*n*inputs || f.Scale <= 0 {
 		return nil, fmt.Errorf("role table does not match the input dimensions or role order")
 	}
-	t := &Table{Version: fmt.Sprintf("%x", sha256.Sum256(raw)), base: f.Base, gap: f.Gap, rows: make([][]float64, inputs)}
+	t := &Table{Version: fmt.Sprintf("%x", sha256.Sum256(raw)), technical: f.Technical, base: f.Base, gap: f.Gap, rows: make([][]float64, inputs)}
 	// Store the dense vector coefficients contiguously per outcome. The sparse
 	// title, skill and rule features are still accessed one input row at a time.
 	t.dense = make([][Dimensions]float64, n)
@@ -153,6 +158,7 @@ func top(scores []float64) (int, int) {
 type Features struct {
 	unit          [Dimensions]float64
 	words, skills []string
+	UnsureText    *string // Only for tech_unsure. Nil keeps ordinary MA-13 scoring.
 }
 
 func Prepare(vector []byte, title string, skills []string) (*Features, error) {
@@ -207,8 +213,23 @@ func (t *Table) scores(job *Features, rules []string) []float64 {
 			}
 		}
 	}
-	features(job.words, t.title, 1, true)
+	words := job.words
+	if t.technical != nil {
+		// The level table still uses its original clear-text title vocabulary.
+		words = make([]string, len(job.words))
+		for i, word := range job.words {
+			words[i] = tokenID(word)
+		}
+	}
+	features(words, t.title, 1, true)
 	features(job.skills, t.skills, 0.7, true)
 	features(rules, t.rules, 0.5, false)
+	if t.technical != nil && job.UnsureText != nil {
+		// Fit none relative to the strongest real role. The real-role order,
+		// second-label gap and database lead comparison are unchanged.
+		i := slices.Index(columns, none)
+		scores[i] = math.Inf(-1)
+		scores[i] = slices.Max(scores) - t.technical.lead(job)
+	}
 	return scores
 }
