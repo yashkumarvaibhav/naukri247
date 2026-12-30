@@ -23,6 +23,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
+@Order(1)
 class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   static final String PATH = "/api/matching/jobs";
   static final String SEARCH = "/api/search";

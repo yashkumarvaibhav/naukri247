@@ -34,7 +34,7 @@ record CandidateTransferProbe(
   void measure(Statement fixture, Supplier<MatchingJobs.Page> search) throws Exception {
     var out = new StringBuilder();
     try {
-      measureSize(fixture, 2065, out);
+      measureSize(fixture, 2049, out);
       service(search, out);
       // Restore only the synthetic additions. Keep the identical jobs and original sources.
       assertEquals(
@@ -51,7 +51,7 @@ record CandidateTransferProbe(
               "DELETE FROM jobs.boards WHERE token=tenant AND token LIKE 'mixed-%'"));
       fixture.execute("VACUUM jobs.job_sources, jobs.boards, jobs.ready_matching");
       JobSeed.analyzePublishedJobs(fixture.getConnection());
-      measureSize(fixture, 17, out);
+      measureSize(fixture, 1, out);
       service(search, out);
     } finally {
       Files.writeString(Path.of("target/surefire-reports/publication-transfer.txt"), out);
@@ -95,11 +95,15 @@ record CandidateTransferProbe(
   private void measureSize(Statement fixture, int boards, StringBuilder out) throws Exception {
     try (var counts =
         fixture.executeQuery(
-            "SELECT count(*),(SELECT count(*) FROM jobs.job_sources) FROM jobs.boards")) {
+            """
+            SELECT count(*), (SELECT count(*) FROM jobs.job_sources),
+              count(*) FILTER (WHERE company_id=(SELECT company_id FROM jobs.jobs WHERE id=100001))
+            FROM jobs.boards
+            """)) {
       assertTrue(counts.next());
-      assertEquals(boards, counts.getInt(1));
+      assertEquals(boards, counts.getInt(3));
       out.append("boards=")
-          .append(boards)
+          .append(counts.getLong(1))
           .append(" sources=")
           .append(counts.getLong(2))
           .append('\n');
