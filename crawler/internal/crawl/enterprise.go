@@ -99,3 +99,35 @@ func retainWaiting(previous, current []string, seen map[string]struct{}) []strin
 	}
 	return out
 }
+
+// A company may publish on multiple sites in the same pass. Group by the
+// actual shared budgets. Each participant signals when it has no more
+// ordinary details, before it spends a slot on a stale location rejection.
+func detailGroups(boards []seed.Board) []*sync.WaitGroup {
+	groups := make([]*sync.WaitGroup, len(boards))
+	byBudget := map[string][]int{}
+	for i, b := range boards {
+		domain := strings.ToLower(b.Domain)
+		var key string
+		switch {
+		case enterpriseBoard(b):
+			key = "enterprise:" + domain
+		case b.Platform == platform.CareerPage && usesListSignatures(b):
+			key = "careerpage:" + domain
+		default:
+			continue
+		}
+		byBudget[key] = append(byBudget[key], i)
+	}
+	for _, indexes := range byBudget {
+		if len(indexes) < 2 {
+			continue
+		}
+		group := new(sync.WaitGroup)
+		group.Add(len(indexes))
+		for _, i := range indexes {
+			groups[i] = group
+		}
+	}
+	return groups
+}

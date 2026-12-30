@@ -28,7 +28,13 @@ func (s Source) enrichCards(ctx context.Context, out *platform.Result, cards []j
 		s.Budget = new(DetailBudget)
 	}
 	attempts := 0
-	for _, i := range s.requestOrder(rows) {
+	order := s.requestOrder(rows)
+	ordinary := len(order)
+	for pos := 0; pos < len(order); pos++ {
+		if pos == ordinary && s.BeforeRechecks != nil {
+			s.BeforeRechecks()
+		}
+		i := order[pos]
 		card := cards[i]
 		if err := ctx.Err(); err != nil {
 			return err
@@ -48,7 +54,14 @@ func (s Source) enrichCards(ctx context.Context, out *platform.Result, cards []j
 		candidate.ListSignature = digest(kind, card.link, inline.SourceJobID, visible(card.root), inline.DescriptionPlain)
 		fallback := *inline
 		fallback.ListSignature = digest("inline", candidate.ListSignature)
-		if s.Known != nil {
+		// Append stale cards in waiting order. A recheck must bypass
+		// both cached signatures without changing the listing order.
+		if pos < ordinary && s.Recheck != nil && (s.Recheck(inline.SourceJobID, fallback.ListSignature) ||
+			s.Recheck(inline.SourceJobID, candidate.ListSignature)) {
+			order = append(order, i)
+			continue
+		}
+		if pos < ordinary && s.Known != nil {
 			if s.Known(&fallback) {
 				inline.ListSignature = fallback.ListSignature
 				continue

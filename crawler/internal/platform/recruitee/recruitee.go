@@ -344,6 +344,7 @@ func (o offer) locations(remote bool) []platform.Location {
 	var out []platform.Location
 	for _, place := range o.Places {
 		loc := platform.Location{
+			Label:   text,
 			Text:    joinText(text, place.Name),
 			City:    strings.TrimSpace(place.City),
 			Region:  strings.TrimSpace(pick(place.StateName, place.StateUnder)),

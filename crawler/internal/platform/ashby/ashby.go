@@ -138,7 +138,7 @@ func (j ashJob) posting() platform.Posting {
 	}
 	for _, s := range j.Secondary {
 		p.Locations = append(p.Locations, platform.Location{
-			Text: s.Location, City: s.Address.Postal.City, Region: s.Address.Postal.Region, Country: s.Address.Postal.Country,
+			Text: s.Location, Remote: &remote, City: s.Address.Postal.City, Region: s.Address.Postal.Region, Country: s.Address.Postal.Country,
 		})
 	}
 	if p.PostedAt == nil {

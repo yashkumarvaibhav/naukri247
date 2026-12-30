@@ -37,6 +37,9 @@ type Source struct {
 	// Known matches the last proven list signature, including cached exclusions.
 	Known  func(*platform.Posting) bool
 	Budget *DetailBudget
+	// Give ordinary details on all sibling sites priority over stale marks.
+	Recheck        func(id, signature string) bool
+	BeforeRechecks func()
 	// NoteDetail reports transport errors consumed by optional card fallback.
 	NoteDetail func(string)
 	// Waiting orders requests only. Defer records unrequested listing IDs.
@@ -228,6 +231,23 @@ func (s Source) links(b platform.Board, body []byte, get loader) (platform.Resul
 	// spending the employer's shared detail slots on this board.
 	var lists []listing
 	total, attempts := 0, 0
+	type candidate struct {
+		posting  platform.Posting
+		fromSlug bool
+	}
+	var rechecks []candidate
+	readDetail := func(p platform.Posting, fromSlug bool) error {
+		ok, err := s.loadDetail(&p, fromSlug, get, &attempts)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			out.Truncated = true
+			return nil
+		}
+		out.Postings = append(out.Postings, p)
+		return nil
+	}
 	for i := 0; i < len(pages); i++ {
 		raw := pages[i]
 		if i > 0 {
@@ -267,15 +287,21 @@ func (s Source) links(b platform.Board, body []byte, get loader) (platform.Resul
 				continue
 			}
 			seen[p.SourceJobID] = true
-			ok, err := s.loadDetail(&p, list.fromSlug[p.SourceJobID], get, &attempts)
-			if err != nil {
+			if s.Recheck != nil && s.Recheck(p.SourceJobID, p.ListSignature) {
+				rechecks = append(rechecks, candidate{p, list.fromSlug[p.SourceJobID]})
+			} else if err := readDetail(p, list.fromSlug[p.SourceJobID]); err != nil {
 				return platform.Result{}, err
 			}
-			if !ok {
-				out.Truncated = true
-				continue
-			}
-			out.Postings = append(out.Postings, p)
+		}
+	}
+	// A new arrival may be on the last list page. Reuse the same employer
+	// counter and proof requirements for any remaining slots.
+	if len(rechecks) > 0 && s.BeforeRechecks != nil {
+		s.BeforeRechecks()
+	}
+	for _, c := range rechecks {
+		if err := readDetail(c.posting, c.fromSlug); err != nil {
+			return platform.Result{}, err
 		}
 	}
 	if len(out.Postings) == 0 && len(seen) > 0 {

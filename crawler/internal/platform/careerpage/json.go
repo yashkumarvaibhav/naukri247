@@ -244,6 +244,8 @@ func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool)
 	} else if p.SourceJobID == "" && f.first("joburl", "url", "link") != "" {
 		p.SourceJobID = normalize.ApplyURL(p.ApplyURL)
 	}
+	// A top-level country applies to the first populated place field.
+	// Missing higher-priority keys must not hide a later location label.
 	topCountry := cleanLocation(normalize.Title(f.first("country")))
 	for _, k := range []string{"joblocations", "locations", "joblocation", "location", "city", "worklocation", "state", "office", "offices", "region", "workplace", "address"} {
 		values, ok := f[k].([]any)
@@ -265,7 +267,7 @@ func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool)
 				for _, part := range parts {
 					p.Locations = append(p.Locations, platform.Location{Text: part, Country: country})
 				}
-			} else if country != "" {
+			} else if country != "" && topCountry == "" {
 				p.Locations = append(p.Locations, platform.Location{Country: country})
 			}
 		}
@@ -273,21 +275,14 @@ func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool)
 			break
 		}
 	}
+	if len(p.Locations) == 0 && topCountry != "" {
+		p.Locations = []platform.Location{{Country: topCountry}}
+	}
 	if len(p.Locations) == 0 {
 		locateAll(&p, locationsFromText(p.DescriptionPlain))
 	}
 	if len(p.Locations) == 0 && titleMeta.place != "" {
 		locateAll(&p, splitPlaceText(titleMeta.place, true))
-		if topCountry != "" {
-			for i := range p.Locations {
-				if p.Locations[i].Country == "" {
-					p.Locations[i].Country = topCountry
-				}
-			}
-		}
-	}
-	if len(p.Locations) == 0 && topCountry != "" {
-		p.Locations = []platform.Location{{Country: topCountry}}
 	}
 
 	fieldCount := 0

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	dom "golang.org/x/net/html"
 )
@@ -69,6 +70,11 @@ func addLocation(p *platform.Posting, text string) {
 		i--
 	}
 	code := strings.TrimSpace(parts[i])
+	// A comma can separate offices. A trailing "country - city" is
+	// another entry in the label, never the country of the entire row.
+	if i > 0 && filter.HasIndianOfficeList(text) {
+		code = ""
+	}
 	switch strings.ToUpper(code) {
 	case "IND", "INDIA", "IN":
 		code = "IN"

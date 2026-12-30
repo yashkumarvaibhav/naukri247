@@ -376,7 +376,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   (including its query) in `token`. Set `site` to `links`, `page` or `json`. Only JSON requires
   `tenant`, the public careers page. Leave `wd` blank. Read at most five additional same-origin
   list pages linked from HTML in links mode and at most 40 new or changed details per employer
-  per run. Reuse a matching proven list signature. Prefer JobPosting on the detail. Inline
+  per run, including CR-5 location rechecks. Reuse a matching proven list signature
+  unless its location rejection is stale under CR-5. Prefer JobPosting on the detail. Inline
   sections end at the next job heading. JSON fields belong to one row. Require a source title,
   duties or requirements and an application route. Take location only from the job, then apply
   CR-5. Use a detail address, row ID or stable title and location hash. A shared landing page
@@ -891,9 +892,17 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   India-based or a structured field says India. Prefer structured location/country fields over text. Normalise
   cities (Bangalore→Bengaluru, Gurgaon→Gurugram, Bombay→Mumbai, New Delhi/Delhi NCR→Delhi NCR, …). Postings with
   **no location at all** from an India-based company are kept with `location_unknown = true` (see SF-6).
-  **Place scope (rules v7).** Evaluate each listed place independently, including `/;|`
-  alternatives inside one combined place field. Keep structured fields together and prefer
-  them over conflicting display text. Split free text only when each part has independent
+  **Place scope (rules v8).** Evaluate each listed place independently, including `/;|`
+  alternatives inside one combined place field. **A label beside an address** adds an
+  eligible place when it pairs India with a known Indian city in either order (including
+  in a list of country–city offices), explicitly offers remote work in India or worldwide
+  (`Remote (India)`, `Remote - India`, `Remote (Global)`, `Remote - Worldwide`), or offers
+  APAC/Asia remote work beside an office in that region. For regional offers a remote
+  flag counts, including for a region followed by a list of member countries.
+  “Anywhere” beside an address does not establish worldwide scope. A worker restriction
+  or exclusion still governs. Otherwise
+  keep the address fields together and prefer them over conflicting display text.
+  Split free text only when each part has independent
   place or scope evidence. Building numbers, N/A, work modes, TS/SCI and weak town/state
   suffixes do not establish alternatives. A restriction such as “US only” or “excluding
   India” limits the whole label. A separate office imposes no such restriction.
@@ -913,7 +922,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Prefer an Indian place of the same name unless its country identifies a foreign location.
   Unrecognised or misspelled locations at Indian employers retain the unknown-location fallback.
   Apply the same rules to original list locations for new and stored jobs before detail selection.
-  A scope change alone requires no additional detail request.
+  A scope change established from the list alone needs no additional detail request.
+  A cached detail-only rejection follows the version rule below.
   An explicit on-site location in a non-India country is dropped before that company-India guess, including
   when a two-letter foreign abbreviation collides with an Indian state code and the text names the foreign
   country. The same check applies to a fetched description when the list location was unknown, only a
@@ -936,6 +946,15 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   even when the list signature is unchanged. On failed refresh retain prior scope. Apply this
   rule in crawl, technical witness verification, published reclassification preview and hold planning.
   After a `filter.RulesVersion` bump, re-read each board without If-None-Match until a complete list commits.
+  A list refresh alone cannot re-evaluate a detail-only location. Track the rules version
+  on each location exclusion separately. A legacy or older mark needs one fresh detail
+  decision even if a stored list signature matches. Give new and changed jobs priority
+  across sites sharing the same employer budget of 40 link details or 300 enterprise
+  details per run. Leave deferred marks pending. Commit each new decision with the
+  board observation, even on a partial list.
+  Clear a recovered mark and reuse the existing source and job ID. A confirmed foreign
+  job stays marked for the current version. Keep non-location marks and the normal
+  SuccessFactors checks of published jobs independent of this recovery.
 - **CR-6 Tech classifier — two domains, multi-label sub-domains (D-033, `docs/TAXONOMY.md`):** keep jobs in
   **Software & IT** and/or **Chips & Electronics**; tag each kept job with one or more sub-domains from the taxonomy
   (e.g. `ai_ml` + `full_stack`, or `data_science` alone). Drop the taxonomy's Excluded list (non-software,

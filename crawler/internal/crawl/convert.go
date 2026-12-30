@@ -15,7 +15,7 @@ import (
 func toLocs(in []platform.Location) []filter.Loc {
 	out := make([]filter.Loc, 0, len(in))
 	for _, l := range in {
-		out = append(out, filter.Loc{Text: l.Text, City: l.City, Region: l.Region, Country: l.Country, Remote: l.Remote})
+		out = append(out, filter.Loc{Label: l.Label, Text: l.Text, City: l.City, Region: l.Region, Country: l.Country, Remote: l.Remote})
 	}
 	return out
 }

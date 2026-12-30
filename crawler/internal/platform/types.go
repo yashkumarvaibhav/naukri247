@@ -281,6 +281,8 @@ func validCareerOrigin(raw string) bool {
 
 // Location is a structured location when the API provides one.
 type Location struct {
+	// Label preserves the display name when Text also includes address fields.
+	Label   string `json:"-"`
 	Text    string
 	City    string
 	Region  string

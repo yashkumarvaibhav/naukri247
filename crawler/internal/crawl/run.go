@@ -72,7 +72,8 @@ type Applier interface {
 
 // Options is one crawl or verify invocation.
 type Options struct {
-	transportRetries *atomic.Int64
+	transportRetries    *atomic.Int64
+	beforePlaceRechecks func() // release the worker while sibling boards finish new details
 
 	careerDetails *sync.Map // company domain -> *careerpage.DetailBudget, shared across boards and retries
 	Client        *httpclient.Client
@@ -151,7 +152,7 @@ type PlatformSummary struct {
 	Deferred429, LateRetried, LateRecovered                 int
 	DeferredRobots, RobotsRetried, RobotsRecovered          int
 	DeferredTransport, TransportRetried, TransportRecovered int
-	Challenged                                             int
+	Challenged                                              int
 }
 
 func (s Summary) String() string {
@@ -416,7 +417,9 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		recorded = append(recorded, boardRecord(r))
 	}
 	var lateBoards []seed.Board
-	for r := range runBoardPass(boards, func(b seed.Board) boardOutcome {
+	for r := range runBoardPass(boards, func(b seed.Board, wait func()) boardOutcome {
+		opt := opt
+		opt.beforePlaceRechecks = wait
 		if stopNow() {
 			return boardOutcome{board: b, boardResult: boardResult{
 				stopped: true,
@@ -457,7 +460,9 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		opt.Client.RecheckLateRobots()
 		transportCtx, cancel := context.WithTimeout(ctx, transportWindow)
 		defer cancel()
-		for r := range runBoardPass(lateBoards, func(b seed.Board) boardOutcome {
+		for r := range runBoardPass(lateBoards, func(b seed.Board, wait func()) boardOutcome {
+			opt := opt
+			opt.beforePlaceRechecks = wait
 			first := deferred[b]
 			if err := opt.Client.RetryChallenge(first.retryErr); err != nil {
 				result := failBoard(ctx, opt, first.failedBoardID, b, err)
@@ -613,7 +618,7 @@ func boardRecord(r boardOutcome) store.RunBoard {
 	return rec
 }
 
-func runBoardPass(boards []seed.Board, run func(seed.Board) boardOutcome) <-chan boardOutcome {
+func runBoardPass(boards []seed.Board, run func(seed.Board, func()) boardOutcome) <-chan boardOutcome {
 	regular, workday, keka, zoho, eightfold := splitBoards(boards)
 	results := make(chan boardOutcome, len(boards))
 	var wg sync.WaitGroup
@@ -628,12 +633,35 @@ func runBoardPass(boards []seed.Board, run func(seed.Board) boardOutcome) <-chan
 			go func() {
 				defer wg.Done()
 				for board := range jobs {
-					results <- run(board)
+					results <- run(board, nil)
 				}
 			}()
 		}
 	}
-	start(regular, 32)
+	// A waiting board must not occupy the worker that a sibling needs.
+	// Keep 32 active workers even when more than 32 sites share a budget.
+	wg.Go(func() {
+		slots := make(chan struct{}, 32)
+		groups := detailGroups(regular)
+		for i, board := range regular {
+			slots <- struct{}{}
+			wg.Go(func() {
+				defer func() { <-slots }()
+				var wait func()
+				if group := groups[i]; group != nil {
+					done := sync.OnceFunc(group.Done)
+					defer done() // includes early exits, errors and empty lists
+					wait = sync.OnceFunc(func() {
+						done()
+						<-slots
+						group.Wait()
+						slots <- struct{}{}
+					})
+				}
+				results <- run(board, wait)
+			})
+		}
+	})
 	start(workday, 1)
 	start(keka, 1)
 	start(zoho, 1)
@@ -848,6 +876,14 @@ type sourceHistory struct {
 	excluded map[string]bool
 }
 
+// Retain the exact legacy key for rollback. The companion belongs to
+// this signature, independent of whether the board ever finishes a list.
+const placeVersionPrefix = "location-rules:" + filter.RulesVersion + ":"
+
+func (h sourceHistory) recheckPlace(sig string) bool {
+	return sig != "" && h.excluded["location:"+sig] && !h.excluded[placeVersionPrefix+sig] && !h.excluded[sig]
+}
+
 // publicationDateNeedsDetail reports that this list record cannot carry the
 // publication date. Only an explicit recovery pass may fetch the detail for
 // that reason. A normal crawl keeps the pre-02c-15 detail conditions.
@@ -921,7 +957,11 @@ func (opt Options) ownPage(b seed.Board, history sourceHistory) careerpage.Sourc
 		p.SharedApply = info.ApplyNorm == ""
 	}
 	source := careerpage.Source{
+		BeforeRechecks: opt.beforePlaceRechecks,
 		Known: func(p *platform.Posting) bool {
+			if p.ListSignature == "" || history.recheckPlace(p.ListSignature) {
+				return false
+			}
 			info, ok := history.sources[p.SourceJobID]
 			if ok && info.Stored && info.ListSignature == p.ListSignature {
 				restore(p, info)
@@ -960,8 +1000,20 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 	}
 	var waiting []string
+	cardRechecks := map[string]string{}
 	if ownLinks {
 		reader := opt.ownPage(b, history)
+		reader.Recheck = func(id, sig string) bool {
+			if !history.recheckPlace(sig) {
+				return false
+			}
+			if b.Site == "page" {
+				// The resulting card can carry the other signature (inline
+				// or direct), or none at all if the request was deferred.
+				cardRechecks[id] = sig
+			}
+			return true
+		}
 		if b.Site == "page" {
 			waiting = []string{}
 			reader.NoteDetail = noteDetail
@@ -1088,8 +1140,23 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 	}
 	careerList := ownLinks || limited || b.Platform == platform.JSONLD && usesListSignatures(b)
+	// Preserve the ordinary queue order, including the existing live sitemap
+	// checks. Old place marks use only what remains of the detail budget.
+	if careerList && !ownLinks && len(history.excluded) != 0 {
+		sort.SliceStable(res.Postings, func(i, j int) bool {
+			return !history.recheckPlace(res.Postings[i].ListSignature) && history.recheckPlace(res.Postings[j].ListSignature)
+		})
+	}
 	if usesListSignatures(b) {
 		excluded = []string{}
+	}
+	// On partial lists carry unseen exclusions, but never put a superseded
+	// location decision back after a successful detail.
+	resolvedPlaces := map[string]bool{}
+	markPlace := func(sig string) {
+		if sig != "" {
+			excluded = append(excluded, "location:"+sig, placeVersionPrefix+sig)
+		}
 	}
 	var decisionRows [][]string
 	attachments := 0
@@ -1167,6 +1234,14 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			notePresent(p.SourceJobID)
 			var parts []string
 			for _, loc := range p.Locations {
+				// Preserve both pieces for ownPagePlaces. Flattening an explicit
+				// worldwide label into its office makes it country-limited on reuse.
+				if ownLinks && filter.RemoteOfficeLabel(loc.Text) {
+					if office := platform.JoinFields(loc.City, loc.Region, loc.Country); office != "" {
+						parts = append(parts, loc.Text, office)
+						continue
+					}
+				}
 				parts = append(parts, platform.JoinFields(loc.Text, loc.City, loc.Region, loc.Country))
 			}
 			// Never write reconstructed places back as employer wording.
@@ -1176,6 +1251,19 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 		listSignature := p.ListSignature
 		locationExclusion := "location:" + listSignature
+		revisit := careerList && history.recheckPlace(listSignature)
+		if old := cardRechecks[p.SourceJobID]; old != "" {
+			resolvedPlaces[old] = listSignature != ""
+		}
+		if ownLinks && listSignature != "" && history.excluded[listSignature] {
+			// A cached non-place rejection can have no list location at all.
+			excluded = append(excluded, listSignature)
+			dropTech++
+			continue
+		}
+		if ownLinks && revisit {
+			resolvedPlaces[listSignature] = true
+		}
 		isSitemapRow := sitemapMode && p.Title == "" && p.NeedsDetail
 		var place filter.Place
 		var d filter.Decision
@@ -1183,7 +1271,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			place = postingPlace(b, p)
 			if !place.Keep {
 				if ownLinks && listSignature != "" {
-					excluded = append(excluded, locationExclusion)
+					markPlace(listSignature)
 				}
 				remember(p.SourceJobID, filter.Decision{Reason: place.Reason, EvidenceStrength: "strong"}, true)
 				dropLoc++
@@ -1202,19 +1290,19 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				continue
 			}
 		}
-		if careerList && (ownLinks || limited || opt.Decisions == "") && history.excluded[locationExclusion] {
+		if careerList && listSignature != "" && !revisit && (ownLinks || limited || opt.Decisions == "") && history.excluded[locationExclusion] {
 			remember(p.SourceJobID, filter.Decision{Reason: "drop_location", EvidenceStrength: "strong"}, true)
-			excluded = append(excluded, locationExclusion)
+			markPlace(listSignature)
 			dropLoc++
 			continue
 		}
-		if (ownLinks || limited || opt.Decisions == "") && history.excluded[listSignature] {
+		if listSignature != "" && (ownLinks || limited || opt.Decisions == "") && history.excluded[listSignature] {
 			excluded = append(excluded, listSignature)
 			dropTech++
 			continue
 		}
 		info, seen := history.sources[p.SourceJobID]
-		isRecheck := recheckSet[p.SourceJobID]
+		isRecheck := recheckSet[p.SourceJobID] || revisit
 		// Presence alone preserves detail-only fields on a warm observation.
 		if limited && seen && !isRecheck && listSignature != "" && listSignature == baseSig(info.ListSignature) {
 			// A plain signature predates office extraction. Revisit a bounded
@@ -1253,11 +1341,21 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			wantText = false
 		}
 		if wantText {
+			if revisit && limited && opt.beforePlaceRechecks != nil {
+				opt.beforePlaceRechecks()
+			}
 			if limited && !opt.budget.take(b) {
+				if revisit {
+					// A complete list may still defer details. Leave the mark stale.
+					resolvedPlaces[listSignature] = false
+				}
 				waiting = append(waiting, p.SourceJobID)
 				continue
 			}
 			if err := src.Detail(ctx, opt.Client, pb, &p); err != nil {
+				if revisit {
+					resolvedPlaces[listSignature] = false
+				}
 				transport := httpclient.JobTransportCategory(err)
 				noteDetail(transport)
 				if errors.Is(err, enterprise.ErrJobGone) {
@@ -1314,6 +1412,9 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				}
 			} else {
 				hasPlain = true
+				if revisit {
+					resolvedPlaces[listSignature] = true
+				}
 				if (isSitemapRow || b.Platform == platform.Radancy) && p.SourceJobID != "" {
 					var parts []string
 					for _, loc := range p.Locations {
@@ -1325,7 +1426,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 					place = postingPlace(b, p)
 					if !place.Keep {
 						remember(p.SourceJobID, filter.Decision{Reason: "drop_location", EvidenceStrength: "strong"}, true)
-						excluded = append(excluded, locationExclusion)
+						markPlace(listSignature)
 						dropLoc++
 						continue
 					}
@@ -1353,7 +1454,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 		if confirmedWorksite(place, p, plain) {
 			if ownLinks && listSignature != "" || limited {
-				excluded = append(excluded, locationExclusion)
+				markPlace(listSignature)
 			}
 			remember(p.SourceJobID, filter.Decision{Reason: "foreign_worksite", EvidenceStrength: "strong"}, true)
 			dropLoc++
@@ -1361,7 +1462,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 		if gated := filter.GateOverseas(place, plain); !gated.Keep {
 			if ownLinks && listSignature != "" || limited {
-				excluded = append(excluded, locationExclusion)
+				markPlace(listSignature)
 			}
 			remember(p.SourceJobID, filter.Decision{Reason: gated.Reason, EvidenceStrength: "strong"}, true)
 			dropLoc++
@@ -1483,8 +1584,18 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				excluded = append(excluded, fmt.Sprintf("sf-sitemap-count:%d", res.SitemapCount))
 			}
 		}
-		if limited && res.Truncated {
+		if careerList && (res.Truncated || len(resolvedPlaces) > 0) {
 			for signature := range history.excluded {
+				// Carry both keys together on failure, including the previous
+				// rules version. A complete decision supersedes both keys.
+				sig, _ := strings.CutPrefix(signature, "location:")
+				if rest, ok := strings.CutPrefix(signature, "location-rules:"); ok {
+					_, sig, _ = strings.Cut(rest, ":")
+				}
+				resolved, tracked := resolvedPlaces[sig]
+				if resolved || !res.Truncated && !tracked {
+					continue
+				}
 				if res.SitemapCount > 0 && strings.HasPrefix(signature, "sf-sitemap-count:") {
 					continue
 				}
@@ -1492,7 +1603,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			}
 		}
 		sort.Strings(excluded)
-		if limited {
+		if careerList {
 			excluded = slices.Compact(excluded)
 		}
 		var aerr error
