@@ -1051,8 +1051,12 @@ beside the current list (full screen below 960px). From 960px a labelled divider
     with the same separator and year width that proves the order, and none proving the opposite.
     Leave impossible, unresolved, pre-posting and beyond-two-calendar-year dates empty.
     Exclude contract, project, event, financial-year, other-job, careers-page and general
-    drive deadlines. Shared forms alone do not identify a job. A partial observation cannot
-    introduce a deadline. Version 9 refreshes stored text dates and search copies together.
+    drive deadlines. Shared forms alone do not identify a job. A truncated list still provides valid
+    evidence for each job read in full. Accept first, earlier and later deadlines from
+    fresh job text or structured data. Preserve the stored day when neither was read.
+    Keep a JSON-LD job without a deadline when validity precedes posting or exceeds
+    the two-year horizon. Unparseable validity remains malformed. Valid past deadlines
+    still expire the listing. Version 9 refreshes stored text dates and search copies together.
     Published matching includes the entire closing day in Asia/Kolkata. Ordinary Browse
     retains its existing visibility rules. See [coverage and limits](reports/closing-dates.md).
 - **CR-8 Dedup.** Match by board and source ID first. Within a company, another source can match

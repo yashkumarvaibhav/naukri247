@@ -10,8 +10,11 @@ run on pushes touching crawler and API. No production backfill or release.
 
 A job's JSON-LD `validThrough` now travels with the posting and is stored with
 source `jsonld.validThrough`. A timestamp uses its calendar day in India. A
-malformed or inconsistent validity makes the JSON-LD observation incomplete.
-A truncated board cannot introduce a closing date from an incomplete description.
+validity value that cannot be parsed still marks the observation incomplete.
+A parseable day before posting or over two years ahead keeps the job with
+no deadline and no text fallback on intake. A valid past day expires the job.
+A partial list can carry a full job. Accept a first, earlier or later date
+from that text, or use a fresh structured date even with a reused body.
 Stored rows retain structured dates and dates of unknown origin. The versioned
 refresh updates rules evidence, both apply_by columns and reproducible hashes
 within the existing transaction. Corrupt compressed descriptions abort the batch.
@@ -68,8 +71,9 @@ reported four failures. The API passed in run 52805073419.
 - TestCrawlAfterReextract at ashby_crawl_test.go:248 reported updated=1
   instead of 0. The simulated previous writer sends an escaped title and
   decrements the current version. That now means 8, whose persisted titles
-  have already been decoded. Normalize incoming legacy v8 text once at the
-  write boundary. Leave stored v8 titles alone to prevent double decoding.
+  have already been decoded. The fixture now specifies version 7, the last writer
+  before title decoding. All original checks remain. The temporary v8
+  title rule has been removed from production.
 - TestPartialJSONBulkCreation at partial_bulk_test.go:125 returned shared_review,
   first_seen and zero votes instead of verify_legacy, online_since and five.
   TestPartialJSONLandingConfirmation and TestPartialJSONOrdinaryLanding at
@@ -81,11 +85,24 @@ reported four failures. The API passed in run 52805073419.
   the exact description, identity, skills and all other hashed inputs.
   Posting evidence and confirmation thresholds remain unchanged.
 
-In apply.go, the existing-source read carries the confirmed deadline so a
-partial board cannot replace it. Mark a partial body only when it could
-supply a deadline. On body reuse, refresh from the stored description with
-the retained posting day and reject deadlines earlier than that day. When
-attaching a source fills an empty description, the same coverage write now
-also writes apply_by. Supply the canonical deadline to protect it and carry
-the incomplete flag so a partial fill cannot supply text evidence. Attaching
-without filling a description does not refresh closing dates.
+## Follow-up audit
+
+The owner reported checking 9,868 real texts with no incorrect day or
+false addition. No real text was copied into this branch. New synthetic
+tests in `21980348` precede the fixes in `e97b46a9`.
+
+In `store/apply.go`, board truncation no longer changes closing dates.
+The existing-source query reads the stored day so an unread job retains
+both its date and its source. Reusing the body for a coverage update keeps
+that decision. The posting-day check rejects an impossible deadline even
+when the posting day was retained from a previous crawl. When attachment
+fills an empty description, its coverage write also updates apply_by.
+It uses the canonical deadline and gives an incoming structured date
+priority over text. Attachment without a body fill keeps the existing
+canonical behaviour. The board-level `closing_incomplete` marker and its
+replay handling have been removed.
+
+The API integration test also checks a deadline shortened after an
+extension. Known CI timing issue reported by the owner: an API run crossing
+India midnight can fail two browser checks for “Last checked 4 days ago”.
+Those tests were left unchanged. The follow-up started after India midnight.
