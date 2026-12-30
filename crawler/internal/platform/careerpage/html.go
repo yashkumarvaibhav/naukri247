@@ -442,6 +442,22 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 	}
 	cards := pageCards(root, raw)
 	parts := sections(root, true, cards)
+	out, pending := src.listCards(parts, raw, nil)
+	if err := src.enrichCards(ctx, &out, pending, root, get); err != nil {
+		return platform.Result{}, err
+	}
+	if len(out.Postings) == 0 && (len(parts) > 1 || !empty.MatchString(parts[0].body.String())) {
+		return out, platform.ErrInvalidPortal
+	}
+	meta := pagination(root, raw)
+	out.Truncated = out.Truncated || meta.partial || len(meta.next) > 0 || meta.total > len(out.Postings)
+	return out, nil
+}
+
+// listCards assigns identities before any optional enrichment. The offline
+// observer sees exactly the surviving sections in reader order.
+func (src Source) listCards(parts []*section, raw string, observe func(*section, platform.Posting)) (platform.Result, []jobCard) {
+	var out platform.Result
 	joinPanels(parts[1:])
 	groupInline(parts[1:])
 	groupDestinations(parts[1:])
@@ -501,18 +517,13 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 		// Additional label evidence must not enter grouping or the inline key.
 		p.MergeDate(s.inlineDates)
 		p.ScopedDates = true
+		if observe != nil {
+			observe(s, p)
+		}
 		pending = append(pending, s.card)
 		out.Postings = append(out.Postings, p)
 	}
-	if err := src.enrichCards(ctx, &out, pending, root, get); err != nil {
-		return platform.Result{}, err
-	}
-	if len(out.Postings) == 0 && (len(parts) > 1 || !empty.MatchString(parts[0].body.String())) {
-		return out, platform.ErrInvalidPortal
-	}
-	meta := pagination(root, raw)
-	out.Truncated = out.Truncated || meta.partial || len(meta.next) > 0 || meta.total > len(out.Postings)
-	return out, nil
+	return out, pending
 }
 
 type listing struct {
@@ -593,6 +604,10 @@ func linkGroup(u *url.URL) string {
 }
 
 func jobLinks(body []byte, raw string) listing {
+	return scanLinks(body, raw, nil)
+}
+
+func scanLinks(body []byte, raw string, observe func(*html.Node, platform.Posting)) listing {
 	root, err := parseCareerHTML(body)
 	if err != nil {
 		return listing{}
@@ -662,6 +677,9 @@ func jobLinks(body []byte, raw string) listing {
 			p.CareerDates(listDateRoot(n))
 		}
 		locateAll(&p, locs)
+		if observe != nil {
+			observe(n, p)
+		}
 		groups[folder] = append(groups[folder], p)
 		if len(groups[folder]) > len(l.jobs) {
 			l.jobs = groups[folder]

@@ -342,6 +342,10 @@ func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool)
 // Search deterministically, keeping pagination evidence on the path to
 // the winning array. Never combine fields or proof across sibling rows.
 func rows(body []byte, base, endpoint string, review *JSONReview) (platform.Result, error) {
+	return scanRows(body, base, endpoint, review, nil)
+}
+
+func scanRows(body []byte, base, endpoint string, review *JSONReview, observe func([]any, bool)) (platform.Result, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil {
 		return platform.Result{}, platform.ErrInvalidPortal
@@ -356,6 +360,7 @@ func rows(body []byte, base, endpoint string, review *JSONReview) (platform.Resu
 	}
 	var best platform.Result
 	var selected []any
+	var selectedWP bool
 	explicit := false
 	var visit func(any, int, int, bool)
 	visit = func(v any, depth, total int, partial bool) {
@@ -401,6 +406,7 @@ func rows(body []byte, base, endpoint string, review *JSONReview) (platform.Resu
 			}
 			if len(posts) > len(best.Postings) {
 				selected = x
+				selectedWP = wordpress && depth == 0
 				best = platform.Result{Postings: posts, Truncated: partial || total > len(posts) || len(posts) != len(x)}
 			}
 		}
@@ -408,6 +414,9 @@ func rows(body []byte, base, endpoint string, review *JSONReview) (platform.Resu
 	visit(data, 0, 0, false)
 	if len(best.Postings) == 0 && !explicit {
 		return best, platform.ErrInvalidPortal
+	}
+	if observe != nil {
+		observe(selected, selectedWP)
 	}
 	if review != nil {
 		review.capture(body, selected, best.Postings, endpoint, base)
