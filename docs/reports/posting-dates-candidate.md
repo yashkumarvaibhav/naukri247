@@ -2,6 +2,113 @@
 
 ## Progress
 
+2026-12-30 · Combined tests at `57546685dfdc0d3e4c32e682bf049118c0012cfc`.
+**All three workflows passed on this SHA.** This report update is documentation only.
+
+| Workflow | Evidence |
+|---|---|
+| [Crawler 52645105597](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52645105597) | All six jobs passed. [Store 162916406600](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52645105597/job/162916406600) passed in 698.459 s. Sample ReextractWithVectors passed in 7.17 s. |
+| [API 52645106552](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52645106552) | [Accounts 162916275249](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52645106552/job/162916275249) passed every workflow step. Maven reported 383 + 2 passed with no skips. |
+| [Web 52645105683](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52645105683) | Preview and release-gate probe passed. Both landing-specific jobs skipped. Standalone browser 89 passed, 253 skipped. Fallback 4 and performance 1 passed. |
+
+Store ran the complete package with the original 25-minute race command.
+TestSharedPreviewCutover and TestSharedPreviewEqualEdits (both keys) now
+pass the version and both 11-row history assertions, reviewed apply, undo
+and final restored review. Store is nonverbose on success. The same suite
+covers the 047→048→049 upgrade, repeated migration, rollback boundaries,
+grants and Freshteam and Zoho batch undo described below.
+
+### Connected browser evidence
+
+| API workflow suite | Passed | Skipped |
+|---|---:|---:|
+| Cold homepage / production tracker | 1 / 14 | 0 / 0 |
+| Connected development | 278 | 64 |
+| Connected production | 232 | 12 |
+| Admin gallery | 1 | 0 |
+| Jobs unavailable, development / production | 10 / 10 | 2 / 2 |
+| Stopped API, development / production | 4 / 6 | 0 / 0 |
+
+The production step name says no skipped tests. Playwright actually reported
+12 skips, matching the prior [midnight report](posting-dates-midnight.md).
+The LJ-11 For you test ran in development and production at mobile-360 and
+desktop-1280. Across light and dark themes all 16 clock/theme observations
+reported two matches. At 2026-12-30T18:29:59.999Z the label read “Last checked
+4 days ago” and at 18:30:00.000Z it read “Last checked 5 days ago”. The
+unchecked role stayed absent. The same two source clocks were asserted.
+
+No product, migration, seed, dependency, workflow or budget changes. Slow
+inserts remain separate. No Actions reruns. The first follow-up and final
+pushes used the task workflow filters. Watches used numeric IDs as follows.
+
+```sh
+git push origin HEAD:refs/heads/task/posting-dates-candidate
+gh run watch 52643801394 --interval 35 --exit-status
+gh run watch 52643801376 --interval 35 --exit-status
+gh run watch 52643801374 --interval 35 --exit-status
+git push origin HEAD:refs/heads/task/posting-dates-candidate
+gh run watch 52645105597 --interval 40 --exit-status
+gh run watch 52645106552 --interval 40 --exit-status
+gh run watch 52645105683 --interval 40 --exit-status
+gh run list -b task/posting-dates-candidate --commit "$(git rev-parse 57546685)" --json databaseId,workflowName,status,headSha,conclusion
+git diff --check b37955fe
+```
+
+### Final fixture measurements
+
+[API 52645106552, Surefire artifact 18196658131](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52645106552/artifacts/18196658131)
+records 383 tests with zero failures, errors or skips. Small fixture parity
+and the separate Workday attachment check passed. The newer raw timestamp
+initially ranked first. After attachment it returned first_seen, null
+posting and no notification eligibility, behind the older proven posting.
+Both board layouts matched 100,000 ID/confirmation pairs and every one of
+100,000 positions in the original sequence. No sorting was added. Four
+mixed card and cursor chains matched the ready control with the 040 view.
+Same-backend keyed reads held after both commit and rollback.
+
+| Service (ms) | Samples in run order | Median or single | Target |
+|---|---|---:|---|
+| Ordinary 20k | 379 | 379 | <800 |
+| Ready 20k | 201 | 201 | <800 |
+| Ordinary 100k, 17 boards | 2063, 2055, 2073, 2011 | 2059 | <3000 |
+| Ordinary 100k, 2065 boards | 2228, 2226, 2145, 2189 | 2207.5 | <3000 |
+| Ready 100k | 1294, 1071, 1031, 992 | 1051 | median ≤1500 |
+| Ready 100005 eligible | 884 | 884 | exactly 100000 ranked |
+
+20,029-row fixture in ms · projection 54, candidate off/on 297/143, seek
+11, browse 338. Broad installed ID collection took 2184/2129 for 17/2065
+boards. SQL control 104.379, ready 728.573, evidence keys 514.740, companion
+233.179, ready with nested loops allowed 802.888. One and twenty IDs took
+0.359 and 0.686 with no sequential source scan. The column-only publication
+grant, original matching grant and missing-companion checks all passed.
+
+| Boards and view | Candidate ms | Point median of 5 | Range median of 5 | Changing keys median of 5 | Range with companion ms |
+|---|---:|---:|---:|---:|---:|
+| 17, 040 | 2234.041 | 0.099 | 0.314 | 0.376 | 4141.916 |
+| 17, 049 | 1834.532 | 0.105 | 0.325 | 0.385 | 4088.943 |
+| 2065, 040 | 12393.396 | 0.093 | 0.286 | 0.334 | 4011.275 |
+| 2065, 049 | 1857.133 | 0.101 | 0.309 | 0.358 | 3988.305 |
+
+The joined range diagnostic took about four seconds with both definitions.
+It includes separate companion work and has no standalone service gate.
+The shorter keyed queries and end-to-end page timings above are separate.
+
+| Gate | Off ms | On ms | Fastest delta | Limit ms |
+|---|---|---|---:|---:|
+| MA-12 meaning | 315,318,327,327,341,354 | 324,333,335,338,341,350 | +9 | <100 |
+| MA-13 role labels | 325,331,332,331,314,328 | 353,337,359,346,340,336 | +22 | ≤25 |
+| MA-14 combined | 357,359,359,380,363,379 | 386,381,398,404,408,393 | +24 | ≤40 |
+| MA-15 judge page 1 | 409,380,375,391,384,382 | 383,416,384,387,397,375 | 0 | ≤20 |
+| MA-15 judge page 16 | 13,14,12,14,16,13 | 14,13,13,14,13,13 | +1 | ≤20 |
+
+Background pages took 413,422,401,537,396,402 ms. Vectors and table held
+9.7 MB, then 14.08 after replacements (≤15). Reload and 64 lists took
+33.99 MB, combined scoring 34.01 (≤35). Final retained 11.7 MB (<25).
+No scoring or timing limits changed. Timing varied across runners, so
+these passes do not establish a speedup from the fixture updates.
+
+### First fixture correction
+
 2026-12-30 · Test-only follow-up from b37955fe. The two failures below
 reproduce the outdated fixture assumptions. First follow-up SHA
 `e454188997dc4dc0386ed478da2336134ed44148` passed web 52643801374.
@@ -13,12 +120,12 @@ measureBroadReady:1773, preventing the 2,065-board comparison. Ordinary
 3145, 3012, 2994, 3010 gave 3011 median. MA-14 at measureCombinedPages:3993
 was +42 against ≤40 (off 517,530,516,523,557,538 and on 558,559,595,566,584,580).
 MA-12/13/15 deltas +17/+17/+1/0 passed. Connected tests skipped.
-Crawler 52643801394 still running when the new tests were prepared.
+GitHub canceled crawler 52643801394 on the next test push during store and samples.
 
 Group the unchanged ready assertion and full comparison with assertAll to
 retain both results on a timing failure. Separate the migration and history
 diagnostics and record the verified connected result per theme and clock.
-Combined verification pending.
+See final measurements above.
 The shared studies now accept max(version) >= 048 with the original historical
 checks intact. The small and broad fixtures give dated synthetic jobs explicit
 jsonld.datePosted instants with India dates. Generated broad rows use their
@@ -33,7 +140,7 @@ matches as well as the two displayed cards on both sides of midnight.
 2026-12-30 · Starting at d9387efb (contains b040d921), merged the six
 pinned commits with git merge --no-ff in order. Only TRACEABILITY conflicted.
 Kept both sections in all four conflicts. All three Actions runs used
-`5576cd95b0b907e597666d5e9bd078831a2ad9a1`. **Blocked on API ordering and shared preview.**
+`5576cd95b0b907e597666d5e9bd078831a2ad9a1`. The original run was blocked on API ordering and shared preview.
 [Web 52640932562](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52640932562)
 passed preview and release-gate-probe. Both landing-only jobs skipped by design.
 [API 52640932500, accounts 162902265999](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52640932500/job/162902265999)
@@ -189,7 +296,7 @@ crawler migration and owner grant steps passed. Surefire recorded passes
 for publicationGrantsAreColumnOnly, missingCompanionCannotLowerTheVisibleMaximum
 and onlyTheOriginalMatchingFieldsAndAReadinessFlagAreGranted.
 
-## Reproduction and verification
+## Original run reproduction and verification
 
 Local work used repository inspection, Git and Actions evidence only.
 No local builds, tests, database or live sources. The existing push workflows

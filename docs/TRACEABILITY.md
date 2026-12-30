@@ -12,6 +12,11 @@ The follow-up accepts 048 or later in the shared history check. ConfirmationProb
 and broadReadyPublicationBudget isolate confirmation with explicit posting facts.
 checkUnprovenWorkdayLink checks the raw stamp losing eligibility and rank.
 The connected For you case also verifies the response count at midnight.
+**Verified at `57546685`** · crawler 52645105597, API 52645106552 and web
+52645105683 passed. Both shared studies reached restored preview. Both layouts
+matched all 100,000 positions. The 2,065-board ordinary median was 2207.5 ms.
+Connected midnight counts and labels passed at both widths in both themes.
+
 At `e4541889` small parity passed but API 52643801376 missed ready and
 MA-14 timing. Group ready timing and mixed comparison to report both.
 At `5576cd95`, crawler 52640932545 completed the upgrade and reader
