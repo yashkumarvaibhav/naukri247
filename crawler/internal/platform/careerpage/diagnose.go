@@ -51,8 +51,8 @@ func Diagnose(b platform.Board, body []byte) ([]LinkDecision, error) {
 	}
 	near := nearby(root, headings)
 	var rows []LinkDecision
-	attempts := 0
-	Source{}.listCards(parts, b.Token, extra, func(s *section, p platform.Posting) {
+	uses := addressUses(root, b.Token)
+	out, pending := Source{}.listCards(parts, b.Token, extra, func(s *section, p platform.Posting) {
 		c := s.card
 		r := LinkDecision{ID: p.SourceJobID, Title: p.Title, Candidate: c.link, Reason: "no_link"}
 		shared := c.link == "" && cards[c.heading].link != ""
@@ -64,10 +64,9 @@ func Diagnose(b platform.Board, body []byte) ([]LinkDecision, error) {
 		case shared:
 			r.Reason = "shared_destination"
 		case c.link != "":
-			attempts++
 			r.Reason = "needs_detail"
-			if attempts > MaxDetails {
-				r.Reason = "over_cold_budget"
+			if exactAddress(c, p, uses) {
+				r.Reason = "exact_address_pending_detail"
 			}
 		case len(nodes) > 0:
 			r.Reason = "no_eligible_link"
@@ -95,6 +94,15 @@ func Diagnose(b platform.Board, body []byte) ([]LinkDecision, error) {
 		}
 		rows = append(rows, r)
 	})
+	attempts := 0
+	for _, i := range (Source{}).requestOrder(out.Postings, pending) {
+		if rows[i].Candidate != "" {
+			attempts++
+			if attempts > MaxDetails {
+				rows[i].Reason = "over_cold_budget"
+			}
+		}
+	}
 	if len(rows) == 0 && (len(parts) > 1 || !empty.MatchString(parts[0].body.String())) {
 		return nil, platform.ErrInvalidPortal
 	}

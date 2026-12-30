@@ -123,7 +123,7 @@ func (s Source) readCard(ctx context.Context, out *platform.Result, p *platform.
 
 var errDeferred = errors.New("job page deferred")
 
-func (s Source) requestOrder(rows []platform.Posting) []int {
+func (s Source) requestOrder(rows []platform.Posting, cards []jobCard) []int {
 	indices := make([]int, len(rows))
 	for i := range indices {
 		indices[i] = i
@@ -134,6 +134,19 @@ func (s Source) requestOrder(rows []platform.Posting) []int {
 			ranks[id] = i - len(s.Waiting)
 		}
 		slices.SortStableFunc(indices, func(i, j int) int { return ranks[rows[i].SourceJobID] - ranks[rows[j].SourceJobID] })
+	}
+	// Supplemental actions must not displace a previously eligible
+	// detail or use its last redirect slot. Keep waiting order per group.
+	if slices.ContainsFunc(cards, func(c jobCard) bool { return c.linkOnly }) {
+		slices.SortStableFunc(indices, func(i, j int) int {
+			if cards[i].linkOnly == cards[j].linkOnly {
+				return 0
+			}
+			if cards[i].linkOnly {
+				return 1
+			}
+			return -1
+		})
 	}
 	return indices
 }

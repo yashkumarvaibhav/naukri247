@@ -21,16 +21,25 @@ func arrowAction(a *html.Node, raw, label string) jobCard {
 	return c
 }
 
+// Include links outside recognized job cards, even in an aside. A
+// normalized address used there cannot independently identify this role.
+func addressUses(root *html.Node, raw string) map[string]int {
+	uses := map[string]int{}
+	for n := range root.Descendants() {
+		if n.Type == html.ElementNode && n.Data == "a" {
+			if target := resolve(raw, attr(n, "href")); target != "" {
+				uses[cardURLKey(target)]++
+			}
+		}
+	}
+	return uses
+}
+
 func uniqueActions(root *html.Node, raw string, extra []jobCard) map[*html.Node]jobCard {
 	if len(extra) == 0 {
 		return nil
 	}
-	uses := map[string]int{}
-	for n := range root.Descendants() {
-		if n.Type == html.ElementNode && n.Data == "a" {
-			uses[cardURLKey(resolve(raw, attr(n, "href")))]++
-		}
-	}
+	uses := addressUses(root, raw)
 	result := map[*html.Node]jobCard{}
 	for _, c := range extra {
 		if _, seen := result[c.heading]; seen || uses[cardURLKey(c.link)] != 1 {
@@ -72,7 +81,7 @@ var (
 // heading and the same title on the anchor, plus local employment facts.
 // Only simple root slugs and job paths qualify. No opaque suffixes,
 // fragments, technical symbols lost to slugification or tracking queries.
-func exactAddress(c jobCard, p platform.Posting) bool {
+func exactAddress(c jobCard, p platform.Posting, uses map[string]int) bool {
 	if c.root == nil || c.linkOnly || c.alternate || len(p.Locations) == 0 {
 		return false
 	}
@@ -91,6 +100,7 @@ func exactAddress(c jobCard, p platform.Posting) bool {
 		return false
 	}
 	heading, named := false, false
+	anchors := 0
 	for n := range c.root.Descendants() {
 		if n.Type != html.ElementNode {
 			continue
@@ -106,6 +116,7 @@ func exactAddress(c jobCard, p platform.Posting) bool {
 		if n.Data != "a" {
 			continue
 		}
+		anchors++
 		ref := attr(n, "href")
 		if strings.ContainsAny(ref, "#?") || resolve(p.ApplyURL, ref) != c.link {
 			return false
@@ -119,5 +130,5 @@ func exactAddress(c jobCard, p platform.Posting) bool {
 		}
 		named = named || cardTitleKey(text) == key || cardTitleKey(attr(n, "title")) == key
 	}
-	return heading && named
+	return heading && named && anchors == uses[cardURLKey(c.link)]
 }

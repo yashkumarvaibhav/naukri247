@@ -27,7 +27,8 @@ func (s Source) enrichCards(ctx context.Context, out *platform.Result, cards []j
 		s.Budget = new(DetailBudget)
 	}
 	attempts := 0
-	for _, i := range s.requestOrder(rows) {
+	var uses map[string]int
+	for _, i := range s.requestOrder(rows, cards) {
 		card := cards[i]
 		if err := ctx.Err(); err != nil {
 			return err
@@ -70,8 +71,13 @@ func (s Source) enrichCards(ctx context.Context, out *platform.Result, cards []j
 			unavailable := !errors.As(err, &redirect) && (!errors.Is(err, errDeferred) || out.DetailStop != nil)
 			// A temporary transport failure supplies no detail fields.
 			// Require independent list evidence before exposing the address.
-			address := card.whole || candidate.ApplyURL == card.link &&
-				(serverError(err) || requestTimedOut(err)) && exactAddress(card, *inline)
+			address := card.whole
+			if !address && candidate.ApplyURL == card.link && (serverError(err) || requestTimedOut(err)) {
+				if uses == nil {
+					uses = addressUses(list, inline.ApplyURL)
+				}
+				address = exactAddress(card, *inline, uses)
+			}
 			s.retainCard(inline, card, unavailable && address)
 			continue
 		}
