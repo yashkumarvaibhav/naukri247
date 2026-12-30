@@ -7,7 +7,7 @@
 - The benchmark landed in `58a6735c`. [Crawler 52652663211](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52652663211) passed on the old fit. Fill took 11.354 s, repeat 2.689 s with zero changes. The final benchmark also decodes synthetic descriptions for unsure jobs.
 - Selected a ridge fit for main roles and a separate linear technical decision for unsure jobs. The Go reader still consumes an embedded JSON file. No API code, settings, publication checks, level fit or schema changes.
 - Trainer pushed in `87e736f7`. Its run 52654103048 was superseded. `e5dfa949` replaced the table and both role fixtures. Saved the table and 3,454 decisions outside Git. The parity, build, lint and measurement jobs passed on that code.
-- The final documentation push includes the API compatibility note and crawler recipe for both task workflows. Check the exact push SHA in Actions for final results. Independent owner evaluation remains open. No reruns, PR, merge or release.
+- API provenance caught a taxonomy documentation digest change on `9c96880b`. Restored the original taxonomy. See [CI correction](#ci-correction). Check both task workflows on the corrected SHA. Independent owner evaluation remains open. No reruns, PR, merge or release.
 
 ## Evaluation
 
@@ -108,3 +108,7 @@ The exported CSV has header `id,lead,decision` and 3,454 unique job IDs in input
 | role-parity.json | `f3d1872cc4499d47f06ac7d697d75b10a3eeda770da875e1c539898e61c8ade1` |
 | lead-parity.json | `37a9ea3de2189805e4f2e7171c7709316055192eee3820017636c6e7150ff71f` |
 | cv.csv (outside Git) | `d279c6e351993212e6f689db8f84a16df1922b0d5f742a2cdee4710ae8efa498` |
+
+## CI correction
+
+At `9c96880bfe75ed9ac94d639bbb1d84fe7880eb53`, [API 52654814941, api / accounts job 162948602744](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52654814941/job/162948602744) failed “Verify shared profile catalog provenance and parity”. The generated diff at line 30394 contained only the SHA-256 for docs/TAXONOMY.md, from `a30e825c…` to `2c068a94…`, after an explanatory edit. Counts stayed at 2,630 skills and 31 roles. Restored the taxonomy document verbatim and kept the scoring detail in SPEC and the recipe. No catalog or seed edits. Pushed the correction without waiting for the superseded crawler run.

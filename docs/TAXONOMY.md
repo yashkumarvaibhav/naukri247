@@ -21,9 +21,7 @@ It adds no extra labels to the job. Backend and Frontend are not close to each o
 
 The database switch defaults off. Only a job otherwise publishable, including its apply-by
 date, can return. It needs 200 or more characters of description, a current vector and a
-real winning label. For unsure jobs, the [technical fit](reports/role-table.md) uses
-the stored vector and description to set the score of `none` relative to the strongest
-real role. The best real role must beat `none` by at least 0.2. Compare the full
+real winning label. The best real role must beat `none` by at least 0.2. Compare the full
 scores. This is separate from the fitted gap between first and second used to pick labels.
 
 A returned job has the picked roles in all published results, including when MA-13 reads are

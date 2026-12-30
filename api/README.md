@@ -174,3 +174,5 @@ The API still consumes the same published roles, fields, levels and coverage rec
 No table file or description scorer runs in the API. The staff lead for a resolved job
 is a score margin with an inclusive 0.2 cutoff. It is not a probability. The existing
 hidden-tech switch controls publication independently of the scoring settings.
+
+The profile catalog pins the full taxonomy document digest. The fit changes no taxonomy IDs.

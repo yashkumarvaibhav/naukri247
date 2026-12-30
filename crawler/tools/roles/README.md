@@ -49,3 +49,5 @@ For the 2026-12-30 fit the chosen cutoff is 1.90. The installed artifact is
 721,609 bytes and has 9,280 description keys. To identify a stored version,
 compare `jobs.job_roles.table_version` with the SHA-256 of the exact JSON bytes,
 including whitespace. Restore the matching binary when reverting the fit.
+
+The role order comes from the unchanged taxonomy, whose file digest is also pinned by the API catalog.
