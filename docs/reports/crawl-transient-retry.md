@@ -13,7 +13,11 @@
   two list calls, two details and one deferral for each reader. Evidence
   from `gh api repos/yashkumarvaibhav/naukri247/actions/jobs/162913491063/logs`.
 - Restored the original detail paths, limited deferral to lists/feeds and
-  added safe per-board diagnostics. Final Actions verification pending.
+  added safe per-board diagnostics in `07fe594eb0ae00c9852b6a8227b00741fcbd4aec`.
+  Pushed after collecting the failing crawl job evidence, while the unrelated
+  store job was still running. All six jobs passed on attempt 1 in
+  [run 52644822884](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52644822884).
+  The final documentation commit records those results.
 
 ### Initial implementation
 
@@ -41,8 +45,8 @@ No live sources or operational data are needed.
 ## Current behavior
 
 - A typed failure reading a list or feed can qualify, including a later
-  page or an interrupted response body. Both wires use the existing robots diagnostic mapping. The
-  categories are `tls`, `connection`, `dns` and `timeout`. Text alone, a store
+  page or an interrupted response body. Both wires use the existing robots
+  diagnostic mapping. The categories are `tls`, `connection`, `dns` and `timeout`. Text alone, a store
   error, cancellation, an unknown curl exit and a refused peer cannot qualify.
   A known non-success status takes precedence over an interrupted error body.
 - Use the existing late pass after the first pass, once. At most 64 list or feed
@@ -115,6 +119,40 @@ the store suite, samples, vet, staticcheck, gosec, govulncheck and both Linux bu
   with `gh run watch 52642678650 --interval 15 --exit-status` and
   `gh run view 52642678650 --json jobs,headSha`.
 
+## Follow-up verification
+
+[Run 52644822884](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52644822884)
+ran the crawl race suite in 164.034 s. The in-memory applier received a single
+truncated observation in each partial-board case. Each test compared the full
+set of posting IDs with the expected IDs and `ConfirmedPartialIDs`. None
+scheduled a transport retry or reported a closure. In `store/apply.go` this
+path calls `confirmSources` for those IDs and skips `missUnseen`.
+
+| Fixture | Detail reads | Saved and confirmed | Waiting IDs |
+|---|---:|---:|---|
+| Greenhouse with 21 postings, reset on ID 11 | 20 | 20 | None |
+| Greenhouse with all requested details failing | 5 | 1 inline posting | None |
+| BambooHR with 301 postings, reset on ID 11 | 300 | 299 | 11 and 301 |
+
+The Workday page-two timeout produced four list calls across the original
+and late attempts. Only the complete result reached the applier. The
+SuccessFactors timeout remained in the queue and appeared in the run details.
+The Phenom, career links and JSON-LD stop cases each requested one list
+and one failed detail without a late retry.
+
+Monitored with `gh run watch 52644822884 --interval 15 --exit-status` and
+verified with `gh run view 52644822884 --json status,conclusion,headSha,jobs,url`.
+The head SHA matched `07fe594eb0ae00c9852b6a8227b00741fcbd4aec`.
+
+| Job in crawler (task) | Job ID | Result |
+|---|---|---|
+| build | 162915451499 | Passed on linux/amd64 and linux/arm64 |
+| lint | 162915451843 | Passed |
+| crawl | 162915451563 | Passed |
+| other | 162915450927 | Passed |
+| store | 162915451590 | Passed |
+| samples | 162915451388 | Passed |
+
 ## Initial CI evidence
 
 Verified the head SHA and conclusions with
@@ -133,6 +171,6 @@ HTTP client package under the race detector.
 
 ## Open items
 
-Follow-up CI verification pending. The two-minute window and 64-board limit
+No outstanding CI failures. The two-minute window and 64-board limit
 are implementation choices. Actual recovery rates and added runtime on a live
 network are unmeasured. No live crawl, deployment, PR, merge or release.

@@ -13,6 +13,8 @@ the code is and which tests prove it. Auditors check it against the code._
   `platform/careerpage/reader.go` and `platform/jsonld/jsonld.go` distinguish
   individual job reads within Fetch. `TestSFForwardQueue` checks a deferred timeout.
   The tests failed first on `9a147fb8` in run 52644281808, crawl job 162913491063.
+  All six jobs passed on `07fe594e` in [run 52644822884](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52644822884),
+  including the crawl and store race suites. [Checks and confirmation counts](reports/crawl-transient-retry.md#follow-up-verification).
 
 - **CR-2 / CR-3 / CR-9.** [Report](reports/crawl-transient-retry.md).
   Regression tests in `crawler/internal/crawl/transport_late_test.go` cover job list
