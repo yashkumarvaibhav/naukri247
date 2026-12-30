@@ -12,9 +12,16 @@ with the fixed employer up to 16,000 jobs. TestMatchingLookupInserts and
 TestMatchingLookupBatches verify typed equality, both deadlines, duplicate
 keys and repair. TestMatchingLookupUpgrade verifies 047 through 050,
 interruption, ACLs, relation locks, repeat and rollback. TestMatchingLookupScope
-compares the untouched SQL with 043. Final test cleanup checks pending.
+compares the untouched SQL with 043. Merged store and samples passed in 52669855121.
 
 ## Combined posting dates candidate · 2026-12-30
+
+At 83675f09 with b41b77d8 and audited 34a3644c, MA-14 passed at +35 ms
+against ≤58.68 ms. API 52669855018 failed only the separate ready 100k
+gate (1568 ms against ≤1551.462 ms). Connected stages skipped. Web
+52669855063, crawler 52669855121 and ops 52669854993 passed. See
+[release evidence and 048–050 rollback](reports/posting-dates-candidate.md#progress).
+
 MA-14 · SearchTimingTest.combinedUsesTheLargerAllowanceAndScalesOnlyTheFixedPart
 exercises both arms of the approved combined scoring budget.
 TestCompanyLadderCost/PostingDateUpgrade measures 048–050 file and marker

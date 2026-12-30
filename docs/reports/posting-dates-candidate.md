@@ -19,7 +19,138 @@ Red 8d74c76fdeaa02612d4096fce0bbfa0634b390d3 · API 52668540671 accounts
 662522d1 implements the new rule. The verbose crawler samples now measure
 048–050 under the restricted fixture owner at 30k and 100k.
 
-Release verification pending.
+**Release blocked at 83675f09eb47437e35a1a3fdbe66abb436f08a4f.**
+[API 52669855018, accounts 162998222207](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52669855018/job/162998222207)
+failed API suites and fresh schema migrations. [Surefire 18207821728](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52669855018/artifacts/18207821728)
+reports 389 tests, one failure, no errors or skips. Only
+broadReadyPublicationBudget missed. The 100k ready times 1748, 1631,
+1447 and 1505 ms gave 1568 ms against ≤1551.461874 ms. Reference totals
+45.637561, 45.044590, 44.966519, 45.478276 and 45.741883 ms gave
+45.478276 / 43.969765 = 1.034308. The miss was 16.538126 ms. The same
+page met the separate <3102.924 ms MA-9 gate. Both ordinary layouts
+passed at 2859 / 3034 ms against <3070.343 / <3082.570 ms. Ordinary and
+ready 20k pages passed at 532 / 300 ms against <806.175 ms.
+
+MA-14 off 489, 507, 489, 524, 505, 493 and on 524, 524, 535, 543, 545,
+548 ms gave +35 ms (7.16%). Factor 1.010766 gave 40.431 ms fixed.
+12% of 489 gave 58.68 ms and governed. Meaning +18, roles +12 and
+judge +0 / +0 passed. Vector memory 9.6 then 14.02 MB, reload 34.03
+and combined 34.06 MB passed. Factor-one delay rejected 829 ms after
+a 20 ms control. No other timing rule or machine reference changed.
+
+Against 8d74c76f, ready median rose from 1340.5 to 1568 ms while its
+reference rose from 44.195372 to 45.478276 ms. The separate
+publication-room-plans.txt diagnostic rose from 932.927 to 1039.206 ms
+for ready SQL and from 656.820 to 758.741 ms for evidence keys. Both
+used one 100k ready scan and a 22928 kB external merge. These separate
+EXPLAIN observations cannot apportion the service delay or establish
+a cause. The ready query and its gate are unchanged. No retry, removed
+sample, recalibration or product change.
+
+[Web 52669855063](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52669855063)
+passed preview and release-gate-probe. Preview reported 89 passed and
+253 skipped, then 4 and 1 passed in the additional suites. The API job
+skipped connected setup, retry contract, cold homepage, tracker, both
+connected suites, admin gallery and outage checks after Maven failed.
+No connected browser result is available on this SHA. The previous
+browser results below belong to an older commit.
+[Ops 52669854993](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52669854993)
+passed the safety-net job. [Crawler 52669855121](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52669855121)
+passed all six jobs including store 162998222691 and samples 162998222571.
+ReextractWithVectors passed in 3.05 s. Both upgrade sizes passed.
+
+Push-triggered Actions only. Watched API 52668540671, API 52669855018,
+web 52669855063 and crawler 52669855121 with numeric gh run watch IDs.
+Inspected job steps, Surefire XML and verbose sample output with gh run
+view and gh api. No workflow, dependency or seed edits. No release.
+
+### Migration timings and blocking windows
+
+[Samples 162998222571](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52669855121/job/162998222571)
+on 83675f09, TestCompanyLadderCost/PostingDateUpgrade. Two independent
+047 fixtures, one source per job, four boards split evenly, every raw
+stamp populated. The restricted crawler owner executed each unchanged
+embedded file through execSQL. The test checked legacy output after each
+step and replayed a four-row old insert after 050. Of 30,000 / 100,000
+jobs, 7,500 / 25,000 retained effective posting dates as expected.
+
+| Jobs | File | SQL to commit ms | Separate marker ms | Simultaneous exclusive locks observed from–to ms after start | Approximate span ms |
+|---:|---|---:|---:|---|---:|
+| 30,000 | 048 | 448.589 | 0.484 | 1.970–447.380 | 445.410 |
+| 30,000 | 049 | 3.059 | 0.187 | 0.459–3.031 | 2.572 |
+| 30,000 | 050 | 0.748 | 0.187 | none | — |
+| 100,000 | 048 | 1485.628 | 0.475 | 2.195–1484.838 | 1482.643 |
+| 100,000 | 049 | 3.808 | 0.171 | 0.580–3.813 | 3.233 |
+| 100,000 | 050 | 0.825 | 0.169 | none | — |
+
+One warm committed observation per size, after a separate instrumented
+rollback to inspect pg_locks. A second connection sampled granted
+AccessExclusiveLock on jobs, job_sources and publication_candidates.
+Times mark receipt of first and last peak observations. Sampling and reply
+latency explain the 0.005 ms overshoot on 049. Exact acquisition and
+release instants are unknown. The committed SQL time bounds lock holding
+within that transaction. Marker time excludes the runner's version lookup.
+The Actions PostgreSQL 18 service disables fsync, synchronous_commit and
+full_page_writes. These figures exclude fixture creation, pool setup,
+SyncSkills, competing writers and production storage latency.
+
+- **048** holds AccessExclusiveLock on jobs.jobs and jobs.job_sources
+  through commit, blocking reads and writes, plus exclusive locks on new
+  history, creation, companion, sequence and undo objects. The pre-rollback
+  snapshot also shows ShareRowExclusiveLock on companies (blocks writes),
+  both altered tables and history tables, RowExclusiveLock on both legacy
+  snapshots, RowShareLock on both altered tables, ShareLock for index
+  creation and AccessShareLock on read dependencies. For secondary locks
+  only the file duration is an upper bound. See the sample job for the
+  relation list. The 2 s lock_timeout limits waits, not total runtime.
+- **049** holds AccessExclusiveLock on publication_candidates until commit,
+  blocking users of that view. AccessShareLock on boards, job_sources,
+  jobs, last_checked_backfill, publication_holds and published_jobs_facts.
+  Same 2 s acquisition timeout.
+- **050** holds no jobs relation locks at the pre-rollback snapshot and
+  the observer saw no exclusive lock on the three targets. Function
+  replacement modifies the pg_proc catalog tuple. Transient catalog locks
+  were not individually timed. No projection rebuild or trigger advisory
+  lock during installation. All three ledger inserts are separate
+  RowExclusiveLock writes on schema_migrations after the DDL commits.
+
+### Upgrade and rollback for the combined candidate
+
+Start with released 047. Pause ingestion, publication recovery and digest
+delivery during the change. Preserve a restorable pre-change backup and
+the definitions, owners and grants of jobs.publication_candidates and
+jobs.refresh_matching(). Drain long transactions before the normal crawler
+migration runner. Its file transaction and subsequent version insert are
+separate. A failed file rolls back that file only. After a marker failure
+the objects are already active. Keep writers paused, inspect the actual
+objects and ledger, then retry the same unrecorded version. Never delete
+markers or assume editing a recorded file will replay it.
+
+| Step | What changes | Way back after commit |
+|---|---|---|
+| 048 | Nullable facts on jobs and sources, legacy snapshots, identity guards, creation history, companion and undo objects. Grant staged API access before switching readers. | Roll back compatible Worker and API together. Keep the additive schema, evidence and triggers. Drain new readers before withdrawing companion grants. Keep date-dependent delivery paused on raw readers. Batch undo only reverses eligible unchanged recovery writes. A physical return to 047 requires an isolated pre-change restore and reconciliation of later writes. |
+| 049 | Replaces the private publication_candidates view in place. Broad scans opt in by transaction setting. | Roll back the opting-in reader and drain its transactions to resume keyed reads. To restore the physical definition, use a reviewed forward change as owner with the saved 040 CREATE OR REPLACE VIEW, preserving identity and grants. Recheck ordering, visibility and plans. The old mixed-board path can time out. Leave 048 intact. |
+| 050 | Replaces the body of refresh_matching() and tightens access without rebuilding the projection. | As owner restore only the saved 043 CREATE OR REPLACE FUNCTION definition. Keep the triggers and ledger. Verify SECURITY DEFINER, search path, owner and ACLs, run the matching consistency check and watch for the old slow inserts. To return to recorded 050 explicitly reinstall its file as owner. Never replay all of 043. |
+
+048 re-entry skips the historical snapshot once capture is installed.
+TestCutoverMigration and TestCutoverWriterBetweenFileAndMarker cover
+failed DDL and post-commit writes. ConfirmationProbe switches 040 and
+049 on the fixture and checks identity and grants. TestMatchingLookupUpgrade
+interrupts the 050 marker, repeats migration, restores the prior body,
+checks a company write, aborts DDL and reinstalls 050. No live downgrade
+or backup restore was performed.
+
+**Legacy crawler.** The 047 explicit-column SQL still inserts and updates
+jobs, sources and the UTC search day. It omits date_fact. Raw stamps remain
+visible through legacy projections. A changed stamp or identity clears
+inherited evidence, and the triggers maintain separate historical evidence.
+For the four-source fixture, only genuine Ashby publication remains eligible.
+Greenhouse edits, ambiguous career JSON and Workday fallback clocks display
+first seen in the new reader, with no effective posting, freshness, newness
+or posted-within eligibility. A legacy reader can still present edits as
+postings. Use coordinated versions. Evidence covers SQL replay, including
+source-only updates, changed content, new inserts, marker interruption and
+repeat migration. It does not establish safe concurrent mixed binaries.
 
 ### Previous timing gate
 
