@@ -2987,7 +2987,15 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     var filters = Profiles.JSON.readTree(search(years, null)).path("filters");
     searchData(200, "PUT", "/default", person, "{\"version\":0,\"filters\":" + filters + "}");
     matchingRead.labels.use(true);
-    var ranked = page(person, search(years, null));
+    Map<String, Object> ranked;
+    try (var scan = SqlGate.counter("JOIN publication_keys")) {
+      ranked = page(person, search(years, null));
+      assertEquals(1, scan.seen());
+      String sql = scan.statement();
+      assertEquals(1, org.springframework.util.StringUtils.countOccurrencesOf(sql, "role_labels"));
+      assertTrue(sql.contains("effective_roles AS subdomains"));
+      assertTrue(sql.contains("effective_roles &&"));
+    }
     assertEquals(
         List.of(
             "100006=62 Good match",

@@ -201,13 +201,22 @@ final class MatchingJobsRead {
   // metadata-only row last so it never displaces a candidate or the one-row lookahead.
   // The nullable high ID doubles as the marker, avoiding a second field on every row.
   private static String ordinaryCandidates(String columns, Where filters) {
+    String input = VIEW;
+    String predicate = filters.predicate();
+    if (columns.contains(EFFECTIVE)) {
+      // Keep one role array through the full watermark window. OFFSET 0 prevents
+      // PostgreSQL from inlining the fallback into each filter and the scorer facts.
+      input = "(SELECT *," + EFFECTIVE + " AS effective_roles FROM " + VIEW + " OFFSET 0) labeled";
+      columns = columns.replace(EFFECTIVE, "effective_roles");
+      predicate = predicate.replace(EFFECTIVE, "effective_roles");
+    }
     return columns
         + ",CASE WHEN evidence.key_id IS NOT NULL THEN highest_id END AS highest_id"
         + " FROM (SELECT *,max(id) OVER () AS highest_id FROM "
-        + VIEW
+        + input
         + ") visible LEFT JOIN publication_keys AS evidence(key_id,posting,publication_order)"
         + " ON evidence.key_id=id AND ("
-        + filters.predicate()
+        + predicate
         + ") WHERE evidence.key_id IS NOT NULL OR id=highest_id"
         + " ORDER BY (evidence.key_id IS NULL), publication_order DESC, id DESC";
   }
