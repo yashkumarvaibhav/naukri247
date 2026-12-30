@@ -5,6 +5,12 @@ the code is and which tests prove it. Auditors check it against the code._
 
 ## Combined posting dates candidate · 2026-12-30
 
+CR-3/5/7/9, LJ-14 · TestCandidateWarmPlacesAndDates, TestCandidateDetailTransport,
+TestCandidateMissingDetailIsLocal and TestCandidateLaterListRetryBudget cover
+the interaction of own-page location reuse, date facts and network retries.
+See [release integration progress](reports/posting-dates-candidate.md#progress).
+
+
 [Integration report](reports/posting-dates-candidate.md) · CR-7/8/9, LJ-14, MA-9.
 `TestReaderRecovery/{freshteam,zohorecruit}/absolute` exercises publication batch
 apply, one-row undo, repeat preview and recovery on the combined migrations.

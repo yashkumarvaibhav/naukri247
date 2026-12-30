@@ -2,6 +2,13 @@
 
 ## Progress
 
+2026-12-30 · Release integration starts at 5536aa9d with cbcfadb1 pinned.
+Tests first for original places and dates on a warm list, all 40 slots,
+optional and mandatory detail resets, per-job missing pages and a reset
+on page two of a list. The earlier verification below predates this merge.
+
+## Previous date-only candidate
+
 2026-12-30 · Combined tests at `57546685dfdc0d3e4c32e682bf049118c0012cfc`.
 **All three workflows passed on this SHA.** This report update is documentation only.
 
