@@ -266,6 +266,9 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION jobs.capture_legacy_dates() FROM PUBLIC;
 
+-- No job INSERT trigger here: the job has no links to classify yet.
+-- The independent matching_insert trigger from 043 can still refresh
+-- matching on that INSERT when the confirmation backfill is absent.
 -- A split can attach the link first and restore discovery in a separate
 -- UPDATE. Reassess a clock-only change when it crosses the inclusive
 -- instant cutoff, even within one India day. Live facts remain authoritative.

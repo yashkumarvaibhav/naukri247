@@ -111,6 +111,51 @@ Bound both sessions and independently compare all 400 rows by key.
 Keep ordinary full comparisons before and after a 20-row update.
 The broad check under pathological statistics remains a separate issue.
 
+[52643878417, store 162912125626](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52643878417/job/162912125626)
+at `d9fc97148dd9a42a90a556cfb365f6eb632ff627` passed. For the negative
+controls only, fillfactor 20 exposed eight pages early enough to capture
+a completed slow plan within the 200 ms statement deadline. Both controls
+stopped on job 85 in 043. At source 84 on 048, j_2 returned 84 jobs,
+j_3 returned 84 on each of 84 loops, and j_4 ran 7,056 times. This was a
+single affected ID. The refresh took 192.392 ms with 228,464 shared hits.
+The 047 source refresh took 193.326 ms. This confirms growing work
+inside a nested loop. The historical CI runs lack the telemetry to
+attribute the statistics snapshot to a particular background worker.
+
+#### Proposed separate migration 049
+
+Leave 043 intact. In a new migration, replace the definition of
+`jobs.refresh_matching()` with its 043 definition changing only the
+body of `wanted AS MATERIALIZED` to the following. Preserve SECURITY
+DEFINER, the fixed search path, ACLs, advisory lock, transition tables,
+the backfill checks and the unchanged compare/delete/returning logic.
+
+```sql
+SELECT * FROM jobs.matching_expected WHERE cardinality(affected)=1 AND id=affected[1]
+UNION ALL
+SELECT * FROM jobs.matching_expected WHERE cardinality(affected)<>1 AND id=ANY(affected)
+```
+
+The array is produced by array_agg. A singleton now supplies equality
+across the joins. The alternatives are mutually exclusive. At 400 on
+048 with the original density and the snapshot at 128, the source
+refresh used one scan of j_5 and three single-loop index scans on the
+scalar ID. The array branch was never executed. It took 0.442 ms with
+116 shared hits. All 400 pairs finished on 047 and 048 with the same
+200 ms statement and 35 s transaction limits. On 048 all 400 typed
+rows agreed with matching_expected, including both deadlines, at
+snapshots 100, 128 and 240. Full comparisons before and after a
+20-row edit passed under ordinary statistics with and without the proposal.
+
+The final focused `TestMatchingLookupProposal` runs the 128 checkpoint
+against a disposable copy only. Its ANALYZE on a second connection
+induces the fault condition. No change to the original ladder test or
+any limit. The 048 diff is explanatory comments only. No executable
+migration or production writer has changed. Before shipping a follow-up,
+check multi-key refreshes, broad comparison and repair under these
+statistics, plus the full matching, role, rollback and cost suites with
+the new migration actually installed.
+
 ### Earlier discovery checks
 
 **Discovery-only restore fixed.** [Crawler 52625085746](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52625085746)

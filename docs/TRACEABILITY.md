@@ -5,16 +5,17 @@ the code is and which tests prove it. Auditors check it against the code._
 
 ## Board insert plans · 2026-12-30
 
-CR-7/8/9, MA-9 · [Investigation](reports/posting-dates-writer-guard.md#progress)
-in progress. `TestBoardWritePlans` compares 047 and 048 on the 400-job
-input from `TestCompanyLadderCost/ReextractWithVectors` under controlled statistics.
-The initial 24 cases passed in 52633074212. 52635366631 found 400 scans for a single key during concurrent statistics collection on both versions.
+CR-7/8/9, MA-9 · [Insert plans and proposed migration](reports/posting-dates-writer-guard.md#progress).
+The 400-job seed exposed a 043 matching plan on both 047 and 048.
+No runtime changes to 048, 043 or the writer.
 
-232f7509 / 52637288385 failed inside the 043 matching refresh on both
-versions with eight occupied pages and zero visible jobs. Testing a
-separate migration proposal on the disposable service only.
-52639716242 reached the subsequent full matching comparison and timed
-out there. Bounding the second session and checking every key separately.
+| Evidence | Result |
+|---|---|
+| 52633074212 and 52635366631 | Baselines, 30,000 sources and the concurrent statistics snapshot |
+| 232f7509 / 52637288385 | Both versions timed out in refresh_matching on job 129 |
+| 52639716242 | The subsequent broad comparison also stalled |
+| d9fc9714 / 52643878417 | Real nested 7,056-loop control and successful test-only singleton proposal |
+| `TestMatchingLookupProposal` | Exercises 400 pairs and compares all typed rows with bad estimates in a disposable schema. Original `TestCompanyLadderCost/ReextractWithVectors` still uses unchanged 043. |
 
 ## Lever discovery after a source move · 2026-12-30
 
