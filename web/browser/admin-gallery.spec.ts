@@ -324,7 +324,7 @@ function buildContactSheet(entries: readonly GalleryEntry[]): string {
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>naukri247 Admin Gallery</title></head>
 <body style="margin:0;padding:28px 36px;background:#101012;color:#f4f4f5;font-family:sans-serif">
   <h1 style="margin:0 0 8px">naukri247 Admin UI Rebuild Gallery</h1>
-  <p style="color:#b4b4bc;margin:0 0 24px">${entries.length} captures across 1440x900 and 390x844, dark and light themes.</p>
+  <p style="color:#b4b4bc;margin:0 0 24px">${entries.length} captures across 1440x900, 390x844, and 360x844, dark and light themes.</p>
   ${sections}
 </body>
 </html>`;
@@ -388,17 +388,19 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
     await page.setViewportSize({ width: 1440, height: 900 });
   }
 
-  async function captureAll(screen: string, role: string, preparePerVariant?: () => Promise<void>): Promise<void> {
-    const combos: Array<{ theme: "dark" | "light"; width: 1440 | 390; height: number }> = [
-      { theme: "dark", width: 1440, height: 900 },
-      { theme: "dark", width: 390, height: 844 },
-      { theme: "light", width: 1440, height: 900 },
-      { theme: "light", width: 390, height: 844 },
-    ];
+  async function captureAll(
+    screen: string,
+    role: string,
+    preparePerVariant?: (width: number) => Promise<void>,
+    widths: readonly number[] = [1440, 390],
+  ): Promise<void> {
+    const combos = (["dark", "light"] as const).flatMap((theme) =>
+      widths.map((width) => ({ theme, width, height: width >= 1024 ? 900 : 844 })),
+    );
     for (const combo of combos) {
       await page.setViewportSize({ width: combo.width, height: combo.height });
       await switchTheme(page, combo.theme);
-      if (preparePerVariant) await preparePerVariant();
+      if (preparePerVariant) await preparePerVariant(combo.width);
       const file = `${screen}-${role}-${combo.theme}-${combo.width}.png`;
       await recordQuality(file);
       await page.screenshot({ path: join(galleryDir, file), fullPage: true, animations: "disabled" });
@@ -578,14 +580,70 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
           now: Date.parse("2026-12-09T03:00:00Z"),
           read: async path => routes[path] ? Response.json(routes[path]) : null });
         if (fragment.kind !== "fragment" || fragment.status !== 200) throw Error(`${section} ${name}`);
-        await captureAll(`crawl-${section}-${name}`, "owner", async () => {
+        await captureAll(`crawl-${section}-${name}`, "owner", async (width) => {
           const panel = page.locator("#admin-panel");
           await panel.evaluate((node, html) => { node.innerHTML = html; }, fragment.html);
-          if (status?.running) {
-            const count = status.currentBoardsDone;
-            await expect(panel.getByText(count === null ? "Running" : `Running · ${count} of 3,000 boards`, { exact: true })).toBeVisible();
+          if (section === "dashboard") {
+            if (status?.running) {
+              const count = status.currentBoardsDone;
+              await expect(panel.locator(".adm-crawl-state")).toHaveText("Running");
+              await expect(panel.getByText(/Running ·/)).toHaveCount(0);
+              if (count === null) {
+                await expect(panel.locator(".adm-crawl-count")).toHaveCount(0);
+              } else {
+                await expect(panel.locator(".adm-crawl-count")).toHaveText(`${count} of 3,000 boards`);
+              }
+            }
+            if (status?.running || status === null) {
+              const gapPx = await panel.locator(".adm-crawl-card").evaluate((card) => {
+                const value = card.querySelector(".adm-crawl-count") ?? card.querySelector(".adm-crawl-state");
+                const note = card.querySelector(":scope > p:last-child");
+                if (!value || !note) return -1;
+                return note.getBoundingClientRect().top - value.getBoundingClientRect().bottom;
+              });
+              if (gapPx < 5) qualityProblems.push(`crawl-dashboard-${name}-${width}: note gap ${Math.round(gapPx)}px < 5px`);
+            }
+            if (status === null) {
+              const brokenWord = await panel.locator(".adm-crawl-state").evaluate((el) => {
+                const text = el.firstChild;
+                if (!text || text.nodeType !== Node.TEXT_NODE || !text.textContent) return "missing text";
+                const raw = text.textContent;
+                const re = /\S+/g;
+                let match: RegExpExecArray | null;
+                while ((match = re.exec(raw)) !== null) {
+                  const range = document.createRange();
+                  range.setStart(text, match.index);
+                  range.setEnd(text, match.index + match[0].length);
+                  const lines = new Set(Array.from(range.getClientRects()).map((r) => Math.round(r.top / 4)));
+                  if (lines.size > 1) return `word "${match[0]}" wrapped across ${lines.size} lines`;
+                }
+                return null;
+              });
+              if (brokenWord) qualityProblems.push(`crawl-dashboard-unavailable-${width}: ${brokenWord}`);
+            }
+          } else {
+            if (status?.running) {
+              const count = status.currentBoardsDone;
+              await expect(panel.getByText(count === null ? "Running" : `Running · ${count} of 3,000 boards`, { exact: true })).toBeVisible();
+            }
+            if (status === null) {
+              const gapPx = await panel.evaluate(() => {
+                const card = document.querySelector("[data-admin-degraded='1']");
+                const heading = Array.from(document.querySelectorAll("h2")).find((el) => el.textContent?.trim() === "Recent runs");
+                if (!card || !heading) return -1;
+                return heading.getBoundingClientRect().top - card.getBoundingClientRect().bottom;
+              });
+              if (gapPx < 24) qualityProblems.push(`crawl-runs-unavailable-${width}: Recent runs gap ${Math.round(gapPx)}px < 24px`);
+            }
+            if (name !== "first-run") {
+              for (const label of ["Took", "Failed", "New", "Updated", "Closed"]) {
+                const cellLabel = panel.locator(".adm-cell-label", { hasText: new RegExp(`^${label}$`) });
+                if (width <= 720) await expect(cellLabel).toBeVisible();
+                else await expect(cellLabel).toBeHidden();
+              }
+            }
           }
-        });
+        }, [1440, 390, 360]);
       }
     }
 
