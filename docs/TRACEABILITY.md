@@ -6,6 +6,7 @@ the code is and which tests prove it. Auditors check it against the code._
 ## Role table · 2026-12-30
 
 - **MA-13, MA-14, CR-6.** [Fit and measurements](reports/role-table.md).
+  `crawler/tools/roles/fit.py` refits both scores, selects the cutoff on grouped folds and produces synthetic parity fixtures.
   `TestCompanyLadderCost/RoleRefresh/RoleTable40K` measures the full role and level pass and checks zero repeat writes for 20,000 ordinary and 20,000 unsure jobs.
 
 ## Place scope · 2026-12-27
