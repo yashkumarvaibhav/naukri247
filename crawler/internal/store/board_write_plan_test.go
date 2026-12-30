@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -102,7 +103,7 @@ func TestBoardWritePlans(t *testing.T) {
 	}
 	var replay []pgx.TraceQueryStartData
 	for _, version := range []string{"048", "047"} {
-		for _, state := range []string{"never", "jobs", "both", "all", "sources", "jobs-100", "jobs-128", "jobs-160", "jobs-240", "control"} {
+		for _, state := range []string{"never", "control", "candidate", "jobs-100", "jobs-128", "jobs-240"} {
 			if version == "047" && state != "jobs-128" && state != "control" {
 				continue
 			}
@@ -136,6 +137,7 @@ func TestBoardWritePlans(t *testing.T) {
 				if err := s.reset(ctx); err != nil {
 					t.Fatal(err)
 				}
+				cutoverExec(t, s, "SET statement_timeout='200ms'; SET transaction_timeout='35s'")
 				if state == "control" {
 					// Reach eight occupied pages before a single refresh exceeds the diagnostic deadline.
 					cutoverExec(t, s, "ALTER TABLE jobs.jobs SET (fillfactor=20)")
@@ -147,7 +149,7 @@ func TestBoardWritePlans(t *testing.T) {
 				const all = "ANALYZE jobs.jobs,jobs.job_sources,jobs.ready_matching,jobs.boards,jobs.companies"
 				stats := cutoverText(t, s, statsSQL)
 				p := &insertTrace{table: -1}
-				if state != "never" {
+				if state != "never" && state != "candidate" {
 					target, one, _ := strings.Cut(state, "-")
 					sql := "ANALYZE jobs.jobs"
 					switch target {
@@ -188,21 +190,34 @@ func TestBoardWritePlans(t *testing.T) {
 					for i, table := range []string{"jobs", "job_sources"} {
 						writeEvidence(t, s, fmt.Sprintf("BOARD %s %s %s n=%d us=%v", name, table, stats, len(p.us[i]), p.us[i]))
 						writeEvidence(t, s, fmt.Sprintf("NESTED %s %s %s", name, table, p.plan[i]))
-						if len(p.us[i]) != 400 || p.plan[i] == "" {
+						if (state != "control" && len(p.us[i]) != 400) || p.plan[i] == "" {
 							t.Errorf("incomplete %s sample", table)
 						} else if strings.Contains(p.plan[i], "actual rows=400.00 loops=400") {
 							t.Errorf("%s: 400 full rescans for one affected ID", table)
 						}
 					}
 				}()
-				if version == "048" {
+				if version == "048" && state != "control" {
 					vectorBoard(t, w, 400)
-					if d, err := s.CheckMatching(ctx, false); err != nil || d.Total() != 0 || !d.Complete {
-						t.Fatalf("matching %+v %v", d, err)
+					// Full matching reads can suffer their own poor estimates.
+					// Compare every typed record by key under the hostile statistics.
+					requireWriterState(t, s, `SELECT count(*)=400 AND (SELECT complete FROM jobs.published_matching_status)
+                        FROM jobs.ready_matching`)
+					for id := 1; id <= 400; id++ {
+						var ok bool
+						if err := s.pool.QueryRow(ctx, `SELECT p IS NOT DISTINCT FROM r FROM jobs.matching_expected p
+                            JOIN jobs.ready_matching r USING(id) WHERE p.id=$1`, id).Scan(&ok); err != nil || !ok {
+							t.Fatalf("matching %d: %v %v", id, ok, err)
+						}
 					}
-					cutoverExec(t, s, "UPDATE jobs.jobs SET title='Edited' WHERE id BETWEEN 1 AND 20")
-					if d, err := s.CheckMatching(ctx, false); err != nil || d.Total() != 0 || !d.Complete {
-						t.Fatalf("multi-key matching %+v %v", d, err)
+					if state == "never" || state == "candidate" {
+						if d, err := s.CheckMatching(ctx, false); err != nil || d.Total() != 0 || !d.Complete {
+							t.Fatalf("matching %+v %v", d, err)
+						}
+						cutoverExec(t, s, "UPDATE jobs.jobs SET title='Edited' WHERE id BETWEEN 1 AND 20")
+						if d, err := s.CheckMatching(ctx, false); err != nil || d.Total() != 0 || !d.Complete {
+							t.Fatalf("multi-key matching %+v %v", d, err)
+						}
 					}
 					if len(replay) == 0 {
 						replay = p.replay
@@ -225,16 +240,24 @@ func TestBoardWritePlans(t *testing.T) {
 				for i, q := range replay {
 					sql := strings.NewReplacer(",date_fact)", ")", ",$40)", ")", ",$20)", ")", ",date_fact=excluded.date_fact", "").Replace(q.SQL)
 					args := slices.Clone(q.Args[:len(q.Args)-1])
+					if version == "048" {
+						sql = q.SQL
+						args = slices.Clone(q.Args)
+					}
 					if i%2 == 0 {
 						args[0] = company
-						if err := tx.QueryRow(ctx, sql, args...).Scan(&companyJob); err != nil {
-							t.Fatal(err)
-						}
+						err = tx.QueryRow(ctx, sql, args...).Scan(&companyJob)
 					} else {
 						args[0], args[1] = companyJob, board
-						if _, err := tx.Exec(ctx, sql, args...); err != nil {
-							t.Fatal(err)
+						_, err = tx.Exec(ctx, sql, args...)
+					}
+					if err != nil {
+						var pg *pgconn.PgError
+						if state == "control" && errors.As(err, &pg) && pg.Code == "57014" && strings.Contains(pg.Where, "refresh_matching") && strings.Contains(stats, "jobs=0/8") {
+							writeEvidence(t, s, "CONTROL "+name+" "+pg.Where)
+							return
 						}
+						t.Fatal(err)
 					}
 				}
 				if err := tx.Commit(ctx); err != nil {

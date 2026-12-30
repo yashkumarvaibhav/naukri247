@@ -2,7 +2,13 @@
 
 ## Progress
 
-### Board insert investigation · 2026-12-30
+### Board inserts · 2026-12-30
+
+**Reproduced in 043 on both 047 and 048.** No change to live migrations.
+The deadline fires in the matching refresh, which runs on both inserts
+when the confirmation marker is absent. The new date capture does not
+run on job insertion. Dropping the 048 creation-day index in a disposable
+fixture did not prevent the failure.
 
 Started at `dbb9af34fe88d2b51d1f9f72a1a9c90d96bac7b5`.
 [52625273213](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52625273213/job/162849823470)
@@ -10,38 +16,100 @@ at `af76a90e1d71988c649709cf8725fe6dc1035b7e` and
 [52623428326](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52623428326/job/162843463598)
 at `7bebd23146cdea31c09d6e29e77d5caacb43a487` both timed out in
 crawler / store after 24m56s in ReextractWithVectors at apply.go:653.
-The stacks identify the source upsert but do not identify its slow work.
+Their stacks show the source upsert. Neither historical run captured
+the plan or statistics at that moment. The observed six versus zero
+timeouts do not establish that 048 is necessary for the fault.
 
-Test-first probe `TestBoardWritePlans` uses disposable Actions databases.
-It records individual job and source insert times and sampled auto_explain
-nested statements on the vector board, and replays the paired writes without
-the new column on 047. The original ladder test is unchanged. [Probe 52633074212, store 162876036741](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52633074212/job/162876036741)
+#### Controlled statistics
+
+[52633074212, store 162876036741](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52633074212/job/162876036741)
 at `a3e47d2d587c8fd8a35e027f0680b23cadd99eab` passed all 24 cases.
-The maximum of 19,200 insert calls was 19.476 ms. ANALYZE before any
-inserts gave 0 rows and 0 pages. At insert 400 the 048 source matching
-refresh scanned 400 sources twice, each once, and took 0.786 ms.
-With 30,000 visible rows, analyzed or loaded without statistics, the
-same refresh used job and source keys and took 0.156 or 0.142 ms.
-Next probe checks concurrent statistics collection during the uncommitted
-board transaction and one-row estimates. No production change yet.
+Each 048 case calls `vectorBoard(t,w,400)` once. The 047 control replays
+the paired job inserts and source upserts in one transaction with the
+same arguments except for remapped keys and the absent date_fact column.
+It does not replay unrelated ApplyBoard work. Each case starts from
+a fresh migration fixture and reset. The controls analyze before loading
+the board. The small fixture retains 40 rows or truncates them again.
+Autovacuum off refers to jobs, job_sources and ready_matching. Enabled
+does not establish that a worker actually ran.
 
-[Concurrent probe 52635366631](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52635366631/job/162883682443)
-at `4a40814a7680147d666d7776bd2ea871136536eb` passed the time bounds but
-exposed repeated scans on **both** versions. After 100 uncommitted
-pairs, another session recorded zero visible jobs on seven pages. On
-048 the 400th source refresh in 043 took 65.094 ms and hit 22,918
-buffers. The planner estimated one row for j_2 and got 400. It scanned
-400 rows of j_3 400 times. Testing other page counts and asserting
-against that repeated work before deciding on a fix.
+Seconds summed over 400 job and 400 source calls, including driver and
+tracing overhead. The maximum single call across 19,200 was 19.476 ms.
 
-**Confirmed failure.** [52637288385, crawler / store 162890089701](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52637288385/job/162890089701)
+| Statistics before new board | 047 off | 048 off | 047 on | 048 on |
+|---|---:|---:|---:|---:|
+| No manual analysis | 0.937 | 0.976 | 0.910 | 1.000 |
+| Empty | 1.043 | 1.120 | 1.037 | 1.122 |
+| 40 retained | 2.129 | 2.211 | 2.083 | 2.198 |
+| 40 then truncate | 4.081 | 4.222 | 4.020 | 4.119 |
+| Empty sources only | 0.909 | 0.985 | — | — |
+| Empty jobs only | 1.039 | 1.147 | — | — |
+| 30,000 analyzed | 3.905 | 4.065 | — | — |
+| 30,000 loaded without analysis | 3.933 | 4.090 | — | — |
+
+#### Collecting statistics while the transaction is open
+
+[52635366631, store 162883682443](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52635366631/job/162883682443)
+at `4a40814a7680147d666d7776bd2ea871136536eb` isolated the timing.
+After 100 pairs a second session saw zero committed jobs on seven
+occupied pages. The writer saw its own growing table. In 043,
+`wanted` reads `jobs.matching_expected WHERE id=ANY(affected)`.
+The ID restriction reached one jobs scan. Other aliases of jobs
+were joined by filtering. PostgreSQL estimated one row for j_2,
+got 400 and scanned j_3 400 times, reading 400 rows each time.
+The j_4 scan also ran 400 times and discarded 399 rows each time.
+The actual source refresh hit 22,918 shared buffers on both versions.
+When analyzed empty before the load, the tables had zero pages too.
+That 048 refresh at row 400 took 0.786 ms with 165 shared hits.
+
+| Statement | Call 100 ms | 200 | 300 | 400 | Nested refresh at 400 ms |
+|---|---:|---:|---:|---:|---:|
+| 047 job | 0.676 | 18.380 | 38.711 | 66.038 | 64.393 |
+| 047 source | 0.730 | 18.567 | 39.373 | 67.304 | 65.392 |
+| 048 job | 0.950 | 18.885 | 38.928 | 65.758 | 64.184 |
+| 048 source | 0.988 | 19.102 | 39.273 | 67.150 | 65.094 |
+
+**Failing regression.** [52637288385, crawler / store 162890089701](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52637288385/job/162890089701)
 at `232f7509e2a9afbebffae0f7eb78cdd58d642538` failed
-`TestBoardWritePlans` with SQLSTATE 57014 in `jobs.refresh_matching()`
-line 110, the 043 `WITH wanted` query. Both versions stopped on job 129
-after collecting zero rows on eight pages at 128. The page sweep
-stopped at job 122 with or without the 048 index. Source statistics
-alone passed. No change to 043. Testing a singleton equality branch
-in a disposable schema and capturing the eight-page plan at lower density.
+`TestBoardWritePlans`. With background maintenance disabled, collecting
+jobs statistics alone after 128 pairs recorded zero rows on eight pages.
+The very next job insert exceeded 200 ms on both versions. PostgreSQL
+reported SQLSTATE 57014 inside `jobs.refresh_matching()` line 110,
+the 043 `WITH wanted` statement. The 160 and 240 checkpoints failed
+similarly. The page sweep stopped at job 122 even without the 048 index.
+Source statistics alone completed all 400 pairs. These are observed
+page counts on this data and PostgreSQL version, not general thresholds.
+The timed-out statement cannot emit its own completed auto_explain plan.
+
+#### Where the risk applies
+
+* **Analyzed catalogue.** On 30,000 committed synthetic jobs and sources,
+  adding one 400-job board used jobs_pkey and job_sources_job. The 048
+  source refresh at row 400 took 0.156 ms. The zero-visible-row condition
+  did not hold. Board size alone did not reproduce it.
+* **First large board.** A single transaction after a reset can expose
+  pages before any rows commit. A concurrent statistics sample can
+  trigger the bad plan even without 048. With a last_checked_backfill
+  marker, 043 returns early on job insertion and normally defers a new
+  unconfirmed source to confirmation. The measurements above exercise
+  the marker-absent path. Other writes can still refresh matching.
+* **Restore.** A bulk load of 30,000 committed rows without analysis
+  also used indexed lookups (0.142 ms). A restore into empty tables
+  that overlaps statistics collection and one-key refreshes can meet
+  the failing conditions. This simulates data and statistics states,
+  not a physical backup restore. No live database was inspected.
+
+#### Proposal experiment
+
+[52639716242, crawler / store 162898197828](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52639716242/job/162898197828)
+at `d76f483912b0e5d62018339d317acf321f4e49ad` finished the proposed
+400-pair writer in the jobs sweep. The test then stalled until the
+25-minute package deadline in the separate unbounded CheckMatching
+comparison (board_write_plan_test.go:200, ready_matching.go:49).
+The writer session deadline did not cover this second connection.
+Bound both sessions and independently compare all 400 rows by key.
+Keep ordinary full comparisons before and after a 20-row update.
+The broad check under pathological statistics remains a separate issue.
 
 ### Earlier discovery checks
 

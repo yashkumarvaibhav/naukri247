@@ -13,6 +13,8 @@ The initial 24 cases passed in 52633074212. 52635366631 found 400 scans for a si
 232f7509 / 52637288385 failed inside the 043 matching refresh on both
 versions with eight occupied pages and zero visible jobs. Testing a
 separate migration proposal on the disposable service only.
+52639716242 reached the subsequent full matching comparison and timed
+out there. Bounding the second session and checking every key separately.
 
 ## Lever discovery after a source move · 2026-12-30
 
