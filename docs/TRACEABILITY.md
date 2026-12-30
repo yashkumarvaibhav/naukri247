@@ -8,11 +8,15 @@ the code is and which tests prove it. Auditors check it against the code._
 - **CR-2 / CR-3 / CR-9 / LJ-11.** Follow-up from `39b38cbd`.
   `crawler/internal/crawl/detail_transport_test.go` covers partial confirmation
   on job detail failures, the company budget, reader-specific stops and
-  recovery after a later list page fails. Regression run pending.
+  recovery after a later list page fails. `crawl/run.go` limits transport
+  eligibility to list reads and records detail issues separately. `platform/types.go`,
+  `platform/careerpage/reader.go` and `platform/jsonld/jsonld.go` distinguish
+  individual job reads within Fetch. `TestSFForwardQueue` checks a deferred timeout.
+  The tests failed first on `9a147fb8` in run 52644281808, crawl job 162913491063.
 
 - **CR-2 / CR-3 / CR-9.** [Report](reports/crawl-transient-retry.md).
-  Regression tests in `crawler/internal/crawl/transport_late_test.go` cover job list and
-  detail transport failures, final board accounting, valid empty lists and refusal cases.
+  Regression tests in `crawler/internal/crawl/transport_late_test.go` cover job list
+  transport failures, final board accounting, valid empty lists and refusal cases.
   `httpclient/{job_failure,transport,client,challenge}.go` mark only failed job hops
   and recheck challenges. `crawl/run.go` limits the transport queue and elapsed
   time, preserves the shared budgets and records one outcome. `TestJobTransportEvidence`,

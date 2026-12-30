@@ -1,11 +1,19 @@
-# Late retries for job reads
+# Late retries for list and feed reads
 
 ## Progress
 
 - 2026-12-30. Follow-up from `39b38cbd`. The owner clarified that the new
   transport pass applies only to lists and feeds. Replaced the earlier detail
   expectation with synthetic partial confirmation, budget, nested reader and
-  later-page tests. Awaiting failing Actions evidence.
+  later-page tests in `9a147fb8f82628c7b6de432d08e06a01fd9e5110`.
+  [Run 52644281808, crawler / crawl 162913491063](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52644281808/job/162913491063)
+  failed as expected. `TestDetailTransportKeepsPartialBoard` showed two list
+  calls, zero applies and a connection failure in all three cases. Detail
+  calls were 20, 2 and 22. `TestDetailTransportDoesNotRestartReader` showed
+  two list calls, two details and one deferral for each reader. Evidence
+  from `gh api repos/yashkumarvaibhav/naukri247/actions/jobs/162913491063/logs`.
+- Restored the original detail paths, limited deferral to lists/feeds and
+  added safe per-board diagnostics. Final Actions verification pending.
 
 ### Initial implementation
 
@@ -30,23 +38,34 @@ CR-2, CR-3 and CR-9. Exercise the normal board path with the existing fake curl,
 loopback fixtures and an in-memory applier. Only GitHub Actions runs builds and tests.
 No live sources or operational data are needed.
 
-## Initial behavior (detail policy superseded below)
+## Current behavior
 
-- A typed failure on a job wire hop or a successful HTTP response's body read
-  can qualify. Both wires use the existing robots diagnostic mapping. The
+- A typed failure reading a list or feed can qualify, including a later
+  page or an interrupted response body. Both wires use the existing robots diagnostic mapping. The
   categories are `tls`, `connection`, `dns` and `timeout`. Text alone, a store
   error, cancellation, an unknown curl exit and a refused peer cannot qualify.
   A known non-success status takes precedence over an interrupted error body.
-- Use the existing late pass after the first pass, once. At most 64 job
+- Use the existing late pass after the first pass, once. At most 64 list or feed
   transport failures enter it per run. They share two minutes from the
   start of that pass, clipped by the original deadline. This accommodates
   a burst of roughly 40 without granting every board a new timeout window.
   Overflow and skipped retries keep their failures. Existing 429 and robots
   retries retain their own timing. The same client, challenge checks, host
   pacing, TLS verification, paths, request counters and detail budgets apply.
-- Required detail transport errors stop before applying any jobs. Preserve
-  the existing SuccessFactors queue for independently deferred details and
-  the optional date recovery policy. Neither is a failed board read.
+- Individual job reads follow the rules from `b040d921`. Ordinary required
+  detail failures leave a partial board. The store skips absence checks and
+  confirms only `ConfirmedPartialIDs`. Budgeted readers keep the failed ID in
+  the waiting queue. SuccessFactors can defer a detail while retaining the
+  complete list as presence evidence. Optional date recovery stays optional.
+- Phenom defers unusable content returned successfully. A failed Phenom HTTP
+  read still stops the board under CR-3. The career links reader and generic
+  JSON-LD discovery also propagate failed detail reads. These stops cannot
+  schedule a transport retry. For generic discovery, only the seed and known
+  sitemaps qualify as feeds. Unclassified links may be individual jobs.
+- The board line reports `detail_issue` and JSON `BoardEffort[].DetailIssues`
+  lists each safe category once. Existing database status, outcome and
+  reason values remain unchanged. The admin failure table only shows failed
+  boards. Partial successes stay out of it.
 - `DeferredTransport` retains the first reason even on recovery. Platform
   counts separate deferrals, attempts and recoveries. `BoardEffort` sums
   both attempts and marks a complete empty list with `EmptyList`. A failure
@@ -77,8 +96,14 @@ the store suite, samples, vet, staticcheck, gosec, govulncheck and both Linux bu
 
 - `TestLateJobTransport` covers all four causes, a different failure on retry,
   403 and 429 on retry, typed receipts, recovery to an explicit empty list,
-  and one saved outcome. `TestLateJobDetailFailureDoesNotApply` protects job
-  state and `TestLateJobConnectionReset` interrupts a Go response body.
+  and one saved outcome. `TestLateJobConnectionReset` interrupts a Go response body.
+- `TestDetailTransportKeepsPartialBoard` compares the saved and confirmed IDs
+  for 21 Greenhouse postings with a middle failure, five failed detail reads
+  plus one inline description, and 301 BambooHR postings with 300 attempts.
+  `TestDetailTransportDoesNotRestartReader` checks Phenom, career links and
+  generic JSON-LD. `TestSFForwardQueue` checks the SuccessFactors queue and
+  timeout diagnostic. `TestLateTransportOnLaterListPage` interrupts page two
+  of a Workday list and verifies one successful replay.
 - `TestLateJobTransportBurst` sends 67 synthetic boards through one family.
   At most 64 get a second request. `TestLateJobTransportStop` checks a stop
   between passes. `TestNoJobTransportRetry` and `TestJobTransportEvidence`
@@ -106,8 +131,8 @@ HTTP client package under the race detector.
 | store | 162908238335 | Passed |
 | samples | 162908238249 | Passed |
 
-## Initial handoff
+## Open items
 
-No outstanding code or CI failures. The two-minute window and 64-board limit
+Follow-up CI verification pending. The two-minute window and 64-board limit
 are implementation choices. Actual recovery rates and added runtime on a live
 network are unmeasured. No live crawl, deployment, PR, merge or release.

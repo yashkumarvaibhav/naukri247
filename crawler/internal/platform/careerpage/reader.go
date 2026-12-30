@@ -200,6 +200,9 @@ func (s Source) links(b platform.Board, body []byte, get loader) (platform.Resul
 						out.Truncated = true
 						continue
 					}
+					if httpclient.JobTransportCategory(err) != "" {
+						return platform.Result{}, fmt.Errorf("%w: %w", platform.ErrDetailRead, err)
+					}
 					return platform.Result{}, err
 				}
 				if !proveDetail(&p, detail, list.fromSlug[p.SourceJobID]) {

@@ -184,8 +184,9 @@ type BoardEffort struct {
 	Platform, Board string
 	Requests        int
 	Duration        time.Duration
-	ListedTotal     *int `json:",omitempty"`
-	EmptyList       bool `json:",omitempty"`
+	ListedTotal     *int     `json:",omitempty"`
+	EmptyList       bool     `json:",omitempty"`
+	DetailIssues    []string `json:",omitempty"`
 }
 
 type boardResult struct {
@@ -196,12 +197,13 @@ type boardResult struct {
 	seen, kept, dropLoc, dropTech int
 	listedTotal                   *int
 	emptyList                     bool
+	detailIssues                  []string
 	new, updated, expired, merged int
 	line                          string
 	retryAt                       time.Time
 	retryErr                      error
 	retryRobots                   string
-	jobTransport                  bool
+	listTransport                 bool
 	requests                      int
 	duration                      time.Duration
 	failedBoardID                 int64
@@ -218,7 +220,7 @@ type boardOutcome struct {
 
 func (p *PlatformSummary) countLate(out io.Writer, r boardOutcome, first boardResult) {
 	recovered := (r.ok && !r.truncated) || r.notModified
-	if first.jobTransport {
+	if first.listTransport {
 		p.DeferredTransport++
 		if r.lateAttempted {
 			p.TransportRetried++
@@ -383,7 +385,7 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		}
 		sum.BoardEffort = append(sum.BoardEffort, BoardEffort{
 			Platform: r.board.Platform, Board: boardKey(r.board), Requests: r.requests, Duration: r.duration, ListedTotal: r.listedTotal,
-			EmptyList: r.emptyList,
+			EmptyList: r.emptyList, DetailIssues: r.detailIssues,
 		})
 		sum.Seen += r.seen
 		sum.Kept += r.kept
@@ -418,7 +420,7 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 			continue
 		}
 		if r.retryErr != nil {
-			if r.jobTransport {
+			if r.listTransport {
 				fmt.Fprintf(opt.Out, "%s/%s status=deferred_transport reason=%s\n", r.board.Platform, LogBoardKey(r.failure.Board), r.failure.Reason)
 				sum.DeferredTransport = append(sum.DeferredTransport, r.failure)
 			} else if r.retryRobots != "" {
@@ -452,7 +454,7 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 				return boardOutcome{board: b, boardResult: result}
 			}
 			attemptCtx := ctx
-			if first.jobTransport {
+			if first.listTransport {
 				attemptCtx = transportCtx
 			}
 			if !opt.Client.WaitForLateRetry(attemptCtx, first.retryAt) || stopNow() || attemptCtx.Err() != nil {
@@ -904,9 +906,25 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	if ownLinks {
 		src = opt.ownPage(b, history)
 	}
+	var detailIssues []string
+	noteDetail := func(issue string) {
+		if issue != "" && !slices.Contains(detailIssues, issue) {
+			detailIssues = append(detailIssues, issue)
+		}
+	}
+	defer func() {
+		if len(detailIssues) > 0 {
+			result.detailIssues = detailIssues
+			result.line += " detail_issue=" + strings.Join(detailIssues, ",")
+		}
+	}()
 	res, err := src.Fetch(ctx, opt.Client, pb)
 	if err != nil {
-		return failBoard(ctx, opt, boardID, b, err)
+		if errors.Is(err, platform.ErrDetailRead) {
+			noteDetail(httpclient.JobTransportCategory(err))
+			return failBoard(ctx, opt, boardID, b, err)
+		}
+		return failAttempt(ctx, opt, boardID, b, err, true)
 	}
 	if res.NotModified {
 		applied := store.ApplyResult{}
@@ -1025,7 +1043,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	defer func() {
 		// A retry starts the board from its first page. Keep diagnostics from
 		// the final attempt so an interrupted detail loop cannot duplicate rows.
-		if result.retryErr != nil || result.jobTransport || result.failure.Reason == "challenged" || result.failure.Reason == "workday_challenge_stop" {
+		if result.retryErr != nil || !result.retryAt.IsZero() || result.failure.Reason == "challenged" || result.failure.Reason == "workday_challenge_stop" {
 			return
 		}
 		result.emptyJDAttachment = attachments
@@ -1037,7 +1055,6 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 	}()
 	var dropLoc, dropTech int
-	var detailIssues []string
 	seenSrc := map[string]struct{}{}
 	var present []string
 	presentSet := map[string]bool{}
@@ -1177,6 +1194,8 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				continue
 			}
 			if err := src.Detail(ctx, opt.Client, pb, &p); err != nil {
+				transport := httpclient.JobTransportCategory(err)
+				noteDetail(transport)
 				if errors.Is(err, enterprise.ErrJobGone) {
 					delete(presentSet, p.SourceJobID)
 					continue
@@ -1200,17 +1219,11 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 					if issue == "" {
 						return failBoard(ctx, opt, boardID, b, err)
 					}
-					if !slices.Contains(detailIssues, issue) {
-						detailIssues = append(detailIssues, issue)
+					if transport == "" {
+						noteDetail(issue)
 					}
 					waiting = append(waiting, p.SourceJobID)
 					continue
-				}
-				// Required job reads must not publish a partial board on a
-				// transport failure. Preserve the independent SuccessFactors
-				// detail queue above and optional date recovery below.
-				if !recoverDate && httpclient.JobTransportCategory(err) != "" {
-					return failBoard(ctx, opt, boardID, b, err)
 				}
 				// An optional date read can fail without discarding a complete
 				// list. A required description read still leaves the board truncated,
@@ -1430,9 +1443,6 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	if res.SFListIssue != "" {
 		trunc += " list_issue=" + res.SFListIssue
 	}
-	if len(detailIssues) > 0 {
-		trunc += " detail_issue=" + strings.Join(detailIssues, ",")
-	}
 	if limited {
 		trunc += fmt.Sprintf(" waiting=%d", len(waiting))
 	}
@@ -1464,6 +1474,12 @@ func failedResult(b seed.Board, status, reason string) boardResult {
 }
 
 func failBoard(ctx context.Context, opt Options, boardID int64, b seed.Board, err error) boardResult {
+	return failAttempt(ctx, opt, boardID, b, err, false)
+}
+
+// Only list/feed reads opt into transport retries. Robots and rate limits
+// keep their existing policy regardless of which request encountered them.
+func failAttempt(ctx context.Context, opt Options, boardID int64, b seed.Board, err error, listRead bool) boardResult {
 	status, msg := classify(err)
 	if b.Platform == platform.SuccessFactors && status == "error" {
 		if issue := enterprise.SFPageIssue(err); issue != "" {
@@ -1481,7 +1497,7 @@ func failBoard(ctx context.Context, opt Options, boardID int64, b seed.Board, er
 	}
 	until, limited := httpclient.RateLimitUntil(err)
 	result.failureStatus, result.failureMessage = status, msg
-	result.jobTransport = !limited && robots == nil && status == httpclient.JobTransportCategory(err)
+	result.listTransport = listRead && !limited && robots == nil && status == httpclient.JobTransportCategory(err)
 	if opt.latePass {
 		// The late pass records the final failure using the run context.
 		return result
@@ -1491,7 +1507,7 @@ func failBoard(ctx context.Context, opt Options, boardID int64, b seed.Board, er
 		if robots != nil && robots.Transient() {
 			result.retryRobots = robots.Category()
 			retry = true
-		} else if result.jobTransport {
+		} else if result.listTransport {
 			// Keep overflow on the ordinary worker path, including failure writes.
 			retry = opt.transportRetries == nil || opt.transportRetries.Add(1) <= maxTransportRetries
 		}
