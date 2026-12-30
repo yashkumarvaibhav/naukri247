@@ -3,6 +3,20 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Legacy dates during Apply and splits · 2026-12-30
+
+See [reproductions and correction](reports/dates-legacy-guard.md).
+At 791a314a, crawler 52703076515 job 163106919910 reproduced all three failures.
+At c2aa406e, crawler 52704888879 job 163112858045 passed all 14 subtests.
+API 52704888975 job 163112857999 passed all 25 alert tests but failed
+the 20k role label timing gate at +30 ms against 29.667 ms. Release held.
+
+| Requirements | Implementation in `crawler/internal/store/` | Actions regression |
+|---|---|---|
+| CR-7/8/10, LJ-14 | `apply.go` leaves an equal disputed Lever creation to the canonical check in 048 | `TestLegacyLeverApply` covers retained links with unchanged or changed content, real split, agreement and explicit original |
+| CR-7/8, LJ-14, AL-2 | 048 `capture_legacy_dates` checks a reassigned exclusion or bound even with an unchanged source key and stamp | `TestLegacyWriterSplit` uses the cbcfadb1 insert and upsert for Greenhouse, career JSON and Workday |
+| CR-7/8/9, LJ-14, MA-6/7, AL-2 | 048 `creation_day_counts`, `published_job_dates`, `retain_creation_count` and `publication.go` respect restored discovery | `TestLiveCreationSplitClock` checks three to five peers, one microsecond late, exact tie, preview, all three eligibility flags and two-miss expiry |
+
 ## Matching lookup · 2026-12-30
 
 MA-6, LJ-11, MA-9 · [Migration 050 and CheckMatching](reports/matching-lookup.md).
