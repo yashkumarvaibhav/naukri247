@@ -30,7 +30,7 @@ class SearchTimingTest {
   void rejectsUnusableMachines() {
     var timing = new SearchTiming(151, 100);
     assertEquals(1.5, timing.factor());
-    var error = assertThrows(AssertionError.class, () -> timing.check("ready", 1, 1, 1500, true));
+    var error = assertThrows(AssertionError.class, () -> timing.check("ready", 1, 1, 2000, true));
     assertTrue(error.getMessage().contains("machine is too slow to judge"));
   }
 

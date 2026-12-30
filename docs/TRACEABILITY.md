@@ -16,6 +16,10 @@ compares the untouched SQL with 043. Merged store and samples passed in 52669855
 
 ## Combined posting dates candidate · 2026-12-30
 
+MA-9 · broadReadyPublicationBudget checks the ready 100k median against
+≤2000 ms × factor and separately <3000 ms × factor. See [parallel run
+evidence](reports/posting-dates-candidate.md#progress).
+
 At 83675f09 with b41b77d8 and audited 34a3644c, MA-14 passed at +35 ms
 against ≤58.68 ms. API 52669855018 failed only the separate ready 100k
 gate (1568 ms against ≤1551.462 ms). Connected stages skipped. Web

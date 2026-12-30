@@ -1755,7 +1755,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     }
     var sorted = times.stream().sorted().toList();
     double median = (sorted.get(1) + sorted.get(2)) / 2.0;
-    budgets.add(() -> timing.check("ready100k", times, median, 1500, true));
+    budgets.add(() -> timing.check("ready100k", times, median, 2000, true));
     budgets.add(() -> timing.check("ready100k MA-9", times, median, 3000, false));
     result.append("\nready_ms=").append(times).append(" median_ms=").append(median);
     result

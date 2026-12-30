@@ -1,6 +1,17 @@
 # Combined posting dates candidate
 
 ## Progress
+
+2026-12-30 · Owner approved ≤2000 ms × machine factor for the four-sample
+ready 100k median. The previous 1500 ms threshold fell inside the reported
+1014–1674 ms range over ten runs. The independent MA-9 check remains
+strictly below 3000 ms × factor. All other limits, samples and calibration
+are unchanged. SPEC contains no separate ready threshold. Merged main
+0e038293 with its parallel workflows unchanged. The only conflict was in
+TRACEABILITY and both entries were retained. Verification pending.
+
+### Prior integration attempt
+
 2026-12-30 · Release integration from 2179062f. Main b41b77d8 merged in
 e12d89a1 and audited 34a3644c in 1f52e4af. Both merges were clean. Staff
 crawl progress, the lookup fix and 050 are included. No workflow changes.
