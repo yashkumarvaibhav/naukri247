@@ -2,9 +2,11 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"io/fs"
 	"math"
 	"net"
+	"os"
 	"runtime"
 	"slices"
 	"strings"
@@ -412,4 +414,118 @@ func TestUnsureDescriptionScoring(t *testing.T) {
 		t.Fatalf("invalid description changed ordinary lead or permitted a return: %v", next)
 	}
 	check(0)
+}
+
+func TestStoredRoleLead(t *testing.T) {
+	body, empty := "Maintain lab networks", ""
+	below := math.Nextafter(0.15, 0)
+	for _, tc := range []struct {
+		name           string
+		text           *string
+		old, raw, want float64
+	}{
+		{"inclusive floor", &body, 0.2, 0.15, 0.2},
+		{"below floor", &body, 0.3, below, below},
+		{"new", &body, math.Inf(-1), 0.19, 0.19},
+		{"previously hidden", &body, math.Nextafter(0.2, 0), 0.19, 0.19},
+		{"returned", &body, 0.4, math.Nextafter(0.2, 0), 0.2},
+		{"stronger", &body, 0.4, 0.31, 0.31},
+		{"ordinary", nil, 0.3, 0.19, 0.19},
+		{"lost text", &empty, 0.3, -1, -1},
+		{"none wins", &body, 0.2, -0.01, -0.01},
+	} {
+		if got := storedRoleLead(tc.text, tc.old, tc.raw); got != tc.want {
+			t.Errorf("%s: stored %g, want %g", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestRoleRetentionRefresh(t *testing.T) {
+	// Reuse invented parity inputs for both a near miss and a winning none.
+	data, err := os.ReadFile("../roles/testdata/lead-parity.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	type fixture struct {
+		Title, Text string
+		Skills      []string
+		Rules       []string `json:"rule_labels"`
+		Vector      []byte
+		Lead        float64
+	}
+	var cases []fixture
+	if err := json.Unmarshal(data, &cases); err != nil {
+		t.Fatal(err)
+	}
+	s := testStore(t)
+	ctx := t.Context()
+	vectorBoard(t, s, 2)
+	table, err := roles.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := s.pool.Exec(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, match := range []func(float64) bool{
+		func(v float64) bool { return v >= 0.15 && v < 0.2 },
+		func(v float64) bool { return v < 0 },
+	} {
+		i := slices.IndexFunc(cases, func(j fixture) bool { return match(j.Lead) })
+		if i < 0 {
+			t.Fatalf("missing parity case %d", id)
+		}
+		j := cases[i]
+		packed, hash := gzipText(j.Text)
+		exec(`UPDATE jobs.jobs SET tech_unsure=true,title=$2,description=$3,description_hash=$4,
+			subdomains=$5,details=jsonb_build_object('skills_required',jsonb_build_object('value',$6::text[]))
+			WHERE id=$1`, id+1, j.Title, packed, hash, j.Rules, j.Skills)
+		exec(`INSERT INTO jobs.job_vectors(job_id,model,recipe,text_hash,vector,text_chars)
+			SELECT id,$2,'r1',jobs.job_text_hash(title,description_hash),$3,$4 FROM jobs.jobs WHERE id=$1`,
+			id+1, hiddenModel, j.Vector, len([]rune(j.Text)))
+	}
+	refresh := func(want int) {
+		t.Helper()
+		if n, err := s.refreshRoles(ctx, hiddenModel, "r1", table); err != nil || n != want {
+			t.Fatalf("wrote %d want %d: %v", n, want, err)
+		}
+	}
+	check := func(q string) {
+		t.Helper()
+		var ok bool
+		if err := s.pool.QueryRow(ctx, q).Scan(&ok); err != nil || !ok {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	refresh(2)
+	check(`SELECT lead >= 0.15 AND lead < 0.2 AND NOT eligible_text FROM jobs.job_roles WHERE job_id=1`)
+	picks := func() string {
+		t.Helper()
+		var result string
+		if err := s.pool.QueryRow(ctx, `SELECT json_agg(ROW(labels,best,gap,job_level) ORDER BY job_id)::text
+			FROM jobs.job_roles`).Scan(&result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	raw := picks()
+	exec(`UPDATE jobs.job_roles SET lead=0.3,best='backend',labels='{backend}',table_version='previous'`)
+	refresh(2)
+	refresh(0)
+	table.Version = "next"
+	refresh(2)
+	refresh(0)
+	if got := picks(); got != raw {
+		t.Fatalf("changed picks, gap or level: %s want %s", got, raw)
+	}
+	check(`SELECT bool_and(table_version='next') FROM jobs.job_roles`)
+	check(`SELECT lead=0.2 AND eligible_text FROM jobs.job_roles WHERE job_id=1`)
+	check(`SELECT lead<0 AND best='none' AND labels IS NULL AND NOT eligible_text FROM jobs.job_roles WHERE job_id=2`)
+	exec(`UPDATE jobs.jobs SET description='invalid'::bytea WHERE id=1`)
+	refresh(1)
+	check(`SELECT lead=-1 AND best='none' AND labels IS NULL AND NOT eligible_text FROM jobs.job_roles WHERE job_id=1`)
+	refresh(0)
 }
