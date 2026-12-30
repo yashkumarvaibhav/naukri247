@@ -881,12 +881,17 @@ function readCrawlStatus(slot: Slot | undefined) {
   return typeof value?.running === "boolean" && typeof value.paused === "boolean" ? value : null;
 }
 
-function runningLabel(status: Record<string, unknown>): string {
+function runningCountLabel(status: Record<string, unknown>): string | null {
   const done = numVal(status.currentBoardsDone);
   const total = numVal(status.boardsTotal);
   return done !== null && total !== null && total > 0 && done <= total
-    ? `Running · ${COUNTS.format(done)} of ${COUNTS.format(total)} boards`
-    : "Running";
+    ? `${COUNTS.format(done)} of ${COUNTS.format(total)} boards`
+    : null;
+}
+
+function runningLabel(status: Record<string, unknown>): string {
+  const count = runningCountLabel(status);
+  return count !== null ? `Running · ${count}` : "Running";
 }
 
 function dashboardHtml(
@@ -925,9 +930,10 @@ function dashboardHtml(
   const nextCrawl = nextScheduledCrawlIst(summary?.crawlScheduleIst, now);
   const paused = crawlStatus?.paused === true;
   const running = crawlStatus?.running === true;
+  const runningCount = running && crawlStatus ? runningCountLabel(crawlStatus) : null;
   const thirdCardTitle = running || paused || !crawlStatus ? "Crawl status" : nextCrawl ? "Next scheduled crawl" : "Last crawl ended";
   const thirdCardValue = !crawlStatus ? "Status unavailable"
-    : running ? runningLabel(crawlStatus)
+    : running ? "Running"
     : paused ? "Paused"
     : nextCrawl ?? (summary?.lastRunEndedAt ? formatIstTime(summary.lastRunEndedAt) : shortTime(latestRun?.finishedAt)) ?? "—";
   const thirdCardNote = !crawlStatus ? "Live crawl status could not be loaded"
@@ -1005,7 +1011,7 @@ function dashboardHtml(
     <div class="adm-grid-3">
       <div class="adm-card"><p class="adm-lbl">Published jobs</p><p class="adm-num">${esc(publishedJobs)}</p><p class="adm-lbl">Open on the site now</p></div>
       <div class="adm-card"><p class="adm-lbl">Verified accounts</p><p class="adm-num">${esc(verifiedAccts)}</p><p class="adm-lbl">${new7 !== null ? `<span class="adm-card-ok-num">+${new7}</span> in the last 7 days · owner not counted` : "Owner not counted"}</p></div>
-      <div class="adm-card"><p class="adm-lbl">${esc(thirdCardTitle)}</p><p class="adm-num${running || !crawlStatus ? " sm" : ""}">${esc(thirdCardValue)}</p><p class="adm-lbl">${esc(thirdCardNote)}</p></div>
+      <div class="adm-card adm-crawl-card"><p class="adm-lbl">${esc(thirdCardTitle)}</p><p class="adm-num${!crawlStatus ? " sm" : ""}${runningCount !== null ? " has-count" : ""} adm-crawl-state">${esc(thirdCardValue)}</p>${runningCount !== null ? `<p class="adm-lbl adm-crawl-count">${esc(runningCount)}</p>` : ""}<p class="adm-lbl">${esc(thirdCardNote)}</p></div>
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:16px">
       ${lastCrawlCard}
@@ -2826,11 +2832,11 @@ function renderRunsSection(statusSlot: Slot | undefined, runsSlot: Slot | undefi
     return `<tr>
       <td><a href="/admin/sections/runs?run=${esc(id)}" data-admin-section="runs" data-admin-query="run=${esc(id)}" class="adm-mono">#${esc(id)}</a></td>
       <td>${esc(when(item.startedAt))}</td>
-      <td class="adm-mono">${esc(durationLabel(item.startedAt, item.finishedAt))}</td>
-      <td class="adm-mono${fails > 0 ? " adm-card-warn-num" : ""}" style="${fails > 0 ? "font-weight:600" : "color:var(--muted)"}">${fails}</td>
-      <td class="adm-mono adm-card-ok-num">+${COUNTS.format(nw)}</td>
-      <td class="adm-mono">${COUNTS.format(upd)}</td>
-      <td class="adm-mono" style="color:var(--muted)">${COUNTS.format(cls)}</td>
+      <td class="adm-mono"><span class="adm-cell-label">Took</span>${esc(durationLabel(item.startedAt, item.finishedAt))}</td>
+      <td class="adm-mono${fails > 0 ? " adm-card-warn-num" : ""}" style="${fails > 0 ? "font-weight:600" : "color:var(--muted)"}"><span class="adm-cell-label">Failed</span>${fails}</td>
+      <td class="adm-mono adm-card-ok-num"><span class="adm-cell-label">New</span>+${COUNTS.format(nw)}</td>
+      <td class="adm-mono"><span class="adm-cell-label">Updated</span>${COUNTS.format(upd)}</td>
+      <td class="adm-mono" style="color:var(--muted)"><span class="adm-cell-label">Closed</span>${COUNTS.format(cls)}</td>
       <td>${stateChip(item.status)}</td>
     </tr>`;
   }).join("");
@@ -2838,7 +2844,7 @@ function renderRunsSection(statusSlot: Slot | undefined, runsSlot: Slot | undefi
   return `<p class="adm-eb">CRAWL</p>
     <h1 class="adm-h1">Progress and runs</h1>
     <p class="adm-lead">${esc(scheduleLine)}Requests you make here wait for the crawler to pick them up.</p>
-    ${st === null ? degradedBlock("Live crawl status", "runs") : `<section class="adm-card" style="display:flex;flex-wrap:wrap;gap:20px;align-items:center;justify-content:space-between;padding:22px 24px;margin-bottom:28px">
+    ${st === null ? `<div style="margin-bottom:28px">${degradedBlock("Live crawl status", "runs")}</div>` : `<section class="adm-card" style="display:flex;flex-wrap:wrap;gap:20px;align-items:center;justify-content:space-between;padding:22px 24px;margin-bottom:28px">
       <div>
         <p class="adm-h2">${esc(stateHeading)}</p>
         <p class="adm-lbl" style="margin-top:4px">${paused ? "Scheduled crawls are paused" : "Scheduled crawls are on"}</p>

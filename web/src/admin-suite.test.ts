@@ -504,7 +504,10 @@ test("board failures, dashboard, runs and run detail agree when a run has no cra
   const runs = await decideAdmin({ section: "runs", fragment: false, query: new URLSearchParams(), now: NOW, read: reader(unrecordedRoutes) });
   assert.equal(runs.kind, "page");
   if (runs.kind === "page") {
-    assert.match(runs.main, /#124[\s\S]*?adm-card-warn-num[^>]*>1<\/td>/);
+    assert.match(runs.main, /#124[\s\S]*?adm-card-warn-num[^>]*><span class="adm-cell-label">Failed<\/span>1<\/td>/);
+    for (const label of ["Took", "Failed", "New", "Updated", "Closed"]) {
+      assert.match(runs.main, new RegExp(`<span class="adm-cell-label">${label}</span>`));
+    }
   }
 
   const runDetail124 = await decideAdmin({ section: "runs", fragment: false, query: new URLSearchParams("run=124"), now: NOW, read: reader(unrecordedRoutes) });
@@ -833,20 +836,36 @@ test("crawl progress keeps the saved trial separate on runs and overview", async
   for (const section of ["runs", "dashboard"]) {
     for (const currentBoardsDone of [0, 143]) {
       const html = await render({ ...trial, currentBoardsDone }, section);
-      assert.ok(html.includes(`Running · ${currentBoardsDone} of 3,000 boards`));
-      assert.doesNotMatch(html, /Running · 5 of/);
+      if (section === "dashboard") {
+        assert.match(html, /<p class="adm-num has-count adm-crawl-state">Running<\/p><p class="adm-lbl adm-crawl-count">/);
+        assert.ok(html.includes(`<p class="adm-lbl adm-crawl-count">${currentBoardsDone} of 3,000 boards</p>`));
+        assert.doesNotMatch(html, /Running ·/);
+      } else {
+        assert.ok(html.includes(`Running · ${currentBoardsDone} of 3,000 boards`));
+        assert.doesNotMatch(html, /Running · 5 of/);
+      }
     }
     for (const status of [trial, { ...trial, currentBoardsDone: null }]) {
       const html = await render(status, section);
       assert.match(html, />Running</);
       assert.doesNotMatch(html, /Running ·/);
+      assert.doesNotMatch(html, /adm-crawl-count/);
     }
     const previousFull = await render({ ...trial, boardsDone: 3000, currentBoardsDone: 1 }, section);
-    assert.match(previousFull, /Running · 1 of 3,000 boards/);
-    assert.doesNotMatch(previousFull, /Running · 3,000/);
+    if (section === "dashboard") {
+      assert.match(previousFull, /<p class="adm-num has-count adm-crawl-state">Running<\/p><p class="adm-lbl adm-crawl-count">1 of 3,000 boards<\/p>/);
+      assert.doesNotMatch(previousFull, /3,000 of|Running ·/);
+    } else {
+      assert.match(previousFull, /Running · 1 of 3,000 boards/);
+      assert.doesNotMatch(previousFull, /Running · 3,000/);
+    }
     const failed = await render(null, section);
     assert.doesNotMatch(failed, /Idle ·|running on schedule|Running ·/);
-    assert.match(failed, /Live crawl status|Status unavailable/);
+    if (section === "dashboard") {
+      assert.match(failed, /<p class="adm-num sm adm-crawl-state">Status unavailable<\/p>/);
+    } else {
+      assert.match(failed, /margin-bottom:28px"><section class="adm-card" data-admin-degraded="1">[\s\S]*Live crawl status/);
+    }
   }
   const first = await render({ ...trial, lastFinishedAt: null, currentBoardsDone: null });
   assert.doesNotMatch(first, /Last finished run|Running ·/);
