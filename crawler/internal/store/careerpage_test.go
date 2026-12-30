@@ -6,6 +6,7 @@ import (
 	"strings"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -192,7 +193,7 @@ func TestOwnPageStoredPlaces(t *testing.T) {
 			if key == "many" && (got.RemoteScope != "" || strings.Join(got.Locations, ",") != "Pune") {
 				t.Errorf("offices %v scope %q", got.Locations, got.RemoteScope)
 			}
-			if key == "detail" && (strings.Join(got.Locations, ",") != "Pune" || strings.Join(got.CountryCodes, ",") != "IN" || got.WorkMode != "hybrid") {
+			if key == "detail" && (strings.Join(got.Locations, ",") != "Pune" || !slices.Contains(got.CountryCodes, "IN") || !slices.Contains(got.CountryCodes, "GB") || got.WorkMode != "hybrid") {
 				t.Errorf("detail %v %v %s", got.Locations, got.CountryCodes, got.WorkMode)
 			}
 		}

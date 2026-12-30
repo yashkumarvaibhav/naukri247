@@ -6,7 +6,13 @@
 `e1f10a60aaf2ebc9294ac7f832cbdcc18411759f`, [run 52642056031, crawler / crawl](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52642056031/job/162906028327).
 `TestOwnPageKnownPlaces` at run_test.go:1623 kept foreign, fresh_restriction and cut
 as remote_worldwide and dropped worldwide, offices and full_prefix as drop_location.
-Fix ready for CI. No wait for the remaining job.
+Pushed the fix immediately. The previous store job was cancelled.
+
+`3f0e250f9711fad8e91a1481a95ca0b223749550`, [run 52642622129, crawler / store](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52642622129/job/162908056750).
+Five checks passed including crawl. TestOwnPageStoredPlaces reported
+`detail [Pune] [IN GB] hybrid` on both passes at careerpage_test.go:196.
+The assertion incorrectly required IN alone despite the London office.
+Now require both countries, the detail city and hybrid mode. CI pending.
 
 ### Original place-scope branch
 
