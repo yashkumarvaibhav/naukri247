@@ -22,6 +22,8 @@ type Source struct {
 	// Known matches the last proven list signature, including cached exclusions.
 	Known      func(*platform.Posting) bool
 	TakeDetail func() bool
+	// Recheck defers a previously rejected signature until after new and changed links.
+	Recheck func(signature string) bool
 }
 
 func (s Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board) (platform.Result, error) {
@@ -149,6 +151,36 @@ func (s Source) links(b platform.Board, body []byte, get loader) (platform.Resul
 	queued := map[string]bool{b.Token: true}
 	seen := map[string]bool{}
 	total, attempts := 0, 0
+	type candidate struct {
+		posting  platform.Posting
+		fromSlug bool
+	}
+	var rechecks []candidate
+	readDetail := func(p platform.Posting, fromSlug bool) error {
+		if attempts >= MaxDetails || s.TakeDetail != nil && !s.TakeDetail() {
+			out.Truncated = true
+			return nil
+		}
+		attempts++
+		detail, err := get(p.ApplyURL)
+		if err != nil {
+			var status *httpclient.StatusError
+			if errors.As(err, &status) && (status.Status == 404 || status.Status == 410) || errors.Is(err, ErrMissingFile) {
+				out.Truncated = true
+				return nil
+			}
+			if httpclient.JobTransportCategory(err) != "" {
+				return fmt.Errorf("%w: %w", platform.ErrDetailRead, err)
+			}
+			return err
+		}
+		if !proveDetail(&p, detail, fromSlug) {
+			out.Truncated = true
+			return nil
+		}
+		out.Postings = append(out.Postings, p)
+		return nil
+	}
 	for i := 0; i < len(pages); i++ {
 		raw := pages[i]
 		if i > 0 {
@@ -185,32 +217,21 @@ func (s Source) links(b platform.Board, body []byte, get loader) (platform.Resul
 				continue
 			}
 			seen[p.SourceJobID] = true
-			if s.Known != nil && s.Known(&p) {
+			if s.Recheck != nil && s.Recheck(p.ListSignature) {
+				rechecks = append(rechecks, candidate{p, list.fromSlug[p.SourceJobID]})
+			} else if s.Known != nil && s.Known(&p) {
 				p.NeedsDetail = true // reuse the stored body in the crawl pipeline
-			} else {
-				if attempts >= MaxDetails || s.TakeDetail != nil && !s.TakeDetail() {
-					out.Truncated = true
-					continue
-				}
-				attempts++
-				detail, err := get(p.ApplyURL)
-				if err != nil {
-					var status *httpclient.StatusError
-					if errors.As(err, &status) && (status.Status == 404 || status.Status == 410) || errors.Is(err, ErrMissingFile) {
-						out.Truncated = true
-						continue
-					}
-					if httpclient.JobTransportCategory(err) != "" {
-						return platform.Result{}, fmt.Errorf("%w: %w", platform.ErrDetailRead, err)
-					}
-					return platform.Result{}, err
-				}
-				if !proveDetail(&p, detail, list.fromSlug[p.SourceJobID]) {
-					out.Truncated = true
-					continue
-				}
+				out.Postings = append(out.Postings, p)
+			} else if err := readDetail(p, list.fromSlug[p.SourceJobID]); err != nil {
+				return platform.Result{}, err
 			}
-			out.Postings = append(out.Postings, p)
+		}
+	}
+	// A new arrival may be on the last list page. Reuse the same employer
+	// counter and proof requirements for any remaining slots.
+	for _, c := range rechecks {
+		if err := readDetail(c.posting, c.fromSlug); err != nil {
+			return platform.Result{}, err
 		}
 	}
 	if len(out.Postings) == 0 && len(seen) > 0 {

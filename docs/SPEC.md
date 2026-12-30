@@ -631,10 +631,13 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   **no location at all** from an India-based company are kept with `location_unknown = true` (see SF-6).
   **Place scope (rules v8).** Evaluate each listed place independently, including `/;|`
   alternatives inside one combined place field. **A label beside an address** adds an
-  eligible place only when it pairs India with a known Indian city (including in a list
-  of country–city offices), or explicitly offers remote work across APAC/Asia beside
-  an office in that region. A remote flag counts, including for a region followed by
-  a list of member countries. A worker restriction or exclusion still governs. Otherwise
+  eligible place when it pairs India with a known Indian city in either order (including
+  in a list of country–city offices), explicitly offers remote work in India or worldwide
+  (`Remote (India)`, `Remote - India`, `Remote (Global)`, `Remote - Worldwide`), or offers
+  APAC/Asia remote work beside an office in that region. For regional offers a remote
+  flag counts, including for a region followed by a list of member countries.
+  “Anywhere” beside an address does not establish worldwide scope. A worker restriction
+  or exclusion still governs. Otherwise
   keep the address fields together and prefer them over conflicting display text.
   Split free text only when each part has independent
   place or scope evidence. Building numbers, N/A, work modes, TS/SCI and weak town/state
@@ -679,6 +682,14 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   even when the list signature is unchanged. On failed refresh retain prior scope. Apply this
   rule in crawl, technical witness verification, published reclassification preview and hold planning.
   After a `filter.RulesVersion` bump, re-read each board without If-None-Match until a complete list commits.
+  A list refresh alone cannot re-evaluate a detail-only location. Track the rules version
+  on each location exclusion separately. A legacy or older mark needs one fresh detail
+  decision even if a stored list signature matches. Give new and changed jobs priority
+  within the existing 40-link and 300-enterprise company limits. Leave deferred marks
+  pending. Commit each new decision with the board observation, even on a partial list.
+  Clear a recovered mark and reuse the existing source and job ID. A confirmed foreign
+  job stays marked for the current version. Keep non-location marks and the normal
+  SuccessFactors checks of published jobs independent of this recovery.
 - **CR-6 Tech classifier — two domains, multi-label sub-domains (D-033, `docs/TAXONOMY.md`):** keep jobs in
   **Software & IT** and/or **Chips & Electronics**; tag each kept job with one or more sub-domains from the taxonomy
   (e.g. `ai_ml` + `full_stack`, or `data_science` alone). Drop the taxonomy's Excluded list (non-software,

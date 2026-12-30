@@ -8,6 +8,10 @@ import (
 
 var residence = regexp.MustCompile(`\b(?:residents?|residency|residence|reside|residing)\b`)
 
+// The delimiter separates a work mode from its scope. Require the whole
+// label so that company names and country-qualified offers do not match.
+var remoteOfficeLabel = regexp.MustCompile(`^remote\s*(?:[-–—]\s*(india|global|worldwide)|\(\s*(india|global|worldwide)\s*\))$`)
+
 // Only a complete job location can add scope beside a foreign office. Keep
 // the label separate so that a remote requirement in the address cannot
 // turn a bare region into an offer to work anywhere in that region.
@@ -22,7 +26,8 @@ func labelBesideOffice(loc Loc, country string, s *signal) bool {
 	if label == "" {
 		label = strings.ToLower(strings.TrimSpace(loc.City))
 	}
-	if !asiaRegion.MatchString(label) && !containsTerm(label, "india") {
+	offer := remoteOfficeLabel.MatchString(label)
+	if !offer && !asiaRegion.MatchString(label) && !containsTerm(label, "india") {
 		return false
 	}
 	address := placeText(Loc{City: loc.City, Region: loc.Region})
@@ -34,7 +39,17 @@ func labelBesideOffice(loc Loc, country string, s *signal) bool {
 	if scopeLimit.MatchString(full) || excludesIndia.MatchString(full) || residence.MatchString(full) || clearance.MatchString(text) {
 		return false
 	}
-	if cities := indiaOffices(label); len(cities) > 0 {
+	if offer {
+		// A separate worker requirement is not a head-office address.
+		if address != label && (hasRemoteWord(address) || countryLimit.MatchString(normalizePlace(address))) {
+			return false
+		}
+		s.scope = 2
+		if containsTerm(label, "india") {
+			s.countries["IN"] = true
+			s.scope = 4
+		}
+	} else if cities := indiaOffices(label); len(cities) > 0 {
 		// The address confirms the very same town in a foreign country.
 		if country != "" && slices.Contains(cities, IndiaCity(loc.City)) {
 			return false
@@ -69,6 +84,11 @@ var officePair = regexp.MustCompile(`^([\p{L} .]+?)\s*[-–—]\s*([\p{L} .’'-
 func indiaOffices(label string) []string {
 	if !containsTerm(label, "india") {
 		return nil
+	}
+	if town, suffix, ok := strings.Cut(label, ","); ok && strings.TrimSpace(suffix) == "india" {
+		if city := IndiaCity(town); city != "" {
+			return []string{city}
+		}
 	}
 	if name, ok := strings.CutPrefix(normalizePlace(label), "india "); ok && !strings.ContainsAny(label, "/;|") {
 		if city := IndiaCity(name); city != "" {

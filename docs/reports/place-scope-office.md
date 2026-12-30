@@ -7,10 +7,41 @@ A version bump bypasses the list validator but legacy location marks and
 matching stored signatures can still prevent detail reads. Added synthetic
 reader, budget and PostgreSQL publication regressions first.
 
-Complete on `task/place-scope-office`. Final code and tests
+### Follow-up failure evidence
+
+Tests-first `e018222c7351247b700f6f774da70e6dc880318c`,
+[52780595046, crawler / crawl 163368193847](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52780595046/job/163368193847).
+At place_office_test.go:189 and 195 all five new positive labels returned
+`drop_location` for both employer settings. At place_marks_test.go:68 the links
+reader never scheduled the old mark and converted a non-place mark to a place
+mark. At line 101 the second enterprise pass read no details and retained
+`location:sig0`. The separate PostgreSQL job
+[52780595046, crawler / store 163368193792](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52780595046/job/163368193792)
+failed TestPlaceMarkRecovery for both readers. At place_marks_test.go:147
+each first partial pass reported `reads=0/0 published=false/false`, with two
+list entries, no details and zero restored jobs.
+
+| Ashby label with Austin, Texas, USA | 8fb7edc9 | Follow-up |
+|---|---|---|
+| Remote (India) | Drop | Remote India |
+| Remote - India | Drop | Remote India |
+| Noida, India | Drop | Noida, IN |
+| Remote (Global) | Drop | Remote worldwide |
+| Remote - Worldwide | Drop | Remote worldwide |
+| India Gate, Little India, India sales, excluding India (four separate labels) | Drop | Drop |
+| Anywhere | Drop | Drop |
+| Global - Remote North America | Drop | Drop |
+| Remote - Worldwide Plaza, Global Software Company, Worldwide Services (three separate labels) | Drop | Drop |
+| Remote (Global) excluding India | Drop | Drop |
+| Remote (India) - US only | Drop | Drop |
+| Remote - Worldwide, must reside in USA | Drop | Drop |
+
+## Original office fix at 8fb7edc9
+
+Original code and tests
 `6473ae70779ad056e6bf813bebd5e3f9fb7272f6` passed all six checks in
 [crawler (task) 52778032804](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52778032804).
-The last commit changes only this report. No CI failures remain open.
+Commit `8fb7edc9` recorded those results.
 
 ### First failing run
 
@@ -134,7 +165,9 @@ on the corrected implementation.
   back to its top-level country. That country still precedes inferred text.
 * `RulesVersion` advances from 7 to 8. The existing check in `crawl/run.go`
   withholds the ETag for an older version until a complete board list commits.
-  The scheduled refresh handles this without a new request path or migration.
+  This only refreshes lists. Under the original implementation an unchanged
+  location mark could still block an own-page read indefinitely. See the
+  follow-up for the correction.
   Existing list, detail and source-specific admission limits remain in force.
 
 ### Second failing run
@@ -170,7 +203,7 @@ PR, merge or release. No existing test expectations changed. The city and
 regional vocabularies are finite. The number of live postings affected remains
 unknown. A future release and successful refresh are needed for stored boards.
 
-### Final Actions evidence
+### Original Actions evidence
 
 Ran `gh run watch 52778032804 --interval 25 --exit-status` and verified
 `gh run view 52778032804 --json headBranch,headSha,status,conclusion,workflowName,url,jobs`
@@ -188,7 +221,7 @@ against the code SHA above. All six jobs completed successfully.
 Actions reported the existing Node.js 20 deprecation warning for checkout
 and setup-go. Workflows were left unchanged.
 
-### Merge compatibility
+### Original merge compatibility
 
 After `git fetch --no-tags origin main task/dates-legacy`, both
 `git merge-tree --write-tree --name-only origin/main HEAD` and
