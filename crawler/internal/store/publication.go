@@ -237,8 +237,9 @@ func planPublication(ctx context.Context, db heldQuery, rows []PublicationRow) e
 		return err
 	}
 	requireBulkProof(rows, threshold)
-	key := func(at *time.Time, f *platform.DateFact) string {
-		if at != nil && f != nil && f.Creation {
+	key := func(at *time.Time, f *platform.DateFact, first time.Time) string {
+		// Match creation_day_counts even when a split restored an earlier discovery.
+		if at != nil && f != nil && f.Creation && (!at.After(first) || f.Precision == "day" && !laterDay(at, first)) {
 			return at.In(indiaDay).Format(time.DateOnly)
 		}
 		return ""
@@ -247,10 +248,10 @@ func planPublication(ctx context.Context, db heldQuery, rows []PublicationRow) e
 	// window. No unbounded history is returned to the preview process.
 	days := make([]string, 0, 2*len(rows))
 	for _, r := range rows {
-		if day := key(r.Stored, r.StoredFact); day != "" {
+		if day := key(r.Stored, r.StoredFact, r.FirstSeen); day != "" {
 			days = append(days, day)
 		}
-		if day := key(r.Proposed, r.Fact); day != "" && r.Eligible() {
+		if day := key(r.Proposed, r.Fact, r.FirstSeen); day != "" && r.Eligible() {
 			days = append(days, day)
 		}
 	}
@@ -274,8 +275,8 @@ func planPublication(ctx context.Context, db heldQuery, rows []PublicationRow) e
 	}
 	for _, r := range rows {
 		if r.Eligible() {
-			counts[key(r.Stored, r.StoredFact)]--
-			counts[key(r.Proposed, r.Fact)]++
+			counts[key(r.Stored, r.StoredFact, r.FirstSeen)]--
+			counts[key(r.Proposed, r.Fact, r.FirstSeen)]++
 		}
 	}
 	for i := range rows {
@@ -291,7 +292,7 @@ func planPublication(ctx context.Context, db heldQuery, rows []PublicationRow) e
 		if f != nil {
 			r.EffectiveKind = f.Kind
 		}
-		day := key(at, f)
+		day := key(at, f, r.FirstSeen)
 		r.CreationCluster = day != "" && counts[day] >= threshold
 		if r.PartialList && day != "" {
 			r.CreationVotes = counts[day]

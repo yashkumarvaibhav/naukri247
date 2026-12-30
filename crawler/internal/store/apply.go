@@ -349,6 +349,13 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 	}
 	sourceDate, sourceFact := p.PostedAt, p.DateFact
 	p.PostedAt, p.DateFact = chooseDate(ex.PostedAt, p.comparedFact(ex.PostedAt, ex.JobFact), sourceDate, sourceFact)
+	// A matching Lever source can have a private creation proof while a
+	// sibling disputes it. Leave attribution of that raw canonical stamp
+	// to 048's all-link check, even on an unchanged or omitted clock.
+	if ex.JobFact == nil && ex.PostedAt != nil && sameDate(ex.PostedAt, sourceDate) &&
+		sourceFact != nil && sourceFact.Creation && sourceFact.Source == "lever.createdAt" {
+		p.DateFact = nil
+	}
 	if !p.HasPlain && p.ExtractionVersion > 0 {
 		if p.Title != ex.Title || p.StoredExtractionVersion != ex.Version || ex.Version < p.ExtractionVersion {
 			facts, err := reextractPosting(p.Title, p.JobType, ex.Desc, p.Details)

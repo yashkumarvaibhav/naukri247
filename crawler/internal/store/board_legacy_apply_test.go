@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
 )
 
 func TestLegacyLeverApply(t *testing.T) {
@@ -139,6 +140,11 @@ func TestLiveCreationSplitClock(t *testing.T) {
 				}
 				if err != nil || !intact || votes != want || clustered != wantCluster || eligible != wantEligible {
 					t.Errorf("want votes/cluster/eligible %d/%d/%d got %d/%d/%d intact=%t err=%v", want, wantCluster, wantEligible, votes, clustered, eligible, intact, err)
+				}
+				b := seed.Board{Company: "Cutover", Domain: "cutover.test", Platform: platform.Lever, Token: "sibling"}
+				rows, err := s.StoredPublication(t.Context(), b, 6, 0, 1, false)
+				if err != nil || len(rows) != 1 || rows[0].CreationCluster != (!late && want >= 5) {
+					t.Errorf("moved source preview disagrees with discovery: %v %v", rows, err)
 				}
 				s.SetPreDeleteHook(func(context.Context, []Snapshot) error { return nil })
 				if a, b := applyQuill(t, s, in), applyQuill(t, s, in); a.Expired != 0 || b.Expired != 1 {
