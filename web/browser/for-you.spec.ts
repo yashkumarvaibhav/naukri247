@@ -664,6 +664,7 @@ test("For you shows the check note and excludes unchecked roles from its match c
       const result = await response;
       expect(result.status()).toBe(200);
       const { jobs } = await result.json() as { jobs: { slug: string; lastCheckedAt: string }[] };
+      expect(jobs).toHaveLength(2);
       for (const id of ["9001", "9002"] as const) {
         expect(jobs.find(job => job.slug === id)?.lastCheckedAt).toBe(seed[id]);
       }

@@ -8,6 +8,10 @@ the code is and which tests prove it. Auditors check it against the code._
 [Integration report](reports/posting-dates-candidate.md) · CR-7/8/9, LJ-14, MA-9.
 `TestReaderRecovery/{freshteam,zohorecruit}/absolute` exercises publication batch
 apply, one-row undo, repeat preview and recovery on the combined migrations.
+The follow-up accepts 048 or later in the shared history check. ConfirmationProbe
+and broadReadyPublicationBudget isolate confirmation with explicit posting facts.
+checkUnprovenWorkdayLink checks the raw stamp losing eligibility and rank.
+The connected For you case also verifies the response count at midnight.
 At `5576cd95`, crawler 52640932545 completed the upgrade and reader
 checks but both shared studies stopped at the 048 maximum-version assertion.
 API 52640932500 failed ordinaryConfirmationParity and broadReadyPublicationBudget

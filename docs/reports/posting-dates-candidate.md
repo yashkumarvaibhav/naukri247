@@ -2,6 +2,19 @@
 
 ## Progress
 
+2026-12-30 · Test-only follow-up from b37955fe. The two failures below
+reproduce the outdated fixture assumptions. Combined Actions verification pending.
+The shared studies now accept max(version) >= 048 with the original historical
+checks intact. The small and broad fixtures give dated synthetic jobs explicit
+jsonld.datePosted instants with India dates. Generated broad rows use their
+insert clock for discovery so the newest instants cannot postdate discovery.
+Both layouts still compare every position directly. A separate case checks
+the newer legacy stamp on 100001 first, then its demotion behind 100003
+after a bare Workday link. The connected browser checks the two returned
+matches as well as the two displayed cards on both sides of midnight.
+
+### Original candidate
+
 2026-12-30 · Starting at d9387efb (contains b040d921), merged the six
 pinned commits with git merge --no-ff in order. Only TRACEABILITY conflicted.
 Kept both sections in all four conflicts. All three Actions runs used
@@ -12,7 +25,7 @@ passed preview and release-gate-probe. Both landing-only jobs skipped by design.
 failed in API suites and fresh schema migrations. The connected browser checks
 were skipped. [Crawler 52640932545, store 162902266604](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52640932545/job/162902266604)
 failed only the shared studies. Build, crawl, samples, lint and other passed.
-Shared preview currently expects the highest recorded version to be 048
+The original shared preview expected the highest recorded version to be 048
 after Migrate, although this candidate also installs 049.
 
 | Second parent | Merge |
@@ -33,7 +46,7 @@ exactly one row, recheck the original NULL dates and preview again before
 ordinary recovery. No product edits beyond the merges. Push the whole stack
 together so all three task workflow path filters see their changes.
 
-## Store evidence
+## Original store evidence
 
 Store finished in 736.321 seconds without a timeout. The separate
 [samples job 162902266846](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52640932545/job/162902266846)
@@ -47,7 +60,7 @@ shared_preview_test.go:160 requires max(version) = '048' after all
 migrations. That conjunct is false with 049 installed. The compound
 failure cannot independently establish the history counts or contents.
 The 047 setup ran. Later review, stale response, apply and undo assertions
-remain unverified on this SHA. The no-fix scope leaves that predicate intact.
+remain unverified on this SHA. The initial run left that predicate intact.
 
 The nonverbose store command completed with only these failures. On that
 basis the Freshteam and Zoho Recruit apply/undo paths, cutover checks below,
@@ -83,7 +96,7 @@ Actions database. There are no individual success timings for those tests.
   reverse unrelated legacy writes or downgrade the schema. No live downgrade
   or release was attempted.
 
-## API failures and measurements
+## Original API failures and measurements
 
 [Surefire artifact 18195167908](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52640932500/artifacts/18195167908)
 on the code SHA above. Maven reported 383 tests, 2 failures, 0 errors and
