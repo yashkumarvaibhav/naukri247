@@ -1,6 +1,12 @@
 # Combined posting dates candidate
 
 ## Progress
+API 52657584215 accounts 162957665581 (f35d651c), artifact 18201434273.
+64 matching and three arithmetic tests passed. Control 17 ms, delayed 825 ms
+rejected at factor 1. Reference 30.1923405 ms. CI formatter split one temporary
+probe signature. Remove that probe now that both comparisons are captured.
+Next collect every limit together, still at factor 1.
+
 Red bb8a067e6f585441c19b6d40c3d303664b1cc04c · API 52656316510 accounts
 162953517070, Surefire 18201624060. Both SearchTimingTest cases failed
 (fixed 1.0, no rejection). Ready 1631.5 and combined +44 missed too.

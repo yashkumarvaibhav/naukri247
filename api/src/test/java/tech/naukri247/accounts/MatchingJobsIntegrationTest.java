@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.function.Executable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -77,6 +78,14 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   @Autowired Meaning meaning;
   @Autowired JobVectors vectors;
   final Map<String, Long> companies = new HashMap<>();
+
+  // Each test has its own instance. Report every missed budget after all its samples.
+  private final List<Executable> budgets = new ArrayList<>();
+
+  @AfterEach
+  void verifySearchBudgets() {
+    assertAll(budgets);
+  }
 
   @BeforeEach
   void resetClock() {
@@ -1714,7 +1723,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             {"experienceMin":null,"experienceMax":null,"locations":[],"roles":[],"jobTypes":[],
              "workModes":[],"remoteIndia":false,"showMore":true}
             """);
-    SearchTiming.reference(db, "ready100k");
+    var timing = SearchTiming.measure(db, "ready100k");
     var report = java.nio.file.Path.of("target/surefire-reports/publication-room.txt");
     var result = new StringBuilder();
     result.append(
@@ -1746,6 +1755,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     }
     var sorted = times.stream().sorted().toList();
     double median = (sorted.get(1) + sorted.get(2)) / 2.0;
+    budgets.add(() -> timing.check("ready100k", times, median, 1500, true));
+    budgets.add(() -> timing.check("ready100k MA-9", times, median, 3000, false));
     result.append("\nready_ms=").append(times).append(" median_ms=").append(median);
     result
         .append("\ncalling_thread_allocated_bytes_for_four=")
@@ -1798,10 +1809,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     checkBroadSources(confirmation, existing);
     checkConfirmationPlan(readyPlan, 1);
     checkConfirmationPlan(ordinary.lines(), 2);
-    // A ready timing miss must fail the test without hiding mixed-source ordering.
-    assertAll(
-        () -> assertTrue(median <= 1500, "broad ready first page median " + median + " ms"),
-        () -> compareOrdinaryPlans(confirmation.s(), user, ordinary.sql(), where, ids, filters));
+    compareOrdinaryPlans(confirmation.s(), user, ordinary.sql(), where, ids, filters);
     new CandidateTransferProbe(db, matchingRead, where, ordinary.sql(), user, ids)
         .measure(confirmation.s(), () -> matchingJobs.search(user, filters, null));
   }
@@ -1821,7 +1829,6 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     try (var probe = new ConfirmationProbe(s)) {
       for (boolean mixed : List.of(false, true)) {
         if (mixed) ConfirmationProbe.addBoards(s);
-        else compareDateCost(probe, user, filters, where, sql);
         out.append("mixed=").append(mixed).append('\n');
         probe.select(true);
         var expected = ConfirmationProbe.read(s, " ORDER BY id");
@@ -1886,7 +1893,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         assertEquals(ids, ordered);
         out.append("equal_positions=").append(ids.size()).append('\n');
         if (mixed) {
-          SearchTiming.reference(db, "mixed100k");
+          var timing = SearchTiming.measure(db, "mixed100k");
+          var times = new ArrayList<Long>();
           var pages = new ArrayList<MatchingJobs.Page>();
           var memory =
               (com.sun.management.ThreadMXBean)
@@ -1896,7 +1904,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             clock.advance(Duration.ofSeconds(61));
             long start = System.nanoTime();
             var page = matchingJobs.search(user, filters, null);
-            out.append("mixed_service_ms=").append(millisSince(start)).append('\n');
+            times.add(millisSince(start));
+            out.append("mixed_service_ms=").append(times.getLast()).append('\n');
             assertEquals(ids.size(), page.snapshotCount());
             assertFalse(page.narrowed());
             assertNotNull(page.next());
@@ -1906,6 +1915,9 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
           out.append("calling_thread_allocated_bytes_for_four=")
               .append(memory.getCurrentThreadAllocatedBytes() - allocated)
               .append('\n');
+          var sorted = times.stream().sorted().toList();
+          double median = (sorted.get(1) + sorted.get(2)) / 2.0;
+          budgets.add(() -> timing.check("mixed100k", times, median, 3000, false));
           checkMixedPages(probe, user, filters, pages);
           out.append("mixed full cards and cursor chains matched 040 + ready x4\n");
         }
@@ -1916,54 +1928,6 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       java.nio.file.Files.writeString(report, out);
     }
     assertTrue(scans.isEmpty(), "per-candidate board scans or sorts " + scans);
-  }
-
-  // Hold Java scoring and card retrieval fixed. Only the broad ranking scan and
-  // confirmation view change. Use the same public projection as main cbcfadb1.
-  private void compareDateCost(
-      ConfirmationProbe probe, long user, JsonNode filters, MatchingJobsRead.Where where, String sql)
-      throws Exception {
-    int start = sql.indexOf("SELECT id,locations,experience_min,experience_max,posting,");
-    String columns =
-        sql.substring(start, sql.indexOf(",CASE WHEN evidence.key_id", start))
-            .replace(",posting,", ",posted_at AS posting,");
-    for (boolean ready : List.of(true, false)) {
-      matchingRead.configureReady(ready ? "on" : "off");
-      String view = ready ? "jobs.published_ready_matching_jobs" : "jobs.published_matching_jobs";
-      String main =
-          columns
-              + (ready ? "" : ",max(id) OVER () AS highest_id")
-              + " FROM "
-              + view
-              + where.sql
-              + " ORDER BY listed_at DESC, id DESC LIMIT ?";
-      var before = new ArrayList<Long>();
-      var after = new ArrayList<Long>();
-      try {
-        for (int round = -1; round < 4; round++) {
-          for (boolean old : List.of(round % 2 == 0, round % 2 != 0)) {
-            probe.select(old);
-            clock.advance(Duration.ofSeconds(61));
-            if (old) SqlGate.mainScan.set(main);
-            try (var scan = SqlGate.counter(old ? main : "WITH publication_keys AS MATERIALIZED")) {
-              long began = System.nanoTime();
-              var result = matchingJobs.search(user, filters, null);
-              long elapsed = millisSince(began);
-              assertEquals(1, scan.seen());
-              assertEquals(100_000, result.snapshotCount());
-              assertEquals(Jobs.PAGE, result.jobs().size());
-              if (round >= 0) (old ? before : after).add(elapsed);
-            } finally {
-              SqlGate.mainScan.remove();
-            }
-          }
-        }
-        System.out.printf("Date cost ready=%s main_ms=%s branch_ms=%s%n", ready, before, after);
-      } finally {
-        matchingRead.configureReady("off");
-        probe.select(false);
-      }
-    }
   }
 
   // Follow every installed cursor before a fifth search can evict the oldest snapshot.
@@ -2179,7 +2143,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       List<Long> readyIds)
       throws Exception {
     matchingRead.configureReady("off");
-    SearchTiming.reference(db, "ordinary100k");
+    var timing = SearchTiming.measure(db, "ordinary100k");
     var times = new ArrayList<Long>();
     var memory =
         (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
@@ -2211,6 +2175,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertFalse(batch.narrowed());
     assertEquals(readyIds, ids);
     var plans = new StringBuilder();
+    budgets.add(() -> timing.check("ordinary100k", times, median, 3000, false));
     plans.append("ordinary_ms=").append(times).append(" median_ms=").append(median);
     plans.append(" calling_thread_allocated_bytes_for_four=").append(bytes);
     plans.append("\n4 candidate statements, both pages and all 100000 positions match ready\n");
@@ -2392,11 +2357,12 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         search(
             "\"experienceMin\":null,\"experienceMax\":null,\"locations\":[],\"remoteIndia\":false",
             null);
+    var timing = SearchTiming.measure(db, "20k");
     long start = System.nanoTime();
-    SearchTiming.reference(db, "20k");
-    start = System.nanoTime();
     var broad = page(person, request);
-    report.append(" broad_page_ms=").append(millisSince(start));
+    long broadMs = millisSince(start);
+    budgets.add(() -> timing.check("ordinary20k", broadMs, broadMs, 800, false));
+    report.append(" broad_page_ms=").append(broadMs);
     java.nio.file.Files.writeString(timings, report);
     assertEquals(true, broad.get("narrowed"));
     assertEquals(FIXTURE_CAP, ((Number) broad.get("snapshotCount")).intValue());
@@ -2406,7 +2372,9 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       matchingRead.configureReady("on");
       start = System.nanoTime();
       var ready = page(person, request);
-      report.append(" ready_page_ms=").append(millisSince(start));
+      long readyMs = millisSince(start);
+      budgets.add(() -> timing.check("ready20k", readyMs, readyMs, 800, false));
+      report.append(" ready_page_ms=").append(readyMs);
       assertEquals(slugs(broad), slugs(ready));
     } finally {
       matchingRead.configureReady("off");
@@ -3953,7 +3921,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     save(person, 0, "Go");
     var rule = meaning.rule();
     int[] percent = new int[2];
-    SearchTiming.reference(db, "meaning");
+    var timing = SearchTiming.measure(db, "meaning");
     for (int round = 0; round < 12; round++) {
       clock.advance(Duration.ofSeconds(61));
       boolean active = round % 2 == 1;
@@ -3998,7 +3966,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     Collections.sort(off);
     Collections.sort(on);
     report("For you with 20,000 jobs, ms: off %s, on %s", off, on);
-    assertTrue(on.getFirst() - off.getFirst() < 100, "off " + off + " on " + on);
+    long extra = on.getFirst() - off.getFirst();
+    budgets.add(() -> timing.check("meaning", List.of(off, on), extra, 100, false));
     measureRolePages(person, filters);
     measureCombinedPages(person);
   }
@@ -4019,7 +3988,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     var off = new ArrayList<Long>();
     var on = new ArrayList<Long>();
     int plain = 0;
-    SearchTiming.reference(db, "roles");
+    var timing = SearchTiming.measure(db, "roles");
     for (int round = 0; round < 14; round++) {
       clock.advance(Duration.ofSeconds(61));
       boolean active = round % 2 == 1;
@@ -4034,7 +4003,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     }
     long extra = Collections.min(on) - Collections.min(off);
     System.out.println("ROLE LABELS For you 20000 ms off " + off + " on " + on + " extra " + extra);
-    assertTrue(extra <= 25, "extra " + extra + " ms");
+    budgets.add(() -> timing.check("roles", List.of(off, on), extra, 25, true));
   }
 
   private void measureCombinedPages(User person) throws Exception {
@@ -4055,7 +4024,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         "\"experienceMin\":0,\"experienceMax\":1,\"locations\":[],\"remoteIndia\":false";
     var off = new ArrayList<Long>();
     var on = new ArrayList<Long>();
-    SearchTiming.reference(db, "combined");
+    var timing = SearchTiming.measure(db, "combined");
     for (int round = 0; round < 14; round++) {
       clock.advance(Duration.ofSeconds(61));
       boolean active = round % 2 == 1;
@@ -4076,10 +4045,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     }
     long extra = Collections.min(on) - Collections.min(off);
     System.out.println("SCORING 2 For you 20000 ms off " + off + " on " + on + " extra " + extra);
-    assertAll(
-        () -> assertTrue(extra <= 40, "extra " + extra + " ms"),
-        () -> measureJudgePages(person, filters),
-        RankingParityTest::measureRankingLoop);
+    budgets.add(() -> timing.check("combined", List.of(off, on), extra, 40, true));
+    assertAll(() -> measureJudgePages(person, filters), RankingParityTest::measureRankingLoop);
   }
 
   /** Keep MA-14 active for both arms. Page 16 crosses the 300 remaining Strong jobs. */
@@ -4128,7 +4095,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       var firstOn = new ArrayList<Long>();
       var laterOff = new ArrayList<Long>();
       var laterOn = new ArrayList<Long>();
-      SearchTiming.reference(db, "judge");
+      var timing = SearchTiming.measure(db, "judge");
       for (int round = 0; round < 14; round++) {
         clock.advance(Duration.ofSeconds(61));
         boolean active = round % 2 == 1;
@@ -4162,8 +4129,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       long extraLater = Collections.min(laterOn) - Collections.min(laterOff);
       report("JUDGE 20000/400/100 page 1 ms off %s on %s extra %d", firstOff, firstOn, extraFirst);
       report("JUDGE 20000/400/100 page 16 ms off %s on %s extra %d", laterOff, laterOn, extraLater);
-      assertTrue(extraFirst <= 20, "first page extra " + extraFirst + " ms");
-      assertTrue(extraLater <= 20, "page 16 extra " + extraLater + " ms");
+      budgets.add(() -> timing.check("judge1", List.of(firstOff, firstOn), extraFirst, 20, true));
+      budgets.add(() -> timing.check("judge16", List.of(laterOff, laterOn), extraLater, 20, true));
     }
   }
 

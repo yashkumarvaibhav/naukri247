@@ -30,7 +30,7 @@ record SearchTiming(double measured, double normal) {
     return value;
   }
 
-  static double reference(JdbcTemplate db, String group) {
+  static SearchTiming measure(JdbcTemplate db, String group) {
     var java = new ArrayList<Double>();
     var sql = new ArrayList<Double>();
     var totals = new ArrayList<Double>();
@@ -54,6 +54,7 @@ record SearchTiming(double measured, double normal) {
     System.out.printf(
         "reference %s java_ms=%s sql_ms=%s totals_ms=%s median_ms=%s%n",
         group, java, sql, totals, median);
-    return median;
+    // Calibration only. Keep every original limit until three runs are available.
+    return new SearchTiming(median, median);
   }
 }

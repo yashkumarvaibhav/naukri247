@@ -124,9 +124,6 @@ final class SqlGate implements AutoCloseable {
     assertTrue(open.await(PATIENCE, TimeUnit.NANOSECONDS), "never opened: " + part);
   }
 
-  // One-off diagnostic only, scoped to the synchronous search on this thread.
-  static final ThreadLocal<String> mainScan = new ThreadLocal<>();
-
   static DataSource watch(DataSource source) {
     return new DelegatingDataSource(source) {
       @Override
@@ -154,12 +151,6 @@ final class SqlGate implements AutoCloseable {
               if (name.equals("equals")) return self == args[0];
               if (name.equals("getConnection")) return owner;
               String text = args != null && args[0] instanceof String first ? first : prepared;
-              if (name.equals("prepareStatement")
-                  && mainScan.get() != null
-                  && text.startsWith("WITH publication_keys AS MATERIALIZED")) {
-                text = mainScan.get();
-                args[0] = text;
-              }
               boolean runs = name.startsWith("execute") && text != null;
               if (runs) pass(text, false, owner);
               Object result;
