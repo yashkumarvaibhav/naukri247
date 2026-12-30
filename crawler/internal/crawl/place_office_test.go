@@ -108,6 +108,8 @@ func TestReaderOfficeScope(t *testing.T) {
 			<input type="hidden" id="jobs" value='[{"id":"123","Posting_Title":"Engineer","City":"Hyderabad","Country":"Pakistan"}]'>`, "drop"},
 		{platform.CareerPage, platform.Board{Token: "https://fern.test/openings.json", Tenant: "https://fern.test/jobs", Site: "json"},
 			`[{"id":"1","title":"Software Engineer","location":"India (Noida)","country":"USA","description":"Build software tools","url":"/jobs/1"}]`, "Noida"},
+		{platform.CareerPage, platform.Board{Token: "https://fern.test/openings.json", Tenant: "https://fern.test/jobs", Site: "json"},
+			`[{"id":"1","title":"Software Engineer","country":"USA","description":"Location: Pune","url":"/jobs/1"}]`, "drop"},
 		{platform.Oracle, platform.Board{Token: "fern.fa.oraclecloud.com", Site: "CX_1"},
 			`{"items":[{"locationsFacet":[{"Name":"India","Id":42}],"SelectedLocationsFacet":"42","TotalJobsCount":1,"requisitionList":[{"Id":123,"Title":"Engineer","PrimaryLocation":"India (Noida)","PrimaryLocationCountry":"US"}]}]}`, "Noida"},
 	} {
@@ -154,6 +156,14 @@ func TestOfficeLabelBoundaries(t *testing.T) {
 		{"Remote APAC or Australia", "Sydney", "AU", true, "drop"},
 		{"APAC, Australia, France", "Sydney", "AU", true, "drop"},
 		{"India - Pune, Germany - Frankfurt, excluding India", "Frankfurt", "DE", false, "drop"},
+		{"APAC, Australia, India, Japan", "Sydney", "AU", true, "apac"},
+		{"APAC, Remote: Australia, Japan", "Sydney", "AU", true, "drop"},
+		{"Remote - APAC", "Residents of Australia", "AU", true, "drop"},
+		{"India (Kochi)", "Kochi", "JP", false, "drop"},
+		{"APAC", "", "", false, "drop"},
+		{"Remote - Japan - APAC", "", "", false, "drop"},
+		{"Remote, Europe Remote, Global", "", "", false, "drop"},
+		{"Anywhere in France, Belgium, Spain", "", "", false, "drop"},
 	} {
 		t.Run(tc.label, func(t *testing.T) {
 			body := fmt.Sprintf(`{"jobs":[{"id":"1","title":"Engineer","location":%q,"isRemote":%t,"address":{"postalAddress":{"addressLocality":%q,"addressCountry":%q}}}]}`, tc.label, tc.remote, tc.city, tc.country)
