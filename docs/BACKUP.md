@@ -157,6 +157,17 @@ fails the script says so — drop it by hand. A sha256 mismatch stops before any
 and PASS line (no data) in the ops log. The same backup + `psql` restore is the path for moving to Oracle or any new
 PostgreSQL 18 (restore, then recreate roles/grants with `ops/api-role.sql`).
 
+### Restoring the jobs catalogue
+
+The nightly app-only drill skips this step. For a jobs restore, pause crawls,
+apply migrations through 050 before the first board write, and let the load
+commit before refreshing planner statistics on the restored jobs, sources and
+ready matching tables. A concurrent sample can see occupied pages but zero
+committed jobs. Run `naukri247 check-matching` with the updated crawler.
+If incomplete or different, review the counts, run `naukri247 check-matching --apply`
+and recheck for zero differences and `complete=true` before enabling ready reads.
+See the [restore measurements](reports/matching-lookup.md).
+
 ## Alerts
 
 | Event | Message | Where |

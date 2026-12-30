@@ -3,6 +3,17 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Matching lookup · 2026-12-30
+
+MA-6, LJ-11, MA-9 · [Migration 050 and CheckMatching](reports/matching-lookup.md).
+043 failed in store 162935894872 at df5f7673. At 32cfc9eb crawler
+52661753129 and API 52661753141 passed. Crawler 52663891991 passed again
+with the fixed employer up to 16,000 jobs. TestMatchingLookupInserts and
+TestMatchingLookupBatches verify typed equality, both deadlines, duplicate
+keys and repair. TestMatchingLookupUpgrade verifies 047 through 050,
+interruption, ACLs, relation locks, repeat and rollback. TestMatchingLookupScope
+compares the untouched SQL with 043. Final test cleanup checks pending.
+
 ## Combined posting dates candidate · 2026-12-30
 MA-14 · SearchTimingTest.combinedUsesTheLargerAllowanceAndScalesOnlyTheFixedPart
 exercises both arms of the approved combined scoring budget.
@@ -47,6 +58,26 @@ At `5576cd95`, crawler 52640932545 completed the upgrade and reader
 checks but both shared studies stopped at the 048 maximum-version assertion.
 API 52640932500 failed ordinaryConfirmationParity and broadReadyPublicationBudget
 on order. Scoring and grant checks passed. Web 52640932562 passed.
+
+## Board insert plans · 2026-12-30
+
+CR-7/8/9, MA-9 · [Insert plans and proposed migration](reports/posting-dates-writer-guard.md#progress).
+The 400-job seed exposed a 043 matching plan on both 047 and 048.
+No runtime changes to 048, 043 or the writer.
+At `62dbb26c7cf14b221ab7d3154374b301f084e56f`,
+[crawler 52645476490](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52645476490)
+passed. [API 52645476498](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52645476498/job/162917531820)
+passed the Java suite but failed the mobile profile browser deadline.
+The two-workflow gate and the production fix remain open.
+[Per-insert timings and nested plans](reports/posting-dates-writer-guard-evidence.txt).
+
+| Evidence | Result |
+|---|---|
+| 52633074212 and 52635366631 | Baselines, 30,000 sources and the concurrent statistics snapshot |
+| 232f7509 / 52637288385 | Both versions timed out in refresh_matching on job 129 |
+| 52639716242 | The subsequent broad comparison also stalled |
+| d9fc9714 / 52643878417 | Real nested 7,056-loop control and successful test-only singleton proposal |
+| `TestMatchingLookupProposal` | Exercises 400 pairs and compares all typed rows with bad estimates in a disposable schema. Original `TestCompanyLadderCost/ReextractWithVectors` still uses unchanged 043. |
 
 ## Lever discovery after a source move · 2026-12-30
 

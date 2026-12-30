@@ -2,6 +2,249 @@
 
 ## Progress
 
+### Board inserts · 2026-12-30
+
+**Status at `62dbb26c7cf14b221ab7d3154374b301f084e56f`.**
+[Crawler 52645476490 passed](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52645476490).
+[API 52645476498 failed](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52645476498/job/162917531820)
+in a mobile profile test. The two-workflow gate remains open.
+The [049 proposal](#proposed-separate-migration-049) is tested in isolation only.
+
+**Reproduced in 043 on both 047 and 048.** No change to live migrations.
+The deadline fires in the matching refresh, which runs on both inserts
+when the confirmation marker is absent. The new date capture does not
+run on job insertion. Dropping the 048 creation-day index in a disposable
+fixture did not prevent the failure.
+
+Started at `dbb9af34fe88d2b51d1f9f72a1a9c90d96bac7b5`.
+[52625273213](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52625273213/job/162849823470)
+at `af76a90e1d71988c649709cf8725fe6dc1035b7e` and
+[52623428326](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52623428326/job/162843463598)
+at `7bebd23146cdea31c09d6e29e77d5caacb43a487` both timed out in
+crawler / store after 24m56s in ReextractWithVectors at apply.go:653.
+Their stacks show the source upsert. Neither historical run captured
+the plan or statistics at that moment. The observed six versus zero
+timeouts do not establish that 048 is necessary for the fault.
+
+[Saved insert timings and two full nested plans](posting-dates-writer-guard-evidence.txt)
+include the last completed eight-page control and a 400th candidate
+source insert. The negative control uses fewer rows per page, so compare
+the repeated work and completion status rather than computing a speedup
+from those two times.
+
+#### Controlled statistics
+
+[52633074212, store 162876036741](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52633074212/job/162876036741)
+at `a3e47d2d587c8fd8a35e027f0680b23cadd99eab` passed all 24 cases.
+Each 048 case calls `vectorBoard(t,w,400)` once. The 047 control replays
+the paired job inserts and source upserts in one transaction with the
+same arguments except for remapped keys and the absent date_fact column.
+It does not replay unrelated ApplyBoard work. Each case starts from
+a fresh migration fixture and reset. The controls analyze before loading
+the board. The small fixture retains 40 rows or truncates them again.
+Autovacuum off refers to jobs, job_sources and ready_matching. Enabled
+does not establish that a worker actually ran.
+
+Seconds summed over 400 job and 400 source calls, including driver and
+tracing overhead. The maximum single call across 19,200 was 19.476 ms.
+
+| Statistics before new board | 047 off | 048 off | 047 on | 048 on |
+|---|---:|---:|---:|---:|
+| No manual analysis | 0.937 | 0.976 | 0.910 | 1.000 |
+| Empty | 1.043 | 1.120 | 1.037 | 1.122 |
+| 40 retained | 2.129 | 2.211 | 2.083 | 2.198 |
+| 40 then truncate | 4.081 | 4.222 | 4.020 | 4.119 |
+| Empty sources only | 0.909 | 0.985 | — | — |
+| Empty jobs only | 1.039 | 1.147 | — | — |
+| 30,000 analyzed | 3.905 | 4.065 | — | — |
+| 30,000 loaded without analysis | 3.933 | 4.090 | — | — |
+
+#### Collecting statistics while the transaction is open
+
+[52635366631, store 162883682443](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52635366631/job/162883682443)
+at `4a40814a7680147d666d7776bd2ea871136536eb` isolated the timing.
+After 100 pairs a second session saw zero committed jobs on seven
+occupied pages. The writer saw its own growing table. In 043,
+`wanted` reads `jobs.matching_expected WHERE id=ANY(affected)`.
+The ID restriction reached one jobs scan. Other aliases of jobs
+were joined by filtering. PostgreSQL estimated one row for j_2,
+got 400 and scanned j_3 400 times, reading 400 rows each time.
+The j_4 scan also ran 400 times and discarded 399 rows each time.
+The actual source refresh hit 22,918 shared buffers on both versions.
+When analyzed empty before the load, the tables had zero pages too.
+That 048 refresh at row 400 took 0.786 ms with 165 shared hits.
+
+| Statement | Call 100 ms | 200 | 300 | 400 | Nested refresh at 400 ms |
+|---|---:|---:|---:|---:|---:|
+| 047 job | 0.676 | 18.380 | 38.711 | 66.038 | 64.393 |
+| 047 source | 0.730 | 18.567 | 39.373 | 67.304 | 65.392 |
+| 048 job | 0.950 | 18.885 | 38.928 | 65.758 | 64.184 |
+| 048 source | 0.988 | 19.102 | 39.273 | 67.150 | 65.094 |
+
+**Failing regression.** [52637288385, crawler / store 162890089701](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52637288385/job/162890089701)
+at `232f7509e2a9afbebffae0f7eb78cdd58d642538` failed
+`TestBoardWritePlans`. With background maintenance disabled, collecting
+jobs statistics alone after 128 pairs recorded zero rows on eight pages.
+The very next job insert exceeded 200 ms on both versions. PostgreSQL
+reported SQLSTATE 57014 inside `jobs.refresh_matching()` line 110,
+the 043 `WITH wanted` statement. The 160 and 240 checkpoints failed
+similarly. The page sweep stopped at job 122 even without the 048 index.
+Source statistics alone completed all 400 pairs. These are observed
+page counts on this data and PostgreSQL version, not general thresholds.
+The timed-out statement cannot emit its own completed auto_explain plan.
+
+#### Where the risk applies
+
+* **Analyzed catalogue.** On 30,000 committed synthetic jobs and sources,
+  adding one 400-job board used jobs_pkey and job_sources_job. The 048
+  source refresh at row 400 took 0.156 ms. The zero-visible-row condition
+  did not hold. Board size alone did not reproduce it.
+* **First large board.** A single transaction after a reset can expose
+  pages before any rows commit. A concurrent statistics sample can
+  trigger the bad plan even without 048. With a last_checked_backfill
+  marker, 043 returns early on job insertion and normally defers a new
+  unconfirmed source to confirmation. The measurements above exercise
+  the marker-absent path. Other writes can still refresh matching.
+* **Restore.** A bulk load of 30,000 committed rows without analysis
+  also used indexed lookups (0.142 ms). A restore into empty tables
+  that overlaps statistics collection and one-key refreshes can meet
+  the failing conditions. This simulates data and statistics states,
+  not a physical backup restore. No live database was inspected.
+
+#### Proposal experiment
+
+[52639716242, crawler / store 162898197828](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52639716242/job/162898197828)
+at `d76f483912b0e5d62018339d317acf321f4e49ad` finished the proposed
+400-pair writer in the jobs sweep. The test then stalled until the
+25-minute package deadline in the separate unbounded CheckMatching
+comparison (board_write_plan_test.go:200, ready_matching.go:49).
+The writer session deadline did not cover this second connection.
+The next probe bounded both sessions and compared all 400 rows by key.
+It retained ordinary full comparisons before and after a 20-row update.
+The broad check under pathological statistics remains a separate issue.
+
+[52643878417, store 162912125626](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52643878417/job/162912125626)
+at `d9fc97148dd9a42a90a556cfb365f6eb632ff627` passed. For the negative
+controls only, fillfactor 20 exposed eight pages early enough to capture
+a completed slow plan within the 200 ms statement deadline. Both controls
+stopped on job 85 in 043. At source 84 on 048, j_2 returned 84 jobs,
+j_3 returned 84 on each of 84 loops, and j_4 ran 7,056 times. This was a
+single affected ID. The refresh took 192.392 ms with 228,464 shared hits.
+The 047 source refresh took 193.326 ms. This confirms growing work
+inside a nested loop. The historical CI runs lack the telemetry to
+attribute the statistics snapshot to a particular background worker.
+
+#### Proposed separate migration 049
+
+Leave 043 intact. In a new migration, replace the definition of
+`jobs.refresh_matching()` with its 043 definition changing only the
+body of `wanted AS MATERIALIZED` to the following. Preserve SECURITY
+DEFINER, the fixed search path, ACLs, advisory lock, transition tables,
+the backfill checks and the unchanged compare/delete/returning logic.
+
+```sql
+SELECT * FROM jobs.matching_expected WHERE cardinality(affected)=1 AND id=affected[1]
+UNION ALL
+SELECT * FROM jobs.matching_expected WHERE cardinality(affected)<>1 AND id=ANY(affected)
+```
+
+The array is produced by array_agg. A singleton now supplies equality
+across the joins. The alternatives are mutually exclusive. At 400 on
+048 with the original density and the snapshot at 128, the source
+refresh used one scan of j_5 and three single-loop index scans on the
+scalar ID. The array branch was never executed. It took 0.442 ms with
+116 shared hits. All 400 pairs finished on 047 and 048 with the same
+200 ms statement and 35 s transaction limits. On 048 all 400 typed
+rows agreed with matching_expected, including both deadlines, at
+snapshots 100, 128 and 240. Full comparisons before and after a
+20-row edit passed under ordinary statistics with and without the proposal.
+
+The final focused `TestMatchingLookupProposal` runs the 128 checkpoint
+against a disposable copy only. Its ANALYZE on a second connection
+induces the fault condition. No change to the original ladder test or
+any limit. The 048 diff is explanatory comments only. No executable
+migration or production writer has changed. Before shipping a follow-up,
+check multi-key refreshes, broad comparison and repair under these
+statistics, plus the full matching, role, rollback and cost suites with
+the new migration actually installed.
+
+#### Final code checks
+
+[Crawler 52645476490](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52645476490)
+passed all six jobs at `62dbb26c7cf14b221ab7d3154374b301f084e56f`.
+[Store](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52645476490/job/162917531972)
+finished in 514.711 s with the isolated proposal and existing date,
+matching, preview, vote, expiry, undo, role and cost tests. The verbose
+[samples job](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52645476490/job/162917532075)
+reported ReextractWithVectors passing in 7.14 s. Its re-extraction
+comparison measured 587 ms without the vector trigger and 638 ms with
+it. Those two numbers do not measure the insert phase.
+
+[API reports 18196678209](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52645476498/artifacts/18196678209)
+on that SHA contain 376 tests, no failures, errors or skips. I read
+the Surefire XML and publication reports from
+`gh api repos/{owner}/{repo}/actions/artifacts/18196678209/zip`.
+Confirmation was active with 100,003 synthetic sources and 100,000
+current deadlines. Both paths agreed at all 100,000 positions. The
+four-call medians were 1,086 ms ready and 3,351.5 ms ordinary. The
+ordinary median exceeded the MA-9 three-second target. The broad
+companion executed in 257.811 ms. One and twenty IDs took 0.349 and
+0.610 ms. These are single-run read measurements on the existing
+migration set. They do not measure a deployed fix.
+
+**API workflow failure.** [52645476498, api / accounts 162917531820](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52645476498/job/162917531820)
+failed on `62dbb26c7cf14b221ab7d3154374b301f084e56f` in the production
+Worker connected browser step. The mobile-360 experienced profile
+scenario at `web/browser/profile.spec.ts:34` exceeded 30,000 ms.
+The log lists the final attachment `16-revoked-scrubbed` and gives
+no failing store statement. This step reported 231 passed, 12 skipped
+and one failure. The test also ran earlier in the connected suite.
+The evidence does not establish what consumed the browser deadline.
+No profile code, workflow, timeout or migration behavior changed.
+The store proposal runs in a separate crawler test database. No rerun
+or push just to restart CI was made. The evidence-only follow-up is
+outside the task workflow path filters.
+
+#### Reproducing the insert measurements
+
+All execution used the existing Actions PostgreSQL 18 service and
+`go test -timeout=25m -race ./internal/store`. The samples job also ran
+the original vector test with its usual verbose filter. The diagnostic
+commits preserve the independent experiments. Use `git show` to inspect
+their harnesses without changing branches. The service logs retain
+the individual microsecond arrays and last sampled plans for each case.
+The timings include client overhead. auto_explain used nested statements,
+ANALYZE, BUFFERS and TIMING OFF. At the failed checkpoint PostgreSQL
+also logged the statement and the PL/pgSQL function line.
+
+```sh
+git show a3e47d2d:crawler/internal/store/board_write_plan_test.go
+git show 4a40814a:crawler/internal/store/board_write_plan_test.go
+git show 232f7509:crawler/internal/store/board_write_plan_test.go
+git show d9fc9714:crawler/internal/store/board_write_plan_test.go
+gh api repos/{owner}/{repo}/actions/jobs/162890089701/logs | grep -A15 'ERROR:  canceling statement due to statement timeout' | head -16
+gh api repos/{owner}/{repo}/actions/jobs/162912125626/logs | grep -E 'LOG:  (BOARD|NESTED) '
+```
+
+I matched runs to their head SHAs with `gh run list` and `gh run view`,
+then used numeric watches and read the corresponding job logs.
+
+```sh
+gh run watch 52633074212 --interval 25 --exit-status
+gh run watch 52635366631 --interval 30 --exit-status
+gh run watch 52637288385 --interval 30 --exit-status
+gh run watch 52639716242 --interval 30 --exit-status
+gh run watch 52639716242 --interval 25 --exit-status
+gh run watch 52643878417 --interval 25 --exit-status
+gh run watch 52645476490 --interval 25 --exit-status
+gh run watch 52645476498 --interval 25 --exit-status
+```
+
+The second watch of 52639716242 resumed observation after an interruption.
+No reruns, local tests, live data, operational changes or release.
+
+### Earlier discovery checks
+
 **Discovery-only restore fixed.** [Crawler 52625085746](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52625085746)
 and [API 52625085730](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52625085730)
 passed on `df031c4391d934161b4b57019281dfe0f6d139c2`, including
