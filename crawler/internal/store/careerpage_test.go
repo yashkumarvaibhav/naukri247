@@ -189,6 +189,9 @@ func TestOwnPageStoredPlaces(t *testing.T) {
 			if got.ListSignature != row.ListSignature || got.GeoRejected != tc.reject || got.RawLocation != string(raw[:min(len(raw), 2048)]) {
 				t.Errorf("%s signature match %v rejected %v raw bytes %d", key, got.ListSignature == row.ListSignature, got.GeoRejected, len(got.RawLocation))
 			}
+			if key == "many" && (got.RemoteScope != "" || strings.Join(got.Locations, ",") != "Pune") {
+				t.Errorf("offices %v scope %q", got.Locations, got.RemoteScope)
+			}
 			if key == "detail" && (strings.Join(got.Locations, ",") != "Pune" || strings.Join(got.CountryCodes, ",") != "IN" || got.WorkMode != "hybrid") {
 				t.Errorf("detail %v %v %s", got.Locations, got.CountryCodes, got.WorkMode)
 			}

@@ -2,7 +2,11 @@
 
 ## Progress
 
-2026-12-30 · `task/own-page-places` from `698a59d4`. Added failing-first crawl and PostgreSQL cases for unchanged own-page places. CI pending.
+2026-12-30 · `task/own-page-places` from `698a59d4`. Failing-first commit
+`e1f10a60aaf2ebc9294ac7f832cbdcc18411759f`, [run 52642056031, crawler / crawl](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52642056031/job/162906028327).
+`TestOwnPageKnownPlaces` at run_test.go:1623 kept foreign, fresh_restriction and cut
+as remote_worldwide and dropped worldwide, offices and full_prefix as drop_location.
+Fix ready for CI. No wait for the remaining job.
 
 ### Original place-scope branch
 
@@ -14,7 +18,7 @@ The 96 new comparisons bring the total to 404, with 319 matches and
 85 intended differences from `b040d921`. RulesVersion stays at 7.
 The last commit records verification in this report only.
 
-No open filter failures. The existing own-page limitation below remains.
+No open filter failures. The own-page follow-up is recorded below.
 The wording tests use synthetic labels and a finite region vocabulary.
 No live replay, PR, merge or release.
 
@@ -57,8 +61,7 @@ The comparison passed with 239 unchanged outcomes and 69 intended differences.
 `TestStateContext` and `TestTownStateContext` passed unchanged. RulesVersion remains 7.
 The follow-up report commit changes documentation only.
 
-No filter test or CI failure remains open. The unchanged own-page limitation below
-still applies. Place recognition uses a finite vocabulary. This comparison measures
+No filter test or CI failure remains open. The unchanged own-page limitation was still open at that revision. Place recognition uses a finite vocabulary. This comparison measures
 synthetic cases only. No live replay, release, merge or PR.
 
 ### Review history
@@ -212,31 +215,30 @@ selection. A rejected stored source goes through remember and
 `crawler/internal/crawl/convert.go:107` (scopeUpdate replaces geography).
 The filter performs no I/O. Existing list and detail budgets still apply.
 
-### Own-page unchanged listing (code-path review)
+### Own-page unchanged listings
 
-In `crawl/run.go:824–842`, `ownPage.Known` clears the list row's places when the stored
-list signature matches, then rebuilds `p.Locations` from derived fields only:
-`Remote ` + `SourceInfo.RemoteScope`, each string in `SourceInfo.Locations` (canonical
-cities), and each `SourceInfo.CountryCodes` entry. `Workplace` is restored from
-`WorkMode`. No title change.
+For careerpage links with a matching stored signature, `KnownSources` reads
+`COALESCE(s.raw_location, '')` in the board query. `ownPage.Known` prefers
+the untouched list locations. Without those, it splits the stored wording on
+` | `, trims blanks and drops the final part at the PostgreSQL limit of
+2,048 Unicode characters. Even an exactly full final part might be cut.
+A row with neither original wording nor fresh places keeps the previous
+derived-scope fallback. The crawler cannot reconstruct missing words.
 
-Still available for that re-check: derived remote scope, canonical cities, country codes,
-and work mode from `KnownSources`. The crawl also writes joined list place text into
-`jobs.job_sources.raw_location` via `ApplyInput.RawLocations` (`run.go` ~1040–1046,
-`store/apply.go`), including rejected rows.
+Stored cities and country codes supplement the list, and the saved work mode
+survives description reuse. A previous worldwide classification cannot override
+“Anywhere in UK”. Kept rows use the new CR-5 result. Unchanged reads skip
+writing reconstructed locations back to `raw_location`, including on rejection.
+A new or changed entry still goes through the existing detail proof.
+RulesVersion stays at 7. No additional query, page or detail request.
 
-Lost on the unchanged own-page path: the original list wording (for example
-“Anywhere in UK”, a building name, or a slash-separated foreign office).
-`KnownSources` does not load `raw_location`, and `ownPage.Known` discards the fresh list
-`Locations` before CR-5 runs. A stored “Remote worldwide” alone cannot reveal that
-restriction.
-
-Smallest safe follow-up outside the filter (not done here): load `raw_location` into
-`SourceInfo` in `KnownSources`, and in `ownPage.Known` prefer that original text (or the
-untouched list `Locations`) when re-running CR-5, while still merging any detail-only
-Indian cities/country codes that the list never carried. If a row has no raw text and the
-list was already overwritten, the filter cannot recover the restriction. No live job,
-database, or production verification.
+`TestOwnPageKnownPlaces` exercises the callback and CR-5, including a fresh
+restriction, detail-only city and country, and complete prefixes at the limit.
+`TestOwnPageStoredPlaces` seeds six synthetic rows using the reader's list
+signatures, then checks two loopback crawls against disposable CI PostgreSQL.
+It checks the UK restriction, worldwide scope, detail-only Pune and hybrid mode,
+separate offices, a multibyte cut ending in “Anywhere”, and a legacy NULL.
+Each pass must fetch just the list apart from robots checks.
 
 ## Verification
 
