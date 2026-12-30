@@ -6,6 +6,8 @@
 
 Verified DONE and 53 files covering 234 exported jobs. Seven missing boards (28 rows) are separate. First synthetic checks cover exact title-bearing actions, duplicated title and detail anchors, negative responses and a leading arrow on Apply. No employer input in git.
 
+- Red `4ef79fd95041093cd710977a6151d259c12604c4`, [run 52661489667, crawler / other 162970658827](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52661489667/job/162970658827). Both cases in `TestExactCardAddressWhenUnavailable` at line 52 retained SharedApply and the list URL after 503. `TestLeadingArrowApplyProof` at line 100 made zero detail calls. Pushed the fix on those failures per D-266.
+
 ### Part 1
 
 2026-12-30, part 1 on `task/own-job-links` from `c1ce7972`. Matched 1,928 rows to 463 distinct seed tokens. Added synthetic tests first for offline selection, refusal reasons, shared destinations, cold budget, JSON precedence, required details, identity and invalid pages. The saved-page sample is pending. No seed changes or changes to production selection policy.

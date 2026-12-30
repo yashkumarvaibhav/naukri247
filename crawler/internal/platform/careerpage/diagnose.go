@@ -43,7 +43,7 @@ func Diagnose(b platform.Board, body []byte) ([]LinkDecision, error) {
 	if err != nil || nonCareer(root) {
 		return nil, platform.ErrInvalidPortal
 	}
-	cards := pageCards(root, b.Token)
+	cards, extra := pageCards(root, b.Token)
 	parts := sections(root, true, cards)
 	var headings []*html.Node
 	for _, s := range parts[1:] {
@@ -52,7 +52,7 @@ func Diagnose(b platform.Board, body []byte) ([]LinkDecision, error) {
 	near := nearby(root, headings)
 	var rows []LinkDecision
 	attempts := 0
-	Source{}.listCards(parts, b.Token, func(s *section, p platform.Posting) {
+	Source{}.listCards(parts, b.Token, extra, func(s *section, p platform.Posting) {
 		c := s.card
 		r := LinkDecision{ID: p.SourceJobID, Title: p.Title, Candidate: c.link, Reason: "no_link"}
 		shared := c.link == "" && cards[c.heading].link != ""
@@ -74,7 +74,9 @@ func Diagnose(b platform.Board, body []byte) ([]LinkDecision, error) {
 		}
 		for _, n := range nodes {
 			h := linkHint(n, b.Token)
-			if h.Reason == "" {
+			if c.linkOnly && n.Data == "a" && resolve(b.Token, h.Ref) == c.link {
+				h.Reason = "selected"
+			} else if h.Reason == "" {
 				match := findCard(n, b.Token, true)
 				switch {
 				case match.heading == nil || match.heading != c.heading:

@@ -440,9 +440,9 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 	if nonCareer(root) {
 		return out, platform.ErrInvalidPortal
 	}
-	cards := pageCards(root, raw)
+	cards, extra := pageCards(root, raw)
 	parts := sections(root, true, cards)
-	out, pending := src.listCards(parts, raw, nil)
+	out, pending := src.listCards(parts, raw, extra, nil)
 	if err := src.enrichCards(ctx, &out, pending, root, get); err != nil {
 		return platform.Result{}, err
 	}
@@ -456,7 +456,7 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 
 // listCards assigns identities before any optional enrichment. The offline
 // observer sees exactly the surviving sections in reader order.
-func (src Source) listCards(parts []*section, raw string, observe func(*section, platform.Posting)) (platform.Result, []jobCard) {
+func (src Source) listCards(parts []*section, raw string, extra map[*html.Node]jobCard, observe func(*section, platform.Posting)) (platform.Result, []jobCard) {
 	var out platform.Result
 	joinPanels(parts[1:])
 	groupInline(parts[1:])
@@ -517,6 +517,11 @@ func (src Source) listCards(parts []*section, raw string, observe func(*section,
 		// Additional label evidence must not enter grouping or the inline key.
 		p.MergeDate(s.inlineDates)
 		p.ScopedDates = true
+		// A newly supported action cannot change grouping, admission,
+		// truncation, or the primary and collision keys above.
+		if c, ok := extra[s.heading]; ok && s.card.heading == nil && src.canAttach(parts[1:], p, c.link) {
+			s.card = c
+		}
 		if observe != nil {
 			observe(s, p)
 		}

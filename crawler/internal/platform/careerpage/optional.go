@@ -44,6 +44,9 @@ func (s Source) enrichCards(ctx context.Context, out *platform.Result, cards []j
 		if card.optional {
 			kind = "optional-v2"
 		}
+		if card.linkOnly {
+			kind = "link-only-v1"
+		}
 		candidate.ListSignature = decisionSignature(kind, card.link, inline.SourceJobID, visible(card.root), inline.DescriptionPlain)
 		fallback := *inline
 		fallback.ListSignature = digest("inline", candidate.ListSignature)
@@ -65,7 +68,11 @@ func (s Source) enrichCards(ctx context.Context, out *platform.Result, cards []j
 		if err != nil {
 			var redirect *cardRedirect
 			unavailable := !errors.As(err, &redirect) && (!errors.Is(err, errDeferred) || out.DetailStop != nil)
-			s.retainCard(inline, card, unavailable)
+			// A temporary transport failure supplies no detail fields.
+			// Require independent list evidence before exposing the address.
+			address := card.whole || candidate.ApplyURL == card.link &&
+				(serverError(err) || requestTimedOut(err)) && exactAddress(card, *inline)
+			s.retainCard(inline, card, unavailable && address)
 			continue
 		}
 		root, err := parseCareerHTML(body)
@@ -89,6 +96,11 @@ func (s Source) enrichCards(ctx context.Context, out *platform.Result, cards []j
 			if len(inline.DescriptionPlain) > len(candidate.DescriptionPlain) && actionDuties(inline.DescriptionPlain) {
 				candidate.DescriptionPlain = inline.DescriptionPlain
 			}
+			if card.linkOnly {
+				link, sig := candidate.ApplyURL, candidate.ListSignature
+				candidate = *inline
+				candidate.ApplyURL, candidate.SharedApply, candidate.ListSignature = link, false, sig
+			}
 			proved = append(proved, proof{i, candidate, fingerprint})
 		}
 	}
@@ -100,7 +112,7 @@ func (s Source) enrichCards(ctx context.Context, out *platform.Result, cards []j
 	return nil
 }
 
-func (s Source) retainCard(inline *platform.Posting, card jobCard, unavailable bool) {
+func (s Source) retainCard(inline *platform.Posting, card jobCard, useAddress bool) {
 	if s.Retain != nil {
 		old := *inline
 		if s.Retain(&old) && cardURLKey(old.ApplyURL) == cardURLKey(card.link) {
@@ -109,7 +121,7 @@ func (s Source) retainCard(inline *platform.Posting, card jobCard, unavailable b
 			return
 		}
 	}
-	if unavailable && card.whole {
+	if useAddress {
 		inline.ApplyURL, inline.SharedApply = card.link, false
 	}
 }

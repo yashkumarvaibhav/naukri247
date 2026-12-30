@@ -22,6 +22,7 @@ type jobCard struct {
 	link          string
 	optional      bool // Apply action, as opposed to a description link
 	whole         bool
+	linkOnly      bool // supplemental action found after list admission and identity
 	alternate     bool // www variant used for comparison only
 	bounded       bool // complete entry with a known end, including inline content
 }
@@ -110,7 +111,10 @@ func possibleShortTitle(tag, value string, page bool) bool {
 // The smallest common ancestor must contain one action and one title.
 // Never widen the search through another action, or through a list boundary.
 func findCard(a *html.Node, raw string, page bool) jobCard {
-	label := visible(a)
+	return matchCard(a, raw, visible(a), page)
+}
+
+func matchCard(a *html.Node, raw, label string, page bool) jobCard {
 	optional := page && applyButton.MatchString(label)
 	detail := detailButton.MatchString(label) || page && pageDetailButton.MatchString(label)
 	whole := page && !optional && !detail && label != "" && !simple(a)
@@ -232,7 +236,8 @@ func findCard(a *html.Node, raw string, page bool) jobCard {
 	return fallback
 }
 
-func pageCards(root *html.Node, raw string) map[*html.Node]jobCard {
+func pageCards(root *html.Node, raw string) (map[*html.Node]jobCard, map[*html.Node]jobCard) {
+	var extra []jobCard
 	found := map[*html.Node]jobCard{}
 	direct := map[string]string{}
 
@@ -241,7 +246,8 @@ func pageCards(root *html.Node, raw string) map[*html.Node]jobCard {
 			return false
 		}
 		if n.Type == html.ElementNode && n.Data == "a" {
-			if c := findCard(n, raw, true); c.heading != nil {
+			label := visible(n)
+			if c := matchCard(n, raw, label, true); c.heading != nil {
 				if c.link != "" && !c.alternate {
 					direct[cardURLKey(c.link)] = c.link
 				}
@@ -251,6 +257,8 @@ func pageCards(root *html.Node, raw string) map[*html.Node]jobCard {
 				if !ok || old.link == "" && !old.bounded || c.link != "" && (old.link == "" || !c.optional) {
 					found[c.heading] = c
 				}
+			} else if c := arrowAction(n, raw, label); c.link != "" && !c.alternate {
+				extra = append(extra, c)
 			}
 			return false
 		}
@@ -262,7 +270,7 @@ func pageCards(root *html.Node, raw string) map[*html.Node]jobCard {
 			found[h] = c
 		}
 	}
-	return found
+	return found, uniqueActions(root, raw, extra)
 }
 
 // Discard recommendation panels before checking duties, application
