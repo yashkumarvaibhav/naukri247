@@ -3,7 +3,22 @@
 ## Progress
 
 2026-12-30 · Test-only follow-up from b37955fe. The two failures below
-reproduce the outdated fixture assumptions. Combined Actions verification pending.
+reproduce the outdated fixture assumptions. First follow-up SHA
+`e454188997dc4dc0386ed478da2336134ed44148` passed web 52643801374.
+[API 52643801376, accounts 162911868593](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52643801376/job/162911868593)
+failed two timing gates (383 tests, 2 failures, 0 errors). [Artifact 18197695007](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52643801376/artifacts/18197695007)
+shows ordinaryConfirmationParity passed including the Workday demotion.
+Ready 2057, 1770, 1559, 1554 ms gave 1664.5 median against ≤1500 at
+measureBroadReady:1773, preventing the 2,065-board comparison. Ordinary
+3145, 3012, 2994, 3010 gave 3011 median. MA-14 at measureCombinedPages:3993
+was +42 against ≤40 (off 517,530,516,523,557,538 and on 558,559,595,566,584,580).
+MA-12/13/15 deltas +17/+17/+1/0 passed. Connected tests skipped.
+Crawler 52643801394 still running when the new tests were prepared.
+
+Group the unchanged ready assertion and full comparison with assertAll to
+retain both results on a timing failure. Separate the migration and history
+diagnostics and record the verified connected result per theme and clock.
+Combined verification pending.
 The shared studies now accept max(version) >= 048 with the original historical
 checks intact. The small and broad fixtures give dated synthetic jobs explicit
 jsonld.datePosted instants with India dates. Generated broad rows use their

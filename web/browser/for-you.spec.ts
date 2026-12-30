@@ -678,6 +678,7 @@ test("For you shows the check note and excludes unchecked roles from its match c
       await expect(cards).toHaveCount(2);
       await expect(page.locator("[data-match-count]")).toHaveText("2 matches");
       await expect(cards.filter({ hasText: "Unchecked Fixture" })).toHaveCount(0);
+      console.log("LJ-11 checked matches", theme, new Date(read).toISOString(), jobs.length, label);
     }
     console.log("LJ-11 card, detail and For you", JSON.stringify(seed), new Date(read).toISOString(), label);
   }

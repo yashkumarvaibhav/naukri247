@@ -1761,18 +1761,20 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     result.append("\n100000 unique candidates, canonical membership and LJ-14 order verified");
     java.nio.file.Files.writeString(report, result);
     // Separate diagnostics only after all ready measurements and verification.
-    OrdinaryPlan ordinaryPlan;
+    OrdinaryPlan ordinary;
     try {
-      ordinaryPlan = checkOrdinaryPublication(user, filters, first, next, where, ids);
+      ordinary = checkOrdinaryPublication(user, filters, first, next, where, ids);
     } finally {
       checkKeyedPublication();
     }
     checkBroadSources(confirmation, existing);
     checkConfirmationPlan(readyPlan, 1);
-    checkConfirmationPlan(ordinaryPlan.lines(), 2);
-    assertTrue(median <= 1500, "broad ready first page median " + median + " ms");
-    compareOrdinaryPlans(confirmation.s(), user, ordinaryPlan.sql(), where, ids, filters);
-    new CandidateTransferProbe(db, matchingRead, where, ordinaryPlan.sql(), user, ids)
+    checkConfirmationPlan(ordinary.lines(), 2);
+    // A ready timing miss must fail the test without hiding mixed-source ordering.
+    assertAll(
+        () -> assertTrue(median <= 1500, "broad ready first page median " + median + " ms"),
+        () -> compareOrdinaryPlans(confirmation.s(), user, ordinary.sql(), where, ids, filters));
+    new CandidateTransferProbe(db, matchingRead, where, ordinary.sql(), user, ids)
         .measure(confirmation.s(), () -> matchingJobs.search(user, filters, null));
   }
 
