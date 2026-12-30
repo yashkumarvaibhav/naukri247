@@ -1416,17 +1416,23 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     }
     crawlerSql(
         "UPDATE jobs.jobs SET apply_by=(now() AT TIME ZONE 'Asia/Kolkata')::date WHERE id=100001");
+    String ready = "SELECT id FROM jobs.published_ready_matching_jobs WHERE id=100001";
     String sql = "SELECT id FROM jobs.published_matching_jobs WHERE id=100001";
     assertEquals(List.of(100001L), db.queryForList(sql, Long.class));
+    assertEquals(List.of(100001L), db.queryForList(ready, Long.class));
     crawlerSql("UPDATE jobs.jobs SET apply_by=apply_by-1 WHERE id=100001");
     assertTrue(db.queryForList(sql, Long.class).isEmpty());
+    assertTrue(db.queryForList(ready, Long.class).isEmpty());
     crawlerSql("UPDATE jobs.jobs SET apply_by=apply_by+2 WHERE id=100001");
     assertEquals(List.of(100001L), db.queryForList(sql, Long.class));
+    assertEquals(List.of(100001L), db.queryForList(ready, Long.class));
     // A subsequent correction can move the extended deadline earlier again.
     crawlerSql("UPDATE jobs.jobs SET apply_by=apply_by-2 WHERE id=100001");
     assertTrue(db.queryForList(sql, Long.class).isEmpty());
+    assertTrue(db.queryForList(ready, Long.class).isEmpty());
     crawlerSql("UPDATE jobs.jobs SET apply_by=NULL WHERE id=100001");
     assertEquals(List.of(100001L), db.queryForList(sql, Long.class));
+    assertEquals(List.of(100001L), db.queryForList(ready, Long.class));
   }
 
   @Test

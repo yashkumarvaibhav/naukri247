@@ -106,3 +106,16 @@ The API integration test also checks a deadline shortened after an
 extension. Known CI timing issue reported by the owner: an API run crossing
 India midnight can fail two browser checks for “Last checked 4 days ago”.
 Those tests were left unchanged. The follow-up started after India midnight.
+
+### Follow-up CI evidence
+
+At `e42979c19325e076a1d346166ebf38320ab14b3b`,
+[API run 52815596551, core job 163488081442](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52815596551/job/163488081442)
+failed one of 390 tests. In `broadReadyPublicationBudget`,
+`CandidateTransferProbe.measureSize:100` counted 2,051 boards instead of
+2,065. The log shows MatchingJobsIntegrationTest ran before JobsIntegrationTest,
+whose BeforeAll calls JobSeed.seed. The prior green core job 163466176266
+ran them in the reverse order. This is a separate fixture-order risk from
+the browser midnight issue. No change to that probe, seeds or board counts.
+The follow-up adds end-to-end coverage for an ignored validity conflicting
+with text and checks the same reopening in the published ready projection.
