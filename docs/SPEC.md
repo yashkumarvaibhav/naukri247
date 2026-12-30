@@ -989,8 +989,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   moderation, quarantine and hold checks. Also require an absent or unexpired apply-by date
   in IST, even for Browse. Keep ordinary publication unchanged.
   - Require at least 200 Unicode characters of stored description, a current MA-12 vector, picked
-    MA-13 labels and **lead ≥ 0.2** before rounding. Lead is the highest real role score minus the
-    score of `none`. A winning `none` cannot qualify. Use the picked labels and their field union
+    MA-13 labels and **stored lead ≥ 0.2** before rounding. The scorer subtracts the score of
+    `none` from the best real score. MA-13 may retain a prior return at 0.2 on refresh.
+    A winning `none` cannot qualify. Use the picked labels and their field union
     for every published reader, including SF-4 with all scoring settings off. Preserve all CR-6
     columns. A title or description hash edit invalidates the vector and prediction transactionally.
   - Keep first seen, posted and listed timestamps. Return to the original Newest position. Exclude
@@ -1607,6 +1608,10 @@ provide a bounded re-extraction plan for previously stored listings.
     to 0.2. Either cutoff qualifies at equality for the CR-6 lead check. Neither changes
     MA-12 vector readiness or MA-14 level scoring. Set `none` to best real minus the combined lead. Missing or corrupt text
     blocks both routes. Ordinary jobs keep the raw role scores.
+    During refresh, only for unsure jobs with a stored lead ≥ 0.2 and a new lead in
+    [0.15, 0.2), store 0.2 before comparing for changes. Keep the new picks, winner, gap
+    and level. The stored 0.2 counts again across table versions. A missing or lower
+    previous lead gives no tolerance. Below 0.15 store the actual lead.
     See [the fit and rollback](reports/role-table.md) and [original contract](reports/role-labels.md).
     Retain the best two when their scores differ by less than the fitted gap, otherwise the first.
     Table order settles ties. A winning `none` gives no replacement and a second-place `none` is omitted.

@@ -230,12 +230,22 @@ Old reads retained raw dates. See [048 cutover results and limits](reports/posti
 
 [TestCompanyLadderCost/ReextractWithVectors measurement and join inventory](reports/vector-trigger-measure.md) covers migration 039 and the 400-job re-extraction check.
 
+## Role retention · 2026-12-31
+
+- **CR-6, MA-12 to MA-14.** `crawler/tools/roles/fit.py` includes hidden-b3 in
+  [seed 3 results](reports/role-table.md#combined-decision). `TestContract`, `TestParity`
+  and `TestLeadParity` pin the refit. `store/job_roles.go` retains only previously qualifying
+  unsure leads in [0.15, 0.20) before change detection. `TestStoredRoleLead` checks both
+  boundaries. `TestRoleRetentionRefresh` checks stored picks, gap, level, text eligibility,
+  a winning none, version changes and zero repeat writes. See the
+  [40,000-job measurement](reports/role-table.md#actions-measurements).
+
 ## Role table · 2026-12-30
 
 - **U-20.** `web/browser/admin-dashboard.spec.ts` observes the unlock POST and open dashboard during the connected check. [Failure evidence](reports/role-table.md#connected-browser-failure).
 
 - **MA-12 to MA-14, CR-6.** [Fit and measurements](reports/role-table.md).
-  `crawler/tools/roles/fit.py` refits both scores, compares the combined decision on four company shuffles, uses fixed cutoffs of 1.90 for technical fit and 0.20 for role margin. `TestCombinedLead` checks equality, the next float below 0.20 and a role-only return. See the [per-source comparison](reports/role-table.md#combined-decision).
+  `crawler/tools/roles/fit.py` refits both scores, compares the combined decision on four company shuffles, uses fixed cutoffs of 1.90 for technical fit and 0.20 for role margin. `TestCombinedLead` checks equality, the next float below 0.20 and a role-only return. See the [per-source comparison](https://github.com/yashkumarvaibhav/naukri247/blob/7efb2dc5/docs/reports/role-table.md#combined-decision).
   `internal/roles/{table,technical}.go` and `store/job_roles.go` score descriptions only for unsure jobs.
   `TestParity`, `TestLeadParity`, `TestContract`, `TestTechnicalLead`, `TestCombinedLead`, `TestUnsureDescriptionScoring`,
   `TestLevelParity` and `TestHiddenTechPublication` cover the fit, stored evidence and unchanged publication contract.

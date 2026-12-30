@@ -14,6 +14,10 @@ ulimit -v 1850000
 python3 -u crawler/tools/roles/fit.py "$D/input" out/release --shuffles
 ```
 
+For the 2026-12-31 refit omit `--shuffles` and use the seed 3 table at 0.20.
+The summaries include shown, hidden-b1, hidden-b2, hidden-b3, hidden-new and
+the combined hidden set. Each company stays in one fold across sources.
+
 With `--shuffles`, fit five company folds for each of seeds 3, 13, 23 and 33.
 Compare several role cutoffs, including the former 0.46, for reporting only.
 The owner fixed the role cutoff at 0.20 to retain more technical jobs after
@@ -46,7 +50,10 @@ The seed 3 `cv.csv` has `id,lead,decision,technical,role`. Both component column
 use the database scale for unsure jobs. On shown jobs `role` and `lead` are
 the raw role margin and `technical` is a diagnostic value only. Decision is 1
 when lead ≥ 0.2. This score comparison does not replace publication checks.
-See the [API contract](../../../api/README.md#role-table-compatibility-ma-13--ma-14)
+The CSV has no prior state. Only the refresh writer retains an unsure job
+with a stored lead ≥ 0.20 and a new lead in [0.15, 0.20) by storing 0.20.
+It uses this value on the next refresh, even across table versions.
+Missing or corrupt text still scores −1. See the [API contract](../../../api/README.md#role-table-compatibility-ma-13--ma-14)
 for how readers use the single lead.
 
 The final model is refitted on all rows. Copy `out/release/role-table.json` to
@@ -56,7 +63,7 @@ Fixtures are generated independently from invented inputs and the reloaded
 JSON. Run builds and tests only in Actions. See the
 [results and rollback](../../../docs/reports/role-table.md).
 
-The 721,627-byte fit has 9,280 description keys. To identify a stored version,
+The 727,693-byte fit has 9,344 description keys. To identify a stored version,
 compare `jobs.job_roles.table_version` with the SHA-256 of the exact JSON bytes,
 including whitespace. Restore the matching binary when reverting the fit.
 
