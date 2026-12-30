@@ -113,3 +113,43 @@ func TestStoredLocationRecheckedOnListing(t *testing.T) {
 		t.Fatalf("restored location: %v %v", ok, err)
 	}
 }
+
+func TestPresenceCityRepair(t *testing.T) {
+	ctx := context.Background()
+	st, db := store.CrawlTestStore(t)
+	company, board, err := st.EnsureBoard(ctx, "Fablequartz", "fable.test", "oracle", "fable.fa.oraclecloud.com", "", "CX_7", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := store.ApplyInput{
+		CompanyID: company, BoardID: board, Company: "Fablequartz", Platform: "oracle",
+		Postings: []store.Posting{{
+			SourceJobID: "one", Title: "Software Engineer", CountryCodes: []string{"IN"},
+			ApplyURL: "https://fable.test/one", ApplyNorm: "https://fable.test/one",
+			WorkMode: "remote", RemoteScope: "india", JobType: "full-time",
+			Plain: "Build Go services.", HasPlain: true, ListSignature: "stable",
+			Domains: []string{"software_it"}, Subdomains: []string{"software_general"},
+		}},
+	}
+	if _, err := st.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	in.Postings = nil
+	in.PresentSourceIDs = []string{"one"}
+	in.ListCities = map[string][]string{"one": {"Thrissur"}}
+	for range 2 {
+		if _, err := st.ApplyBoard(ctx, in); err != nil {
+			t.Fatal(err)
+		}
+		var ok bool
+		if err := db.QueryRow(ctx, `
+			SELECT j.locations = ARRAY['Thrissur'] AND s.source_locations = j.locations
+			   AND j.work_mode = 'remote' AND j.remote_scope = 'india' AND s.list_signature = 'stable'
+			   AND c.name = 'Thrissur' AND cardinality(q.city_ids) = 1
+			FROM jobs.job_sources s JOIN jobs.jobs j ON j.id = s.job_id
+			JOIN jobs.job_search q ON q.job_id = j.id JOIN jobs.cities c ON c.id = ANY(q.city_ids)
+			WHERE s.board_id = $1 AND s.source_job_id = 'one'`, board).Scan(&ok); err != nil || !ok {
+			t.Fatalf("presence city: %v %v", ok, err)
+		}
+	}
+}

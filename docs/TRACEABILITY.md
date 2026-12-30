@@ -3,6 +3,12 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## City names · 2026-12-30
+
+| Requirement | Implementation | Evidence |
+|---|---|---|
+| CR-3, CR-5 | Rules v8, `filter/city_names.go`, `crawl/convert.go`, `crawl/run.go`, `store/apply.go`, `JudgeFacts.java` | `TestCityNames`, `TestDisplayCityDoesNotChangeScope`, `TestReuseListCities`, `TestPresenceCityRepair`, `TestJudgeCityAliases`, web city search. [190 decisions](reports/city-names.md) |
+
 ## Place scope · 2026-12-27
 
 | Requirement | Implementation | Evidence |

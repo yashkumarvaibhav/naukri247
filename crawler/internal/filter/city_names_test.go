@@ -45,3 +45,16 @@ func TestDisplayCityDoesNotChangeScope(t *testing.T) {
 		t.Error("display city overrode worksite gate")
 	}
 }
+
+func TestDisplayCityContext(t *testing.T) {
+	for _, a := range displayCities {
+		loc := Loc{City: a.name, Region: a.state, Country: "IN"}
+		if p := Decide([]Loc{loc}, false); !slices.Contains(p.Cities, a.city) {
+			t.Errorf("%+v: missing %s in %v", loc, a.city, p.Cities)
+		}
+		loc.Country = "US"
+		if p := Decide([]Loc{loc, {Country: "IN"}}, false); len(p.Cities) != 0 {
+			t.Errorf("%+v: borrowed India from another office: %v", loc, p.Cities)
+		}
+	}
+}

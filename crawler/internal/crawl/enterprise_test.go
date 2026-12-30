@@ -79,3 +79,21 @@ func TestEnterpriseCohortAndLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestEnterpriseListCities(t *testing.T) {
+	a := &fakeApply{}
+	h := sourceHistory{sources: map[string]store.SourceInfo{}}
+	for i := range 700 {
+		id := fmt.Sprint(i)
+		info := store.SourceInfo{Stored: true, ListSignature: "sig" + id, Locations: []string{"Chennai"}}
+		if i == 0 {
+			info.Locations = nil
+		}
+		h.sources[id] = info
+	}
+	f := &enterpriseFixture{}
+	finish(context.Background(), Options{Applier: a}, seed.Board{Platform: "oracle", Company: "Fable"}, f, platform.Board{}, 1, 2, h, nil)
+	if len(f.calls) != 0 || len(a.last.ListCities) != 1 || !slices.Equal(a.last.ListCities["0"], []string{"Pune"}) {
+		t.Fatalf("details %d city updates %v", len(f.calls), a.last.ListCities)
+	}
+}

@@ -165,3 +165,10 @@ test("job type and live cursors parse safely and reset on filter links", () => {
   // The saved list ignores job type: the snapshot has none.
   assert.equal(queryJobs(fixture.jobs, emptyQuery({ jobType: "internship" })).total, fixture.jobs.length);
 });
+
+test("city search accepts new locations from the feed", () => {
+  const job = { ...fixture.jobs[0]!, company: "Fablequartz", locations: ["Thrissur", "Pimpri-Chinchwad"] };
+  for (const text of ["thrissur", "Pimpri-Chinchwad"]) {
+    assert.equal(queryJobs([job], emptyQuery({ text })).total, 1);
+  }
+});

@@ -62,6 +62,7 @@ final class JudgeFacts {
           Map.entry("mangalore", "Mangaluru"),
           Map.entry("kozhikode", "Kozhikode"),
           Map.entry("bangalore", "Bengaluru"),
+          Map.entry("bengalore", "Bengaluru"),
           Map.entry("bengaluru", "Bengaluru"),
           Map.entry("hyderabad", "Hyderabad"),
           Map.entry("gurugram", "Gurugram"),

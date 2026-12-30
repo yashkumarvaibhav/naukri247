@@ -199,6 +199,38 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 	if err := catalog.restore(ctx, tx); err != nil {
 		return ApplyResult{}, err
 	}
+	// Unchanged enterprise lists skip the detail and normal posting write.
+	// Fill cities only, leaving the stored scope, body and signature intact.
+	for id, names := range in.ListCities {
+		ex, ok := existing[id]
+		if !ok || len(ex.SourceLocations) != 0 || len(names) == 0 {
+			continue
+		}
+		if len(names) > 20 {
+			names = names[:20]
+		}
+		var locs []string
+		if err := tx.QueryRow(ctx, "SELECT locations FROM jobs.jobs WHERE id=$1 FOR UPDATE", ex.JobID).Scan(&locs); err != nil {
+			return ApplyResult{}, err
+		}
+		locs = unionStrings(locs, names)
+		ids, err := cityIDs(ctx, tx, locs, cities)
+		if err != nil {
+			return ApplyResult{}, err
+		}
+		if _, err := tx.Exec(ctx, `
+			WITH source AS (
+				UPDATE jobs.job_sources SET source_locations=$2 WHERE id=$1 RETURNING job_id
+			), changed AS (
+				UPDATE jobs.jobs SET locations=$3, updated_at=now()
+				WHERE id IN (SELECT job_id FROM source) RETURNING id
+			)
+			UPDATE jobs.job_search SET city_ids=$4 WHERE job_id IN (SELECT id FROM changed)`,
+			ex.RowID, names, locs, ids); err != nil {
+			return ApplyResult{}, err
+		}
+		res.Updated++
+	}
 	// One write per board, including unchanged and newly ineligible sources.
 	// No source is created for a filtered listing.
 	if len(in.RawLocations) > 0 {

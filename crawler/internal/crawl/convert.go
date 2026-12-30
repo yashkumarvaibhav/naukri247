@@ -163,7 +163,11 @@ func reuseStoredBody(row store.Posting, info store.SourceInfo) store.Posting {
 	row.SalaryCurrency = info.SalaryCurrency
 	row.SalaryPeriod = info.SalaryPeriod
 	if !info.GeoRejected {
-		row.Locations = append([]string(nil), info.Locations...)
+		// A stored description may predate city recognition. Preserve
+		// detail cities, but never erase list evidence with an empty slice.
+		if len(info.Locations) != 0 {
+			row.Locations = append([]string(nil), info.Locations...)
+		}
 		row.CountryCodes = append([]string(nil), info.CountryCodes...)
 		if info.WorkMode != "" {
 			row.WorkMode = info.WorkMode
