@@ -204,3 +204,37 @@ func TestDiagnoseAddressProof(t *testing.T) {
 		}
 	}
 }
+
+// The list can prove where an opening points without proving what the
+// destination currently says. An actual response must still be checked.
+func TestAddressEvidenceDoesNotMaskLaterRejection(t *testing.T) {
+	body := strings.ReplaceAll(repeatedAction, "/careers/753/", "/about/careers/753/")
+	first, calls := addressResult(t, Source{}, body, &httpclient.StatusError{Status: 502}, "")
+	if len(first.Postings) != 1 || len(calls) != 1 {
+		t.Fatal(first, calls)
+	}
+	p := first.Postings[0]
+	if p.SharedApply || p.ApplyURL != calls[0] || p.ListSignature != "" || p.NeedsDetail {
+		t.Fatal(p)
+	}
+
+	var src Source
+	src.Remember(p.SourceJobID, p.ApplyURL)
+	src.Known = func(q *platform.Posting) bool {
+		return q.SourceJobID == p.SourceJobID && q.ListSignature != "" && q.ListSignature == p.ListSignature
+	}
+	second, calls := addressResult(t, src, body, nil, fullRole("Senior Atlas Engineer (Maps / Routing)"))
+	if len(second.Postings) != 1 || len(calls) != 1 || calls[0] != p.ApplyURL || second.Truncated != first.Truncated {
+		t.Fatal(second, calls)
+	}
+	rejected := second.Postings[0]
+	if !rejected.SharedApply || rejected.ApplyURL != base || rejected.ListSignature == "" ||
+		rejected.SourceJobID != p.SourceJobID || rejected.DescriptionPlain != p.DescriptionPlain || rejected.PostedAt != nil {
+		t.Fatal(rejected)
+	}
+	p = rejected
+	third, calls := addressResult(t, src, body, &httpclient.StatusError{Status: 502}, "")
+	if len(calls) != 0 || !reflect.DeepEqual(second, third) {
+		t.Fatalf("cached negative changed: calls=%v result=%+v", calls, third)
+	}
+}

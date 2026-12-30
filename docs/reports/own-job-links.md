@@ -13,6 +13,8 @@ Verified DONE and 53 files covering 234 exported jobs. Seven missing boards (28 
 - Additional tests cover a second use of a destination outside the job, the last shared request slot, a second pass, reordering, cached proof, external links and shared destinations.
 - Red `ad7021c4988b48ce945eb7e63fbdb7afa89f524a`, [run 52662803172, crawler / other 162975207929](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52662803172/job/162975207929). `TestAddressClaimOutsideCard` exposed the repeated URL at line 119. `TestSupplementalProofUsesSpareSlot` read the new action instead of the established detail at line 134. `TestDiagnoseAddressProof` returned needs_detail for both exact cases at line 203. Pushed normalized list-wide ownership checks, priority for existing requests and the diagnostic reason on this evidence per D-266.
 
+- `c47aa0618b61f818972d9d1b8f794bccb8267898` passed reader and command tests in [run 52663491715, job 162977452005](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52663491715/job/162977452005), plus lint, builds, samples and crawl. The last push adds a three-pass regression for a temporary failure followed by contrary detail evidence and reuse of its cached negative. Removed a vendor label from the historical analysis that also occurred as a seed company name. No sample data or identifiers in fixtures.
+
 ### Verification for part 2
 
 Only Actions ran builds and tests. Local checks were file inspection, read-only Python aggregate and layout diagnostics, gofmt and `git diff --check`. No requests to employers, server access, database access, workflow edits, dependency edits or reruns. Checked the job evidence with `gh api repos/yashkumarvaibhav/naukri247/actions/jobs/<job-id>/logs`. Watched runs with numeric IDs. The final push deliberately includes code so the task workflow runs on the branch tip. Final run IDs and conclusions are in the handoff.
@@ -21,6 +23,7 @@ Only Actions ran builds and tests. Local checks were file inspection, read-only 
 gh run watch 52661489667 --exit-status --interval 15
 gh run watch 52662094322 --exit-status --interval 15
 gh run watch 52662803172 --exit-status --interval 15
+gh run watch 52663491715 --exit-status --interval 15
 gh run view "$(gh run list --branch task/own-job-links --commit "$(git rev-parse HEAD)" --json databaseId --jq '.[0].databaseId')" --json headSha,conclusion,jobs
 ```
 
@@ -196,7 +199,7 @@ The seed describes the address and mode. It lacks selectors, card markup, plugin
 | Feed ending .json | 5 | 110 | General JSON. Check row-level addresses, including the largest feed |
 | Feed ending .php | 3 | 26 | General JSON. Inspect field precedence before adding an alias |
 | Sanity query endpoint | 1 | 4 | Keep JSON. A CMS query alone supplies no article route |
-| Other feed endpoints | 18 | 75 | Keep JSON. Includes one Auzmor endpoint with three rows. A shared adapter would require repeated evidence of the same schema |
+| Other feed endpoints | 18 | 75 | Keep JSON. A shared adapter would require repeated evidence of the same schema |
 | Existing links boards | 293 | 0 | Retain required proof mode |
 
 One seed exposes the WordPress REST `awsm_job_openings` collection and contributes zero of these 1,928. That signal does not identify plugins on HTML sites. No affected page token by itself proves a plugin or hosted form. Do not infer a builder from a generic careers path. In part 2, separately label layout and system using repeated markup, plugin assets and form-action hosts. A CMS theme and a job plugin may coexist.
