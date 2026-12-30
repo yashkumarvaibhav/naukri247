@@ -2,6 +2,61 @@
 
 ## Progress
 
+2026-12-30 · Crawler release candidate `c882066132e2adb0dc65a6d9bbfe49c4aa869ea7`.
+**API timing blocked.** The merge `b4fef3261165ad698913c95de3a68869350af06d`
+has first parent 105514df (new regression tests on 5536aa9d) and second
+parent `cbcfadb115ad472ddcdef0d5b739e72d103f374a`. Verified RulesVersion 7,
+both parents' traceability lines, unchanged inherited tests and no migration
+diff. No change to limits, workflows, dependencies or seed data.
+
+- [Web 52653447686](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52653447686)
+  passed preview and release-gate probe. The new web unit test for point 2
+  verified a later check leaves the location, timestamp, fact and posting
+  label intact. This change also triggers the API and web path filters.
+- [API 52653447766, accounts 162944105305](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52653447766/job/162944105305)
+  failed API suites and fresh schema migrations. Maven ran 383 tests, two
+  failures, zero errors or skips. MatchingJobsIntegrationTest failed
+  broadReadyPublicationBudget at measureBroadReady:1774 and
+  meaningStaysWithinItsLimitsForTwentyThousandJobs at measureCombinedPages:3995.
+  Connected browser stages skipped. No API code changed and no timing
+  workaround or rerun was attempted.
+- [Crawler 52653447673](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52653447673)
+  [crawl 162944177648](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52653447673/job/162944177648)
+  passed in 268.284 s. Sample ReextractWithVectors passed in 3.65 s.
+  [Store 162944177780](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52653447673/job/162944177780)
+  passed in 827.903 s. All six jobs passed. TestCandidateWarmPlacesAndDates
+  kept the worldwide job and excluded the UK-only job despite a stored
+  worldwide scope. Both source and canonical dates and original place text
+  survived. The unchanged jobs needed zero detail calls and all 40 slots
+  remained available to new links. The full store job did not time out.
+  Migration 050 and the slow-insert fix remain separate.
+
+### Release measurements
+
+All service times in ms. [Final API artifact 18200038412](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52653447766/artifacts/18200038412)
+and [merge artifact 18201120151](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52652421979/artifacts/18201120151).
+The earlier artifact was available before cancellation. Its individual results
+do not constitute a green workflow.
+
+| Workload | Merge b4fef326 | Final c8820661 | Final assessment |
+|---|---|---|---|
+| 20k ordinary / ready pages | 340 / 186 | 539 / 298 | Both <800 |
+| 20k ordinary / ready candidate read | 272 / 127 | 452 / 217 | Diagnostic |
+| Ready 100k | 1266, 1041, 986, 922 | 1969, 1704, 1515, 1571 | 1637.5 median, exceeds ≤1500 by 137.5 |
+| Ordinary 100k, 17 boards | 1944, 1915, 1888, 1858 | 3081, 3002, 3035, 3081 | 3058 median, misses <3000 |
+| Ordinary 100k, 2065 boards | 2046, 2089, 2042, 2093 | 3237, 3227, 3238, 3225 | 3232 median, misses <3000 |
+| Ready 100005 eligible | 801 | 1332 | 100000 ranked |
+| MA-14 off | 330, 340, 342, 353, 350, 337 | 520, 569, 515, 524, 543, 517 | Minimum 515 |
+| MA-14 on | 362, 381, 373, 395, 382, 373 | 614, 588, 566, 572, 562, 561 | Minimum 561 |
+| MA-14 extra | +32 | +46 | Exceeds ≤40 by 6 |
+
+Both artifacts show 100000 matching positions on each layout, plus four
+matching full-card and cursor chains. Merge medians for ready, ordinary
+17 and ordinary 2065 were 1013.5, 1901.5 and 2067.5 ms. The two runs used
+identical matching code. Timing variation alone does not establish a cause.
+
+### Release integration details
+
 2026-12-30 · Release integration starts at 5536aa9d with cbcfadb1 pinned.
 Tests first for original places and dates on a warm list, all 40 slots,
 optional and mandatory detail resets, per-job missing pages and a reset
@@ -24,7 +79,31 @@ One list, three details and a successful board printed detail_issue=timeout
 after a single optional timeout. Preserve the structured detail observation
 and leave the board-line timeout to the existing two-timeout stop.
 The new warm-card test also checks the unchanged timestamp itself.
-Combined verification pending.
+GitHub canceled all three merge workflows after the diagnostic fix was pushed,
+including API 52652421979 and web 52652422023. The earlier test-first run
+was also canceled after its crawl failure was recorded.
+
+The synthetic second-page reset must yield two reads per list page, one
+deferral, one retry, one recovery, one apply and exactly one read for each
+of 40 dated details. A required detail reset fails the board once. An optional
+card reset preserves the list. Both record connection as a detail issue
+without deferral. Missing files, HTTP 404 and 410 leave the other job intact.
+
+Local checks used Git, source inspection and Actions evidence only. All builds
+and tests ran in the push workflows. No PR, merge to main or deployment.
+
+```sh
+git merge --no-ff --no-commit cbcfadb1
+git push origin HEAD:refs/heads/task/posting-dates-candidate
+gh run watch 52651205561 --interval 25 --exit-status
+gh run watch 52652422026 --interval 40 --exit-status
+gh run watch 52652421979 --interval 40 --exit-status
+gh run watch 52652422023 --interval 40 --exit-status
+gh run watch 52653447673 --interval 40 --exit-status
+gh run watch 52653447766 --interval 40 --exit-status
+gh run watch 52653447686 --interval 40 --exit-status
+git diff --check 5536aa9d HEAD
+```
 
 ## Previous date-only candidate
 

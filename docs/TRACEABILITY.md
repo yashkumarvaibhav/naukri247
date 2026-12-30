@@ -9,6 +9,10 @@ CR-3/5/7/9, LJ-14 · TestCandidateWarmPlacesAndDates, TestCandidateDetailTranspo
 TestCandidateMissingDetailIsLocal and TestCandidateLaterListRetryBudget cover
 the interaction of own-page location reuse, date facts and network retries.
 See [release integration progress](reports/posting-dates-candidate.md#progress).
+At `c8820661` after merging `cbcfadb1`, RulesVersion 7 and the combined
+tests passed in crawler 52653447673 and web 52653447686. API 52653447766
+matched both 100k orders but failed ready timing (1637.5 ms) and MA-14
+(+46 ms). Ordinary medians also exceeded 3 s. Connected checks skipped.
 
 
 [Integration report](reports/posting-dates-candidate.md) · CR-7/8/9, LJ-14, MA-9.
