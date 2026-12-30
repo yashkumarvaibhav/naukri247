@@ -77,6 +77,9 @@ final class ConfirmationProbe implements AutoCloseable {
     s.executeUpdate(
         """
         UPDATE jobs.jobs SET posted_at=CASE WHEN id<>100015 THEN now()-interval '2 days' END,
+          date_fact=CASE WHEN id<>100015 THEN jsonb_build_object(
+            'kind','posted','source','jsonld.datePosted','precision','instant',
+            'date',((now()-interval '2 days') AT TIME ZONE 'Asia/Kolkata')::date) END,
           first_seen_at=now(), tech_unsure=(id=100011),
           apply_by=CASE WHEN id=100012 THEN date '2000-01-01' END
         WHERE id BETWEEN 100001 AND 100015
@@ -152,6 +155,52 @@ final class ConfirmationProbe implements AutoCloseable {
         assertVisibility(s, expected);
       }
       s.execute("SET LOCAL naukri247.broad_candidates = 'off'");
+    }
+  }
+
+  // Run after both confirmation modes. Job 3 has an older proven posting and a
+  // Workday source. Job 1 starts with a newer raw stamp on its ordinary source.
+  static void checkUnprovenWorkdayLink(Statement s) throws Exception {
+    assertEquals(
+        1,
+        s.executeUpdate(
+            """
+            UPDATE jobs.jobs SET date_fact=NULL, posted_at=now()-interval '1 day' WHERE id=100001
+            """));
+    String order =
+        "SELECT id,date_kind,date_source,posting,can_notify FROM "
+            + Publication.PROJECTION
+            + " WHERE id IN (100001,100003)"
+            + Publication.ORDER;
+    try (var rows = s.executeQuery(order)) {
+      assertTrue(rows.next());
+      assertEquals(100001, rows.getLong(1));
+      assertEquals("legacy.posted_at", rows.getString(3));
+      assertNotNull(rows.getTimestamp(4));
+      assertTrue(rows.next());
+      assertEquals(100003, rows.getLong(1));
+      assertFalse(rows.next());
+    }
+    assertEquals(
+        1,
+        s.executeUpdate(
+            """
+            INSERT INTO jobs.job_sources(job_id,board_id,source_job_id,content_hash,last_seen_at)
+            SELECT j.id,b.id,j.id::text,j.content_hash,now()
+            FROM jobs.jobs j JOIN jobs.boards b ON b.tenant='probe-wd' WHERE j.id=100001
+            """));
+    try (var rows = s.executeQuery(order)) {
+      assertTrue(rows.next());
+      assertEquals(100003, rows.getLong(1));
+      assertEquals("jsonld.datePosted", rows.getString(3));
+      assertNotNull(rows.getTimestamp(4));
+      assertTrue(rows.next());
+      assertEquals(100001, rows.getLong(1));
+      assertEquals("first_seen", rows.getString(2));
+      assertEquals("first_seen_at", rows.getString(3));
+      assertNull(rows.getTimestamp(4));
+      assertFalse(rows.getBoolean(5));
+      assertFalse(rows.next());
     }
   }
 

@@ -1499,6 +1499,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         s.executeUpdate(SYNTHETIC_JOBS.formatted(100015));
         JobSeed.confirmFixtures(c, 100002, 100015);
         ConfirmationProbe.checkFixtures(s);
+        ConfirmationProbe.checkUnprovenWorkdayLink(s);
       } finally {
         c.rollback();
       }
@@ -1629,16 +1630,29 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       int last = 100_000 - existing;
       try {
         job(c, 100001, "Pune", 0, 1, STACK);
+        // The later mixed-board pass changes confirmation sources only. Give
+        // each posting independent evidence before measuring either layout.
+        assertEquals(
+            1,
+            s.executeUpdate(
+                """
+                UPDATE jobs.jobs SET date_fact=jsonb_build_object(
+                  'kind','posted','source','jsonld.datePosted','precision','instant',
+                  'date',(posted_at AT TIME ZONE 'Asia/Kolkata')::date)
+                WHERE id=100001
+                """));
         s.executeUpdate(
             """
             INSERT INTO jobs.jobs(id,company_id,title,locations,country_codes,work_mode,job_type,
-              posted_at,first_seen_at,description_hash,content_hash,domains,subdomains,seniority,
+              posted_at,first_seen_at,date_fact,description_hash,content_hash,domains,subdomains,seniority,
               experience_min,experience_max,details)
             OVERRIDING SYSTEM VALUE
             SELECT 100000+g,company_id,'Synthetic engineer '||g,
               CASE WHEN g%%99=0 THEN ARRAY['Pune'] ELSE ARRAY['Mumbai'] END,
               country_codes,mode,job_type,now()-g%%180 * interval '1 day',
-              first_seen_at,description_hash,content_hash,
+              now(),jsonb_build_object('kind','posted','source','jsonld.datePosted','precision','instant',
+                'date',((now()-g%%180 * interval '1 day') AT TIME ZONE 'Asia/Kolkata')::date),
+              description_hash,content_hash,
               CASE WHEN g%%101=0 THEN ARRAY['hardware_electronics'] ELSE domains END,
               '{backend}','senior',(g%%50)::smallint,(g%%50+4)::smallint,
               '{"skills_required":{"value":["golang","Java","React"]},"skills_preferred":{"value":["Docker","Python"]},"seniority":{"value":"senior","confidence":"high"}}'::jsonb ||
