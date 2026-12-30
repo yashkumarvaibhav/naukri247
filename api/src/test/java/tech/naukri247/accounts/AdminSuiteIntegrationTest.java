@@ -87,6 +87,67 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
     }
   }
 
+  private Map<String, Object> crawlStatus() throws Exception {
+    var ops = actors.get("crawl_ops");
+    var response = send("GET", "/api/admin/crawl/status", ops.session, null, ops.admin);
+    assertEquals(200, response.statusCode(), response.body());
+    return JSONObjectUtils.parse(response.body());
+  }
+
+  @Test
+  void liveBoardsUseOnlyEnabledReadsAfterTheSavedTrial() throws Exception {
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement()) {
+      try {
+        s.execute(
+            """
+            INSERT INTO jobs.companies(name, domain, india_based)
+            VALUES ('Progress Fixture', 'progress.example', true);
+            INSERT INTO jobs.crawl_runs(started_at, finished_at, boards_ok, boards_failed, notes)
+            VALUES (now()-interval '1 minute', now(), 4, 1, 'progress-fixture');
+            INSERT INTO jobs.boards(company_id, platform, token, enabled, last_run_at)
+            SELECT id, 'greenhouse', 'progress-' || n, n <= 3000, now()
+            FROM jobs.companies CROSS JOIN generate_series(1,3001) n
+            WHERE domain='progress.example';
+            INSERT INTO jobs.catalog_leases VALUES
+              ('00000000-0000-0000-0000-000000000101', now()+interval '5 minutes'),
+              ('00000000-0000-0000-0000-000000000102', now()-interval '1 minute')
+            """);
+        var start = crawlStatus();
+        assertEquals(true, start.get("running"));
+        assertEquals(5L, start.get("boardsDone"));
+        assertEquals(0L, start.get("currentBoardsDone"));
+        s.execute(
+            """
+            UPDATE jobs.boards SET last_run_at=now()
+            WHERE token IN ('progress-1','progress-2','progress-3001')
+            """);
+        assertEquals(2L, crawlStatus().get("currentBoardsDone"));
+        s.execute(
+            """
+            UPDATE jobs.catalog_leases SET expires_at=now()+interval '5 minutes'
+            WHERE run_id='00000000-0000-0000-0000-000000000102'
+            """);
+        var overlap = crawlStatus();
+        assertEquals(true, overlap.get("running"));
+        assertNull(overlap.get("currentBoardsDone"));
+      } finally {
+        s.execute(
+            """
+            DELETE FROM jobs.catalog_leases WHERE run_id IN
+              ('00000000-0000-0000-0000-000000000101','00000000-0000-0000-0000-000000000102');
+            DELETE FROM jobs.boards WHERE company_id IN
+              (SELECT id FROM jobs.companies WHERE domain='progress.example');
+            DELETE FROM jobs.companies WHERE domain='progress.example';
+            DELETE FROM jobs.crawl_runs WHERE notes='progress-fixture'
+            """);
+      }
+      var idle = crawlStatus();
+      assertEquals(false, idle.get("running"));
+      assertNull(idle.get("currentBoardsDone"));
+    }
+  }
+
   @Test
   void permissionMatrixCoversEveryAdminRoute() throws Exception {
     var signedOut = send("GET", "/api/admin/staff", null, null);

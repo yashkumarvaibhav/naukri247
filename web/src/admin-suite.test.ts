@@ -817,3 +817,36 @@ test("AS-10 owner profile view enforces off state, masking, reason prompt, detai
     assertNamed(detailPage.main);
   }
 });
+
+test("crawl progress keeps the saved trial separate on runs and overview", async () => {
+  const trial = { running: true, paused: false, boardsDone: 5, boardsTotal: 3000, updatedAt: IDLE };
+  async function render(status: object | null, section = "runs") {
+    const page = await decideAdmin({ section, fragment: false, query: new URLSearchParams(), now: NOW, read: reader({
+      "/api/admin/session": open([], true),
+      "/api/admin/summary": json({ approvalsWaiting: 0, openReports: 0, openPrivacyRequests: 0, crawlScheduleIst: ["05:30"] }),
+      "/api/admin/crawl/status": status && json(status),
+      "/api/admin/crawl/runs": json({ items: [], next: null }),
+    }) });
+    assert.equal(page.kind, "page");
+    return page.main;
+  }
+  for (const section of ["runs", "dashboard"]) {
+    for (const currentBoardsDone of [0, 143]) {
+      const html = await render({ ...trial, currentBoardsDone }, section);
+      assert.ok(html.includes(`Running · ${currentBoardsDone} of 3,000 boards`));
+      assert.doesNotMatch(html, /Running · 5 of/);
+    }
+    for (const status of [trial, { ...trial, currentBoardsDone: null }]) {
+      const html = await render(status, section);
+      assert.match(html, />Running</);
+      assert.doesNotMatch(html, /Running ·/);
+    }
+    const failed = await render(null, section);
+    assert.doesNotMatch(failed, /Idle ·|running on schedule|Running ·/);
+    assert.match(failed, /Live crawl status|Status unavailable/);
+  }
+  const idle = await render({ ...trial, running: false });
+  assert.match(idle, /Idle · next crawl/);
+  assert.match(idle, /Last finished run · 5 boards · [^<]+IST/);
+  assert.match(await render({ ...trial, running: false, paused: true }), /Paused · scheduled crawls are off/);
+});
