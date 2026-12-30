@@ -2,6 +2,8 @@ package crawl
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -108,5 +110,62 @@ func TestEnterprisePlaceMarkBudget(t *testing.T) {
 		for _, p := range a.last.Postings {
 			h.sources[p.SourceJobID] = store.SourceInfo{Stored: true, ListSignature: p.ListSignature}
 		}
+	}
+}
+
+// Hold the second site's list until the first site has had a chance to
+// request its old detail. Both sites share the same 300-read employer cap.
+type twoSiteMarks struct {
+	fakeApply
+	early chan struct{}
+}
+
+func (a *twoSiteMarks) EnsureBoard(ctx context.Context, company, domain, kind, token, tenant, site, wd string, india bool) (int64, int64, error) {
+	if kind == platform.BambooHR {
+		select {
+		case <-a.early:
+		case <-time.After(500 * time.Millisecond):
+		}
+		return 1, 8, nil
+	}
+	return 1, 7, nil
+}
+
+func TestSharedPlaceMarkPriority(t *testing.T) {
+	const address = "https://jobs.fern.test/job/Software-Engineer/101/"
+	a := &twoSiteMarks{early: make(chan struct{})}
+	a.excluded = []string{fmt.Sprintf("location:sf1:%x", sha256.Sum256([]byte(address)))}
+	var order atomic.Int32
+	var first, second atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			return
+		case "/search/":
+			fmt.Fprint(w, "<html></html>")
+		case "/sitemap.xml":
+			fmt.Fprintf(w, "<urlset><url><loc>%s</loc></url></urlset>", address)
+		case "/job/Software-Engineer/101/":
+			second.Store(order.Add(1))
+			close(a.early)
+			fmt.Fprint(w, `<h1>Software Engineer</h1><span itemprop="jobLocation">London, GB</span><div itemprop="description">Build Go APIs.</div>`)
+		case "/careers/list":
+			fmt.Fprint(w, `{"result":[{"id":202,"jobOpeningName":"Data Engineer","location":{"city":"Pune","country":"India"}}]}`)
+		case "/careers/202/detail":
+			first.Store(order.Add(1))
+			fmt.Fprint(w, `{"result":{"jobOpening":{"description":"Design SQL data pipelines in Python."}}}`)
+		default:
+			t.Errorf("unexpected request %s", r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	boards := []seed.Board{
+		{Company: "Fern", Domain: "fern.test", Platform: platform.SuccessFactors, Token: "jobs.fern.test"},
+		{Company: "Fern", Domain: "fern.test", Platform: platform.BambooHR, Token: "fern.bamboohr.com"},
+	}
+	sum, err := Run(t.Context(), Options{Client: sfTestClient(), BaseURL: srv.URL, Applier: a, Seeds: boards, Out: io.Discard})
+	if err != nil || sum.BoardsOK != 2 || first.Load() != 1 || second.Load() != 2 {
+		t.Fatalf("new detail #%d old detail #%d %s %v", first.Load(), second.Load(), sum.String(), err)
 	}
 }

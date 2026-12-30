@@ -22,13 +22,14 @@ import (
 
 func TestPlaceMarkRecovery(t *testing.T) {
 	for _, kind := range []string{platform.SuccessFactors, platform.CareerPage} {
-		t.Run(kind, func(t *testing.T) { checkPlaceMarkRecovery(t, kind) })
+		t.Run(kind, func(t *testing.T) { checkPlaceMarkRecovery(t, kind, "India (Noida)") })
 	}
+	t.Run("worldwide", func(t *testing.T) { checkPlaceMarkRecovery(t, platform.CareerPage, "Remote (Global)") })
 }
 
 // Publish both rows with real reader signatures, then reproduce the v7 board
 // transaction which hid them. Neither list contains the job's actual place.
-func checkPlaceMarkRecovery(t *testing.T, kind string) {
+func checkPlaceMarkRecovery(t *testing.T, kind, label string) {
 	ctx := t.Context()
 	st, db := store.CrawlTestStore(t)
 	b := seed.Board{Company: "Fern", Domain: "fern.test", Platform: kind, Token: "jobs.fern.test"}
@@ -56,7 +57,7 @@ func checkPlaceMarkRecovery(t *testing.T, kind string) {
 		case "/jobs/101", "/job/Software-Engineer/101/":
 			localReads.Add(1)
 			if links {
-				fmt.Fprint(w, `<script type="application/ld+json">{"@type":"JobPosting","title":"Software Engineer","description":"Requirements: Build Go APIs and write software. Apply now","jobLocation":{"name":"India (Noida)","address":{"addressLocality":"Austin","addressCountry":"USA"}}}</script>`)
+				fmt.Fprintf(w, `<script type="application/ld+json">{"@type":"JobPosting","title":"Software Engineer","description":"Requirements: Build Go APIs and write software. Apply now","jobLocation":{"name":%q,"address":{"addressLocality":"Austin","addressCountry":"USA"}}}</script>`, label)
 			} else {
 				fmt.Fprint(w, `<h1>Software Engineer</h1><span itemprop="jobLocation">France - Puteaux, Germany - Frankfurt, India - Pune, Romania - Bucharest</span><div itemprop="description">Build Go APIs and write software.</div>`)
 			}
@@ -145,6 +146,12 @@ func checkPlaceMarkRecovery(t *testing.T, kind string) {
 		// Published sitemap jobs remain subject to the normal 40-job live check.
 		if foreignReads.Load() != 1 || (pass == 1 || links) && localReads.Load() != 1 || !visible(local.id) || visible(foreign.id) || sum.New != 0 {
 			t.Fatalf("pass %d reads=%d/%d published=%v/%v %s", pass, localReads.Load(), foreignReads.Load(), visible(local.id), visible(foreign.id), sum.String())
+		}
+		if label == "Remote (Global)" {
+			var scope string
+			if err := db.QueryRow(ctx, "SELECT remote_scope FROM jobs.jobs WHERE id=$1", local.id).Scan(&scope); err != nil || scope != "worldwide" {
+				t.Fatalf("pass %d scope %q %v", pass, scope, err)
+			}
 		}
 		if got := lookup("101"); got != local {
 			t.Fatalf("identity changed: %+v -> %+v", local, got)
