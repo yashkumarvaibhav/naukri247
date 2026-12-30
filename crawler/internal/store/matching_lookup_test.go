@@ -2,9 +2,7 @@ package store
 
 import (
 	"fmt"
-	"strings"
 	"testing"
-	"time"
 )
 
 const lookupJobs = `
@@ -54,44 +52,35 @@ func lookupFixture(t *testing.T) *Store {
 func TestMatchingLookupBatches(t *testing.T) {
 	s := lookupFixture(t)
 	ctx := t.Context()
-	for _, query := range []string{
-		"SELECT * FROM jobs.matching_expected WHERE id=ANY('{1,2}'::bigint[])",
-		compareMatching,
-		"INSERT INTO jobs.ready_matching SELECT * FROM jobs.matching_expected",
-	} {
-		rows, err := s.pool.Query(ctx, "EXPLAIN (COSTS OFF) "+query)
-		if err != nil {
-			t.Fatal(err)
+	check := func() {
+		t.Helper()
+		d, err := s.CheckMatching(ctx, false)
+		if err != nil || d.Total() != 0 || !d.Complete {
+			t.Fatalf("projection differs: %+v %v", d, err)
 		}
-		var plan []string
-		for rows.Next() {
-			var line string
-			if err := rows.Scan(&line); err != nil {
-				t.Fatal(err)
-			}
-			if strings.Contains(line, "Scan on jobs ") || strings.Contains(line, "Join Filter:") {
-				plan = append(plan, strings.TrimSpace(line))
-			}
-		}
-		if err := rows.Err(); err != nil {
-			t.Fatal(err)
-		}
-		t.Logf("%.25s %v", strings.TrimSpace(query), plan)
-	}
-	probe := func(sql string) {
-		start := time.Now()
-		_, err := s.pool.Exec(ctx, sql)
-		t.Logf("%.75s %s %v", strings.TrimSpace(sql), time.Since(start), err)
-		if err != nil {
-			t.Fail()
-		}
+		requireWriterState(t, s, `SELECT count(*)=400 AND count(apply_by)=400 AND count(seen_until)=400
+			FROM jobs.ready_matching`)
 	}
 	for _, n := range []int{1, 2, 20, 400} {
-		probe(fmt.Sprintf("UPDATE jobs.jobs SET apply_by=apply_by+1 WHERE id<=%d", n))
+		cutoverExec(t, s, fmt.Sprintf("UPDATE jobs.jobs SET apply_by=apply_by+1 WHERE id<=%d", n))
+		check()
 	}
-	probe("UPDATE jobs.companies SET name='Renamed'")
-	probe("UPDATE jobs.job_sources SET last_seen_at=now()")
-	probe("UPDATE jobs.job_sources SET last_seen_at=now()-interval '1 day'")
-	probe(compareMatching)
-	probe("DELETE FROM jobs.ready_matching; INSERT INTO jobs.ready_matching SELECT * FROM jobs.matching_expected")
+	cutoverExec(t, s, "UPDATE jobs.companies SET name='Renamed'")
+	check()
+	// Forward confirmation takes the deadline shortcut. A retreat must
+	// re-evaluate eligibility and recompute the deadline for every ID.
+	cutoverExec(t, s, "UPDATE jobs.job_sources SET last_seen_at=now()")
+	check()
+	cutoverExec(t, s, "UPDATE jobs.job_sources SET last_seen_at=now()-interval '1 day'")
+	check()
+	cutoverExec(t, s, "DELETE FROM jobs.ready_matching WHERE id=1")
+	for _, apply := range []bool{false, true} {
+		d, err := s.CheckMatching(ctx, apply)
+		if err != nil || d != (MatchingDiff{Missing: 1}) {
+			t.Fatalf("apply=%t: %+v %v", apply, d, err)
+		}
+	}
+	check()
+	requireWriterState(t, s, `SELECT reltuples=0 AND relpages>=8
+		FROM pg_class WHERE oid='jobs.jobs'::regclass`)
 }

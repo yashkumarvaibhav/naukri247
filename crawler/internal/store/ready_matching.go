@@ -42,6 +42,12 @@ func (s *Store) CheckMatching(ctx context.Context, apply bool) (MatchingDiff, er
 			return d, err
 		}
 	}
+	// Both reads cover the entire catalogue. A statistics sample during the
+	// first uncommitted load can cost a repeated full scan as one row. Prefer
+	// hash/merge joins for this transaction, retaining required lateral loops.
+	if _, err := tx.Exec(ctx, "SET LOCAL enable_nestloop = off"); err != nil {
+		return d, err
+	}
 	check := func(out *MatchingDiff) error {
 		return tx.QueryRow(ctx, compareMatching).Scan(
 			&out.Missing, &out.Extra, &out.Dates, &out.Facts, &out.Complete)

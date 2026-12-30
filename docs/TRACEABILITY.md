@@ -8,6 +8,8 @@ the code is and which tests prove it. Auditors check it against the code._
 MA-6, LJ-11, MA-9 · [Restore investigation](reports/matching-lookup.md).
 `TestMatchingLookupBatches` probes one and many IDs, employer and confirmation
 writes and both full-table reads with zero visible rows at statistics collection.
+043 failed in store 162935894872 on df5f7673. Migration 050, `CheckMatching`,
+`TestMatchingLookupInserts` and `TestMatchingLookupUpgrade` under verification.
 
 ## Combined posting dates candidate · 2026-12-30
 

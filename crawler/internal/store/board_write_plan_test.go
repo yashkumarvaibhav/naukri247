@@ -9,22 +9,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// This is a proposal for a separate migration, not part of 048. Replace
-// only the wanted lookup in a disposable fixture. All ordinary tests,
-// including TestCompanyLadderCost, continue to run the installed 043.
-func proposedMatchingLookup(t *testing.T, s *Store) {
-	t.Helper()
-	ddl := cutoverText(t, s, "SELECT pg_get_functiondef('jobs.refresh_matching()'::regprocedure)")
-	const old = "SELECT * FROM jobs.matching_expected WHERE id=ANY(affected)"
-	const proposed = `SELECT * FROM jobs.matching_expected WHERE cardinality(affected)=1 AND id=affected[1]
-        UNION ALL
-        SELECT * FROM jobs.matching_expected WHERE cardinality(affected)<>1 AND id=ANY(affected)`
-	if strings.Count(ddl, old) != 1 {
-		t.Fatal("unexpected matching definition")
-	}
-	cutoverExec(t, s, strings.Replace(ddl, old, proposed, 1))
-}
-
 // Collect statistics from a second session while every inserted row is
 // still invisible there. This deliberately induces the bad estimate.
 type boardStatsProbe struct {
@@ -49,7 +33,7 @@ func (p *boardStatsProbe) TraceQueryStart(ctx context.Context, _ *pgx.Conn, q pg
 
 func (*boardStatsProbe) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
-func TestMatchingLookupProposal(t *testing.T) {
+func TestMatchingLookupInserts(t *testing.T) {
 	s, admin := cutover047(t)
 	ctx := t.Context()
 	if err := s.Migrate(ctx); err != nil {
@@ -60,7 +44,6 @@ func TestMatchingLookupProposal(t *testing.T) {
 	}
 	cutoverExec(t, s, `ALTER TABLE jobs.jobs SET (autovacuum_enabled=false);
         SET statement_timeout='200ms'; SET transaction_timeout='35s'`)
-	proposedMatchingLookup(t, s)
 	p := &boardStatsProbe{snapshot: func() {
 		cutoverExec(t, s, "ANALYZE jobs.jobs")
 		requireWriterState(t, s, `SELECT reltuples=0 AND relpages>=8
@@ -81,8 +64,7 @@ func TestMatchingLookupProposal(t *testing.T) {
 	if p.jobs != 400 || p.sources != 400 {
 		t.Fatalf("jobs=%d sources=%d", p.jobs, p.sources)
 	}
-	// The broad comparison itself is vulnerable to the same estimate.
-	// Check all typed fields, both deadlines and cardinality by key.
+	// Compare independently of the full-table checker, including both deadlines.
 	requireWriterState(t, s, `SELECT count(*)=400 AND (SELECT complete FROM jobs.published_matching_status)
         FROM jobs.ready_matching`)
 	for id := 1; id <= 400; id++ {
