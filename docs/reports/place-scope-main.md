@@ -6,7 +6,9 @@ The worktree started clean on `task/place-scope-main`. Verified both remote tips
 The first parent is `c0e903b089596c43ccdbe086807676805c8458e8` (main).
 The second is `e4474459aa8f6e37a439e6be1ca7d060e4a945bd` (place-scope-office).
 The common base is `cbcfadb115ad472ddcdef0d5b739e72d103f374a`.
-This plan precedes conflict resolution. Actions verification is pending.
+Wrote the plan below before resolving either conflict. Merge commit
+`0c388594508a950e2ac56fd706211196587fe2c8` is pushed with these parents.
+The two integration tests follow in a separate commit. Actions verification is pending.
 
 ## How the changes overlap
 
@@ -32,8 +34,16 @@ This plan precedes conflict resolution. Actions verification is pending.
   main's fallback without consuming the prior place decision. Preserve main's
   date handling and migrations 048–050 unchanged.
 
-## Verification plan
+## Verification
 
-Adapt the office budget fixture by spending real DetailBudget slots with
-synthetic reads. Retain every assertion. Add card fallback and exhausted
-budget coverage, then check the exact push and jobs in GitHub Actions.
+* `TestLinkPlaceMarkBudget` spends 39 slots on a synthetic sibling site
+  through the real DetailBudget. Only the fixture setup changed. All
+  three passes and their original assertions remain.
+* `TestCardFallbackWithOldPlaceMark` checks a new inline fallback and a
+  failed read of a stale inline mark on the same list.
+* `TestCardBudgetEndsBeforePlaceRecheck` starts with a direct detail mark
+  first in the waiting queue. A sibling links site has spent 39 slots.
+  The new card receives slot 40. Only the old ID waits for the next pass.
+* Both tests check the exact pair of old keys, fallback URL, text and
+  signature, request counts, listing order and recovery under the same
+  ID in Mumbai. The second pass reuses the completed fallback.

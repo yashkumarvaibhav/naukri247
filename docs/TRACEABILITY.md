@@ -181,7 +181,7 @@ Old reads retained raw dates. See [048 cutover results and limits](reports/posti
 
 | Requirement | Implementation | Evidence |
 |---|---|---|
-| CR-1, CR-3, CR-5 | `crawl/{run,enterprise}.go`, `platform/careerpage/{reader,optional}.go` share DetailBudget across card and link rechecks | `TestLinkPlaceMarkBudget` and [merge checks](reports/place-scope-main.md) |
+| CR-1, CR-3, CR-5 | `crawl/{run,enterprise}.go`, `platform/careerpage/{reader,optional}.go` share DetailBudget across card and link rechecks | `TestLinkPlaceMarkBudget`, `TestCardFallbackWithOldPlaceMark`, `TestCardBudgetEndsBeforePlaceRecheck` and [merge checks](reports/place-scope-main.md) |
 | CR-3, CR-4, CR-5 | `crawl/run.go`, `platform/careerpage/reader.go`, `filter/office.go` — versioned place exclusions and explicit India/worldwide offers | `store/TestPlaceMarkRecovery`, `crawl/TestLinkPlaceMarkBudget`, `TestEnterprisePlaceMarkBudget`, `TestSharedPlaceMarkPriority`, `TestPlacePriorityBeyondWorkerCount`, `TestRemoteLabelAtHeadOffice`. [Version change and reader evidence](reports/place-scope-office.md) |
 | CR-3, CR-5 | Rules v8 in `crawler/internal/filter/{office,location,version}.go`, `crawl/convert.go`, platform location mapping and SuccessFactors office lists | `crawl/TestReaderOfficeScope` and `TestOfficeLabelBoundaries` exercise reader responses through postingPlace for both employer settings. [Office label report](reports/place-scope-office.md) |
 | CR-3, CR-5 | `crawl/run.go` ownPagePlaces, `store/store.go` KnownSources | `TestOwnPageKnownPlaces`, `TestOwnPageStoredPlaces` (two crawls with PostgreSQL). [Progress](reports/place-scope.md) |
