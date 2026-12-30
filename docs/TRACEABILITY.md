@@ -9,7 +9,7 @@ MA-6, LJ-11, MA-9 · [Restore investigation](reports/matching-lookup.md).
 `TestMatchingLookupBatches` probes one and many IDs, employer and confirmation
 writes and both full-table reads with zero visible rows at statistics collection.
 043 failed in store 162935894872 on df5f7673. Migration 050, `CheckMatching`,
-`TestMatchingLookupInserts` and `TestMatchingLookupUpgrade` passed at b8d92ad3. The 4,000-row probe and migration history checks need follow-up.
+`TestMatchingLookupInserts` and `TestMatchingLookupUpgrade` passed at b8d92ad3. History passed at a6e87670. Rechecking cached scans at 4,000 rows.
 
 ## Combined posting dates candidate · 2026-12-30
 

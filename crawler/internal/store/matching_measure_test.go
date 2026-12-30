@@ -81,7 +81,7 @@ func TestLookupMeasurements(t *testing.T) {
 			lookupEvidence(t, s, "bad stats=%s size=%d keys=%d us=%v", stats, size, n, us)
 			if n == 1 || n == 400 {
 				explainLookup(t, s, fmt.Sprintf("%d/%d", size, n),
-					strings.ReplaceAll(wanted, "affected", fmt.Sprintf("(ARRAY(SELECT generate_series(1,%d)::bigint))", n)))
+					strings.ReplaceAll(wanted, "$1", fmt.Sprintf("(ARRAY(SELECT generate_series(1,%d)::bigint))", n)))
 			}
 		}
 		if size == 400 {

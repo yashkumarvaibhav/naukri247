@@ -96,3 +96,12 @@ subscripts and collect nested trigger plans too. API 52653157234,
 accounts 162943245779 failed the 1,500 ms ready gate at 1,671 ms and
 the 40 ms meaning check at 51 ms. Ordinary medians were 3,027.5 ms
 and 3,311.5 ms (mixed), both above 3,000. All 100,000 positions agreed.
+
+At a6e87670b21cb2edbf7846686c9201d02e1c6419, crawler 52655476848,
+store 162950739194 fixed the history checks but still canceled 400 keys
+at 4,000 jobs. Nested auto_explain at 20 keys showed the cached plan
+still costed a **15-page sequential scan** on j_4. It filtered out 3,999
+jobs on each of 20 loops. The other three jobs aliases used the primary
+key. Subscripts also raised one-key time to 169 ms at 30,000. Removed
+that experiment. Replan the fixed statement with the current heap size
+and a bound array, retaining one snapshot and unchanged CTEs.

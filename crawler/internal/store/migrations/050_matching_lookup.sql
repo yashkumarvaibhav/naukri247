@@ -109,18 +109,21 @@ BEGIN
     -- Compare complete typed rows, including future deadlines. The CTEs
     -- share the pre-write snapshot. RETURNING orders replacement after
     -- deletion, and a metadata-only change leaves the old tuple untouched.
+    -- Replan the keyed read against the current heap size. A cached scan
+    -- chosen at 15 pages can otherwise survive the entire first board.
+    -- Fixed SQL only, with the same bound ID array for both reads.
+    EXECUTE $refresh$
     WITH wanted AS MATERIALIZED (
         -- Keep equality inside the view for every key, even when statistics
         -- saw pages but no committed jobs. OFFSET 0 prevents pull-up of the
         -- correlated lookup. DISTINCT preserves ANY semantics for shared jobs.
         SELECT e.*
-        FROM (SELECT DISTINCT affected[i] AS id
-              FROM generate_subscripts(affected, 1) AS u(i)) AS k
+        FROM (SELECT DISTINCT id FROM unnest($1) AS u(id)) AS k
         CROSS JOIN LATERAL (
             SELECT * FROM jobs.matching_expected WHERE id=k.id OFFSET 0
         ) AS e
     ), previous AS MATERIALIZED (
-        SELECT * FROM jobs.ready_matching WHERE id=ANY(affected)
+        SELECT * FROM jobs.ready_matching WHERE id=ANY($1)
     ), removed AS (
         DELETE FROM jobs.ready_matching r
         USING previous p LEFT JOIN wanted w USING(id)
@@ -130,6 +133,7 @@ BEGIN
     INSERT INTO jobs.ready_matching
     SELECT w.* FROM wanted w LEFT JOIN previous p USING(id) LEFT JOIN removed d USING(id)
     WHERE p.id IS NULL OR d.id IS NOT NULL;
+    $refresh$ USING affected;
     RETURN NULL;
 END $$;
 
