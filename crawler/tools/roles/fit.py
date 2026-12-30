@@ -129,7 +129,7 @@ def lead(scores):
 def summarize(source, labels, scores, margins=None):
     returns = (lead(scores) if margins is None else margins) >= LINE
     tech = labels != NONE
-    for name in ["shown", "hidden-b1", "hidden-b2", "hidden-new", "hidden"]:
+    for name in ["shown", "hidden-b1", "hidden-b2", "hidden-b3", "hidden-new", "hidden"]:
         sub = source != "shown" if name == "hidden" else source == name
         tp = sum(sub & tech & returns)
         fp = sum(sub & ~tech & returns)

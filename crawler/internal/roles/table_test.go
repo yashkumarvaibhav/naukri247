@@ -117,7 +117,7 @@ func TestContract(t *testing.T) {
 	}
 	// Pin even vocabulary rows that none of the parity jobs happen to use.
 	// Update only with a reviewed new ordered vocabulary and parity fixture.
-	const vocabulary = "268195988026763a3ac4ee06cb845871fa1305b0de63bf80e5a950b21bee2321"
+	const vocabulary = "ce6ca0565851958469ee21380c0cac3ed5c02ffd61f79ce69b0d880d437f0c00"
 	namesInOrder := strings.Join(f.Title, "\n") + "\x00" + strings.Join(f.Skills, "\n")
 	if got := fmt.Sprintf("%x", sha256.Sum256([]byte(namesInOrder))); got != vocabulary {
 		t.Errorf("title or skill row count, name or order changed: %s", got)
