@@ -3,9 +3,42 @@
 ## Progress
 
 Follow-up from `8fb7edc9`. The earlier refresh note was incomplete.
-A version bump bypasses the list validator but legacy location marks and
-matching stored signatures can still prevent detail reads. Added synthetic
-reader, budget and PostgreSQL publication regressions first.
+A version bump bypassed the list validator but legacy location marks and
+matching stored signatures could still prevent detail reads. This follow-up
+keeps RulesVersion at 8. The original 56 synthetic reader responses and
+17 additional Ashby responses give 146 decisions across both employer settings.
+The store checks use the real PostgreSQL store in GitHub Actions.
+
+**All six checks passed** on `61c4350fb9d90931d4817bc73f1a767eb26d1adb`
+in [crawler (task) 52783117683](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52783117683).
+The final commit updates only the report and SPEC. Both target branches
+have the two content conflicts listed under “Follow-up merge checks”.
+No PR, merge, deployment, live replay or production backfill.
+
+The real-store test verified recovery under the same source and job IDs
+on two consecutive partial passes. The board version stayed at 7 throughout.
+Both foreign controls stayed unpublished after one fresh read each. The
+career links remained visible without another read. The worldwide row
+retained worldwide scope. The old and current keys were present only for
+the rejected jobs.
+
+### Follow-up Actions verification
+
+Ran `gh run watch 52783117683 --interval 25 --exit-status` and checked
+`gh run view 52783117683 --json headBranch,headSha,status,conclusion,workflowName,url,jobs`
+against the code commit. The task workflow ran the race tests for
+`./internal/crawl`, `./internal/store` and the remaining packages in Actions.
+Used `gh run list`, `gh run view` and `gh api` for per-job evidence before
+each fix. No local tests or builds, workflow modifications or reruns.
+
+| Successful job | ID |
+|---|---|
+| Store | [163376862613](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52783117683/job/163376862613) |
+| Crawl | [163376861728](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52783117683/job/163376861728) |
+| Other | [163376861659](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52783117683/job/163376861659) |
+| Lint | [163376861780](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52783117683/job/163376861780) |
+| Samples | [163376861206](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52783117683/job/163376861206) |
+| Build, Linux amd64 and arm64 | [163376861908](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52783117683/job/163376861908) |
 
 ### Follow-up failure evidence
 
@@ -81,7 +114,14 @@ therefore receive a routine check on a later pass. The rules change adds
 only one successful re-evaluation per unchanged rejection. No additional
 list or detail allowance was created.
 
-| Recovery scenario | Before | Required result |
+A board with stale marks yields its worker slot until sibling sites sharing
+the same budget finish their ordinary details or exit. This applies within
+each normal or late pass. TestPlacePriorityBeyondWorkerCount uses 65 sites
+for each budget, more than the pool of 32 workers. One participant exits
+without requesting a recheck. The others wait twice to check repeat calls.
+The first pass and late pass still share the same employer counters.
+
+| Recovery scenario | Before | Verified result |
 |---|---|---|
 | Previously published SuccessFactors sitemap job with India in an office list, less than half the prior sitemap count | Both rows stayed hidden | Original ID visible again on both partial passes |
 | Previously published career link with India (Noida) and Austin office, list page cap of one | Both rows stayed hidden | Original ID restored with one detail read across both passes |
@@ -91,6 +131,26 @@ list or detail allowance was created.
 | One available enterprise slot, stored signature equal, stale ID already waiting | Old job never reconsidered | New job first, recovered job next, no stale mark on subsequent partial pass |
 | Two sites sharing the same company allowance | Site order could consume new-job slots | Ordinary jobs on both sites precede stale marks |
 | Links job offering Remote (Global) beside Austin | Joined address loses scope on reuse | Worldwide on both passes under the original ID |
+
+### Follow-up merge checks
+
+After `git fetch --no-tags origin main task/dates-legacy`, both
+`git merge-tree --write-tree --name-only origin/main HEAD` and
+`git merge-tree --write-tree --name-only origin/task/dates-legacy HEAD`
+reported content conflicts (exit 1) in exactly the same two files.
+
+| Target | Tip checked | Conflicting paths |
+|---|---|---|
+| origin/main | `c0e903b089596c43ccdbe086807676805c8458e8` | `crawler/internal/crawl/run.go`, `crawler/internal/platform/careerpage/reader.go` |
+| origin/task/dates-legacy | `efc3a4959d4f79a219da68d8b32192945d129a96` | Same two files |
+
+Both targets have newer career-page restore and detail-budget handling.
+The overlap covers the own-page callback, empty-signature guards and
+link detail scheduling. Integration must retain the target's card fallback,
+queue and budget behavior alongside the versioned place checks. The links
+budget fixture on this branch seeds the original atomic counter. The
+targets use `careerpage.DetailBudget` and will need the fixture adapted
+when integrating. No merge was performed or tested.
 
 ## Original office fix at 8fb7edc9
 
@@ -237,7 +297,7 @@ location_unknown for bare APAC at an Indian employer. The follow-up table
 records all six failures. Pushed the correction immediately after collecting
 the job evidence.
 
-## Verification and scope
+## Original verification and scope
 
 The two tables of baseline cases and the follow-up controls cover 56 synthetic
 responses across 17 readers. Each response goes through both employer settings
@@ -277,7 +337,7 @@ against the code SHA above. All six jobs completed successfully.
 Actions reported the existing Node.js 20 deprecation warning for checkout
 and setup-go. Workflows were left unchanged.
 
-### Original merge compatibility
+### Original merge compatibility at 8fb7edc9 only
 
 After `git fetch --no-tags origin main task/dates-legacy`, both
 `git merge-tree --write-tree --name-only origin/main HEAD` and

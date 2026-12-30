@@ -346,7 +346,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   (including its query) in `token`. Set `site` to `links`, `page` or `json`. Only JSON requires
   `tenant`, the public careers page. Leave `wd` blank. Read at most five additional same-origin
   list pages linked from HTML in links mode and at most 40 new or changed details per employer
-  per run. Reuse a matching proven list signature. Prefer JobPosting on the detail. Inline
+  per run, including CR-5 location rechecks. Reuse a matching proven list signature
+  unless its location rejection is stale under CR-5. Prefer JobPosting on the detail. Inline
   sections end at the next job heading. JSON fields belong to one row. Require a source title,
   duties or requirements and an application route. Take location only from the job, then apply
   CR-5. Use a detail address, row ID or stable title and location hash. A shared landing page
@@ -659,7 +660,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Prefer an Indian place of the same name unless its country identifies a foreign location.
   Unrecognised or misspelled locations at Indian employers retain the unknown-location fallback.
   Apply the same rules to original list locations for new and stored jobs before detail selection.
-  A scope change alone requires no additional detail request.
+  A scope change established from the list alone needs no additional detail request.
+  A cached detail-only rejection follows the version rule below.
   An explicit on-site location in a non-India country is dropped before that company-India guess, including
   when a two-letter foreign abbreviation collides with an Indian state code and the text names the foreign
   country. The same check applies to a fetched description when the list location was unknown, only a
@@ -685,8 +687,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   A list refresh alone cannot re-evaluate a detail-only location. Track the rules version
   on each location exclusion separately. A legacy or older mark needs one fresh detail
   decision even if a stored list signature matches. Give new and changed jobs priority
-  within the existing 40-link and 300-enterprise company limits. Leave deferred marks
-  pending. Commit each new decision with the board observation, even on a partial list.
+  across sites sharing the same employer budget of 40 link details or 300 enterprise
+  details per run. Leave deferred marks pending. Commit each new decision with the
+  board observation, even on a partial list.
   Clear a recovered mark and reuse the existing source and job ID. A confirmed foreign
   job stays marked for the current version. Keep non-location marks and the normal
   SuccessFactors checks of published jobs independent of this recovery.
