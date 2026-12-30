@@ -3,6 +3,16 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Role timing across publication views · 2026-12-30
+
+MA-13, LJ-14 · [Comparison, raw samples and four plans](reports/dates-role-measure.md).
+API 52776370901 core 163353817006 at 6d11dfd4 ran the temporary
+`MatchingJobsIntegrationTest.compareRoleDateViews` and passed all 390 tests.
+Across 56 balanced rounds, the median paired label cost changed from 7.0
+to 6.5 ms, a −0.5 ms difference (95% interval −7.0 to +5.5 ms).
+No change to 048 or MA-13. The diagnostic was removed after measurement.
+The six-pair risk estimate applies only to this runner's sample.
+
 ## Legacy dates during Apply and splits · 2026-12-30
 
 See [reproductions and correction](reports/dates-legacy-guard.md).
