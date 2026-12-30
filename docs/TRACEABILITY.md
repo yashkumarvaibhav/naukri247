@@ -8,7 +8,10 @@ the code is and which tests prove it. Auditors check it against the code._
 [Integration report](reports/posting-dates-candidate.md) · CR-7/8/9, LJ-14, MA-9.
 `TestReaderRecovery/{freshteam,zohorecruit}/absolute` exercises publication batch
 apply, one-row undo, repeat preview and recovery on the combined migrations.
-Shared preview and upgrade checks run in the same store suite.
+At `5576cd95`, crawler 52640932545 completed the upgrade and reader
+checks but both shared studies stopped at the 048 maximum-version assertion.
+API 52640932500 failed ordinaryConfirmationParity and broadReadyPublicationBudget
+on order. Scoring and grant checks passed. Web 52640932562 passed.
 
 ## Lever discovery after a source move · 2026-12-30
 
