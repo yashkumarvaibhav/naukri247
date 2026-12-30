@@ -2,6 +2,10 @@
 
 ## Progress
 
+2026-12-30 · `task/own-page-places` from `698a59d4`. Added failing-first crawl and PostgreSQL cases for unchanged own-page places. CI pending.
+
+### Original place-scope branch
+
 2026-12-30 · Complete on `task/place-scope`. Verified code SHA
 `34075b2d77593598cb9c2444eaf425052f358bb5` in
 [52639607789](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52639607789).

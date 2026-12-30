@@ -210,6 +210,7 @@ type ApplyResult struct {
 // A later crawl that does not refetch the description must keep them: classifying
 // the title alone would wipe labels that came from the JD and rewrite the row.
 type SourceInfo struct {
+	RawLocation       string
 	ListSignature     string
 	ExtractionVersion int
 	DescriptionEmpty  bool

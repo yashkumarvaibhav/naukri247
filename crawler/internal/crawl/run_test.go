@@ -1591,3 +1591,37 @@ func TestRobotsRetryDiscardsPartialDecisions(t *testing.T) {
 		t.Fatalf("expected exactly one final decision, got %d", log.N())
 	}
 }
+
+func TestOwnPageKnownPlaces(t *testing.T) {
+	b := seed.Board{Platform: platform.CareerPage, Site: "links"}
+	for _, tc := range []struct {
+		name, raw, fresh, scope string
+		cities, countries       []string
+		keep                    bool
+	}{
+		{"foreign", "Anywhere in UK", "", "worldwide", nil, nil, false},
+		{"fresh restriction", "Remote worldwide", "Anywhere in UK", "worldwide", nil, nil, false},
+		{"worldwide", "Remote worldwide", "", "", nil, nil, true},
+		{"detail city", "London, UK", "", "", []string{"Pune"}, nil, true},
+		{"detail country", "London, UK", "", "", nil, []string{"IN"}, true},
+		{"offices", "London, UK | Pune | Berlin, Germany", "", "", nil, nil, true},
+		{"cut", "London, UK | " + strings.Repeat("界", 2024) + " | Anywhere", "", "worldwide", nil, nil, false},
+		{"full prefix", "Pune | " + strings.Repeat("界", 2041), "", "", nil, nil, true},
+		{"legacy", "", "", "worldwide", nil, nil, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			info := store.SourceInfo{
+				Stored: true, ListSignature: "same", RawLocation: tc.raw, RemoteScope: tc.scope,
+				Locations: tc.cities, CountryCodes: tc.countries, WorkMode: "hybrid",
+			}
+			src := Options{}.ownPage(b, sourceHistory{sources: map[string]store.SourceInfo{"id": info}})
+			p := platform.Posting{SourceJobID: "id", ListSignature: "same", Title: "Software Engineer"}
+			if tc.fresh != "" {
+				p.Locations = []platform.Location{{Text: tc.fresh}}
+			}
+			if !src.Known(&p) || p.Workplace != "hybrid" || postingPlace(b, p).Keep != tc.keep {
+				t.Fatalf("locations %+v mode %q decision %+v", p.Locations, p.Workplace, postingPlace(b, p))
+			}
+		})
+	}
+}
