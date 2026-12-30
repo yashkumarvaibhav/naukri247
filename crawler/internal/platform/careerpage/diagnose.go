@@ -1,7 +1,9 @@
 package careerpage
 
 import (
+	"maps"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
@@ -123,7 +125,10 @@ func nearby(root *html.Node, headings []*html.Node) map[*html.Node][]*html.Node 
 		if owners[n] == n {
 			last = n
 		}
-		if n.Type != html.ElementNode || n.Data != "a" && attr(n, "data-href") == "" && attr(n, "data-url") == "" && attr(n, "formaction") == "" {
+		if n.Type != html.ElementNode {
+			return true
+		}
+		if _, reason := controlTarget(n); n.Data != "a" && reason == "" {
 			return true
 		}
 		h := last
@@ -167,15 +172,36 @@ func addressIssue(base, ref string) string {
 	return ""
 }
 
-func linkHint(n *html.Node, base string) LinkHint {
-	h := LinkHint{Label: visible(n), Ref: attr(n, "href")}
-	if h.Ref == "" {
-		for _, k := range []string{"data-href", "data-url", "formaction"} {
-			if v := attr(n, k); v != "" {
-				return LinkHint{Label: h.Label, Ref: v, Reason: "non_anchor_control"}
-			}
+// Include non-link actions for inspection only. Never evaluate handlers,
+// interpret selectors, or treat form submissions as detail addresses.
+func controlTarget(n *html.Node) (string, string) {
+	if n.Data == "a" && attr(n, "href") != "" {
+		return "", ""
+	}
+	if n.Data == "form" && attr(n, "action") != "" {
+		return attr(n, "action"), "form_action"
+	}
+	for _, key := range []string{"data-href", "data-url", "formaction"} {
+		if v := attr(n, key); v != "" {
+			return v, "non_anchor_control"
 		}
 	}
+	for _, key := range []string{"data-bs-target", "data-target", "aria-controls"} {
+		if v := attr(n, key); v != "" {
+			return v, "panel_control"
+		}
+	}
+	if attr(n, "onclick") != "" {
+		return "", "script"
+	}
+	return "", ""
+}
+
+func linkHint(n *html.Node, base string) LinkHint {
+	if ref, reason := controlTarget(n); reason != "" {
+		return LinkHint{Label: visible(n), Ref: ref, Reason: reason}
+	}
+	h := LinkHint{Label: visible(n), Ref: attr(n, "href")}
 	h.Reason = addressIssue(base, h.Ref)
 	if h.Reason != "" {
 		return h
@@ -237,11 +263,30 @@ func diagnoseRows(b platform.Board, body []byte) ([]LinkDecision, error) {
 				}
 				r.Links = append(r.Links, h)
 			}
+			// Surface URL-like fields the row reader never consults. Do not
+			// promote them, scan prose, or borrow values from sibling rows.
+			for _, key := range slices.Sorted(maps.Keys(f)) {
+				if slices.Contains(addressFields, key) {
+					continue
+				}
+				ref, ok := f[key].(string)
+				ref = strings.TrimSpace(ref)
+				if !ok || ref == "" || strings.ContainsAny(ref, " \t\r\n") {
+					continue
+				}
+				if strings.HasSuffix(key, "url") || strings.HasSuffix(key, "link") || strings.HasSuffix(key, "href") ||
+					strings.HasPrefix(ref, "https://") || strings.HasPrefix(ref, "http://") || strings.HasPrefix(ref, "/") {
+					r.Links = append(r.Links, LinkHint{Label: key, Ref: ref, Reason: "unsupported_field"})
+				}
+			}
 			if email := f.first("applyemail", "applicationemail", "contactmail", "pocemail"); !isPlaceholder(email) {
 				r.Links = append(r.Links, LinkHint{Label: "email", Reason: "email"})
 				if r.Reason == "no_link" {
 					r.Reason = "email"
 				}
+			}
+			if r.Reason == "no_link" && len(r.Links) > 0 {
+				r.Reason = "no_eligible_link"
 			}
 			result = append(result, r)
 		}
