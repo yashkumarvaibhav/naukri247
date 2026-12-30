@@ -81,6 +81,8 @@ Matched all 3,454 unique CSV IDs to input labels in order and counted hidden dec
 | role-parity.json | `1adb50800c8e74daca54441a899239e22f1e42246aa19226907df867632b030a` |
 | lead-parity.json | `c340cd3b9b9210e4ca2964999729beddbfc5daec0c97723177dc1d9eddea7af5` |
 
+The [API compatibility notes](../../api/README.md#role-table-compatibility-ma-13--ma-14) document the unchanged single lead received by readers.
+
 ## Actions measurements
 
 The existing Actions samples job measures the full 40,000-job refresh and unchanged repeat with two Go cores, counting allocations and sampling heap every 50 ms. This excludes PostgreSQL memory. See the [original measurement and training history](https://github.com/yashkumarvaibhav/naukri247/blob/b91923135e54ff8729ce4322e54332479c35046c/docs/reports/role-table.md#actions-measurements) for the earlier scorer. All builds and tests run only on GitHub Actions.

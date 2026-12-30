@@ -46,6 +46,8 @@ The seed 3 `cv.csv` has `id,lead,decision,technical,role`. Both component column
 use the database scale for unsure jobs. On shown jobs `role` and `lead` are
 the raw role margin and `technical` is a diagnostic value only. Decision is 1
 when lead ≥ 0.2. This score comparison does not replace publication checks.
+See the [API contract](../../../api/README.md#role-table-compatibility-ma-13--ma-14)
+for how readers use the single lead.
 
 The final model is refitted on all rows. Copy `out/release/role-table.json` to
 `crawler/internal/roles/` and both `out/release/*-parity.json` files to its
