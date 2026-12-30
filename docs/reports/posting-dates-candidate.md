@@ -8,7 +8,75 @@ ready 100k median. The previous 1500 ms threshold fell inside the reported
 strictly below 3000 ms × factor. All other limits, samples and calibration
 are unchanged. SPEC contains no separate ready threshold. Merged main
 0e038293 with its parallel workflows unchanged. The only conflict was in
-TRACEABILITY and both entries were retained. Verification pending.
+TRACEABILITY and both entries were retained.
+
+**Blocked by MA-13 on d915112ca0bcb9d21bc44e9a3478c8095977e821.**
+[API 52672521139, core 163006959786](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52672521139/job/163006959786)
+failed API suites and fresh schema migrations. [Surefire 18208127790](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52672521139/artifacts/18208127790)
+had 389 tests with one failure, zero errors and zero skips.
+MatchingJobsIntegrationTest.meaningStaysWithinItsLimitsForTwentyThousandJobs
+failed verifySearchBudgets for role labels. Off 478, 467, 469, 452, 469,
+457 ms and on 483, 487, 485, 492, 524, 504 ms. Fastest on minus fastest
+off was 483 − 452 = 31 ms. Reference sums were 51.037334, 50.938870,
+51.335748, 51.012978 and 51.063482 ms. The median divided by 43.969765
+gave 1.160737. The unchanged 25 ms × factor allowed 29.018426 ms.
+The excess was 1.981574 ms. Two previous candidate runs measured
++12 and +14 ms. The samples alone cannot identify a cause. No rerun
+or change to role scoring, limits, reference or sample selection.
+
+Ready 100k took 1909, 1682, 1542 and 1574 ms. Median 1628 ms passed
+both ≤2320.985 ms and <3481.477 ms (reference 51.026576 ms, factor
+1.160492). Ordinary medians 2991 and 3210.5 passed <3506.341 and
+<3463.317. Ordinary and ready 20k took 514 and 307 against <928.157.
+Meaning +17, combined +32 (522 to 554 against ≤62.64), judge −2 and
+0 passed. Memory passed at 9.7 then 14.08 MB, reload 33.85 and
+combined 33.90 MB. The factor-one control took 23 ms and the delayed
+832 ms page was rejected.
+
+[Crawler 52672521103](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52672521103)
+passed all seven jobs including both store partitions. [Samples 163006959311](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52672521103/job/163006959311)
+passed ReextractWithVectors in 5.54 s. At 30k / 100k the committed file
+times in ms were 048 822.481 / 2299.812, 049 6.510 / 5.484 and 050
+1.257 / 1.322. The 048 simultaneous exclusive lock observations spanned
+819.455 / 2296.152 ms. The 049 spans were 5.565 / 2.549 ms. No jobs
+relation lock was observed for 050. See the earlier fixture method below.
+[Web 52672521133](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52672521133)
+passed preview and release-gate-probe. Standalone preview showed 89
+passes and 253 skips, then 4 and 1 passes. Separate branch-only landing
+galleries were inapplicable.
+
+### Parallel connected browser evidence
+
+| Job | Passed | Skipped |
+|---|---:|---:|
+| [Development mobile](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52672521139/job/163006959879) | 135 | 36 |
+| [Development desktop](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52672521139/job/163006959805) | 143 | 28 |
+| [Production mobile](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52672521139/job/163006959875) | 114 | 8 |
+| [Production desktop](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52672521139/job/163006959452) | 118 | 4 |
+
+All four jobs passed. Counts match the earlier connected totals of
+278/64 and 232/12. Despite the production step name the runs include
+skips. The specs include conditions for offline, cold catalog and
+desktop-only cases. All four job logs include last-checked and shared
+preview and all 16 LJ-11 clock/theme observations. Both themes at 360
+and 1280 px showed two matches before and after IST midnight. At
+2026-12-30T18:29:59.999Z the label was “Last checked 4 days ago”.
+At 18:30:00.000Z it was “Last checked 5 days ago”.
+
+[Ordered browser job 163010112608](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52672521139/job/163010112608)
+passed independently of core. Fixture retry 3/3, cold homepage 1/1,
+tracker 14/14, admin gallery 1/1, jobs-down development and production
+each 10 passed and 2 skipped, two outage setups passed and stopped
+API development / production passed 4 and 6. No browser failures.
+Confirmed uploads of [merged reports](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52672521139/artifacts/18207664922),
+[last checked](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52672521139/artifacts/18209666073),
+[For you](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52672521139/artifacts/18208138858),
+[tracker](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52672521139/artifacts/18209400797)
+and [admin gallery](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52672521139/artifacts/18208183551).
+
+Only Actions built and tested. Watched numeric IDs 52672521139,
+52672521103 and 52672521133 with gh run watch. Checked individual job
+logs and conclusions using gh api and gh run view. No release.
 
 ### Prior integration attempt
 

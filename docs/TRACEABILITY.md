@@ -20,6 +20,11 @@ MA-9 · broadReadyPublicationBudget checks the ready 100k median against
 ≤2000 ms × factor and separately <3000 ms × factor. See [parallel run
 evidence](reports/posting-dates-candidate.md#progress).
 
+At d915112c ready 100k passed at 1628 ms. Crawler 52672521103 and web
+52672521133 passed. API 52672521139 passed all five browser jobs including
+LJ-11 at both widths and themes. Only core failed, MA-13 role labels +31 ms
+against ≤29.018426 ms. See [results](reports/posting-dates-candidate.md#progress).
+
 At 83675f09 with b41b77d8 and audited 34a3644c, MA-14 passed at +35 ms
 against ≤58.68 ms. API 52669855018 failed only the separate ready 100k
 gate (1568 ms against ≤1551.462 ms). Connected stages skipped. Web
