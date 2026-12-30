@@ -2,7 +2,17 @@
 
 ## Progress
 
-2026-12-30 · `task/own-page-places` from `698a59d4`. Failing-first commit
+2026-12-30 · Complete on `task/own-page-places` from `698a59d4`.
+Verified code and tests at `bccf00bb17b2f6de9aa9a3a4ab9d448083f55ac0` in
+[Actions run 52643514628](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52643514628).
+All six jobs passed, including crawl 162910905738 and store 162910905484.
+Lint, other tests, samples and both Linux builds passed. The final commit
+only records these results. RulesVersion remains 7. Synthetic cases only,
+no live replay, deployment or backfill.
+
+### Own-page regression evidence
+
+Failing-first commit
 `e1f10a60aaf2ebc9294ac7f832cbdcc18411759f`, [run 52642056031, crawler / crawl](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52642056031/job/162906028327).
 `TestOwnPageKnownPlaces` at run_test.go:1623 kept foreign, fresh_restriction and cut
 as remote_worldwide and dropped worldwide, offices and full_prefix as drop_location.
@@ -12,7 +22,7 @@ Pushed the fix immediately. The previous store job was cancelled.
 Five checks passed including crawl. TestOwnPageStoredPlaces reported
 `detail [Pune] [IN GB] hybrid` on both passes at careerpage_test.go:196.
 The assertion incorrectly required IN alone despite the London office.
-Now require both countries, the detail city and hybrid mode. CI pending.
+The passing test requires both countries, the detail city and hybrid mode.
 
 ### Original place-scope branch
 
