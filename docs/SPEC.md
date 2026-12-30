@@ -1643,7 +1643,10 @@ provide a bounded re-extraction plan for previously stored listings.
     labels, level and reasons on each page. Keep the ranked cosine only for matching full
     text versions. A changed text gets zero meaning at its original position. Keep MA-13's
     40-ID first lookup and full seek if there is insufficient lookahead.
-  - **Budget.** At 20,000 jobs allow 40 ms extra per For you page over off, 15 MB retained
+  - **Budget.** At 20,000 jobs compare the fastest of six alternating For you pages per
+    setting after one warm pair. Fastest on minus fastest off must be at most the greater
+    of 40 ms times the machine factor and 12% of fastest off. Apply the factor only to
+    the fixed allowance. Keep the independent machine check. Allow 15 MB retained
     for vectors and profile table and 35 MB total extra with a simultaneous reload and 64
     full snapshots under `-Xmx384m`. Allow 10 seconds for the two-core role and level pass.
     See [measurements and rollout](reports/scoring-f.md).

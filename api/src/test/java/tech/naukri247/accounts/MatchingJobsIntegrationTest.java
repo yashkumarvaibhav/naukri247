@@ -4043,9 +4043,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       for (int score : scores.subList(0, 5))
         assertTrue(active ? Math.abs(score - 67) <= 1 : score == 85);
     }
-    long extra = Collections.min(on) - Collections.min(off);
-    System.out.println("SCORING 2 For you 20000 ms off " + off + " on " + on + " extra " + extra);
-    budgets.add(() -> timing.check("combined", List.of(off, on), extra, 40, true));
+    budgets.add(() -> timing.checkCombined(off, on));
     assertAll(() -> measureJudgePages(person, filters), RankingParityTest::measureRankingLoop);
   }
 

@@ -2,6 +2,7 @@ package tech.naukri247.accounts;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class SearchTimingTest {
@@ -11,6 +12,10 @@ class SearchTimingTest {
     assertEquals(50, timing.combinedLimit(400));
     assertEquals(60, timing.combinedLimit(500));
     assertEquals(61.8, timing.combinedLimit(515), 1e-9);
+    timing.checkCombined(List.of(400L), List.of(450L));
+    timing.checkCombined(List.of(550L, 500L), List.of(560L, 590L));
+    assertThrows(AssertionError.class, () -> timing.checkCombined(List.of(400L), List.of(451L)));
+    assertThrows(AssertionError.class, () -> timing.checkCombined(List.of(500L), List.of(561L)));
   }
 
   @Test

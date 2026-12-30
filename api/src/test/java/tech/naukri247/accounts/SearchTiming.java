@@ -1,6 +1,8 @@
 package tech.naukri247.accounts;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 record SearchTiming(double measured, double normal) {
@@ -8,7 +10,7 @@ record SearchTiming(double measured, double normal) {
   private static final double NORMAL_MS = 43.969765;
 
   double combinedLimit(long fastestOff) {
-    return 40 * factor();
+    return Math.max(40 * factor(), fastestOff * 0.12);
   }
 
   double factor() {
@@ -16,7 +18,17 @@ record SearchTiming(double measured, double normal) {
   }
 
   void check(String name, Object samples, double actual, int base, boolean inclusive) {
-    double limit = base * factor();
+    checkLimit(name, samples, actual, base * factor(), inclusive);
+  }
+
+  void checkCombined(List<Long> off, List<Long> on) {
+    long fastestOff = Collections.min(off);
+    long extra = Collections.min(on) - fastestOff;
+    checkLimit("combined", List.of(off, on), extra, combinedLimit(fastestOff), true);
+  }
+
+  private void checkLimit(
+      String name, Object samples, double actual, double limit, boolean inclusive) {
     String message =
         "%s raw_ms=%s actual_ms=%s reference_ms=%s normal_ms=%s factor=%s limit_ms=%s%s"
             .formatted(

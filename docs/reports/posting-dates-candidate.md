@@ -1,13 +1,21 @@
 # Combined posting dates candidate
 
 ## Progress
-2026-12-30 · Release integration from 2179062f. Owner approved the greater
-of 40 ms × factor and 12% of fastest off for MA-14 only. Start with the
-old computation and a failing percentage test. Merge main b41b77d8 and
-audited lookup 34a3644c. Release measurements and verification pending.
+2026-12-30 · Release integration from 2179062f. Main b41b77d8 merged in
+e12d89a1 and audited 34a3644c in 1f52e4af. Both merges were clean. Staff
+crawl progress, the lookup fix and 050 are included. No workflow changes.
+
+MA-14 now uses the greater of 40 ms × machine factor and 12% of fastest
+off. The percentage already reflects the machine. Keep one warm pair, six
+alternating pairs, fastest on minus fastest off, inclusive comparison, the
+1.5 refusal and every other budget unchanged. At factor 1.25 the numeric
+tests allow 50 ms on a 400 ms page and 60 ms on a 500 ms page, reject
+51 and 61 respectively, and check 61.8 ms at 515. The prior 57 ms excess
+would fit the approved rule. This does not reclassify the earlier run.
+
+Release verification pending.
 
 ### Previous timing gate
-
 
 **Stopped at MA-14 on a803e32cd15c12cf755634db5627b9664bbf27f9.**
 [API 52660247559, accounts 162966490215](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52660247559/job/162966490215)
