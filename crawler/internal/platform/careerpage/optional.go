@@ -86,6 +86,7 @@ func (s Source) enrichCards(ctx context.Context, out *platform.Result, cards []j
 			s.retainCard(inline, card, false)
 			continue
 		}
+		removeForms(root)
 		fingerprint := responseFingerprint(root)
 		title := cardTitleKey(inline.Title)
 		if previous, ok := owners[fingerprint]; ok && previous != title {
@@ -123,6 +124,22 @@ func (s Source) retainCard(inline *platform.Posting, card jobCard, unavailable b
 	}
 	if unavailable && card.whole {
 		inline.ApplyURL, inline.SharedApply = card.link, false
+	}
+}
+
+// A form's prompts cannot establish duties. A job may have a genuine
+// description above it.
+func removeForms(root *html.Node) {
+	var forms []*html.Node
+	walk(root, func(n *html.Node) bool {
+		if n.Type == html.ElementNode && n.Data == "form" {
+			forms = append(forms, n)
+			return false
+		}
+		return true
+	})
+	for _, form := range forms {
+		form.Parent.RemoveChild(form)
 	}
 }
 

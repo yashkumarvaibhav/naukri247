@@ -21,14 +21,8 @@ var (
 // detail fingerprints. A story can have the same heading and city as a job.
 // Merely ignoring its link would still let it borrow the page's Apply button.
 func parseCareerHTML(body []byte) (*html.Node, error) {
-	root, err := html.Parse(bytes.NewReader(preserveNestedForms(body)))
+	root, err := html.Parse(bytes.NewReader(body))
 	if err == nil {
-		containers := prepareForms(root)
-		stripUI(root)
-		for _, f := range containers {
-			stripFields(f)
-		}
-		collapseForms(root)
 		stripStories(root)
 	}
 	return root, err

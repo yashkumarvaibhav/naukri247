@@ -49,7 +49,7 @@ func ignored(n *html.Node) bool {
 	case "script", "style", "svg", "noscript", "footer", "address", "nav", "head", "template", "aside", "select", "datalist", "optgroup":
 		return true
 	}
-	return chrome.MatchString(attr(n, "class")+" "+attr(n, "id")+" "+attr(n, "role")) || isUIChrome(n)
+	return chrome.MatchString(attr(n, "class") + " " + attr(n, "id") + " " + attr(n, "role"))
 }
 
 func walk(n *html.Node, visit func(*html.Node) bool) {
@@ -64,7 +64,7 @@ func walk(n *html.Node, visit func(*html.Node) bool) {
 func visible(n *html.Node) string {
 	var buf strings.Builder
 	walk(n, func(v *html.Node) bool {
-		if ignored(v) || v.Type == html.ElementNode && v.Data == "form" {
+		if ignored(v) {
 			return false
 		}
 		if v.Type == html.TextNode {
@@ -131,11 +131,6 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 	visit = func(n *html.Node) bool {
 		if split && s.name != "" && n.Type == html.ElementNode && n.Data == "script" {
 			s.scripts = append(s.scripts, n)
-			return false
-		}
-		if n.Type == html.ElementNode && n.Data == "form" {
-			// collapseForms retains only empty application markers.
-			s.action = true
 			return false
 		}
 		if ignored(n) || n.Type == html.ElementNode && n.Data == "header" && attr(n, "role") == "banner" {
