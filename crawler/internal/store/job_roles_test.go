@@ -155,6 +155,7 @@ func measureRoleRefresh(t *testing.T) {
 		}
 	}
 	t.Run("HiddenTech", func(t *testing.T) { measureHiddenTech(t, s) })
+	t.Run("RoleTable40K", func(t *testing.T) { measureRoleTable40K(t, s) })
 }
 
 func TestRoleMigrationLeavesOldReadersWorking(t *testing.T) {
@@ -305,4 +306,40 @@ func TestLevelCompletionSurvivesFailure(t *testing.T) {
 	fillVectors(t, s, 8)
 	refresh(1)
 	record(3)
+}
+
+// Extend the verbose fixture after HiddenTech has rolled back. Include reads,
+// role and level scoring, guarded writes and coverage in the measurement.
+func measureRoleTable40K(t *testing.T, s *Store) {
+	ctx := t.Context()
+	_, err := s.pool.Exec(ctx, `
+ SELECT pg_advisory_xact_lock(247,13);
+ DELETE FROM jobs.job_roles;
+ INSERT INTO jobs.jobs(company_id,title,work_mode,job_type,country_codes,domains,subdomains,tech_unsure,description_hash,content_hash,details)
+ SELECT 1,'Platform Specialist '||n,'onsite','full-time','{IN}','{software_it}','{software_general}',true,
+ ''::bytea,''::bytea,'{"skills_required":{"value":["Linux","Python","SQL"]}}'
+ FROM generate_series(1,20000) n;
+ INSERT INTO jobs.job_sources(job_id,board_id,source_job_id,content_hash,last_seen_at)
+ SELECT id,1,id::text,content_hash,statement_timestamp() FROM jobs.jobs WHERE tech_unsure;
+ INSERT INTO jobs.job_vectors(job_id,model,recipe,text_hash,vector,text_chars)
+ SELECT id,'test-model','test-recipe',jobs.job_text_hash(title,description_hash),decode(repeat(md5(id::text),24),'hex'),300
+ FROM jobs.jobs WHERE tech_unsure;
+ ANALYZE jobs.jobs,jobs.job_sources,jobs.job_vectors,jobs.job_roles;`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []int{40000, 0} {
+		runtime.GC()
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		start := time.Now()
+		n, err := s.RefreshRoles(ctx, testModel, testRecipe)
+		elapsed := time.Since(start)
+		runtime.ReadMemStats(&after)
+		t.Logf("roles jobs=40000 GOMAXPROCS=2 writes=%d elapsed=%s allocated_bytes=%d heap_before=%d heap_after=%d",
+			n, elapsed, after.TotalAlloc-before.TotalAlloc, before.HeapAlloc, after.HeapAlloc)
+		if err != nil || n != want {
+			t.Fatalf("expected %d writes, got %d: %v", want, n, err)
+		}
+	}
 }
