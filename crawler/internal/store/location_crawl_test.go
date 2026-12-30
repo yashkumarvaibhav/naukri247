@@ -7,9 +7,11 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/crawl"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
 )
@@ -151,5 +153,66 @@ func TestPresenceCityRepair(t *testing.T) {
 			WHERE s.board_id = $1 AND s.source_job_id = 'one'`, board).Scan(&ok); err != nil || !ok {
 			t.Fatalf("presence city: %v %v", ok, err)
 		}
+	}
+}
+
+func TestPresenceCityPreservesPublication(t *testing.T) {
+	ctx := t.Context()
+	st, db := store.CrawlTestStore(t)
+	company, board, err := st.EnsureBoard(ctx, "Fablequartz", "fable.test", "oracle", "fable.fa.oraclecloud.com", "", "CX_7", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stamp := time.Date(2024, 7, 21, 0, 0, 0, 0, time.UTC)
+	deadline := time.Now().UTC().AddDate(0, 1, 0)
+	in := store.ApplyInput{
+		CompanyID: company, BoardID: board, Company: "Fablequartz", Platform: "oracle",
+		Postings: []store.Posting{{
+			SourceJobID: "one", Title: "Software Engineer", CountryCodes: []string{"IN"},
+			ApplyURL: "https://fable.test/one", ApplyNorm: "https://fable.test/one",
+			WorkMode: "remote", RemoteScope: "india", JobType: "full-time",
+			Plain: "Build Go services.", HasPlain: true, ListSignature: "stable",
+			Domains: []string{"software_it"}, Subdomains: []string{"software_general"},
+			PostedAt: &stamp, ApplyBy: &deadline,
+			DateFact: &platform.DateFact{Kind: "posted", Source: "jsonld.datePosted", Precision: "day", Date: "2024-07-21"},
+		}},
+	}
+	if _, err := st.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	// A complete observation also advances the normal source confirmation clock.
+	// Compare all other stored fields, including first seen, misses and both facts.
+	snapshot := func(filled bool) string {
+		t.Helper()
+		var state string
+		var ok bool
+		err := db.QueryRow(ctx, `
+			SELECT jsonb_build_array(to_jsonb(j) - 'locations' - 'updated_at',
+				to_jsonb(s) - 'source_locations' - 'last_seen_at',
+				to_jsonb(q) - 'city_ids', to_jsonb(d))::text,
+				j.posted_at=$2 AND s.source_posted_at=$2 AND j.date_fact=s.date_fact
+				AND j.date_fact->>'source'='jsonld.datePosted' AND j.apply_by IS NOT NULL
+				AND s.missed_runs=0 AND NOT EXISTS (SELECT FROM jobs.job_closures WHERE id=j.id)
+				AND CASE WHEN $3 THEN j.locations=ARRAY['Thrissur'] AND s.source_locations=j.locations
+					AND q.city_ids=ARRAY(SELECT id FROM jobs.cities WHERE name='Thrissur') AND cardinality(q.city_ids)=1
+				ELSE cardinality(j.locations)=0 AND coalesce(cardinality(s.source_locations),0)=0 AND cardinality(q.city_ids)=0 END
+			FROM jobs.job_sources s JOIN jobs.jobs j ON j.id=s.job_id
+			JOIN jobs.job_search q ON q.job_id=j.id JOIN jobs.published_jobs p ON p.id=j.id
+			JOIN jobs.published_job_dates d ON d.id=j.id JOIN jobs.ready_matching m ON m.id=j.id
+			WHERE s.board_id=$1 AND s.source_job_id='one'`, board, stamp, filled).Scan(&state, &ok)
+		if err != nil || !ok {
+			t.Fatalf("city filled=%t, open visible job with publication evidence=%t, err=%v", filled, ok, err)
+		}
+		return state
+	}
+	before := snapshot(false)
+	in.Postings = nil
+	in.PresentSourceIDs = []string{"one"}
+	in.ListCities = map[string][]string{"one": {"Thrissur"}}
+	if _, err := st.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	if after := snapshot(true); after != before {
+		t.Fatalf("city repair changed stored or published data: before=%s after=%s", before, after)
 	}
 }

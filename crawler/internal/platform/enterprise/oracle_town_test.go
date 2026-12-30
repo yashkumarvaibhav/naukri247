@@ -39,7 +39,15 @@ func TestOracleOfficeTowns(t *testing.T) {
 		err := oracleDetail(b, &p, func(string, []byte) ([]byte, error) {
 			return []byte(`{"items":[{"Id":7,"PrimaryLocation":"` + tc.place + `","PrimaryLocationCountry":"` + tc.country + `",` + tc.fields + `}]} `), nil
 		})
-		place := decideOraclePlaces(p.Locations)
+		var locs []filter.Loc
+		for _, l := range p.Locations {
+			locs = append(locs, filter.Loc{Text: l.Text, City: l.City, Country: l.Country})
+		}
+		place := filter.Decide(locs, false)
+		slices.Sort(place.Cities)
+		if full := decideOraclePlaces(p.Locations); full.Keep != place.Keep || !slices.Equal(full.Cities, place.Cities) {
+			t.Errorf("office decision with region %+v differs from %+v", full, place)
+		}
 		if err != nil || place.Keep != (tc.country == "IN") || !slices.Equal(place.Cities, tc.want) {
 			t.Errorf("%s %s: %+v %v", tc.place, tc.fields, place, err)
 		}

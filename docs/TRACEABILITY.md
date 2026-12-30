@@ -3,6 +3,12 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## After the date release · 2026-12-30
+
+| Requirements | Combined behavior | Evidence |
+|---|---|---|
+| CR-1, CR-3, CR-5, CR-6, CR-7, CR-9, CR-17 | Rules v9 joins city names and listing integrity on the final date and place base, with partial detail, Phenom and Oracle coverage | `TestCityNamesWithPlaceAlternatives`, `TestPresenceCityPreservesPublication`, `TestCardFallbackWithOldPlaceMark`, `TestPlaceMarkRecovery`, [merge order and file inventory](reports/after-dates-join.md) |
+
 ## Ordinary search fallback budget
 
 MA-9 · `MatchingJobsIntegrationTest.broadReadyPublicationBudget` checks

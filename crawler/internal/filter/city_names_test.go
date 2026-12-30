@@ -58,3 +58,15 @@ func TestDisplayCityContext(t *testing.T) {
 		}
 	}
 }
+
+func TestCityNamesWithPlaceAlternatives(t *testing.T) {
+	foreign := Decide([]Loc{{Text: "Gwalior"}, {City: "London", Country: "GB"}}, false)
+	if foreign.Keep || foreign.Reason != "drop_location" || len(foreign.Cities) != 0 {
+		t.Errorf("display name alone beside a foreign office: %+v", foreign)
+	}
+	regional := Decide([]Loc{{Text: "Remote APAC"}, {City: "Thrissur", Country: "IN"}}, false)
+	if !regional.Keep || regional.Reason != "india" || regional.RemoteScope != "apac" ||
+		!slices.Equal(regional.Cities, []string{"Thrissur"}) {
+		t.Errorf("regional remote offer beside an Indian town: %+v", regional)
+	}
+}
