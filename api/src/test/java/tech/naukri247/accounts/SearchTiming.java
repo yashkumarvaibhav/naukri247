@@ -4,6 +4,9 @@ import java.util.ArrayList;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 record SearchTiming(double measured, double normal) {
+  // Median of three Actions run medians. See docs/reports/posting-dates-candidate.md.
+  private static final double NORMAL_MS = 43.969765;
+
   double factor() {
     return Math.clamp(measured / normal, 1, 1.5);
   }
@@ -54,7 +57,6 @@ record SearchTiming(double measured, double normal) {
     System.out.printf(
         "reference %s java_ms=%s sql_ms=%s totals_ms=%s median_ms=%s%n",
         group, java, sql, totals, median);
-    // Calibration only. Keep every original limit until three runs are available.
-    return new SearchTiming(median, median);
+    return new SearchTiming(median, NORMAL_MS);
   }
 }

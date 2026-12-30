@@ -110,3 +110,11 @@ The connected API workflow runs `browser/tracker.spec.ts` against the production
 PostgreSQL fixture. The `naukri247-tracker-<sha>` artifact contains the 360 px and 1440 px captures
 in both themes. See [the tracker report](../docs/reports/06-application-tracker.md) for the database
 migration order and retention behavior.
+
+### Checking search timing changes
+
+The web task covers the Worker in isolation. For a matching timing change, also
+check **Connected Worker-to-API account flows at 360px and desktop** and the
+production Worker flows in the API job on the same commit. A failed Maven
+step skips these browser tests. The [timing report](../docs/reports/posting-dates-candidate.md#progress)
+identifies the Surefire evidence separately from browser results.

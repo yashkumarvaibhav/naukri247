@@ -4,13 +4,13 @@ _Implementors keep this table current: every requirement ID from `docs/SPEC.md` 
 the code is and which tests prove it. Auditors check it against the code._
 
 ## Combined posting dates candidate · 2026-12-30
-MA-9, MA-12–15 · delayedCandidateQueryMissesTheNormalPageBudget tests
-the SQL barrier and the real first page. verifySearchBudgets collects all misses.
 
-MA-9, MA-12–15 · SearchTimingTest specifies runner scaling and refusal above
-1.5. MatchingJobsIntegrationTest collects independent Java and PostgreSQL
-references. See [calibration progress](reports/posting-dates-candidate.md#progress).
-
+MA-9, MA-12–15 · `MatchingJobsIntegrationTest.verifySearchBudgets` checks
+both 20k pages, the 100k ready and ordinary medians on the applicable
+layouts and all five scoring deltas. `SearchTimingTest` covers scaling,
+strict and inclusive boundaries and refusal above 1.5.
+`delayedCandidateQueryMissesTheNormalPageBudget` verifies a real SQL
+barrier at factor one. See [reference samples and paired view costs](reports/posting-dates-candidate.md#progress).
 
 CR-3/5/7/9, LJ-14 · TestCandidateWarmPlacesAndDates, TestCandidateDetailTransport,
 TestCandidateMissingDetailIsLocal and TestCandidateLaterListRetryBudget cover

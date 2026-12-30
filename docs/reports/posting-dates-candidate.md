@@ -1,23 +1,74 @@
 # Combined posting dates candidate
 
 ## Progress
-API 52657584215 accounts 162957665581 (f35d651c), artifact 18201434273.
-64 matching and three arithmetic tests passed. Control 17 ms, delayed 825 ms
-rejected at factor 1. Reference 30.1923405 ms. CI formatter split one temporary
-probe signature. Remove that probe now that both comparisons are captured.
-Next collect every limit together, still at factor 1.
 
-Red bb8a067e6f585441c19b6d40c3d303664b1cc04c · API 52656316510 accounts
-162953517070, Surefire 18201624060. Both SearchTimingTest cases failed
-(fixed 1.0, no rejection). Ready 1631.5 and combined +44 missed too.
-First reference median 43.969765 ms. Next add the arithmetic fix, delay
-control and temporary paired ranking comparison.
+2026-12-30 · Search timing calibration, MA-9 and MA-12 through MA-15.
+Started at 8458a83c. Build and test only via push-triggered Actions.
+Use `gh run watch <numeric ID> --interval 30 --exit-status` and the API
+Surefire artifact, especially `TEST-tech.naukri247.accounts.MatchingJobsIntegrationTest.xml`.
+No reruns. The job uses `mvn -B -f api/pom.xml -DargLine=-Xmx384m -Drelease.sha="$GITHUB_SHA" verify`.
 
-2026-12-30 · MA-9 and MA-12 through MA-15 calibration in progress. Start with failing
-ratio and rejection tests. Freeze the normal value as the median of the first
-three complete Actions run medians, each across all groups, before applying
-any adjustment. Include failures and print every group. No retries.
+### Calibration
 
+Before results, bb8a067e fixed the rule as the median of the first three
+complete sets of group medians, including failing suites. Each group warms
+twice and takes the middle of five elapsed sums in ms. Java runs 12 million
+dependent rotate/multiply steps with a volatile sink. PostgreSQL sums squares
+of 1 through 200000 from pg_catalog.generate_series and the test verifies
+the answer. Neither input depends on a job, view, application function or
+product code. The XML prints each Java time, SQL time and sum.
+
+| API run | Ready 100k | Ordinary 17 | Ordinary 2065 | 20k | Meaning | Roles | Combined | Judge | Median ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| [52656316510](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52656316510) | 43.874729 | 43.940291 | 43.999239 | 44.336140 | 43.568991 | 44.161752 | 43.926548 | 44.089735 | 43.969765 |
+| [52657584215](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52657584215) | 30.148509 | 30.149076 | 30.813898 | 30.226437 | 30.292358 | 30.521314 | 30.158244 | 30.137770 | 30.1923405 |
+| [52658674185](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52658674185) | 52.218473 | 51.809880 | 52.344090 | 52.166935 | 51.621990 | 51.899174 | 52.102981 | 52.755322 | 52.134958 |
+
+Normal = 43.969765 ms. Scale only time limits by max(1, measured/normal).
+Above 1.5 fail as too slow to judge and print the capped limit. Keep
+<800, <3000, ≤1500 and the original fastest deltas <100, ≤25, ≤40 and
+≤20 on both judge pages at factor one. No heap or allocation changes.
+The first run would still miss ready and combined at this baseline.
+The third would pass the four timing comparisons. Neither was rerun.
+
+- Red bb8a067e6f585441c19b6d40c3d303664b1cc04c, accounts 162953517070,
+  Surefire 18201624060. Both SearchTimingTest cases failed on a fixed
+  factor of one and no rejection. Ready 1631.5 ms and combined +44 missed.
+- f35d651c73e64d2997de76a35f85622b850319a1, accounts 162957665581,
+  Surefire 18201434273. All 64 matching and three arithmetic tests passed.
+  A control took 17 ms. SqlGate held the candidate query for 810 ms and
+  the 825 ms page failed the strict 800 ms gate as expected. The next push
+  canceled the workflow after artifact collection. The temporary comparison
+  had one formatting difference and was removed after measurement.
+- 2a2138cdf32e912806c04f464e8dea7e4bab0db6, accounts 162961378326,
+  Surefire 18203810956. At factor one all four misses surfaced together.
+  Ready 1666, ordinary 3086.5 and 3327, combined +42. Both judge pages
+  still ran. Control 19 and delayed 827 ms. Enable scaling on the next push.
+
+The first two independent reference medians differ by 1.46×. Ready search
+differed by 1.59× (1631.5 vs 1029), ordinary by 1.49× (2945.5 vs 1979)
+and mixed by 1.46× (3172.5 vs 2167.5). This supports a substantial runner
+effect. The historical runs have no independent reference and cannot be
+retrospectively certified.
+
+### Date cost on the same runner
+
+API 52657584215, 100k jobs and 17 boards. See the temporary test probe
+in f35d651c. One warm pair per path, four pairs reversing order each
+round. ConfirmationProbe selected main cbcfadb1's 040 confirmation
+definition or the installed 049. Main used listed_at without the 048
+companion in the ranking scan. The branch used its actual date keys.
+The same service scored and returned 20 cards from 100000 positions
+each time. Ordinary kept the high-ID window for the branch reader.
+This estimates ranking and view cost with shared Java and card code.
+It does not compare two complete API binaries. No limit uses this result.
+
+| Search | Main ms | Branch ms | Main median | Branch median | Difference |
+|---|---|---|---:|---:|---:|
+| Ready | 414, 386, 399, 393 | 1056, 1068, 1070, 1071 | 396 | 1069 | +673 |
+| Ordinary | 1539, 1551, 1562, 1551 | 2082, 2061, 2061, 2106 | 1551 | 2071.5 | +520.5 |
+
+### Previous release attempt
 
 2026-12-30 · Crawler release candidate `c882066132e2adb0dc65a6d9bbfe49c4aa869ea7`.
 **API timing blocked.** The merge `b4fef3261165ad698913c95de3a68869350af06d`
