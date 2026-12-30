@@ -39,7 +39,7 @@ jobs:
       - name: govulncheck
         run: govulncheck ./...
 
-  store:
+  store-1:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services: &services
@@ -61,6 +61,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - *setup-go
+      - name: Verify TestCompanyLadderCost exists
+        run: |
+          set -euo pipefail
+          listed=$(go test -list '^(Test|Example|Fuzz)' ./internal/store | grep -E '^(Test|Example|Fuzz)[A-Za-z0-9_]*$' || true)
+          printf '%s\n' "$listed" | grep -Fxq 'TestCompanyLadderCost'
+          printf 'go test -list count: %s\n' "$(printf '%s\n' "$listed" | wc -l)"
       - &tune
         name: Disable durability for disposable test database
         run: |
@@ -69,8 +75,20 @@ jobs:
             -c 'ALTER SYSTEM SET synchronous_commit = off' \
             -c 'ALTER SYSTEM SET full_page_writes = off' \
             -c 'SELECT pg_reload_conf()'
-      - name: Store tests
-        run: go test -timeout=25m -race ./internal/store
+      - name: Store tests (TestCompanyLadderCost)
+        run: go test -timeout=25m -race -v -run '^TestCompanyLadderCost$' ./internal/store
+
+  store-2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services: *services
+    env: *database
+    steps:
+      - uses: actions/checkout@v4
+      - *setup-go
+      - *tune
+      - name: Store tests (all except TestCompanyLadderCost)
+        run: go test -timeout=25m -race -v -skip '^TestCompanyLadderCost$' ./internal/store
 
   crawl:
     runs-on: ubuntu-latest
