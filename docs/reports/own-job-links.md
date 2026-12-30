@@ -2,6 +2,12 @@
 
 ## Progress
 
+### Part 2, 2026-12-30
+
+Verified DONE and 53 files covering 234 exported jobs. Seven missing boards (28 rows) are separate. First synthetic checks cover exact title-bearing actions, duplicated title and detail anchors, negative responses and a leading arrow on Apply. No employer input in git.
+
+### Part 1
+
 2026-12-30, part 1 on `task/own-job-links` from `c1ce7972`. Matched 1,928 rows to 463 distinct seed tokens. Added synthetic tests first for offline selection, refusal reasons, shared destinations, cold budget, JSON precedence, required details, identity and invalid pages. The saved-page sample is pending. No seed changes or changes to production selection policy.
 
 - Red contract commit `8ed164c61c635417379dce13265044f3a75998dc`, [run 52648404701, crawler / lint 162927353485](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52648404701/job/162927353485). Vet failed at `main_test.go:14:12: undefined: run` and `diagnose_test.go:17:15: undefined: Diagnose`. This establishes missing entry points only. Pushed the implementation on that evidence per D-266.
