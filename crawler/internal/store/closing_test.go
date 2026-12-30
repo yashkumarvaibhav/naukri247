@@ -68,3 +68,29 @@ func TestIncompleteReadCannotClose(t *testing.T) {
 	}
 	requireWriterState(t, s, `SELECT count(*)=1 FROM jobs.jobs WHERE apply_by IS NULL`)
 }
+
+func TestClosingWithRetainedPostingDay(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	company, board, err := s.EnsureBoard(ctx, "Acme", "closing.test", "greenhouse", "closing", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := sample("1", "https://example.com/jobs/1", "REQ-1")
+	posted := time.Now().UTC().AddDate(0, 0, -5)
+	p.PostedAt = &posted
+	p.ExtractionVersion = extract.Version
+	in := ApplyInput{BoardID: board, CompanyID: company, Company: "Acme", Platform: "greenhouse", Postings: []Posting{p}}
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	p.PostedAt = nil
+	p.Plain = "Closing Date " + posted.AddDate(0, 0, -2).Format("02-Jan-2006")
+	ex := extract.Run(extract.Input{Text: p.Plain})
+	p.ApplyBy, p.Details = ex.ApplyBy, ex.DetailsJSON
+	in.Postings = []Posting{p}
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	requireWriterState(t, s, `SELECT count(*)=1 FROM jobs.jobs WHERE posted_at IS NOT NULL AND apply_by IS NULL AND NOT details ? 'apply_by'`)
+}
