@@ -17,6 +17,7 @@ test("confirming an unchanged own-page job preserves its place and proven postin
     assert.ok(card);
     assert.equal(card.lastCheckedAt, lastCheckedAt);
     assert.deepEqual(card.locations, ["Pune"]);
+    assert.equal(card.postedAt, row.postedAt);
     assert.deepEqual(card.publication, publication);
     assert.equal(postedLabel(card), "Posted 2024-07-21 · 5 days ago");
   }

@@ -17,7 +17,14 @@ Merged with the existing shared DetailBudget and separate transport counter.
 Complete list pagination before charging detail slots. Preserve original
 locations in both restoration paths and classify required and optional
 job transport failures. Added a matching web test for point 2 to verify
-location and publication on reconfirmation. Combined verification pending.
+location and publication on reconfirmation. [Crawler 52652422026, crawl 162940789317](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52652422026/job/162940789317)
+at `b4fef3261165ad698913c95de3a68869350af06d` failed only
+TestCareerCardRequestTimeouts/twice=false at careerpage_test.go:273.
+One list, three details and a successful board printed detail_issue=timeout
+after a single optional timeout. Preserve the structured detail observation
+and leave the board-line timeout to the existing two-timeout stop.
+The new warm-card test also checks the unchanged timestamp itself.
+Combined verification pending.
 
 ## Previous date-only candidate
 

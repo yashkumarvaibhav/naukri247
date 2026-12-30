@@ -971,9 +971,15 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		src = reader
 	}
 	defer func() {
-		if len(detailIssues) > 0 {
-			result.detailIssues = detailIssues
-			result.line += " detail_issue=" + strings.Join(detailIssues, ",")
+		result.detailIssues = detailIssues
+		// A single optional timeout is a detail observation. Only
+		// cardDetailReport announces the two-timeout stop on the board line.
+		issues := detailIssues
+		if ownLinks && b.Site == "page" && slices.Contains(issues, "timeout") {
+			issues = slices.DeleteFunc(slices.Clone(issues), func(issue string) bool { return issue == "timeout" })
+		}
+		if len(issues) > 0 {
+			result.line += " detail_issue=" + strings.Join(issues, ",")
 		}
 	}()
 	res, err := src.Fetch(ctx, opt.Client, pb)
