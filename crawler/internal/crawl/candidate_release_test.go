@@ -35,20 +35,6 @@ func candidateBoard(t *testing.T, site string, handler http.HandlerFunc) (Summar
 	return sum, f, out.String()
 }
 
-func resetCandidateBody(t *testing.T, w http.ResponseWriter) {
-	t.Helper()
-	w.Header().Set("Content-Length", "500")
-	_, _ = io.WriteString(w, "<a")
-	w.(http.Flusher).Flush()
-	conn, _, err := w.(http.Hijacker).Hijack()
-	if err != nil {
-		t.Error(err)
-		return
-	}
-	_ = conn.(interface{ SetLinger(int) error }).SetLinger(0)
-	_ = conn.Close()
-}
-
 func TestCandidateLaterListRetryBudget(t *testing.T) {
 	var first, second atomic.Int32
 	var details [careerpage.MaxDetails]atomic.Int32
@@ -60,7 +46,7 @@ func TestCandidateLaterListRetryBudget(t *testing.T) {
 			_, _ = io.WriteString(w, `<a href="/jobs/0">Backend Engineer</a><a rel="next" href="?page=2">Next</a>`)
 		case "/work?page=2":
 			if second.Add(1) == 1 {
-				resetCandidateBody(t, w)
+				resetJobBody(t, w)
 				return
 			}
 			for i := 1; i < len(details); i++ {
@@ -76,6 +62,10 @@ func TestCandidateLaterListRetryBudget(t *testing.T) {
 			_, _ = io.WriteString(w, candidateDetail)
 		}
 	})
+	counts := sum.Platforms[platform.CareerPage]
+	if len(sum.DeferredTransport) != 1 || counts.DeferredTransport != 1 || counts.TransportRetried != 1 || counts.TransportRecovered != 1 {
+		t.Fatalf("late retry counts=%+v output=%s", counts, out)
+	}
 	if first.Load() != 2 || second.Load() != 2 || f.applied != 1 || len(f.failed) != 0 ||
 		sum.BoardsOK != 1 || sum.BoardsTruncated != 0 || len(f.last.Postings) != len(details) {
 		t.Fatalf("lists=%d/%d applied=%d saved=%d failed=%v output=%s", first.Load(), second.Load(), f.applied, len(f.last.Postings), f.failed, out)
@@ -108,12 +98,14 @@ func TestCandidateDetailTransport(t *testing.T) {
 					}
 				case "/jobs/1":
 					details.Add(1)
-					resetCandidateBody(t, w)
+					resetJobBody(t, w)
 				default:
 					t.Errorf("unexpected path %s", r.URL.Path)
 				}
 			})
-			if lists.Load() != 1 || details.Load() != 1 || !strings.Contains(out, "detail_issue=connection") ||
+			if lists.Load() != 1 || details.Load() != 1 || len(sum.DeferredTransport) != 0 ||
+				len(sum.BoardEffort) != 1 || strings.Join(sum.BoardEffort[0].DetailIssues, ",") != "connection" ||
+				!strings.Contains(out, "detail_issue=connection") ||
 				(site == "links" && (f.applied != 0 || sum.BoardsFailed != 1)) ||
 				(site == "page" && (f.applied != 1 || sum.BoardsOK != 1)) {
 				t.Fatalf("lists=%d details=%d applied=%d output=%s", lists.Load(), details.Load(), f.applied, out)

@@ -7,6 +7,18 @@ Tests first for original places and dates on a warm list, all 40 slots,
 optional and mandatory detail resets, per-job missing pages and a reset
 on page two of a list. The earlier verification below predates this merge.
 
+[Regression 52651205561, crawl 162936643110](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52651205561/job/162936643110)
+at `105514dfbfe1109e0c94b2870d0415e2c5ce45b4` failed before the release merge.
+TestCandidateLaterListRetryBudget saw list counts 1/1, zero applies and
+zero saved jobs. TestCandidateDetailTransport saw one list and one detail
+in both modes without a transport diagnostic. Required links failed and
+optional cards applied once. Store was still running at integration.
+Merged with the existing shared DetailBudget and separate transport counter.
+Complete list pagination before charging detail slots. Preserve original
+locations in both restoration paths and classify required and optional
+job transport failures. Added a matching web test for point 2 to verify
+location and publication on reconfirmation. Combined verification pending.
+
 ## Previous date-only candidate
 
 2026-12-30 · Combined tests at `57546685dfdc0d3e4c32e682bf049118c0012cfc`.

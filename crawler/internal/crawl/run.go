@@ -17,6 +17,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
@@ -48,6 +49,13 @@ import (
 // Leave room for database work over the ~115 ms India-to-Azure round trip.
 const saveRunTimeout = 60 * time.Second
 
+// Bound both the queue and total elapsed time added by a network outage.
+// Existing robots and rate-limit retries keep the original run deadline.
+const (
+	maxTransportRetries = 64
+	transportWindow     = 2 * time.Minute
+)
+
 // Applier is the jobs schema. A nil applier means JSONL-only, with no database writes.
 type Applier interface {
 	LoadCompanyLadder(context.Context, time.Time) (*extract.CompanyLadder, error)
@@ -64,6 +72,8 @@ type Applier interface {
 
 // Options is one crawl or verify invocation.
 type Options struct {
+	transportRetries *atomic.Int64
+
 	careerDetails *sync.Map // company domain -> *careerpage.DetailBudget, shared across boards and retries
 	Client        *httpclient.Client
 	Applier       Applier
@@ -108,6 +118,7 @@ type Summary struct {
 	Failures          []BoardFailure
 	Deferred429       []BoardFailure
 	DeferredRobots    []BoardFailure
+	DeferredTransport []BoardFailure
 	Platforms         map[string]PlatformSummary
 	Seen              int
 	Kept              int
@@ -136,10 +147,11 @@ type Summary struct {
 }
 
 type PlatformSummary struct {
-	Scheduled, OK, NotModified, Failed, Truncated  int
-	Deferred429, LateRetried, LateRecovered        int
-	DeferredRobots, RobotsRetried, RobotsRecovered int
-	Challenged                                     int
+	Scheduled, OK, NotModified, Failed, Truncated           int
+	Deferred429, LateRetried, LateRecovered                 int
+	DeferredRobots, RobotsRetried, RobotsRecovered          int
+	DeferredTransport, TransportRetried, TransportRecovered int
+	Challenged                                             int
 }
 
 func (s Summary) String() string {
@@ -174,7 +186,9 @@ type BoardEffort struct {
 	Platform, Board string
 	Requests        int
 	Duration        time.Duration
-	ListedTotal     *int `json:",omitempty"`
+	ListedTotal     *int     `json:",omitempty"`
+	EmptyList       bool     `json:",omitempty"`
+	DetailIssues    []string `json:",omitempty"`
 }
 
 type boardResult struct {
@@ -185,11 +199,14 @@ type boardResult struct {
 	name                          string
 	seen, kept, dropLoc, dropTech int
 	listedTotal                   *int
+	emptyList                     bool
+	detailIssues                  []string
 	new, updated, expired, merged int
 	line                          string
 	retryAt                       time.Time
 	retryErr                      error
 	retryRobots                   string
+	listTransport                 bool
 	requests                      int
 	duration                      time.Duration
 	failedBoardID                 int64
@@ -204,8 +221,22 @@ type boardOutcome struct {
 	lateAttempted bool
 }
 
-func (p *PlatformSummary) countLate(out io.Writer, r boardOutcome, category string) {
+func (p *PlatformSummary) countLate(out io.Writer, r boardOutcome, first boardResult) {
 	recovered := (r.ok && !r.truncated) || r.notModified
+	if first.listTransport {
+		p.DeferredTransport++
+		if r.lateAttempted {
+			p.TransportRetried++
+			label := r.board.Platform + "/" + LogBoardKey(first.failure.Board)
+			fmt.Fprintf(out, "%s status=retried_transport reason=%s\n", label, first.failureStatus)
+			if recovered {
+				p.TransportRecovered++
+				fmt.Fprintf(out, "%s status=recovered_transport reason=%s\n", label, first.failureStatus)
+			}
+		}
+		return
+	}
+	category := first.retryRobots
 	if category == "" {
 		p.Deferred429++
 		if r.lateAttempted {
@@ -231,6 +262,7 @@ func (p *PlatformSummary) countLate(out io.Writer, r boardOutcome, category stri
 
 // Run fetches every selected board, keeps India tech jobs, and stores them.
 func Run(ctx context.Context, opt Options) (Summary, error) {
+	opt.transportRetries = new(atomic.Int64)
 	opt.careerDetails = new(sync.Map)
 	if opt.Out == nil {
 		opt.Out = os.Stdout
@@ -329,7 +361,13 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		platform := sum.Platforms[r.board.Platform]
 		platform.Scheduled++
 		if late {
-			platform.countLate(opt.Out, r, deferred[r.board].retryRobots)
+			first := deferred[r.board]
+			platform.countLate(opt.Out, r, first)
+			// Use the run context even if the shorter transport window
+			// expired. A skipped retry still owes the first failure mark.
+			if r.failureStatus != "" {
+				recordFailure(ctx, opt, first.failedBoardID, r.failureStatus, r.failureMessage)
+			}
 		}
 		fmt.Fprintln(opt.Out, r.line)
 		if r.ok {
@@ -358,6 +396,7 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		}
 		sum.BoardEffort = append(sum.BoardEffort, BoardEffort{
 			Platform: r.board.Platform, Board: boardKey(r.board), Requests: r.requests, Duration: r.duration, ListedTotal: r.listedTotal,
+			EmptyList: r.emptyList, DetailIssues: r.detailIssues,
 		})
 		sum.Seen += r.seen
 		sum.Kept += r.kept
@@ -392,7 +431,10 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 			continue
 		}
 		if r.retryErr != nil {
-			if r.retryRobots != "" {
+			if r.listTransport {
+				fmt.Fprintf(opt.Out, "%s/%s status=deferred_transport reason=%s\n", r.board.Platform, LogBoardKey(r.failure.Board), r.failure.Reason)
+				sum.DeferredTransport = append(sum.DeferredTransport, r.failure)
+			} else if r.retryRobots != "" {
 				fmt.Fprintf(opt.Out, "%s/%s status=deferred_robots reason=%s robots_failure=%s\n", r.board.Platform, LogBoardKey(r.failure.Board), r.failure.Reason, r.retryRobots)
 				sum.DeferredRobots = append(sum.DeferredRobots, r.failure)
 			} else {
@@ -413,6 +455,8 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	} else if len(lateBoards) > 0 {
 		opt.latePass = true
 		opt.Client.RecheckLateRobots()
+		transportCtx, cancel := context.WithTimeout(ctx, transportWindow)
+		defer cancel()
 		for r := range runBoardPass(lateBoards, func(b seed.Board) boardOutcome {
 			first := deferred[b]
 			if err := opt.Client.RetryChallenge(first.retryErr); err != nil {
@@ -420,11 +464,14 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 				result.requests, result.duration = first.requests, first.duration
 				return boardOutcome{board: b, boardResult: result}
 			}
-			if !opt.Client.WaitForLateRetry(ctx, first.retryAt) || stopNow() {
-				recordFailure(ctx, opt, first.failedBoardID, first.failureStatus, first.failureMessage)
+			attemptCtx := ctx
+			if first.listTransport {
+				attemptCtx = transportCtx
+			}
+			if !opt.Client.WaitForLateRetry(attemptCtx, first.retryAt) || stopNow() || attemptCtx.Err() != nil {
 				return boardOutcome{board: b, boardResult: first}
 			}
-			result := crawlOne(ctx, opt, b, enc)
+			result := crawlOne(attemptCtx, opt, b, enc)
 			// A shared robots result can settle a board without a wire request of its own.
 			lateAttempted := first.retryRobots != "" || result.requests > 0
 			result.requests += first.requests
@@ -444,6 +491,10 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	})
 	sort.Slice(sum.DeferredRobots, func(i, j int) bool {
 		a, b := sum.DeferredRobots[i], sum.DeferredRobots[j]
+		return a.Platform+"/"+a.Board < b.Platform+"/"+b.Board
+	})
+	sort.Slice(sum.DeferredTransport, func(i, j int) bool {
+		a, b := sum.DeferredTransport[i], sum.DeferredTransport[j]
 		return a.Platform+"/"+a.Board < b.Platform+"/"+b.Board
 	})
 	sort.Strings(sum.Truncated)
@@ -827,22 +878,44 @@ func usesListSignatures(b seed.Board) bool {
 	}
 }
 
+// ownPagePlaces prefers the intact list over the bounded database copy.
+// A derived remote scope is a fallback, never another independent offer.
+func ownPagePlaces(list []platform.Location, info store.SourceInfo) []platform.Location {
+	if len(list) == 0 {
+		raw := info.RawLocation
+		if utf8.RuneCountInString(raw) >= 2048 {
+			// PostgreSQL left() counts characters. Only a separator proves
+			// the preceding office was stored in full.
+			if i := strings.LastIndex(raw, " | "); i >= 0 {
+				raw = raw[:i]
+			} else {
+				raw = ""
+			}
+		}
+		for _, part := range strings.Split(raw, " | ") {
+			if text := strings.TrimSpace(part); text != "" {
+				list = append(list, platform.Location{Text: text})
+			}
+		}
+		if len(list) == 0 && strings.TrimSpace(info.RawLocation) == "" && info.RemoteScope != "" {
+			list = append(list, platform.Location{Text: "Remote " + info.RemoteScope})
+		}
+	}
+	// The detail may be the only evidence of an Indian worksite.
+	for _, city := range info.Locations {
+		list = append(list, platform.Location{Text: city})
+	}
+	for _, country := range info.CountryCodes {
+		list = append(list, platform.Location{Country: country})
+	}
+	return list
+}
+
 // Keep one detail budget per employer even across a late retry. Verification
 // has no durable history and must prove the jobs it counts from scratch.
 func (opt Options) ownPage(b seed.Board, history sourceHistory) careerpage.Source {
 	restore := func(p *platform.Posting, info store.SourceInfo) {
-		// The detail may be the only evidence of an Indian worksite.
-		// Restore it before CR-5 runs on this unchanged listing.
-		p.Locations = nil
-		if info.RemoteScope != "" {
-			p.Locations = append(p.Locations, platform.Location{Text: "Remote " + info.RemoteScope})
-		}
-		for _, city := range info.Locations {
-			p.Locations = append(p.Locations, platform.Location{Text: city})
-		}
-		for _, country := range info.CountryCodes {
-			p.Locations = append(p.Locations, platform.Location{Country: country})
-		}
+		p.Locations = ownPagePlaces(p.Locations, info)
 		p.Workplace = info.WorkMode
 		p.ApplyURL = info.ApplyURL
 		p.SharedApply = info.ApplyNorm == ""
@@ -880,19 +953,36 @@ func (opt Options) ownPage(b seed.Board, history sourceHistory) careerpage.Sourc
 func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source, pb platform.Board, companyID, boardID int64, history sourceHistory, enc *lockedJSON) (result boardResult) {
 	label := boardLabel(b)
 	ownLinks := b.Platform == platform.CareerPage && usesListSignatures(b)
+	var detailIssues []string
+	noteDetail := func(issue string) {
+		if issue != "" && !slices.Contains(detailIssues, issue) {
+			detailIssues = append(detailIssues, issue)
+		}
+	}
 	var waiting []string
 	if ownLinks {
 		reader := opt.ownPage(b, history)
 		if b.Site == "page" {
 			waiting = []string{}
+			reader.NoteDetail = noteDetail
 			reader.Waiting = history.waiting
 			reader.Defer = func(id string) { waiting = append(waiting, id) }
 		}
 		src = reader
 	}
+	defer func() {
+		if len(detailIssues) > 0 {
+			result.detailIssues = detailIssues
+			result.line += " detail_issue=" + strings.Join(detailIssues, ",")
+		}
+	}()
 	res, err := src.Fetch(ctx, opt.Client, pb)
 	if err != nil {
-		return failBoard(ctx, opt, boardID, b, err)
+		if errors.Is(err, platform.ErrDetailRead) {
+			noteDetail(httpclient.JobTransportCategory(err))
+			return failBoard(ctx, opt, boardID, b, err)
+		}
+		return failAttempt(ctx, opt, boardID, b, err, true)
 	}
 	if res.NotModified {
 		applied := store.ApplyResult{}
@@ -1022,7 +1112,6 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 	}()
 	var dropLoc, dropTech int
-	var detailIssues []string
 	seenSrc := map[string]struct{}{}
 	var present []string
 	presentSet := map[string]bool{}
@@ -1074,7 +1163,8 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			for _, loc := range p.Locations {
 				parts = append(parts, platform.JoinFields(loc.Text, loc.City, loc.Region, loc.Country))
 			}
-			if b.Platform != platform.Radancy {
+			// Never write reconstructed places back as employer wording.
+			if b.Platform != platform.Radancy && !(ownLinks && p.NeedsDetail) {
 				rawLocations[p.SourceJobID] = strings.Join(parts, " | ")
 			}
 		}
@@ -1162,6 +1252,8 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				continue
 			}
 			if err := src.Detail(ctx, opt.Client, pb, &p); err != nil {
+				transport := httpclient.JobTransportCategory(err)
+				noteDetail(transport)
 				if errors.Is(err, enterprise.ErrJobGone) {
 					delete(presentSet, p.SourceJobID)
 					continue
@@ -1185,8 +1277,8 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 					if issue == "" {
 						return failBoard(ctx, opt, boardID, b, err)
 					}
-					if !slices.Contains(detailIssues, issue) {
-						detailIssues = append(detailIssues, issue)
+					if transport == "" {
+						noteDetail(issue)
 					}
 					waiting = append(waiting, p.SourceJobID)
 					continue
@@ -1313,6 +1405,12 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				continue
 			}
 			row := reuseStoredBody(toStore(p, place, d, false), info)
+			if ownLinks && info.ListSignature == listSignature {
+				// CR-5 already considered the detail evidence. Reusing the
+				// description must not reinstate a stale remote scope.
+				row.Locations, row.CountryCodes = place.Cities, place.CountryCodes
+				row.RemoteScope, row.LocationUnknown = place.RemoteScope, place.LocationUnknown
+			}
 			if careerList && info.Title != "" {
 				row.Title = normalize.StoredTitle(info.Title, info.ExtractionVersion)
 			}
@@ -1409,9 +1507,6 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	if res.SFListIssue != "" {
 		trunc += " list_issue=" + res.SFListIssue
 	}
-	if len(detailIssues) > 0 {
-		trunc += " detail_issue=" + strings.Join(detailIssues, ",")
-	}
 	if limited {
 		trunc += fmt.Sprintf(" waiting=%d", len(waiting))
 	}
@@ -1420,6 +1515,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		detailFailure: detailFailure,
 		ok:            true, truncated: res.Truncated, name: label,
 		listedTotal: res.ListedTotal,
+		emptyList:   !res.Truncated && len(res.Postings) == 0 && len(res.PresentIDs) == 0 && (res.ListedTotal == nil || *res.ListedTotal == 0),
 		seen:        len(res.Postings), kept: len(kept), dropLoc: dropLoc, dropTech: dropTech,
 		new: applied.New, updated: applied.Updated, expired: applied.Expired, merged: applied.Merged,
 		line: fmt.Sprintf("%s status=ok seen=%d kept=%d drop_location=%d drop_tech=%d new=%d updated=%d merged=%d expired=%d%s",
@@ -1476,6 +1572,12 @@ func failedResult(b seed.Board, status, reason string) boardResult {
 }
 
 func failBoard(ctx context.Context, opt Options, boardID int64, b seed.Board, err error) boardResult {
+	return failAttempt(ctx, opt, boardID, b, err, false)
+}
+
+// Only list/feed reads opt into transport retries. Robots and rate limits
+// keep their existing policy regardless of which request encountered them.
+func failAttempt(ctx context.Context, opt Options, boardID int64, b seed.Board, err error, listRead bool) boardResult {
 	status, msg := classify(err)
 	if b.Platform == platform.SuccessFactors && status == "error" {
 		if issue := enterprise.SFPageIssue(err); issue != "" {
@@ -1488,13 +1590,25 @@ func failBoard(ctx context.Context, opt Options, boardID int64, b seed.Board, er
 		result.line += " robots_failure=" + robots.Category()
 	}
 	until, limited := httpclient.RateLimitUntil(err)
-	if !opt.latePass && !limited && ctx.Err() == nil && robots != nil && robots.Transient() {
-		result.retryRobots = robots.Category()
+	result.failureStatus, result.failureMessage = status, msg
+	result.listTransport = listRead && !limited && robots == nil && status == httpclient.JobTransportCategory(err)
+	if opt.latePass {
+		// The late pass records the final failure using the run context.
+		return result
 	}
-	if !opt.latePass && (limited || result.retryRobots != "") {
+	retry := limited
+	if !limited && ctx.Err() == nil {
+		if robots != nil && robots.Transient() {
+			result.retryRobots = robots.Category()
+			retry = true
+		} else if result.listTransport {
+			// Keep overflow on the ordinary worker path, including failure writes.
+			retry = opt.transportRetries == nil || opt.transportRetries.Add(1) <= maxTransportRetries
+		}
+	}
+	if retry {
 		result.retryAt, result.failedBoardID = until, boardID
 		result.retryErr = err
-		result.failureStatus, result.failureMessage = status, msg
 	} else {
 		recordFailure(ctx, opt, boardID, status, msg)
 	}
@@ -1512,6 +1626,7 @@ func classify(err error) (string, string) {
 	var status *httpclient.StatusError
 	var cooldown *httpclient.FamilyCooldownError
 	var timeout net.Error
+	transport := httpclient.JobTransportCategory(err)
 	switch {
 	case errors.As(err, &challenge):
 		return "challenged", challenge.Error()
@@ -1549,6 +1664,8 @@ func classify(err error) (string, string) {
 			return "forbidden", err.Error()
 		}
 		return fmt.Sprintf("http_%d", status.Status), err.Error()
+	case transport != "":
+		return transport, "job request: " + transport
 	case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &timeout) && timeout.Timeout()):
 		return "timeout", err.Error()
 	case errors.Is(err, context.Canceled):

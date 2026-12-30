@@ -37,6 +37,8 @@ type Source struct {
 	// Known matches the last proven list signature, including cached exclusions.
 	Known  func(*platform.Posting) bool
 	Budget *DetailBudget
+	// NoteDetail reports transport errors consumed by optional card fallback.
+	NoteDetail func(string)
 	// Waiting orders requests only. Defer records unrequested listing IDs.
 	Waiting []string
 	Defer   func(string)
@@ -92,6 +94,9 @@ func (s Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Boar
 		}
 		res, err := c.Get(requestCtx, base+u.RequestURI(), nil)
 		if err != nil {
+			if optional {
+				err = s.detailError(err)
+			}
 			return nil, err
 		}
 		if optional {
@@ -219,6 +224,9 @@ func (s Source) links(b platform.Board, body []byte, get loader) (platform.Resul
 	pages := []string{b.Token}
 	queued := map[string]bool{b.Token: true}
 	seen := map[string]bool{}
+	// A later list page may need a late retry. Finish pagination before
+	// spending the employer's shared detail slots on this board.
+	var lists []listing
 	total, attempts := 0, 0
 	for i := 0; i < len(pages); i++ {
 		raw := pages[i]
@@ -250,6 +258,9 @@ func (s Source) links(b platform.Board, body []byte, get loader) (platform.Resul
 			queued[next] = true
 			pages = append(pages, next)
 		}
+		lists = append(lists, list)
+	}
+	for _, list := range lists {
 		for _, p := range list.jobs {
 			if seen[p.SourceJobID] {
 				out.Truncated = true
@@ -290,9 +301,20 @@ func (s Source) loadDetail(p *platform.Posting, strict bool, get loader, attempt
 		if errors.As(err, &status) && (status.Status == 404 || status.Status == 410) || errors.Is(err, ErrMissingFile) {
 			return false, nil
 		}
-		return false, err
+		return false, s.detailError(err)
 	}
 	return proveDetail(p, body, strict), nil
+}
+
+func (s Source) detailError(err error) error {
+	category := httpclient.JobTransportCategory(err)
+	if category == "" {
+		return err
+	}
+	if s.NoteDetail != nil {
+		s.NoteDetail(category)
+	}
+	return fmt.Errorf("%w: %w", platform.ErrDetailRead, err)
 }
 
 func (s Source) reserve(attempts *int) bool {

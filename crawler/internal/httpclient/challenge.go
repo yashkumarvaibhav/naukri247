@@ -49,9 +49,12 @@ func (c *Client) isWorkdayHost(host string) bool {
 // RetryChallenge prevents a deferred board from starting a late pass after
 // another board has encountered a challenge on its host or stopped Workday.
 func (c *Client) RetryChallenge(err error) error {
+	var job *jobTransportError
 	var limit *rateLimitError
 	var cooldown *FamilyCooldownError
 	switch {
+	case errors.As(err, &job):
+		return c.challengeBlock(job.host)
 	case errors.As(err, &limit):
 		return c.challengeBlock(limit.host)
 	case errors.As(err, &cooldown):

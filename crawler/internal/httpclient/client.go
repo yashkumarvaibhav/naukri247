@@ -572,6 +572,14 @@ func (c *Client) onceWithClient(ctx context.Context, client *http.Client, method
 	}
 	wire, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
 	if err != nil {
+		// A broken refusal body must not turn a known HTTP answer into
+		// permission to retry the job request.
+		if ctx.Value(robotsRequestKey{}) == nil && ctx.Err() == nil {
+			if out.Status < 200 || out.Status >= 300 {
+				return Response{}, &StatusError{Status: out.Status, Path: u.Path}
+			}
+			err = jobTransportFailure(u.Host, err)
+		}
 		return Response{}, err
 	}
 	if len(wire) > limit {

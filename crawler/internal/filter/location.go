@@ -199,17 +199,23 @@ func Decide(locs []Loc, companyIndia bool) Place {
 	if len(locs) == 0 {
 		locs = []Loc{{}}
 	}
+	original := locs
+	locs = splitPlaceAlternatives(locs)
 	var cities []string
 	countries := map[string]bool{}
 	remote, hybrid, onsite := false, false, false
 	scopeRank := 0 // 0 none, 1 unspecified, 2 worldwide, 3 apac, 4 india, -1 blocked foreign remote
 	recognized := false
 	anyIndia := false
+	foreignOffice := false
 
 	for _, loc := range locs {
 		sig := readLoc(loc, companyIndia)
 		if sig.recognized {
 			recognized = true
+		}
+		if sig.foreign {
+			foreignOffice = true
 		}
 		for _, c := range sig.cities {
 			cities = appendUniq(cities, c)
@@ -258,7 +264,7 @@ func Decide(locs []Loc, companyIndia bool) Place {
 	keep := false
 	reason := "drop_location"
 	unknown := false
-	if ExplicitOverseasOnsite(joinedLocText(locs)) && !indiaNamed(locs, cities) {
+	if scopeRank < 2 && ExplicitOverseasOnsite(joinedLocText(original)) && !indiaNamed(original, cities) {
 		return Place{Keep: false, Reason: "overseas_onsite", WorkMode: "unknown"}
 	}
 	switch {
@@ -271,7 +277,7 @@ func Decide(locs []Loc, companyIndia bool) Place {
 	case scope == "india" || scope == "apac" || scope == "worldwide":
 		keep = true
 		reason = "remote_" + scope
-	case remote && scopeRank == 1 && (companyIndia || countries["IN"]):
+	case remote && scopeRank == 1 && !foreignOffice && (companyIndia || countries["IN"]):
 		keep = true
 		reason = "remote_india_company"
 		scope = "india"
@@ -330,13 +336,37 @@ type signal struct {
 	onsite     bool
 	scope      int
 	recognized bool
+	foreign    bool
+}
+
+// splitPlaceAlternatives turns "Bengaluru / London" into independent places so one
+// eligible alternative can keep the posting beside a foreign office.
+func splitPlaceAlternatives(locs []Loc) []Loc {
+	var out []Loc
+	start := 0
+	for i, loc := range locs {
+		parts := placeAlternatives(loc)
+		if parts == nil {
+			continue
+		}
+		out = append(out, locs[start:i]...)
+		for _, part := range parts {
+			loc.Text = strings.TrimSpace(part)
+			out = append(out, loc)
+		}
+		start = i + 1
+	}
+	if start == 0 {
+		return locs
+	}
+	out = append(out, locs[start:]...)
+	return out
 }
 
 func readLoc(loc Loc, companyIndia bool) signal {
 	var s signal
 	s.countries = map[string]bool{}
-	text := strings.TrimSpace(joinNonEmpty(loc.Text, loc.City, loc.Region))
-	low := strings.ToLower(text)
+	low := placeText(loc)
 	structured := canonicalCountry(loc.Country)
 
 	if loc.Remote != nil && *loc.Remote {
@@ -352,11 +382,18 @@ func readLoc(loc Loc, companyIndia bool) signal {
 		s.onsite = true
 		s.recognized = true
 	}
-	if hasRemoteWord(workplaceRemote(low)) {
+	if hasRemoteWord(workplaceRemote(low)) || (scopeMarker.MatchString(low) && worldwide(low)) {
 		s.remote = true
 		s.recognized = true
 	}
 
+	if structured == "" && hasForeignPlace(strings.ToLower(loc.Country)) {
+		// A known foreign name may have no entry in the country-code table.
+		s.recognized = true
+		s.foreign = true
+		s.scope = -1
+		return s
+	}
 	if structured != "" {
 		s.countries[structured] = true
 		s.recognized = true
@@ -365,23 +402,59 @@ func readLoc(loc Loc, companyIndia bool) signal {
 			if c := IndiaCity(loc.City); c != "" {
 				s.cities = appendUniq(s.cities, c)
 			}
+		} else {
+			s.foreign = true
 		}
 	} else {
-		s.cities = findCities(low)
-		if c := IndiaCity(loc.City); c != "" {
-			s.cities = appendUniq(s.cities, c)
-		}
-		if len(s.cities) > 0 || stateIndia(low) || containsTerm(low, "india") || containsTerm(low, "bharat") {
-			s.countries["IN"] = true
+		if excludesIndia.MatchString(normalizePlace(low)) {
 			s.recognized = true
+			s.foreign = true
+			s.scope = -1
+			return s
 		}
-		if !s.countries["IN"] && (usState.MatchString(low) || strings.Contains(low, "ts/sci")) {
+		// Keep weak town/state evidence in the context of the whole label.
+		// A recognised structured place outranks conflicting display text.
+		structuredIndia := false
+		if loc.City != "" || loc.Region != "" {
+			fields := placeText(Loc{City: loc.City, Region: loc.Region})
+			structuredIndia = stateIndia(fields) || len(findCities(fields)) > 0 || containsTerm(fields, "india") || containsTerm(fields, "bharat")
+			foreign := findCountries(fields)
+			if !structuredIndia && (hasForeignPlace(fields) || len(foreign) > 0) {
+				// A foreign structured place rules out both a text-only Indian
+				// alternative and a remote fallback. Keep the office country for
+				// postings which also carry a separate eligible location.
+				for _, code := range foreign {
+					s.countries[code] = true
+				}
+				s.recognized = true
+				s.foreign = true
+				s.scope = -1
+				return s
+			}
+		}
+		for _, code := range findCountries(low) {
+			s.countries[code] = true
+			s.recognized = true
+			s.foreign = true
+		}
+		if structuredIndia || containsTerm(low, "india") || containsTerm(low, "bharat") || (!s.foreign && stateIndia(low)) {
+			s.countries["IN"] = true
+		}
+		s.cities = localCities(low, s.countries)
+		if len(s.cities) > 0 {
+			s.countries["IN"] = true
+		}
+		if hasForeignPlace(low) {
+			s.recognized = true
+			if !s.countries["IN"] && len(s.cities) == 0 {
+				s.foreign = true
+			}
+		}
+		s.recognized = s.recognized || s.countries["IN"]
+		if !s.countries["IN"] && (usState.MatchString(low) || clearance.MatchString(low)) {
 			s.countries["US"] = true
 			s.recognized = true
-		}
-		for _, c := range findCountries(low) {
-			s.countries[c] = true
-			s.recognized = true
+			s.foreign = true
 		}
 		if len(s.countries) == 0 {
 			bare := len(low) == 2 && indianStates[low]
@@ -397,6 +470,7 @@ func readLoc(loc Loc, companyIndia bool) signal {
 	if len(s.cities) > 0 {
 		s.recognized = true
 		s.countries["IN"] = true
+		s.foreign = false
 	}
 
 	if s.remote {
@@ -496,50 +570,31 @@ var onsiteWord = regexp.MustCompile(`(?i)\b(on[- ]?site|onsite|in[- ]office|work
 
 func remoteScope(low, structured string, countries map[string]bool) int {
 	// 4 india, 3 apac, 2 worldwide, 1 unspecified, -1 foreign-only
-	if structured == "IN" || countries["IN"] || containsTerm(low, "india") || containsTerm(low, "bharat") {
+	if structured == "IN" || countries["IN"] {
 		return 4
 	}
-	if usRemote(low) || structured == "US" {
+	if structured != "" || narrowerAsia.MatchString(low) || clearance.MatchString(low) {
 		return -1
 	}
-	if containsTerm(low, "apac") || containsTerm(low, "asia pacific") || containsTerm(low, "asia-pacific") || containsTerm(low, "asia") {
+	if scope := regionalTimeScope(low); scope != 0 {
+		return scope
+	}
+	if apacOffice(low, countries) {
 		return 3
 	}
-	if strings.Contains(low, "worldwide") || strings.Contains(low, "anywhere") || containsTerm(low, "global") || strings.Contains(low, "world") {
-		return 2
-	}
-	if containsTerm(low, "europe") || containsTerm(low, "emea") || containsTerm(low, "latam") || containsTerm(low, "north america") || containsTerm(low, "africa") {
+	if len(countries) > 0 || len(findCountries(low)) > 0 || hasForeignPlace(low) {
 		return -1
 	}
-	// explicit other country and no India
-	for code := range countries {
-		if code != "IN" {
-			return -1
-		}
+	if asiaRegion.MatchString(low) {
+		return 3
 	}
-	if foreignOnly(low) {
+	if worldwide(low) {
+		return 2
+	}
+	if scopeMarker.MatchString(low) || addressWord.MatchString(low) {
 		return -1
 	}
 	return 1
-}
-
-func usRemote(low string) bool {
-	if strings.Contains(low, "us-remote") || strings.Contains(low, "u.s.-remote") {
-		return true
-	}
-	if strings.Contains(low, "united states") || strings.Contains(low, "u.s.a") || strings.Contains(low, "u.s.") || containsTerm(low, "usa") || containsTerm(low, "us") {
-		return true
-	}
-	return false
-}
-
-func foreignOnly(low string) bool {
-	for _, c := range countryNames {
-		if containsTerm(low, c.name) {
-			return true
-		}
-	}
-	return false
 }
 
 func findCountries(low string) []string {
@@ -557,7 +612,7 @@ func findCountries(low string) []string {
 			out = append(out, "US")
 		}
 	}
-	if containsTerm(low, "uk") && !seen["GB"] {
+	if containsTerm(strings.ReplaceAll(low, "in-uk", ""), "uk") && !seen["GB"] {
 		out = append(out, "GB")
 	}
 	return out
@@ -664,7 +719,8 @@ var (
 )
 
 func hasRemoteWord(low string) bool {
-	return strings.Contains(low, "remote") || strings.Contains(low, "work from home") || containsTerm(low, "wfh") ||
+	return strings.Contains(low, "remote") || strings.Contains(low, "work from home") ||
+		strings.Contains(low, "home-based") || strings.Contains(low, "home based") || containsTerm(low, "wfh") ||
 		strings.Contains(low, "worldwide") || strings.Contains(low, "anywhere")
 }
 
@@ -709,19 +765,16 @@ func splitPlace(low string) []string {
 	})
 }
 
-func joinNonEmpty(parts ...string) string {
-	var b strings.Builder
-	for _, p := range parts {
-		p = strings.TrimSpace(p)
-		if p == "" {
-			continue
+// Some feeds repeat the same label in display text and structured fields.
+// Count identical fields once, retaining every distinct qualifier.
+func placeText(loc Loc) string {
+	var parts []string
+	for _, field := range []string{loc.Text, loc.City, loc.Region} {
+		if value := strings.ToLower(strings.TrimSpace(field)); value != "" {
+			parts = appendUniq(parts, value)
 		}
-		if b.Len() > 0 {
-			b.WriteByte(' ')
-		}
-		b.WriteString(p)
 	}
-	return b.String()
+	return strings.Join(parts, " ")
 }
 
 func appendUniq(xs []string, v string) []string {

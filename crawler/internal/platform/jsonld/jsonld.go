@@ -47,7 +47,13 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 	if limit <= 0 || limit > 200 {
 		limit = 100
 	}
-	queue := []string{seed.String()}
+	// Only the seed and known sitemap requests are list/feed reads.
+	// Discovered career links can lead to individual job pages.
+	type page struct {
+		url    string
+		linked bool
+	}
+	queue := []page{{url: seed.String()}}
 	seen := map[string]bool{}
 	queued := map[string]bool{seed.String(): true}
 	ids := map[string]int{}
@@ -70,11 +76,11 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 				return
 			}
 			queued[s] = true
-			queue = append(queue, s)
+			queue = append(queue, page{url: s, linked: careerOnly})
 		}
 	}
 	for len(queue) > 0 && requests < limit {
-		raw := queue[0]
+		raw, linked := queue[0].url, queue[0].linked
 		queue = queue[1:]
 		if seen[raw] {
 			continue
@@ -87,6 +93,9 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 		res, err := c.Get(ctx, raw, nil)
 		requests++
 		if err != nil {
+			if linked && httpclient.JobTransportCategory(err) != "" {
+				return platform.Result{}, fmt.Errorf("%w: %w", platform.ErrDetailRead, err)
+			}
 			return platform.Result{}, err
 		}
 		if res.Status != http.StatusOK {

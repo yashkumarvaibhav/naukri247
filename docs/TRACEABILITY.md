@@ -100,6 +100,36 @@ Old reads retained raw dates. See [048 cutover results and limits](reports/posti
 | RL-4, LJ-1/11/14 | Old view signatures, access and raw reads, staged grants, visibility before and after legacy inserts | `TestCutoverReaders`, `TestCutoverConfirmation` |
 | CR-3/7/17, LJ-11/14, AL-2 | Legacy source-only updates, changed canonical dates, new rows, discovery clocks and three eligibility flags | `TestCutoverLegacyWriter`, `TestCutoverLegacyClocks` |
 
+## Place scope · 2026-12-27
+
+| Requirement | Implementation | Evidence |
+|---|---|---|
+| CR-3, CR-5 | `crawl/run.go` ownPagePlaces, `store/store.go` KnownSources | `TestOwnPageKnownPlaces`, `TestOwnPageStoredPlaces` (two crawls with PostgreSQL). [Progress](reports/place-scope.md) |
+| CR-3, CR-4, CR-5 | `crawler/internal/filter/{location,place_scope,version}.go` (rules v7) | `TestPlaceScopeComparison` (main `b040d921`), `TestPlaceFieldPrecedence`, `TestStructuredPlaceDetails`, `TestRegionalOfficeWording`, `TestJoinedRemoteScope`, `TestJoinedRemoteLimits`, `TestPlaceLimitsAndOffices`, `TestStateContext`, `TestTownStateContext`, `TestPlaceScope`, `TestRepeatedWorldwidePlace`, `TestHomeBasedAndRepeatedWorldWording`, `TestWorldwideOrIndiaBesideForeignOffice`, `TestBareRemoteBesideForeignOffice`, `TestMexicoAndUSOfficeTowns`, `TestLocationTable`, Teamtailor `TestLocaleFeedMapsFieldsAndRemoteFlag`. [Stored location limits](reports/place-scope.md) |
+
+## Late retries for lists and feeds · 2026-12-30
+
+- **CR-2 / CR-3 / CR-9 / LJ-11.** Follow-up from `39b38cbd`.
+  `crawler/internal/crawl/detail_transport_test.go` covers partial confirmation
+  on job detail failures, the company budget, reader-specific stops and
+  recovery after a later list page fails. `crawl/run.go` limits transport
+  eligibility to list reads and records detail issues separately. `platform/types.go`,
+  `platform/careerpage/reader.go` and `platform/jsonld/jsonld.go` distinguish
+  individual job reads within Fetch. `TestSFForwardQueue` checks a deferred timeout.
+  The tests failed first on `9a147fb8` in run 52644281808, crawl job 162913491063.
+  All six jobs passed on `07fe594e` in [run 52644822884](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52644822884),
+  including the crawl and store race suites. [Checks and confirmation counts](reports/crawl-transient-retry.md#follow-up-verification).
+
+- **CR-2 / CR-3 / CR-9.** [Report](reports/crawl-transient-retry.md).
+  Regression tests in `crawler/internal/crawl/transport_late_test.go` cover job list
+  transport failures, final board accounting, valid empty lists and refusal cases.
+  `httpclient/{job_failure,transport,client,challenge}.go` mark only failed job hops
+  and recheck challenges. `crawl/run.go` limits the transport queue and elapsed
+  time, preserves the shared budgets and records one outcome. `TestJobTransportEvidence`,
+  `TestLateJobTransportBurst` and `TestLateJobTransportStop` check eligibility and limits.
+  Tests failed as expected on `83ec0931` (crawl job 162906143152). All six checks passed
+  on `35b96ce7` in [run 52642678650](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52642678650).
+
 ## Partial lists and Oracle offices · 2026-12-26
 
 | Requirements | Implementation under `crawler/internal/` | Evidence |
