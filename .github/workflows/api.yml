@@ -9,9 +9,11 @@ on:
   workflow_call:
 
 jobs:
-  accounts:
+  # Formatting, workflow lint, profile catalog parity, full DB role-refusal checks,
+  # Maven unit/integration/speed suites, release jar and its checks. No browsers share this runner.
+  core:
     runs-on: ubuntu-latest
-    services:
+    services: &postgres-service
       postgres:
         image: postgres:18
         env:
@@ -22,7 +24,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U naukri247_test -d naukri247_test"
           --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
+    env: &api-env
       NAUKRI247_DATABASE_URL: jdbc:postgresql://127.0.0.1:5432/naukri247_test
       NAUKRI247_DATABASE_USER: naukri247_api
       NAUKRI247_DATABASE_PASSWORD: ephemeral-ci-api-only
@@ -30,12 +32,14 @@ jobs:
       NAUKRI247_USAGE_ACTIVITY_COLLECTION: 'false'
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - &setup-java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '25'
           cache: maven
-      - uses: actions/setup-go@v5
+      - &setup-go
+        uses: actions/setup-go@v5
         with:
           go-version: '1.27'
           cache-dependency-path: crawler/go.sum
@@ -140,15 +144,39 @@ jobs:
           name: naukri247-api-${{ github.sha }}
           path: api/target/surefire-reports/
           retention-days: 7
+      - name: Committed Java source matches CI formatting
+        run: git diff --exit-code -- api/src
 
-      - uses: actions/setup-node@v4
+  browser-dev-mobile:
+    runs-on: ubuntu-latest
+    services: *postgres-service
+    env: *api-env
+    steps:
+      - uses: actions/checkout@v4
+      - *setup-java
+      - *setup-go
+      - &setup-node
+        uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - name: Start isolated API with test-only email and OIDC providers
+      - &browser-db-roles
+        name: Build Azure-like roles and API login
         run: |
-          mvn -B -f api/pom.xml dependency:build-classpath -Dmdep.outputFile=target/ci-classpath
+          psql "$CI_SUPERUSER_URL" -X -v ON_ERROR_STOP=1 -f ops/ci-azure-roles.sql
+          psql "$CI_CRAWLER_URL" -X -f ops/jobs-isolation.sql
+          psql "$CI_ADMIN_URL" -X -v api_password=ephemeral-ci-api-only -f ops/api-role.sql
+        env:
+          CI_SUPERUSER_URL: postgresql://naukri247_test:ephemeral-ci-only@127.0.0.1:5432/naukri247_test
+          CI_ADMIN_URL: postgresql://naukri247admin:ephemeral-ci-admin-only@127.0.0.1:5432/naukri247_test
+          CI_CRAWLER_URL: postgresql://naukri247_crawler:ephemeral-ci-crawler-only@127.0.0.1:5432/naukri247_test
+      - &compile-api-classpath
+        name: Compile API and build test classpath
+        run: mvn -B -f api/pom.xml -Drelease.sha="$GITHUB_SHA" test-compile dependency:build-classpath -Dmdep.outputFile=target/ci-classpath
+      - &start-isolated-api
+        name: Start isolated API with test-only email and OIDC providers
+        run: |
           PGPASSWORD=ephemeral-ci-only psql -h 127.0.0.1 -U naukri247_test -d naukri247_test -c 'CREATE DATABASE naukri247_browser'
           PGPASSWORD=ephemeral-ci-only psql -h 127.0.0.1 -U naukri247_test -d naukri247_browser -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA app AUTHORIZATION naukri247_api; CREATE SCHEMA jobs AUTHORIZATION naukri247_crawler; REVOKE CREATE, TEMPORARY ON DATABASE naukri247_browser FROM PUBLIC; REVOKE ALL ON SCHEMA public FROM PUBLIC'
           (cd crawler && DATABASE_URL='postgres://naukri247_crawler:ephemeral-ci-crawler-only@127.0.0.1:5432/naukri247_browser?sslmode=disable' go run ./cmd/naukri247 migrate)
@@ -169,21 +197,176 @@ jobs:
           done
           tail -n 40 "$RUNNER_TEMP/naukri247-ci-api.log"
           exit 1
-      - name: Generate synthetic resume fixtures (CI only)
+      - &resume-fixtures
+        name: Generate synthetic resume fixtures (CI only)
         run: java -cp "api/target/test-classes:api/target/classes:$(cat api/target/ci-classpath)" tech.naukri247.accounts.ResumeFixtures web/fixtures/resumes
-      - name: Connected Worker browser setup
+      - &read-pw-version
+        name: Read Playwright version
+        id: pw-version
+        working-directory: web
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")" >> "$GITHUB_OUTPUT"
+      - &cache-playwright
+        name: Cache Playwright Chromium
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw-version.outputs.version }}
+      - &browser-setup
+        name: Connected Worker browser setup
         working-directory: web
         run: |
           npm ci
           npm run prepare:fixture
           printf 'NAUKRI247_API_ORIGIN="http://127.0.0.1:8788"\nNAUKRI247_PUBLIC_ORIGIN="http://127.0.0.1:4173"\n' > .dev.vars
-          npx playwright install --with-deps chromium
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" = "true" ]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
+      - name: Connected Worker-to-API account flows at 360px
+        working-directory: web
+        env:
+          NAUKRI247_ACCOUNT_CI: '1'
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/connected-mobile-360
+        run: npm run test:browser -- --project=mobile-360 --output=test-results/connected
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: part-accounts-browser-dev-mobile-${{ github.sha }}
+          retention-days: 1
+          path: |
+            web/test-results/connected/
+            web/playwright-report/connected-mobile-360/
+
+  browser-dev-desktop:
+    runs-on: ubuntu-latest
+    services: *postgres-service
+    env: *api-env
+    steps:
+      - uses: actions/checkout@v4
+      - *setup-java
+      - *setup-go
+      - *setup-node
+      - *browser-db-roles
+      - *compile-api-classpath
+      - *start-isolated-api
+      - *resume-fixtures
+      - *read-pw-version
+      - *cache-playwright
+      - *browser-setup
+      - name: Connected Worker-to-API account flows at desktop
+        working-directory: web
+        env:
+          NAUKRI247_ACCOUNT_CI: '1'
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/connected-desktop-1280
+        run: npm run test:browser -- --project=desktop-1280 --output=test-results/connected
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: part-accounts-browser-dev-desktop-${{ github.sha }}
+          retention-days: 1
+          path: |
+            web/test-results/connected/
+            web/playwright-report/connected-desktop-1280/
+
+  browser-prod-mobile:
+    runs-on: ubuntu-latest
+    services: *postgres-service
+    env: *api-env
+    steps:
+      - uses: actions/checkout@v4
+      - *setup-java
+      - *setup-go
+      - *setup-node
+      - *browser-db-roles
+      - *compile-api-classpath
+      - *start-isolated-api
+      - *resume-fixtures
+      - *read-pw-version
+      - *cache-playwright
+      - *browser-setup
+      - &build-prod-worker
+        name: Build production Worker with generated page scripts
+        working-directory: web
+        run: npm run build
+      - name: Production Worker connected accounts, profile, private jobs and privacy at 360px (no skipped tests)
+        working-directory: web
+        env:
+          NAUKRI247_ACCOUNT_CI: '1'
+          NAUKRI247_WORKER_BUILD: production
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/production-connected-mobile-360
+        run: npx playwright test browser/resume.spec.ts browser/accounts.spec.ts browser/profile.spec.ts browser/profile-view.spec.ts browser/private-jobs.spec.ts browser/live-jobs.spec.ts browser/panel-interaction.spec.ts browser/workspace.spec.ts browser/waiting.spec.ts browser/job-facts.spec.ts browser/owner-walkthrough.spec.ts browser/shared-preview.spec.ts browser/origin-alias.spec.ts browser/preview.spec.ts browser/privacy.spec.ts browser/theme-palette.spec.ts browser/stats-home.spec.ts browser/landing.spec.ts browser/polish.spec.ts browser/fresher-filter.spec.ts browser/for-you.spec.ts browser/last-checked.spec.ts browser/coverage.spec.ts browser/admin-dashboard.spec.ts browser/usage-intake.spec.ts browser/owner-admin-only.spec.ts browser/alerts-off.spec.ts browser/branded-emails.spec.ts --project=mobile-360 --output=test-results/production-connected
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: part-accounts-browser-prod-mobile-${{ github.sha }}
+          retention-days: 1
+          path: |
+            web/test-results/production-connected/
+            web/playwright-report/production-connected-mobile-360/
+
+  browser-prod-desktop:
+    runs-on: ubuntu-latest
+    services: *postgres-service
+    env: *api-env
+    steps:
+      - uses: actions/checkout@v4
+      - *setup-java
+      - *setup-go
+      - *setup-node
+      - *browser-db-roles
+      - *compile-api-classpath
+      - *start-isolated-api
+      - *resume-fixtures
+      - *read-pw-version
+      - *cache-playwright
+      - *browser-setup
+      - *build-prod-worker
+      - name: Production Worker connected accounts, profile, private jobs and privacy at desktop (no skipped tests)
+        working-directory: web
+        env:
+          NAUKRI247_ACCOUNT_CI: '1'
+          NAUKRI247_WORKER_BUILD: production
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/production-connected-desktop-1280
+        run: npx playwright test browser/resume.spec.ts browser/accounts.spec.ts browser/profile.spec.ts browser/profile-view.spec.ts browser/private-jobs.spec.ts browser/live-jobs.spec.ts browser/panel-interaction.spec.ts browser/workspace.spec.ts browser/waiting.spec.ts browser/job-facts.spec.ts browser/owner-walkthrough.spec.ts browser/shared-preview.spec.ts browser/origin-alias.spec.ts browser/preview.spec.ts browser/privacy.spec.ts browser/theme-palette.spec.ts browser/stats-home.spec.ts browser/landing.spec.ts browser/polish.spec.ts browser/fresher-filter.spec.ts browser/for-you.spec.ts browser/last-checked.spec.ts browser/coverage.spec.ts browser/admin-dashboard.spec.ts browser/usage-intake.spec.ts browser/owner-admin-only.spec.ts browser/alerts-off.spec.ts browser/branded-emails.spec.ts --project=desktop-1280 --output=test-results/production-connected
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: part-accounts-browser-prod-desktop-${{ github.sha }}
+          retention-days: 1
+          path: |
+            web/test-results/production-connected/
+            web/playwright-report/production-connected-desktop-1280/
+
+  # Runs the order-dependent browser drills in their original order, then collects the
+  # four split browser part artifacts so every original artifact name stays intact within 6 jobs.
+  browser-ordered:
+    needs:
+      - browser-dev-mobile
+      - browser-dev-desktop
+      - browser-prod-mobile
+      - browser-prod-desktop
+    if: always()
+    runs-on: ubuntu-latest
+    services: *postgres-service
+    env: *api-env
+    steps:
+      - uses: actions/checkout@v4
+      - *setup-java
+      - *setup-go
+      - *setup-node
+      - *browser-db-roles
+      - *compile-api-classpath
+      - *start-isolated-api
+      - *resume-fixtures
+      - *read-pw-version
+      - *cache-playwright
+      - *browser-setup
       - name: Check connected fixture retry contract
         working-directory: web
         run: node --experimental-strip-types --test browser/fixture-control.unit.ts
-      - name: Build production Worker with generated page scripts
-        working-directory: web
-        run: npm run build
+      - *build-prod-worker
       - name: Cold homepage recovers through the production Worker
         working-directory: web
         env:
@@ -203,6 +386,7 @@ jobs:
           psql "$CI_BROWSER_CRAWLER_URL" -X -q -v ON_ERROR_STOP=1 -c "DELETE FROM jobs.catalog_leases WHERE run_id = '44444444-4444-4444-8444-444444444444'"
           exit "$code"
       - name: Production tracker flow and screenshots at 360px and 1440px
+        id: tracker
         working-directory: web
         env:
           NAUKRI247_ACCOUNT_CI: '1'
@@ -210,24 +394,12 @@ jobs:
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/production-tracker
         run: npx playwright test browser/tracker.spec.ts --output=test-results/production-tracker
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.tracker.outcome == 'success' }}
         with:
           name: naukri247-tracker-${{ github.sha }}
           retention-days: 30
           path: web/test-results/production-tracker/**/tracker-*-*-*.png
           if-no-files-found: error
-      - name: Connected Worker-to-API account flows at 360px and desktop
-        working-directory: web
-        env:
-          NAUKRI247_ACCOUNT_CI: '1'
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/connected
-        run: npm run test:browser -- --output=test-results/connected
-      - name: Production Worker connected accounts, profile, private jobs and privacy (no skipped tests)
-        working-directory: web
-        env:
-          NAUKRI247_ACCOUNT_CI: '1'
-          NAUKRI247_WORKER_BUILD: production
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/production-connected
-        run: npx playwright test browser/resume.spec.ts browser/accounts.spec.ts browser/profile.spec.ts browser/profile-view.spec.ts browser/private-jobs.spec.ts browser/live-jobs.spec.ts browser/panel-interaction.spec.ts browser/workspace.spec.ts browser/waiting.spec.ts browser/job-facts.spec.ts browser/owner-walkthrough.spec.ts browser/shared-preview.spec.ts browser/origin-alias.spec.ts browser/preview.spec.ts browser/privacy.spec.ts browser/theme-palette.spec.ts browser/stats-home.spec.ts browser/landing.spec.ts browser/polish.spec.ts browser/fresher-filter.spec.ts browser/for-you.spec.ts browser/last-checked.spec.ts browser/coverage.spec.ts browser/admin-dashboard.spec.ts browser/usage-intake.spec.ts browser/owner-admin-only.spec.ts browser/alerts-off.spec.ts browser/branded-emails.spec.ts --output=test-results/production-connected
       - name: Production Worker admin UI rebuild gallery and assertions at 1440px and 390px
         working-directory: web
         env:
@@ -320,13 +492,87 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
+          name: naukri247-admin-gallery-${{ github.sha }}
+          retention-days: 14
+          path: web/test-results/admin-gallery/gallery/
+          if-no-files-found: warn
+      - name: Download dev mobile browser artifact part
+        id: dl-dev-mobile
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: part-accounts-browser-dev-mobile-${{ github.sha }}
+          path: ${{ runner.temp }}/naukri247-parts/dev-mobile
+      - name: Download dev desktop browser artifact part
+        id: dl-dev-desktop
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: part-accounts-browser-dev-desktop-${{ github.sha }}
+          path: ${{ runner.temp }}/naukri247-parts/dev-desktop
+      - name: Download prod mobile browser artifact part
+        id: dl-prod-mobile
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: part-accounts-browser-prod-mobile-${{ github.sha }}
+          path: ${{ runner.temp }}/naukri247-parts/prod-mobile
+      - name: Download prod desktop browser artifact part
+        id: dl-prod-desktop
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: part-accounts-browser-prod-desktop-${{ github.sha }}
+          path: ${{ runner.temp }}/naukri247-parts/prod-desktop
+      - name: Merge browser artifact parts and verify succeeded jobs uploaded
+        if: always()
+        env:
+          RES_DEV_MOBILE: ${{ needs.browser-dev-mobile.result }}
+          DL_DEV_MOBILE: ${{ steps.dl-dev-mobile.outcome }}
+          RES_DEV_DESKTOP: ${{ needs.browser-dev-desktop.result }}
+          DL_DEV_DESKTOP: ${{ steps.dl-dev-desktop.outcome }}
+          RES_PROD_MOBILE: ${{ needs.browser-prod-mobile.result }}
+          DL_PROD_MOBILE: ${{ steps.dl-prod-mobile.outcome }}
+          RES_PROD_DESKTOP: ${{ needs.browser-prod-desktop.result }}
+          DL_PROD_DESKTOP: ${{ steps.dl-prod-desktop.outcome }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, shutil, sys
+          parts = [
+              ("dev-mobile", os.environ["RES_DEV_MOBILE"], os.environ["DL_DEV_MOBILE"]),
+              ("dev-desktop", os.environ["RES_DEV_DESKTOP"], os.environ["DL_DEV_DESKTOP"]),
+              ("prod-mobile", os.environ["RES_PROD_MOBILE"], os.environ["DL_PROD_MOBILE"]),
+              ("prod-desktop", os.environ["RES_PROD_DESKTOP"], os.environ["DL_PROD_DESKTOP"]),
+          ]
+          root = os.path.join(os.environ["RUNNER_TEMP"], "naukri247-parts")
+          dst = os.path.join(os.environ["GITHUB_WORKSPACE"], "web")
+          missing = []
+          for name, job_result, dl_outcome in parts:
+              if job_result == "success" and dl_outcome != "success":
+                  missing.append(name)
+                  continue
+              src = os.path.join(root, name)
+              if os.path.isdir(src):
+                  shutil.copytree(src, dst, dirs_exist_ok=True)
+                  shutil.rmtree(src)
+          if missing:
+              sys.exit(f"Missing browser part artifact(s) from succeeded job(s): {', '.join(missing)}")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
           name: naukri247-accounts-browser-${{ github.sha }}
           retention-days: 7
           path: |
             web/test-results/
             web/playwright-report/
-
       - uses: actions/upload-artifact@v4
+        if: ${{ success() && needs.browser-dev-mobile.result == 'success' && needs.browser-dev-desktop.result == 'success' && needs.browser-prod-mobile.result == 'success' && needs.browser-prod-desktop.result == 'success' }}
         with:
           name: naukri247-job-facts-${{ github.sha }}
           retention-days: 7
@@ -335,6 +581,7 @@ jobs:
             web/test-results/production-connected/**/facts-*-desktop-1280.png
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
+        if: ${{ success() && needs.browser-dev-mobile.result == 'success' && needs.browser-dev-desktop.result == 'success' && needs.browser-prod-mobile.result == 'success' && needs.browser-prod-desktop.result == 'success' }}
         with:
           name: naukri247-owner-walkthrough-${{ github.sha }}
           retention-days: 7
@@ -364,71 +611,72 @@ jobs:
             web/test-results/production-jobs-down/**/theme-*.png
             web/test-results/production-jobs-down/**/fallback-*.png
       - uses: actions/upload-artifact@v4
+        if: ${{ success() && needs.browser-dev-mobile.result == 'success' && needs.browser-dev-desktop.result == 'success' && needs.browser-prod-mobile.result == 'success' && needs.browser-prod-desktop.result == 'success' }}
         with:
           name: naukri247-polish-${{ github.sha }}
           retention-days: 7
           path: web/test-results/production-connected/**/polish-*.png
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
+        if: ${{ success() && needs.browser-dev-mobile.result == 'success' && needs.browser-dev-desktop.result == 'success' && needs.browser-prod-mobile.result == 'success' && needs.browser-prod-desktop.result == 'success' }}
         with:
           name: naukri247-fresher-filter-${{ github.sha }}
           retention-days: 7
           path: web/test-results/production-connected/**/fresher-*.png
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
+        if: ${{ success() && needs.browser-dev-mobile.result == 'success' && needs.browser-dev-desktop.result == 'success' && needs.browser-prod-mobile.result == 'success' && needs.browser-prod-desktop.result == 'success' }}
         with:
           name: naukri247-for-you-${{ github.sha }}
           retention-days: 7
           path: web/test-results/production-connected/**/for-you-*.png
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
+        if: ${{ success() && needs.browser-dev-mobile.result == 'success' && needs.browser-dev-desktop.result == 'success' && needs.browser-prod-mobile.result == 'success' && needs.browser-prod-desktop.result == 'success' }}
         with:
           name: naukri247-search-preferences-${{ github.sha }}
           retention-days: 7
           path: web/test-results/production-connected/**/search-preferences-*.png
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
+        if: ${{ success() && needs.browser-dev-mobile.result == 'success' && needs.browser-dev-desktop.result == 'success' && needs.browser-prod-mobile.result == 'success' && needs.browser-prod-desktop.result == 'success' }}
         with:
           name: naukri247-account-settings-${{ github.sha }}
           retention-days: 7
           path: web/test-results/production-connected/**/account-settings-*.png
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
+        if: ${{ success() && needs.browser-dev-mobile.result == 'success' && needs.browser-dev-desktop.result == 'success' && needs.browser-prod-mobile.result == 'success' && needs.browser-prod-desktop.result == 'success' }}
         with:
           name: naukri247-branded-emails-${{ github.sha }}
           retention-days: 30
           path: web/test-results/production-connected/**/branded-*.png
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
+        if: ${{ success() && needs.browser-dev-mobile.result == 'success' && needs.browser-dev-desktop.result == 'success' && needs.browser-prod-mobile.result == 'success' && needs.browser-prod-desktop.result == 'success' }}
         with:
           name: naukri247-last-checked-${{ github.sha }}
           retention-days: 7
           path: web/test-results/production-connected/**/last-checked-*.png
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
+        if: ${{ success() && needs.browser-dev-mobile.result == 'success' && needs.browser-dev-desktop.result == 'success' && needs.browser-prod-mobile.result == 'success' && needs.browser-prod-desktop.result == 'success' }}
         with:
           name: naukri247-coverage-${{ github.sha }}
           retention-days: 30
           path: web/test-results/production-connected/**/coverage-*-*.png
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
+        if: ${{ success() && needs.browser-dev-mobile.result == 'success' && needs.browser-dev-desktop.result == 'success' && needs.browser-prod-mobile.result == 'success' && needs.browser-prod-desktop.result == 'success' }}
         with:
           name: naukri247-admin-dashboard-${{ github.sha }}
           retention-days: 30
           path: web/test-results/production-connected/**/admin-dashboard-*.png
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: naukri247-admin-gallery-${{ github.sha }}
-          retention-days: 14
-          path: web/test-results/admin-gallery/gallery/
-          if-no-files-found: warn
-      - uses: actions/upload-artifact@v4
+        if: ${{ success() && needs.browser-dev-mobile.result == 'success' && needs.browser-dev-desktop.result == 'success' && needs.browser-prod-mobile.result == 'success' && needs.browser-prod-desktop.result == 'success' }}
         with:
           name: naukri247-landing-${{ github.sha }}
           retention-days: 30
           path: web/test-results/production-connected/**/landing-*-*.png
           if-no-files-found: error
-      - name: Committed Java source matches CI formatting
-        run: git diff --exit-code -- api/src
