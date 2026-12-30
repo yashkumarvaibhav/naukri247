@@ -1988,4 +1988,4 @@ The two merge commits preserve the crawler and site histories above.
 
 | Requirements | Implementation | Evidence |
 |---|---|---|
-| CR-1, CR-2, CR-7, CR-8, CR-9 | `cmd/naukri247-own-links` and `careerpage/{diagnose,html,json}.go` explain offline list decisions before detail requests. Shared list parsing preserves ID assignment. Unrecognized controls and row fields are diagnostic only | [Part 1](reports/own-job-links.md), `careerpage.TestDiagnose*`, `cmd/naukri247-own-links.TestSavedInputOnly` |
+| CR-1, CR-2, CR-7, CR-8, CR-9 | `cmd/naukri247-own-links` and `careerpage/{diagnose,html,json}.go` explain offline list decisions before detail requests. Shared list parsing preserves ID assignment. Unrecognized controls and row fields are diagnostic only | [Part 1](reports/own-job-links.md), `careerpage.TestDiagnose*`, `cmd/naukri247-own-links.TestSavedInputOnly`, [all six checks on 11c5ac82](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52650315722). Saved pages pending |
