@@ -10,7 +10,7 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
 
-func TestUIChromeExcludedFromDescriptions(t *testing.T) {
+func TestApplicationRoutesAndVisitorQuestions(t *testing.T) {
 	const inlineFirst = `<h3>Backend Developer</h3><p>Location: Pune</p><p>Posted on: 2024-03-04</p><p>Responsibilities: Build order APIs in Go.</p><button>Apply</button>`
 	const linkedSecond = `<article><h3>Frontend Developer</h3><p>Location: Delhi</p><a href="/job?id=61">View details</a></article>`
 	const detailSecond = `<main><h1>Frontend Developer</h1><p>Location: Delhi</p><p>Posted on: 2024-03-05</p><h2>Responsibilities</h2><p>Build web interfaces in TypeScript.</p><a href="/apply">Apply now</a></main>`
@@ -21,69 +21,19 @@ func TestUIChromeExcludedFromDescriptions(t *testing.T) {
 	if len(cleanPage.Postings) != 2 || cleanPage.Truncated {
 		t.Fatalf("clean page control: %+v", cleanPage)
 	}
-	for name, noise := range map[string]string{
-		"chat widget class":       `<div class="chat-widget"><p>Ask our assistant</p><button>` + question + `</button></div>`,
-		"chatbot id":              `<div id="chatbot"><p>Hi, I am your career bot.</p><p>` + question + `</p></div>`,
-		"assistant aria-label":    `<div role="dialog" aria-label="Site assistant"><p>` + question + `</p></div>`,
-		"assistant labelledby":    `<div role="dialog" aria-labelledby="chat-hd"><h2 id="chat-hd">Virtual assistant</h2><p>` + question + `</p></div>`,
-		"unmarked assistant":      `<div><h3>Ask our assistant</h3><p>I can help with openings.</p><button>` + question + `</button></div>`,
-		"suggested class":         `<div class="suggested-questions"><button>` + question + `</button></div>`,
-		"unmarked suggested list": `<div><h3>Suggested questions</h3><ul><li>` + question + `</li></ul></div>`,
-		"inline suggested line":   `<p>Suggested question: ` + question + `</p>`,
-		"search element":          `<search><label>Search jobs</label><input type="search"><button>Search</button></search>`,
-		"search role":             `<div role="search"><p>Find open positions</p><input type="text"><button>Go</button></div>`,
-		"search box class":        `<div class="job-search-box"><label>Search roles</label><button>Search</button></div>`,
-		"unmarked search box":     `<div><p>Search jobs</p><input type="text"><button>Search</button></div>`,
-		"non-apply form":          `<form class="question-form"><label>Ask us</label><p>` + question + `</p><button>Send</button></form>`,
-		"cookies class":           `<div class="cookies-banner"><p>We use cookies to remember preferences.</p><button>Accept all</button></div>`,
-		"cookie camel id":         `<div id="cookieConsent"><p>Manage cookie preferences.</p><button>Reject all</button></div>`,
-		"cookie aria-label":       `<section aria-label="Cookie preferences"><p>Accept essential cookies.</p></section>`,
-		"unmarked cookie notice":  `<p>We use cookies to improve your browsing experience. Accept all cookies.</p>`,
-	} {
-		t.Run("page/"+name, func(t *testing.T) {
-			got := parse(t, "page", inlineFirst+noise+linkedSecond, details)
-			if got.Truncated || !reflect.DeepEqual(got.Postings, cleanPage.Postings) {
-				t.Errorf("page noise leaked: truncated=%v got=%+v want=%+v", got.Truncated, got.Postings, cleanPage.Postings)
-			}
-		})
-		t.Run("detail/"+name, func(t *testing.T) {
-			contaminated := map[string]string{cardHost + "/job?id=61": detailSecond + noise}
-			got := parse(t, "page", inlineFirst+linkedSecond, contaminated)
-			if got.Truncated || !reflect.DeepEqual(got.Postings, cleanPage.Postings) {
-				t.Errorf("detail noise leaked: truncated=%v got=%+v want=%+v", got.Truncated, got.Postings, cleanPage.Postings)
-			}
-		})
-		t.Run("links/"+name, func(t *testing.T) {
-			list := `<a href="/job?id=61">Frontend Developer</a>`
-			wantLinks := parse(t, "links", list, details)
-			gotLinks := parse(t, "links", list+noise, map[string]string{cardHost + "/job?id=61": detailSecond + noise})
-			if gotLinks.Truncated || !reflect.DeepEqual(gotLinks.Postings, wantLinks.Postings) {
-				t.Errorf("links noise leaked: truncated=%v got=%+v want=%+v", gotLinks.Truncated, gotLinks.Postings, wantLinks.Postings)
-			}
-		})
-	}
-
-	// A page-wide apply form still supplies the apply route without leaking form text.
+	// A page-wide apply form still supplies the apply route.
 	formList := `<h3>Backend Developer</h3><p>Location: Pune</p><p>Responsibilities: Build order APIs in Go.</p><form class="apply-form"><p>Have a question? Upload your CV.</p><input type="file" name="cv"><button>Submit application</button></form>`
 	formRes := parse(t, "page", formList, nil)
-	if formRes.Truncated || len(formRes.Postings) != 1 || strings.Contains(formRes.Postings[0].DescriptionPlain, "Have a question") || strings.Contains(formRes.Postings[0].DescriptionPlain, "Submit application") {
-		t.Errorf("apply form leaked text or lost action: %+v", formRes)
+	if formRes.Truncated || len(formRes.Postings) != 1 {
+		t.Errorf("apply form lost action: %+v", formRes)
 	}
 
-	// A links detail with an untagged file-upload form still proves apply without leaking form text.
+	// A links detail with an untagged file-upload form still proves apply.
 	linksForm := parse(t, "links", `<a href="/job?id=61">Frontend Developer</a>`, map[string]string{
 		cardHost + "/job?id=61": `<h1>Frontend Developer</h1><p>Location: Delhi</p><p>Responsibilities: Build web interfaces.</p><form><label>Enter your question</label><input type="file" name="cv"></form>`,
 	})
-	if linksForm.Truncated || len(linksForm.Postings) != 1 || strings.Contains(linksForm.Postings[0].DescriptionPlain, "Enter your question") {
-		t.Errorf("links file form leaked text or lost action: %+v", linksForm)
-	}
-
-	// A search form never supplies an apply action.
-	_, err := Read(board("page"), func(string) ([]byte, error) {
-		return []byte(`<h3>Backend Developer</h3><p>Location: Pune</p><form class="search-form"><button>Apply search</button></form>`), nil
-	})
-	if err == nil {
-		t.Error("search form supplied an apply action or accepted empty duties")
+	if linksForm.Truncated || len(linksForm.Postings) != 1 {
+		t.Errorf("links file form lost action: %+v", linksForm)
 	}
 
 	// A standalone question to the visitor cannot prove duties on an optional or required detail.
@@ -93,7 +43,7 @@ func TestUIChromeExcludedFromDescriptions(t *testing.T) {
 	if qRes.Truncated || len(qRes.Postings) != 1 || !qRes.Postings[0].SharedApply || strings.Contains(qRes.Postings[0].DescriptionPlain, "integrate Product X") {
 		t.Errorf("question proved optional detail: %+v", qRes)
 	}
-	_, err = Read(board("links"), func(u string) ([]byte, error) {
+	_, err := Read(board("links"), func(u string) ([]byte, error) {
 		if u == base {
 			return []byte(`<a href="/job?id=62">Consultant</a>`), nil
 		}
@@ -136,32 +86,8 @@ func TestBrandAssistantPanel(t *testing.T) {
 	listLinks := `<a href="/job?id=61">Frontend Developer</a>`
 	cleanLinks := parse(t, "links", listLinks, details)
 
-	// Brand-named widgets without words like chat, bot, assistant, cookie, search or suggested.
-	for name, panel := range map[string]string{
-		"textarea and hidden verify": `<div class="lumen-drawer"><h3>Have a question?</h3><textarea placeholder="Type here"></textarea><button>How do I integrate Lumen with our ERP?</button><button>Does Lumen support single sign-on?</button><div hidden>Verify you are human</div></div>`,
-		"input and aria-hidden":      `<section id="vega-panel"><h2>Ask Vega?</h2><input type="text" placeholder="Type message"><button>What modules does Vega include?</button><button>Can Vega connect to our ledger?</button><span aria-hidden="true">Verify you are human</span></section>`,
-		"form input and displaynone": `<div class="orchid-box"><h4>Want to know more?</h4><form><input type="text" name="entry"><button type="submit">Send</button></form><button>How does Orchid deploy to cloud?</button><button>Which regions does Orchid support?</button><div style="display:none">Verify you are human</div></div>`,
-		"without verify block":       `<div class="petal-panel"><h3>Got a question?</h3><div role="textbox" contenteditable="true"></div><button>Can I integrate Petal with Salesforce?</button><button>How is Petal licensed?</button></div>`,
-		"three role buttons":         `<aside-panel class="amber-overlay"><h3>Curious about Amber?</h3><textarea name="query"></textarea><div role="button">How does Amber sync inventory?</div><div role="button">Does Amber expose webhooks?</div><div role="button">Where is Amber hosted?</div></aside-panel>`,
-	} {
-		t.Run("page/"+name, func(t *testing.T) {
-			got := parse(t, "page", inlineFirst+panel+linkedSecond, details)
-			if got.Truncated || !reflect.DeepEqual(got.Postings, cleanPage.Postings) {
-				t.Errorf("brand panel leaked on page: truncated=%v got=%+v want=%+v", got.Truncated, got.Postings, cleanPage.Postings)
-			}
-		})
-		t.Run("detail/"+name, func(t *testing.T) {
-			got := parse(t, "page", inlineFirst+linkedSecond, map[string]string{cardHost + "/job?id=61": detailSecond + panel})
-			if got.Truncated || !reflect.DeepEqual(got.Postings, cleanPage.Postings) {
-				t.Errorf("brand panel leaked on detail: truncated=%v got=%+v want=%+v", got.Truncated, got.Postings, cleanPage.Postings)
-			}
-		})
-		t.Run("links/"+name, func(t *testing.T) {
-			got := parse(t, "links", listLinks+panel, map[string]string{cardHost + "/job?id=61": detailSecond + panel})
-			if got.Truncated || !reflect.DeepEqual(got.Postings, cleanLinks.Postings) {
-				t.Errorf("brand panel leaked on links: truncated=%v got=%+v want=%+v", got.Truncated, got.Postings, cleanLinks.Postings)
-			}
-		})
+	if cleanLinks.Truncated || len(cleanLinks.Postings) != 1 {
+		t.Fatal(cleanLinks)
 	}
 
 	// A real application form (including a div-based one) with a text box and

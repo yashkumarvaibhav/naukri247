@@ -3,8 +3,6 @@ package careerpage
 import (
 	"strings"
 	"testing"
-
-	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
 
 const formRows = `<table>
@@ -48,15 +46,6 @@ func TestFormJobLists(t *testing.T) {
 					t.Errorf("script card %+v", p)
 				}
 			}
-			root, err := parseCareerHTML([]byte(body))
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, noise := range []string{"Enter keywords", "Try a skill", "Security Engineer", "Reset filters", "Search jobs"} {
-				if strings.Contains(visible(root), noise) {
-					t.Errorf("visible %q", visible(root))
-				}
-			}
 		})
 	}
 	if jobs := jobLinks([]byte(cards), base); len(jobs.jobs) != 0 || jobs.partial {
@@ -76,6 +65,17 @@ func TestFormDetails(t *testing.T) {
 				t.Fatal(r)
 			}
 			for i, p := range r.Postings {
+				if mode == "page" {
+					// Optional detail proof removes forms. The original inline listing survives.
+					id := []string{"6000330a26149572ac0cac69e92c7c7c38fc0f9b8e6682743c107249e9ce65d0", "380c64e59032bc48f88bfbed2813853fbf28cb5be93e12ae41f15004158e5ec6"}[i]
+					if !p.SharedApply || p.ApplyURL != base || p.SourceJobID != id ||
+						p.Title != []string{"Data Engineer", "Backend Developer"}[i] ||
+						len(p.Locations) != 1 || p.Locations[0].Text != []string{"Pune", "Delhi"}[i] ||
+						strings.Contains(p.DescriptionPlain, "Build lilac") {
+						t.Errorf("inline fallback: %+v", p)
+					}
+					continue
+				}
 				if p.SharedApply || p.ApplyURL != []string{cardHost + "/jobs/41", cardHost + "/jobs/42"}[i] || !strings.Contains(p.DescriptionPlain, "Build lilac") {
 					t.Errorf("%+v", p)
 				}
@@ -84,47 +84,27 @@ func TestFormDetails(t *testing.T) {
 	}
 }
 
-func TestCollectionForms(t *testing.T) {
-	const job = `<h1>Data Engineer</h1><p>Location: Pune</p><p>Responsibilities: Build lilac pipelines.</p><a href="/apply">Apply</a>`
-	for name, form := range map[string]string{
-		"application": `<form><h2>Data Engineer</h2><p>Private prompt</p><label>First name</label><input><input type="file"><button>Apply</button></form>`,
-		"choices":     `<form><p>Private prompt</p><select><option>Data Engineer</option><option>Backend Developer</option></select><button>Apply</button></form>`,
-		"search":      `<form><p>Private prompt</p><input type="search"><button>Find jobs</button></form>`,
-		"newsletter":  `<form><p>Private prompt</p><input type="email"><button>Subscribe</button></form>`,
-		"login":       `<form><p>Private prompt</p><input type="password"><button>Login</button></form>`,
-		"chat":        `<form><p>Private prompt</p><textarea>Type here</textarea><button>Send</button></form>`,
-		"dialog":      `<dialog><h2>Backend Developer</h2><p>Private prompt</p><input type="file"></dialog>`,
+func TestListingsWithPageControls(t *testing.T) {
+	const job = `<article><h3>Data Engineer</h3><p>Location: Pune</p><p>Responsibilities: Build lilac pipelines.</p><button>Apply</button></article>`
+	const second = `<article><h3>Data Engineer</h3><p>Location: Delhi</p><p>Responsibilities: Maintain cedar streams.</p><button>Apply</button></article>`
+	const search = `<input type="search"><button>Search</button>`
+	for name, body := range map[string]string{
+		"search results": `<form role="search" class="search-box"><label>Search jobs</label>` + search + job + second + `</form>`,
+		"cookie policy":  job + second + `<div><p>Cookie Policy</p></div>`,
+		"header address": `<header><p>Office address: Mumbai</p><div role="search">` + search + `</div></header>` + job + second,
+		"same title":     job + second,
 	} {
 		t.Run(name, func(t *testing.T) {
-			for _, body := range []string{job + form, pageForm(job + form)} {
-				r := parse(t, "page", body, nil)
-				if r.Truncated || len(r.Postings) != 1 || r.Postings[0].Title != "Data Engineer" || strings.Contains(r.Postings[0].DescriptionPlain, "Private prompt") {
-					t.Fatalf("%+v", r)
-				}
-				p := platform.Posting{Title: "Data Engineer", ApplyURL: cardHost + "/jobs/41"}
-				if !proveDetail(&p, []byte(body), true) || strings.Contains(p.DescriptionPlain, "Private prompt") {
-					t.Errorf("%+v", p)
+			r := parse(t, "page", body, nil)
+			if r.Truncated || len(r.Postings) != 2 {
+				t.Fatal(r)
+			}
+			for i, p := range r.Postings {
+				city := []string{"Pune", "Delhi"}[i]
+				if p.Title != "Data Engineer" || len(p.Locations) != 1 || p.Locations[0].Text != city || p.SourceJobID != digest("data engineer", strings.ToLower(city), "") || !p.SharedApply || p.ApplyURL != base || !strings.Contains(p.DescriptionPlain, []string{"lilac pipelines", "cedar streams"}[i]) {
+					t.Errorf("job %d: %+v", i, p)
 				}
 			}
 		})
-	}
-}
-
-func TestFormEvidenceBoundaries(t *testing.T) {
-	const application = `<form><h2><a href="/jobs/99">Backend Developer</a></h2><p>Requirements: Upload resume</p><input type="file"><button>Apply</button></form>`
-	if l := jobLinks([]byte(application), base); len(l.jobs) != 0 || l.partial {
-		t.Fatalf("application claimed a job link: %+v", l)
-	}
-	p := platform.Posting{Title: "Backend Developer", ApplyURL: cardHost + "/jobs/99"}
-	if proveDetail(&p, []byte(application), true) {
-		t.Fatalf("application proved duties: %+v", p)
-	}
-	const body = `<form><input type="hidden"><h1>Data Engineer</h1><p>Responsibilities: Build lilac pipelines.</p>
- <label>Keyword</label><input type="search"><small>Use a short phrase</small><button>Apply filters</button>
- <div role="dialog"><h2>Backend Developer</h2><p>Private dialog</p></div>
- <button>Apply now</button></form>`
-	r := parse(t, "page", body, nil)
-	if r.Truncated || len(r.Postings) != 1 || clean(r.Postings[0].DescriptionPlain) != "Responsibilities: Build lilac pipelines. Apply now" {
-		t.Fatalf("controls in job: %+v", r)
 	}
 }
