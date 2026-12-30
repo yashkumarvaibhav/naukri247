@@ -172,7 +172,8 @@ Do not run Maven, Node suites, fixture generation, databases or browsers on the 
 The [2026-12-30 role fit](../docs/reports/role-table.md) is embedded in the crawler.
 The API still consumes the same published roles, fields, levels and coverage records.
 No table file or description scorer runs in the API. The staff lead for a resolved job
-is a score margin with an inclusive 0.2 cutoff. It is not a probability. The existing
-hidden-tech switch controls publication independently of the scoring settings.
+is the larger of the two margins after the crawler maps both cutoffs to 0.2.
+The API receives one lead. Either route still requires a valid description
+and the existing hidden-tech switch, independently of the scoring settings.
 
 The profile catalog pins the full taxonomy document digest. The fit changes no taxonomy IDs.

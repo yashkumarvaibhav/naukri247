@@ -32,13 +32,13 @@ func checkParity(t *testing.T, path string, unsure bool) {
 		t.Fatal(err)
 	}
 	var jobs []struct {
-		Title, Text    string
-		Vector         []byte
-		Skills, Labels []string
-		Rules          []string `json:"rule_labels"`
-		Scores         []float64
-		Lead           *float64
-		LeadReaches    *bool `json:"lead_reaches"`
+		Title, Text           string
+		Vector                []byte
+		Skills, Labels        []string
+		Rules                 []string `json:"rule_labels"`
+		Scores                []float64
+		Lead, Technical, Role *float64
+		LeadReaches           *bool `json:"lead_reaches"`
 	}
 	if err := json.Unmarshal(raw, &jobs); err != nil || len(jobs) != 60 {
 		t.Fatalf("parity jobs %d: %v", len(jobs), err)
@@ -52,6 +52,18 @@ func checkParity(t *testing.T, path string, unsure bool) {
 			job.UnsureText = &j.Text
 		}
 		scores := table.scores(job, j.Rules)
+		noneIndex := slices.Index(columns, none)
+		role := max(slices.Max(scores[:noneIndex]), slices.Max(scores[noneIndex+1:])) - scores[noneIndex]
+		if unsure {
+			role = 0.2 + (role - table.roleCutoff)
+			if j.Technical == nil || math.Abs(table.technical.lead(job)-*j.Technical) > 1e-8 {
+				t.Fatalf("job %d technical lead mismatch", i)
+			}
+		}
+		if j.Role == nil || math.Abs(role-*j.Role) > 1e-8 {
+			t.Fatalf("job %d role lead mismatch", i)
+		}
+		margin := table.combine(scores, job)
 		if len(scores) != len(j.Scores) {
 			t.Fatalf("job %d score count %d", i, len(scores))
 		}
@@ -75,7 +87,7 @@ func checkParity(t *testing.T, path string, unsure bool) {
 				real = max(real, scores[k])
 			}
 		}
-		if p.Lead != real-scores[slices.Index(columns, none)] {
+		if p.Lead != margin || math.Abs(p.Lead-(real-scores[noneIndex])) > 1e-12 {
 			t.Errorf("job %d lead %g", i, p.Lead)
 		}
 		if j.Lead == nil || j.LeadReaches == nil {
@@ -133,6 +145,14 @@ func TestContract(t *testing.T) {
 	}
 	if len(data) >= 1_000_000 {
 		t.Fatal("role table too large")
+	}
+	if f.RoleCutoff != 0.46 || f.Technical.Cutoff != 1.90 {
+		t.Fatal("unexpected role or technical cutoff")
+	}
+	missing := f
+	missing.RoleCutoff = 0
+	if _, err := decode(missing); err == nil {
+		t.Fatal("accepted missing role cutoff")
 	}
 	f.Technical.Vector = f.Technical.Vector[:Dimensions-1]
 	if _, err := decode(f); err == nil {
@@ -230,5 +250,51 @@ func TestTechnicalLead(t *testing.T) {
 	body = ""
 	if got := fit.lead(job); got >= 0 {
 		t.Fatalf("missing text lead %g", got)
+	}
+}
+
+// Isolate both inclusive boundaries from the fitted weights. A second real
+// role within 0.15 must survive either route to publication.
+func TestCombinedLead(t *testing.T) {
+	table := Table{
+		base: make([]float64, len(columns)), dense: make([][Dimensions]float64, len(columns)),
+		gap: 0.15, roleCutoff: 0.46,
+		technical: &technicalFit{Vector: make([]float64, Dimensions), Cutoff: 1.90},
+	}
+	body, empty := "Example duties", ""
+	for _, tc := range []struct {
+		name              string
+		text              *string
+		role, logit, want float64
+		qualifies         bool
+	}{
+		{"role boundary", &body, 0.46, -2, 0.2, true},
+		{"technical boundary", &body, -0.4, 1.90, 0.2, true},
+		{"role stronger", &body, 0.76, 2.9, 0.50, true},
+		{"technical stronger", &body, 0.56, 3.9, 0.40, true},
+		{"both below", &body, 0.45, 1.85, 0.195, false},
+		{"missing text", &empty, 0.95, 9, -1, false},
+		{"shown", nil, 0.48, 9, 0.48, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			table.base[0], table.base[1] = tc.role, tc.role-0.1
+			table.technical.Base = tc.logit
+			// The two selected roles must also beat every other real column.
+			for i := 2; i < len(columns); i++ {
+				table.base[i] = -2
+			}
+			table.base[slices.Index(columns, none)] = 0
+			p := table.Predict(&Features{UnsureText: tc.text}, nil)
+			if math.Abs(p.Lead-tc.want) > 1e-12 || (p.Lead >= 0.2) != tc.qualifies {
+				t.Fatalf("lead %g want %g, reaches %t", p.Lead, tc.want, tc.qualifies)
+			}
+			if tc.text == &empty {
+				if p.Best != none || len(p.Labels) != 0 {
+					t.Fatalf("missing description returned labels: %+v", p)
+				}
+			} else if !slices.Equal(p.Labels, columns[:2]) {
+				t.Fatalf("changed real-role pair: %+v", p)
+			}
+		})
 	}
 }

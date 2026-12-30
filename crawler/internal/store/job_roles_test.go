@@ -402,7 +402,7 @@ func TestUnsureDescriptionScoring(t *testing.T) {
 		t.Fatal(err)
 	}
 	job.UnsureText = &text
-	if want := table.Predict(job, nil).Lead; math.Abs(first[1]-want) > 1e-10 {
+	if want := table.Predict(job, in.Postings[1].Subdomains).Lead; math.Abs(first[1]-want) > 1e-10 {
 		t.Fatalf("unsure lead %g want %g", first[1], want)
 	}
 	if _, err := s.pool.Exec(ctx, "UPDATE jobs.jobs SET description='invalid'::bytea"); err != nil {

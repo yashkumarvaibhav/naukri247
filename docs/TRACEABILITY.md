@@ -8,9 +8,9 @@ the code is and which tests prove it. Auditors check it against the code._
 - **MA-13, MA-14, CR-6.** [Fit and measurements](reports/role-table.md).
   `crawler/tools/roles/fit.py` refits both scores, compares the combined decision on four company shuffles, fixes the technical cutoff at 1.90 and selects the role cutoff. See the [per-source comparison](reports/role-table.md#combined-decision).
   `internal/roles/{table,technical}.go` and `store/job_roles.go` score descriptions only for unsure jobs.
-  `TestParity`, `TestLeadParity`, `TestContract`, `TestTechnicalLead`, `TestUnsureDescriptionScoring`,
+  `TestParity`, `TestLeadParity`, `TestContract`, `TestTechnicalLead`, `TestCombinedLead`, `TestUnsureDescriptionScoring`,
   `TestLevelParity` and `TestHiddenTechPublication` cover the fit, stored evidence and unchanged publication contract.
-  `TestCompanyLadderCost/RoleRefresh/RoleTable40K` measures the full role and level pass and checks zero repeat writes for 20,000 ordinary and 20,000 unsure jobs. [Measured in Actions](reports/role-table.md#actions-measurements) on `e5dfa949`.
+  `TestCompanyLadderCost/RoleRefresh/RoleTable40K` measures the full role and level pass and checks zero repeat writes for 20,000 ordinary and 20,000 unsure jobs. [Measured in Actions](reports/role-table.md#actions-measurements) on `e5dfa949` for the earlier fit.
 
 ## Place scope · 2026-12-27
 
