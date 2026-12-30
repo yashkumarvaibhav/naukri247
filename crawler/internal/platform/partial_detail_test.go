@@ -282,7 +282,7 @@ func TestYubiPartialDetail(t *testing.T) {
 			switch r.URL.Path {
 			case "/jobs/Careers":
 				w.Header().Set("ETag", `"fixture"`)
-				fmt.Fprintf(w, `<input type="hidden" id="pageJson" value='{"detail":{"section":{"data":[{"blocktype":"jobs"}]}}'><input type="hidden" id="jobs" value="[%s]">`, html.EscapeString(rows))
+				fmt.Fprintf(w, `<input type="hidden" id="pageJson" value='{"detail":{"section":{"data":[{"blocktype":"jobs"}]}}}'><input type="hidden" id="jobs" value="[%s]">`, html.EscapeString(rows))
 			case "/jobs/Careers/103/Software-Engineer":
 				details++
 				fmt.Fprintf(w, `<script>var jobs = JSON.parse('[{"id":"%s","Date_Opened":"2025-08-09","Job_Description":"Build Go and PostgreSQL services."}]');</script>`, detailID)

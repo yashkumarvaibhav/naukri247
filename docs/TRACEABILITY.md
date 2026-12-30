@@ -2260,3 +2260,12 @@ assertions failed after midnight IST. Later workflow steps were skipped.
   `JobSeed` records the setup and source timestamps. `confirmation-fixture.ts`,
   `last-checked.spec.ts` and `for-you.spec.ts` check exact IST ages, preview privacy,
   card and detail notes, ranked counts and exclusion across the day boundary.
+
+## Partial details for HCLTech and Yubi · 2026-12-30
+
+[Regression evidence and confirmation trace](reports/partial-detail-review.md). Paths below start at `crawler/internal/platform/`.
+
+| Requirements | Reader | Evidence |
+|---|---|---|
+| CR-1, CR-3, CR-4, CR-9, CR-17, LJ-11 | `enterprise/sitemap.go` flags repeated sitemap files | `enterprise/sitemap_test.go` · `TestSitemapRepeatedChild` covers identical and reordered files, overlap and distinct locale URLs. `partial_detail_test.go` · `TestHCLTechDetailQueue` checks request order, persisted backlog and retry. `TestHCLTechRepeatedFilesAndClosure` checks a failed recheck, partial confirmations, missed runs and final deletion. |
+| CR-1, CR-3, CR-7, CR-8, CR-9, CR-17, LJ-11 | `zohorecruit/zohorecruit.go` | `partial_detail_test.go` · `TestYubiPartialDetail` checks duplicate IDs, a mismatched detail, repeated capped lists, recovery, dates, canonical identity and two complete misses. |
