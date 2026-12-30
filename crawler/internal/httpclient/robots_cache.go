@@ -170,7 +170,7 @@ func (c *Client) loadRobots(ctx context.Context, host, rawURL string) (robotsPol
 		return robotsPolicy{err: ErrWorkdayChallengeStop}, f
 	}
 	if ctx.Err() != nil {
-		f.Error, f.DisallowAll = robotsTransportCategory(ctx.Err()), true
+		f.Error, f.DisallowAll = transportCategory(ctx.Err()), true
 		return robotsPolicy{err: ctx.Err()}, f
 	}
 	if ctx.Value(careerNoRedirectsKey{}) == true && res.Status == http.StatusOK &&
@@ -194,7 +194,7 @@ func (c *Client) loadRobots(ctx context.Context, host, rawURL string) (robotsPol
 		case errors.Is(err, ErrCurlUnavailable):
 			failure.category, f.Error = "curl_unavailable", "curl unavailable"
 		default:
-			failure.category = robotsTransportCategory(err)
+			failure.category = transportCategory(err)
 			f.Error = failure.category
 		}
 		if errors.Is(err, ErrRetryAfterTooLong) {

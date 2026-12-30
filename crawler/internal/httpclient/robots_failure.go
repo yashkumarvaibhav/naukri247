@@ -27,7 +27,11 @@ func (e *RobotsFailure) Category() string { return e.category }
 
 // Transient reports whether a failed robots fetch qualifies for the late pass.
 func (e *RobotsFailure) Transient() bool {
-	switch e.category {
+	return transientCategory(e.category)
+}
+
+func transientCategory(category string) bool {
+	switch category {
 	case "tls", "connection", "dns", "timeout":
 		return true
 	}
@@ -36,7 +40,7 @@ func (e *RobotsFailure) Transient() bool {
 
 // Use typed evidence only. For example, a DNS timeout is a timeout, and
 // unknown send/receive errors don't establish a failed connection attempt.
-func robotsTransportCategory(err error) string {
+func transportCategory(err error) string {
 	var network net.Error
 	var curl *CurlError
 	var dns *net.DNSError
