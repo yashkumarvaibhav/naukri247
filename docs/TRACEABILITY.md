@@ -1767,3 +1767,4 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
   completeness. See [Phenom recovery](reports/phenom-fix.md).
 
 Parallel crawler CI and coverage evidence for the crawler requirements are documented in [crawler-tests-parallel](reports/crawler-tests-parallel.md).
+Parallel API CI (6 jobs), balanced crawler `store` sharding with `go test -list` parity checks (7 jobs), and Playwright Chromium caching with before/after test and artifact parity are documented in [ci-parallel](reports/ci-parallel.md).
