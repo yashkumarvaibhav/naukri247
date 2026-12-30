@@ -12,6 +12,8 @@ the code is and which tests prove it. Auditors check it against the code._
   and recheck challenges. `crawl/run.go` limits the transport queue and elapsed
   time, preserves the shared budgets and records one outcome. `TestJobTransportEvidence`,
   `TestLateJobTransportBurst` and `TestLateJobTransportStop` check eligibility and limits.
+  Tests failed as expected on `83ec0931` (crawl job 162906143152). All six checks passed
+  on `35b96ce7` in [run 52642678650](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52642678650).
 
 ## Partial lists and Oracle offices · 2026-12-26
 

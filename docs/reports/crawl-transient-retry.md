@@ -6,13 +6,16 @@
   Tests first in `83ec0931a6f5e81234d451146025bb69cdd998cd`.
   [Run 52642090406, crawler / crawl 162906143152](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52642090406/job/162906143152)
   failed in `go test -timeout=25m -race ./internal/crawl`. `TestLateJobTransport`
-  saw one jobs call for all four classes. TLS, connection and DNS were
+  saw one job request for all four classes. TLS, connection and DNS were
   `error`. `TestLateJobConnectionReset` saw one request and `error`.
   `TestLateJobDetailFailureDoesNotApply` saw `lists=1 details=1 applied=1`
   and `truncated=1`. Retrieved the job evidence directly with
   `gh api repos/yashkumarvaibhav/naukri247/actions/jobs/162906143152/logs`.
 - Implemented the bounded late pass and added burst, stop and typed wire tests.
-  Final Actions verification pending.
+  Pushed `35b96ce77e7be314bb6476df8d154149e18486b0` immediately after
+  confirming the failing crawl job. [Run 52642678650](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52642678650)
+  passed all six jobs on attempt 1. The follow-up commit only records this
+  evidence in the report and traceability table.
 
 ## Scope and checks
 
@@ -56,3 +59,48 @@ No live sources or operational data are needed.
   reads run counts. `web/src/admin-suite.ts` escapes and displays the
   reason as text. No reason enum, API, schema or admin change is needed.
   The existing board status `forbidden` and report reason `http_403` stay intact.
+
+## Reproduction and verification
+
+The existing `crawler (task)` workflow runs on pushes that change crawler files.
+No flags or configuration changes are required. The relevant commands in Actions
+are `go test -timeout=25m -race ./internal/crawl` and the remaining-package
+race step, which includes `./internal/httpclient`. The full workflow also runs
+the store suite, samples, vet, staticcheck, gosec, govulncheck and both Linux builds.
+
+- `TestLateJobTransport` covers all four causes, a different failure on retry,
+  403 and 429 on retry, typed receipts, recovery to an explicit empty list,
+  and one saved outcome. `TestLateJobDetailFailureDoesNotApply` protects job
+  state and `TestLateJobConnectionReset` interrupts a Go response body.
+- `TestLateJobTransportBurst` sends 67 synthetic boards through one family.
+  At most 64 get a second request. `TestLateJobTransportStop` checks a stop
+  between passes. `TestNoJobTransportRetry` and `TestJobTransportEvidence`
+  cover non-wire failures, redirects, challenges, typed evidence and refusals.
+  Existing `TestFailureSummaryAndInactiveSeeds`, `TestForbiddenDoesNotApply`
+  and `TestLateRobots` cover HTTP exclusions and robots policy.
+- Local checks used `git diff --check`, `git status --short --branch` and
+  `git rev-parse HEAD origin/task/crawl-transient-retry`. CI was monitored
+  with `gh run watch 52642678650 --interval 15 --exit-status` and
+  `gh run view 52642678650 --json jobs,headSha`.
+
+## Final CI evidence
+
+Verified the head SHA and conclusions with
+`gh run view 52642678650 --json status,conclusion,headSha,jobs,url`.
+The job receipts report 138.767 s for the crawl package and 46.793 s for the
+HTTP client package under the race detector.
+
+| Job in crawler (task) | Job ID | Result |
+|---|---|---|
+| build | 162908237905 | Passed on linux/amd64 and linux/arm64 |
+| lint | 162908238415 | Passed |
+| crawl | 162908238296 | Passed |
+| other | 162908238321 | Passed |
+| store | 162908238335 | Passed |
+| samples | 162908238249 | Passed |
+
+## Open items
+
+No outstanding code or CI failures. The two-minute window and 64-board limit
+are implementation choices. Actual recovery rates and added runtime on a live
+network are unmeasured. No live crawl, deployment, PR, merge or release.
