@@ -1,0 +1,384 @@
+WITH publication_keys AS MATERIALIZED (SELECT id,posting,publication_order FROM  (
+   SELECT id, date_kind, date_source, date_value, date_period, date_precision, approximate,
+          first_seen_at AS discovery, NOT accepted AS use_discovery,
+          CASE WHEN confirmed AND posted_within_eligible THEN effective_posted_at END AS posting,
+          confirmed AND newness_eligible AS can_notify,
+          CASE WHEN confirmed AND freshness_eligible THEN
+            20000000000000000 + (extract(epoch FROM effective_posted_at)*1000000)::bigint
+          ELSE 10000000000000000 + CASE WHEN accepted AND date_period IS NOT NULL
+            THEN rpad(replace(date_period,'-',''),8,'0')::bigint
+            ELSE extract(year FROM evidence_day)::bigint*10000
+               + extract(month FROM evidence_day)::bigint*100 + extract(day FROM evidence_day)::bigint
+            END
+          END AS publication_order
+   FROM (
+     SELECT checked.*,
+            accepted AND date_kind='posted' AND NOT approximate AND NOT creation_cluster
+              AND date_precision IN ('day','instant','unknown')
+              AND effective_posted_at IS NOT NULL AS confirmed,
+            CASE WHEN accepted THEN date_value ELSE seen_day END AS evidence_day
+     FROM (
+       SELECT facts.*,
+              (NOT after_first_seen AND date_kind IN ('posted','online_since')
+               AND date_source <> 'first_seen_at'
+               AND length(btrim(date_source)) BETWEEN 1 AND 256
+               AND (date_source='legacy.posted_at' OR date_source !~* '(^|[._:/ -])(last[_ -]?)?(date[_ -]?)?(updated|modified|edit|edited)([_ -]?(at|on|date|time|gmt))?($|[.+:/ -])')
+               AND CASE
+                 WHEN date_precision IN ('year','month') THEN
+                   effective_posted_at IS NULL AND date_value IS NULL
+                   AND (approximate OR date_kind='posted')
+                   AND left(date_period,4) <> '0000'
+                   AND date_period <= to_char(seen_day,'YYYY-MM')
+                   AND CASE WHEN date_precision='year' THEN date_period ~ '^[0-9]{4}$'
+                            ELSE date_period ~ '^[0-9]{4}-(0[1-9]|1[0-2])$' END
+                 WHEN approximate THEN date_precision IN ('day','week')
+                   AND effective_posted_at IS NULL AND date_value <= seen_day
+                 WHEN date_kind='online_since' THEN
+                   date_precision IN ('instant','day') AND date_value <= seen_day
+                 WHEN date_precision='day' THEN
+                   date_value=(effective_posted_at AT TIME ZONE 'UTC')::date AND date_value <= seen_day
+                 ELSE date_precision IN ('instant','unknown') AND effective_posted_at <= first_seen_at
+                   AND date_value=(effective_posted_at AT TIME ZONE 'Asia/Kolkata')::date
+               END) IS TRUE AS accepted
+       FROM (
+         SELECT id,date_kind,date_source,date_value,date_period,date_precision,approximate,
+                first_seen_at,after_first_seen,creation_cluster,effective_posted_at,
+                posted_within_eligible,freshness_eligible,newness_eligible,
+                (first_seen_at AT TIME ZONE 'Asia/Kolkata')::date AS seen_day
+         FROM jobs.published_job_dates
+       ) facts OFFSET 0
+     ) checked
+   ) evidence
+ ) dates
+) SELECT id,locations,experience_min,experience_max,posting,fresher_tier,subdomains,seniority,seniority_confidence,published_work_mode,remote_scope,skills_required,skills_preferred,suggested_min,suggested_max,suggested_label,suggested_cohort,suggested_method,suggested_evidence_date,suggested_employers,suggested_posts,CASE WHEN evidence.key_id IS NOT NULL THEN highest_id END AS highest_id FROM (SELECT *,max(id) OVER () AS highest_id FROM jobs.published_matching_jobs) visible LEFT JOIN publication_keys AS evidence(key_id,posting,publication_order) ON evidence.key_id=id AND (true AND NOT EXISTS (SELECT 1 FROM app.job_actions action WHERE action.user_id=? AND action.job_id=id) AND (NOT (subdomains && ?::text[]) OR subdomains && ?::text[]) AND (job_type <> ALL (?::text[]) OR job_type = ANY (?::text[])) AND (published_work_mode IS NULL OR published_work_mode = ANY (?::text[])) AND lower(btrim(company)) = ANY (?::text[])) WHERE evidence.key_id IS NOT NULL OR id=highest_id ORDER BY (evidence.key_id IS NULL), publication_order DESC, id DESC LIMIT ?
+Limit  (cost=4274465.64..4274503.00 rows=14943 width=408) (actual time=254.482..257.120 rows=20001.00 loops=1)
+  Buffers: shared hit=6456, temp read=437 written=438
+  CTE publication_keys
+    ->  Subquery Scan on checked  (cost=4146.66..1747177.76 rows=11263 width=24) (actual time=5.658..60.941 rows=20029.00 loops=1)
+          Buffers: shared hit=1695
+          ->  Subquery Scan on published_job_dates  (cost=4146.66..1746389.35 rows=11263 width=167) (actual time=5.650..53.803 rows=20029.00 loops=1)
+                Buffers: shared hit=1695
+                ->  Hash Left Join  (cost=4146.66..1745009.63 rows=11263 width=186) (actual time=5.641..37.610 rows=20029.00 loops=1)
+                      Hash Cond: ((j_4.company_id = creation_day_counts.company_id) AND (days.posted_day = creation_day_counts.creation_day))
+                      Join Filter: (((COALESCE(j_4.date_fact, l.fact) ->> 'creation'::text) = 'true'::text) AND ((j_4.posted_at <= j_4.first_seen_at) OR (((COALESCE(j_4.date_fact, l.fact) ->> 'precision'::text) = 'day'::text) AND (days.posted_day <= days.seen_day))))
+                      Buffers: shared hit=1695
+                      InitPlan 7
+                        ->  Seq Scan on last_checked_backfill  (cost=0.00..1.01 rows=1 width=0) (actual time=0.003..0.003 rows=1.00 loops=1)
+                              Buffers: shared hit=1
+                      ->  Nested Loop  (cost=2394.37..1741649.54 rows=11263 width=104) (actual time=5.601..29.954 rows=20029.00 loops=1)
+                            Disabled: true
+                            Buffers: shared hit=1691
+                            ->  Hash Left Join  (cost=2394.36..1741346.19 rows=11263 width=96) (actual time=5.591..24.679 rows=20029.00 loops=1)
+                                  Hash Cond: ((j_4.id = l.job_id) AND (j_4.company_id = l.company_id) AND (j_4.posted_at = l.stamp))
+                                  Buffers: shared hit=1691
+                                  ->  Hash Join  (cost=2357.69..1741220.82 rows=11263 width=64) (actual time=5.587..22.955 rows=20029.00 loops=1)
+                                        Hash Cond: (j_4.company_id = c_1.id)
+                                        Buffers: shared hit=1691
+                                        ->  Hash Anti Join  (cost=2356.33..1741182.07 rows=11263 width=64) (actual time=5.568..20.986 rows=20029.00 loops=1)
+                                              Hash Cond: (j_4.id = h_1.job_id)
+                                              Buffers: shared hit=1690
+                                              ->  Hash Anti Join  (cost=2355.30..1741038.83 rows=11264 width=64) (actual time=5.562..19.502 rows=20029.00 loops=1)
+                                                    Hash Cond: (j_4.id = m_1.job_id)
+                                                    Buffers: shared hit=1689
+                                                    ->  Index Scan using jobs_pkey on jobs j_4  (cost=2354.28..1740895.61 rows=11265 width=64) (actual time=5.555..18.010 rows=20029.00 loops=1)
+                                                          Filter: ((domains && '{software_it,hardware_electronics}'::text[]) AND ((NOT tech_unsure) OR (ANY (id = (hashed SubPlan 6).col1))) AND (('IN'::text = ANY (country_codes)) OR (remote_scope = ANY ('{india,apac,worldwide}'::text[])) OR location_unknown) AND ((NOT (ANY (id = (hashed SubPlan 2).col1))) OR (ANY (id = (hashed SubPlan 4).col1))) AND ((NOT (InitPlan 7).col1) OR (ANY (id = (hashed SubPlan 13).col1))))
+                                                          Rows Removed by Filter: 3
+                                                          Index Searches: 1
+                                                          Buffers: shared hit=1688
+                                                          SubPlan 6
+                                                            ->  Result  (cost=834.35..2353.99 rows=1 width=8) (never executed)
+                                                                  One-Time Filter: (InitPlan 5).col1
+                                                                  InitPlan 5
+                                                                    ->  Seq Scan on hidden_tech  (cost=0.00..37.20 rows=2720 width=1) (never executed)
+                                                                  ->  Hash Join  (cost=834.35..2353.99 rows=1 width=8) (never executed)
+                                                                        Hash Cond: (j_3.id = r.job_id)
+                                                                        ->  Seq Scan on jobs j_3  (cost=0.00..1519.64 rows=1 width=8) (never executed)
+                                                                              Filter: (tech_unsure AND ((apply_by IS NULL) OR (apply_by >= ((statement_timestamp() AT TIME ZONE 'Asia/Kolkata'::text))::date)))
+                                                                        ->  Hash  (cost=797.14..797.14 rows=1 width=8) (never executed)
+                                                                              ->  Seq Scan on job_roles r  (cost=0.00..797.14 rows=1 width=8) (never executed)
+                                                                                    Filter: (eligible_text AND (labels IS NOT NULL) AND (best <> 'none'::text) AND (lead >= '0.2'::double precision) AND (cardinality(array_remove(ARRAY[CASE WHEN (labels && '{software_general,backend,frontend,full_stack,mobile,ai_ml,data_science,data_engineering,data_analytics,devops_cloud,qa_test,security,it_systems,product_management,ui_ux,technical_program,engineering_management,solutions_architecture,devrel_techwriting,embedded_firmware}'::text[]) THEN 'software_it'::text ELSE NULL::text END, CASE WHEN (labels && '{hardware_general,asic_digital_design,design_verification,physical_design,dft,analog_mixed_signal,post_silicon_validation,fpga,embedded_firmware,board_hardware,semiconductor_process,cad_eda}'::text[]) THEN 'hardware_electronics'::text ELSE NULL::text END], NULL::text)) > 0))
+                                                          SubPlan 2
+                                                            ->  Hash Join  (cost=1.01..701.03 rows=100 width=8) (actual time=0.011..0.012 rows=0.00 loops=1)
+                                                                  Hash Cond: (s_2.board_id = q.board_id)
+                                                                  Buffers: shared hit=3
+                                                                  ->  Seq Scan on job_sources s_2  (cost=0.00..646.32 rows=20032 width=16) (actual time=0.005..0.006 rows=1.00 loops=1)
+                                                                        Buffers: shared hit=2
+                                                                  ->  Hash  (cost=1.00..1.00 rows=1 width=8) (actual time=0.004..0.005 rows=0.00 loops=1)
+                                                                        Buckets: 1024  Batches: 1  Memory Usage: 8kB
+                                                                        Buffers: shared hit=1
+                                                                        ->  Seq Scan on board_quarantine q  (cost=0.00..1.00 rows=1 width=8) (actual time=0.003..0.003 rows=0.00 loops=1)
+                                                                              Filter: active
+                                                                              Buffers: shared hit=1
+                                                          SubPlan 4
+                                                            ->  Hash Anti Join  (cost=1.01..899.35 rows=19932 width=8) (never executed)
+                                                                  Hash Cond: (s_3.board_id = q_1.board_id)
+                                                                  ->  Seq Scan on job_sources s_3  (cost=0.00..646.32 rows=20032 width=16) (never executed)
+                                                                  ->  Hash  (cost=1.00..1.00 rows=1 width=8) (never executed)
+                                                                        ->  Seq Scan on board_quarantine q_1  (cost=0.00..1.00 rows=1 width=8) (never executed)
+                                                                              Filter: active
+                                                          SubPlan 13
+                                                            ->  Hash Join  (cost=59.43..764.67 rows=6677 width=8) (actual time=0.052..3.584 rows=20031.00 loops=1)
+                                                                  Hash Cond: (s_4.board_id = b_2.id)
+                                                                  Join Filter: (s_4.last_seen_at >= CASE WHEN (b_2.platform = 'workday'::text) THEN (InitPlan 11).col1 ELSE (InitPlan 12).col1 END)
+                                                                  Rows Removed by Join Filter: 1
+                                                                  Buffers: shared hit=505
+                                                                  InitPlan 11
+                                                                    ->  Result  (cost=0.00..0.03 rows=1 width=8) (never executed)
+                                                                  InitPlan 12
+                                                                    ->  Result  (cost=0.00..0.03 rows=1 width=8) (actual time=0.008..0.008 rows=1.00 loops=1)
+                                                                  ->  Seq Scan on job_sources s_4  (cost=0.00..646.32 rows=20032 width=24) (actual time=0.002..1.636 rows=20032.00 loops=1)
+                                                                        Buffers: shared hit=446
+                                                                  ->  Hash  (cost=59.17..59.17 rows=17 width=18) (actual time=0.036..0.037 rows=17.00 loops=1)
+                                                                        Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                                                        Buffers: shared hit=59
+                                                                        ->  Seq Scan on boards b_2  (cost=0.00..59.17 rows=17 width=18) (actual time=0.005..0.034 rows=17.00 loops=1)
+                                                                              Buffers: shared hit=59
+                                                    ->  Hash  (cost=1.00..1.00 rows=1 width=8) (actual time=0.005..0.005 rows=0.00 loops=1)
+                                                          Buckets: 1024  Batches: 1  Memory Usage: 8kB
+                                                          Buffers: shared hit=1
+                                                          ->  Seq Scan on job_moderation m_1  (cost=0.00..1.00 rows=1 width=8) (actual time=0.004..0.005 rows=0.00 loops=1)
+                                                                Filter: hidden
+                                                                Buffers: shared hit=1
+                                              ->  Hash  (cost=1.02..1.02 rows=1 width=8) (actual time=0.005..0.005 rows=0.00 loops=1)
+                                                    Buckets: 1024  Batches: 1  Memory Usage: 8kB
+                                                    Buffers: shared hit=1
+                                                    ->  Seq Scan on publication_holds h_1  (cost=0.00..1.02 rows=1 width=8) (actual time=0.004..0.004 rows=0.00 loops=1)
+                                                          Filter: active
+                                                          Rows Removed by Filter: 2
+                                                          Buffers: shared hit=1
+                                        ->  Hash  (cost=1.16..1.16 rows=16 width=8) (actual time=0.014..0.015 rows=16.00 loops=1)
+                                              Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                              Buffers: shared hit=1
+                                              ->  Seq Scan on companies c_1  (cost=0.00..1.16 rows=16 width=8) (actual time=0.011..0.011 rows=16.00 loops=1)
+                                                    Buffers: shared hit=1
+                                  ->  Hash  (cost=19.70..19.70 rows=970 width=56) (actual time=0.002..0.003 rows=0.00 loops=1)
+                                        Buckets: 1024  Batches: 1  Memory Usage: 8kB
+                                        ->  Seq Scan on legacy_job_dates l  (cost=0.00..19.70 rows=970 width=56) (actual time=0.002..0.002 rows=0.00 loops=1)
+                            ->  Memoize  (cost=0.01..0.04 rows=1 width=8) (actual time=0.000..0.000 rows=1.00 loops=20029)
+                                  Cache Key: j_4.posted_at, j_4.first_seen_at
+                                  Cache Mode: binary
+                                  Hits: 20002  Misses: 27  Evictions: 0  Overflows: 0  Memory Usage: 4kB
+                                  ->  Subquery Scan on days  (cost=0.00..0.03 rows=1 width=8) (actual time=0.001..0.001 rows=1.00 loops=27)
+                                        ->  Result  (cost=0.00..0.02 rows=1 width=8) (actual time=0.001..0.001 rows=1.00 loops=27)
+                      ->  Hash  (cost=1750.28..1750.28 rows=67 width=12) (actual time=0.030..0.037 rows=0.00 loops=1)
+                            Buckets: 1024  Batches: 1  Memory Usage: 8kB
+                            Buffers: shared hit=4
+                            ->  Subquery Scan on creation_day_counts  (cost=1746.11..1750.28 rows=67 width=12) (actual time=0.029..0.036 rows=0.00 loops=1)
+                                  Buffers: shared hit=4
+                                  ->  HashAggregate  (cost=1746.11..1749.61 rows=67 width=20) (actual time=0.029..0.035 rows=0.00 loops=1)
+                                        Group Key: jobs.company_id, (((jobs.posted_at AT TIME ZONE 'Asia/Kolkata'::text))::date)
+                                        Filter: ((sum((count(*))))::bigint >= 5)
+                                        Batches: 1  Memory Usage: 40kB
+                                        Buffers: shared hit=4
+                                        ->  Append  (cost=0.12..1731.98 rows=1883 width=20) (actual time=0.026..0.032 rows=0.00 loops=1)
+                                              Buffers: shared hit=4
+                                              ->  GroupAggregate  (cost=0.12..181.08 rows=32 width=20) (actual time=0.003..0.004 rows=0.00 loops=1)
+                                                    Group Key: jobs.company_id, ((jobs.posted_at AT TIME ZONE 'Asia/Kolkata'::text))::date
+                                                    Buffers: shared hit=1
+                                                    ->  Index Scan using jobs_creation_day on jobs  (cost=0.12..180.36 rows=33 width=12) (actual time=0.002..0.002 rows=0.00 loops=1)
+                                                          Filter: ((posted_at <= first_seen_at) OR (((date_fact ->> 'precision'::text) = 'day'::text) AND (((posted_at AT TIME ZONE 'Asia/Kolkata'::text))::date <= ((first_seen_at AT TIME ZONE 'Asia/Kolkata'::text))::date)))
+                                                          Index Searches: 1
+                                                          Buffers: shared hit=1
+                                              ->  GroupAggregate  (cost=1489.83..1489.86 rows=1 width=20) (actual time=0.018..0.021 rows=0.00 loops=1)
+                                                    Group Key: l_1.company_id, (((l_1.stamp AT TIME ZONE 'Asia/Kolkata'::text))::date)
+                                                    Buffers: shared hit=3
+                                                    ->  Sort  (cost=1489.83..1489.84 rows=1 width=12) (actual time=0.017..0.020 rows=0.00 loops=1)
+                                                          Sort Key: l_1.company_id, (((l_1.stamp AT TIME ZONE 'Asia/Kolkata'::text))::date)
+                                                          Sort Method: quicksort  Memory: 25kB
+                                                          Buffers: shared hit=3
+                                                          ->  Hash Join  (cost=12.74..1489.82 rows=1 width=12) (actual time=0.011..0.013 rows=0.00 loops=1)
+                                                                Hash Cond: ((j_5.id = l_1.job_id) AND (j_5.posted_at = l_1.stamp) AND (j_5.company_id = l_1.company_id))
+                                                                Buffers: shared hit=3
+                                                                ->  Seq Scan on jobs j_5  (cost=0.00..1319.32 rows=20032 width=24) (actual time=0.004..0.005 rows=1.00 loops=1)
+                                                                      Filter: (date_fact IS NULL)
+                                                                      Buffers: shared hit=2
+                                                                ->  Hash  (cost=12.66..12.66 rows=5 width=24) (actual time=0.006..0.007 rows=0.00 loops=1)
+                                                                      Buckets: 1024  Batches: 1  Memory Usage: 8kB
+                                                                      Buffers: shared hit=1
+                                                                      ->  Bitmap Heap Scan on legacy_job_dates l_1  (cost=4.17..12.66 rows=5 width=24) (actual time=0.005..0.006 rows=0.00 loops=1)
+                                                                            Recheck Cond: ((fact ->> 'creation'::text) = 'true'::text)
+                                                                            Buffers: shared hit=1
+                                                                            ->  Bitmap Index Scan on legacy_creation_jobs  (cost=0.00..4.17 rows=5 width=0) (actual time=0.002..0.002 rows=0.00 loops=1)
+                                                                                  Index Searches: 1
+                                                                                  Buffers: shared hit=1
+                                              ->  Subquery Scan on "*SELECT* 3"  (cost=0.00..51.62 rows=1850 width=20) (actual time=0.003..0.004 rows=0.00 loops=1)
+                                                    ->  Seq Scan on expired_creation_counts  (cost=0.00..28.50 rows=1850 width=16) (actual time=0.002..0.003 rows=0.00 loops=1)
+  ->  Sort  (cost=2527287.89..2527325.25 rows=14943 width=408) (actual time=254.480..256.145 rows=20001.00 loops=1)
+        Sort Key: ((evidence.key_id IS NULL)), evidence.publication_order DESC, published_matching_jobs.id DESC
+        Sort Method: external merge  Disk: 3496kB
+        Buffers: shared hit=6456, temp read=437 written=438
+        ->  Hash Left Join  (cost=1628831.25..2523490.30 rows=14943 width=408) (actual time=208.508..225.613 rows=20005.00 loops=1)
+              Hash Cond: (published_matching_jobs.id = evidence.key_id)
+              Join Filter: (((published_matching_jobs.published_work_mode IS NULL) OR (published_matching_jobs.published_work_mode = ANY ('{hybrid}'::text[]))) AND ((NOT (published_matching_jobs.subdomains && '{ai_ml,analog_mixed_signal,asic_digital_design,backend,board_hardware,cad_eda,data_analytics,data_engineering,data_science,design_verification,devops_cloud,devrel_techwriting,dft,embedded_firmware,engineering_management,fpga,frontend,full_stack,hardware_general,it_systems,mobile,physical_design,post_silicon_validation,product_management,qa_test,security,semiconductor_process,software_general,solutions_architecture,technical_program,ui_ux}'::text[])) OR (published_matching_jobs.subdomains && '{backend}'::text[])) AND (lower(btrim(published_matching_jobs.company)) = ANY ('{"synthetic matching company"}'::text[])) AND ((published_matching_jobs.job_type <> ALL ('{full-time,internship,contract,part-time,apprenticeship}'::text[])) OR (published_matching_jobs.job_type = ANY ('{full-time}'::text[]))) AND (NOT (ANY (published_matching_jobs.id = (hashed SubPlan 16).col1))))
+              Rows Removed by Join Filter: 24
+              Filter: ((evidence.key_id IS NOT NULL) OR (published_matching_jobs.id = (max(published_matching_jobs.id) OVER w1)))
+              Rows Removed by Filter: 24
+              Buffers: shared hit=6456
+              ->  WindowAgg  (cost=1628465.20..1628573.18 rows=15018 width=782) (actual time=141.515..144.782 rows=20029.00 loops=1)
+                    Window: w1 AS ()
+                    Storage: Memory  Maximum Storage: 3770kB
+                    Buffers: shared hit=4760
+                    ->  Subquery Scan on published_matching_jobs  (cost=7025.20..1628385.45 rows=15018 width=403) (actual time=36.355..135.697 rows=20029.00 loops=1)
+                          Buffers: shared hit=4760
+                          ->  Hash Join  (cost=7025.20..1628235.27 rows=15018 width=774) (actual time=36.353..133.859 rows=20029.00 loops=1)
+                                Hash Cond: (j_2.id = j.id)
+                                Buffers: shared hit=4760
+                                ->  Nested Loop Left Join  (cost=5255.16..1409490.79 rows=15018 width=500) (actual time=26.755..91.924 rows=20029.00 loops=1)
+                                      Disabled: true
+                                      Filter: ((NOT (InitPlan 20).col1) OR (s_1.last_seen_at IS NOT NULL) OR (grouped.last_seen_at IS NOT NULL))
+                                      Rows Removed by Filter: 1
+                                      Buffers: shared hit=3641
+                                      InitPlan 20
+                                        ->  Seq Scan on last_checked_backfill last_checked_backfill_1  (cost=0.00..1.01 rows=1 width=0) (actual time=0.003..0.003 rows=1.00 loops=1)
+                                              Buffers: shared hit=1
+                                      ->  Hash Left Join  (cost=5185.41..375350.30 rows=15018 width=241) (actual time=26.734..81.620 rows=20030.00 loops=1)
+                                            Hash Cond: (j_1.id = grouped.job_id)
+                                            Buffers: shared hit=3640
+                                            ->  Hash Anti Join  (cost=3977.20..374102.66 rows=15018 width=233) (actual time=16.780..68.213 rows=20030.00 loops=1)
+                                                  Hash Cond: (j_1.id = h.job_id)
+                                                  Buffers: shared hit=3134
+                                                  ->  Hash Join  (cost=3976.17..373912.02 rows=15019 width=233) (actual time=16.770..66.214 rows=20030.00 loops=1)
+                                                        Hash Cond: (j_2.id = j_1.id)
+                                                        Buffers: shared hit=3133
+                                                        ->  Hash Join  (cost=2.37..369748.60 rows=15019 width=387) (actual time=7.732..53.056 rows=20030.00 loops=1)
+                                                              Hash Cond: (j_2.company_id = c.id)
+                                                              Buffers: shared hit=2014
+                                                              ->  Hash Anti Join  (cost=1.01..359935.02 rows=15019 width=174) (actual time=7.715..22.981 rows=20030.00 loops=1)
+                                                                    Hash Cond: (j_2.id = m.job_id)
+                                                                    Buffers: shared hit=2013
+                                                                    ->  Seq Scan on jobs j_2  (cost=0.00..359744.38 rows=15020 width=174) (actual time=7.709..21.395 rows=20030.00 loops=1)
+                                                                          Filter: ((domains && '{software_it,hardware_electronics}'::text[]) AND (('IN'::text = ANY (country_codes)) OR (remote_scope = ANY ('{india,apac,worldwide}'::text[])) OR location_unknown) AND ((NOT (ANY (id = (hashed SubPlan 24).col1))) OR (ANY (id = (hashed SubPlan 26).col1))))
+                                                                          Rows Removed by Filter: 2
+                                                                          Buffers: shared hit=2012
+                                                                          SubPlan 24
+                                                                            ->  Seq Scan on job_sources s_5  (cost=0.00..646.32 rows=20032 width=8) (actual time=0.006..1.798 rows=20032.00 loops=1)
+                                                                                  Buffers: shared hit=446
+                                                                          SubPlan 26
+                                                                            ->  Hash Anti Join  (cost=1.01..899.35 rows=19932 width=8) (actual time=0.009..2.619 rows=20032.00 loops=1)
+                                                                                  Hash Cond: (s_6.board_id = q_2.board_id)
+                                                                                  Buffers: shared hit=447
+                                                                                  ->  Seq Scan on job_sources s_6  (cost=0.00..646.32 rows=20032 width=16) (actual time=0.003..1.413 rows=20032.00 loops=1)
+                                                                                        Buffers: shared hit=446
+                                                                                  ->  Hash  (cost=1.00..1.00 rows=1 width=8) (actual time=0.003..0.004 rows=0.00 loops=1)
+                                                                                        Buckets: 1024  Batches: 1  Memory Usage: 8kB
+                                                                                        Buffers: shared hit=1
+                                                                                        ->  Seq Scan on board_quarantine q_2  (cost=0.00..1.00 rows=1 width=8) (actual time=0.003..0.003 rows=0.00 loops=1)
+                                                                                              Filter: active
+                                                                                              Buffers: shared hit=1
+                                                                    ->  Hash  (cost=1.00..1.00 rows=1 width=8) (actual time=0.004..0.004 rows=0.00 loops=1)
+                                                                          Buckets: 1024  Batches: 1  Memory Usage: 8kB
+                                                                          Buffers: shared hit=1
+                                                                          ->  Seq Scan on job_moderation m  (cost=0.00..1.00 rows=1 width=8) (actual time=0.003..0.003 rows=0.00 loops=1)
+                                                                                Filter: hidden
+                                                                                Buffers: shared hit=1
+                                                              ->  Hash  (cost=1.16..1.16 rows=16 width=19) (actual time=0.007..0.007 rows=16.00 loops=1)
+                                                                    Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                                                    Buffers: shared hit=1
+                                                                    ->  Seq Scan on companies c  (cost=0.00..1.16 rows=16 width=19) (actual time=0.003..0.004 rows=16.00 loops=1)
+                                                                          Buffers: shared hit=1
+                                                        ->  Hash  (cost=3723.40..3723.40 rows=20032 width=104) (actual time=9.027..9.029 rows=20032.00 loops=1)
+                                                              Buckets: 32768  Batches: 1  Memory Usage: 2918kB
+                                                              Buffers: shared hit=1119
+                                                              ->  Seq Scan on jobs j_1  (cost=2354.00..3723.40 rows=20032 width=104) (actual time=0.004..7.286 rows=20032.00 loops=1)
+                                                                    Filter: ((NOT tech_unsure) OR (ANY (id = (hashed SubPlan 22).col1)))
+                                                                    Buffers: shared hit=1119
+                                                                    SubPlan 22
+                                                                      ->  Result  (cost=834.35..2353.99 rows=1 width=8) (never executed)
+                                                                            One-Time Filter: (InitPlan 21).col1
+                                                                            InitPlan 21
+                                                                              ->  Seq Scan on hidden_tech hidden_tech_1  (cost=0.00..37.20 rows=2720 width=1) (never executed)
+                                                                            ->  Hash Join  (cost=834.35..2353.99 rows=1 width=8) (never executed)
+                                                                                  Hash Cond: (j_6.id = r_1.job_id)
+                                                                                  ->  Seq Scan on jobs j_6  (cost=0.00..1519.64 rows=1 width=8) (never executed)
+                                                                                        Filter: (tech_unsure AND ((apply_by IS NULL) OR (apply_by >= ((statement_timestamp() AT TIME ZONE 'Asia/Kolkata'::text))::date)))
+                                                                                  ->  Hash  (cost=797.14..797.14 rows=1 width=8) (never executed)
+                                                                                        ->  Seq Scan on job_roles r_1  (cost=0.00..797.14 rows=1 width=8) (never executed)
+                                                                                              Filter: (eligible_text AND (labels IS NOT NULL) AND (best <> 'none'::text) AND (lead >= '0.2'::double precision) AND (cardinality(array_remove(ARRAY[CASE WHEN (labels && '{software_general,backend,frontend,full_stack,mobile,ai_ml,data_science,data_engineering,data_analytics,devops_cloud,qa_test,security,it_systems,product_management,ui_ux,technical_program,engineering_management,solutions_architecture,devrel_techwriting,embedded_firmware}'::text[]) THEN 'software_it'::text ELSE NULL::text END, CASE WHEN (labels && '{hardware_general,asic_digital_design,design_verification,physical_design,dft,analog_mixed_signal,post_silicon_validation,fpga,embedded_firmware,board_hardware,semiconductor_process,cad_eda}'::text[]) THEN 'hardware_electronics'::text ELSE NULL::text END], NULL::text)) > 0))
+                                                  ->  Hash  (cost=1.02..1.02 rows=1 width=8) (actual time=0.006..0.006 rows=0.00 loops=1)
+                                                        Buckets: 1024  Batches: 1  Memory Usage: 8kB
+                                                        Buffers: shared hit=1
+                                                        ->  Seq Scan on publication_holds h  (cost=0.00..1.02 rows=1 width=8) (actual time=0.005..0.006 rows=0.00 loops=1)
+                                                              Filter: active
+                                                              Rows Removed by Filter: 2
+                                                              Buffers: shared hit=1
+                                            ->  Hash  (cost=1199.86..1199.86 rows=668 width=16) (actual time=9.951..9.956 rows=20031.00 loops=1)
+                                                  Buckets: 32768 (originally 1024)  Batches: 1 (originally 1)  Memory Usage: 1195kB
+                                                  Buffers: shared hit=506
+                                                  ->  Subquery Scan on grouped  (cost=1189.84..1199.86 rows=668 width=16) (actual time=4.706..8.724 rows=20031.00 loops=1)
+                                                        Buffers: shared hit=506
+                                                        ->  Limit  (cost=1189.84..1193.18 rows=668 width=16) (actual time=4.704..7.554 rows=20031.00 loops=1)
+                                                              Buffers: shared hit=506
+                                                              InitPlan 27
+                                                                ->  Result  (cost=0.00..0.03 rows=1 width=8) (never executed)
+                                                              InitPlan 28
+                                                                ->  Result  (cost=0.00..0.03 rows=1 width=8) (actual time=0.008..0.008 rows=1.00 loops=1)
+                                                              InitPlan 29
+                                                                ->  Seq Scan on last_checked_backfill last_checked_backfill_2  (cost=0.00..1.01 rows=1 width=0) (actual time=0.003..0.004 rows=1.00 loops=1)
+                                                                      Buffers: shared hit=1
+                                                              ->  Unique  (cost=1188.78..1222.16 rows=6677 width=16) (actual time=4.695..6.554 rows=20031.00 loops=1)
+                                                                    Buffers: shared hit=505
+                                                                    ->  Sort  (cost=1188.78..1205.47 rows=6677 width=16) (actual time=4.694..5.259 rows=20031.00 loops=1)
+                                                                          Sort Key: s.job_id, s.last_seen_at DESC
+                                                                          Sort Method: quicksort  Memory: 1394kB
+                                                                          Buffers: shared hit=505
+                                                                          ->  Hash Join  (cost=59.38..764.62 rows=6677 width=16) (actual time=0.055..3.504 rows=20031.00 loops=1)
+                                                                                Hash Cond: (s.board_id = b.id)
+                                                                                Join Filter: (s.last_seen_at >= CASE WHEN (b.platform = 'workday'::text) THEN (InitPlan 27).col1 ELSE (InitPlan 28).col1 END)
+                                                                                Rows Removed by Join Filter: 1
+                                                                                Buffers: shared hit=505
+                                                                                ->  Seq Scan on job_sources s  (cost=0.00..646.32 rows=20032 width=24) (actual time=0.004..1.519 rows=20032.00 loops=1)
+                                                                                      Buffers: shared hit=446
+                                                                                ->  Hash  (cost=59.17..59.17 rows=17 width=18) (actual time=0.036..0.037 rows=17.00 loops=1)
+                                                                                      Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                                                                      Buffers: shared hit=59
+                                                                                      ->  Seq Scan on boards b  (cost=0.00..59.17 rows=17 width=18) (actual time=0.004..0.034 rows=17.00 loops=1)
+                                                                                            Buffers: shared hit=59
+                                      ->  Limit  (cost=68.74..68.75 rows=1 width=8) (actual time=0.000..0.000 rows=0.00 loops=20030)
+                                            InitPlan 30
+                                              ->  Seq Scan on last_checked_backfill last_checked_backfill_3  (cost=0.00..1.01 rows=1 width=0) (never executed)
+                                            InitPlan 31
+                                              ->  Result  (cost=0.00..0.01 rows=1 width=1) (actual time=0.002..0.003 rows=1.00 loops=1)
+                                            ->  Sort  (cost=67.72..67.72 rows=1 width=8) (never executed)
+                                                  Sort Key: s_1.last_seen_at DESC
+                                                  ->  Result  (cost=8.44..67.71 rows=1 width=8) (never executed)
+                                                        One-Time Filter: (InitPlan 30).col1
+                                                        ->  Hash Join  (cost=8.44..67.71 rows=1 width=8) (never executed)
+                                                              Hash Cond: (b_1.id = s_1.board_id)
+                                                              Join Filter: (s_1.last_seen_at >= (((((statement_timestamp() AT TIME ZONE 'Asia/Kolkata'::text))::date - CASE WHEN (b_1.platform = 'workday'::text) THEN 14 ELSE 7 END))::timestamp without time zone AT TIME ZONE 'Asia/Kolkata'::text))
+                                                              ->  Seq Scan on boards b_1  (cost=0.00..59.17 rows=17 width=18) (never executed)
+                                                              ->  Hash  (cost=8.43..8.43 rows=1 width=16) (never executed)
+                                                                    ->  Index Scan using job_sources_job on job_sources s_1  (cost=0.41..8.43 rows=1 width=16) (never executed)
+                                                                          Index Cond: (job_id = j_1.id)
+                                                                          Index Searches: 0
+                                ->  Hash  (cost=1519.64..1519.64 rows=20032 width=134) (actual time=9.566..9.566 rows=20032.00 loops=1)
+                                      Buckets: 32768  Batches: 1  Memory Usage: 3544kB
+                                      Buffers: shared hit=1119
+                                      ->  Seq Scan on jobs j  (cost=0.00..1519.64 rows=20032 width=134) (actual time=0.007..7.659 rows=20032.00 loops=1)
+                                            Filter: ((apply_by IS NULL) OR (apply_by >= ((statement_timestamp() AT TIME ZONE 'Asia/Kolkata'::text))::date))
+                                            Buffers: shared hit=1119
+                                SubPlan 17
+                                  ->  Index Scan using job_roles_pkey on job_roles h_2  (cost=0.29..8.30 rows=1 width=37) (never executed)
+                                        Index Cond: (job_id = j_2.id)
+                                        Index Searches: 0
+                                SubPlan 18
+                                  ->  Limit  (cost=0.01..3.02 rows=1 width=32) (actual time=0.000..0.000 rows=0.00 loops=20029)
+                                        ->  Function Scan on jsonb_array_elements item  (cost=0.01..3.02 rows=1 width=32) (actual time=0.000..0.000 rows=0.00 loops=20029)
+                                              Filter: ((jsonb_typeof(value) = 'string'::text) AND (length((value #>> '{}'::text[])) >= 1) AND (length((value #>> '{}'::text[])) <= 160))
+                                SubPlan 19
+                                  ->  Limit  (cost=0.01..3.02 rows=1 width=32) (actual time=0.000..0.000 rows=0.00 loops=20029)
+                                        ->  Function Scan on jsonb_array_elements item_1  (cost=0.01..3.02 rows=1 width=32) (actual time=0.000..0.000 rows=0.00 loops=20029)
+                                              Filter: ((jsonb_typeof(value) = 'string'::text) AND (length((value #>> '{}'::text[])) >= 1) AND (length((value #>> '{}'::text[])) <= 160))
+              ->  Hash  (cost=225.26..225.26 rows=11263 width=24) (actual time=66.943..66.944 rows=20029.00 loops=1)
+                    Buckets: 32768 (originally 16384)  Batches: 1 (originally 1)  Memory Usage: 1352kB
+                    Buffers: shared hit=1695
+                    ->  CTE Scan on publication_keys evidence  (cost=0.00..225.26 rows=11263 width=24) (actual time=5.661..64.937 rows=20029.00 loops=1)
+                          Storage: Memory  Maximum Storage: 1195kB
+                          Buffers: shared hit=1695
+              SubPlan 16
+                ->  Seq Scan on job_actions action  (cost=0.00..1.00 rows=1 width=8) (actual time=0.006..0.006 rows=0.00 loops=1)
+                      Filter: (user_id = '273'::bigint)
+                      Buffers: shared hit=1
+Planning:
+  Buffers: shared hit=50
+Planning Time: 3.760 ms
+Execution Time: 259.099 ms

@@ -237,7 +237,13 @@ BEGIN
         target := NEW.job_id;
         -- Even an undated or live link can invalidate a legacy vote.
         -- A corrected live link can also restore it.
-        IF NEW.date_fact IS NOT NULL AND NOT EXISTS (
+        -- A 047 split can reattach a live exclusion or lower bound to a
+        -- raw job without changing the source key or clock. Assess the
+        -- destination even when the source cannot corroborate a posting.
+        IF NEW.date_fact IS NOT NULL
+          AND NOT (TG_OP='UPDATE' AND OLD.job_id<>NEW.job_id
+                   AND NEW.date_fact->>'kind' IN ('first_seen','online_since'))
+          AND NOT EXISTS (
             SELECT FROM jobs.jobs j JOIN jobs.boards b ON b.id=NEW.board_id
             WHERE j.id=target AND j.date_fact IS NULL AND j.posted_at IS NOT NULL
               AND (b.platform='lever' OR (j.posted_at=NEW.source_posted_at
@@ -323,6 +329,10 @@ SELECT company_id,creation_day,sum(votes)::bigint AS votes FROM (
            count(*) AS votes
     FROM jobs.jobs
     WHERE date_fact->>'creation'='true' AND posted_at IS NOT NULL
+      -- Discovery may have been restored after a split. Only a literal
+      -- day can be encoded later than the original discovery instant.
+      AND (posted_at<=first_seen_at OR (date_fact->>'precision'='day'
+           AND (posted_at AT TIME ZONE 'Asia/Kolkata')::date <= (first_seen_at AT TIME ZONE 'Asia/Kolkata')::date))
     GROUP BY 1,2
     UNION ALL
     SELECT l.company_id,(l.stamp AT TIME ZONE 'Asia/Kolkata')::date,count(*)
@@ -346,6 +356,11 @@ LANGUAGE plpgsql SET search_path=pg_catalog AS $$
 DECLARE
     day_ist date := (OLD.posted_at AT TIME ZONE 'Asia/Kolkata')::date;
 BEGIN
+    -- Even an already qualifying group must not inherit a non-voter.
+    IF OLD.posted_at>OLD.first_seen_at AND
+       (OLD.date_fact->>'precision' IS DISTINCT FROM 'day'
+        OR day_ist>(OLD.first_seen_at AT TIME ZONE 'Asia/Kolkata')::date)
+    THEN RETURN OLD; END IF;
     IF OLD.date_fact IS NULL AND NOT EXISTS (
         SELECT FROM jobs.legacy_job_dates l WHERE l.job_id=OLD.id
           AND l.company_id=OLD.company_id AND l.stamp=OLD.posted_at AND l.fact->>'creation'='true'
@@ -422,6 +437,7 @@ WITH visible AS (
         OFFSET 0
     ) days
     LEFT JOIN jobs.creation_clusters c ON j.date_fact->>'creation'='true'
+      AND (j.posted_at<=j.first_seen_at OR (j.date_fact->>'precision'='day' AND days.posted_day<=days.seen_day))
       AND c.company_id=j.company_id
       AND c.creation_day=days.posted_day
 ), eligible AS (
