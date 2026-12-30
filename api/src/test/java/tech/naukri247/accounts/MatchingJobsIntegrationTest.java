@@ -1611,6 +1611,33 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     }
   }
 
+  @Test
+  void delayedCandidateQueryMissesTheNormalPageBudget() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    String request = search("\"locations\":[]", null);
+    var timing = new SearchTiming(1, 1);
+    long start = System.nanoTime();
+    page(person, request);
+    long control = millisSince(start);
+    timing.check("control", control, control, 800, false);
+    clock.advance(Duration.ofSeconds(61));
+    try (var threads = Executors.newVirtualThreadPerTaskExecutor();
+        var gate = SqlGate.before(CandidateTransferProbe.SCAN, 1)) {
+      long began = System.nanoTime();
+      var work = threads.submit(() -> page(person, request));
+      gate.await(work);
+      Thread.sleep(810);
+      gate.open();
+      work.get();
+      long delayed = millisSince(began);
+      var failure =
+          assertThrows(
+              AssertionError.class, () -> timing.check("delayed", delayed, delayed, 800, false));
+      assertTrue(failure.getMessage().contains("limit_ms=<800.0"));
+    }
+  }
+
   // RoomBenchmark's distribution and search, sharing the suite's published seed rows.
   // Fill to the exact count without deleting other fixtures or adding a company filter.
   @Test
@@ -1794,6 +1821,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     try (var probe = new ConfirmationProbe(s)) {
       for (boolean mixed : List.of(false, true)) {
         if (mixed) ConfirmationProbe.addBoards(s);
+        else compareDateCost(probe, user, filters, where, sql);
         out.append("mixed=").append(mixed).append('\n');
         probe.select(true);
         var expected = ConfirmationProbe.read(s, " ORDER BY id");
@@ -1888,6 +1916,54 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       java.nio.file.Files.writeString(report, out);
     }
     assertTrue(scans.isEmpty(), "per-candidate board scans or sorts " + scans);
+  }
+
+  // Hold Java scoring and card retrieval fixed. Only the broad ranking scan and
+  // confirmation view change. Use the same public projection as main cbcfadb1.
+  private void compareDateCost(
+      ConfirmationProbe probe, long user, JsonNode filters, MatchingJobsRead.Where where, String sql)
+      throws Exception {
+    int start = sql.indexOf("SELECT id,locations,experience_min,experience_max,posting,");
+    String columns =
+        sql.substring(start, sql.indexOf(",CASE WHEN evidence.key_id", start))
+            .replace(",posting,", ",posted_at AS posting,");
+    for (boolean ready : List.of(true, false)) {
+      matchingRead.configureReady(ready ? "on" : "off");
+      String view = ready ? "jobs.published_ready_matching_jobs" : "jobs.published_matching_jobs";
+      String main =
+          columns
+              + (ready ? "" : ",max(id) OVER () AS highest_id")
+              + " FROM "
+              + view
+              + where.sql
+              + " ORDER BY listed_at DESC, id DESC LIMIT ?";
+      var before = new ArrayList<Long>();
+      var after = new ArrayList<Long>();
+      try {
+        for (int round = -1; round < 4; round++) {
+          for (boolean old : List.of(round % 2 == 0, round % 2 != 0)) {
+            probe.select(old);
+            clock.advance(Duration.ofSeconds(61));
+            if (old) SqlGate.mainScan.set(main);
+            try (var scan = SqlGate.counter(old ? main : "WITH publication_keys AS MATERIALIZED")) {
+              long began = System.nanoTime();
+              var result = matchingJobs.search(user, filters, null);
+              long elapsed = millisSince(began);
+              assertEquals(1, scan.seen());
+              assertEquals(100_000, result.snapshotCount());
+              assertEquals(Jobs.PAGE, result.jobs().size());
+              if (round >= 0) (old ? before : after).add(elapsed);
+            } finally {
+              SqlGate.mainScan.remove();
+            }
+          }
+        }
+        System.out.printf("Date cost ready=%s main_ms=%s branch_ms=%s%n", ready, before, after);
+      } finally {
+        matchingRead.configureReady("off");
+        probe.select(false);
+      }
+    }
   }
 
   // Follow every installed cursor before a fifth search can evict the oldest snapshot.

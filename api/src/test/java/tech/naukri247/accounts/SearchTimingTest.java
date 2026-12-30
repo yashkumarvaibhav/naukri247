@@ -15,7 +15,19 @@ class SearchTimingTest {
 
   @Test
   void rejectsUnusableMachines() {
-    var error = assertThrows(AssertionError.class, () -> new SearchTiming(151, 100).factor());
+    var timing = new SearchTiming(151, 100);
+    assertEquals(1.5, timing.factor());
+    var error = assertThrows(AssertionError.class, () -> timing.check("ready", 1, 1, 1500, true));
     assertTrue(error.getMessage().contains("machine is too slow to judge"));
+  }
+
+  @Test
+  void preservesStrictAndInclusiveBoundariesWithoutRounding() {
+    var timing = new SearchTiming(125, 100);
+    timing.check("roles", 31, 31, 25, true);
+    assertThrows(AssertionError.class, () -> timing.check("roles", 32, 32, 25, true));
+    timing.check("judge", 25, 25, 20, true);
+    assertThrows(AssertionError.class, () -> timing.check("meaning", 125, 125, 100, false));
+    assertThrows(AssertionError.class, () -> timing.check("ordinary", 3750, 3750, 3000, false));
   }
 }

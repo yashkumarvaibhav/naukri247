@@ -5,7 +5,19 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 record SearchTiming(double measured, double normal) {
   double factor() {
-    return 1.0;
+    return Math.clamp(measured / normal, 1, 1.5);
+  }
+
+  void check(String name, Object samples, double actual, int base, boolean inclusive) {
+    double limit = base * factor();
+    String message =
+        "%s raw_ms=%s actual_ms=%s reference_ms=%s normal_ms=%s factor=%s limit_ms=%s%s"
+            .formatted(
+                name, samples, actual, measured, normal, factor(), inclusive ? "<=" : "<", limit);
+    System.out.println(message);
+    if (measured > normal * 1.5)
+      throw new AssertionError("machine is too slow to judge: " + message);
+    if (!(inclusive ? actual <= limit : actual < limit)) throw new AssertionError(message);
   }
 
   private static volatile long checksum;

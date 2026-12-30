@@ -1,6 +1,12 @@
 # Combined posting dates candidate
 
 ## Progress
+Red bb8a067e6f585441c19b6d40c3d303664b1cc04c · API 52656316510 accounts
+162953517070, Surefire 18201624060. Both SearchTimingTest cases failed
+(fixed 1.0, no rejection). Ready 1631.5 and combined +44 missed too.
+First reference median 43.969765 ms. Next add the arithmetic fix, delay
+control and temporary paired ranking comparison.
+
 2026-12-30 · MA-9 and MA-12 through MA-15 calibration in progress. Start with failing
 ratio and rejection tests. Freeze the normal value as the median of the first
 three complete Actions run medians, each across all groups, before applying
