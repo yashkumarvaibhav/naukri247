@@ -52,12 +52,8 @@ func lookupFixture(t *testing.T) *Store {
 func TestMatchingLookupBatches(t *testing.T) {
 	s := lookupFixture(t)
 	ctx := t.Context()
-	mode := cutoverText(t, s, "SHOW plan_cache_mode")
 	check := func() {
 		t.Helper()
-		if cutoverText(t, s, "SHOW plan_cache_mode") != mode {
-			t.Fatal("refresh leaked planner settings")
-		}
 		d, err := s.CheckMatching(ctx, false)
 		if err != nil || d.Total() != 0 || !d.Complete {
 			t.Fatalf("projection differs: %+v %v", d, err)
@@ -77,6 +73,17 @@ func TestMatchingLookupBatches(t *testing.T) {
 	check()
 	cutoverExec(t, s, "UPDATE jobs.job_sources SET last_seen_at=now()-interval '1 day'")
 	check()
+	// Two new links produce repeated job IDs. Check the caller's local
+	// mode before commit, when a missing restore would still be visible.
+	cutoverExec(t, s, `SET LOCAL plan_cache_mode='force_generic_plan';
+		INSERT INTO jobs.job_sources(job_id,board_id,source_job_id,content_hash,last_seen_at)
+		VALUES (1,1,'copy-a','x',now()),(1,1,'copy-b','x',now());
+		DO $$ BEGIN
+			IF current_setting('plan_cache_mode') <> 'force_generic_plan' THEN
+				RAISE EXCEPTION 'matching refresh leaked the plan mode';
+			END IF;
+		END $$`)
+	check()
 	cutoverExec(t, s, "DELETE FROM jobs.ready_matching WHERE id=1")
 	for _, apply := range []bool{false, true} {
 		d, err := s.CheckMatching(ctx, apply)
@@ -84,6 +91,14 @@ func TestMatchingLookupBatches(t *testing.T) {
 			t.Fatalf("apply=%t: %+v %v", apply, d, err)
 		}
 	}
+	check()
+	// Reuse the writing session after the heap grows. No source means
+	// the added jobs stay unpublished. Exercise the same 400 visible IDs.
+	cutoverExec(t, s, `INSERT INTO jobs.jobs(company_id,title,work_mode,job_type,country_codes,domains,
+			subdomains,content_hash,description_hash,apply_by,apply_url)
+		SELECT 1,'Unconfirmed '||i,'hybrid','full-time','{IN}','{software_it}','{backend}',
+			'x','x',current_date+30,'https://lookup.test/more/'||i FROM generate_series(1,3600) i`)
+	cutoverExec(t, s, "UPDATE jobs.jobs SET apply_by=apply_by+1 WHERE id<=400")
 	check()
 	requireWriterState(t, s, `SELECT reltuples=0 AND relpages>=8
 		FROM pg_class WHERE oid='jobs.jobs'::regclass`)

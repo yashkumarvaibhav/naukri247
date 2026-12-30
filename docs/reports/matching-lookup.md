@@ -125,3 +125,48 @@ still cost time. Restrict custom planning to the occupied zero-row case
 and restore the previous setting. API 52659787650 job 162964934308
 passed ready at 1,345.5 and ordinary at 2,524.5 ms but failed the meaning
 test at 43 ms against 40.
+
+## Installed 050 results
+
+At 32cfc9ebe7b788536f0113433fea7335c4f73ce7 [crawler 52661753129](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52661753129)
+passed all six jobs. [Store 162971549260](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52661753129/job/162971549260)
+ran the installed trigger, insert, migration and checker tests, the growing
+heap probe and the analyzed comparison. The keyed statement now requests
+a custom plan only while pg_class shows zero rows on occupied jobs pages.
+The previous plan_cache_mode is restored before returning. With normal
+statistics, PostgreSQL can reuse a plan. The same lateral lookup serves all
+batch sizes. The scalar subquery supplies the array once as an InitPlan.
+
+Elapsed milliseconds per update, including the driver, medians of seven.
+The last 20 and 400 sample in each set includes nested plan logging.
+The estimate remained zero on 15 pages throughout. Rows and old tuple
+versions accumulated on the same heap as apply-by changed repeatedly.
+
+| Actual jobs | 1 | 2 | 20 | 400 |
+|---:|---:|---:|---:|---:|
+| 400 | 4.809 | 4.961 | 7.337 | 27.009 |
+| 4,000 | 4.459 | 4.691 | 5.637 | 36.002 |
+| 8,000 | 4.394 | 4.564 | 5.722 | 37.662 |
+
+The 400-key case rose from 68 to 94 microseconds per key. Check a
+fixed employer on a growing board without rewriting the jobs to separate
+heap churn from catalogue size. The full refresh no longer scans the
+jobs heap per key. The one-key wanted statement took 0.747, 0.453 and
+0.438 ms, and 400 keys took 12.989, 20.526 and 21.820 ms respectively.
+The comparison and refill input took 10.142 and 7.512 ms at 400 jobs.
+
+On 30,000 committed synthetic jobs and sources, wait for the service's
+own autoanalysis of both relations and ready_matching. No manual analysis
+for this baseline. Swap only the saved function definition on the same
+schema in 043, 050, 050, 043 order. Each cell is a median of nine
+updates after six warmups in ms. Check all 30,000 after reinstalling 050.
+
+| IDs | 043 first | 050 first | 050 second | 043 last |
+|---:|---:|---:|---:|---:|
+| 1 | 3.806 | 0.749 | 0.744 | 3.799 |
+| 2 | 3.874 | 0.849 | 0.808 | 3.930 |
+| 20 | 7.469 | 1.502 | 1.493 | 7.208 |
+| 400 | 27.691 | 19.600 | 17.895 | 15.950 |
+
+Both 400-key medians fall inside the observed 043 range. Small and
+medium batches improved. These are synthetic measurements on one runner.
