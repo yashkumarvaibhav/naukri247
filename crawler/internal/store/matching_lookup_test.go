@@ -52,8 +52,12 @@ func lookupFixture(t *testing.T) *Store {
 func TestMatchingLookupBatches(t *testing.T) {
 	s := lookupFixture(t)
 	ctx := t.Context()
+	mode := cutoverText(t, s, "SHOW plan_cache_mode")
 	check := func() {
 		t.Helper()
+		if cutoverText(t, s, "SHOW plan_cache_mode") != mode {
+			t.Fatal("refresh leaked planner settings")
+		}
 		d, err := s.CheckMatching(ctx, false)
 		if err != nil || d.Total() != 0 || !d.Complete {
 			t.Fatalf("projection differs: %+v %v", d, err)

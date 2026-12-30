@@ -38,12 +38,12 @@ func TestMatchingLookupUpgrade(t *testing.T) {
 	check()
 	installed := cutoverText(t, s, matchingDefinition)
 	prefix, suffix, ok := strings.Cut(original, "SELECT * FROM jobs.matching_expected WHERE id=ANY(affected)")
-	// Ignore the fixed EXECUTE wrapper and map the sole bound parameter
-	// back to its PL/pgSQL name when comparing the untouched suffix.
+	// Check the original comparison and replacement statement inside
+	// the block that scopes the planner setting to this lookup.
 	prefix, _, _ = strings.Cut(prefix, "    WITH wanted AS MATERIALIZED (")
-	normalized := strings.ReplaceAll(installed, "$1", "affected")
-	normalized = strings.Replace(normalized, "    $refresh$ USING affected;\n", "", 1)
-	if !ok || installed == original || !strings.HasPrefix(installed, prefix) || !strings.HasSuffix(normalized, suffix) {
+	suffix, _, _ = strings.Cut(suffix, "\n    RETURN NULL;")
+	normalized := strings.ReplaceAll(installed, "\n    ", "\n")
+	if !ok || installed == original || !strings.HasPrefix(installed, prefix) || !strings.Contains(normalized, suffix) {
 		t.Fatal("expected only 043's wanted lookup to change")
 	}
 	cutoverExec(t, s, "DROP FUNCTION jobs.stop_lookup() CASCADE")

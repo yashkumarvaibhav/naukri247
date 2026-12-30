@@ -116,3 +116,12 @@ so the actual batch length does not multiply the view's plan cost.
 Extend the growing-heap probe through 8,000 rows.
 API 52657752242 job 162958391276 failed ready at 1,506 ms and meaning
 at 41 ms. Ordinary 2,709.5 ms and mixed 2,895 ms met MA-9.
+
+At 4c9c63db4e921db7135903387c397655f6abfa70, [crawler 52659787667](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52659787667)
+passed through 8,000 jobs. Store 162964934776 measured 4.22–4.26 ms
+for one key vs 3.98–4.06 in 043. 400 keys took 20.54–24.00 vs
+15.01–22.94 ms. The gross regression was gone but unconditional planning
+still cost time. Restrict custom planning to the occupied zero-row case
+and restore the previous setting. API 52659787650 job 162964934308
+passed ready at 1,345.5 and ordinary at 2,524.5 ms but failed the meaning
+test at 43 ms against 40.

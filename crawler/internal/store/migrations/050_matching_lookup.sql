@@ -109,33 +109,43 @@ BEGIN
     -- Compare complete typed rows, including future deadlines. The CTEs
     -- share the pre-write snapshot. RETURNING orders replacement after
     -- deletion, and a metadata-only change leaves the old tuple untouched.
-    -- Replan the keyed read against the current heap size. A cached scan
-    -- chosen at 15 pages can otherwise survive the entire first board.
-    -- Fixed SQL only, with the same bound ID array for both reads.
-    EXECUTE $refresh$
-    WITH wanted AS MATERIALIZED (
-        -- Keep equality inside the view for every key, even when statistics
-        -- saw pages but no committed jobs. OFFSET 0 prevents pull-up of the
-        -- correlated lookup. DISTINCT preserves ANY semantics for shared jobs.
-        SELECT e.*
-        -- Evaluate the array as an InitPlan so a large constant array does
-        -- not inflate the estimated cost of this parameterized view.
-        FROM (SELECT DISTINCT id FROM unnest((SELECT $1)) AS u(id)) AS k
-        CROSS JOIN LATERAL (
-            SELECT * FROM jobs.matching_expected WHERE id=k.id OFFSET 0
-        ) AS e
-    ), previous AS MATERIALIZED (
-        SELECT * FROM jobs.ready_matching WHERE id=ANY($1)
-    ), removed AS (
-        DELETE FROM jobs.ready_matching r
-        USING previous p LEFT JOIN wanted w USING(id)
-        WHERE r.id=p.id AND p IS DISTINCT FROM w
-        RETURNING r.id
-    )
-    INSERT INTO jobs.ready_matching
-    SELECT w.* FROM wanted w LEFT JOIN previous p USING(id) LEFT JOIN removed d USING(id)
-    WHERE p.id IS NULL OR d.id IS NOT NULL;
-    $refresh$ USING affected;
+    -- An empty statistics sample can cache a small-table scan throughout
+    -- the first load. Only then replan the keyed statement for the current
+    -- heap size. Leave ordinary analyzed boards on their normal plan cache.
+    DECLARE
+        prior_mode text;
+    BEGIN
+        IF EXISTS (SELECT FROM pg_class WHERE oid='jobs.jobs'::regclass
+                   AND reltuples=0 AND relpages>0) THEN
+            prior_mode := current_setting('plan_cache_mode');
+            PERFORM set_config('plan_cache_mode', 'force_custom_plan', true);
+        END IF;
+        WITH wanted AS MATERIALIZED (
+            -- Keep equality inside the view for every key, even when statistics
+            -- saw pages but no committed jobs. OFFSET 0 prevents pull-up of the
+            -- correlated lookup. DISTINCT preserves ANY semantics for shared jobs.
+            SELECT e.*
+            -- Evaluate the array as an InitPlan so a large constant array does
+            -- not inflate the estimated cost of this parameterized view.
+            FROM (SELECT DISTINCT id FROM unnest((SELECT affected)) AS u(id)) AS k
+            CROSS JOIN LATERAL (
+                SELECT * FROM jobs.matching_expected WHERE id=k.id OFFSET 0
+            ) AS e
+        ), previous AS MATERIALIZED (
+            SELECT * FROM jobs.ready_matching WHERE id=ANY(affected)
+        ), removed AS (
+            DELETE FROM jobs.ready_matching r
+            USING previous p LEFT JOIN wanted w USING(id)
+            WHERE r.id=p.id AND p IS DISTINCT FROM w
+            RETURNING r.id
+        )
+        INSERT INTO jobs.ready_matching
+        SELECT w.* FROM wanted w LEFT JOIN previous p USING(id) LEFT JOIN removed d USING(id)
+        WHERE p.id IS NULL OR d.id IS NOT NULL;
+        IF prior_mode IS NOT NULL THEN
+            PERFORM set_config('plan_cache_mode', prior_mode, true);
+        END IF;
+    END;
     RETURN NULL;
 END $$;
 
