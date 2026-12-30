@@ -38,6 +38,15 @@ type roleChange struct {
 	roles.Prediction
 }
 
+// Only the stored lead gets a tolerance. The scorer already gives missing
+// text a lead of -1 and a winning none a nonpositive lead.
+func storedRoleLead(unsureText *string, old, lead float64) float64 {
+	if unsureText != nil && old >= 0.2 && lead >= 0.15 && lead < 0.2 {
+		return 0.2
+	}
+	return lead
+}
+
 // RefreshRoles reads without holding up crawls. A concurrent job edit changes xmin,
 // a replaced vector changes revision. Either defers that result to the next pass.
 func (s *Store) RefreshRoles(ctx context.Context, model, recipe string) (int, error) {
@@ -156,6 +165,7 @@ func (s *Store) refreshRoles(ctx context.Context, model, recipe string, t *roles
 		wg.Wait()
 		for _, r := range batch {
 			c := r.change
+			c.Lead = storedRoleLead(r.features.UnsureText, r.old.Lead, c.Lead)
 			if r.oldLevel != c.level || r.version != t.Version || r.old.Best != c.Best || r.old.Gap != c.Gap || r.old.Lead != c.Lead || !slices.Equal(r.old.Labels, c.Labels) {
 				changes = append(changes, c)
 			}
