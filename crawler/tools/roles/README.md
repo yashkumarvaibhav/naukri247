@@ -44,3 +44,8 @@ The final model is refitted on all rows. Copy `out/role-table.json` to
 Fixtures are generated independently from invented inputs and the reloaded
 JSON. Run builds and tests only in Actions. See the
 [results and rollback](../../../docs/reports/role-table.md).
+
+For the 2026-12-30 fit the chosen cutoff is 1.90. The installed artifact is
+721,609 bytes and has 9,280 description keys. To identify a stored version,
+compare `jobs.job_roles.table_version` with the SHA-256 of the exact JSON bytes,
+including whitespace. Restore the matching binary when reverting the fit.

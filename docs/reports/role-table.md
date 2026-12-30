@@ -6,7 +6,8 @@
 - Added a 40,000-job Actions measurement under the existing verbose store suite. After the previous comparison rolls back, add 20,000 synthetic unsure jobs to the 20,000 ordinary jobs. Measure a complete fill and unchanged repeat, including levels and coverage, with GOMAXPROCS=2. Log cumulative Go allocations, both heap endpoints and the highest heap sample at 50 ms intervals. These exclude PostgreSQL memory and do not measure process RSS.
 - The benchmark landed in `58a6735c`. [Crawler 52652663211](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52652663211) passed on the old fit. Fill took 11.354 s, repeat 2.689 s with zero changes. The final benchmark also decodes synthetic descriptions for unsure jobs.
 - Selected a ridge fit for main roles and a separate linear technical decision for unsure jobs. The Go reader still consumes an embedded JSON file. No API code, settings, publication checks, level fit or schema changes.
-- Trainer pushed in `87e736f7`. Replaced the table and both role fixtures. Saved the table and 3,454 decisions outside Git. Actions measurements and final checks pending.
+- Trainer pushed in `87e736f7`. Its run 52654103048 was superseded. `e5dfa949` replaced the table and both role fixtures. Saved the table and 3,454 decisions outside Git. The parity, build, lint and measurement jobs passed on that code.
+- The final documentation push includes the API compatibility note and crawler recipe for both task workflows. Check the exact push SHA in Actions for final results. Independent owner evaluation remains open. No reruns, PR, merge or release.
 
 ## Evaluation
 
@@ -39,7 +40,7 @@ With only 200 negatives on hidden-new, one additional mistake changes its false-
 
 ### Comparison
 
-The old file already saw most of these jobs. Instead of evaluating that file in sample, refit its recipe on exactly the same folds, including the 475 new examples. Use double precision for solving and score after int16 packing. With the earlier training pool (omit hidden-new), the exploratory ridge fit got 1,826 shown main roles right before packing. The all-label baseline got 1,820 after packing. Doubling the unit vector's training weight got **1,840/2,499** after packing. Increasing skill weight and regularization together gave only two additional correct answers before packing. Kept the simpler change. The deployed title, skill and rule multipliers are the same because the vector scale is folded into the weights.
+The old file was trained on earlier examples from this pool. Instead of evaluating that file in sample, refit its recipe on exactly the same folds, including the 475 new examples. Use double precision for solving and score after int16 packing. With the earlier training pool (omit hidden-new), the exploratory ridge fit got 1,826 shown main roles right before packing. The all-label baseline got 1,820 after packing. Doubling the unit vector's training weight got **1,840/2,499** after packing. Increasing skill weight and regularization together gave only two additional correct answers before packing. Kept the simpler change. The deployed title, skill and rule multipliers are the same because the vector scale is folded into the weights.
 
 | Source | Previous recipe true returns | False returns | Precision | Main correct |
 |---|---:|---:|---:|---:|
@@ -49,7 +50,7 @@ The old file already saw most of these jobs. Instead of evaluating that file in 
 | All hidden | 190/493 | 22/462 | 89.62% | 645/955 |
 | shown | — | — | — | 1,820/2,499 |
 
-With only the double-vector ridge change, hidden-new reached 94 true and 15 false returns. A direct technical fit can find related jobs even when the role score is split among several plausible roles. Vector alone, title and skill inputs, raw description counts, a scalar skill count, shorter text and squared hinge loss were explored. Raw repetition overweights boilerplate. For example, with the initial binary weighting and at half recall on hidden-new, the vector alone admitted 12 nontechnical jobs. Adding distinct description words brought this to four. Raw counts in place of distinct words admitted eight. Weighting by inverse document frequency and adjusting training weights helped further. No hand-maintained role vocabulary was added.
+With only the double-vector ridge change, hidden-new reached 94 true and 15 false returns. A direct technical fit can find related jobs even when the role score is split among several plausible roles. Vector alone, title and skill inputs, raw description counts, a scalar skill count, shorter text and squared hinge loss were explored. Raw repetition gave poorer separation. For example, with the initial binary weighting and at half recall on hidden-new, the vector alone admitted 12 nontechnical jobs. Adding distinct description words brought this to four. Raw counts in place of distinct words admitted eight. Weighting by inverse document frequency and adjusting training weights helped further. No hand-maintained role vocabulary was added.
 
 ## What runs
 
@@ -63,8 +64,47 @@ The JSON includes learned vocabulary keys and weights. Title words, title pairs 
 - `TestParity` and `TestLeadParity` replace both sets of 60 inputs with invented examples and synthetic signed vectors. Compare all 3,840 scores and 120 leads to Python within 1e−8 (previously 0.0005), ordered picks, output labels and exact decisions. The unsure examples split 30/30 around the line. Keep the original level parity file and all SQL threshold constants.
 - `TestTechnicalLead` checks a hand-calculated boundary with Unicode truncation and repeated words. `TestUnsureDescriptionScoring` checks the stored description and a corrupt payload, including no change to ordinary scoring and zero repeat writes.
 
+## Actions measurements
+
+[Samples job 162946978028](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52654290549/job/162946978028) on `e5dfa9494a34e02287bf9130a59b73517f167b71` ran the existing verbose store command below. The 20,000-job ordinary fill took 6.191 s in 16 trips and its zero-write repeat took 1.725 s in two trips. The hidden publication comparison passed.
+
+```bash
+go test -timeout=25m -count=1 -v -run '^(TestCompanyLadderCost|TestReclassifyPreviewAndPlan|TestRemoteRelabelBatchPreservesPublicationAndMetadata)$' ./internal/store
+```
+
+| 40,000-job pass | Writes | Seconds | Go heap before / after (MB) | Sampled peak (MB) | Cumulative allocations (MB) |
+|---|---:|---:|---:|---:|---:|
+| Fill | 40,000 | 14.494 | 18.95 / 64.03 | 72.76 | 1,456.85 |
+| Unchanged | 0 | 3.920 | 33.69 / 44.63 | 80.95 | 1,393.11 |
+
+Decimal MB. Peak is the largest observed heap including both endpoints. The much larger cumulative figure counts short-lived allocations throughout the pass. The two-core setting limits Go, not the database. This includes reads, description decoding, scoring, guarded writes, analysis when changed, and coverage. The synthetic description repeats a short sentence. Real postings can have more distinct terms. Times do not predict production latency.
+
+The task workflows also run the crawler race suites, vet, staticcheck, gosec, govulncheck and cross-builds, plus API Maven verification, formatting and connected browser checks on the final push. No local tests, build, database, crawler, model download or live posting requests.
+
 ## Way back
 
 Version remains the SHA-256 of the exact embedded file. The previous table at `cbcfadb1` is `897feebc12d202edba61862be3c96b4836f69d89564f9ec54a70d03693eab9c6`. The existing change detector rewrites an old version even when the prediction is identical.
 
 For a separately approved rollback, turn off hidden-tech and verify status. Restore the previous crawler binary with its matching table and reader together. Run the normal unrestricted job-vectors pass and check coverage with `job-vectors --check`. Verify the old version, an unchanged repeat with zero writes and the preview before any separate decision to enable returns. Disabling the switch alone withdraws returns but does not restore ordinary role scores. Leave migrations, API settings and the level fit in place. No rollout was performed.
+
+## Reproduction and handoff
+
+Local work was limited to fitting, editing, formatting, inspecting the outputs, Git and Actions evidence. The training command ran at the repository root with the [recipe environment](../../crawler/tools/roles/README.md), including a 2,900,000 KiB address-space limit. NumPy used the system BLAS. Peak RSS for the final command was 451,412 KiB in 99.96 seconds. The temporary exploratory fits never ran more than four single-threaded processes together.
+
+```bash
+D=/home/yashkumarvaibhav/Desktop/IIITD/JobSearchEngine/research/relevance/role-table-1230
+/usr/bin/time -v python3 -u crawler/tools/roles/fit.py "$D/input" out --baseline
+cp out/role-table.json crawler/internal/roles/
+cp out/{lead,role}-parity.json crawler/internal/roles/testdata/
+mkdir -p "$D/out"
+cp out/{role-table.json,cv.csv} "$D/out/"
+```
+
+The exported CSV has header `id,lead,decision` and 3,454 unique job IDs in input order. A 1 means the unrounded cross-validation lead reaches the line, including for already shown jobs. The JSON in both destinations is the all-job fit (721,609 bytes, 9,280 description keys). No training rows are part of that file.
+
+| Artifact | SHA-256 |
+|---|---|
+| role-table.json | `892e7d9c5f5e0faba236d0de926869d53bd33fb72f14f0a06a7f83db4be246ae` |
+| role-parity.json | `f3d1872cc4499d47f06ac7d697d75b10a3eeda770da875e1c539898e61c8ade1` |
+| lead-parity.json | `37a9ea3de2189805e4f2e7171c7709316055192eee3820017636c6e7150ff71f` |
+| cv.csv (outside Git) | `d279c6e351993212e6f689db8f84a16df1922b0d5f742a2cdee4710ae8efa498` |

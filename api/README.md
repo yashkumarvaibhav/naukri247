@@ -166,3 +166,11 @@ Flyway V004 adds `app.resume_uploads` (metadata only) and `app.resume_limits`. D
 review/merge behavior and cooperative timeout caveat: `docs/PROFILE.md`. CI generates synthetic PDF/DOCX
 fixtures, uses a fake loopback S3 with the real adapter, and runs the API suite with `-Xmx384m`.
 Do not run Maven, Node suites, fixture generation, databases or browsers on the personal laptop.
+
+### Role table compatibility (MA-13 / MA-14)
+
+The [2026-12-30 role fit](../docs/reports/role-table.md) is embedded in the crawler.
+The API still consumes the same published roles, fields, levels and coverage records.
+No table file or description scorer runs in the API. The staff lead for a resolved job
+is a score margin with an inclusive 0.2 cutoff. It is not a probability. The existing
+hidden-tech switch controls publication independently of the scoring settings.
