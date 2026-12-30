@@ -3,6 +3,13 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Ordinary search fallback budget
+
+MA-9 · `MatchingJobsIntegrationTest.broadReadyPublicationBudget` checks
+`ordinary100k` and `mixed100k` against a strict 3,600 ms base with the
+existing machine factor. The ready path keeps both ≤2,000 ms and <3,000 ms
+before scaling. See [ten API measurements and the bfc79cf9 failure](reports/dates-role-measure.md#ma-9-ordinary-search-fallback).
+
 ## Role timing across publication views · 2026-12-30
 
 MA-13, LJ-14 · [Comparison, raw samples and four plans](reports/dates-role-measure.md).

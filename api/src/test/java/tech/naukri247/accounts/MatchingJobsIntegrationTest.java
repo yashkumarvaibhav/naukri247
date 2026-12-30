@@ -1917,7 +1917,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
               .append('\n');
           var sorted = times.stream().sorted().toList();
           double median = (sorted.get(1) + sorted.get(2)) / 2.0;
-          budgets.add(() -> timing.check("mixed100k", times, median, 3000, false));
+          budgets.add(() -> timing.check("mixed100k", times, median, 3600, false));
           checkMixedPages(probe, user, filters, pages);
           out.append("mixed full cards and cursor chains matched 040 + ready x4\n");
         }
@@ -2175,7 +2175,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertFalse(batch.narrowed());
     assertEquals(readyIds, ids);
     var plans = new StringBuilder();
-    budgets.add(() -> timing.check("ordinary100k", times, median, 3000, false));
+    budgets.add(() -> timing.check("ordinary100k", times, median, 3600, false));
     plans.append("ordinary_ms=").append(times).append(" median_ms=").append(median);
     plans.append(" calling_thread_allocated_bytes_for_four=").append(bytes);
     plans.append("\n4 candidate statements, both pages and all 100000 positions match ready\n");

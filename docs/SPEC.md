@@ -1498,7 +1498,9 @@ provide a bounded re-extraction plan for previously stored listings.
 - **MA-8 Saved copy for outages (WE-1, later slice):** each time a user's **default** search is scored, the first ~50 results
   (cards only) are written to Cloudflare KV, so a returning user still sees their last list if the API or database is
   down.
-- **MA-9 Budget:** target <800 ms for ≤20k candidates and <3 seconds through 1,00,000.
+- **MA-9 Budget:** target <800 ms for ≤20k candidates. Through 1,00,000 candidates,
+  the ready path in use stays under 3 seconds and the ordinary fallback
+  (`NAUKRI247_READY_MATCHING` off) stays under 3.6 seconds.
   Above that cap rank the newest eligible jobs and offer posted-within and location filters.
 - **For you browser contract (05c–05e).** The Jobs workspace exposes **For you** alongside **All jobs** after the signed-in
   gate. It uses a same-origin, CSRF-checked `POST /api/matching/jobs`, with a JSON body and no query string.

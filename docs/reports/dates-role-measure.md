@@ -1,13 +1,55 @@
-# MA-13 role timing across publication views
+# MA-13 role timing and MA-9 ordinary search
 
-## Progress
+## MA-9 ordinary search fallback
+
+Follow-up from `bfc79cf974277a5a9e01be4765f0904e8821272d`. The owner approved
+a 3,600 ms base for the two ordinary search checks when
+`NAUKRI247_READY_MATCHING` is off. Both compare the four-page median
+strictly below the base times the existing machine factor. The active ready
+path retains its separate ≤2,000 ms and <3,000 ms checks before scaling.
+No change to the 20k budget, MA-13 or migration 048.
+
+The ten API job logs below cover the candidate and its successors through
+`bfc79cf9`. Times are medians in ms for 100,000 candidates. Ordinary uses
+17 boards and mixed uses 2,065. Each column has its own measured factor,
+rounded here to six decimals. Misses refer only to these two checks at the
+former 3,000 ms base.
+
+| API job link | SHA | Ordinary ms | Factor | Mixed ms | Factor | Missed |
+|---|---|---:|---:|---:|---:|---|
+| [52658674185](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52658674185/job/162961378326) | `2a2138cd` | 3086.5 | 1.0 | 3327 | 1.0 | Both |
+| [52660247559](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52660247559/job/162966490215) | `a803e32c` | 3137 | 1.279020 | 3434 | 1.278864 | Neither |
+| [52668540671](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52668540671/job/162993887042) | `8d74c76f` | 2562 | 1.0 | 2688.5 | 1.0 | Neither |
+| [52669855018](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52669855018/job/162998222207) | `83675f09` | 2859 | 1.023448 | 3034 | 1.027523 | Neither |
+| [52672521139](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52672521139/job/163006959786) | `d915112c` | 2991 | 1.168780 | 3210.5 | 1.154439 | Neither |
+| [52675094152](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52675094152/job/163015383541) | `0a564b6d` | 2938.5 | 1.155799 | 3203 | 1.147581 | Neither |
+| [52677637755](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52677637755/job/163023746205) | `c0e903b0` | 3018.5 | 1.174401 | 3206.5 | 1.160410 | Neither |
+| [52704888975](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52704888975/job/163112857999) | `c2aa406e` | 3041 | 1.195373 | 3304.5 | 1.183687 | Neither |
+| [52776370901](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52776370901/job/163353817006) | `6d11dfd4` | 1810 | 1.0 | 1916 | 1.0 | Neither |
+| [52778375885](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52778375885/job/163362018950) | `bfc79cf9` | 2909.5 | 1.011260 | 3133.5 | 1.0 | Mixed |
+
+Mixed medians ranged from 1,916 to 3,434 ms. Two runs missed at factor
+1.0. The first was a [calibration run](posting-dates-candidate.md#calibration)
+that used its measured reference as normal before the fixed baseline was
+enabled. The other used today's baseline. All ten observed medians for
+each layout fall below 3,600 ms even before scaling.
+
+At `bfc79cf9`, API 52778375885 core 163362018950 failed only
+`MatchingJobsIntegrationTest.broadReadyPublicationBudget` in 389 tests.
+Mixed samples were 3128, 3158, 3139 and 3109 ms. The median of 3133.5 ms
+exceeded the former strict 3000 ms limit. The reference was 43.894233 ms
+against normal 43.969765 ms. MA-13 passed at +8 ms against 25 ms.
+The follow-up changes only the two fallback base arguments in that test
+class. Verification uses the existing push-triggered API workflow.
+
+## MA-13 measurement at bfc79cf9
 
 **No demonstrated regression.** On `task/dates-role-measure` from `efc3a4959d4f79a219da68d8b32192945d129a96`.
 The new view changed the median paired cost by **−0.5 ms** (95% interval
 **−7.0 to +5.5 ms**). It failed both criteria for a product fix. Leave 048,
-the gate and its sample count unchanged. The diagnostic is removed in the
-final commit. The final push triggers API only under the existing path filters.
-The final run ID and result are in the handoff.
+the MA-13 gate and its sample count unchanged. The diagnostic was removed in
+`bfc79cf9`. The push triggered API only under the existing path filters.
+The MA-9 section above records that run and its result.
 
 [API 52704888975, core 163112857999](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52704888975/job/163112857999)
 at `c2aa406e8acae45a896b60f6f2da2f9a8bf1d527` failed MA-13. Off times were
