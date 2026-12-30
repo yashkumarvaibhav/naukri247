@@ -109,3 +109,22 @@ func TestCollectionForms(t *testing.T) {
 		})
 	}
 }
+
+func TestFormEvidenceBoundaries(t *testing.T) {
+	const application = `<form><h2><a href="/jobs/99">Backend Developer</a></h2><p>Requirements: Upload resume</p><input type="file"><button>Apply</button></form>`
+	if l := jobLinks([]byte(application), base); len(l.jobs) != 0 || l.partial {
+		t.Fatalf("application claimed a job link: %+v", l)
+	}
+	p := platform.Posting{Title: "Backend Developer", ApplyURL: cardHost + "/jobs/99"}
+	if proveDetail(&p, []byte(application), true) {
+		t.Fatalf("application proved duties: %+v", p)
+	}
+	const body = `<form><input type="hidden"><h1>Data Engineer</h1><p>Responsibilities: Build lilac pipelines.</p>
+ <label>Keyword</label><input type="search"><small>Use a short phrase</small><button>Apply filters</button>
+ <div role="dialog"><h2>Backend Developer</h2><p>Private dialog</p></div>
+ <button>Apply now</button></form>`
+	r := parse(t, "page", body, nil)
+	if r.Truncated || len(r.Postings) != 1 || clean(r.Postings[0].DescriptionPlain) != "Responsibilities: Build lilac pipelines. Apply now" {
+		t.Fatalf("controls in job: %+v", r)
+	}
+}
