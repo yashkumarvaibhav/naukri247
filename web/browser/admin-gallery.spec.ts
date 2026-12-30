@@ -3,6 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test } from "./ci-test.ts";
+import { decideAdmin } from "../src/admin-suite.ts";
 import { isolateFixtures } from "./fixture-control.ts";
 
 const live = process.env.NAUKRI247_ACCOUNT_CI === "1";
@@ -323,7 +324,7 @@ function buildContactSheet(entries: readonly GalleryEntry[]): string {
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>naukri247 Admin Gallery</title></head>
 <body style="margin:0;padding:28px 36px;background:#101012;color:#f4f4f5;font-family:sans-serif">
   <h1 style="margin:0 0 8px">naukri247 Admin UI Rebuild Gallery</h1>
-  <p style="color:#b4b4bc;margin:0 0 24px">${entries.length} captures across 1440x900 and 390x844, dark and light themes.</p>
+  <p style="color:#b4b4bc;margin:0 0 24px">${entries.length} captures across 1440x900, 390x844, and 360x844, dark and light themes.</p>
   ${sections}
 </body>
 </html>`;
@@ -387,17 +388,19 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
     await page.setViewportSize({ width: 1440, height: 900 });
   }
 
-  async function captureAll(screen: string, role: string, preparePerVariant?: () => Promise<void>): Promise<void> {
-    const combos: Array<{ theme: "dark" | "light"; width: 1440 | 390; height: number }> = [
-      { theme: "dark", width: 1440, height: 900 },
-      { theme: "dark", width: 390, height: 844 },
-      { theme: "light", width: 1440, height: 900 },
-      { theme: "light", width: 390, height: 844 },
-    ];
+  async function captureAll(
+    screen: string,
+    role: string,
+    preparePerVariant?: (width: number) => Promise<void>,
+    widths: readonly number[] = [1440, 390],
+  ): Promise<void> {
+    const combos = (["dark", "light"] as const).flatMap((theme) =>
+      widths.map((width) => ({ theme, width, height: width >= 1024 ? 900 : 844 })),
+    );
     for (const combo of combos) {
       await page.setViewportSize({ width: combo.width, height: combo.height });
       await switchTheme(page, combo.theme);
-      if (preparePerVariant) await preparePerVariant();
+      if (preparePerVariant) await preparePerVariant(combo.width);
       const file = `${screen}-${role}-${combo.theme}-${combo.width}.png`;
       await recordQuality(file);
       await page.screenshot({ path: join(galleryDir, file), fullPage: true, animations: "disabled" });
@@ -535,6 +538,113 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
       }
       if (item.prep) await item.prep();
       await captureAll(item.screen, "owner");
+    }
+
+    // Render the real section fragments with deterministic status replies in the owner shell.
+    const finishedAt = "2026-12-09T02:40:00Z";
+    const trial = { running: true, paused: false, boardsDone: 5, boardsTotal: 3000,
+      lastFinishedAt: finishedAt, updatedAt: finishedAt, activity: finishedAt };
+    const states = {
+      started: { ...trial, currentBoardsDone: 0 },
+      progress: { ...trial, currentBoardsDone: 143 },
+      overlap: { ...trial, currentBoardsDone: null },
+      "first-run": { ...trial, currentBoardsDone: null, lastFinishedAt: null, updatedAt: null, boardsDone: 0 },
+      "running-paused": { ...trial, paused: true, currentBoardsDone: 143 },
+      finished: { ...trial, running: false, currentBoardsDone: null },
+      paused: { ...trial, running: false, paused: true, currentBoardsDone: null },
+      "no-schedule": { ...trial, running: false, currentBoardsDone: null },
+      unavailable: null,
+    };
+    for (const section of ["runs", "dashboard"]) {
+      await page.goto(section === "runs" ? "/admin/sections/runs" : "/admin");
+      for (const [name, status] of Object.entries(states)) {
+        const routes: Record<string, unknown> = {
+          "/api/admin/session": { mode: "open", owner: true, roles: ["owner"], permissions: [], twoStepOn: true,
+            idleExpiresAt: "2026-12-09T03:15:00Z", expiresAt: "2026-12-09T11:00:00Z", stepUpUntil: null },
+          "/api/admin/summary": { crawlScheduleIst: name === "no-schedule" ? [] : ["05:30", "13:30", "21:30"] },
+          "/api/admin/overview": {
+            generatedAt: finishedAt, timezone: "Asia/Kolkata",
+            windows: { days7: { start: "2026-12-03", end: "2026-12-09" }, days30: { start: "2026-11-10", end: "2026-12-09" } },
+            accounts: { verified: 21, newVerified: { days7: 2, days30: 6 }, signInActivity: { days7: 3, days30: 9 }, signupsByDay: [] },
+            catalog: { jobs: 12400, companies: 2200, freshness: finishedAt, boards: 3000, platforms: [] },
+            usageActivity: null,
+          },
+          "/api/admin/audit": { items: [] },
+          "/api/admin/crawl/status": status,
+          "/api/admin/crawl/runs": { items: name === "first-run" ? [] : [{
+            id: 42, startedAt: "2026-12-09T02:38:00Z", finishedAt, status: "ok", boardsOk: 5,
+            boardsFailed: 0, published: { new: 3, updated: 1, closed: 0 },
+          }], next: null },
+        };
+        const fragment = await decideAdmin({ section, fragment: true, query: new URLSearchParams(),
+          now: Date.parse("2026-12-09T03:00:00Z"),
+          read: async path => routes[path] ? Response.json(routes[path]) : null });
+        if (fragment.kind !== "fragment" || fragment.status !== 200) throw Error(`${section} ${name}`);
+        await captureAll(`crawl-${section}-${name}`, "owner", async (width) => {
+          const panel = page.locator("#admin-panel");
+          await panel.evaluate((node, html) => { node.innerHTML = html; }, fragment.html);
+          if (section === "dashboard") {
+            if (status?.running) {
+              const count = status.currentBoardsDone;
+              await expect(panel.locator(".adm-crawl-state")).toHaveText("Running");
+              await expect(panel.getByText(/Running ·/)).toHaveCount(0);
+              if (count === null) {
+                await expect(panel.locator(".adm-crawl-count")).toHaveCount(0);
+              } else {
+                await expect(panel.locator(".adm-crawl-count")).toHaveText(`${count} of 3,000 boards`);
+              }
+            }
+            if (status?.running || status === null) {
+              const gapPx = await panel.locator(".adm-crawl-card").evaluate((card) => {
+                const value = card.querySelector(".adm-crawl-count") ?? card.querySelector(".adm-crawl-state");
+                const note = card.querySelector(":scope > p:last-child");
+                if (!value || !note) return -1;
+                return note.getBoundingClientRect().top - value.getBoundingClientRect().bottom;
+              });
+              if (gapPx < 5) qualityProblems.push(`crawl-dashboard-${name}-${width}: note gap ${Math.round(gapPx)}px < 5px`);
+            }
+            if (status === null) {
+              const brokenWord = await panel.locator(".adm-crawl-state").evaluate((el) => {
+                const text = el.firstChild;
+                if (!text || text.nodeType !== Node.TEXT_NODE || !text.textContent) return "missing text";
+                const raw = text.textContent;
+                const re = /\S+/g;
+                let match: RegExpExecArray | null;
+                while ((match = re.exec(raw)) !== null) {
+                  const range = document.createRange();
+                  range.setStart(text, match.index);
+                  range.setEnd(text, match.index + match[0].length);
+                  const lines = new Set(Array.from(range.getClientRects()).map((r) => Math.round(r.top / 4)));
+                  if (lines.size > 1) return `word "${match[0]}" wrapped across ${lines.size} lines`;
+                }
+                return null;
+              });
+              if (brokenWord) qualityProblems.push(`crawl-dashboard-unavailable-${width}: ${brokenWord}`);
+            }
+          } else {
+            if (status?.running) {
+              const count = status.currentBoardsDone;
+              await expect(panel.getByText(count === null ? "Running" : `Running · ${count} of 3,000 boards`, { exact: true })).toBeVisible();
+            }
+            if (status === null) {
+              const gapPx = await panel.evaluate(() => {
+                const card = document.querySelector("[data-admin-degraded='1']");
+                const heading = Array.from(document.querySelectorAll("h2")).find((el) => el.textContent?.trim() === "Recent runs");
+                if (!card || !heading) return -1;
+                return heading.getBoundingClientRect().top - card.getBoundingClientRect().bottom;
+              });
+              if (gapPx < 24) qualityProblems.push(`crawl-runs-unavailable-${width}: Recent runs gap ${Math.round(gapPx)}px < 24px`);
+            }
+            if (name !== "first-run") {
+              for (const label of ["Took", "Failed", "New", "Updated", "Closed"]) {
+                const cellLabel = panel.locator(".adm-cell-label", { hasText: new RegExp(`^${label}$`) });
+                if (width <= 720) await expect(cellLabel).toBeVisible();
+                else await expect(cellLabel).toBeHidden();
+              }
+            }
+          }
+        }, [1440, 390, 360]);
+      }
     }
 
     // Mobile drawer menu open on 390px in both dark and light themes, plus 360px overflow check.

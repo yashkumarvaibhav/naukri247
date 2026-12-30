@@ -1493,6 +1493,10 @@ html[data-theme="light"] .adm-lock-overlay .adm-card {
 .adm-mono { font-family: "DM Mono", ui-monospace, monospace; overflow-wrap: anywhere; }
 .adm-num { font: 500 34px/1.1 "DM Mono", ui-monospace, monospace; margin: 10px 0 6px; color: var(--text); }
 .adm-num.sm { font-size: 22px; margin: 6px 0 0; }
+.adm-crawl-state { overflow-wrap: normal; word-break: normal; }
+.adm-crawl-state.sm { margin-bottom: 6px; }
+.adm-crawl-state.has-count { margin-bottom: 4px; }
+.adm-crawl-count { font: 500 14px/1.35 "DM Sans", sans-serif; color: var(--text); margin: 0 0 6px; overflow-wrap: normal; word-break: normal; }
 
 .adm-card {
   background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
@@ -1703,6 +1707,7 @@ textarea.adm-fld { min-height: 88px; padding: 10px 14px; resize: vertical; line-
   .adm-table-actions .adm-rowbtn { margin: 4px 8px 4px 0; }
   .adm-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .adm-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .adm-crawl-card { grid-column: 1 / -1; }
   .adm-grid-2, .adm-facts-grid, .adm-steps, .adm-codes-grid { grid-template-columns: minmax(0, 1fr); }
   .adm-tiles-3 { gap: 8px; }
   .adm-num { font-size: 24px; }
