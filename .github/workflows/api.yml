@@ -172,8 +172,8 @@ jobs:
           CI_ADMIN_URL: postgresql://naukri247admin:ephemeral-ci-admin-only@127.0.0.1:5432/naukri247_test
           CI_CRAWLER_URL: postgresql://naukri247_crawler:ephemeral-ci-crawler-only@127.0.0.1:5432/naukri247_test
       - &compile-api-classpath
-        name: Compile API and build test classpath
-        run: mvn -B -f api/pom.xml -Drelease.sha="$GITHUB_SHA" test-compile dependency:build-classpath -Dmdep.outputFile=target/ci-classpath
+        name: Compile API, generate branded mail fixtures and build test classpath
+        run: mvn -B -f api/pom.xml -Drelease.sha="$GITHUB_SHA" -Dtest=BrandedMailsTest test dependency:build-classpath -Dmdep.outputFile=target/ci-classpath
       - &start-isolated-api
         name: Start isolated API with test-only email and OIDC providers
         run: |
