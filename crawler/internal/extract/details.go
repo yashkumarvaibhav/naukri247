@@ -164,3 +164,24 @@ func CanonicalDetails(b []byte) []byte {
 	}
 	return d.marshal()
 }
+
+// WithClosing copies just the deadline provenance, leaving the reused
+// description's unrelated facts intact.
+func WithClosing(details, source []byte) ([]byte, error) {
+	var d Details
+	var from struct {
+		ApplyBy *strFact `json:"apply_by"`
+	}
+	if len(details) > 0 {
+		if err := json.Unmarshal(details, &d); err != nil {
+			return nil, err
+		}
+	}
+	if len(source) > 0 {
+		if err := json.Unmarshal(source, &from); err != nil {
+			return nil, err
+		}
+	}
+	d.ApplyBy = from.ApplyBy
+	return d.marshal(), nil
+}

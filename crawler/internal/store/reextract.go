@@ -163,6 +163,7 @@ func formatPrediction(label string, m extract.PredictionMetrics) string {
 }
 
 type reextractFacts struct {
+	ApplyBy      *time.Time
 	UpdatedTitle string
 	Min, Max     *int16
 	Fresher      bool
@@ -171,6 +172,8 @@ type reextractFacts struct {
 }
 
 type reextractRow struct {
+	PostedAt       *time.Time
+	Shared         bool
 	ID, CompanyID  int64
 	Version        int
 	Title, JobType string
@@ -187,7 +190,7 @@ func (row reextractRow) refresh(ladder *extract.CompanyLadder) (facts reextractF
 	legacy := row.Version < extract.Version
 	if legacy {
 		row.Title = normalize.StoredTitle(row.Title, row.Version)
-		facts, err = reextractPosting(row.Title, row.JobType, row.Description, row.Details)
+		facts, err = reextractPosting(row.Title, row.JobType, row.Description, row.Details, row.PostedAt, row.ApplyBy, row.Shared)
 		if err != nil {
 			return facts, false, err
 		}
@@ -198,7 +201,7 @@ func (row reextractRow) refresh(ladder *extract.CompanyLadder) (facts reextractF
 	return facts, legacy || changed, err
 }
 
-func reextractPosting(title, jobType string, description, details []byte) (reextractFacts, error) {
+func reextractPosting(title, jobType string, description, details []byte, posted, current *time.Time, keepClosing bool) (reextractFacts, error) {
 	text, err := readDescription(description)
 	if err != nil {
 		return reextractFacts{}, err
@@ -211,8 +214,12 @@ func reextractPosting(title, jobType string, description, details []byte) (reext
 	if err != nil {
 		return reextractFacts{}, err
 	}
+	deadline, details, err := extract.StoredClosing(text, details, posted, current, keepClosing)
+	if err != nil {
+		return reextractFacts{}, err
+	}
 	low, high := facts.YearBounds()
-	return reextractFacts{UpdatedTitle: title, Min: low, Max: high, Fresher: facts.Fresher, Seniority: facts.Seniority, Details: details}, nil
+	return reextractFacts{ApplyBy: deadline, UpdatedTitle: title, Min: low, Max: high, Fresher: facts.Fresher, Seniority: facts.Seniority, Details: details}, nil
 }
 
 // The crawler and the backfill take this transaction-scoped lock before
@@ -285,7 +292,8 @@ func (s *Store) previewReextract(ctx context.Context, started time.Time, batchSi
 		rows, err := tx.Query(ctx, `
 			SELECT j.id, j.company_id, COALESCE((to_jsonb(j)->>'extraction_version')::integer, 0),
 			       j.title, j.job_type, j.description, j.details, j.fresher_friendly,
-			       j.experience_min, j.experience_max,
+			       j.experience_min, j.experience_max, j.posted_at, j.apply_by,
+			       EXISTS (SELECT 1 FROM jobs.job_sources src WHERE src.job_id=j.id AND src.apply_url_norm=''),
 			       EXISTS (SELECT 1 FROM jobs.published_jobs p WHERE p.id = j.id)
 			FROM jobs.jobs j WHERE j.id > $1 ORDER BY j.id LIMIT $2`, lastID, batchSize)
 		if err != nil {
@@ -334,8 +342,9 @@ func (s *Store) writeReextractBatch(ctx context.Context, lastID int64, size int,
 	}
 	rows, err := tx.Query(ctx, `
 		SELECT id, company_id, extraction_version, title, job_type, description, details, fresher_friendly,
-		       experience_min, experience_max, false
-		FROM jobs.jobs WHERE id > $1 AND extraction_version <= $2 ORDER BY id LIMIT $3 FOR UPDATE`,
+		       experience_min, experience_max, posted_at, apply_by,
+		       EXISTS (SELECT 1 FROM jobs.job_sources src WHERE src.job_id=j.id AND src.apply_url_norm=''), false
+		FROM jobs.jobs j WHERE id > $1 AND extraction_version <= $2 ORDER BY id LIMIT $3 FOR UPDATE`,
 		lastID, extract.Version, size)
 	if err != nil {
 		return lastID, 0, 0, err
@@ -394,7 +403,7 @@ func readReextractBatch(rows pgx.Rows) ([]reextractRow, error) {
 	for rows.Next() {
 		var row reextractRow
 		if err := rows.Scan(&row.ID, &row.CompanyID, &row.Version, &row.Title, &row.JobType, &row.Description,
-			&row.Details, &row.Fresher, &row.Min, &row.Max, &row.Published); err != nil {
+			&row.Details, &row.Fresher, &row.Min, &row.Max, &row.PostedAt, &row.ApplyBy, &row.Shared, &row.Published); err != nil {
 			return nil, err
 		}
 		batch = append(batch, row)
@@ -420,12 +429,12 @@ func (s *Store) queueCoverage(writes *pgx.Batch, id int64, facts reextractFacts,
 	writes.Queue(`
 		UPDATE jobs.jobs SET experience_min = $2, experience_max = $3,
 			fresher_friendly = $4, seniority = $5, details = $6::jsonb, extraction_version = $7,
-			title = $9, content_hash = COALESCE($8, content_hash), updated_at = now()
-		WHERE id = $1`, id, facts.Min, facts.Max, facts.Fresher, facts.Seniority, string(facts.Details), extract.Version, sum, facts.UpdatedTitle)
+			apply_by = $10, title = $9, content_hash = COALESCE($8, content_hash), updated_at = now()
+		WHERE id = $1`, id, facts.Min, facts.Max, facts.Fresher, facts.Seniority, string(facts.Details), extract.Version, sum, facts.UpdatedTitle, facts.ApplyBy)
 	writes.Queue(`
 		UPDATE jobs.job_search SET experience_min = $2, experience_max = $3,
-			fresher_friendly = $4, seniority = $5, skill_ids = $6
-		WHERE job_id = $1`, id, facts.Min, facts.Max, facts.Fresher, facts.Seniority, ids).Exec(func(tag pgconn.CommandTag) error {
+			fresher_friendly = $4, seniority = $5, skill_ids = $6, apply_by = $7
+		WHERE job_id = $1`, id, facts.Min, facts.Max, facts.Fresher, facts.Seniority, ids, facts.ApplyBy).Exec(func(tag pgconn.CommandTag) error {
 		if tag.RowsAffected() != 1 {
 			return fmt.Errorf("missing job search row for job %d", id)
 		}

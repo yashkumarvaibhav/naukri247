@@ -1042,6 +1042,24 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   text, keep line breaks and bullets, compressed), description hash, **skills found** (from the skill dictionary,
   MA-2), `fresher_friendly` (MA-5), **`domains[]`, `subdomains[]`, `tech_unsure`** (CR-6; replaces the single
   `tech_category`).
+  - **Application closing day (EX-30 in EXTRACTION).** A JobPosting's valid `validThrough`
+    takes priority. Otherwise read the latest job-specific date immediately following
+    “apply by/before”, “last date [to apply / for applications]”, “applications close [on]”,
+    “closes on”, “closing date”, “application deadline”, “deadline for applications” or
+    “valid through”. Accept ISO, English months in either order, ordinals, two-digit years
+    (20xx) and numeric day/month or month/day with dots, dashes or slashes.
+    For unequal ambiguous numbers, require at least one valid date in the same description
+    with the same separator and year width that proves the order, and none proving the opposite.
+    Leave impossible, unresolved, pre-posting and beyond-two-calendar-year dates empty.
+    Exclude contract, project, event, financial-year, other-job, careers-page and general
+    drive deadlines. Shared forms alone do not identify a job. A truncated list still provides valid
+    evidence for each job read in full. Accept first, earlier and later deadlines from
+    fresh job text or structured data. Preserve the stored day when neither was read.
+    Keep a JSON-LD job without a deadline when validity precedes posting or exceeds
+    the two-year horizon. Unparseable validity remains malformed. Valid past deadlines
+    still expire the listing. Version 9 refreshes stored text dates and search copies together.
+    Published matching includes the entire closing day in Asia/Kolkata. Ordinary Browse
+    retains its existing visibility rules. See [coverage and limits](reports/closing-dates.md).
 - **CR-8 Dedup.** Match by board and source ID first. Within a company, another source can match
   by nonempty requisition or normalized apply URL. Lowercase the host, remove fragments, trailing
   slashes, `utm_*`, `gh_src`, `lever-source`, `lever-origin`, `source`, `ref` and `src`. Keep

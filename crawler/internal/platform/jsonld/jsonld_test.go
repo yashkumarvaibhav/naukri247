@@ -133,3 +133,30 @@ func TestPublicationMetadataRequiresOwnURL(t *testing.T) {
 		}
 	}
 }
+
+func TestValidityIncludesIndiaDay(t *testing.T) {
+	now := time.Date(2026, 11, 28, 17, 0, 0, 0, time.UTC)
+	job := map[string]any{"title": "Developer", "description": "Apply by 2026-11-01", "validThrough": "2026-11-28T01:00:00Z", "url": "https://example.test/jobs/42"}
+	p, ok, broken := posting(job, "https://example.test", now)
+	if !ok || broken || p.ApplyBy == nil || p.ApplyBy.Format(time.DateOnly) != "2026-11-28" {
+		t.Fatalf("validity: %+v", p)
+	}
+	if _, ok, broken := posting(job, "https://example.test", now.Add(2*time.Hour)); ok || broken {
+		t.Fatal("expired after India midnight")
+	}
+	job["datePosted"] = "2026-11-29"
+	if kept, ok, broken := posting(job, "https://example.test", now.Add(2*time.Hour)); !ok || broken || kept.ApplyBy != nil {
+		t.Fatal("inconsistent validity must not authorize expiry")
+	}
+}
+
+func TestUnusableValidityKeepsCompleteJob(t *testing.T) {
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	for _, raw := range []string{"2099-12-31", "2026-11-01"} {
+		body := fmt.Sprintf(`<script type="application/ld+json">{"@type":"JobPosting","title":"Developer","datePosted":"2026-11-15","validThrough":"%s","description":"Develop services","url":"https://example.test/jobs/42"}</script>`, raw)
+		rows, _, broken := parseHTML(body, "https://example.test/jobs/42", now)
+		if broken || len(rows) != 1 || rows[0].ApplyBy != nil || rows[0].DescriptionPlain != "Develop services" {
+			t.Fatalf("%s: rows=%+v broken=%v", raw, rows, broken)
+		}
+	}
+}

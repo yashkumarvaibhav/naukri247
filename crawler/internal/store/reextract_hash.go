@@ -70,6 +70,7 @@ func (h hashInput) refresh(writes *pgx.Batch, id int64, facts reextractFacts, sk
 		p.ExpMin, p.ExpMax = facts.Min, facts.Max
 		p.Fresher, p.Seniority = facts.Fresher, facts.Seniority
 		p.Title = facts.UpdatedTitle
+		p.ApplyBy = facts.ApplyBy
 		p.ExtractionVersion = extract.Version
 		h.skills = skills
 	}

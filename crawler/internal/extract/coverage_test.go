@@ -244,7 +244,7 @@ func TestCoverageSkillListsAndProse(t *testing.T) {
 }
 
 func TestRegistryOnlyChangesSkills(t *testing.T) {
-	if Version != 8 {
+	if Version != 9 {
 		t.Fatalf("extraction version %d", Version)
 	}
 	for _, text := range []string{

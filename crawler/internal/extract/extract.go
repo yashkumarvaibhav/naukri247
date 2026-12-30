@@ -17,14 +17,17 @@ import (
 // Input is one posting. LocationMode is the mode the location filter already
 // accepted from the location text itself (never a city default).
 type Input struct {
-	Title        string
-	Text         string
-	HTML         string
-	Employment   string
-	Workplace    string
-	Compensation string
-	LocationMode string
-	PrimaryRole  string
+	PostedAt, ApplyBy *time.Time
+	SharedApply       bool
+	IgnoreClosing     bool
+	Title             string
+	Text              string
+	HTML              string
+	Employment        string
+	Workplace         string
+	Compensation      string
+	LocationMode      string
+	PrimaryRole       string
 	// Experience is the source's structured experience field. When it parses,
 	// it wins over the description, like the API employment field.
 	Experience string
@@ -49,6 +52,7 @@ type Result struct {
 	ViaAgency        bool
 	AgencyConfidence string
 	ApplyBy          *time.Time
+	closingSource    string
 	StartDate        *time.Time
 	InternalOnly     bool
 	DetailsJSON      []byte
@@ -75,7 +79,14 @@ func Run(in Input) Result {
 	r.Pay = parse.ParsePay(text, in.Compensation)
 	r.BondMonths, r.BondAmount = bond(text)
 	r.ViaAgency, r.AgencyConfidence = agency(text)
-	r.ApplyBy, r.StartDate = dates(text)
+	r.StartDate = firstDate(text, startRe)
+	if in.ApplyBy != nil {
+		if (in.PostedAt == nil || !in.ApplyBy.Before(IndiaDay(*in.PostedAt))) && !in.ApplyBy.After(IndiaDay(time.Now()).AddDate(2, 0, 0)) {
+			r.ApplyBy, r.closingSource = in.ApplyBy, "jsonld.validThrough"
+		}
+	} else if !in.SharedApply && !in.IgnoreClosing {
+		r.ApplyBy, r.closingSource = closingDate(text, in.PostedAt, time.Now()), "rules"
+	}
 	r.Coverage = extractCoverage(in.Title, text, r.JobType, in.Experience, in.PrimaryRole)
 	certs := certifications(text)
 	langs := spokenLanguages(text)
@@ -437,7 +448,7 @@ func buildDetails(r Result, edu eduFacts, fields, certs, langs []string, jdLen i
 		d.ViaAgency = &boolFact{Value: true, Source: "rules", Confidence: c}
 	}
 	if r.ApplyBy != nil {
-		d.ApplyBy = &strFact{Value: r.ApplyBy.Format("2006-01-02"), Source: "rules", Confidence: "high"}
+		d.ApplyBy = &strFact{Value: r.ApplyBy.Format("2006-01-02"), Source: r.closingSource, Confidence: "high"}
 	}
 	if r.StartDate != nil {
 		d.StartDate = &strFact{Value: r.StartDate.Format("2006-01-02"), Source: "rules", Confidence: "high"}
