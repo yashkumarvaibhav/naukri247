@@ -2,6 +2,34 @@
 
 ## Progress
 
+### Follow-up from 6843c726
+
+- Pushed failing synthetic tests first in `a54dccd32fc9ac97fb3c408b25425b03525e95ac`. [Run 52639943034](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52639943034), [job 162898963616](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52639943034/job/162898963616) (`crawler / other`) failed in `TestStripQuestionsPreservesUnpunctuatedText` (including all three ambiguous-title real roles turning unsure) and all 15 `TestBrandAssistantPanel` subtests. Per D-266, cancelled the watch after capturing the `other` failure and `samples` baseline (`162898963357`).
+- Pushed `ae6c92f343576b48a2dbbe9c5ba057af2e388f33` (`filter/questions.go`: isolate only clearly bounded questions via inline delimiters, short FAQ endings, or right-to-left capitalized starters, keeping unpunctuated text when start is unclear; `RulesVersion` unchanged at `"7"`) and `bfcc941767a0dcf8ba99c876d29c1f44ca2aa2aa` (`careerpage/ui_chrome.go`: `stripBrandAssistantPanels` removes panels outside any application form that contain a text box, a short question heading, and two or more non-accordion question buttons while keeping real application forms and duty accordions intact).
+- [Run 52640985126](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52640985126) **passed all six jobs** on final code SHA `bfcc941767a0dcf8ba99c876d29c1f44ca2aa2aa`:
+  - `crawler / lint` (`162902575267`) — 2m11s (`vet`, `staticcheck`, `gosec`, `govulncheck`)
+  - `crawler / build` (`162902575718`) — 34s (`linux/amd64`, `linux/arm64`)
+  - `crawler / samples` (`162902575762`) — 1m58s
+  - `crawler / crawl` (`162902575808`) — 4m8s
+  - `crawler / other` (`162902575648`) — 4m15s (`-race`, including `filter` and `careerpage`)
+  - `crawler / store` (`162902575672`) — 8m53s (`-race`, full `store` suite)
+- Exact `samples` metrics in `162902575762` match `162898963357` and `162890348049` unchanged:
+  - `benchmark precision=0.960 recall=0.988 domain=0.988 subdomain_f1=0.954 keep_tp=168 keep_fp=7 keep_fn=2 sub_tp=199 sub_fp=5 sub_fn=14`
+  - `holdout provenance=synthetic-author-split precision=1.000 recall=1.000 domain=1.000 subdomain_f1=1.000 keep_tp=9 keep_fp=0 keep_fn=0`
+  - `audit_regressions round=round1 cases=39 gold_keep=27 gold_drop=12 before_correct_keep=0 before_correct_drop=0 after_correct_keep=27 after_correct_drop=12 after_unsure_keep=4`
+  - `audit_regressions round=round2 cases=28 gold_keep=23 gold_drop=5 before_correct_keep=0 before_correct_drop=0 after_correct_keep=23 after_correct_drop=5 after_unsure_keep=1`
+  - `incidents provenance=production-shaped-synthetic rows=13 baseline_published=13`
+  - `experience-context2 already right, keep 42/42`; `TestPublicSample` passed (0.04s); `TestCompanyLadderCost` passed (55.47s without `-race`).
+- Local checks used only `git diff --check`. All builds, lint and tests ran in GitHub Actions and were watched by numeric run ID (`gh run watch 52639943034`, `52640985126`). Final report/traceability commit is documentation only.
+
+#### Open items
+
+- Changes are prospective only; stored rows and previously saved descriptions refresh on future crawls (`RulesVersion` remains `"7"`).
+- Brand-named assistant panels that differ from the text-box + short question heading + two-or-more question-buttons shape (for example, zero or one preset question button) or unmarked non-question visitor prompts remain outside these rules.
+- Unpunctuated text ending in `?` whose start cannot be identified is intentionally preserved to avoid deleting duties or skills; a lone bare-verb visitor question with no question starter word and no widget wrapper would also be kept.
+- Other platform readers outside `careerpage` and `filter` keep independent HTML/cache handling.
+- No live career pages, database or server were accessed in this task.
+
 ### Follow-up from 0fb91a93
 
 - Pushed failing synthetic tests first in `67f0aaf995aa21daaea8125f29f164c3e9216762`. [Run 52634638982](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52634638982), [job 162881260322](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52634638982/job/162881260322) (`crawler / other`) failed in `TestEnterpriseSystemsCombinationDuties`, `TestQuestionsNeverCountAsDuties`, `TestUIChromeExcludedFromDescriptions` and `TestQuoteFirstAndGroupedStories`. Per D-266, stopped watching after capturing the `other` failure and baseline `samples` metrics (`162881260335`).
