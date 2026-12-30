@@ -2,6 +2,144 @@
 
 ## Progress
 
+### MA-13 ordinary ranking · 2026-12-30
+
+**Passed on attempt 1.** All six API workflow jobs passed. MA-13 added
+20 ms against ≤28.733892 ms. No remaining blocker for this branch task.
+The follow-up commit changes only this report and TRACEABILITY.
+
+Started on `task/posting-dates-candidate` at
+`c0affeb5b5ea273957c9e54a55c6e08059a8ac92`. The only changes since
+`d915112ca0bcb9d21bc44e9a3478c8095977e821` were the two evidence documents.
+[API 52672521139, core 163006959786](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52672521139/job/163006959786)
+confirmed one failure in 389 tests. The fastest labels-on page took 483 ms
+and the fastest off took 452 ms. The 31 ms difference exceeded the scaled
+25 ms limit by 1.981574 ms. The original samples and browser results are below.
+
+Pushed `0a564b6d88792c9070ee18c2fbaa671f4357fd8b` for
+[API 52675094152](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52675094152).
+[Core 163015383541](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52675094152/job/163015383541)
+passed all 389 tests with no failures, errors or skips.
+[Surefire 18209263444](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52675094152/artifacts/18209263444)
+confirms all 64 MatchingJobsIntegrationTest cases including the strengthened
+fallback test, unchanged off answers, later pages and the timing test.
+Catalog parity, unsafe grant refusals, migrations, API login isolation,
+JAR checks and source formatting passed.
+
+| MA-13 ms | Off, in order | On, in order | Fastest on − fastest off | Limit |
+|---|---|---|---:|---:|
+| d915112c | 478, 467, 469, 452, 469, 457 | 483, 487, 485, 492, 524, 504 | 483 − 452 = 31 | ≤29.018426 |
+| 0a564b6d | 500, 476, 482, 472, 456, 479 | 492, 492, 508, 497, 513, 476 | 476 − 456 = 20 | ≤28.733892 |
+
+The same warmup per mode and six alternating samples per mode gave
+8.733892 ms headroom. The fastest enabled page was 7 ms faster and the
+unchanged off path measured 4 ms slower. The 11 ms difference between
+runs is not an isolated measurement of the optimization. The new reference
+sums were 50.536899, 50.909266, 50.591601, 50.504007 and 50.333097 ms.
+Median 50.536899 divided by 43.969765 gave factor 1.1493556765654762.
+
+| Other API checks, ms | d915112c | 0a564b6d | Final limit |
+|---|---:|---:|---:|
+| Ready 100k median | 1628 | 1578 | ≤2302.430 and <3453.644 |
+| Ordinary 100k, 17 boards | 2991 | 2938.5 | <3467.398 |
+| Ordinary 100k, 2065 boards | 3210.5 | 3203 | <3442.744 |
+| Ordinary / ready 20k | 514 / 307 | 507 / 293 | each <923.518 |
+| Meaning | +17 | +26 | <115.223 |
+| Combined | +32 | +49 | ≤61.8 |
+| Judge page 1 / 16 | −2 / 0 | +9 / +1 | each ≤22.974 |
+
+The factor-one control took 18 ms. The delayed page was rejected at
+828 ms. Memory checks passed at 9.7 MB loaded, 14.07 MB after replacements,
+34.00 MB with reload and 64 lists and 33.99 MB for combined scoring.
+
+| Connected browser job on 0a564b6d | Passed | Skipped |
+|---|---:|---:|
+| [Development mobile](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52675094152/job/163015383178) | 135 | 36 |
+| [Development desktop](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52675094152/job/163015383466) | 143 | 28 |
+| [Production mobile](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52675094152/job/163015383471) | 114 | 8 |
+| [Production desktop](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52675094152/job/163015383563) | 118 | 4 |
+
+All four passed with the same counts as d915112c. All 16 LJ-11 log
+observations showed two matches in light and dark themes, at both widths.
+The label advanced from four to five days at 18:30 UTC (IST midnight).
+
+[Ordered browser 163019109781](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52675094152/job/163019109781)
+passed fixture retry 3/3, cold homepage 1/1, tracker 14/14 and admin
+gallery 1/1. Catalog refresh and both jobs-down runs passed (10 passed,
+2 skipped each). Both outage setups passed. Stopped API checks passed
+4/4 development and 6/6 production. The counts match d915112c.
+Verified [merged reports](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52675094152/artifacts/18210287644),
+[last checked](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52675094152/artifacts/18210146687),
+[For you](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52675094152/artifacts/18210346359),
+[tracker](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52675094152/artifacts/18209961943)
+and [admin gallery](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52675094152/artifacts/18210606572)
+uploads.
+
+#### Where the extra work occurs
+
+- Both modes use the ordinary published view, one full visible maximum-ID
+  window, the same publication keys and a fresh ranking. MA-12 points are
+  off. With labels off, the reader uses `subdomains` directly. PostgreSQL
+  can drop the view's unique left join for the unused prediction column.
+  With labels on, the view must also supply `role_labels`. The Backend
+  search admits Full stack as a near match. The old SQL needed both arrays
+  above the window, with `COALESCE(role_labels,subdomains)` in the projection
+  and both branches of the role predicate. SQL can short-circuit the second
+  branch. A field restriction adds two more references.
+- JDBC already receives one effective array in either mode. `CandidateArrays`
+  compares its complete encoding per column and reuses adjacent decodes.
+  `RankingScorer` reuses the role component for equal adjacent labels,
+  seniority, confidence and near-mode flag. The timing rows repeat those
+  inputs. Java still builds each opening and ranks each job. On the returned
+  cards, labels also determine fields and near-match reasons. The existing
+  assertions check all 20 scores are ten points lower with Full stack.
+- [Baseline Surefire 18208127790](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52672521139/artifacts/18208127790)
+  includes a 100k ordinary plan in `publication-transfer.txt`. The mixed
+  window used 20,990 kB of disk. Its two service samples spent 2535.343
+  and 2536.879 ms in statement execution, followed by 696.710 and 612.324 ms
+  through fetch and ranking. These are different workloads. The 20k role
+  log only separates Java and SQL for the independent calibration loops.
+  It cannot establish a 20k spill, an exclusive Java time or how many of
+  the 31 ms came from the join, window, scoring or runner variation.
+
+`MatchingJobsRead.ordinaryCandidates` now projects one effective array
+below the window when the scorer requests roles, including combined scoring.
+`OFFSET 0` keeps the projection separate so the filter and scorer can reuse
+it. Only that array is needed above the projection. The prediction join
+and null fallback stay in place. The off and ready queries, bound arguments,
+visibility, source confirmation, evidence order, lookahead, pagination,
+scorer and grants are unchanged. No fixture or timing code changed.
+
+`rolesControlEligibilityCreditsCardsAndAllJobsWithRuleFallback` now captures
+the actual ranking statement and checks one scan, one prediction reference
+and use of the same array for scoring and eligibility. It retains the
+existing assertions for missing rows, null predictions, near and mixed
+roles, percentages, field filters and cards.
+
+#### Workflow scope and verification
+
+Only the API task workflow matched the two Java paths. The crawler task
+filters cover `crawler/`, `data/` and its two workflow files. The standalone
+web task filters cover `web/` and its two workflow files.
+`git diff --exit-code d915112c 0a564b6d -- crawler data web .github/workflows`
+was empty. `git ls-tree` confirmed identical trees for crawler
+(`39e7fa77158e5d0ec1928779258d029477466015`), data
+(`af67bf26415e62fd63d74f807d72f7c293ca0483`), web
+(`0a87d4f10d7bf945c5013570899ae0f167b3624f`) and workflows
+(`36e3a40a73d23ef22b52d7d3905208a43c576178`).
+[Crawler 52672521103](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52672521103)
+passed all seven jobs and [web 52672521133](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52672521133)
+passed preview and release-gate-probe on d915112c. Both landing jobs were
+branch-specific skips. Neither workflow ran on the new code SHA.
+
+Used `gh run view`, `gh api` for job logs and artifacts, and
+`gh run watch 52675094152 --interval 30 --exit-status`. Actions ran
+`mvn -B -f api/pom.xml -DargLine=-Xmx384m -Drelease.sha="$GITHUB_SHA" verify`
+and the five browser jobs. No local builds or tests, live access, rerun,
+PR, main merge or release.
+
+### Baseline on d915112c
+
 2026-12-30 · Owner approved ≤2000 ms × machine factor for the four-sample
 ready 100k median. The previous 1500 ms threshold fell inside the reported
 1014–1674 ms range over ten runs. The independent MA-9 check remains
@@ -10,7 +148,7 @@ are unchanged. SPEC contains no separate ready threshold. Merged main
 0e038293 with its parallel workflows unchanged. The only conflict was in
 TRACEABILITY and both entries were retained.
 
-**Blocked by MA-13 on d915112ca0bcb9d21bc44e9a3478c8095977e821.**
+**Original MA-13 failure on d915112ca0bcb9d21bc44e9a3478c8095977e821.**
 [API 52672521139, core 163006959786](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52672521139/job/163006959786)
 failed API suites and fresh schema migrations. [Surefire 18208127790](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52672521139/artifacts/18208127790)
 had 389 tests with one failure, zero errors and zero skips.

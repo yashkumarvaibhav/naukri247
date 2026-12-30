@@ -16,6 +16,16 @@ compares the untouched SQL with 043. Merged store and samples passed in 52669855
 
 ## Combined posting dates candidate · 2026-12-30
 
+MA-13, MA-14, SF-4, MA-6 · At 0a564b6d,
+`MatchingJobsRead.ordinaryCandidates` resolves the role fallback before
+the full visible watermark window. The filter and scorer share that array.
+`rolesControlEligibilityCreditsCardsAndAllJobsWithRuleFallback` checks the
+executed projection, role predicate, null and missing predictions, near
+matches, fields and scores. `measureRolePages` retains the alternating
+20k comparison. API 52675094152 passed all 389 tests and all five browser
+jobs. MA-13 measured +20 ms against ≤28.733892 ms. See
+[MA-13 evidence](reports/posting-dates-candidate.md#progress).
+
 MA-9 · broadReadyPublicationBudget checks the ready 100k median against
 ≤2000 ms × factor and separately <3000 ms × factor. See [parallel run
 evidence](reports/posting-dates-candidate.md#progress).
