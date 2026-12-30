@@ -1420,6 +1420,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(List.of(100001L), db.queryForList(sql, Long.class));
     crawlerSql("UPDATE jobs.jobs SET apply_by=apply_by-1 WHERE id=100001");
     assertTrue(db.queryForList(sql, Long.class).isEmpty());
+    crawlerSql("UPDATE jobs.jobs SET apply_by=apply_by+2 WHERE id=100001");
+    assertEquals(List.of(100001L), db.queryForList(sql, Long.class));
     crawlerSql("UPDATE jobs.jobs SET apply_by=NULL WHERE id=100001");
     assertEquals(List.of(100001L), db.queryForList(sql, Long.class));
   }

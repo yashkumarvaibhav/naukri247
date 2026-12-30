@@ -95,3 +95,24 @@ func TestClosingWithRetainedPostingDay(t *testing.T) {
 	}
 	requireWriterState(t, s, `SELECT count(*)=1 FROM jobs.jobs WHERE posted_at IS NOT NULL AND apply_by IS NULL AND NOT details ? 'apply_by'`)
 }
+
+func TestLandingHashClosingIndependence(t *testing.T) {
+	d := time.Date(2026, 11, 17, 0, 0, 0, 0, time.UTC)
+	p := sample("1", "https://example.com/jobs/1", "REQ-1")
+	p.ExtractionVersion = extract.Version - 1
+	p.ApplyBy = &d
+	p.Details = []byte(`{"closing_incomplete":true,"apply_by":{"value":"2026-11-17","source":"rules","confidence":"high"}}`)
+	basis := partialBasis{Version: p.ExtractionVersion, ApplyBy: p.ApplyBy, Closing: p.Details}
+	desc := []byte("same description hash")
+	want := hashPosting(p, desc, nil)
+	p.ExtractionVersion = extract.Version
+	p.ApplyBy = nil
+	p.Details = []byte(`{}`)
+	if !basis.matchesContent(p, desc, want) {
+		t.Fatal("closing evidence changed the landing identity")
+	}
+	p.Title = "Different Engineer"
+	if basis.matchesContent(p, desc, want) {
+		t.Fatal("different content accepted")
+	}
+}
