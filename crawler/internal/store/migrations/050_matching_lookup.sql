@@ -114,7 +114,8 @@ BEGIN
         -- saw pages but no committed jobs. OFFSET 0 prevents pull-up of the
         -- correlated lookup. DISTINCT preserves ANY semantics for shared jobs.
         SELECT e.*
-        FROM (SELECT DISTINCT id FROM unnest(affected) AS u(id)) AS k
+        FROM (SELECT DISTINCT affected[i] AS id
+              FROM generate_subscripts(affected, 1) AS u(i)) AS k
         CROSS JOIN LATERAL (
             SELECT * FROM jobs.matching_expected WHERE id=k.id OFFSET 0
         ) AS e

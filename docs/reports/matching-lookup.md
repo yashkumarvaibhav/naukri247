@@ -16,3 +16,83 @@ jobs scan and ID join filters. Ladder RoleRefresh/HiddenTech also failed.
 
 Testing 050 with one correlated lookup per distinct key. CheckMatching now
 discourages nested loops locally in the comparison and repair transaction.
+
+## Investigation and change
+
+The 400-job board used a single synthetic employer, an Ashby board, a
+confirmation marker, future apply-by dates and one source per job. A second
+session collected statistics on jobs while the entire load was invisible.
+The writer committed before the probes. We verified zero tuples on at least
+eight pages and disabled background analysis on that relation in the fixture.
+The failure is reproducible even **after commit** while those estimates survive.
+
+| Operation on 043 | Elapsed ms | Outcome |
+|---|---:|---|
+| Change apply-by on 1, 2, 20, 400 IDs | 200.48, 200.40, 200.44, 200.49 | All canceled |
+| Rename employer | 200.54 | Canceled |
+| Confirm forward | 11.33 | Passed, already projected |
+| Move confirmations back a day | 200.43 | Canceled |
+| Full comparison | 200.45 | Canceled |
+| Independent delete and refill | 200.72 | Canceled |
+
+In the two-key plan and the refill plan, the joins to j, j_1 and j_2
+filtered on the IDs after scanning j_3. Comparison showed the same inner
+filters with the outer filter on p.id = j.id. The [earlier nested plans](posting-dates-writer-guard-evidence.txt)
+show the multiplication with one key. The unrelated HiddenTech search
+measurement on this run was 446.646 / 449.965 ms with the switch off / on
+against 438.734 / 449.702 ms. The test and its limits are unchanged.
+
+050 replaces only `jobs.refresh_matching()`. In the materialized wanted
+set, deduplicate IDs from the transition array to preserve ANY semantics
+when sources share a job. Use a correlated equality inside the view for
+each distinct ID. OFFSET 0 keeps the planner from flattening that lookup
+back into a broad join. An absent job produces no wanted row. The old
+comparison, deletion order, deadline shortcut, advisory lock (247,43),
+hidden-tech branch and whole-table trigger paths remain as in 043.
+
+CheckMatching discourages nested loops with `SET LOCAL enable_nestloop = off`
+inside its existing transaction. That preference covers comparison, refill
+and recheck, and expires at commit or rollback. Required lateral loops can
+still execute. There is no new statistics command or change to eligibility,
+snapshot boundaries, completeness, locking or comparison counts. The existing
+repair analyzes ready_matching after insertion, too late to fix the initial
+comparison or refill.
+
+## Installation and way back
+
+Use the normal crawler migration runner with ingestion paused. For an
+upgrade from 047 it runs 048 and 049 first, with their own existing locks.
+050 itself does not acquire 043's SHARE ROW EXCLUSIVE locks on jobs tables,
+take the trigger's advisory lock or rebuild anything. CREATE OR REPLACE
+and REVOKE update the function in PostgreSQL's system catalogs, including
+RowExclusiveLock on pg_proc and a write lock on its catalog tuple. The
+runner separately reads and inserts into jobs.schema_migrations
+(AccessShareLock and RowExclusiveLock respectively). A failed DDL transaction
+rolls back. A stop between committed DDL and recording 050 leaves the new
+body active. Rerun migrate while paused. An already recorded 050 is skipped.
+
+Before upgrading, save the owner output of
+`SELECT pg_get_functiondef('jobs.refresh_matching()'::regprocedure)`.
+For rollback as that owner, execute the saved CREATE OR REPLACE statement.
+Alternatively extract only the refresh_matching definition from the unchanged
+043 file through its closing dollar quote and change CREATE FUNCTION to
+CREATE OR REPLACE FUNCTION. Leave triggers, tables, version history, 048 and
+049 intact. Verify the owner, fixed search path, SECURITY DEFINER and lack
+of PUBLIC execute, then check matching. This restores the old planning risk.
+To return to 050 after a recorded rollback, explicitly execute the 050 file
+as the owner, since the runner skips a recorded version. Never replay all of
+043 over an installed schema.
+
+## First installed measurements
+
+At b8d92ad3f8c07299ee78aee3fa4786823693f4dc, crawler 52653157357,
+store 162943080192 passed the 400-job cases, upgrade and insert probes.
+Three extraction migration tests expected a ledger ending at 049. The
+larger measurement still failed inside wanted at 400 keys on 4,000 jobs
+(SQLSTATE 57014). Twenty keys grew from about 9 to 23 ms. The independent
+400-row plan used a sequential jobs scan at one point and a secondary
+index at another. Test a consistent parameterized plan by enumerating
+subscripts and collect nested trigger plans too. API 52653157234,
+accounts 162943245779 failed the 1,500 ms ready gate at 1,671 ms and
+the 40 ms meaning check at 51 ms. Ordinary medians were 3,027.5 ms
+and 3,311.5 ms (mixed), both above 3,000. All 100,000 positions agreed.

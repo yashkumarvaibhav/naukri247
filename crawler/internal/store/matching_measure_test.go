@@ -46,6 +46,9 @@ func explainLookup(t *testing.T, s *Store, label, query string) {
 
 func TestLookupMeasurements(t *testing.T) {
 	s := lookupFixture(t)
+	cutoverExec(t, s, `RESET ROLE; LOAD 'auto_explain'; SET auto_explain.log_nested_statements=on;
+		SET auto_explain.log_analyze=on; SET auto_explain.log_buffers=on;
+		SET auto_explain.log_timing=off; SET ROLE naukri247_crawler`)
 	body := cutoverText(t, s, matchingDefinition)
 	_, wanted, ok := strings.Cut(body, "WITH wanted AS MATERIALIZED (")
 	if !ok {
@@ -66,15 +69,19 @@ func TestLookupMeasurements(t *testing.T) {
 		for _, n := range []int{1, 2, 20, 400} {
 			sql := fmt.Sprintf("UPDATE jobs.jobs SET apply_by=apply_by+1 WHERE id<=%d", n)
 			var us []int64
-			for range 7 {
+			for i := range 7 {
+				if i == 6 && (n == 20 || n == 400) {
+					cutoverExec(t, s, "RESET ROLE; SET auto_explain.log_min_duration=0; SET ROLE naukri247_crawler")
+				}
 				start := time.Now()
 				cutoverExec(t, s, sql)
 				us = append(us, time.Since(start).Microseconds())
 			}
+			cutoverExec(t, s, "RESET ROLE; SET auto_explain.log_min_duration=-1; SET ROLE naukri247_crawler")
 			lookupEvidence(t, s, "bad stats=%s size=%d keys=%d us=%v", stats, size, n, us)
 			if n == 1 || n == 400 {
 				explainLookup(t, s, fmt.Sprintf("%d/%d", size, n),
-					strings.ReplaceAll(wanted, "affected", fmt.Sprintf("ARRAY(SELECT generate_series(1,%d)::bigint)", n)))
+					strings.ReplaceAll(wanted, "affected", fmt.Sprintf("(ARRAY(SELECT generate_series(1,%d)::bigint))", n)))
 			}
 		}
 		if size == 400 {
