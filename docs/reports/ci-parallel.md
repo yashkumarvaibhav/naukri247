@@ -2,10 +2,10 @@
 
 ## Progress
 
-All workflow changes are complete, pushed on `task/ci-parallel`, and verified green in GitHub Actions with no local builds or tests. Final code SHA: `c7fc9fc743366c16e0259f8e37e5413251b7d25b` (base `main` `b41b77d89dafe61025e639f6472a2f1a36ad611a`).
+All workflow changes are complete, pushed on `task/ci-parallel`, and verified green in GitHub Actions with no local builds or tests. Final code SHA: `b30a6a3463bc879cce5adbcea6aa4cb60141d799` (for `crawler.yml`; `api.yml` unchanged since `c7fc9fc743366c16e0259f8e37e5413251b7d25b`, `web.yml` unchanged since `24826cb882ef0a231412c3672060fc3daf603fd2`; base `main` `b41b77d89dafe61025e639f6472a2f1a36ad611a`).
 
 - `api`: 6/6 jobs (`core`, `browser-dev-mobile`, `browser-dev-desktop`, `browser-prod-mobile`, `browser-prod-desktop`, `browser-ordered`). Wall-clock dropped from `1852s` (`30m52s`) to `756s` (`12m36s`).
-- `crawler`: 7/8 jobs (`store` split into `store-1` and `store-2` with `go test -list` parity and duplicate guards). Wall-clock dropped from `264s` (`4m24s` longest job) to `196s` (`3m16s` longest job; `3m28s` run duration).
+- `crawler`: 7/8 jobs (`store` split into `store-1` via `-run '^TestCompanyLadderCost$'` and `store-2` via `-skip '^TestCompanyLadderCost$'`, with no hand-kept test list and a check that `TestCompanyLadderCost` exists). Wall-clock dropped from `264s` (`4m24s` longest job) to `217s` (`3m37s` longest job; `3m46s` run duration on `b30a6a34`; `3m28s` on `5e432a76`).
 - `web`: 2/3 jobs (unchanged job layout). `preview` was **not** split because on `b41b77d8` `browser checks and screenshots` took `99.4s` (`80.0s` on `24826cb8`), so splitting cannot save two minutes. Added Playwright Chromium caching via `actions/cache@v4` (`playwright-<os>-<version>`).
 
 ## Changes
@@ -16,8 +16,9 @@ All workflow changes are complete, pushed on `task/ci-parallel`, and verified gr
   - `browser-ordered` runs with `needs:` on the four split browser jobs and `if: always()`, executes the fixture-retry unit test, cold homepage, tracker (+ `naukri247-tracker-<sha>`), admin gallery (+ `naukri247-admin-gallery-<sha>`), catalog outage + jobs-down dev/prod, and stopped API dev/prod in their original order, downloads the four part artifacts (failing if any succeeded job's part is missing), merges them into `web/`, and uploads all 14 remaining original artifact names.
   - Because `browser-ordered` uses `if: always()`, the 12 success-only `production-connected` PNG artifacts are gated on `success() && needs.browser-dev-mobile.result == 'success' && needs.browser-dev-desktop.result == 'success' && needs.browser-prod-mobile.result == 'success' && needs.browser-prod-desktop.result == 'success'`, matching the original workflow. Workflow name, push triggers, permissions, timeouts, versions, and runner type are unchanged.
 - `.github/workflows/crawler.yml`:
-  - Split `store` into `store-1` (`TestCompanyLadderCost`, `103.005s` test time under `-race`) and `store-2` (the remaining 116 tests, `133.499s` test time under `-race`). A 3-way split could not finish faster than `TestCompanyLadderCost` alone (`139.73s` on push 1, `103.005s` on push 2).
-  - Both shards verify non-empty shards, valid test-name regex, zero duplicates, and exact `diff -u` parity against `go test -list '^(Test|Example|Fuzz)' ./internal/store` before running `-run "^(...)$"`.
+  - Split `store` into `store-1` (`-run '^TestCompanyLadderCost$'`, `143.276s` test time under `-race` on `b30a6a34`) and `store-2` (`-skip '^TestCompanyLadderCost$'`, `134.651s` test time under `-race` on `b30a6a34`). A 3-way split could not finish faster than `TestCompanyLadderCost` alone (`103s`–`143s` across runs).
+  - Removed the 117-name shard lists and diff check so branches that add or remove store tests never need to edit the workflow. `store-1` keeps a single `go test -list '^(Test|Example|Fuzz)' ./internal/store` check that `TestCompanyLadderCost` still exists and logs the listed test count. `-race`, `-timeout=25m`, and all other settings are preserved.
+  - Audited `api.yml` and `web.yml` diffs against `b41b77d8`: no new hand-kept test or class lists were added. The 28-spec `production-connected` list in `api.yml` was pre-existing and left unchanged; `browser-dev-*` runs `npm run test:browser -- --project=<project>` and `core` runs `mvn verify`.
 - `.github/workflows/web.yml`:
   - Kept the single `preview` job (`release-gate-probe` unchanged). Added `actions/cache@v4` for `~/.cache/ms-playwright` keyed on `runner.os` and `@playwright/test` version (`1.64.1`), running `npx playwright install-deps chromium` on hit and `--with-deps` on miss.
 - No product code, tests, migrations, or fixtures were changed (`git diff --stat b41b77d8..c7fc9fc7` touches only `.github/workflows/{api,crawler,web}.yml`).
@@ -45,16 +46,16 @@ Cache hits on both `5e432a76` and `c7fc9fc7`: **22/22** (4/4 in each of the 5 br
 
 ### `crawler` (baseline `b41b77d8` run `52660577087`: `store` 264s, longest job 264s)
 
-| Job | Push `24826cb8` (run `52663252203`, 42/75) | Push `5e432a76` (run `52665309856`, 1/116) |
-|---|---:|---:|
-| `lint` | 131s | 130s |
-| `store-1` | 273s (`196.918s` test) | 168s (`103.005s` test) |
-| `store-2` | 153s (`89.611s` test) | 196s (`133.499s` test) |
-| `crawl` | 186s | 184s |
-| `other` | 124s | 137s |
-| `samples` | 117s | 129s |
-| `build` | 32s | 36s |
-| **Workflow wall-clock** | **272s (4m32s)** | **208s (3m28s)** |
+| Job | Push `24826cb8` (`52663252203`, 42/75) | Push `5e432a76` (`52665309856`, 1/116 list) | Push `b30a6a34` (`52669858835`, `-run`/`-skip`) |
+|---|---:|---:|---:|
+| `lint` | 131s | 130s | 90s |
+| `store-1` | 273s (`196.918s` test) | 168s (`103.005s` test) | 217s (`143.276s` test) |
+| `store-2` | 153s (`89.611s` test) | 196s (`133.499s` test) | 176s (`134.651s` test) |
+| `crawl` | 186s | 184s | 196s |
+| `other` | 124s | 137s | 130s |
+| `samples` | 117s | 129s | 122s |
+| `build` | 32s | 36s | 39s |
+| **Workflow wall-clock** | **272s (4m32s)** | **208s (3m28s)** | **226s (3m46s)** |
 
 ### `web` (baseline `b41b77d8` run `52660577155`: `preview` 177s, `release-gate-probe` 5s)
 
@@ -199,10 +200,11 @@ Summary of pass/skip counts (all `0` failed): `dev-connected` `278` passed / `56
 
 ### Go `internal/store` top-level tests (`117` tests)
 
-| Run | `store-1` | `store-2` | Total (unique) | Exact set match vs `b41b77d8` |
-|---|---:|---:|---:|---|
-| Before (`52660577087`) | — | — | 117 | baseline |
-| After (`52665309856`, `5e432a76`) | 1 (`TestCompanyLadderCost`) | 116 | 117 (117) | YES (`0` missing, `0` duplicates) |
+| Run | `store-1` | `store-2` | Total (unique) | `go test -list` | Match vs `b41b77d8` |
+|---|---:|---:|---:|---:|---|
+| Before (`52660577087`) | — | — | 117 | — | baseline |
+| After (`52665309856`, `5e432a76`) | 1 (`TestCompanyLadderCost`) | 116 | 117 (117) | — | YES (`0` missing, `0` duplicates) |
+| After (`52669858835`, `b30a6a34`, `-run`/`-skip`) | 1 (`TestCompanyLadderCost`) | 116 | 117 (117) | 117 | YES (`0` missing, `0` overlap) |
 
 ### Artifacts and file counts
 
