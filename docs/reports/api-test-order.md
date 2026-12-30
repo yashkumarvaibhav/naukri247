@@ -41,3 +41,9 @@ Compare the numbered Surefire Running lines in the core job logs.
 
 - 5a1da475, 52809132859 green. Core 163466029361 ran Matching first,
   Jobs 19th. 389 Surefire tests passed. Transfer totals 2,049 → 1.
+- a87ac3e6, 52811696724 green. Core 163474836075 ran Matching 40th of 40,
+  Jobs 18th. 389 Surefire tests passed. Transfer totals 2,065 → 17.
+
+Both artifacts record three rounds per size. Sources fell from 198,304 to
+100,000 first and 198,307 to 100,003 late. Both runs checked 100,000 jobs.
+The final push removes the temporary JUnit class orderer and annotation.
