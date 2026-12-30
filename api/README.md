@@ -166,3 +166,17 @@ Flyway V004 adds `app.resume_uploads` (metadata only) and `app.resume_limits`. D
 review/merge behavior and cooperative timeout caveat: `docs/PROFILE.md`. CI generates synthetic PDF/DOCX
 fixtures, uses a fake loopback S3 with the real adapter, and runs the API suite with `-Xmx384m`.
 Do not run Maven, Node suites, fixture generation, databases or browsers on the personal laptop.
+
+### Role table compatibility (MA-13 / MA-14)
+
+The [2026-12-31 role fit](../docs/reports/role-table.md) is embedded in the crawler.
+The API still consumes the same published roles, fields, levels and coverage records.
+No table file or description scorer runs in the API. For an unsure job with valid text,
+the crawler takes the larger of the raw role margin and `0.2 + (logit - 1.90) / 10`.
+The API receives one lead. A role margin of 0.20 or a technical logit of 1.90
+meets the inclusive lead threshold. For unsure jobs with a previous stored lead
+of at least 0.20, the writer stores 0.20 for a new lead in [0.15, 0.20).
+This leaves the newly predicted labels and level intact. Publication still requires the hidden-tech
+switch and all CR-6 checks, independently of the scoring settings.
+
+The profile catalog pins the full taxonomy document digest. The fit changes no taxonomy IDs.

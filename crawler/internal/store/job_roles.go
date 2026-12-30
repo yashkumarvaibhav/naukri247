@@ -38,6 +38,15 @@ type roleChange struct {
 	roles.Prediction
 }
 
+// Only the stored lead gets a tolerance. The scorer already gives missing
+// text a lead of -1 and a winning none a nonpositive lead.
+func storedRoleLead(unsureText *string, old, lead float64) float64 {
+	if unsureText != nil && old >= 0.2 && lead >= 0.15 && lead < 0.2 {
+		return 0.2
+	}
+	return lead
+}
+
 // RefreshRoles reads without holding up crawls. A concurrent job edit changes xmin,
 // a replaced vector changes revision. Either defers that result to the next pass.
 func (s *Store) RefreshRoles(ctx context.Context, model, recipe string) (int, error) {
@@ -78,6 +87,7 @@ func (s *Store) refreshRoles(ctx context.Context, model, recipe string, t *roles
 		FROM jobs.publication_candidates AS p
 		CROSS JOIN LATERAL (
 			SELECT j.id, v.revision, j.xmin::text, v.vector, j.title, j.subdomains,
+			       CASE WHEN j.tech_unsure THEN j.description END, j.tech_unsure,
 			       ARRAY(SELECT jsonb_array_elements_text(a)
 			             FROM (VALUES (j.details #> '{skills_required,value}'),
 			                          (j.details #> '{skills_preferred,value}'),
@@ -124,15 +134,21 @@ func (s *Store) refreshRoles(ctx context.Context, model, recipe string, t *roles
 			var r input
 			var title string
 			var skills []string
-			var vector []byte
+			var vector, packed []byte
+			var unsure bool
 			c := &r.change
-			if err := rows.Scan(&r.years, &r.seniority, &c.id, &c.revision, &c.xmin, &vector, &title, &r.rules, &skills,
+			if err := rows.Scan(&r.years, &r.seniority, &c.id, &c.revision, &c.xmin, &vector, &title, &r.rules, &packed, &unsure, &skills,
 				&r.old.Labels, &r.old.Best, &r.old.Gap, &r.version, &r.oldLevel, &r.old.Lead); err != nil {
 				return 0, err
 			}
 			r.features, err = roles.Prepare(vector, title, skills)
 			if err != nil {
 				return 0, fmt.Errorf("job %d: %w", c.id, err)
+			}
+			if unsure {
+				// A missing or corrupt description gives no technical evidence.
+				text := gunzipText(packed)
+				r.features.UnsureText = &text
 			}
 			batch = append(batch, r)
 		}
@@ -149,6 +165,7 @@ func (s *Store) refreshRoles(ctx context.Context, model, recipe string, t *roles
 		wg.Wait()
 		for _, r := range batch {
 			c := r.change
+			c.Lead = storedRoleLead(r.features.UnsureText, r.old.Lead, c.Lead)
 			if r.oldLevel != c.level || r.version != t.Version || r.old.Best != c.Best || r.old.Gap != c.Gap || r.old.Lead != c.Lead || !slices.Equal(r.old.Labels, c.Labels) {
 				changes = append(changes, c)
 			}
