@@ -12,6 +12,10 @@ strict and inclusive boundaries and refusal above 1.5.
 `delayedCandidateQueryMissesTheNormalPageBudget` verifies a real SQL
 barrier at factor one. See [reference samples and paired view costs](reports/posting-dates-candidate.md#progress).
 
+At a803e32c API 52660247559 passed both broad layouts, arithmetic, delay
+and memory checks. MA-14 added 57 ms against ≤50.659 ms after scaling.
+Connected checks skipped. Web 52660247600 passed. Crawler 52660247569 passed all six jobs.
+
 CR-3/5/7/9, LJ-14 · TestCandidateWarmPlacesAndDates, TestCandidateDetailTransport,
 TestCandidateMissingDetailIsLocal and TestCandidateLaterListRetryBudget cover
 the interaction of own-page location reuse, date facts and network retries.

@@ -2,6 +2,44 @@
 
 ## Progress
 
+**Stopped at MA-14 on a803e32cd15c12cf755634db5627b9664bbf27f9.**
+[API 52660247559, accounts 162966490215](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52660247559/job/162966490215)
+failed API suites and fresh schema migrations. [Surefire 18204690323](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52660247559/artifacts/18204690323)
+has 387 tests, one failure, no errors or skips. The connected Worker and
+production Worker checks were skipped by the workflow.
+[Web 52660247600](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52660247600)
+passed preview and release-gate-probe. [Crawler 52660247569](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52660247569)
+passed all six jobs including store 162966490165. Sample 162966490151
+passed TestCompanyLadderCost/ReextractWithVectors in 7.35 s. No workaround.
+
+The independent reference accounts for the broad page misses on this
+runner. It does not cover the full MA-14 increment in
+`meaningStaysWithinItsLimitsForTwentyThousandJobs`. Off took
+522, 515, 533, 536, 573, 568 ms. On took 576, 572, 584, 592, 610, 589 ms.
+Fastest on minus fastest off = 572 − 515 = 57 ms. Four of six paired
+differences also exceed 50.659 ms. The refresh runs outside the timer.
+The measured increment is in the combined page path. These measurements
+cannot isolate SQL, transfer, Java scoring or transient contention within it.
+No new baseline, changed statistic, product fix or rerun. A fully green
+commit and both connected checks remain open.
+
+| Gate | Raw ms (median, single or fastest difference) | Reference ms | Factor | Limit ms (rounded here only) |
+|---|---:|---:|---:|---:|
+| Ready 100k | 1674 | 56.219694 | 1.27860 | ≤1917.898 and <3835.797 |
+| Ordinary 100k, 17 | 3137 | 56.238191 | 1.27902 | <3837.059 |
+| Ordinary 100k, 2065 | 3434 | 56.231364 | 1.27886 | <3836.593 |
+| Ordinary / ready 20k | 554 / 324 | 55.902264 | 1.27138 | <1017.104 |
+| Meaning | +16 | 55.855532 | 1.27032 | <127.032 |
+| Roles | +14 | 55.691708 | 1.26659 | ≤31.665 |
+| Combined | +57 | 55.686448 | 1.26647 | ≤50.659 |
+| Judge pages 1 / 16 | +5 / 0 | 55.807680 | 1.26923 | ≤25.385 |
+
+Factor-one control 18 ms, delayed 827 ms rejected. Memory passed unchanged
+at 9.7 MB initially, 14.08 after replacements, 33.99 and 34.07 with reload
+and snapshots, 11.3 at the end. The web and crawler documentation updates
+triggered the independent path filters. No product, workflow, dependency,
+migration or seed edits.
+
 2026-12-30 · Search timing calibration, MA-9 and MA-12 through MA-15.
 Started at 8458a83c. Build and test only via push-triggered Actions.
 Use `gh run watch <numeric ID> --interval 30 --exit-status` and the API
@@ -43,7 +81,7 @@ The third would pass the four timing comparisons. Neither was rerun.
 - 2a2138cdf32e912806c04f464e8dea7e4bab0db6, accounts 162961378326,
   Surefire 18203810956. At factor one all four misses surfaced together.
   Ready 1666, ordinary 3086.5 and 3327, combined +42. Both judge pages
-  still ran. Control 19 and delayed 827 ms. Enable scaling on the next push.
+  still ran. Control 19 and delayed 827 ms. Scaling enabled in a803e32c.
 
 The first two independent reference medians differ by 1.46×. Ready search
 differed by 1.59× (1631.5 vs 1029), ordinary by 1.49× (2945.5 vs 1979)
