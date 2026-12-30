@@ -6,7 +6,7 @@ Five separate two-parent merges on `task/after-dates-join` from `task/dates-fina
 
 ## Merge decisions
 
-1. City names (`af9194ef`). Kept both trace sections. Closed the base pagination loop and test before appending the city search test with its own closing braces. The API change is confined to JudgeFacts aliases.
+1. City names (`af9194ef`). Kept both trace sections. Closed the base pagination loop and test before appending the city search test with its own closing braces. The API change is confined to JudgeFacts aliases. The final diff excludes the assumed e6data.com exception from the city branch to preserve the original seed test. The city search test also checks the same job without locations.
 2. Partial detail review (`b2455550`). Clean merge of the repeated sitemap guard and SuccessFactors and Zoho coverage.
 3. Phenom reorder (`abb3620a`). Kept both trace sections. The boundary retry queue merged cleanly.
 4. Oracle office check (`0c88c97b`). Clean merge. The integration test file retains the original inline decision and checks the new helper with region against it. No Oracle reader changes.
@@ -22,7 +22,7 @@ Five separate two-parent merges on `task/after-dates-join` from `task/dates-fina
 
 ## Files relative to the base
 
-46 paths. City names includes the two new integration tests in its filter and store test files. Oracle includes the original inline check.
+45 paths. City names includes the two new integration tests in its filter and store test files. Oracle includes the original inline check.
 
 ### city-names · `d1f0bb3c`
 
@@ -35,7 +35,6 @@ Five separate two-parent merges on `task/after-dates-join` from `task/dates-fina
 - `crawler/internal/filter/city_names_test.go`
 - `crawler/internal/filter/city_parity_test.go`
 - `crawler/internal/filter/location.go`
-- `crawler/internal/seed/company_names_test.go`
 - `crawler/internal/store/apply.go`
 - `crawler/internal/store/location_crawl_test.go`
 - `crawler/internal/store/store.go`

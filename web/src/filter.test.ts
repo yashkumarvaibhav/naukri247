@@ -238,6 +238,7 @@ test("secondary facts share calendar order across pages, including literal prefi
 test("city search accepts new locations from the feed", () => {
   const job = { ...fixture.jobs[0]!, company: "Fablequartz", locations: ["Thrissur", "Pimpri-Chinchwad"] };
   for (const text of ["thrissur", "Pimpri-Chinchwad"]) {
+    assert.equal(queryJobs([{ ...job, locations: [] }], emptyQuery({ text })).total, 0);
     assert.equal(queryJobs([job], emptyQuery({ text })).total, 1);
   }
 });
