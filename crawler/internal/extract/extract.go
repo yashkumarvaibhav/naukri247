@@ -80,7 +80,9 @@ func Run(in Input) Result {
 	r.ViaAgency, r.AgencyConfidence = agency(text)
 	r.StartDate = firstDate(text, startRe)
 	if in.ApplyBy != nil {
-		r.ApplyBy, r.closingSource = in.ApplyBy, "jsonld.validThrough"
+		if (in.PostedAt == nil || !in.ApplyBy.Before(IndiaDay(*in.PostedAt))) && !in.ApplyBy.After(IndiaDay(time.Now()).AddDate(2, 0, 0)) {
+			r.ApplyBy, r.closingSource = in.ApplyBy, "jsonld.validThrough"
+		}
 	} else if !in.SharedApply {
 		r.ApplyBy, r.closingSource = closingDate(text, in.PostedAt, time.Now()), "rules"
 	}

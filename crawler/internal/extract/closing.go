@@ -8,10 +8,17 @@ import (
 	"time"
 )
 
+const rolePhrase = `this\s+(?:job|position|opening|role|vacancy|posting)\b`
+
 var (
-	closingLabel   = regexp.MustCompile(`(?i)\b(?:apply\s+(?:by|before)|last\s+date(?:\s+(?:to\s+apply|for\s+applications?))?|applications?\s+deadline|(?:applications?\s+)?clos(?:e|es)(?:\s+on)?|closing\s+date|valid\s+through)\b[ \t]*[:–—-]?\s*`)
-	foreignClosing = regexp.MustCompile(`(?i)\b(?:(?:financial|fiscal)\s+year|event|project|contract|registration|webinar|conference|tender|offer|visa|(?:other|another|all|related|similar|different)\s+(?:jobs?|roles?|vacanc(?:y|ies)|positions?|openings?)|careers?\s+(?:page|site|portal)|(?:hiring|recruitment|campus)\s+drive)\b`)
-	thisJob        = regexp.MustCompile(`(?i)\bthis\s+(?:job|position|opening|role|vacancy)\b`)
+	closingLabel = regexp.MustCompile(`(?i)\b(?:apply\s+(?:by|before)|last\s+date(?:\s+(?:to\s+apply|for\s+applications?))?|` +
+		`applications?\s+deadline|deadline\s+for\s+applications?|applications?(?:\s+for\s+` + rolePhrase + `)?\s+closes?(?:\s+on)?|` +
+		`closes\s+on|closing\s+date|valid\s+through)\b(?:\s+for\s+` + rolePhrase + `)?[ \t]*[:–—-]?\s*`)
+	foreignClosing = regexp.MustCompile(`(?i)\b(?:(?:financial|fiscal)\s+year|event|project|contract|registration|webinar|conference|tender|offer|visa|job\s+fair|` +
+		`(?:other|another|all|related|similar|different|multiple)\s+(?:jobs?|roles?|vacanc(?:y|ies)|positions?|openings?|postings?)|` +
+		`careers?\s+(?:page|site|portal)|(?:hiring|recruitment|campus|placement)\s+drive)\b`)
+	thisJob      = regexp.MustCompile(`(?i)\b` + rolePhrase)
+	dateFragment = regexp.MustCompile(`^(?:[./-]\d|\d)`)
 	// Capture all three tokens so a numeric witness must use both the
 	// same separator and the same year width as the deadline.
 	numberDate = regexp.MustCompile(`\b(\d{1,2})([./-])(\d{1,2})([./-])(20\d\d|\d\d)\b`)
@@ -27,14 +34,29 @@ func IndiaDay(stamp time.Time) time.Time {
 
 func closingDate(text string, posted *time.Time, now time.Time) *time.Time {
 	var latest *time.Time
-	for _, span := range closingLabel.FindAllStringIndex(text, -1) {
-		before := text[max(0, span[0]-120):span[0]]
-		if foreignClosing.MatchString(before) && !thisJob.MatchString(before) {
+	// Bound work on long lists masquerading as a single description.
+	labels := closingLabel.FindAllStringIndex(text, 33)
+	if len(labels) > 32 {
+		return nil
+	}
+	var orders map[string]int
+	for _, span := range labels {
+		before := text[max(0, span[0]-160):span[1]]
+		if own := thisJob.FindAllStringIndex(before, -1); len(own) > 0 {
+			before = before[own[len(own)-1][1]:]
+		}
+		if foreignClosing.MatchString(before) {
 			continue
 		}
 		raw := text[span[1]:]
-		d, n := readClosing(raw, text)
+		d, n := readClosing(raw, text, &orders)
+		if dateFragment.MatchString(raw[n:]) {
+			return nil
+		}
 		if n == 0 {
+			if strings.TrimSpace(raw) == "" {
+				return nil
+			}
 			continue
 		}
 		after := raw[n:min(len(raw), n+70)]
@@ -58,7 +80,7 @@ func closingDate(text string, posted *time.Time, now time.Time) *time.Time {
 	return latest
 }
 
-func readClosing(raw, text string) (time.Time, int) {
+func readClosing(raw, text string, orders *map[string]int) (time.Time, int) {
 	if iso := isoClosing.FindString(raw); iso != "" {
 		d, _ := time.Parse(time.DateOnly, iso)
 		return d, len(iso)
@@ -100,22 +122,40 @@ func readClosing(raw, text string) (time.Time, int) {
 	if b.IsZero() {
 		return a, len(m[0])
 	}
-	var dayFirst, monthFirst bool
-	for _, other := range numberDate.FindAllStringSubmatch(text, -1) {
-		if other[2] != m[2] || other[4] != m[4] || len(other[5]) != len(m[5]) {
-			continue
-		}
-		x, y := numericChoices(other)
-		dayFirst = dayFirst || !x.IsZero() && y.IsZero()
-		monthFirst = monthFirst || !y.IsZero() && x.IsZero()
+	if *orders == nil {
+		*orders = numericOrders(text)
 	}
-	if dayFirst == monthFirst {
+	switch (*orders)[orderKey(m)] {
+	case 1:
+		return a, len(m[0])
+	case 2:
+		return b, len(m[0])
+	default:
 		return time.Time{}, len(m[0])
 	}
-	if dayFirst {
-		return a, len(m[0])
+}
+
+func orderKey(m []string) string {
+	return m[2] + strconv.Itoa(len(m[5]))
+}
+
+// A valid witness permits exactly one order. Combining opposing witnesses
+// yields 3, which is as inconclusive as no evidence at all.
+func numericOrders(text string) map[string]int {
+	orders := make(map[string]int)
+	for _, m := range numberDate.FindAllStringSubmatch(text, -1) {
+		if m[2] != m[4] {
+			continue
+		}
+		x, y := numericChoices(m)
+		switch {
+		case !x.IsZero() && y.IsZero():
+			orders[orderKey(m)] |= 1
+		case !y.IsZero() && x.IsZero():
+			orders[orderKey(m)] |= 2
+		}
 	}
-	return b, len(m[0])
+	return orders
 }
 
 func numericChoices(m []string) (time.Time, time.Time) {
@@ -139,6 +179,9 @@ func closingCalendar(day, month int, year string) time.Time {
 // StoredClosing refreshes text evidence only. A date without provenance
 // may have come from an employer field and is not safe to overwrite.
 func StoredClosing(text string, details []byte, posted, current *time.Time, shared bool) (*time.Time, []byte, error) {
+	if text == "" || shared {
+		return current, details, nil
+	}
 	var prior struct {
 		ApplyBy    *strFact `json:"apply_by"`
 		Incomplete bool     `json:"closing_incomplete"`
@@ -146,7 +189,8 @@ func StoredClosing(text string, details []byte, posted, current *time.Time, shar
 	if err := json.Unmarshal(details, &prior); err != nil {
 		return nil, nil, err
 	}
-	if text == "" || shared || prior.Incomplete || prior.ApplyBy != nil && prior.ApplyBy.Source != "rules" || current != nil && prior.ApplyBy == nil {
+	if prior.Incomplete || (prior.ApplyBy != nil && prior.ApplyBy.Source != "rules") ||
+		(current != nil && prior.ApplyBy == nil) {
 		return current, details, nil
 	}
 	d := closingDate(text, posted, time.Now())

@@ -36,11 +36,12 @@ func TestReextractClosingDay(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireWriterState(t, s, `SELECT count(*)=3 FROM jobs.published_matching_jobs`)
+	requireWriterState(t, s, `SELECT count(*)=2 FROM jobs.jobs WHERE apply_by IS NULL`)
 	if _, err := s.Reextract(ctx, false, false, 10); err != nil {
 		t.Fatal(err)
 	}
-	requireWriterState(t, s, `SELECT count(*)=3 AND bool_and(j.apply_by IS NOT NULL AND j.apply_by=s.apply_by
-		AND j.details->'apply_by'->>'value'=j.apply_by::text AND
+	requireWriterState(t, s, `SELECT count(*)=3 AND bool_and(j.apply_by IS NOT NULL AND j.apply_by IS NOT DISTINCT FROM s.apply_by
+		AND j.details->'apply_by'->>'value' IS NOT DISTINCT FROM j.apply_by::text AND
 		j.apply_by=(now() AT TIME ZONE 'Asia/Kolkata')::date - CASE WHEN j.apply_url LIKE '%/2' THEN 1 ELSE 0 END)
 		FROM jobs.jobs j JOIN jobs.job_search s ON s.job_id=j.id`)
 	requireWriterState(t, s, `SELECT count(*)=2 AND bool_and(j.apply_url NOT LIKE '%/2')

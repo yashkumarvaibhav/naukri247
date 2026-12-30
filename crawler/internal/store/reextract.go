@@ -292,7 +292,7 @@ func (s *Store) previewReextract(ctx context.Context, started time.Time, batchSi
 		rows, err := tx.Query(ctx, `
 			SELECT j.id, j.company_id, COALESCE((to_jsonb(j)->>'extraction_version')::integer, 0),
 			       j.title, j.job_type, j.description, j.details, j.fresher_friendly,
-			       j.experience_min, j.experience_max,j.posted_at,j.apply_by,
+			       j.experience_min, j.experience_max, j.posted_at, j.apply_by,
 			       EXISTS (SELECT 1 FROM jobs.job_sources src WHERE src.job_id=j.id AND src.apply_url_norm=''),
 			       EXISTS (SELECT 1 FROM jobs.published_jobs p WHERE p.id = j.id)
 			FROM jobs.jobs j WHERE j.id > $1 ORDER BY j.id LIMIT $2`, lastID, batchSize)
@@ -342,7 +342,7 @@ func (s *Store) writeReextractBatch(ctx context.Context, lastID int64, size int,
 	}
 	rows, err := tx.Query(ctx, `
 		SELECT id, company_id, extraction_version, title, job_type, description, details, fresher_friendly,
-		       experience_min, experience_max,posted_at,apply_by,
+		       experience_min, experience_max, posted_at, apply_by,
 		       EXISTS (SELECT 1 FROM jobs.job_sources src WHERE src.job_id=j.id AND src.apply_url_norm=''), false
 		FROM jobs.jobs j WHERE id > $1 AND extraction_version <= $2 ORDER BY id LIMIT $3 FOR UPDATE`,
 		lastID, extract.Version, size)

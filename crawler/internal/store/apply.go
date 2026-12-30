@@ -1,9 +1,9 @@
 package store
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -129,7 +129,7 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 	for i := range in.Postings {
 		p := &in.Postings[i]
 		p.resolveSource(in.Platform, existing[p.SourceJobID], now)
-		if in.Truncated && p.HasPlain && p.ExtractionVersion > 0 {
+		if in.Truncated && p.ExtractionVersion > 0 && (p.HasPlain || p.ApplyBy != nil) {
 			old := existing[p.SourceJobID]
 			p.ApplyBy = old.ApplyBy
 			p.Details, err = extract.IncompleteClosing(p.Details, old.Details)
@@ -212,7 +212,7 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 		}
 		if dupID != 0 {
 			touched[dupID] = true
-			if err := s.attach(ctx, tx, in.BoardID, dupID, p, cities, in.Ladder); err != nil {
+			if err := s.attach(ctx, tx, in.BoardID, dupID, p, cities, in.Ladder, in.Truncated); err != nil {
 				return ApplyResult{}, err
 			}
 			res.Updated++
@@ -360,7 +360,7 @@ func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]exis
 		SELECT s.id, j.company_id, s.source_job_id, s.job_id, s.missed_runs,
 		       CASE WHEN NOT s.scope_geo THEN s.content_hash END, s.list_signature,
 		       s.requisition_id, s.apply_url_norm, s.apply_url,COALESCE(s.source_title,''),s.source_posted_at,s.source_locations,
-		       j.title,j.apply_by, j.posted_at,coalesce(s.date_fact,ls.fact),coalesce(j.date_fact,lj.fact),j.first_seen_at, j.extraction_version, j.description, j.description_hash, j.details,
+		       j.title, j.apply_by, j.posted_at,coalesce(s.date_fact,ls.fact),coalesce(j.date_fact,lj.fact),j.first_seen_at, j.extraction_version, j.description, j.description_hash, j.details,
 		       COALESCE((SELECT array_agg(skill_id ORDER BY skill_id) FROM jobs.job_skills js WHERE js.job_id = j.id), '{}')
 		FROM jobs.job_sources s
 		JOIN jobs.jobs j ON j.id = s.job_id
@@ -408,6 +408,20 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 			p.ExpMin, p.ExpMax = facts.Min, facts.Max
 			p.Fresher, p.Seniority, p.Details = facts.Fresher, facts.Seniority, facts.Details
 		}
+	}
+	// The canonical posting day can survive a missing source date.
+	if p.ApplyBy != nil && p.PostedAt != nil && p.ApplyBy.Before(extract.IndiaDay(*p.PostedAt)) {
+		p.ApplyBy = nil
+		var d map[string]json.RawMessage
+		if err := json.Unmarshal(p.Details, &d); err != nil {
+			return false, err
+		}
+		delete(d, "apply_by")
+		raw, err := json.Marshal(d)
+		if err != nil {
+			return false, err
+		}
+		p.Details = raw
 	}
 	previous := extract.StoredSuggestion(ex.Details)
 	if err := calibratePosting(&p, ladder, ex.CompanyID, ex.Desc, previous); err != nil {
@@ -593,7 +607,7 @@ func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posti
 	return jobID, writeSearch(ctx, tx, &writes, jobID, p, p.Locations, skillIDs, cities)
 }
 
-func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Posting, cities map[string]int16, ladder *extract.CompanyLadder) error {
+func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Posting, cities map[string]int16, ladder *extract.CompanyLadder, truncated bool) error {
 	desc, descHash, skillIDs := s.materialize(p, nil)
 	sum := hashPosting(p, descHash, skillIDs)
 	var curLocs, curCodes []string
@@ -651,7 +665,13 @@ func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p P
 			return errors.New("stored extraction version is newer than this crawler")
 		}
 		curTitle = normalize.StoredTitle(curTitle, curVersion)
-		facts, err := reextractPosting(curTitle, curType, desc, curDetails, current, deadline, p.ApplyNorm == "" || bytes.Contains(p.Details, []byte(`"closing_incomplete"`)))
+		if truncated {
+			curDetails, err = extract.IncompleteClosing(curDetails, curDetails)
+			if err != nil {
+				return err
+			}
+		}
+		facts, err := reextractPosting(curTitle, curType, desc, curDetails, current, deadline, p.ApplyNorm == "")
 		if err != nil {
 			return err
 		}
