@@ -21,7 +21,8 @@ NONE = ROLES.index("none")
 GAP = .15
 LINE = .2
 TECHNICAL_CUTOFF = 1.90
-ROLE_CUTOFF = .46
+# The owner chose 0.20 to retain more technical jobs after reviewing losses on the live snapshot.
+ROLE_CUTOFF = .20
 SHUFFLES = (3, 13, 23, 33)
 
 
@@ -278,25 +279,11 @@ def cross_validate(seed, groups, x, labels, low, source, compare_baseline):
 
 
 def compare(seed, scores, z, x, labels, source):
-    for cutoff in sorted({.20, .25, .30, .35, .40, .45, ROLE_CUTOFF, .47, .50, .52, .55}):
+    for cutoff in (ROLE_CUTOFF, .25, .30, .35, .40, .45, .46, .47, .50, .52, .55):
         print("seed", seed, "role cutoff", cutoff)
         candidate = scores.copy()
         leads = combine(candidate, x, z, cutoff)
         summarize(source, labels, candidate, leads[0])
-
-
-def select_cutoff(predictions, x, labels):
-    # Try hundredths in order and keep the most returns satisfying the floor
-    # for the combined hidden population in every company shuffle.
-    components = [(lead(scores), z) for scores, z in predictions]
-    for tick in range(20, 101):
-        for raw, z in components:
-            picks = x.hidden & ~x.empty & ((raw >= tick / 100) | (z >= TECHNICAL_CUTOFF))
-            if not picks.any() or np.mean(labels[picks] != NONE) < .95:
-                break
-        else:
-            return tick / 100
-    raise ValueError("no role cutoff meets 95% on every shuffle")
 
 
 def main():
@@ -309,19 +296,12 @@ def main():
     jobs, x, labels, groups = read_data(args.input)
     source = np.array([j["source"] for j in jobs])
     low = np.array([j["sure"] == "low" for j in jobs])
-    predictions = []
     for seed in SHUFFLES if args.shuffles else SHUFFLES[:1]:
         scores, z = cross_validate(seed, groups, x, labels, low, source,
                                    args.baseline and seed == SHUFFLES[0])
         compare(seed, scores, z, x, labels, source)
-        predictions.append((scores, z))
-    if args.shuffles:
-        selected = select_cutoff(predictions, x, labels)
-        print("selected role cutoff", selected)
-        if selected != ROLE_CUTOFF:
-            raise ValueError("review the changed cutoff before exporting")
-    scores, z = predictions[0]
-    leads = combine(scores, x, z, ROLE_CUTOFF)
+        if seed == SHUFFLES[0]:
+            leads = combine(scores, x, z, ROLE_CUTOFF)
 
     train = np.arange(len(jobs))
     table = fit_roles(x, train, labels, 2., .7, 1.)

@@ -146,7 +146,7 @@ func TestContract(t *testing.T) {
 	if len(data) >= 1_000_000 {
 		t.Fatal("role table too large")
 	}
-	if f.RoleCutoff != 0.46 || f.Technical.Cutoff != 1.90 {
+	if f.RoleCutoff != 0.2 || f.Technical.Cutoff != 1.90 {
 		t.Fatal("unexpected role or technical cutoff")
 	}
 	missing := f
@@ -258,7 +258,7 @@ func TestTechnicalLead(t *testing.T) {
 func TestCombinedLead(t *testing.T) {
 	table := Table{
 		base: make([]float64, len(columns)), dense: make([][Dimensions]float64, len(columns)),
-		gap: 0.15, roleCutoff: 0.46,
+		gap: 0.15, roleCutoff: 0.2,
 		technical: &technicalFit{Vector: make([]float64, Dimensions), Cutoff: 1.90},
 	}
 	body, empty := "Example duties", ""
@@ -268,11 +268,13 @@ func TestCombinedLead(t *testing.T) {
 		role, logit, want float64
 		qualifies         bool
 	}{
-		{"role boundary", &body, 0.46, -2, 0.2, true},
+		{"role boundary", &body, 0.2, -2, 0.2, true},
+		{"just below role boundary", &body, math.Nextafter(0.2, 0), -2, math.Nextafter(0.2, 0), false},
+		{"role only", &body, 0.32, 1.8, 0.32, true},
 		{"technical boundary", &body, -0.4, 1.90, 0.2, true},
-		{"role stronger", &body, 0.76, 2.9, 0.50, true},
-		{"technical stronger", &body, 0.56, 3.9, 0.40, true},
-		{"both below", &body, 0.45, 1.85, 0.195, false},
+		{"role stronger", &body, 0.76, 2.9, 0.76, true},
+		{"technical stronger", &body, 0.30, 3.9, 0.40, true},
+		{"both below", &body, 0.19, 1.85, 0.195, false},
 		{"missing text", &empty, 0.95, 9, -1, false},
 		{"shown", nil, 0.48, 9, 0.48, true},
 	} {

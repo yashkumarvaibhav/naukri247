@@ -15,11 +15,11 @@ python3 -u crawler/tools/roles/fit.py "$D/input" out/release --shuffles
 ```
 
 With `--shuffles`, fit five company folds for each of seeds 3, 13, 23 and 33.
-Compare role lines on the same held-out scores, keeping the technical cutoff
-at 1.90. Scan hundredths from 0.20 through 1.00. Pick the first line with at
-least 95% precision across the hidden sources in **each** shuffle. Stop if the
-choice differs from the reviewed table setting. Without that flag, reproduce
-the seed 3 export using the reviewed settings. Optional `--baseline` also fits
+Compare several role cutoffs, including the former 0.46, for reporting only.
+The owner fixed the role cutoff at 0.20 to retain more technical jobs after
+reviewing the live snapshot. The technical cutoff stays at 1.90. Without
+`--shuffles`, run only seed 3. Both modes export seed 3 predictions and
+refit the table on all jobs. Optional `--baseline` also fits
 the original ridge recipe on seed 3.
 
 - Predict the single main label by centered ridge regression with penalty 1.
@@ -36,7 +36,7 @@ the original ridge recipe on seed 3.
   the word multiplier into the coefficients. Title and body token keys are
   the first eight SHA-256 bytes as lowercase hex.
 - On unsure jobs let raw be the best real score minus the role model's own
-  none score. Use `role = 0.2 + (raw - 0.46)` and
+  none score. Use `role = raw` and
   `technical = 0.2 + (logit - 1.90) / 10`. Take the maximum, then set none
   to best real score minus that lead. Return the lead directly so an exact
   boundary is inclusive. Empty or undecodable descriptions force a lead of
@@ -54,7 +54,7 @@ Fixtures are generated independently from invented inputs and the reloaded
 JSON. Run builds and tests only in Actions. See the
 [results and rollback](../../../docs/reports/role-table.md).
 
-The 721,628-byte fit has 9,280 description keys. To identify a stored version,
+The 721,627-byte fit has 9,280 description keys. To identify a stored version,
 compare `jobs.job_roles.table_version` with the SHA-256 of the exact JSON bytes,
 including whitespace. Restore the matching binary when reverting the fit.
 

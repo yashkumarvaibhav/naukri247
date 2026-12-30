@@ -1307,9 +1307,10 @@ provide a bounded re-extraction plan for previously stored listings.
     Use the unit vector, distinct lowercase title tokens and adjacent pairs, distinct skills
     from required, preferred and duties, and CR-6 labels. For unsure jobs only, take
     the larger of the role and technical leads. Use the original best real role minus
-    its own `none` score with 0.46 mapped to 0.2. The technical model uses the vector
+    its own `none` score directly. The fixed role cutoff is 0.2. The technical model uses the vector
     and distinct words from the first 6,000 description characters with 1.90 mapped
-    to 0.2. Set `none` to best real minus the combined lead. Missing or corrupt text
+    to 0.2. Either cutoff qualifies at equality for the CR-6 lead check. Neither changes
+    MA-12 vector readiness or MA-14 level scoring. Set `none` to best real minus the combined lead. Missing or corrupt text
     blocks both routes. Ordinary jobs keep the raw role scores.
     See [the fit and rollback](reports/role-table.md) and [original contract](reports/role-labels.md).
     Retain the best two when their scores differ by less than the fitted gap, otherwise the first.

@@ -2,25 +2,24 @@
 
 ## Progress
 
-- Follow-up on `task/role-table-1230` from `b9192313`. The owner's review identified existing returns lost by the technical-only fit. No live access in this work.
-- Completed four company shuffles and chose the additive decision below. Trainer and comparison in `57843883`. Delivered the new table, CSV and synthetic fixtures. The push runs both task workflows. No deployment, merge or live assessment.
+- Refitted seed 3 from `405625f6` with the owner's fixed role cutoff. Regenerated both synthetic fixtures and delivered the table and CSV. No live access, merge or deployment.
 
 ## Combined decision
 
-**Use the technical fit at 1.90 or the existing branch role fit at 0.46.**
-The role margin is the strongest real role minus the original `none`, before any technical adjustment. Map the role cutoff to the database scale by subtracting 0.26. The technical margin stays at 0.2 + (logit − 1.90) / 10. With text, the larger margin becomes the single lead for an unsure job. Without decoded text, lead is −1 regardless of either score. Ordinary jobs keep their original scores and lead. Only the unsure `none` column moves, preserving real-role ordering and the 0.15 gap rule. No switch, safety, level or SQL changes.
+**Use the technical fit at 1.90 or the role fit at 0.20.**
+The role margin is the strongest real role minus the original `none`, before any technical adjustment. The role margin is already on the database scale. The technical margin stays at 0.2 + (logit − 1.90) / 10. With text, the larger margin becomes the single lead for an unsure job. Without decoded text, lead is −1 regardless of either score. Ordinary jobs keep their original scores and lead. Only the unsure `none` column moves, preserving real-role ordering and the 0.15 gap rule. No switch, safety, level or SQL changes.
 
 ### Selection and tradeoff
 
 The comparison uses 955 hidden jobs (493 technical and 462 other) and 2,499 shown jobs. We held each of 788 normalized company names together across all sources, with the original permutation and the three sensitivity seeds. Each fold refits both models and vocabularies. Every label, including low confidence, counts in evaluation. Only the role threshold changes within a shuffle. The published model is then fitted on all rows.
 
-None of 0.20, 0.25 or 0.30 reached 95% precision across all hidden jobs in any shuffle. Extended the search in 0.01 steps, taking the lowest threshold that meets the aggregate floor on **each** shuffle. This maximizes returns among passing lines. Precision can decrease at a higher line if the jobs removed are technical. The full scan found 0.46 first. Comparing 0.45 with 0.46 over all four partitions, 0.45 found two additional technical jobs at a cost of six additional errors. At 0.45 seeds 23 and 33 fell short. At 0.47 the lowest precision was exactly 95% with fewer finds.
+Previously, 0.46 was the lowest hundredth giving at least 95% combined hidden precision in every shuffle. The owner scored 10,834 hidden jobs and found that 0.46 would lose 196 currently visible jobs, most of those reviewed technical, and add 551. At 0.20 the estimated losses fall to 92 and additions rise to about 630. The owner accepted lower precision to keep more technical jobs. These snapshot counts come from the owner.
 
-With **0.46** the four all-hidden precisions range from 95.08% to 96.91%. Seed 3 gains 24 technical and 7 wrong returns over technical only, including 9 technical and 4 wrong on hidden-new. On the incremental picks alone, 24/31 (77.42%) are technical, including 9/13 on hidden-new. The 95% floor applies to the union across sources. In particular hidden-b2 falls to 90.54% on seed 33. The primary false-positive rate is now 11/462 (2.38%), above the earlier technical-only target of about 1%. The seed 3 shown main count stays at 1,840/2,499. Shown main counts on 13, 23 and 33 are 1,815, 1,822 and 1,796 respectively.
+Seed 3 at 0.20 returned **365** hidden jobs, **338 technical and 27 other** (92.60% precision). Compared with 0.46 this adds 49 technical and 16 other jobs. The false-positive rate is 27/462 (5.84%). Shown main accuracy stays at 1,840/2,499. The other seeds and technical-only baseline below come from the prior comparison at `405625f6`. The trainer no longer selects a cutoff.
 
 ### Found / wrong / precision
 
-Each cell counts technical jobs returned, other jobs returned, then the fraction of returns that are technical. The pooled rows count four predictions per job and are descriptive only. These are selection results, not an independent estimate. In particular no offline result establishes how many of the 274 previously lost live jobs come back.
+Each cell counts technical jobs returned, other jobs returned, then the fraction of returns that are technical. The pooled rows count four predictions per job and are descriptive only. These company folds do not measure live retention.
 
 | Seed | Role cutoff | hidden-new | hidden-b1 | hidden-b2 | All hidden |
 |---|---:|---:|---:|---:|---:|
@@ -57,33 +56,36 @@ Each cell counts technical jobs returned, other jobs returned, then the fraction
 
 ## Reproduction and files
 
-Run from the repository root with the [recipe environment](../../crawler/tools/roles/README.md). Each exploratory process used one BLAS thread. At most four ran together under separate 700,000 KiB address-space limits. The full command below runs sequentially. The seed 3 command produces the same output set without the three sensitivity fits.
+Run from the repository root with the [recipe environment](../../crawler/tools/roles/README.md).
 
 ```bash
 D=/home/yashkumarvaibhav/Desktop/IIITD/JobSearchEngine/research/relevance/role-table-1230
-python3 -u crawler/tools/roles/fit.py "$D/input" out/release --shuffles
-python3 -u crawler/tools/roles/fit.py "$D/input" out/primary
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+export PYTHONDONTWRITEBYTECODE=1 TMPDIR="$PWD"
+ulimit -v 1850000
+python3 -u crawler/tools/roles/fit.py "$D/input" out/primary >fit.log
+git show 405625f6:crawler/internal/roles/role-table.json | sed 's/"role_cutoff":0.46/"role_cutoff":0.2/' | cmp - out/primary/role-table.json
 cp out/primary/role-table.json crawler/internal/roles/
 cp out/primary/{role,lead}-parity.json crawler/internal/roles/testdata/
 cp out/primary/{cv.csv,role-table.json} "$D/out/"
 ```
 
-The CSV holds one seed 3 out-of-fold prediction per job in input order. Its columns are `id,lead,decision,technical,role`. A 1 means the unrounded lead reaches 0.2. On unsure rows the component columns are on that same scale. Add 0.26 to the role column to recover the original role margin. On shown rows the lead and role columns both contain the unadjusted role margin. The technical column is for analysis only. The all-row fit in JSON has the same two sets of coefficients as the earlier branch fit plus `role_cutoff`.
+The CSV holds one seed 3 out-of-fold prediction per job in input order. Its columns are `id,lead,decision,technical,role`. A 1 means the unrounded lead reaches 0.2. On unsure rows the component columns are on that same scale. The role column contains the original role margin. On shown rows the lead and role columns both contain the unadjusted role margin. The technical column is for analysis only. The all-row fit in JSON has the same two sets of coefficients as the earlier branch fit plus `role_cutoff`.
 
-The primary fit took 65.69 seconds with 450,852 KiB peak RSS. The CSV contains 3,454 unique IDs. Comparing the two JSON objects, only the new `role_cutoff` key differs from `b9192313`.
+Matched all 3,454 unique CSV IDs to input labels in order and counted hidden decisions independently. The JSON object comparison found only `role_cutoff` changed. Replacing that single literal in the original bytes reproduced the entire new file byte for byte (Python bytes comparison, equivalent command above). All learned values and the ordinary parity file are identical.
 
 | Artifact | SHA-256 |
 |---|---|
-| role-table.json (721,628 bytes) | `54c6a9e540bc8fb3e36daaa0a10fee17a7443dd2d2677282ccf5b229c30b3c89` |
-| cv.csv (outside Git) | `70e86ebbcfeed329c3253fba5c1d42c89d3d06131627eaa153fcc1b087b0a16f` |
+| role-table.json (721,627 bytes) | `b6cd00665b6c571804104b4e37cd0f770a4d580e44bf32f12a23c353ac18cbc2` |
+| cv.csv (outside Git) | `119b0e072766d21e5295f71ec828a6df5a55dd23b3f4f88fdf98917f56143c00` |
 | role-parity.json | `1adb50800c8e74daca54441a899239e22f1e42246aa19226907df867632b030a` |
-| lead-parity.json | `d583f6753c352b9fbbcdb69e3d5f0e2a551ab875f4d94db4e5d48be97231ae52` |
+| lead-parity.json | `c340cd3b9b9210e4ca2964999729beddbfc5daec0c97723177dc1d9eddea7af5` |
 
 ## Actions measurements
 
 The existing Actions samples job measures the full 40,000-job refresh and unchanged repeat with two Go cores, counting allocations and sampling heap every 50 ms. This excludes PostgreSQL memory. See the [original measurement and training history](https://github.com/yashkumarvaibhav/naukri247/blob/b91923135e54ff8729ce4322e54332479c35046c/docs/reports/role-table.md#actions-measurements) for the earlier scorer. All builds and tests run only on GitHub Actions.
 
-`TestParity` and `TestLeadParity` check 60 invented ordinary jobs and 60 invented unsure jobs, 3,840 scores, both component paths, the single lead, decisions, ordered picks and labels. The unsure fixture has 10 role-only, 10 technical-only, 10 both and 30 neither. `TestContract` pins the two cutoffs and rejects missing configuration. `TestCombinedLead` fixes both inclusive boundaries, both possible winners, neither, missing text, ordinary scoring and the second real label. `TestUnsureDescriptionScoring` uses the stored rule label when comparing against the direct scorer. The level table and its parity file are unchanged.
+`TestParity` and `TestLeadParity` check 60 invented ordinary jobs and 60 invented unsure jobs, 3,840 scores, both component paths, the single lead, decisions, ordered picks and labels. The unsure fixture has 10 role-only, 10 technical-only, 10 both and 30 neither. `TestContract` pins the two cutoffs and rejects missing configuration. `TestCombinedLead` fixes both inclusive boundaries, the float immediately below 0.20, a role-only return, both possible winners, neither, missing text, ordinary scoring and the second real label. `TestUnsureDescriptionScoring` uses the stored rule label when comparing against the direct scorer. The level table and its parity file are unchanged.
 
 ## Connected browser failure
 
@@ -93,4 +95,4 @@ At `b251b8e61954dc23a07c9860b2134bf1483fe682`, [crawler 52661239662](https://git
 
 The version is the SHA-256 of the exact JSON bytes. For an approved rollback, turn hidden-tech off and verify status. Restore the matching crawler and table together. The technical-only branch version at `b9192313` is `892e7d9c5f5e0faba236d0de926869d53bd33fb72f14f0a06a7f83db4be246ae`. The original role-only fit at `cbcfadb1` is `897feebc12d202edba61862be3c96b4836f69d89564f9ec54a70d03693eab9c6`. Run the normal unrestricted vector pass, check coverage and version, repeat for zero changes and review a preview before any separate decision to enable. No schema or API switch change is needed.
 
-The additive rule guarantees preservation of the frozen technical route for unchanged valid inputs. It cannot guarantee preservation of every return from the older role-only table. The role coefficients differ from that earlier release and the new role cutoff is higher. Before merging, the owner still needs to compare this file against the 10,834-job snapshot, particularly the 274 previously lost returns. No live data entered this work.
+The additive rule guarantees preservation of the frozen technical route for unchanged valid inputs. It cannot guarantee preservation of every return from the older role-only table. The role coefficients differ from that earlier release. The previous 0.46 table at `405625f6` has SHA-256 `54c6a9e540bc8fb3e36daaa0a10fee17a7443dd2d2677282ccf5b229c30b3c89`. The owner’s snapshot still projects 92 losses. Rollout and live verification remain separate decisions.
