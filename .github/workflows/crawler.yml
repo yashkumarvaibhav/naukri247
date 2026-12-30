@@ -9,130 +9,6 @@ on:
   pull_request:
   workflow_call:
 
-env:
-  # Every top-level test in crawler/internal/store must appear in exactly one shard.
-  # Both store jobs verify exact parity against `go test -list`.
-  # TestCompanyLadderCost takes ~140s under -race; the remaining 116 tests total ~144s.
-  STORE_SHARD_1: >-
-    TestCompanyLadderCost
-  STORE_SHARD_2: >-
-    TestAshbyFullRefreshRepairsExistingPublicationDate
-    TestCareerPageClosesOnlyComplete
-    TestCatalogActivityGrantIsAggregateOnly
-    TestCatalogActivityUsesCommittedChangesOnly
-    TestCatalogLeaseIsRunScopedAndExpires
-    TestCatalogStatusProjection
-    TestCatalogSyncPreservesRowsAndRepairsOnlyMissingOrChangedEntries
-    TestClosurePruneUsesDatabaseClockAsUpperBound
-    TestCompanyLadderCrawlAndReextract
-    TestCompanyRenamePreservesExpiryFingerprints
-    TestCoveragePlatformsDedupExpiryAndIncompleteObservations
-    TestCoverageRosterFollowsTheConfiguredSeeds
-    TestCrawlAfterReextract
-    TestCrawlControls
-    TestCrawlRefreshesCoverageFromStoredBody
-    TestDedupAndChurn
-    TestDedupedScopeAndRepeatDoNotChurn
-    TestDistinctQuillLinks
-    TestDuplicateSourceIDInOneBatch
-    TestEightfoldReconfirmsPausedWorkdayJobsWithoutDuplicates
-    TestEnterpriseConfirmation
-    TestEveryWriterOfJobTextTakesTheLock
-    TestExpiryHookAndFingerprint
-    TestExtractionSearchParityAndNoRewrite
-    TestFingerprintPurge
-    TestFormatIncludesBoardEffort
-    TestFreshExtractionMigration
-    TestFreshteamFullReadFillsNullPublicationDate
-    TestHealQuillSavedJob
-    TestHiddenJobsShowOnlyThatTheirVectorIsGone
-    TestHiddenTechDuringCrawl
-    TestHiddenTechPublication
-    TestHookRollbackAnd304AndTruncation
-    TestHousekeepPreservesLastCatalogRefresh
-    TestIndiaHRBoardsPublishAndKeepJobsOnEmptyOrInvalidPortal
-    TestInstallReadyMatchingLast
-    TestJobVectorsFollowTheJobText
-    TestJobVectorsRunFillsTheDatabase
-    TestJudgeConsumption
-    TestKekaAndZohoBoardsDedupAndExpire
-    TestKekaSentinelStaysUnknownAndRealDateFillsNull
-    TestLastCheckedBackfillIsReadOnlyThenPreservesLiveEvidence
-    TestLastCheckedTracksCompletePassesAndNewestSource
-    TestLastSourceDisappearanceStillExpires
-    TestLevelCompletionSurvivesFailure
-    TestMarkBoardFailureSetsLastError
-    TestMatchingCheckAndRepair
-    TestMatchingDeadlinesWithoutAnotherCrawl
-    TestMigrateLivesInJobsSchema
-    TestMigration018ActivatesOnlyAfterCommittedBackfill
-    TestMigrationFillsPlatformGapAfter016
-    TestMixedWorksitePreviewAndPlan
-    TestNextCrawlRespectsModeration
-    TestOpenParseFailure
-    TestOracleCountrySwitch
-    TestOracleEmptyTextAllowsExpiry
-    TestOwnPageStoredPlaces
-    TestPartialListVisibilityAndClosure
-    TestPartialPhenomConfirmsOnlyObservedSources
-    TestPartialPhenomPublication
-    TestPhenomReconfirmsPausedWorkdayJobsWithoutDuplicates
-    TestPingOrClose
-    TestPresentSourceDoesNotAccrueAbsence
-    TestPreviewLegacyTitleEvidence
-    TestPublicationHoldPlanApplyRollback
-    TestPublishedJobFacts
-    TestPublishedJobsView
-    TestQuillBoardBridge
-    TestQuillCitiesAndReplacement
-    TestQuillNearText
-    TestQuillPreviewAndCrossBoardText
-    TestQuillRefreshBefore304
-    TestQuillSharedApply
-    TestQuillTitles
-    TestRadancyReconfirmsPausedWorkdayJobsWithoutDuplicates
-    TestReadyConfirmationWritesOnlyChangedDeadlines
-    TestReadyMatchingPublication
-    TestReclassifyAndBoardEffort
-    TestReclassifyManifestsRespectPlanLimit
-    TestReclassifyPreviewAndPlan
-    TestRecruiteeCrawlClosesOnlyACompleteDocument
-    TestReextractNoSkillToSomeAndDutiesRecompute
-    TestReextractPreviewAndResume
-    TestReextractReportsDictionaryChanges
-    TestReextractUnprovenHashAndRollback
-    TestRelabelStaysPublishedAndRejectsAStaleBasis
-    TestRemoteRelabelBatchPreservesPublicationAndMetadata
-    TestRetryBoardWritesTheRun
-    TestRoleInvalidationRollsBackWithText
-    TestRoleMigrationLeavesOldReadersWorking
-    TestRoleRefresh
-    TestSaveRunRollsBackOnBoardWriteFailure
-    TestSaveRunStoresAllBoardRows
-    TestScopeUpdateUnpublishesWithoutDeleting
-    TestSkillChangesPerJob
-    TestSourceExpiryKeepsAPublishedClosure
-    TestStoredDutyDecisions
-    TestStoredImplementationWorksite
-    TestStoredJobUpdateClearsOnlyCorrectedTitles
-    TestStoredLocationRecheckedOnListing
-    TestSyncRepairsAliasOwnerOnce
-    TestTeamtailorCrawlClosesOnlyACompleteFeed
-    TestTitleBackfillKeepsListing
-    TestUpgradeFrom003PreservesRows
-    TestVectorMigrationGivesUpQuickly
-    TestVectorReaderMissesNothingUnderConcurrentWrites
-    TestVectorRevisionsAppearInCommitOrder
-    TestVectorRunStateCountsPublishedJobs
-    TestVectorViewsAreTheOnlyAPIAccess
-    TestWorkdayListSignaturePersistsIndependentlyOfJobContent
-    TestWorkdaySourcesStayVisibleFourteenDays
-    TestWorksiteHybridTitle
-    TestWorksiteJobLocation
-    TestYearChanges
-    TestZohoDetailFillsNullPublicationDate
-    TestZohoDetailRepairsEmptyDescription
-
 defaults:
   run:
     working-directory: crawler
@@ -185,25 +61,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - *setup-go
-      - &check-store-shards
-        name: Verify store shards cover every test exactly once
+      - name: Verify TestCompanyLadderCost exists
         run: |
           set -euo pipefail
-          for s in "$STORE_SHARD_1" "$STORE_SHARD_2"; do
-            [ -n "$(printf '%s' "$s" | tr -d '[:space:]')" ] || { echo "Empty store shard"; exit 1; }
-            for name in $s; do
-              [[ "$name" =~ ^(Test|Example|Fuzz)[A-Za-z0-9_]+$ ]] || { echo "Invalid store test name: $name"; exit 1; }
-            done
-          done
-          all=$(go test -list '^(Test|Example|Fuzz)' ./internal/store | grep -E '^(Test|Example|Fuzz)[A-Za-z0-9_]+$' | LC_ALL=C sort)
-          assigned=$(printf '%s\n' $STORE_SHARD_1 $STORE_SHARD_2 | sed '/^$/d' | LC_ALL=C sort)
-          dups=$(printf '%s\n' $STORE_SHARD_1 $STORE_SHARD_2 | sed '/^$/d' | LC_ALL=C sort | uniq -d)
-          if [ -n "$dups" ]; then
-            echo "Duplicate store tests across shards:"
-            echo "$dups"
-            exit 1
-          fi
-          diff -u <(printf '%s\n' "$all") <(printf '%s\n' "$assigned")
+          listed=$(go test -list '^(Test|Example|Fuzz)' ./internal/store | grep -E '^(Test|Example|Fuzz)[A-Za-z0-9_]*$' || true)
+          printf '%s\n' "$listed" | grep -Fxq 'TestCompanyLadderCost'
+          printf 'go test -list count: %s\n' "$(printf '%s\n' "$listed" | wc -l)"
       - &tune
         name: Disable durability for disposable test database
         run: |
@@ -212,13 +75,8 @@ jobs:
             -c 'ALTER SYSTEM SET synchronous_commit = off' \
             -c 'ALTER SYSTEM SET full_page_writes = off' \
             -c 'SELECT pg_reload_conf()'
-      - name: Store tests (shard 1)
-        env:
-          SHARD: ${{ env.STORE_SHARD_1 }}
-        run: |
-          set -euo pipefail
-          pattern="^($(printf '%s\n' $SHARD | sed '/^$/d' | paste -sd '|' -))$"
-          go test -timeout=25m -race -v -run "$pattern" ./internal/store
+      - name: Store tests (TestCompanyLadderCost)
+        run: go test -timeout=25m -race -v -run '^TestCompanyLadderCost$' ./internal/store
 
   store-2:
     runs-on: ubuntu-latest
@@ -228,15 +86,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - *setup-go
-      - *check-store-shards
       - *tune
-      - name: Store tests (shard 2)
-        env:
-          SHARD: ${{ env.STORE_SHARD_2 }}
-        run: |
-          set -euo pipefail
-          pattern="^($(printf '%s\n' $SHARD | sed '/^$/d' | paste -sd '|' -))$"
-          go test -timeout=25m -race -v -run "$pattern" ./internal/store
+      - name: Store tests (all except TestCompanyLadderCost)
+        run: go test -timeout=25m -race -v -skip '^TestCompanyLadderCost$' ./internal/store
 
   crawl:
     runs-on: ubuntu-latest
