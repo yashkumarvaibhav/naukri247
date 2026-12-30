@@ -36,6 +36,62 @@ list entries, no details and zero restored jobs.
 | Remote (India) - US only | Drop | Drop |
 | Remote - Worldwide, must reside in USA | Drop | Drop |
 
+### Additional failure evidence
+
+The initial fix `80a124a9` ran in [52781628676](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52781628676)
+until superseded by the tests-only push
+`a7587ec3c85c0ff876f5a2a98030337354b2913a`.
+In [52781895550, crawler / crawl 163372809243](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52781895550/job/163372809243),
+TestSharedPlaceMarkPriority at place_marks_test.go:169 reported the new
+detail second and old detail first. TestLinkPlaceMarkBudget at line 70
+reported two fresh reads on pass three. Its fake had overwritten the stored
+signature with an empty reuse value. The corrected fake follows
+`Store.touchSource` and preserves the previous signature. The assertion
+still requires exactly one read. All original label cases passed.
+
+[52781895550, crawler / store 163372808479](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52781895550/job/163372808479)
+passed the first two recovery cases. TestPlaceMarkRecovery/worldwide failed
+at place_marks_test.go:148 on pass two with `reads=1/1 published=false/false`.
+The saved words had joined the global offer and Austin office. Preserving
+their boundary with the existing place separator lets the next list reuse
+the original scope without another detail request.
+
+### Version change and rollback
+
+The board ETag check still works at board level. The new recovery decision
+works per list signature. A committed foreign result writes both
+`location:<signature>` and `location-rules:8:<signature>` in the existing
+`workday_excluded` text array. The first key is exactly what `cbcfadb1`
+matches. That revision ignores the companion key. There is no signature
+rewrite, new column or migration. The rollback check is by code inspection
+and assertions on the stored keys. No older binary ran against a database.
+
+A legacy mark or a mark without the current companion goes behind ordinary
+work. It bypasses matching stored details and the location skip. A successful
+proof replaces the old mark even if the board is truncated. Deferred jobs
+retain their old mark. The normal failure and retry policies still apply
+when no valid detail or board transaction can be committed. A plain signature
+for a different rejection remains a plain signature.
+
+The links reader finishes new and changed details on all reachable list
+pages before spending the remainder of its 40-detail employer allowance.
+Enterprise lists keep their existing 300-detail allowance and the ordinary
+SuccessFactors check of up to 40 open jobs. An eligible sitemap job can
+therefore receive a routine check on a later pass. The rules change adds
+only one successful re-evaluation per unchanged rejection. No additional
+list or detail allowance was created.
+
+| Recovery scenario | Before | Required result |
+|---|---|---|
+| Previously published SuccessFactors sitemap job with India in an office list, less than half the prior sitemap count | Both rows stayed hidden | Original ID visible again on both partial passes |
+| Previously published career link with India (Noida) and Austin office, list page cap of one | Both rows stayed hidden | Original ID restored with one detail read across both passes |
+| Previously published foreign control on each reader | Never revisited | One read, hidden on both passes, original rollback key retained |
+| Career link with a prior non-place exclusion and no list place | Converted to a place mark | Same non-place signature, no request |
+| One available link slot, new arrival on page two | Old job never reconsidered | New job first, old foreign job once on next pass |
+| One available enterprise slot, stored signature equal, stale ID already waiting | Old job never reconsidered | New job first, recovered job next, no stale mark on subsequent partial pass |
+| Two sites sharing the same company allowance | Site order could consume new-job slots | Ordinary jobs on both sites precede stale marks |
+| Links job offering Remote (Global) beside Austin | Joined address loses scope on reuse | Worldwide on both passes under the original ID |
+
 ## Original office fix at 8fb7edc9
 
 Original code and tests

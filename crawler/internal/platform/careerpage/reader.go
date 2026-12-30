@@ -23,7 +23,8 @@ type Source struct {
 	Known      func(*platform.Posting) bool
 	TakeDetail func() bool
 	// Recheck defers a previously rejected signature until after new and changed links.
-	Recheck func(signature string) bool
+	Recheck        func(signature string) bool
+	BeforeRechecks func()
 }
 
 func (s Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board) (platform.Result, error) {
@@ -229,6 +230,9 @@ func (s Source) links(b platform.Board, body []byte, get loader) (platform.Resul
 	}
 	// A new arrival may be on the last list page. Reuse the same employer
 	// counter and proof requirements for any remaining slots.
+	if len(rechecks) > 0 && s.BeforeRechecks != nil {
+		s.BeforeRechecks()
+	}
 	for _, c := range rechecks {
 		if err := readDetail(c.posting, c.fromSlug); err != nil {
 			return platform.Result{}, err

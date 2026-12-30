@@ -72,7 +72,8 @@ type Applier interface {
 
 // Options is one crawl or verify invocation.
 type Options struct {
-	transportRetries *atomic.Int64
+	transportRetries    *atomic.Int64
+	beforePlaceRechecks func() // release the worker while sibling boards finish new details
 
 	careerDetails *sync.Map // company domain -> *atomic.Int64, shared across boards and retries
 	Client        *httpclient.Client
@@ -406,7 +407,9 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		recorded = append(recorded, boardRecord(r))
 	}
 	var lateBoards []seed.Board
-	for r := range runBoardPass(boards, func(b seed.Board) boardOutcome {
+	for r := range runBoardPass(boards, func(b seed.Board, wait func()) boardOutcome {
+		opt := opt
+		opt.beforePlaceRechecks = wait
 		if stopNow() {
 			return boardOutcome{board: b, boardResult: boardResult{
 				stopped: true,
@@ -447,7 +450,9 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		opt.Client.RecheckLateRobots()
 		transportCtx, cancel := context.WithTimeout(ctx, transportWindow)
 		defer cancel()
-		for r := range runBoardPass(lateBoards, func(b seed.Board) boardOutcome {
+		for r := range runBoardPass(lateBoards, func(b seed.Board, wait func()) boardOutcome {
+			opt := opt
+			opt.beforePlaceRechecks = wait
 			first := deferred[b]
 			if err := opt.Client.RetryChallenge(first.retryErr); err != nil {
 				result := failBoard(ctx, opt, first.failedBoardID, b, err)
@@ -604,7 +609,7 @@ func boardRecord(r boardOutcome) store.RunBoard {
 	return rec
 }
 
-func runBoardPass(boards []seed.Board, run func(seed.Board) boardOutcome) <-chan boardOutcome {
+func runBoardPass(boards []seed.Board, run func(seed.Board, func()) boardOutcome) <-chan boardOutcome {
 	regular, workday, keka, zoho, eightfold := splitBoards(boards)
 	results := make(chan boardOutcome, len(boards))
 	var wg sync.WaitGroup
@@ -619,12 +624,35 @@ func runBoardPass(boards []seed.Board, run func(seed.Board) boardOutcome) <-chan
 			go func() {
 				defer wg.Done()
 				for board := range jobs {
-					results <- run(board)
+					results <- run(board, nil)
 				}
 			}()
 		}
 	}
-	start(regular, 32)
+	// A waiting board must not occupy the worker that a sibling needs.
+	// Keep 32 active workers even when more than 32 sites share a budget.
+	wg.Go(func() {
+		slots := make(chan struct{}, 32)
+		groups := detailGroups(regular)
+		for i, board := range regular {
+			slots <- struct{}{}
+			wg.Go(func() {
+				defer func() { <-slots }()
+				var wait func()
+				if group := groups[i]; group != nil {
+					done := sync.OnceFunc(group.Done)
+					defer done() // includes early exits, errors and empty lists
+					wait = sync.OnceFunc(func() {
+						done()
+						<-slots
+						group.Wait()
+						slots <- struct{}{}
+					})
+				}
+				results <- run(board, wait)
+			})
+		}
+	})
 	start(workday, 1)
 	start(keka, 1)
 	start(zoho, 1)
@@ -913,7 +941,7 @@ func ownPagePlaces(list []platform.Location, info store.SourceInfo) []platform.L
 // Keep one detail budget per employer even across a late retry. Verification
 // has no durable history and must prove the jobs it counts from scratch.
 func (opt Options) ownPage(b seed.Board, history sourceHistory) careerpage.Source {
-	source := careerpage.Source{Recheck: history.recheckPlace, Known: func(p *platform.Posting) bool {
+	source := careerpage.Source{Recheck: history.recheckPlace, BeforeRechecks: opt.beforePlaceRechecks, Known: func(p *platform.Posting) bool {
 		if history.recheckPlace(p.ListSignature) {
 			return false
 		}
@@ -1151,6 +1179,14 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			notePresent(p.SourceJobID)
 			var parts []string
 			for _, loc := range p.Locations {
+				// Preserve both pieces for ownPagePlaces. Flattening an explicit
+				// worldwide label into its office makes it country-limited on reuse.
+				if ownLinks && filter.RemoteOfficeLabel(loc.Text) {
+					if office := platform.JoinFields(loc.City, loc.Region, loc.Country); office != "" {
+						parts = append(parts, loc.Text, office)
+						continue
+					}
+				}
 				parts = append(parts, platform.JoinFields(loc.Text, loc.City, loc.Region, loc.Country))
 			}
 			// Never write reconstructed places back as employer wording.
@@ -1248,6 +1284,9 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			wantText = false
 		}
 		if wantText {
+			if revisit && limited && opt.beforePlaceRechecks != nil {
+				opt.beforePlaceRechecks()
+			}
 			if limited && !opt.budget.take(b) {
 				if revisit {
 					// A complete list may still defer details. Leave the mark stale.

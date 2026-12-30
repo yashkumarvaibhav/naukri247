@@ -12,6 +12,12 @@ var residence = regexp.MustCompile(`\b(?:residents?|residency|residence|reside|r
 // label so that company names and country-qualified offers do not match.
 var remoteOfficeLabel = regexp.MustCompile(`^remote\s*(?:[-–—]\s*(india|global|worldwide)|\(\s*(india|global|worldwide)\s*\))$`)
 
+// RemoteOfficeLabel identifies a complete remote offer so the links reader
+// can preserve its boundary with a postal address when saving raw places.
+func RemoteOfficeLabel(text string) bool {
+	return remoteOfficeLabel.MatchString(strings.ToLower(strings.TrimSpace(text)))
+}
+
 // Only a complete job location can add scope beside a foreign office. Keep
 // the label separate so that a remote requirement in the address cannot
 // turn a bare region into an offer to work anywhere in that region.
@@ -26,7 +32,7 @@ func labelBesideOffice(loc Loc, country string, s *signal) bool {
 	if label == "" {
 		label = strings.ToLower(strings.TrimSpace(loc.City))
 	}
-	offer := remoteOfficeLabel.MatchString(label)
+	offer := RemoteOfficeLabel(label)
 	if !offer && !asiaRegion.MatchString(label) && !containsTerm(label, "india") {
 		return false
 	}

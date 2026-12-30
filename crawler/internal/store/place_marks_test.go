@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/crawl"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
@@ -114,9 +115,9 @@ func checkPlaceMarkRecovery(t *testing.T, kind, label string) {
 		in.ListExcluded = append(in.ListExcluded, "location:"+s.signature)
 		in.ScopeUpdates = append(in.ScopeUpdates, store.ScopeUpdate{SourceJobID: s.key, ReplaceGeography: true, WorkMode: "unknown", Domains: []string{"software_it"}, Subdomains: []string{"software_general"}})
 	}
-	if !links {
+	if !links { // Two rows are less than half the prior sitemap count.
 		in.ListExcluded = append(in.ListExcluded, "sf-sitemap-count:9")
-	} // two rows are less than half
+	}
 	if _, err := st.ApplyBoard(ctx, in); err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +158,9 @@ func checkPlaceMarkRecovery(t *testing.T, kind, label string) {
 			t.Fatalf("identity changed: %+v -> %+v", local, got)
 		}
 		marks, err := st.ListExclusions(ctx, board)
-		if err != nil || slices.Contains(marks, "location:"+local.signature) || !slices.Contains(marks, "location:"+foreign.signature) {
+		prefix := "location-rules:" + filter.RulesVersion + ":"
+		if err != nil || slices.Contains(marks, "location:"+local.signature) || slices.Contains(marks, prefix+local.signature) ||
+			!slices.Contains(marks, "location:"+foreign.signature) || !slices.Contains(marks, prefix+foreign.signature) {
 			t.Fatalf("pass %d rollback marks=%v err=%v", pass, marks, err)
 		}
 		for _, m := range marks {

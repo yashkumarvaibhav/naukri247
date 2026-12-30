@@ -74,6 +74,10 @@ func TestLinkPlaceMarkBudget(t *testing.T) {
 			h.excluded[key] = true
 		}
 		for _, p := range a.last.Postings {
+			// Like Store.touchSource, retain the proved signature on body reuse.
+			if p.ListSignature == "" {
+				p.ListSignature = h.sources[p.SourceJobID].ListSignature
+			}
 			h.sources[p.SourceJobID] = store.SourceInfo{Stored: true, ListSignature: p.ListSignature, ApplyURL: p.ApplyURL, Locations: p.Locations, CountryCodes: p.CountryCodes}
 		}
 	}
@@ -167,5 +171,38 @@ func TestSharedPlaceMarkPriority(t *testing.T) {
 	sum, err := Run(t.Context(), Options{Client: sfTestClient(), BaseURL: srv.URL, Applier: a, Seeds: boards, Out: io.Discard})
 	if err != nil || sum.BoardsOK != 2 || first.Load() != 1 || second.Load() != 2 {
 		t.Fatalf("new detail #%d old detail #%d %s %v", first.Load(), second.Load(), sum.String(), err)
+	}
+}
+
+func TestPlacePriorityBeyondWorkerCount(t *testing.T) {
+	for _, kind := range []string{platform.SuccessFactors, platform.CareerPage} {
+		boards := make([]seed.Board, 65)
+		for i := range boards {
+			boards[i] = seed.Board{Platform: kind, Site: "links", Domain: "fern.test", Token: fmt.Sprint(i)}
+		}
+		var ordinary atomic.Int32
+		results := runBoardPass(boards, func(b seed.Board, wait func()) boardOutcome {
+			ordinary.Add(1)
+			if b.Token != "64" { // The last board exits without any rechecks.
+				if wait == nil {
+					t.Error("missing shared detail group")
+					return boardOutcome{}
+				}
+				wait()
+				wait()
+				if ordinary.Load() != 65 {
+					t.Errorf("only %d ordinary queues ran", ordinary.Load())
+				}
+			}
+			return boardOutcome{board: b}
+		})
+		timeout := time.After(10 * time.Second)
+		for range boards {
+			select {
+			case <-results:
+			case <-timeout:
+				t.Fatal("waiting sites occupied the worker pool")
+			}
+		}
 	}
 }
