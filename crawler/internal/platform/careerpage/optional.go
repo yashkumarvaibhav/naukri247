@@ -1,7 +1,6 @@
 package careerpage
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"net"
@@ -51,7 +50,7 @@ func (s Source) enrichCards(ctx context.Context, out *platform.Result, cards []j
 		if card.optional {
 			kind = "optional-v2"
 		}
-		candidate.ListSignature = digest(kind, card.link, inline.SourceJobID, visible(card.root), inline.DescriptionPlain)
+		candidate.ListSignature = decisionSignature(kind, card.link, inline.SourceJobID, visible(card.root), inline.DescriptionPlain)
 		fallback := *inline
 		fallback.ListSignature = digest("inline", candidate.ListSignature)
 		// Append stale cards in waiting order. A recheck must bypass
@@ -82,7 +81,7 @@ func (s Source) enrichCards(ctx context.Context, out *platform.Result, cards []j
 			s.retainCard(inline, card, unavailable)
 			continue
 		}
-		root, err := html.Parse(bytes.NewReader(body))
+		root, err := parseCareerHTML(body)
 		if err != nil {
 			s.retainCard(inline, card, false)
 			continue
@@ -162,6 +161,7 @@ func stopOptional(err error) bool {
 
 // An empty section heading above an application form is not a description.
 func actionDuties(text string) bool {
+	text = dutyText(text)
 	match := duties.FindStringIndex(text)
 	if match == nil {
 		return false

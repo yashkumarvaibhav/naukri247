@@ -19,6 +19,7 @@ func commercialEngineeringDecision(title string, sections jd.Sections) Decision 
 	if duties == "" {
 		duties = sections.RoleText()
 	}
+	duties = StripQuestions(duties)
 	engineering, selling := 0, 0
 	for _, clause := range uniqueSignals(commercialClauses.Split(duties, -1)) {
 		if credibleTechWork(clause) {
@@ -32,7 +33,7 @@ func commercialEngineeringDecision(title string, sections jd.Sections) Decision 
 		return Decision{Stage: StageJD, DropReason: "no_core_engineering_duties"}
 	}
 	if engineering == 0 || engineering == selling {
-		return unsureFrom(title, "", sections.SkillText())
+		return unsureFrom(title, "", StripQuestions(sections.SkillText()))
 	}
 	subs := titleSubdomains(title)
 	if len(subs) == 0 {

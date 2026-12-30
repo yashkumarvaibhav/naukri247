@@ -64,3 +64,65 @@ func TestElectronicsProductDuties(t *testing.T) {
 		}
 	}
 }
+
+func TestSystemIntegrationVersusAccounting(t *testing.T) {
+	for _, work := range []string{
+		"Implement enterprise software and configure financial modules. Integrate procurement with accounts payable.",
+		"Configure the ERP finance module. Design interfaces between the general ledger and inventory.",
+		"Implement and configure the accounting platform. Map and test integrations with accounts payable.",
+	} {
+		d := ClassifyWithBoilerplate("Consultant", "Finance", "Responsibilities\n"+work, nil)
+		if !d.Keep || d.Unsure || d.Reason != "jd_role" || !sameSet(d.Subdomains, []string{"it_systems"}) {
+			t.Errorf("%s: %+v", work, d)
+		}
+	}
+	for _, work := range []string{
+		"Use enterprise software for general ledger reconciliations. Process invoices in the ERP finance module.",
+		"Implement accounting policies and configure reports in the ERP. Review accounts payable.",
+		"Process invoices and reconcile the general ledger.\nPreferred\nImplement and configure the accounting platform. Map and test integrations with accounts payable.",
+		"About us\nWe implement and configure enterprise software.\nResponsibilities\nPost invoices to accounts payable.",
+	} {
+		d := ClassifyWithBoilerplate("Consultant", "Finance", "Responsibilities\n"+work, nil)
+		if d.Keep && !d.Unsure {
+			t.Errorf("business use promoted: %s: %+v", work, d)
+		}
+	}
+}
+
+func TestEnterpriseDeliveryEvidence(t *testing.T) {
+	const work = "Implement and configure a cloud ERP solution for customers. Integrate the purchasing module with the general ledger."
+	if d := ClassifyListing("Functional Consultant", ""); !d.NeedsJD {
+		t.Fatalf("list stage blocked detail: %+v", d)
+	}
+	for _, body := range []string{
+		work,
+		"Implementing and configuring financial modules. Designing and testing integrations between procurement and accounts payable.",
+		"Implement the new business software. Configure workflows and integrate inventory with the general ledger.",
+		"Configure financial modules and test integration with accounts payable. Train users to process invoices.",
+		"Implementation and configuration of financial modules. Build interfaces with the general ledger.",
+	} {
+		d := ClassifyWithBoilerplate("Functional Consultant", "", "Responsibilities\n"+body, nil)
+		if !d.Keep || d.Unsure || len(d.Primary) != 1 || d.Primary[0].ID != "it_systems" || d.Primary[0].Provenance != "duties" {
+			t.Errorf("%s: %+v", body, d)
+		}
+	}
+	repeated := jd.Boilerplate{}
+	for _, title := range []string{"Associate", "Consultant", "Analyst"} {
+		repeated.Observe(title + "\n" + work)
+	}
+	for _, body := range []string{
+		"Responsibilities\nProcess invoices. Maintain the general ledger in ERP.",
+		"Responsibilities\nImplement tax policies in ERP. Post invoices to accounts payable.",
+		"Responsibilities\nConfigure reports in accounting software and reconcile the general ledger.",
+		"Responsibilities\nUse the accounting platform to process invoices. Attend integration testing.",
+		"Responsibilities\nImplement accounting policies in ERP. Configure reports in ERP for the finance team.",
+		"Responsibilities\nMaintain the general ledger in ERP. Use automated integrations to post invoices.",
+		"Responsibilities\nProcess invoices and reconcile the general ledger.\nRequirements\nExperience implementing and configuring enterprise software.",
+		"Responsibilities\n" + work + "\nPost invoices to accounts payable.",
+	} {
+		d := ClassifyWithBoilerplate("Functional Consultant", "", body, repeated)
+		if d.Keep && !d.Unsure {
+			t.Errorf("routine use or non-duty evidence promoted: %s: %+v", body, d)
+		}
+	}
+}

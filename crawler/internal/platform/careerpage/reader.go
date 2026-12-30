@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
@@ -190,6 +191,13 @@ func distinct(r platform.Result) platform.Result {
 	}
 	r.Postings = result
 	return r
+}
+
+// Career list signatures cache both successful details and exclusions.
+// Revisit decisions made before the current relevance rules without changing
+// the listing identity or bypassing the shared detail budget.
+func decisionSignature(parts ...string) string {
+	return digest(append(parts, filter.RulesVersion)...)
 }
 
 func digest(parts ...string) string {
