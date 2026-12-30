@@ -17,6 +17,10 @@ import (
 // ErrInvalidPortal marks a careers response that cannot be trusted for expiry.
 var ErrInvalidPortal = errors.New("invalid careers portal")
 
+// ErrDetailRead identifies a detail fetched inside Source.Fetch. Replaying
+// the list is not a transport recovery strategy for an individual job.
+var ErrDetailRead = errors.New("job detail read")
+
 // ValidCareerURL restricts seeded career pages to public HTTPS company hosts.
 // Discovered URLs are additionally confined to this exact origin by the connector.
 func ValidCareerURL(raw string) bool {

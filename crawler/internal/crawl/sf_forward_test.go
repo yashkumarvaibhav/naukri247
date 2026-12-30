@@ -64,6 +64,9 @@ func TestSFForwardQueue(t *testing.T) {
 		if err != nil || sum.BoardsOK != 1 || len(mem.applied) != i+1 {
 			t.Fatalf("%v %s", err, out.String())
 		}
+		if len(sum.DeferredTransport) != 0 || len(sum.BoardEffort) != 1 || !slices.Contains(sum.BoardEffort[0].DetailIssues, "timeout") {
+			t.Fatalf("unexpected detail handling: %+v %s", sum.BoardEffort, out.String())
+		}
 		in := mem.applied[i]
 		if in.Truncated || !slices.Equal(mem.waiting, []string{"2", "4"}) || !slices.Contains(in.PresentSourceIDs, "2") || slices.Contains(in.PresentSourceIDs, "3") || !strings.Contains(out.String(), "timeout") {
 			t.Errorf("waiting=%v present=%v %s", mem.waiting, in.PresentSourceIDs, out.String())
