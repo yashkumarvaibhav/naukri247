@@ -78,28 +78,6 @@ func TestLateJobTransport(t *testing.T) {
 	}
 }
 
-func TestLateJobDetailFailureDoesNotApply(t *testing.T) {
-	var lists, details atomic.Int32
-	opt := lateFixture(t, func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case strings.HasSuffix(r.URL.Path, "/robots.txt"):
-			_, _ = io.WriteString(w, lateAllow)
-		case strings.HasSuffix(r.URL.Path, "/jobs"):
-			lists.Add(1)
-			_, _ = io.WriteString(w, "HTTP/1.1 200 OK\r\n\r\n"+`{"total":1,"jobPostings":[{"title":"Software Engineer","externalPath":"/job/Bengaluru/one","locationsText":"Bengaluru"}]}`)
-		default:
-			details.Add(1)
-			_, _ = io.WriteString(w, "exit28")
-		}
-	})
-	f := opt.Applier.(*fakeApply)
-	sum, err := Run(context.Background(), opt)
-	if err != nil || lists.Load() != 2 || details.Load() != 2 || f.applied != 0 || len(f.failed) != 1 ||
-		f.failed[0] != "timeout" || sum.BoardsFailed != 1 || sum.BoardsTruncated != 0 || sum.Expired != 0 {
-		t.Fatalf("lists=%d details=%d applied=%d err=%v output=%s", lists.Load(), details.Load(), f.applied, err, opt.Out)
-	}
-}
-
 func TestNoJobTransportRetry(t *testing.T) {
 	for _, tc := range []struct {
 		name, response string
@@ -140,16 +118,7 @@ func TestLateJobConnectionReset(t *testing.T) {
 			return
 		}
 		if jobs.Add(1) == 1 {
-			w.Header().Set("Content-Length", "500")
-			_, _ = io.WriteString(w, `{"jobs":[`)
-			w.(http.Flusher).Flush()
-			conn, _, err := w.(http.Hijacker).Hijack()
-			if err != nil {
-				t.Error(err)
-				return
-			}
-			_ = conn.(interface{ SetLinger(int) error }).SetLinger(0)
-			_ = conn.Close()
+			resetJobBody(t, w)
 			return
 		}
 		_, _ = io.WriteString(w, `{"jobs":[]}`)
@@ -208,4 +177,18 @@ func TestLateJobTransportBurst(t *testing.T) {
 		len(f.failed) != boards-64 || sum.BoardsFailed != boards-64 || sum.BoardsOK != 64 {
 		t.Fatalf("jobs=%d applied=%d failed=%d err=%v", jobs.Load(), f.applied, len(f.failed), err)
 	}
+}
+
+func resetJobBody(t *testing.T, w http.ResponseWriter) {
+	t.Helper()
+	w.Header().Set("Content-Length", "500")
+	_, _ = io.WriteString(w, `{"jobs":[`)
+	w.(http.Flusher).Flush()
+	conn, _, err := w.(http.Hijacker).Hijack()
+	if err != nil {
+		t.Error(err)
+		return
+	}
+	_ = conn.(interface{ SetLinger(int) error }).SetLinger(0)
+	_ = conn.Close()
 }

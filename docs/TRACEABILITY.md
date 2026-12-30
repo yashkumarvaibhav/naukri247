@@ -3,7 +3,12 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
-## Late retries for job reads · 2026-12-30
+## Late retries for lists and feeds · 2026-12-30
+
+- **CR-2 / CR-3 / CR-9 / LJ-11.** Follow-up from `39b38cbd`.
+  `crawler/internal/crawl/detail_transport_test.go` covers partial confirmation
+  on job detail failures, the company budget, reader-specific stops and
+  recovery after a later list page fails. Regression run pending.
 
 - **CR-2 / CR-3 / CR-9.** [Report](reports/crawl-transient-retry.md).
   Regression tests in `crawler/internal/crawl/transport_late_test.go` cover job list and

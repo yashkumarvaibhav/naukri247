@@ -2,6 +2,13 @@
 
 ## Progress
 
+- 2026-12-30. Follow-up from `39b38cbd`. The owner clarified that the new
+  transport pass applies only to lists and feeds. Replaced the earlier detail
+  expectation with synthetic partial confirmation, budget, nested reader and
+  later-page tests. Awaiting failing Actions evidence.
+
+### Initial implementation
+
 - 2026-12-30. Started on `task/crawl-transient-retry` from `origin/main` at `b040d921`.
   Tests first in `83ec0931a6f5e81234d451146025bb69cdd998cd`.
   [Run 52642090406, crawler / crawl 162906143152](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52642090406/job/162906143152)
@@ -23,7 +30,7 @@ CR-2, CR-3 and CR-9. Exercise the normal board path with the existing fake curl,
 loopback fixtures and an in-memory applier. Only GitHub Actions runs builds and tests.
 No live sources or operational data are needed.
 
-## Behavior
+## Initial behavior (detail policy superseded below)
 
 - A typed failure on a job wire hop or a successful HTTP response's body read
   can qualify. Both wires use the existing robots diagnostic mapping. The
@@ -83,7 +90,7 @@ the store suite, samples, vet, staticcheck, gosec, govulncheck and both Linux bu
   with `gh run watch 52642678650 --interval 15 --exit-status` and
   `gh run view 52642678650 --json jobs,headSha`.
 
-## Final CI evidence
+## Initial CI evidence
 
 Verified the head SHA and conclusions with
 `gh run view 52642678650 --json status,conclusion,headSha,jobs,url`.
@@ -99,7 +106,7 @@ HTTP client package under the race detector.
 | store | 162908238335 | Passed |
 | samples | 162908238249 | Passed |
 
-## Open items
+## Initial handoff
 
 No outstanding code or CI failures. The two-minute window and 64-board limit
 are implementation choices. Actual recovery rates and added runtime on a live
