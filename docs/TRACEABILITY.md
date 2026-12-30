@@ -6,7 +6,7 @@ the code is and which tests prove it. Auditors check it against the code._
 ## Role table · 2026-12-30
 
 - **MA-13, MA-14, CR-6.** [Fit and measurements](reports/role-table.md).
-  `crawler/tools/roles/fit.py` refits both scores, selects the cutoff on grouped folds and produces synthetic parity fixtures.
+  `crawler/tools/roles/fit.py` refits both scores, compares the combined decision on four company shuffles, fixes the technical cutoff at 1.90 and selects the role cutoff. See the [per-source comparison](reports/role-table.md#combined-decision).
   `internal/roles/{table,technical}.go` and `store/job_roles.go` score descriptions only for unsure jobs.
   `TestParity`, `TestLeadParity`, `TestContract`, `TestTechnicalLead`, `TestUnsureDescriptionScoring`,
   `TestLevelParity` and `TestHiddenTechPublication` cover the fit, stored evidence and unchanged publication contract.

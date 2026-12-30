@@ -2,6 +2,61 @@
 
 ## Progress
 
+- Follow-up on `task/role-table-1230` from `b9192313`. The owner's review identified existing returns lost by the technical-only fit. No live access in this work.
+- Completed four company shuffles and chose the additive decision below. Export and Actions checks in progress. The earlier technical-only results are retained separately for comparison.
+
+## Combined decision
+
+**Use the technical fit at 1.90 or the existing branch role fit at 0.46.**
+The role margin is the strongest real role minus the original `none`, before any technical adjustment. Map the role cutoff to the database scale by subtracting 0.26. The technical margin stays at 0.2 + (logit − 1.90) / 10. With text, the larger margin becomes the single lead for an unsure job. Without decoded text, lead is −1 regardless of either score. Ordinary jobs keep their original scores and lead. Only the unsure `none` column moves, preserving real-role ordering and the 0.15 gap rule. No switch, safety, level or SQL changes.
+
+### Selection and tradeoff
+
+The comparison uses 955 hidden jobs (493 technical and 462 other) and 2,499 shown jobs. We held each of 788 normalized company names together across all sources, with the original permutation and the three sensitivity seeds. Each fold refits both models and vocabularies. Every label, including low confidence, counts in evaluation. Only the role threshold changes within a shuffle. The published model is then fitted on all rows.
+
+None of 0.20, 0.25 or 0.30 reached 95% precision across all hidden jobs in any shuffle. Extended the search in 0.01 steps, taking the lowest threshold that meets the aggregate floor on **each** shuffle. This maximizes returns among passing lines. Precision can decrease at a higher line if the jobs removed are technical. The coarse comparison suggested 0.52, but the full scan found 0.46 first. At 0.45 seeds 23 and 33 fell short. At 0.47 the lowest precision was exactly 95% with fewer finds.
+
+With **0.46** the four all-hidden precisions range from 95.08% to 96.91%. Seed 3 gains 24 technical and 7 wrong returns over technical only, including 9 technical and 4 wrong on hidden-new. The 95% floor applies across sources. In particular hidden-b2 falls to 90.54% on seed 33. The primary false-positive rate is now 11/462 (2.38%), above the earlier technical-only target of about 1%. The seed 3 shown main count stays at 1,840/2,499. Shown main counts on 13, 23 and 33 are 1,815, 1,822 and 1,796 respectively.
+
+### Found / wrong / precision
+
+Each cell counts technical jobs returned, other jobs returned, then the fraction of returns that are technical. The pooled rows count four predictions per job and are descriptive only. These are selection results, not an independent estimate. In particular no offline result establishes how many of the 274 previously lost live jobs come back.
+
+| Seed | Role cutoff | hidden-new | hidden-b1 | hidden-b2 | All hidden |
+|---|---:|---:|---:|---:|---:|
+| 3 | Technical only | 139 / 2 / 98.58% | 65 / 1 / 98.48% | 61 / 1 / 98.39% | 265 / 4 / 98.51% |
+| 3 | 0.20 | 176 / 17 / 91.19% | 84 / 5 / 94.38% | 78 / 5 / 93.98% | 338 / 27 / 92.60% |
+| 3 | 0.25 | 169 / 12 / 93.37% | 80 / 3 / 96.39% | 74 / 5 / 93.67% | 323 / 20 / 94.17% |
+| 3 | 0.30 | 160 / 10 / 94.12% | 80 / 3 / 96.39% | 71 / 5 / 93.42% | 311 / 18 / 94.53% |
+| 3 | 0.45 | 148 / 6 / 96.10% | 73 / 3 / 96.05% | 69 / 3 / 95.83% | 290 / 12 / 96.03% |
+| 3 | 0.46 | 148 / 6 / 96.10% | 72 / 2 / 97.30% | 69 / 3 / 95.83% | 289 / 11 / 96.33% |
+| 13 | Technical only | 131 / 4 / 97.04% | 64 / 0 / 100.00% | 60 / 2 / 96.77% | 255 / 6 / 97.70% |
+| 13 | 0.20 | 167 / 17 / 90.76% | 86 / 6 / 93.48% | 75 / 7 / 91.46% | 328 / 30 / 91.62% |
+| 13 | 0.25 | 156 / 12 / 92.86% | 82 / 5 / 94.25% | 70 / 7 / 90.91% | 308 / 24 / 92.77% |
+| 13 | 0.30 | 153 / 9 / 94.44% | 80 / 2 / 97.56% | 70 / 5 / 93.33% | 303 / 16 / 94.98% |
+| 13 | 0.45 | 143 / 6 / 95.97% | 75 / 0 / 100.00% | 64 / 3 / 95.52% | 282 / 9 / 96.91% |
+| 13 | 0.46 | 143 / 6 / 95.97% | 75 / 0 / 100.00% | 64 / 3 / 95.52% | 282 / 9 / 96.91% |
+| 23 | Technical only | 127 / 4 / 96.95% | 62 / 1 / 98.41% | 63 / 5 / 92.65% | 252 / 10 / 96.18% |
+| 23 | 0.20 | 161 / 19 / 89.44% | 87 / 4 / 95.60% | 75 / 11 / 87.21% | 323 / 34 / 90.48% |
+| 23 | 0.25 | 150 / 16 / 90.36% | 85 / 3 / 96.59% | 72 / 9 / 88.89% | 307 / 28 / 91.64% |
+| 23 | 0.30 | 146 / 14 / 91.25% | 82 / 3 / 96.47% | 70 / 8 / 89.74% | 298 / 25 / 92.26% |
+| 23 | 0.45 | 131 / 5 / 96.32% | 73 / 3 / 96.05% | 67 / 7 / 90.54% | 271 / 15 / 94.76% |
+| 23 | 0.46 | 131 / 4 / 97.04% | 73 / 3 / 96.05% | 67 / 6 / 91.78% | 271 / 13 / 95.42% |
+| 33 | Technical only | 139 / 6 / 95.86% | 63 / 2 / 96.92% | 62 / 6 / 91.18% | 264 / 14 / 94.96% |
+| 33 | 0.20 | 179 / 19 / 90.40% | 87 / 6 / 93.55% | 74 / 12 / 86.05% | 340 / 37 / 90.19% |
+| 33 | 0.25 | 170 / 14 / 92.39% | 83 / 5 / 94.32% | 72 / 10 / 87.80% | 325 / 29 / 91.81% |
+| 33 | 0.30 | 166 / 12 / 93.26% | 81 / 5 / 94.19% | 70 / 9 / 88.61% | 317 / 26 / 92.42% |
+| 33 | 0.45 | 148 / 8 / 94.87% | 76 / 3 / 96.20% | 67 / 7 / 90.54% | 291 / 18 / 94.17% |
+| 33 | 0.46 | 148 / 6 / 96.10% | 75 / 2 / 97.40% | 67 / 7 / 90.54% | 290 / 15 / 95.08% |
+| Pooled | Technical only | 536 / 16 / 97.10% | 254 / 4 / 98.45% | 246 / 14 / 94.62% | 1036 / 34 / 96.82% |
+| Pooled | 0.20 | 683 / 72 / 90.46% | 344 / 21 / 94.25% | 302 / 35 / 89.61% | 1329 / 128 / 91.21% |
+| Pooled | 0.25 | 645 / 54 / 92.27% | 330 / 16 / 95.38% | 288 / 31 / 90.28% | 1263 / 101 / 92.60% |
+| Pooled | 0.30 | 625 / 45 / 93.28% | 323 / 13 / 96.13% | 281 / 27 / 91.23% | 1229 / 85 / 93.53% |
+| Pooled | 0.45 | 570 / 25 / 95.80% | 297 / 9 / 97.06% | 267 / 20 / 93.03% | 1134 / 54 / 95.45% |
+| Pooled | 0.46 | 570 / 22 / 96.28% | 295 / 7 / 97.68% | 267 / 19 / 93.36% | 1132 / 48 / 95.93% |
+
+## Earlier technical-only fit at b9192313
+
 - Started on `task/role-table-1230` from `cbcfadb1`. Read the MA-12 through MA-14 and CR-6 contracts and the earlier fits. No migration or change to publication settings.
 - Added a 40,000-job Actions measurement under the existing verbose store suite. After the previous comparison rolls back, add 20,000 synthetic unsure jobs to the 20,000 ordinary jobs. Measure a complete fill and unchanged repeat, including levels and coverage, with GOMAXPROCS=2. Log cumulative Go allocations, both heap endpoints and the highest heap sample at 50 ms intervals. These exclude PostgreSQL memory and do not measure process RSS.
 - The benchmark landed in `58a6735c`. [Crawler 52652663211](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52652663211) passed on the old fit. Fill took 11.354 s, repeat 2.689 s with zero changes. The final benchmark also decodes synthetic descriptions for unsure jobs.

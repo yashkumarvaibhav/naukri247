@@ -20,6 +20,9 @@ ROLES = sorted(RULES + ["none"])
 NONE = ROLES.index("none")
 GAP = .15
 LINE = .2
+TECHNICAL_CUTOFF = 1.90
+ROLE_CUTOFF = .46
+SHUFFLES = (3, 13, 23, 33)
 
 
 def digest(word):
@@ -114,17 +117,16 @@ def read_data(folder):
         raise ValueError("expected nonzero signed 384-byte vectors")
     companies = [" ".join(j["company"].casefold().split()) for j in jobs]
     names, groups = np.unique(companies, return_inverse=True)
-    folds = np.random.RandomState(3).permutation(len(names))[groups] % 5
-    print(len(ids), "jobs,", len(names), "companies, fold sizes", np.bincount(folds))
-    return jobs, Features(jobs, vec), np.array([ROLES.index(j["main"]) for j in jobs]), folds
+    print(len(ids), "jobs,", len(names), "companies")
+    return jobs, Features(jobs, vec), np.array([ROLES.index(j["main"]) for j in jobs]), groups
 
 
 def lead(scores):
     return np.delete(scores, NONE, axis=1).max(axis=1) - scores[:, NONE]
 
 
-def summarize(source, labels, scores):
-    returns = lead(scores) >= LINE
+def summarize(source, labels, scores, margins=None):
+    returns = (lead(scores) if margins is None else margins) >= LINE
     tech = labels != NONE
     for name in ["shown", "hidden-b1", "hidden-b2", "hidden-new", "hidden"]:
         sub = source != "shown" if name == "hidden" else source == name
@@ -180,17 +182,17 @@ def logits(x, fit):
     return body_inputs(x, names, idf) @ np.r_[fit["vector"], weights, fit["base"]]
 
 
-def apply_technical(scores, x, z, cutoff):
-    margin = np.where(x.empty, -1., LINE + (z - cutoff) / 10)
+def combine(scores, x, z, role_cutoff):
+    # Both component leads use the database scale. Ordinary jobs keep the raw role margin.
+    technical = np.where(x.empty, -1., LINE + (z - TECHNICAL_CUTOFF) / 10)
+    raw = lead(scores)
+    role = np.where(x.hidden, LINE + (raw - role_cutoff), raw)
+    combined = np.where(x.hidden, np.maximum(technical, role), raw)
+    combined[x.hidden & x.empty] = -1.
+    # Only none moves. Export the direct margin to avoid a second subtraction at the line.
     best = np.delete(scores, NONE, axis=1).max(axis=1)
-    scores[x.hidden, NONE] = (best - margin)[x.hidden]
-    return scores
-
-
-def predict(x, table):
-    scores = role_scores(x, table)
-    fit = table["technical"]
-    return apply_technical(scores, x, logits(x, fit), fit["cutoff"])
+    scores[x.hidden, NONE] = (best - combined)[x.hidden]
+    return combined, technical, role
 
 
 def parity(table, hidden):
@@ -206,7 +208,7 @@ def parity(table, hidden):
               "Design circuits, run hardware tests and review board layouts. ",
               "Build dashboards for product managers and advise delivery teams. "]
     jobs = []
-    for i in range(600 if hidden else 60):
+    for i in range(1800 if hidden else 60):
         body = bodies[i % len(bodies)] * 6
         if i % 7 == 0:
             body = "क" * 5990 + " validation cloud Linux SQL"
@@ -220,16 +222,19 @@ def parity(table, hidden):
         direction = np.array(table["technical"]["vector"])
         vectors += rng.uniform(-6, 6, size=(len(jobs), 1)) * direction / np.linalg.norm(direction)
     vectors = np.clip(np.rint(vectors * 22), -127, 127).astype(np.int8)
-    scores = predict(Features(jobs, vectors), table)
-    leads = lead(scores)
+    x = Features(jobs, vectors)
+    scores = role_scores(x, table)
+    leads, technical, role = combine(scores, x, logits(x, table["technical"]), table["role_cutoff"])
     indices = range(60)
     if hidden:
         order = np.argsort(np.abs(leads - LINE))
         indices = []
-        for side in [leads >= LINE, leads < LINE]:
+        for role_yes, technical_yes, count in [(True, False, 10), (False, True, 10),
+                                                (True, True, 10), (False, False, 30)]:
+            side = ((role >= LINE) == role_yes) & ((technical >= LINE) == technical_yes)
             pool = order[side[order]]
-            indices.extend(pool[:15])
-            indices.extend(pool[-15:])
+            indices.extend(pool[:count // 2])
+            indices.extend(pool[-count // 2:])
         if len(set(indices)) != 60:
             raise ValueError("insufficient parity cases")
     result = []
@@ -243,40 +248,21 @@ def parity(table, hidden):
                            skills=job["required"] + job["preferred"], rule_labels=job["roles"],
                            vector=base64.b64encode(vectors[i].tobytes()).decode(),
                            scores=np.round(row, 10).tolist(), labels=picks,
-                           lead=leads[i], lead_reaches=bool(leads[i] >= LINE)))
+                           lead=leads[i], lead_reaches=bool(leads[i] >= LINE),
+                           role=role[i], technical=technical[i] if hidden else None))
     return result
 
 
-def choose_cutoff(source, labels, z):
-    # Smallest 0.05 grid point meeting both contamination limits in every source.
-    floor = -np.inf
-    for group in sorted(set(source) - {"shown"}):
-        negatives = np.sort(z[(source == group) & (labels == NONE)])[::-1]
-        floor = max(floor, negatives[len(negatives) // 100])
-    for tick in range(int(np.floor(floor * 20)) + 1, int(np.ceil(z.max() * 20)) + 1):
-        cutoff = tick / 20
-        picks = [labels[(source == g) & (z >= cutoff)] for g in set(source) - {"shown"}]
-        if all(len(a) and np.mean(a != NONE) >= .92 for a in picks):
-            return cutoff
-    raise ValueError("no cutoff reached 92% precision across hidden sources")
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("input", type=Path)
-    parser.add_argument("out", type=Path)
-    parser.add_argument("--baseline", action="store_true", help="also score the prior recipe")
-    args = parser.parse_args()
-    jobs, x, labels, folds = read_data(args.input)
-    source = np.array([j["source"] for j in jobs])
-    low = np.array([j["sure"] == "low" for j in jobs])
-    scores = np.empty((len(jobs), len(ROLES)))
+def cross_validate(seed, groups, x, labels, low, source, compare_baseline):
+    folds = np.random.RandomState(seed).permutation(groups.max() + 1)[groups] % 5
+    print("seed", seed, "fold sizes", np.bincount(folds))
+    scores = np.empty((len(labels), len(ROLES)))
     baseline = np.empty_like(scores)
-    z = np.empty(len(jobs))
+    z = np.empty(len(labels))
     for k in range(5):
         train = np.flatnonzero(folds != k)
         held = folds == k
-        if args.baseline:
+        if compare_baseline:
             old = fit_roles(x, train, labels, 1., .7, 1.)
             baseline[held] = role_scores(x, old)[held]
         table = fit_roles(x, train, labels, 2., .7, 1.)
@@ -284,17 +270,63 @@ def main():
         fit = fit_technical(x, train, labels, low)
         z[held] = logits(x, fit)[held]
         print("finished fold", k, flush=True)
-    if args.baseline:
+    if compare_baseline:
         print("Previous recipe with all labels")
         summarize(source, labels, baseline)
-    cutoff = choose_cutoff(source, labels, z)
-    print("Selected cutoff", cutoff)
-    apply_technical(scores, x, z, cutoff)
-    summarize(source, labels, scores)
+    # Fit once per fold. Reuse both component scores for all threshold comparisons.
+    return scores, z
+
+
+def compare(seed, scores, z, x, labels, source):
+    for cutoff in sorted({.20, .25, .30, .35, .40, .45, ROLE_CUTOFF, .47, .50, .52, .55}):
+        print("seed", seed, "role cutoff", cutoff)
+        candidate = scores.copy()
+        leads = combine(candidate, x, z, cutoff)
+        summarize(source, labels, candidate, leads[0])
+
+
+def select_cutoff(predictions, x, labels):
+    # Try hundredths in order and keep the most returns satisfying the floor
+    # for the combined hidden population in every company shuffle.
+    components = [(lead(scores), z) for scores, z in predictions]
+    for tick in range(20, 101):
+        for raw, z in components:
+            picks = x.hidden & ~x.empty & ((raw >= tick / 100) | (z >= TECHNICAL_CUTOFF))
+            if not picks.any() or np.mean(labels[picks] != NONE) < .95:
+                break
+        else:
+            return tick / 100
+    raise ValueError("no role cutoff meets 95% on every shuffle")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("input", type=Path)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--baseline", action="store_true", help="also score the original ridge recipe")
+    parser.add_argument("--shuffles", action="store_true", help="compare three additional company splits")
+    args = parser.parse_args()
+    jobs, x, labels, groups = read_data(args.input)
+    source = np.array([j["source"] for j in jobs])
+    low = np.array([j["sure"] == "low" for j in jobs])
+    predictions = []
+    for seed in SHUFFLES if args.shuffles else SHUFFLES[:1]:
+        scores, z = cross_validate(seed, groups, x, labels, low, source,
+                                   args.baseline and seed == SHUFFLES[0])
+        compare(seed, scores, z, x, labels, source)
+        predictions.append((scores, z))
+    if args.shuffles:
+        selected = select_cutoff(predictions, x, labels)
+        print("selected role cutoff", selected)
+        if selected != ROLE_CUTOFF:
+            raise ValueError("review the changed cutoff before exporting")
+    scores, z = predictions[0]
+    leads = combine(scores, x, z, ROLE_CUTOFF)
 
     train = np.arange(len(jobs))
     table = fit_roles(x, train, labels, 2., .7, 1.)
-    table["technical"] = dict(fit_technical(x, train, labels, low), cutoff=cutoff)
+    table["technical"] = dict(fit_technical(x, train, labels, low), cutoff=TECHNICAL_CUTOFF)
+    table["role_cutoff"] = ROLE_CUTOFF
     args.out.mkdir(parents=True, exist_ok=True)
     path = args.out / "role-table.json"
     write_json(path, table)
@@ -303,9 +335,9 @@ def main():
     print(path.stat().st_size, "bytes", hashlib.sha256(path.read_bytes()).hexdigest())
     with (args.out / "cv.csv").open("w", newline="") as f:
         writer = csv.writer(f)
-        writer.writerow(["id", "lead", "decision"])
-        writer.writerows((job["id"], value, int(value >= LINE))
-                         for job, value in zip(jobs, lead(scores), strict=True))
+        writer.writerow(["id", "lead", "decision", "technical", "role"])
+        for job, value, technical, role in zip(jobs, *leads, strict=True):
+            writer.writerow([job["id"], value, int(value >= LINE), technical, role])
     table = json.loads(path.read_text())
     write_json(args.out / "role-parity.json", parity(table, False))
     write_json(args.out / "lead-parity.json", parity(table, True))

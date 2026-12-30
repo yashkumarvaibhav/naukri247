@@ -8,17 +8,19 @@ vec (384 signed bytes per job). Export only current vectors. Keep inputs and
 `cv.csv` outside Git.
 
 ```bash
-export OPENBLAS_NUM_THREADS=2 OMP_NUM_THREADS=1 MKL_NUM_THREADS=2
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
 export PYTHONDONTWRITEBYTECODE=1 TMPDIR="$PWD"
-ulimit -v 2900000
-python3 -u crawler/tools/roles/fit.py "$D/input" out --baseline
+ulimit -v 1850000
+python3 -u crawler/tools/roles/fit.py "$D/input" out/release --shuffles
 ```
 
-The optional baseline refits the previous ridge recipe on the same five company
-folds. The default reproduces the selected fit and reselects its cutoff. Each
-`cv.csv` row is id, unrounded lead, decision (1 for lead ≥ 0.2, 0 otherwise).
-This is a score comparison only, including on ordinary jobs. All existing
-publication requirements still apply. Inspect the counts before installing.
+With `--shuffles`, fit five company folds for each of seeds 3, 13, 23 and 33.
+Compare role lines on the same held-out scores, keeping the technical cutoff
+at 1.90. Scan hundredths from 0.20 through 1.00. Pick the first line with at
+least 95% precision across the hidden sources in **each** shuffle. Stop if the
+choice differs from the reviewed table setting. Without that flag, reproduce
+the seed 3 export using the reviewed settings. Optional `--baseline` also fits
+the original ridge recipe on seed 3.
 
 - Predict the single main label by centered ridge regression with penalty 1.
   Scale the unit vector by 2 for fitting. Keep distinct title words and adjacent
@@ -33,20 +35,26 @@ publication requirements still apply. Inspect the counts before installing.
   Use penalty 0.15 on all coefficients including the intercept. The file folds
   the word multiplier into the coefficients. Title and body token keys are
   the first eight SHA-256 bytes as lowercase hex.
-- Pick the smallest 0.05 step with ≤1% false positives and ≥92% precision in
-  each hidden source. Set none to best real score minus
-  `(0.2 + (logit - cutoff) / 10)`. This keeps SQL's inclusive line and the
-  original real-role scores. Missing description gives lead −1.
+- On unsure jobs let raw be the best real score minus the role model's own
+  none score. Use `role = 0.2 + (raw - 0.46)` and
+  `technical = 0.2 + (logit - 1.90) / 10`. Take the maximum, then set none
+  to best real score minus that lead. Return the lead directly so an exact
+  boundary is inclusive. Empty or undecodable descriptions force a lead of
+  −1. Shown jobs keep the role model's original scores and raw lead.
 
-The final model is refitted on all rows. Copy `out/role-table.json` to
-`crawler/internal/roles/` and both `out/*-parity.json` files to its
+The seed 3 `cv.csv` has `id,lead,decision,technical,role`. Both component columns
+use the database scale for unsure jobs. On shown jobs `role` and `lead` are
+the raw role margin and `technical` is a diagnostic value only. Decision is 1
+when lead ≥ 0.2. This score comparison does not replace publication checks.
+
+The final model is refitted on all rows. Copy `out/release/role-table.json` to
+`crawler/internal/roles/` and both `out/release/*-parity.json` files to its
 `testdata/`. Review the vocabulary digest in `TestContract` on each change.
 Fixtures are generated independently from invented inputs and the reloaded
 JSON. Run builds and tests only in Actions. See the
 [results and rollback](../../../docs/reports/role-table.md).
 
-For the 2026-12-30 fit the chosen cutoff is 1.90. The installed artifact is
-721,609 bytes and has 9,280 description keys. To identify a stored version,
+The fit has 9,280 description keys. To identify a stored version,
 compare `jobs.job_roles.table_version` with the SHA-256 of the exact JSON bytes,
 including whitespace. Restore the matching binary when reverting the fit.
 
