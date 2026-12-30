@@ -5,11 +5,14 @@ the code is and which tests prove it. Auditors check it against the code._
 
 ## Matching lookup · 2026-12-30
 
-MA-6, LJ-11, MA-9 · [Restore investigation](reports/matching-lookup.md).
-`TestMatchingLookupBatches` probes one and many IDs, employer and confirmation
-writes and both full-table reads with zero visible rows at statistics collection.
-043 failed in store 162935894872 on df5f7673. Migration 050, `CheckMatching`,
-`TestMatchingLookupInserts` and `TestMatchingLookupUpgrade` passed at b8d92ad3. History passed at a6e87670. Crawler 52657752032 passed. 52659787667 and 52661753129 passed through 8,000 jobs. Comparing a fixed employer during growth.
+MA-6, LJ-11, MA-9 · [Migration 050 and CheckMatching](reports/matching-lookup.md).
+043 failed in store 162935894872 at df5f7673. At 32cfc9eb crawler
+52661753129 and API 52661753141 passed. Crawler 52663891991 passed again
+with the fixed employer up to 16,000 jobs. TestMatchingLookupInserts and
+TestMatchingLookupBatches verify typed equality, both deadlines, duplicate
+keys and repair. TestMatchingLookupUpgrade verifies 047 through 050,
+interruption, ACLs, relation locks, repeat and rollback. TestMatchingLookupScope
+compares the untouched SQL with 043. Final test cleanup checks pending.
 
 ## Combined posting dates candidate · 2026-12-30
 

@@ -2,6 +2,24 @@
 
 ## Progress
 
+**Production changes verified at 32cfc9ebe7b788536f0113433fea7335c4f73ce7.**
+[Crawler 52661753129](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52661753129)
+and [API 52661753141](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52661753141)
+both passed. Crawler 52663891991 passed the same production code again
+at 8ce1162e with a separate fixed-employer growth probe. Retiring the
+one-off measurements and keeping the fast tests for installed behavior,
+rollback, upgrade, planner restoration, shared IDs and the SQL outside
+the keyed read. Final test cleanup checks pending.
+
+[API artifact 18203208739](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52661753141/artifacts/18203208739)
+reported 238 ms ready and 432 ms ordinary at 20k, both under 800.
+At 100k, ready was 1,351.5 ms (limit 1,500), ordinary 2,563.5 ms and
+mixed 2,745 ms (target under 3,000). Both layouts agreed at all 100,000
+positions. The confirmation fixture had 100,003 sources and 100,000
+current deadlines.
+
+## Baseline
+
 Merged the investigation at 2f1d0869 into 5536aa9d, retaining the candidate
 048 intact. Migration 049 is the broad confirmation view. First probe runs
 the installed 043 trigger on that candidate. The independent store probes
@@ -14,7 +32,7 @@ backward confirmation, comparison and the independent delete/refill statement.
 Forward confirmation completed in 11.33 ms. All three plans showed a sequential
 jobs scan and ID join filters. Ladder RoleRefresh/HiddenTech also failed.
 
-Testing 050 with one correlated lookup per distinct key. CheckMatching now
+050 uses one correlated lookup per distinct key. CheckMatching now
 discourages nested loops locally in the comparison and repair transaction.
 
 ## Investigation and change
@@ -148,7 +166,7 @@ versions accumulated on the same heap as apply-by changed repeatedly.
 | 4,000 | 4.459 | 4.691 | 5.637 | 36.002 |
 | 8,000 | 4.394 | 4.564 | 5.722 | 37.662 |
 
-The 400-key case rose from 68 to 94 microseconds per key. Check a
+The 400-key case rose from 68 to 94 microseconds per key. The next probe checks a
 fixed employer on a growing board without rewriting the jobs to separate
 heap churn from catalogue size. The full refresh no longer scans the
 jobs heap per key. The one-key wanted statement took 0.747, 0.453 and
@@ -170,3 +188,82 @@ updates after six warmups in ms. Check all 30,000 after reinstalling 050.
 
 Both 400-key medians fall inside the observed 043 range. Small and
 medium batches improved. These are synthetic measurements on one runner.
+
+### Plan evidence
+
+Selected nodes from nested auto_explain in job 162971549260 at 8,000 jobs,
+400 affected. Costs and unrelated nodes omitted. The outer loop is over IDs.
+Each executed jobs alias returned one row per loop.
+
+```text
+CTE wanted
+  Nested Loop                                      rows=400 loops=1
+    Buffers: shared hit=34420
+    HashAggregate                                  rows=400 loops=1
+      InitPlan 1 -> Result                         rows=1   loops=1
+      Function Scan on unnest u                    rows=400 loops=1
+    Nested Loop                                    rows=1   loops=400
+      Index Scan jobs_published_type_order on j_4  rows=1   loops=400  Index Cond: (id = u.id)
+      Index Only Scan job_sources_job on s_1       rows=1   loops=400
+      Index Scan job_sources_job on s_2            rows=1   loops=400
+      Index Scan jobs_published_type_order on j_3  rows=1   loops=400  Index Cond: (id = u.id)
+      Index Scan jobs_pkey on j                    never executed
+      Index Scan jobs_published_type_order on j_2  rows=1   loops=400  Index Cond: (id = u.id)
+      Index Scan jobs_published_type_order on j_1  rows=1   loops=400  Index Cond: (id = u.id)
+```
+
+In the comparison and refill input plans, j_3, j_2, j_1 and j each
+used jobs_pkey once for 400 rows. j_4 was never executed. The checker
+test separately deletes a row, verifies the exact pre-repair counts with
+and without apply, and checks the post-repair state. The jobs estimate
+remains zero. The tests compare entire typed rows, not just visible IDs.
+
+### Fixed employer during a single uncommitted load
+
+[Crawler 52663891991](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52663891991)
+passed all six jobs at 8ce1162ea6e049a40dc44461b5d218533f00cc88 with
+the same migration and checker. Store 162978648314 sampled the first
+400 jobs from another session, then kept the writer transaction open.
+Grow only a second employer and board. Rename the first employer nine
+times at each size. Each update rewrites all 400 matching rows and leaves
+the jobs heap unchanged. Check the projected count and the affected
+employer's count after every set. The same statement and transaction
+bounds apply.
+
+| Total jobs | 400-key median ms | µs per key |
+|---:|---:|---:|
+| 400 | 28.383 | 71.0 |
+| 4,000 | 17.099 | 42.7 |
+| 8,000 | 18.781 | 47.0 |
+| 16,000 | 19.860 | 49.7 |
+
+A 40-fold larger heap finished below the initial per-key cost. There is
+some variation, including a rise from 4,000 to 16,000. Neither series
+supports a promise of identical timings. The plans and measurements rule
+out the previous repeated full jobs scans in these tested cases. No live
+table, backup data or physical restore was used.
+
+### Reproduction
+
+On the branch, the store job uses the disposable PostgreSQL 18 service
+and `go test -timeout=25m -race ./internal/store`. The unchanged samples job
+also exercises TestCompanyLadderCost. All execution was in Actions. The
+one-off probes are preserved at the following commits. The permanent
+tests use the real migrations through Store.Migrate, the existing owner
+fixture and the same 200 ms statement and 35 s transaction limits.
+
+```sh
+git show df5f7673:crawler/internal/store/matching_lookup_test.go
+git show 32cfc9eb:crawler/internal/store/matching_measure_test.go
+git show 8ce1162e:crawler/internal/store/matching_measure_test.go
+gh api repos/{owner}/{repo}/actions/jobs/162935894872/logs | grep matching_lookup_test.go
+gh api repos/{owner}/{repo}/actions/jobs/162971549260/logs | grep 'LOG:  LOOKUP'
+gh api repos/{owner}/{repo}/actions/jobs/162978648314/logs | grep 'LOG:  LOOKUP'
+```
+
+Use the nested service plans for the trigger and the saved EXPLAIN
+ANALYZE, BUFFERS, TIMING OFF selections for the independent reads.
+The API figures come from publication-room, publication-ordinary,
+publication-comparison, publication-cost and publication-confirmation
+text reports inside the API Actions artifact. The full workflow includes
+browser checks after the Java tests.

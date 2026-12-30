@@ -1,7 +1,6 @@
 package store
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store/migrations"
@@ -37,14 +36,8 @@ func TestMatchingLookupUpgrade(t *testing.T) {
 	requireWriterState(t, s, "SELECT max(version)='049' FROM jobs.schema_migrations")
 	check()
 	installed := cutoverText(t, s, matchingDefinition)
-	prefix, suffix, ok := strings.Cut(original, "SELECT * FROM jobs.matching_expected WHERE id=ANY(affected)")
-	// Check the original comparison and replacement statement inside
-	// the block that scopes the planner setting to this lookup.
-	prefix, _, _ = strings.Cut(prefix, "    WITH wanted AS MATERIALIZED (")
-	suffix, _, _ = strings.Cut(suffix, "\n    RETURN NULL;")
-	normalized := strings.ReplaceAll(installed, "\n    ", "\n")
-	if !ok || installed == original || !strings.HasPrefix(installed, prefix) || !strings.Contains(normalized, suffix) {
-		t.Fatal("expected only 043's wanted lookup to change")
+	if installed == original {
+		t.Fatal("050 did not replace the 043 lookup before recording its version")
 	}
 	cutoverExec(t, s, "DROP FUNCTION jobs.stop_lookup() CASCADE")
 	var catalog string
