@@ -3,6 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test } from "./ci-test.ts";
+import { decideAdmin } from "../src/admin-suite.ts";
 import { isolateFixtures } from "./fixture-control.ts";
 
 const live = process.env.NAUKRI247_ACCOUNT_CI === "1";
@@ -535,6 +536,57 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
       }
       if (item.prep) await item.prep();
       await captureAll(item.screen, "owner");
+    }
+
+    // Render the real section fragments with deterministic status replies in the owner shell.
+    const finishedAt = "2026-12-09T02:40:00Z";
+    const trial = { running: true, paused: false, boardsDone: 5, boardsTotal: 3000,
+      lastFinishedAt: finishedAt, updatedAt: finishedAt, activity: finishedAt };
+    const states = {
+      started: { ...trial, currentBoardsDone: 0 },
+      progress: { ...trial, currentBoardsDone: 143 },
+      overlap: { ...trial, currentBoardsDone: null },
+      "first-run": { ...trial, currentBoardsDone: null, lastFinishedAt: null, updatedAt: null, boardsDone: 0 },
+      "running-paused": { ...trial, paused: true, currentBoardsDone: 143 },
+      finished: { ...trial, running: false, currentBoardsDone: null },
+      paused: { ...trial, running: false, paused: true, currentBoardsDone: null },
+      "no-schedule": { ...trial, running: false, currentBoardsDone: null },
+      unavailable: null,
+    };
+    for (const section of ["runs", "dashboard"]) {
+      await page.goto(section === "runs" ? "/admin/sections/runs" : "/admin");
+      for (const [name, status] of Object.entries(states)) {
+        const routes: Record<string, unknown> = {
+          "/api/admin/session": { mode: "open", owner: true, roles: ["owner"], permissions: [], twoStepOn: true,
+            idleExpiresAt: "2026-12-09T03:15:00Z", expiresAt: "2026-12-09T11:00:00Z", stepUpUntil: null },
+          "/api/admin/summary": { crawlScheduleIst: name === "no-schedule" ? [] : ["05:30", "13:30", "21:30"] },
+          "/api/admin/overview": {
+            generatedAt: finishedAt, timezone: "Asia/Kolkata",
+            windows: { days7: { start: "2026-12-03", end: "2026-12-09" }, days30: { start: "2026-11-10", end: "2026-12-09" } },
+            accounts: { verified: 21, newVerified: { days7: 2, days30: 6 }, signInActivity: { days7: 3, days30: 9 }, signupsByDay: [] },
+            catalog: { jobs: 12400, companies: 2200, freshness: finishedAt, boards: 3000, platforms: [] },
+            usageActivity: null,
+          },
+          "/api/admin/audit": { items: [] },
+          "/api/admin/crawl/status": status,
+          "/api/admin/crawl/runs": { items: name === "first-run" ? [] : [{
+            id: 42, startedAt: "2026-12-09T02:38:00Z", finishedAt, status: "ok", boardsOk: 5,
+            boardsFailed: 0, published: { new: 3, updated: 1, closed: 0 },
+          }], next: null },
+        };
+        const fragment = await decideAdmin({ section, fragment: true, query: new URLSearchParams(),
+          now: Date.parse("2026-12-09T03:00:00Z"),
+          read: async path => routes[path] ? Response.json(routes[path]) : null });
+        if (fragment.kind !== "fragment" || fragment.status !== 200) throw Error(`${section} ${name}`);
+        await captureAll(`crawl-${section}-${name}`, "owner", async () => {
+          const panel = page.locator("#admin-panel");
+          await panel.evaluate((node, html) => { node.innerHTML = html; }, fragment.html);
+          if (status?.running) {
+            const count = status.currentBoardsDone;
+            await expect(panel.getByText(count === null ? "Running" : `Running · ${count} of 3,000 boards`, { exact: true })).toBeVisible();
+          }
+        });
+      }
     }
 
     // Mobile drawer menu open on 390px in both dark and light themes, plus 360px overflow check.

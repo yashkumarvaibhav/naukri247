@@ -2791,7 +2791,7 @@ function renderRunDetail(runSlot: Slot | undefined, runId: string): string {
     <p class="adm-hint" style="margin-top:12px">A failed board never removes its jobs. Jobs close only when a good run no longer lists them.</p>`;
 }
 
-function renderRunsSection(statusSlot: Slot | undefined, runsSlot: Slot | undefined, summary: AdminSummary | null, session: AdminSession, query: URLSearchParams, runDetail: Slot | undefined): string {
+function renderRunsSection(statusSlot: Slot | undefined, runsSlot: Slot | undefined, summary: AdminSummary | null, session: AdminSession, query: URLSearchParams, runDetail: Slot | undefined, now: number): string {
   const requestedRun = ident(query.get("run"));
   if (requestedRun) return renderRunDetail(runDetail, requestedRun);
 
@@ -2802,7 +2802,7 @@ function renderRunsSection(statusSlot: Slot | undefined, runsSlot: Slot | undefi
   const scheduleLine = summary?.crawlScheduleIst && summary.crawlScheduleIst.length > 0
     ? `Crawls run at ${summary.crawlScheduleIst.join(", ")} IST on the crawl server. `
     : "The crawler runs on schedule on the crawl server. ";
-  const next = nextScheduledCrawlIst(summary?.crawlScheduleIst, Date.now());
+  const next = nextScheduledCrawlIst(summary?.crawlScheduleIst, now);
   const stateHeading = running && st
     ? runningLabel(st)
     : paused
@@ -2810,7 +2810,7 @@ function renderRunsSection(statusSlot: Slot | undefined, runsSlot: Slot | undefi
       : next
         ? `Idle · next crawl at ${next} IST`
         : "Idle";
-  const finished = instant(st?.lastFinishedAt ?? (st && !("lastFinishedAt" in st) ? st.updatedAt : null));
+  const finished = instant(st && "lastFinishedAt" in st ? st.lastFinishedAt : st?.updatedAt);
   const saved = numVal(st?.boardsDone);
   const lastEnd = finished && saved !== null
     ? `Last finished run · ${COUNTS.format(saved)} ${saved === 1 ? "board" : "boards"} · ${when(finished)}`
@@ -3071,7 +3071,7 @@ function renderSection(id: string, slots: Record<string, Slot>, session: AdminSe
   if (id === "quarantine") return renderQuarantineSection(slots.list, session, query);
   if (id === "staged") return renderStagedSection(slots.list);
   if (id === "bulk") return renderBulkSection(query, slots);
-  if (id === "runs") return renderRunsSection(slots.status, slots.list, summary, session, query, slots.detail);
+  if (id === "runs") return renderRunsSection(slots.status, slots.list, summary, session, query, slots.detail, now);
   if (id === "failures") return renderFailuresSection(slots.list, session);
   if (id === "changes") return renderChangesSection(slots.list, slots.detail, session, query);
   if (id === "requests") return renderRequestsSection(slots.list, slots.runs, session, query);

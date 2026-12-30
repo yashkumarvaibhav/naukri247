@@ -841,12 +841,20 @@ test("crawl progress keeps the saved trial separate on runs and overview", async
       assert.match(html, />Running</);
       assert.doesNotMatch(html, /Running ·/);
     }
+    const previousFull = await render({ ...trial, boardsDone: 3000, currentBoardsDone: 1 }, section);
+    assert.match(previousFull, /Running · 1 of 3,000 boards/);
+    assert.doesNotMatch(previousFull, /Running · 3,000/);
     const failed = await render(null, section);
     assert.doesNotMatch(failed, /Idle ·|running on schedule|Running ·/);
     assert.match(failed, /Live crawl status|Status unavailable/);
   }
-  const idle = await render({ ...trial, running: false });
-  assert.match(idle, /Idle · next crawl/);
+  const first = await render({ ...trial, lastFinishedAt: null, currentBoardsDone: null });
+  assert.doesNotMatch(first, /Last finished run|Running ·/);
+  const activePaused = await render({ ...trial, paused: true, currentBoardsDone: 2 });
+  assert.match(activePaused, /Running · 2 of 3,000 boards/);
+  assert.match(activePaused, /Scheduled crawls are paused/);
+  const idle = await render({ ...trial, running: false, currentBoardsDone: null });
+  assert.match(idle, /Idle · next crawl at 05:30 IST/);
   assert.match(idle, /Last finished run · 5 boards · [^<]+IST/);
   assert.match(await render({ ...trial, running: false, paused: true }), /Paused · scheduled crawls are off/);
 });
