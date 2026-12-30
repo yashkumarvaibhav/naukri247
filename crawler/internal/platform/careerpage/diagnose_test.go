@@ -93,3 +93,42 @@ func TestDiagnoseRequiredDetail(t *testing.T) {
 		t.Fatal("unreadable page counted as empty")
 	}
 }
+
+func TestDiagnoseIgnoredTargets(t *testing.T) {
+	// These are useful clues to a human even when the reader cannot use
+	// them. No selector, script or unsupported field may become a candidate.
+	html := []byte(`<article><h3>Map Developer</h3><p>Location: Pune</p>
+		<button data-bs-target="#panel">Details</button>
+		<button data-url="/role/17">Apply</button>
+		<form action="/submit-application"><input type="file"></form></article>
+		<article><h3>Map Analyst</h3><p>Location: Pune</p>
+		<a href="javascript:void(0)">Apply</a><a href="?lang=en&amp;utm_source=card">Details</a></article>`)
+	rows, err := Diagnose(board("page"), html)
+	if err != nil || len(rows) != 2 || len(rows[0].Links) != 3 || len(rows[1].Links) != 2 {
+		t.Fatal(rows, err)
+	}
+	for i, reasons := range [][]string{{"panel_control", "non_anchor_control", "form_action"}, {"script", "same_page"}} {
+		if rows[i].Candidate != "" || rows[i].Reason != "no_eligible_link" {
+			t.Fatal(rows[i])
+		}
+		for j, reason := range reasons {
+			if rows[i].Links[j].Reason != reason {
+				t.Errorf("row %d link %d: %+v", i, j, rows[i].Links[j])
+			}
+		}
+	}
+}
+
+func TestDiagnoseUnsupportedRowFields(t *testing.T) {
+	body := []byte(`[{"id":17,"title":"Map Developer","location":"Pune","experience":"3 years",
+		"details_url":"/role/17","permalink":"https://jobs.example/17","description":"https is a protocol"}]`)
+	rows, err := Diagnose(board("json"), body)
+	if err != nil || len(rows) != 1 || rows[0].Candidate != "" || rows[0].Reason != "no_eligible_link" || len(rows[0].Links) != 2 {
+		t.Fatal(rows, err)
+	}
+	for i, want := range []string{"/role/17", "https://jobs.example/17"} {
+		if h := rows[0].Links[i]; h.Ref != want || h.Reason != "unsupported_field" {
+			t.Fatal(h)
+		}
+	}
+}

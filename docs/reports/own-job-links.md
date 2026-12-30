@@ -5,3 +5,128 @@
 2026-12-30, part 1 on `task/own-job-links` from `c1ce7972`. Matched 1,928 rows to 463 distinct seed tokens. Added synthetic tests first for offline selection, refusal reasons, shared destinations, cold budget, JSON precedence, required details, identity and invalid pages. The saved-page sample is pending. No seed or production changes.
 
 - Red contract commit `8ed164c61c635417379dce13265044f3a75998dc`, [run 52648404701, crawler / lint 162927353485](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52648404701/job/162927353485). Vet failed at `main_test.go:14:12: undefined: run` and `diagnose_test.go:17:15: undefined: Diagnose`. This establishes missing entry points only. Pushing the implementation immediately per D-266.
+- `22fe800b57482729d1ed65483c5f59effde7d93c` added the command and shared the reader's list stages. [Run 52648732223](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52648732223) follows the cancelled red run.
+- The first command and reader tests passed the remaining-tests race step in job 162928554467. Lint, builds, samples and crawl passed. Added two further synthetic tests for visible but unsupported destinations (panel and form actions, unfamiliar JSON keys) before extending the diagnostic.
+
+## Decision for the owner
+
+Keep one general reader with modes. **Zero safe switch-only rows and zero justified employer-specific readers in part 1.** This is an evidence limit. Some pages may have perfectly good detail destinations. A switch to `links` would currently change the source IDs of every affected `page` job, including jobs where a detail exists. Preserve the listing ID and improve its link in place. No mode, seed, migration or stored job changed.
+
+The 30 largest affected boards account for 587 rows (30.4%), the largest 100 for 1,090 (56.5%). The 291 boards with one to three each contribute 521 (27.0%). A rule shared across small boards can matter more than a one-off parser. The largest single board has 97 general links and is a JSON feed. The largest HTML board has 44. Neither size proves that a separate reader is needed.
+
+| Affected jobs per board | Page boards | Page jobs | JSON boards | JSON jobs |
+|---|---:|---:|---:|---:|
+| 1–3 | 274 | 488 | 17 | 33 |
+| 4–10 | 142 | 843 | 7 | 47 |
+| 11–20 | 14 | 187 | 1 | 15 |
+| 21–40 | 5 | 151 | 1 | 23 |
+| Over 40 | 1 | 44 | 1 | 97 |
+
+The largest JSON feed contributes 97 of 215 JSON fallbacks and 97 of 141 undated JSON fallbacks. All 23 hash-shaped JSON IDs are on a different board, also outside the sample. These two are priorities for a future saved-input review. The export gives no evidence of a reachable route.
+
+## Counts and limits of the export
+
+Exact join from `jobs.jsonl.board` to the full `careerpage` seed token, including query. All 779 tokens are unique. All 1,928 (board, source ID) pairs are distinct and match a seed. Source ID alone gives only 1,868 distinct strings across boards. The 463 boards represent 463 distinct seed domains and 463 distinct company labels. Totals include three seeds marked inactive (two page and one links). One of those page seeds has one exported row. Do not reactivate it on this evidence.
+
+| Mode | All seeds | Affected boards | General links | No date among these | Under 100 bytes | Under 200 bytes | Both under 200 and undated |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| page | 446 | 436 | 1,713 | 1,713 | 280 | 608 | 608 |
+| json | 40 | 27 | 215 | 141 | 12 | 44 | 22 |
+| links | 293 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Total | 779 | 463 | 1,928 | 1,854 | 292 | 652 | 630 |
+
+- Every page link exactly equals its list token. Every JSON link exactly equals the seed tenant (the public landing URL), distinct from the feed token. Therefore 215 rows (11.2%) come from a mode with no separate detail read. The other 1,713 (88.8%) have the HTML fallback outcome. The export cannot separate missing targets, rejected targets, shared destinations, negative proofs, cache hits, failures or deferrals. Each such HTML cause individually has a possible range of 0–1,713. These are overlapping possibilities. One board can have several causes.
+- The owner reports 2,674 undated out of 3,189. Assuming the same snapshot, 820 of 1,261 outside the general-link set are also undated. Even fixing every link would leave a separate date problem. The 723 thin jobs are a full-population figure. No threshold is specified in the export. The byte cuts above are diagnostics, with 200 also used by the JSON row evidence check. No general-link row has zero bytes. 200 boards have at least one row below 200 bytes. Median lengths are 299 bytes for page and 537 for JSON.
+- HTML can pass on a title, local facts such as location or experience and a page-wide application action. Only the local section or a supported joined panel supplies text. A short preview, unpaired dialog, form-only action or client-rendered body can therefore leave minimal prose. Negative proof supplies no extra fields. JSON selects one array and reads recognized row fields only. Two structural facts may suffice without substantial prose.
+- Dates require job-local evidence (including allowed heading, label, structured publication and scoped creation fallbacks). A shared page's date, edit time or discovery date cannot fill a gap. A list may have no usable date even with excellent text. The export gives no evidence of a missed date on a specific page.
+- The random sample contains 54 page boards (234 jobs) and six JSON boards (28 jobs), 262 rows total. Its largest board, number 47, has 44 export rows but only 40 entries in `sites.json.titles`. Use the export for matching. Sample boards 4, 21, 29, 47 and 49 have repeated lowercased titles. Of those 262 rows, 240 are undated and 91 are below 200 bytes. No sample outcome is inferred from a filename or absent file.
+
+## Why a link stays general
+
+| Stage and code under crawler/internal | What the reader does |
+|---|---|
+| HTML discovery in `platform/careerpage/{stories,ui_chrome,html,entries}.go` | Parses static HTML. Scripts never run. Actions, email, a form, a local switch, a download or a shared application prompt can support the listing without supplying a job URL. A button, data attribute, panel target or script is not an anchor. Navigation, UI, ignored subtrees and employee stories cannot supply detail proof. Filtered titles, failed gates, invalid portals and explicit empty lists are separate from fallback rows. |
+| Candidate recognition in `cards.go` | Looks for supported Details and Apply labels, a parsed title, a whole card or a blank overlay with independent facts. The smallest local ancestor must isolate the title and action. It stops after seven levels or at list/card boundaries. Conflicting titles, intervening actions, filters, counts, weak short titles, another job's link, label mismatch or missing local evidence can defeat association. A heading can still form an inline job. Details outrank a separate Apply action. There is no second-choice probe after a failed proof. |
+| URL eligibility in `cards.go`, `reader.go`, `platform/types.go`, `normalize/url.go` | Reject missing or malformed URLs, fragments alone, script, email, protected mail routes, disallowed hosts, credentials, ports, non-public literals, unsupported protocols, off-origin hosts, form/login routes, excluded editorial paths, document/media paths and normalized list equivalents. Same-host HTTP may upgrade. A www variant can correlate renderings only with independent eligible same-origin evidence. Removing fragments, tracking parameters or redundant IDs can collapse two apparently different targets. |
+| Panels and collisions in `panels.go` | Only controlled or uniquely matched compatible panels join. Repeated compatible copies retain the first position and longest body. Different titles, places, experience, dates or independent descriptions sharing one normalized destination clear the URL for the whole group. The subsequent inline evidence check still applies. A separate final `distinct` pass drops duplicate source IDs and marks truncation. Repeated apply URLs there become shared for deduplication, without rewriting them to a landing URL. |
+| History in `optional.go`, `crawl/run.go` | A known completed negative signature keeps the inline fallback without another request. A current positive signature reuses stored facts. Signatures depend on the candidate, ID, kind, card and inline text and rules version. Detail-only fixes at the employer can remain invisible. Cached exclusions can suppress a job rather than yield a fallback. Remembered normalized addresses protect previously proved identities. |
+| Scheduling in `reader.go`, `card_request.go` | New or changed details share 40 slots per board and per employer domain per run including late passes. A canonical redirect consumes a second slot. Budget exhaustion defers. Robots, challenges, 403/429, cooldown and retry refusal can stop the employer. Two optional timeouts or three consecutive server/connection failures also stop reads. Server/connection errors back off for about five seconds. Waiting IDs are prioritized for capacity and unreliable-server deferrals. A cancelled board context aborts the board. |
+| Transport and proof in `optional.go`, `card_request.go`, `card_proof.go`, `html.go` | A missing page, network problem, bad status, unsafe or second redirect or unreadable response cannot prove a new body. One HTTPS canonical hop may vary www or trailing slash with the same path and query, never to a list or home. A matching old detail can survive transient failure. An enclosing whole-card link has a narrow unavailable-page exception. A mere budget deferral alone does not qualify. Transport failures are retryable. |
+| Completed negative proof | Reject list replay, identical bodies used for different titles, non-career pages, service pitches, explicit closure or expiry notices, competing titles or multiple structured jobs, mismatched title, or missing real duties/qualifications after form, question, story and recommendation removal. A valid single JobPosting or a matched title plus supported work evidence can succeed. Broken markup can still fall back to HTML proof. A completed rejection caches the inline decision. Existing longer inline duty text can survive a proved detail. |
+| JSON in `json.go` | No HTML link discovery or job page check. First nonempty normalized field wins in order applyurl, applicationurl, applylink, applicationlink, joburl, url, link. An unusable earlier field can mask a later job URL. Missing or unsupported fields, email, form names, invalid URLs and landing-equivalent addresses fall back to tenant. A row can also carry a usable but shared address. Separate publication review does not create a detail URL. |
+
+### Why links mode has zero and what a switch costs
+
+`jobLinks` selects the largest address family per list page from valid same-host title, card or slug candidates. `Source.links` follows at most five further list pages, possibly fewer under PageCap. It emits only a known or proved required detail. A missing or unproved required job, duplicate ID, cap or pagination gap marks the observation incomplete, or the board fails if none can be proved. Other transport errors can fail the board. There is no code path that substitutes the list on failed proof. A zero count therefore says nothing about recall or whether a generic-looking destination could pass proof.
+
+A mode trial would need all openings including inline-only ones, stable one-to-one destinations, no lost URL family, full pagination and proof of equal or better text, dates, worksite and experience. Compare titles and IDs over reordered lists and repeat crawls. A mode change risks losing inline descriptions, scoped labels, accordion bodies, locations and jobs with no reachable detail. A silently omitted family could eventually cause false expiry. An incomplete list cannot confirm absence. CR-9 still requires two eligible complete misses.
+
+`identify` hashes lowercased title, ordered location/country text and experience in page mode. Already claimed or reserved IDs may instead be disambiguated by normalized destination or inline text and date. Every affected HTML source ID is 64 lowercase hex characters. A `links` job uses the normalized detail URL itself. Switching directly would change all these keys. The shared apply URL supplies no dedup identity (`crawl/convert.go:applyIdentity`). A possible later content match cannot guarantee identity. Repeated case-insensitive titles affect 165 rows on 38 HTML boards and 39 rows on four JSON boards. Never join on title alone.
+
+JSON keeps a publisher ID first. With no ID, a direct URL field can become the ID before the fallback hash. Of 215 general rows, 192 IDs cannot be that hash (115 numeric and 77 other), while 23 look hash-shaped. Their origin needs the original rows. Any later improvement must bind to the old ID before changing the address. Do not change inputs to grouping or key derivation as a side effect of enrichment.
+
+## Which reader fits
+
+The seed describes the address and mode. It lacks selectors, card markup, plugin versions and form actions. A path is a clue only. For example, after lowercasing and removing outer slashes, `careers` occurs on 198 page seeds and 147 links seeds. It cannot decide the layout.
+
+| Observable group | Boards | General jobs | Simplest current choice |
+|---|---:|---:|---|
+| HTML ending .html | 48 | 137 | General page reader, verify rendered structure in the sample |
+| HTML ending .php | 24 | 121 | Same. This suffix does not identify WordPress |
+| HTML ending .aspx or .asp | 6 | 17 | Same. Inspect real anchors versus postbacks |
+| Other HTML paths | 358 | 1,438 | Same. These include extensionless paths across unrelated systems |
+| Feed ending .json | 5 | 110 | General JSON. Check row-level addresses, including the largest feed |
+| Feed ending .php | 3 | 26 | General JSON. Inspect field precedence before adding an alias |
+| Sanity query endpoint | 1 | 4 | Keep JSON. A CMS query alone supplies no article route |
+| Other feed endpoints | 18 | 75 | Keep JSON. Includes one Auzmor endpoint with three rows. A shared adapter would require repeated evidence of the same schema |
+| Existing links boards | 293 | 0 | Retain required proof mode |
+
+One seed exposes the WordPress REST `awsm_job_openings` collection and contributes zero of these 1,928. That signal does not identify plugins on HTML sites. No affected page token by itself proves a plugin or hosted form. Do not infer a builder from a generic careers path. In part 2, separately label layout and system using repeated markup, plugin assets and form-action hosts. A CMS theme and a job plugin may coexist.
+
+| If the pages show… | Recommendation |
+|---|---|
+| Same-origin job cards with a usable target | Teach the general reader the recurring shape, preserving its inline fallback. Required links mode suits new fully linked lists after completeness checks |
+| Popup, accordion or disclosure | Keep page mode. Join only a unique local body. Keep the landing URL when no job URL exists |
+| Hosted form, upload or email only | Keep the application route as evidence only. No new reader can manufacture a job page |
+| Repeated job plugin or structured embedded feed | Prefer one shared mapping or parsing helper. Use a shared reader only for a distinct protocol with its own pagination, proof or identity rules |
+| Script shell or unreadable response | Mark unresolved. No inferred routes, no execution, no absence from the shell. A large site merits a separate reader only after shared approaches fail and a stable permitted source is demonstrated |
+
+**Proposed board rows today: none.** If a verified static layout defeats shared rules, the smallest optional settings would be a job container selector and a relative detail-anchor selector. Keep the existing reader as the baseline. Restrict selectors to simple structural matches, never code or URL templates. Require one unambiguous title and one unique same-origin destination per matched card, a one-to-one match with existing listing identities, and the ordinary job proof. Check for empty/duplicate matches, cross-card capture, changed counts or pagination, conflicting fields and lost IDs. On structural drift discard the override for the board, count the reason, use the general pass and suppress absence evidence if completeness is in doubt. On a failed detail keep the inline or previously proved fallback under existing rules. A selector must never create a job or bypass address, identity, proof or request limits.
+
+## Capacity and uncertainty
+
+Part 1 adds **zero requests**. For an unchanged backlog of N uncached one-hop details with no competing traffic or failures, the nominal minimum is ceil(N / 40) crawls per employer. A canonical hop adds one request. With two requests per job, capacity is 20. Only one affected HTML board exceeds 40 exported rows (44). If every exported HTML row needed exactly one read and there were no other reads, 435 boards would fit in one pass and one would take two. That is a scenario, not an attribution of four jobs to the budget. Other openings, queues, redirects, stops, changed signatures and rejected or persistently missing targets can change the outcome. JSON currently spends no detail slots. No finite repair time can be inferred for every job.
+
+For the random 60 of 463, count boards separately from jobs, retain unreadable and unresolved cases, and report mixed layouts explicitly. Use board sampling uncertainty, without treating jobs inside a board as independent. The six JSON boards and absence of the 97-job feed in the sample especially limit generalization. Do not extrapolate the observed fraction of 262 jobs directly to all 1,928.
+
+## Reproduction
+
+The counts use only the permitted export and seed. From the repository root set `input` to the supplied input directory. This reproduces the core cross-tab without displaying employer data.
+
+```sh
+python3 - "$input" <<'PY'
+import collections, csv, json, sys
+with open('data/seed_boards.csv') as f:
+    seeds = {r['token']: r for r in csv.DictReader(f) if r['platform'] == 'careerpage'}
+with open(sys.argv[1] + '/jobs.jsonl') as f:
+    rows = list(map(json.loads, f))
+sizes = collections.Counter(r['board'] for r in rows)
+for mode in ('page', 'json', 'links'):
+    jobs = [r for r in rows if seeds[r['board']]['site'] == mode]
+    print(mode, len({r['board'] for r in jobs}), len(jobs), sum(r['no_date'] for r in jobs),
+          *(sum(r['text_bytes'] < n for r in jobs) for n in [100, 200]),
+          sum(r['no_date'] and r['text_bytes'] < 200 for r in jobs))
+    print('exact landing', sum(r['link'] == (seeds[r['board']]['tenant'] or r['board']) for r in jobs))
+print('top 30 and 100', *(sum(v for _, v in sizes.most_common(k)) for k in [30, 100]))
+PY
+```
+
+Use a prebuilt `naukri247-own-links` binary from `crawler/cmd/naukri247-own-links`. Supply the matching seed flags. The command reads up to 32 MiB from stdin, emits one JSON object per list decision, and never loads a URL or connects to a database. Keep input and output outside git. Examples use reserved names.
+
+```sh
+naukri247-own-links -site page -token https://jobs.example/careers < saved.html
+naukri247-own-links -site links -token https://jobs.example/careers < saved.html
+naukri247-own-links -site json -token https://jobs.example/feed -tenant https://jobs.example/careers < saved.json
+```
+
+`candidate` is a list choice only. `needs_detail` and `required_detail` remain unverified. `over_cold_budget` models a new isolated page with no remembered decisions or redirect cost. No history, prior exclusion, HTTP result, hidden script content or actual budget state is reconstructed. For HTML the nearby controls are display context. The reader's own card match, grouping and identity gates decide eligibility. For links mode smaller families are shown separately. For JSON inspect the winning list array and field order. Invalid pages return an error, explicit vacancy-free lists can emit zero rows. Missing titles from the export must be recorded separately, never counted as successful proof.
