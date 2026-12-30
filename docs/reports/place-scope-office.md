@@ -82,3 +82,56 @@ Eightfold pass free text without a paired structured address.
 | Remote APAC or Australia | Sydney, AU | Drop | Drop |
 | APAC, Australia, France | Sydney, AU and remote flag | Drop | Drop |
 | India - Pune, Germany - Frankfurt, excluding India | Frankfurt, DE | Drop | Drop |
+
+## Follow-up controls
+
+The second tests-only push checks a top-level country with no label, a regional
+list including India, and the same decisions without the help of a foreign
+address. The v7 column below follows the unchanged baseline code by inspection.
+Actions exercised these additional rows on the first v8 implementation and
+on the corrected implementation.
+
+| Shape | v7 | First v8 | Final v8 |
+|---|---|---|---|
+| Career page, USA with no label, description line “Location: Pune” | Drop | Pune | Drop |
+| Remote APAC, Australia, India, Japan beside Sydney, AU | Drop | Drop | APAC |
+| APAC, Remote: Australia, Japan beside Sydney, AU | Drop | APAC | Drop |
+| Remote - APAC beside Residents of Australia, AU | Drop | APAC | Drop |
+| India (Kochi) beside Kochi, JP | Drop | Kochi | Drop |
+| APAC without remote or address | Unknown at Indian employer, otherwise drop | Same | Drop for both |
+| Remote - Japan - APAC without address | Drop | Drop | Drop |
+| Remote, Europe Remote, Global without address | Drop | Drop | Drop |
+| Anywhere in France, Belgium, Spain without address | Drop | Drop | Drop |
+
+## Decision and refresh
+
+* Preserve the original name separately when Teamtailor and Recruitee append
+  address information to the display text. Keep the joined text for audit and
+  normal place matching. Pass Ashby's remote flag to secondary locations and
+  Lever’s remote workplace to its labeled locations.
+* Check the whole label. A supported India–city pair or an Indian entry in a
+  country–city list supplies a canonical city. A matching town confirmed by a
+  foreign address still belongs to that country. SuccessFactors leaves the
+  country field unset for a validated multi-office list with an Indian office.
+* A complete remote region can accompany an office in that region. With a
+  structured foreign address, a region-led list needs at least two distinct
+  member countries. This keeps the existing single-country and reversed-list
+  decisions, including `TestPlaceScopeComparison` and `TestJoinedRemoteLimits`.
+  No existing case was removed or changed.
+* The career page reader searches for populated location keys before falling
+  back to its top-level country. That country still precedes inferred text.
+* `RulesVersion` advances from 7 to 8. The existing check in `crawl/run.go`
+  withholds the ETag for an older version until a complete board list commits.
+  No new requests or migration are needed to trigger the normal re-evaluation.
+  Existing list, detail and source-specific admission limits remain in force.
+
+### Second failing run
+
+`412122b2d91a140370642343544a36a16be29713` failed in
+[52777295791, crawler / crawl 163357141661](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52777295791/job/163357141661).
+The original 47 shapes passed. At place_office_test.go:118 the country-only
+row gained Pune from the description. Line 171 lost the list containing India,
+kept two restricted rows as remote_apac, kept Kochi as IN and JP, and returned
+location_unknown for bare APAC at an Indian employer. The follow-up table
+records all six failures. Pushed the correction immediately after collecting
+the job evidence.

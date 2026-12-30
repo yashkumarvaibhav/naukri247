@@ -262,21 +262,14 @@ func row(m map[string]any, base string) (platform.Posting, bool) {
 			break
 		}
 	}
+	if len(p.Locations) == 0 && topCountry != "" {
+		p.Locations = []platform.Location{{Country: topCountry}}
+	}
 	if len(p.Locations) == 0 {
 		locateAll(&p, locationsFromText(p.DescriptionPlain))
 	}
 	if len(p.Locations) == 0 && titleMeta.place != "" {
 		locateAll(&p, splitPlaceText(titleMeta.place, true))
-		if topCountry != "" {
-			for i := range p.Locations {
-				if p.Locations[i].Country == "" {
-					p.Locations[i].Country = topCountry
-				}
-			}
-		}
-	}
-	if len(p.Locations) == 0 && topCountry != "" {
-		p.Locations = []platform.Location{{Country: topCountry}}
 	}
 
 	fieldCount := 0

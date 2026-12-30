@@ -455,7 +455,8 @@ func readLoc(loc Loc, companyIndia bool) signal {
 				s.foreign = true
 			}
 		}
-		s.recognized = s.recognized || s.countries["IN"]
+		// A named region without remote work is not a missing location.
+		s.recognized = s.recognized || s.countries["IN"] || regionName.MatchString(low)
 		if !s.countries["IN"] && (usState.MatchString(low) || clearance.MatchString(low)) {
 			s.countries["US"] = true
 			s.recognized = true

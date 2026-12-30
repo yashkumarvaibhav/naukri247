@@ -2,8 +2,11 @@ package filter
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
+
+var residence = regexp.MustCompile(`\b(?:residents?|residency|residence|reside|residing)\b`)
 
 // Only a complete job location can add scope beside a foreign office. Keep
 // the label separate so that a remote requirement in the address cannot
@@ -28,10 +31,14 @@ func labelBesideOffice(loc Loc, country string, s *signal) bool {
 	}
 	text := placeText(loc)
 	full := normalizePlace(text)
-	if scopeLimit.MatchString(full) || excludesIndia.MatchString(full) || clearance.MatchString(text) {
+	if scopeLimit.MatchString(full) || excludesIndia.MatchString(full) || residence.MatchString(full) || clearance.MatchString(text) {
 		return false
 	}
 	if cities := indiaOffices(label); len(cities) > 0 {
+		// The address confirms the very same town in a foreign country.
+		if country != "" && slices.Contains(cities, IndiaCity(loc.City)) {
+			return false
+		}
 		s.cities = cities
 		s.countries["IN"] = true
 		if s.remote {
@@ -48,7 +55,7 @@ func labelBesideOffice(loc Loc, country string, s *signal) bool {
 	if country != "" {
 		s.countries[country] = true
 	}
-	for _, code := range findCountries(label) {
+	for _, code := range findCountries(text) {
 		s.countries[code] = true
 	}
 	s.recognized = true
@@ -118,15 +125,21 @@ func regionFirst(label string) bool {
 	}
 	members := map[string]bool{}
 	for i, part := range parts {
-		name := withoutRemoteLabel(part)
+		// Strip the mode only at the ends of the whole enumeration.
+		// A member such as "Remote: Australia" is a country requirement.
+		name := normalizePlace(part)
 		if i == 0 {
+			name = strings.TrimSpace(remotePrefix.ReplaceAllString(name, ""))
 			name = strings.TrimSpace(regionStart.ReplaceAllString(name, ""))
 			if name == "" {
 				continue
 			}
 		}
+		if i == len(parts)-1 {
+			name = strings.TrimSpace(remoteSuffix.ReplaceAllString(name, ""))
+		}
 		code := canonicalCountry(name)
-		if !apacCountry(code) {
+		if code != "IN" && !apacCountry(code) {
 			return false
 		}
 		members[code] = true
