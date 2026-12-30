@@ -38,10 +38,14 @@ type file struct {
 	Base       []float64
 	Scale, Gap float64
 	Weights    []byte
+	Technical  *technicalFit
+	RoleCutoff float64 `json:"role_cutoff"`
 }
 
 type Table struct {
 	Version              string
+	technical            *technicalFit
+	roleCutoff           float64
 	base                 []float64
 	gap                  float64
 	dense                [][Dimensions]float64
@@ -62,6 +66,9 @@ func decode(f file) (*Table, error) {
 	if f.Gap <= 0 {
 		return nil, fmt.Errorf("invalid role gap")
 	}
+	if f.RoleCutoff < 0.2 || f.Technical == nil || f.Technical.Cutoff != 1.90 || len(f.Technical.Vector) != Dimensions || len(f.Technical.Words) == 0 {
+		return nil, fmt.Errorf("invalid technical fit")
+	}
 	return decodeFit(f, data, columns, rules)
 }
 
@@ -72,7 +79,7 @@ func decodeFit(f file, raw []byte, outcomes, rules []string) (*Table, error) {
 		len(f.Weights) != 2*n*inputs || f.Scale <= 0 {
 		return nil, fmt.Errorf("role table does not match the input dimensions or role order")
 	}
-	t := &Table{Version: fmt.Sprintf("%x", sha256.Sum256(raw)), base: f.Base, gap: f.Gap, rows: make([][]float64, inputs)}
+	t := &Table{Version: fmt.Sprintf("%x", sha256.Sum256(raw)), technical: f.Technical, roleCutoff: f.RoleCutoff, base: f.Base, gap: f.Gap, rows: make([][]float64, inputs)}
 	// Store the dense vector coefficients contiguously per outcome. The sparse
 	// title, skill and rule features are still accessed one input row at a time.
 	t.dense = make([][Dimensions]float64, n)
@@ -117,13 +124,9 @@ type Prediction struct {
 
 func (t *Table) Predict(job *Features, rules []string) Prediction {
 	scores := t.scores(job, rules)
+	lead := t.combine(scores, job)
 	best, second := top(scores)
-	p := Prediction{Best: columns[best], Gap: scores[best] - scores[second]}
-	real := best
-	if p.Best == none {
-		real = second
-	}
-	p.Lead = scores[real] - scores[slices.Index(columns, none)]
+	p := Prediction{Best: columns[best], Gap: scores[best] - scores[second], Lead: lead}
 	if p.Best != none {
 		p.Labels = []string{p.Best}
 		if p.Gap < t.gap && columns[second] != none {
@@ -153,6 +156,7 @@ func top(scores []float64) (int, int) {
 type Features struct {
 	unit          [Dimensions]float64
 	words, skills []string
+	UnsureText    *string // Only for tech_unsure. Nil keeps ordinary MA-13 scoring.
 }
 
 func Prepare(vector []byte, title string, skills []string) (*Features, error) {
@@ -207,8 +211,34 @@ func (t *Table) scores(job *Features, rules []string) []float64 {
 			}
 		}
 	}
-	features(job.words, t.title, 1, true)
+	words := job.words
+	if t.technical != nil {
+		// The level table still uses its original clear-text title vocabulary.
+		words = make([]string, len(job.words))
+		for i, word := range job.words {
+			words[i] = tokenID(word)
+		}
+	}
+	features(words, t.title, 1, true)
 	features(job.skills, t.skills, 0.7, true)
 	features(rules, t.rules, 0.5, false)
 	return scores
+}
+
+// combine preserves real-role order and moves only none for unsure jobs.
+// Return the margin directly so subtraction cannot lose an inclusive boundary.
+func (t *Table) combine(scores []float64, job *Features) float64 {
+	i := slices.Index(columns, none)
+	best := max(slices.Max(scores[:i]), slices.Max(scores[i+1:]))
+	raw := best - scores[i]
+	if job.UnsureText == nil {
+		return raw
+	}
+	margin := -1.0
+	if *job.UnsureText != "" {
+		role := 0.2 + (raw - t.roleCutoff)
+		margin = max(role, t.technical.lead(job))
+	}
+	scores[i] = best - margin
+	return margin
 }
