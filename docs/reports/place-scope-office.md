@@ -2,6 +2,11 @@
 
 ## Progress
 
+Follow-up from `8fb7edc9`. The earlier refresh note was incomplete.
+A version bump bypasses the list validator but legacy location marks and
+matching stored signatures can still prevent detail reads. Added synthetic
+reader, budget and PostgreSQL publication regressions first.
+
 Complete on `task/place-scope-office`. Final code and tests
 `6473ae70779ad056e6bf813bebd5e3f9fb7272f6` passed all six checks in
 [crawler (task) 52778032804](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52778032804).

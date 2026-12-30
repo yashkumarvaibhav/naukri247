@@ -172,3 +172,29 @@ func TestOfficeLabelBoundaries(t *testing.T) {
 		})
 	}
 }
+
+func TestRemoteLabelAtHeadOffice(t *testing.T) {
+	for _, tc := range []struct{ label, want string }{
+		{"Remote (India)", "india"}, {"Remote - India", "india"}, {"Noida, India", "Noida"},
+		{"Remote (Global)", "worldwide"}, {"Remote - Worldwide", "worldwide"},
+		{"India Gate", "drop"}, {"Little India", "drop"}, {"India sales", "drop"}, {"excluding India", "drop"},
+		{"Anywhere", "drop"}, {"Global - Remote North America", "drop"}, {"Remote - Worldwide Plaza", "drop"},
+		{"Remote (Global) excluding India", "drop"}, {"Global Software Company", "drop"}, {"Worldwide Services", "drop"},
+		{"Remote (India) - US only", "drop"}, {"Remote - Worldwide, must reside in USA", "drop"},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			body := fmt.Sprintf(`{"jobs":[{"id":"1","title":"Engineer","location":%q,"address":{"postalAddress":{"addressLocality":"Austin","addressRegion":"Texas","addressCountry":"USA"}}}]}`, tc.label)
+			p := officePosting(t, platform.Ashby, platform.Board{Token: "fern"}, body)
+			if tc.want == "drop" || tc.want == "Noida" {
+				checkOfficePlace(t, platform.Ashby, p, tc.want)
+				return
+			}
+			for _, local := range []bool{false, true} {
+				got := postingPlace(seed.Board{Platform: platform.Ashby, IndiaBased: local}, p)
+				if !got.Keep || got.RemoteScope != tc.want || got.WorkMode != "remote" || slices.Contains(got.CountryCodes, "IN") != (tc.want == "india") {
+					t.Errorf("local=%t got %+v want remote %s", local, got, tc.want)
+				}
+			}
+		})
+	}
+}
