@@ -323,8 +323,6 @@ func (s *Store) previewReextract(ctx context.Context, started time.Time, batchSi
 	}
 }
 
-type vectorProbeKey struct{}
-
 func (s *Store) writeReextractBatch(ctx context.Context, lastID int64, size int, ladder *extract.CompanyLadder) (int64, int, int, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -380,12 +378,8 @@ func (s *Store) writeReextractBatch(ctx context.Context, lastID int64, size int,
 					WHERE id = $1`, row.ID, string(facts.Details), sum)
 			}
 		}
-		sendStart := time.Now()
 		if err := tx.SendBatch(ctx, &writes).Close(); err != nil {
 			return lastID, 0, 0, fmt.Errorf("write extraction batch through job %d: %w", lastID, err)
-		}
-		if d, ok := ctx.Value(vectorProbeKey{}).(*time.Duration); ok {
-			*d += time.Since(sendStart)
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {

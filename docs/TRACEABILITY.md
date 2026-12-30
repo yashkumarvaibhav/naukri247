@@ -226,6 +226,10 @@ Old reads retained raw dates. See [048 cutover results and limits](reports/posti
 |---|---|---|
 | CR-3, CR-5 | Rules v8, `filter/city_names.go`, `crawl/convert.go`, `crawl/run.go`, `store/apply.go`, `JudgeFacts.java` | `TestCityNames`, `TestDisplayCityDoesNotChangeScope`, `TestReuseListCities`, `TestPresenceCityRepair`, `TestJudgeCityAliases`, web city search. [190 decisions](reports/city-names.md) |
 
+## MA-12 stored-job update cost · 2026-12-30
+
+[TestCompanyLadderCost/ReextractWithVectors measurement and join inventory](reports/vector-trigger-measure.md) covers migration 039 and the 400-job re-extraction check.
+
 ## Role table · 2026-12-30
 
 - **U-20.** `web/browser/admin-dashboard.spec.ts` observes the unlock POST and open dashboard during the connected check. [Failure evidence](reports/role-table.md#connected-browser-failure).
