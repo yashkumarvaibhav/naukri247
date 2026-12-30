@@ -54,7 +54,7 @@ Fixtures are generated independently from invented inputs and the reloaded
 JSON. Run builds and tests only in Actions. See the
 [results and rollback](../../../docs/reports/role-table.md).
 
-The fit has 9,280 description keys. To identify a stored version,
+The 721,628-byte fit has 9,280 description keys. To identify a stored version,
 compare `jobs.job_roles.table_version` with the SHA-256 of the exact JSON bytes,
 including whitespace. Restore the matching binary when reverting the fit.
 

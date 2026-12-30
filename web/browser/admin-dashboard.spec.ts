@@ -88,14 +88,18 @@ async function unlockOwner(page: Page, request: APIRequestContext): Promise<stri
   expect(secret).toMatch(/^[A-Z2-7]{16,64}$/);
   await page.goto("/admin");
   await expect(page.getByLabel("Authenticator code")).toBeVisible();
+  // Settle the mobile layout before interacting. Observe the real session
+  // POST and the new document separately so a stale locked page cannot pass.
+  await page.evaluate(() => document.fonts.ready);
   await page.getByLabel("Authenticator code").fill(totp(secret, await clock(request)));
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
-  await expect.poll(async () => {
-    const title = (await page.getByRole("heading", { level: 1 }).first().textContent())?.trim() ?? "";
-    if (title === "Dashboard") return title;
-    const note = (await page.locator("[data-admin-unlock-status]").textContent())?.trim() ?? "";
-    return note === "" ? title : `${title} | ${note}`;
-  }, { timeout: 15_000 }).toBe("Dashboard");
+  const [unlock] = await Promise.all([
+    page.waitForResponse((response) => response.request().method() === "POST"
+      && new URL(response.url()).pathname === "/api/admin/session", { timeout: 15_000 }),
+    page.getByRole("button", { name: "Unlock", exact: true }).click(),
+  ]);
+  expect(unlock.ok(), `Admin unlock returned HTTP ${unlock.status()}`).toBe(true);
+  const dashboard = page.locator('[data-admin-state="open"]:not([data-admin-locked="1"])');
+  await expect(dashboard.getByRole("heading", { level: 1 }).first()).toHaveText("Dashboard", { timeout: 15_000 });
   return "Dashboard — naukri24x7";
 }
 
