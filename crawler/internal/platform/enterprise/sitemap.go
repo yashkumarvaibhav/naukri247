@@ -219,6 +219,7 @@ func collectSitemapURLs(data []byte, origin, host string, read request, issue *s
 		return nil, nil
 	}
 	var all []string
+	var files [][]string
 	for _, sub := range locs {
 		u, err := url.Parse(strings.TrimSpace(sub))
 		if err != nil || u.Scheme != "https" || !strings.EqualFold(u.Host, host) || u.User != nil || u.Fragment != "" {
@@ -245,6 +246,20 @@ func collectSitemapURLs(data []byte, origin, host string, read request, issue *s
 		if len(all)+len(subLocs) > sfMaxSitemapURLs {
 			return nil, errInvalid
 		}
+		// A replay can leave exactly half the jobs visible, above the
+		// shrink guard. Compare whole files before collapsing locales,
+		// without changing the publisher order used by the detail queue.
+		key := slices.Clone(subLocs)
+		for i, loc := range key {
+			key[i] = strings.TrimSpace(loc)
+		}
+		slices.Sort(key)
+		key = slices.Compact(key)
+		if *issue == "" && slices.ContainsFunc(files, func(prev []string) bool { return slices.Equal(prev, key) }) &&
+			slices.ContainsFunc(key, func(loc string) bool { return isSFJobURL(loc, origin) }) {
+			*issue = "repeated_page"
+		}
+		files = append(files, key)
 		all = append(all, subLocs...)
 	}
 	return all, nil
