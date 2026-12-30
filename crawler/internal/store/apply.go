@@ -129,21 +129,6 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 	for i := range in.Postings {
 		p := &in.Postings[i]
 		p.resolveSource(in.Platform, existing[p.SourceJobID], now)
-		// Older intake can still supply an escaped title. Normalize fresh
-		// input only, never decode a persisted v8 title a second time.
-		if p.HasPlain && p.ExtractionVersion == 8 {
-			p.Title = normalize.Title(p.Title)
-		}
-		// Shared forms have no job-specific text deadline to suppress.
-		if in.Truncated && p.ExtractionVersion > 0 &&
-			(p.ApplyBy != nil || existing[p.SourceJobID].ApplyBy != nil || (p.HasPlain && p.ApplyNorm != "")) {
-			old := existing[p.SourceJobID]
-			p.ApplyBy = old.ApplyBy
-			p.Details, err = extract.IncompleteClosing(p.Details, old.Details)
-			if err != nil {
-				return ApplyResult{}, err
-			}
-		}
 		if idx, ok := firstByID[p.SourceJobID]; ok {
 			prior := &in.Postings[idx]
 			if prior.Title == p.Title && prior.RequisitionID == p.RequisitionID && prior.ApplyNorm == p.ApplyNorm {
@@ -405,13 +390,21 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 		sourceFact != nil && sourceFact.Creation && sourceFact.Source == "lever.createdAt" {
 		p.DateFact = nil
 	}
+	// Board completeness governs missing sources. Only the individual
+	// job tells us whether there is new closing evidence.
+	if !p.HasPlain && p.ApplyBy == nil && ex.ApplyBy != nil {
+		details, err := extract.WithClosing(p.Details, ex.Details)
+		if err != nil {
+			return false, err
+		}
+		p.ApplyBy, p.Details = ex.ApplyBy, details
+	}
 	if !p.HasPlain && p.ExtractionVersion > 0 {
 		if p.Title != ex.Title || p.StoredExtractionVersion != ex.Version || ex.Version < p.ExtractionVersion {
-			facts, err := reextractPosting(p.Title, p.JobType, ex.Desc, p.Details, p.PostedAt, ex.ApplyBy, p.ApplyNorm == "")
+			facts, err := reextractPosting(p.Title, p.JobType, ex.Desc, p.Details, p.PostedAt, p.ApplyBy, true)
 			if err != nil {
 				return false, err
 			}
-			p.ApplyBy = facts.ApplyBy
 			p.ExpMin, p.ExpMax = facts.Min, facts.Max
 			p.Fresher, p.Seniority, p.Details = facts.Fresher, facts.Seniority, facts.Details
 		}
@@ -419,12 +412,7 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 	// The canonical posting day can survive a missing source date.
 	if p.ApplyBy != nil && p.PostedAt != nil && p.ApplyBy.Before(extract.IndiaDay(*p.PostedAt)) {
 		p.ApplyBy = nil
-		var d map[string]json.RawMessage
-		if err := json.Unmarshal(p.Details, &d); err != nil {
-			return false, err
-		}
-		delete(d, "apply_by")
-		raw, err := json.Marshal(d)
+		raw, err := extract.WithClosing(p.Details, nil)
 		if err != nil {
 			return false, err
 		}
@@ -672,10 +660,18 @@ func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p P
 			return errors.New("stored extraction version is newer than this crawler")
 		}
 		curTitle = normalize.StoredTitle(curTitle, curVersion)
-		if extract.ClosingIncomplete(p.Details) {
-			curDetails, err = extract.IncompleteClosing(curDetails, curDetails)
-			if err != nil {
+		// A newly attached body may carry its own structured deadline.
+		if p.ApplyBy != nil && (current == nil || !p.ApplyBy.Before(extract.IndiaDay(*current))) {
+			var incoming extract.Details
+			if err := json.Unmarshal(p.Details, &incoming); err != nil {
 				return err
+			}
+			if incoming.ApplyBy != nil && incoming.ApplyBy.Source == "jsonld.validThrough" {
+				curDetails, err = extract.WithClosing(curDetails, p.Details)
+				if err != nil {
+					return err
+				}
+				deadline = p.ApplyBy
 			}
 		}
 		facts, err := reextractPosting(curTitle, curType, desc, curDetails, current, deadline, p.ApplyNorm == "")

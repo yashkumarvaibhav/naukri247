@@ -52,7 +52,7 @@ func partialIdentities(ctx context.Context, tx pgx.Tx, rows []PublicationRow, lo
  j.description_hash, ARRAY(SELECT skill_id FROM jobs.job_skills WHERE job_id=j.id ORDER BY skill_id),
  ARRAY(SELECT k.name FROM jobs.job_skills js JOIN jobs.skills k ON k.id=js.skill_id WHERE js.job_id=j.id ORDER BY k.id),
  j.locations, j.extraction_version, j.apply_by,
- jsonb_strip_nulls(jsonb_build_object('apply_by',j.details->'apply_by','closing_incomplete',j.details->'closing_incomplete')),
+ jsonb_build_object('apply_by',j.details->'apply_by'),
  jsonb_build_array(b.platform,b.token,b.tenant,b.site,b.wd,c.domain,b.company_id,j.company_id,s.source_title,j.title,s.apply_url,s.apply_url_norm,j.apply_url,
  s.requisition_id,s.content_hash,j.content_hash,s.date_fact,j.date_fact,q.posted_on,s.job_id,s.board_id,s.source_job_id,
  j.first_seen_at,s.source_posted_at,j.posted_at)::text
@@ -115,12 +115,7 @@ func (basis partialBasis) matchesContent(current Posting, desc, want []byte) boo
 	if basis.Version > extract.Version {
 		return false
 	}
-	var fresh, stored extract.Details
-	if json.Unmarshal(current.Details, &fresh) != nil || json.Unmarshal(basis.Closing, &stored) != nil {
-		return false
-	}
-	fresh.ApplyBy, fresh.ClosingIncomplete = stored.ApplyBy, stored.ClosingIncomplete
-	details, err := json.Marshal(fresh)
+	details, err := extract.WithClosing(current.Details, basis.Closing)
 	if err != nil {
 		return false
 	}

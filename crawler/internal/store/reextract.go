@@ -201,7 +201,7 @@ func (row reextractRow) refresh(ladder *extract.CompanyLadder) (facts reextractF
 	return facts, legacy || changed, err
 }
 
-func reextractPosting(title, jobType string, description, details []byte, posted, current *time.Time, shared bool) (reextractFacts, error) {
+func reextractPosting(title, jobType string, description, details []byte, posted, current *time.Time, keepClosing bool) (reextractFacts, error) {
 	text, err := readDescription(description)
 	if err != nil {
 		return reextractFacts{}, err
@@ -214,7 +214,7 @@ func reextractPosting(title, jobType string, description, details []byte, posted
 	if err != nil {
 		return reextractFacts{}, err
 	}
-	deadline, details, err := extract.StoredClosing(text, details, posted, current, shared)
+	deadline, details, err := extract.StoredClosing(text, details, posted, current, keepClosing)
 	if err != nil {
 		return reextractFacts{}, err
 	}

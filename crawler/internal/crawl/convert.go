@@ -48,7 +48,7 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 		primary = d.Primary[0].ID
 	}
 	ex := extract.Run(extract.Input{
-		PrimaryRole: primary, PostedAt: p.PostedAt, ApplyBy: p.ApplyBy, SharedApply: p.SharedApply,
+		PrimaryRole: primary, PostedAt: p.PostedAt, ApplyBy: p.ApplyBy, SharedApply: p.SharedApply, IgnoreClosing: p.IgnoreClosing,
 		Title: p.Title, Text: text, HTML: p.DescriptionHTML,
 		Employment: p.Employment, Workplace: p.Workplace, Compensation: p.Compensation,
 		LocationMode: place.WorkMode, Experience: p.Experience,
@@ -212,8 +212,15 @@ func reuseStoredBody(row store.Posting, info store.SourceInfo) store.Posting {
 	row.StipendMax = info.StipendMax
 	row.BondMonths = info.BondMonths
 	row.ViaAgency = info.ViaAgency
+	// A list can include a fresh structured deadline without the body.
+	fresh, details := row.ApplyBy, row.Details
 	row.ApplyBy = info.ApplyBy
 	row.Details = append([]byte(nil), info.Details...)
+	if fresh != nil {
+		if merged, err := extract.WithClosing(info.Details, details); err == nil {
+			row.ApplyBy, row.Details = fresh, merged
+		}
+	}
 	row.StoredExtractionVersion = info.ExtractionVersion
 	return row
 }

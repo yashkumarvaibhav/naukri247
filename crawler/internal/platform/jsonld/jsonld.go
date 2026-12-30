@@ -336,12 +336,14 @@ func posting(v map[string]any, page string, now time.Time) (platform.Posting, bo
 		}
 		day := extract.IndiaDay(*expiry)
 		today := extract.IndiaDay(now)
-		if p.PostedAt != nil && day.Before(extract.IndiaDay(*p.PostedAt)) || day.After(today.AddDate(2, 0, 0)) {
-			return p, false, true
-		}
-		p.ApplyBy = &day
-		if day.Before(today) {
+		// An open-ended placeholder or a contradiction says nothing
+		// about expiry. Keep the complete listing and ignore its deadline.
+		if day.After(today.AddDate(2, 0, 0)) || (p.PostedAt != nil && day.Before(extract.IndiaDay(*p.PostedAt))) {
+			p.IgnoreClosing = true
+		} else if day.Before(today) {
 			return p, false, false
+		} else {
+			p.ApplyBy = &day
 		}
 	}
 	p.DescriptionPlain = htmltext.ToText(p.DescriptionHTML)

@@ -19,6 +19,7 @@ import (
 type Input struct {
 	PostedAt, ApplyBy *time.Time
 	SharedApply       bool
+	IgnoreClosing     bool
 	Title             string
 	Text              string
 	HTML              string
@@ -83,7 +84,7 @@ func Run(in Input) Result {
 		if (in.PostedAt == nil || !in.ApplyBy.Before(IndiaDay(*in.PostedAt))) && !in.ApplyBy.After(IndiaDay(time.Now()).AddDate(2, 0, 0)) {
 			r.ApplyBy, r.closingSource = in.ApplyBy, "jsonld.validThrough"
 		}
-	} else if !in.SharedApply {
+	} else if !in.SharedApply && !in.IgnoreClosing {
 		r.ApplyBy, r.closingSource = closingDate(text, in.PostedAt, time.Now()), "rules"
 	}
 	r.Coverage = extractCoverage(in.Title, text, r.JobType, in.Experience, in.PrimaryRole)

@@ -101,7 +101,6 @@ type Details struct {
 	FresherFriendly           *boolFact             `json:"fresher_friendly,omitempty"`
 	FresherFriendlyReason     *strFact              `json:"fresher_friendly_reason,omitempty"`
 	ViaAgency                 *boolFact             `json:"via_agency,omitempty"`
-	ClosingIncomplete         bool                  `json:"closing_incomplete,omitempty"`
 	ApplyBy                   *strFact              `json:"apply_by,omitempty"`
 	StartDate                 *strFact              `json:"start_date,omitempty"`
 	JDLength                  *intFact              `json:"jd_length,omitempty"`
@@ -164,4 +163,25 @@ func CanonicalDetails(b []byte) []byte {
 		return []byte("{}")
 	}
 	return d.marshal()
+}
+
+// WithClosing copies just the deadline provenance, leaving the reused
+// description's unrelated facts intact.
+func WithClosing(details, source []byte) ([]byte, error) {
+	var d Details
+	var from struct {
+		ApplyBy *strFact `json:"apply_by"`
+	}
+	if len(details) > 0 {
+		if err := json.Unmarshal(details, &d); err != nil {
+			return nil, err
+		}
+	}
+	if len(source) > 0 {
+		if err := json.Unmarshal(source, &from); err != nil {
+			return nil, err
+		}
+	}
+	d.ApplyBy = from.ApplyBy
+	return d.marshal(), nil
 }
