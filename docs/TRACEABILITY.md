@@ -3,6 +3,12 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Matching lookup · 2026-12-30
+
+MA-6, LJ-11, MA-9 · [Restore investigation](reports/matching-lookup.md).
+`TestMatchingLookupBatches` probes one and many IDs, employer and confirmation
+writes and both full-table reads with zero visible rows at statistics collection.
+
 ## Combined posting dates candidate · 2026-12-30
 
 [Integration report](reports/posting-dates-candidate.md) · CR-7/8/9, LJ-14, MA-9.
