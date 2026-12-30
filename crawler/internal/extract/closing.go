@@ -234,3 +234,11 @@ func IncompleteClosing(details, previous []byte) ([]byte, error) {
 	fields["closing_incomplete"] = json.RawMessage("true")
 	return json.Marshal(fields)
 }
+
+// ClosingIncomplete also applies when a second source fills a missing body.
+func ClosingIncomplete(details []byte) bool {
+	var state struct {
+		Incomplete bool `json:"closing_incomplete"`
+	}
+	return json.Unmarshal(details, &state) != nil || state.Incomplete
+}

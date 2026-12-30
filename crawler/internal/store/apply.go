@@ -129,7 +129,14 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 	for i := range in.Postings {
 		p := &in.Postings[i]
 		p.resolveSource(in.Platform, existing[p.SourceJobID], now)
-		if in.Truncated && p.ExtractionVersion > 0 && (p.HasPlain || p.ApplyBy != nil) {
+		// Older intake can still supply an escaped title. Normalize fresh
+		// input only, never decode a persisted v8 title a second time.
+		if p.HasPlain && p.ExtractionVersion == 8 {
+			p.Title = normalize.Title(p.Title)
+		}
+		// Shared forms have no job-specific text deadline to suppress.
+		if in.Truncated && p.ExtractionVersion > 0 &&
+			(p.ApplyBy != nil || existing[p.SourceJobID].ApplyBy != nil || (p.HasPlain && p.ApplyNorm != "")) {
 			old := existing[p.SourceJobID]
 			p.ApplyBy = old.ApplyBy
 			p.Details, err = extract.IncompleteClosing(p.Details, old.Details)
@@ -212,7 +219,7 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 		}
 		if dupID != 0 {
 			touched[dupID] = true
-			if err := s.attach(ctx, tx, in.BoardID, dupID, p, cities, in.Ladder, in.Truncated); err != nil {
+			if err := s.attach(ctx, tx, in.BoardID, dupID, p, cities, in.Ladder); err != nil {
 				return ApplyResult{}, err
 			}
 			res.Updated++
@@ -607,7 +614,7 @@ func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posti
 	return jobID, writeSearch(ctx, tx, &writes, jobID, p, p.Locations, skillIDs, cities)
 }
 
-func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Posting, cities map[string]int16, ladder *extract.CompanyLadder, truncated bool) error {
+func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Posting, cities map[string]int16, ladder *extract.CompanyLadder) error {
 	desc, descHash, skillIDs := s.materialize(p, nil)
 	sum := hashPosting(p, descHash, skillIDs)
 	var curLocs, curCodes []string
@@ -665,7 +672,7 @@ func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p P
 			return errors.New("stored extraction version is newer than this crawler")
 		}
 		curTitle = normalize.StoredTitle(curTitle, curVersion)
-		if truncated {
+		if extract.ClosingIncomplete(p.Details) {
 			curDetails, err = extract.IncompleteClosing(curDetails, curDetails)
 			if err != nil {
 				return err

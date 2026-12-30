@@ -32,6 +32,9 @@ type partialBasis struct {
 	Skills          []int32
 	SkillNames      []string
 	Locations       []string
+	Version         int
+	ApplyBy         *time.Time
+	Closing         []byte
 	Stored          string
 }
 
@@ -48,7 +51,8 @@ func partialIdentities(ctx context.Context, tx pgx.Tx, rows []PublicationRow, lo
  coalesce(s.apply_url_norm='' AND s.apply_url=b.tenant AND s.source_locations=j.locations AND NOT s.scope_geo,false),
  j.description_hash, ARRAY(SELECT skill_id FROM jobs.job_skills WHERE job_id=j.id ORDER BY skill_id),
  ARRAY(SELECT k.name FROM jobs.job_skills js JOIN jobs.skills k ON k.id=js.skill_id WHERE js.job_id=j.id ORDER BY k.id),
- j.locations,
+ j.locations, j.extraction_version, j.apply_by,
+ jsonb_strip_nulls(jsonb_build_object('apply_by',j.details->'apply_by','closing_incomplete',j.details->'closing_incomplete')),
  jsonb_build_array(b.platform,b.token,b.tenant,b.site,b.wd,c.domain,b.company_id,j.company_id,s.source_title,j.title,s.apply_url,s.apply_url_norm,j.apply_url,
  s.requisition_id,s.content_hash,j.content_hash,s.date_fact,j.date_fact,q.posted_on,s.job_id,s.board_id,s.source_job_id,
  j.first_seen_at,s.source_posted_at,j.posted_at)::text
@@ -101,7 +105,27 @@ func (r *PublicationRow) landingMatches(b seed.Board, basis partialBasis, p plat
 	stored, err := readDescription(r.description)
 	sum := sha256.Sum256([]byte(current.Plain))
 	return err == nil && stored == current.Plain && bytes.Equal(sum[:], basis.DescriptionHash) &&
-		bytes.Equal(hashPosting(current, sum[:], basis.Skills), r.hash)
+		basis.matchesContent(current, sum[:], r.hash)
+}
+
+// Reproduce the stored encoder inputs for fields outside the landing
+// observation. The independently read body and every other content field
+// must still match the original digest exactly.
+func (basis partialBasis) matchesContent(current Posting, desc, want []byte) bool {
+	if basis.Version > extract.Version {
+		return false
+	}
+	var fresh, stored extract.Details
+	if json.Unmarshal(current.Details, &fresh) != nil || json.Unmarshal(basis.Closing, &stored) != nil {
+		return false
+	}
+	fresh.ApplyBy, fresh.ClosingIncomplete = stored.ApplyBy, stored.ClosingIncomplete
+	details, err := json.Marshal(fresh)
+	if err != nil {
+		return false
+	}
+	current.ExtractionVersion, current.ApplyBy, current.Details = basis.Version, basis.ApplyBy, details
+	return bytes.Equal(hashPosting(current, desc, basis.Skills), want)
 }
 
 func (r *PublicationRow) assessPartial(b seed.Board, basis partialBasis, p platform.Posting, observed careerpage.JSONReview, convert func(platform.Posting) Posting) {
