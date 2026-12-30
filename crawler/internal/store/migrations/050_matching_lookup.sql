@@ -118,7 +118,9 @@ BEGIN
         -- saw pages but no committed jobs. OFFSET 0 prevents pull-up of the
         -- correlated lookup. DISTINCT preserves ANY semantics for shared jobs.
         SELECT e.*
-        FROM (SELECT DISTINCT id FROM unnest($1) AS u(id)) AS k
+        -- Evaluate the array as an InitPlan so a large constant array does
+        -- not inflate the estimated cost of this parameterized view.
+        FROM (SELECT DISTINCT id FROM unnest((SELECT $1)) AS u(id)) AS k
         CROSS JOIN LATERAL (
             SELECT * FROM jobs.matching_expected WHERE id=k.id OFFSET 0
         ) AS e

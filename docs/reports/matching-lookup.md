@@ -105,3 +105,14 @@ jobs on each of 20 loops. The other three jobs aliases used the primary
 key. Subscripts also raised one-key time to 169 ms at 30,000. Removed
 that experiment. Replan the fixed statement with the current heap size
 and a bound array, retaining one snapshot and unchanged CTEs.
+
+Crawler [52657752032](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52657752032)
+passed all six jobs on 74231e961a39c9a953377378aeb9a8b03a287608.
+Store 162958228123 completed the 4,000-row probe, with 20-key lookups
+using 1,044 shared hits vs 1,006 at 400 rows. But the analyzed 400-key
+medians of 180.8 and 180.2 ms were unacceptable against 30.8 and 21.2
+for 043. Keep replanning and supply the array through a scalar subquery
+so the actual batch length does not multiply the view's plan cost.
+Extend the growing-heap probe through 8,000 rows.
+API 52657752242 job 162958391276 failed ready at 1,506 ms and meaning
+at 41 ms. Ordinary 2,709.5 ms and mixed 2,895 ms met MA-9.

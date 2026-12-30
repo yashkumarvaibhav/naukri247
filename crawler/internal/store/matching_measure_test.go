@@ -55,16 +55,18 @@ func TestLookupMeasurements(t *testing.T) {
 		t.Fatal("wanted CTE missing")
 	}
 	wanted, _, _ = strings.Cut(wanted, "), previous AS MATERIALIZED")
-	for _, size := range []int{400, 4000} {
+	prev := 400
+	for _, size := range []int{400, 4000, 8000} {
 		if size > 400 {
 			// Grow the same heap without refreshing its zero-row statistics.
-			cutoverExec(t, s, strings.Split(strings.Replace(lookupJobs, "(1,400)", "(401,4000)", 1), ";")[0])
-			for lo := 401; lo <= size; lo += 400 {
+			cutoverExec(t, s, strings.Split(strings.Replace(lookupJobs, "(1,400)", fmt.Sprintf("(%d,%d)", prev+1, size), 1), ";")[0])
+			for lo := prev + 1; lo <= size; lo += 400 {
 				cutoverExec(t, s, fmt.Sprintf(`INSERT INTO jobs.job_sources(job_id,board_id,source_job_id,
 					content_hash,last_seen_at) SELECT id,1,id::text,content_hash,now() FROM jobs.jobs
 					WHERE id BETWEEN %d AND %d`, lo, lo+399))
 			}
 		}
+		prev = size
 		stats := cutoverText(t, s, "SELECT reltuples||'/'||relpages FROM pg_class WHERE oid='jobs.jobs'::regclass")
 		for _, n := range []int{1, 2, 20, 400} {
 			sql := fmt.Sprintf("UPDATE jobs.jobs SET apply_by=apply_by+1 WHERE id<=%d", n)
