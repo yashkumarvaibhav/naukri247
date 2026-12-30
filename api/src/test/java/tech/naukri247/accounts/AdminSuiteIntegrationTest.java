@@ -115,14 +115,17 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
             """);
         var start = crawlStatus();
         assertEquals(true, start.get("running"));
-        assertEquals(5L, start.get("boardsDone"));
-        assertEquals(0L, start.get("currentBoardsDone"));
+        assertEquals(5, ((Number) start.get("boardsDone")).intValue());
+        assertNotNull(start.get("lastFinishedAt"));
+        assertEquals(start.get("updatedAt"), start.get("lastFinishedAt"));
+        assertTrue(((Number) start.get("boardsTotal")).intValue() >= 3000);
+        assertEquals(0, ((Number) start.get("currentBoardsDone")).intValue());
         s.execute(
             """
             UPDATE jobs.boards SET last_run_at=now()
             WHERE token IN ('progress-1','progress-2','progress-3001')
             """);
-        assertEquals(2L, crawlStatus().get("currentBoardsDone"));
+        assertEquals(2, ((Number) crawlStatus().get("currentBoardsDone")).intValue());
         s.execute(
             """
             UPDATE jobs.catalog_leases SET expires_at=now()+interval '5 minutes'
@@ -131,6 +134,16 @@ class AdminSuiteIntegrationTest extends JobsIntegrationSupport {
         var overlap = crawlStatus();
         assertEquals(true, overlap.get("running"));
         assertNull(overlap.get("currentBoardsDone"));
+        s.execute(
+            """
+            UPDATE jobs.catalog_leases SET expires_at=now()-interval '1 second'
+            WHERE run_id IN
+              ('00000000-0000-0000-0000-000000000101','00000000-0000-0000-0000-000000000102')
+            """);
+        var expired = crawlStatus();
+        assertEquals(false, expired.get("running"));
+        assertNull(expired.get("currentBoardsDone"));
+        assertEquals(5, ((Number) expired.get("boardsDone")).intValue());
       } finally {
         s.execute(
             """

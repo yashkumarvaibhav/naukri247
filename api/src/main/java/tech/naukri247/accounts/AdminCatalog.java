@@ -469,41 +469,43 @@ class AdminCatalog {
 
   Map<String, Object> crawlStatus(HttpServletRequest request) {
     guard.authorize(request, "crawl.read", false, "crawl.status");
-    boolean running =
-        Boolean.TRUE.equals(
-            db.queryForObject(
-                "SELECT EXISTS (SELECT 1 FROM jobs.catalog_leases WHERE expires_at >"
-                    + " clock_timestamp())",
-                Boolean.class));
-    boolean paused =
-        Boolean.TRUE.equals(
-            db.queryForObject(
-                "SELECT paused FROM jobs.admin_controls WHERE key='crawl_scheduled'",
-                Boolean.class));
-    Integer boards =
-        db.queryForObject(
-            "SELECT count(*) FROM jobs.catalog_admin_boards WHERE enabled", Integer.class);
-    var runs = db.queryForList("SELECT * FROM jobs.crawl_runs ORDER BY id DESC LIMIT 1");
-    int done = 0;
-    String updated = null;
-    if (!runs.isEmpty()) {
-      var run = runs.getFirst();
-      done =
-          num(run.get("boards_ok"))
-              + num(run.get("boards_not_modified"))
-              + num(run.get("boards_failed"));
-      updated =
-          stamp(run.get("finished_at") != null ? run.get("finished_at") : run.get("started_at"));
-    }
-    var activity = db.queryForList("SELECT activity_at FROM jobs.catalog_activity");
-    String activityAt = activity.isEmpty() ? null : stamp(activity.getFirst().get("activity_at"));
+    // One statement keeps lease expiry, saved run and both board counts on the same snapshot.
+    var row =
+        db.queryForMap(
+            """
+            WITH latest AS (
+              SELECT started_at, finished_at, boards_ok, boards_not_modified, boards_failed
+              FROM jobs.crawl_runs ORDER BY id DESC LIMIT 1
+            ), active AS (
+              SELECT count(*) AS leases FROM jobs.catalog_leases
+              WHERE expires_at > statement_timestamp()
+            )
+            SELECT leases, latest.*, totals.*,
+                   (SELECT paused FROM jobs.admin_controls WHERE key='crawl_scheduled') AS paused,
+                   (SELECT activity_at FROM jobs.catalog_activity LIMIT 1) AS activity
+            FROM active LEFT JOIN latest ON true
+            CROSS JOIN LATERAL (
+              SELECT count(*) AS total,
+                     count(*) FILTER (WHERE last_run_at > latest.finished_at) AS progress
+              FROM jobs.catalog_admin_boards WHERE enabled
+            ) totals
+            """);
+    int leases = num(row.get("leases"));
+    String finished = stamp(row.get("finished_at"));
+    int done =
+        num(row.get("boards_ok"))
+            + num(row.get("boards_not_modified"))
+            + num(row.get("boards_failed"));
     var body = new LinkedHashMap<String, Object>();
-    body.put("running", running);
-    body.put("paused", paused);
+    body.put("running", leases > 0);
+    body.put("paused", Boolean.TRUE.equals(row.get("paused")));
     body.put("boardsDone", done);
-    body.put("boardsTotal", boards == null ? 0 : boards);
-    body.put("activity", activityAt);
-    body.put("updatedAt", updated);
+    body.put("boardsTotal", num(row.get("total")));
+    body.put("activity", stamp(row.get("activity")));
+    body.put("updatedAt", finished == null ? stamp(row.get("started_at")) : finished);
+    body.put("lastFinishedAt", finished);
+    Integer progress = leases == 1 && finished != null ? num(row.get("progress")) : null;
+    body.put("currentBoardsDone", progress);
     return body;
   }
 
