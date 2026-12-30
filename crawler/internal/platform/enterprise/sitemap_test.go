@@ -350,3 +350,50 @@ func TestSitemapTitleOnly(t *testing.T) {
 		})
 	}
 }
+
+// Exactly half the previous inventory survives when the second file replays
+// the first. The size guard alone cannot distinguish that from genuine expiry.
+func TestSitemapRepeatedChild(t *testing.T) {
+	const origin = "https://jobs.fable.test"
+	const index = "<sitemapindex><sitemap><loc>" + origin + "/a.xml</loc></sitemap><sitemap><loc>" + origin + "/b.xml</loc></sitemap></sitemapindex>"
+	file := func(ids ...string) []byte {
+		var buf strings.Builder
+		buf.WriteString("<urlset>")
+		for _, id := range ids {
+			fmt.Fprintf(&buf, "<url><loc>%s/job/Pune-Software-Engineer/%s/</loc></url>", origin, id)
+		}
+		buf.WriteString("</urlset>")
+		return []byte(buf.String())
+	}
+	for _, tc := range []struct {
+		name    string
+		second  []byte
+		wantIDs []string
+		partial bool
+	}{
+		{"replay", file("1", "2"), []string{"1", "2"}, true},
+		{"reordered replay", file("2", "1"), []string{"1", "2"}, true},
+		{"overlap", file("2", "3"), []string{"1", "2", "3"}, false},
+		{"different locale", file("1-en_GB", "2-en_GB"), []string{"1", "2"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := platform.Board{Token: "jobs.fable.test", PrevSitemapCount: 4}
+			res, err := successFactorsSitemap(b, func(u string, _ []byte) ([]byte, error) {
+				switch u {
+				case origin + "/sitemap.xml":
+					return []byte(index), nil
+				case origin + "/a.xml":
+					return file("1", "2"), nil
+				case origin + "/b.xml":
+					return tc.second, nil
+				}
+				t.Fatalf("unexpected request %s", u)
+				return nil, nil
+			})
+			if err != nil || res.Truncated != tc.partial || (res.SFListIssue != "") != tc.partial ||
+				!slices.Equal(res.PresentIDs, tc.wantIDs) || len(res.Postings) != len(tc.wantIDs) {
+				t.Fatalf("err=%v truncated=%t issue=%q present=%v candidates=%d", err, res.Truncated, res.SFListIssue, res.PresentIDs, len(res.Postings))
+			}
+		})
+	}
+}
