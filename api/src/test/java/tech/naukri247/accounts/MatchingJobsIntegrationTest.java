@@ -1436,6 +1436,24 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void extendingOneDeadlineLeavesOtherJobsClosed() throws Exception {
+    try (var c = crawler()) {
+      job(c, 100001, "Pune", 1, 1, GO);
+      job(c, 100002, "Pune", 1, 1, GO);
+    }
+    crawlerSql("UPDATE jobs.jobs SET apply_by=DATE '2000-01-01' WHERE id IN (100001,100002)");
+    crawlerSql(
+        """
+        UPDATE jobs.jobs SET apply_by=(now() AT TIME ZONE 'Asia/Kolkata')::date+1
+        WHERE id=100002
+        """);
+    for (String view : List.of("published_matching_jobs", "published_ready_matching_jobs")) {
+      String sql = "SELECT id FROM jobs." + view + " WHERE id IN (100001,100002)";
+      assertEquals(List.of(100002L), db.queryForList(sql, Long.class));
+    }
+  }
+
+  @Test
   void watermarkPrecedesFiltersTrackerLookaheadAndCap() throws Exception {
     var person = user(true);
     try (var c = crawler()) {

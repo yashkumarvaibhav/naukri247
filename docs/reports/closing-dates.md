@@ -119,3 +119,15 @@ ran them in the reverse order. This is a separate fixture-order risk from
 the browser midnight issue. No change to that probe, seeds or board counts.
 The follow-up adds end-to-end coverage for an ignored validity conflicting
 with text and checks the same reopening in the published ready projection.
+
+At `70237664a3b0a92f2c33894088095f9dc1b3f70e`,
+[API run 52817454295, core job 163495716447](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52817454295/job/163495716447)
+again failed only `CandidateTransferProbe.measureSize:100` with 2,051
+boards instead of 2,065. MatchingJobsIntegrationTest began at 18:57:17 UTC,
+before JobsIntegrationTest at 19:00:32 UTC. The closing-day checks passed.
+No run crossed midnight in India.
+
+The final partial-list case also verifies that fresh full text removing
+the deadline clears both date columns and details. The paired API test
+checks that extending one job leaves a second expired job closed in both
+matching projections. No change to API test ordering or shared setup.

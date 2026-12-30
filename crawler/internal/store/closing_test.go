@@ -156,4 +156,14 @@ func TestPartialBoardClosingEvidence(t *testing.T) {
 	check(next)
 	p.ApplyBy, p.Details = nil, nil
 	check(next)
+	// A complete replacement description without a deadline can clear
+	// the previous one, even while other jobs are missing from the list.
+	p.HasPlain, p.Plain = true, "Applications are open."
+	p.Details = extract.Run(extract.Input{Text: p.Plain}).DetailsJSON
+	in.Postings = []Posting{p}
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	requireWriterState(t, s, `SELECT count(*)=1 FROM jobs.jobs j JOIN jobs.job_search q ON q.job_id=j.id
+		WHERE j.apply_by IS NULL AND q.apply_by IS NULL AND NOT j.details ? 'apply_by'`)
 }
