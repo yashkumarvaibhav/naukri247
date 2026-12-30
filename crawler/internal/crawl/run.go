@@ -17,6 +17,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
@@ -818,24 +819,46 @@ func usesListSignatures(b seed.Board) bool {
 	}
 }
 
+// ownPagePlaces prefers the intact list over the bounded database copy.
+// A derived remote scope is a fallback, never another independent offer.
+func ownPagePlaces(list []platform.Location, info store.SourceInfo) []platform.Location {
+	if len(list) == 0 {
+		raw := info.RawLocation
+		if utf8.RuneCountInString(raw) >= 2048 {
+			// PostgreSQL left() counts characters. Only a separator proves
+			// the preceding office was stored in full.
+			if i := strings.LastIndex(raw, " | "); i >= 0 {
+				raw = raw[:i]
+			} else {
+				raw = ""
+			}
+		}
+		for _, part := range strings.Split(raw, " | ") {
+			if text := strings.TrimSpace(part); text != "" {
+				list = append(list, platform.Location{Text: text})
+			}
+		}
+		if len(list) == 0 && strings.TrimSpace(info.RawLocation) == "" && info.RemoteScope != "" {
+			list = append(list, platform.Location{Text: "Remote " + info.RemoteScope})
+		}
+	}
+	// The detail may be the only evidence of an Indian worksite.
+	for _, city := range info.Locations {
+		list = append(list, platform.Location{Text: city})
+	}
+	for _, country := range info.CountryCodes {
+		list = append(list, platform.Location{Country: country})
+	}
+	return list
+}
+
 // Keep one detail budget per employer even across a late retry. Verification
 // has no durable history and must prove the jobs it counts from scratch.
 func (opt Options) ownPage(b seed.Board, history sourceHistory) careerpage.Source {
 	source := careerpage.Source{Known: func(p *platform.Posting) bool {
 		info, ok := history.sources[p.SourceJobID]
 		if ok && info.Stored && info.ListSignature == p.ListSignature {
-			// The detail may be the only evidence of an Indian worksite.
-			// Restore it before CR-5 runs on this unchanged listing.
-			p.Locations = nil
-			if info.RemoteScope != "" {
-				p.Locations = append(p.Locations, platform.Location{Text: "Remote " + info.RemoteScope})
-			}
-			for _, city := range info.Locations {
-				p.Locations = append(p.Locations, platform.Location{Text: city})
-			}
-			for _, country := range info.CountryCodes {
-				p.Locations = append(p.Locations, platform.Location{Country: country})
-			}
+			p.Locations = ownPagePlaces(p.Locations, info)
 			p.Workplace = info.WorkMode
 			p.ApplyURL = info.ApplyURL
 			p.SharedApply = info.ApplyNorm == ""
@@ -1041,7 +1064,8 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			for _, loc := range p.Locations {
 				parts = append(parts, platform.JoinFields(loc.Text, loc.City, loc.Region, loc.Country))
 			}
-			if b.Platform != platform.Radancy {
+			// Never write reconstructed places back as employer wording.
+			if b.Platform != platform.Radancy && !(ownLinks && p.NeedsDetail) {
 				rawLocations[p.SourceJobID] = strings.Join(parts, " | ")
 			}
 		}
@@ -1280,6 +1304,12 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				continue
 			}
 			row := reuseStoredBody(toStore(p, place, d, false), info)
+			if ownLinks && info.ListSignature == listSignature {
+				// CR-5 already considered the detail evidence. Reusing the
+				// description must not reinstate a stale remote scope.
+				row.Locations, row.CountryCodes = place.Cities, place.CountryCodes
+				row.RemoteScope, row.LocationUnknown = place.RemoteScope, place.LocationUnknown
+			}
 			if careerList && info.Title != "" {
 				row.Title = normalize.StoredTitle(info.Title, info.ExtractionVersion)
 			}
