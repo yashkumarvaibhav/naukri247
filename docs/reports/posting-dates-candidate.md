@@ -1,6 +1,11 @@
 # Combined posting dates candidate
 
 ## Progress
+2026-12-30 · MA-9 and MA-12 through MA-15 calibration in progress. Start with failing
+ratio and rejection tests. Freeze the normal value as the median of the first
+three complete Actions run medians, each across all groups, before applying
+any adjustment. Include failures and print every group. No retries.
+
 
 2026-12-30 · Crawler release candidate `c882066132e2adb0dc65a6d9bbfe49c4aa869ea7`.
 **API timing blocked.** The merge `b4fef3261165ad698913c95de3a68869350af06d`

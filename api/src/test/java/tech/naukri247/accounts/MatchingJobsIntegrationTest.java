@@ -1687,6 +1687,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             {"experienceMin":null,"experienceMax":null,"locations":[],"roles":[],"jobTypes":[],
              "workModes":[],"remoteIndia":false,"showMore":true}
             """);
+    SearchTiming.reference(db, "ready100k");
     var report = java.nio.file.Path.of("target/surefire-reports/publication-room.txt");
     var result = new StringBuilder();
     result.append(
@@ -1857,6 +1858,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         assertEquals(ids, ordered);
         out.append("equal_positions=").append(ids.size()).append('\n');
         if (mixed) {
+          SearchTiming.reference(db, "mixed100k");
           var pages = new ArrayList<MatchingJobs.Page>();
           var memory =
               (com.sun.management.ThreadMXBean)
@@ -2101,6 +2103,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       List<Long> readyIds)
       throws Exception {
     matchingRead.configureReady("off");
+    SearchTiming.reference(db, "ordinary100k");
     var times = new ArrayList<Long>();
     var memory =
         (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
@@ -2314,6 +2317,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             "\"experienceMin\":null,\"experienceMax\":null,\"locations\":[],\"remoteIndia\":false",
             null);
     long start = System.nanoTime();
+    SearchTiming.reference(db, "20k");
+    start = System.nanoTime();
     var broad = page(person, request);
     report.append(" broad_page_ms=").append(millisSince(start));
     java.nio.file.Files.writeString(timings, report);
@@ -3872,6 +3877,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     save(person, 0, "Go");
     var rule = meaning.rule();
     int[] percent = new int[2];
+    SearchTiming.reference(db, "meaning");
     for (int round = 0; round < 12; round++) {
       clock.advance(Duration.ofSeconds(61));
       boolean active = round % 2 == 1;
@@ -3937,6 +3943,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     var off = new ArrayList<Long>();
     var on = new ArrayList<Long>();
     int plain = 0;
+    SearchTiming.reference(db, "roles");
     for (int round = 0; round < 14; round++) {
       clock.advance(Duration.ofSeconds(61));
       boolean active = round % 2 == 1;
@@ -3972,6 +3979,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         "\"experienceMin\":0,\"experienceMax\":1,\"locations\":[],\"remoteIndia\":false";
     var off = new ArrayList<Long>();
     var on = new ArrayList<Long>();
+    SearchTiming.reference(db, "combined");
     for (int round = 0; round < 14; round++) {
       clock.advance(Duration.ofSeconds(61));
       boolean active = round % 2 == 1;
@@ -4044,6 +4052,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       var firstOn = new ArrayList<Long>();
       var laterOff = new ArrayList<Long>();
       var laterOn = new ArrayList<Long>();
+      SearchTiming.reference(db, "judge");
       for (int round = 0; round < 14; round++) {
         clock.advance(Duration.ofSeconds(61));
         boolean active = round % 2 == 1;
