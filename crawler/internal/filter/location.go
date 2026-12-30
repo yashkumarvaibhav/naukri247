@@ -21,6 +21,7 @@ type Place struct {
 	Keep            bool
 	Reason          string
 	Cities          []string
+	displayOnly     bool // no city evidence for GateOverseas before enrichment
 	CountryCodes    []string
 	WorkMode        string // onsite, hybrid, remote, unknown
 	RemoteScope     string // india, apac, worldwide, or empty
@@ -317,13 +318,18 @@ func Decide(locs []Loc, companyIndia bool) Place {
 		codes = append(codes, "IN")
 	}
 	sortStrings(codes)
-	sortStrings(cities)
 
 	if !keep {
 		return Place{Keep: false, Reason: reason, WorkMode: "unknown"}
 	}
+	hadCity := len(cities) != 0
+	for _, loc := range locs {
+		cities = addDisplayCities(cities, loc)
+	}
+	sortStrings(cities)
 	return Place{
 		Keep: true, Reason: reason, Cities: cities, CountryCodes: codes,
+		displayOnly: !hadCity && len(cities) > 0,
 		WorkMode: work, RemoteScope: scope, LocationUnknown: unknown,
 	}
 }
@@ -560,7 +566,7 @@ func GateOverseas(p Place, text string) Place {
 	if !p.Keep || !ExplicitOverseasOnsite(text) {
 		return p
 	}
-	if p.Reason == "india" && len(p.Cities) > 0 {
+	if p.Reason == "india" && len(p.Cities) > 0 && !p.displayOnly {
 		return p
 	}
 	return Place{Keep: false, Reason: "overseas_onsite", WorkMode: "unknown"}
