@@ -157,7 +157,7 @@ func runSharedStudy(t *testing.T, study sharedStudy) {
 	if err := st.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	check("048 captured both histories", `SELECT (SELECT max(version) FROM jobs.schema_migrations)='048'
+	check("048 captured both histories", `SELECT (SELECT max(version) FROM jobs.schema_migrations)>='048'
 		AND (SELECT count(*) FROM jobs.legacy_source_dates)=11 AND (SELECT count(*) FROM jobs.legacy_job_dates)=11
 		AND count(*)=11 AND bool_and((ls.fact=lj.fact AND lj.fact->>'kind'='first_seen'
 			AND lj.fact->>'source'='legacy.careerpage.json' AND lj.fact->>'precision'='instant') IS TRUE)
