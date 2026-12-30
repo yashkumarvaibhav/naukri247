@@ -1,0 +1,59 @@
+package extract
+
+import (
+	"testing"
+	"time"
+)
+
+func TestClosingDates(t *testing.T) {
+	for text, want := range map[string]string{
+		"Applications close on: 11/28/2026":                                 "2026-11-28",
+		"Closing Date 17-Nov-2026":                                          "2026-11-17",
+		"Last Date to Apply : 9th June 26":                                  "2026-06-09",
+		"Closing date: 28.11.2026":                                          "2026-11-28",
+		"Apply before November 28, 2026":                                    "2026-11-28",
+		"Application deadline: 21st/Dec/26":                                 "2026-12-21",
+		"Apply by 28-11-26. Applications close 17 November 2026":            "2026-11-28",
+		"Apply by 05/06/2026":                                               "",
+		"Posted 18/04/2026. Apply by 05/06/2026":                            "2026-06-05",
+		"Apply by 05/06/2026. Start 06/18/2026":                             "2026-05-06",
+		"18/04/2026 and 06/18/2026. Apply by 05/06/2026":                    "",
+		"18-04-2026. Apply by 05/06/2026":                                   "",
+		"31/04/2026. Apply by 05/06/2026":                                   "",
+		"Closing date 29 Feb 2026":                                          "",
+		"Closing date 2026-11-310":                                          "",
+		"Closing date 12/30/2099":                                           "",
+		"Closing date 12 Nov 2026. Extended closing date: 05/06/2027":       "",
+		"Job End Date 2027-05-31. Start date 2026-01-01. Posted 2026-01-01": "",
+		"Project closing date 17-Nov-2026":                                  "",
+		"Event registration closes on 17 November 2026":                     "",
+		"Financial year closing date: 31 March 2026":                        "",
+		"Another job: Applications close on 11/28/2026":                     "",
+		"Other positions\nClosing Date 17-Nov-2026":                         "",
+		"Careers page: Apply by 28 November 2026":                           "",
+		"Recruitment drive\nApplications close on: 11/28/2026":              "",
+		"Recruitment drive. For this position, apply by 28 November 2026":   "2026-11-28",
+		"Closing date for project planning: 2026-11-28":                     "",
+		"Apply by email. Posted 28 November 2026":                           "",
+	} {
+		r := Run(Input{Text: text})
+		got := ""
+		if r.ApplyBy != nil {
+			got = r.ApplyBy.Format(time.DateOnly)
+		}
+		if got != want {
+			t.Errorf("%q: got %q, want %q", text, got, want)
+		}
+	}
+}
+
+func TestClosingBounds(t *testing.T) {
+	posted := time.Date(2026, 11, 28, 19, 0, 0, 0, time.UTC)
+	if Run(Input{PostedAt: &posted, Text: "Apply by 28 November 2026"}).ApplyBy != nil {
+		t.Fatal("deadline before the IST posting day")
+	}
+	now := time.Date(2026, 12, 10, 20, 0, 0, 0, time.UTC)
+	if closingDate("Apply by 2028-12-11", nil, now) == nil || closingDate("Apply by 2028-12-12", nil, now) != nil {
+		t.Fatal("two calendar years from today in India")
+	}
+}

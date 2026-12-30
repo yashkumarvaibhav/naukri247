@@ -133,3 +133,19 @@ func TestPublicationMetadataRequiresOwnURL(t *testing.T) {
 		}
 	}
 }
+
+func TestValidityIncludesIndiaDay(t *testing.T) {
+	now := time.Date(2026, 11, 28, 17, 0, 0, 0, time.UTC)
+	job := map[string]any{"title": "Developer", "description": "Apply by 2026-11-01", "validThrough": "2026-11-28T01:00:00Z", "url": "https://example.test/jobs/42"}
+	p, ok, broken := posting(job, "https://example.test", now)
+	if !ok || broken || p.ApplyBy == nil || p.ApplyBy.Format(time.DateOnly) != "2026-11-28" {
+		t.Fatalf("validity: %+v", p)
+	}
+	if _, ok, broken := posting(job, "https://example.test", now.Add(2*time.Hour)); ok || broken {
+		t.Fatal("expired after India midnight")
+	}
+	job["datePosted"] = "2026-11-29"
+	if _, ok, broken := posting(job, "https://example.test", now.Add(2*time.Hour)); ok || !broken {
+		t.Fatal("inconsistent validity must not authorize expiry")
+	}
+}

@@ -1410,6 +1410,18 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void closingDayIsInclusiveInIndia() throws Exception {
+    try (var c = crawler()) {
+      job(c, 100001, "Pune", 1, 1, GO);
+    }
+    crawlerSql("UPDATE jobs.jobs SET apply_by=(now() AT TIME ZONE 'Asia/Kolkata')::date WHERE id=100001");
+    String sql = "SELECT id FROM jobs.published_matching_jobs WHERE id=100001";
+    assertEquals(List.of(100001L), db.queryForList(sql, Long.class));
+    crawlerSql("UPDATE jobs.jobs SET apply_by=apply_by-1 WHERE id=100001");
+    assertTrue(db.queryForList(sql, Long.class).isEmpty());
+  }
+
+  @Test
   void watermarkPrecedesFiltersTrackerLookaheadAndCap() throws Exception {
     var person = user(true);
     try (var c = crawler()) {

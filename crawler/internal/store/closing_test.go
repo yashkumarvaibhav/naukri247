@@ -1,0 +1,48 @@
+package store
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
+)
+
+func TestReextractClosingDay(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	company, board, err := s.EnsureBoard(ctx, "Acme", "closing.test", "greenhouse", "closing", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var today time.Time
+	if err := s.pool.QueryRow(ctx, "SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date").Scan(&today); err != nil {
+		t.Fatal(err)
+	}
+	a := sample("1", "https://example.com/jobs/1", "REQ-1")
+	a.ExtractionVersion = extract.Version - 1
+	a.Plain = "Closing Date " + today.Format("02-Jan-2006")
+	b := sample("2", "https://example.com/jobs/2", "REQ-2")
+	b.ApplyNorm = b.ApplyURL
+	b.ExtractionVersion = a.ExtractionVersion
+	b.Plain = "Applications close on " + today.AddDate(0, 0, -1).Format("02-Jan-2006")
+	c := sample("3", "https://example.com/jobs/3", "REQ-3")
+	c.ApplyNorm = c.ApplyURL
+	c.ExtractionVersion = a.ExtractionVersion
+	c.Plain = "Apply by 1 January 2020"
+	c.ApplyBy = &today
+	c.Details = []byte(`{"apply_by":{"source":"jsonld.validThrough","confidence":"high","value":"` + today.Format(time.DateOnly) + `"}}`)
+	if _, err := s.ApplyBoard(ctx, ApplyInput{BoardID: board, CompanyID: company, Company: "Acme", Platform: "greenhouse", Postings: []Posting{a, b, c}}); err != nil {
+		t.Fatal(err)
+	}
+	requireWriterState(t, s, `SELECT count(*)=3 FROM jobs.published_matching_jobs`)
+	if _, err := s.Reextract(ctx, false, false, 10); err != nil {
+		t.Fatal(err)
+	}
+	requireWriterState(t, s, `SELECT count(*)=3 AND bool_and(j.apply_by IS NOT NULL AND j.apply_by=s.apply_by
+		AND j.details->'apply_by'->>'value'=j.apply_by::text AND
+		j.apply_by=(now() AT TIME ZONE 'Asia/Kolkata')::date - CASE WHEN j.apply_url LIKE '%/2' THEN 1 ELSE 0 END)
+		FROM jobs.jobs j JOIN jobs.job_search s ON s.job_id=j.id`)
+	requireWriterState(t, s, `SELECT count(*)=2 AND bool_and(j.apply_url NOT LIKE '%/2')
+		FROM jobs.published_matching_jobs p JOIN jobs.jobs j ON j.id=p.id`)
+}
