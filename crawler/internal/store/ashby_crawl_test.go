@@ -184,7 +184,7 @@ type previousExtractor struct{ *store.Store }
 func (s previousExtractor) ApplyBoard(ctx context.Context, in store.ApplyInput) (store.ApplyResult, error) {
 	for i := range in.Postings {
 		p := &in.Postings[i]
-		p.ExtractionVersion--
+		p.ExtractionVersion = 7 // Last writer before title decoding on intake.
 		p.Title = strings.ReplaceAll(p.Title, "&", "&amp;")
 		var details map[string]json.RawMessage
 		if err := json.Unmarshal(p.Details, &details); err != nil {

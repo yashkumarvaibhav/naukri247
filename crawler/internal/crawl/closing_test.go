@@ -7,6 +7,7 @@ import (
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
 )
 
 func TestClosingSource(t *testing.T) {
@@ -23,5 +24,15 @@ func TestClosingSource(t *testing.T) {
 	p.SharedApply = true
 	if toStore(p, filter.Place{}, filter.Decision{}, true).ApplyBy != nil {
 		t.Fatal("shared application")
+	}
+}
+
+func TestStructuredDeadlineSurvivesBodyReuse(t *testing.T) {
+	old := time.Date(2026, 11, 10, 0, 0, 0, 0, time.UTC)
+	next := old.AddDate(0, 0, 9)
+	p := platform.Posting{Title: "Developer", ApplyBy: &next}
+	row := reuseStoredBody(toStore(p, filter.Place{}, filter.Decision{}, false), store.SourceInfo{ApplyBy: &old, Details: []byte(`{"apply_by":{"value":"2026-11-10","source":"rules"},"shift":{"value":"night"}}`)})
+	if row.ApplyBy == nil || !row.ApplyBy.Equal(next) || !strings.Contains(string(row.Details), "2026-11-19") || !strings.Contains(string(row.Details), "night") {
+		t.Fatalf("%s", row.Details)
 	}
 }

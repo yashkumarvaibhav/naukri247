@@ -57,7 +57,7 @@ func TestIncompleteReadCannotClose(t *testing.T) {
 	}
 	p := sample("1", "https://example.com/jobs/1", "REQ-1")
 	p.ExtractionVersion = extract.Version - 1
-	p.Plain = "Closing Date 15-Jan-2020"
+	p.HasPlain, p.Plain = false, ""
 	ex := extract.Run(extract.Input{Text: p.Plain})
 	p.ApplyBy, p.Details = ex.ApplyBy, ex.DetailsJSON
 	if _, err := s.ApplyBoard(ctx, ApplyInput{BoardID: board, CompanyID: company, Company: "Acme", Platform: "greenhouse", Truncated: true, Postings: []Posting{p}}); err != nil {
@@ -101,7 +101,7 @@ func TestLandingHashClosingIndependence(t *testing.T) {
 	p := sample("1", "https://example.com/jobs/1", "REQ-1")
 	p.ExtractionVersion = extract.Version - 1
 	p.ApplyBy = &d
-	p.Details = []byte(`{"closing_incomplete":true,"apply_by":{"value":"2026-11-17","source":"rules","confidence":"high"}}`)
+	p.Details = []byte(`{"apply_by":{"value":"2026-11-17","source":"rules","confidence":"high"}}`)
 	basis := partialBasis{Version: p.ExtractionVersion, ApplyBy: p.ApplyBy, Closing: p.Details}
 	desc := []byte("same description hash")
 	want := hashPosting(p, desc, nil)
@@ -115,4 +115,45 @@ func TestLandingHashClosingIndependence(t *testing.T) {
 	if basis.matchesContent(p, desc, want) {
 		t.Fatal("different content accepted")
 	}
+}
+
+func TestPartialBoardClosingEvidence(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	company, board, err := s.EnsureBoard(ctx, "Acme", "closing.test", "greenhouse", "closing", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := sample("1", "https://example.com/jobs/1", "REQ-1")
+	p.ExtractionVersion = extract.Version
+	in := ApplyInput{BoardID: board, CompanyID: company, Company: "Acme", Platform: "greenhouse", Truncated: true}
+	day := extract.IndiaDay(time.Now())
+	check := func(want time.Time) {
+		t.Helper()
+		in.Postings = []Posting{p}
+		if _, err := s.ApplyBoard(ctx, in); err != nil {
+			t.Fatal(err)
+		}
+		var ok bool
+		err := s.pool.QueryRow(ctx, `SELECT count(*)=1 FROM jobs.jobs j JOIN jobs.job_search q ON q.job_id=j.id
+			WHERE j.apply_by=$1::date AND q.apply_by=j.apply_by AND j.details->'apply_by'->>'value'=j.apply_by::text`, want).Scan(&ok)
+		if err != nil || !ok {
+			t.Fatalf("want %s: %v", want, err)
+		}
+	}
+	for _, offset := range []int{1, 10, 3} {
+		d := day.AddDate(0, 0, offset)
+		p.Plain = "Closing date " + d.Format("02-Jan-2006")
+		ex := extract.Run(extract.Input{Text: p.Plain})
+		p.ApplyBy, p.Details = ex.ApplyBy, ex.DetailsJSON
+		check(d)
+	}
+	p.HasPlain, p.Plain, p.ApplyBy, p.Details = false, "", nil, nil
+	check(day.AddDate(0, 0, 3))
+	next := day.AddDate(0, 0, 14)
+	ex := extract.Run(extract.Input{ApplyBy: &next})
+	p.ApplyBy, p.Details = ex.ApplyBy, ex.DetailsJSON
+	check(next)
+	p.ApplyBy, p.Details = nil, nil
+	check(next)
 }
