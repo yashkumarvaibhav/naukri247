@@ -101,6 +101,7 @@ type Details struct {
 	FresherFriendly           *boolFact             `json:"fresher_friendly,omitempty"`
 	FresherFriendlyReason     *strFact              `json:"fresher_friendly_reason,omitempty"`
 	ViaAgency                 *boolFact             `json:"via_agency,omitempty"`
+	ClosingIncomplete         bool                  `json:"closing_incomplete,omitempty"`
 	ApplyBy                   *strFact              `json:"apply_by,omitempty"`
 	StartDate                 *strFact              `json:"start_date,omitempty"`
 	JDLength                  *intFact              `json:"jd_length,omitempty"`

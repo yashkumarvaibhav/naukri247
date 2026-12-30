@@ -1,6 +1,7 @@
 package extract
 
 import (
+	"encoding/json"
 	"regexp"
 	"strconv"
 	"strings"
@@ -62,7 +63,7 @@ func readClosing(raw, text string) (time.Time, int) {
 		d, _ := time.Parse(time.DateOnly, iso)
 		return d, len(iso)
 	}
-	if m := wordDate.FindStringSubmatch(raw); m != nil {
+	if m := wordDate.FindStringSubmatch(raw); m != nil && (m[1][0] > '9' || m[2][0] > '9') {
 		month, day := months[strings.ToLower(m[2])], strings.ToLower(m[1])
 		if month == 0 {
 			month, day = months[day], strings.ToLower(m[2])
@@ -133,4 +134,59 @@ func closingCalendar(day, month int, year string) time.Time {
 		return time.Time{}
 	}
 	return d
+}
+
+// StoredClosing refreshes text evidence only. A date without provenance
+// may have come from an employer field and is not safe to overwrite.
+func StoredClosing(text string, details []byte, posted, current *time.Time, shared bool) (*time.Time, []byte, error) {
+	var prior struct {
+		ApplyBy    *strFact `json:"apply_by"`
+		Incomplete bool     `json:"closing_incomplete"`
+	}
+	if err := json.Unmarshal(details, &prior); err != nil {
+		return nil, nil, err
+	}
+	if text == "" || shared || prior.Incomplete || prior.ApplyBy != nil && prior.ApplyBy.Source != "rules" || current != nil && prior.ApplyBy == nil {
+		return current, details, nil
+	}
+	d := closingDate(text, posted, time.Now())
+	if d == nil && prior.ApplyBy == nil {
+		return nil, details, nil
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(details, &fields); err != nil {
+		return nil, nil, err
+	}
+	delete(fields, "apply_by")
+	if d != nil {
+		fields["apply_by"], _ = json.Marshal(strFact{Value: d.Format(time.DateOnly), Source: "rules", Confidence: "high"})
+	}
+	out, err := json.Marshal(fields)
+	return d, out, err
+}
+
+// IncompleteClosing keeps only previously confirmed evidence during a
+// truncated observation. Its stored text cannot prove a deadline later.
+func IncompleteClosing(details, previous []byte) ([]byte, error) {
+	fields := map[string]json.RawMessage{}
+	if len(details) > 0 {
+		if err := json.Unmarshal(details, &fields); err != nil {
+			return nil, err
+		}
+	}
+	if fields == nil {
+		fields = map[string]json.RawMessage{}
+	}
+	var old map[string]json.RawMessage
+	if len(previous) > 0 {
+		if err := json.Unmarshal(previous, &old); err != nil {
+			return nil, err
+		}
+	}
+	delete(fields, "apply_by")
+	if v := old["apply_by"]; v != nil {
+		fields["apply_by"] = v
+	}
+	fields["closing_incomplete"] = json.RawMessage("true")
+	return json.Marshal(fields)
 }

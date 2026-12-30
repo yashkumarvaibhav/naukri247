@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -17,6 +18,7 @@ import (
 )
 
 type existingSource struct {
+	ApplyBy             *time.Time
 	SourceFact, JobFact *platform.DateFact
 	FirstSeen           time.Time
 	RowID               int64
@@ -127,6 +129,14 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 	for i := range in.Postings {
 		p := &in.Postings[i]
 		p.resolveSource(in.Platform, existing[p.SourceJobID], now)
+		if in.Truncated && p.HasPlain && p.ExtractionVersion > 0 {
+			old := existing[p.SourceJobID]
+			p.ApplyBy = old.ApplyBy
+			p.Details, err = extract.IncompleteClosing(p.Details, old.Details)
+			if err != nil {
+				return ApplyResult{}, err
+			}
+		}
 		if idx, ok := firstByID[p.SourceJobID]; ok {
 			prior := &in.Postings[idx]
 			if prior.Title == p.Title && prior.RequisitionID == p.RequisitionID && prior.ApplyNorm == p.ApplyNorm {
@@ -350,7 +360,7 @@ func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]exis
 		SELECT s.id, j.company_id, s.source_job_id, s.job_id, s.missed_runs,
 		       CASE WHEN NOT s.scope_geo THEN s.content_hash END, s.list_signature,
 		       s.requisition_id, s.apply_url_norm, s.apply_url,COALESCE(s.source_title,''),s.source_posted_at,s.source_locations,
-		       j.title, j.posted_at,coalesce(s.date_fact,ls.fact),coalesce(j.date_fact,lj.fact),j.first_seen_at, j.extraction_version, j.description, j.description_hash, j.details,
+		       j.title,j.apply_by, j.posted_at,coalesce(s.date_fact,ls.fact),coalesce(j.date_fact,lj.fact),j.first_seen_at, j.extraction_version, j.description, j.description_hash, j.details,
 		       COALESCE((SELECT array_agg(skill_id ORDER BY skill_id) FROM jobs.job_skills js WHERE js.job_id = j.id), '{}')
 		FROM jobs.job_sources s
 		JOIN jobs.jobs j ON j.id = s.job_id
@@ -364,7 +374,7 @@ func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]exis
 	for rows.Next() {
 		var ex existingSource
 		if err := rows.Scan(&ex.RowID, &ex.CompanyID, &ex.SourceID, &ex.JobID, &ex.Missed, &ex.Hash, &ex.ListSignature,
-			&ex.Req, &ex.ApplyNorm, &ex.ApplyURL, &ex.SourceTitle, &ex.SourceDate, &ex.SourceLocations, &ex.Title, &ex.PostedAt, &ex.SourceFact, &ex.JobFact, &ex.FirstSeen, &ex.Version, &ex.Desc, &ex.DescHash, &ex.Details, &ex.SkillIDs); err != nil {
+			&ex.Req, &ex.ApplyNorm, &ex.ApplyURL, &ex.SourceTitle, &ex.SourceDate, &ex.SourceLocations, &ex.Title, &ex.ApplyBy, &ex.PostedAt, &ex.SourceFact, &ex.JobFact, &ex.FirstSeen, &ex.Version, &ex.Desc, &ex.DescHash, &ex.Details, &ex.SkillIDs); err != nil {
 			return nil, err
 		}
 		if ex.SkillIDs == nil {
@@ -390,10 +400,11 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 	}
 	if !p.HasPlain && p.ExtractionVersion > 0 {
 		if p.Title != ex.Title || p.StoredExtractionVersion != ex.Version || ex.Version < p.ExtractionVersion {
-			facts, err := reextractPosting(p.Title, p.JobType, ex.Desc, p.Details)
+			facts, err := reextractPosting(p.Title, p.JobType, ex.Desc, p.Details, p.PostedAt, ex.ApplyBy, p.ApplyNorm == "")
 			if err != nil {
 				return false, err
 			}
+			p.ApplyBy = facts.ApplyBy
 			p.ExpMin, p.ExpMax = facts.Min, facts.Max
 			p.Fresher, p.Seniority, p.Details = facts.Fresher, facts.Seniority, facts.Details
 		}
@@ -591,13 +602,13 @@ func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p P
 	var curDetails []byte
 	var curVersion int
 	var companyID int64
-	var current *time.Time
+	var current, deadline *time.Time
 	var prior *platform.DateFact
 	var first time.Time
 	if err := tx.QueryRow(ctx, `
- SELECT j.posted_at,coalesce(j.date_fact,lj.fact),j.first_seen_at,j.locations,j.country_codes,j.description_hash,j.title,j.job_type,j.details,j.extraction_version,j.company_id
+ SELECT j.posted_at,coalesce(j.date_fact,lj.fact),j.first_seen_at,j.locations,j.country_codes,j.description_hash,j.title,j.job_type,j.details,j.extraction_version,j.company_id,j.apply_by
  FROM jobs.jobs j LEFT JOIN jobs.legacy_job_dates lj ON lj.job_id=j.id AND lj.company_id=j.company_id AND lj.stamp=j.posted_at
- WHERE j.id=$1`, jobID).Scan(&current, &prior, &first, &curLocs, &curCodes, &curDescHash, &curTitle, &curType, &curDetails, &curVersion, &companyID); err != nil {
+ WHERE j.id=$1`, jobID).Scan(&current, &prior, &first, &curLocs, &curCodes, &curDescHash, &curTitle, &curType, &curDetails, &curVersion, &companyID, &deadline); err != nil {
 		return err
 	}
 	if !dateAllowed(p.PostedAt, p.DateFact, first, time.Now(), false) && p.DateFact != nil {
@@ -640,7 +651,7 @@ func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p P
 			return errors.New("stored extraction version is newer than this crawler")
 		}
 		curTitle = normalize.StoredTitle(curTitle, curVersion)
-		facts, err := reextractPosting(curTitle, curType, desc, curDetails)
+		facts, err := reextractPosting(curTitle, curType, desc, curDetails, current, deadline, p.ApplyNorm == "" || bytes.Contains(p.Details, []byte(`"closing_incomplete"`)))
 		if err != nil {
 			return err
 		}

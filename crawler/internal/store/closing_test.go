@@ -46,3 +46,25 @@ func TestReextractClosingDay(t *testing.T) {
 	requireWriterState(t, s, `SELECT count(*)=2 AND bool_and(j.apply_url NOT LIKE '%/2')
 		FROM jobs.published_matching_jobs p JOIN jobs.jobs j ON j.id=p.id`)
 }
+
+func TestIncompleteReadCannotClose(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	company, board, err := s.EnsureBoard(ctx, "Acme", "closing.test", "greenhouse", "closing", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := sample("1", "https://example.com/jobs/1", "REQ-1")
+	p.ExtractionVersion = extract.Version - 1
+	p.Plain = "Closing Date 15-Jan-2020"
+	ex := extract.Run(extract.Input{Text: p.Plain})
+	p.ApplyBy, p.Details = ex.ApplyBy, ex.DetailsJSON
+	if _, err := s.ApplyBoard(ctx, ApplyInput{BoardID: board, CompanyID: company, Company: "Acme", Platform: "greenhouse", Truncated: true, Postings: []Posting{p}}); err != nil {
+		t.Fatal(err)
+	}
+	requireWriterState(t, s, `SELECT count(*)=1 FROM jobs.jobs WHERE apply_by IS NULL`)
+	if _, err := s.Reextract(ctx, false, false, 10); err != nil {
+		t.Fatal(err)
+	}
+	requireWriterState(t, s, `SELECT count(*)=1 FROM jobs.jobs WHERE apply_by IS NULL`)
+}
