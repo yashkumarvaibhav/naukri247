@@ -2,6 +2,22 @@
 
 ## Progress
 
+### Career forms from d70b4aa4
+
+- Baseline [crawler / other 163531435185](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52828362339/job/163531435185) failed. The page and title fixtures returned `invalid careers portal` with zero postings at forms_test.go:41, both detail modes returned the same error at line 74, and the dialog failed the clean posting check at line 102. Pushed the fix after capturing these failures under D-266.
+
+- Branch `task/career-forms`. Tests first in `d2bd06e2429b91ed17811510af0888f417d1a8ad`, [run 52828362339](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52828362339). Additional controls in `2dbaadac` cover application-only page proof, linked titles in applications, filter buttons and dialogs.
+- Reproduce by pushing the crawler changes on the task branch. The existing `crawler (task)` workflow runs the synthetic reader tests and saved layout and complete-list checks under `other` with the race detector. No live pages, database queries by the implementor, server access, workflow changes or local builds or tests. Local checks used `gofmt -w` on edited Go files and `git diff --check`.
+
+#### Where the form boundary matters
+
+The shared HTML parser preserves nested forms before HTML tree construction can ignore a nested opening tag. It classifies from the inside out. An independent title with duties, or job facts and an action, can establish a container. A title link submitting a hidden key needs no facts inside the heading. Collection forms cannot contribute titles, duties, links or dates. Application evidence survives as an empty marker. The assistant pass sees the text boxes before field cleanup. The story and assistant rules are unchanged.
+
+- `visible`, `stripUnmarkedUI`, `filterHeading` and `pageCards` all need to see the same content. Converting result wrappers to ordinary containers before these walks also handles a search role or filter class on the form itself. `sections` reads those containers and recognizes the remaining application markers.
+- The links reader, required detail scoping, `detailTitleInfo`, `cardHeading` and `responseFingerprint` all consume the cleaned tree. No separate title or fingerprint exception was needed. The unconditional second form deletion in `optional.go` was removed. An optional detail can now supply duties from a page form and still falls back to the inline card on failed proof.
+- `TestFormJobLists` pins both IDs for each inline shape. From `25c87cb8`, `identify` and `digest` hash the lowercase title, joined location and experience, separated by NULs. The fixture inputs are `data engineer\0pune\0` and `backend developer\0delhi\0`. Distinct identities need no collision suffix. These constants were derived from the historical code without running an old build. Script submissions keep the shared page URL. The links reader still uses the normalized destination.
+- RulesVersion remains 9. No stored rows, cache policy, classification, location, date or role rules changed. Synthetic evidence only. The three original sites and the wider 62-site set were not contacted. Ambiguous markup with no independent vacancy evidence can still be omitted.
+
 ### Follow-up from 6843c726
 
 - Pushed failing synthetic tests first in `a54dccd32fc9ac97fb3c408b25425b03525e95ac`. [Run 52639943034](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52639943034), [job 162898963616](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52639943034/job/162898963616) (`crawler / other`) failed in `TestStripQuestionsPreservesUnpunctuatedText` (including all three ambiguous-title real roles turning unsure) and all 15 `TestBrandAssistantPanel` subtests. Per D-266, cancelled the watch after capturing the `other` failure and `samples` baseline (`162898963357`).
