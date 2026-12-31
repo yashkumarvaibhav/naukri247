@@ -36,6 +36,10 @@ func boardRows(t *testing.T, s *Store, clocks map[string]string, step string) ma
 	out := map[string][]string{}
 	for _, name := range names {
 		expr := "to_jsonb(r)"
+		// Compare marker counts. Separate writer runs receive different transaction IDs.
+		if name == "browse_dirty" {
+			expr += " - 'writer'"
+		}
 		// The serial writer iterates a Go map when assigning fingerprint IDs.
 		if name == "expired_jobs" {
 			expr += " - 'id'"
