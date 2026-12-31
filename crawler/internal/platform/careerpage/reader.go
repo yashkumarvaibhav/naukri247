@@ -175,7 +175,7 @@ func (s Source) readContext(ctx context.Context, b platform.Board, get loader) (
 			for i := range out.Postings {
 				p := &out.Postings[i]
 				p.ClosingText = p.DescriptionPlain
-				p.Closed = p.Closed || closedMark.MatchString(p.DescriptionPlain)
+				p.Closed = p.Closed || jobStatus.MatchString(p.DescriptionPlain)
 			}
 			return out, err
 		}

@@ -17,9 +17,9 @@ var (
 	foreignClosing = regexp.MustCompile(`(?i)\b(?:(?:financial|fiscal)\s+year|event|project|contract|registration|webinar|conference|tender|offer|visa|job\s+fair|` +
 		`(?:other|another|all|related|similar|different|multiple)\s+(?:jobs?|roles?|vacanc(?:y|ies)|positions?|openings?|postings?)|` +
 		`careers?\s+(?:page|site|portal)|(?:hiring|recruitment|campus|placement)\s+drive)\b`)
-	batchOrJoining = regexp.MustCompile(`(?i)\b(?:batch|joining)\b`)
-	thisJob        = regexp.MustCompile(`(?i)\b` + rolePhrase)
-	dateFragment   = regexp.MustCompile(`^(?:[./-]\d|\d)`)
+	unrelatedDeadline = regexp.MustCompile(`(?i)\b(?:batch|joining|notice\s+period|passport|permit|licen[cs]e|certificate)\b`)
+	thisJob           = regexp.MustCompile(`(?i)\b` + rolePhrase)
+	dateFragment      = regexp.MustCompile(`^(?:[./-]\d|\d)`)
 	// Capture all three tokens so a numeric witness must use both the
 	// same separator and the same year width as the deadline.
 	numberDate = regexp.MustCompile(`\b(\d{1,2})([./-])(\d{1,2})([./-])(20\d\d|\d\d)\b`)
@@ -48,8 +48,11 @@ func closingDate(text string, posted *time.Time, now time.Time) *time.Time {
 		}
 		// A batch or joining date in a separate sentence is not a
 		// qualifier of the application deadline.
-		clause := before[strings.LastIndexAny(before, ".;\n")+1:]
-		if foreignClosing.MatchString(before) || batchOrJoining.MatchString(clause) {
+		clause := before
+		if i := strings.LastIndexAny(before, ".;\n•|"); i >= 0 {
+			clause = before[i:]
+		}
+		if foreignClosing.MatchString(before) || unrelatedDeadline.MatchString(clause) {
 			continue
 		}
 		raw := text[span[1]:]
@@ -64,10 +67,10 @@ func closingDate(text string, posted *time.Time, now time.Time) *time.Time {
 			continue
 		}
 		after := raw[n:min(len(raw), n+70)]
-		if i := strings.IndexAny(after, ".;\n"); i >= 0 {
+		if i := strings.IndexAny(after, ".;\n•|"); i >= 0 {
 			after = after[:i]
 		}
-		if foreignClosing.MatchString(after) || batchOrJoining.MatchString(after) {
+		if foreignClosing.MatchString(after) || unrelatedDeadline.MatchString(after) {
 			continue
 		}
 		// An unresolved extension cannot safely be shortened to an older date.

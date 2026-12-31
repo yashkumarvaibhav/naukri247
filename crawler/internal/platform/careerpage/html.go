@@ -198,6 +198,9 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 				s.place = value
 			}
 		}
+		if closedBadge(n) {
+			s.dates.Closed = true
+		}
 		if hasAction(n) {
 			s.action = true
 		}
@@ -461,7 +464,7 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 		locs := s.locations
 		hasEvidence := duties.MatchString(dutyText(text)) || experienceCue.MatchString(text) || jobTypeCue.MatchString(text) || len(locs) > 0
 		link := s.card.link
-		closed := closedMark.MatchString(text)
+		closed := s.dates.Closed || jobStatus.MatchString(text)
 		if !closed && link == "" && (!hasEvidence || (!s.card.optional && !pageApply && !s.action && !apply.MatchString(text))) {
 			out.Truncated = true
 			continue
@@ -640,7 +643,7 @@ func jobLinks(body []byte, raw string) listing {
 			info, entry = c.info, visible(c.root)
 			fromSlug = guessed || listed.title == "" || cardTitleKey(listed.title) != cardTitleKey(info.title)
 			local := sections(c.root, false, nil)[0]
-			closed = closedMark.MatchString(local.body.String())
+			closed = local.dates.Closed || jobStatus.MatchString(local.body.String())
 			locs = sectionLocations(local.body.String(), local.place, info.place)
 		} else {
 			info, locs, entry, fromSlug = card(n, raw, link)
@@ -863,7 +866,7 @@ func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, o
 	}
 	s := sections(root, false, nil)[0]
 	text := strings.TrimSpace(s.body.String())
-	if closedMark.MatchString(text) && (optional && evidence.info.title != "" || !optional && detailTitleInfo(root, p.Title).title != "") {
+	if (s.dates.Closed || jobStatus.MatchString(text)) && (optional && evidence.info.title != "" || !optional && detailTitleInfo(root, p.Title).title != "") {
 		p.Closed = true
 		return true
 	}
