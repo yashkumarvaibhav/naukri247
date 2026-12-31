@@ -74,7 +74,9 @@ func meta(body []byte) string {
 // back to Windows-1252. JSON strings must be repaired before unmarshalling.
 func Decode(body []byte, contentType string) []byte {
 	enc, name := charset.Lookup(declared(contentType))
-	if enc == nil && bytes.Contains(bytes.ToLower(body[:min(1024, len(body))]), []byte("<meta")) && !strings.Contains(strings.ToLower(contentType), "json") {
+	prefix := bytes.TrimSpace(body[:min(1024, len(body))])
+	jsonBody := strings.Contains(strings.ToLower(contentType), "json") || len(prefix) > 0 && (prefix[0] == '{' || prefix[0] == '[')
+	if enc == nil && !jsonBody && bytes.Contains(bytes.ToLower(prefix), []byte("<meta")) {
 		enc, name = charset.Lookup(meta(body))
 	}
 	if enc != nil && name != "utf-8" {
@@ -84,6 +86,9 @@ func Decode(body []byte, contentType string) []byte {
 	}
 	if utf8.Valid(body) {
 		return body
+	}
+	if jsonBody {
+		return []byte(Repair(string(body)))
 	}
 	decoded, _ := charmap.Windows1252.NewDecoder().Bytes(body)
 	return decoded
