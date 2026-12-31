@@ -201,3 +201,31 @@ func TestBrowseForwardConfirmations(t *testing.T) {
 	cutoverExec(t, s, "UPDATE jobs.job_sources SET last_seen_at=now()-interval '9 days' WHERE job_id=1")
 	checkBrowseIDs(t, s)
 }
+
+// TRUNCATE can empty a relation even for an older repeatable-read snapshot
+// that had not yet opened it. The reset event is invisible to that snapshot.
+func TestBrowseTruncateDuringSnapshot(t *testing.T) {
+	s := testStore(t)
+	ctx := t.Context()
+	vectorBoard(t, s, 3)
+	cutoverExec(t, s, `
+		INSERT INTO jobs.job_moderation(job_id,hidden,reason) VALUES(1,true,'moderation');
+		SELECT jobs.prepare_browse()`)
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, "SELECT count(*) FROM jobs.browse_state"); err != nil {
+		t.Fatal(err)
+	}
+	cutoverExec(t, s, "SET LOCAL lock_timeout='1s'; TRUNCATE jobs.job_moderation")
+	var complete bool
+	var ordinary, prepared int
+	err = tx.QueryRow(ctx, `SELECT (SELECT complete FROM jobs.published_browse_status),
+		(SELECT count(*) FROM jobs.published_jobs),
+		(SELECT count(*) FROM jobs.published_browse_order)`).Scan(&complete, &ordinary, &prepared)
+	if err != nil || ordinary != 3 || (complete && ordinary != prepared) {
+		t.Fatalf("after truncate: complete=%v ordinary=%d prepared=%d err=%v", complete, ordinary, prepared, err)
+	}
+}
