@@ -3,6 +3,7 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+CR-1 · [Page encoding](reports/page-encoding.md) · `jobtext.Decode`, `crawl.toStore`, `careerpage` · `TestJobResponseEncoding`, `TestStoreTextEncoding`, `TestCountryMenuBesideShortRoles`.
 ## Crawl startup · 2027-01-01
 
 `crawl.omitBlocked` reads staged and quarantine reasons in seed order with one

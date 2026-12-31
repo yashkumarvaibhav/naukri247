@@ -458,6 +458,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   page and its job pages, never `/api/`. Reject Kula redirects. Read JobPosting data
   on Breezy and Kula detail pages.
 
+  Decode pages by HTTP charset, then HTML meta, then valid UTF-8 or Windows-1252. Preserve valid UTF-8 across readers and exclude locale selectors and standalone locale codes while retaining short roles.
   **Employer career pages (044).** A `careerpage` seed uses the full public HTTPS list address
   (including its query) in `token`. Set `site` to `links`, `page` or `json`. Only JSON requires
   `tenant`, the public careers page. Leave `wd` blank. Read at most five additional same-origin
