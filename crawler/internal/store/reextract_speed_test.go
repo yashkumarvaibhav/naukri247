@@ -103,7 +103,11 @@ func measureReextractBatchTrips(t *testing.T) {
 	for i, p := range in.Postings[:2] {
 		p.Title, p.ExtractionVersion = "Backend Engineer", extract.Version
 		trips.Store(0)
-		changed, err := worker.touchSource(ctx, tx, sources[p.SourceJobID], cleanPosting(p), cityWrites{map[string]int16{}, &ApplyResult{}}, nil)
+		var writes boardWrites
+		changed, err := worker.touchSource(ctx, tx, &writes, sources[p.SourceJobID], cleanPosting(p), cityWrites{map[string]int16{}, &ApplyResult{}}, nil)
+		if err == nil {
+			err = writes.flush(ctx, tx)
+		}
 		if err != nil || !changed {
 			t.Fatalf("rewrite: %v %v", changed, err)
 		}

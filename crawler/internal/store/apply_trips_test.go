@@ -55,8 +55,11 @@ func TestBoardTrips(t *testing.T) {
 	measure := func(label string, want ApplyResult) {
 		t.Helper()
 		trips.Store(0)
-		got, err := worker.oldApplyBoard(ctx, in)
+		got, err := worker.ApplyBoard(ctx, in)
 		t.Logf("board trips %s %d result %+v", label, trips.Load(), got)
+		if (label == "known" || label == "dated" || label == "changed") && trips.Load() > 15 {
+			t.Errorf("%s took %d trips", label, trips.Load())
+		}
 		if err != nil || got != want {
 			t.Fatalf("%s: %v want %+v", label, err, want)
 		}
