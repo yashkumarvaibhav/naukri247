@@ -796,7 +796,7 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) (
 		if err != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("known sources: %w", err))
 		}
-		if queue, ok := opt.Applier.(waitingStore); ok && (enterpriseBoard(b) || b.Platform == platform.Phenom || b.Platform == platform.CareerPage && b.Site == "page") {
+		if queue, ok := opt.Applier.(waitingStore); ok && (enterpriseBoard(b) || b.Platform == platform.Phenom || b.Platform == platform.CareerPage && (b.Site == "page" || b.Site == "json")) {
 			history.waiting, err = queue.DetailWaiting(ctx, boardID)
 			if err != nil {
 				return failBoard(ctx, opt, boardID, b, err)
@@ -904,7 +904,7 @@ func usesListSignatures(b seed.Board) bool {
 	}
 	switch b.Platform {
 	case platform.CareerPage:
-		return b.Site == "links" || b.Site == "page"
+		return b.Site == "links" || b.Site == "page" || b.Site == "json"
 	case platform.Workday, platform.Eightfold, platform.Phenom, platform.Freshteam:
 		return true
 	case platform.JSONLD:
@@ -999,7 +999,9 @@ func (opt Options) ownPage(b seed.Board, history sourceHistory) careerpage.Sourc
 
 func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source, pb platform.Board, companyID, boardID int64, history sourceHistory, enc *lockedJSON) (result boardResult) {
 	label := boardLabel(b)
-	ownLinks := b.Platform == platform.CareerPage && usesListSignatures(b)
+	ownJSON := b.Platform == platform.CareerPage && b.Site == "json"
+	ownLinks := b.Platform == platform.CareerPage && !ownJSON && usesListSignatures(b)
+	var emptyText []string
 	var detailIssues []string
 	noteDetail := func(issue string) {
 		if issue != "" && !slices.Contains(detailIssues, issue) {
@@ -1008,7 +1010,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	}
 	var waiting []string
 	cardRechecks := map[string]string{}
-	if ownLinks {
+	if ownLinks || ownJSON {
 		reader := opt.ownPage(b, history)
 		reader.Recheck = func(id, sig string) bool {
 			if !history.recheckPlace(sig) {
@@ -1021,7 +1023,27 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			}
 			return true
 		}
-		if b.Site == "page" {
+		if ownJSON {
+			reader.Eligible = func(p platform.Posting) bool {
+				if !postingPlace(b, p).Keep {
+					return false
+				}
+				d := filter.ClassifyListing(p.Title, platform.JoinFields(p.Department, p.Team))
+				return d.Keep || d.NeedsJD
+			}
+			reader.EmptyText = func(sig string) { emptyText = append(emptyText, "json-empty:"+sig) }
+			reader.Known = func(p *platform.Posting) bool {
+				sig := p.ListSignature
+				if history.excluded["json-empty:"+sig] {
+					reader.EmptyText(sig)
+					p.ListSignature = ""
+					return true
+				}
+				info := history.sources[p.SourceJobID]
+				return history.excluded[sig] || info.Stored && !info.DescriptionEmpty && info.ListSignature == sig
+			}
+		}
+		if b.Site == "page" || ownJSON {
 			waiting = []string{}
 			reader.NoteDetail = noteDetail
 			reader.Waiting = history.waiting
@@ -1155,7 +1177,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		})
 	}
 	if usesListSignatures(b) {
-		excluded = []string{}
+		excluded = append([]string{}, emptyText...)
 	}
 	// On partial lists carry unseen exclusions, but never put a superseded
 	// location decision back after a successful detail.
@@ -1257,6 +1279,17 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				rawLocations[p.SourceJobID] = strings.Join(parts, " | ")
 			}
 		}
+		// Optional reads never withdraw an existing listing or overwrite its
+		// description or decision. Presence alone confirms the list observation.
+		if ownJSON && p.DescriptionPlain == "" {
+			if info := history.sources[p.SourceJobID]; info.Stored {
+				confirmStored(p.SourceJobID, info)
+				if history.excluded[p.ListSignature] {
+					excluded = append(excluded, p.ListSignature)
+				}
+				continue
+			}
+		}
 		listSignature := p.ListSignature
 		locationExclusion := "location:" + listSignature
 		revisit := careerList && history.recheckPlace(listSignature)
@@ -1346,7 +1379,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			wantText = true
 		}
 		hasPlain := !p.NeedsDetail
-		if ownLinks {
+		if ownLinks || ownJSON {
 			// Fetch already proved new/changed entries. Unchanged entries reuse
 			// the stored description even on a decisions export.
 			wantText = false
@@ -1584,7 +1617,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		if !res.Truncated {
 			confirmedPartialIDs = nil
 		}
-		if queueDetails && res.Truncated {
+		if (queueDetails || ownJSON) && res.Truncated {
 			// Missing IDs on a partial list retain their original priority.
 			waiting = retainWaiting(history.waiting, waiting, seenSrc)
 		}
@@ -1595,7 +1628,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				excluded = append(excluded, fmt.Sprintf("sf-sitemap-count:%d", res.SitemapCount))
 			}
 		}
-		if careerList && (res.Truncated || len(resolvedPlaces) > 0) {
+		if (careerList || ownJSON) && (res.Truncated || len(resolvedPlaces) > 0) {
 			for signature := range history.excluded {
 				// Carry both keys together on failure, including the previous
 				// rules version. A complete decision supersedes both keys.
@@ -1614,7 +1647,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			}
 		}
 		sort.Strings(excluded)
-		if careerList {
+		if careerList || ownJSON {
 			excluded = slices.Compact(excluded)
 		}
 		var aerr error
