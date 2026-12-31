@@ -59,6 +59,10 @@ func TestOwnDayLabels(t *testing.T) {
 	for _, v := range []string{"2098-01-01", "11st May, 2024", "03/04/2024", "Dec 9", "2024-02-30", "April 2024", "Last date 2024-01-02"} {
 		checkOwnDay(t, title+"<p>Posted: "+v+"</p>", "")
 	}
+	checkOwnDay(t, title+`<div><i aria-hidden="true"></i>📆 Posted</div><div>9th December, 2024</div>`, "2024-12-09")
+	checkOwnDay(t, title+`<div>Posted</div><div class="event">2024-12-09</div>`, "")
+	checkOwnDay(t, title+`<div>Posted</div><div class="job-card">2024-12-09</div>`, "")
+	checkOwnDay(t, title+`<h2>News</h2><p>Posted: 2024-12-09</p>`, "")
 	checkOwnDay(t, `<html lang="en-IN">`+title+"<p>Posted: 03/04/2024</p>", "2024-04-03")
 }
 
@@ -97,6 +101,7 @@ func TestOwnDayState(t *testing.T) {
 		checkOwnDay(t, script(identity+`"`+k+`":"2098-01-02"`), "")
 		checkOwnDay(t, script(`"title":"Cloud Engineer","url":"/jobs/other","`+k+`":"2024-01-02"`), "")
 	}
+	checkOwnDay(t, `<script>{"job":{"title":"Cloud Engineer","url":"/jobs/cloud","datePosted":"2024-02-03"},"news":{"title":"Cloud Engineer","url":"/jobs/cloud","postedAt":"2022-02-01"}}</script>`, "2024-02-03")
 	checkOwnDay(t, `<script>{"settings":{"id":1,`+clocks+`}}</script>`, "")
 }
 
