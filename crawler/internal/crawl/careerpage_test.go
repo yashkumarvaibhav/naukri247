@@ -324,3 +324,47 @@ func TestCareerServerStopAndResume(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestCareerJSONTextRefresh(t *testing.T) {
+	var calls, revision atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			fmt.Fprintln(w, "User-agent: *\nAllow: /")
+		case "/api/jobs":
+			fmt.Fprintf(w, `[{"id":"12","slug":"engineer","title":"Software Engineer","location":"Pune","department":"Engineering","version":%d}]`, revision.Load())
+		case "/api/jobs/engineer":
+			calls.Add(1)
+			switch revision.Load() {
+			case 0:
+				fmt.Fprint(w, `{"id":"12","description":""}`)
+			case 1:
+				fmt.Fprint(w, `{"id":"12","description":"Build APIs in Go and SQL."}`)
+			default:
+				w.WriteHeader(403)
+			}
+		default:
+			t.Errorf("unexpected %s", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	b := seed.Board{Company: "Lilac", Domain: "lilac.example", Platform: platform.CareerPage, Site: "json", Token: "https://lilac.example/api/jobs", Tenant: "https://lilac.example/careers", IndiaBased: true}
+	fake := &fakeApply{known: map[string]store.SourceInfo{"12": {Stored: true, DescriptionEmpty: true, Title: "Software Engineer"}}}
+	for i, want := range []int32{1, 1, 2, 2, 3} {
+		revision.Store(int32(i / 2))
+		_, err := Run(context.Background(), Options{Client: httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000, Sleep: func(context.Context, time.Duration) error { return nil }}), Applier: fake, Out: io.Discard, Seeds: []seed.Board{b}, BaseURL: srv.URL})
+		if err != nil || calls.Load() != want || len(fake.last.PresentSourceIDs) != 1 || len(fake.last.ScopeUpdates) != 0 {
+			t.Fatalf("pass %d calls %d err %v board %+v", i, calls.Load(), err, fake.last)
+		}
+		if i == 2 {
+			if len(fake.last.Postings) != 1 || fake.last.Postings[0].Text == "" {
+				t.Fatal("missing refresh")
+			}
+			p := fake.last.Postings[0]
+			fake.known["12"] = store.SourceInfo{Stored: true, ListSignature: p.ListSignature, Title: p.Title, Domains: p.Domains, ApplyURL: p.ApplyURL}
+		}
+		if i == 4 && len(fake.last.Postings) != 0 {
+			t.Fatal("failed detail rewrote stored job")
+		}
+	}
+}
