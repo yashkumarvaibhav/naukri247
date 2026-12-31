@@ -71,7 +71,7 @@ func TestBrowseMidnight(t *testing.T) {
 		BEGIN
 			FOREACH v IN ARRAY ARRAY['jobs.open_jobs'::regclass,'jobs.publication_candidates'::regclass,
 				'jobs.hidden_tech_picks'::regclass,'jobs.published_job_dates'::regclass,
-				'jobs.published_browse_status'::regclass,'jobs.published_browse_order'::regclass] LOOP
+				'jobs.browse_changes'::regclass,'jobs.published_browse_status'::regclass,'jobs.published_browse_order'::regclass] LOOP
 				EXECUTE format('CREATE OR REPLACE VIEW %s AS %s',v,
 					replace(pg_get_viewdef(v),'statement_timestamp()', 'current_setting(''test.as_of'')::timestamptz'));
 			END LOOP;
@@ -120,7 +120,8 @@ func TestBrowseHiddenPeer(t *testing.T) {
 		SELECT jobs.prepare_browse()`)
 	for _, step := range []string{
 		`INSERT INTO jobs.legacy_job_dates SELECT id,company_id,posted_at,
-			'{"kind":"posted","creation":true,"source":"lever.createdAt","precision":"instant"}' FROM jobs.jobs WHERE id=5`,
+			'{"kind":"posted","creation":true,"source":"lever.createdAt","precision":"instant"}' FROM jobs.jobs WHERE id=5
+			ON CONFLICT (job_id,company_id,stamp) DO UPDATE SET fact=excluded.fact`,
 		"UPDATE jobs.jobs SET posted_at=posted_at-interval '1 day' WHERE id=5",
 		"INSERT INTO jobs.expired_creation_counts VALUES (1,'2024-01-02',1)",
 		"DELETE FROM jobs.expired_creation_counts",

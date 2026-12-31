@@ -19,7 +19,7 @@ const oldViewContract = `
 		ORDER BY c.relname,a.attnum)::text
 	FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
 	WHERE c.relnamespace='jobs'::regnamespace AND c.relkind='v'
-	AND c.relname NOT IN ('published_job_dates','job_date_basis','creation_day_counts','creation_clusters','published_openings','posting_age','open_jobs','judge_candidates','published_browse_order','published_browse_status')
+	AND c.relname NOT IN ('published_job_dates','job_date_basis','creation_day_counts','creation_clusters','published_openings','posting_age','open_jobs','judge_candidates','published_browse_order','published_browse_status','browse_changes','browse_expected')
 	AND NOT (c.relname='published_hold_revision' AND a.attnum=2 AND a.attname='closing_days'
 		AND a.atttypid='jsonb'::regtype AND a.attacl IS NULL)`
 
@@ -106,6 +106,8 @@ func checkPrivateCutover(t *testing.T, admin *Store) {
 	for _, query := range []string{
 		"SELECT id FROM jobs.open_jobs", "SELECT id FROM jobs.published_job_dates", "SELECT jobs.creation_day_threshold()",
 		"SELECT fact FROM jobs.legacy_job_dates", "SELECT date_fact FROM jobs.job_sources",
+		"SELECT jobs.prepare_browse()", "SELECT id FROM jobs.browse_order", "DELETE FROM jobs.browse_dirty",
+		"SELECT id FROM jobs.browse_changes", "SELECT id FROM jobs.browse_expected", "SELECT * FROM jobs.browse_state",
 		"SELECT date_fact FROM jobs.jobs", "SELECT batch_id FROM jobs.publication_undo",
 	} {
 		if _, err := tx.Exec(ctx, "SAVEPOINT denied"); err != nil {
@@ -131,6 +133,7 @@ func stagedCutoverRead(t *testing.T, admin *Store) {
 	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err := tx.Exec(ctx, `
 		SET LOCAL ROLE naukri247_crawler;
+		SELECT jobs.prepare_browse();
 		GRANT EXECUTE ON FUNCTION jobs.creation_day_threshold() TO naukri247_api;
 		GRANT SELECT (id,date_kind,date_source,date_value,date_precision,approximate,
 			first_seen_at,after_first_seen,creation_cluster,effective_posted_at,
@@ -144,6 +147,26 @@ func stagedCutoverRead(t *testing.T, admin *Store) {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(ctx, string(proof)); err != nil {
+		t.Fatal(err)
+	}
+	var exact bool
+	if err := tx.QueryRow(ctx, `
+		SELECT (SELECT complete FROM jobs.published_browse_status)
+		  AND ARRAY(SELECT id FROM jobs.published_browse_order ORDER BY id)
+		      =ARRAY(SELECT id FROM jobs.published_jobs ORDER BY id)`).Scan(&exact); err != nil || !exact {
+		t.Fatalf("prepared API access=%v: %v", exact, err)
+	}
+	if _, err := tx.Exec(ctx, `SET LOCAL ROLE naukri247_crawler;
+		REVOKE SELECT (date_value) ON jobs.published_job_dates FROM naukri247_api;
+		SET LOCAL ROLE naukri247_api`); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.QueryRow(ctx, "SELECT NOT EXISTS (SELECT id FROM jobs.published_browse_order)").Scan(&exact); err != nil || !exact {
+		t.Fatalf("prepared grant bypass: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `SET LOCAL ROLE naukri247_crawler;
+		GRANT SELECT (date_value) ON jobs.published_job_dates TO naukri247_api;
+		SET LOCAL ROLE naukri247_api`); err != nil {
 		t.Fatal(err)
 	}
 	var ids []int64
