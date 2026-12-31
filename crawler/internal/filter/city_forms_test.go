@@ -15,6 +15,23 @@ func TestCityFieldForms(t *testing.T) {
 		}
 	}
 	for _, pair := range []struct{ yes, no, want string }{
+		{"JOB DETAILS LOCATION Bangalore, India EXPERIENCE 3 years ROLE OUTLINE", "JOB DETAILS CLIENT LOCATION Bangalore, India EXPERIENCE 3 years", "Bengaluru"},
+		{"Clear writing. Location: Pune or Chennai Requirements Must know: Lisp", "Clear writing. Location: Pune or remote Requirements Must know: Lisp", "Chennai,Pune"},
+		{"Exp : 3-6 LPA, Location : Kochi", "Exp : 3-6 LPA, Interview Location : Kochi", "Kochi"},
+		{"Education: Any graduate Location: Jaipur", "Education: Any graduate Preferred city: Jaipur", "Jaipur"},
+		{"Location   \n: Indore (Apply only if in Indore or relocating to Indore)", "Location   \n: Indore (Apply only if in Indore or relocating to Pune)", "Indore"},
+		{"Location: Hyderabad (with client visits as needed)", "Location: Hyderabad (with client visits to Dubai)", "Hyderabad"},
+		{"Project Location(s): Chennai, TN, India", "Client Location(s): Chennai, TN, India", "Chennai"},
+		{"This is a hands-on role based in Mumbai, with visits across India.", "This is a hands-on role leading staff based in Mumbai, with visits across India.", "Mumbai"},
+		{"The position is based in Pune, mainly for current clients. Travel within Kolkata is needed.", "The position is based in Pune, mainly for clients in Kolkata.", "Pune"},
+		{"Several positions in Pune, India.", "Several positions in Pune / Dubai.", "Pune"},
+		{"The manager role is based in Pune.", "The manager will lead team members based in Pune and other locations.", "Pune"},
+		{"We offer a role based in Hyderabad, India.", "We are headquartered at Hyderabad, India.", "Hyderabad"},
+		{"Location: Pune and Chennai", "Location: Pune / Dubai", "Chennai,Pune"},
+		{"Location: Mumbai. A degree is required.", "A degree from the University of Mumbai.", "Mumbai"},
+		{"Location: Pune, India Unfamiliar heading", "Location: Pune or Atlantis", "Pune"},
+		{"Location: Pune. Location: Pune.", "Location: Pune. Location: Chennai.", "Pune"},
+		{"Location: Baner, Pune 411045 Requirements", "Location: Pune University Requirements", "Pune"},
 		{"About us\nWe make radios.\nLocation: Pune", "About us\nIndustry: Audio\nLocation: Pune\nSize: 50", "Pune"},
 		{"Company\nLocation: Chennai", "Company\nWebsite: example.test\nLocation: Chennai", "Chennai"},
 		{"Who we are\nOur offices span India.\nJob Location Jaipur", "Headquarters:\nLocation: Jaipur\nFounded: 1997", "Jaipur"},
@@ -45,6 +62,17 @@ func TestCityFieldForms(t *testing.T) {
 		{"Location:\nOn-site from our office: Madras", "Location:\nOn-site from client office: Madras", "Chennai"},
 		{"City: Hyderabad\nBased in Hyderabad, this role owns reporting.", "This team is based in Hyderabad, India.", "Hyderabad"},
 		{"Location: Jaipur · Skills: Remote Access", "Location: Jaipur · Work mode: Work from home", "Jaipur"},
+		{"Location: Block 8, Park Road, Chennai 600001, India", "Location: Block 8, Pune Road, Chennai 600001, India", "Chennai"},
+		{"Location: Sector 12 (Noida), India", "Location: Sector 12 (Noida), UK", "Noida"},
+		{"Location: Baner [Pune - 411045]", "Location: Dubai [Pune - 411045]", "Pune"},
+		{"Location: Kochi (workfromoffice, 4 days/week)", "Location: Kochi (workfromhome, 4 days/week)", "Kochi"},
+		{"Location: Pune (2 days WFO) Shift: evening", "Location: Pune (2 days WFO) Work mode: remote", "Pune"},
+		{"Location: Bhopal | Shift: Evening", "Location: Bhopal | Dubai", "Bhopal"},
+		{"Location: Chennai · Salary: competitive", "Company size: 50 · Location: Chennai · Founded: 2000", "Chennai"},
+		{"About us\nJob Location: Chennai\nJob Description: Build tools.", "Interview details\nLocation: Chennai\nTime: morning", "Chennai"},
+		{"Experience: 3 years | Job Location Pune | Type: full-time", "Experience: 3 years | Job Location Pune | Preferred", "Pune"},
+		{"Location: Bangalore (on-site: five days a week)", "Location: Bangalore (on-site: London office)", "Bengaluru"},
+		{"Location: Bengaluru / Hyderabad (W F O)", "Location: Bengaluru / Hyderabad (W F H)", "Bengaluru,Hyderabad"},
 		{"Location: Kochi (SEZ)", "Location: Kochi (USA)", "Kochi"},
 		{"Location: Pune\nJob Description: Build reports.", "Location: India\nJob description: Sales\nLocation: Pune\nJob Description: Build reports.", "Pune"},
 	} {
@@ -63,6 +91,7 @@ func TestCityFieldForms(t *testing.T) {
 
 func TestCityTitleForms(t *testing.T) {
 	for _, pair := range []struct{ yes, no, want string }{
+		{"Senior Builder – Kolkata, India +", "Senior Builder – Kolkata University, India +", "Kolkata"},
 		{"Engineer - Pune, India", "Engineer - Pune University, India", "Pune"},
 		{"Engineer - Kolkata, India (Hybrid)", "Engineer - Kolkata, India (Remote)", "Kolkata"},
 		{"Engineer - Jaipur - Full time", "Engineer - Jaipur Team - Full time", "Jaipur"},
