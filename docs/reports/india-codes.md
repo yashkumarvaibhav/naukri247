@@ -20,3 +20,5 @@ Run `naukri247 backfill-cities --preview-countries` for read-only, overlapping j
 ## Verification
 
 Red `6972bd4e6f77364e7a7c61b9aa360f495a749cd2`, run 53041272878, crawler / other 164241191526. `TestFableMillStateFields` returned [IN TG], [IN MH], [IN UP], [IN KA], [GJ IN] and labelled Fort Wayne as India. Retrieved the completed job log with `gh api repos/{owner}/{repo}/actions/jobs/164241191526/logs`. Pushed without waiting for unrelated jobs.
+
+Green `83003d1dab1fab4238afc1adc4fc45ae9225b6e1`, [run 53041845182](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53041845182). Ran `gh run watch 53041845182 --interval 30 --exit-status` and verified the SHA with `gh run view 53041845182 --json headSha,conclusion,jobs`. All seven passed, including race tests, both store jobs, samples, lint and Linux amd64/arm64 builds. Local checks used `gofmt` and `git diff 5281450f --check`.
