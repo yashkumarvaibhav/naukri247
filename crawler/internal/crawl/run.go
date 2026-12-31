@@ -1409,9 +1409,14 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		isRecheck := recheckSet[p.SourceJobID] || revisit
 		// Presence alone preserves detail-only fields on a warm observation.
 		if limited && seen && !isRecheck && listSignature != "" && listSignature == baseSig(info.ListSignature) {
+			// Revisit a possible subdivision once per rules change, within
+			// the same budget as other detail rechecks.
+			if b.Platform == platform.SuccessFactors && slices.Contains(info.CountryCodes, "IN") && slices.ContainsFunc(info.CountryCodes, filter.IndiaRegionCode) && !strings.HasSuffix(info.ListSignature, "@regions") {
+				isRecheck = opt.recheck.take(b)
+			}
 			// A plain signature predates office extraction. Revisit a bounded
 			// batch once, including when a detail ultimately has no office.
-			isRecheck = b.Platform == platform.Oracle && info.Stored && !info.GeoRejected &&
+			isRecheck = isRecheck || b.Platform == platform.Oracle && info.Stored && !info.GeoRejected &&
 				info.ListSignature == listSignature && len(info.Locations) == 0 &&
 				enterprise.OracleListCountry(p.Locations) != "" && opt.recheck.take(b)
 			if !isRecheck {
@@ -1654,9 +1659,18 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			continue
 		}
 		row := toStore(p, place, d, hasPlain)
+		if b.Platform == platform.SuccessFactors && slices.Contains(place.CountryCodes, "IN") {
+			for _, loc := range p.Locations {
+				if filter.IndiaRegionCode(loc.Region) {
+					row.IndiaRegions = append(row.IndiaRegions, strings.ToUpper(strings.TrimSpace(loc.Region)))
+				}
+			}
+		}
 		if hasPlain {
 			if strings.HasPrefix(listSignature, "sf1:") {
 				row.ListSignature = fmt.Sprintf("%s@%d", listSignature, stampBase+int64(idx))
+			} else if b.Platform == platform.SuccessFactors && listSignature != "" && slices.Contains(place.CountryCodes, "IN") && slices.ContainsFunc(place.CountryCodes, filter.IndiaRegionCode) {
+				row.ListSignature = listSignature + "@regions"
 			} else if b.Platform == platform.Oracle && listSignature != "" {
 				row.ListSignature = listSignature + "@office"
 			} else {

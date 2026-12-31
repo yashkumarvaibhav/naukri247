@@ -29,6 +29,13 @@ func TestFableMillCountryRefresh(t *testing.T) {
 	p.CountryCodes = []string{"IN", "SA"}
 	p.IndiaRegions = []string{"TG"}
 	apply()
+	if _, err := s.pool.Exec(ctx, `UPDATE jobs.jobs SET country_codes='{}'`); err != nil {
+		t.Fatal(err)
+	}
+	counts, err = s.PreviewCountries(ctx)
+	if err != nil || counts["missing_india"] != 1 {
+		t.Fatalf("missing country preview %v %v", counts, err)
+	}
 	apply()
 	var ok bool
 	if err := s.pool.QueryRow(ctx, `SELECT cardinality(country_codes)=2 AND country_codes @> ARRAY['IN','SA']::text[] FROM jobs.jobs`).Scan(&ok); err != nil || !ok {

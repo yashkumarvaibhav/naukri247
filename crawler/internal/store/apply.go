@@ -487,6 +487,37 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, writes *boardWrites,
 	if p.ListSignature == "" {
 		p.ListSignature = ex.ListSignature
 	}
+	// Correct only proven subdivisions. A sibling may still name the
+	// same code as a real country, even on a different board.
+	var remove []string
+	for _, region := range p.IndiaRegions {
+		if !slices.Contains(ex.fields.codes, region) || slices.Contains(p.CountryCodes, region) {
+			continue
+		}
+		var other bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM jobs.job_sources WHERE job_id=$1 AND id<>$2 AND (scope_decision IS NULL OR $3=ANY(scope_country_codes)))`, ex.JobID, ex.RowID, region).Scan(&other); err != nil {
+			return false, err
+		}
+		if !other {
+			remove = append(remove, region)
+			unchanged = false
+		}
+	}
+	p.IndiaRegions = remove
+	countriesChanged := false
+	if unchanged && slices.Contains(p.CountryCodes, "IN") {
+		// The source hash can still match after another observation
+		// cleared the canonical countries. Restore only the missing codes.
+		codes := unionStrings(ex.fields.codes, p.CountryCodes)
+		if len(codes) > len(ex.fields.codes) {
+			countriesChanged = true
+			writes.Queue(`UPDATE jobs.jobs SET country_codes=$2,updated_at=now() WHERE id=$1`, ex.JobID, codes)
+			writes.Queue(bumpHoldSQL).QueryRow(func(row pgx.Row) error {
+				var revision int64
+				return row.Scan(&revision)
+			})
+		}
+	}
 	if unchanged {
 		// A source date can change independently of the content hash.
 		dateChanged := !sameDate(sourceDate, ex.SourceDate) || !sameFact(sourceFact, ex.SourceFact)
@@ -503,7 +534,7 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, writes *boardWrites,
 			writes.Queue(publicationDateSQL, ex.JobID, p.PostedAt, p.DateFact)
 			return true, nil
 		}
-		return ex.Missed != 0, nil
+		return ex.Missed != 0 || countriesChanged, nil
 	}
 	writes.Queue(noteOverrideSQL, ex.JobID, p.ApplyURL)
 	writes.Queue(`
@@ -587,6 +618,9 @@ func updateJob(ctx context.Context, tx pgx.Tx, writes *boardWrites, cur jobField
 	p.Locations = unionStrings(sourceLocations(cur.locations, cur.origin), p.Locations)
 	locs, details := cities.canonicalLocations(p, desc)
 	codes := unionStrings(cur.codes, p.CountryCodes)
+	if len(p.IndiaRegions) > 0 {
+		codes = slices.DeleteFunc(codes, func(c string) bool { return slices.Contains(p.IndiaRegions, c) })
+	}
 	writes.Queue(`
 		UPDATE jobs.jobs SET
 			title = $2, locations = $3, country_codes = $4, work_mode = $5, remote_scope = $6,
