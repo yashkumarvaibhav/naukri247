@@ -154,3 +154,32 @@ All six median increases were below 5%.
 Both 9652bbfc runs passed. Crawler 52996742758 took 12m42s and API
 52996742752 took 18m04s. Store-2 job 164092624565 confirmed
 TestMatchingLookupUpgrade, TestCutoverReaders and TestClosingMidnight passed.
+
+## F1 and F2 follow-up
+
+- F1 test first in `74d85275`. JobsIntegrationTest.oneFilteredCopyPerDayFenceAndExport
+  releases 24 concurrent readers together and checks object identity across all
+  responses. A second day rebuilds once even with the same survivors. The original
+  cached copy still contains the expired row. A new export replaces the result,
+  a valid fence from the wrong file withholds it, and a moved live revision
+  withholds it even when the cache is warm.
+- `d1f490e1` keeps one derived result under the existing synchronized read.
+  The key is the India day and verified fence (file digest, revision and deadline map).
+  Disk byte comparison and revision checks still run before reuse. A hit skips
+  parsing the saved file, filtering, serialization and response digest computation.
+  On a miss release the previous entry before building. When nothing expires,
+  the entry references the original copy. Legacy files keep their live validation.
+- F2 in `1c4e91f9` changes only the Modal history date to 2026-12-31 in the page
+  and the Markdown used by legal.test.ts. The separate privacy consent version
+  and its Updated label stay unchanged.
+
+Verified on `1c4e91f9ef566c719434469baeb3733f53213a7e` with
+`gh run watch 53002501865 --interval 45 --exit-status` and
+`gh run watch 53002501925 --interval 45 --exit-status`.
+[API 53002501865](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53002501865)
+passed in 13m17s, all six jobs. Core passed 398 plus 2 tests with zero skipped.
+The Surefire artifact records the new concurrency test passing in 0.195s.
+It checks shared result identity, not peak heap usage on a production-sized file.
+[Web 53002501925](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53002501925)
+passed in 6m43s including the D-174 text and version comparison. The two optional
+landing galleries were skipped. No deployment or production access.
