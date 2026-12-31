@@ -928,3 +928,70 @@ test("four and five saved skills show keyboard-accessible next steps", async ({ 
     }
   }
 });
+
+test("identical openings stay addressable in both lists and the saved catalog", async ({ page, request }, info) => {
+  info.setTimeout(120_000);
+  const fixture = async (state: string) => {
+    expect((await request.get("http://127.0.0.1:8799/same-openings?state=" + state)).status()).toBe(200);
+  };
+  const width = info.project.name === "mobile-360" ? 360 : 1280;
+  await page.setViewportSize({ width, height: 900 });
+  for (const theme of ["light", "dark"] as const) {
+    const shot = (state: string) => layout(page, info, "openings-" + state, theme);
+    await isolatedSession(page, request, "openings-" + theme);
+    await page.context().addCookies([{ name: "naukri247_theme", value: theme, url: ORIGIN }]);
+    await saveProfile(page);
+    await page.goto("/jobs?q=PayPal");
+    await expect(page.locator(".cards .card").first()).toBeVisible();
+    await expect(page.locator(".opening-count")).toHaveCount(0);
+    await shot("single");
+    try {
+      await fixture("live");
+      await page.goto("/jobs?q=Copperline");
+      await expect(page.locator(".cards .card")).toHaveCount(3);
+      await expect(page.getByText("63 openings", { exact: true })).toBeVisible();
+      await expect(page.getByText(/3 cards · 77 openings/)).toBeVisible();
+      await shot("browse");
+      await page.getByRole("button", { name: "For you", exact: true }).click();
+      await expect(page.locator("[data-match-cards] .opening-count")).toHaveCount(3);
+      await shot("ranked");
+      for (const size of [2, 12, 63]) {
+        const id = 71000 + 10 * size + 1;
+        await page.goto("/jobs/" + id + "?from=%2Fjobs%3Fq%3DCopperline");
+        const title = page.getByRole("heading", { name: size + " identical openings", exact: true });
+        await expect(title).toBeVisible();
+        const links = page.locator(".identical-openings a:visible");
+        await expect(links).toHaveCount(Math.min(10, size));
+        await expect(links.first()).toHaveAttribute("href", "https://example.test/apply/" + (id - 1));
+        await shot(String(size));
+        for (let n = 10; n < size; n += 10) {
+          await page.locator("[data-more-openings]").click();
+          await expect(links).toHaveCount(Math.min(n + 10, size));
+          if (n === 10) await shot(size + "-more");
+        }
+        await expect(page.locator("[data-more-openings]:visible")).toHaveCount(0);
+        if (size !== 2) continue;
+        for (const action of ["save", "applied"]) {
+          await page.locator('[data-track-action="' + action + '"]').click();
+          await expect(page.locator("[data-track-status]")).toHaveText(action === "save" ? "Saved in your tracker." : "Applied in your tracker.");
+          await shot(action);
+          await page.goto("/jobs?q=Copperline");
+          const pinned = page.locator('.card[href^="/jobs/71021?"]');
+          await expect(pinned).toBeVisible();
+          await pinned.click();
+          await expect(page.locator('#job-panel[data-job-id="71021"]')).toBeVisible();
+        }
+      }
+      await fixture("saved");
+      await page.goto("/jobs?q=Copperline");
+      await expect(page.locator(".cards .opening-count")).toHaveCount(3);
+      await expect(page.locator('.card[href^="/jobs/71021?"]')).toBeVisible();
+      await shot("saved-copy");
+      await page.goto("/jobs/71631");
+      await expect(page.getByRole("heading", { name: "63 identical openings" })).toBeVisible();
+      await shot("saved-detail");
+    } finally {
+      await fixture("clear");
+    }
+  }
+});

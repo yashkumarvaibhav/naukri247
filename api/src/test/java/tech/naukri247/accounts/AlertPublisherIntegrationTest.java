@@ -76,6 +76,22 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void oneDigestLinkCoversAllQualifyingCopies() throws Exception {
+    var user = user("copies", true);
+    optIn(user);
+    clock.advance(Duration.ofMinutes(11));
+    for (int i = 1; i <= 3; i++) job(i, "Bengaluru", clock.instant(), STRONG, List.of());
+    crawlerSql(
+        """
+        UPDATE jobs.jobs a SET title=b.title,description=b.description,description_hash=b.description_hash
+        FROM jobs.jobs b WHERE a.id=150002 AND b.id=150001
+        """);
+    dispatch(publisher);
+    assertEquals(List.of(BASE + 1, BASE + 3), mail.ids(0));
+    assertEquals(BASE + 3, checkpoint(user));
+  }
+
+  @Test
   void settingsArePrivateOffByDefaultAndOptOutSurvivesLostEligibility() throws Exception {
     var owner = user("owner", false);
     var other = user("other", true);

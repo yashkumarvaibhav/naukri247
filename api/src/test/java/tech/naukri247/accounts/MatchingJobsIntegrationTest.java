@@ -109,6 +109,91 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     }
   }
 
+  @Autowired Tracker tracker;
+
+  private Jobs.ListPage apprentices(User user, String after) {
+    return jobs.list(
+        user.id, Jobs.query(COMPANY, null, null, null, null, null, null, after, null));
+  }
+
+  @Test
+  void identityAndActionsBelongToRealOpenings() throws Exception {
+    var one = user(true);
+    var two = user(true);
+    save(one, 0, "Go");
+    save(two, 0, "Go");
+    try (var c = crawler()) {
+      for (int i = 1; i <= 8; i++) job(c, 100000 + i, "Pune", 1, 2, STACK);
+    }
+    crawlerSql(
+        """
+        UPDATE jobs.jobs j SET description=b.description,description_hash=b.description_hash,
+          locations=CASE j.id WHEN 100002 THEN ARRAY['Mumbai','Pune','Pune']
+            WHEN 100004 THEN ARRAY['Delhi'] ELSE ARRAY['Pune','Mumbai'] END,
+          title=CASE j.id WHEN 100002 THEN 'SYNTHETIC - engineer'
+            WHEN 100005 THEN 'Synthetic engineer II' ELSE j.title END
+        FROM jobs.jobs b WHERE b.id=100001 AND j.id BETWEEN 100001 AND 100005
+        """);
+    crawlerSql("UPDATE jobs.jobs SET description='' WHERE id IN (100007,100008)");
+    assertEquals(6, apprentices(one, "123_99").total());
+    assertEquals(8, apprentices(one, null).openingTotal());
+    var detail = jobs.job(one.id, "100003");
+    assertEquals("https://example.test/jobs/100003", detail.get("applyUrl"));
+    assertEquals(3, ((List<?>) detail.get("openings")).size());
+    tracker.act(one.token, "100002", Profiles.JSON.readTree("{\"action\":\"save\"}"));
+    tracker.act(two.token, "100003", Profiles.JSON.readTree("{\"action\":\"applied\"}"));
+    for (var person : List.of(one, two)) {
+      String selected = person == one ? "100002" : "100003";
+      var card =
+          apprentices(person, null).rows().stream()
+              .map(Jobs.Row::json)
+              .filter(row -> row.containsKey("openingCount"))
+              .findFirst()
+              .orElseThrow();
+      assertEquals(selected, card.get("slug"));
+      assertEquals(3, card.get("openingCount"));
+      var ranked = page(person, search("\"locations\":[]", null));
+      assertEquals(6, ((Number) ranked.get("snapshotCount")).intValue());
+      assertTrue(slugs(ranked).contains(selected));
+    }
+    tracker.act(one.token, "100002", Profiles.JSON.readTree("{\"action\":\"hide\"}"));
+    assertEquals(7, apprentices(one, null).openingTotal());
+    assertEquals(8, apprentices(two, null).openingTotal());
+    assertEquals(2, ((List<?>) jobs.job(one.id, "100003").get("openings")).size());
+    assertEquals(3, ((List<?>) jobs.job(two.id, "100003").get("openings")).size());
+  }
+
+  @Test
+  void pageResumesAfterWholeCardsAndPromotesASurvivor() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      for (int i = 1; i <= 24; i++) job(c, 100000 + i, "Pune", 1, 2, STACK);
+    }
+    crawlerSql(
+        """
+        UPDATE jobs.jobs j SET description=b.description,description_hash=b.description_hash,
+          posted_at=now()-(j.id-100000)*interval '1 day'
+        FROM jobs.jobs b WHERE b.id=100021 AND j.id BETWEEN 100021 AND 100023
+        """);
+    crawlerSql(
+        "UPDATE jobs.jobs SET posted_at=now() WHERE id BETWEEN 100001 AND 100020 OR id=100024");
+    String filters = "\"sort\":\"newest\"";
+    var first = page(person, search(filters, null));
+    assertEquals(22, ((Number) first.get("snapshotCount")).intValue());
+    assertEquals(20, slugs(first).size());
+    var browse = apprentices(person, null);
+    assertEquals(22, browse.total());
+    assertEquals(2, apprentices(person, browse.next()).rows().size());
+    crawlerSql("DELETE FROM jobs.jobs WHERE id=100021");
+    var later = page(person, search(filters, (String) first.get("next")));
+    assertEquals(List.of("100001", "100022"), slugs(later));
+    assertEquals(2, ((Number) card(later, "100022").get("openingCount")).intValue());
+    assertNull(later.get("next"));
+    assertEquals(22, apprentices(person, null).total());
+    assertEquals(23, apprentices(person, null).openingTotal());
+  }
+
   @Test
   void fiveSkillsAloneUnlockRankingBrowseAndSearches() throws Exception {
     var person = user(true);
@@ -1787,12 +1872,14 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         if (mode.equals("browse")) {
           var page = jobs.list(user, all);
           times.add(millisSince(start));
-          assertEquals(100_000, page.total());
+          assertEquals(99_501, page.total());
+          assertEquals(100_000, page.openingTotal());
           assertEquals(Jobs.PAGE, page.rows().size());
         } else {
           var page = matchingJobs.search(user, filters, null);
           times.add(millisSince(start));
-          assertEquals(100_000, page.snapshotCount());
+          assertEquals(99_501, page.snapshotCount());
+          assertEquals(100_000, page.openingTotal());
           assertEquals(Jobs.PAGE, page.jobs().size());
         }
       }
@@ -4493,7 +4580,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             max,
             "2026-11-04T00:00:00Z",
             "https://example.test/jobs/" + id,
-            null));
+            "Synthetic requirements for " + id));
     try (var ps =
         c.prepareStatement(
             """
