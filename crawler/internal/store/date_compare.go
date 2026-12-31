@@ -22,6 +22,7 @@ type dateRow struct {
 	System                 string `json:"s"`
 	Kind                   string `json:"k"`
 	Day                    string `json:"d,omitempty"`
+	Kept                   string `json:"p,omitempty"` // Pending comparison only. Never counts toward coverage.
 	name                   string
 	display                string
 	read, missing, invalid bool
@@ -101,6 +102,24 @@ func (t dateTotals) concentrated(key companyDay) bool {
 	return n >= 20 && 2*n >= t.companies[key.company]
 }
 
+// A confirmation from any linked system resolves the pending comparison
+// for the whole job. Leave read flags intact for attribution of lost dates.
+func postingComparison(previous dateRow, links []dateRow) string {
+	prior := cmp.Or(previous.Kept, previous.Day)
+	pending := ""
+	if prior != "" && (previous.Kept != "" || links[0].Day == "") &&
+		!slices.ContainsFunc(links, func(r dateRow) bool { return r.read }) {
+		pending = prior
+		prior = ""
+	}
+	for i := range links {
+		links[i].Kept = pending
+	}
+	return prior
+}
+
+// compareDates also prepares now.Rows for persistence. Only current rows
+// receive history, so a closed job cannot leave a pending comparison.
 func compareDates(old, now dateSnapshot) dateReport {
 	a, b := summarizeDates(old.Rows), summarizeDates(now.Rows)
 	report := dateReport{At: now.At, Previous: old.At, Baseline: old.At.IsZero(), Jobs: b.jobs, Counts: make(map[string]int),
@@ -122,13 +141,20 @@ func compareDates(old, now dateSnapshot) dateReport {
 	last := map[string]int64{}
 	today := now.At.In(indiaDay).Format(time.DateOnly)
 	j := 0
-	for _, r := range now.Rows {
-		for j < len(old.Rows) && old.Rows[j].ID < r.ID {
-			j++
-		}
-		prior := ""
-		if j < len(old.Rows) && old.Rows[j].ID == r.ID {
-			prior = old.Rows[j].Day
+	var prior string
+	for i, r := range now.Rows {
+		if i == 0 || now.Rows[i-1].ID != r.ID {
+			for j < len(old.Rows) && old.Rows[j].ID < r.ID {
+				j++
+			}
+			prior = ""
+			if j < len(old.Rows) && old.Rows[j].ID == r.ID {
+				end := i + 1
+				for end < len(now.Rows) && now.Rows[end].ID == r.ID {
+					end++
+				}
+				prior = postingComparison(old.Rows[j], now.Rows[i:end])
+			}
 		}
 		add := func(category, day string) {
 			key := dateGroup{r.Company, r.name, r.System, category, day}
