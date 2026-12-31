@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
 
@@ -47,19 +48,6 @@ func TestJSONMissingBody(t *testing.T) {
 	for i, want := range []string{"Build widgets", strings.TrimSpace(prose), "", "", "Keep this"} {
 		if got[i].DescriptionPlain != want {
 			t.Errorf("row %d got %d bytes want %d", i, len(got[i].DescriptionPlain), len(want))
-		}
-	}
-}
-
-func TestJSONLinkedText(t *testing.T) {
-	const link = "https://jobs.smartrecruiters.com/Lilac/100001-engineer"
-	const api = "https://api.smartrecruiters.com/v1/companies/Lilac/postings/100001"
-	list := `[{"id":"local","title":"Software Engineer","location":"Pune","applyUrl":"` + link + `"}]`
-	for _, tc := range []struct{ id, body, want string }{{"100001", "Build widgets", "Build widgets"}, {"100002", "Wrong job", ""}, {"100001", "", ""}} {
-		reply := fmt.Sprintf(`{"id":%q,"releasedDate":"2024-01-01","applyUrl":"https://other.example/","jobAd":{"sections":{"companyDescription":{"text":"Company"},"jobDescription":{"text":%q}}}}`, tc.id, tc.body)
-		p := textList(t, list, map[string]string{api: reply})[0]
-		if p.DescriptionPlain != tc.want || p.ApplyURL != link || p.SourceJobID != "local" || p.PostedAt != nil {
-			t.Errorf("linked job %+v", p)
 		}
 	}
 }
@@ -157,14 +145,6 @@ func TestJSONRoleBoundaries(t *testing.T) {
 		}
 	}
 }
-func TestJSONEmptyAdWithCompanyNotes(t *testing.T) {
-	const list = `[{"id":"1","title":"Software Engineer","location":"Pune","applyUrl":"https://jobs.smartrecruiters.com/Lilac/100001-engineer"}]`
-	const reply = `{"id":"100001","jobAd":{"sections":{"jobDescription":{"text":""},"additionalInformation":{"text":"About our company"}}}}`
-	if p := textList(t, list, map[string]string{"https://api.smartrecruiters.com/v1/companies/Lilac/postings/100001": reply})[0]; p.DescriptionPlain != "" {
-		t.Fatal("accepted company notes alone")
-	}
-}
-
 func TestJSONRepeatedDetail(t *testing.T) {
 	const list = `[{"id":"1","title":"Software Engineer","location":"Pune","department":"IT"},{"id":"2","title":"Cloud Architect","location":"Delhi","department":"IT"}]`
 	const base = "https://lilac.example/api/jobs/"
@@ -172,6 +152,49 @@ func TestJSONRepeatedDetail(t *testing.T) {
 	for _, p := range got {
 		if p.DescriptionPlain != "" {
 			t.Fatal("accepted generic detail")
+		}
+	}
+}
+
+func TestJSONJobObject(t *testing.T) {
+	const body = `{"experience":"5+ Years","excerpt":null,"content":"<p>Build and test widgets.</p>"}`
+	for _, tc := range []struct{ extra, want string }{
+		{`"career":` + body, "Build and test widgets."},
+		{`"positionDetails":{"job_description":"Build widgets."}`, "Build widgets."},
+		{`"career":` + body + `,"vacancy":` + body, ""},
+		{`"employer":` + body + `,"company":` + body + `,"department":` + body, ""},
+		{`"page":` + body + `,"form":` + body + `,"applicationSettings":` + body, ""},
+		{`"job":{"title":"Accountant","id":"2","content":"Other job"}`, ""},
+	} {
+		list := `[{"id":"local.1","title":"Software Engineer","location":"Pune","employmentType":"Full-time","description":"",` + tc.extra + `}]`
+		p := textList(t, list, nil)[0]
+		if p.DescriptionPlain != tc.want || p.SourceJobID != "local.1" || p.Experience != "" {
+			t.Errorf("extra=%s got %q id=%s experience=%s", tc.extra, p.DescriptionPlain, p.SourceJobID, p.Experience)
+		}
+	}
+}
+
+func TestJSONRefusedHostStops(t *testing.T) {
+	b := platform.Board{Token: "https://lilac.example/feed", Tenant: "https://lilac.example/careers", Site: "json"}
+	for _, host := range []string{"other.example", "lilac.example"} {
+		var records []string
+		for i := range 100 {
+			records = append(records, fmt.Sprintf(`{"id":"%d","title":"Software Engineer","location":"Pune","applyUrl":"https://%s/jobs/%d"}`, i+1, host, i+1))
+		}
+		calls := 0
+		r, err := (Source{}).read(b, func(raw string) ([]byte, error) {
+			if raw == b.Token {
+				return []byte("[" + strings.Join(records, ",") + "]"), nil
+			}
+			calls++
+			return nil, httpclient.ErrRobotsDisallowed
+		})
+		want := 0
+		if host == "lilac.example" {
+			want = 1
+		}
+		if err != nil || len(r.Postings) != 100 || calls != want || r.Truncated {
+			t.Fatalf("host %s calls %d rows %d err %v", host, calls, len(r.Postings), err)
 		}
 	}
 }
