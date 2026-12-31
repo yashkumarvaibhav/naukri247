@@ -10,9 +10,9 @@ import (
 var (
 	cityField     = rx(`^(?:(?:(?:job|work|base|primary|posting|role) )?locations?(?: for this role)?|place of (?:posting|work)|worksite|city)(?: *[:=–—-] *| (?:is|will be) | +|$)(.*)$`)
 	basedField    = rx(`^(?:(?:(?:this|the) (?:role|position|job)|you) (?:is|will be|are) )?based (?:in|out of)\b *:? *(.*)$`)
-	cityExclude   = rx(`^(?:about (?:us|the company|the client|our company)|company (?:facts|overview|profile|details|information|info)|our (?:locations|offices|company|client|customers)|client (?:details|profile)|headquarters?|head office|who we are|benefits|education|travel|contact us|application form|founded|industry|employees|company size|website)\b`)
+	cityExclude   = rx(`^(?:about (?:us|the company|the client|our company)|company (?:facts|overview|profile|details|information|info)|our (?:locations|offices|company|client|customers)|(?:client|customer|employer) (?:details|profile|information|facts)|about (?:our clients?|the employer)|office locations?|company name|headquarters?|head office|who we are|benefits|education|travel|contact us|application form|founded|industry|employees|company size|website)\b`)
 	cityResume    = rx(`^(?:job (?:details|description|summary)|role (?:details|summary)|about (?:the|this) (?:job|role|position)|responsibilities|requirements)\b`)
-	otherJobs     = rx(`\b(?:(?:other|another|related|similar|more|additional) (?:openings?|jobs?|positions?|vacanc(?:y|ies)|roles?)|also hiring|also looking for)\b`)
+	otherJobs     = rx(`\b(?:(?:similar jobs|(?:other|another|related|more|additional) (?:locations?|openings?|jobs?|positions?|vacanc(?:y|ies)|roles?))|also hiring|also looking for)\b`)
 	citySeparator = rx(` *(?:[,/;&|]|\band\b|\bor\b| [–—-] ) *`)
 	cityMode      = rx(`(?: *,? *\((?:hybrid|on-?site|work from office|wfo|hybrid/onsite)\)|[, ]+ *(?:hybrid|on-?site|wfo))$`)
 	titleContext  = rx(`\b(?:teams?|projects?|clients?|customers?|university|college|campus|language|territory|travel|market|region|office|remote|wfh|time zone|preferred|preference|product name|code name|codename)\b`)
@@ -24,6 +24,9 @@ func cityList(value string, title bool) ([]string, string) {
 		return nil, "foreign"
 	}
 	value = cityMode.ReplaceAllString(value, "")
+	if head, state, ok := strings.Cut(value, " ("); ok && strings.HasSuffix(state, ")") && IndiaStateName(strings.TrimSuffix(state, ")")) && exactCity(strings.TrimSuffix(state, ")")) == "" {
+		value = head
+	}
 	var names []string
 	for _, part := range citySeparator.Split(value, -1) {
 		part = strings.TrimSpace(strings.TrimSuffix(part, " india"))
@@ -80,7 +83,7 @@ func exactCity(part string) string {
 }
 
 func cityTitle(title string) []string {
-	if titleContext.MatchString(title) || hasForeignPlace(title) || ForeignWorksite(title) {
+	if strings.Contains(title, "product -") || titleContext.MatchString(title) || hasForeignPlace(title) || ForeignWorksite(title) {
 		return nil
 	}
 	// A whole trailing qualifier, including a parenthesized list. Never
@@ -113,6 +116,9 @@ func CityText(title, text string) ([]string, string) {
 		line := strings.TrimLeft(strings.TrimSpace(raw), " \t*•–—-")
 		if line == "" {
 			continue
+		}
+		if len(names) > 0 && (strings.HasPrefix(line, "/") || strings.HasPrefix(line, "or ") || strings.HasPrefix(line, "and/or ")) {
+			return nil, "unclear"
 		}
 		if otherJobs.MatchString(line) {
 			return nil, "unclear"

@@ -203,12 +203,13 @@ type ScopeUpdate struct {
 
 // ApplyResult counts writes.
 type ApplyResult struct {
-	New                int
-	Updated            int
-	Unchanged          int
-	Expired            int
-	SkippedFingerprint int
-	Merged             int
+	CityConflicts, CityForeign int
+	New                        int
+	Updated                    int
+	Unchanged                  int
+	Expired                    int
+	SkippedFingerprint         int
+	Merged                     int
 }
 
 // SourceInfo says whether we already stored a posting and still need its description.

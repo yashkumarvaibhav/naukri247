@@ -145,7 +145,7 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 	var res ApplyResult
 	touched := map[int64]bool{}
 	seen := map[string]struct{}{}
-	cities := map[string]int16{}
+	cities := cityWrites{map[string]int16{}, &res}
 	for _, p := range in.Postings {
 		p = cleanPosting(p)
 		if p.SourceJobID == "" {
@@ -246,7 +246,7 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 			return ApplyResult{}, err
 		}
 		locs = unionStrings(sourceLocations(locs, origin), names)
-		ids, err := cityIDs(ctx, tx, locs, cities)
+		ids, err := cityIDs(ctx, tx, locs, cities.ids)
 		if err != nil {
 			return ApplyResult{}, err
 		}
@@ -378,7 +378,7 @@ func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]exis
 	return out, rows.Err()
 }
 
-func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p Posting, cities map[string]int16, ladder *extract.CompanyLadder) (bool, error) {
+func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p Posting, cities cityWrites, ladder *extract.CompanyLadder) (bool, error) {
 	if p.ExtractionVersion > 0 && ex.Version > p.ExtractionVersion {
 		return false, errors.New("stored extraction version is newer than this crawler")
 	}
@@ -519,7 +519,7 @@ func (s *Store) skillIDs(names []string) []int32 {
 	return slices.Compact(ids)
 }
 
-func updateJob(ctx context.Context, tx pgx.Tx, writes *pgx.Batch, jobID int64, p Posting, desc, descHash, sum []byte, skillIDs []int32, cities map[string]int16) error {
+func updateJob(ctx context.Context, tx pgx.Tx, writes *pgx.Batch, jobID int64, p Posting, desc, descHash, sum []byte, skillIDs []int32, cities cityWrites) error {
 	var curLocs, curCodes, curDomains, curSubs []string
 	var curUnsure, curUnknown bool
 	var curRemote, origin string
@@ -535,10 +535,10 @@ func updateJob(ctx context.Context, tx pgx.Tx, writes *pgx.Batch, jobID int64, p
 		return err
 	}
 	for name, id := range known {
-		cities[name] = id
+		cities.ids[name] = id
 	}
 	p.Locations = unionStrings(sourceLocations(curLocs, origin), p.Locations)
-	locs, details := canonicalLocations(p, desc)
+	locs, details := cities.canonicalLocations(p, desc)
 	codes := unionStrings(curCodes, p.CountryCodes)
 	writes.Queue(`
 		UPDATE jobs.jobs SET
@@ -568,13 +568,13 @@ func updateJob(ctx context.Context, tx pgx.Tx, writes *pgx.Batch, jobID int64, p
 		})
 	}
 	queueSkills(writes, jobID, skillIDs)
-	return writeSearch(ctx, tx, writes, jobID, p, locs, skillIDs, cities)
+	return writeSearch(ctx, tx, writes, jobID, p, locs, skillIDs, cities.ids)
 }
 
-func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posting, cities map[string]int16) (int64, error) {
+func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posting, cities cityWrites) (int64, error) {
 	desc, descHash, skillIDs := s.materialize(p, nil)
 	sum := hashPosting(p, descHash, skillIDs)
-	locs, details := canonicalLocations(p, desc)
+	locs, details := cities.canonicalLocations(p, desc)
 	var jobID int64
 	err := tx.QueryRow(ctx, `
  INSERT INTO jobs.jobs (
@@ -602,10 +602,10 @@ func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posti
 	}
 	var writes pgx.Batch
 	queueSkills(&writes, jobID, skillIDs)
-	return jobID, writeSearch(ctx, tx, &writes, jobID, p, locs, skillIDs, cities)
+	return jobID, writeSearch(ctx, tx, &writes, jobID, p, locs, skillIDs, cities.ids)
 }
 
-func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Posting, cities map[string]int16, ladder *extract.CompanyLadder) error {
+func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Posting, cities cityWrites, ladder *extract.CompanyLadder) error {
 	desc, descHash, skillIDs := s.materialize(p, nil)
 	sum := hashPosting(p, descHash, skillIDs)
 	var curLocs, curCodes []string
@@ -649,6 +649,7 @@ func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p P
 		origin = "source"
 	} else if fillDesc {
 		locs, origin = displayLocations(Posting{Title: curTitle, CountryCodes: codes, WorkMode: mode, RemoteScope: scope, LocationUnknown: unknown, HasPlain: true, Plain: p.Plain}, nil)
+		cities.count(origin)
 		if len(locs) == 0 {
 			origin = ""
 		}
@@ -713,7 +714,7 @@ func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p P
 			return err
 		}
 	}
-	ids, err := cityIDs(ctx, tx, locs, cities)
+	ids, err := cityIDs(ctx, tx, locs, cities.ids)
 	if err != nil {
 		return err
 	}

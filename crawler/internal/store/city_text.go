@@ -40,8 +40,23 @@ func sourceLocations(names []string, origin string) []string {
 	return names
 }
 
-func canonicalLocations(p Posting, stored []byte) ([]string, string) {
+type cityWrites struct {
+	ids    map[string]int16
+	result *ApplyResult
+}
+
+func (c cityWrites) count(reason string) {
+	switch reason {
+	case "conflict":
+		c.result.CityConflicts++
+	case "foreign":
+		c.result.CityForeign++
+	}
+}
+
+func (c cityWrites) canonicalLocations(p Posting, stored []byte) ([]string, string) {
 	names, reason := displayLocations(p, stored)
+	c.count(reason)
 	if len(names) == 0 {
 		reason = ""
 	}

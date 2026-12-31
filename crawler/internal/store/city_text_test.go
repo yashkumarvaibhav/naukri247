@@ -104,3 +104,17 @@ func TestCityEligibility(t *testing.T) {
 		}
 	}
 }
+
+func TestCityAbstentionCounts(t *testing.T) {
+	var result ApplyResult
+	c := cityWrites{result: &result}
+	for _, text := range []string{"Location: Hyderabad / Dubai", "Location: Pune\nLocation: Mumbai", "Location: India"} {
+		names, _ := c.canonicalLocations(Posting{CountryCodes: []string{"IN"}, Plain: text, HasPlain: true}, nil)
+		if len(names) != 0 {
+			t.Fatal(names)
+		}
+	}
+	if result.CityForeign != 1 || result.CityConflicts != 1 {
+		t.Fatal(result)
+	}
+}
