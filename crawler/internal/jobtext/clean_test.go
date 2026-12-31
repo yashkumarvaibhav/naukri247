@@ -64,3 +64,18 @@ func TestOnlyNamedLossPerStep(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestBoundedControls(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{facts + "\nName *\nEmail *\nLocation\nContact Number *\nYears of Experience\nUpload Your Resume *", facts},
+		{facts + "\nFull Name\nEmail\nUpload Resume (Docx / PDF)\nAccepted file types: pdf, docx, doc, Max. file size: 10 MB.\nSubmit", facts},
+		{facts + "\nFull Name\nEmail\nUpload Resume\nAccepted file types: pdf, send to me@example.org", facts + "\nFull Name\nEmail\nUpload Resume\nAccepted file types: pdf, send to me@example.org"},
+		{"Name\nEmail\nSubmit\nRole\n" + facts, "Role\n" + facts},
+		{duty + "\nFull Name *\nPhone Number *\nA valid phone number is required.\nEmail *\nConsent *\nAttach Resume *\nSubmit\nClose\n" + facts, duty + "\n" + facts},
+		{"A \ue12c \ue12c B", "A B"},
+	} {
+		if got := Stored("careerpage", tc.in); got != tc.want {
+			t.Errorf("got %q want %q", got, tc.want)
+		}
+	}
+}

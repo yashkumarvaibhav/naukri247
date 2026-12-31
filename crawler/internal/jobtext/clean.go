@@ -78,7 +78,7 @@ func characters(s string) string {
 			if start {
 				r = '•'
 			} else {
-				if !space {
+				if !space && !unicode.IsSpace(prev) {
 					b.WriteByte(' ')
 				}
 				space = true

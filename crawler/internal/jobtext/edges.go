@@ -1,6 +1,14 @@
 package jobtext
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
+
+// An upload hint has a closed vocabulary. In particular no free-form
+// instructions, addresses, links or dates are consumed.
+var fileHint = regexp.MustCompile(`^(?:allowed type\(s\)|accepted file types): (?:\.?(?:pdf|docx?|rtf)[, ]*)+(?:max\. file size: [0-9]{1,3} mb\.?)?$`)
+var uploadField = regexp.MustCompile(`^(?:attach|upload)(?: your)? (?:resume|cv)(?:\s*/\s*(?:resume|cv|cover letter))*(?: \((?:\.?(?:docx?|pdf)|max [0-9]{1,3}mb| only|[ /])+\))?$`)
 
 // Match whole controls only. Keep original bytes for the retained lines.
 func edges(s string) string {
@@ -84,7 +92,7 @@ func form(labels []string, i int, leading bool) int {
 		}
 		field := strings.TrimSpace(strings.TrimSuffix(labels[j], "*"))
 		field = strings.TrimSpace(strings.TrimSuffix(field, "(required)"))
-		if closed && field != "×" {
+		if (closed && field != "×") || (submit && field != "close" && field != "×" && field != "✕") {
 			break
 		}
 		switch field {
@@ -94,17 +102,29 @@ func form(labels []string, i int, leading bool) int {
 			name, email = true, true
 		case "email", "email address", "your email":
 			email = true
-		case "phone", "phone number", "your phone number", "contact number", "last name", "your message", "message", "enter your message", "linkedin profile", "linkedin / portfolio url", "bio", "cover note", "cover note (optional)", "tell us about yourself", "role", "department", "current location", "contact", "linkedin":
+		case "position", "location", "contact number", "primary skill set", "years of experience",
+			"consent", "a valid phone number is required.", "gender", "state in india", "qualification",
+			"speaking languages", "male female", "mobile (0 to 9) only", "list of your skills & experience (min: 100 chars)",
+			"phone", "phone number", "your phone number", "last name", "your message", "message",
+			"enter your message", "linkedin profile", "linkedin / portfolio url", "bio", "cover note",
+			"cover note (optional)", "tell us about yourself", "role", "department", "current location", "contact", "linkedin":
 			if !name {
 				return i
 			}
-		case "upload cv", "upload your cv", "upload resume", "upload your resume", "attach resume", "upload cv/resume", "resume / cv", "upload resume (pdf only)", "attach your cv / resume / cover letter (.doc / .docx / .pdf / max 5mb)":
+		case "resume / cv":
 			upload = true
 		case "submit", "submit application", "submit application →", "send", "send to us":
 			submit = true
 		case "close", "×", "✕":
 			closed = true
 		default:
+			if upload && fileHint.MatchString(field) {
+				continue
+			}
+			if name && uploadField.MatchString(field) {
+				upload = true
+				continue
+			}
 			goto done
 		}
 	}
