@@ -24,7 +24,7 @@ Everything runs on free tiers.
 
 | Part | Where | Notes |
 |---|---|---|
-| Crawler (public jobs, plus the limited MA-15 projection for match-judge only) | Mudit's server, inside `~/Crypto_Paper_2/naukri247/` | Outbound only. May disappear any time: nothing user-facing depends on it. |
+| Crawler (public jobs, plus the limited MA-15 projection for match-judge only) | Crawler server, with optional MA-15 inference at Modal in India | Outbound only. May disappear any time: nothing user-facing depends on it. |
 | Database | Azure Database for PostgreSQL 18, free tier (B1ms: 1 vCore, 2 GB RAM, 32 GB) | Region East Asia (Hong Kong). D-061 (2026-11-06): launch from here; no India move before launch (revisited only if a free Oracle Hyderabad server lands; DPDP cross-border rules re-checked at the launch gate). See QUESTIONS Q-01. |
 | API — Spring Boot (accounts, profile, resume parsing, matching, tracker) | Azure free Arm VM (B2pts v2, 2 vCPU, 1 GB) behind a Cloudflare Tunnel — proposed, QUESTIONS Q-02 | No open web ports. |
 | Website | Cloudflare Workers + static assets on `naukri247.tech` | Job data is gated by live API session validation; generic landing remains available during auth outages. |
@@ -1697,10 +1697,21 @@ provide a bounded re-extraction plan for previously stored listings.
     Once per qualifying catalog refresh also rank the effective default for active accounts
     with alerts or a login or session visit in the preceding 30 days. This is a bounded
     exception to MA-6. Skip profiles below the PR-5 matching threshold and MA-14 fallback.
-  - `naukri247 match-judge --python PATH --adapter DIR` takes a single database lock,
-    starts no model without work, uses an offline process on GPU 0 and writes numeric
-    grades in batches of 32. Limit startup to 3 minutes, batches to 1 minute, a run to
-    10 minutes and commits to 10,000 answers per UTC day. Before taking work check
+  - `naukri247 match-judge` takes a single database lock. Start no model without work.
+    Limit each batch to 32, a run to 10 minutes and commits to 10,000 answers per UTC day.
+    Choose exactly one backend. In both cases keep request keys and database access on the crawler.
+  - Remote mode uses `--url HTTPS_BASE --state DIR [--daily-runs N]`. POST to
+    `/grade` under that base with Modal-Key and Modal-Secret from NAUKRI247_JUDGE_MODAL_KEY
+    and NAUKRI247_JUDGE_MODAL_SECRET. Verify TLS, disable proxies and redirects.
+    Send Version, Batch and Inputs (facts, title, experience_min, experience_max, locations,
+    work_mode, text). Accept only a 200 response of at most 64 KiB with matching Version and
+    Batch and one numeric value in [0,3] per input in Grades. Allow two minutes per attempt.
+    Retry only 503 every three seconds within six minutes. On 401, 402, 403 or 429 log only
+    the number and block starts for one hour across runs. Reserve one start per nonempty
+    run before sending, including failed attempts. Default to 12 per UTC day. Persist both
+    limits in the same private state file and fail closed on corruption.
+  - Local mode uses `--python PATH --adapter DIR` and an offline process on GPU 0.
+    Limit startup to 3 minutes and batches to 1 minute. Before taking work check
     GPU 0 used memory. Above 15,000 MiB or on an unreadable measurement, return success
     with only `judge waits: GPU busy`. Preserve the entire queue and last run timestamp.
     Consume the current request

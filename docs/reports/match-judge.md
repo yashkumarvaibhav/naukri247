@@ -2,6 +2,42 @@
 
 ## Progress
 
+### Remote judge on task/judge-remote
+
+Based on 25c87cb8. Tests first, then the HTTPS backend and command selection. Push together with
+`git push -u origin task/judge-remote`. Check the exact pushed commit with
+`gh run list --commit "$(git rev-parse HEAD)"` and `gh run view RUN_ID`. Actions results follow
+in the handoff so that the verified commit remains the tip. No local builds, tests, database or live inference.
+
+On the crawler with its normal database environment, set NAUKRI247_JUDGE_MODAL_KEY and
+NAUKRI247_JUDGE_MODAL_SECRET through the private environment. Set JUDGE_BASE_URL to the
+operator-provided HTTPS base without /grade. Run
+
+```sh
+naukri247 match-judge --url "$JUDGE_BASE_URL" --state "$HOME/.local/state/naukri247-judge" --daily-runs 12
+```
+
+Use one persistent directory across invocations. Under the existing advisory lock the first
+batch reserves one UTC start before network I/O. No remote signal distinguishes a warm instance
+from a new one. Failed calls count. Empty queues, retries and additional batches cost no extra
+starts. The file naukri247-judge.state contains only date, count, pause deadline and checksum.
+On corruption stop scheduling and restore trusted state or wait past both the UTC rollover and
+an hour since the last attempt before replacing it. Do not reset the file to bypass limits.
+
+The seven Input fields go to Modal. The random queue key stays in the crawler. Each validated
+batch still commits independently. A failed batch remains pending and prior commits stand.
+The TLS fixtures cover exact JSON and headers, slow and malformed replies, redirects, repeated
+503s and persisted limits. The store fixture simulates account cleanup while grading.
+Local GPU operation below remains available. No switch, scheduling, migration or release change.
+
+Consent.pending checks only terms_version. Existing users are not prompted again for a privacy
+date change. Consent.complete checks both dates for a new signup, so a flow spanning the change
+may need restarting. The provisional 2027-01-01 date is shared by the web notice and API consent
+record. Reconcile both and the fixtures if release moves. Operator verification of the endpoint,
+region, retention, credentials and live behavior remains open. No real requests sent.
+
+### Original implementation
+
 The initial design was pushed at f60b3b1. Follow-up work began with a normal merge of origin/main at 14b16c1 into task/match-judge (cffa837). All 61 added boards are retained. Both tips have the same data/seed_boards.csv blob, 349c93250e378f177804932ffc379d16e585ba7b. No merge into main, live data, deployment or release. Follow-up verification in progress.
 
 ## Design
