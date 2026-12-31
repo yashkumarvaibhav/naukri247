@@ -507,6 +507,13 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		a, b := sum.BoardEffort[i], sum.BoardEffort[j]
 		return a.Platform+"/"+a.Board < b.Platform+"/"+b.Board
 	})
+	if st, ok := opt.Applier.(*store.Store); ok && ctx.Err() == nil {
+		changed, err := st.SyncOldJobs(ctx, "sync")
+		if err != nil {
+			return sum, fmt.Errorf("refresh posting age: %w", err)
+		}
+		fmt.Fprintf(opt.Out, "old-jobs changed=%d\n", changed)
+	}
 	sum.Duration = time.Since(started)
 	if opt.decLog != nil {
 		sum.DecisionRows = opt.decLog.N()

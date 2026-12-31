@@ -19,7 +19,7 @@ const oldViewContract = `
 		ORDER BY c.relname,a.attnum)::text
 	FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
 	WHERE c.relnamespace='jobs'::regnamespace AND c.relkind='v'
-	AND c.relname NOT IN ('published_job_dates','job_date_basis','creation_day_counts','creation_clusters','published_openings')`
+	AND c.relname NOT IN ('published_job_dates','job_date_basis','creation_day_counts','creation_clusters','published_openings','posting_age')`
 
 func cutoverReader(t *testing.T, admin *Store) pgx.Tx {
 	t.Helper()
@@ -172,6 +172,10 @@ func TestCutoverReaders(t *testing.T) {
 	}
 	stagedCutoverRead(t, admin)
 	checkPrivateCutover(t, admin)
+	if _, err := s.SyncOldJobs(t.Context(), "enable"); err != nil {
+		t.Fatal(err)
+	}
+	legacyRead(t, admin, 2, 3, 4)
 }
 
 func TestCutoverConfirmation(t *testing.T) {

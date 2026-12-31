@@ -32,6 +32,8 @@ func main() {
 		os.Exit(2)
 	}
 	switch os.Args[1] {
+	case "old-jobs":
+		os.Exit(runOldJobs(os.Args[2:]))
 	case "date-check":
 		os.Exit(runDateCheck(os.Args[2:]))
 	case "publication-dates":
@@ -78,6 +80,7 @@ func main() {
 
 func usage() {
 	fmt.Fprintf(os.Stderr, `naukri247 %s
+  naukri247 old-jobs preview|preview-disable|enable|disable
   naukri247 date-check --state FILE [--report FILE]
   naukri247 publication-dates --board-id N [--after-source-id N] [--limit 1..40] [--partial-json] [--apply [--review TOKEN]]
   naukri247 migrate
@@ -790,6 +793,39 @@ func runDateCheck(args []string) int {
 	fmt.Println(summary)
 	if dirty {
 		return 3
+	}
+	return 0
+}
+
+func runOldJobs(args []string) int {
+	if len(args) != 1 {
+		usage()
+		return 2
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	_, s, err := openDBContext(ctx)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "old-jobs: database connection failed")
+		return 1
+	}
+	defer s.Close()
+	switch args[0] {
+	case "preview", "preview-disable":
+		err = s.PreviewOldJobs(ctx, os.Stdout, args[0] == "preview-disable")
+	case "enable", "disable":
+		var n int64
+		n, err = s.SyncOldJobs(ctx, args[0])
+		if err == nil {
+			fmt.Printf("old-jobs %s changed=%d\n", args[0], n)
+		}
+	default:
+		usage()
+		return 2
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "old-jobs: operation failed")
+		return 1
 	}
 	return 0
 }
