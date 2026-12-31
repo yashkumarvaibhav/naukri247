@@ -2441,3 +2441,15 @@ Migration 055, `store/second_judge.go`, `job_roles.go` and `roles/table.go` impl
 the optional hold. `TestSecondJudge` covers preview, switch, calibration and coexistence.
 `AccountIntegrationTest` checks owner access. `TestLeadParity`, `TestRoleRetentionRefresh`
 and `TestCompanyLadderCost/RoleRefresh/RoleTable40K` cover returns and refresh cost.
+
+## Technical titles with blank descriptions · 2026-12-31
+
+CR-6 / D-284 · `crawler/internal/filter/title_only.go` resolves observed uncertain jobs.
+`crawl/run.go` uses the same evidence for partial JSON confirmation. The scoped
+`reclassify` command includes hidden jobs. See `TestMissingDescriptionEvidence`,
+`TestMissingTitleReview`, `TestLaterDutiesDecide`, `TestObservedJSONTitle` and
+`TestReclassifyTitleOnly` in the respective packages and [the report](reports/title-only.md).
+
+CR-6 / D-284 follow-up · `TestMissingTitleFamilies` and `TestMissingEngineeringDepartment`
+exercise technical grades, exclusions and department context. `TestMissingTitleSample`
+checks every public review row and the totals for promotions and openings in Actions.

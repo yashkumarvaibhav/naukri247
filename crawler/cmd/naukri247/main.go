@@ -94,7 +94,7 @@ func usage() {
   naukri247 web-bot-auth public-key|probe [--key-file PATH]
   naukri247 backfill-cities [--apply]
   naukri247 backfill-last-checked --reports DIR [--legacy-seeds DIR] [--legacy-logs DIR] [--report-timezone ZONE] [--dry-run]
-  naukri247 reclassify [--dry-run --manifest-out PATH]
+  naukri247 reclassify [--dry-run --manifest-out PATH] | --title-only [--dry-run]
   naukri247 publication-holds plan|apply|rollback --manifest PATH | --batch ID
   naukri247 reextract [--dry-run [--calibration-report]] [--batch-size N]
   naukri247 seeds verify [--seed PATH] [--keep PATH] [--report PATH] [--count-tech] [--checkpoint PATH]
@@ -215,7 +215,8 @@ func runReextract(args []string) int {
 
 func runReclassify(args []string) int {
 	fs := flag.NewFlagSet("reclassify", flag.ContinueOnError)
-	dryRun := fs.Bool("dry-run", false, "preview changes to the published catalog")
+	titleOnly := fs.Bool("title-only", false, "only promote unsure jobs with empty descriptions")
+	dryRun := fs.Bool("dry-run", false, "preview classification changes")
 	manifestOut := fs.String("manifest-out", "", "path for the publication-holds plan input")
 	if err := fs.Parse(args); err != nil {
 		if err == flag.ErrHelp {
@@ -223,7 +224,10 @@ func runReclassify(args []string) int {
 		}
 		return 2
 	}
-	if fs.NArg() != 0 || *dryRun != (*manifestOut != "") {
+	if *titleOnly && (*manifestOut != "" || fs.NArg() != 0) {
+		return 2
+	}
+	if !*titleOnly && (fs.NArg() != 0 || *dryRun != (*manifestOut != "")) {
 		fmt.Fprintln(os.Stderr, "--dry-run and --manifest-out PATH must be used together")
 		return 2
 	}
@@ -235,6 +239,15 @@ func runReclassify(args []string) int {
 	defer st.Close()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if *titleOnly {
+		n, err := st.ReclassifyTitleOnly(ctx, *dryRun)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "title-only reclassify failed")
+			return 1
+		}
+		fmt.Printf("title-only dry-run=%t promotions=%d\n", *dryRun, n)
+		return 0
+	}
 	if *dryRun {
 		preview, err := st.PreviewReclassify(ctx)
 		if err != nil {

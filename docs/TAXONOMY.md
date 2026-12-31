@@ -45,6 +45,16 @@ classification. The stored uncertainty and general rule labels remain available 
      IFRS/GAAP, KYC, lab protocols…). A drop requires a clear excluded occupation, contrary work, gig evidence,
      or a non-tech department without technical duties. Unheaded employer introductions and prose repeated
      across at least three distinct postings from the employer are excluded from relevance evidence.
+   - **Blank JD, still unsure (D-284).** Require a named technology and a technical function,
+     a product with a technical designation (e.g. JDE Technical), or a technical grade paired
+     with explicit work such as app development, cloud infrastructure, testing services or
+     hardware development. Pair security, data, software, enterprise, test, chip, AI research and
+     systems administration terms with suitable grades. Software or a language can qualify an
+     intern, trainee or fresher. An engineering department may corroborate a named software area
+     such as Search for a senior engineer. Ignore trailing subcontractor or offshore terms.
+     An employer, department, generic grade, automation alone or a
+     tool in a business, functional-only, commercial or plant role cannot qualify. Assign
+     the title's role only. Any nonblank JD returns to ordinary classification.
    - **Sub-domains** come from the title first, then department, then **strong JD signals** (≥2 skills of that
      sub-domain's family in the requirements). Repeated occurrences of a phrase supply one signal. A clear-title job
      can gain a specialty when its duties support it, such as model training with PyTorch and
