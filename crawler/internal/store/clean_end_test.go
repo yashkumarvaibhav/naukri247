@@ -261,6 +261,10 @@ func TestCareerProtectCompactCard(t *testing.T) {
 			t.Errorf("lost card or company detail in %q", tail)
 		}
 	}
+	place := "Mumbai\nHome\nProducts\nCareers\nContact us\nJob Title: Analyst\n" + sampleDuties
+	if got := cleanCareerText(place); !strings.HasPrefix(got, "Mumbai") {
+		t.Errorf("lost place before navigation in %q", got)
+	}
 	const choice = "Provide a portfolio, a CV, or both."
 	in := sampleDuties + "\nName\nPhone\nUpload CV\n" + choice + "\nSubmit"
 	if got := cleanCareerText(in); got != sampleDuties+"\n"+choice {

@@ -14,8 +14,9 @@ type edgeLine struct {
 }
 
 var (
-	nameField    = regexp.MustCompile(`(?i)^(?:your |applicant |candidate |enter (?:your )?)?(?:(?:first|last|full|middle) )?name(?: of applicant)?$`)
-	contactField = regexp.MustCompile(`(?i)^(?:(?:your|work|business|personal|official|candidate|enter|enter your) )?(?:e-?mail(?: address| id)?|(?:phone|` +
+	documentChoice = regexp.MustCompile(`(?i)\b(?:give|provide|submit|attach|send)\b.*\b(?:cv|resume|portfolio|profile)\b.*\bor (?:both|(?:your |a )?(?:cv|resume|portfolio|profile))\b`)
+	nameField      = regexp.MustCompile(`(?i)^(?:your |applicant |candidate |enter (?:your )?)?(?:(?:first|last|full|middle) )?name(?: of applicant)?$`)
+	contactField   = regexp.MustCompile(`(?i)^(?:(?:your|work|business|personal|official|candidate|enter|enter your) )?(?:e-?mail(?: address| id)?|(?:phone|` +
 		`mobile|contact|mobile / whatsapp)(?: number| no\.?)?)$`)
 	uploadField  = regexp.MustCompile(`(?i)^(?:(?:attach|upload|choose|drop)(?: your| a| the)? (?:cv|résumé|resume|file)(?:\b|$)|(?:resume|cv) *[*(])`)
 	inlineFields = regexp.MustCompile(`(?i)\b(?:(?:your|first|full|applicant) )?name(?:[ *:]+| \(optional\) )(?:(?:last name|` +
@@ -41,8 +42,8 @@ var (
 	endControl    = regexp.MustCompile(`(?i)^(?:submit(?: application)?|send|continue|accept(?: all)?|reject all|decline|close|×)$`)
 	contactDetail = regexp.MustCompile(`(?i)(?:\S+@\S+\.|\[email protected\]|^(?:email )?subject(?: line)?(?:\s*[:–-]| +\w)|\bwalk[ -]?in\b|(?:^|` +
 		`[^\d])(?:\+?\d[ ().-]*){9,14}|\b(?:email|send|mail|share|submit|upload) (?:your |a )?(?:cv|resume|application|portfolio) (?:to|at|by)\b)`)
-	jobEvidence = regexp.MustCompile(`(?i)(?:₹|\b(?:by [0-9]+|(?:resume|cv|portfolio) (?:by|before|via)|subject [a-z]|deadline|apply (?:by|before|until)|` +
-		`last date|posted (?:on|date)|closing date|interviews?|stipend|per month|lpa|paid leave|insurance|shifts?|benefits|equal opportunity|discrimination|` +
+	jobEvidence = regexp.MustCompile(`(?i)(?:₹|^(?:job (?:title|type):?|view (?:and apply|current openings)|working at |about the company|our culture)|\b(?:by [0-9]+|(?:resume|cv|portfolio) (?:by|before|via)|subject [a-z]|deadline|apply (?:by|before|until)|` +
+		`last date|posted (?:on|date)|closing date|interviews?|stipend|per month|lpa|paid leave|insurance|shifts?|benefits|equal opportunity|full[- ]time|part[- ]time|continually supports|discrimination|` +
 		`accommodations?|responsibilities|qualifications|job description|employment type|job location|required skills|(?:hybrid|remote|on-site|onsite) (?:role|` +
 		`work|position|job)|responsible for|we offer|our company|you will (?:build|work|develop|design|manage|be)|we are looking|must have|proficient in|` +
 		`experience (?:with|in (?:using|building|designing|developing))|\d+\+? *(?:years?|yrs?)|(?:salary|pay|location|experience|skills) *[:–-] *\w+)\b)`)
@@ -144,7 +145,7 @@ func leadingEnd(lines []edgeLine) int {
 		if links < 3 || !strings.EqualFold(l.text, "contact us") {
 			continue
 		}
-		menu := navLabel.MatchString(first) || navLabel.MatchString(strings.TrimRight(lines[1].text, " +")) || links >= 5
+		menu := navLabel.MatchString(first) || strings.HasSuffix(lines[1].text, " +")
 		title := i+2 < len(lines) && lines[i+1].text == lines[i+2].text
 		if menu && (title || jobEvidence.MatchString(lines[i+1].text)) {
 			return i + 1
@@ -277,10 +278,13 @@ func applicationLines(lines []edgeLine, first string) (string, int) {
 		if i == 0 {
 			s = first
 		}
+		if strings.EqualFold(s, "job title") && i+1 < len(lines) && strings.HasPrefix(strings.ToLower(lines[i+1].text), "company") {
+			continue
+		}
 		if strings.EqualFold(s, "choose job location") || strings.EqualFold(s, "select job location") {
 			continue
 		}
-		if contactDetail.MatchString(s) && !strings.HasPrefix(s, "ISO ") {
+		if (contactDetail.MatchString(s) && !strings.HasPrefix(s, "ISO ")) || documentChoice.MatchString(s) {
 			// An apparent upload heading with its own directions isn't a form.
 			if i == 0 {
 				return "", i

@@ -64,16 +64,16 @@ of the cleaner. It can miss unusual wording and flag legitimate contact labels.
 | Final pass | Development | Reserved |
 |---|---:|---:|
 | Employers / texts | 340 / 1,493 | 169 / 691 |
-| Texts with form signals before → after | 212 → 50 | 170 → 47 |
-| Texts with footer signals before → after | 139 → 43 | 98 → 46 |
-| Texts with either before → after | 268 → 78 | 191 → 56 |
-| Cleared, raw | 190/268 (70.9%) | 135/191 (70.7%) |
-| Retained forms with later evidence, manually identified | 22 | 39 |
-| Cleared after those exclusions | 190/246 (77.2%) | 135/152 (88.8%) |
-| Changed texts / affected employers | 284 / 106 | 208 / 54 |
-| Unicode characters removed, including whitespace | 150,154 | 61,767 |
+| Texts with form signals before → after | 212 → 58 | 170 → 47 |
+| Texts with footer signals before → after | 139 → 46 | 98 → 46 |
+| Texts with either before → after | 268 → 89 | 191 → 56 |
+| Cleared, raw | 179/268 (66.8%) | 135/191 (70.7%) |
+| Retained forms with later evidence, manually identified | 30 | 39 |
+| Cleared after those exclusions | 179/238 (75.2%) | 135/152 (88.8%) |
+| Changed texts / affected employers | 280 / 104 | 208 / 54 |
+| Unicode characters removed, including whitespace | 142,089 | 61,572 |
 | Shortest changed result, characters | 199 | 230 |
-| Mean per text | 307.227 µs | 361.928 µs |
+| Mean per text | 312.420 µs | 351.303 µs |
 
 The original version cleared 64/268 on development. The first reserved pass
 at `d39eea33` cleared **76/191** before further changes. It missed the goal.
@@ -90,9 +90,9 @@ screening facts, other roles, applicant notices and company or benefit notes.
 No exclusion for unexplained leftovers or contact labels alone.
 
 Reviewed over 150 cuts starting with the longest removals, reading boundary
-context and grouping identical removals. Early proposals crossed job titles
+context and grouping identical removals. Early proposals crossed a compact job card or job titles
 after a leading button or copyright. Restricted those starts and added
-regressions. The final output preserved all detected email addresses and
+regressions. Also kept explicit choices between a CV and a profile. The final output preserved all detected email addresses and
 a second pass changed zero texts in either part.
 
 ## Reproduction and limits
@@ -107,8 +107,8 @@ Local repository checks were gofmt and `git diff --check`. Only Actions
 runs repository builds, lint and tests.
 
 The old field and hint inventory is gone. New evidence and contact checks
-increase the size of the production file from 269 to 336 lines. Synthetic
-tests increase from 119 to 250 lines. No original test removed.
+increase the size of the production file from 269 to 340 lines. Synthetic
+tests increase from 119 to 273 lines. No original test removed.
 The main remaining risks are unusual single-line forms, mixed navigation
 and company copy, incomplete forms with later job text, and unrecognized
 language or contact formats. Real contact labels can still trigger the
