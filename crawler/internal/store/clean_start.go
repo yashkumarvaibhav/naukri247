@@ -13,24 +13,25 @@ type wordSpan struct {
 	a, b int
 }
 
-var protectedCue = regexp.MustCompile(`(?i)(?:(?:(?:work|job|office|base|role)\s+)?(?:locations?|place|city|exp(?:erience)?(?:\s+required)?|work\s+experience|salary|pay|compensation|package|shifts?|posted(?:\s+date)?|closing\s+date|last\s+date)\s*[:–-]|\b(?:job|ref(?:erence)?\.?|req(?:uisition)?\.?)\s*(?:id\b|no(?:\.|\b)|number\b|#)|\b(?:ctc|stipend|walk[\s-]?in|posted\s+(?:on|date)|date\s+posted|closing\s+date|last\s+date|apply\s+(?:by|before|until|via|through)|valid\s+(?:through|until)|(?:day|night|rotational|flexible|morning|evening|general|us|uk)\s+shifts?|company\s+overview|about\s+(?:the|our)\s+company|outage|scheduled\s+maintenance|under\s+maintenance|temporarily\s+(?:unavailable|down)|technical\s+(?:difficulties|issues)|service\s+disruption|portal\s+is\s+(?:currently\s+)?down|how\s+to\s+apply|before\s+applying|when\s+applying|applications?\s+(?:are|will\s+be|close|deadline)|notice\b.{0,40}\bappl(?:y|ying|ication)|(?:send|email|mail|share|submit)\s+(?:your\s+)?(?:cv|r[ée]sum[ée]|resume|application)\s+(?:to|at|by|before)|\d+\s*(?:\+|[-–—]\s*\d+\+?)?[-\s]+(?:years?|yrs?))\b|\bto\s+apply[,:])`)
+var protectedCue = regexp.MustCompile(`(?:(?:(?:work|job|office|base|role)\s+)?(?:locations?|place|city|exp(?:erience)?(?:\s+required)?|work\s+experience|salary|pay|compensation|package|shifts?|posted(?:\s+date)?|closing\s+date|last\s+date)\s*[:–-]|\b(?:job|ref(?:erence)?\.?|req(?:uisition)?\.?)\s*(?:id\b|no(?:\.|\b)|number\b|#)|\b(?:ctc|stipend|walk[\s-]?in|posted\s+(?:on|date)|date\s+posted|closing\s+date|last\s+date|apply\s+(?:by|before|until|via|through)|valid\s+(?:through|until)|(?:day|night|rotational|flexible|morning|evening|general|us|uk)\s+shifts?|company\s+overview|about\s+(?:the|our)\s+company|outage|scheduled\s+maintenance|under\s+maintenance|temporarily\s+(?:unavailable|down)|technical\s+(?:difficulties|issues)|service\s+disruption|portal\s+is\s+(?:currently\s+)?down|how\s+to\s+apply|before\s+applying|when\s+applying|applications?\s+(?:are|will\s+be|close|deadline)|(?:send|email|mail|share|submit)\s+(?:your\s+)?(?:cv|résumé|resume|application)\s+(?:to|at|by|before)|\d+\s*(?:\+|[-–—]\s*\d+\+?)?[-\s]+(?:years?|yrs?))\b|\bto\s+apply[,:])`)
 var sentenceSep = regexp.MustCompile(`[.!?]+\s+`)
 
-func splitWords(s string, limit int) []wordSpan {
-	if limit > 0 && len(s) > limit {
-		s = s[:limit]
-	}
-	var out []wordSpan
+func splitWords(s string) []wordSpan {
+	out := make([]wordSpan, 0, len(s)/6+1)
 	for i, st := 0, -1; i <= len(s); {
-		r, sz := utf8.DecodeRuneInString(s[i:])
-		if i < len(s) && (unicode.IsLetter(r) || unicode.IsDigit(r)) {
-			if st < 0 {
-				st = i
-			}
-		} else if st >= 0 {
+		ok, sz := false, 1
+		if i < len(s) && s[i] < 128 {
+			ok = s[i] >= 'a' && s[i] <= 'z' || s[i] >= 'A' && s[i] <= 'Z' || s[i] >= '0' && s[i] <= '9'
+		} else if i < len(s) {
+			r, n := utf8.DecodeRuneInString(s[i:])
+			ok, sz = unicode.IsLetter(r) || unicode.IsDigit(r), n
+		}
+		if ok && st < 0 {
+			st = i
+		} else if !ok && st >= 0 {
 			out, st = append(out, wordSpan{strings.ToLower(s[st:i]), st, i}), -1
 		}
-		i += max(1, sz)
+		i += sz
 	}
 	return out
 }
@@ -60,7 +61,7 @@ func sharedStartCuts(texts, titles []string, places [][]string, company string) 
 	}
 	docs, tws, order, adj := make([][]wordSpan, n), make([][]wordSpan, n), make([]int, n), make([]int, n)
 	for i := range n {
-		docs[i], tws[i], order[i] = splitWords(texts[i], 9000), splitWords(titles[i], 0), i
+		docs[i], tws[i], order[i] = splitWords(texts[i][:min(len(texts[i]), 9000)]), splitWords(titles[i]), i
 	}
 	slices.SortFunc(order, func(a, b int) int {
 		if k := commonPrefix(docs[a], docs[b]); k < min(len(docs[a]), len(docs[b])) {
@@ -71,7 +72,7 @@ func sharedStartCuts(texts, titles []string, places [][]string, company string) 
 	for k := 1; k < n; k++ {
 		adj[k] = commonPrefix(docs[order[k-1]], docs[order[k]])
 	}
-	cw := splitWords(company, 0)
+	cw, memo := splitWords(company), map[[2]string]int{}
 	for pos, idx := range order {
 		ws, tw, hi1, hi2, cut, text := docs[idx], tws[idx], 0, 0, -1, texts[idx]
 		for _, dir := range [2]int{-1, 1} {
@@ -87,23 +88,37 @@ func sharedStartCuts(texts, titles []string, places [][]string, company string) 
 		for p, hi := max(0, hi2-len(tw)), min(len(ws)-len(tw), hi2+12); hi2 >= 3 && p <= hi && cut < 0; p++ {
 			if commonPrefix(ws[p:], tw) == len(tw) && !strings.Contains(text[ws[p].a:ws[p+len(tw)-1].b], "\n") {
 				ls := strings.LastIndexByte(text[:ws[p].a], '\n') + 1
-				if after, _, _ := strings.Cut(text[ws[p+len(tw)-1].b:], "\n"); len(splitWords(text[ls:ws[p].a], 0)) == 0 && len(splitWords(after, 0)) <= 4 {
+				if after, _, _ := strings.Cut(text[ws[p+len(tw)-1].b:], "\n"); len(splitWords(text[ls:ws[p].a])) == 0 && len(splitWords(after)) <= 4 {
 					cut = ls
 				}
 			}
 		}
-		for off := 0; cut > 0 && off < cut; {
-			line, _, _ := strings.Cut(text[off:cut], "\n")
-			if strings.TrimSpace(line) != "" && (protectedCue.MatchString(line) ||
-				(idx < len(places) && slices.ContainsFunc(places[idx], func(pl string) bool { return hasWords(splitWords(line, 0), splitWords(pl, 0)) })) ||
-				slices.ContainsFunc(sentenceSep.Split(line, -1), func(part string) bool {
-					sw := splitWords(part, 0)
-					return len(sw) >= 12 && (sw[0].t == "at" || sw[0].t == "we" && sw[1].t == "are" || hasWords(sw, cw))
-				})) {
-				cut = off
-				break
+		if cut > 0 {
+			pl := ""
+			if idx < len(places) {
+				pl = strings.Join(places[idx], "\x00")
 			}
-			off += len(line) + 1
+			key := [2]string{text[:cut], pl}
+			if c, ok := memo[key]; ok {
+				cut = c
+			} else {
+				for off, end := 0, cut; off < end; {
+					line, _, _ := strings.Cut(text[off:end], "\n")
+					low := strings.ToLower(line)
+					k := strings.Index(low, "notice")
+					if strings.TrimSpace(line) != "" && (protectedCue.MatchString(low) || k >= 0 && (strings.Contains(low[k:min(len(low), k+55)], "apply") || strings.Contains(low[k:min(len(low), k+55)], "application")) ||
+						pl != "" && slices.ContainsFunc(strings.Split(pl, "\x00"), func(p string) bool { return hasWords(splitWords(low), splitWords(p)) }) ||
+						slices.ContainsFunc(sentenceSep.Split(low, -1), func(p string) bool {
+							sw := splitWords(p)
+							return len(sw) >= 12 && (sw[0].t == "at" || sw[0].t == "we" && sw[1].t == "are" || hasWords(sw, cw))
+						})) {
+						cut = off
+						break
+					}
+					off += len(line) + 1
+				}
+				memo[key] = cut
+			}
 		}
 		if cut > 0 && utf8.RuneCountInString(strings.TrimSpace(text[:cut])) >= 15 && utf8.RuneCountInString(strings.TrimSpace(text[cut:])) >= 200 {
 			cuts[idx] = cut

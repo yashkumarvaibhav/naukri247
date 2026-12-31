@@ -359,7 +359,7 @@ func TestSharedStartBoard1000Speed(t *testing.T) {
 }
 
 func TestSharedStartMaterializeAndHash(t *testing.T) {
-	const menu = "Skip to content\nHome\nProducts\nCareers\nContact Us"
+	const menu = "Portal Overview\nExplore Solutions\nCustomer Stories\nPartner Network\nEngineering Blog"
 	const form = "Full Name *\nPhone *\nEmail *\nSubmit"
 	raw := menu + "\nBackend Engineer\n" + sampleDuties + "\n" + form
 	s := &Store{skillID: map[string]int32{"Linux": 7}}
