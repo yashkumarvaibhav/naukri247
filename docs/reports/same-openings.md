@@ -2,6 +2,12 @@
 
 ## Progress
 
+### Ordered groups after 60a6f5e7
+
+- Ordered members join one fenced publication scan. Large detail families join visible IDs once. Single jobs and page windows stay keyed.
+- Owner measurements on 2,292 live members were 16.5 s before and 1.07 s for the proposed join. API Actions [53028932240](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53028932240) on `dd887e8e` measured 1.140 s for 2,300 synthetic members in 100k jobs and passed the SQL shape and full 801-family checks.
+- A 15 s group query hit the 4 s savepoint budget. Export logged one warning and wrote a readable ungrouped copy in 4.021 s. Scheduled failures identify the step without driver text. No live retest.
+
 ### Follow-up to ef90a2e1
 
 - Regression cases first in `61365374`. The paired Actions benchmark in `edd7ec63` uses test-only copies of Jobs, MatchingJobs and MatchingJobsRead from `19ef7368` with class names prefixed and component registration removed. It alternates the two versions against the same rows, JVM and database. Each series starts after advancing the test clock six minutes and asserts exactly one membership query. The first sample includes the refresh. Use the median of the following four for steady state.

@@ -2411,7 +2411,7 @@ assertions failed after midnight IST. Later workflow steps were skipped.
 
 | Requirements | Implementation | Verification |
 |---|---|---|
-| LJ-2/3/13/14/15, MA-7/9/11, AL-2, U-11/13/14 | 051 published sibling IDs with +/# preserved, OpeningIndex, OpeningGroups, Jobs, MatchingJobs/Read, AlertPublisher, OutageCatalog, Tracker, Worker filter, panel and For you | MatchingJobsIntegrationTest (selection, visibility, closures, cursors, concurrent refresh, failure and recovery, 100k with 801 groups), AlertPublisherIntegrationTest, TestPublicOpeningMembership, filter.test.ts and connected for-you.spec.ts (direct sibling position, missing group, counts). [Measurements and captures](reports/same-openings.md) |
+| LJ-2/3/13/14/15, MA-7/9/11, AL-2, U-11/13/14 | 051 published sibling IDs with +/# preserved, OpeningIndex, OpeningGroups, Jobs, MatchingJobs/Read, AlertPublisher, OutageCatalog, Tracker, Worker filter, panel and For you | MatchingJobsIntegrationTest (selection, visibility, closures, cursors, concurrent refresh, failure and recovery, 100k with 801 groups and 2300-member ordered scan shape), JobsIntegrationTest.cancelledGroupsStillPublishTheList, AlertPublisherIntegrationTest, TestPublicOpeningMembership, filter.test.ts and connected for-you.spec.ts (direct sibling position, missing group, counts). [Measurements and captures](reports/same-openings.md) |
 
 ## Posting age · 2026-12-31
 
