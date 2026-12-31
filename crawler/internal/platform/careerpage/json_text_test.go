@@ -140,3 +140,27 @@ func TestJSONNoCrossJobProof(t *testing.T) {
 		}
 	}
 }
+
+func TestJSONRoleBoundaries(t *testing.T) {
+	const list = `[{"id":"1","title":"Software Engineer","location":"Pune","department":"IT","slug":"engineer"}]`
+	const target = "https://lilac.example/api/jobs/engineer"
+	for _, bad := range []string{
+		`{"slug":"engineer","title":"Software Engineer","location":"Delhi","description":"Other office"}`,
+		`{"slug":"engineer","description":"No job identifier"}`,
+		`{"id":"1","jobs":[{"id":"2"}],"description":"List introduction"}`,
+		`{"id":"1","description":{"url":"https://example.org","label":"Link"}}`,
+		`{"id":"1","description":{"message":"https://example.org"}}`,
+		`{"id":"1","description":{"message":"About our company","text":"Something else"}}`,
+	} {
+		if p := textList(t, list, map[string]string{target: bad})[0]; p.DescriptionPlain != "" {
+			t.Errorf("bad proof %s", bad)
+		}
+	}
+}
+func TestJSONEmptyAdWithCompanyNotes(t *testing.T) {
+	const list = `[{"id":"1","title":"Software Engineer","location":"Pune","applyUrl":"https://jobs.smartrecruiters.com/Lilac/100001-engineer"}]`
+	const reply = `{"id":"100001","jobAd":{"sections":{"jobDescription":{"text":""},"additionalInformation":{"text":"About our company"}}}}`
+	if p := textList(t, list, map[string]string{"https://api.smartrecruiters.com/v1/companies/Lilac/postings/100001": reply})[0]; p.DescriptionPlain != "" {
+		t.Fatal("accepted company notes alone")
+	}
+}
