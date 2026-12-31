@@ -372,9 +372,9 @@ func TestCareerJSONTextRefresh(t *testing.T) {
 
 func TestPartialJSONTitleConfirmation(t *testing.T) {
 	const list = `[{"id":"new","title":"Software Engineer","location":"Pune","department":"Engineering"},
- {"id":"stored","title":"Backend Engineer","location":"Pune","department":"Engineering"},
+ {"id":"stored","title":"Backend Engineer","location":"Pune","department":"Engineering","applyUrl":"https://lilac.example/jobs/stored"},
  {"id":"unclear","title":"Associate","location":"Pune","department":"Engineering"},
- {"id":"warm-unclear","title":"Associate","location":"Pune","department":"Engineering"},
+ {"id":"warm-unclear","title":"Business Analyst","location":"Pune","department":"Engineering"},
  {"id":"foreign","title":"Software Engineer","location":"London, UK","department":"Engineering"},
  {"id":"new","title":"Software Engineer","location":"Pune","department":"Engineering"},
  {"navigation":"Other pages"}]`
@@ -404,7 +404,7 @@ func TestPartialJSONTitleConfirmation(t *testing.T) {
 	}
 	run()
 	ids := fake.last.ConfirmedPartialIDs
-	if !fake.last.Truncated || len(ids) != 2 || !slices.Contains(ids, "stored") || !slices.Contains(ids, "new") || slices.Contains(fake.last.PresentSourceIDs, "gone") || len(fake.last.ScopeUpdates) != 0 {
+	if !fake.last.Truncated || !slices.Contains(fake.last.PresentSourceIDs, "warm-unclear") || len(ids) != 2 || !slices.Contains(ids, "stored") || !slices.Contains(ids, "new") || slices.Contains(fake.last.PresentSourceIDs, "gone") || len(fake.last.ScopeUpdates) != 0 {
 		t.Fatalf("partial confirmation %+v", fake.last)
 	}
 	broken.Store(true)
