@@ -7,7 +7,7 @@ the code is and which tests prove it. Auditors check it against the code._
 
 | Requirements | Implementation | Evidence |
 |---|---|---|
-| LJ-2, LJ-11, LJ-14, LJ-15, MA-6 | 056, store.PrepareBrowse after checkMatching, Jobs.listSnapshot and browsePage | JobsIntegrationTest.preparedOrderTracksEveryPublicationInput, preparedReadersKeepTheirSnapshotAcrossCrawlCommit, browseMatchesOrderedReferenceAcrossFiltersAndMissingBoundary, groupedBrowseMatchesPlainWindowsWithAndWithoutReadyRows, TestBrowseLateCommit, MatchingJobsIntegrationTest.broadReadyPublicationBudget, [SQL and results](reports/prepared-order.md) |
+| LJ-2, LJ-11, LJ-14–17, MA-6 | 056 change journal, creation peers, inclusive deadlines, `store.PrepareBrowse`, `prepare-browse`, Jobs.listSnapshot and browsePage with 051 | TestPublicOpeningMembership, TestBrowseTruncateDuringSnapshot, TestBrowseLateCommit, TestBrowseHiddenPeer, TestBrowseCopyAndRollback, TestBrowseMidnight, TestBrowseForwardConfirmations, TestBrowseBulkAndRecovery, TestBrowseLostJournal, TestBrowseRefreshDoesNotFenceWriter, TestBrowseFortySites, TestCutoverReaders, TestOldJobLifecycle, TestSecondJudge, JobsIntegrationTest.compareEveryCommittedWindowWhileChangingTheCatalog, browseRechecksGroupsDuringWritesWithoutRefresh, preparedOrderTracksEveryPublicationInput, preparedReadersKeepTheirSnapshotAcrossCrawlCommit, MatchingJobsIntegrationTest.broadReadyPublicationBudget, [SQL and results](reports/prepared-order.md) |
 
 ## Crawl startup · 2027-01-01
 
@@ -2449,7 +2449,7 @@ assertions failed after midnight IST. Later workflow steps were skipped.
 ### All jobs with ready matching and identical openings
 
 - **LJ-2, LJ-14, LJ-15, MA-6.** `Jobs.listSnapshot`, `MatchingJobsRead.readyForScan`,
-  `OpeningIndex.browse` and `Publication.BROWSE_KEYS` share the list snapshot.
+  `jobs.published_openings` and `Publication.BROWSE_KEYS` share the list snapshot.
   `JobsIntegrationTest` compares ordinary and ready windows, checks grouped counts and
   invalidates ready data mid-request. `MatchingJobsIntegrationTest.broadReadyPublicationBudget`
   times five searches with 100,000 openings. [SQL and results](reports/fast-list.md).

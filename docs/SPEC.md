@@ -155,16 +155,18 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Read both in one statement. CI checks the three-second limit with 20,000 extra jobs for two words
   and separately for field, fresher tier and job type together.
   Keep LJ-15 membership, source choice, filtering, totals and page facts in one
-  read-only repeatable-read snapshot. Optional 056 prepares public LJ-2 card fields
-  and LJ-14 order, verified and discovery keys after scheduled matching checks and
-  on `check-matching --apply`. The API uses these fields directly for both MA-6
-  modes when complete, enabled and current for the statement's India day.
-  Never store account choices in this projection. Invalidate on every change to
-  publication, legacy evidence, creation votes, confirmation or card inputs.
+  read-only repeatable-read snapshot. Optional 056 prepares public LJ-2 filter fields
+  and LJ-14 order, verified and discovery keys. Run `prepare-browse` every five minutes
+  as the crawler and after matching checks with apply. Evaluate inclusive deadlines
+  on the statement's India day. Replace affected IDs and creation peers from current
+  publication in the request until refreshed. Both MA-6 modes use the same keys.
+  Read actual page facts, confirmations and LJ-15 membership in the page statement.
+  Recheck visibility of private candidate IDs or read 051 on a structural change.
+  Never store account choices in this projection.
   See [inputs and rollback](reports/prepared-order.md). Set `NAUKRI247_PREPARED_ORDER=off`
   and restart to disable. Target less than 800 ms per prepared search including
   count in the 100,000-job Actions fixture and 500 ms on the live catalogue.
-  If disabled, unavailable, incomplete or dirty, use the existing query with
+  If disabled, unavailable, incomplete or over the change limit, use the existing query with
   the MA-6 ready switch, installation, grants and completeness check. The ready
   projection excludes past apply-by dates and can normalize years to unknown. Use LJ-2
   facts for missing published IDs and uncertain experience bounds when years matter.
@@ -390,8 +392,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   runs of punctuation and whitespace to one space (keep `+` and `#`), set of stored locations and exact stored
   description hash. Require a nonempty description. Migration 051 exposes only public member IDs
   through a column-granted view. C, C++ and C# remain distinct.
-  Share only public IDs across API requests. Browse can use unordered families because
-  it computes representative order with the page keys. Other readers use IDs in
+  Share only public IDs across API requests. All jobs reads current families with the page keys
+  in its count statement. Other readers use IDs in
   representative order without tracker preference. Refresh on a changed catalog
   timestamp or after five minutes. One caller reads the view while others use the last
   complete copy or individual results on cold start. Missing access or a failed read
