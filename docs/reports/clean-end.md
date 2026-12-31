@@ -2,6 +2,47 @@
 
 ## Progress
 
+### F1 and F2 follow-up from `e29d0658`
+
+Tests first. A standalone notice needs notice wording and a button, either
+after sentence punctuation or on a separate line. Scan up to eight lines
+at the start or within the last ten nonblank lines. Stop at unfamiliar
+lines. Only an explicit control boundary can override the half-length
+prefix guard. The existing distinctive footer rules continue independently.
+Application sentences now stop a form cut, including a proposed leading
+cut. This can retain fields alongside useful prose. File extensions alone
+do not count as sentence endings.
+
+Repeated the external procedure below on Go 1.27.3 linux/amd64 using
+the same split and unchanged signal counter for both revisions.
+Each cell compares baseline → revised, with input counts in parentheses.
+
+| Measure | Development | Reserved |
+|---|---:|---:|
+| Employers / texts | 340 / 1,493 | 169 / 691 |
+| Form signals (212 / 170) | 58 → 63 | 47 → 47 |
+| Footer signals (139 / 98) | 46 → 46 | 46 → 46 |
+| Either (268 / 191) | 89 → 94 | 56 → 56 |
+| Raw cleared | 179 → 174 / 268 (66.8% → 64.9%) | 135 → 135 / 191 (70.7%) |
+| Prior manual exclusions, held fixed | 30 → 30 | 39 → 39 |
+| Adjusted cleared | 179 → 174 / 238 (75.2% → 73.1%) | 135 → 135 / 152 (88.8%) |
+| Changed texts / employers | 280 / 104 → 278 / 102 | 208 / 54 → 208 / 54 |
+| Characters removed | 142,089 → 138,592 | 61,572 → 61,572 |
+| Shortest changed result | 199 → 199 | 230 → 230 |
+| Mean µs/text, five passes | 433.649 → 510.098 | 449.346 → 471.808 |
+| Detected emails lost / second-pass changes | 0 / 0 → 0 / 0 | 0 / 0 → 0 / 0 |
+
+Compared every output verbatim. Zero new cuts to read. Each of the six
+changed development outputs contained its entire prior output. Reviewed
+the restored cues. Five newly flagged forms include file submission
+directions, and one already flagged text retains a matching explanation.
+No extra exclusions taken. Reserved outputs are byte-identical. This
+sample shows no additional notice removals. Synthetic cases exercise F1.
+The separate unseen set was not measured. Timing is a mean, not a
+worst-case bound. Unfamiliar wording and interrupted notices can remain.
+
+### Earlier rounds
+
 Revised on `task/clean-end` from `0c8025fb`. Tests preceded the implementation.
 The existing storage call and all four original tests stay. The current branch
 tip's crawler (task) workflow is the CI record. No deployment or backfill.

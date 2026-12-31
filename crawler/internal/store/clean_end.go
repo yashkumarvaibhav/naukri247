@@ -115,6 +115,45 @@ func furniture(lines []edgeLine) bool {
 	return false
 }
 
+var (
+	noticeHeading  = regexp.MustCompile(`(?i)^(?:cookies on [a-z0-9.-]+|cookie (?:settings|preferences|notice)|manage consent|your privacy choices)$`)
+	noticeSentence = regexp.MustCompile(`(?i)^(?:we (?:and .*partners |may )?use |(?:this|our) (?:web)?site uses |(?:by )?clicking |(?:further|more) information |more details |(?:please )?(?:read|see|visit) (?:our|the) |we need your |your consent |we ask for your |(?:by )?(?:selecting|choosing) |to (?:provide|improve|enhance) ).*\b(?:cookies?|consent|your device|tracking)\b`)
+	noticeButton   = regexp.MustCompile(`(?i)(?:^|[.!?] )(?:(?:accept|reject|decline)(?: all)?(?: cookies)?|save(?:(?: my)? (?:choices|preferences|settings))?)(?: (?:accept|reject|decline) all)*$`)
+	sentenceEnd    = regexp.MustCompile(`[^.][.!?](?: |$)`)
+	directions     = regexp.MustCompile(`(?i)\b(?:attach|send|include|provide|share|enclose|submit|upload|email) (?:[^.!?]+ )?(?:cv|résumé|resume|portfolio|links? to your work|samples?|examples?|cover letter|work|project|application|references?|description|something|a link|a short note)\b|\b(?:to apply|how to apply|apply (?:via|through|using|online|at|on)|(?:once|after) (?:you |we )?(?:apply|applying|submission|receive)|(?:we|you)['’]?(?:ll| will| may) (?:review|contact|respond|hear|receive (?:a|an|your)|reach|invite|call)|shortlisted candidates|we review (?:each|all|your)|our team will (?:review|shortlist|assess))\b`)
+)
+
+func applicationSentence(s string) bool {
+	return sentenceEnd.MatchString(s) && directions.MatchString(s)
+}
+
+// Only consume a continuous notice ending in controls. Never search through
+// an unknown line (which could be the title) for a later button.
+func noticeEnd(lines []edgeLine) int {
+	sentence := false
+	for i, l := range lines[:min(8, len(lines))] {
+		s := l.text
+		if i == 0 && noticeHeading.MatchString(s) {
+			continue
+		}
+		button := noticeButton.FindStringIndex(s)
+		if button == nil || button[0] != 0 {
+			if !noticeSentence.MatchString(s) || documentChoice.MatchString(s) || jobEvidence.MatchString(s) || contactDetail.MatchString(s) || applicationSentence(s) {
+				return 0
+			}
+			sentence = true
+		}
+		if sentence && button != nil {
+			j := i + 1
+			for j < len(lines) && noticeButton.MatchString(lines[j].text) && !strings.ContainsAny(lines[j].text, ".!?") {
+				j++
+			}
+			return j
+		}
+	}
+	return 0
+}
+
 // A leading popup must end at a recognizable control or a separated job.
 func leadingEnd(lines []edgeLine) int {
 	if len(lines) < 2 {
@@ -171,7 +210,7 @@ func leadingEnd(lines []edgeLine) int {
 		if i > 0 && jobStart.MatchString(l.text) {
 			return i
 		}
-		if contactDetail.MatchString(l.text) || jobEvidence.MatchString(l.text) || i > 0 && len(l.text) > 100 && !footerStart.MatchString(l.text) {
+		if applicationSentence(l.text) || contactDetail.MatchString(l.text) || jobEvidence.MatchString(l.text) || i > 0 && len(l.text) > 100 && !footerStart.MatchString(l.text) {
 			break
 		}
 		if endControl.MatchString(l.text) && i+1 < len(lines) && !endControl.MatchString(lines[i+1].text) {
@@ -190,13 +229,17 @@ func cleanCareerText(text string) string {
 		}
 		offset += len(raw) + 1
 	}
-	lo := leadingEnd(lines)
+	lo := noticeEnd(lines)
+	if lo == 0 {
+		lo = leadingEnd(lines)
+		if lo < len(lines) && lines[lo].start > len(text)/2 {
+			lo = 0
+		}
+	}
 	if lo >= len(lines) {
 		return text
 	}
-	if lines[lo].start > len(text)/2 {
-		lo = 0
-	}
+
 	start := lines[lo].start
 	var prefix string
 	// Each rejected candidate skips forward through its last protected line.
@@ -205,7 +248,7 @@ func cleanCareerText(text string) string {
 		pos := l.start
 		if match := inlineFields.FindStringIndex(l.text); match != nil {
 			pos += match[0]
-		} else if !furniture(lines[i:]) {
+		} else if !furniture(lines[i:]) && (len(lines)-i > 10 || noticeEnd(lines[i:]) == 0) {
 			continue
 		}
 		if pos == l.start {
@@ -292,7 +335,11 @@ func applicationLines(lines []edgeLine, first string) (string, int) {
 			kept.WriteString("\n" + s)
 			continue
 		}
-		if footerStart.MatchString(s) && !jobEvidence.MatchString(s) {
+		// Keep the paragraph in place, including any continuation lines.
+		if applicationSentence(s) {
+			return "", i
+		}
+		if (footerStart.MatchString(s) || len(lines)-i <= 10 && noticeEnd(lines[i:]) > 0) && !jobEvidence.MatchString(s) {
 			cookies = cookies || strings.Contains(strings.ToLower(s), "cookie")
 			long = 0
 			continue
