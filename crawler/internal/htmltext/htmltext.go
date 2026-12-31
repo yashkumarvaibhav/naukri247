@@ -74,7 +74,7 @@ func render(src string, display bool) string {
 				continue
 			}
 			switch tag {
-			case "td", "th", "dt", "dd", "dl":
+			case "article", "header", "footer", "hr", "td", "th", "dt", "dd", "dl":
 				if display {
 					b.WriteByte(' ')
 				}
@@ -94,7 +94,7 @@ func render(src string, display bool) string {
 				continue
 			}
 			switch tag {
-			case "td", "th", "dt", "dd", "dl", "ul", "ol", "table":
+			case "article", "header", "footer", "hr", "td", "th", "dt", "dd", "dl", "ul", "ol", "table":
 				if display {
 					b.WriteByte(' ')
 				}
@@ -149,7 +149,7 @@ func collapseSpaces(s string) string {
 	return b.String()
 }
 
-var structural = regexp.MustCompile(`(?i)(?:<|&(?:amp;)?lt;)/?(?:td|th|dt|dd|dl|ul|ol|table)\b`)
+var structural = regexp.MustCompile(`(?i)(?:<|&(?:amp;)?lt;)/?(?:article|header|footer|hr|td|th|dt|dd|dl|ul|ol|table)\b`)
 
 // Storage restores structural separators only when the original renderer
 // reproduces the complete description. Readers may append other fields.
