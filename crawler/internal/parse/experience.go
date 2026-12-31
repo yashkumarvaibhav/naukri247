@@ -209,6 +209,8 @@ func descriptionStatements(text string) []statement {
 		}
 		return r
 	}, htmltext.Normalize(text))
+	// A new field after a full stop starts a separate quote.
+	text = nextExperienceLabel.ReplaceAllString(text, "$1.\n$2")
 	text = unitAbbreviation.ReplaceAllString(text, "$1$2$3")
 	text = expAbbreviation.ReplaceAllString(text, "$1$2")
 	text = wrappedDegree.ReplaceAllString(text, "$1 $2")
