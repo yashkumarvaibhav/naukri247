@@ -14,6 +14,7 @@ type wordSpan struct {
 }
 
 var protectedCue = regexp.MustCompile(`(?:(?:(?:work|job|office|base|role)\s+)?(?:locations?|place|city|exp(?:erience)?(?:\s+required)?|work\s+experience|salary|pay|compensation|package|shifts?|posted(?:\s+date)?|closing\s+date|last\s+date)\s*[:–-]|\b(?:job|ref(?:erence)?\.?|req(?:uisition)?\.?)\s*(?:id\b|no(?:\.|\b)|number\b|#)|\b(?:ctc|stipend|walk[\s-]?in|posted\s+(?:on|date)|date\s+posted|closing\s+date|last\s+date|apply\s+(?:by|before|until|via|through)|valid\s+(?:through|until)|(?:day|night|rotational|flexible|morning|evening|general|us|uk)\s+shifts?|company\s+overview|about\s+(?:the|our)\s+company|outage|scheduled\s+maintenance|under\s+maintenance|temporarily\s+(?:unavailable|down)|technical\s+(?:difficulties|issues)|service\s+disruption|portal\s+is\s+(?:currently\s+)?down|how\s+to\s+apply|before\s+applying|when\s+applying|applications?\s+(?:are|will\s+be|close|deadline)|(?:send|email|mail|share|submit)\s+(?:your\s+)?(?:cv|résumé|resume|application)\s+(?:to|at|by|before)|\d+\s*(?:\+|[-–—]\s*\d+\+?)?[-\s]+(?:years?|yrs?))\b|\bto\s+apply[,:])`)
+var referenceCode = regexp.MustCompile(`\bref\b[.:#\s-]+[a-z0-9_-]*[0-9][a-z0-9_-]*\b|\b[a-z]{1,6}-[0-9]{1,6}\s*$`)
 var sentenceSep = regexp.MustCompile(`[.!?]+\s+`)
 
 func splitWords(s string) []wordSpan {
@@ -106,7 +107,7 @@ func sharedStartCuts(texts, titles []string, places [][]string, company string) 
 					line, _, _ := strings.Cut(text[off:end], "\n")
 					low := strings.ToLower(line)
 					k := strings.Index(low, "notice")
-					if strings.TrimSpace(line) != "" && (protectedCue.MatchString(low) || k >= 0 && (strings.Contains(low[k:min(len(low), k+55)], "apply") || strings.Contains(low[k:min(len(low), k+55)], "application")) ||
+					if strings.TrimSpace(line) != "" && (referenceCode.MatchString(low) || protectedCue.MatchString(low) || k >= 0 && (strings.Contains(low[k:min(len(low), k+55)], "apply") || strings.Contains(low[k:min(len(low), k+55)], "application")) ||
 						pl != "" && slices.ContainsFunc(strings.Split(pl, "\x00"), func(p string) bool { return hasWords(splitWords(low), splitWords(p)) }) ||
 						slices.ContainsFunc(sentenceSep.Split(low, -1), func(p string) bool {
 							sw := splitWords(p)
