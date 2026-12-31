@@ -248,3 +248,22 @@ func TestCareerStableContact(t *testing.T) {
 		t.Fatalf("unstable contact boundary %q", got)
 	}
 }
+
+func TestCareerProtectCompactCard(t *testing.T) {
+	for _, tail := range []string{
+		"Careers\nContact us\nCurrent openings\nJob title\nJob type\nLocation\nDeveloper\nDelhi\nMid-level\nApply",
+		"Name\nEmail\nSubmit\nSenior Developer\nMumbai\nFull-time",
+		"Quick links\nGet updates\nWorking at our company\nOur culture and values",
+		"Name\nEmail\nSubmit\nAbout the company\nWe support community projects.",
+	} {
+		in := sampleDuties + "\n" + tail
+		if got := cleanCareerText(in); got != in {
+			t.Errorf("lost card or company detail in %q", tail)
+		}
+	}
+	const choice = "Provide a portfolio, a CV, or both."
+	in := sampleDuties + "\nName\nPhone\nUpload CV\n" + choice + "\nSubmit"
+	if got := cleanCareerText(in); got != sampleDuties+"\n"+choice {
+		t.Errorf("lost document choice in %q", got)
+	}
+}
