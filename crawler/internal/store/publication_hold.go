@@ -572,7 +572,7 @@ func loadHeldJob(ctx context.Context, q heldQuery, id int64) (heldJob, bool, err
 		SELECT company_id, title, COALESCE(department, ''), COALESCE(team, ''),
 		       domains, subdomains, tech_unsure, country_codes, COALESCE(remote_scope, ''),
 		       location_unknown, COALESCE(work_mode, ''), COALESCE(job_type, ''),
-		       locations, description, encode(sha256(COALESCE(description, ''::bytea)), 'hex')
+		       CASE WHEN details->>'city_source' IN ('text','title') THEN '{}'::text[] ELSE locations END, description, encode(sha256(COALESCE(description, ''::bytea)), 'hex')
 		FROM jobs.jobs WHERE id = $1`, id).Scan(
 		&job.CompanyID, &job.Title, &job.Department, &job.Team,
 		&job.Labels.Domains, &job.Labels.Subdomains, &job.Labels.Unsure, &job.Labels.CountryCodes, &job.Labels.RemoteScope,

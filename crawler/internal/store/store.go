@@ -280,7 +280,7 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
 		       j.experience_min, j.experience_max,
 		       j.salary_min, j.salary_max, j.salary_currency, j.salary_period,
 		       j.department, j.team,
-		       COALESCE(s.source_locations,j.locations), j.country_codes, j.work_mode, j.remote_scope, j.location_unknown,
+		       COALESCE(s.source_locations,CASE WHEN j.details->>'city_source' IN ('text','title') THEN '{}'::text[] ELSE j.locations END), j.country_codes, j.work_mode, j.remote_scope, j.location_unknown,
 		       s.requisition_id, s.apply_url, s.apply_url_norm,
 		       j.seniority, j.office_days, j.shift, j.education_level, j.min_cgpa,
 		       j.batch_years, j.notice_period_max_days, j.stipend_min, j.stipend_max,
@@ -582,7 +582,7 @@ func hashPosting(p Posting, descHash []byte, skillIDs []int32) []byte {
 	if p.ExtractionVersion > 0 {
 		write(strconv.Itoa(p.ExtractionVersion))
 	}
-	_, _ = h.Write(extract.CanonicalDetails(p.Details))
+	_, _ = h.Write(extract.CityDetails(p.Details, ""))
 	_, _ = h.Write(descHash)
 	for _, id := range ids {
 		write(strconv.FormatInt(int64(id), 10))

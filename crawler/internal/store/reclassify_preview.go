@@ -116,7 +116,7 @@ func (s *Store) PreviewReclassify(ctx context.Context) (ReclassPreview, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT j.id, j.company_id, j.title, COALESCE(j.department, ''), COALESCE(j.team, ''),
 		       j.domains, j.subdomains, j.tech_unsure, j.description,
-		       j.locations, j.country_codes, j.remote_scope, j.location_unknown, j.work_mode, j.job_type,
+		       CASE WHEN j.details->>'city_source' IN ('text','title') THEN '{}'::text[] ELSE j.locations END, j.country_codes, j.remote_scope, j.location_unknown, j.work_mode, j.job_type,
 		       COALESCE(NULLIF(j.details->'role_evidence'->>'reason', ''), 'legacy')
 		FROM jobs.published_jobs AS published
 		JOIN jobs.jobs AS j USING (id)
