@@ -2,44 +2,51 @@
 
 ## Progress
 
-Tests first in `031c8c9e` on `task/text-clean-2` from `e13c2491`. Rules version 12.
-Reviewed the 85 supplied public examples as data. No catalog run, backfill or deployment.
+Branch `task/text-clean-2` from `e13c2491`, rules 12. Tests first in `031c8c9e` and
+`12074c11`. Reviewed the 85 original examples as data. No catalog measurements,
+backfill, live requests or deployment. The 14 cut-short examples remain out of scope.
 
-## What changes
+## Stored text and limits
 
-- **Stored text.** Keep the first copy of each byte-identical line of at least 70 trimmed
-  characters and 10 words. Compare before other edits. Remove stray invisible marks,
-  preserve script and emoji joiners, render private-use glyphs as leading bullets or
-  internal spaces and repair only listed complete punctuation and rupee sequences.
-  Leave isolated C1 controls and uncertain encodings alone.
-- **Stored text by platform.** On `careerpage`, match whole menu or share controls at
-  edges and corroborated form fields at edges or through submit and close.
-  On `successfactors`, remove trailing Skill/Other Requirements labels with no value,
-  `null` or `NA`. Unknown controls, other job titles and application prose can remain.
-- **Fresh reads only.** Restore HTML table cell, definition list and section separators
-  when the old renderer matches the whole body and earlier career cuts leave it intact.
-  No guessed splits inside words or sentences. Missing or truncated source text needs
-  separate reader evidence. The 14 cut-short examples are outside this change.
+From `crawler/`, use `go run ./cmd/naukri247-clean-text input.jsonl > output.jsonl`.
+Input can also come from stdin. Each output row carries title, platform and cleaned
+text in order. This previews the new plain-text rules only.
 
-`plainOf` and extraction retain their input. Only compression uses the display version.
-Partial reads check both renderings against the cached suffix. Reused bodies stay cached.
-A changed description changes its hash. Future processing of stored text sees the edit.
+- Restore listed complete punctuation and rupee sequences, private-use bullets and
+  clear escaped paragraph/list breaks. Leave uncertain encodings, mixed escapes,
+  joiners used by scripts or emoji, and soft hyphens within words alone.
+- Compare adjacent blocks after character cleanup, ignoring blank separators,
+  outer whitespace and a leading bullet. Keep one copy including its heading.
+  Require a line of at least 65 characters and five words. Keep short facts,
+  separated copies under independent headings and blocks over 128 nonblank lines.
+- Match whole career-page controls at edges and submit/close forms inside text.
+  Retain upload limits, portfolio instructions and contacts. Unknown validation,
+  prose, job titles and incomplete forms can remain. Remove only trailing empty
+  SuccessFactors Skill/Other Requirements labels and literal null or NA values.
+- Stored text cannot prove a missing HTML boundary. Running words, including
+  `ExperienceBachelor`, stay intact without structural evidence.
 
-## Preview and verification
+## Fresh reads and limits
 
-From `crawler/`, run `go run ./cmd/naukri247-clean-text input.jsonl > output.jsonl`
-or redirect stdin. Each output line contains title, platform and cleaned text in input
-order. This previews only the new stored-text rules. It does not replay board or HTML
-processing. Invalid input stops the command with a diagnostic.
+Render structural tags such as table cells and definition lists for display only.
+Require the original rendering to match the body or a unique complete line range.
+Lever renders each list fragment before assembly. Preserve appended fields.
+Missing markup, ambiguous fragments, inline styling and earlier career cuts that
+change the body can prevent repair. Recognized constraints veto the earlier
+whole-tail cleaner, so more surrounding furniture can remain. Skipped reads
+reuse cached text. Extraction, decisions and duplicate lookup keep original inputs.
+A changed compressed description has a new hash.
 
-Local checks used `gofmt -w` on edited Go files and `git diff --check e13c2491`.
-Builds, lint and tests run only in GitHub Actions. Coverage includes exact intermediate
-outputs, preservation cases, HTML agreement, gzip reuse, partial reads and JSONL errors.
+## Verification
 
-D-266 evidence for `3455ccca9f155c1f2333affdca19901abd3ce4d8`, run 53048223373,
-`crawler / lint` job 164264087389. Staticcheck ST1018 at `internal/jobtext/clean_test.go:32:55`
-reported literal Unicode format characters. Escaped the joiners without changing test data.
+Local work used `gofmt -w` on edited Go files and `git diff --check e13c2491`.
+Actions alone ran builds and tests. Invented cases check exact changes, a second
+pass, separate sections, composed lists, compression, partial reads and JSONL.
+D-266 history for `3455ccca9f155c1f2333affdca19901abd3ce4d8`, run 53048223373,
+`crawler / lint` 164264087389, ST1018 at `internal/jobtext/clean_test.go:32:55`.
+Escaped literal joiners. Prior run 53048606084 passed on `0e531af4`.
 
-Final code `0e531af4ff52bf4ddba514c53c4d2011df1a123b` passed all seven jobs in
-[run 53048606084](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53048606084).
-Verified with `gh run watch 53048606084 --interval 20 --exit-status` and `gh run view 53048606084 --json headSha,conclusion`.
+Final code `c834aab125923acf1762f6166359bf49970d5de4` passed all seven jobs in
+[run 53053474181](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53053474181).
+Used `gh run watch 53053474181 --interval 60 --exit-status` (retried after a connection
+error) and `gh run view 53053474181 --json headSha,conclusion,jobs` to verify.
