@@ -39,10 +39,14 @@ final class OpeningGroups {
     if (pin) params.add(user);
     // Date evidence stays in the publication projection. Within one calendar day the
     // time of day has no vote. A literal day uses date_value, not a UTC conversion.
+    // Restrict the second barrier independently, as in the ranked window read.
+    String published =
+        " JOIN LATERAL (SELECT * FROM jobs.published_jobs WHERE id=dates.id LIMIT 1)"
+            + " published_jobs USING(id)";
     String sql =
         "SELECT id FROM "
             + Publication.PROJECTION
-            + (where.isEmpty() ? " WHERE true" : " JOIN jobs.published_jobs USING(id)" + where)
+            + (where.isEmpty() ? " WHERE true" : published + where)
             + " AND id=ANY(?::bigint[]) ORDER BY "
             + (pin
                 ? "EXISTS (SELECT FROM app.applications a WHERE a.user_id=? AND a.job_id=dates.id)"

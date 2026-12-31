@@ -3,3 +3,45 @@
 ## Progress
 
 - Base `19ef7368`. Added a final comparison to the existing isolated Actions 100,000-job suite. After its original measurements, give 500 openings the same employer, title, place and stored description and measure four first pages per path. Keep the existing machine calibration and record the middle-pair median.
+- The ungrouped comparison ran on `c88a826e1866cf9d240af8a6e762bb50873e1c1a`, [API 52948440356, core 163931798818](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52948440356/job/163931798818). All 391 unit and integration cases and both packaged tests passed.
+- Tests precede implementation in `e26e53fa`. The first combined push through `4664f34c` includes the view, live and saved read paths, browser fixtures and specs.
+
+## Decisions
+
+Migration 051 supplies the membership test. The API cannot read the employer ID or stored description hash directly. Matching's text version combines the original title with the hash. It would miss punctuation and spacing variants. Hashing clipped details or using displayed employer names could merge unrelated openings. The new barrier view uses the crawler's existing columns, first finds repeated employer and description pairs, then compares normalized titles and location sets. Only published IDs leave the view, and only the two named columns are granted. A missing view keeps the previous individual reads. There is no stored group key to fill, index build, data change or trigger to install. The migration sets a two-second lock timeout.
+
+A tracked or saved member takes precedence within eligible matches. If several qualify, use the same posting day, discovery day and ascending ID tie breaks. A report does not hide a job by itself. A hidden opening drops out only for that account. Signed-in direct links and application actions keep the requested real ID. The detail list uses all visible siblings, independently of any temporary filters. A saved group reflects the eligible part of the bounded file. The account check and visibility lookup must still work for fallback. A complete API outage cannot authorize private pages.
+
+For you retains every ranked ID and its own score data. A bit per position marks fallback members. Rechecking visibility before choosing a live row keeps the original snapshot count and lets the cursor advance past an entire group. All jobs retains LJ-14 keyset links. It remembers delivered sibling IDs for up to 30 minutes under an account and filter MAC, bounded to 128 continuations and 10,000 IDs each. After expiry, eviction or process restart, the keyset still works, but a changed representative can move across the boundary. The digest collapses eligible siblings inside the existing scan and delivery bounds, with no cross-day suppression.
+
+## Actions measurements
+
+Milliseconds for the same four service calls after the original broad tests. The 500 copies occupy 500 of the 100,000 openings. The expected totals after grouping are 99,501 cards and 100,000 openings. All jobs includes the filtered count and card query. The existing separately bounded optional score overlay is outside this call. The All jobs comparison checks the whole call against 3,000 ms in addition to its existing 3 s per-statement timeout. For you uses the existing calibrated thresholds, including the stricter ready test. The control had a factor of 1.
+
+| Path | Before samples (ms) | Before median (ms) | Base limit (ms) |
+|---|---|---:|---:|
+| All jobs | 1862, 1857, 1854, 1841 | 1855.5 | <3000 |
+| For you, ready | 1145, 1117, 1124, 1106 | 1120.5 | ≤2000 |
+| For you, ordinary | 2195, 2196, 2190, 2209 | 2195.5 | <3600 |
+
+The original comparison without the 500-copy substitution measured 1125.5 ms ready, 2195 ms ordinary and 2313 ms mixed at 100k. At 20k it measured 177 ms ready and 354 ms ordinary.
+
+[Crawler 52949621890, samples 163935752611](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52949621890/job/163935752611) measured 051 at 1.74246 ms for 30,000 jobs and 1.865834 ms for 100,000. Both runs recorded AccessShareLock on jobs and published_jobs. Only the newly created published_openings had AccessExclusiveLock. The separate version markers took 0.131 and 0.167 ms.
+
+## Checks and evidence
+
+- All builds, suites, browser sessions and SQL fixtures ran in GitHub Actions. The local steps were source and log review, edits, Git operations and Actions artifact retrieval. The baseline workflow was marked cancelled after its successful core and four browser jobs. The core timings above are from its completed job, also preserved in [the baseline test artifact](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52948440356/artifacts/18323092437).
+- On `4664f34cb9438c478b7036f829502c486d876979`, web 52949621913 and crawler 52949621890 passed. Connected production jobs [360px](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52949621881/job/163938385033) and [1280px](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52949621881/job/163938384922) ran the identical-openings case in both themes. The new browser fixture uses temporary synthetic jobs and simulates failed list/detail reads while the normal session and saved file remain available.
+- Find the final checks with `gh run list --commit "$(git rev-parse HEAD)"`. The API workflow uses `mvn -B -f api/pom.xml -DargLine=-Xmx384m -Drelease.sha="$GITHUB_SHA" verify`. For timing evidence read the core log lines beginning with `same-openings-`. The web workflow runs `npm test`, `npm run typecheck`, `npm run build` and Playwright. The connected screenshots are in the API workflow's `naukri247-for-you-` artifact as `for-you-openings-*.png`. The crawler workflow runs build, lint, race suites and publication samples. No workflow changes, reruns, live reads, PR, merge or release.
+
+## D-266 diagnostic
+
+`4664f34cb9438c478b7036f829502c486d876979` · [API 52949621881, core 163938385134](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52949621881/job/163938385134) · API suites and fresh schema migrations. One failure in 395 tests. MatchingJobsIntegrationTest.identityAndActionsBelongToRealOpenings line 155 expected 6 and received 0. Clearing cities left the profile's remote-India restriction active for hybrid fixtures. Clear both in that test. No matching predicate changed. Applied the Actions Java format artifact. The same job measured a 44.870331 ms reference (control 32.810701 ms) and these first grouped results.
+
+| Path | Grouped samples (ms) | Median (ms) | Calibrated limit (ms) |
+|---|---|---:|---:|
+| All jobs | 3013, 3004, 3005, 3036 | 3009 | <3061.44 |
+| For you, ready | 1509, 1403, 1386, 1412 | 1407.5 | ≤2040.96 |
+| For you, ordinary | 2627, 2665, 2687, 2643 | 2654 | <3673.73 |
+
+The All jobs margin prompted a keyed lateral lookup on the second publication barrier. The original 20k controls measured 237 ms ready and 479 ms ordinary. The original 100k controls measured 1332 ms ready, 2543 ms ordinary and 2772 ms mixed. Check the final core log for the keyed version. The measurements used different hosted runners, so differences include runner speed.

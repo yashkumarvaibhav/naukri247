@@ -134,12 +134,13 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         FROM jobs.jobs b WHERE b.id=100001 AND j.id BETWEEN 100001 AND 100005
         """);
     crawlerSql("UPDATE jobs.jobs SET description='' WHERE id IN (100007,100008)");
+    String everywhere = "\"locations\":[],\"remoteIndia\":false";
     // An API-first upgrade still serves every individual row until 051 arrives.
     crawlerSql("ALTER VIEW jobs.published_openings RENAME TO pending_openings");
     try {
       assertEquals(8, apprentices(one, null).total());
       assertFalse(jobs.job(one.id, "100003").containsKey("openings"));
-      assertEquals(8, slugs(page(one, search("\"locations\":[]", null))).size());
+      assertEquals(8, slugs(page(one, search(everywhere, null))).size());
     } finally {
       crawlerSql("ALTER VIEW jobs.pending_openings RENAME TO published_openings");
     }
@@ -160,7 +161,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
               .orElseThrow();
       assertEquals(selected, card.get("slug"));
       assertEquals(3, card.get("openingCount"));
-      var ranked = page(person, search("\"locations\":[]", null));
+      var ranked = page(person, search(everywhere, null));
       assertEquals(6, ((Number) ranked.get("snapshotCount")).intValue());
       assertTrue(slugs(ranked).contains(selected));
     }
