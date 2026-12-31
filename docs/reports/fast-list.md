@@ -18,6 +18,8 @@ The other searches took 1,464 / 1,309 / 1,210 / 1,305 ms. Desktop dev job
 Moved the unique ID outside the date calculation to allow statement-local reuse
 and removed the redundant ready join when there is no catalog predicate.
 
+Commit `5dd0826625eb1f9f210cee2bb8ec02b15fb66058`, [run 52993904563, api / core 164084135849](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52993904563/job/164084135849). All 400 tests passed. The only core failure was Java formatting in OpeningIndex and Publication. Applied both files from the Actions artifact. Ready list measurements in order were 820, 888, 759, 687 and 744 ms.
+
 ## Design
 
 Merged `eaef32c0` at `a24b3c31`. All jobs runs in one read-only repeatable-read
@@ -98,7 +100,8 @@ ascending, drop row 21 and reverse. The history array replaces the empty bigint 
 
 ```sql
 WITH keys AS MATERIALIZED (
-  SELECT id,publication_order,CASE WHEN posting IS NOT NULL THEN date_value END AS verified,
+  SELECT d.id,p.* FROM jobs.published_job_dates d CROSS JOIN LATERAL (
+SELECT publication_order,CASE WHEN posting IS NOT NULL THEN date_value END AS verified,
        (discovery AT TIME ZONE 'Asia/Kolkata')::date AS discovered FROM (
   SELECT id, date_kind, date_source, date_value, date_period, date_precision, approximate,
          first_seen_at AS discovery, NOT accepted AS use_discovery,
@@ -142,15 +145,15 @@ WITH keys AS MATERIALIZED (
                   AND date_value=(effective_posted_at AT TIME ZONE 'Asia/Kolkata')::date
               END) IS TRUE AS accepted
       FROM (
-        SELECT id,date_kind,date_source,date_value,date_period,date_precision,approximate,
+        SELECT NULL::bigint AS id,date_kind,date_source,date_value,date_period,date_precision,approximate,
                first_seen_at,after_first_seen,creation_cluster,effective_posted_at,
                posted_within_eligible,freshness_eligible,newness_eligible,
                (first_seen_at AT TIME ZONE 'Asia/Kolkata')::date AS seen_day
-        FROM jobs.published_job_dates
+
       ) facts OFFSET 0
     ) checked
   ) evidence
-) dates
+) dates OFFSET 0) p
 ), matches AS MATERIALIZED (
   SELECT k.* FROM keys k LEFT JOIN (
   SELECT id, (NOT EXISTS (SELECT 1 FROM app.job_actions action WHERE action.user_id=-1
@@ -249,7 +252,8 @@ ROLLBACK;
 
 ```sql
 WITH keys AS MATERIALIZED (
-  SELECT id,publication_order,CASE WHEN posting IS NOT NULL THEN date_value END AS verified,
+  SELECT d.id,p.* FROM jobs.published_job_dates d CROSS JOIN LATERAL (
+SELECT publication_order,CASE WHEN posting IS NOT NULL THEN date_value END AS verified,
        (discovery AT TIME ZONE 'Asia/Kolkata')::date AS discovered FROM (
   SELECT id, date_kind, date_source, date_value, date_period, date_precision, approximate,
          first_seen_at AS discovery, NOT accepted AS use_discovery,
@@ -293,15 +297,15 @@ WITH keys AS MATERIALIZED (
                   AND date_value=(effective_posted_at AT TIME ZONE 'Asia/Kolkata')::date
               END) IS TRUE AS accepted
       FROM (
-        SELECT id,date_kind,date_source,date_value,date_period,date_precision,approximate,
+        SELECT NULL::bigint AS id,date_kind,date_source,date_value,date_period,date_precision,approximate,
                first_seen_at,after_first_seen,creation_cluster,effective_posted_at,
                posted_within_eligible,freshness_eligible,newness_eligible,
                (first_seen_at AT TIME ZONE 'Asia/Kolkata')::date AS seen_day
-        FROM jobs.published_job_dates
+
       ) facts OFFSET 0
     ) checked
   ) evidence
-) dates
+) dates OFFSET 0) p
 ), matches AS MATERIALIZED (
   WITH filtered AS MATERIALIZED (SELECT id FROM jobs.published_jobs WHERE NOT EXISTS (SELECT 1 FROM app.job_actions action WHERE action.user_id=-1
                    AND action.job_id=published_jobs.id)

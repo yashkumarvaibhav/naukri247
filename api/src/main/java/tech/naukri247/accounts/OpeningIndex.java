@@ -93,8 +93,8 @@ final class OpeningIndex {
           !order
               ? "SELECT group_id,id FROM jobs.published_openings CROSS JOIN unnest(members) m(id)"
               : "SELECT group_id,id FROM jobs.published_openings CROSS JOIN unnest(members)"
-                    + " m(member_id) CROSS JOIN LATERAL (SELECT id,posting,date_value,discovery"
-                    + " FROM "
+                  + " m(member_id) CROSS JOIN LATERAL (SELECT id,posting,date_value,discovery"
+                  + " FROM "
                   + Publication.PROJECTION
                   + " WHERE id=m.member_id LIMIT 1) d ORDER BY group_id,CASE WHEN posting IS NOT"
                   + " NULL THEN date_value END DESC NULLS LAST, (discovery AT TIME ZONE"

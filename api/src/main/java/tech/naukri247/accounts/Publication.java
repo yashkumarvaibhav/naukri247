@@ -89,8 +89,8 @@ record Publication(
   // Read the date view once. Keep the unique ID outside the one-row calculation
   // so PostgreSQL can memoize equal evidence tuples within this statement.
   static final String BROWSE_KEYS =
-      "SELECT d.id,p.* FROM jobs.published_job_dates d CROSS JOIN LATERAL ("
-          + "SELECT publication_order,CASE WHEN posting IS NOT NULL THEN date_value END AS verified,"
+      "SELECT d.id,p.* FROM jobs.published_job_dates d CROSS JOIN LATERAL (SELECT"
+          + " publication_order,CASE WHEN posting IS NOT NULL THEN date_value END AS verified,"
           + " (discovery AT TIME ZONE 'Asia/Kolkata')::date AS discovered FROM "
           + PROJECTION_SQL.formatted(EDIT_SOURCE, "NULL::bigint AS id", "", " OFFSET 0")
           + " OFFSET 0) p";
