@@ -947,7 +947,9 @@ class AccountIntegrationTest {
               statement.setString(1, batches.get(Integer.numberOfTrailingZeros(changed)));
               assertEquals(1, statement.executeUpdate());
             }
-            var publication = owner.accept(owner.call("GET", entry, null)).get("publication");
+            var tracked = owner.accept(owner.call("GET", entry, null));
+            assertEquals("Original job description", tracked.get("description"));
+            var publication = tracked.get("publication");
             assertEquals(
                 !expired && mask == 0, publication != null, "expired=" + expired + ", mask=" + mask);
             previous = mask;
