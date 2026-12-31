@@ -30,3 +30,12 @@ func TestPartialReadWithDisplayRepairs(t *testing.T) {
 		t.Fatalf("prefix returned: %q", gunzipText(got))
 	}
 }
+
+func TestApplicationLimitsSurviveCompression(t *testing.T) {
+	const limits = "Upload CV (PDF only, max 2MB)\nPortfolio summary (min 80 characters)"
+	p := Posting{Plain: sampleDuties + "\nName\nEmail\n" + limits + "\nSubmit", HasPlain: true, ExtractionVersion: 1, careerPage: true, textPlatform: "careerpage"}
+	desc, _, _ := new(Store).materialize(p, nil)
+	if got := gunzipText(desc); got != sampleDuties+"\n"+limits {
+		t.Fatal(got)
+	}
+}

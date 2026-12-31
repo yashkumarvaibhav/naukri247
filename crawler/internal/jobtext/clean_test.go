@@ -11,9 +11,9 @@ const facts = "Bengaluru · 4–6 years · ₹20 LPA · C++ C# .NET Node.js CI/C
 func TestStored(t *testing.T) {
 	for _, tc := range []struct{ source, in, want string }{
 		{"keka", "\uf0b7 Build\n  \uf0a7 Test\n\uf0d8 Ship\n\uf0fc Go\nA\ue12cB", "• Build\n  • Test\n• Ship\n• Go\nA B"},
-		{"lever", "co\u00adop\u034f\u200b\ufeff\u2060", "coop"},
+		{"lever", "co\u00adop\u034f\u200b\ufeff\u2060", "co\u00adop"},
 		{"lever", "teamâ\u0080\u0099s tools", "team’s tools"},
-		{"oracle", duty + "\nOther duties\n" + duty, duty + "\nOther duties"},
+		{"oracle", duty + "\nOther duties\n" + duty, duty + "\nOther duties\n" + duty},
 		{"successfactors", facts + "\n\nSkill Requirements\nnull\nOther Requirements\nNA", facts},
 		{"successfactors", facts + "\nOther Requirements:", facts},
 		{"careerpage", "Skip to main content\nHome\nCareers\n" + facts + "\nShare this job\nLinkedIn\nFacebook", facts},
@@ -46,12 +46,12 @@ func TestPreserve(t *testing.T) {
 
 func TestOnlyNamedLossPerStep(t *testing.T) {
 	body := duty + "\n" + facts
-	raw := "Skip to content\n" + body + "\n" + duty + "\nFull Name\nEmail\nUpload CV\nSubmit"
+	raw := "Skip to content\n" + duty + "\n" + body + "\nFull Name\nEmail\nUpload CV\nSubmit"
 	for _, tc := range []struct {
 		step     func(string) string
 		in, want string
 	}{
-		{duplicates, raw, strings.Replace(raw, "\n"+duty+"\nFull", "\nFull", 1)},
+		{duplicates, raw, strings.Replace(raw, duty+"\n", "", 1)},
 		{edges, "Skip to content\n" + body + "\nFull Name\nEmail\nUpload CV\nSubmit", body},
 		{emptyFields, body + "\nSkill Requirements\nnull", body},
 		{characters, "\uf0b7 " + body + "\u00ad", "• " + body},
@@ -68,7 +68,7 @@ func TestOnlyNamedLossPerStep(t *testing.T) {
 func TestBoundedControls(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
 		{facts + "\nName *\nEmail *\nLocation\nContact Number *\nYears of Experience\nUpload Your Resume *", facts},
-		{facts + "\nFull Name\nEmail\nUpload Resume (Docx / PDF)\nAccepted file types: pdf, docx, doc, Max. file size: 10 MB.\nSubmit", facts},
+		{facts + "\nFull Name\nEmail\nUpload Resume (Docx / PDF)\nAccepted file types: pdf, docx, doc, Max. file size: 10 MB.\nSubmit", facts + "\nUpload Resume (Docx / PDF)\nAccepted file types: pdf, docx, doc, Max. file size: 10 MB."},
 		{facts + "\nFull Name\nEmail\nUpload Resume\nAccepted file types: pdf, send to me@example.org", facts + "\nFull Name\nEmail\nUpload Resume\nAccepted file types: pdf, send to me@example.org"},
 		{"Name\nEmail\nSubmit\nRole\n" + facts, "Role\n" + facts},
 		{duty + "\nFull Name *\nPhone Number *\nA valid phone number is required.\nEmail *\nConsent *\nAttach Resume *\nSubmit\nClose\n" + facts, duty + "\n" + facts},

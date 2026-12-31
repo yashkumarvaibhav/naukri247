@@ -19,3 +19,18 @@ func TestStorageBoundaries(t *testing.T) {
 		}
 	}
 }
+
+func TestComposedStorage(t *testing.T) {
+	const src = "<table><tr><th>Education</th><td>Diploma</td></tr></table>"
+	for _, tc := range []struct{ plain, want string }{
+		{"EducationDiploma\nPune", "Education Diploma\nPune"},
+		{"Details\nEducationDiploma\nPune", "Details\nEducation Diploma\nPune"},
+		{"EducationDiplomaX", "EducationDiplomaX"},
+		{"OtherEducationDiploma", "OtherEducationDiploma"},
+		{"EducationDiploma\nEducationDiploma", "EducationDiploma\nEducationDiploma"},
+	} {
+		if got := Storage(src, tc.plain); got != tc.want {
+			t.Errorf("%q => %q", tc.plain, got)
+		}
+	}
+}

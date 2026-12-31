@@ -50,3 +50,15 @@ func TestPreferPublished(t *testing.T) {
 		t.Fatal(p)
 	}
 }
+
+func TestListCellDisplay(t *testing.T) {
+	j := lvJob{Plain: "Opening", Additional: "Pune"}
+	j.Lists = append(j.Lists, struct {
+		Text    string `json:"text"`
+		Content string `json:"content"`
+	}{"Qualifications", "<td>Education</td><td>Diploma</td>"})
+	p := j.posting()
+	if p.DescriptionPlain != "Opening\nQualifications\nEducationDiploma\nPune" || p.DescriptionDisplay != "Opening\nQualifications\nEducation Diploma\nPune" {
+		t.Fatalf("%q / %q", p.DescriptionPlain, p.DescriptionDisplay)
+	}
+}
