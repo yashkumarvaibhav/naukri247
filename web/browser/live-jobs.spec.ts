@@ -226,7 +226,7 @@ test("live list → job-type filter → job page → apply link, newest first, b
   if (info.project.name === "mobile-360") await expect(page.locator(".cards > .card").first()).toBeAttached();
   else await expect(page.locator(".cards > .card").first()).toBeVisible();
   await expect(page.locator(".detail dt").filter({ hasText: /^Job type$/ })).toHaveCount(0);
-  await expect(page.getByText("This posting has no description here. The company site has the details.")).toBeVisible();
+  await expect(page.locator(".description p")).toHaveText("The employer gives no description here. Open the job on the employer's site to read more.");
   await page.goto("/jobs/9001");
   await expect(page.getByText("The rest of the description is on the company site.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Apply on the company site (opens in a new tab)" })).toHaveAttribute("href", "https://example.com/jobs/paypal");
@@ -432,4 +432,25 @@ test("the divider resizes the detail and the description scrolls inside the pane
   await expect(page.locator("#job-panel")).toHaveCount(0);
   await expect(split).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test("missing description keeps Apply and job facts in both themes", async ({ page, context, request }, info) => {
+  await context.addCookies([{ name: "naukri247_intro", value: "1", domain: "127.0.0.1", path: "/" }]);
+  await isolatedSession(page, request, "note-" + info.project.name);
+  for (const theme of ["dark", "light"]) {
+    if (theme === "light") {
+      await page.goto("/jobs");
+      const stored = page.waitForResponse(r => new URL(r.url()).pathname === "/theme" && r.request().method() === "POST");
+      await page.getByRole("button", { name: "Light theme" }).click();
+      expect((await stored).status()).toBe(204);
+    }
+    await page.goto("/jobs/9004");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    const link = page.locator(".description a");
+    await expect(link).toHaveAttribute("href", "https://example.com/jobs/blackrock");
+    await expect(page.locator("#job-panel")).toContainText("Mumbai");
+    await link.scrollIntoViewIfNeeded();
+    await expect(link).toBeInViewport();
+    await capture(page, info, "no-description-" + theme);
+  }
 });

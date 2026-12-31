@@ -436,8 +436,8 @@ test("live job page: escaped text description, job type and the employer link", 
   assert.equal(share.includes("type=internship") || share.includes("?type") || share.includes("&type") || share.includes("&amp;type"), false);
   assert.match(share, new RegExp(`data-copy-link="${canonical}"`));
   const paypal = await text(await get("/jobs/soft-paypal"));
-  assert.match(paypal, /The rest of the description is on the company site/);
-  assert.match(paypal, /This posting has no description here/);
+  assert.doesNotMatch(paypal, /The rest of the description is on the company site/);
+  assert.match(paypal, /The employer gives no description here/);
   assert.match(paypal, /href="https:\/\/example.com\/jobs\/paypal" target="_blank" rel="noopener noreferrer"/);
   assert.equal(shareBlock(paypal).includes("example.com"), false);
   const unknown = await text(await get("/jobs/soft-unknown"));

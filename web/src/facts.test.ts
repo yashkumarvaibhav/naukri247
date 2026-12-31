@@ -1,3 +1,4 @@
+import cases from "../../crawler/internal/filter/description_cases.json" with { type: "json" };
 import assert from "node:assert/strict";
 import test from "node:test";
 import { informationLine } from "./for-you.ts";
@@ -455,4 +456,19 @@ test("mixed openings mark only the general links, once each", () => {
   const direct = renderJobPanel({ ...job, careersPage: false }, "/jobs", "");
   assert.doesNotMatch(direct, /apply-hint/);
   assert.match(direct, /Opening 3 · Careers page/);
+});
+
+test("About the job follows the crawler's empty description cases", () => {
+  const about = (description: string, fields = {}) => panel(parseLiveJob({
+    ...base, title: "Automation engineer", description, ...fields,
+  })!).split('id="about-job">About the job</h2>')[1]!.split("</section>")[0]!;
+  for (const text of cases.empty) {
+    const html = about(text);
+    assert.equal(html.replace(/<[^>]+>/g, ""), "The employer gives no description here. Open the job on the employer's site to read more.", text);
+    assert.ok(html.includes('href="https://example.com/jobs/42" target="_blank" rel="noopener noreferrer"'));
+  }
+  for (const text of cases.real) assert.equal(about(text), "<p>" + text + "</p>");
+  for (const fields of [{ careersPage: true }, { applyUrl: "javascript:alert(1)" }]) {
+    assert.equal(about("Job description", fields), "<p>The employer gives no description here.</p>");
+  }
 });
