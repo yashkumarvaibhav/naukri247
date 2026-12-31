@@ -226,3 +226,16 @@ func TestCareerUploadAndNavigation(t *testing.T) {
 		}
 	}
 }
+
+func TestCareerKeepsTitleAndWorkplace(t *testing.T) {
+	for _, tail := range []string{"This role supports hybrid work from our office.", "We offer remote work and flexible hours.", "Our company has offered childcare since 2004.", "You'll be responsible for release planning."} {
+		in := sampleDuties + "\nYour Name\nEmail\nSubmit\n" + tail
+		if got := cleanCareerText(in); got != in {
+			t.Errorf("lost %q", tail)
+		}
+	}
+	in := "Staff Developer\nPune\nQuick links\nHome\nAbout us\nServices\nCareers\n" + sampleDuties
+	if got := cleanCareerText(in); !strings.HasPrefix(got, "Staff Developer\nPune") {
+		t.Fatalf("lost title or place in %q", got)
+	}
+}
