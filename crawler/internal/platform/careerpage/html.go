@@ -49,6 +49,9 @@ func ignored(n *html.Node) bool {
 	case "script", "style", "svg", "noscript", "footer", "address", "nav", "head", "template", "aside", "select", "datalist", "optgroup":
 		return true
 	}
+	if localeControl.MatchString(attr(n, "aria-label")) || localeControl.MatchString(attr(n, "class")) || localeControl.MatchString(attr(n, "id")) {
+		return true
+	}
 	return chrome.MatchString(attr(n, "class") + " " + attr(n, "id") + " " + attr(n, "role"))
 }
 

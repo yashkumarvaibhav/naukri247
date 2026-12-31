@@ -189,6 +189,9 @@ func distinct(r platform.Result) platform.Result {
 	urls := map[string]int{}
 	result := r.Postings[:0]
 	for _, p := range r.Postings {
+		if localeCode(p.Title) {
+			continue
+		}
 		if seen[p.SourceJobID] {
 			r.Truncated = true
 			continue
