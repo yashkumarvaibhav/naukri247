@@ -932,20 +932,30 @@ class AccountIntegrationTest {
           if (status.equals("applied")) {
             owner.accept(owner.call("PUT", action, Map.of("action", "applied")));
           }
-          sql.execute(
-              "INSERT INTO jobs.publication_holds(job_id,batch_id,reason)"
-                  + " VALUES(1930002,'automatic-age','Posted over a year ago')");
-          tracker.clean();
-          var hidden = owner.accept(owner.call("GET", entry, null));
-          assertEquals(status, hidden.get("status"));
-          assertEquals("Closing Fixture Role", hidden.get("title"));
-          assertNull(hidden.get("publication"));
-          assertNull(hidden.get("closedOn"));
-          assertNull(hidden.get("keptUntil"));
-          sql.execute(
-              "UPDATE jobs.publication_holds SET active=false,released_at=now()"
-                  + " WHERE job_id=1930002 AND active AND batch_id='automatic-age'");
-          assertNotNull(owner.accept(owner.call("GET", entry, null)).get("publication"));
+          for (String batch : List.of("automatic-age", "automatic-judge")) {
+            try (var statement =
+                crawler.prepareStatement(
+                    "INSERT INTO jobs.publication_holds(job_id,batch_id,reason)"
+                        + " VALUES(1930002,?,'Publication hold')")) {
+              statement.setString(1, batch);
+              statement.executeUpdate();
+            }
+            tracker.clean();
+            var hidden = owner.accept(owner.call("GET", entry, null));
+            assertEquals(status, hidden.get("status"));
+            assertEquals("Closing Fixture Role", hidden.get("title"));
+            assertNull(hidden.get("publication"));
+            assertNull(hidden.get("closedOn"));
+            assertNull(hidden.get("keptUntil"));
+            try (var statement =
+                crawler.prepareStatement(
+                    "UPDATE jobs.publication_holds SET active=false,released_at=now()"
+                        + " WHERE job_id=1930002 AND active AND batch_id=?")) {
+              statement.setString(1, batch);
+              statement.executeUpdate();
+            }
+            assertNotNull(owner.accept(owner.call("GET", entry, null)).get("publication"));
+          }
         }
         sql.execute("DELETE FROM jobs.jobs WHERE id=1930002");
         assertEquals(

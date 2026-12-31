@@ -101,6 +101,11 @@ func checkParity(t *testing.T, path string, unsure bool) {
 		if !(math.Abs(p.Lead-*j.Lead) <= 1e-8) {
 			t.Errorf("job %d lead %g want %g", i, p.Lead, *j.Lead)
 		}
+		// Freeze the 88454c3b decisions independently of regenerated scores.
+		// Its 60 synthetic cases enter at indices 0..29 and retain at 0..44.
+		if unsure && ((p.Lead >= 0.2) != (i < 30) || (p.Lead >= 0.15) != (i < 45)) {
+			t.Errorf("job %d changed the original unsure decision", i)
+		}
 		if reaches := p.Lead >= 0.2; reaches != *j.LeadReaches {
 			t.Errorf("job %d lead_reaches %t want %t", i, reaches, *j.LeadReaches)
 		}
