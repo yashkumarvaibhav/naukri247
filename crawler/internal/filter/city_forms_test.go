@@ -40,6 +40,11 @@ func TestCityFieldForms(t *testing.T) {
 		{"Job location\nEducation\nJob location\nSurat", "Job location\nEducation\nUniversity of Surat", "Surat"},
 		{"Job Location: Pune | Shift: Morning", "Job Location: Pune | Work mode: Remote", "Pune"},
 		{"Location: India (Chennai / Hybrid)", "Location: India (Chennai / Remote)", "Chennai"},
+		{"Location: Chennai (4 days WFO)\nExperience in related roles.", "Location: Chennai (2 days WFH)", "Chennai"},
+		{"Location: Jaipur. Travel may be required.", "Location: Jaipur / London. Travel may be required.", "Jaipur"},
+		{"Location:\nOn-site from our office: Madras", "Location:\nOn-site from client office: Madras", "Chennai"},
+		{"City: Hyderabad\nBased in Hyderabad, this role owns reporting.", "This team is based in Hyderabad, India.", "Hyderabad"},
+		{"Location: Jaipur · Skills: Remote Access", "Location: Jaipur · Work mode: Work from home", "Jaipur"},
 		{"Location: Kochi (SEZ)", "Location: Kochi (USA)", "Kochi"},
 		{"Location: Pune\nJob Description: Build reports.", "Location: India\nJob description: Sales\nLocation: Pune\nJob Description: Build reports.", "Pune"},
 	} {
