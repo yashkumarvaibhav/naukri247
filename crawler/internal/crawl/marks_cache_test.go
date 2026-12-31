@@ -10,9 +10,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/careerpage"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/version"
 )
 
 type marksCache struct {
@@ -159,6 +162,57 @@ func TestMarksUpgradePartialBudget(t *testing.T) {
 		}
 		if !a.last.Truncated {
 			h.rules = "12"
+		}
+	}
+}
+
+func TestLinkedUpgradeAcrossPartialLists(t *testing.T) {
+	t.Parallel()
+	var reads atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			return
+		case "/work":
+			for i := range 41 {
+				fmt.Fprintf(w, `<a href="/jobs/%d">Backend Engineer</a>`, i)
+			}
+		default:
+			reads.Add(1)
+			fmt.Fprint(w, `<h1>Backend Engineer</h1><p>Location: Pune</p><p>Requirements: Go and SQL.</p><p>Application deadline: 18 Nov 2026</p>Apply now`)
+		}
+	}))
+	defer srv.Close()
+	ctx := platform.WithBaseURL(t.Context(), srv.URL)
+	b := seed.Board{Company: "Lilac", Domain: "lilac.example", Platform: platform.CareerPage, Site: "links", Token: "https://lilac.example/work"}
+	a := &fakeApply{}
+	opt := Options{Client: httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000, Sleep: func(context.Context, time.Duration) error { return nil }}), Applier: a}
+	pb := boardOf(b, opt)
+	list, err := (careerpage.Source{Known: func(*platform.Posting) bool { return true }}).Fetch(ctx, opt.Client, pb)
+	if err != nil || len(list.Postings) != 41 {
+		t.Fatal(err, len(list.Postings))
+	}
+	h := sourceHistory{rules: "11", sources: map[string]store.SourceInfo{}}
+	for _, p := range list.Postings {
+		h.sources[p.SourceJobID] = store.SourceInfo{Stored: true, ListSignature: p.ListSignature, ApplyURL: p.ApplyURL, Locations: []string{"Pune"}, CountryCodes: []string{"IN"}, Domains: []string{"software_it"}}
+	}
+	for pass, want := range []int32{40, 1, 0} {
+		reads.Store(0)
+		r := finish(ctx, opt, b, nil, pb, 1, 2, h, nil)
+		if !r.ok || reads.Load() != want || r.truncated != (pass == 0) {
+			t.Fatalf("pass %d reads %d %s", pass, reads.Load(), r.line)
+		}
+		h.excluded = map[string]bool{}
+		for _, key := range a.last.ListExcluded {
+			h.excluded[key] = true
+		}
+		if !a.last.Truncated {
+			h.rules = "12"
+		}
+		for _, row := range a.last.Postings {
+			if row.HasPlain && row.ApplyBy == nil {
+				t.Fatal("missing deadline")
+			}
 		}
 	}
 }
