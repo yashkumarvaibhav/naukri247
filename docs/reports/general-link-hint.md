@@ -2,7 +2,7 @@
 
 ## Progress
 
-Tests first in c0e94b95. Implementation pushed. Actions verification in progress.
+Complete on task/general-link-hint from 71b148ff. Tests first in c0e94b95. All four applicable Actions workflows passed on the revisions below. No deployment.
 
 ## CI diagnostics
 
@@ -88,3 +88,41 @@ individual request or the production network latency.
 JobsIntegrationTest.apiLoginReadsOnlyTheJobsViewsAndCannotWrite line 1871 rejected
 the newly granted function. Updated its exact signature list and added positive
 EXECUTE, negative grant-option, PUBLIC and nonexistent-job checks.
+
+## Actions evidence
+
+The last implementation SHA is `1f7910ba8ee7ae2459eaed1aa614e43c339846ba`.
+The follow-up `abbff98da624b002e9bf50385c82376c4b67497f` changed only
+`JobsIntegrationTest.java`, SPEC and this report. Only API CI matched that push.
+The website, migration, production Java and both role verifiers stayed byte-identical.
+
+| Scope | Run | Evidence |
+|---|---|---|
+| Web | [52988581869](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52988581869) | Passed unit, type, build and browser checks. Apply URL, accessible description, fit and long title in both states. |
+| Crawler | [52988581855](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52988581855) | Passed all seven jobs, including both store partitions. |
+| Ops | [52988581858](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52988581858) | Passed. |
+| API | [52990213131](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52990213131) | All six jobs passed, including the five browser jobs. Core covered role isolation, CI formatting and 71 matching jobs plus 32 jobs integration tests, no failures or skips in either class. |
+
+The [Surefire artifact](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52990213131/artifacts/18340273630)
+records 324,450 ns for one destination and 1,266,887 ns for eleven in the
+MatchingJobsIntegrationTest XML. Both pass the unchanged 2 ms threshold.
+
+[Browser artifact](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52988581869/artifacts/18340056530)
+`naukri247-preview-browser-1f7910ba8ee7ae2459eaed1aa614e43c339846ba`
+contains all twelve `apply-{general,direct}-{360,768,1280}-{light,dark}.png`
+captures. Verified the files against the earlier gallery and inspected examples at
+each width. The standard retention period is seven days.
+
+Local work used Git, file inspection and editing, and GitHub CLI for CI evidence.
+No local tests or builds. Commands for the final runs included
+
+```sh
+git diff --check 71b148ff
+git push origin task/general-link-hint
+gh run watch 52988581869 --interval 40 --exit-status
+gh run watch 52988581855 --interval 40 --exit-status
+gh run watch 52988581858 --interval 40 --exit-status
+gh run watch 52990213131 --interval 45 --exit-status
+gh api repos/{owner}/{repo}/actions/artifacts/18340056530/zip > gallery.zip
+gh api repos/{owner}/{repo}/actions/artifacts/18340273630/zip > test.zip
+```
