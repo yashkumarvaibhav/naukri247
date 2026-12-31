@@ -11,7 +11,7 @@ import (
 )
 
 // knownTag is real markup, not a generic type parameter such as vector<int>.
-var knownTag = regexp.MustCompile(`(?i)</?(?:p|div|br|ul|ol|li|h[1-6]|strong|em|b|i|span|a|table|thead|tbody|tr|td|th|section|article|header|footer|html|body|blockquote|pre|code|u|small|sup|sub|hr|img|figure|figcaption|style|script)\b`)
+var knownTag = regexp.MustCompile(`(?i)</?(?:p|div|br|ul|ol|li|h[1-6]|strong|em|b|i|span|a|dl|dt|dd|main|aside|address|caption|table|thead|tbody|tr|td|th|section|article|header|footer|html|body|blockquote|pre|code|u|small|sup|sub|hr|img|figure|figcaption|style|script)\b`)
 
 // HasMarkup reports whether s contains an HTML tag we know how to read.
 func HasMarkup(s string) bool {
@@ -53,12 +53,15 @@ func ToText(src string) string {
 		switch tt {
 		case html.ErrorToken:
 			return cleanup(b.String())
-		case html.StartTagToken, html.SelfClosingTagToken:
+		case html.StartTagToken, html.SelfClosingTagToken, html.EndTagToken:
 			name, _ := z.TagName()
 			tag := string(name)
+			end := tt == html.EndTagToken
 			if tag == "script" || tag == "style" {
 				if tt == html.StartTagToken {
 					skip++
+				} else if end && skip > 0 {
+					skip--
 				}
 				continue
 			}
@@ -66,23 +69,20 @@ func ToText(src string) string {
 				continue
 			}
 			switch tag {
-			case "br", "p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "section", "ul", "ol", "table", "blockquote":
-				b.WriteByte('\n')
+			case "th", "td":
+				// Also handle omitted closing tags. Keep each row on one line.
+				b.WriteByte(' ')
 			case "li":
-				b.WriteString("\n• ")
-			}
-		case html.EndTagToken:
-			name, _ := z.TagName()
-			tag := string(name)
-			if (tag == "script" || tag == "style") && skip > 0 {
-				skip--
-				continue
-			}
-			if skip > 0 {
-				continue
-			}
-			switch tag {
-			case "p", "div", "li", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "section":
+				b.WriteByte('\n')
+				if !end {
+					b.WriteString("• ")
+				}
+			case "br", "hr", "ul", "ol", "table", "blockquote":
+				if !end {
+					b.WriteByte('\n')
+				}
+			case "p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "section",
+				"article", "header", "footer", "main", "aside", "address", "figure", "figcaption", "caption", "pre", "dl", "dt", "dd":
 				b.WriteByte('\n')
 			}
 		case html.TextToken:
