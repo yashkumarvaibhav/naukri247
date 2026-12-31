@@ -3,6 +3,14 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Company readers · 2027-01-01
+
+CR-1, CR-9 — Recruitee validates one employer host across the offers document
+(`TestEmployerLinks`, `TestFetchUsesCompanyXMLAndSharedClient`).
+CR-7 — shared HTML boundaries and Breezy JSON-LD detail
+(`TestBlockBoundaries`, `TestBreezyBlockBoundaries`).
+[Report](reports/companies-readers.md)
+
 ## Crawl startup · 2027-01-01
 
 `crawl.omitBlocked` reads staged and quarantine reasons in seed order with one

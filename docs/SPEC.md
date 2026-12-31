@@ -917,7 +917,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   **02c-11.** Recruitee boards use the lowercase company host `{label}.recruitee.com` as `token` and read
   `GET /api/offers.xml` with the shared HTTP client. No Careers API token is sent. The reader keeps stable
   numeric offer ids, rows whose `status` is `published`, `published-at`, the description, locations,
-  workplace flags and career links on that same host. A remote flag does not make a job India-eligible.
+  workplace flags and career links on the board or one employer host across the entire document.
+  Employer links require public HTTPS hostnames without credentials or ports. Reject other hiring
+  systems and other Recruitee boards. Never fetch employer links. A remote flag does not make a job India-eligible.
   An empty offers shell, malformed XML, trailing content, a second root, an unknown offer status,
   an unauthorized, challenged or rate-limited document fails the board and does not expire stored jobs.
   `published` stays open. `closed` and `draft` are inactive only because the offer element says so, and
