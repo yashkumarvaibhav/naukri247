@@ -17,6 +17,9 @@ func TestReclassifyTitleOnly(t *testing.T) {
 		id := []string{"one", "two", "three"}[i]
 		p := sample(id, "https://titles.test/"+id, "REQ-"+id)
 		p.ApplyNorm, p.Title, p.TechUnsure, p.Plain = p.ApplyURL, title, true, ""
+		if i == 0 {
+			p.Plain = "Area(s) of responsibility . Area(s) of responsibility ."
+		}
 		if i == 2 {
 			p.Plain = "The company is hiring."
 		}

@@ -2,9 +2,11 @@ package store
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/roles"
 )
 
@@ -119,5 +121,27 @@ func TestSecondJudge(t *testing.T) {
 	}
 	if changes[0].body != nil {
 		t.Fatal("corrupt description supplied a judge verdict")
+	}
+}
+
+type failingJudgeRows struct {
+	pgx.Rows
+	count int
+	err   error
+}
+
+func (r *failingJudgeRows) Next() bool { return r.count < 3 }
+func (r *failingJudgeRows) Err() error { return r.err }
+func (r *failingJudgeRows) Scan(dest ...any) error {
+	r.count++
+	*dest[1].(*string) = strings.Repeat("x", 5000)
+	return nil
+}
+
+func TestJudgePreviewReadFailure(t *testing.T) {
+	rows := &failingJudgeRows{err: errors.New("read interrupted")}
+	var out bytes.Buffer
+	if err := writeJudgePreview(rows, &out); !errors.Is(err, rows.err) || rows.count != 3 || out.Len() != 0 {
+		t.Fatalf("read %d rows, emitted %d bytes, error %v", rows.count, out.Len(), err)
 	}
 }
