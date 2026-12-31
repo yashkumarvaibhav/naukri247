@@ -19,7 +19,7 @@ const oldViewContract = `
 		ORDER BY c.relname,a.attnum)::text
 	FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
 	WHERE c.relnamespace='jobs'::regnamespace AND c.relkind='v'
-	AND c.relname NOT IN ('published_job_dates','job_date_basis','creation_day_counts','creation_clusters')`
+	AND c.relname NOT IN ('published_job_dates','job_date_basis','creation_day_counts','creation_clusters','published_openings')`
 
 func cutoverReader(t *testing.T, admin *Store) pgx.Tx {
 	t.Helper()
