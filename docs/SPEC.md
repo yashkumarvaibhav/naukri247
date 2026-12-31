@@ -619,6 +619,19 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   per platform and once across platforms for employer totals. The initial run
   only establishes state. Exit 0 or 3 advances the private compressed state
   atomically, 3 indicates findings and 1 preserves the prior state on failure.
+  If a day disappears without a reread, preserve the last verified day in
+  version 1 state separately from current coverage and concentration. The
+  next confirmation from any linked system resolves it for the entire job.
+  Report a still-missing day once or compare the returned day with the kept
+  day. Drop history when the job closes. Reject malformed kept dates and
+  disagreements between links to the same job.
+
+  Print up to 40 details in order of missing, lost, invalid_eligibility,
+  future, later, concentration and coverage_drop. Reserve one line for each
+  nonempty category. Sort by descending count, then employer and system.
+  Combine coverage drops into one line per system with verified shares before
+  and now and the affected employer count. Append an omitted-line count when
+  truncated. JSON retains all original employer groups and job IDs.
   See the [operator guide](reports/date-check.md) for output and triage.
 
   **Historical dates at the 048 cutover.** The predecessor for this migration is
