@@ -50,3 +50,18 @@ func TestReleaseSharedStart(t *testing.T) {
 		})
 	}
 }
+
+func TestDistinctReferencesSurviveSharedMenu(t *testing.T) {
+	const menu = "Home Careers Explore all opportunities\n"
+	titles := []string{"Analyst", "Developer", "Designer"}
+	refs := []string{"Hiring now Ref. BA001", "Engineering · SE-04", "Design UX-12"}
+	var texts []string
+	for i, title := range titles {
+		texts = append(texts, menu+refs[i]+"\n"+title+"\n"+strings.Repeat("Work with our team. ", 15))
+	}
+	for i, cut := range sharedStartCuts(texts, titles, nil, "Example") {
+		if cut != len(menu) {
+			t.Errorf("%s: cut %d, want %d", refs[i], cut, len(menu))
+		}
+	}
+}

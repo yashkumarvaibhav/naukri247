@@ -948,7 +948,8 @@ class AccountIntegrationTest {
               assertEquals(1, statement.executeUpdate());
             }
             var publication = owner.accept(owner.call("GET", entry, null)).get("publication");
-            assertEquals(!expired && mask == 0, publication != null, "mask=" + mask);
+            assertEquals(
+                !expired && mask == 0, publication != null, "expired=" + expired + ", mask=" + mask);
             previous = mask;
           }
           sql.execute("UPDATE jobs.jobs SET apply_by=NULL WHERE id=1930002");
