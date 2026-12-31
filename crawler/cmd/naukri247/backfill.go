@@ -53,3 +53,24 @@ func runBackfillLastChecked(args []string) int {
 		*dryRun, len(plan), count["report"], count["stored"], count["unknown"])
 	return 0
 }
+
+func runBackfillCities(args []string) int {
+	fs := flag.NewFlagSet("backfill-cities", flag.ContinueOnError)
+	apply := fs.Bool("apply", false, "write city names and search identifiers")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
+		return 2
+	}
+	_, st, err := openDB()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer st.Close()
+	counts, err := st.BackfillCities(context.Background(), *apply)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	fmt.Printf("apply=%t counts=%v\n", *apply, counts)
+	return 0
+}

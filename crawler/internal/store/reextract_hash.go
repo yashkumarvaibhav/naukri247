@@ -18,7 +18,7 @@ func verifiedHashes(ctx context.Context, tx pgx.Tx, changed map[int64]reextractR
 	}
 	rows, err := tx.Query(ctx, `
 		SELECT j.id, j.content_hash, j.description_hash, s.requisition_id, s.apply_url_norm,
-		       j.locations, j.country_codes, j.work_mode, j.remote_scope, j.location_unknown,
+		       CASE WHEN j.details->>'city_source' IN ('text','title') THEN '{}'::text[] ELSE j.locations END, j.country_codes, j.work_mode, j.remote_scope, j.location_unknown,
 		       j.salary_min, j.salary_max, j.salary_currency, j.salary_period,
 		       j.domains, j.subdomains, j.department, j.team, j.tech_unsure,
 		       j.seniority, j.office_days, j.shift, j.education_level, j.min_cgpa,

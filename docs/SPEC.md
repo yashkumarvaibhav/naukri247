@@ -924,6 +924,20 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   India-based or a structured field says India. Prefer structured location/country fields over text. Normalise
   cities (Bangalore→Bengaluru, Gurgaon→Gurugram, Bombay→Mumbai, New Delhi/Delhi NCR→Delhi NCR, …). Postings with
   **no location at all** from an India-based company are kept with `location_unknown = true` (see SF-6).
+  **City fallback after acceptance.** For an already kept India posting (including the
+  India-employer unknown-location fallback), with no source cities, remote scope or remote
+  work mode, read the longest place prefix after a job location label or explicit
+  role statement, including inside flattened text or across a label/value line break.
+  Allow bounded address components, city lists, states, India and postal codes. Normalize
+  aliases and deduplicate cities. Ignore trailing prose only after checking the same
+  clause for a different city, foreign place or remote work. Check repeated fields
+  for agreement. Fall back to an isolated title qualifier. Reject
+  unresolved alternatives, foreign labels, conflicting city sets and unrelated contexts.
+  Record `details.city_source` as `source`, `text` or `title` for newly written non-remote city sets.
+  Only canonical locations and search city IDs gain inferred names. They supply no scope,
+  identity or work-mode evidence. A source city displaces any inference. Preserve country
+  codes and the unknown-location flag. Preview stored published gaps with
+  `naukri247 backfill-cities` and fill them once with `--apply` after release approval.
   **Place scope (rules v8).** Evaluate each listed place independently, including `/;|`
   alternatives inside one combined place field. **A label beside an address** adds an
   eligible place when it pairs India with a known Indian city in either order (including

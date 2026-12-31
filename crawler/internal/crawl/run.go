@@ -1647,8 +1647,8 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		emptyList:   !res.Truncated && len(res.Postings) == 0 && len(res.PresentIDs) == 0 && (res.ListedTotal == nil || *res.ListedTotal == 0),
 		seen:        len(res.Postings), kept: len(kept), dropLoc: dropLoc, dropTech: dropTech,
 		new: applied.New, updated: applied.Updated, expired: applied.Expired, merged: applied.Merged,
-		line: fmt.Sprintf("%s status=ok seen=%d kept=%d drop_location=%d drop_tech=%d new=%d updated=%d merged=%d expired=%d%s",
-			label, len(res.Postings), len(kept), dropLoc, dropTech, applied.New, applied.Updated, applied.Merged, applied.Expired, trunc+note),
+		line: fmt.Sprintf("%s status=ok seen=%d kept=%d drop_location=%d drop_tech=%d new=%d updated=%d merged=%d expired=%d%s city_conflict=%d city_foreign=%d",
+			label, len(res.Postings), len(kept), dropLoc, dropTech, applied.New, applied.Updated, applied.Merged, applied.Expired, trunc+note, applied.CityConflicts, applied.CityForeign),
 	}
 }
 

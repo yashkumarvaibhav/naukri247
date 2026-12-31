@@ -42,6 +42,8 @@ func main() {
 		os.Exit(runMigrate())
 	case "crawl":
 		os.Exit(runCrawl(os.Args[2:]))
+	case "backfill-cities":
+		os.Exit(runBackfillCities(os.Args[2:]))
 	case "backfill-last-checked":
 		os.Exit(runBackfillLastChecked(os.Args[2:]))
 	case "web-bot-auth":
@@ -83,6 +85,7 @@ func usage() {
   naukri247 crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] [--seed PATH] [--decisions PATH] [--recover-publication-dates]
   naukri247 stats
   naukri247 web-bot-auth public-key|probe [--key-file PATH]
+  naukri247 backfill-cities [--apply]
   naukri247 backfill-last-checked --reports DIR [--legacy-seeds DIR] [--legacy-logs DIR] [--report-timezone ZONE] [--dry-run]
   naukri247 reclassify [--dry-run --manifest-out PATH]
   naukri247 publication-holds plan|apply|rollback --manifest PATH | --batch ID

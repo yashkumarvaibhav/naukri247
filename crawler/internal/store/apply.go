@@ -145,7 +145,7 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 	var res ApplyResult
 	touched := map[int64]bool{}
 	seen := map[string]struct{}{}
-	cities := map[string]int16{}
+	cities := cityWrites{map[string]int16{}, &res}
 	for _, p := range in.Postings {
 		p = cleanPosting(p)
 		if p.SourceJobID == "" {
@@ -241,11 +241,12 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 			names = names[:20]
 		}
 		var locs []string
-		if err := tx.QueryRow(ctx, "SELECT locations FROM jobs.jobs WHERE id=$1 FOR UPDATE", ex.JobID).Scan(&locs); err != nil {
+		var origin string
+		if err := tx.QueryRow(ctx, "SELECT locations, coalesce(details->>'city_source','') FROM jobs.jobs WHERE id=$1 FOR UPDATE", ex.JobID).Scan(&locs, &origin); err != nil {
 			return ApplyResult{}, err
 		}
-		locs = unionStrings(locs, names)
-		ids, err := cityIDs(ctx, tx, locs, cities)
+		locs = unionStrings(sourceLocations(locs, origin), names)
+		ids, err := cityIDs(ctx, tx, locs, cities.ids)
 		if err != nil {
 			return ApplyResult{}, err
 		}
@@ -253,7 +254,9 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 			WITH source AS (
 				UPDATE jobs.job_sources SET source_locations=$2 WHERE id=$1 RETURNING job_id
 			), changed AS (
-				UPDATE jobs.jobs SET locations=$3, updated_at=now()
+				UPDATE jobs.jobs SET locations=$3, updated_at=now(),
+                    details=CASE WHEN work_mode='remote' OR remote_scope<>'' THEN details
+                                 ELSE details || '{"city_source":"source"}'::jsonb END
 				WHERE id IN (SELECT job_id FROM source) RETURNING id
 			)
 			UPDATE jobs.job_search SET city_ids=$4 WHERE job_id IN (SELECT id FROM changed)`,
@@ -377,7 +380,7 @@ func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]exis
 	return out, rows.Err()
 }
 
-func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p Posting, cities map[string]int16, ladder *extract.CompanyLadder) (bool, error) {
+func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p Posting, cities cityWrites, ladder *extract.CompanyLadder) (bool, error) {
 	if p.ExtractionVersion > 0 && ex.Version > p.ExtractionVersion {
 		return false, errors.New("stored extraction version is newer than this crawler")
 	}
@@ -518,25 +521,26 @@ func (s *Store) skillIDs(names []string) []int32 {
 	return slices.Compact(ids)
 }
 
-func updateJob(ctx context.Context, tx pgx.Tx, writes *pgx.Batch, jobID int64, p Posting, desc, descHash, sum []byte, skillIDs []int32, cities map[string]int16) error {
+func updateJob(ctx context.Context, tx pgx.Tx, writes *pgx.Batch, jobID int64, p Posting, desc, descHash, sum []byte, skillIDs []int32, cities cityWrites) error {
 	var curLocs, curCodes, curDomains, curSubs []string
 	var curUnsure, curUnknown bool
-	var curRemote string
+	var curRemote, origin string
 	// Resolve existing city names with the union inputs. Only genuinely new
 	// cities need the normal dictionary insert before the write batch.
 	var known map[string]int16
 	if err := tx.QueryRow(ctx, `
-		SELECT locations, country_codes, domains, subdomains, tech_unsure, remote_scope, location_unknown,
-		       (SELECT jsonb_object_agg(c.name, c.id) FROM jobs.cities c
+		SELECT locations, country_codes, domains, subdomains, tech_unsure, remote_scope, location_unknown, coalesce(details->>'city_source',''),
+           (SELECT jsonb_object_agg(c.name, c.id) FROM jobs.cities c
 		        WHERE c.name = ANY(j.locations || $2::text[]))
 		FROM jobs.jobs j WHERE j.id = $1`, jobID, p.Locations).Scan(
-		&curLocs, &curCodes, &curDomains, &curSubs, &curUnsure, &curRemote, &curUnknown, &known); err != nil {
+		&curLocs, &curCodes, &curDomains, &curSubs, &curUnsure, &curRemote, &curUnknown, &origin, &known); err != nil {
 		return err
 	}
 	for name, id := range known {
-		cities[name] = id
+		cities.ids[name] = id
 	}
-	locs := unionStrings(curLocs, p.Locations)
+	p.Locations = unionStrings(sourceLocations(curLocs, origin), p.Locations)
+	locs, details := cities.canonicalLocations(p, desc)
 	codes := unionStrings(curCodes, p.CountryCodes)
 	writes.Queue(`
 		UPDATE jobs.jobs SET
@@ -557,7 +561,7 @@ func updateJob(ctx context.Context, tx pgx.Tx, writes *pgx.Batch, jobID int64, p
 		p.TechUnsure, p.Fresher, sum, p.Department, p.Team,
 		p.Seniority, p.OfficeDays, p.Shift, p.EducationLevel, p.MinCGPA,
 		i16Slice(p.BatchYears), p.NoticeDays, p.StipendMin, p.StipendMax,
-		p.BondMonths, p.ViaAgency, p.ApplyBy, string(extract.CanonicalDetails(p.Details)), p.ExtractionVersion, p.DateFact)
+		p.BondMonths, p.ViaAgency, p.ApplyBy, details, p.ExtractionVersion, p.DateFact)
 	if !sameSet(curDomains, p.Domains) || !sameSet(curSubs, p.Subdomains) || curUnsure != p.TechUnsure ||
 		curUnknown != p.LocationUnknown || curRemote != p.RemoteScope || !sameSet(curCodes, codes) {
 		writes.Queue(bumpHoldSQL).QueryRow(func(row pgx.Row) error {
@@ -566,15 +570,16 @@ func updateJob(ctx context.Context, tx pgx.Tx, writes *pgx.Batch, jobID int64, p
 		})
 	}
 	queueSkills(writes, jobID, skillIDs)
-	return writeSearch(ctx, tx, writes, jobID, p, locs, skillIDs, cities)
+	return writeSearch(ctx, tx, writes, jobID, p, locs, skillIDs, cities.ids)
 }
 
-func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posting, cities map[string]int16) (int64, error) {
+func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posting, cities cityWrites) (int64, error) {
 	desc, descHash, skillIDs := s.materialize(p, nil)
 	sum := hashPosting(p, descHash, skillIDs)
+	locs, details := cities.canonicalLocations(p, desc)
 	var jobID int64
 	err := tx.QueryRow(ctx, `
-		INSERT INTO jobs.jobs (
+ INSERT INTO jobs.jobs (
 			company_id, title, locations, country_codes, work_mode, remote_scope, location_unknown,
 			job_type, experience_min, experience_max, salary_min, salary_max, salary_currency, salary_period,
 			posted_at, apply_url, description, description_hash, domains, subdomains, tech_unsure,
@@ -584,13 +589,13 @@ func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posti
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,
 			$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38::jsonb,$39,$40)
 		RETURNING id`,
-		in.CompanyID, p.Title, p.Locations, p.CountryCodes, p.WorkMode, p.RemoteScope, p.LocationUnknown,
+		in.CompanyID, p.Title, locs, p.CountryCodes, p.WorkMode, p.RemoteScope, p.LocationUnknown,
 		p.JobType, p.ExpMin, p.ExpMax, p.SalaryMin, p.SalaryMax, p.SalaryCurrency, p.SalaryPeriod,
 		p.PostedAt, p.ApplyURL, desc, descHash, textSlice(p.Domains), textSlice(p.Subdomains),
 		p.TechUnsure, p.Fresher, sum, p.Department, p.Team,
 		p.Seniority, p.OfficeDays, p.Shift, p.EducationLevel, p.MinCGPA, i16Slice(p.BatchYears),
 		p.NoticeDays, p.StipendMin, p.StipendMax, p.BondMonths, p.ViaAgency, p.ApplyBy,
-		string(extract.CanonicalDetails(p.Details)), p.ExtractionVersion, p.DateFact).Scan(&jobID)
+		details, p.ExtractionVersion, p.DateFact).Scan(&jobID)
 	if err != nil {
 		return 0, err
 	}
@@ -599,15 +604,16 @@ func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posti
 	}
 	var writes pgx.Batch
 	queueSkills(&writes, jobID, skillIDs)
-	return jobID, writeSearch(ctx, tx, &writes, jobID, p, p.Locations, skillIDs, cities)
+	return jobID, writeSearch(ctx, tx, &writes, jobID, p, locs, skillIDs, cities.ids)
 }
 
-func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Posting, cities map[string]int16, ladder *extract.CompanyLadder) error {
+func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Posting, cities cityWrites, ladder *extract.CompanyLadder) error {
 	desc, descHash, skillIDs := s.materialize(p, nil)
 	sum := hashPosting(p, descHash, skillIDs)
 	var curLocs, curCodes []string
 	var curDescHash []byte
-	var curTitle, curType string
+	var curTitle, curType, origin, mode, scope string
+	var unknown bool
 	var curDetails []byte
 	var curVersion int
 	var companyID int64
@@ -615,9 +621,9 @@ func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p P
 	var prior *platform.DateFact
 	var first time.Time
 	if err := tx.QueryRow(ctx, `
- SELECT j.posted_at,coalesce(j.date_fact,lj.fact),j.first_seen_at,j.locations,j.country_codes,j.description_hash,j.title,j.job_type,j.details,j.extraction_version,j.company_id,j.apply_by
+ SELECT j.posted_at,coalesce(j.date_fact,lj.fact),j.first_seen_at,j.locations,j.country_codes,j.description_hash,j.title,j.job_type,j.details,j.extraction_version,j.company_id,j.apply_by,coalesce(j.details->>'city_source',''),j.work_mode,j.remote_scope,j.location_unknown
  FROM jobs.jobs j LEFT JOIN jobs.legacy_job_dates lj ON lj.job_id=j.id AND lj.company_id=j.company_id AND lj.stamp=j.posted_at
- WHERE j.id=$1`, jobID).Scan(&current, &prior, &first, &curLocs, &curCodes, &curDescHash, &curTitle, &curType, &curDetails, &curVersion, &companyID, &deadline); err != nil {
+ WHERE j.id=$1`, jobID).Scan(&current, &prior, &first, &curLocs, &curCodes, &curDescHash, &curTitle, &curType, &curDetails, &curVersion, &companyID, &deadline, &origin, &mode, &scope, &unknown); err != nil {
 		return err
 	}
 	if !dateAllowed(p.PostedAt, p.DateFact, first, time.Now(), false) && p.DateFact != nil {
@@ -637,20 +643,34 @@ func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p P
 			}
 		}
 	}
-	locs := unionStrings(curLocs, p.Locations)
+	locs := unionStrings(sourceLocations(curLocs, origin), p.Locations)
 	codes := unionStrings(curCodes, p.CountryCodes)
 	var err error
 	fillDesc := bytesEqual(curDescHash, emptyDescHash[:]) && p.HasPlain
+	if mode == "remote" || scope != "" {
+		origin = ""
+	} else if len(locs) > 0 {
+		origin = "source"
+	} else if fillDesc {
+		locs, origin = displayLocations(Posting{Title: curTitle, CountryCodes: codes, WorkMode: mode, RemoteScope: scope, LocationUnknown: unknown, HasPlain: true, Plain: p.Plain}, nil)
+		cities.count(origin)
+		if len(locs) == 0 {
+			origin = ""
+		}
+	} else {
+		locs = curLocs
+	}
+	curDetails = extract.CityDetails(curDetails, origin)
 	if fillDesc {
 		_, err = tx.Exec(ctx, `
-			UPDATE jobs.jobs SET locations = $2, country_codes = $3, description = $4, description_hash = $5, updated_at = now()
+			UPDATE jobs.jobs SET locations = $2, country_codes = $3, description = $4, description_hash = $5, details=$6::jsonb, updated_at = now()
 			WHERE id = $1 AND (locations IS DISTINCT FROM $2 OR country_codes IS DISTINCT FROM $3 OR description_hash IS DISTINCT FROM $5)`,
-			jobID, locs, codes, desc, descHash)
+			jobID, locs, codes, desc, descHash, string(curDetails))
 	} else {
 		_, err = tx.Exec(ctx, `
-			UPDATE jobs.jobs SET locations = $2, country_codes = $3, updated_at = now()
-			WHERE id = $1 AND (locations IS DISTINCT FROM $2 OR country_codes IS DISTINCT FROM $3)`,
-			jobID, locs, codes)
+			UPDATE jobs.jobs SET locations = $2, country_codes = $3, details=$4::jsonb, updated_at = now()
+ WHERE id = $1 AND (locations IS DISTINCT FROM $2 OR country_codes IS DISTINCT FROM $3 OR details IS DISTINCT FROM $4::jsonb)`,
+			jobID, locs, codes, string(curDetails))
 	}
 	if err != nil {
 		return err
@@ -698,7 +718,7 @@ func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p P
 			return err
 		}
 	}
-	ids, err := cityIDs(ctx, tx, locs, cities)
+	ids, err := cityIDs(ctx, tx, locs, cities.ids)
 	if err != nil {
 		return err
 	}

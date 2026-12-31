@@ -61,6 +61,7 @@ type yearsFact struct {
 // Details is every extracted fact that has a value. Filter columns repeat the
 // subset used for search. Empty means the posting did not state it.
 type Details struct {
+	CitySource                string                `json:"city_source,omitempty"`
 	Seniority                 *strFact              `json:"seniority,omitempty"`
 	JobType                   *strFact              `json:"job_type,omitempty"`
 	DurationMonths            *intFact              `json:"duration_months,omitempty"`
@@ -184,4 +185,14 @@ func WithClosing(details, source []byte) ([]byte, error) {
 	}
 	d.ApplyBy = from.ApplyBy
 	return d.marshal(), nil
+}
+
+// CityDetails sets display provenance or removes it for source hashing.
+func CityDetails(raw []byte, origin string) []byte {
+	var d Details
+	if len(raw) > 0 && json.Unmarshal(raw, &d) != nil {
+		return CanonicalDetails(raw)
+	}
+	d.CitySource = origin
+	return d.marshal()
 }
