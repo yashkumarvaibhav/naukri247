@@ -200,3 +200,29 @@ func TestCareerSeparatedForm(t *testing.T) {
 		}
 	}
 }
+
+func TestCareerUploadAndNavigation(t *testing.T) {
+	for _, tail := range []string{
+		"Upload File\nMaximum file size 3 MB\nUnexpected validation hint",
+		"Upload your résumé\nChoose a file\nOur other products",
+		"Quick links\nRequest a demo\nFirst name\nLast name\nWork email\nSubmit",
+		"Applicant name\nMobile number\nChoose job location\nSubmit",
+		"Upload CV\nWe collect personal information in accordance with our privacy policy.",
+		"Get in touch\nRequest a demo\nNewsletter\nSign up",
+	} {
+		if got := cleanCareerText(sampleDuties + "\n" + tail); got != sampleDuties {
+			t.Errorf("left %q", got)
+		}
+	}
+	for _, tail := range []string{
+		"Upload your resume by Friday to the hiring portal.\nFile size limit 3 MB",
+		"Quick links\nBenefits\nInsurance cover for family",
+		"Application form\nName\nEmail\nSubmit\nAn equal opportunity employer, we welcome everyone.",
+		"Full Name\nEmail\nOther requirements\n3 years of Rust",
+	} {
+		in := sampleDuties + "\n" + tail
+		if got := cleanCareerText(in); got != in {
+			t.Errorf("lost %q", tail)
+		}
+	}
+}
