@@ -403,6 +403,10 @@ func parseTitle(raw string) titleInfo {
 }
 
 func isNonJobTitle(s string) bool {
+	// Graduate Engineer Trainee is a short role. Keep filtering "Get ..." calls to action.
+	if s == "GET" {
+		return false
+	}
 	if noise.MatchString(s) || isPluralServiceLine(s) {
 		return true
 	}
