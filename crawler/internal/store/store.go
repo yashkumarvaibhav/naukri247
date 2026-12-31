@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/skills"
 )
@@ -278,7 +279,13 @@ func (s *Store) ListExclusions(ctx context.Context, boardID int64) ([]string, er
 // KnownSources returns source ids already stored for a board.
 func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]SourceInfo, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT s.source_job_id, CASE WHEN legacy.shared THEN '' ELSE s.list_signature END,
+		SELECT s.source_job_id, CASE WHEN legacy.shared OR (
+                -- A fresh list can still reuse a pre-cutover detail. On a rules
+                -- change, let the reader prove the sibling's stamp itself.
+                b.rules_version<>$3 AND b.platform IN ('jsonld','phenom','careerpage')
+                AND s.list_signature<>'' AND s.date_fact IS NULL AND s.source_posted_at IS NOT NULL
+                AND coalesce(j.date_fact,lj.fact)->>'source'='legacy.workday.postedOn'
+            ) THEN '' ELSE s.list_signature END,
                legacy.shared OR j.description_hash = $2, COALESCE(s.source_title,j.title), j.job_type,
 		       j.domains, j.subdomains, j.tech_unsure, j.fresher_friendly,
 		       j.experience_min, j.experience_max,
@@ -292,10 +299,12 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
 		       j.posted_at IS NULL, s.scope_geo, s.missed_runs, COALESCE(s.raw_location, '')
 		FROM jobs.job_sources s
 		JOIN jobs.jobs j ON j.id = s.job_id
+        JOIN jobs.boards b ON b.id=s.board_id
+        LEFT JOIN jobs.legacy_job_dates lj ON lj.job_id=j.id AND lj.company_id=j.company_id AND lj.stamp=j.posted_at
         CROSS JOIN LATERAL (SELECT s.source_title IS NULL AND EXISTS (
             SELECT FROM jobs.job_sources sibling WHERE sibling.job_id=s.job_id AND sibling.id<>s.id
         ) AS shared) legacy
-		WHERE s.board_id = $1`, boardID, emptyDescHash[:])
+		WHERE s.board_id = $1`, boardID, emptyDescHash[:], filter.RulesVersion)
 	if err != nil {
 		return nil, err
 	}
