@@ -2,6 +2,8 @@ package filter
 
 import "strings"
 
+const MissingTitleReason = "technical_title_without_description"
+
 // These signals are for a completed observation only. A list without detail
 // must still request the description, even for an exact product match.
 var (

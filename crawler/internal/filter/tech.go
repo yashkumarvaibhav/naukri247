@@ -266,7 +266,7 @@ func ClassifyWithBoilerplate(title, department, plain string, boilerplate jd.Boi
 		if sub := missingTitleRole(title); sub != "" {
 			promoted := kept(StageTitle, []string{sub}, false)
 			promoted.DepartmentSupport = d.DepartmentSupport
-			promoted.Reason = "technical_title_without_description"
+			promoted.Reason = MissingTitleReason
 			return finish(promoted)
 		}
 	}
