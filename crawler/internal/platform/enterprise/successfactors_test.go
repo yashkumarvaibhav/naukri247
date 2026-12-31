@@ -112,7 +112,7 @@ func TestHCLTechPublication(t *testing.T) {
 func TestFableMillStateFields(t *testing.T) {
 	for _, state := range []string{"TG", "MH", "UP", "KA", "GJ", "TN", "AR", "GA"} {
 		var p platform.Posting
-		html := `<meta itemprop="addressRegion" content="` + state + `"><meta itemprop="addressCountry" content="IN"><div itemprop="description">Build software at Fable Mill.</div>`
+		html := `<h1>Software Engineer</h1><meta itemprop="addressRegion" content="` + state + `"><meta itemprop="addressCountry" content="IN"><div itemprop="description">Build software at Fable Mill.</div>`
 		if err := htmlDetail([]byte(html), &p); err != nil {
 			t.Fatal(err)
 		}
