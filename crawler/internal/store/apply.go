@@ -492,7 +492,13 @@ func (s *Store) materialize(p Posting, ex *existingSource) (desc, descHash []byt
 	if p.HasPlain {
 		plain := p.Plain
 		if p.careerPage {
+			before := plain
+			plain = cleanCareerStart(plain, p.Title)
+			afterStart := plain
 			plain = cleanCareerText(plain)
+			if afterStart != before && !hasAtLeastRunes(plain, minKeptStartRunes) {
+				plain = cleanCareerText(before)
+			}
 		}
 		desc, descHash = gzipText(plain)
 	} else if ex != nil {
