@@ -2,6 +2,14 @@
 
 ## Progress
 
+Final code `6428242dea165af574e48515e2b54fe7d6c167a8` passed all 13 jobs.
+[API 53044250576](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53044250576)
+passed core and all five browser jobs.
+[Crawler 53044250558](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53044250558)
+passed build, lint, samples, crawl, other and both store jobs.
+The measurements below are from this SHA, including the NOWAIT installation change.
+No deployment or live measurement.
+
 Base `5281450f` on task/prepared-order. Tests first at
 `5070b71714dff97c304aef277817e5e1a518bff8`.
 [Run 53041283326, API core 164241126644](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53041283326/job/164241126644)
@@ -11,25 +19,25 @@ Migration and scheduled fill at `0def3a54`, API at `471adcbc`.
 
 ## Actions measurements and open cases
 
-[API core 164244540782](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53042297270/job/164244540782)
-at `4ebeb7b07ec931e7765f95fc012972fdc813e1a5` passed 406 tests, including 41
+[API core 164250995306](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53044250576/job/164250995306)
+passed 406 tests, including 41
 JobsIntegrationTest and 71 MatchingJobsIntegrationTest cases. Raw Jobs.list
 wall time with totals on 100,000 synthetic public jobs, 2,700 members of
 repeated groups and a cold 051 index at the first call. Each row is one
-observation. Preparation took 2,348.77 ms separately.
+observation. Preparation took 2,268.83 ms separately.
 
 | Search | Cards | ms |
 |---|---:|---:|
-| All | 98,101 | 390.12 |
-| synthetic engineer | 97,276 | 419.03 |
-| repeated apprentice | 801 | 163.91 |
-| Software, 1–4 years, known, full time | 9,757 | 97.40 |
-| 1–4 years, known | 9,856 | 70.28 |
-| missing term | 0 | 144.98 |
+| All | 98,101 | 396.13 |
+| synthetic engineer | 97,276 | 425.89 |
+| repeated apprentice | 801 | 160.58 |
+| Software, 1–4 years, known, full time | 9,757 | 91.22 |
+| 1–4 years, known | 9,856 | 66.06 |
+| missing term | 0 | 144.68 |
 
-With ready matching off, All took 408.79 ms on opening-index refresh
-and 130.79 ms warm median. The [crawler suite](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53042382995/job/164244815632)
-at `c4d9d5f1bfeca6e71d68997f61cdf99d1780a5cc` passed all seven jobs.
+With ready matching off, All took 355.83 ms on opening-index refresh
+and 127.51 ms warm median. The [store job](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53044250558/job/164250881123)
+also confirmed writer parity and migration coverage.
 TestBrowseLateCommit, TestBoardWriterParity, TestMatchingLookupInserts and
 TestBoardTrips passed. For 300 new, known, redated, changed, absent and
 expired jobs the trips were 23, 11, 11, 13, 11 and 31 respectively, identical
