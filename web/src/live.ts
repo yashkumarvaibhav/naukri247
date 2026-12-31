@@ -210,6 +210,9 @@ export function parseLiveJob(value: unknown): LiveJob | null {
   return {
     ...card,
     ...(openings.length ? { openings } : {}),
+    ...(Array.isArray(value.openingIds) && value.openingIds.length === card.openingCount &&
+        value.openingIds.every(isCatalogId) && value.openingIds.includes(card.id)
+      ? { openingIds: value.openingIds } : {}),
     jobType: card.jobType ?? "not-stated",
     applyUrl: typeof value.applyUrl === "string" ? value.applyUrl.slice(0, 2000) : "",
     description,

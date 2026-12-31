@@ -869,7 +869,7 @@ function trackerClient(
       // same account-scoped results without changing the open detail or its URL.
       if (!suppression && !prior.entry && item.state.entry &&
           section.closest("#job-panel")?.querySelector(".identical-openings") &&
-          !workspace?.querySelector('.cards .card[aria-current="page"]')) {
+          !workspace?.querySelector('.cards .card[aria-current="page"]')?.getAttribute("href")?.startsWith("/jobs/" + id + "?")) {
         visibility(id, item.state.visibility !== "visible", true);
       }
       paintJob(section, item, action === "show" ? "Job restored to your results." : "");

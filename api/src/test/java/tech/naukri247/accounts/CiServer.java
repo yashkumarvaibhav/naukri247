@@ -228,7 +228,7 @@ public class CiServer {
             var companies = new java.util.HashMap<String, Long>();
             for (int size : java.util.List.of(2, 12, 63)) {
               for (int i = 0; i < size; i++) {
-                int id = 71000 + size * 10 + i;
+                int id = 71000 + (state.equals("dark") ? 200 : 0) + size * 10 + i;
                 JobSeed.insert(
                     crawler,
                     companies,

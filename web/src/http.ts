@@ -854,7 +854,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
           .sort((a, b) => a.openingRank! - b.openingRank!) : [];
       const offset = openingOffset(request);
       job = siblings.length > 1
-        ? { ...saved, openingCount: siblings.length, openings: siblings.slice(offset, offset + 10) } : saved;
+        ? { ...saved, openingCount: siblings.length, openingIds: siblings.map(item => item.id), openings: siblings.slice(offset, offset + 10) } : saved;
       savedAt = catalog.value.exportedAt;
       partial = catalog.value.partial === true;
     }
@@ -863,7 +863,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
     if (panelOnly) return htmlResponse(`<!DOCTYPE html><html lang="en"><body>${panel}</body></html>`, 200, sessionCookies, true);
     if (url.searchParams.get("layout") === "job") return respond(renderJobFrame(panel, chrome, title, "", "job"), 200);
     const listQuery = listQueryFrom(from);
-    const open = { panel, selectedId: job.id, documentTitle: title };
+    const open = { panel, selectedId: job.id, openingIds: job.openingIds, documentTitle: title };
     if (listQuery.yearsInvalid || listQuery.orderInvalid) return respond(renderJobs(listQuery, problemView(listQuery), chrome, open), 200);
     const listLive = await fetchLiveList(request, env, accountFetch, listQuery);
     const listDenied = closed(listLive);

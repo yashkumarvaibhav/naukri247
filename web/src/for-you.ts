@@ -503,7 +503,7 @@ function forYouClient(
         control("[data-match-more]").hidden = filters.showMore === true || !data.hasShowMore;
         control("[data-match-count]").textContent = data.snapshotCount.toLocaleString("en-IN") +
           (Number.isSafeInteger(data.openingTotal) && data.openingTotal! > data.snapshotCount
-            ? (data.snapshotCount === 1 ? " card" : " cards") + " · " + data.openingTotal!.toLocaleString("en-IN") + " openings"
+            ? (data.snapshotCount === 1 ? " job" : " jobs") + " · " + data.openingTotal!.toLocaleString("en-IN") + " openings"
             : data.snapshotCount === 1 ? " match" : " matches");
         loadMore.hidden = !next;
         if (!jobs.size) message(data.hasShowMore ? "No matches at 40% or above." : "No jobs match these filters right now.");

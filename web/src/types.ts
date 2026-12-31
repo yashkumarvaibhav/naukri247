@@ -30,6 +30,7 @@ export interface PreviewJob {
   group?: string;
   openingRank?: number;
   openingCount?: number;
+  openingIds?: string[];
   openings?: Pick<PreviewJob, "id" | "applyUrl" | "publication" | "postedAt">[];
   /** These fields come from the signed-in live API. */
   jobType?: JobType;

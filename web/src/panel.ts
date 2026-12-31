@@ -159,7 +159,16 @@ export const JOB_PANEL_SCRIPT = `(function(){
     return "/jobs/" + id + "?from=" + encodeURIComponent(list);
   }
   function cards() { return Array.from(root.querySelectorAll(".cards a.card:not([hidden])")); }
-  function cardFor(id) { return cards().find(function(card) { return jobIdFrom(card.getAttribute("href")) === id; }); }
+  function cardFor(id) {
+    if (!id) return;
+    var page = cards();
+    var exact = page.find(function(card) { return jobIdFrom(card.getAttribute("href")) === id; });
+    if (exact) return exact;
+    var panel = detailPane();
+    if (!panel || panel.dataset.jobId !== id || !panel.dataset.openingIds) return;
+    var siblings = new Set(panel.dataset.openingIds.split(" "));
+    return page.find(function(card) { return siblings.has(jobIdFrom(card.getAttribute("href"))); });
+  }
   function nearby(panel) {
     var page = cards();
     var current = panel && cardFor(panel.getAttribute("data-job-id"));
@@ -418,10 +427,9 @@ export const JOB_PANEL_SCRIPT = `(function(){
     title.focus({ preventScroll: preventScroll });
   }
   function markSelected(id) {
+    var selected = cardFor(id);
     document.querySelectorAll(".cards a.card").forEach(function(card) {
-      var href = card.getAttribute("href") || "";
-      var match = /^\\/jobs\\/([A-Za-z0-9_-]{1,64})(?:\\?|$)/.exec(href);
-      if (id && match && match[1] === id) card.setAttribute("aria-current", "page");
+      if (card === selected) card.setAttribute("aria-current", "page");
       else card.removeAttribute("aria-current");
     });
   }
