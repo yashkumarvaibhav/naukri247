@@ -46,3 +46,10 @@ func TestJuniperLoomOtherOffices(t *testing.T) {
 		}
 	}
 }
+
+func TestJuniperLoomDetailCountries(t *testing.T) {
+	row := reuseStoredBody(store.Posting{CountryCodes: []string{"IN", "SA"}}, store.SourceInfo{Stored: true, CountryCodes: []string{"IN", "TG"}, RemoteScope: "apac", WorkMode: "remote"})
+	if strings.Join(row.CountryCodes, ",") != "IN,SA,TG" || row.RemoteScope != "apac" || row.WorkMode != "remote" {
+		t.Fatalf("lost detail: %+v", row)
+	}
+}
