@@ -1,5 +1,12 @@
 # Refit the role table
 
+The [second judge](../../../docs/reports/second-judge.md) used seed 3 and
+`--labels PATH` with `known-jobs.jsonl.gz`, `known-vectors.npz`, `new-jobs.jsonl.gz`
+and `new-vectors.json.gz`. The packed output separates the original unsure fit from
+the expanded ordinary fit. Migration 055 binds the lines to its SHA-256. Keep labels,
+quotes, vectors and row-level outputs outside Git. The earlier single-fit recipe below
+cannot reproduce this packed release.
+
 Run from the repository root with Python 3.12, NumPy 1.26.4 and SciPy 1.11.4.
 Use an approved read-only public export with `jobs.jsonl.gz` and `vectors.npz`.
 Each job needs id, company, source, main, sure, title, roles, required, preferred,

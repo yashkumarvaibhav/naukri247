@@ -944,6 +944,7 @@ class AccountIntegrationTest {
             var hidden = owner.accept(owner.call("GET", entry, null));
             assertEquals(status, hidden.get("status"));
             assertEquals("Closing Fixture Role", hidden.get("title"));
+            assertEquals("Original job description", hidden.get("description"));
             assertNull(hidden.get("publication"));
             assertNull(hidden.get("closedOn"));
             assertNull(hidden.get("keptUntil"));

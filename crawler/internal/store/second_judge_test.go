@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/roles"
 )
 
 func TestSecondJudge(t *testing.T) {
@@ -45,7 +47,11 @@ func TestSecondJudge(t *testing.T) {
 	switchTo(true)
 	switchTo(true)
 	requireWriterState(t, s, "SELECT count(*)=2 AND min(id)=2 FROM jobs.published_jobs")
-	const version = "f6d330ad299076ff7e0e8fe7860b63929944239f1bdc673ab33ce0d952f0aecd"
+	table, err := roles.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	version := table.Version
 	held := func(want bool) {
 		t.Helper()
 		query := "SELECT EXISTS (SELECT FROM jobs.publication_holds WHERE active AND job_id=1 AND batch_id='automatic-judge')"
@@ -99,4 +105,19 @@ func TestSecondJudge(t *testing.T) {
 	requireWriterState(t, s, "SELECT table_version<>'fixture' FROM jobs.job_roles WHERE job_id=3")
 	switchTo(false)
 	requireWriterState(t, s, "SELECT count(*)=2 AND bool_and(batch_id IN ('review','automatic-age')) FROM jobs.publication_holds WHERE active")
+
+	// Even when vector metadata reports enough text, corrupt bytes must
+	// leave the ordinary prediction without corroboration.
+	changes := []roleChange{{id: 3}}
+	if err := s.judgeBodies(ctx, table, map[int64]int{3: 0}, changes); err != nil || changes[0].body == nil {
+		t.Fatalf("missing control verdict: %v", err)
+	}
+	exec("UPDATE jobs.jobs SET description='invalid'::bytea WHERE id=3")
+	changes[0].body = nil
+	if err := s.judgeBodies(ctx, table, map[int64]int{3: 0}, changes); err != nil {
+		t.Fatal(err)
+	}
+	if changes[0].body != nil {
+		t.Fatal("corrupt description supplied a judge verdict")
+	}
 }
