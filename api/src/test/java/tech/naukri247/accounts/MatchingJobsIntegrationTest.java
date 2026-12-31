@@ -161,7 +161,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     }
     crawlerSql("ALTER VIEW jobs.published_careers_pages RENAME TO pending_careers");
     try {
-      assertEquals("https://example.test/jobs/100001", jobs.job(person.id, "100001").get("applyUrl"));
+      assertEquals(
+          "https://example.test/jobs/100001", jobs.job(person.id, "100001").get("applyUrl"));
     } finally {
       crawlerSql("ALTER VIEW jobs.pending_careers RENAME TO published_careers_pages");
     }
@@ -1983,7 +1984,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         requireBroadConfirmation(s);
         measureBroadReady(person.id, confirmation, existing);
         measureSameOpenings(person.id, s);
-        measureCareersPages();
+        measureCareersPages(s);
       } finally {
         matchingRead.configureReady("off");
         s.executeUpdate("DELETE FROM jobs.jobs WHERE id BETWEEN 100001 AND 200000");
@@ -1995,13 +1996,23 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   // Run last so the original broad, mixed-board and transfer controls stay independent.
-  private void measureCareersPages() {
+  private void measureCareersPages(Statement s) throws Exception {
+    s.execute(
+        """
+        INSERT INTO jobs.boards(company_id,platform,token)
+        SELECT company_id,'careerpage','https://example.test/jobs' FROM jobs.jobs WHERE id=100001;
+        UPDATE jobs.jobs SET apply_url='https://example.test/jobs' WHERE id BETWEEN 100001 AND 100011;
+        UPDATE jobs.job_sources SET board_id=(SELECT id FROM jobs.boards
+          WHERE platform='careerpage' AND token='https://example.test/jobs'),
+          apply_url='https://example.test/jobs',apply_url_norm=''
+        WHERE job_id BETWEEN 100001 AND 100011
+        """);
     for (int size : List.of(1, 11)) {
       var rows = new ArrayList<Map<String, Object>>();
       for (int i = 1; i <= size; i++) {
         var row = new HashMap<String, Object>();
         row.put("id", Integer.toString(100000 + i));
-        row.put("applyUrl", "https://example.test/jobs/" + (100000 + i));
+        row.put("applyUrl", "https://example.test/jobs");
         rows.add(row);
       }
       var times = new ArrayList<Long>();
@@ -2009,6 +2020,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         long start = System.nanoTime();
         jobs.markCareersPages(rows);
         if (i >= 5) times.add(System.nanoTime() - start);
+        for (var row : rows) assertEquals(true, row.remove("careersPage"));
       }
       Collections.sort(times);
       long median = times.get(times.size() / 2);

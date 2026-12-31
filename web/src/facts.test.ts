@@ -452,4 +452,7 @@ test("mixed openings mark only the general links, once each", () => {
   assert.match(html, /aria-label="Apply for opening 1 · Careers page /);
   assert.match(html, /Opening 2 ↗<\/a>/);
   assert.match(html, /Opening 3 · Careers page/);
+  const direct = renderJobPanel({ ...job, careersPage: false }, "/jobs", "");
+  assert.doesNotMatch(direct, /apply-hint/);
+  assert.match(direct, /Opening 3 · Careers page/);
 });

@@ -6,7 +6,8 @@ SELECT p.id, p.apply_url
 FROM jobs.published_jobs p
 WHERE p.apply_url <> '' AND (
     SELECT bool_or(b.platform = 'careerpage' AND s.apply_url = p.apply_url)
-       AND bool_and(s.apply_url_norm = '' AND b.platform <> 'ripplehire')
+       AND bool_and(s.apply_url_norm = '' AND b.platform <> 'ripplehire'
+           AND s.apply_url !~* '^https://([^. /]+[.])*ripplehire[.]com[/:].*#.+')
     FROM jobs.job_sources s JOIN jobs.boards b ON b.id = s.board_id
     WHERE s.job_id = p.id
 );
