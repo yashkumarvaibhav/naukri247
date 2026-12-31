@@ -36,6 +36,13 @@ BEGIN
          WHERE attrelid='jobs.judge_state'::regclass AND attnum>0 AND NOT attisdropped
            AND has_column_privilege(current_user,attrelid,attnum,'SELECT'))
         IS DISTINCT FROM ARRAY['last_run']
+     OR EXISTS (SELECT FROM pg_class WHERE oid=to_regclass('jobs.published_openings')
+          AND (has_table_privilege(current_user,oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+            OR has_any_column_privilege(current_user,oid,'INSERT,UPDATE,REFERENCES')
+            OR (SELECT array_agg(attname::text ORDER BY attnum) FROM pg_attribute
+                WHERE attrelid=oid AND attnum>0 AND NOT attisdropped
+                  AND has_column_privilege(current_user,attrelid,attnum,'SELECT'))
+                IS DISTINCT FROM ARRAY['group_id','members']))
      OR EXISTS (SELECT FROM pg_class WHERE oid=to_regclass('jobs.published_careers_pages')
           AND (has_table_privilege(current_user,oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
             OR has_any_column_privilege(current_user,oid,'INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')
