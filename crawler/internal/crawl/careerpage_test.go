@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -322,5 +323,132 @@ func TestCareerServerStopAndResume(t *testing.T) {
 	defer mu.Unlock()
 	if got := strings.Join(requests, ","); got != "/jobs/0,/jobs/1,/jobs/2,/jobs/3,/jobs/4,/jobs/0,/jobs/1,/jobs/2" {
 		t.Fatal(got)
+	}
+}
+
+func TestCareerJSONTextRefresh(t *testing.T) {
+	var calls, revision atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			fmt.Fprintln(w, "User-agent: *\nAllow: /")
+		case "/api/jobs":
+			fmt.Fprintf(w, `[{"id":"12","slug":"engineer","title":"Software Engineer","location":"Pune","department":"Engineering","version":%d}]`, revision.Load())
+		case "/api/jobs/engineer":
+			calls.Add(1)
+			switch revision.Load() {
+			case 0:
+				fmt.Fprint(w, `{"id":"12","description":""}`)
+			case 1:
+				fmt.Fprint(w, `{"id":"12","description":"Build APIs in Go and SQL."}`)
+			default:
+				w.WriteHeader(403)
+			}
+		default:
+			t.Errorf("unexpected %s", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	b := seed.Board{Company: "Lilac", Domain: "lilac.example", Platform: platform.CareerPage, Site: "json", Token: "https://lilac.example/api/jobs", Tenant: "https://lilac.example/careers", IndiaBased: true}
+	fake := &fakeApply{known: map[string]store.SourceInfo{"12": {Stored: true, DescriptionEmpty: true, Title: "Software Engineer"}}}
+	for i, want := range []int32{1, 1, 2, 2, 3} {
+		revision.Store(int32(i / 2))
+		_, err := Run(context.Background(), Options{Client: httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000, Sleep: func(context.Context, time.Duration) error { return nil }}), Applier: fake, Out: io.Discard, Seeds: []seed.Board{b}, BaseURL: srv.URL})
+		if err != nil || calls.Load() != want || len(fake.last.PresentSourceIDs) != 1 || len(fake.last.ScopeUpdates) != 0 {
+			t.Fatalf("pass %d calls %d err %v board %+v", i, calls.Load(), err, fake.last)
+		}
+		if i == 2 {
+			if len(fake.last.Postings) != 1 || fake.last.Postings[0].Plain == "" {
+				t.Fatal("missing refresh")
+			}
+			p := fake.last.Postings[0]
+			fake.known["12"] = store.SourceInfo{Stored: true, ListSignature: p.ListSignature, Title: p.Title, Domains: p.Domains, ApplyURL: p.ApplyURL}
+		}
+		if i == 4 && len(fake.last.Postings) != 0 {
+			t.Fatal("failed detail rewrote stored job")
+		}
+	}
+}
+
+func TestPartialJSONTitleConfirmation(t *testing.T) {
+	const list = `[{"id":"new","title":"Software Engineer","location":"Pune","department":"Engineering"},
+ {"id":"stored","title":"Backend Engineer","location":"Pune","department":"Engineering","applyUrl":"https://lilac.example/jobs/stored"},
+ {"id":"unclear","title":"Associate","location":"Pune","department":"Engineering"},
+ {"id":"warm-unclear","title":"Business Analyst","location":"Pune","department":"Engineering"},
+ {"id":"foreign","title":"Software Engineer","location":"London, UK","department":"Engineering"},
+ {"id":"new","title":"Software Engineer","location":"Pune","department":"Engineering"},
+ {"navigation":"Other pages"}]`
+	var broken atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			fmt.Fprintln(w, "User-agent: *\nDisallow: /jobs/")
+		case "/feed":
+			if broken.Load() {
+				fmt.Fprint(w, "{")
+				return
+			}
+			fmt.Fprint(w, list)
+		default:
+			t.Errorf("unexpected %s", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	b := seed.Board{Company: "Lilac", Domain: "lilac.example", Platform: platform.CareerPage, Site: "json", Token: "https://lilac.example/feed", Tenant: "https://lilac.example/careers"}
+	fake := &fakeApply{known: map[string]store.SourceInfo{}}
+	for _, id := range []string{"stored", "warm-unclear", "foreign", "gone"} {
+		fake.known[id] = store.SourceInfo{Stored: true, DescriptionEmpty: true, Title: "Software Engineer", Domains: []string{"software_it"}}
+	}
+	run := func() {
+		_, _ = Run(context.Background(), Options{Client: httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000}), Applier: fake, Out: io.Discard, Seeds: []seed.Board{b}, BaseURL: srv.URL})
+	}
+	run()
+	ids := fake.last.ConfirmedPartialIDs
+	if !fake.last.Truncated || !slices.Contains(fake.last.PresentSourceIDs, "warm-unclear") || len(ids) != 2 || !slices.Contains(ids, "stored") || !slices.Contains(ids, "new") || slices.Contains(fake.last.PresentSourceIDs, "gone") || len(fake.last.ScopeUpdates) != 0 {
+		t.Fatalf("partial confirmation %+v", fake.last)
+	}
+	broken.Store(true)
+	run()
+	if fake.applied != 1 {
+		t.Fatalf("unreadable list applied %d times", fake.applied)
+	}
+}
+
+func TestCareerPageStoredEmptyRefresh(t *testing.T) {
+	for _, site := range []string{"page", "links"} {
+		t.Run(site, func(t *testing.T) {
+			var calls atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/robots.txt":
+					fmt.Fprintln(w, "User-agent: *\nAllow: /")
+				case "/work":
+					if site == "links" {
+						fmt.Fprint(w, `<a href="/jobs/1">Backend Engineer <span>Apply</span></a>`)
+						return
+					}
+					fmt.Fprint(w, `<article><h3>Backend Engineer</h3><p>Location: Pune</p><a href="/jobs/1">Apply</a></article>`)
+				case "/jobs/1":
+					calls.Add(1)
+					fmt.Fprint(w, `<h1>Backend Engineer</h1><p>Location: Pune</p><p>Requirements: Build widgets and maintain backend services in Go and SQL.</p><button>Apply now</button>`)
+				default:
+					t.Errorf("unexpected %s", r.URL.Path)
+				}
+			}))
+			defer srv.Close()
+			b := seed.Board{Company: "Lilac", Domain: "lilac.example", Platform: platform.CareerPage, Site: site, Token: "https://lilac.example/work", IndiaBased: true}
+			fake := &fakeApply{known: map[string]store.SourceInfo{}}
+			for pass, want := range []int32{1, 2, 2} {
+				_, err := Run(context.Background(), Options{Client: httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000, Sleep: func(context.Context, time.Duration) error { return nil }}), Applier: fake, Out: io.Discard, Seeds: []seed.Board{b}, BaseURL: srv.URL})
+				if err != nil || calls.Load() != want || len(fake.last.Postings) != 1 {
+					t.Fatalf("pass %d calls=%d err=%v board=%+v", pass, calls.Load(), err, fake.last)
+				}
+				p := fake.last.Postings[0]
+				if pass < 2 && (!strings.Contains(p.Plain, "widgets") || p.ListSignature == "") {
+					t.Fatalf("pass %d missing detail %+v", pass, p)
+				}
+				fake.known[p.SourceJobID] = store.SourceInfo{Stored: true, DescriptionEmpty: pass == 0, ListSignature: p.ListSignature, Title: p.Title, Domains: p.Domains, ApplyURL: p.ApplyURL, ApplyNorm: p.ApplyNorm, Locations: p.Locations, CountryCodes: p.CountryCodes}
+			}
+		})
 	}
 }

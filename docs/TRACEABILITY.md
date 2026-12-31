@@ -3,6 +3,15 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Missing career JSON descriptions · 2026-12-31
+
+| Requirements | Implementation | Evidence |
+|---|---|---|
+| CR-1, CR-3, CR-7, CR-8 | `platform/careerpage/{json,json_text,json_detail,reader}.go` binds text after list selection and proves one job | `TestJSONMissingBody`, `TestJSONDetailProof`, `TestJSONNoCrossJobProof`, `TestJSONRoleBoundaries`, `TestJSONRepeatedDetail`, `TestJSONCodePage`, `TestJSONGroupedUUID` |
+| CR-1, CR-2, CR-3, CR-7 | `platform/careerpage/{json_detail,json_text}.go` restricts details to seeded origins, stops on refusal and checks nested ownership | `TestJSONRefusedHostStops`, `TestJSONJobObject` |
+| CR-3, CR-5, CR-6, CR-9, CR-17, LJ-11 | `crawl/run.go` confirms identified JSON vacancies with decisive technical titles and refreshes empty stored page bodies | `TestPartialJSONTitleConfirmation`, `TestPartialListConfirmation`, `TestCareerPageStoredEmptyRefresh` |
+| CR-2, CR-3, CR-5, CR-6, CR-9 | `crawl/run.go` and `platform/careerpage/json_detail.go` reuse the employer budget, waiting list, eligibility checks and stored decisions | `TestJSONBudgetAndEmptyCache`, `TestCareerJSONTextRefresh`, [comparison and limits](reports/empty-texts.md) |
+
 ## After the date release · 2026-12-30
 
 | Requirements | Combined behavior | Evidence |

@@ -425,7 +425,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   `tenant`, the public careers page. Leave `wd` blank. Read at most five additional same-origin
   list pages linked from HTML in links mode and at most 40 new or changed details per employer
   per run, including CR-5 location rechecks. Reuse a matching proven list signature
-  unless its location rejection is stale under CR-5. Prefer JobPosting on the detail. Inline
+  unless the stored body is empty or its location rejection is stale under CR-5.
+  For `page` and `links`, retry a matching detail with an empty stored body under
+  the same budget. Inline content is read afresh. Prefer JobPosting on the detail. Inline
   sections end at the next job heading. JSON fields belong to one row. Require a source title,
   duties or requirements and an application route. Take location only from the job, then apply
   CR-5. Use a detail address, row ID or stable title and location hash. A shared landing page
@@ -447,6 +449,30 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   identity, duplicate lookup and links. A storage-only edit follows the existing
   content update path and never establishes a posting or reopening date.
   See [measurements and limits](reports/clean-end.md).
+  **Missing JSON descriptions (CR-1, CR-2, CR-3, CR-6, CR-7, CR-8, CR-9).**
+  Choose the list and identify each vacancy before recovering text. Keep a nonempty
+  body. Otherwise consider one unambiguous text in a description object or a
+  unique long job-related field in the same row. A single job-owned object
+  one level down may provide one known description field, such as `career.content`.
+  Reject competing bodies and conflicting identities. Exclude employer, department,
+  page, form and settings objects and shared copy. Never derive identity, place
+  or publication from this text.
+
+  For remaining India candidates that pass title triage, use a unique detail
+  link or a single item route supported by the list structure. Confine employer
+  reads to the seeded list or careers origin. Off-origin apply links remain
+  application destinations only. Respect robots.txt before reading a detail.
+  Stop optional reads after a refusal under the shared card rules. Require matching job identity
+  or the same title and place. A slug alone is insufficient. Take only the
+  body, retaining list fields and the usual classification and storage rules.
+
+  Share the 40-detail employer budget, host limits, refusal stops, timeout
+  handling and deferred queue with card reads. Retry an unchanged stored empty
+  body unless a completed decision or verified empty response covers this
+  signature. The signature includes the row, target and rules version. Keep
+  failures and deferrals retryable. List presence controls expiry. Preserve
+  existing text and decisions when no new body is proved. Publication reviews
+  do not request these details.
 
   **Career card details (CR-1, CR-2, CR-3, CR-7, CR-8).** In `page` mode the list
   establishes the opening. Preserve its title, listing identity and inline fallback
@@ -1361,8 +1387,14 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   and it does not advance absence.
   At any coverage, a truncated employer list confirms only IDs observed on that list
   that pass the location and tech gates and have nonempty text read now or validly
-  reused. Use the board run time for those IDs. A presence-only ID, a missing or
-  failed required detail and an empty description give no partial confirmation.
+  reused, with the following D-284 exception. For `careerpage` JSON only, a
+  current identified job with an independently decisive technical title may be
+  confirmed without text. Apply this to new and stored jobs. Keep the location,
+  internal-only and exclusion checks. A department, weak title, unresolved decision,
+  missing ID or failed required detail cannot qualify. A refused optional request
+  cannot change a stored decision. Use the board run time for confirmed IDs.
+  Keep duplicate or rejected rows as partial-list evidence. They cannot establish
+  absence, and do not prevent other valid rows from confirming their own presence.
   Never advance misses, close jobs, save a validator or advance the board rules
   version on truncation. Failed reads, challenges and lost country filters confirm
   nothing. Age alone only affects publication (LJ-11). CR-9 still handles confirmed closures.

@@ -33,6 +33,9 @@ type DetailBudget struct {
 }
 
 type Source struct {
+	// JSON filters are evaluated on list facts before spending a slot.
+	Eligible  func(platform.Posting) bool
+	EmptyText func(signature string)
 	// Optional metadata for publication review only, before list deduplication.
 	JSONReview *JSONReview
 	// Known matches the last proven list signature, including cached exclusions.
@@ -92,7 +95,7 @@ func (s Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Boar
 		base := platform.BaseURL(ctx, "https://"+u.Host)
 		c.MinimumHostDelay(base, time.Second)
 		requestCtx := ctx
-		optional := b.Site == "page" && raw != b.Token
+		optional := (b.Site == "page" || b.Site == "json") && raw != b.Token
 		if optional {
 			requestCtx = httpclient.WithCareerDetail(ctx)
 		}
@@ -161,7 +164,16 @@ func (s Source) readContext(ctx context.Context, b platform.Board, get loader) (
 	case "links":
 		return s.links(b, body, get)
 	case "json":
-		out, err = rows(body, b.Tenant, b.Token, s.JSONReview)
+		records := make(map[string]fields)
+		out, err = rows(body, b.Tenant, b.Token, s.JSONReview, records)
+		if err == nil {
+			out = distinct(out)
+			fillListText(out.Postings, records)
+			if s.JSONReview == nil {
+				err = s.enrichJSON(ctx, b, &out, records, get)
+			}
+			return out, err
+		}
 	case "page":
 		out, err = s.inline(ctx, body, b.Token, get)
 	}
