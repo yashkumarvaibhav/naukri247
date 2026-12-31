@@ -92,6 +92,7 @@ func usage() {
   naukri247 folded-jobs --dry-run
   naukri247 hidden-tech status|on|off|preview [--out PATH]
   naukri247 match-judge --python PATH --adapter DIR
+  naukri247 match-judge --url HTTPS_BASE --state DIR [--daily-runs N]
   naukri247 job-vectors --python PATH [--device cpu|cuda] [--limit N] | --check
 
 `, version.Version)
