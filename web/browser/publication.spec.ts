@@ -58,7 +58,7 @@ const jobs = facts.map((publication, index) => ({
   publication, matchPercent: 82, band: "Strong match", reasons: { matchedSkills: ["Java"], missingSkills: [], experience: "1–3 years" },
 }));
 const entries = jobs.map(job => ({ id: job.id, jobId: job.id, title: job.title, company: job.company, location: "Bengaluru",
-  status: "saved", version: 1, publication: job.publication, timeline: [], jobLink: job.applyUrl, description: "Build reliable services.",
+  status: "saved", version: 1, publication: job.publication ?? null, timeline: [], jobLink: job.applyUrl, description: "Build reliable services.",
   closedOn: job.publication ? null : "2026-12-23", keptUntil: job.publication ? null : "2027-06-23",
   appliedOn: null, nextStep: null, nextStepOn: null, suggestNoReply: false }));
 
@@ -131,6 +131,7 @@ for (const theme of ["light", "dark"] as const) {
         }
       }
       if (!fact && (screen === "saved" || screen === "tracked-detail")) {
+        await expect(target).not.toContainText("Not listed here any more");
         await expect(target.locator(".tracker-closed")).toContainText("Closed on 23 Dec 2026");
         await expect(target.locator(".publication")).toHaveText("Date unavailable");
       }

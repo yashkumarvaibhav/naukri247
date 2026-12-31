@@ -355,6 +355,8 @@ test.describe("connected tracker", () => {
 
 test("older saved and applied snapshots and coverage copy", async ({ page, request }, info) => {
   test.skip(process.env.NAUKRI247_ACCOUNT_CI !== "1" || process.env.NAUKRI247_JOBS_DOWN === "1", "Needs the connected API");
+  // Non-technical and age exclusions both return a null publication with no closure.
+  const note = "Not listed here any more. One possible reason: it was posted more than a year ago.";
   const widths = info.project.name === "mobile-360" ? [360] : [768, 1280];
   await isolatedSession(page, request, "older-" + widths[0]);
   await update(page, "/api/tracker/jobs/9002", { action: "save" });
@@ -368,14 +370,14 @@ test("older saved and applied snapshots and coverage copy", async ({ page, reque
     await page.context().addCookies([{ name: "naukri247_theme", value: theme, url: origin }]);
     await page.goto("/tracker");
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-    const notes = context(page).getByText("Not listed here any more");
+    const notes = context(page).getByText(note, { exact: true });
     await expect(notes).toHaveCount(2);
     await expect(context(page)).not.toContainText("Closed on");
     for (const width of widths) {
       await page.setViewportSize({ width, height: 900 });
       for (const status of ["saved", "applied"]) {
         const card = context(page).locator(`[aria-labelledby="tracker-lane-${status}"] .tracker-card`);
-        await expect(card).toContainText("Not listed here any more");
+        await expect(card).toContainText(note);
         await card.scrollIntoViewIfNeeded();
         await capture(page, info, "older-" + status, theme);
       }

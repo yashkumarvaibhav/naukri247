@@ -917,6 +917,17 @@ class AccountIntegrationTest {
         var started = owner.accept(owner.call("PUT", action, Map.of("action", "save")));
         String id = (String) ((Map<?, ?>) started.get("entry")).get("id");
         String entry = "/api/tracker/" + id;
+        sql.execute(
+            "INSERT INTO jobs.publication_holds(job_id,batch_id,reason)"
+                + " VALUES(1930002,'scope-review','Non-technical role')");
+        var reviewed = owner.accept(owner.call("GET", entry, null));
+        assertEquals("saved", reviewed.get("status"));
+        assertEquals("Original job description", reviewed.get("description"));
+        assertNull(reviewed.get("publication"));
+        assertNull(reviewed.get("closedOn"));
+        sql.execute(
+            "UPDATE jobs.publication_holds SET active=false,released_at=now()"
+                + " WHERE job_id=1930002 AND active AND batch_id='scope-review'");
         for (String status : List.of("saved", "applied")) {
           if (status.equals("applied")) {
             owner.accept(owner.call("PUT", action, Map.of("action", "applied")));
