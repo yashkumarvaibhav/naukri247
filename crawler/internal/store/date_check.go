@@ -135,8 +135,13 @@ func loadDates(path string) (dateSnapshot, error) {
 		}
 		if i > 0 {
 			prev := old.Rows[i-1]
-			if prev.ID > r.ID || prev.ID == r.ID && (prev.System >= r.System || prev.Company != r.Company || prev.Day != r.Day || prev.Kind != r.Kind) {
+			if prev.ID > r.ID || prev.ID == r.ID && (prev.System >= r.System || prev.Company != r.Company || prev.Day != r.Day || prev.Kept != r.Kept || prev.Kind != r.Kind) {
 				return old, errors.New("inconsistent date state rows")
+			}
+		}
+		if r.Kept != "" {
+			if _, err = time.Parse(time.DateOnly, r.Kept); err != nil {
+				return old, errors.New("invalid kept posting day")
 			}
 		}
 		if r.Day != "" {
