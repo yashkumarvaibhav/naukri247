@@ -12,8 +12,47 @@ import (
 // and date evidence have been decided. Never walk arbitrary child objects.
 var nonBody = regexp.MustCompile(`company|organisation|organization|employer|about|brand|benefit|policy|privacy|disclaimer|equalopportunity|setting|config|application|template|formfield|question|metadata|url|link|address|location|country|city|office|department|category|title|label|name|slug|code|identifier|id$|email|image|logo|banner|salary|compensation|seo|footer|header`)
 
+var descriptionKeys = []string{"jobdescription", "description", "content", "jd", "details", "desc"}
+
+// Read just one level of role-owned metadata. A prose field inside
+// a company, page, department or application object has a different owner.
+var jobObject = regexp.MustCompile(`^(?:career|job|position|role|opening|vacancy|posting)(?:details?|data|info|information|profile|description)?$`)
+
+func objectBody(f fields) (string, bool) {
+	var only string
+	for key, value := range f {
+		m, ok := value.(map[string]any)
+		if !ok || !jobObject.MatchString(key) {
+			continue
+		}
+		inner := keys(m)
+		if len(inner) != len(m) {
+			return "", false
+		}
+		for _, k := range []string{"id", "jobid", "uuid", "title", "jobtitle"} {
+			if v := directValue(inner[k]); v != "" && v != directValue(f[k]) {
+				return "", false
+			}
+		}
+		for _, k := range descriptionKeys {
+			raw, ok := inner[k].(string)
+			if !ok || isPlaceholder(htmltext.ToText(raw)) || strings.HasPrefix(strings.TrimSpace(raw), "http") {
+				continue
+			}
+			if only != "" {
+				return "", false
+			}
+			only = raw
+		}
+	}
+	return only, true
+}
+
 func jobProse(f fields, repeated map[string]int) string {
-	for _, key := range []string{"jobdescription", "description", "content", "jd", "details", "desc"} {
+	if body, ok := objectBody(f); !ok || body != "" {
+		return body
+	}
+	for _, key := range descriptionKeys {
 		obj, ok := f[key].(map[string]any)
 		if !ok {
 			continue

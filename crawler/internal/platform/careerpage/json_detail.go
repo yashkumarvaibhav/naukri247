@@ -150,7 +150,7 @@ func readJSONText(body []byte, p platform.Posting, list fields) (string, bool) {
 		return "", false
 	}
 	// A missing body field is not proof of an empty ad.
-	for _, k := range []string{"jobdescription", "description", "content", "jd", "details", "desc"} {
+	for _, k := range descriptionKeys {
 		if raw, ok := f[k].(string); ok && !isPlaceholder(htmltext.ToText(raw)) {
 			return raw, true
 		}
