@@ -385,6 +385,17 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   canonical card hop below. Only explicit vacancy-free
   notices count as empty. Unreadable lists fail and incomplete observations cannot confirm absence.
 
+  **Stored career descriptions (CR-7, EX-A5).** For a fresh accepted `careerpage`
+  body only, strip recognized application controls, consent, contact, newsletter,
+  cookie, copyright, navigation, employee quote and general application FAQ blocks
+  at the edges immediately before compression. Keep unrecognized lines, job facts,
+  company information and application instructions. Never split around a middle
+  form or replace the body with fewer than 100 characters or 12 words.
+  Use the original text for reading, admission, extraction, dates, identity,
+  duplicate lookup and links. A storage-only edit follows the existing content
+  update path and never establishes a posting or reopening date.
+  See [measurements and limits](reports/clean-end.md).
+
   **Career card details (CR-1, CR-2, CR-3, CR-7, CR-8).** In `page` mode the list
   establishes the opening. Preserve its title, listing identity and inline fallback
   before enriching it. Reuse an established direct address to distinguish same-title

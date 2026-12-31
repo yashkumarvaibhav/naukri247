@@ -85,6 +85,7 @@ func TestCareerMaterialize(t *testing.T) {
 
 func TestCareerBoundary(t *testing.T) {
 	for _, tail := range []string{
+		"Documents required:\nName *\nEmail *\nPhone *",
 		"Required documents\nName\nEmail\nPhone\nCover Letter",
 		"Name *\nEmail *\nPhone *\nSubmit\nAnalytics",
 		"Upload your CV (by 14 June)\nSubmit",
