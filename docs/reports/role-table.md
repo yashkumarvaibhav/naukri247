@@ -2,6 +2,10 @@
 
 ## Progress
 
+Migration 055 adds a [second judge](second-judge.md) for ordinary jobs. Its packed table
+keeps this unsure return policy and the prior training set for unsure jobs. The measurements
+and single-fit reproduction below describe the earlier release.
+
 - Refit from `7efb2dc5` with 66 hidden-b3 examples. Delivered the table and seed 3 CSV outside Git and replaced both synthetic parity files.
 - Committed the refresh tests before changing the writer. The Go scorer, level fit, database views and schema are unchanged.
 - See [Actions measurements](#actions-measurements) for the refresh cost. Live impact and release remain open.

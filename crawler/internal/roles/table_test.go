@@ -60,6 +60,11 @@ func checkParity(t *testing.T, path string, unsure bool) {
 				t.Fatalf("job %d technical lead mismatch", i)
 			}
 		}
+		if !unsure {
+			if j.Technical == nil || math.Abs(table.JudgeLead(job, j.Text)-*j.Technical) > 1e-8 {
+				t.Fatalf("job %d ordinary technical lead mismatch", i)
+			}
+		}
 		if j.Role == nil || math.Abs(role-*j.Role) > 1e-8 {
 			t.Fatalf("job %d role lead mismatch", i)
 		}
@@ -96,6 +101,11 @@ func checkParity(t *testing.T, path string, unsure bool) {
 		if !(math.Abs(p.Lead-*j.Lead) <= 1e-8) {
 			t.Errorf("job %d lead %g want %g", i, p.Lead, *j.Lead)
 		}
+		// Freeze the 88454c3b decisions independently of regenerated scores.
+		// Its 60 synthetic cases enter at indices 0..29 and retain at 0..44.
+		if unsure && ((p.Lead >= 0.2) != (i < 30) || (p.Lead >= 0.15) != (i < 45)) {
+			t.Errorf("job %d changed the original unsure decision", i)
+		}
 		if reaches := p.Lead >= 0.2; reaches != *j.LeadReaches {
 			t.Errorf("job %d lead_reaches %t want %t", i, reaches, *j.LeadReaches)
 		}
@@ -114,6 +124,18 @@ func TestContract(t *testing.T) {
 	var f file
 	if err := json.Unmarshal(data, &f); err != nil {
 		t.Fatal(err)
+	}
+	if f.Ordinary == nil || len(f.Shared) == 0 {
+		t.Fatal("missing ordinary fit")
+	}
+	order := strings.Join(f.Ordinary.Title, "\n") + "\x00" + strings.Join(f.Ordinary.Skills, "\n")
+	if fmt.Sprintf("%x", sha256.Sum256([]byte(order))) != "b1f601a9b0021ff51a7a9f975206d1201727d522e4bf54010e06f3e0b2146ac3" {
+		t.Fatal("ordinary vocabulary changed")
+	}
+	broken := f
+	broken.Shared = broken.Shared[1:]
+	if _, err := decode(broken); err == nil {
+		t.Fatal("accepted truncated shared vocabulary")
 	}
 	// Pin even vocabulary rows that none of the parity jobs happen to use.
 	// Update only with a reviewed new ordered vocabulary and parity fixture.

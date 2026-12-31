@@ -33,6 +33,8 @@ func main() {
 		os.Exit(2)
 	}
 	switch os.Args[1] {
+	case "second-judge":
+		os.Exit(runSecondJudge(os.Args[2:]))
 	case "old-jobs":
 		os.Exit(runOldJobs(os.Args[2:]))
 	case "date-check":
@@ -81,6 +83,7 @@ func main() {
 
 func usage() {
 	fmt.Fprintf(os.Stderr, `naukri247 %s
+  naukri247 second-judge preview|enable|disable
   naukri247 old-jobs preview|preview-disable|enable|disable
   naukri247 date-check --state FILE [--report FILE]
   naukri247 publication-dates --board-id N [--after-source-id N] [--limit 1..40] [--partial-json] [--apply [--review TOKEN]]
@@ -801,6 +804,39 @@ func runDateCheck(args []string) int {
 	fmt.Println(summary)
 	if dirty {
 		return 3
+	}
+	return 0
+}
+
+func runSecondJudge(args []string) int {
+	if len(args) != 1 {
+		usage()
+		return 2
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	_, s, err := openDBContext(ctx)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "second-judge: database connection failed")
+		return 1
+	}
+	defer s.Close()
+	switch args[0] {
+	case "preview":
+		err = s.PreviewSecondJudge(ctx, os.Stdout)
+	case "enable", "disable":
+		var n int64
+		n, err = s.SetSecondJudge(ctx, args[0] == "enable")
+		if err == nil {
+			fmt.Printf("second-judge %s changed=%d\n", args[0], n)
+		}
+	default:
+		usage()
+		return 2
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "second-judge: operation failed")
+		return 1
 	}
 	return 0
 }

@@ -2434,3 +2434,10 @@ assertions failed after midnight IST. Later workflow steps were skipped.
 | Requirements | Implementation | Verification |
 |---|---|---|
 | EX-30, LJ-1/2/3/9/13/14/15/17, MA-7, TR-1/4 | 054_closed_by_date.sql, OpeningIndex, OutageCatalog, existing 043 matching_current and 051 published_openings | TestClosingMidnight, TestPublicationVisibility, TestPartialBoardClosingEvidence, TestCompanyLadderCost/PostingDateUpgrade, ConfirmationProbe, AccountIntegrationTest, JobsIntegrationTest and MatchingJobsIntegrationTest. [Design, preview, rollback and Actions evidence](reports/closed-by-date.md) |
+
+### CR-6 / MA-13 · [Second judge](reports/second-judge.md)
+
+Migration 055, `store/second_judge.go`, `job_roles.go` and `roles/table.go` implement
+the optional hold. `TestSecondJudge` covers preview, switch, calibration and coexistence.
+`AccountIntegrationTest` checks owner access. `TestLeadParity`, `TestRoleRetentionRefresh`
+and `TestCompanyLadderCost/RoleRefresh/RoleTable40K` cover returns and refresh cost.

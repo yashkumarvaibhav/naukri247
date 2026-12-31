@@ -19,7 +19,7 @@ const oldViewContract = `
 		ORDER BY c.relname,a.attnum)::text
 	FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
 	WHERE c.relnamespace='jobs'::regnamespace AND c.relkind='v'
-	AND c.relname NOT IN ('published_job_dates','job_date_basis','creation_day_counts','creation_clusters','published_openings','posting_age','open_jobs')
+	AND c.relname NOT IN ('published_job_dates','job_date_basis','creation_day_counts','creation_clusters','published_openings','posting_age','open_jobs','judge_candidates')
 	AND NOT (c.relname='published_hold_revision' AND a.attnum=2 AND a.attname='closing_days'
 		AND a.atttypid='jsonb'::regtype AND a.attacl IS NULL)`
 

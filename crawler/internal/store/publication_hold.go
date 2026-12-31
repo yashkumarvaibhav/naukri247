@@ -306,7 +306,7 @@ func requirePublishedRelabels(ctx context.Context, tx pgx.Tx, ids []int64) error
 
 // RollbackPublicationHolds releases holds and restores labels captured at apply.
 func (s *Store) RollbackPublicationHolds(ctx context.Context, batchID string) (HoldResult, error) {
-	if batchID == "automatic-age" || !holdBatchID.MatchString(batchID) {
+	if batchID == "automatic-age" || batchID == "automatic-judge" || !holdBatchID.MatchString(batchID) {
 		return HoldResult{}, errors.New("invalid batch id")
 	}
 	s.applyMu.Lock()
@@ -417,7 +417,7 @@ func appliedAlready(ctx context.Context, tx pgx.Tx, batch string, job HoldJob) (
 	var other string
 	err := tx.QueryRow(ctx, `
 		SELECT batch_id FROM jobs.publication_holds
-		WHERE job_id = $1 AND active AND batch_id <> 'automatic-age'`, job.JobID).Scan(&other)
+		WHERE job_id = $1 AND active AND batch_id NOT IN ('automatic-age','automatic-judge')`, job.JobID).Scan(&other)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -642,7 +642,7 @@ func validateRelabelMetadata(job HoldJob, stored HoldLabels) error {
 }
 
 func validateManifest(m HoldManifest, applying bool) error {
-	if m.BatchID == "automatic-age" || !holdBatchID.MatchString(m.BatchID) {
+	if m.BatchID == "automatic-age" || m.BatchID == "automatic-judge" || !holdBatchID.MatchString(m.BatchID) {
 		return errors.New("invalid batch id")
 	}
 	if applying && len(m.Jobs) == 0 || len(m.Jobs) > MaxPublicationHoldBatch {
