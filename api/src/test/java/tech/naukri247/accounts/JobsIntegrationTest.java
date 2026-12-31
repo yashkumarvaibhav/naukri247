@@ -1532,6 +1532,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
                 "DELETE FROM jobs.job_roles WHERE job_id=9001",
                 "UPDATE jobs.jobs SET tech_unsure=false WHERE id=9001",
                 "UPDATE jobs.browse_state SET built_day=built_day-1",
+                "UPDATE jobs.browse_state SET threshold=threshold+1",
+                "UPDATE jobs.browse_state SET row_count=row_count+1",
                 "DELETE FROM jobs.browse_order WHERE id=9001",
                 "UPDATE jobs.browse_order SET publication_order=0",
                 "TRUNCATE jobs.browse_order",
@@ -1572,7 +1574,21 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         var q = Jobs.query("quartz", null, null, null, null, null, null, null, null);
         var expected = jobs.list(userId, q);
         s.execute("SELECT jobs.prepare_browse()");
-        try (var gate = SqlGate.after("SELECT complete FROM jobs.published_browse_status")) {
+        s.execute("ALTER VIEW jobs.published_browse_status RENAME TO absent_status");
+        try {
+          assertEquals(expected, jobs.list(userId, q));
+        } finally {
+          s.execute("ALTER VIEW jobs.absent_status RENAME TO published_browse_status");
+        }
+        s.execute("REVOKE SELECT (title) ON jobs.published_browse_order FROM naukri247_api");
+        try {
+          assertEquals(expected, jobs.list(userId, q));
+        } finally {
+          s.execute("GRANT SELECT (title) ON jobs.published_browse_order TO naukri247_api");
+        }
+        try (var gate = SqlGate.after("SELECT complete FROM jobs.published_browse_status");
+            var reads = SqlGate.counter("FROM jobs.published_browse_order published_jobs");
+            var fallback = SqlGate.counter("FROM jobs.published_job_dates")) {
           var first = pool.submit(() -> jobs.list(userId, q));
           gate.await(first);
           c.setAutoCommit(false);
@@ -1581,6 +1597,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
           c.commit();
           gate.open();
           assertEquals(expected, first.get());
+          assertEquals(2, reads.seen());
+          assertEquals(0, fallback.seen());
         }
         assertEquals(4, jobs.list(userId, q).total());
         s.execute("SELECT jobs.prepare_browse()");

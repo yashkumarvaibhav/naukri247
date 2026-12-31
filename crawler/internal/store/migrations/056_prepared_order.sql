@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS jobs.browse_order (
 CREATE TABLE IF NOT EXISTS jobs.browse_state (
     singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
     built_day date NOT NULL,
+    threshold integer NOT NULL,
     row_count bigint NOT NULL
 );
 CREATE TABLE IF NOT EXISTS jobs.browse_dirty (writer xid8 PRIMARY KEY);
@@ -35,6 +36,14 @@ CREATE OR REPLACE VIEW jobs.published_browse_status WITH (security_barrier=true)
 SELECT EXISTS (
     SELECT FROM jobs.browse_state
     WHERE built_day=(statement_timestamp() AT TIME ZONE 'Asia/Kolkata')::date
+      AND threshold=jobs.creation_day_threshold()
+      AND has_table_privilege(current_user,'jobs.published_jobs','SELECT')
+      AND NOT EXISTS (
+          SELECT FROM unnest(ARRAY['id','date_kind','date_source','date_value','date_precision',
+              'approximate','first_seen_at','after_first_seen','creation_cluster','effective_posted_at',
+              'posted_within_eligible','freshness_eligible','newness_eligible','date_period']) col(name)
+          WHERE NOT has_column_privilege(current_user,'jobs.published_job_dates',col.name,'SELECT')
+      )
       AND NOT EXISTS (SELECT FROM jobs.browse_dirty)
       AND row_count=(SELECT count(*) FROM jobs.browse_order)
 ) AS complete;
@@ -128,8 +137,8 @@ BEGIN
     FROM cards FULL JOIN dates USING(id);
     GET DIAGNOSTICS built = ROW_COUNT;
     PERFORM set_config('naukri247.broad_candidates',coalesce(prior_mode,''),true);
-    INSERT INTO jobs.browse_state(built_day,row_count)
-    VALUES ((statement_timestamp() AT TIME ZONE 'Asia/Kolkata')::date,built);
+    INSERT INTO jobs.browse_state(built_day,threshold,row_count)
+    VALUES ((statement_timestamp() AT TIME ZONE 'Asia/Kolkata')::date,jobs.creation_day_threshold(),built);
     RETURN true;
 END $$;
 REVOKE ALL ON FUNCTION jobs.prepare_browse() FROM PUBLIC;
