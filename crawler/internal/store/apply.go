@@ -254,7 +254,9 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 			WITH source AS (
 				UPDATE jobs.job_sources SET source_locations=$2 WHERE id=$1 RETURNING job_id
 			), changed AS (
-				UPDATE jobs.jobs SET locations=$3, details=details || '{"city_source":"source"}'::jsonb, updated_at=now()
+				UPDATE jobs.jobs SET locations=$3, updated_at=now(),
+                    details=CASE WHEN work_mode='remote' OR remote_scope<>'' THEN details
+                                 ELSE details || '{"city_source":"source"}'::jsonb END
 				WHERE id IN (SELECT job_id FROM source) RETURNING id
 			)
 			UPDATE jobs.job_search SET city_ids=$4 WHERE job_id IN (SELECT id FROM changed)`,
@@ -645,7 +647,9 @@ func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p P
 	codes := unionStrings(curCodes, p.CountryCodes)
 	var err error
 	fillDesc := bytesEqual(curDescHash, emptyDescHash[:]) && p.HasPlain
-	if len(locs) > 0 {
+	if mode == "remote" || scope != "" {
+		origin = ""
+	} else if len(locs) > 0 {
 		origin = "source"
 	} else if fillDesc {
 		locs, origin = displayLocations(Posting{Title: curTitle, CountryCodes: codes, WorkMode: mode, RemoteScope: scope, LocationUnknown: unknown, HasPlain: true, Plain: p.Plain}, nil)

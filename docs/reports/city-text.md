@@ -100,3 +100,10 @@ The same SHA measured 299.793 µs/job in samples job 163935285621. Commit
 `4ec81e5b` confines the timing assertion to the verbose sample benchmark.
 Correctness remains covered by the race suite. Job 163935285508 passed both
 storage and backfill tests before cancellation.
+
+On `4514732dbc4495a3d95fe5bf922543d9c722f2c4`, [crawler 52950200062, store-2 job 163937822386](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52950200062/job/163937822386)
+failed `TestPresenceCityPreservesPublication` at `location_crawl_test.go:216`.
+An existing remote row gained a details key on a source-only city repair.
+Keep remote evidence in the existing source array and avoid the new details key
+for remote rows. The original assertion is unchanged. All four new storage tests
+passed, and samples job 163937822235 measured 107.385 µs/job.

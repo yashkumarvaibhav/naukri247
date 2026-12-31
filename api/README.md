@@ -188,3 +188,4 @@ The existing locations and city IDs carry these names. The crawler keeps the ori
 `jobs.jobs.details.city_source`. A city alone does not establish country, work mode or
 remote eligibility. The India-employer fallback can still have `location_unknown` set
 after a city is filled. See [the crawler contract](../docs/SPEC.md).
+Remote rows remain outside this enrichment and retain their existing source evidence.

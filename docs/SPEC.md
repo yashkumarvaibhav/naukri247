@@ -897,7 +897,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   work mode, use a complete job location field or explicit role-based statement, then an
   isolated title qualifier. Normalize aliases and deduplicate all cities on a line. Reject
   unresolved alternatives, foreign labels, conflicting city sets and unrelated contexts.
-  Record `details.city_source` as `source`, `text` or `title` for newly written city sets.
+  Record `details.city_source` as `source`, `text` or `title` for newly written non-remote city sets.
   Only canonical locations and search city IDs gain inferred names. They supply no scope,
   identity or work-mode evidence. A source city displaces any inference. Preserve country
   codes and the unknown-location flag. Preview stored published gaps with

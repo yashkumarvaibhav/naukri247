@@ -10,10 +10,13 @@ import (
 // Only the canonical job and search index see these names. Source rows,
 // identity comparisons, and content hashes keep the original city list.
 func displayLocations(p Posting, stored []byte) ([]string, string) {
+	if p.RemoteScope != "" || p.WorkMode == "remote" {
+		return append([]string{}, p.Locations...), "ineligible"
+	}
 	if len(p.Locations) > 0 {
 		return p.Locations, "source"
 	}
-	if p.RemoteScope != "" || p.WorkMode == "remote" || (!slices.Contains(p.CountryCodes, "IN") && !p.LocationUnknown) || filter.ForeignWorksite(p.Title) {
+	if (!slices.Contains(p.CountryCodes, "IN") && !p.LocationUnknown) || filter.ForeignWorksite(p.Title) {
 		return []string{}, "ineligible"
 	}
 	text := p.Plain
@@ -57,7 +60,7 @@ func (c cityWrites) count(reason string) {
 func (c cityWrites) canonicalLocations(p Posting, stored []byte) ([]string, string) {
 	names, reason := displayLocations(p, stored)
 	c.count(reason)
-	if len(names) == 0 {
+	if len(names) == 0 || reason == "ineligible" {
 		reason = ""
 	}
 	return names, string(extract.CityDetails(p.Details, reason))
