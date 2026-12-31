@@ -2,6 +2,7 @@ package store
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 )
 
@@ -162,6 +163,40 @@ func TestCareerForwardBoundary(t *testing.T) {
 	for _, head := range []string{"Name\nPhone\nCustom choice\nSubmit", "Cookie settings\nChoose partners\nAccept all", "Home\nAbout us\nServices\nCareers\nContact us"} {
 		if got := cleanCareerText(head + "\n" + body); got != body {
 			t.Errorf("prefix %q left %q", head, got)
+		}
+	}
+}
+
+func TestCareerDoNotCrossEvidence(t *testing.T) {
+	for _, in := range []string{
+		"Apply Now\nPune · nights\nRole overview\n" + sampleDuties,
+		sampleDuties + "\nName\nEmail\nSubmit\nAbout our company\nWe make educational equipment.",
+		sampleDuties + "\nName\nPhone\nSubmit\nKey skills\nRust\nC++",
+		sampleDuties + "\nName\nEmail\nSubmit\n• Design APIs\n• Document changes",
+		sampleDuties + "\nName\nEmail\nSubmit\nLocation: Surat",
+		sampleDuties + "\nHome\nAbout us\nServices\nCareers\nRole requirements\nJava",
+	} {
+		if got := cleanCareerText(in); got != in {
+			t.Errorf("changed %q to %q", in, got)
+		}
+	}
+}
+
+func TestCareerSeparatedForm(t *testing.T) {
+	company := "About our company\nWe build navigation aids."
+	form := "Apply for this job\nFull name *\nEmail *\nPhone *\nAttach CV\nSubmit\nClose"
+	if got := cleanCareerText(sampleDuties + "\n" + form + "\n" + company); got != sampleDuties+"\n"+company {
+		t.Errorf("unexpected boundary %q", got)
+	}
+	question := "Name *\nEmail *\nCan you work on weekends?\nUpload CV\nSubmit\nClose"
+	in := sampleDuties + "\n" + question + "\n" + company
+	if got := cleanCareerText(in); got != in {
+		t.Errorf("lost screening question %q", got)
+	}
+	for _, fact := range []string{"Email your portfolio by Friday.", "Pay: 15 LPA", "Build resilient systems and operate the production service.", "Subject Go Developer"} {
+		in := sampleDuties + "\nName\nEmail\nSubmit\n" + fact
+		if got := cleanCareerText(in); !strings.Contains(got, fact) {
+			t.Errorf("lost fact %q", fact)
 		}
 	}
 }
