@@ -5,12 +5,42 @@
 Tests only on eaef32c0 in `6b8d24ead1da28d4c1a2a215f8fc206175d798d4`,
 [Actions 52992230386, api / core 164077433385](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52992230386/job/164077433385).
 
+The only failure in 394 tests was `readyBrowseKeepsTheSnapshotAndOrdinaryOnlyRows:1406`.
+With Ready complete and enabled the SQL counter expected one Ready read and observed zero.
+All seven baseline timings passed on this runner. The regression demonstrated here is path
+selection. The test then pauses after the completeness probe, removes a Ready row and deletes
+a second job. The in-flight page must equal the earlier ordinary page. The next call must
+return 44 matches without a Ready read.
+
+After saving the core failure I pushed the fix and force-cancelled the remaining baseline
+workflow when its ordered browser job held the branch queue.
+
+Code `ee2ba2e0153a1808378acb3eda2a7ae2ceb1e239`,
+[Actions 52993339403, api / core 164082563948](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52993339403/job/164082563948).
+All six checks passed, including the four browser variants and browser-ordered. The core suite passed
+394 tests with none skipped. Push an API change on this task branch to run the
+API workflow. See the `fast-list` entries in the core job for full Jobs.list calls including
+the count in `MatchingJobsIntegrationTest.broadReadyPublicationBudget`. The fixture has
+100,000 synthetic jobs. Each call must take less than 1,500 ms. These are single measurements
+on separate Actions runners. The first browse call follows matching tests on the same data,
+so it does not establish cold database latency. No live measurements.
+
+| Search | Total on both | Baseline ms | Ready ms |
+|---|---:|---:|---:|
+| All jobs (first call) | 100,000 | 1100.4 | 572.0 |
+| synthetic engineer | 99,976 | 1303.1 | 706.3 |
+| Fresher | 3 | 765.8 | 565.7 |
+| 1–4 years, exclude unknown | 10,017 | 1106.8 | 572.2 |
+| engineer + software_it + fresher | 2 | 787.0 | 632.0 |
+| software_it + 1–4 years, exclude unknown + full-time | 9,914 | 1086.4 | 561.7 |
+| missing term | 0 | 695.6 | 615.3 |
+
 ## Design
 
 One read-only repeatable-read transaction covers the For you eligibility check, total and page.
 JIT is off only there. Left join date keys to Ready flags. A failed filter stays false.
 Recheck an absent ID (including a past apply-by date) or a null experience bound under a years
-filter by ID on published_jobs. Otherwise, when Ready is off or incomplete, materialize the
+filter by ID on published_jobs. When Ready is off or incomplete, materialize the
 ordinary filtered IDs before joining keys. A concurrent invalidation affects the next snapshot.
 Both paths fetch cards and evidence only for the 21-row window.
 
