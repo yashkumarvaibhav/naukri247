@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
@@ -66,7 +68,7 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	if !b.Valid(platform.SmartRecruiters) || p.SourceJobID == "" {
 		return fmt.Errorf("invalid smartrecruiters detail")
 	}
-	u := platform.BaseURL(ctx, "https://api.smartrecruiters.com") + "/v1/companies/" + b.Token + "/postings/" + p.SourceJobID
+	u := platform.BaseURL(ctx, "https://api.smartrecruiters.com") + postingPath(b.Token, p.SourceJobID)
 	res, err := c.Get(ctx, u, nil)
 	if err != nil {
 		return err
@@ -74,6 +76,42 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	if res.Status != http.StatusOK {
 		return &httpclient.StatusError{Status: res.Status, Path: "/postings/" + p.SourceJobID}
 	}
+	return decodeAd(res.Body, p, false)
+}
+
+func postingPath(token, id string) string { return "/v1/companies/" + token + "/postings/" + id }
+
+var publicPath = regexp.MustCompile(`^/([a-zA-Z0-9_-]+)/([0-9]+)(?:-[^/]*)?/?(?:apply/?)?$`)
+
+// LinkedAd identifies the public ad behind a career list link. Never
+// derive an API host from a supplied URL.
+type LinkedAd struct{ token, id string }
+
+func Linked(raw string) (LinkedAd, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Host != "jobs.smartrecruiters.com" || u.User != nil {
+		return LinkedAd{}, false
+	}
+	m := publicPath.FindStringSubmatch(u.EscapedPath())
+	if m == nil || !(platform.Board{Token: m[1]}).Valid(platform.SmartRecruiters) {
+		return LinkedAd{}, false
+	}
+	return LinkedAd{m[1], m[2]}, true
+}
+
+func (a LinkedAd) URL() string { return "https://api.smartrecruiters.com" + postingPath(a.token, a.id) }
+
+// Text requires an exact response ID and job sections. The normal ATS
+// connector also reads dates and links, which belong to the list here.
+func (a LinkedAd) Text(data []byte) (string, bool) {
+	p := platform.Posting{SourceJobID: a.id}
+	if decodeAd(data, &p, true) != nil {
+		return "", false
+	}
+	return p.DescriptionHTML, true
+}
+
+func decodeAd(data []byte, p *platform.Posting, linked bool) error {
 	var body struct {
 		platform.PublicationAliases
 		ID           platform.FlexID `json:"id"`
@@ -87,8 +125,15 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 			} `json:"sections"`
 		} `json:"jobAd"`
 	}
-	if err := json.Unmarshal(res.Body, &body); err != nil {
+	if err := json.Unmarshal(data, &body); err != nil {
 		return err
+	}
+	if linked {
+		_, jd := body.JobAd.Sections["jobDescription"]
+		_, qual := body.JobAd.Sections["qualifications"]
+		if string(body.ID) != p.SourceJobID || (!jd && !qual) {
+			return platform.ErrInvalidPortal
+		}
 	}
 	if string(body.ID) == p.SourceJobID {
 		p.OfferDate("smartrecruiters.releasedDate", body.ReleasedDate)
@@ -100,6 +145,10 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 			html.WriteString(s.Text)
 			html.WriteString("\n")
 		}
+	}
+	if linked {
+		p.DescriptionHTML = html.String()
+		return nil
 	}
 	if html.Len() == 0 {
 		for _, s := range body.JobAd.Sections {
