@@ -2005,6 +2005,8 @@ Evidence: `docs/reports/branded-emails.md`. Off by default.
 | MA-15 pilot and AS-1b | `MatchJudge.parsePilots`, `enabled`, `JudgeSweep` | `pilotConfigurationIsAllOrNothing`, `judgePrivacyRotationAndVersions`, `AdminOnlyOwnerIntegrationTest` |
 | MA-15 five fact sets, shared 60 slots and invalidation | V013 composite key, `last_used`, `MatchJudge.refill` | `fiveSearchesShareOneBudgetAndEvictOnlyLeastRecentlyUsed`, `judgePrivacyRotationAndVersions`, `drain387InSevenLooksAndEraseOnDeletion` |
 | MA-15 first and later page cost | `MatchingJobs`, `MatchJudge.load` | `measureJudgePages` in the 20,000-job test, 400 answers, 100 moved, page 1 and page 16 |
+| MA-15 remote inference, pause and start budget | `judgeOptions`, `judge.Remote`, `judge/state.go` | `TestJudgeOptions`, `TestRemoteWire`, `TestRemoteReply`, `TestRemoteColdStart`, `TestRemotePause`, `TestRemoteSlowAndDamagedState`, `TestJudgeEmptyAndAccountDeletion` |
+| MA-15 privacy notice 2027-01-01 | `legal.ts`, `render.ts`, `Consent.PRIVACY` | `legal.test.ts`, `profile.test.ts`, `privacy.spec.ts`, `AccountIntegrationTest` |
 | MA-15 GPU and deadline | `Model.GPUReady`, `JudgeRunLimit`, `runMatchJudge` | `TestGPUZeroOnly`, `TestJudgeConsumption` |
 | MA-15, SE-2, SE-4 | `Store.RunJudge`, `internal/judge`, `tools/judge/model.py` | `TestJudgeConsumption`, `TestPipe`, `TestPromptParity` |
 | AL-2, AL-3 | `AlertPublisher.scan` and persisted `judge_until` | `judgeWaitsOnceThenOmitsMovedAndSendsUnanswered` |

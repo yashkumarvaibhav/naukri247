@@ -89,7 +89,10 @@ func (s *Store) RunJudge(ctx context.Context, model JudgeModel, daily int) (int,
 			return saved, err
 		}
 		grades, err := model.Grade(ctx, inputs)
-		if err != nil || len(grades) != len(keys) {
+		if err != nil {
+			return saved, err
+		}
+		if len(grades) != len(keys) {
 			return saved, errors.New("judge failed")
 		}
 		n, err := publishGrades(ctx, db, day, keys, grades)
