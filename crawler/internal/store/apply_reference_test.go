@@ -773,3 +773,11 @@ func (s *Store) oldFingerprinted(ctx context.Context, tx pgx.Tx, company, platfo
 		)`, company, platform, p.SourceJobID, p.RequisitionID, urlHash).Scan(&hit)
 	return hit, err
 }
+
+// Single-job adapter for legacy fixture builders.
+func writeSearch(ctx context.Context, tx pgx.Tx, writes *pgx.Batch, jobID int64, p Posting, locs []string, skillIDs []int32, cities map[string]int16) error {
+	if err := queueSearch(ctx, tx, writes, jobID, p, locs, skillIDs, cities); err != nil {
+		return err
+	}
+	return tx.SendBatch(ctx, writes).Close()
+}

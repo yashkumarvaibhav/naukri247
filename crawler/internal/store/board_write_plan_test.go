@@ -77,3 +77,11 @@ func TestMatchingLookupInserts(t *testing.T) {
 		}
 	}
 }
+
+func (*boardStatsProbe) TraceBatchStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceBatchStartData) context.Context {
+	return ctx
+}
+func (p *boardStatsProbe) TraceBatchQuery(ctx context.Context, c *pgx.Conn, q pgx.TraceBatchQueryData) {
+	p.TraceQueryStart(ctx, c, pgx.TraceQueryStartData{SQL: q.SQL})
+}
+func (*boardStatsProbe) TraceBatchEnd(context.Context, *pgx.Conn, pgx.TraceBatchEndData) {}
