@@ -19,6 +19,24 @@ The first paired run showed a 375.57 ms warm grouped detail despite one membersh
 
 `663f64fbf754ad14d4eabfea262ba07c69f45072` · API [52963044844](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52963044844), core 163981825128. All 396 and packaged tests passed. Final formatting check required reflow of OpeningIndex.java SQL. Applied the artifact. The 500-member detail fell to 19.26 ms vs 0.96 ms and All jobs measured 2536.55 vs 2486.39 ms. Both still exceeded the overhead targets. Use the visibility gates of 048 published_job_dates for ID-only requests and keep the wider published_jobs view for additional browse predicates. Both For you paths met the target. Web 52963044829, crawler 52963044764 and all four connected browser jobs passed.
 
+#### Paired result and final checks
+
+`b32327da49462e519663db8457e44a2951e3cc5e` · [API 52965070252, core 163988686735](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52965070252/job/163988686735). 396 tests and packaged verification passed. The only core failure was the format check on the LATERAL string in OpeningGroups.java. Applied the formatter artifact. All four connected browser jobs and web 52965070258 passed.
+
+The same runner alternated original and revised service calls on 100,000 published jobs with 600 triples, 200 pairs and one group of 500, leaving 98,101 results. The generated descriptions have 36 lines of synthetic engineering duties with varying component numbers, roughly 4.5 KB before gzip. The 500-member page includes the first ten links. Each path expires the copy independently before sample one. Times below are milliseconds, with warm medians from samples 2–5 and differences calculated before rounding.
+
+| Path | Base first | Revised refresh | Base warm | Revised warm | Added warm |
+|---|---:|---:|---:|---:|---:|
+| Single job | 8.20 | 202.56 | 4.30 | 4.20 | -0.10 |
+| 500-member job | 0.61 | 182.77 | 0.65 | 11.39 | 10.73 |
+| All jobs | 1707.25 | 1915.01 | 1691.43 | 1741.05 | 49.62 |
+| For you ready | 1095.56 | 1170.92 | 962.91 | 967.45 | 4.54 |
+| For you ordinary | 1887.73 | 2088.74 | 1865.36 | 1896.99 | 31.63 |
+
+All warm medians met the requested differences on this runner. All jobs had 0.38 ms of headroom. These are service times including database reads, without network, browser rendering or the optional All jobs score overlay. The winning caller still pays for the refresh. A membership change without a catalog stamp can take up to five minutes to regroup. Visibility does not wait for that refresh.
+
+Use `gh api repos/yashkumarvaibhav/naukri247/actions/jobs/163988686735/logs | grep same-openings-` for raw pairs. The final test removes the three temporary baseline classes, keeps all five paths, asserts one view scan across each five calls and keeps the existing calibrated browse and ranking budgets. Check final runs with `gh run list --commit "$(git rev-parse HEAD)"`, and use `gh run watch` with the numeric run ID. Download the final API artifact named `naukri247-for-you-<SHA>` and select `for-you-openings-*.png`. Captures cover both themes at 360 and 1280 pixels, including a saved representative outside the first ten links. No live verification, rerun, PR, merge or release.
+
 ### Original implementation
 
 - Base `19ef7368`. Added a final comparison to the existing isolated Actions 100,000-job suite. After its original measurements, give 500 openings the same employer, title, place and stored description and measure four first pages per path. Keep the existing machine calibration and record the middle-pair median.

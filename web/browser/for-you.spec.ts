@@ -1049,6 +1049,18 @@ test("identical openings stay addressable in both lists and the saved catalog", 
       await page.locator("[data-more-openings]").click();
       await expect(page.locator(".identical-openings a")).toHaveCount(20);
       await shot("saved-more");
+      // A saved representative can be far outside the ten links in the panel.
+      const last = 71692 + shift;
+      const pin = await page.request.put("/api/tracker/jobs/" + last, {
+        headers: { origin: ORIGIN, "x-csrf-token": me.csrf }, data: { action: "save" },
+      });
+      expect(pin.status()).toBe(200);
+      await page.goto("/jobs/" + (71631 + shift) + "?from=%2Fjobs%3Fq%3DCopperline");
+      await expect(page.locator(`[data-opening="${last}"]`)).toHaveCount(0);
+      await expect(page.locator('.cards .card[aria-current="page"]')).toHaveAttribute("href",
+        new RegExp("^/jobs/" + last + "[?]"));
+      await expect(page.locator("[data-outside-results]")).toHaveCount(0);
+      await shot("saved-pinned");
     } finally {
       await fixture("clear");
     }

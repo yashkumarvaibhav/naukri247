@@ -1981,44 +1981,42 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
              "workModes":[],"remoteIndia":false,"showMore":true}
             """);
     var all = Jobs.query(null, null, null, null, null, null, null, null, null);
-    var base = new BaseJobs(accounts, jobs.read.getDataSource());
-    var oldQuery = BaseJobs.query(null, null, null, null, null, null, null, null, null);
-    var reader =
-        new BaseMatchingJobsRead(base, catalog, vectors, matchingRead.labels, matchingRead.judge);
-    var old = new BaseMatchingJobs(base, profiles, catalog, scorer, reader, searches);
+    var timing = SearchTiming.measure(db, "same-openings");
     for (String mode : List.of("single", "group", "browse", "on", "off")) {
       matchingRead.configureReady(mode.equals("on") ? "on" : "off");
-      reader.configureReady(mode.equals("on") ? "on" : "off");
-      String slug = mode.equals("group") ? "100002" : "103000";
       clock.advance(Duration.ofMinutes(6));
+      var times = new ArrayList<Double>();
       try (var reads = SqlGate.counter("FROM jobs.published_openings")) {
-        var before = new ArrayList<Double>();
-        var after = new ArrayList<Double>();
-        for (int i = 0; i < 10; i++) {
-          boolean control = i % 4 == 0 || i % 4 == 3;
+        for (int i = 0; i < 5; i++) {
           long start = System.nanoTime();
-          if (control) {
-            switch (mode) {
-              case "single", "group" -> base.job(user, slug);
-              case "browse" -> assertEquals(100_000, base.list(user, oldQuery).total());
-              default -> assertEquals(100_000, old.search(user, filters, null).snapshotCount());
+          switch (mode) {
+            case "single" -> assertFalse(jobs.job(user, "103000").containsKey("openings"));
+            case "group" -> assertEquals(500, jobs.job(user, "100002").get("openingCount"));
+            case "browse" -> {
+              var page = jobs.list(user, all);
+              assertEquals(98_101, page.total());
+              assertEquals(100_000, page.openingTotal());
+              assertEquals(Jobs.PAGE, page.rows().size());
             }
-          } else {
-            switch (mode) {
-              case "single" -> assertFalse(jobs.job(user, slug).containsKey("openings"));
-              case "group" -> assertEquals(500, jobs.job(user, slug).get("openingCount"));
-              case "browse" -> assertEquals(98_101, jobs.list(user, all).total());
-              default ->
-                  assertEquals(98_101, matchingJobs.search(user, filters, null).snapshotCount());
+            default -> {
+              var page = matchingJobs.search(user, filters, null);
+              assertEquals(98_101, page.snapshotCount());
+              assertEquals(100_000, page.openingTotal());
+              assertEquals(Jobs.PAGE, page.jobs().size());
             }
           }
-          (control ? before : after).add((System.nanoTime() - start) / 1e6);
+          times.add((System.nanoTime() - start) / 1e6);
+          assertEquals(1, reads.seen());
         }
-        System.out.println("same-openings-" + mode + " base=" + before + " current=" + after);
-        assertEquals(1, reads.seen());
       }
+      var sorted = times.stream().skip(1).sorted().toList();
+      double median = (sorted.get(1) + sorted.get(2)) / 2.0;
+      String name = "same-openings-" + mode;
+      System.out.println(name + " refresh_ms=" + times.getFirst() + " warm_median_ms=" + median);
+      if (mode.equals("single") || mode.equals("group")) continue;
+      int limit = mode.equals("on") ? 2000 : mode.equals("off") ? 3600 : 3000;
+      budgets.add(() -> timing.check(name, times, median, limit, mode.equals("on")));
     }
-    old.stopBrowseScoring();
   }
 
   private void measureBroadReady(long user, BroadConfirmation confirmation, int existing)

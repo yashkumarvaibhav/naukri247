@@ -44,6 +44,8 @@ func TestPublicOpeningMembership(t *testing.T) {
 	check(2, 4)
 	cutoverExec(t, s, "UPDATE jobs.jobs SET title='C# Developer' WHERE id=1 OR id=4")
 	check(1, 4)
+	cutoverExec(t, s, "UPDATE jobs.jobs SET title='C+ Developer' WHERE id=1")
+	check()
 	cutoverExec(t, s, `UPDATE jobs.jobs SET title=CASE id WHEN 1 THEN 'Senior Engineer - X'
 		ELSE 'Senior Engineer, X' END`)
 	check(1, 2, 4)

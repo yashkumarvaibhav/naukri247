@@ -40,9 +40,7 @@ final class OpeningGroups {
               ? "id FROM jobs.published_job_dates"
               : "* FROM jobs.published_jobs";
       published =
-          " CROSS JOIN LATERAL (SELECT "
-              + source
-              + " WHERE id=m.member_id LIMIT 1) published_jobs";
+          " CROSS JOIN LATERAL (SELECT " + source + " WHERE id=m.member_id LIMIT 1) published_jobs";
     }
     String sql =
         "SELECT member_id FROM unnest(?::bigint[]) WITH ORDINALITY m(member_id,ord)"
