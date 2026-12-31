@@ -22,7 +22,7 @@ func TestSecondJudge(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	exec("INSERT INTO jobs.judge_lines VALUES ('fixture','jd_role',-0.8,-0.7)")
+	exec("INSERT INTO jobs.judge_lines VALUES ('fixture','jd_role',-0.8,-0.7,-0.04),('fixture','title_role:strong',-0.9,-0.85,-0.04)")
 	defer exec("DELETE FROM jobs.judge_lines WHERE table_version='fixture'")
 	defer switchTo(false)
 	requireWriterState(t, s, "SELECT NOT judge_enabled FROM jobs.publication_hold_state")
@@ -31,8 +31,8 @@ func TestSecondJudge(t *testing.T) {
 		UPDATE jobs.jobs SET details=jsonb_set(coalesce(details,'{}'),'{role_evidence}','{"reason":"jd_role"}');
 		UPDATE jobs.job_vectors SET model='BAAI/bge-small-en-v1.5',recipe='r1',
 			text_chars=CASE WHEN job_id=2 THEN 0 ELSE 250 END;
-		INSERT INTO jobs.job_roles(job_id,best,gap,table_version,lead)
-			SELECT id,'none',1,'fixture',CASE WHEN id=3 THEN -0.01 ELSE -1 END FROM jobs.jobs`)
+		INSERT INTO jobs.job_roles(job_id,best,gap,table_version,judge_body,lead)
+			SELECT id,'none',1,'fixture',-0.1,CASE WHEN id=3 THEN -0.01 ELSE -1 END FROM jobs.jobs`)
 	var preview bytes.Buffer
 	if err := s.PreviewSecondJudge(ctx, &preview); err != nil || strings.Count(preview.String(), "\n") != 2 ||
 		!strings.Contains(preview.String(), "Acme") || !strings.Contains(preview.String(), "jd_role") {
@@ -42,17 +42,29 @@ func TestSecondJudge(t *testing.T) {
 	switchTo(true)
 	switchTo(true)
 	requireWriterState(t, s, "SELECT count(*)=2 AND min(id)=2 FROM jobs.published_jobs")
+	exec("UPDATE jobs.job_roles SET judge_body=NULL WHERE job_id=1")
+	requireWriterState(t, s, "SELECT count(*)=3 FROM jobs.published_jobs")
+	exec("UPDATE jobs.job_roles SET judge_body=-0.04,lead=-0.8 WHERE job_id=1")
+	requireWriterState(t, s, "SELECT count(*)=2 FROM jobs.published_jobs")
 	exec("UPDATE jobs.job_roles SET lead=-0.75 WHERE job_id=1")
 	requireWriterState(t, s, "SELECT count(*)=2 FROM jobs.published_jobs")
 	exec("UPDATE jobs.job_roles SET best='backend',labels=ARRAY['backend'],lead=0.5 WHERE job_id=1")
 	requireWriterState(t, s, "SELECT count(*)=3 FROM jobs.published_jobs")
 	exec("UPDATE jobs.job_roles SET best='none',labels=NULL,lead=-1 WHERE job_id=1")
 	requireWriterState(t, s, "SELECT count(*)=2 FROM jobs.published_jobs")
+	exec(`UPDATE jobs.jobs SET details='{"role_evidence":{"reason":"title_role","evidence_strength":"supporting"}}' WHERE id=1`)
+	requireWriterState(t, s, "SELECT count(*)=3 FROM jobs.published_jobs")
+	exec(`UPDATE jobs.jobs SET details='{"role_evidence":{"reason":"title_role","evidence_strength":"strong"}}' WHERE id=1`)
+	requireWriterState(t, s, "SELECT count(*)=2 FROM jobs.published_jobs")
 	exec("UPDATE jobs.job_vectors SET vector=NULL WHERE job_id=1")
 	requireWriterState(t, s, "SELECT count(*)=3 FROM jobs.published_jobs")
 	exec(`UPDATE jobs.job_roles SET lead=-1 WHERE job_id=3;
 		INSERT INTO jobs.publication_holds(job_id,batch_id,reason) VALUES (3,'review','manual review')`)
 	requireWriterState(t, s, "SELECT count(*)=2 FROM jobs.publication_holds WHERE active")
+	if _, err := s.RefreshRoles(ctx, hiddenModel, "r1"); err != nil {
+		t.Fatal(err)
+	}
+	requireWriterState(t, s, "SELECT table_version<>'fixture' FROM jobs.job_roles WHERE job_id=3")
 	switchTo(false)
 	requireWriterState(t, s, "SELECT count(*)=1 AND min(batch_id)='review' FROM jobs.publication_holds WHERE active")
 }

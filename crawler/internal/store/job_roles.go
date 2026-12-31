@@ -35,6 +35,7 @@ type roleChange struct {
 	id, revision int64
 	xmin         string
 	level        float64
+	body         *float64
 	roles.Prediction
 }
 
@@ -137,6 +138,7 @@ func (s *Store) refreshRoles(ctx context.Context, model, recipe string, t *roles
 		}
 	}
 	var changes []roleChange
+	candidates := make(map[int64]int)
 	batch := make([]input, 0, 256)
 	for {
 		batch = batch[:0]
@@ -177,12 +179,22 @@ func (s *Store) refreshRoles(ctx context.Context, model, recipe string, t *roles
 			c := r.change
 			c.Lead = storedRoleLead(r.features.UnsureText, r.old.Lead, c.Lead)
 			if r.oldLevel != c.level || r.version != t.Version || r.old.Best != c.Best || r.old.Gap != c.Gap || r.old.Lead != c.Lead || !slices.Equal(r.old.Labels, c.Labels) {
+				if r.features.UnsureText == nil && c.Best == "none" && c.Lead <= -0.39 {
+					candidates[c.id] = len(changes)
+				}
 				changes = append(changes, c)
 			}
 		}
 	}
 	if len(changes) == 0 {
 		return 0, nil
+	}
+	// Read descriptions only for changed ordinary predictions that can
+	// reach a retention line. saveRoles rechecks xmin and vector revision.
+	if len(candidates) > 0 {
+		if err := s.judgeBodies(ctx, t, candidates, changes); err != nil {
+			return 0, err
+		}
 	}
 	written, err := s.saveRoles(ctx, t.Version, changes)
 	if err == nil && written > 0 {
@@ -191,13 +203,47 @@ func (s *Store) refreshRoles(ctx context.Context, model, recipe string, t *roles
 	return written, err
 }
 
+func (s *Store) judgeBodies(ctx context.Context, t *roles.Table, candidates map[int64]int, changes []roleChange) error {
+	ids := make([]int64, 0, len(candidates))
+	for id := range candidates {
+		ids = append(ids, id)
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT j.id,j.description,v.vector FROM jobs.jobs j JOIN jobs.job_vectors v ON v.job_id=j.id
+		WHERE j.id=ANY($1) AND v.vector IS NOT NULL AND v.text_chars>=200`, ids)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var packed, vector []byte
+		if err := rows.Scan(&id, &packed, &vector); err != nil {
+			return err
+		}
+		text, err := readDescription(packed)
+		if err != nil || strings.TrimSpace(text) == "" {
+			continue
+		}
+		job, err := roles.Prepare(vector, "", nil)
+		if err != nil {
+			return err
+		}
+		body := t.JudgeLead(job, text)
+		changes[candidates[id]].body = &body
+	}
+	return rows.Err()
+}
+
 func (s *Store) saveRoles(ctx context.Context, version string, changes []roleChange) (int, error) {
 	ids, revisions := make([]int64, len(changes)), make([]int64, len(changes))
 	xmins, labels, best := make([]string, len(changes)), make([]string, len(changes)), make([]string, len(changes))
 	gaps, levels := make([]float64, len(changes)), make([]float64, len(changes))
 	leads := make([]float64, len(changes))
+	bodies := make([]*float64, len(changes))
 	for i, c := range changes {
 		leads[i] = c.Lead
+		bodies[i] = c.body
 		levels[i] = c.level
 		ids[i], revisions[i], xmins[i] = c.id, c.revision, c.xmin
 		labels[i], best[i], gaps[i] = strings.Join(c.Labels, ","), c.Best, c.Gap
@@ -214,18 +260,18 @@ func (s *Store) saveRoles(ctx context.Context, version string, changes []roleCha
 		return 0, err
 	}
 	tag, err := tx.Exec(ctx, `
-		INSERT INTO jobs.job_roles AS r (job_id, labels, best, gap, table_version, job_level, lead)
-		SELECT j.id, string_to_array(nullif(n.labels, ''), ','), n.best, n.gap, $1, n.level, n.lead
-		FROM unnest($2::bigint[], $3::bigint[], $4::text[], $5::text[], $6::text[], $7::float8[], $8::float8[], $9::float8[])
-		    AS n(id, revision, stamp, labels, best, gap, level, lead)
+		INSERT INTO jobs.job_roles AS r (job_id, labels, best, gap, table_version, job_level, lead, judge_body)
+		SELECT j.id, string_to_array(nullif(n.labels, ''), ','), n.best, n.gap, $1, n.level, n.lead, n.body
+		FROM unnest($2::bigint[], $3::bigint[], $4::text[], $5::text[], $6::text[], $7::float8[], $8::float8[], $9::float8[], $10::float8[])
+		    AS n(id, revision, stamp, labels, best, gap, level, lead, body)
 		JOIN jobs.jobs j ON j.id = n.id AND j.xmin::text = n.stamp
 		JOIN jobs.job_vectors v ON v.job_id = n.id AND v.revision = n.revision AND v.vector IS NOT NULL
 		ON CONFLICT (job_id) DO UPDATE
 		SET labels = excluded.labels, best = excluded.best,
-		    gap = excluded.gap, table_version = excluded.table_version, job_level = excluded.job_level, lead = excluded.lead
-		WHERE (r.labels, r.best, r.gap, r.table_version, r.job_level, r.lead) IS DISTINCT FROM
-		      (excluded.labels, excluded.best, excluded.gap, excluded.table_version, excluded.job_level, excluded.lead)`,
-		version, ids, revisions, xmins, labels, best, gaps, levels, leads)
+		    gap = excluded.gap, table_version = excluded.table_version, job_level = excluded.job_level, lead = excluded.lead, judge_body = excluded.judge_body
+		WHERE (r.labels, r.best, r.gap, r.table_version, r.job_level, r.lead, r.judge_body) IS DISTINCT FROM
+		      (excluded.labels, excluded.best, excluded.gap, excluded.table_version, excluded.job_level, excluded.lead, excluded.judge_body)`,
+		version, ids, revisions, xmins, labels, best, gaps, levels, leads, bodies)
 	if err != nil {
 		return 0, err
 	}

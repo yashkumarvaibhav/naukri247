@@ -11,6 +11,8 @@ DROP INDEX jobs.publication_holds_one_active;
 CREATE UNIQUE INDEX publication_holds_one_active ON jobs.publication_holds
     (job_id, (batch_id='automatic-age'), (batch_id='automatic-judge')) WHERE active;
 
+ALTER TABLE jobs.job_roles ADD COLUMN IF NOT EXISTS judge_body double precision;
+
 -- A missing calibration always leaves the job alone. Bind lines to the exact
 -- fitted bytes so a writer using a different table cannot silently apply them.
 CREATE TABLE IF NOT EXISTS jobs.judge_lines (
@@ -18,9 +20,16 @@ CREATE TABLE IF NOT EXISTS jobs.judge_lines (
     reason text NOT NULL,
     enter_at double precision NOT NULL,
     retain_at double precision NOT NULL CHECK (retain_at < 0 AND retain_at >= enter_at),
+    max_body double precision NOT NULL,
     PRIMARY KEY (table_version,reason)
 );
 REVOKE ALL ON jobs.judge_lines FROM PUBLIC;
+
+-- The body lead is 0.01 + logit/10. See docs/reports/second-judge.md.
+INSERT INTO jobs.judge_lines(table_version,reason,enter_at,retain_at,max_body)
+SELECT 'f6d330ad299076ff7e0e8fe7860b63929944239f1bdc673ab33ce0d952f0aecd', lines.*
+FROM (VALUES ('jd_role',-0.40,-0.39,-0.04), ('title_role:strong',-0.50,-0.49,0.06)) AS lines
+ON CONFLICT DO NOTHING;
 
 CREATE OR REPLACE VIEW jobs.judge_candidates AS
 SELECT j.id, l.reason, r.lead, r.lead <= l.enter_at AS entering
@@ -29,9 +38,10 @@ JOIN jobs.jobs j ON j.id=r.job_id
 JOIN jobs.job_vectors v ON v.job_id=j.id
 JOIN jobs.judge_lines l ON l.table_version=r.table_version AND l.reason=CASE
     WHEN j.details #>> '{role_evidence,reason}'='title_role'
-        THEN 'title_role:' || (j.details #>> '{role_evidence,strength}')
+        THEN 'title_role:' || (j.details #>> '{role_evidence,evidence_strength}')
     ELSE coalesce(nullif(j.details #>> '{role_evidence,reason}',''),'missing') END
 WHERE NOT j.tech_unsure AND r.best='none' AND r.lead <= l.retain_at
+  AND r.judge_body <= l.max_body
   AND v.model='BAAI/bge-small-en-v1.5' AND v.recipe='r1'
   AND v.vector IS NOT NULL AND v.text_chars>=200 AND octet_length(j.description)>0
   AND v.text_hash=jobs.job_text_hash(j.title,j.description_hash);
@@ -90,8 +100,14 @@ BEGIN
     RETURN NULL;
 END $$;
 REVOKE ALL ON FUNCTION jobs.check_judge() FROM PUBLIC;
-CREATE OR REPLACE TRIGGER judge_role AFTER INSERT OR UPDATE OR DELETE ON jobs.job_roles
-FOR EACH ROW EXECUTE FUNCTION jobs.check_judge();
+-- Avoid invoking PL/pgSQL on the bulk of the 40K refresh.
+CREATE OR REPLACE TRIGGER judge_insert AFTER INSERT ON jobs.job_roles
+FOR EACH ROW WHEN (NEW.judge_body IS NOT NULL) EXECUTE FUNCTION jobs.check_judge();
+CREATE OR REPLACE TRIGGER judge_update AFTER UPDATE ON jobs.job_roles
+FOR EACH ROW WHEN (OLD.judge_body IS NOT NULL OR NEW.judge_body IS NOT NULL)
+EXECUTE FUNCTION jobs.check_judge();
+CREATE OR REPLACE TRIGGER judge_delete AFTER DELETE ON jobs.job_roles
+FOR EACH ROW WHEN (OLD.judge_body IS NOT NULL) EXECUTE FUNCTION jobs.check_judge();
 CREATE OR REPLACE TRIGGER judge_evidence AFTER UPDATE ON jobs.jobs FOR EACH ROW
 WHEN (OLD.tech_unsure IS DISTINCT FROM NEW.tech_unsure OR
       OLD.details->'role_evidence' IS DISTINCT FROM NEW.details->'role_evidence' OR
