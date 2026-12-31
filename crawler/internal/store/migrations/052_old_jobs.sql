@@ -2,18 +2,20 @@
 -- of the automatic slot. All existing active-hold readers see both.
 SET LOCAL lock_timeout = '2s';
 DO $$ BEGIN
-    IF EXISTS (SELECT FROM jobs.publication_holds WHERE batch_id='automatic-age') THEN
+    IF NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid='jobs.publication_hold_state'::regclass
+                   AND attname='age_enabled' AND NOT attisdropped)
+       AND EXISTS (SELECT FROM jobs.publication_holds WHERE batch_id='automatic-age') THEN
         RAISE EXCEPTION 'automatic-age batch already exists';
     END IF;
 END $$;
-ALTER TABLE jobs.publication_hold_state ADD COLUMN age_enabled boolean NOT NULL DEFAULT false;
+ALTER TABLE jobs.publication_hold_state ADD COLUMN IF NOT EXISTS age_enabled boolean NOT NULL DEFAULT false;
 DROP INDEX jobs.publication_holds_one_active;
 CREATE UNIQUE INDEX publication_holds_one_active ON jobs.publication_holds
     (job_id, (batch_id='automatic-age')) WHERE active;
 
 -- 048 binds live and legacy evidence in job_date_basis. observed.go stores
 -- the upper day for N days/weeks ago (observation minus N whole units).
-CREATE FUNCTION jobs.latest_posting_day(stamp timestamptz, seen timestamptz, fact jsonb)
+CREATE OR REPLACE FUNCTION jobs.latest_posting_day(stamp timestamptz, seen timestamptz, fact jsonb)
 RETURNS date LANGUAGE plpgsql STABLE PARALLEL SAFE SET search_path=pg_catalog AS $$
 DECLARE
     kind text := coalesce(fact->>'kind','posted');
@@ -48,12 +50,12 @@ BEGIN
     RETURN NULL;
 END $$;
 
-CREATE FUNCTION jobs.posting_is_old(latest date, clock_at timestamptz)
+CREATE OR REPLACE FUNCTION jobs.posting_is_old(latest date, clock_at timestamptz)
 RETURNS boolean LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
     SELECT coalesce(latest < (clock_at AT TIME ZONE 'Asia/Kolkata')::date - 365,false)
 $$;
 
-CREATE VIEW jobs.posting_age AS
+CREATE OR REPLACE VIEW jobs.posting_age AS
 SELECT id,jobs.latest_posting_day(posted_at,first_seen_at,date_fact) AS latest,
        coalesce(date_fact->>'precision','unknown') AS precision
 FROM jobs.job_date_basis;
@@ -61,7 +63,7 @@ FROM jobs.job_date_basis;
 -- NULL target is the clock sweep. Keep the single-ID plan keyed even after
 -- repeated executions. Separate statements let 043 see each committed change
 -- inside the transaction, including a still-active reviewer hold.
-CREATE FUNCTION jobs.sync_posting_age(target bigint) RETURNS bigint
+CREATE OR REPLACE FUNCTION jobs.sync_posting_age(target bigint) RETURNS bigint
 LANGUAGE plpgsql SET search_path=pg_catalog SET plan_cache_mode=force_custom_plan AS $$
 DECLARE
     enabled boolean;
@@ -94,7 +96,7 @@ REVOKE ALL ON FUNCTION jobs.sync_posting_age(bigint) FROM PUBLIC;
 
 -- Run after capture_legacy_job. Source-only evidence can independently
 -- reclassify an inherited stamp. Never acquire the crawler lock in a trigger.
-CREATE FUNCTION jobs.check_posting_age() RETURNS trigger
+CREATE OR REPLACE FUNCTION jobs.check_posting_age() RETURNS trigger
 LANGUAGE plpgsql SET search_path=pg_catalog AS $$
 DECLARE
     target bigint;
@@ -118,12 +120,12 @@ BEGIN
     RETURN NULL;
 END $$;
 REVOKE ALL ON FUNCTION jobs.check_posting_age() FROM PUBLIC;
-CREATE TRIGGER check_age_insert AFTER INSERT ON jobs.jobs FOR EACH ROW
+CREATE OR REPLACE TRIGGER check_age_insert AFTER INSERT ON jobs.jobs FOR EACH ROW
 WHEN (NEW.posted_at IS NOT NULL OR NEW.date_fact IS NOT NULL) EXECUTE FUNCTION jobs.check_posting_age();
-CREATE TRIGGER check_age_update AFTER UPDATE ON jobs.jobs FOR EACH ROW
+CREATE OR REPLACE TRIGGER check_age_update AFTER UPDATE ON jobs.jobs FOR EACH ROW
 WHEN ((OLD.posted_at,OLD.date_fact,OLD.company_id,OLD.first_seen_at) IS DISTINCT FROM
       (NEW.posted_at,NEW.date_fact,NEW.company_id,NEW.first_seen_at)) EXECUTE FUNCTION jobs.check_posting_age();
-CREATE TRIGGER check_age_legacy AFTER INSERT OR UPDATE OR DELETE ON jobs.legacy_job_dates
+CREATE OR REPLACE TRIGGER check_age_legacy AFTER INSERT OR UPDATE OR DELETE ON jobs.legacy_job_dates
 FOR EACH ROW EXECUTE FUNCTION jobs.check_posting_age();
 REVOKE ALL ON FUNCTION jobs.latest_posting_day(timestamptz,timestamptz,jsonb),
     jobs.posting_is_old(date,timestamptz) FROM PUBLIC;

@@ -367,13 +367,16 @@ test("older saved and applied snapshots and coverage copy", async ({ page, reque
   for (const theme of ["light", "dark"]) {
     await page.context().addCookies([{ name: "naukri247_theme", value: theme, url: origin }]);
     await page.goto("/tracker");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     const notes = context(page).getByText("Not listed here any more");
     await expect(notes).toHaveCount(2);
     await expect(context(page)).not.toContainText("Closed on");
     for (const width of widths) {
       await page.setViewportSize({ width, height: 900 });
-      for (const [i, status] of ["saved", "applied"].entries()) {
-        await notes.nth(i).scrollIntoViewIfNeeded();
+      for (const status of ["saved", "applied"]) {
+        const card = context(page).locator(`[aria-labelledby="tracker-lane-${status}"] .tracker-card`);
+        await expect(card).toContainText("Not listed here any more");
+        await card.scrollIntoViewIfNeeded();
         await capture(page, info, "older-" + status, theme);
       }
     }
