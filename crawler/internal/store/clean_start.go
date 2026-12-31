@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"regexp"
 	"slices"
 	"strings"
@@ -14,10 +15,8 @@ const (
 )
 
 var (
-	startNotice = regexp.MustCompile(`(?i)(?:\brecruitment system\b|\bapplication portal\b|\bunder maintenance\b|\boutage\b|\brecruitment scam\b|\bscam alert\b|\bfraud alert\b|\bnever charges? (?:a )?fee\b|\bimportant (?:notice|update) for applicants\b|\bapplicant notice\b|\bhiring notice\b|\btechnical issues?\b|\b(?:important |applicant |hiring |recruitment )?notice\s*[:–—-]\s*(?:our|the|all|applicants|candidates|interviews|applications|this)\b)`)
-	startMeta   = regexp.MustCompile(`(?i)(?:₹|\b(?:posted(?: on| date)?|date posted|published(?: on)?|closing date|last date)\s*[:–—-]|\b(?:apply (?:by|before|until)|deadline)\b|\b(?:job|req(?:uisition)?|ref(?:erence)?|position|role|vacancy|opening)\s*(?:id|no\.?|number|code|#)\s*[:–—-]?\s*[A-Za-z0-9]|\bREQ[-_]\d+|\b(?:lpa|ctc|stipend|salary|compensation|per month|per annum)\b|\b(?:night|day|evening|morning|rotational|us|uk|graveyard)\s+shifts?\b|\bshifts?\s*[:–—-]|\bwalk[ -]?in\b|\b(?:job|work|office)\s+locations?\s*[:–—-]|\blocations?\s*[:–—-]\s*\S|\bexperience\s*[:–—-]\s*\d|\b\d+\+?\s*(?:years?|yrs?)\s+(?:of\s+)?exp(?:erience)?\b|\b(?:full[- ]?time|part[- ]?time|hybrid|remote|on[- ]?site|onsite)\s+(?:role|position|job|work)\b|\bequal opportunity\b|\bpaid leave\b|\bmedical insurance\b|\bresponsibilities\b|\bqualifications\b|\brequirements\b|\bjob description\b|\babout the role\b|\byou will\b|\bwe are looking for\b|\brequired skills\b)`)
-	startIntro  = regexp.MustCompile(`(?i)\b(?:founded in (?:19|20)\d\d|about (?:our company|the company)|our company\b|our engineering team\b|we (?:build|develop)\b|we are (?:a |an |the )?(?:(?:fast[- ]growing|leading|global|innovative|product|software|technology|tech|it|saas|cloud|fintech|engineering|consulting|ai|data|digital|enterprise)[ -]+){1,4}(?:company|firm|startup|organization|organisation|platform|provider|team)\b|is (?:a |an )?(?:(?:fast[- ]growing|leading|global|innovative|product|software|technology|tech|it|saas|cloud|fintech|engineering|consulting|ai|data|digital|enterprise)[ -]+){1,4}(?:company|firm|startup|organization|organisation|platform|provider)\b)`)
-	startApply  = regexp.MustCompile(`(?i)\b(?:(?:send|email|mail|share|submit|upload|attach)\s+(?:your\s+|a\s+|the\s+)?(?:cv|r[eé]sum[eé]|application|portfolio)\s+(?:to|at|by|before|with)\b|\bapply\s+(?:at|to)\s+\S+@|\b(?:hr|jobs|careers|recruitment|recruiting|talent|hiring|resume)@[a-z0-9.-]+\.[a-z]{2,}|\b(?:to apply|how to apply|shortlisted candidates)\b)`)
+	// Non-(?i) patterns matched against asciiLowerBytes so RE2 runs without Unicode case-folding.
+	protectedRe = regexp.MustCompile(`₹|\b(?:recruitment system|application portal|under maintenance|outage|recruitment scam|scam alert|fraud alert|never charges? a fee|important (?:notice|update) for applicants|applicant notice|hiring notice|technical issues?|apply (?:by|before|until)|deadline|req[-_]\d|lpa|ctc|stipend|salary|compensation|per month|per annum|(?:night|day|evening|morning|rotational|us|uk|graveyard)\s+shifts?|walk[ -]?in|\d+\+?\s*(?:years?|yrs?)\s+(?:of\s+)?exp|(?:full[- ]?time|part[- ]?time|hybrid|remote|on[- ]?site|onsite)\s+(?:role|position|job|work)|equal opportunity|paid leave|medical insurance|responsibilities|qualifications|requirements|job description|about the role|you will|we are looking for|required skills|(?:send|email|mail|share|submit|upload|attach)\s+(?:your\s+|a\s+|the\s+)?(?:cv|r[eéÉ]sum[eéÉ]|application|portfolio)\s+(?:to|at|by|before|with)|to apply|how to apply|shortlisted candidates)\b|\b(?:(?:important |applicant |hiring |recruitment )?notice\s*[:–—-]\s*(?:our|the|all|applicants|candidates|interviews|applications|this)\b|(?:posted(?: on| date)?|date posted|published(?: on)?|closing date|last date)\s*[:–—-]|(?:job|req(?:uisition)?|ref(?:erence)?|position|role|vacancy|opening)\s*(?:id|no\.?|number|code|#)\s*[:–—-]?\s*[a-z0-9]|shifts?\s*[:–—-]|(?:job|work|office)\s+locations?\s*[:–—-]|locations?\s*[:–—-]\s*\S|experience\s*[:–—-]\s*\d|apply\s+(?:at|to)\s+\S+@|(?:hr|jobs|careers|recruitment|recruiting|talent|hiring|resume)@[a-z0-9.-]+\.[a-z]{2,})`)
 
 	startHeading     = regexp.MustCompile(`(?i)^(?:job (?:description|title|overview|summary|details|id|code|type)|about (?:the role|this role|the job|this position|us|our company|the company)|role (?:overview|summary|description)|position (?:overview|summary|description)|(?:key |roles? (?:and|&) )?responsibilities|duties|requirements|qualifications|(?:key |required |technical )?skills|must[- ]have|what you(?:'ll|’ll| will) do|what we(?:'re|’re| are) looking for|who (?:you|we) are|experience|exp\.?|location|job location|work location|office location|posted(?: on| date)?|date posted|published(?: on)?|req(?:uisition)?(?: id| no\.?| number)?|ref(?:erence)?(?: id| no\.?| number)?|salary|pay|ctc|stipend|compensation|shift|shifts|work shift|night shift|day shift|rotational shift|walk[ -]?in|full[- ]?time(?: position)?|part[- ]?time(?: position)?|contract(?: position)?|internship|permanent|hybrid|remote|on[- ]?site|onsite|employment type|work mode|department|team|fresher|urgent hiring|now hiring|we(?:'re|’re| are) hiring|notice|important (?:notice|update)|applicant notice|hiring notice|recruitment|overview|summary)\b`)
 	startRoleLine    = regexp.MustCompile(`(?i)^(?:[A-Z0-9][A-Za-z0-9.+#&/-]*(?:\s+[A-Za-z0-9.+#&/()-]+){0,8}\s+)?(?:engineer|developer|programmer|architect|sdet|tester|analyst|scientist|administrator|devops|designer|consultant|intern|internship|trainee|lead|manager|executive|specialist|associate|officer|coordinator|technician|writer|director|head|representative|operator|full[- ]?stack|sre|sde|qa)s?\b`)
@@ -26,11 +25,11 @@ var (
 	startQuestionCue = regexp.MustCompile(`(?i)^(?:can|could|what|how|why|do|does|is|are|will|would|should)\b`)
 
 	skipStartRe   = regexp.MustCompile(`(?i)^skip to (?:main |the )?(?:content|main|navigation|jobs?|footer)\b|^toggle navigation\b`)
-	closeSearchRe = regexp.MustCompile(`(?i)\b(?:close (?:this )?search(?: box)?|hide search(?: box)?|exit search)\b`)
-	bareSearchRe  = regexp.MustCompile(`(?i)(?:^|[\s|])search(?:\s+search)*[\s|]+`)
+	closeSearchRe = regexp.MustCompile(`\b(?:close (?:this )?search(?: box)?|hide search(?: box)?|exit search)\b`)
+	bareSearchRe  = regexp.MustCompile(`(?:^|[\s|])search(?:\s+search)*[\s|]+`)
 
 	chatStartRe  = regexp.MustCompile(`(?i)^(?:ask (?:an |our |the )?(?:expert|ai|assistant|bot|copilot|advisor|specialist)|chat with (?:us|our (?:ai|expert|team|assistant))|ai (?:assistant|chatbot|concierge)|virtual assistant|need help\?\s*(?:ask|chat)|live chat|ask me anything)\b`)
-	chatMarkerRe = regexp.MustCompile(`(?i)(?:\|\s*or press enter\b|\bor press enter\b|\bpress enter to send\b|\bwhat are you curious about\??|\btype (?:your|a) (?:question|message)\b|\bask (?:a |another |your )?question\b|\bfailed to send\.?(?:\s+please try again\.?)?|\bplease try again(?: later)?\.?|\bsomething went wrong\.?|\bresponses (?:are|may be) (?:generated by )?ai\b|\bai[- ]generated\b|\bai can make mistakes\b|\bpowered by ai\b|\bstart a new chat\b|\bnew conversation\b|\bclear chat\b|\bend chat\b|\bclose chat\b)`)
+	chatMarkerRe = regexp.MustCompile(`(?:\|\s*or press enter\b|\bor press enter\b|\bpress enter to send\b|\bwhat are you curious about\??|\btype (?:your|a) (?:question|message)\b|\bask (?:a |another |your )?question\b|\bfailed to send\.?(?:\s+please try again\.?)?|\bplease try again(?: later)?\.?|\bsomething went wrong\.?|\bresponses (?:are|may be) (?:generated by )?ai\b|\bai[- ]generated\b|\bai can make mistakes\b|\bpowered by ai\b|\bstart a new chat\b|\bnew conversation\b|\bclear chat\b|\bend chat\b|\bclose chat\b)`)
 	chatTrailRe  = regexp.MustCompile(`(?i)^(?:(?:retry|try again|resend|send|close|clear|reset|cancel|minimize|copy|disclaimer|feedback|privacy policy|terms of (?:use|service)|ask another question|new chat)\b|(?:sending|thinking|loading)(?:\.{3}|\b))`)
 	chatLangRe   = regexp.MustCompile(`^(?:EN|DE|FR|ES|IT|PT|NL|JA|ZH|HI|KO|AR|RU|SV|PL)\b`)
 	chatPunctRe  = regexp.MustCompile(`^(?:[|×✕✖…→–—-]+|\.{3})`)
@@ -55,10 +54,10 @@ var (
 	loginTokenRe  = regexp.MustCompile(`(?i)^(?:login\s*[/|]\s*(?:register|sign ?up)|login or register|candidate log ?in|applicant log ?in|member log ?in|log ?in|sign ?in(?: to (?:continue|apply))?|sign ?up|register|welcome back|mobile(?: number| no\.?)?|phone(?: number| no\.?)?|email(?: id| address)?|user ?name|user ?id|password|forgot(?: your)? password\??|remember me|send otp|resend otp|verify otp|enter(?: the| your)? otp|get otp|otp|one[- ]time password|didn['’]t receive (?:the )?otp\??|resend in \d+s?|create(?: an)? account|new user\??|don['’]t have an account\??|already have an account\??|or continue with|continue with (?:google|linkedin|microsoft|apple|github|email|phone)|sign in with (?:google|linkedin|microsoft|apple|github)|verify|submit|continue|next|cancel|close|or|\(optional\)|\(required\)|\*|:|–|—|-|\||/|•|·|×|✕|✖|\.{3}|…)`)
 
 	navStartRe    = regexp.MustCompile(`(?i)^(?:(?:open |main )?menu|navigation|home|about us)(?:[\s|/•·›»>–—]|$)`)
-	navOfferingRe = regexp.MustCompile(`(?i)\b(?:about us|about|company|who we are|services|it services|solutions|products|what we do|industries)\b`)
-	navCareerRe   = regexp.MustCompile(`(?i)\b(?:careers|contact us)\b`)
-	navEndRe      = regexp.MustCompile(`(?i)\b(?:contact us|careers|get in touch|request a demo|book a demo)\b`)
-	navProseRe    = regexp.MustCompile(`(?i)\b(?:we offer|we build|we help|we provide|we are a|we are an|we develop|is a|are looking|you will|our team (?:is|are|has|have|builds|works|helps|loves|cares)|our company|has an|have a|please|must|should|will be|founded in|based in|years of|experience in|with us|for our)\b`)
+	navOfferingRe = regexp.MustCompile(`\b(?:about us|about|company|who we are|services|it services|solutions|products|what we do|industries)\b`)
+	navCareerRe   = regexp.MustCompile(`\b(?:careers|contact us)\b`)
+	navEndRe      = regexp.MustCompile(`\b(?:contact us|careers|get in touch|request a demo|book a demo)\b`)
+	navProseRe    = regexp.MustCompile(`\b(?:we offer|we build|we help|we provide|we are a|we are an|we develop|is a|are looking|you will|our team (?:is|are|has|have|builds|works|helps|loves|cares)|our company|has an|have a|please|must|should|will be|founded in|based in|years of|experience in|with us|for our)\b`)
 
 	contactStartRe     = regexp.MustCompile(`(?i)^(?:\+?\d[\d ()-]{6,20}\d\b|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b|(?:©|\(c\)|copyright)\s*(?:©|\(c\)\s*)?[12]\d{3}\b|hello[,!]|hi there[,!]|welcome[,!]|get in touch\b|quick enquir(?:y|ies)\b|quick inquir(?:y|ies)\b|enquire now\b|contact us\b|send us a message\b|reach out to us\b|drop us a line\b|request a call ?back\b|we(?:'d| would) love to hear from you\b)`)
 	contactPhoneRe     = regexp.MustCompile(`^\+?\d[\d ()-]{6,20}\d(?:\s|$)`)
@@ -77,6 +76,25 @@ var (
 	navConnectorWords = map[string]bool{
 		"of": true, "and": true, "for": true, "in": true, "to": true,
 		"at": true, "as": true, "on": true, "by": true, "the": true, "a": true, "an": true,
+	}
+	introDescriptors = map[string]bool{
+		"fast-growing": true, "leading": true, "global": true, "innovative": true,
+		"product": true, "software": true, "technology": true, "tech": true,
+		"it": true, "saas": true, "cloud": true, "fintech": true,
+		"engineering": true, "consulting": true, "ai": true, "data": true,
+		"digital": true, "enterprise": true,
+	}
+	introNouns = map[string]bool{
+		"company": true, "firm": true, "startup": true, "organization": true,
+		"organisation": true, "platform": true, "provider": true, "team": true,
+	}
+	introExactPhrases = [][]byte{
+		[]byte("about our company"),
+		[]byte("about the company"),
+		[]byte("our company"),
+		[]byte("our engineering team"),
+		[]byte("we build"),
+		[]byte("we develop"),
 	}
 )
 
@@ -111,31 +129,287 @@ func cleanCareerStart(text, title string) string {
 }
 
 func matchStartChrome(s, title string) (int, bool) {
-	if n, ok := cutSkipHeader(s, title); ok {
-		return n, true
+	if len(s) == 0 {
+		return 0, false
 	}
-	if n, ok := cutCookieNotice(s); ok {
-		return n, true
+	b := s[0]
+	if b >= 'A' && b <= 'Z' {
+		b += 'a' - 'A'
 	}
-	if n, ok := cutChatWidget(s, title); ok {
-		return n, true
-	}
-	if n, ok := cutAppDownload(s); ok {
-		return n, true
-	}
-	if n, ok := cutLoginModal(s); ok {
-		return n, true
-	}
-	if n, ok := cutCurrentOpenings(s, title); ok {
-		return n, true
-	}
-	if n, ok := cutContactHeader(s, title); ok {
-		return n, true
-	}
-	if n, ok := cutNavStrip(s, title); ok {
-		return n, true
+	switch b {
+	case 's', 't':
+		if n, ok := cutSkipHeader(s, title); ok {
+			return n, true
+		}
+		if b == 't' {
+			if n, ok := cutCookieNotice(s); ok {
+				return n, true
+			}
+		} else {
+			if n, ok := cutAppDownload(s); ok {
+				return n, true
+			}
+			if n, ok := cutLoginModal(s); ok {
+				return n, true
+			}
+			if n, ok := cutContactHeader(s, title); ok {
+				return n, true
+			}
+		}
+	case 'c':
+		if n, ok := cutCookieNotice(s); ok {
+			return n, true
+		}
+		if n, ok := cutChatWidget(s, title); ok {
+			return n, true
+		}
+		if n, ok := cutLoginModal(s); ok {
+			return n, true
+		}
+		if n, ok := cutCurrentOpenings(s, title); ok {
+			return n, true
+		}
+		if n, ok := cutContactHeader(s, title); ok {
+			return n, true
+		}
+	case 'a':
+		if n, ok := cutChatWidget(s, title); ok {
+			return n, true
+		}
+		if n, ok := cutAppDownload(s); ok {
+			return n, true
+		}
+		if n, ok := cutLoginModal(s); ok {
+			return n, true
+		}
+		if n, ok := cutCurrentOpenings(s, title); ok {
+			return n, true
+		}
+		if n, ok := cutNavStrip(s, title); ok {
+			return n, true
+		}
+	case 'm', 'n', 'o':
+		if b == 'n' {
+			if n, ok := cutChatWidget(s, title); ok {
+				return n, true
+			}
+		}
+		if b == 'm' {
+			if n, ok := cutCookieNotice(s); ok {
+				return n, true
+			}
+			if n, ok := cutLoginModal(s); ok {
+				return n, true
+			}
+		}
+		if b == 'o' {
+			if n, ok := cutCurrentOpenings(s, title); ok {
+				return n, true
+			}
+		}
+		if n, ok := cutNavStrip(s, title); ok {
+			return n, true
+		}
+	case 'h':
+		if n, ok := cutContactHeader(s, title); ok {
+			return n, true
+		}
+		if n, ok := cutNavStrip(s, title); ok {
+			return n, true
+		}
+	case 'w', 'y', 'b':
+		if n, ok := cutCookieNotice(s); ok {
+			return n, true
+		}
+		if b == 'w' {
+			if n, ok := cutLoginModal(s); ok {
+				return n, true
+			}
+			if n, ok := cutContactHeader(s, title); ok {
+				return n, true
+			}
+		}
+	case 'l':
+		if n, ok := cutChatWidget(s, title); ok {
+			return n, true
+		}
+		if n, ok := cutLoginModal(s); ok {
+			return n, true
+		}
+	case 'x':
+		if n, ok := cutAppDownload(s); ok {
+			return n, true
+		}
+		if n, ok := cutLoginModal(s); ok {
+			return n, true
+		}
+	case 'v':
+		if n, ok := cutChatWidget(s, title); ok {
+			return n, true
+		}
+	case 'g', 'd':
+		if n, ok := cutAppDownload(s); ok {
+			return n, true
+		}
+		if n, ok := cutContactHeader(s, title); ok {
+			return n, true
+		}
+	case 'j':
+		if n, ok := cutCurrentOpenings(s, title); ok {
+			return n, true
+		}
+	case 'q', 'e', 'r', '+', '(', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
+		if n, ok := cutContactHeader(s, title); ok {
+			return n, true
+		}
+	default:
+		if b >= utf8.RuneSelf {
+			if n, ok := cutCookieNotice(s); ok {
+				return n, true
+			}
+			if n, ok := cutAppDownload(s); ok {
+				return n, true
+			}
+			if n, ok := cutLoginModal(s); ok {
+				return n, true
+			}
+			if n, ok := cutContactHeader(s, title); ok {
+				return n, true
+			}
+		} else if n, ok := cutContactHeader(s, title); ok {
+			return n, true
+		}
 	}
 	return 0, false
+}
+
+func asciiLowerBytes(s string) []byte {
+	out := make([]byte, len(s))
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		out[i] = c
+	}
+	return out
+}
+
+func isASCIIWord(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
+}
+
+func wordBoundAt(b []byte, start, end int) bool {
+	if start > 0 && isASCIIWord(b[start-1]) {
+		return false
+	}
+	if end < len(b) && isASCIIWord(b[end]) {
+		return false
+	}
+	return true
+}
+
+func findForeignOffset(s string) int {
+	if len(s) <= 6 {
+		return -1
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < utf8.RuneSelf {
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if unicode.IsLetter(r) && !unicode.In(r, unicode.Latin) {
+			return i
+		}
+		i += size - 1
+	}
+	return -1
+}
+
+func findIntroOffset(low []byte) int {
+	best := -1
+	update := func(idx int) {
+		if idx >= 0 && (best < 0 || idx < best) {
+			best = idx
+		}
+	}
+	for _, phrase := range introExactPhrases {
+		for off := 0; off < len(low); {
+			i := bytes.Index(low[off:], phrase)
+			if i < 0 {
+				break
+			}
+			at := off + i
+			if wordBoundAt(low, at, at+len(phrase)) {
+				update(at)
+				break
+			}
+			off = at + 1
+		}
+	}
+	for off := 0; off < len(low); {
+		i := bytes.Index(low[off:], []byte("founded in "))
+		if i < 0 {
+			break
+		}
+		at := off + i
+		y := at + len("founded in ")
+		if wordBoundAt(low, at, y-1) && y+4 <= len(low) &&
+			((low[y] == '1' && low[y+1] == '9') || (low[y] == '2' && low[y+1] == '0')) &&
+			low[y+2] >= '0' && low[y+2] <= '9' && low[y+3] >= '0' && low[y+3] <= '9' {
+			update(at)
+			break
+		}
+		off = at + 1
+	}
+	for _, lead := range [][]byte{[]byte("we are "), []byte("is ")} {
+		allowTeam := lead[0] == 'w'
+		for off := 0; off < len(low); {
+			i := bytes.Index(low[off:], lead)
+			if i < 0 {
+				break
+			}
+			at := off + i
+			if !wordBoundAt(low, at, at+len(lead)-1) {
+				off = at + 1
+				continue
+			}
+			cur := at + len(lead)
+			for _, art := range [][]byte{[]byte("the "), []byte("an "), []byte("a ")} {
+				if bytes.HasPrefix(low[cur:], art) {
+					cur += len(art)
+					break
+				}
+			}
+			end := cur
+			for end < len(low) && (isASCIIWord(low[end]) || low[end] == '-') {
+				end++
+			}
+			if introDescriptors[string(low[cur:end])] {
+				stop := min(len(low), end+40)
+				if cut := bytes.IndexAny(low[end:stop], ".!?\n"); cut >= 0 {
+					stop = end + cut
+				}
+				wStart := -1
+				for j := end; j <= stop; j++ {
+					if j < stop && isASCIIWord(low[j]) {
+						if wStart < 0 {
+							wStart = j
+						}
+					} else if wStart >= 0 {
+						w := string(low[wStart:j])
+						if introNouns[w] && (w != "team" || allowTeam) {
+							update(at)
+							break
+						}
+						wStart = -1
+					}
+				}
+			}
+			off = at + 1
+		}
+	}
+	return best
 }
 
 func skipWS(s string, i int) int {
@@ -167,23 +441,19 @@ func slicePrefix(s string, limit int) string {
 }
 
 func firstProtectedOffset(s string) int {
+	return firstProtectedOffsetLower(s, asciiLowerBytes(s))
+}
+
+func firstProtectedOffsetLower(s string, low []byte) int {
 	best := -1
-	update := func(loc []int) {
-		if loc != nil && (best < 0 || loc[0] < best) {
-			best = loc[0]
-		}
+	if loc := protectedRe.FindIndex(low); loc != nil {
+		best = loc[0]
 	}
-	update(startNotice.FindStringIndex(s))
-	update(startMeta.FindStringIndex(s))
-	update(startIntro.FindStringIndex(s))
-	update(startApply.FindStringIndex(s))
-	if foreignText(s) {
-		idx := strings.IndexFunc(s, func(r rune) bool {
-			return unicode.IsLetter(r) && !unicode.In(r, unicode.Latin)
-		})
-		if idx >= 0 && (best < 0 || idx < best) {
-			best = idx
-		}
+	if idx := findIntroOffset(low); idx >= 0 && (best < 0 || idx < best) {
+		best = idx
+	}
+	if idx := findForeignOffset(s); idx >= 0 && (best < 0 || idx < best) {
+		best = idx
 	}
 	return best
 }
@@ -291,14 +561,18 @@ func cutSkipHeader(s, title string) (int, bool) {
 	if startEnd >= limit {
 		return startEnd, true
 	}
-	if veto := firstProtectedOffset(s[startEnd:limit]); veto >= 0 {
-		limit = startEnd + veto
-	}
-	window := s[startEnd:limit]
-	if m := closeSearchRe.FindStringIndex(window); m != nil {
+	low := asciiLowerBytes(s[startEnd:limit])
+	if m := closeSearchRe.FindIndex(low); m != nil {
+		if firstProtectedOffsetLower(s[startEnd:startEnd+m[1]], low[:m[1]]) >= 0 {
+			return startEnd, true
+		}
 		return startEnd + m[1], true
 	}
-	for _, m := range bareSearchRe.FindAllStringIndex(window, -1) {
+	if veto := firstProtectedOffsetLower(s[startEnd:limit], low); veto >= 0 {
+		limit = startEnd + veto
+		low = low[:veto]
+	}
+	for _, m := range bareSearchRe.FindAllIndex(low, -1) {
 		after := skipWS(s, startEnd+m[1])
 		if startsWithTitle(s[after:], title) || startHeading.MatchString(s[after:]) {
 			return after, true
@@ -317,13 +591,15 @@ func cutChatWidget(s, title string) (int, bool) {
 	if startEnd >= limit {
 		return 0, false
 	}
-	if veto := firstProtectedOffset(s[startEnd:limit]); veto >= 0 {
-		limit = startEnd + veto
-	}
 	if idx := findTitleByteOffset(s[startEnd:limit], title); idx >= 0 {
 		limit = startEnd + idx
 	}
-	markers := chatMarkerRe.FindAllStringIndex(s[startEnd:limit], -1)
+	low := asciiLowerBytes(s[startEnd:limit])
+	if veto := firstProtectedOffsetLower(s[startEnd:limit], low); veto >= 0 {
+		limit = startEnd + veto
+		low = low[:veto]
+	}
+	markers := chatMarkerRe.FindAllIndex(low, -1)
 	if len(markers) == 0 {
 		return 0, false
 	}
@@ -403,6 +679,9 @@ func cutCookieNotice(s string) (int, bool) {
 			continue
 		}
 		if startProtected(unit) {
+			if sawSentence && sawAction {
+				break
+			}
 			return 0, false
 		}
 		if cookieSentenceRe.MatchString(unit) && cookieTopicRe.MatchString(unit) {
@@ -496,8 +775,8 @@ func cutLoginModal(s string) (int, bool) {
 	return pos, true
 }
 
-func hasNavProse(cand string) bool {
-	if strings.ContainsAny(cand, "?!") || sentenceEndRe.MatchString(cand) || navProseRe.MatchString(cand) {
+func hasNavProse(cand string, low []byte) bool {
+	if strings.ContainsAny(cand, "?!") || sentenceEndRe.MatchString(cand) || navProseRe.Match(low) {
 		return true
 	}
 	if strings.ContainsRune(cand, '\n') {
@@ -550,23 +829,26 @@ func cutNavStrip(s, title string) (int, bool) {
 		return 0, false
 	}
 	limit := len(slicePrefix(s, 2000))
-	if veto := firstProtectedOffset(s[:limit]); veto >= 0 {
-		limit = veto
-	}
 	if idx := findTitleByteOffset(s[:limit], title); idx >= 0 {
 		limit = idx
 	}
+	low := asciiLowerBytes(s[:limit])
+	if veto := firstProtectedOffsetLower(s[:limit], low); veto >= 0 {
+		limit = veto
+		low = low[:veto]
+	}
 	window := s[:limit]
 	bestEnd := 0
-	for _, m := range navEndRe.FindAllStringIndex(window, -1) {
+	for _, m := range navEndRe.FindAllIndex(low, -1) {
 		if startsWithTitle(s[m[0]:], title) {
 			break
 		}
 		cand := window[:m[1]]
-		if hasNavProse(cand) {
+		candLow := low[:m[1]]
+		if hasNavProse(cand, candLow) {
 			break
 		}
-		if navOfferingRe.MatchString(cand) && navCareerRe.MatchString(cand) {
+		if navOfferingRe.Match(candLow) && navCareerRe.Match(candLow) {
 			bestEnd = m[1]
 		}
 	}
@@ -598,7 +880,7 @@ func cutContactHeader(s, title string) (int, bool) {
 			continue
 		}
 		if m := contactEmailRe.FindStringIndex(rem); m != nil {
-			if startApply.MatchString(rem[:m[1]]) {
+			if protectedRe.Match(asciiLowerBytes(rem[:m[1]])) {
 				return 0, false
 			}
 			pos += m[1]
@@ -752,9 +1034,6 @@ func cutCurrentOpenings(s, title string) (int, bool) {
 	sawTitle := false
 	otherRoles := 0
 	for i, ln := range lines {
-		if sentenceEndRe.MatchString(ln.text) || startProtected(ln.text) {
-			return 0, false
-		}
 		if sawTitle && otherRoles >= 1 {
 			if startsWithTitle(ln.text, title) {
 				return ln.start, true
@@ -762,6 +1041,9 @@ func cutCurrentOpenings(s, title string) (int, bool) {
 			if openingsTypeRe.MatchString(ln.text) && i+1 < len(lines) && startsWithTitle(lines[i+1].text, title) {
 				return ln.start, true
 			}
+		}
+		if sentenceEndRe.MatchString(ln.text) || startProtected(ln.text) {
+			return 0, false
 		}
 		if utf8.RuneCountInString(ln.text) > 80 || len(strings.Fields(ln.text)) > 10 {
 			return 0, false

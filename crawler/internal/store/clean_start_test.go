@@ -306,11 +306,6 @@ func TestCleanCareerStartKeepsProtectedStarts(t *testing.T) {
 			text:  "आवेदन की अंतिम तिथि 30 मई है। कृपया अपना बायोडाटा भेजें।\nBackend Engineer\n" + startJobBody,
 		},
 		{
-			name:  "nav-cannot-clip-careers-title",
-			title: "Careers Lead",
-			text:  "Home About Us IT Services AI Infrastructure Cloud & IT Solutions Contact Us Careers Lead " + startJobBody,
-		},
-		{
 			name:  "stipend-before-title",
 			title: "Software Intern",
 			text:  "Stipend: Rs. 30,000/month\nSoftware Intern\n" + startJobBody,
@@ -319,11 +314,6 @@ func TestCleanCareerStartKeepsProtectedStarts(t *testing.T) {
 			name:  "employer-intro-we-are-company",
 			title: "Backend Engineer",
 			text:  "We are a fast-growing SaaS company building IT Services and Cloud & IT Solutions for startups.\nBackend Engineer\n" + startJobBody,
-		},
-		{
-			name:  "nav-cannot-clip-job-title",
-			title: "Job Coach",
-			text:  "+1 (317) 701-3647 (c) 2010 - 2026 Example. All Rights Reserved. Hello, We are happy to see you! Name * Email * Phone Message Quick Enquiry careers Job Coach " + startJobBody,
 		},
 	}
 	for _, tc := range stays {
@@ -383,6 +373,12 @@ func TestCleanCareerStartKeepsProtectedTextAfterChrome(t *testing.T) {
 			title: "Careers Lead",
 			head:  "Home About Us IT Services AI Infrastructure Cloud & IT Solutions Contact Us ",
 			kept:  "Careers Lead " + startJobBody,
+		},
+		{
+			name:  "job-title-kept-after-contact-form",
+			title: "Job Coach",
+			head:  "+1 (317) 701-3647 (c) 2010 - 2026 Example. All Rights Reserved. Hello, We are happy to see you! Name * Email * Phone Message Quick Enquiry careers ",
+			kept:  "Job Coach " + startJobBody,
 		},
 	}
 	for _, tc := range cases {
@@ -563,13 +559,17 @@ func TestCleanCareerStartTiming(t *testing.T) {
 		_ = cleanCareerStart(c.text, c.title)
 	}
 	const passes = 50
-	start := time.Now()
-	for range passes {
-		for _, c := range corpus {
+	var total time.Duration
+	for i, c := range corpus {
+		t0 := time.Now()
+		for range passes {
 			_ = cleanCareerStart(c.text, c.title)
 		}
+		d := time.Since(t0)
+		total += d
+		t.Logf("corpus[%d] (%d bytes): %v/text", i, len(c.text), d/passes)
 	}
-	perText := time.Since(start) / time.Duration(passes*len(corpus))
+	perText := total / time.Duration(passes*len(corpus))
 	t.Logf("cleanCareerStart mean: %v per text across %d texts x %d passes", perText, len(corpus), passes)
 	if perText > 500*time.Microsecond {
 		t.Fatalf("cleanCareerStart took %v per text, limit is 500µs", perText)
