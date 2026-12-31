@@ -239,3 +239,33 @@ func TestLegacyJSONEditOnlyForComparison(t *testing.T) {
 		}
 	}
 }
+
+func TestLinksDetailScope(t *testing.T) {
+	const url = "https://jobs.lilac.example/openings/cloud-engineer"
+	const titleLink = `<h3><a href="/openings/cloud-engineer">Cloud Engineer</a></h3>`
+	const job = `<h1>Cloud Engineer</h1><p>Requirements: Linux. Apply now</p>`
+	for _, tc := range []struct{ name, list, detail string }{
+		{"whole card", `<a href="/openings/cloud-engineer"><span>Infrastructure</span><h2>Cloud Engineer</h2></a>`,
+			`<article><h1>Cloud Engineer | Pune</h1><p>Requirements: Linux. Apply now</p></article>`},
+		{"action", `<div><h3>Cloud Engineer</h3><a href="/openings/cloud-engineer">View job</a></div>`,
+			`<header role="banner"><h3>Executive Team</h3></header><main>` + job + `</main>`},
+		{"linked title", titleLink, job + `<h3><a href="/openings/sales">Sales Executive</a></h3>`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := parse(t, "links", tc.list, map[string]string{url: tc.detail})
+			if r.Truncated || len(r.Postings) != 1 || r.Postings[0].SourceJobID != url ||
+				!strings.Contains(r.Postings[0].DescriptionPlain, "Linux") || strings.Contains(r.Postings[0].DescriptionPlain, "Sales Executive") {
+				t.Fatal(r)
+			}
+		})
+	}
+	for _, detail := range []string{
+		job + `<h2>Sales Executive</h2><p>Requirements: CRM. Apply now</p>`,
+		`<h1>Cloud Engineer</h1><section class="related-jobs"><h2>Sales Executive</h2><p>Requirements: CRM. Apply now</p></section>`,
+	} {
+		p := platform.Posting{Title: "Cloud Engineer", ApplyURL: url}
+		if proveDetail(&p, []byte(detail), false) {
+			t.Fatal("accepted competing vacancy or borrowed its proof")
+		}
+	}
+}
