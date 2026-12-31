@@ -28,7 +28,7 @@ var (
 	experienceLabel     = regexp.MustCompile(`(?i)\bexperience(?: level)?\s*[:–—-]?\s*$`)
 	requiredList        = regexp.MustCompile(`(?im)^[ \t•●*-]*(?:requirements (?:and|&) skills|qualifications (?:and|&) requirements|(?:required|mandatory|basic|minimum|essential) (?:qualifications?|requirements|skills|experience|knowledge)\b|must[- ]haves?|requirements (?:and|&) preferred experience|what (?:you(?:['’]ll)? bring|we['’]re looking for)|(?:qualifications?|requirements)\b[ \t]*(?::|$)|required\b[ \t]*$)`)
 	desiredList         = regexp.MustCompile(`(?i)^desired (?:experience|candidate profile|(?:skills|qualifications) (?:and|&) experience)\b`)
-	amountPreferred     = regexp.MustCompile(`(?i)^[\s,:(\[]*(?:of\s+)?(?:(?:relevant|professional|work)\s+)?(?:experience\s+)?(?:(?:is|are|would be|strongly|highly)\s+)*(?:preferred|preferable|optional)\b`)
+	amountPreferred     = regexp.MustCompile(`(?i)^[\s,:(\[]*(?:of\s+)?(?:(?:relevant|professional|work|overall|total)\s+)?(?:experience\s+)?(?:(?:is|are|would be|strongly|highly)\s+)*(?:preferred|preferable|optional)\b`)
 	bracketPreferred    = regexp.MustCompile(`(?i)^\s*[(\[]\s*preferred\s*[])]`)
 )
 
@@ -60,6 +60,12 @@ var (
 	companyClaim     = regexp.MustCompile(`(?i)\b(?:(?:firm|organization|organisation|business|enterprise|team|company) (?:has|have|brings?|boasts?)|we (?:bring|have|offer|boast)|our (?:combined )?expertise (?:of|spans?))\b`)
 	codeRange        = regexp.MustCompile(`(?i)[a-z_][0-9]+\s*[-–—]\s*$`)
 	gluedRequired    = regexp.MustCompile(`(?i)\brequired[0-9]{1,2}[-–—][0-9]{1,2}\s*(?:years?|yrs?)\b`)
+)
+
+var (
+	priorRole        = regexp.MustCompile(`(?i)^\s*(?:of experience )?as (?:an? )?[\pL -]{2,50} or (?:a )?similar role\b`)
+	levelArm         = regexp.MustCompile(`(?i)^\s*\((?:junior|senior)\)\s*(?:or\s*|of experience\b.*)?$`)
+	graduateDiscount = regexp.MustCompile(`(?i)^\s*\(\d{1,2}\s+with (?:an? )?(?:advanced degree|master['’]?s|ph\.?d)\)`)
 )
 
 // Match from the digit following a complete label. Keep offsets into

@@ -60,7 +60,7 @@ var (
 	expActivity      = regexp.MustCompile(`(?i)^\s*['’]?\s+(?:configuring|developing|building|designing|implementing|working on|working with|working in|leading|managing|programming|coding|testing|reviewing|assessing)(?:,\s*|\s+)\S`)
 	expSpecialty     = regexp.MustCompile(`(?i)^\s*(?:of )?(?:experience\s+)?(?:with\b|using\b|specifically\b|as (?:a |an )?(?:lead|manager)\b|(?:people |team |personnel |technical people )?manag(?:ing|erial)\b|leading\b|testing\b|reviewing\b|assessing\b)`)
 	expOverallBefore = regexp.MustCompile(`(?i)(?:\b(?:overall|total|work|industry|career span)(?:\s+(?:career|span|experience|of|is)){0,4}\s*:?\s*$|\b(?:total|overall)\s+experience(?:\s+\pL+){0,3}\s*:?\s*$)`)
-	expOverallAfter  = regexp.MustCompile(`(?i)^\s*(?:of\s+)?(?:proven\s+)?(?:overall|total|work|industry)\b`)
+	expOverallAfter  = regexp.MustCompile(`(?i)^\s*(?:of\s+)?(?:proven\s+)?(?:overall|total|work|(?:IT )?industry)\b`)
 	expLeadership    = regexp.MustCompile(`(?i)^[^,.;\n]{0,120}\b(?:leadership|managerial|leading|managing (?:people|teams)|(?:hands-on )?lead engineer|(?:people|team|personnel)\s+management)\b`)
 	expInObject      = regexp.MustCompile(`(?i)\bexperience\s+in\s+([^,.;\n]{1,80})`)
 	// c++ and c# end on a symbol, so a trailing word boundary never matches them.
@@ -302,11 +302,9 @@ func descriptionStatements(text string) []statement {
 					before = before[arm[0]:]
 				}
 			}
-			context := before
-			if m[10] >= 0 && strings.EqualFold(clause[m[10]:m[11]], "yoe") {
-				context += " experience:"
-			}
-			rank := experienceRank(context, after, !first)
+			yoe := m[10] >= 0 && strings.EqualFold(clause[m[10]:m[11]], "yoe")
+			labelled := yoe || experienceHeading && first && expStandalone.MatchString(before) && graduateDiscount.MatchString(after)
+			rank := experienceRank(before, after, !first, labelled)
 			var label string
 			if skillList && strings.Trim(after, " ).]") == "" && !nonApplicant(before, after) && !notExp.MatchString(before) {
 				if m := listedAmount.FindStringSubmatch(before); m != nil {
@@ -505,11 +503,12 @@ func intersectYears(a, b Experience) (Experience, bool) {
 	return Experience{Min: low, Max: high, MaxNil: open, Known: true}, true
 }
 
-func experienceRank(before, after string, haveRoleYears bool) int {
+func experienceRank(before, after string, haveRoleYears, labelled bool) int {
+	subject := before
 	if locs := applicantSubject.FindAllStringIndex(before, -1); len(locs) > 0 {
-		before = before[locs[len(locs)-1][0]:]
+		subject = before[locs[len(locs)-1][0]:]
 	}
-	if nonApplicant(before, after) || notExp.MatchString(before) || companyTenure.MatchString(before) ||
+	if nonApplicant(subject, after) || notExp.MatchString(before) || companyTenure.MatchString(subject) ||
 		expOther.MatchString(after) || unrelatedDuration.MatchString(before) {
 		return 0
 	}
@@ -520,10 +519,10 @@ func experienceRank(before, after string, haveRoleYears bool) int {
 	if skillLabel(before) != "" {
 		return specialtyExperience
 	}
-	statedExperience := explicitRequirement.MatchString(before) || expBefore.MatchString(before) || expAfter.MatchString(after)
+	statedExperience := labelled || explicitRequirement.MatchString(before) || expBefore.MatchString(before) || expAfter.MatchString(after)
 	plainDuration := (expStandalone.MatchString(before) || expRequirement.MatchString(before) ||
 		haveRoleYears && conjunction.MatchString(before) || pairedBand.MatchString(before)) &&
-		(strings.Trim(after, " \t:-–—.()[]") == "" || conjunction.MatchString(after))
+		(strings.Trim(after, " \t:-–—.()[]") == "" || conjunction.MatchString(after) || levelArm.MatchString(after))
 	labeledOverall := expOverallBefore.MatchString(before) || expOverallAfter.MatchString(after)
 	if expStandalone.MatchString(before) && amountPreferred.MatchString(after) {
 		return roleExperience
@@ -550,7 +549,7 @@ func experienceRank(before, after string, haveRoleYears bool) int {
 // A skill or leadership duration can raise the required minimum, but its
 // upper end does not cap overall experience or narrow a title band.
 func narrowExperience(before, after string) bool {
-	if expSpecialty.MatchString(after) || expActivity.MatchString(after) || expLeadership.MatchString(after) {
+	if priorRole.MatchString(after) || expSpecialty.MatchString(after) || expActivity.MatchString(after) || expLeadership.MatchString(after) {
 		return true
 	}
 	if m := parenBefore.FindStringSubmatch(before); m != nil {
