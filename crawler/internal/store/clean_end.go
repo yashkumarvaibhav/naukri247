@@ -42,7 +42,7 @@ var (
 	endControl    = regexp.MustCompile(`(?i)^(?:submit(?: application)?|send|continue|accept(?: all)?|reject all|decline|close|×)$`)
 	contactDetail = regexp.MustCompile(`(?i)(?:\S+@\S+\.|\[email protected\]|^(?:email )?subject(?: line)?(?:\s*[:–-]| +\w)|\bwalk[ -]?in\b|(?:^|` +
 		`[^\d])(?:\+?\d[ ().-]*){9,14}|\b(?:email|send|mail|share|submit|upload) (?:your |a )?(?:cv|resume|application|portfolio) (?:to|at|by)\b)`)
-	jobEvidence = regexp.MustCompile(`(?i)(?:₹|^(?:job (?:title|type):?|view (?:and apply|current openings)|working at |about the company|our culture)|\b(?:by [0-9]+|(?:resume|cv|portfolio) (?:by|before|via)|subject [a-z]|deadline|apply (?:by|before|until)|` +
+	jobEvidence = regexp.MustCompile(`(?i)(?:₹|^(?:job (?:title|type):?|view (?:and apply|current openings)|working at |about the company|our culture)|\b(?:by [0-9]+|(?:resume|cv|portfolio) (?:by|before|via)|subject [a-z]+|deadline|apply (?:by|before|until)|` +
 		`last date|posted (?:on|date)|closing date|interviews?|stipend|per month|lpa|paid leave|insurance|shifts?|benefits|equal opportunity|full[- ]time|part[- ]time|continually supports|discrimination|` +
 		`accommodations?|responsibilities|qualifications|job description|employment type|job location|required skills|(?:hybrid|remote|on-site|onsite) (?:role|` +
 		`work|position|job)|responsible for|we offer|our company|you will (?:build|work|develop|design|manage|be)|we are looking|must have|proficient in|` +
