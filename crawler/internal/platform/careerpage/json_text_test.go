@@ -73,3 +73,31 @@ func TestJSONDetailProof(t *testing.T) {
 		t.Errorf("city mismatch %+v", got)
 	}
 }
+
+func TestJSONCodePage(t *testing.T) {
+	const list = `[{"code":"A-123","title":"Software Engineer","location":"Pune","department":"IT"}]`
+	for _, city := range []string{"Pune", "Delhi"} {
+		page := "<main><h4>Software Engineer</h4><div><p>" + city + "</p></div><div><h6>Responsibilities</h6><div>Build widgets and maintain APIs.</div></div><form>Do not copy</form></main>"
+		got := textList(t, list, map[string]string{"https://lilac.example/apply/A-123": page})[0]
+		if strings.Contains(got.DescriptionPlain, "Build widgets") != (city == "Pune") || strings.Contains(got.DescriptionPlain, "Do not copy") {
+			t.Errorf("%s: %q", city, got.DescriptionPlain)
+		}
+	}
+}
+
+func TestJSONGroupedUUID(t *testing.T) {
+	const id = "1234567890abcdef1234567890abcdef"
+	b := platform.Board{Site: "json", Token: "https://lilac.example/api/v1/careers/lilac/groupByDepartment", Tenant: "https://lilac.example/lilac/careers"}
+	r, err := Read(b, func(u string) ([]byte, error) {
+		if u == b.Token {
+			return []byte(`[{"jobs":[{"uuid":"` + id + `","title":"Software Engineer","location":"Pune","department":"IT"}]}]`), nil
+		}
+		if u != "https://lilac.example/api/v1/getJob/lilac/"+id {
+			t.Errorf("bad link %s", u)
+		}
+		return []byte(`{"job":{"uuid":"` + id + `","jobId":"other namespace","description":"Build widgets"}}`), nil
+	})
+	if err != nil || len(r.Postings) != 1 || r.Postings[0].DescriptionPlain != "Build widgets" {
+		t.Fatalf("grouped: %+v %v", r, err)
+	}
+}
