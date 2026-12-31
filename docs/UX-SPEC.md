@@ -831,9 +831,9 @@ The approved text lives in `docs/legal/`: `terms-of-use.md` (render word for wor
   Below 900 CSS px, applications appear as a full-screen list grouped by status. From 900 px the side
   panel uses a wrapping board, with more columns when the panel is expanded. Each card opens its entry.
   When publication is explicitly null and no closure exists, show “Not listed here any more.
-  We don’t list jobs posted more than a year ago.” on the card and in the editor. This states
-  the general listing policy because the private response omits the reason. Keep the snapshot
-  and status editable. Do not infer closure or a retention date from missing publication.
+  One possible reason: it was posted more than a year ago.” on the card and in the editor.
+  The same response covers other exclusions, including non-technical jobs. Keep the
+  snapshot and status editable. Do not infer closure or a retention date from missing publication.
   A closed entry shows its closure and retention dates, for example **Closed on 12 Mar 2027 · kept until 12 Sep 2027**.
   The empty state guides the user to Save or Applied on a posting. A temporary API outage shows the last list available in the open
   panel and offers **Try again**.

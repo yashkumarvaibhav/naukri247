@@ -340,7 +340,11 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   employer pages, matching, shares, details and exports. Use ordinary unpublished-link behavior.
   Migration 052 installs a disabled policy for review. After enablement, check new and corrected
   evidence in the writer transaction and sweep even unchanged jobs before recording a completed
-  crawl. Hold and release only the automatic reason under the job writer lock. Preserve other
+  crawl. Finalize duration, metrics, board outcomes and catalog eligibility before the sweep.
+  If it fails (including missing 052), still save the normal run record, write the unchanged
+  requested JSON report and print all summary lines. Log the sweep failure separately, exit
+  nonzero and retry on the next crawl. Hold and release only the automatic reason under
+  the job writer lock. Preserve other
   exclusions, source reads, identity, discovery, dates, alert inputs and CR-9 expiry behavior.
   Disable and release in one transaction. See [preview and rollback](reports/old-jobs.md).
 
@@ -2014,7 +2018,9 @@ Sign up and sign in are separate. The account identity remains the normalized **
   day. The API returns steps by displayed date, newest first, with newest recording first for ties.
   Corrections use the entry version. A stale edit can reload the current entry before saving again.
 - **TR-4 Closed jobs.** An LJ-16 hold keeps Saved and all other tracker snapshots available
-  to their owner. It starts no retention clock. Only actual deletion supplies a closure marker.
+  to their owner. With null publication and no closure, say “Not listed here any more.
+  One possible reason: it was posted more than a year ago.” The response gives no specific
+  cause. It starts no retention clock. Only actual deletion supplies a closure marker.
   The API copies the title, company, location, employer link and up to 1,000 characters
   of plain-text description when it starts the entry. Crawler migration `024_published_job_closures` records
   the canonical ID and closing timestamp when a job is deleted. A read-only view lets the API distinguish

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/signal"
@@ -414,13 +415,17 @@ func runCrawl(args []string) int {
 
 func finishCrawl(ctx context.Context, opt crawl.Options, report string) int {
 	sum, err := crawl.Run(ctx, opt)
-	if err != nil {
+	return writeCrawlResult(ctx, sum, err, report, os.Stdout)
+}
+
+func writeCrawlResult(ctx context.Context, sum crawl.Summary, runErr error, report string, out io.Writer) int {
+	if runErr != nil && !errors.Is(runErr, crawl.ErrAgeSweep) {
 		fmt.Fprintln(os.Stderr, "crawl failed")
 		return 1
 	}
-	fmt.Println(sum.String())
+	fmt.Fprintln(out, sum.String())
 	for _, failed := range sum.Failures {
-		fmt.Printf("failed platform=%s board=%q company=%q reason=%s\n", failed.Platform, crawl.LogBoardKey(failed.Board), failed.Company, failed.Reason)
+		fmt.Fprintf(out, "failed platform=%s board=%q company=%q reason=%s\n", failed.Platform, crawl.LogBoardKey(failed.Board), failed.Company, failed.Reason)
 	}
 	if report != "" {
 		data, err := json.MarshalIndent(sum, "", "  ")
@@ -433,14 +438,17 @@ func finishCrawl(ctx context.Context, opt crawl.Options, report string) int {
 		}
 	}
 	for _, name := range sum.Truncated {
-		fmt.Printf("truncated %s\n", name)
+		fmt.Fprintf(out, "truncated %s\n", name)
 	}
 	for _, f := range sum.Robots {
-		fmt.Printf("robots host=%s status=%d disallow_all=%v crawl_delay=%s cache_hit=%t cache_error=%t error=%s\n", f.Host, f.Status, f.DisallowAll, f.CrawlDelay, f.CacheHit, f.CacheError, f.Error)
+		fmt.Fprintf(out, "robots host=%s status=%d disallow_all=%v crawl_delay=%s cache_hit=%t cache_error=%t error=%s\n", f.Host, f.Status, f.DisallowAll, f.CrawlDelay, f.CacheHit, f.CacheError, f.Error)
 	}
-	fmt.Printf("drop_location=%d drop_tech=%d\n", sum.DropLocation, sum.DropTech)
+	fmt.Fprintf(out, "drop_location=%d drop_tech=%d\n", sum.DropLocation, sum.DropTech)
 	if ctx.Err() != nil {
 		fmt.Fprintln(os.Stderr, "crawl interrupted:", ctx.Err())
+		return 1
+	}
+	if runErr != nil {
 		return 1
 	}
 	return 0

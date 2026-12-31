@@ -165,7 +165,7 @@ function trackerClient(
     // A missing companion is shared by all publication exclusions. Only
     // an actual closure marker establishes that the job closed.
     if (!entry.closedOn && entry.publication === null) {
-      return node("span", "Not listed here any more. We don’t list jobs posted more than a year ago.", "meta");
+      return node("span", "Not listed here any more. One possible reason: it was posted more than a year ago.", "meta");
     }
     if (!entry.closedOn || !entry.keptUntil) return null;
     const note = node("span", "", "tracker-closed");

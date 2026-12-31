@@ -261,6 +261,9 @@ func (p *PlatformSummary) countLate(out io.Writer, r boardOutcome, first boardRe
 	}
 }
 
+// ErrAgeSweep means the crawl completed and its summary can still be reported.
+var ErrAgeSweep = errors.New("posting age sweep failed")
+
 // Run fetches every selected board, keeps India tech jobs, and stores them.
 func Run(ctx context.Context, opt Options) (Summary, error) {
 	opt.transportRetries = new(atomic.Int64)
@@ -507,13 +510,6 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		a, b := sum.BoardEffort[i], sum.BoardEffort[j]
 		return a.Platform+"/"+a.Board < b.Platform+"/"+b.Board
 	})
-	if st, ok := opt.Applier.(*store.Store); ok && ctx.Err() == nil {
-		changed, err := st.SyncOldJobs(ctx, "sync")
-		if err != nil {
-			return sum, fmt.Errorf("refresh posting age: %w", err)
-		}
-		fmt.Fprintf(opt.Out, "old-jobs changed=%d\n", changed)
-	}
 	sum.Duration = time.Since(started)
 	if opt.decLog != nil {
 		sum.DecisionRows = opt.decLog.N()
@@ -544,13 +540,28 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 			Partial:        sum.Partial,
 			Boards:         recorded,
 		}
+		// Freeze the crawl result before maintenance. Keep the sweep before
+		// publication of catalog freshness, but always save the completed run.
+		var sweepErr error
+		if st, ok := opt.Applier.(interface {
+			SyncOldJobs(context.Context, string) (int64, error)
+		}); ok && ctx.Err() == nil {
+			changed, err := st.SyncOldJobs(ctx, "sync")
+			if err != nil {
+				fmt.Fprintln(opt.Out, "posting age sweep failed. Check migration 052 and database availability. The next crawl will retry.")
+				sweepErr = ErrAgeSweep
+			} else {
+				fmt.Fprintf(opt.Out, "old-jobs changed=%d\n", changed)
+			}
+		}
 		saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), saveRunTimeout)
 		defer cancel()
 		if err := opt.Applier.SaveRun(saveCtx, record); err != nil {
 			err = fmt.Errorf("save crawl run: %w", err)
 			fmt.Fprintln(opt.Out, err)
-			return sum, err
+			return sum, errors.Join(err, sweepErr)
 		}
+		return sum, sweepErr
 	}
 	return sum, nil
 }

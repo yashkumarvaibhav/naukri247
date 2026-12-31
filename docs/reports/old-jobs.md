@@ -8,6 +8,25 @@ were 1,834 of 27,455 visible jobs over a year old (6.68%), including 753 over tw
 Removing exactly those would leave 25,621 openings before grouping. Compare the preview
 because evidence, eligibility and the India day can change.
 
+## Audit follow-up to 749cc141
+
+- F1. When publication is null and no closing is recorded, both the tracker card and
+  editor say “Not listed here any more. One possible reason: it was posted more than a year ago.”
+  A scope review and an age hold produce the same API response. No extra query runs.
+  A real closing keeps the original closure and retention dates without this note.
+  AccountIntegrationTest covers a non-technical hold and both age-held statuses.
+  The publication gallery checks closed cards and editors. The tracker captures below
+  use the revised copy on the follow-up SHA.
+- F2. Run freezes duration, decisions, HTTP metrics, board results and catalog eligibility
+  before the sweep. A failed sweep still reaches SaveRun and the usual CLI report path.
+  The output identifies the failed posting age sweep, suggests checking 052 and database
+  availability and explains that the next crawl retries. Exit 1 prevents a success ping.
+  The JSON schema and board outcomes remain unchanged. A separate database failure can
+  still prevent run persistence, and a filesystem error can prevent writing the file.
+  TestAgeSweepPreservesCrawlAndRetries simulates a missing database function followed
+  by success. TestSweepFailureKeepsReportAndFinalLines checks identical JSON, summary,
+  failures, truncations, robots, drops and exit codes 1 and 0.
+
 ## Operator sequence
 
 After normal migration through 052, use the crawler login and the new binary.
@@ -91,7 +110,7 @@ uses the full b033c465 SHA. Final run IDs and measurements accompany the handoff
 ## Open cases
 
 - Tracker returns null publication for all hidden entries and no reason. The website
-  gives a general policy reminder without asserting a particular cause or closure.
+  identifies age as one possible explanation without asserting a cause or closure.
   An older website retains the snapshot without the new copy. No reader changed.
 - A newly accepted day, including an original publication replacing an old creation
   fallback, releases the hold automatically. Existing chooseDate preserves a verified
