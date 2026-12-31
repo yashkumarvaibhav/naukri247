@@ -3,6 +3,12 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Second-source publication dates · 2026-12-31
+
+| Requirements | Implementation | Evidence |
+|---|---|---|
+| CR-3/7, LJ-14 | `KnownSources` invalidates stale detail signatures for unproved siblings of excluded Workday dates | `TestWorkdaySecondSource`, `TestSecondSourceIndiaDay`, `TestSecondSourceSignatureControlsProof` · [report](reports/dates-second-source.md) |
+
 ## General Apply links · 2026-12-31
 
 | Requirements | Implementation | Evidence |
