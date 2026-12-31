@@ -83,6 +83,9 @@ record Publication(
       "SELECT id,posting,publication_order FROM "
           + PROJECTION_SQL.formatted(EDIT_SOURCE, " OFFSET 0");
 
+  static final String BROWSE_KEYS =
+      "SELECT id,publication_order FROM " + PROJECTION_SQL.formatted(EDIT_SOURCE, " OFFSET 0");
+
   // A written day cannot establish publication after a checkpoint on that same day.
   // Compare in India before considering the ID and original discovery window.
   static final String NEW_POST =

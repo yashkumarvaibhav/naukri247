@@ -152,7 +152,11 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   and applies to both the total and the cursor page. Use LJ-14 order with 20 per page. Opaque keyset cursors
   `after` / `before` carry the order key and ID. A legacy timestamp cursor restarts at the first page.
   The total counts all visible matches before the cursor restriction, even for an empty page.
-  Read both in one statement. CI checks the three-second limit with 20,000 extra jobs for two words
+  Read both in one statement in the same read-only repeatable-read snapshot as the For you
+  Ready eligibility check. Start from LJ-14 keys and recheck missing Ready IDs and uncertain
+  experience bounds by ID on published_jobs when needed. With Ready unavailable, materialize
+  ordinary filtered IDs first. CI requires each Ready search including count under 1.5 s at
+  100,000 jobs. CI checks the three-second limit with 20,000 extra jobs for two words
   and separately for field, fresher tier and job type together.
   Return `jobs`, `total`, `next`, `prev`. Bad input → 400.
   Each signed-in card includes boolean `fresherFriendly`, nullable `fresherReason`, nullable

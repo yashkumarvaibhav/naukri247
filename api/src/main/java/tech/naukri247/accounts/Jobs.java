@@ -13,8 +13,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Read-only jobs for signed-in users (D-068). Public reads use jobs.published_jobs,
@@ -142,7 +145,14 @@ public class Jobs {
     }
   }
 
-  Jobs(Accounts a, DataSource dataSource) {
+  private final TransactionTemplate browse;
+  private final ObjectProvider<MatchingJobsRead> matching;
+
+  Jobs(Accounts a, DataSource dataSource, ObjectProvider<MatchingJobsRead> matching) {
+    this.matching = matching;
+    browse = new TransactionTemplate(a.tx.getTransactionManager());
+    browse.setReadOnly(true);
+    browse.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     this.a = a;
     this.read = new JdbcTemplate(dataSource);
     read.setQueryTimeout(3);
@@ -423,6 +433,39 @@ public class Jobs {
 
   ListPage list(long user, Query q) {
     admit("list:" + user, LIST_PER_MINUTE);
+    return browse.execute(status -> listSnapshot(user, q));
+  }
+
+  // The complete matching set can omit an ordinary job past apply_by. Matching also
+  // normalizes ambiguous or out-of-range years to NULL. Recheck only those exceptions
+  // through the public card view. A failed predicate is distinct from an absent ID.
+  private static String matches(boolean ready, Query q, String where, List<Object> args) {
+    if (!ready)
+      return "WITH filtered AS MATERIALIZED (SELECT id FROM jobs.published_jobs"
+          + where
+          + ") SELECT k.* FROM keys k JOIN filtered USING (id)";
+    boolean years = q.min() != null || q.max() != null || !q.unknown();
+    args.addAll(new ArrayList<>(args));
+    return """
+    SELECT k.* FROM keys k LEFT JOIN (
+      SELECT id, (%s) IS TRUE AS keep%s
+      FROM jobs.published_ready_matching_jobs published_jobs OFFSET 0
+    ) r USING(id)
+    WHERE CASE WHEN r.id IS NULL%s THEN EXISTS (
+      SELECT FROM (SELECT * FROM jobs.published_jobs WHERE id=k.id LIMIT 1) published_jobs%s
+    ) ELSE r.keep END
+    """
+        .formatted(
+            where.substring(" WHERE ".length()),
+            years ? ", experience_min IS NULL OR experience_max IS NULL AS uncertain" : "",
+            years ? " OR r.uncertain" : "",
+            where);
+  }
+
+  private ListPage listSnapshot(long user, Query q) {
+    // The public barriers and point lookups create a large expression tree. Avoid
+    // compiling it for a single page. The setting expires with this transaction.
+    read.execute("SET LOCAL jit = off");
     var where = new StringBuilder(" WHERE ").append(Tracker.visibleJob("published_jobs.id"));
     var args = new ArrayList<Object>();
     args.add(user);
@@ -465,6 +508,7 @@ public class Jobs {
             "job_type NOT IN ('full-time','internship','contract','part-time','apprenticeship')");
       where.append(" AND (").append(String.join(" OR ", parts)).append(")");
     }
+    String matches = matches(matching.getObject().readyForScan(), q, where.toString(), args);
     String keyset = "", order = Publication.ORDER;
     Cursor cursor = q.after() != null ? q.after() : q.before();
     if (cursor != null) {
@@ -480,12 +524,12 @@ public class Jobs {
     // Anchor on the count so even an exhausted cursor returns the unpaged total.
     String sql =
         """
-        WITH matches AS MATERIALIZED (
-          SELECT id FROM jobs.published_jobs%s
-        ), keys AS MATERIALIZED (
-          SELECT id,publication_order FROM %s
+        WITH keys AS MATERIALIZED (
+          %s
+        ), matches AS MATERIALIZED (
+          %s
         ), page AS MATERIALIZED (
-          SELECT id,publication_order FROM matches JOIN keys USING (id)%s%s LIMIT %d
+          SELECT id,publication_order FROM matches%s%s LIMIT %d
         )
         SELECT total,page.*,job.*,evidence.*
         FROM (SELECT count(*) AS total FROM matches) counts
@@ -502,8 +546,8 @@ public class Jobs {
         ) ON true%s
         """
             .formatted(
-                where,
-                Publication.PROJECTION,
+                Publication.BROWSE_KEYS,
+                matches,
                 keyset,
                 order,
                 PAGE + 1,

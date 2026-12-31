@@ -2383,3 +2383,8 @@ assertions failed after midnight IST. Later workflow steps were skipped.
   `JobsIntegrationTest.selectiveBrowseIncludesCountWithinThreeSeconds` covers two selective searches.
   `browseMatchesOrderedReferenceAcrossFiltersAndMissingBoundary` checks cards, totals and both cursors
   against sorted reference slices. [SQL and CI evidence](reports/list-speed.md).
+- **LJ-2, LJ-4, LJ-14.** `Jobs.listSnapshot` shares `MatchingJobsRead.readyForScan` and uses
+  `Publication.BROWSE_KEYS`. The ordered reference runs on both paths.
+  `readyBrowseKeepsTheSnapshotAndOrdinaryOnlyRows` covers apply-by, uncertain years and
+  concurrent invalidation. `MatchingJobsIntegrationTest.measureBrowse` times seven full calls
+  at 100,000 jobs. [SQL and runs](reports/list-fast-tonight.md).
