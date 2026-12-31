@@ -6,15 +6,17 @@ const MissingTitleReason = "technical_title_without_description"
 
 var (
 	gluedArea          = rx(`([a-z])(Machine Learning|Computer Vision|Software|Backend|Frontend|Android|Cloud|Database|Platform|Data Engineering)\b`)
-	identityManagement = rx(`(?i)\b(?:identity (?:and |& )?access|privileged access|identity|access) management\b`)
+	packageNames       = rx(`(?i)\b(?:manufacturing execution|transport(?:ation)? management|warehouse management) systems?\b`)
+	identityManagement = rx(`(?i)\b(?:identity (?:and |& )?access|privileged access|identity) (?:management|mgmt)\b`)
 	gradeSeparators    = strings.NewReplacer("_", " ", ",", " ", "-", " ", "–", " ", "—", " ", "/", " ", ":", " ")
 	contractEnd        = rx(`(?i)(?:\s+\(?(?:sub ?contractor|offshore)\)?)+$`)
-	technicalSpelling  = rx(`(?i)\b(?:techincal|techinical|techncial|techanical|tecnical|techncal|techical|technial|techinal|tehcnical|technicle|technikal|techinacal|technichal)\b`)
+	technicalSpelling  = rx(`(?i)\b(?:tehnical|techincal|techinical|techncial|techanical|tecnical|techncal|techical|technial|techinal|tehcnical|technicle|technikal|techinacal|technichal)\b`)
 	technoFunctional   = rx(`(?i)\btechno ?functional\b`)
-	missingConflict    = rx(`(?i)\b(?:sub ?contractors?|business (?:analysts?|development)|project|program(?:me)?|delivery|management|sales(?:man|person|woman)?|writers?|training|trainer|content|recruit\w*|developer relations|rcm|medical|coder|coding|plants?|assembly|quality|maintenance|electrical|solar|fib(?:er|re)|tower|data entry|mis|production|operations?|mechanical|civil|manufacturing|industrial|construction|field service|support executive|functional|pharma\w*|hospital|healthcare|store|retail|crane|seaming|packaging|merchandis\w*|textiles?|installation|kitchen|doors?|kyc|document|security guard|process engineer|mobile service|operator|supervisor)\b`)
-	engineeringManager = rx(`(?i)\b(?:data|cloud(?: (?:&|and) infra(?:structure)?)?|platform|software)(?: development)? (?:engg|engineering)\b`)
+	missingConflict    = rx(`(?i)\b(?:sub ?contractors?|business (?:analysts?|development)|project|program(?:me)?|delivery|management|sales(?:man|person|woman)?|writers?|training|trainer|content|recruit\w*|developer relations|rcm|medical|coder|coding|plants?|assembly|quality|maintenance|electrical|solar|fib(?:er|re)|tower|data entry|mis|production|operations?|mechanical|civil|manufacturing|industrial|construction|field service|support executive|functional|pharma\w*|hospital|healthcare|store|retail|crane|seaming|packaging|merchandis\w*|textiles?|installation|kitchen|doors?|kyc|document|security guard|process engineer|mobile service|shop|repair|physical security|dyeing|sourcing|formulation|regulatory|operator|supervisor)\b`)
+	engineeringManager = rx(`(?i)\b(?:data|cloud(?: (?:(?:&|and) )?infra(?:structure)?)?|platform|software)(?: development)? (?:engg|engineering)\b`)
 	managerGrade       = rx(`(?i)\bmanagers?\b`)
 	technicalFunction  = rx(`(?i)\b(?:developers?|programmers?|(?:test)?engineers?|engr|admins?|administrators?|administration|architects?|testers?|dba|tech(?:nical)? (?:team )?(?:leads?|specialists?|consultants?)|technofunctional|associate technology l[1-9])\b`)
+	productSecurity    = rx(`(?i)\bsecurity consultant\b`)
 	technicalWord      = rx(`(?i)\btechnical(?:\s*\d+[a-z]?)?$`)
 	engineeringDept    = rx(`(?i)^(?:(?:software|product|platform|technology) )?engineering$`)
 	searchEngineer     = rx(`(?i)\b(?:sr\.?|senior|staff|principal) engineer (?:search|recommendations?|payments|distributed systems|developer experience|messaging|identity|observability|compute|storage|runtime|developer tools)\b`)
@@ -26,17 +28,21 @@ func family(area, grade, sub string) titleRule {
 	return titleRule{rx(`(?i)\b(?:(?:` + area + `) (?:` + grade + `)|(?:` + grade + `) (?:` + area + `))\b`), sub}
 }
 
-const languages = `java|java ?script|type ?script|python|php|golang|rust|kotlin|scala|ruby|swift|dart|dot ?net|\.net|c\+\+|c#|sql`
+const languages = `java|java ?script|type ?script|python|php|golang|rust|kotlin|scala|ruby|swift|dart|dot[ .]?net|\.net|c\+\+|c#|sql`
 const aiAreas = `gen(?:erative)? ?ai|ai(?: ?(?:& ?)?ml)?|ml|tinyml|machine learning|deep learning|computer vision|natural language processing|nlp`
-const securityAreas = `iam|ciam|pam|soc|dfir|siem|identity (?:and |& )?access|identity governance|privileged access|password vaults?|(?:digital |cyber |computer |network )?forensics|incident response|cyber ?(?:sec(?:urity)?|threat|defen[sc]e)|information security|infosec|appsec|cloud security|cyber defense`
+const securityAreas = `iam|ciam|pam|soc|dfir|siem|identity (?:and |& )?access|identity governance|privileged access|password vaults?|(?:digital |cyber |computer |network )?forensics?|incident response|cyber ?(?:sec(?:urity)?|threat|defen[sc]e)|information security|infosec|appsec|cloud security|security incident response`
 const dataAreas = `data ?base|data model(?:l?ing)?|data (?:engg|engineering|warehouse|warehousing)|dwh|etl|elt|fabric|informatica|databricks|snowflake`
 
 var adjacentGrades = []titleRule{
-	family(securityAreas, `analyst|consultant|specialist|lead|l[1-3]`, "security"),
-	family(`security`, `consultant`, "security"),
-	family(dataAreas, `lead|consultant|specialist|model[l]?er`, "data_engineering"),
+	family(securityAreas, `(?:(?:sr\.?|senior|l[1-3]) )?(?:analyst|consultant|specialist|lead)|l[1-3]`, "security"),
+	family(`windows|linux|network|database|cloud`, `l[1-3]`, "it_systems"),
+	family(`go|c`, `developer|programmer|trainee|intern|fresher`, "software_general"),
+	family(`software (?:development|engineering)`, `intern(?:ship)?|trainee|freshers?`, "software_general"),
+	family(`design verification|silicon validation|hardware test`, `lead|specialist`, "hardware_general"),
+	family(`hardware`, `(?:test|validation|verification|development) engineer`, "hardware_general"),
+	{rx(`(?i)\bdata modell?er\b`), "data_engineering"},
+	family(dataAreas, `lead|consultant|specialist|modell?er`, "data_engineering"),
 	family(aiAreas, `research scientist|research engineer|scientist|lead`, "ai_ml"),
-
 	family(`associate`, `software engineering`, "software_general"),
 	{rx(`(?i)\bsoftware test(?:ing| ?engineer|er)\b`), "qa_test"},
 	{rx(`(?i)(?:^|\s)(?:(?:software|` + languages + `) (?:intern(?:ship)?|trainee|freshers?)\b|(?:intern(?:ship)?|trainee|freshers?) (?:software|` + languages + `)(?:\s|$))`), "software_general"},
@@ -54,15 +60,15 @@ var missingProducts = []titleRule{
 }
 
 var missingLines = []titleRule{
+	{rx(`(?i)\b(?:asic|vlsi|rfic|mixed ?signal|fpga|rtl|soc (?:design|verification|validation)|semiconductor|chip|silicon|design verification|hardware (?:test(?:ing)?|development|design|validation|verification))\b`), "hardware_general"},
 	{rx(`(?i)\b(?:` + securityAreas + `)\b`), "security"},
 	{rx(`(?i)\b(?:` + dataAreas + `|data modell?er)\b`), "data_engineering"},
 	{rx(`(?i)\b(?:` + aiAreas + `)\b`), "ai_ml"},
-	{rx(`(?i)\b(?:security administration|windows|network|systems and storage|active directory)\b`), "it_systems"},
+	{rx(`(?i)\b(?:windows|network|systems and storage|active directory)\b`), "it_systems"},
 	{rx(`(?i)\b(?:api|back ?end|front ?end|mobile|web|ui|software|platform engineering|app(?:lication)? development|enterprise app(?:lication)?s|service integration|microservices|full ?stack)\b`), "software_general"},
 	{rx(`(?i)\b(?:cloud|observability platform)\b`), "devops_cloud"},
 	{rx(`(?i)\btesting services\b`), "qa_test"},
 	{rx(`(?i)\b(?:bi|business intelligence)\b`), "data_analytics"},
-	{rx(`(?i)\b(?:asic|vlsi|rfic|mixed ?signal|fpga|rtl|soc design|semiconductor|chip|silicon|design verification|hardware (?:test(?:ing)?|development|design|validation|verification))\b`), "hardware_general"},
 	{rx(`\b(?:CAN|LIN|SPI|I2C|UART)\b`), "embedded_firmware"},
 }
 
@@ -70,12 +76,14 @@ func missingTitleRole(title, department string) string {
 	title = strings.Join(strings.Fields(gradeSeparators.Replace(title)), " ")
 	title = technicalSpelling.ReplaceAllString(contractEnd.ReplaceAllString(title, ""), "technical")
 	title = gluedArea.ReplaceAllString(title, "${1} ${2}")
+	title = packageNames.ReplaceAllString(title, "ERP")
 	title = identityManagement.ReplaceAllString(title, "IAM")
 	title = technoFunctional.ReplaceAllString(title, "technofunctional")
 	if commercialTitle.MatchString(title) || missingConflict.MatchString(title) {
 		return ""
 	}
-	if managerGrade.MatchString(title) && !engineeringManager.MatchString(title) {
+	manager := managerGrade.MatchString(title)
+	if manager && !engineeringManager.MatchString(title) {
 		return ""
 	}
 	if engineeringDept.MatchString(strings.TrimSpace(department)) && searchEngineer.MatchString(title) {
@@ -86,8 +94,8 @@ func missingTitleRole(title, department string) string {
 			return pair.sub
 		}
 	}
-	function := technicalFunction.MatchString(title) || managerGrade.MatchString(title)
-	if function || technicalWord.MatchString(title) {
+	function := technicalFunction.MatchString(title) || manager
+	if function || technicalWord.MatchString(title) || productSecurity.MatchString(title) {
 		for _, product := range missingProducts {
 			if product.re.MatchString(title) {
 				return product.sub
