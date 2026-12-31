@@ -1981,6 +1981,20 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
              "workModes":[],"remoteIndia":false,"showMore":true}
             """);
     var all = Jobs.query(null, null, null, null, null, null, null, null, null);
+    for (var query :
+        List.of(
+            all,
+            Jobs.query("synthetic engineer", null, null, null, null, null, null, null, null),
+            Jobs.query("repeated apprentice", null, null, null, null, null, null, null, null),
+            Jobs.query(null, "software_it", "1", "4", "0", null, List.of("full-time"), null, null),
+            Jobs.query("missing term", null, null, null, null, null, null, null, null))) {
+      long start = System.nanoTime();
+      var result = jobs.list(user, query);
+      double elapsed = (System.nanoTime() - start) / 1e6;
+      System.out.println("fast-list " + query + " total=" + result.total() + " ms=" + elapsed);
+      if (query == all) assertEquals(98_101, result.total());
+      budgets.add(() -> assertTrue(elapsed < 1500, query + " ms=" + elapsed));
+    }
     var timing = SearchTiming.measure(db, "same-openings");
     for (String mode : List.of("single", "group", "browse", "on", "off")) {
       matchingRead.configureReady(mode.equals("on") ? "on" : "off");

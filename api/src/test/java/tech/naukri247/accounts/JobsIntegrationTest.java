@@ -1372,6 +1372,79 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
     }
   }
 
+  @Test
+  void readyBrowseKeepsTheSnapshotAndOrdinaryOnlyRows() throws Exception {
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement();
+        var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      try {
+        seedBrowse(c, 450);
+        s.executeUpdate("UPDATE jobs.jobs SET apply_by=current_date-2 WHERE id=300010");
+        s.executeUpdate(
+            "UPDATE jobs.jobs SET experience_min=0,experience_max=1,details='{}' WHERE id=300020");
+        var words = Jobs.query("quartz developer", null, null, null, null, null, null, null, null);
+        var years = Jobs.query("quartz", null, "0", "1", "0", null, null, null, null);
+        var ordinary = jobs.list(userId, words);
+        assertEquals(45, ordinary.total());
+        var stated = jobs.list(userId, years);
+        assertEquals(1, stated.total());
+        matchingRead.configureReady("on");
+        assertEquals(stated, jobs.list(userId, years));
+        try (var gate = SqlGate.after("SELECT complete FROM jobs.published_matching_status")) {
+          var page = pool.submit(() -> jobs.list(userId, words));
+          gate.await(page);
+          s.executeUpdate("DELETE FROM jobs.ready_matching WHERE id=300030");
+          s.executeUpdate("DELETE FROM jobs.jobs WHERE id=300040");
+          gate.open();
+          assertEquals(ordinary, page.get());
+        }
+        try (var reads = SqlGate.counter("FROM jobs.published_ready_matching_jobs")) {
+          assertEquals(44, jobs.list(userId, words).total());
+          assertEquals(0, reads.seen());
+        }
+      } finally {
+        matchingRead.configureReady("off");
+        clearBrowse(c);
+        s.execute("DELETE FROM jobs.ready_matching; INSERT INTO jobs.ready_matching SELECT * FROM"
+            + " jobs.matching_expected; UPDATE jobs.matching_state SET complete=true");
+      }
+    }
+  }
+
+  @Test
+  void groupedBrowseMatchesPlainWindowsWithAndWithoutReadyRows() throws Exception {
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement()) {
+      try {
+        seedBrowse(c, 500);
+        s.executeUpdate(
+            """
+            UPDATE jobs.jobs SET title='Quartz developer pair ' || ((id-300010)/20),
+              posted_at=NULL WHERE id BETWEEN 300001 AND 300500 AND id%10=0
+            """);
+        a.openings.clear();
+        for (String mode : List.of("off", "on")) {
+          matchingRead.configureReady(mode);
+          for (String field : List.of("", "software_it")) {
+            var q = Jobs.query("quartz developer", field.isEmpty() ? null : field, null, null,
+                null, "1", List.of("internship"), null, null);
+            var rows = referenceRows("title LIKE 'Quartz developer pair %' AND id%20=10");
+            assertEquals(25, rows.size());
+            for (var row : rows) row.json().put("openingCount", 2);
+            compareWindow(q, rows, null, 0, false);
+            compareWindow(q, rows, rows.get(19).cursor(), 20, false);
+            compareWindow(q, rows, rows.get(20).cursor(), 20, true);
+            compareWindow(q, rows, rows.getLast().cursor(), 25, false);
+          }
+        }
+      } finally {
+        matchingRead.configureReady("off");
+        clearBrowse(c);
+        a.openings.clear();
+      }
+    }
+  }
+
   private List<Jobs.Row> referenceRows(String predicate) {
     return jobs.read.query(
         "SELECT "
@@ -1385,6 +1458,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   private void compareBrowse(Jobs.Query q, String predicate) {
+    clock.advance(Duration.ofMinutes(1));
     var rows = referenceRows(predicate);
     compareWindow(q, rows, null, 0, false);
     for (int i : Set.of(0, 19, 20, 41)) {
@@ -1414,8 +1488,10 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
     String next =
         !page.isEmpty() && (back || end < rows.size()) ? page.getLast().cursor().text() : null;
     String prev = !page.isEmpty() && start > 0 ? page.getFirst().cursor().text() : null;
+    long openings =
+        rows.stream().mapToLong(row -> (int) row.json().getOrDefault("openingCount", 1)).sum();
     assertEquals(
-        new Jobs.ListPage(page, rows.size(), rows.size(), next, prev),
+        new Jobs.ListPage(page, rows.size(), openings, next, prev),
         jobs.list(userId, query),
         query.toString());
   }
