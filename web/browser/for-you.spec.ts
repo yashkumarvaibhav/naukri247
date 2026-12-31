@@ -987,6 +987,24 @@ test("identical openings stay addressable in both lists and the saved catalog", 
           await expect(page.locator('#job-panel[data-job-id="71021"]')).toBeVisible();
         }
       }
+      // Hide one of the ten displayed siblings between detail requests.
+      await page.goto("/jobs/71121");
+      const me = await (await page.request.get("/api/auth/me")).json();
+      const change = async (action: string) => {
+        const answer = await page.request.put("/api/tracker/jobs/71120", {
+          headers: { origin: ORIGIN, "x-csrf-token": me.csrf }, data: { action },
+        });
+        expect(answer.status()).toBe(200);
+      };
+      await change("hide");
+      await page.locator("[data-more-openings]").click();
+      await expect(page.getByRole("heading", { name: "11 identical openings" })).toBeVisible();
+      await expect(page.locator('[data-opening="71120"]')).toHaveCount(0);
+      await expect(page.locator(".identical-openings a")).toHaveCount(10);
+      await shot("changed");
+      await page.locator("[data-more-openings]").click();
+      await expect(page.locator(".identical-openings a")).toHaveCount(11);
+      await change("show");
       await fixture("saved");
       await page.goto("/jobs?q=Copperline");
       await expect(page.locator(".cards .opening-count")).toHaveCount(3);
@@ -995,6 +1013,10 @@ test("identical openings stay addressable in both lists and the saved catalog", 
       await page.goto("/jobs/71631");
       await expect(page.getByRole("heading", { name: "63 identical openings" })).toBeVisible();
       await shot("saved-detail");
+      await page.route("**/jobs/71631", route => route.fulfill({ status: 503 }), { times: 1 });
+      await page.locator("[data-more-openings]").click();
+      await expect(page.getByText("Couldn’t load more openings. Try again.")).toBeVisible();
+      await shot("saved-retry");
       await page.locator("[data-more-openings]").click();
       await expect(page.locator(".identical-openings a")).toHaveCount(20);
       await shot("saved-more");

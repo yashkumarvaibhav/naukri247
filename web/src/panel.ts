@@ -630,7 +630,26 @@ export const JOB_PANEL_SCRIPT = `(function(){
       var doc = new DOMParser().parseFromString(await response.text(), "text/html");
       if (!button.isConnected || stale || detailPane() !== panel) return;
       var next = doc.querySelector(".identical-openings");
-      if (!next || doc.getElementById("job-panel").dataset.jobId !== id) throw new Error();
+      if (doc.getElementById("job-panel")?.dataset.jobId !== id) throw new Error();
+      // A closure or hide can move an unseen link across the offset. Restart just
+      // the links from the current catalog instead of appending a page with a gap.
+      if (!next || next.querySelector("h2").textContent !== section.querySelector("h2").textContent) {
+        var first = await requestDetail("/jobs/" + encodeURIComponent(id), undefined, false);
+        if (!first.ok || first.redirected) throw new Error();
+        var fresh = new DOMParser().parseFromString(await first.text(), "text/html");
+        if (!button.isConnected || stale || detailPane() !== panel) return;
+        if (fresh.getElementById("job-panel")?.dataset.jobId !== id) throw new Error();
+        var replacement = fresh.querySelector(".identical-openings");
+        if (replacement) {
+          section.replaceWith(replacement);
+          replacement.querySelector("[role=status]").textContent = "Openings changed. Showing the latest list.";
+          replacement.querySelector("a")?.focus();
+        } else {
+          section.remove();
+          panel.focus();
+        }
+        return;
+      }
       var seen = new Set(Array.from(section.querySelectorAll("li"), function(li) { return li.dataset.opening; }));
       var added = Array.from(next.querySelectorAll("li")).filter(function(li) { return !seen.has(li.dataset.opening); });
       section.querySelector("ul").append(...added);
