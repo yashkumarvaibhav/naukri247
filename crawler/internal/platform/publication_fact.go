@@ -81,12 +81,15 @@ func readFact(n *html.Node, padded bool) string {
 		case html.CommentNode:
 			return true
 		case html.ElementNode:
+			// Decorative icons often carry aria-hidden. Their contents
+			// cannot supply any part of the label or day.
+			if (v.Data == "svg" || v.Data == "img" || v.Data == "i" && v.FirstChild == nil) && !nonPostingElement(v) {
+				return true
+			}
 			if nonPostingElement(v) || hiddenFact(v) {
 				return false
 			}
 			switch v.Data {
-			case "svg", "img":
-				return true
 			case "i":
 				if strings.Contains(strings.ToLower(attribute(v, "class")), "icon") {
 					return true
@@ -194,7 +197,7 @@ func (p *Posting) careerJobLine(raw string) {
 	}
 }
 
-func (p *Posting) publicationFact(n *html.Node, marked *Posting, career bool) {
+func (p *Posting) publicationFact(n *html.Node, marked *Posting, career, indian bool) {
 	if nonPostingElement(n) || n.FirstChild == nil && n.Data != "time" {
 		return
 	}
@@ -206,9 +209,18 @@ func (p *Posting) publicationFact(n *html.Node, marked *Posting, career bool) {
 		p.localLabels(text, "label", marked, p.ScopedDates && !strings.Contains(strings.TrimSpace(lines), "\n"))
 		if p.ScopedDates && marked != nil {
 			text = strings.TrimPrefix(text, jobReference.FindString(text))
+			if career {
+				text = strings.TrimPrefix(text, calendarMarker.FindString(text))
+				if m := labelledValue.FindStringSubmatch(text); indian && m != nil {
+					marked.indianNumeric(m[2])
+				}
+			}
 		}
 		if label := labelOnly.FindStringSubmatch(text); label != nil {
 			if next := factSibling(n, true); next != nil {
+				if career && (careerExcluded(next) || careerCard(next)) {
+					return
+				}
 				raw := strings.TrimSpace(factLines(next))
 				value := strings.Join(strings.Fields(raw), " ")
 				if agePattern.MatchString(value) || (!p.ScopedDates || marked == nil) && fullDay.MatchString(value) {
@@ -216,6 +228,9 @@ func (p *Posting) publicationFact(n *html.Node, marked *Posting, career bool) {
 				} else if p.ScopedDates && marked != nil {
 					if career && raw == "" {
 						raw = indentedDisclosureValue(next)
+					}
+					if indian {
+						marked.indianNumeric(raw)
 					}
 					marked.offer(labelKind("label", label[1]), lineDay(raw), "day")
 				}
@@ -272,8 +287,25 @@ func (t *publicationTable) checkTitle(row *html.Node, title string) {
 
 // InlinePublication reads only a label and its next sibling inside the
 // current section. It cannot authorize a job or complete a neighbouring card.
-func (p *Posting) InlinePublication(n *html.Node, title string) {
+func (p *Posting) InlinePublication(n *html.Node, title string, indian bool) {
 	if n.Data != "strong" && n.Data != "b" {
+		switch n.Data {
+		case "p", "span", "div", "label", "dt", "td", "th", "h3", "h4", "h5", "h6":
+			text := factText(n)
+			if !labelOnly.MatchString(text) && !labelledValue.MatchString(text) {
+				return
+			}
+			if hiddenFact(n) || careerExcluded(n) {
+				return
+			}
+			for a := range n.Ancestors() {
+				if hiddenFact(a) || nonPostingElement(a) || careerExcluded(a) || OtherJobs(a, title) {
+					return
+				}
+			}
+			p.ScopedDates = true
+			p.publicationFact(n, p, true, indian)
+		}
 		return
 	}
 	label := labelOnly.FindStringSubmatch(factText(n))
@@ -281,7 +313,7 @@ func (p *Posting) InlinePublication(n *html.Node, title string) {
 		return
 	}
 	for a := range n.Ancestors() {
-		if hiddenFact(a) || nonPostingElement(a) || OtherJobs(a, title) {
+		if hiddenFact(a) || nonPostingElement(a) || careerExcluded(a) || OtherJobs(a, title) {
 			return
 		}
 	}

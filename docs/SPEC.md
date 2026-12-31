@@ -473,6 +473,14 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   canonical card hop below. Only explicit vacancy-free
   notices count as empty. Unreadable lists fail and incomplete observations cannot confirm absence.
 
+  **Employer posting days (D-238).** Bind labelled dates to the selected job block.
+  A peer job heading ends a label block. Resolve ambiguous numeric days only with
+  explicit Indian page evidence. Match JobPosting by title or job-specific address
+  across scripts, independently of expiry. Conflicting matching days give no date.
+  Require a matching
+  title and address for CMS publication. Withhold both clocks when publication tracks
+  an edit within five minutes more than 24 hours after creation.
+
   **Stored career descriptions (CR-7, EX-A5).** Only when compressing a fresh
   accepted `careerpage` body, look for the beginning of a form or footer. Nearby
   name and contact fields, upload controls with supporting evidence, inline

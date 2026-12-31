@@ -206,7 +206,12 @@ func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool)
 	for _, key := range originalFields {
 		p.OfferDate("original."+key, f.first(key))
 	}
+	created, updated, published := f.first("createdat"), f.first("updatedat"), f.first("publishedat")
+	cms := created != "" && updated != "" && published != ""
 	for _, key := range postingFields {
+		if cms && key == "publishedat" {
+			continue
+		}
 		p.OfferDate(key, f.first(key))
 	}
 	p.DescriptionHTML = f.first("jobdescription", "description", "content", "jd", "details", "desc")
@@ -307,7 +312,11 @@ func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool)
 	if p.PostedAt == nil {
 		p.ListingLabels(htmltext.ToText(p.DescriptionHTML))
 	}
-	p.OfferDate("careerpage.createdAt", f.first("createdat"))
+	if !cms {
+		p.OfferDate("careerpage.createdAt", created)
+	} else if !p.SharedApply && platform.CMSPublication(created, updated, published) {
+		p.OfferDate("publishedat", published)
+	}
 	// Structural row evidence is separate from publication evidence.
 	if p.PostedAt != nil || f.first("createdat", "created", "createdon", "updatedat", "updated", "updatedon", "postdate", "postingdate", "startdate", "date", "modified", "modifiedat", "lastmodified", "lastupdated") != "" {
 		fieldCount++
@@ -331,6 +340,7 @@ func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool)
 	if !p.SharedApply {
 		p.LabelledDates(p.DescriptionPlain)
 	}
+	p.CheckCareerDay()
 	return p, true
 }
 
