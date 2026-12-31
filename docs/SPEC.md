@@ -1122,6 +1122,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   country. The same check applies to a fetched description when the list location was unknown, only a
   company-India remote guess, or a bare India label with no city. A named Indian city protects
   against this description-only check.
+  **CR-5 v11.** Retain every structured country across list and detail reuse, including India from recognised source cities without a conflicting country or an `IN KA - …` office. Keep Indiana and Indian subdivisions separate from countries. Preview candidates with `naukri247 backfill-cities --preview-countries`.
   Indian cities, India labels, ISO subdivisions (IN-KA) and structured IN establish India. A bare Indian
   state code requires an India-based employer. For an unlisted town, accept only KA, DL, WB, GJ, JH, OD,
   HP or MH after a comma at the end of a location segment with no foreign country in the text.

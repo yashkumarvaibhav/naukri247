@@ -259,6 +259,7 @@ Old reads retained raw dates. See [048 cutover results and limits](reports/posti
 | Requirement | Implementation | Evidence |
 |---|---|---|
 | CR-3, CR-5 | Rules v8, `filter/city_names.go`, `crawl/convert.go`, `crawl/run.go`, `store/apply.go`, `JudgeFacts.java` | `TestCityNames`, `TestDisplayCityDoesNotChangeScope`, `TestReuseListCities`, `TestPresenceCityRepair`, `TestJudgeCityAliases`, web city search. [190 decisions](reports/city-names.md) |
+| CR-5, EX-A2 | Rules v11, `filter/location.go`, SuccessFactors address fields, list reuse and stored country reconciliation | `TestJuniperLoomStoredCountries`, `TestFableBreezyWarmCountries`, `TestFableMillStateFields`, `TestFableMillCountryRefresh`, [report](reports/india-codes.md) |
 
 ## MA-12 stored-job update cost · 2026-12-30
 
