@@ -2,6 +2,16 @@
 
 ## Progress
 
+Diagnostic `1c15ff110901d0f827aa26bb96293f9c391730ef`, [run 53009975262, API core 164137066126](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53009975262/job/164137066126).
+The deadline and missing-ID regression passed. Only the instrumented budget failed
+(1,720 ms including the extra EXPLAIN ANALYZE). The single plan ran in 915.979 ms.
+Keys took 611.601 ms including 338.006 ms for the date view and 100,000 evaluations
+of the lateral projection. The inner days expression had 99,795 memo hits, but the
+outer projection ran per job. Removed instrumentation. Group by all inputs used
+for browse, calculate once per tuple and expand every ID before matching. The
+unused notification flag has no bearing on browse. Unique evidence can still
+require one calculation per job and incur grouping overhead.
+
 Release join `c3353ded19234ad707a5cb271dcdeb959fe54167`, [run 53004652439, API core 164119175780](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53004652439/job/164119175780).
 JobsIntegrationTest:1512 expected 45 but saw 44 after 054 correctly excluded
 a closed job. MatchingJobsIntegrationTest.broadReadyPublicationBudget measured
@@ -122,7 +132,15 @@ ascending, drop row 21 and reverse. The history array replaces the empty bigint 
 
 ```sql
 WITH keys AS MATERIALIZED (
-  SELECT d.id,p.* FROM jobs.published_job_dates d CROSS JOIN LATERAL (
+  SELECT unnest(d.ids) AS id,p.* FROM (
+  SELECT array_agg(id) AS ids,date_kind,date_source,date_value,date_period,date_precision,
+         approximate,first_seen_at,after_first_seen,creation_cluster,effective_posted_at,
+         posted_within_eligible,freshness_eligible,NULL::boolean AS newness_eligible
+  FROM jobs.published_job_dates
+  GROUP BY date_kind,date_source,date_value,date_period,date_precision,approximate,
+           first_seen_at,after_first_seen,creation_cluster,effective_posted_at,
+           posted_within_eligible,freshness_eligible
+) d CROSS JOIN LATERAL (
 SELECT publication_order,CASE WHEN posting IS NOT NULL THEN date_value END AS verified,
        (discovery AT TIME ZONE 'Asia/Kolkata')::date AS discovered FROM (
   SELECT id, date_kind, date_source, date_value, date_period, date_precision, approximate,
@@ -274,7 +292,15 @@ ROLLBACK;
 
 ```sql
 WITH keys AS MATERIALIZED (
-  SELECT d.id,p.* FROM jobs.published_job_dates d CROSS JOIN LATERAL (
+  SELECT unnest(d.ids) AS id,p.* FROM (
+  SELECT array_agg(id) AS ids,date_kind,date_source,date_value,date_period,date_precision,
+         approximate,first_seen_at,after_first_seen,creation_cluster,effective_posted_at,
+         posted_within_eligible,freshness_eligible,NULL::boolean AS newness_eligible
+  FROM jobs.published_job_dates
+  GROUP BY date_kind,date_source,date_value,date_period,date_precision,approximate,
+           first_seen_at,after_first_seen,creation_cluster,effective_posted_at,
+           posted_within_eligible,freshness_eligible
+) d CROSS JOIN LATERAL (
 SELECT publication_order,CASE WHEN posting IS NOT NULL THEN date_value END AS verified,
        (discovery AT TIME ZONE 'Asia/Kolkata')::date AS discovered FROM (
   SELECT id, date_kind, date_source, date_value, date_period, date_precision, approximate,

@@ -86,14 +86,23 @@ record Publication(
   static final String RANKING_KEYS =
       "SELECT id,posting,publication_order FROM " + projection(" OFFSET 0");
 
-  // Read the date view once. Keep the unique ID outside the one-row calculation
-  // so PostgreSQL can memoize equal evidence tuples within this statement.
+  // Compute one key per distinct set of browse inputs before expanding the IDs.
+  // Notification eligibility is unused here. OFFSET 0 keeps expansion after projection.
   static final String BROWSE_KEYS =
-      "SELECT d.id,p.* FROM jobs.published_job_dates d CROSS JOIN LATERAL (SELECT"
-          + " publication_order,CASE WHEN posting IS NOT NULL THEN date_value END AS verified,"
-          + " (discovery AT TIME ZONE 'Asia/Kolkata')::date AS discovered FROM "
-          + PROJECTION_SQL.formatted(EDIT_SOURCE, "NULL::bigint AS id", "", " OFFSET 0")
-          + " OFFSET 0) p";
+      """
+      SELECT unnest(d.ids) AS id,p.* FROM (
+        SELECT array_agg(id) AS ids,date_kind,date_source,date_value,date_period,date_precision,
+               approximate,first_seen_at,after_first_seen,creation_cluster,effective_posted_at,
+               posted_within_eligible,freshness_eligible,NULL::boolean AS newness_eligible
+        FROM jobs.published_job_dates
+        GROUP BY date_kind,date_source,date_value,date_period,date_precision,approximate,
+                 first_seen_at,after_first_seen,creation_cluster,effective_posted_at,
+                 posted_within_eligible,freshness_eligible
+      ) d CROSS JOIN LATERAL (
+      SELECT publication_order,CASE WHEN posting IS NOT NULL THEN date_value END AS verified,
+             (discovery AT TIME ZONE 'Asia/Kolkata')::date AS discovered FROM %s OFFSET 0) p
+      """
+          .formatted(PROJECTION_SQL.formatted(EDIT_SOURCE, "NULL::bigint AS id", "", " OFFSET 0"));
 
   // A written day cannot establish publication after a checkpoint on that same day.
   // Compare in India before considering the ID and original discovery window.
