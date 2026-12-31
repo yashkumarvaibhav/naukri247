@@ -51,3 +51,86 @@ func TestBrowseCopyAndRollback(t *testing.T) {
 		requireWriterState(t, s, want)
 	}
 }
+
+func TestBrowseMidnight(t *testing.T) {
+	s := testStore(t)
+	ctx := t.Context()
+	vectorBoard(t, s, 6)
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	// Change only the statement clock, transactionally, including 049 and 054.
+	// Normal confirmation lapses for 2 and 4. An older Workday source saves 4.
+	_, err = tx.Exec(ctx, `
+		SET LOCAL TIME ZONE 'America/Los_Angeles';
+		SET LOCAL test.as_of='2030-01-14 18:29:59.999999Z';
+		DO $clock$
+		DECLARE v regclass;
+		BEGIN
+			FOREACH v IN ARRAY ARRAY['jobs.open_jobs'::regclass,'jobs.publication_candidates'::regclass,
+				'jobs.hidden_tech_picks'::regclass,'jobs.published_job_dates'::regclass,
+				'jobs.published_browse_status'::regclass,'jobs.published_browse_order'::regclass] LOOP
+				EXECUTE format('CREATE OR REPLACE VIEW %s AS %s',v,
+					replace(pg_get_viewdef(v),'statement_timestamp()', 'current_setting(''test.as_of'')::timestamptz'));
+			END LOOP;
+		END $clock$;
+		UPDATE jobs.jobs SET apply_by='2030-01-14' WHERE id=1;
+		INSERT INTO jobs.last_checked_backfill DEFAULT VALUES;
+		UPDATE jobs.job_sources SET last_seen_at=CASE WHEN job_id IN (2,4) THEN '2030-01-07 10:00Z'::timestamptz
+			ELSE '2030-01-14 10:00Z'::timestamptz END;
+		INSERT INTO jobs.boards(company_id,platform,tenant,site) VALUES(1,'workday','mixed','site');
+		INSERT INTO jobs.job_sources(job_id,board_id,source_job_id,content_hash,last_seen_at)
+		SELECT 4,id,'mixed','','2030-01-02 10:00Z' FROM jobs.boards WHERE platform='workday';
+		SELECT jobs.prepare_browse()`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []string{"SELECT 1", "SET LOCAL test.as_of='2030-01-14 18:30Z'",
+		"UPDATE jobs.jobs SET apply_by=NULL WHERE id=1",
+		"UPDATE jobs.job_sources SET last_seen_at='2030-01-15' WHERE job_id=2"} {
+		if _, err = tx.Exec(ctx, step); err != nil {
+			t.Fatal(err)
+		}
+		var ok bool
+		err = tx.QueryRow(ctx, `SELECT (SELECT complete FROM jobs.published_browse_status)
+			AND ARRAY(SELECT id FROM jobs.published_browse_order ORDER BY id)
+				=ARRAY(SELECT id FROM jobs.published_jobs ORDER BY id)`).Scan(&ok)
+		if err != nil || !ok {
+			t.Fatalf("%s: midnight visibility mismatch %v", step, err)
+		}
+	}
+}
+
+func checkBrowseIDs(t *testing.T, s *Store) {
+	t.Helper()
+	requireWriterState(t, s, `SELECT (SELECT complete FROM jobs.published_browse_status)
+		AND ARRAY(SELECT id FROM jobs.published_browse_order ORDER BY id)
+			=ARRAY(SELECT id FROM jobs.published_jobs ORDER BY id)`)
+}
+
+func TestBrowseHiddenPeer(t *testing.T) {
+	s := testStore(t)
+	vectorBoard(t, s, 5)
+	cutoverExec(t, s, `
+		UPDATE jobs.jobs SET posted_at='2024-01-01 19:00Z',first_seen_at='2024-01-03',
+			date_fact='{"kind":"posted","creation":true,"source":"createdAt","precision":"instant"}' WHERE id<5;
+		UPDATE jobs.jobs SET tech_unsure=true,posted_at='2024-01-01 20:00Z',first_seen_at='2024-01-03' WHERE id=5;
+		SELECT jobs.prepare_browse()`)
+	for _, step := range []string{
+		`INSERT INTO jobs.legacy_job_dates SELECT id,company_id,posted_at,
+			'{"kind":"posted","creation":true,"source":"lever.createdAt","precision":"instant"}' FROM jobs.jobs WHERE id=5`,
+		"UPDATE jobs.jobs SET posted_at=posted_at-interval '1 day' WHERE id=5",
+		"INSERT INTO jobs.expired_creation_counts VALUES (1,'2024-01-02',1)",
+		"DELETE FROM jobs.expired_creation_counts",
+	} {
+		cutoverExec(t, s, step)
+		for range 2 {
+			checkBrowseIDs(t, s)
+			requireWriterState(t, s, `SELECT count(*)=4 AND bool_and((b.verified IS NULL)=p.creation_cluster)
+				FROM jobs.published_browse_order b JOIN jobs.published_job_dates p USING(id)`)
+			cutoverExec(t, s, "SELECT jobs.prepare_browse()")
+		}
+	}
+}

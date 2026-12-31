@@ -46,6 +46,7 @@ func TestSecondJudge(t *testing.T) {
 	requireWriterState(t, s, "SELECT count(*)=3 FROM jobs.published_jobs")
 	requireWriterState(t, s, "SELECT NOT judge_enabled FROM jobs.publication_hold_state")
 	requireWriterState(t, s, "SELECT NOT EXISTS (SELECT FROM jobs.publication_holds WHERE active)")
+	exec("SELECT jobs.prepare_browse()")
 	switchTo(true)
 	switchTo(true)
 	requireWriterState(t, s, "SELECT count(*)=2 AND min(id)=2 FROM jobs.published_jobs")
@@ -61,6 +62,7 @@ func TestSecondJudge(t *testing.T) {
 			query = strings.Replace(query, "SELECT EXISTS", "SELECT NOT EXISTS", 1)
 		}
 		requireWriterState(t, s, query)
+		checkBrowseIDs(t, s)
 	}
 	exec("UPDATE jobs.job_roles SET table_version='unknown' WHERE job_id=1")
 	held(false)

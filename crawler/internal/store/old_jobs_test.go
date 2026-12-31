@@ -48,7 +48,9 @@ func TestOldJobLifecycle(t *testing.T) {
 	if err := s.PreviewOldJobs(ctx, &preview, false); err != nil || preview.String() != "id\tday\tprecision\treason\n1\t2024-02-02\tunknown\thide: posted over a year ago\n" {
 		t.Fatalf("preview %q: %v", preview.String(), err)
 	}
+	cutoverExec(t, s, "SELECT jobs.prepare_browse()")
 	run("enable", 2)
+	checkBrowseIDs(t, s)
 	// A clock-only transition is independent of source refresh. Simulate
 	// the previous day's state by releasing just the automatic receipt.
 	cutoverExec(t, s, `UPDATE jobs.publication_holds SET active=false,released_at=now()
@@ -87,6 +89,7 @@ func TestOldJobLifecycle(t *testing.T) {
 		t.Fatalf("rollback preview %q: %v", preview.String(), err)
 	}
 	run("disable", 1)
+	checkBrowseIDs(t, s)
 	run("sync", 0)
 	requireWriterState(t, s, "SELECT count(*)=1 FROM jobs.published_jobs WHERE id IN (5,9)")
 }

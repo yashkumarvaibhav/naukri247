@@ -1494,7 +1494,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         var pair = jobs.list(userId, q);
         assertEquals(2, pair.total());
         assertEquals(3, pair.openingTotal());
-        try (var fallback = SqlGate.counter("FROM jobs.published_job_dates")) {
+        try (var fallback = SqlGate.counter("SELECT unnest(d.ids)")) {
           for (String change :
               List.of(
                   "UPDATE jobs.jobs SET title='Quartz split' WHERE id=300010",
@@ -1583,6 +1583,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
                 "DELETE FROM jobs.job_roles WHERE job_id=9001",
                 "UPDATE jobs.jobs SET tech_unsure=false WHERE id=9001",
                 "UPDATE jobs.browse_state SET built_day=built_day-1",
+                "UPDATE jobs.browse_state SET built_day=built_day+1",
                 "UPDATE jobs.browse_state SET threshold=threshold+1",
                 "UPDATE jobs.browse_state SET row_count=row_count+1",
                 "DELETE FROM jobs.browse_order WHERE id=9001",
@@ -1603,11 +1604,30 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
                       + " WHERE (k.id,k.publication_order,k.verified,k.discovered)"
                       + " IS DISTINCT FROM (b.id,b.publication_order,b.verified,b.discovered)"));
           s.execute(change);
-          assertEquals(0, count(s, "SELECT count(*) FROM jobs.published_browse_order"), change);
+          boolean reset =
+              change.contains("last_checked_backfill")
+                  || change.contains("jobs.hidden_tech")
+                  || (change.contains("jobs.browse_") && !change.contains("built_day-1"));
           assertEquals(
-              0,
+              reset ? 0 : 1,
               count(s, "SELECT count(*) FROM jobs.published_browse_status WHERE complete"),
               change);
+          if (reset) {
+            assertEquals(0, count(s, "SELECT count(*) FROM jobs.published_browse_order"), change);
+          } else {
+            assertEquals(
+                0,
+                count(
+                    s,
+                    "SELECT count(*) FROM ("
+                        + Publication.BROWSE_KEYS
+                        + ") k JOIN jobs.published_jobs j USING(id)"
+                        + " FULL JOIN jobs.published_browse_order b USING(id)"
+                        + " WHERE (k.id,k.publication_order,k.verified,k.discovered,j.domains,j.company)"
+                        + " IS DISTINCT FROM"
+                        + " (b.id,b.publication_order,b.verified,b.discovered,b.domains,b.company)"),
+                change);
+          }
         }
       } finally {
         c.rollback();
@@ -1639,7 +1659,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         }
         try (var gate = SqlGate.after("SELECT complete FROM jobs.published_browse_status");
             var reads = SqlGate.counter("FROM jobs.published_browse_order published_jobs");
-            var fallback = SqlGate.counter("FROM jobs.published_job_dates")) {
+            var fallback = SqlGate.counter("SELECT unnest(d.ids)")) {
           var first = pool.submit(() -> jobs.list(userId, q));
           gate.await(first);
           c.setAutoCommit(false);
@@ -1669,6 +1689,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
     try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
         var s = c.createStatement()) {
       try {
+        s.execute("DELETE FROM jobs.browse_state");
         seedBrowse(c, 450);
         tracker.act(token, "9015", Profiles.JSON.readTree("{\"action\":\"hide\"}"));
         var all = Jobs.query(null, null, null, null, null, null, null, null, null);
@@ -1721,6 +1742,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         var s = c.createStatement();
         var pool = Executors.newVirtualThreadPerTaskExecutor()) {
       try {
+        s.execute("DELETE FROM jobs.browse_state");
         seedBrowse(c, 450);
         s.executeUpdate("UPDATE jobs.jobs SET apply_by=current_date-2 WHERE id=300010");
         s.executeUpdate(
@@ -1775,6 +1797,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
     try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
         var s = c.createStatement()) {
       try {
+        s.execute("DELETE FROM jobs.browse_state");
         seedBrowse(c, 500);
         s.executeUpdate(
             """
