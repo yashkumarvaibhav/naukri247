@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/jobtext"
 	"golang.org/x/time/rate"
 )
 
