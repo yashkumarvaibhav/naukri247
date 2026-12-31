@@ -9,6 +9,12 @@ the code is and which tests prove it. Auditors check it against the code._
 `store.BoardCrawlBlocks` query for nonempty input. Single-board checks remain live.
 Covered by `TestOmitBlocked` and `TestBoardCrawlBlocks`.
 
+## Board write batching · 2027-01-01
+
+| Requirements | Implementation | Evidence |
+|---|---|---|
+| CR-7, CR-8, CR-9 | `crawler/internal/store/{apply,apply_batch,scope}.go` preserves board transactions, source identity, date and expiry decisions while grouping independent writes | `TestBoardTrips`, `TestBoardWriterParity`, `TestMatchingLookupInserts`, [round trips](reports/crawl-writes.md) |
+
 ## Second-source publication dates · 2026-12-31
 
 | Requirements | Implementation | Evidence |

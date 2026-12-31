@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -18,6 +19,7 @@ import (
 )
 
 type existingSource struct {
+	fields              jobFields
 	ApplyBy             *time.Time
 	SourceFact, JobFact *platform.DateFact
 	FirstSeen           time.Time
@@ -143,9 +145,20 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 		return ApplyResult{}, err
 	}
 	var res ApplyResult
+	var writes boardWrites
 	touched := map[int64]bool{}
 	seen := map[string]struct{}{}
 	cities := cityWrites{map[string]int16{}, &res}
+	blocked, err := blockedSources(ctx, tx, in, existing, firstByID)
+	if err != nil {
+		return ApplyResult{}, err
+	}
+	var pending newJobs
+	flushNew := func() error {
+		err := s.insertJobs(ctx, tx, in, catalog, cities, pending)
+		pending = nil
+		return err
+	}
 	var startCuts map[string]int
 	var partial bool
 	if in.Platform == platform.CareerPage {
@@ -169,10 +182,18 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 			p.PostedAt, p.DateFact = move.posted, move.fact
 		}
 		if ex, ok := existing[p.SourceJobID]; ok && !moving {
+			if err := flushNew(); err != nil {
+				return ApplyResult{}, err
+			}
 			// A sibling in this response may already have contributed earlier
 			// evidence. The initial board snapshot predates that write.
+			if writes.count >= boardGroupSize || touched[ex.JobID] {
+				if err := writes.flush(ctx, tx); err != nil {
+					return ApplyResult{}, err
+				}
+			}
 			if touched[ex.JobID] {
-				if err := tx.QueryRow(ctx, "SELECT posted_at,date_fact FROM jobs.job_date_basis WHERE id=$1", ex.JobID).Scan(&ex.PostedAt, &ex.JobFact); err != nil {
+				if err := tx.QueryRow(ctx, `SELECT d.posted_at,d.date_fact,`+jobFieldsSQL+` FROM jobs.jobs j JOIN jobs.job_date_basis d ON j.id=d.id WHERE j.id=$1`, ex.JobID).Scan(&ex.PostedAt, &ex.JobFact, &ex.fields.locations, &ex.fields.codes, &ex.fields.domains, &ex.fields.subs, &ex.fields.unsure, &ex.fields.remote, &ex.fields.unknown, &ex.fields.origin); err != nil {
 					return ApplyResult{}, err
 				}
 			}
@@ -192,7 +213,8 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 					p.ListSignature += "@date-v" + filter.RulesVersion
 				}
 			}
-			changed, err := s.touchSource(ctx, tx, ex, p, cities, in.Ladder)
+			writes.count++
+			changed, err := s.touchSource(ctx, tx, &writes, ex, p, cities, in.Ladder)
 			if err != nil {
 				return ApplyResult{}, err
 			}
@@ -203,14 +225,16 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 			}
 			continue
 		}
-		if !moving {
-			blocked, err := s.fingerprinted(ctx, tx, in.Company, in.Platform, p)
-			if err != nil {
+		if err := writes.flush(ctx, tx); err != nil {
+			return ApplyResult{}, err
+		}
+		if !moving && blocked[p.SourceJobID] {
+			res.SkippedFingerprint++
+			continue
+		}
+		if len(pending) >= boardGroupSize || pending.mayMatch(in.BoardID, p) {
+			if err := flushNew(); err != nil {
 				return ApplyResult{}, err
-			}
-			if blocked {
-				res.SkippedFingerprint++
-				continue
 			}
 		}
 		dupID, err := catalog.findDup(ctx, tx, in.BoardID, p)
@@ -218,6 +242,9 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 			return ApplyResult{}, err
 		}
 		if dupID != 0 {
+			if err := flushNew(); err != nil {
+				return ApplyResult{}, err
+			}
 			touched[dupID] = true
 			if err := s.attach(ctx, tx, in.BoardID, dupID, p, cities, in.Ladder); err != nil {
 				return ApplyResult{}, err
@@ -230,23 +257,24 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 		if err := calibratePosting(&p, in.Ladder, in.CompanyID, nil, nil); err != nil {
 			return ApplyResult{}, err
 		}
-		jobID, err := s.insertJob(ctx, tx, in, p, cities)
-		if err != nil {
-			return ApplyResult{}, err
-		}
-		catalog.add(identify(in.BoardID, jobID, p))
-		if moving {
-			if _, err := tx.Exec(ctx, "UPDATE jobs.jobs SET first_seen_at=$2 WHERE id=$1", jobID, move.first); err != nil {
-				return ApplyResult{}, err
-			}
-		}
+		pending = append(pending, &pendingJob{p: p, key: identify(in.BoardID, 0, p)})
 		res.New++
+	}
+	if err := writes.flush(ctx, tx); err != nil {
+		return ApplyResult{}, err
+	}
+	if err := flushNew(); err != nil {
+		return ApplyResult{}, err
 	}
 	if err := catalog.restore(ctx, tx); err != nil {
 		return ApplyResult{}, err
 	}
 	// Unchanged enterprise lists skip the detail and normal posting write.
 	// Fill cities only, leaving the stored scope, body and signature intact.
+	fields, err := listCityFields(ctx, tx, in, existing)
+	if err != nil {
+		return ApplyResult{}, err
+	}
 	for id, names := range in.ListCities {
 		ex, ok := existing[id]
 		if !ok || len(ex.SourceLocations) != 0 || len(names) == 0 {
@@ -255,17 +283,23 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 		if len(names) > 20 {
 			names = names[:20]
 		}
-		var locs []string
-		var origin string
-		if err := tx.QueryRow(ctx, "SELECT locations, coalesce(details->>'city_source','') FROM jobs.jobs WHERE id=$1 FOR UPDATE", ex.JobID).Scan(&locs, &origin); err != nil {
-			return ApplyResult{}, err
+		cur, ok := fields[ex.JobID]
+		if !ok {
+			// A sibling may have updated this canonical job in the same list.
+			if err := writes.flush(ctx, tx); err != nil {
+				return ApplyResult{}, err
+			}
+			if err := tx.QueryRow(ctx, "SELECT locations, coalesce(details->>'city_source','') FROM jobs.jobs WHERE id=$1 FOR UPDATE", ex.JobID).Scan(&cur.locations, &cur.origin); err != nil {
+				return ApplyResult{}, err
+			}
 		}
-		locs = unionStrings(sourceLocations(locs, origin), names)
+		delete(fields, ex.JobID)
+		locs := unionStrings(sourceLocations(cur.locations, cur.origin), names)
 		ids, err := cityIDs(ctx, tx, locs, cities.ids)
 		if err != nil {
 			return ApplyResult{}, err
 		}
-		if _, err := tx.Exec(ctx, `
+		writes.Queue(`
 			WITH source AS (
 				UPDATE jobs.job_sources SET source_locations=$2 WHERE id=$1 RETURNING job_id
 			), changed AS (
@@ -275,10 +309,16 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 				WHERE id IN (SELECT job_id FROM source) RETURNING id
 			)
 			UPDATE jobs.job_search SET city_ids=$4 WHERE job_id IN (SELECT id FROM changed)`,
-			ex.RowID, names, locs, ids); err != nil {
-			return ApplyResult{}, err
-		}
+			ex.RowID, names, locs, ids)
 		res.Updated++
+		if writes.Len() >= boardGroupSize {
+			if err := writes.flush(ctx, tx); err != nil {
+				return ApplyResult{}, err
+			}
+		}
+	}
+	if err := writes.flush(ctx, tx); err != nil {
+		return ApplyResult{}, err
 	}
 	// One write per board, including unchanged and newly ineligible sources.
 	// No source is created for a filtered listing.
@@ -370,7 +410,7 @@ func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]exis
 		SELECT s.id, j.company_id, s.source_job_id, s.job_id, s.missed_runs,
 		       CASE WHEN NOT s.scope_geo THEN s.content_hash END, s.list_signature,
 		       s.requisition_id, s.apply_url_norm, s.apply_url,COALESCE(s.source_title,''),s.source_posted_at,s.source_locations,
-		       j.title, j.apply_by, j.posted_at,coalesce(s.date_fact,ls.fact),coalesce(j.date_fact,lj.fact),j.first_seen_at, j.extraction_version, j.description, j.description_hash, j.details,
+		       j.title, j.apply_by, j.posted_at,coalesce(s.date_fact,ls.fact),coalesce(j.date_fact,lj.fact),j.first_seen_at, j.extraction_version, j.description, j.description_hash, j.details, `+jobFieldsSQL+`,
 		       COALESCE((SELECT array_agg(skill_id ORDER BY skill_id) FROM jobs.job_skills js WHERE js.job_id = j.id), '{}')
 		FROM jobs.job_sources s
 		JOIN jobs.jobs j ON j.id = s.job_id
@@ -384,7 +424,7 @@ func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]exis
 	for rows.Next() {
 		var ex existingSource
 		if err := rows.Scan(&ex.RowID, &ex.CompanyID, &ex.SourceID, &ex.JobID, &ex.Missed, &ex.Hash, &ex.ListSignature,
-			&ex.Req, &ex.ApplyNorm, &ex.ApplyURL, &ex.SourceTitle, &ex.SourceDate, &ex.SourceLocations, &ex.Title, &ex.ApplyBy, &ex.PostedAt, &ex.SourceFact, &ex.JobFact, &ex.FirstSeen, &ex.Version, &ex.Desc, &ex.DescHash, &ex.Details, &ex.SkillIDs); err != nil {
+			&ex.Req, &ex.ApplyNorm, &ex.ApplyURL, &ex.SourceTitle, &ex.SourceDate, &ex.SourceLocations, &ex.Title, &ex.ApplyBy, &ex.PostedAt, &ex.SourceFact, &ex.JobFact, &ex.FirstSeen, &ex.Version, &ex.Desc, &ex.DescHash, &ex.Details, &ex.fields.locations, &ex.fields.codes, &ex.fields.domains, &ex.fields.subs, &ex.fields.unsure, &ex.fields.remote, &ex.fields.unknown, &ex.fields.origin, &ex.SkillIDs); err != nil {
 			return nil, err
 		}
 		if ex.SkillIDs == nil {
@@ -395,7 +435,7 @@ func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]exis
 	return out, rows.Err()
 }
 
-func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p Posting, cities cityWrites, ladder *extract.CompanyLadder) (bool, error) {
+func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, writes *boardWrites, ex existingSource, p Posting, cities cityWrites, ladder *extract.CompanyLadder) (bool, error) {
 	if p.ExtractionVersion > 0 && ex.Version > p.ExtractionVersion {
 		return false, errors.New("stored extraction version is newer than this crawler")
 	}
@@ -451,27 +491,20 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 		// A source date can change independently of the content hash.
 		dateChanged := !sameDate(sourceDate, ex.SourceDate) || !sameFact(sourceFact, ex.SourceFact)
 		if p.Title != ex.SourceTitle || !slices.Equal(p.Locations, ex.SourceLocations) || dateChanged {
-			if _, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET source_title=$2,source_posted_at=$3,source_locations=$4,date_fact=$5 WHERE id=$1`, ex.RowID, p.Title, sourceDate, p.Locations, sourceFact); err != nil {
-				return false, err
-			}
+			writes.Queue(`UPDATE jobs.job_sources SET source_title=$2,source_posted_at=$3,source_locations=$4,date_fact=$5 WHERE id=$1`, ex.RowID, p.Title, sourceDate, p.Locations, sourceFact)
 		}
-		if err := noteApplyOverride(ctx, tx, ex.JobID, p.ApplyURL); err != nil {
-			return false, err
-		}
+		writes.Queue(noteOverrideSQL, ex.JobID, p.ApplyURL)
 		if ex.Missed != 0 || p.ListSignature != ex.ListSignature {
-			if _, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET missed_runs = 0, list_signature = $2 WHERE id = $1`, ex.RowID, p.ListSignature); err != nil {
-				return false, err
-			}
+			writes.Queue(`UPDATE jobs.job_sources SET missed_runs = 0, list_signature = $2 WHERE id = $1`, ex.RowID, p.ListSignature)
 		}
 		// Publication time is outside the content hash. Write a date-only change
 		// without reapplying this source's other fields to a shared canonical job.
 		if !sameDate(ex.PostedAt, p.PostedAt) || !sameFact(ex.JobFact, p.DateFact) {
-			err := writePublicationDate(ctx, tx, ex.JobID, p.PostedAt, p.DateFact)
-			return err == nil, err
+			writes.Queue(publicationDateSQL, ex.JobID, p.PostedAt, p.DateFact)
+			return true, nil
 		}
 		return ex.Missed != 0, nil
 	}
-	var writes pgx.Batch
 	writes.Queue(noteOverrideSQL, ex.JobID, p.ApplyURL)
 	writes.Queue(`
 		UPDATE jobs.job_sources SET
@@ -483,14 +516,18 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, ex existingSource, p
 		WHERE id = $1`, ex.RowID, p.RequisitionID, p.ApplyURL, p.ApplyNorm, sum, p.ListSignature,
 		textSlice(p.Domains), textSlice(p.Subdomains), p.TechUnsure, string(scopeEvidence(p.Details)),
 		textSlice(p.CountryCodes), p.RemoteScope, p.LocationUnknown, p.WorkMode, p.Title, sourceDate, p.Locations, sourceFact)
-	if err := updateJob(ctx, tx, &writes, ex.JobID, p, desc, descHash, sum, skillIDs, cities); err != nil {
+	if err := updateJob(ctx, tx, writes, ex.fields, ex.JobID, p, desc, descHash, sum, skillIDs, cities); err != nil {
 		return false, err
 	}
 	return true, nil
 }
 
 func writePublicationDate(ctx context.Context, tx pgx.Tx, jobID int64, posted *time.Time, fact *platform.DateFact) error {
-	_, err := tx.Exec(ctx, `
+	_, err := tx.Exec(ctx, publicationDateSQL, jobID, posted, fact)
+	return err
+}
+
+const publicationDateSQL = `
 		WITH dated AS (
 			UPDATE jobs.jobs SET posted_at = $2, date_fact=$3
 			WHERE id = $1
@@ -498,9 +535,7 @@ func writePublicationDate(ctx context.Context, tx pgx.Tx, jobID int64, posted *t
 		)
 		UPDATE jobs.job_search AS s
 		SET posted_on = (dated.posted_at AT TIME ZONE 'UTC')::date
-		FROM dated WHERE s.job_id = dated.id`, jobID, posted, fact)
-	return err
-}
+		FROM dated WHERE s.job_id = dated.id`
 
 func (s *Store) materialize(p Posting, ex *existingSource) (desc, descHash []byte, skillIDs []int32) {
 	if p.HasPlain {
@@ -545,27 +580,13 @@ func (s *Store) skillIDs(names []string) []int32 {
 	return slices.Compact(ids)
 }
 
-func updateJob(ctx context.Context, tx pgx.Tx, writes *pgx.Batch, jobID int64, p Posting, desc, descHash, sum []byte, skillIDs []int32, cities cityWrites) error {
-	var curLocs, curCodes, curDomains, curSubs []string
-	var curUnsure, curUnknown bool
-	var curRemote, origin string
-	// Resolve existing city names with the union inputs. Only genuinely new
-	// cities need the normal dictionary insert before the write batch.
-	var known map[string]int16
-	if err := tx.QueryRow(ctx, `
-		SELECT locations, country_codes, domains, subdomains, tech_unsure, remote_scope, location_unknown, coalesce(details->>'city_source',''),
-           (SELECT jsonb_object_agg(c.name, c.id) FROM jobs.cities c
-		        WHERE c.name = ANY(j.locations || $2::text[]))
-		FROM jobs.jobs j WHERE j.id = $1`, jobID, p.Locations).Scan(
-		&curLocs, &curCodes, &curDomains, &curSubs, &curUnsure, &curRemote, &curUnknown, &origin, &known); err != nil {
+func updateJob(ctx context.Context, tx pgx.Tx, writes *boardWrites, cur jobFields, jobID int64, p Posting, desc, descHash, sum []byte, skillIDs []int32, cities cityWrites) error {
+	if err := writes.rememberCities(ctx, tx, cities.ids, cur.locations, p.Locations); err != nil {
 		return err
 	}
-	for name, id := range known {
-		cities.ids[name] = id
-	}
-	p.Locations = unionStrings(sourceLocations(curLocs, origin), p.Locations)
+	p.Locations = unionStrings(sourceLocations(cur.locations, cur.origin), p.Locations)
 	locs, details := cities.canonicalLocations(p, desc)
-	codes := unionStrings(curCodes, p.CountryCodes)
+	codes := unionStrings(cur.codes, p.CountryCodes)
 	writes.Queue(`
 		UPDATE jobs.jobs SET
 			title = $2, locations = $3, country_codes = $4, work_mode = $5, remote_scope = $6,
@@ -586,23 +607,24 @@ func updateJob(ctx context.Context, tx pgx.Tx, writes *pgx.Batch, jobID int64, p
 		p.Seniority, p.OfficeDays, p.Shift, p.EducationLevel, p.MinCGPA,
 		i16Slice(p.BatchYears), p.NoticeDays, p.StipendMin, p.StipendMax,
 		p.BondMonths, p.ViaAgency, p.ApplyBy, details, p.ExtractionVersion, p.DateFact)
-	if !sameSet(curDomains, p.Domains) || !sameSet(curSubs, p.Subdomains) || curUnsure != p.TechUnsure ||
-		curUnknown != p.LocationUnknown || curRemote != p.RemoteScope || !sameSet(curCodes, codes) {
+	if !sameSet(cur.domains, p.Domains) || !sameSet(cur.subs, p.Subdomains) || cur.unsure != p.TechUnsure ||
+		cur.unknown != p.LocationUnknown || cur.remote != p.RemoteScope || !sameSet(cur.codes, codes) {
 		writes.Queue(bumpHoldSQL).QueryRow(func(row pgx.Row) error {
 			var revision int64
 			return row.Scan(&revision)
 		})
 	}
-	queueSkills(writes, jobID, skillIDs)
-	return writeSearch(ctx, tx, writes, jobID, p, locs, skillIDs, cities.ids)
+	queueSkills(&writes.Batch, jobID, skillIDs)
+	return queueSearch(ctx, tx, &writes.Batch, jobID, p, locs, skillIDs, cities.ids)
 }
 
-func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posting, cities cityWrites) (int64, error) {
+func (s *Store) insertJob(writes *pgx.Batch, companyID int64, j *pendingJob, cities cityWrites) {
+	p := j.p
 	desc, descHash, skillIDs := s.materialize(p, nil)
 	sum := hashPosting(p, descHash, skillIDs)
 	locs, details := cities.canonicalLocations(p, desc)
-	var jobID int64
-	err := tx.QueryRow(ctx, `
+	j.sum, j.locs, j.skills = sum, locs, skillIDs
+	writes.Queue(`
  INSERT INTO jobs.jobs (
 			company_id, title, locations, country_codes, work_mode, remote_scope, location_unknown,
 			job_type, experience_min, experience_max, salary_min, salary_max, salary_currency, salary_period,
@@ -613,22 +635,13 @@ func (s *Store) insertJob(ctx context.Context, tx pgx.Tx, in ApplyInput, p Posti
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,
 			$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38::jsonb,$39,$40)
 		RETURNING id`,
-		in.CompanyID, p.Title, locs, p.CountryCodes, p.WorkMode, p.RemoteScope, p.LocationUnknown,
+		companyID, p.Title, locs, p.CountryCodes, p.WorkMode, p.RemoteScope, p.LocationUnknown,
 		p.JobType, p.ExpMin, p.ExpMax, p.SalaryMin, p.SalaryMax, p.SalaryCurrency, p.SalaryPeriod,
 		p.PostedAt, p.ApplyURL, desc, descHash, textSlice(p.Domains), textSlice(p.Subdomains),
 		p.TechUnsure, p.Fresher, sum, p.Department, p.Team,
 		p.Seniority, p.OfficeDays, p.Shift, p.EducationLevel, p.MinCGPA, i16Slice(p.BatchYears),
 		p.NoticeDays, p.StipendMin, p.StipendMax, p.BondMonths, p.ViaAgency, p.ApplyBy,
-		details, p.ExtractionVersion, p.DateFact).Scan(&jobID)
-	if err != nil {
-		return 0, err
-	}
-	if err := insertSource(ctx, tx, in.BoardID, jobID, p, sum); err != nil {
-		return 0, err
-	}
-	var writes pgx.Batch
-	queueSkills(&writes, jobID, skillIDs)
-	return jobID, writeSearch(ctx, tx, &writes, jobID, p, locs, skillIDs, cities.ids)
+		details, p.ExtractionVersion, p.DateFact).QueryRow(func(row pgx.Row) error { return row.Scan(&j.id) })
 }
 
 func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Posting, cities cityWrites, ladder *extract.CompanyLadder) error {
@@ -767,8 +780,14 @@ func noteApplyOverride(ctx context.Context, tx pgx.Tx, jobID int64, sourceURL st
 }
 
 func insertSource(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Posting, sum []byte) error {
-	_, err := tx.Exec(ctx, `
-		INSERT INTO jobs.job_sources (
+	var writes pgx.Batch
+	queueSource(&writes, boardID, jobID, p, sum)
+	return tx.SendBatch(ctx, &writes).Close()
+}
+
+func queueSource(writes *pgx.Batch, boardID, jobID int64, p Posting, sum []byte) {
+	writes.Queue(`
+        INSERT INTO jobs.job_sources (
 			job_id, board_id, source_job_id, requisition_id, apply_url, apply_url_norm, content_hash, list_signature,
 			scope_decision, scope_domains, scope_subdomains, scope_unsure, scope_evidence,
 			scope_country_codes, scope_remote_scope, scope_location_unknown, scope_work_mode, scope_geo,source_title,source_posted_at,source_locations,date_fact)
@@ -784,7 +803,6 @@ func insertSource(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p Postin
 		jobID, boardID, p.SourceJobID, p.RequisitionID, p.ApplyURL, p.ApplyNorm, sum, p.ListSignature,
 		textSlice(p.Domains), textSlice(p.Subdomains), p.TechUnsure, string(scopeEvidence(p.Details)),
 		textSlice(p.CountryCodes), p.RemoteScope, p.LocationUnknown, p.WorkMode, p.Title, p.PostedAt, p.Locations, p.DateFact)
-	return err
 }
 
 func replaceSkills(ctx context.Context, tx pgx.Tx, jobID int64, ids []int32) error {
@@ -800,7 +818,7 @@ func queueSkills(writes *pgx.Batch, jobID int64, ids []int32) {
 		SELECT $1, unnest($2::integer[]) ON CONFLICT DO NOTHING`, jobID, ids)
 }
 
-func writeSearch(ctx context.Context, tx pgx.Tx, writes *pgx.Batch, jobID int64, p Posting, locs []string, skillIDs []int32, cities map[string]int16) error {
+func queueSearch(ctx context.Context, tx pgx.Tx, writes *pgx.Batch, jobID int64, p Posting, locs []string, skillIDs []int32, cities map[string]int16) error {
 	ids, err := cityIDs(ctx, tx, locs, cities)
 	if err != nil {
 		return err
@@ -874,7 +892,7 @@ func writeSearch(ctx context.Context, tx pgx.Tx, writes *pgx.Batch, jobID int64,
 		ids, p.LocationUnknown, p.Fresher, posted, p.SalaryMin, p.SalaryMax, skillIDs,
 		p.Seniority, p.OfficeDays, p.Shift, p.EducationLevel, p.MinCGPA, i16Slice(p.BatchYears),
 		p.NoticeDays, p.StipendMin, p.StipendMax, p.BondMonths, p.ViaAgency, p.ApplyBy)
-	return tx.SendBatch(ctx, writes).Close()
+	return nil
 }
 
 func cityIDs(ctx context.Context, tx pgx.Tx, names []string, cache map[string]int16) ([]int16, error) {
@@ -924,7 +942,7 @@ func acknowledgePresent(ctx context.Context, tx pgx.Tx, boardID int64, ids []str
 }
 
 func (s *Store) missUnseen(ctx context.Context, tx pgx.Tx, in ApplyInput, existing map[string]existingSource, seen map[string]struct{}) (int, error) {
-	var doomed []existingSource
+	var doomed, missed []existingSource
 	for _, ex := range existing {
 		if _, ok := seen[ex.SourceID]; ok {
 			continue
@@ -934,9 +952,13 @@ func (s *Store) missUnseen(ctx context.Context, tx pgx.Tx, in ApplyInput, existi
 			doomed = append(doomed, ex)
 			continue
 		}
-		if _, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET missed_runs = $2 WHERE id = $1 AND missed_runs IS DISTINCT FROM $2`, ex.RowID, next); err != nil {
-			return 0, err
-		}
+		missed = append(missed, ex)
+	}
+	slices.SortFunc(missed, func(a, b existingSource) int { return cmp.Compare(a.RowID, b.RowID) })
+	if err := sendGroups(ctx, tx, missed, func(b *pgx.Batch, ex existingSource) {
+		b.Queue(`UPDATE jobs.job_sources SET missed_runs = $2 WHERE id = $1 AND missed_runs IS DISTINCT FROM $2`, ex.RowID, ex.Missed+1)
+	}); err != nil {
+		return 0, err
 	}
 	return s.expire(ctx, tx, in.Company, in.Platform, doomed)
 }
@@ -951,25 +973,16 @@ func (s *Store) confirmMisses(ctx context.Context, tx pgx.Tx, in ApplyInput) (in
 	}
 	defer rows.Close()
 	var doomed []existingSource
-	var bump []existingSource
 	for rows.Next() {
 		var ex existingSource
 		if err := rows.Scan(&ex.RowID, &ex.SourceID, &ex.JobID, &ex.Missed, &ex.Req, &ex.ApplyNorm, &ex.ApplyURL); err != nil {
 			return 0, err
 		}
-		if ex.Missed+1 >= 2 {
-			doomed = append(doomed, ex)
-		} else {
-			bump = append(bump, ex)
-		}
+		// The query selects only prior misses, so this is the second or later.
+		doomed = append(doomed, ex)
 	}
 	if err := rows.Err(); err != nil {
 		return 0, err
-	}
-	for _, ex := range bump {
-		if _, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET missed_runs = missed_runs + 1 WHERE id = $1`, ex.RowID); err != nil {
-			return 0, err
-		}
 	}
 	return s.expire(ctx, tx, in.Company, in.Platform, doomed)
 }
@@ -996,30 +1009,28 @@ func (s *Store) expire(ctx context.Context, tx pgx.Tx, company, platform string,
 	if err != nil {
 		return 0, err
 	}
-	byJob := map[int64][]existingSource{}
-	for _, ex := range doomed {
-		if _, err := tx.Exec(ctx, `DELETE FROM jobs.job_sources WHERE id = $1`, ex.RowID); err != nil {
-			return 0, err
-		}
-		byJob[ex.JobID] = append(byJob[ex.JobID], ex)
+	slices.Sort(sourceIDs)
+	slices.Sort(jobIDs)
+	if err := sendGroups(ctx, tx, sourceIDs, func(b *pgx.Batch, id int64) {
+		b.Queue("DELETE FROM jobs.job_sources WHERE id = $1", id)
+	}); err != nil {
+		return 0, err
+	}
+	links, current, err := remainingScopes(ctx, tx, jobIDs)
+	if err != nil {
+		return 0, err
 	}
 	var dying []int64
-	var dyingSources []existingSource
-	var survivors []int64
-	for jobID, sources := range byJob {
-		var left int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM jobs.job_sources WHERE job_id = $1`, jobID).Scan(&left); err != nil {
-			return 0, err
+	changed := false
+	if err := sendGroups(ctx, tx, jobIDs, func(b *pgx.Batch, id int64) {
+		if len(links[id]) == 0 {
+			dying = append(dying, id)
+			return
 		}
-		if left == 0 {
-			dying = append(dying, jobID)
-			dyingSources = append(dyingSources, sources...)
-			continue
+		if queueScopeChange(b, id, links[id], current[id]) {
+			changed = true
 		}
-		survivors = append(survivors, jobID)
-	}
-	changed, err := reconcileJobs(ctx, tx, survivors)
-	if err != nil {
+	}); err != nil {
 		return 0, err
 	}
 	if len(dying) == 0 {
@@ -1037,22 +1048,18 @@ func (s *Store) expire(ctx context.Context, tx pgx.Tx, company, platform string,
 	if err := s.callHook(ctx, snaps); err != nil {
 		return 0, err
 	}
-	for _, ex := range dyingSources {
-		var urlHash []byte
-		if ex.ApplyNorm != "" {
-			sum := sha256.Sum256([]byte(ex.ApplyNorm))
-			urlHash = sum[:]
+	if err := sendGroups(ctx, tx, doomed, func(b *pgx.Batch, ex existingSource) {
+		if len(links[ex.JobID]) == 0 {
+			b.Queue(`INSERT INTO jobs.expired_jobs (company_name, platform, source_job_id, requisition_id, apply_url_hash)
+VALUES ($1,$2,$3,$4,$5)`, company, platform, ex.SourceID, ex.Req, applyHash(ex.ApplyNorm))
 		}
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO jobs.expired_jobs (company_name, platform, source_job_id, requisition_id, apply_url_hash)
-			VALUES ($1, $2, $3, $4, $5)`, company, platform, ex.SourceID, ex.Req, urlHash); err != nil {
-			return 0, err
-		}
+	}); err != nil {
+		return 0, err
 	}
-	for _, id := range dying {
-		if _, err := tx.Exec(ctx, `DELETE FROM jobs.jobs WHERE id = $1`, id); err != nil {
-			return 0, err
-		}
+	if err := sendGroups(ctx, tx, dying, func(b *pgx.Batch, id int64) {
+		b.Queue("DELETE FROM jobs.jobs WHERE id = $1", id)
+	}); err != nil {
+		return 0, err
 	}
 	stamp := make([]int64, 0, len(dying))
 	for _, id := range dying {
@@ -1140,25 +1147,12 @@ func loadSnapshots(ctx context.Context, tx pgx.Tx, company string, ids []int64) 
 	return out, rows.Err()
 }
 
-func (s *Store) fingerprinted(ctx context.Context, tx pgx.Tx, company, platform string, p Posting) (bool, error) {
-	var urlHash []byte
-	if p.ApplyNorm != "" {
-		sum := sha256.Sum256([]byte(p.ApplyNorm))
-		urlHash = sum[:]
+func applyHash(norm string) []byte {
+	if norm == "" {
+		return nil
 	}
-	var hit bool
-	err := tx.QueryRow(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM jobs.expired_jobs
-			WHERE company_name = $1
-			  AND expired_at > now() - interval '90 days'
-			  AND (
-			    (platform = $2 AND source_job_id = $3)
-			    OR ($4 <> '' AND requisition_id = $4)
-			    OR ($5::bytea IS NOT NULL AND apply_url_hash = $5)
-			  )
-		)`, company, platform, p.SourceJobID, p.RequisitionID, urlHash).Scan(&hit)
-	return hit, err
+	sum := sha256.Sum256([]byte(norm))
+	return sum[:]
 }
 
 func unionStrings(a, b []string) []string {
