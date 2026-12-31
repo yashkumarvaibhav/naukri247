@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -925,7 +926,7 @@ func acknowledgePresent(ctx context.Context, tx pgx.Tx, boardID int64, ids []str
 }
 
 func (s *Store) missUnseen(ctx context.Context, tx pgx.Tx, in ApplyInput, existing map[string]existingSource, seen map[string]struct{}) (int, error) {
-	var doomed []existingSource
+	var doomed, missed []existingSource
 	for _, ex := range existing {
 		if _, ok := seen[ex.SourceID]; ok {
 			continue
@@ -935,9 +936,13 @@ func (s *Store) missUnseen(ctx context.Context, tx pgx.Tx, in ApplyInput, existi
 			doomed = append(doomed, ex)
 			continue
 		}
-		if _, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET missed_runs = $2 WHERE id = $1 AND missed_runs IS DISTINCT FROM $2`, ex.RowID, next); err != nil {
-			return 0, err
-		}
+		missed = append(missed, ex)
+	}
+	slices.SortFunc(missed, func(a, b existingSource) int { return cmp.Compare(a.RowID, b.RowID) })
+	if err := sendGroups(ctx, tx, missed, func(b *pgx.Batch, ex existingSource) {
+		b.Queue(`UPDATE jobs.job_sources SET missed_runs = $2 WHERE id = $1 AND missed_runs IS DISTINCT FROM $2`, ex.RowID, ex.Missed+1)
+	}); err != nil {
+		return 0, err
 	}
 	return s.expire(ctx, tx, in.Company, in.Platform, doomed)
 }
@@ -952,25 +957,16 @@ func (s *Store) confirmMisses(ctx context.Context, tx pgx.Tx, in ApplyInput) (in
 	}
 	defer rows.Close()
 	var doomed []existingSource
-	var bump []existingSource
 	for rows.Next() {
 		var ex existingSource
 		if err := rows.Scan(&ex.RowID, &ex.SourceID, &ex.JobID, &ex.Missed, &ex.Req, &ex.ApplyNorm, &ex.ApplyURL); err != nil {
 			return 0, err
 		}
-		if ex.Missed+1 >= 2 {
-			doomed = append(doomed, ex)
-		} else {
-			bump = append(bump, ex)
-		}
+		// The query selects only prior misses, so this is the second or later.
+		doomed = append(doomed, ex)
 	}
 	if err := rows.Err(); err != nil {
 		return 0, err
-	}
-	for _, ex := range bump {
-		if _, err := tx.Exec(ctx, `UPDATE jobs.job_sources SET missed_runs = missed_runs + 1 WHERE id = $1`, ex.RowID); err != nil {
-			return 0, err
-		}
 	}
 	return s.expire(ctx, tx, in.Company, in.Platform, doomed)
 }
@@ -997,30 +993,29 @@ func (s *Store) expire(ctx context.Context, tx pgx.Tx, company, platform string,
 	if err != nil {
 		return 0, err
 	}
-	byJob := map[int64][]existingSource{}
-	for _, ex := range doomed {
-		if _, err := tx.Exec(ctx, `DELETE FROM jobs.job_sources WHERE id = $1`, ex.RowID); err != nil {
-			return 0, err
-		}
-		byJob[ex.JobID] = append(byJob[ex.JobID], ex)
+	slices.Sort(sourceIDs)
+	slices.Sort(jobIDs)
+	if err := sendGroups(ctx, tx, sourceIDs, func(b *pgx.Batch, id int64) {
+		b.Queue("DELETE FROM jobs.job_sources WHERE id = $1", id)
+	}); err != nil {
+		return 0, err
+	}
+	links, current, err := remainingScopes(ctx, tx, jobIDs)
+	if err != nil {
+		return 0, err
 	}
 	var dying []int64
-	var dyingSources []existingSource
-	var survivors []int64
-	for jobID, sources := range byJob {
-		var left int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM jobs.job_sources WHERE job_id = $1`, jobID).Scan(&left); err != nil {
-			return 0, err
+	changed := false
+	if err := sendGroups(ctx, tx, jobIDs, func(b *pgx.Batch, id int64) {
+		if len(links[id]) == 0 {
+			dying = append(dying, id)
+			return
 		}
-		if left == 0 {
-			dying = append(dying, jobID)
-			dyingSources = append(dyingSources, sources...)
-			continue
+		if desired, write := chooseCanonical(links[id], current[id]); write && !sameCanonical(current[id], desired) {
+			queueCanonical(b, id, desired)
+			changed = true
 		}
-		survivors = append(survivors, jobID)
-	}
-	changed, err := reconcileJobs(ctx, tx, survivors)
-	if err != nil {
+	}); err != nil {
 		return 0, err
 	}
 	if len(dying) == 0 {
@@ -1038,22 +1033,18 @@ func (s *Store) expire(ctx context.Context, tx pgx.Tx, company, platform string,
 	if err := s.callHook(ctx, snaps); err != nil {
 		return 0, err
 	}
-	for _, ex := range dyingSources {
-		var urlHash []byte
-		if ex.ApplyNorm != "" {
-			sum := sha256.Sum256([]byte(ex.ApplyNorm))
-			urlHash = sum[:]
+	if err := sendGroups(ctx, tx, doomed, func(b *pgx.Batch, ex existingSource) {
+		if len(links[ex.JobID]) == 0 {
+			b.Queue(`INSERT INTO jobs.expired_jobs (company_name, platform, source_job_id, requisition_id, apply_url_hash)
+VALUES ($1,$2,$3,$4,$5)`, company, platform, ex.SourceID, ex.Req, applyHash(ex.ApplyNorm))
 		}
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO jobs.expired_jobs (company_name, platform, source_job_id, requisition_id, apply_url_hash)
-			VALUES ($1, $2, $3, $4, $5)`, company, platform, ex.SourceID, ex.Req, urlHash); err != nil {
-			return 0, err
-		}
+	}); err != nil {
+		return 0, err
 	}
-	for _, id := range dying {
-		if _, err := tx.Exec(ctx, `DELETE FROM jobs.jobs WHERE id = $1`, id); err != nil {
-			return 0, err
-		}
+	if err := sendGroups(ctx, tx, dying, func(b *pgx.Batch, id int64) {
+		b.Queue("DELETE FROM jobs.jobs WHERE id = $1", id)
+	}); err != nil {
+		return 0, err
 	}
 	stamp := make([]int64, 0, len(dying))
 	for _, id := range dying {

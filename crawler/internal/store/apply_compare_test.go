@@ -119,7 +119,15 @@ func TestBoardWriterParity(t *testing.T) {
 					for table, data := range rows {
 						if !slices.Equal(data, ref.rows[table]) {
 							for i, row := range data {
-								if i >= len(ref.rows[table]) || row != ref.rows[table][i] {
+								if i < len(ref.rows[table]) && row != ref.rows[table][i] {
+									old := ref.rows[table][i]
+									k := 0
+									for k < min(len(row), len(old)) && row[k] == old[k] {
+										k++
+									}
+									t.Fatalf("%s %s row %d near byte %d: %.90s vs %.90s", step, table, i, k, row[max(0, k-25):], old[max(0, k-25):])
+								}
+								if i >= len(ref.rows[table]) {
 									t.Fatalf("%s %s row %d differs (counts %d/%d)", step, table, i, len(data), len(ref.rows[table]))
 								}
 							}

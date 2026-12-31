@@ -57,7 +57,11 @@ func TestBoardTrips(t *testing.T) {
 		trips.Store(0)
 		got, err := worker.ApplyBoard(ctx, in)
 		t.Logf("board trips %s %d result %+v", label, trips.Load(), got)
-		if (label == "known" || label == "dated" || label == "changed") && trips.Load() > 15 {
+		limit := int64(15)
+		if label == "new" || label == "expired" {
+			limit = 40
+		}
+		if trips.Load() > limit {
 			t.Errorf("%s took %d trips", label, trips.Load())
 		}
 		if err != nil || got != want {

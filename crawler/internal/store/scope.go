@@ -292,11 +292,17 @@ func jsonEqual(a, b []byte) bool {
 }
 
 func writeCanonical(ctx context.Context, tx pgx.Tx, jobID int64, next canonicalScope) error {
+	var writes pgx.Batch
+	queueCanonical(&writes, jobID, next)
+	return tx.SendBatch(ctx, &writes).Close()
+}
+
+func queueCanonical(writes *pgx.Batch, jobID int64, next canonicalScope) {
 	evidence := next.evidence
 	if len(evidence) == 0 {
 		evidence = []byte(`{}`)
 	}
-	if _, err := tx.Exec(ctx, `
+	writes.Queue(`
 		UPDATE jobs.jobs
 		SET domains = $2,
 		    subdomains = $3,
@@ -309,11 +315,8 @@ func writeCanonical(ctx context.Context, tx pgx.Tx, jobID int64, next canonicalS
 		    updated_at = now()
 		WHERE id = $1`,
 		jobID, textSlice(next.domains), textSlice(next.subdomains), next.unsure, next.replaceGeo,
-		textSlice(next.countries), next.remote, next.unknown, next.workMode, string(evidence)); err != nil {
-		return err
-	}
-	_, err := tx.Exec(ctx, `UPDATE jobs.job_search SET subdomains = $2 WHERE job_id = $1`, jobID, textSlice(next.subdomains))
-	return err
+		textSlice(next.countries), next.remote, next.unknown, next.workMode, string(evidence))
+	writes.Queue(`UPDATE jobs.job_search SET subdomains = $2 WHERE job_id = $1`, jobID, textSlice(next.subdomains))
 }
 
 func sameSet(a, b []string) bool {

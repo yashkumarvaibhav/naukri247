@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"fmt"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -158,4 +160,50 @@ WHERE EXISTS (SELECT FROM jobs.expired_jobs e
 		blocked[id] = true
 	}
 	return blocked, rows.Err()
+}
+
+// Keep explicit lock order and one transition table per mutation, even for
+// deletes whose AFTER triggers can still consult a sibling on the same job.
+func sendGroups[T any](ctx context.Context, tx pgx.Tx, items []T, queue func(*pgx.Batch, T)) error {
+	for group := range slices.Chunk(items, boardGroupSize) {
+		var b pgx.Batch
+		for _, item := range group {
+			queue(&b, item)
+		}
+		if b.Len() != 0 {
+			if err := tx.SendBatch(ctx, &b).Close(); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// Read remaining links and the current scope together after all departures.
+// An absent key means the canonical row now needs a snapshot and deletion.
+func remainingScopes(ctx context.Context, tx pgx.Tx, ids []int64) (map[int64][]sourceScope, map[int64]canonicalScope, error) {
+	rows, err := tx.Query(ctx, `SELECT s.job_id,s.board_id,s.source_job_id,coalesce(s.scope_decision,''),
+ s.scope_domains,s.scope_subdomains,s.scope_unsure,s.scope_evidence,
+ s.scope_country_codes,s.scope_remote_scope,s.scope_location_unknown,s.scope_work_mode,s.scope_geo,
+ j.domains,j.subdomains,j.tech_unsure,j.country_codes,j.remote_scope,j.location_unknown,j.work_mode,j.details->'role_evidence'
+ FROM jobs.job_sources s JOIN jobs.jobs j ON j.id=s.job_id WHERE s.job_id=ANY($1)`, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	links := map[int64][]sourceScope{}
+	current := map[int64]canonicalScope{}
+	for rows.Next() {
+		var id, board int64
+		var s sourceScope
+		var c canonicalScope
+		if err := rows.Scan(&id, &board, &s.key, &s.decision, &s.domains, &s.subdomains, &s.unsure, &s.evidence, &s.countries, &s.remote, &s.unknown, &s.workMode, &s.geo,
+			&c.domains, &c.subdomains, &c.unsure, &c.countries, &c.remote, &c.unknown, &c.workMode, &c.evidence); err != nil {
+			return nil, nil, err
+		}
+		s.key = fmt.Sprintf("%020d:%s", board, s.key)
+		links[id] = append(links[id], s)
+		current[id] = c
+	}
+	return links, current, rows.Err()
 }
