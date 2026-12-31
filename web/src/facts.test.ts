@@ -448,7 +448,8 @@ test("mixed openings mark only the general links, once each", () => {
   ] })!;
   const html = renderJobPanel(job, "/jobs", "");
   assert.equal(html.split("Look there for").length, 2);
-  assert.equal(html.split("· Careers page").length, 3);
+  assert.equal(html.match(/>Opening \d+ · Careers page ↗/g)?.length, 2);
+  assert.match(html, /aria-label="Apply for opening 1 · Careers page /);
   assert.match(html, /Opening 2 ↗<\/a>/);
   assert.match(html, /Opening 3 · Careers page/);
 });
