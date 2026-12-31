@@ -122,3 +122,18 @@ test("catalog honors IST instants, literal employer days and strict evidence sha
   assert.throws(() => read(null, { ...week, precision: "unknown" }), SnapshotError);
   assert.throws(() => read(null, { ...week, precision: "instant" }), SnapshotError);
 });
+
+test("only the private catalog accepts complete sibling metadata, including a partial group", () => {
+  const exportedAt = "2026-12-26T12:00:00Z";
+  const row = { ...(raw.jobs[0] as object), id: "108", lastCheckedAt: exportedAt, postedAt: null,
+    publication: { kind: "first_seen", source: "first_seen_at", precision: "instant", value: "2026-12-25", approximate: false } };
+  const read = (extra: object) => parseOutageCatalog({
+    schemaVersion: 1, exportedAt, refreshedAt: exportedAt, partial: true, jobCount: 1, jobs: [{ ...row, ...extra }],
+  }, Date.parse(exportedAt));
+  const fields = { group: "8", openingRank: 15 };
+  assert.equal(read(fields).jobs[0]?.openingRank, 15);
+  assert.throws(() => parseSnapshot({ ...raw, jobs: [{ ...row, ...fields }] }), SnapshotError);
+  for (const patch of [{ group: "8" }, { openingRank: 1 }, { ...fields, openingRank: 0 },
+    { ...fields, openingRank: 3.5 }, { ...fields, group: "not-an-id" }, { ...fields, tracked: true }])
+    assert.throws(() => read(patch), SnapshotError);
+});

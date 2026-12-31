@@ -401,3 +401,23 @@ test("age never adds precision, drops a bound or counts backwards", t => {
   }
   assert.equal(postedLabel({ postedAt: "2027-01-02T00:00:00Z", publication: legacyFact("2027-01-02") }), "Posted 2027-01-02");
 });
+
+test("sibling links keep individual evidence, URL safety and the exact direct job", () => {
+  const job = parseLiveJob({ ...base, openingCount: 2, openings: [
+    { id: "43", postedAt: base.postedAt, applyUrl: "https://example.com/jobs/43",
+      publication: { kind: "posted", source: "datePosted", precision: "instant", approximate: false, value: "2026-11-03" } },
+    { id: "42", postedAt: null, applyUrl: "javascript:alert(99)",
+      publication: { kind: "first_seen", source: "first_seen_at", precision: "instant", approximate: false, value: "2026-11-02" } },
+  ] });
+  assert.ok(job);
+  const html = panel(job);
+  assert.match(html, /data-job-id="42"/);
+  assert.match(html, /href="https:\/\/example.com\/jobs\/42"/);
+  assert.match(html, /2 identical openings/);
+  assert.match(html, /href="https:\/\/example.com\/jobs\/43"/);
+  assert.match(html, /Posted <span class="publication-date">2026-11-03/);
+  assert.match(html, /First seen by us <span class="publication-date">2026-11-02/);
+  assert.match(html, /Link unavailable/);
+  assert.doesNotMatch(html, /javascript:alert|data-more-openings/);
+  assert.equal(parseSharedPreview({ title: base.title, company: base.company, openingCount: 2 }), null);
+});
