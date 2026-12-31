@@ -14,6 +14,7 @@ import (
 // micro-F1 at least 0.90). It prints one score line. The workflow runs this
 // test with -v so that line shows up when the test passes.
 func TestLabeledBenchmark(t *testing.T) {
+	t.Run("city cost", measureCityText)
 	f, err := os.Open("testdata/labeled_titles.csv")
 	if err != nil {
 		if os.IsNotExist(err) {
