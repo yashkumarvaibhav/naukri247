@@ -385,6 +385,27 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   canonical card hop below. Only explicit vacancy-free
   notices count as empty. Unreadable lists fail and incomplete observations cannot confirm absence.
 
+  **Missing JSON descriptions (CR-1, CR-2, CR-3, CR-6, CR-7, CR-8, CR-9).**
+  Choose the list and identify each vacancy before recovering text. Keep a nonempty
+  body. Otherwise consider one unambiguous text in a description object or a
+  unique long job-related field in the same row. Exclude shared copy, company
+  metadata and settings. Never derive identity, place or publication from this text.
+
+  For remaining India candidates that pass title triage, use a unique detail
+  link or a single item route supported by the list structure. Confine employer
+  reads to the seeded list or careers origin. A public SmartRecruiters posting
+  link can use that reader's fixed public API. Require matching job identity
+  or the same title and place. A slug alone is insufficient. Take only the
+  body, retaining list fields and the usual classification and storage rules.
+
+  Share the 40-detail employer budget, host limits, refusal stops, timeout
+  handling and deferred queue with card reads. Retry an unchanged stored empty
+  body unless a completed decision or verified empty response covers this
+  signature. The signature includes the row, target and rules version. Keep
+  failures and deferrals retryable. List presence controls expiry. Preserve
+  existing text and decisions when no new body is proved. Publication reviews
+  do not request these details.
+
   **Career card details (CR-1, CR-2, CR-3, CR-7, CR-8).** In `page` mode the list
   establishes the opening. Preserve its title, listing identity and inline fallback
   before enriching it. Reuse an established direct address to distinguish same-title
