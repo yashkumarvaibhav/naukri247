@@ -2463,6 +2463,13 @@ the optional hold. `TestJudgePreviewReadFailure` covers interrupted reads.
 `AccountIntegrationTest` checks owner access. `TestLeadParity`, `TestRoleRetentionRefresh`
 and `TestCompanyLadderCost/RoleRefresh/RoleTable40K` cover returns and refresh cost.
 
+## Job detail without a description · 2027-01-01
+
+U-13 / CR-6 · The crawler and `web/src/render.ts` share `crawler/internal/filter/description_headings.json`.
+`TestEmptyDescription` and `facts.test.ts` exercise the same 52 cases. `http.test.ts` covers the empty
+truncated response and share metadata. `browser/live-jobs.spec.ts` captures both themes at 360 and
+1280 px. See [the job detail report](reports/no-description-note.md).
+
 ## Technical titles with blank descriptions · 2026-12-31
 
 CR-6 / D-284 · `crawler/internal/filter/title_only.go` resolves observed uncertain jobs.

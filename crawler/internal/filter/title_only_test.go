@@ -1,6 +1,8 @@
 package filter
 
 import (
+	"encoding/json"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -150,26 +152,20 @@ func TestLaterDutiesDecide(t *testing.T) {
 
 func TestEmptyDescription(t *testing.T) {
 	const title = "Automation engineer"
-	for _, body := range []string{
-		"", "  ", ".", ". .", "—", "JD", "jd:", "NULL NULL", "NA", "N/A", "TBD",
-		"Job description", "Automation engineer JD", "AUTOMATION ENGINEER", "Engineer - Automation",
-		"Area(s) of responsibility . Area(s) of responsibility .",
-		"Responsibilities & Key Deliverables Experience Industry Preferred Qualifications General Requirements",
-		"Responsibilities:", "Qualifications", "Experience", "Requirements", "Job Description: TBD",
-		"Areas of responsibility", "Key Deliverables", "JD / NULL / NA",
-	} {
+	data, err := os.ReadFile("description_cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases struct{ Empty, Real []string }
+	if err := json.Unmarshal(data, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range cases.Empty {
 		if !EmptyDescription(title, body) {
 			t.Errorf("missed placeholder %q", body)
 		}
 	}
-	for _, body := range []string{
-		"Software Testing, performance testing", "SDET - API, Automation testing, Selenium",
-		"Join our team as a Senior Engineer and help shape the future of API development.",
-		"Test APIs", "Write code", "Java", "Go", "SQL", "C++", "5 years", "Remote",
-		"Experience: 2", "Industry: Banking", "Qualifications: BSc", "Responsibilities: sell",
-		"Automation engineer JD Selenium", "Build automation", "Engineer needed", "हिंदी", "管理",
-		"General Requirements: Linux", "NULL audit", "JD Edwards", "QA", "Lead a team",
-	} {
+	for _, body := range cases.Real {
 		if EmptyDescription(title, body) {
 			t.Errorf("lost text %q", body)
 		}
