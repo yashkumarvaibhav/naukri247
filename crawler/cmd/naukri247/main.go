@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"syscall"
@@ -756,6 +757,12 @@ func runPublicationDates(args []string) int {
 }
 
 func runDateCheck(args []string) int {
+	// Leave room for executable mappings, stacks and non-Go allocations.
+	prior := debug.SetMemoryLimit(-1)
+	if prior > 120<<20 {
+		debug.SetMemoryLimit(120 << 20)
+		defer debug.SetMemoryLimit(prior)
+	}
 	fs := flag.NewFlagSet("date-check", flag.ContinueOnError)
 	state := fs.String("state", "", "compressed baseline")
 	report := fs.String("report", "", "full JSON report")
