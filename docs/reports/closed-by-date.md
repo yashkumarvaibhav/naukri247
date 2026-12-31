@@ -128,3 +128,29 @@ Keep every 047 attribute check. Separate the private open_jobs view and only the
 second JSONB closing_days column with no column ACL. Check denial of the private
 view as the API login and the empty map in the original fixture. TestClosingMidnight
 passed. API 52994665845 core passed 397 plus 2 tests with zero skipped.
+
+## Final code verification
+
+Code `9652bbfc233c9d6c5fcf3a709cfbbfe3bdd6e58f`. Earlier API runs
+52994389304 and 52994665845 were superseded and their remaining ordered jobs
+cancelled to free the branch. Crawler 52994389098 was also superseded.
+Only GitHub Actions built or tested code. Watched with
+`gh run watch 52996742758 --interval 40 --exit-status` and
+`gh run watch 52996742752 --interval 40 --exit-status`.
+
+Same method on the final code, from [samples](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52996742758/job/164092624431)
+and [store-1](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52996742758/job/164092624402).
+All six median increases were below 5%.
+
+| Job and query | Before ms | 054 ms | Change |
+|---|---:|---:|---:|
+| samples count | 518.16 | 524.48 | +1.22% |
+| samples forward | 734.31 | 740.81 | +0.88% |
+| samples reverse | 704.17 | 709.25 | +0.72% |
+| store-1 race count | 599.91 | 621.47 | +3.59% |
+| store-1 race forward | 868.42 | 888.22 | +2.28% |
+| store-1 race reverse | 819.49 | 834.45 | +1.83% |
+
+Both 9652bbfc runs passed. Crawler 52996742758 took 12m42s and API
+52996742752 took 18m04s. Store-2 job 164092624565 confirmed
+TestMatchingLookupUpgrade, TestCutoverReaders and TestClosingMidnight passed.
