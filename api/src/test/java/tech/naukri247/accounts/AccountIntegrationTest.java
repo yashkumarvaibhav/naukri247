@@ -932,6 +932,13 @@ class AccountIntegrationTest {
           if (status.equals("applied")) {
             owner.accept(owner.call("PUT", action, Map.of("action", "applied")));
           }
+          sql.execute("UPDATE jobs.jobs SET apply_by='2001-01-01' WHERE id=1930002");
+          tracker.clean();
+          var ended = owner.accept(owner.call("GET", entry, null));
+          assertEquals(status, ended.get("status"));
+          assertNull(ended.get("publication"));
+          assertNull(ended.get("closedOn"));
+          sql.execute("UPDATE jobs.jobs SET apply_by=NULL WHERE id=1930002");
           sql.execute(
               "INSERT INTO jobs.publication_holds(job_id,batch_id,reason)"
                   + " VALUES(1930002,'automatic-age','Posted over a year ago')");

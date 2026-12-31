@@ -47,7 +47,9 @@ func TestPublicationVisibility(t *testing.T) {
 		UPDATE jobs.job_sources SET last_seen_at=NULL WHERE job_id=4;
 		UPDATE jobs.jobs SET posted_at=first_seen_at+interval '2 days' WHERE id=1;
 		UPDATE jobs.jobs SET apply_by=(now() AT TIME ZONE 'Asia/Kolkata')::date-1 WHERE id=2`)
-	check(1, 2, 3, 4) // Ordinary apply-by affects matching only.
+	check(1, 3, 4)
+	exec("UPDATE jobs.jobs SET apply_by=NULL WHERE id=2")
+	check(1, 2, 3, 4)
 	var late bool
 	if err := tx.QueryRow(ctx, `SELECT after_first_seen AND effective_posted_at IS NULL
 		AND NOT (posted_within_eligible OR freshness_eligible OR newness_eligible)
@@ -122,4 +124,74 @@ func TestPublicationVisibility(t *testing.T) {
 	check()
 	exec("ROLLBACK TO damage")
 	check(1, 2)
+}
+
+func TestClosingMidnight(t *testing.T) {
+	s := testStore(t)
+	ctx := t.Context()
+	in := vectorBoard(t, s, 4)
+	in.Truncated, in.Postings = true, nil
+	if _, err := s.pool.Exec(ctx, "UPDATE jobs.jobs SET apply_by='2030-01-14' WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	requireWriterState(t, s, "SELECT count(*)=1 FROM jobs.jobs WHERE id=1 AND apply_by='2030-01-14'")
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	exec := func(q string) {
+		t.Helper()
+		if _, err := tx.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Replace only the clock, in this transaction. No writes between reads.
+	exec(`SET LOCAL TIME ZONE 'America/Los_Angeles';
+		UPDATE jobs.jobs SET title='Engineer', description='same', description_hash=sha256('same'::bytea),
+			locations='{Pune}' WHERE id<=2;
+		DO $clock$
+		DECLARE v regclass;
+		BEGIN
+			FOREACH v IN ARRAY ARRAY['jobs.open_jobs'::regclass,'jobs.published_matching_jobs'::regclass,
+				'jobs.matching_current'::regclass] LOOP
+				EXECUTE format('CREATE OR REPLACE VIEW %s AS %s',v,
+					replace(pg_get_viewdef(v),'statement_timestamp()',
+						'current_setting(''test.as_of'')::timestamptz'));
+			END LOOP;
+		END $clock$`)
+	check := func(want int, grouped bool) {
+		t.Helper()
+		var count, dates, ready, diff int
+		var complete, group bool
+		err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM jobs.published_jobs),
+			(SELECT count(*) FROM jobs.published_job_dates),
+			(SELECT count(*) FROM jobs.published_ready_matching_jobs),
+			(SELECT complete FROM jobs.published_matching_status),
+			EXISTS(SELECT FROM jobs.published_openings WHERE members @> ARRAY[1,2]::bigint[]),
+			(SELECT count(*) FROM jobs.matching_expected p FULL JOIN jobs.matching_current r USING(id)
+			 WHERE p IS DISTINCT FROM r)`).Scan(&count, &dates, &ready, &complete, &group, &diff)
+		if err != nil || count != want || dates != want || ready != want || !complete || group != grouped || diff != 0 {
+			t.Fatalf("want %d got %d dates %d ready %d complete %v group %v diff %d: %v", want, count, dates, ready, complete, group, diff, err)
+		}
+	}
+	exec("SET LOCAL test.as_of='2030-01-13 18:29:59Z'")
+	check(4, true)
+	exec("SET LOCAL test.as_of='2030-01-13 18:30Z'")
+	check(4, true)
+	exec("SET LOCAL test.as_of='2030-01-14 18:29:59.999999Z'")
+	check(4, true)
+	exec("SET LOCAL test.as_of='2030-01-14 18:30Z'")
+	check(3, false)
+	exec("UPDATE jobs.jobs SET apply_by='2030-01-16' WHERE id=1")
+	check(4, true)
+	exec("UPDATE jobs.jobs SET apply_by='2030-01-14' WHERE id=1")
+	check(3, false)
+	exec("INSERT INTO jobs.publication_holds(job_id,reason,batch_id) VALUES(1,'other','test'); UPDATE jobs.jobs SET apply_by=NULL WHERE id=1")
+	check(3, false)
+	exec("DELETE FROM jobs.publication_holds WHERE job_id=1")
+	check(4, true)
 }

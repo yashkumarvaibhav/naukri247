@@ -2,6 +2,7 @@ package store
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -36,6 +37,9 @@ func measurePostingDateUpgrade(t *testing.T) {
 			}
 			requireWriterState(t, s, fmt.Sprintf(`SELECT count(*)=%d AND count(effective_posted_at)=%d
 				FROM jobs.published_job_dates`, size, size/4))
+			if size == 100000 {
+				measureClosingDay(t, s)
+			}
 			legacyInsert(t, s)
 			checkCutoverDates(t, s, size+1, "2024-02-01 18:30Z", "2024-02-02")
 			measureOldJobs(t, s)
@@ -138,4 +142,52 @@ committed:
 		t.Fatal(err)
 	}
 	t.Logf("release jobs=%d version=%s ddl=%s marker=%s held=%s", size, file[:3], ddl, time.Since(start), locks)
+}
+
+// Alternate the original views and 054 on identical rows and a warm cache.
+// Roll back DDL outside each timed interval. No network payload of job data.
+func measureClosingDay(t *testing.T, s *Store) {
+	ctx := t.Context()
+	body, err := migrations.FS.ReadFile("054_closed_by_date.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	exec := func(q string) {
+		t.Helper()
+		if _, err := tx.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("SET LOCAL jit=off; SET LOCAL max_parallel_workers_per_gather=0; SAVEPOINT baseline")
+	for _, test := range []struct{ name, sql string }{
+		{"count", "SELECT count(*) FROM jobs.published_jobs"},
+		{"list", "SELECT p.id,p.title,p.company,d.date_value FROM jobs.published_jobs p JOIN jobs.published_job_dates d USING(id) ORDER BY d.date_value DESC,p.id DESC LIMIT 20"},
+		{"reverse", "SELECT p.id,p.title,p.company,d.date_value FROM jobs.published_jobs p JOIN jobs.published_job_dates d USING(id) WHERE p.id>1000 ORDER BY d.date_value,p.id LIMIT 20"},
+	} {
+		var samples [2][]time.Duration
+		for round := range 10 {
+			for step := range 2 {
+				version := (step + round) % 2
+				exec("ROLLBACK TO baseline")
+				if version == 1 {
+					exec(string(body))
+				}
+				start := time.Now()
+				exec(test.sql)
+				elapsed := time.Since(start)
+				if round > 0 {
+					samples[version] = append(samples[version], elapsed)
+				}
+			}
+		}
+		slices.Sort(samples[0])
+		slices.Sort(samples[1])
+		before, after := samples[0][4], samples[1][4]
+		t.Logf("closing 100000 %s median before=%s after=%s change=%.2f%%", test.name, before, after, 100*(float64(after)/float64(before)-1))
+	}
 }

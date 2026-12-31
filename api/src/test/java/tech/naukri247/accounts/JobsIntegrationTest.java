@@ -221,6 +221,46 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void closingDayFiltersSavedCopyAndBothCursorDirections(@TempDir Path state) throws Exception {
+    Files.setPosixFilePermissions(
+        state, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+    var catalog = new OutageCatalog(dataSource, manager, true, state.toString());
+    try (var crawler = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var sql = crawler.createStatement()) {
+      try {
+        putCatalogRefresh(crawler, Instant.now().minusSeconds(30), true);
+        sql.execute(
+            "UPDATE jobs.jobs SET apply_by=(statement_timestamp() AT TIME ZONE"
+                + " 'Asia/Kolkata')::date WHERE id=9001");
+        assertTrue(catalog.refresh());
+        assertTrue(catalog.containsEligible(9001));
+        var tomorrow = LocalDate.now(ZoneId.of("Asia/Kolkata")).plusDays(1);
+        var copy = catalog.latest(tomorrow);
+        assertNotNull(copy);
+        assertFalse(copy.confirmations().containsKey(9001L));
+        for (byte[] bytes : List.of(copy.payload(), copy.datePayload(), copy.legacyPayload())) {
+          var body = JSONObjectUtils.parse(new String(bytes, StandardCharsets.UTF_8));
+          assertEquals(23, jobs(body).size());
+          assertEquals(23, ((Number) body.get("jobCount")).intValue());
+          assertFalse(jobs(body).stream().anyMatch(row -> "9001".equals(row.get("id"))));
+        }
+        sql.execute("UPDATE jobs.jobs SET apply_by='2001-01-01' WHERE id=9001");
+        assertFalse(catalog.containsEligible(9001));
+        assertEquals(404, get("/api/jobs/9001", token).statusCode());
+        var first = json("/api/jobs");
+        assertEquals(23, ((Number) first.get("total")).intValue());
+        assertFalse(slugs(first).contains("9001"));
+        var second = json("/api/jobs?after=" + first.get("next"));
+        assertEquals(3, jobs(second).size());
+        assertEquals(slugs(first), slugs(json("/api/jobs?before=" + second.get("prev"))));
+      } finally {
+        sql.execute("UPDATE jobs.jobs SET apply_by=NULL WHERE id=9001");
+        sql.execute("DELETE FROM jobs.crawl_runs WHERE notes='outage-fixture'");
+      }
+    }
+  }
+
+  @Test
   void savedCatalogAdvancesOnlyAfterCompleteQualifyingExports(@TempDir Path state)
       throws Exception {
     Files.setPosixFilePermissions(
