@@ -357,7 +357,7 @@ func TestCareerJSONTextRefresh(t *testing.T) {
 			t.Fatalf("pass %d calls %d err %v board %+v", i, calls.Load(), err, fake.last)
 		}
 		if i == 2 {
-			if len(fake.last.Postings) != 1 || fake.last.Postings[0].Text == "" {
+			if len(fake.last.Postings) != 1 || fake.last.Postings[0].Plain == "" {
 				t.Fatal("missing refresh")
 			}
 			p := fake.last.Postings[0]
