@@ -162,3 +162,13 @@ func TestEmployerSchemaAddress(t *testing.T) {
 	checkOwnDay(t, different+strings.Replace(different, "2024-03-01", "2024-01-01", 1), "")
 	checkOwnDay(t, strings.Replace(different, "/jobs/cloud", "/jobs/cloud#apply", 1), "")
 }
+
+func TestNestedJobCardsKeepOwnDates(t *testing.T) {
+	defer publicationFailure(t)
+	const one = `<article><div><h3>Security Engineer</h3><p>Posted on 2022-01-01</p></div></article>`
+	const two = `<article><div><h3>Cloud Engineer</h3><span>Posted on <time>April 2, 2024</time></span></div></article>`
+	checkOwnDay(t, one+two, "2024-04-02")
+	checkOwnDay(t, two+one, "2024-04-02")
+	checkOwnDay(t, one+strings.ReplaceAll(two, "Posted on", "Apply by"), "")
+	checkOwnDay(t, `<section class="related-jobs">`+two+one+"</section>", "")
+}
