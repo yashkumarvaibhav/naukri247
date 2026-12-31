@@ -50,7 +50,7 @@ final class OpeningGroups {
             + " AND id=ANY(?::bigint[]) ORDER BY "
             + (pin
                 ? "EXISTS (SELECT FROM app.applications a WHERE a.user_id=? AND a.job_id=dates.id)"
-                      + " DESC,"
+                    + " DESC,"
                 : "")
             + "CASE WHEN posting IS NOT NULL THEN date_value END DESC NULLS LAST,"
             + "(discovery AT TIME ZONE 'Asia/Kolkata')::date DESC,id";
