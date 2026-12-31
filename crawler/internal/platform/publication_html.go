@@ -36,6 +36,10 @@ var roleHeading = regexp.MustCompile(`(?i)\b(?:engineer|developer|designer|manag
 // OtherJobs identifies a separate listing region before any of its text,
 // microdata or actions can leak into this job.
 func OtherJobs(n *html.Node, title string) bool {
+	return otherJobBlock(n, title, false)
+}
+
+func otherJobBlock(n *html.Node, title string, career bool) bool {
 	if n.Type != html.ElementNode {
 		return false
 	}
@@ -59,7 +63,7 @@ func OtherJobs(n *html.Node, title string) bool {
 			}
 		case "h1", "h2", "h3", "h4", "strong", "a":
 			text := dateText(c)
-			if otherJobs.MatchString(text) || roleHeading.MatchString(text) && !strings.EqualFold(text, title) && len(text) < 110 {
+			if otherJobs.MatchString(text) || roleHeading.MatchString(text) && !strings.EqualFold(text, title) && !(career && sameCareerTitle(text, title)) && len(text) < 110 {
 				return true
 			}
 		}
@@ -97,7 +101,7 @@ func (p jobState) publicationNode(n *html.Node, labels, marked *Posting) {
 		}
 	}
 	if labels != nil {
-		labels.publicationFact(n, marked, p.ownCareer)
+		labels.publicationFact(n, marked, p.ownCareer, p.indian)
 	}
 }
 
@@ -137,7 +141,8 @@ func (p *Posting) JobDates(root *html.Node) {
 
 // CareerDates also admits job-bound creation evidence as a last resort.
 func (p *Posting) CareerDates(root *html.Node) {
-	jobState{Posting: p, ownCareer: true}.read(root)
+	jobState{Posting: p, ownCareer: true, indian: indianPage(root, p.ApplyURL)}.read(root)
+	p.CheckCareerDay()
 }
 
 func (p jobState) read(root *html.Node) {
@@ -154,6 +159,9 @@ func (p jobState) read(root *html.Node) {
 	matched := false
 	headings := 0
 	competing := false
+	corroborated := false
+	var boundary *html.Node
+	closed := false
 	var visit func(*html.Node, *publicationTable)
 	visit = func(n *html.Node, table *publicationTable) {
 		marked := p.Posting
@@ -161,7 +169,7 @@ func (p jobState) read(root *html.Node) {
 			marked = nil
 			if table != nil {
 				marked = &table.dates
-			} else if matched {
+			} else if matched && !closed {
 				marked = &pending
 			}
 		}
@@ -184,8 +192,28 @@ func (p jobState) read(root *html.Node) {
 			}
 		}
 		if n.Type == html.ElementNode {
-			if n != root && (OtherJobs(n, p.Title) || nonPostingElement(n) || hiddenFact(n)) {
+			if p.ownCareer && careerExcluded(n) {
 				return
+			}
+			if n != root && (otherJobBlock(n, p.Title, detail) || nonPostingElement(n) || hiddenFact(n)) {
+				return
+			}
+			if detail {
+				if n.Data == "meta" && applicationTitle(n, p.Title) {
+					corroborated = true
+				}
+				if n.Data == "article" || jobBlock.MatchString(attribute(n, "class")) && !jobTitleClass.MatchString(attribute(n, "class")) {
+					if matched || boundary != nil {
+						return
+					}
+					boundary = n
+				}
+				if table == nil && !matched && careerDivTitle(n, p.Title, corroborated) {
+					matched = true
+				}
+				if matched && n.Data == "div" && jobTitleClass.MatchString(attribute(n, "class")) && !sameCareerTitle(factText(n), p.Title) {
+					closed = true
+				}
 			}
 			switch n.Data {
 			case "table":
@@ -245,13 +273,22 @@ func (p jobState) read(root *html.Node) {
 				}
 				title := dateText(n)
 				same := strings.EqualFold(title, p.Title)
+				if detail {
+					same = sameCareerTitle(title, p.Title)
+					if same && n.Data == "h1" && !matched && !competing && (jobTitleClass.MatchString(attribute(n, "class")) || strings.HasSuffix(strings.ToLower(attribute(n, "class")), "jobtitle")) {
+						headings = 0
+					}
+					if matched && !same && (n.Data == "h1" || n.Data == "h2" || n.Data == "h3") && !careerSection.MatchString(title) && !labelOnly.MatchString(title) {
+						closed = true
+					}
+				}
 				if (detail || n.Data != "h1") && !same && roleHeading.MatchString(title) {
 					competing = true
 				}
 				if n.Data == "h1" {
 					headings++
 				}
-				if table == nil && same {
+				if table == nil && same && !closed {
 					matched = true
 					if detail {
 						pending.HeadingDate(n)
@@ -263,7 +300,7 @@ func (p jobState) read(root *html.Node) {
 			p.publicationNode(n, labels, marked)
 		}
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			if c.Type == html.ElementNode && (c.Data == "h2" || c.Data == "h3" || c.Data == "h4") && roleHeading.MatchString(dateText(c)) && !strings.EqualFold(dateText(c), p.Title) {
+			if c.Type == html.ElementNode && (c.Data == "h2" || c.Data == "h3" || c.Data == "h4") && roleHeading.MatchString(dateText(c)) && !strings.EqualFold(dateText(c), p.Title) && !(detail && sameCareerTitle(dateText(c), p.Title)) {
 				competing = true
 				break
 			}
@@ -272,11 +309,15 @@ func (p jobState) read(root *html.Node) {
 			}
 			visit(c, table)
 		}
+		if n == boundary {
+			boundary = nil
+			closed = matched
+		}
 		if table != nil && n.Type == html.ElementNode && n.Data == "table" && !table.conflict {
 			if table.matched {
 				matchingTables++
 				tables.MergeDate(table.dates)
-			} else if matched {
+			} else if matched && !closed {
 				pending.MergeDate(table.dates)
 			}
 		}

@@ -194,7 +194,7 @@ func (p *Posting) careerJobLine(raw string) {
 	}
 }
 
-func (p *Posting) publicationFact(n *html.Node, marked *Posting, career bool) {
+func (p *Posting) publicationFact(n *html.Node, marked *Posting, career, indian bool) {
 	if nonPostingElement(n) || n.FirstChild == nil && n.Data != "time" {
 		return
 	}
@@ -206,6 +206,12 @@ func (p *Posting) publicationFact(n *html.Node, marked *Posting, career bool) {
 		p.localLabels(text, "label", marked, p.ScopedDates && !strings.Contains(strings.TrimSpace(lines), "\n"))
 		if p.ScopedDates && marked != nil {
 			text = strings.TrimPrefix(text, jobReference.FindString(text))
+			if career {
+				text = strings.TrimPrefix(text, calendarMarker.FindString(text))
+				if m := labelledValue.FindStringSubmatch(text); indian && m != nil {
+					marked.indianSlash(m[2])
+				}
+			}
 		}
 		if label := labelOnly.FindStringSubmatch(text); label != nil {
 			if next := factSibling(n, true); next != nil {
@@ -216,6 +222,9 @@ func (p *Posting) publicationFact(n *html.Node, marked *Posting, career bool) {
 				} else if p.ScopedDates && marked != nil {
 					if career && raw == "" {
 						raw = indentedDisclosureValue(next)
+					}
+					if indian {
+						marked.indianSlash(raw)
 					}
 					marked.offer(labelKind("label", label[1]), lineDay(raw), "day")
 				}

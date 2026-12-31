@@ -64,6 +64,7 @@ func (p *Posting) PublicationFields(prefix string, fields map[string]any) {
 type jobState struct {
 	*Posting
 	ownCareer bool
+	indian    bool
 }
 
 func (p jobState) stateDate(v any, depth int, jobRecord bool) {
@@ -91,9 +92,15 @@ func (p jobState) stateDate(v any, depth int, jobRecord bool) {
 		}
 		typ := val("@type")
 		title := val("jobTitle", "job_title", "title", "postingTitle", "Posting_Title")
+		if p.ownCareer && title == "" {
+			title = val("JobTitle", "Designation")
+		}
 		id := val("jobId", "jobID", "job_id", "id", "requisitionId", "reqId")
 		addr := val("url", "jobUrl", "job_url")
 		slug := val("slug", "jobSlug", "job_slug")
+		if p.ownCareer && slug == "" {
+			slug = val("Slug")
+		}
 		matchURL, matchSlug := false, false
 		matchID := id != "" && (id == p.SourceJobID || id == p.RequisitionID)
 		if base, err := url.Parse(p.ApplyURL); err == nil {
@@ -112,17 +119,37 @@ func (p jobState) stateDate(v any, depth int, jobRecord bool) {
 			}
 		}
 		titleMatch := title != "" && strings.EqualFold(title, p.Title)
+		if p.ownCareer && title != "" {
+			titleMatch = strings.EqualFold(strings.Join(strings.Fields(title), " "), strings.Join(strings.Fields(p.Title), " "))
+		}
+		created, updated, published := val("createdAt", "created_at"), val("updatedAt", "updated_at"), val("publishedAt", "published_at")
+		cms := p.ownCareer && created != "" && updated != "" && published != ""
 		identified := matchID || matchURL || matchSlug && titleMatch || titleMatch && id == "" && addr == "" && slug == "" && (typ == "JobPosting" || val("jobTitle", "job_title") != "" || p.ownCareer && jobRecord)
 		if (typ == "" || typ == "JobPosting" || typ == "https://schema.org/JobPosting") && (title == "" || titleMatch) && (slug == "" || matchSlug) && (addr == "" || matchURL) && identified {
-			p.PublicationFields("state.", x)
-			if p.ownCareer && (titleMatch || matchID) && (id == "" || matchID || matchURL) {
-				p.OfferDate("careerpage.createdAt", val("createdAt", "created_at"))
-			} else if typ == "JobPosting" && (matchID || matchURL) {
-				p.OfferDate("state.createdAt", val("createdAt", "created_at"))
+			if cms {
+				// A numeric CMS id can name both a job and its site settings.
+				// Never let an unbound object, or a later edit, supply either clock.
+				if titleMatch && !p.SharedApply && (matchURL || matchSlug || matchID) {
+					if CMSPublication(created, updated, published) {
+						p.OfferDate("state.publishedAt", published)
+					}
+					for _, key := range []string{"postedAt", "datePosted", "posted_at", "date_posted"} {
+						p.OfferDate("state."+key, val(key))
+					}
+				}
+			} else {
+				p.PublicationFields("state.", x)
+				if p.ownCareer && (titleMatch || matchID) && (id == "" || matchID || matchURL) {
+					p.OfferDate("careerpage.createdAt", val("createdAt", "created_at"))
+				} else if typ == "JobPosting" && (matchID || matchURL) {
+					p.OfferDate("state.createdAt", val("createdAt", "created_at"))
+				}
 			}
 		}
 		for key, child := range x {
 			switch strings.ToLower(key) {
+			case "settings", "images", "image", "events", "event", "blog", "news", "article", "posts", "assets", "seo":
+				continue
 			case "company", "companies", "organization", "employer", "hiringorganization", "template", "pagetemplate", "site", "board", "author", "publisher", "department", "brand", "navigation", "menu":
 				continue
 			case "related_jobs", "recent_jobs", "similar_jobs", "recommended_jobs", "relatedjobs", "recommendedjobs", "similarjobs", "recentjobs", "recommendations", "related", "articles", "footer":
