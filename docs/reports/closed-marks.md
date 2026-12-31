@@ -2,52 +2,45 @@
 
 ## Progress
 
-Synthetic regressions first on task/closed-marks from e13c2491. Actions only.
+Tests first on `task/closed-marks` from `e13c2491`. Follow-up fixtures start at
+`008a056e` and `0c8309ec`. Synthetic Actions checks only. No live data or release.
 
-## What the fixtures show
+## Evidence and behavior
 
-All five forms already parse at e13c2491. The shared-form guard skipped the parser
-for inline jobs, even after the reader had separated their text. A card deadline
-could also disappear when a richer detail replaced the card. With no live or
-private data, these are reproducible causes, not a diagnosis of individual rows.
+All five forms already parsed at the base revision. Shared forms suppressed
+extraction even for separate jobs. A richer detail could also replace the card
+deadline. These are reproducible causes. Individual production rows were not read.
 
-| Label and value | Existing parser path | Last day in India |
+| Job label | Parser path | India last day |
 |---|---|---|
 | Application deadline: Nov 16, 2026 | month first, comma | 2026-11-16 |
-| Last date : Dec. 30, 2026 | optional spaces, dotted abbreviation | 2026-12-30 |
+| Last date : Dec. 30, 2026 | spaces, dotted abbreviation | 2026-12-30 |
 | closing date: 19 Nov 2026 | day first, short month | 2026-11-19 |
 | closing date: 16/11/2026 | 16 cannot be a month | 2026-11-16 |
-| closing date: 30 November 2026 | day first, full month | 2026-11-30 |
+| closing date: 30 November 2026 | full month | 2026-11-30 |
 
-Rules 12 pass job-local evidence separately from apply identity. Structured priority,
-posting bounds and India midnight expiry remain. A closed mark or explicit reservation
-rejects the source immediately. A present source retains its ID, a sibling can still
-keep the job public and an identical reopened body can restore publication.
-Actual disappearance still uses CR-9.
+Read each job's own section, record and verified detail. Honor job badges and
+explicit closure sentences. Ignore contracts, office hours, neighbors, document
+validity and notice periods. A bullet separates joining and application dates.
+Group eligibility stays public. Named reservations and PRF restrictions hide
+the source while retaining its ID. Names and teaser endings use heuristics.
 
-Zoho previously accepted any nonempty list text. Ellipses and dangling connectives
-trigger same-ID recovery. A unique embedded record saves a page request. Otherwise
-the shared 300-detail domain counter bounds reads. A completed teaser signature
-permits reuse. Ordinary failures or deferral leave the board partial, preserve good
-text and allow a new teaser without confirming it. Protection stops still fail the board.
-A cut without a recognizable ending can escape detection.
+Zoho checks unique same-ID embedded text before a detail request. Ellipses or
+dangling connectives signal a teaser. A failed read preserves good text or keeps
+a new teaser incomplete. Unmarked cuts can escape detection. Version 12 checks
+matching version 11 detail signatures. Partial lists retain successful proofs.
+Separate retry keys prevent a list ETag or exclusion from hiding a reopening.
+Ordinary exclusions still work. Closed sources need fresh evidence to reopen.
 
-## Verification
+## Actions evidence
 
-- 227fba9ca782c137dee457fb23e2b659ff21b7fc · 53049693141 · crawler / other
-  164268861378 · TestStoryNavigationBesideRealLinks, adjacent_test.go:154.
-  Three links comparisons differed with two complete jobs. Use the same scoped
-  entry as the existing list signature, avoiding a second subtree serialization.
-- cd6c38e3358b1aa14a1380c4d16f6b2ed410f77d · 53050151682 · crawler / crawl
-  164270365530 · TestWorkdayWarmCrawlReusesDetailExclusions, run_test.go:304.
-  Empty exclusions on the first internal-only read. Restore signature caching
-  for internal decisions. Closed marks remain separate from that cache.
-- ea794c2ccf8baea11565d4baa266f16647ccf89d · [53051221863](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53051221863)
-  passed all seven jobs (build, lint, samples, other, crawl, store-1, store-2).
-  Reproduce via a crawler push on the task branch. Used `gh run watch 53051221863 --exit-status --interval 20`
-  and `gh run view 53051221863 --json status,conclusion,headSha,jobs`.
-  Local formatting and `git diff --check e13c2491` only. No live verification or release.
-- 6b115251d31db84053e25615ca27925cce85d75d · 53055619633 · crawler / crawl
-  164288154532 · TestMarksUpgradePartialBudget, marks_cache_test.go:153.
-  Pass 3 reread ID 1. A completed retry was mistaken for an unseen partial row.
-  b31e7e74 explicitly resolves it and f5f660b3 covers the transition.
+- 227fba9ca782c137dee457fb23e2b659ff21b7fc · 53049693141 · other 164268861378
+  · adjacent_test.go:154, three differences beside employee stories. Reused the scoped entry.
+- cd6c38e3358b1aa14a1380c4d16f6b2ed410f77d · 53050151682 · crawl 164270365530
+  · run_test.go:304, missing Workday exclusion. Restored warm reuse. 53051221863 passed.
+- 6b115251d31db84053e25615ca27925cce85d75d · 53055619633 · crawl 164288154532
+  · TestMarksUpgradePartialBudget, marks_cache_test.go:153, pass 3 reread ID 1.
+  b31e7e74 distinguishes completed retries from unseen partial rows.
+- 760f6f942a1a943ec09096e033e7a88199bbe8a2 · 53056855248 · store-2 164292222554
+  · TestPlaceMarkRecovery, place_marks_test.go:149. Pass 2 read the foreign
+  detail twice cumulatively. Leave cached exclusions to their existing recheck path.

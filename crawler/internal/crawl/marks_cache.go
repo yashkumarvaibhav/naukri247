@@ -25,6 +25,10 @@ func (h sourceHistory) refresh(id, sig string) bool {
 	if h.retry(id) {
 		return true
 	}
+	// Existing exclusions already have their own reuse and recheck paths.
+	if h.excluded[sig] || h.excluded["location:"+sig] {
+		return false
+	}
 	info := h.sources[id]
 	return h.upgrading() && info.Stored && sig != "" && baseSig(info.ListSignature) == sig && !h.excluded[checkedPrefix+sig]
 }

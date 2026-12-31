@@ -7,7 +7,9 @@ the code is and which tests prove it. Auditors check it against the code._
 
 CR-9, EX-30, EX-33 and 02c-6 · `careerpage`, `extract`, `crawl`, `store`, `zohorecruit`.
 `TestOwnMarks`, `TestClosedDetailOwnership`, `TestReopenIdenticalPosting`, `TestZohoTeaserRefresh`
-and `TestDeferredTeaser` cover ownership, restoration and incomplete reads. See [report](reports/closed-marks.md).
+and `TestDeferredTeaser` cover ownership, restoration and incomplete reads.
+`TestMarksCache`, `TestMarksUpgradePartialBudget` and `TestLinkedUpgradeAcrossPartialLists`
+exercise version 11 upgrades, retries and warm reuse. See [report](reports/closed-marks.md).
 
 ## Crawl startup · 2027-01-01
 
