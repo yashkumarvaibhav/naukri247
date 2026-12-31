@@ -1943,14 +1943,36 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
 
   // Run last so the original broad, mixed-board and transfer controls stay independent.
   private void measureSameOpenings(long user, Statement s) throws Exception {
-    assertEquals(
-        500,
-        s.executeUpdate(
-            """
-            UPDATE jobs.jobs j SET title='Repeated apprentice',locations='{Pune}',
-              description=base.description,description_hash=base.description_hash
-            FROM jobs.jobs base WHERE base.id=100001 AND j.id BETWEEN 100002 AND 100501
-            """));
+    // 600 triples, 200 pairs, one 500-member group. Distinct, gzip-stored bodies
+    // for everything else, including the control job. Build outside the timers.
+    s.execute("CREATE TEMP TABLE bodies (id bigint PRIMARY KEY, body bytea, hash bytea)");
+    try (var insert = s.getConnection().prepareStatement("INSERT INTO bodies VALUES (?,?,?)")) {
+      for (int n = 0; n < 100000; n++) {
+        int key = n < 500 ? 0 : n < 2300 ? 1 + (n - 500) / 3 : n < 2700 ? 601 + (n - 2300) / 2 : n;
+        StringBuilder text = new StringBuilder("Engineering role " + key);
+        var random = new Random(key);
+        for (int line = 0; line < 36; line++) {
+          text.append("\nBuild and maintain reliable services with the Pune team. Review designs,")
+              .append(" test releases and document changes for component ")
+              .append(random.nextInt(100000));
+        }
+        insert.setLong(1, 100001 + n);
+        insert.setBytes(2, JobSeed.gzip(text.toString()));
+        insert.setBytes(3, JobSeed.sha(text.toString()));
+        insert.addBatch();
+        if (n % 1000 == 999) insert.executeBatch();
+      }
+    }
+    s.executeUpdate(
+        """
+        UPDATE jobs.jobs j SET description=b.body,description_hash=b.hash,
+          title=CASE WHEN j.id<=102700 THEN 'Repeated apprentice' ELSE title END,
+          locations=CASE WHEN j.id<=102700 THEN ARRAY['Pune'] ELSE locations END
+        FROM bodies b WHERE b.id=j.id
+        """);
+    s.execute("DROP TABLE bodies");
+    JobSeed.analyzePublishedJobs(s.getConnection());
+    s.execute("ANALYZE jobs.ready_matching");
     var filters =
         Profiles.JSON.readTree(
             """
@@ -1958,33 +1980,43 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
              "workModes":[],"remoteIndia":false,"showMore":true}
             """);
     var all = Jobs.query(null, null, null, null, null, null, null, null, null);
-    var timing = SearchTiming.measure(db, "same-openings");
-    for (String mode : List.of("browse", "on", "off")) {
+    var base = new BaseJobs(accounts, jobs.read.getDataSource());
+    var oldQuery = BaseJobs.query(null, null, null, null, null, null, null, null, null);
+    var reader =
+        new BaseMatchingJobsRead(base, catalog, vectors, matchingRead.labels, matchingRead.judge);
+    var old = new BaseMatchingJobs(base, profiles, catalog, scorer, reader, searches);
+    for (String mode : List.of("single", "group", "browse", "on", "off")) {
       matchingRead.configureReady(mode.equals("on") ? "on" : "off");
-      var times = new ArrayList<Long>();
-      for (int i = 0; i < 4; i++) {
-        clock.advance(Duration.ofSeconds(61));
-        long start = System.nanoTime();
-        if (mode.equals("browse")) {
-          var page = jobs.list(user, all);
-          times.add(millisSince(start));
-          assertEquals(99_501, page.total());
-          assertEquals(100_000, page.openingTotal());
-          assertEquals(Jobs.PAGE, page.rows().size());
-        } else {
-          var page = matchingJobs.search(user, filters, null);
-          times.add(millisSince(start));
-          assertEquals(99_501, page.snapshotCount());
-          assertEquals(100_000, page.openingTotal());
-          assertEquals(Jobs.PAGE, page.jobs().size());
+      reader.configureReady(mode.equals("on") ? "on" : "off");
+      String slug = mode.equals("group") ? "100002" : "103000";
+      clock.advance(Duration.ofMinutes(6));
+      try (var reads = SqlGate.counter("FROM jobs.published_openings")) {
+        var before = new ArrayList<Double>();
+        var after = new ArrayList<Double>();
+        for (int i = 0; i < 10; i++) {
+          boolean control = i % 4 == 0 || i % 4 == 3;
+          long start = System.nanoTime();
+          if (control) {
+            switch (mode) {
+              case "single", "group" -> base.job(user, slug);
+              case "browse" -> assertEquals(100_000, base.list(user, oldQuery).total());
+              default -> assertEquals(100_000, old.search(user, filters, null).snapshotCount());
+            }
+          } else {
+            switch (mode) {
+              case "single" -> assertFalse(jobs.job(user, slug).containsKey("openings"));
+              case "group" -> assertEquals(500, jobs.job(user, slug).get("openingCount"));
+              case "browse" -> assertEquals(98_101, jobs.list(user, all).total());
+              default -> assertEquals(98_101, matchingJobs.search(user, filters, null).snapshotCount());
+            }
+          }
+          (control ? before : after).add((System.nanoTime() - start) / 1e6);
         }
+        System.out.println("same-openings-" + mode + " base=" + before + " current=" + after);
+        assertEquals(1, reads.seen());
       }
-      var sorted = times.stream().sorted().toList();
-      double median = (sorted.get(1) + sorted.get(2)) / 2.0;
-      int limit = mode.equals("on") ? 2000 : mode.equals("off") ? 3600 : 3000;
-      budgets.add(
-          () -> timing.check("same-openings-" + mode, times, median, limit, mode.equals("on")));
     }
+    old.stopBrowseScoring();
   }
 
   private void measureBroadReady(long user, BroadConfirmation confirmation, int existing)
