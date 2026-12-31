@@ -1,0 +1,137 @@
+package crawl
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
+)
+
+type marksCache struct {
+	*fakeApply
+	rules, etag string
+}
+
+func (m *marksCache) BoardETag(context.Context, int64) (string, string, error) {
+	return m.etag, m.rules, nil
+}
+
+func TestMarksCache(t *testing.T) {
+	for _, site := range []string{"links", "page", "zoho", "enterprise"} {
+		for _, initial := range []string{"reserved", "existing", "closed", "deadline"} {
+			t.Run(site+"/"+initial, func(t *testing.T) {
+				b := seed.Board{Company: "Lilac", Domain: "lilac.example", Platform: platform.CareerPage, Site: site, Token: "https://lilac.example/work"}
+				listPath, detailPath := "/work", "/jobs/1"
+				list := `<article><h3>Software Engineer</h3><p>Location: Pune</p><p>Full time</p><a href="/jobs/1">View details</a></article>`
+				switch site {
+				case "enterprise":
+					b.Platform, b.Site, b.Token = platform.SuccessFactors, "", "jobs.fable.test"
+					listPath, detailPath = "/search/", "/job/Software-Engineer/7/"
+					list = `Results 1 - 1 of 1<table id="searchresults"><tr><td><a href="/job/Software-Engineer/7/">Software Engineer</a><span class="jobLocation">Pune, IN, 411001</span></td></tr></table>`
+				case "zoho":
+					b.Platform, b.Site, b.Token = platform.ZohoRecruit, "", "acme.zohorecruit.in"
+					listPath, detailPath = "/jobs/Careers", "/jobs/Careers/42/Software-Engineer"
+					list = `<input type="hidden" id="pageJson" value='{"detail":{"section":{"data":[{"blocktype":"jobs"}]}}}'><input type="hidden" id="jobs" value='[{"id":"42","Posting_Title":"Software Engineer","Country":"India","Job_Description":"Build APIs..."}]'>`
+				}
+				var reads atomic.Int32
+				var detail atomic.Value
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					switch r.URL.Path {
+					case "/robots.txt":
+						return
+					case listPath:
+						if r.Header.Get("If-None-Match") != "" {
+							w.WriteHeader(304)
+							return
+						}
+						w.Header().Set("ETag", `"unchanged"`)
+						fmt.Fprint(w, list)
+					case detailPath:
+						reads.Add(1)
+						mark := detail.Load().(string)
+						if mark == "failure" {
+							http.NotFound(w, r)
+							return
+						}
+						body := `<p>Responsibilities: Build backend APIs in Go and maintain reliable services.</p><p>` + mark + `</p>`
+						if site == "zoho" {
+							fmt.Fprint(w, `<script>var jobs = JSON.parse('[{"id":"42","Job_Description":"`+body+`"}]');</script>`)
+							return
+						}
+						fmt.Fprint(w, `<h1>Software Engineer</h1><p>Location: Pune</p><div itemprop="description">`+body+`</div><button>Apply now</button>`)
+					default:
+						t.Errorf("unexpected %s", r.URL.Path)
+					}
+				}))
+				defer srv.Close()
+				m := &marksCache{fakeApply: &fakeApply{known: map[string]store.SourceInfo{}}, rules: "11"}
+				var id string
+				run := func(mark string, read bool) store.ApplyInput {
+					t.Helper()
+					detail.Store(mark)
+					before := reads.Load()
+					sum, err := Run(t.Context(), Options{Client: sfTestClient(), Applier: m, Out: io.Discard, Seeds: []seed.Board{b}, BaseURL: srv.URL})
+					if err != nil || (mark != "failure" && sum.BoardsOK != 1) || (reads.Load() > before) != read {
+						t.Fatalf("mark %q reads %d want %v err=%v summary=%+v", mark, reads.Load()-before, read, err, sum)
+					}
+					for _, p := range m.last.Postings {
+						if id != "" && p.SourceJobID != id {
+							t.Fatal("changed ID")
+						}
+						id = p.SourceJobID
+						if p.HasPlain {
+							if p.ListSignature == "" {
+								t.Fatal("missing signature")
+							}
+							m.known[id] = store.SourceInfo{Stored: true, ListSignature: p.ListSignature, Title: p.Title, Locations: p.Locations, CountryCodes: p.CountryCodes, Domains: p.Domains, ApplyURL: p.ApplyURL, ApplyNorm: p.ApplyNorm}
+						}
+					}
+					return m.last
+				}
+				if initial != "reserved" {
+					if len(run("", true).Postings) != 1 {
+						t.Fatal("seed")
+					}
+					m.etag = m.last.ETag
+				}
+				mark := "This position is reserved for Meera Rao."
+				if initial == "closed" {
+					mark = "Applications are now closed."
+				}
+				if initial == "deadline" {
+					a := run("Application deadline: 18 Nov 2026", true)
+					if len(a.Postings) != 1 || a.Postings[0].ApplyBy == nil || a.Postings[0].ApplyBy.Format(time.DateOnly) != "2026-11-18" {
+						t.Fatal("deadline lost")
+					}
+				} else {
+					a := run(mark, true)
+					if len(a.Postings) != 0 || initial != "reserved" && len(a.ScopeUpdates) != 1 {
+						t.Fatal("private posting remained visible")
+					}
+					m.rules = "12"
+					m.etag = a.ETag
+					if site == "page" || site == "zoho" {
+						if a := run("failure", true); len(a.Postings) != 0 {
+							t.Fatal("failed detail restored restricted job")
+						}
+						m.etag = m.last.ETag
+					}
+					if a := run("", true); len(a.Postings) != 1 || !a.Postings[0].HasPlain {
+						t.Fatal("did not reopen")
+					}
+				}
+				m.rules = "12"
+				m.etag = ""
+				run("", false)
+			})
+		}
+	}
+}

@@ -47,6 +47,12 @@ func TestOwnMarks(t *testing.T) {
 		}
 	}
 	for mark, want := range map[string]string{
+		"This position is reserved for Scheduled Castes.":                        "",
+		"This role is reserved for Single Mothers.":                              "",
+		"This role is reserved for Returning Women.":                             "",
+		"Notice period closes on 18/11/2026":                                     "",
+		"Passport valid through 18 Nov 2026":                                     "",
+		"Expected joining date: 20 Nov 2026 • Application deadline: 18 Nov 2026": "2026-11-18",
 		"Full time": "", "Closed-loop control": "", "Deals closed": "", "Closing tickets": "", "Closed on Sundays": "", "Applications closed on Sundays": "", "Internal and external applicants welcome": "", "Resources assigned to this project": "", "This position is reserved for graduates.": "",
 		"Batch closing date: 16/11/2026": "", "Event closing date: 16/11/2026": "", "Joining date: 16/11/2026": "",
 		"Application deadline: Nov 16, 2026": "2026-11-16", "Last date : Dec. 30, 2026": "2026-12-30", "closing date: 19 Nov 2026": "2026-11-19", "closing date: 16/11/2026": "2026-11-16", "closing date: 30 November 2026": "2026-11-30",

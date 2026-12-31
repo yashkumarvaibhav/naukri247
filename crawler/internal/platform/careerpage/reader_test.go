@@ -1086,3 +1086,23 @@ func TestSharedJSONRowMarks(t *testing.T) {
 		t.Fatalf("rows: %+v", r.Postings)
 	}
 }
+
+func TestStatusOwnershipBothOrders(t *testing.T) {
+	const open = "<h3>Backend Developer</h3><p>Location: Pune</p><p>Requirements: Go</p><button>Apply</button>"
+	for _, tail := range []string{"<p>Support contract closed</p>", "<div>Office hours</div><div>Sunday</div><div>Closed</div>", "<p>Doors closed</p>"} {
+		for _, status := range []string{"This role is closed.", "Applications are now closed.", "Ahmedabad · Full time Closed", "Applications closed", "<span class='status'>Closed</span>"} {
+			closed := "<h3>Frontend Developer</h3><p>Location: Delhi</p><p>" + status + "</p>"
+			for _, body := range []string{open + tail + closed, closed + open + tail} {
+				r := parse(t, "page", body, nil)
+				if len(r.Postings) != 2 || r.Truncated {
+					t.Fatalf("incomplete %s", body)
+				}
+				for _, p := range r.Postings {
+					if p.Closed != (p.Title == "Frontend Developer") {
+						t.Errorf("%s closed=%v for %s", p.Title, p.Closed, body)
+					}
+				}
+			}
+		}
+	}
+}
