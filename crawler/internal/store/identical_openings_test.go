@@ -23,6 +23,9 @@ func TestPublicOpeningMembership(t *testing.T) {
 		t.Helper()
 		tx := cutoverReader(t, admin)
 		defer func() { _ = tx.Rollback(ctx) }()
+		if _, err := tx.Exec(ctx, "SET LOCAL jit = off"); err != nil {
+			t.Fatal(err)
+		}
 		var members []int64
 		var safe bool
 		err := tx.QueryRow(ctx, `

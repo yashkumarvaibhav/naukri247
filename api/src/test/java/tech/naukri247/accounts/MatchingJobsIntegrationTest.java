@@ -2120,7 +2120,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       matchingRead.configureReady(mode.equals("on") ? "on" : "off");
       clock.advance(Duration.ofMinutes(6));
       var times = new ArrayList<Double>();
-      try (var reads = SqlGate.counter("FROM jobs.published_openings")) {
+      String view = mode.equals("browse") ? "published_browse_openings" : "published_openings";
+      try (var reads = SqlGate.counter("FROM jobs." + view)) {
         for (int i = 0; i < 5; i++) {
           long start = System.nanoTime();
           switch (mode) {
