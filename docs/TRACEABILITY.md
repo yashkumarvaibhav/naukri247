@@ -2405,3 +2405,9 @@ assertions failed after midnight IST. Later workflow steps were skipped.
 |---|---|---|
 | LJ-14/15/16, CR-7/9, MA-7 | 052_old_jobs.sql, store/old_jobs.go, publication_hold.go, crawl/run.go, cmd/naukri247/main.go | TestOldJobDays, TestOldJobLifecycle, TestOldJobBoardCorrection, TestCutoverReaders, TestCompanyLadderCost/PostingDateUpgrade |
 | TR-1/4, U-14/15, coverage | web/src/tracker.ts and render.ts, existing private snapshot response | AccountIntegrationTest.trackerKeepsTheSnapshotUntilSixCalendarMonthsFromActualDeletion and browser/tracker.spec.ts. [Operator commands, measurements and screenshots](reports/old-jobs.md) |
+### Selective browse latency
+
+- **LJ-2, LJ-4, LJ-14.** `Jobs.list` counts matching IDs and pages by publication key in one statement.
+  `JobsIntegrationTest.selectiveBrowseIncludesCountWithinThreeSeconds` covers two selective searches.
+  `browseMatchesOrderedReferenceAcrossFiltersAndMissingBoundary` checks cards, totals and both cursors
+  against sorted reference slices. [SQL and CI evidence](reports/list-speed.md).

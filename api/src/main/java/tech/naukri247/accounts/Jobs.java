@@ -492,16 +492,9 @@ public class Jobs {
             "job_type NOT IN ('full-time','internship','contract','part-time','apprenticeship')");
       where.append(" AND (").append(String.join(" OR ", parts)).append(")");
     }
-    Long total =
-        read.queryForObject(
-            "SELECT count(*) FROM jobs.published_jobs" + where, Long.class, args.toArray());
     var groups = a.openings.load(read, user, null, where.toString(), args);
     String scope = a.crypto.mac("browse:" + where + ":" + Profiles.JSON.writeValueAsString(args));
     var omitted = groups.others();
-    if (!omitted.isEmpty()) {
-      where.append(" AND id NOT IN (SELECT unnest(?::bigint[]))");
-      args.add(OpeningGroups.ids(omitted));
-    }
     var seen =
         history(
             scope
@@ -509,33 +502,71 @@ public class Jobs {
                 + (q.before() != null
                     ? "before:" + q.before().text()
                     : "after:" + (q.after() == null ? "" : q.after().text())));
-    if (!seen.isEmpty()) {
-      where.append(" AND id NOT IN (SELECT unnest(?::bigint[]))");
-      args.add(OpeningGroups.ids(seen));
-    }
-    var pageArgs = new ArrayList<>(args);
+    var excluded = new ArrayList<>(omitted);
+    excluded.addAll(seen);
+    args.add(OpeningGroups.ids(excluded));
     String keyset = "", order = Publication.ORDER;
     Cursor cursor = q.after() != null ? q.after() : q.before();
     if (cursor != null) {
-      keyset = " AND (publication_order,id) " + (q.after() != null ? "<" : ">") + " (?::bigint,?)";
-      pageArgs.add(cursor.order());
-      pageArgs.add(cursor.id());
+      keyset =
+          " AND (publication_order,id) " + (q.after() != null ? "<" : ">") + " (?::bigint,?)";
+      args.add(cursor.order());
+      args.add(cursor.id());
       if (q.before() != null) order = " ORDER BY publication_order ASC, id ASC";
     }
-    List<Row> rows =
-        new ArrayList<>(
-            read.query(
-                "SELECT "
-                    + COLUMNS
-                    + ",publication_order FROM jobs.published_jobs"
-                    + Publication.JOIN
-                    + where
-                    + keyset
-                    + order
-                    + " LIMIT "
-                    + (PAGE + 1),
-                (rs, i) -> new Row(card(rs), cursor(rs)),
-                pageArgs.toArray()));
+
+    // A selective filter can make the planner rescan the entire date view per match.
+    // Compute keys independently, then use equality on both views only for the window.
+    // Anchor on the count so even an exhausted cursor returns the unpaged total.
+    String sql =
+        """
+        WITH matches AS MATERIALIZED (
+          SELECT id FROM jobs.published_jobs%s
+        ), keys AS MATERIALIZED (
+          SELECT id,publication_order FROM %s
+        ), page AS MATERIALIZED (
+          SELECT id,publication_order FROM matches JOIN keys USING (id)
+          WHERE id <> ALL(?::bigint[])%s%s LIMIT %d
+        )
+        SELECT total,page.*,job.*,evidence.*
+        FROM (SELECT count(*) AS total FROM matches) counts
+        LEFT JOIN (
+          page
+          CROSS JOIN LATERAL (
+            SELECT title,company,domains,locations,experience_min,experience_max,job_type,
+                   fresher_friendly,fresher_reason,last_checked_at,fresher_tier
+            FROM jobs.published_jobs WHERE id=page.id LIMIT 1
+          ) job
+          CROSS JOIN LATERAL (
+            SELECT %s FROM %s WHERE id=page.id LIMIT 1
+          ) evidence
+        ) ON true%s
+        """
+            .formatted(
+                where,
+                Publication.PROJECTION,
+                keyset,
+                order,
+                PAGE + 1,
+                Publication.COLUMNS,
+                Publication.PROJECTION,
+                order);
+    return read.query(
+        sql,
+        rs -> {
+          var rows = new ArrayList<Row>();
+          long total = 0;
+          while (rs.next()) {
+            total = rs.getLong("total");
+            if (rs.getObject("id") != null) rows.add(new Row(card(rs), cursor(rs)));
+          }
+          return listPage(q, rows, total, groups, scope, seen);
+        },
+        args.toArray());
+  }
+
+  private ListPage listPage(
+      Query q, List<Row> rows, long openings, OpeningGroups groups, String scope, Set<Long> seen) {
     boolean more = rows.size() > PAGE;
     if (more) rows = new ArrayList<>(rows.subList(0, PAGE));
     if (q.before() != null) Collections.reverse(rows);
@@ -558,8 +589,7 @@ public class Jobs {
     }
     if (q.before() == null && next != null) remember(scope + ":after:" + next, seen);
     if (q.before() != null && prev != null) remember(scope + ":before:" + prev, seen);
-    long openings = total == null ? 0 : total;
-    return new ListPage(rows, openings - omitted.size(), openings, next, prev);
+    return new ListPage(rows, openings - groups.others().size(), openings, next, prev);
   }
 
   /**
