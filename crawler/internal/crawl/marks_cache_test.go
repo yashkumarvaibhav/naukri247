@@ -28,6 +28,7 @@ func TestMarksCache(t *testing.T) {
 	for _, site := range []string{"links", "page", "zoho", "enterprise"} {
 		for _, initial := range []string{"reserved", "existing", "closed", "deadline"} {
 			t.Run(site+"/"+initial, func(t *testing.T) {
+				t.Parallel()
 				b := seed.Board{Company: "Lilac", Domain: "lilac.example", Platform: platform.CareerPage, Site: site, Token: "https://lilac.example/work"}
 				listPath, detailPath := "/work", "/jobs/1"
 				list := `<article><h3>Software Engineer</h3><p>Location: Pune</p><p>Full time</p><a href="/jobs/1">View details</a></article>`
@@ -132,6 +133,32 @@ func TestMarksCache(t *testing.T) {
 				m.etag = ""
 				run("", false)
 			})
+		}
+	}
+}
+
+func TestMarksUpgradePartialBudget(t *testing.T) {
+	b := seed.Board{Company: "Lilac", Platform: platform.SuccessFactors, Domain: "lilac.example"}
+	a := &fakeApply{}
+	h := sourceHistory{rules: "11", sources: map[string]store.SourceInfo{}, excluded: map[string]bool{}}
+	for i := range 3 {
+		id := fmt.Sprint(i)
+		h.sources[id] = store.SourceInfo{Stored: true, ListSignature: "sig" + id, Locations: []string{"Pune"}, CountryCodes: []string{"IN"}}
+	}
+	for pass := range 4 {
+		f := &placeBudgetFixture{}
+		f.partial = pass < 2
+		r := finish(t.Context(), Options{Applier: a, budget: &detailBudget{used: map[string]int{b.Domain: 299}}}, b, f, platform.Board{}, 1, 2, h, nil)
+		if !r.ok || pass < 3 && (len(f.calls) != 1 || f.calls[0] != fmt.Sprint(pass)) || pass == 3 && len(f.calls) != 0 {
+			t.Fatalf("pass %d got %v %s", pass, f.calls, r.line)
+		}
+		h.waiting = a.last.DetailWaiting
+		h.excluded = map[string]bool{}
+		for _, key := range a.last.ListExcluded {
+			h.excluded[key] = true
+		}
+		if !a.last.Truncated {
+			h.rules = "12"
 		}
 	}
 }
