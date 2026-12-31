@@ -346,7 +346,7 @@ including in saved copies. The examples below use 2026-12-29 IST.
 - **First seen by us 2026-12-28 · 1 day ago** measures time since original discovery.
 - **Online since at least 2026-12-12 · at least 17 days ago** preserves a proven bound,
   including likely bulk creation days. A current-day bound says **today or earlier**.
-- **Posted 2026-11 · 1 month ago** and **Posted 2023 · 3 years ago** compare calendar
+- **Posted 2026-11 · 1 month ago** and **Posted 2025 · 1 year ago** compare calendar
   months or years. Use **this month** or **this year** for the current period. Never infer a day.
 - **Posted week of 2026-12-01 (approximate) · about 4 weeks ago** keeps the supplied
   week anchor. Count complete seven-day intervals. Use **within the past week** for fewer
@@ -754,7 +754,8 @@ and **Companies A–Z**. Use the company display name and its hiring systems in 
 Explain that listings come from company career sites and hiring systems, with public directories and
 links helping find official career pages. Checks run about three times a day; Workday and Eightfold
 career sites are checked once a day. Confirmed closures and jobs unconfirmed for more than seven days
-(14 for Workday) are hidden. Say that LinkedIn, Indeed and Naukri are outside the listing sources.
+(14 for Workday) are hidden. Include “We don’t list jobs posted more than a year ago.”
+Say that LinkedIn, Indeed and Naukri are outside the listing sources.
 Explain that the crawler follows robots.txt, identifies itself as `naukri247-bot` on every request,
 keeps requests slow, and stops requesting a site for the rest of that crawl when it answers with a bot
 challenge. Companies can ask it to stop at any time. Link to **Crawler policy**. This wording reflects
@@ -829,6 +830,10 @@ The approved text lives in `docs/legal/`: `terms-of-use.md` (render word for wor
 - **U-14.** The header opens **Tracker** in the Jobs context slot. `/tracker` opens the same workspace.
   Below 900 CSS px, applications appear as a full-screen list grouped by status. From 900 px the side
   panel uses a wrapping board, with more columns when the panel is expanded. Each card opens its entry.
+  When publication is explicitly null and no closure exists, show “Not listed here any more.
+  We don’t list jobs posted more than a year ago.” on the card and in the editor. This states
+  the general listing policy because the private response omits the reason. Keep the snapshot
+  and status editable. Do not infer closure or a retention date from missing publication.
   A closed entry shows its closure and retention dates, for example **Closed on 12 Mar 2027 · kept until 12 Sep 2027**.
   The empty state guides the user to Save or Applied on a posting. A temporary API outage shows the last list available in the open
   panel and offers **Try again**.

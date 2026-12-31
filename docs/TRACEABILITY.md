@@ -2389,3 +2389,10 @@ assertions failed after midnight IST. Later workflow steps were skipped.
 | Requirements | Implementation | Verification |
 |---|---|---|
 | LJ-2/3/13/14/15, MA-7/9/11, AL-2, U-11/13/14 | 051 published sibling IDs with +/# preserved, OpeningIndex, OpeningGroups, Jobs, MatchingJobs/Read, AlertPublisher, OutageCatalog, Tracker, Worker filter, panel and For you | MatchingJobsIntegrationTest (selection, visibility, closures, cursors, concurrent refresh, failure and recovery, 100k with 801 groups), AlertPublisherIntegrationTest, TestPublicOpeningMembership, filter.test.ts and connected for-you.spec.ts (direct sibling position, missing group, counts). [Measurements and captures](reports/same-openings.md) |
+
+## Posting age · 2026-12-31
+
+| Requirements | Implementation | Verification |
+|---|---|---|
+| LJ-14/15/16, CR-7/9, MA-7 | 052_old_jobs.sql, store/old_jobs.go, publication_hold.go, crawl/run.go, cmd/naukri247/main.go | TestOldJobDays, TestOldJobLifecycle, TestOldJobBoardCorrection, TestCutoverReaders, TestCompanyLadderCost/PostingDateUpgrade |
+| TR-1/4, U-14/15, coverage | web/src/tracker.ts and render.ts, existing private snapshot response | AccountIntegrationTest.trackerKeepsTheSnapshotUntilSixCalendarMonthsFromActualDeletion and browser/tracker.spec.ts. [Operator commands, measurements and screenshots](reports/old-jobs.md) |

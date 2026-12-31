@@ -331,6 +331,19 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Both representations share the hold fence and have individual response digests.
   Upgrade old data at the next successful export without changing the qualifying refresh timestamp.
 
+- **LJ-16 Posting age (2026-12-31).** Before LJ-15 grouping, exclude each opening whose
+  latest defensible posting day is strictly earlier than the India calendar day minus 365.
+  Keep day 365. Count only visible siblings. Use LJ-14 accepted evidence, including the
+  day of an Online since at least bound. Take the final day of a month or year. For ages in
+  days or weeks use the stored upper day from the original observation. Ignore rejected dates
+  and discovery as age evidence. Apply this to the public catalog, search, counts, coverage,
+  employer pages, matching, shares, details and exports. Use ordinary unpublished-link behavior.
+  Migration 052 installs a disabled policy for review. After enablement, check new and corrected
+  evidence in the writer transaction and sweep even unchanged jobs before recording a completed
+  crawl. Hold and release only the automatic reason under the job writer lock. Preserve other
+  exclusions, source reads, identity, discovery, dates, alert inputs and CR-9 expiry behavior.
+  Disable and release in one transaction. See [preview and rollback](reports/old-jobs.md).
+
 - **LJ-15 Identical openings.** In signed-in All jobs, For you and the eligible saved copy,
   keep one card for openings with the same company ID, title after lowercasing and collapsing
   runs of punctuation and whitespace to one space (keep `+` and `#`), set of stored locations and exact stored
@@ -2000,7 +2013,9 @@ Sign up and sign in are separate. The account identity remains the normalized **
   restores the latest Applied step's recorded UTC day. Legacy steps without a date use their recorded UTC
   day. The API returns steps by displayed date, newest first, with newest recording first for ties.
   Corrections use the entry version. A stale edit can reload the current entry before saving again.
-- **TR-4 Closed jobs.** The API copies the title, company, location, employer link and up to 1,000 characters
+- **TR-4 Closed jobs.** An LJ-16 hold keeps Saved and all other tracker snapshots available
+  to their owner. It starts no retention clock. Only actual deletion supplies a closure marker.
+  The API copies the title, company, location, employer link and up to 1,000 characters
   of plain-text description when it starts the entry. Crawler migration `024_published_job_closures` records
   the canonical ID and closing timestamp when a job is deleted. A read-only view lets the API distinguish
   closure from feed eligibility changes and outages. Both schemas keep their own write privileges.
