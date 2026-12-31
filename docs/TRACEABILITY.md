@@ -2428,3 +2428,9 @@ assertions failed after midnight IST. Later workflow steps were skipped.
   `JobsIntegrationTest` compares ordinary and ready windows, checks grouped counts and
   invalidates ready data mid-request. `MatchingJobsIntegrationTest.broadReadyPublicationBudget`
   times five searches with 100,000 openings. [SQL and results](reports/fast-list.md).
+
+## Application closing day · 2026-12-31
+
+| Requirements | Implementation | Verification |
+|---|---|---|
+| EX-30, LJ-1/2/3/9/13/14/15/17, MA-7, TR-1/4 | 054_closed_by_date.sql, OpeningIndex, OutageCatalog, existing 043 matching_current and 051 published_openings | TestClosingMidnight, TestPublicationVisibility, TestPartialBoardClosingEvidence, TestCompanyLadderCost/PostingDateUpgrade, ConfirmationProbe, AccountIntegrationTest, JobsIntegrationTest and MatchingJobsIntegrationTest. [Design, preview, rollback and Actions evidence](reports/closed-by-date.md) |

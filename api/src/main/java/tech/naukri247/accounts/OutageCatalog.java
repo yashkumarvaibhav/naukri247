@@ -18,6 +18,7 @@ import java.security.NoSuchAlgorithmException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.*;
@@ -83,8 +84,11 @@ final class OutageCatalog {
   Path directory;
   boolean enabled;
   Copy cached;
+  private Filtered filtered;
 
-  private record Fence(long revision, String digest) {}
+  private record Filtered(Fence fence, LocalDate day, Copy copy) {}
+
+  private record Fence(long revision, String digest, String days) {}
 
   record Copy(
       Instant refreshedAt,
@@ -96,7 +100,7 @@ final class OutageCatalog {
       byte[] legacyPayload,
       String legacyDigest) {}
 
-  private record Export(byte[] payload, long holdRevision) {}
+  private record Export(byte[] payload, long holdRevision, String days) {}
 
   private record SavedJob(
       String id,
@@ -188,7 +192,9 @@ final class OutageCatalog {
     boolean holdMoved = current != null && !legacy && stamped != revision;
     boolean upgrade =
         current != null
-            && current.legacyPayload() == current.payload()
+            && (fence == null
+                || fence.days() == null
+                || current.legacyPayload() == current.payload())
             && !current.confirmations().isEmpty()
             && current.refreshedAt().equals(refreshedAt);
     if (refreshedAt == null
@@ -203,10 +209,15 @@ final class OutageCatalog {
         new OpeningIndex(java.time.Clock.systemUTC(), manager).load(sql, null, null, "", List.of());
     // File-local labels never disclose a sibling outside the bounded export.
     var labels = new HashMap<Long, String>();
+    String days =
+        sql.queryForObject(
+            "SELECT closing_days::text FROM jobs.published_hold_revision", String.class);
     try (var stream =
         sql.queryForStream(EXPORT_SQL, (rs, row) -> savedJob(rs, groups, labels), MAX_JOBS + 1)) {
       return new Export(
-          bounded(stream.iterator(), Instant.now(), refreshedAt, MAX_JOBS, MAX_BYTES), revision);
+          bounded(stream.iterator(), Instant.now(), refreshedAt, MAX_JOBS, MAX_BYTES),
+          revision,
+          days);
     }
   }
 
@@ -357,7 +368,7 @@ final class OutageCatalog {
       try (var parent = FileChannel.open(directory, StandardOpenOption.READ)) {
         parent.force(true);
       }
-      writeFence(export.holdRevision(), digest);
+      writeFence(export.holdRevision(), digest, export.days());
     } finally {
       Files.deleteIfExists(temp);
     }
@@ -365,13 +376,16 @@ final class OutageCatalog {
 
   // The fence names the digest of the payload just written. A reader that sees
   // only one of the two files withholds the catalog, including after a restart.
-  private void writeFence(long revision, String digest) throws IOException {
+  private void writeFence(long revision, String digest, String days) throws IOException {
     Path temp =
         Files.createTempFile(
             directory, "fence-", ".tmp", PosixFilePermissions.asFileAttribute(FILE_MODE));
     try {
       try (var file = new FileOutputStream(temp.toFile())) {
-        file.write((revision + "\n" + digest + "\n").getBytes(StandardCharsets.US_ASCII));
+        String data = revision + "\n" + digest + "\n" + days + "\n";
+        file.write(
+            (data + digest(data.getBytes(StandardCharsets.US_ASCII)) + "\n")
+                .getBytes(StandardCharsets.US_ASCII));
         file.getFD().sync();
       }
       Files.move(
@@ -393,7 +407,12 @@ final class OutageCatalog {
       String[] lines = text.split("\n", -1);
       if (lines.length < 2 || !lines[0].matches("[0-9]{1,18}") || !lines[1].matches("[0-9a-f]{64}"))
         return null;
-      return new Fence(Long.parseLong(lines[0]), lines[1]);
+      if (lines.length == 3 && lines[2].isEmpty())
+        return new Fence(Long.parseLong(lines[0]), lines[1], null);
+      if (lines.length != 5 || !lines[4].isEmpty()) return null;
+      String data = lines[0] + "\n" + lines[1] + "\n" + lines[2] + "\n";
+      if (!digest(data.getBytes(StandardCharsets.US_ASCII)).equals(lines[3])) return null;
+      return new Fence(Long.parseLong(lines[0]), lines[1], lines[2]);
     } catch (IOException e) {
       return null;
     }
@@ -409,28 +428,65 @@ final class OutageCatalog {
     return value == null ? 0L : value;
   }
 
-  synchronized Copy latest() {
+  Copy latest() {
+    return latest(LocalDate.now(INDIA));
+  }
+
+  synchronized Copy latest(LocalDate today) {
     if (!enabled) return null;
     try {
       requirePrivateDirectory();
       Copy copy = readCopy();
       if (copy == null) return null;
       Fence fence = readFence();
-      if (fence == null) {
-        try {
-          return visibleRevision() == 0 ? copy : null;
-        } catch (DataAccessException ignored) {
-          return null;
-        }
-      }
-      if (!fence.digest().equals(copy.digest())) return null;
+      if (fence == null && Files.exists(directory.resolve(PUBLICATION_FENCE))) return null;
+      if (fence != null && !fence.digest().equals(copy.digest())) return null;
+      boolean legacy = fence == null || fence.days() == null;
       try {
-        if (visibleRevision() != fence.revision()) return null;
+        if (visibleRevision() != (fence == null ? 0L : fence.revision())) return null;
       } catch (DataAccessException ignored) {
-        // The jobs read failed. The fence-bound file is the last committed export.
+        // Only a deadline-aware fence can stand alone during a database outage.
+        if (legacy) return null;
+      }
+      if (legacy) {
+        Long visible =
+            revisionRead.execute(
+                status ->
+                    sql.queryForObject(
+                        "SELECT count(*) FROM jobs.published_jobs WHERE id=ANY(?::bigint[])",
+                        Long.class,
+                        OpeningGroups.ids(copy.confirmations().keySet())));
+        return visible != null && visible == copy.confirmations().size() ? copy : null;
+      }
+      // The verified fence includes the file digest, revision and deadline map.
+      // Keep this lookup after disk integrity and live revision checks, under
+      // the same monitor as the build. Release yesterday's arrays before parsing.
+      if (filtered != null && filtered.fence().equals(fence) && filtered.day().equals(today))
+        return filtered.copy();
+      filtered = null;
+      var deadlines = JSON.readTree(fence.days());
+      if (!deadlines.isObject()) return null;
+      var closed = new HashSet<Long>();
+      for (long id : copy.confirmations().keySet()) {
+        var day = deadlines.get(Long.toString(id));
+        if (day != null && LocalDate.parse(day.asText()).isBefore(today)) closed.add(id);
+      }
+      if (closed.isEmpty()) {
+        filtered = new Filtered(fence, today, copy);
         return copy;
       }
-      return copy;
+      // Never mutate the disk cache. Revalidate and derive every wire variant,
+      // including its digest and tracker eligibility, from the surviving rows.
+      var root = (tools.jackson.databind.node.ObjectNode) JSON.readTree(copy.payload());
+      var kept = JSON.createArrayNode();
+      for (JsonNode row : root.path("jobs")) {
+        if (!closed.contains(Long.parseLong(row.path("id").asText()))) kept.add(row);
+      }
+      root.set("jobs", kept);
+      root.put("jobCount", kept.size());
+      byte[] bytes = JSON.writeValueAsBytes(root);
+      filtered = new Filtered(fence, today, inspect(bytes, digest(bytes)));
+      return filtered.copy();
     } catch (Exception e) {
       return null;
     }
@@ -449,6 +505,7 @@ final class OutageCatalog {
       String sha = new String(header, 0, HEADER_BYTES - 1, StandardCharsets.US_ASCII);
       if (cached != null && cached.digest().equals(sha))
         return matches(in, cached.payload()) ? cached : null;
+      filtered = null;
       cached = inspect(in.readNBytes(MAX_BYTES + 1), sha);
       return cached;
     }

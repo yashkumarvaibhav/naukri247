@@ -58,7 +58,7 @@ export const TERMS = `
 
 export const PRIVACY_ADDITIONS = `
   <h2>What changed</h2>
-  <p><strong>2027-01-01</strong></p>
+  <p><strong>2026-12-31</strong></p>
   <ul>
   <li>The check of Strong matches now runs at Modal, a cloud company, in a data centre in the European Union, instead of on our shared server in India. The facts it gets are the same as before.</li>
   </ul>

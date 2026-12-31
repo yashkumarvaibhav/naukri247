@@ -19,7 +19,9 @@ const oldViewContract = `
 		ORDER BY c.relname,a.attnum)::text
 	FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
 	WHERE c.relnamespace='jobs'::regnamespace AND c.relkind='v'
-	AND c.relname NOT IN ('published_job_dates','job_date_basis','creation_day_counts','creation_clusters','published_openings','posting_age')`
+	AND c.relname NOT IN ('published_job_dates','job_date_basis','creation_day_counts','creation_clusters','published_openings','posting_age','open_jobs')
+	AND NOT (c.relname='published_hold_revision' AND a.attnum=2 AND a.attname='closing_days'
+		AND a.atttypid='jsonb'::regtype AND a.attacl IS NULL)`
 
 func cutoverReader(t *testing.T, admin *Store) pgx.Tx {
 	t.Helper()
@@ -102,7 +104,7 @@ func checkPrivateCutover(t *testing.T, admin *Store) {
 		t.Fatalf("unexpected API access before grants: %v", err)
 	}
 	for _, query := range []string{
-		"SELECT id FROM jobs.published_job_dates", "SELECT jobs.creation_day_threshold()",
+		"SELECT id FROM jobs.open_jobs", "SELECT id FROM jobs.published_job_dates", "SELECT jobs.creation_day_threshold()",
 		"SELECT fact FROM jobs.legacy_job_dates", "SELECT date_fact FROM jobs.job_sources",
 		"SELECT date_fact FROM jobs.jobs", "SELECT batch_id FROM jobs.publication_undo",
 	} {
@@ -167,6 +169,8 @@ func TestCutoverReaders(t *testing.T) {
 		if cutoverText(t, s, oldViewContract) != contract || legacyRead(t, admin, 1, 2, 3, 4) != rows {
 			t.Fatal("047 view signature, grants or reader output changed")
 		}
+		requireWriterState(t, s, `SELECT revision IS NOT NULL AND closing_days='{}'::jsonb
+			FROM jobs.published_hold_revision`)
 		checkPrivateCutover(t, admin)
 		checkOldDateFilters(t, admin)
 	}

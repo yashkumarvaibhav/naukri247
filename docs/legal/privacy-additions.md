@@ -9,7 +9,7 @@ you create an account, together with our Terms of Use. You must be 18 or older."
 of today's notice stays as it is):
 
 **What changed**
-**2027-01-01**
+**2026-12-31**
 - The check of Strong matches now runs at Modal, a cloud company, in a data centre in the European Union, instead of on our shared server in India. The facts it gets are the same as before.
 
 **2026-12-25**
