@@ -1060,3 +1060,19 @@ func TestPublicationTextDoesNotAdmitRowsOrChangeCardKeys(t *testing.T) {
 		t.Fatal("date text changed the existing key", a.SourceJobID, b.SourceJobID)
 	}
 }
+
+func TestClosedDetailOwnership(t *testing.T) {
+	for body, want := range map[string]bool{
+		"<h1>Backend Engineer</h1><p>Applications closed</p>":                                                      true,
+		"<h1>Backend Engineer</h1><p>Ahmedabad · Full time Closed</p>":                                             true,
+		"<h1>Backend Engineer</h1><p>Requirements: Go. Apply on LinkedIn Position Closed View job openings</p>":    true,
+		"<h1>Backend Engineer</h1>" + proof + "<h2><a href='/job/b'>Frontend Engineer</a></h2>Applications closed": false,
+		"<h1>Backend Engineer</h1>" + proof + "<p>Closed on Sundays</p>":                                           false,
+		"<h1>Backend Engineer</h1>" + proof + "<p>Closed-loop control</p>":                                         false,
+	} {
+		p := platform.Posting{Title: "Backend Engineer", ApplyURL: base + "/job/a"}
+		if !proveDetail(&p, []byte(body), false) || p.Closed != want {
+			t.Errorf("closed=%v for %s", p.Closed, body)
+		}
+	}
+}

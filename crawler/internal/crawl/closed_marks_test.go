@@ -28,7 +28,7 @@ func TestOwnMarks(t *testing.T) {
 		t.Helper()
 		f := &marksPage{body: "<h3>Backend Developer</h3><p>Location: Pune</p><p>" + mark + "</p><p>Responsibilities: Build backend APIs in Go.</p><button>Apply</button>" + next}
 		a := &fakeApply{}
-		r := finish(t.Context(), Options{Applier: a}, seed.Board{Company: "Lilac", Platform: platform.CareerPage, Site: "page"}, f, platform.Board{}, 1, 2, h, nil)
+		r := finish(t.Context(), Options{Applier: a}, seed.Board{Company: "Lilac", Platform: platform.CareerPage}, f, platform.Board{}, 1, 2, h, nil)
 		if !r.ok || r.truncated {
 			t.Fatal(r.line)
 		}
