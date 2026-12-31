@@ -7,7 +7,7 @@ the code is and which tests prove it. Auditors check it against the code._
 
 | Requirements | Implementation | Evidence |
 |---|---|---|
-| CR-3/7, LJ-14 | `KnownSources` invalidates stale detail signatures for unproved siblings of excluded Workday dates | `TestWorkdaySecondSource`, `TestSecondSourceIndiaDay`, `TestSecondSourceSignatureControlsProof` · [report](reports/dates-second-source.md) |
+| CR-3/7, LJ-14 | `KnownSources` invalidates stale detail signatures for dated siblings of Workday links | `TestWorkdaySecondSource`, `TestSecondSourceIndiaDay`, `TestSecondSourceSignatureControlsProof` · [report](reports/dates-second-source.md) |
 
 ## General Apply links · 2026-12-31
 

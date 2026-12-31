@@ -283,8 +283,11 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
                 -- A fresh list can still reuse a pre-cutover detail. On a rules
                 -- change, let the reader prove the sibling's stamp itself.
                 b.rules_version<>$3 AND b.platform IN ('jsonld','phenom','careerpage')
-                AND s.list_signature<>'' AND s.date_fact IS NULL AND s.source_posted_at IS NOT NULL
-                AND coalesce(j.date_fact,lj.fact)->>'source'='legacy.workday.postedOn'
+                AND s.list_signature<>'' AND s.source_posted_at IS NOT NULL
+                -- This reader also runs before 048. Select by link, never
+                -- infer publication evidence from the retained timestamp.
+                AND EXISTS (SELECT FROM jobs.job_sources wd JOIN jobs.boards wb ON wb.id=wd.board_id
+                            WHERE wd.job_id=s.job_id AND wb.platform='workday')
             ) THEN '' ELSE s.list_signature END,
                legacy.shared OR j.description_hash = $2, COALESCE(s.source_title,j.title), j.job_type,
 		       j.domains, j.subdomains, j.tech_unsure, j.fresher_friendly,
@@ -300,7 +303,6 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
 		FROM jobs.job_sources s
 		JOIN jobs.jobs j ON j.id = s.job_id
         JOIN jobs.boards b ON b.id=s.board_id
-        LEFT JOIN jobs.legacy_job_dates lj ON lj.job_id=j.id AND lj.company_id=j.company_id AND lj.stamp=j.posted_at
         CROSS JOIN LATERAL (SELECT s.source_title IS NULL AND EXISTS (
             SELECT FROM jobs.job_sources sibling WHERE sibling.job_id=s.job_id AND sibling.id<>s.id
         ) AS shared) legacy

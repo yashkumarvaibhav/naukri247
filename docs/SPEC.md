@@ -328,7 +328,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   timestamp retains `legacy.posted_at` only when the companion permits it. A null live fact
   can have a private exclusion. Missing evidence alone never proves publication.
   On a rules version change, recheck unchanged JSON-LD, Phenom and careerpage details
-  when a legacy Workday exclusion has a sibling with a raw stamp but no live proof.
+  when the source has a raw stamp and shares a job with a Workday link.
   Require fresh publication evidence under the same India-day and repost checks.
   Do not publish fallback dates as structured `datePosted` or search metadata.
 
