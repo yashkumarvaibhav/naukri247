@@ -32,3 +32,16 @@ func TestEmpty(t *testing.T) {
 		t.Fatal()
 	}
 }
+
+func TestBlockBoundaries(t *testing.T) {
+	for _, src := range []string{
+		"<dl><dt>City</dt><dd>Pune</dd></dl>",
+		"<table><tr><th>City<td>Pune</tr></table>",
+		"<article>City</article><article>Pune</article>",
+		"City<hr>Pune",
+	} {
+		if got := strings.Join(strings.Fields(Normalize(src)), " "); got != "City Pune" {
+			t.Errorf("%s became %q", src, got)
+		}
+	}
+}

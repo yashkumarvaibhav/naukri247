@@ -352,3 +352,41 @@ func TestInvalidHostIsRejectedBeforeARequest(t *testing.T) {
 		t.Fatal("rejected the company host")
 	}
 }
+
+func TestEmployerLinks(t *testing.T) {
+	const start = "<offers><offer><id>42</id><status>published</status><title>Builder</title><slug>build</slug>"
+	const end = "</offer></offers>"
+	const own = "<careers-url>https://Jobs.Fern.in/o/build?lang=en#top</careers-url>"
+	for fields, want := range map[string]string{
+		own + "<careers_apply_url>https://jobs.fern.in/apply</careers_apply_url>":           "https://jobs.fern.in/o/build?lang=en",
+		"<careers_url>/o/build</careers_url>" + "<guid>https://jobs.fern.in/o/build</guid>": "https://" + boardHost + "/o/build",
+		"<guid>opaque</guid>": "https://" + boardHost + "/o/build",
+	} {
+		r, err := Parse([]byte(start+fields+end), boardHost)
+		if err != nil || len(r.Postings) != 1 || r.Postings[0].SourceJobID != "42" || r.Postings[0].ApplyURL != want {
+			t.Errorf("%s: got %+v, %v", fields, r, err)
+		}
+	}
+	for _, raw := range []string{
+		"http://jobs.fern.in", "//jobs.fern.in", "https://user@jobs.fern.in", "https://jobs.fern.in:443", "https://jobs.fern.in:",
+		"https://localhost", "https://jobs.local", "https://jobs.internal", "https://127.0.0.1", "https://127.1", "https://[::1]",
+		"https://-bad.in", "https://bad..in", "https://bad_name.in", "https://jobs.fern.in.", "https://other.recruitee.com",
+		"https://jobs.lever.co", "https://fern.breezy.hr", "https://boards.greenhouse.io", "https://fern.wd2.myworkdayjobs.com",
+		"javascript:void(0)", "https:///jobs.fern.in",
+	} {
+		_, err := Parse([]byte(start+"<careers-url>"+raw+"</careers-url>"+end), boardHost)
+		if !errors.Is(err, platform.ErrInvalidPortal) {
+			t.Errorf("accepted %s", raw)
+		}
+	}
+	for _, fields := range []string{
+		"<careers_url>https://other.in/o/x</careers_url>",
+		"<careers-url>https://other.in/o/x</careers-url>",
+		"</offer><offer><id>43</id><status>draft</status><guid>https://other.in/o/x</guid>",
+	} {
+		r, err := Parse([]byte(start+own+fields+end), boardHost)
+		if !errors.Is(err, platform.ErrInvalidPortal) || len(r.Postings) != 0 {
+			t.Errorf("accepted conflicting hosts %s", fields)
+		}
+	}
+}

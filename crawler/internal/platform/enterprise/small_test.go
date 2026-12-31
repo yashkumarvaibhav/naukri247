@@ -180,3 +180,24 @@ func TestRippleRepost(t *testing.T) {
 		t.Fatal(p)
 	}
 }
+
+func TestBreezyBlockBoundaries(t *testing.T) {
+	b := platform.Board{Token: "fern.breezy.hr"}
+	read := func(u string, _ []byte) ([]byte, error) {
+		if strings.HasSuffix(u, "/json") {
+			return []byte(`[{"id":"abc","name":"Builder","url":"https://fern.breezy.hr/p/abc-dev"}]`), nil
+		}
+		return []byte(`<script type="application/ld+json">{"@type":"JobPosting","title":"Builder","description":"<table><tr><th>Level</th><td>Senior</td><td>Pune</td></tr></table><header>Tools</header>Dev<b>Ops</b> CloudWatch GitHub"}</script>`), nil
+	}
+	r, err := list(platform.Breezy, b, read)
+	if err != nil || len(r.Postings) != 1 {
+		t.Fatal(err, r)
+	}
+	p := r.Postings[0]
+	if err := detail(platform.Breezy, b, &p, read); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(strings.Fields(p.DescriptionPlain), " "); got != "Level Senior Pune Tools DevOps CloudWatch GitHub" {
+		t.Fatalf("joined blocks: %q", got)
+	}
+}
