@@ -5,7 +5,9 @@
 - Branch: `task/clean-start` (from `task/release-next` at `628ef161`)
 - Tests-first commit: `38b2b234` (`crawler/internal/store/clean_start_test.go`)
 - Implementation commit: `76ac556c` (`crawler/internal/store/clean_start.go`, `crawler/internal/store/apply.go`)
-- CI run: pending
+- Fix commits: `82d48177` (cookie/openings boundaries, misplaced title-retention tests, ASCII lowercase regexes), `7cdf723a` (`SA4006` unused `limit`), `31fb3f2b` (linear protected-keyword and chat-marker scanners), `734e6b8e` (zero-alloc title search, stack token buffer, tightened chat-marker window, single popup veto check, byte-level nav prose scan)
+- Final verified code SHA: `734e6b8e` (`734e6b8ef9a47e515d7da2ba1960104e52fb5dcc`)
+- Final CI run: `53006535221` (`crawler (task)`, all 7 jobs passed)
 
 ## Part 1: Placement and effects
 
@@ -67,7 +69,46 @@ Per the task instructions, `crawler/internal/platform/careerpage/stories.go` was
 
 Tests ran only in GitHub Actions (`crawler (task)` workflow, Go 1.27.5). Local checks were limited to editing files and `git` commands (no builds or tests run on the laptop).
 
-- Pending push and CI run ID.
+### Final run: `53006535221` on `734e6b8e`
+
+All 7 jobs completed with `success`:
+
+- `crawler / build`: success
+- `crawler / lint` (`go vet`, `staticcheck`, `gosec`, `govulncheck`): success
+- `crawler / store-1`: success
+- `crawler / store-2` (`go test -race -v -skip '^TestCompanyLadderCost$' ./internal/store`): success
+- `crawler / crawl`: success
+- `crawler / other`: success
+- `crawler / samples`: success
+
+All existing `TestCareer*` tests passed, along with:
+
+- `TestCleanCareerStartRealShapes` (25 subtests, 0.02s)
+- `TestCleanCareerStartKeepsProtectedStarts` (25 subtests, 0.01s)
+- `TestCleanCareerStartKeepsProtectedTextAfterChrome` (8 subtests, 0.01s)
+- `TestCleanCareerStartNeverDropsOrShrinksBelow200` (0.00s)
+- `TestCleanCareerStartAndEndMaterialize` (0.02s)
+- `TestCleanCareerStartFallbackDictSeesOriginal` (0.01s)
+- `TestCleanCareerStartNoJobDisappears` (0.02s)
+- `TestCleanCareerStartTiming` (0.24s, under `go test -race`):
+  - `corpus[0]` (319 bytes, skip header): `229.364µs/text`
+  - `corpus[1]` (392 bytes, chat widget): `59.062µs/text`
+  - `corpus[2]` (360 bytes, cookie notice): `448.479µs/text`
+  - `corpus[3]` (317 bytes, QR + login): `691.097µs/text`
+  - `corpus[4]` (318 bytes, nav strip): `837.373µs/text`
+  - `corpus[5]` (380 bytes, contact header): `641.081µs/text`
+  - `corpus[6]` (347 bytes, repeated openings): `218.132µs/text`
+  - `corpus[7]` (21,220 bytes, clean text): `37.405µs/text`
+  - `corpus[8]` (3,705 bytes, 3.5 KB nav): `1.433322ms/text`
+  - `corpus[9]` (3,199 bytes, 3 KB chat): `136.046µs/text`
+  - Mean across 10 texts × 50 passes (under `-race`): `473.136µs/text` (below `500µs`)
+
+### Earlier runs on this branch
+
+- `52999718902` (`f87e5723`): 6/7 passed; `store-2` failed on `cookie-notice-additional-buttons`, `outage-notice-after-cookie-notice`, `current-openings-single-list-with-title`, two title-retention tests placed in the wrong table, and timing (`10.931ms/text` under `-race`).
+- `53001847297` (`82d48177`): `lint` failed with `SA4006` (`clean_start.go:572` unused `limit`); cancelled after pushing `7cdf723a`.
+- `53002447874` (`7cdf723a`): 6/7 passed and all functional tests passed; `TestCleanCareerStartTiming` failed (`5.716ms/text` under `-race`, dominated by `protectedRe` and `chatMarkerRe` at `15.9ms`/`32.2ms`).
+- `53004526730` (`31fb3f2b`): 6/7 passed and all functional tests passed; `TestCleanCareerStartTiming` dropped to `535.044µs/text` under `-race` (35µs over limit).
 
 ## Open points
 
@@ -76,3 +117,4 @@ Tests ran only in GitHub Actions (`crawler (task)` workflow, Go 1.27.5). Local c
 - Unusual chat phrasing without a known UI marker, heavily customized contact forms, or navigation strips longer than 2,000 bytes are intentionally kept rather than risking a false cut.
 - `cleanCareerStart` was verified on synthetic texts only (no live requests, database, or private sample data). Live precision/recall and non-race real-world latency should be checked in a later audit if desired.
 - Part 2 remains open unless a reliable signal (e.g. employer metadata plus explicit editorial/card structure) is introduced.
+- CI runs `store-2` with `-race`; non-race latency (`BenchmarkCleanCareerStart`) was not run separately. Under `-race`, the mean is `473.136µs/text`, though individual worst cases (`corpus[3]`, `[4]`, `[5]`, `[8]`) exceed `500µs` under `-race` (notably `corpus[8]` at `1.433ms`, where `cutNavStrip` still runs `navEndRe`/`navProseRe`).
