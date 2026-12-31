@@ -132,3 +132,20 @@ func TestFableMillStateFields(t *testing.T) {
 		}
 	}
 }
+
+func TestFableMillPostalPairs(t *testing.T) {
+	for _, label := range []string{"IN, TG", "IN, MH", "IN, UP", "IN, KA", "GJ, IN", "India, UK"} {
+		var p platform.Posting
+		addLocation(&p, label)
+		if p.Locations[0].Country != "IN" {
+			t.Errorf("%s: %+v", label, p.Locations)
+		}
+	}
+	for label, want := range map[string]string{"Lome, TG": "TG", "Majuro, MH": "MH", "Luanda, AO": "AO"} {
+		var p platform.Posting
+		addLocation(&p, label)
+		if p.Locations[0].Country != want {
+			t.Errorf("%s lost %s", label, want)
+		}
+	}
+}

@@ -331,7 +331,7 @@ func Decide(locs []Loc, companyIndia bool) Place {
 	return Place{
 		Keep: true, Reason: reason, Cities: cities, CountryCodes: codes,
 		displayOnly: !hadCity && len(cities) > 0,
-		WorkMode: work, RemoteScope: scope, LocationUnknown: unknown,
+		WorkMode:    work, RemoteScope: scope, LocationUnknown: unknown,
 	}
 }
 
@@ -370,11 +370,30 @@ func splitPlaceAlternatives(locs []Loc) []Loc {
 	return out
 }
 
+// IndiaRegionCode is for a subdivision field, never a country field.
+func IndiaRegionCode(value string) bool {
+	code := strings.ToLower(strings.TrimSpace(value))
+	switch code {
+	case "an", "ar", "ch", "dd", "dh", "dn", "jk", "la", "ld", "ml", "mn", "mz", "nl", "py", "sk", "tr", "ua":
+		return true
+	}
+	return len(code) == 2 && indianStates[code]
+}
+
+// Workday office labels start with a country and subdivision before
+// the building name. Preserve case so the preposition "in" cannot match.
+var officeCode = regexp.MustCompile(`^IN ([A-Z]{2}) - .+`)
+
 func readLoc(loc Loc, companyIndia bool) signal {
 	var s signal
 	s.countries = map[string]bool{}
 	low := placeText(loc)
 	structured := canonicalCountry(loc.Country)
+	if loc.Country == "" && loc.City == "" && loc.Region == "" && strings.HasPrefix(strings.TrimSpace(loc.Text), "IN ") {
+		if match := officeCode.FindStringSubmatch(strings.TrimSpace(loc.Text)); match != nil && IndiaRegionCode(match[1]) && !hasRemoteWord(low) && !hasForeignPlace(low) && len(findCountries(low)) == 0 && !excludesIndia.MatchString(normalizePlace(low)) {
+			structured = "IN"
+		}
+	}
 
 	if loc.Remote != nil && *loc.Remote {
 		s.remote = true
@@ -447,6 +466,10 @@ func readLoc(loc Loc, companyIndia bool) signal {
 			s.countries[code] = true
 			s.recognized = true
 			s.foreign = true
+		}
+		// A duplicated locality field cannot override its own country.
+		if s.foreign && !containsTerm(low, "india") && !containsTerm(low, "bharat") && len(localCities(low, s.countries)) == 0 {
+			structuredIndia = false
 		}
 		if structuredIndia || containsTerm(low, "india") || containsTerm(low, "bharat") || (!s.foreign && stateIndia(low)) {
 			s.countries["IN"] = true

@@ -2,6 +2,7 @@ package crawl
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
@@ -178,7 +179,15 @@ func reuseStoredBody(row store.Posting, info store.SourceInfo) store.Posting {
 		if len(info.Locations) != 0 {
 			row.Locations = append([]string(nil), info.Locations...)
 		}
-		row.CountryCodes = append([]string(nil), info.CountryCodes...)
+		// A shortened list can omit detail countries. A cached detail can
+		// also predate structured list countries. Keep both sets.
+		if slices.Contains(row.CountryCodes, "IN") {
+			row.CountryCodes = append(slices.Clone(row.CountryCodes), info.CountryCodes...)
+			slices.Sort(row.CountryCodes)
+			row.CountryCodes = slices.Compact(row.CountryCodes)
+		} else {
+			row.CountryCodes = slices.Clone(info.CountryCodes)
+		}
 		if info.WorkMode != "" {
 			row.WorkMode = info.WorkMode
 		}
