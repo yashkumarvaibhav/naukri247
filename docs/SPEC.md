@@ -379,6 +379,15 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Apply current visibility, preferences and filters independently at read time. No account
   information goes into the shared file. Older Workers receive their original row shapes.
 
+- **LJ-17 General Apply links (U-13).** Signed-in LJ-3 detail and each returned LJ-15
+  opening may carry `careersPage: true`. Migration 053 exposes only the published ID and
+  Apply URL where a nonempty matching `careerpage` source exists and every attached
+  source has an empty CR-8 `apply_url_norm`. RippleHire fragment links are direct.
+  Check the target again against the detail URL. Omit the flag for any direct source,
+  unknown target, missing view or missing permission. Read all displayed IDs in one
+  batch with at most 2 ms additional warm median time at 100,000 jobs. Keep list reads,
+  public previews, saved formats, existing limits and Apply destinations unchanged.
+
 ## 4. Crawler (milestone M1)
 
 - **CR-1 Sources (v0):** Greenhouse, Lever, Ashby, SmartRecruiters and Workday (endpoints in `AGENTS.md`),

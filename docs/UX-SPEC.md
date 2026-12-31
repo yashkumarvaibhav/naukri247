@@ -316,6 +316,16 @@ Keep the usual single card and count copy otherwise. The selected opening suppli
 date, match, details and Apply link. Prefer the person's saved or tracked opening.
 Save, Applied, Hide, Not interested and Report affect only the selected opening.
 
+On the signed-in job page only, when LJ-17 confirms that Apply opens a general careers
+page, put a small ordinary note directly below Apply. Use the displayed employer and
+title verbatim. For example, ‘Opens the careers page of IDBI Intech. Look there for
+"Java Developer" in Mumbai.’ Include ‘ in Mumbai’ only for exactly one place, using its
+displayed name. Otherwise end with ‘"Java Developer".’ Connect the note to Apply with
+`aria-describedby`. Keep the button label, target and link safety checks. Use no icon
+or warning colour. Append **· Careers page** to each qualifying numbered link and its
+accessible name. This works independently of the selected opening, including after
+Show more. Leave direct and unknown links unchanged.
+
 On the signed-in job page, **63 identical openings** follows the facts. Each row has a
 numbered employer link and its own publication label and age. Start with the newest ten.
 **Show more** adds the next ten in place, keeps the original job open and disappears at the end.

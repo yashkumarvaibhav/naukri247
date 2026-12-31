@@ -3,6 +3,13 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## General Apply links · 2026-12-31
+
+| Requirements | Implementation | Evidence |
+|---|---|---|
+| LJ-3, LJ-15, LJ-17, CR-8 | Migration 053, `api/verify-publication-role.sql`, `Jobs.job` and `markCareersPages` | `MatchingJobsIntegrationTest.careersPageRequiresSharedTargetAndNoDirectSource` and `broadReadyPublicationBudget` |
+| U-13, LJ-5, LJ-17 | `web/src/live.ts`, `types.ts`, `render.ts` and `styles.ts` | `facts.test.ts`, `browser/publication.spec.ts` and [Actions evidence](reports/general-link-hint.md) |
+
 ## Missing career JSON descriptions · 2026-12-31
 
 | Requirements | Implementation | Evidence |
