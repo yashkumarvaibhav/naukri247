@@ -87,7 +87,7 @@ func (m *Remote) Grade(ctx context.Context, inputs []Input) ([]float64, error) {
 		case 401, 402, 403, 429:
 			m.state.resume = m.now().Add(time.Hour).UnixNano()
 			if m.save() != nil {
-				return nil, errState
+				return nil, ErrState
 			}
 			return nil, Status(status)
 		default:

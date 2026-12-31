@@ -13,9 +13,9 @@ import (
 const stateFile = "naukri247-judge.state"
 
 var (
-	errState  = errors.New("judge state unavailable")
-	errPaused = errors.New("judge paused")
-	errDaily  = errors.New("judge daily run limit")
+	ErrState  = errors.New("judge state unavailable")
+	ErrPaused = errors.New("judge paused")
+	ErrDaily  = errors.New("judge daily run limit")
 )
 
 // RunJudge holds the database advisory lock throughout this read/modify/write.
@@ -32,11 +32,11 @@ func (s runState) encode() string {
 
 func (m *Remote) reserve(now time.Time) error {
 	if err := os.MkdirAll(m.dir, 0700); err != nil {
-		return errState
+		return ErrState
 	}
 	root, err := os.OpenRoot(m.dir)
 	if err != nil {
-		return errState
+		return ErrState
 	}
 	defer root.Close()
 	var s runState
@@ -45,29 +45,29 @@ func (m *Remote) reserve(now time.Time) error {
 		defer f.Close()
 		b, e := io.ReadAll(io.LimitReader(f, 129))
 		if e != nil || len(b) > 128 {
-			return errState
+			return ErrState
 		}
 		if _, e = fmt.Sscan(string(b), &s.day, &s.runs, &s.resume); e != nil || s.encode() != string(b) || s.runs < 1 || s.resume < 0 {
-			return errState
+			return ErrState
 		}
 		if _, e = time.Parse(time.DateOnly, s.day); e != nil {
-			return errState
+			return ErrState
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return errState
+		return ErrState
 	}
 	day := now.UTC().Format(time.DateOnly)
 	if s.day > day {
-		return errState
+		return ErrState
 	}
 	if now.UnixNano() < s.resume {
-		return errPaused
+		return ErrPaused
 	}
 	if s.day != day {
 		s = runState{day: day}
 	}
 	if s.runs >= m.limit {
-		return errDaily
+		return ErrDaily
 	}
 	s.runs++
 	m.state = s
@@ -77,7 +77,7 @@ func (m *Remote) reserve(now time.Time) error {
 func (m *Remote) save() error {
 	f, err := os.CreateTemp(m.dir, ".judge-*")
 	if err != nil {
-		return errState
+		return ErrState
 	}
 	name := f.Name()
 	defer os.Remove(name)
@@ -86,10 +86,10 @@ func (m *Remote) save() error {
 		err = f.Sync()
 	}
 	if closeErr := f.Close(); err != nil || closeErr != nil {
-		return errState
+		return ErrState
 	}
 	if os.Rename(name, filepath.Join(m.dir, stateFile)) != nil {
-		return errState
+		return ErrState
 	}
 	return nil
 }
