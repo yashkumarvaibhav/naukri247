@@ -7,6 +7,13 @@ import (
 
 func TestMissingTitleFamilies(t *testing.T) {
 	yes := []string{
+		"Data Modeller", "Data Modeler", "Data Warehousing Lead", "SQL Server DBA", "Windows L1", "L2 Linux", "Network L2 Administrator",
+		"Senior Analyst - Cyber Security", "IAM Sr. Analyst", "PAM L2", "Digital Forensic Analyst", "Identity and Access Management Consultant",
+		"Transport Management System Technical Consultant", "Manufacturing Execution System Technical Lead", "Warehouse Management System Techno Functional Consultant",
+		"Security Consultant - CyberArk", "Technical Consultant - Avaloq", "Go Developer", "C Programmer", "C Trainee", "API Developer", "Mobile App Developer",
+		"Test Engineer - Hardware", "Hardware Verification Engineer", "FPGA Validation Engineer", "Design Verification Lead", "Silicon Validation Lead", "SoC Verification Engineer",
+		"Research Scientist - ML", "Research Scientist, Computer Vision", "Research Engineer - AI/ML", "Technial Lead_Dot.Net", "Tehnical Specialist - Testing Services",
+		"Software Development Intern", "Software Engineering Trainee", "Frontend Developer (Offshore)", "Cloud Administrator (Subcontractor)",
 		"IAM Engineer", "CIAM Architect", "PAM Specialist", "Password Vault Administrator", "Digital Forensics Analyst", "Incident Response Lead", "SOC Analyst L2", "Cyber Sec Consultant", "CyberSecurity Engineer", "Identity & Access Management Specialist", "DFIR Analyst", "Cyber Threat Analyst",
 		"Database Architect", "Data Base Engineer", "Data Modelling Lead", "Data Modeling Specialist", "Data Engineering Lead", "Fabric Architect", "ETL Consultant", "Data Warehouse Developer", "DWH Engineer", "Senior Manager - Platform Engineering", "Manager, Cloud Engineering", "Manager - Software Engineering", "Manager_Data_Engineering",
 		"API Engineer", "Back End Developer", "Front-End Architect", "Mobile Developer", "Android Developer", "iOS Engineer", "Web Developer", "Dot Net Developer", "NodeJS Engineer", "AIML Engineer", "DotNet Trainee", "Fresher - Java", "Python Intern", "Software Internship", "Software Trainee", "C++ Fresher", "React.js Developer", "ASP.NET Developer",
@@ -17,6 +24,11 @@ func TestMissingTitleFamilies(t *testing.T) {
 		"Azure Architect - Subcontractor", "Java Developer Offshore", "Senior Engineer_Dot Net_Offshore", "Techincal Lead - App Development", "Techinical Specialist,Testing Services", "Techanical Lead_ETL", "Techncial Consultant-ERP", "Senior Associate Technology L2_NodeJS", "Backend Engineer - Offshore Subcontractor",
 	}
 	no := []string{
+		"Physical Security Consultant", "Security Consultant", "Access Management Trainee", "Security Administration", "Access Management Consultant", "Industrial Security Consultant",
+		"Forensic Medical Analyst", "Warehouse Management Executive", "Warehouse Management System Functional Consultant", "Manufacturing Execution Supervisor", "Manufacturing Engineer", "Hardware Sales Engineer", "Hardware Engineer - Plant Maintenance", "C Grade Operator",
+		"Network Hospital L1", "L2 Customer Service", "Network Hospital Manager", "L1 Technical Support", "Cloud L1 Sales", "Windows Cleaner", "Linux Sales Trainee", "Fabric Production Lead", "Fabric Dyeing Engineer", "Fabric Sourcing Specialist",
+		"Data Processing Lead", "Data Operations Manager", "Cloud Project Manager", "Delivery Lead - Platform Engineering", "Software Engineering Training Manager", "Technical Training Lead - Java", "Management Trainee - Software", "Engineering Manager", "Senior Manager, Technology", "Staff Engineer - Operations",
+		"CAN Operator", "Control Panel Installation Engineer", "Service Technician - Mobile", "API Formulation Engineer", "IT Hardware Store Supervisor", "API Regulatory Lead", "Medical Device Verification Engineer", "Verification Lead", "Product Validation Lead", "Hardware Shop Engineer", "Phone Repair Engineer - Android",
 		"Mobile Crane Operator", "API Sales Manager", "Fabric Merchandiser", "Hardware Store Executive", "CAN Seaming Technician", "Network Hospital Executive", "Validation Engineer - Pharma", "Data Entry Admin", "Platform Supervisor",
 		"Mobile Crane Engineer", "API Production Engineer", "Fabric Quality Engineer", "Hardware Store Manager", "CAN Seaming Engineer", "Network Hospital Administrator", "Pharma Validation Engineer", "Data-Entry Administrator", "Platform Operations Engineer",
 		"Mobile Tower Engineer", "Mobile Maintenance Engineer", "Mobile Service Engineer", "API Manufacturing Engineer", "Process Engineer - API", "API Plant Technical Lead", "Web Content Developer", "Fabric Designer", "Fabric Engineer - Textiles", "CAN Packaging Engineer", "Hospital Network Admin", "Network Sales Engineer", "Windows Installation Technician", "Windows and Doors Engineer", "Cloud Kitchen Manager", "Cloud Kitchen Engineer",
