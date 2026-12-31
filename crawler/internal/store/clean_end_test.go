@@ -64,10 +64,14 @@ func TestCareerKeepsEvidence(t *testing.T) {
 func TestCareerMaterialize(t *testing.T) {
 	body := sampleDuties + "\nFull Name *\nPhone *\nEmail *\nSubmit"
 	p := Posting{Plain: body, HasPlain: true, ExtractionVersion: 1}
-	s := new(Store)
+	p.Details = []byte(`{"skills_required":{"value":["Linux"]}}`)
+	s := &Store{skillID: map[string]int32{"Linux": 7}}
 	raw, before, _ := s.materialize(p, nil)
 	p.careerPage = true
-	desc, after, _ := s.materialize(p, nil)
+	desc, after, skills := s.materialize(p, nil)
+	if len(skills) != 1 || skills[0] != 7 {
+		t.Fatal("lost original skill evidence")
+	}
 	if gunzipText(raw) != body || gunzipText(desc) != sampleDuties || bytes.Equal(before, after) ||
 		bytes.Equal(hashPosting(p, before, nil), hashPosting(p, after, nil)) {
 		t.Fatal("expected a career-only description and content hash change")
@@ -82,6 +86,8 @@ func TestCareerMaterialize(t *testing.T) {
 func TestCareerBoundary(t *testing.T) {
 	for _, tail := range []string{
 		"Required documents\nName\nEmail\nPhone\nCover Letter",
+		"Name *\nEmail *\nPhone *\nSubmit\nAnalytics",
+		"Upload your CV (by 14 June)\nSubmit",
 		"Tools\nFacebook\nInstagram\nTwitter",
 		"Employee testimonials\n“Working here includes paid leave.”\n— J. Example",
 		"© 2026 Example. Apply at careers@jobs.example.org",
@@ -95,6 +101,9 @@ func TestCareerBoundary(t *testing.T) {
 		}
 	}
 	for _, block := range []string{
+		"First Name *\nLast Name *\nUpload your Resume/CV *\nSubmit application",
+		"Name *\nEmail *\nPhone *\nUpload file\nYou can upload only 1 file (5mb max).\nSubmit",
+		"Name *\nEmail *\nPhone *\nUpload CV\nBy using this form you agree with the storage and handling of your data.",
 		"Application form\nName *\nEmail *\nExperience in yrs\nAttach CV\nSubmit",
 		"Privacy Overview\nThis site uses cookies to remember preferences.\nNecessary\nAlways Enabled\nAnalytics",
 		"Get in touch, let's discuss your requirements",
