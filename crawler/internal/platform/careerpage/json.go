@@ -336,7 +336,7 @@ func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool)
 
 // Search deterministically, keeping pagination evidence on the path to
 // the winning array. Never combine fields or proof across sibling rows.
-func rows(body []byte, base, endpoint string, review *JSONReview) (platform.Result, error) {
+func rows(body []byte, base, endpoint string, review *JSONReview, records map[string]fields) (platform.Result, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil {
 		return platform.Result{}, platform.ErrInvalidPortal
@@ -351,6 +351,7 @@ func rows(body []byte, base, endpoint string, review *JSONReview) (platform.Resu
 	}
 	var best platform.Result
 	var selected []any
+	var accepted []map[string]any
 	explicit := false
 	var visit func(any, int, int, bool)
 	visit = func(v any, depth, total int, partial bool) {
@@ -386,16 +387,19 @@ func rows(body []byte, base, endpoint string, review *JSONReview) (platform.Resu
 			}
 		case []any:
 			var posts []platform.Posting
+			var owners []map[string]any
 			for _, item := range x {
 				if m, ok := item.(map[string]any); ok {
 					if p, valid := row(m, base, wordpress && depth == 0); valid {
 						posts = append(posts, p)
+						owners = append(owners, m)
 					}
 				}
 				visit(item, depth+1, total, partial)
 			}
 			if len(posts) > len(best.Postings) {
 				selected = x
+				accepted = owners
 				best = platform.Result{Postings: posts, Truncated: partial || total > len(posts) || len(posts) != len(x)}
 			}
 		}
@@ -403,6 +407,14 @@ func rows(body []byte, base, endpoint string, review *JSONReview) (platform.Resu
 	visit(data, 0, 0, false)
 	if len(best.Postings) == 0 && !explicit {
 		return best, platform.ErrInvalidPortal
+	}
+	// Bind the winning array before distinct drops duplicate IDs.
+	for i, p := range best.Postings {
+		if _, seen := records[p.SourceJobID]; seen {
+			records[p.SourceJobID] = nil
+		} else {
+			records[p.SourceJobID] = jobFields(accepted[i])
+		}
 	}
 	if review != nil {
 		review.capture(body, selected, best.Postings, endpoint, base)

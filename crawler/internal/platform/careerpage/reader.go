@@ -161,7 +161,13 @@ func (s Source) readContext(ctx context.Context, b platform.Board, get loader) (
 	case "links":
 		return s.links(b, body, get)
 	case "json":
-		out, err = rows(body, b.Tenant, b.Token, s.JSONReview)
+		records := make(map[string]fields)
+		out, err = rows(body, b.Tenant, b.Token, s.JSONReview, records)
+		if err == nil {
+			out = distinct(out)
+			fillListText(out.Postings, records)
+			return out, nil
+		}
 	case "page":
 		out, err = s.inline(ctx, body, b.Token, get)
 	}
