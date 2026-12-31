@@ -84,7 +84,17 @@ func (s *Store) refreshRoles(ctx context.Context, model, recipe string, t *roles
 		SELECT CASE WHEN p.experience_min BETWEEN 0 AND 60 AND
 		              (p.employer_numeric_experience OR p.experience_min <> 0 OR p.experience_max IS DISTINCT FROM 1)
 		            THEN p.experience_min END, p.seniority, inputs.*
-		FROM jobs.publication_candidates AS p
+		FROM (
+			SELECT id,experience_min,experience_max,employer_numeric_experience,seniority,tech_unsure,apply_by
+			FROM jobs.publication_candidates
+			UNION ALL
+			-- Judge holds exclude their jobs from publication_candidates. Keep
+			-- evaluating them so a new fit can release them without a toggle.
+			SELECT f.id,f.experience_min,f.experience_max,f.employer_numeric_experience,j.seniority,j.tech_unsure,j.apply_by
+			FROM jobs.publication_holds h JOIN jobs.jobs j ON j.id=h.job_id
+			JOIN jobs.published_jobs_facts f ON f.id=h.job_id
+			WHERE h.active AND h.batch_id='automatic-judge'
+		) AS p
 		CROSS JOIN LATERAL (
 			SELECT j.id, v.revision, j.xmin::text, v.vector, j.title, j.subdomains,
 			       CASE WHEN j.tech_unsure THEN j.description END, j.tech_unsure,
