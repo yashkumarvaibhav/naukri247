@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 import javax.sql.DataSource;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -620,6 +621,8 @@ public class Jobs {
         a.openings.load(
             read, null, id, " WHERE " + Tracker.visibleJob("published_jobs.id"), List.of(user));
     var members = groups.members(id);
+    var destinations = new ArrayList<Map<String, Object>>();
+    destinations.add(job);
     if (members.size() > 1 && offset < members.size()) {
       var batch = members.subList(offset, Math.min(offset + 10, members.size()));
       var links =
@@ -644,8 +647,43 @@ public class Jobs {
       if (offset == 0) job.put("openingIds", members.stream().map(String::valueOf).toList());
       job.put("openingCount", members.size());
       job.put("openings", links);
+      destinations.addAll(links);
     }
+    markCareersPages(destinations);
     return job;
+  }
+
+  // One indexed lookup per returned ID in a single round trip. Match the published
+  // URL too, since a crawl or an admin override can change it between statements.
+  void markCareersPages(List<Map<String, Object>> rows) {
+    var ids = new LinkedHashSet<Long>();
+    for (var row : rows) {
+      if (!"".equals(row.get("applyUrl"))) ids.add(detailId(row));
+    }
+    if (ids.isEmpty()) return;
+    var targets = new HashMap<Long, String>();
+    try {
+      read.query(
+          """
+          SELECT target.id,target.apply_url FROM unnest(?::bigint[]) m(member_id)
+          CROSS JOIN LATERAL (SELECT id,apply_url FROM jobs.published_careers_pages
+            WHERE id=m.member_id LIMIT 1) target
+          """,
+          rs -> {
+            targets.put(rs.getLong(1), rs.getString(2));
+          },
+          OpeningGroups.ids(ids));
+    } catch (DataAccessException unavailable) {
+      // Optional during rollout or rollback. Never use a partial result.
+      return;
+    }
+    for (var row : rows) {
+      if (row.get("applyUrl").equals(targets.get(detailId(row)))) row.put("careersPage", true);
+    }
+  }
+
+  private static long detailId(Map<String, Object> row) {
+    return Long.parseLong((String) row.getOrDefault("id", row.get("slug")));
   }
 
   static Cursor cursor(ResultSet rs) throws SQLException {
