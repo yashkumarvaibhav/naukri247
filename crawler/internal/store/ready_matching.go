@@ -74,3 +74,15 @@ func (s *Store) CheckMatching(ctx context.Context, apply bool) (MatchingDiff, er
 	}
 	return d, tx.Commit(ctx)
 }
+
+// PrepareBrowse runs after the scheduled check commits and releases its writer
+// lock. Older databases have no builder. An unsuccessful build leaves the
+// ordinary query available and must not turn a successful crawl into a failure.
+func (s *Store) PrepareBrowse(ctx context.Context) (bool, error) {
+	var installed, built bool
+	if err := s.pool.QueryRow(ctx, "SELECT to_regprocedure('jobs.prepare_browse()') IS NOT NULL").Scan(&installed); err != nil || !installed {
+		return false, err
+	}
+	err := s.pool.QueryRow(ctx, "SELECT jobs.prepare_browse()").Scan(&built)
+	return built, err
+}

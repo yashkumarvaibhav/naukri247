@@ -137,6 +137,14 @@ func checkMatching(ctx context.Context, st *store.Store, apply bool) int {
 	if dirty && !apply {
 		return 1
 	}
+	if apply {
+		built, err := st.PrepareBrowse(ctx)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "browse preparation failed, list will check freshness")
+		} else {
+			fmt.Printf("browse prepared=%t\n", built)
+		}
+	}
 	return 0
 }
 

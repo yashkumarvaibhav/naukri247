@@ -171,3 +171,29 @@ func TestMatchingDeadlinesWithoutAnotherCrawl(t *testing.T) {
 		}
 	}
 }
+
+func TestBrowseLateCommit(t *testing.T) {
+	s := testStore(t)
+	ctx := t.Context()
+	vectorBoard(t, s, 4)
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, "UPDATE jobs.jobs SET title='Later commit' WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
+	if built, err := s.PrepareBrowse(ctx); err != nil || !built {
+		t.Fatalf("build=%v err=%v", built, err)
+	}
+	requireWriterState(t, s, "SELECT count(*)=4 FROM jobs.published_browse_order")
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	requireWriterState(t, s, "SELECT NOT complete FROM jobs.published_browse_status")
+	if built, err := s.PrepareBrowse(ctx); err != nil || !built {
+		t.Fatalf("rebuild=%v err=%v", built, err)
+	}
+	requireWriterState(t, s, "SELECT title='Later commit' FROM jobs.published_browse_order WHERE id=1")
+}
