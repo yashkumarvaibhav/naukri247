@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	_ "embed"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -31,6 +32,8 @@ var columns = strings.Fields(`
  solutions_architecture technical_program ui_ux`)
 
 type file struct {
+	Shared     []byte
+	Ordinary   *file
 	Roles      []string
 	Title      []string `json:"title_words"`
 	Skills     []string
@@ -43,6 +46,7 @@ type file struct {
 }
 
 type Table struct {
+	ordinary             *Table
 	Version              string
 	technical            *technicalFit
 	roleCutoff           float64
@@ -62,6 +66,39 @@ func Load() (*Table, error) {
 }
 
 func decode(f file) (*Table, error) {
+	if f.Ordinary == nil || f.Technical == nil || f.Ordinary.Technical == nil || len(f.Shared) == 0 || len(f.Shared)%24 != 0 {
+		return nil, fmt.Errorf("invalid shared role vocabulary")
+	}
+	// Each shared key carries independent IDF and coefficient pairs. Absent
+	// words must stay out of the norm, even if present in the other fit.
+	for i, fit := range []*technicalFit{f.Technical, f.Ordinary.Technical} {
+		fit.Words = make(map[string][2]float64, len(f.Shared)/24)
+		for row := f.Shared; len(row) > 0; row = row[24:] {
+			pair := row[8+i*8:]
+			idf := math.Float32frombits(binary.LittleEndian.Uint32(pair))
+			if idf != 0 {
+				coef := math.Float32frombits(binary.LittleEndian.Uint32(pair[4:]))
+				fit.Words[hex.EncodeToString(row[:8])] = [2]float64{float64(idf), float64(coef)}
+			}
+		}
+	}
+	t, err := decodeRole(f)
+	if err != nil {
+		return nil, err
+	}
+	t.ordinary, err = decodeRole(*f.Ordinary)
+	return t, err
+}
+
+// JudgeLead uses the ordinary description fit without changing the role
+// prediction or passing ordinary jobs through the unsure return policy.
+func (t *Table) JudgeLead(job *Features, text string) float64 {
+	copyJob := *job
+	copyJob.UnsureText = &text
+	return t.ordinary.technical.lead(&copyJob)
+}
+
+func decodeRole(f file) (*Table, error) {
 	rules := slices.DeleteFunc(slices.Clone(columns), func(s string) bool { return s == none })
 	if f.Gap <= 0 {
 		return nil, fmt.Errorf("invalid role gap")
@@ -184,6 +221,9 @@ func Prepare(vector []byte, title string, skills []string) (*Features, error) {
 }
 
 func (t *Table) scores(job *Features, rules []string) []float64 {
+	if job.UnsureText == nil && t.ordinary != nil {
+		t = t.ordinary
+	}
 	scores := make([]float64, len(t.base))
 	for j := range t.dense {
 		sum := t.base[j]
