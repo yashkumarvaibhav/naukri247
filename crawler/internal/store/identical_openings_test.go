@@ -13,6 +13,12 @@ func TestPublicOpeningMembership(t *testing.T) {
 	if err := s.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
+	cutoverExec(t, s, `
+		GRANT EXECUTE ON FUNCTION jobs.creation_day_threshold() TO naukri247_api;
+		GRANT SELECT (id,date_kind,date_source,date_value,date_precision,approximate,
+			first_seen_at,after_first_seen,creation_cluster,effective_posted_at,
+			posted_within_eligible,freshness_eligible,newness_eligible,date_period)
+			ON jobs.published_job_dates TO naukri247_api`)
 	check := func(want ...int64) {
 		t.Helper()
 		tx := cutoverReader(t, admin)

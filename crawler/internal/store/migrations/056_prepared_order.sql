@@ -229,6 +229,18 @@ CREATE OR REPLACE VIEW jobs.published_browse_status WITH (security_barrier=true)
 SELECT EXISTS (
     SELECT FROM jobs.browse_state
     WHERE built_day<=(statement_timestamp() AT TIME ZONE 'Asia/Kolkata')::date
+      -- An older repeatable-read snapshot can miss the TRUNCATE event
+      -- yet see the new empty heap. Compare its catalog tuple with the
+      -- current relation mapping while the page query holds read locks.
+      AND NOT EXISTS (
+          SELECT FROM pg_class c
+          WHERE c.relnamespace='jobs'::regnamespace
+            AND c.relname IN ('jobs','job_sources','boards','companies','job_roles',
+                'hidden_tech','job_moderation','board_quarantine','publication_holds',
+                'last_checked_backfill','legacy_job_dates','expired_creation_counts',
+                'browse_order','browse_dirty','browse_state','schema_migrations')
+            AND c.relfilenode IS DISTINCT FROM pg_relation_filenode(c.oid)
+      )
       AND threshold=jobs.creation_day_threshold()
       AND schema_versions=ARRAY(SELECT version FROM jobs.schema_migrations ORDER BY version)
       AND has_table_privilege(current_user,'jobs.published_jobs','SELECT')
@@ -268,11 +280,16 @@ WITH usable AS MATERIALIZED (
     SELECT candidates FROM jobs.browse_state
     WHERE (SELECT complete FROM jobs.published_browse_status)
       AND NOT EXISTS (SELECT FROM jobs.browse_dirty WHERE regroup)
-), visible AS (
-    SELECT min(p.id) AS group_id,array_agg(p.id) AS members
+), candidates AS MATERIALIZED (
+    -- Keep text conversion outside the barrier lookup. Only bigint equality
+    -- may be pushed through published_jobs to the primary key.
+    SELECT g.num,candidate.id::bigint AS member_id
     FROM usable u CROSS JOIN LATERAL jsonb_array_elements(u.candidates) WITH ORDINALITY g(ids,num)
     CROSS JOIN LATERAL jsonb_array_elements_text(g.ids) candidate(id)
-    CROSS JOIN LATERAL (SELECT id FROM jobs.published_jobs WHERE id=candidate.id::bigint LIMIT 1) p
+), visible AS (
+    SELECT min(p.id) AS group_id,array_agg(p.id) AS members
+    FROM candidates g
+    CROSS JOIN LATERAL (SELECT id FROM jobs.published_jobs WHERE id=g.member_id LIMIT 1) p
     GROUP BY g.num HAVING count(*)>1
     UNION ALL
     SELECT group_id,members FROM jobs.published_openings WHERE NOT EXISTS (SELECT FROM usable)
@@ -330,21 +347,21 @@ BEGIN
     PERFORM set_config('naukri247.broad_candidates',coalesce(prior_mode,''),true);
     -- Repeat 051's identity test before its publication gate.
     WITH repeated AS MATERIALIZED (
-    SELECT company_id, description_hash, array_agg(id) AS ids
-    FROM jobs.jobs
-    WHERE octet_length(description)>0 AND octet_length(description_hash)>0
-      AND description_hash <> sha256(''::bytea)
-    GROUP BY company_id, description_hash HAVING count(*)>1
-), identical AS MATERIALIZED (
-    SELECT array_agg(j.id) AS ids
-    FROM repeated r CROSS JOIN LATERAL unnest(r.ids) candidate(id)
-    JOIN jobs.jobs j ON j.id=candidate.id
-    GROUP BY r.company_id, r.description_hash,
-        -- Keep language suffixes such as C++ and C# inside the word.
-        btrim(regexp_replace(lower(j.title), '((?![+#])[[:space:][:punct:]])+', ' ', 'g')),
-        ARRAY(SELECT DISTINCT place FROM unnest(j.locations) place ORDER BY place)
-    HAVING count(*)>1
-)
+        SELECT company_id, description_hash, array_agg(id) AS ids
+        FROM jobs.jobs
+        WHERE octet_length(description)>0 AND octet_length(description_hash)>0
+          AND description_hash <> sha256(''::bytea)
+        GROUP BY company_id, description_hash HAVING count(*)>1
+    ), identical AS MATERIALIZED (
+        SELECT array_agg(j.id) AS ids
+        FROM repeated r CROSS JOIN LATERAL unnest(r.ids) candidate(id)
+        JOIN jobs.jobs j ON j.id=candidate.id
+        GROUP BY r.company_id, r.description_hash,
+            -- Keep language suffixes such as C++ and C# inside the word.
+            btrim(regexp_replace(lower(j.title), '((?![+#])[[:space:][:punct:]])+', ' ', 'g')),
+            ARRAY(SELECT DISTINCT place FROM unnest(j.locations) place ORDER BY place)
+        HAVING count(*)>1
+    )
     INSERT INTO jobs.browse_state(built_day,threshold,row_count,schema_versions,candidates)
     SELECT day_ist,jobs.creation_day_threshold(),count(*),
            ARRAY(SELECT version FROM jobs.schema_migrations ORDER BY version),
