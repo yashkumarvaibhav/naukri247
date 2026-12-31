@@ -117,8 +117,8 @@ func TestSharedStartTitleLineRules(t *testing.T) {
 		if got := texts[0][cuts[0]:]; !strings.HasPrefix(got, "• C++ / .NET Developer (Hybrid)\n") {
 			t.Fatalf("punctuation title got %q", got)
 		}
-		if got := texts[1][cuts[1]:]; !strings.HasPrefix(got, "Site Reliability Engineer\n") {
-			t.Fatalf("prefixed title not skipped, got %q", got)
+		if got := texts[1][cuts[1]:]; !strings.HasPrefix(got, "Role: Site Reliability Engineer\nSite Reliability Engineer\n") {
+			t.Fatalf("explicit role label not kept, got %q", got)
 		}
 		if got := texts[2][cuts[2]:]; !strings.HasPrefix(got, "Product Designer\n") {
 			t.Fatalf("third title got %q", got)
