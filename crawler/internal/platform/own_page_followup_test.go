@@ -148,3 +148,17 @@ func TestSavedOwnDaysSecond(t *testing.T) {
 		t.Logf("%s wanted %s found %s", row[0], row[4], found)
 	}
 }
+
+func TestEmployerSchemaAddress(t *testing.T) {
+	defer publicationFailure(t)
+	const head = `<link rel="canonical" href="https://example.org/jobs/cloud"><h1>Data Operations</h1><div><span><strong>Job Category:</strong></span><span>Cloud Engineer</span></div>`
+	const job = `<script type="application/ld+json">{"@type":"JobPosting","title":"Data Operations","datePosted":"2024-02-01"}</script>`
+	checkOwnDay(t, head+job, "2024-02-01")
+	for _, change := range []string{"Data Operations", "Cloud Engineer", "/jobs/cloud"} {
+		checkOwnDay(t, strings.Replace(head, change, "different", 1)+job, "")
+	}
+	const different = `<script type="application/ld+json">{"@type":"JobPosting","title":"Operations II","url":"/jobs/cloud","datePosted":"2024-03-01"}</script>`
+	checkOwnDay(t, different+strings.Replace(job, `"title"`, `"url":"/jobs/other","title"`, 1), "2024-03-01")
+	checkOwnDay(t, different+strings.Replace(different, "2024-03-01", "2024-01-01", 1), "")
+	checkOwnDay(t, strings.Replace(different, "/jobs/cloud", "/jobs/cloud#apply", 1), "")
+}
