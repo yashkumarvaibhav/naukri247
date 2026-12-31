@@ -124,9 +124,15 @@ BEGIN
                 WHERE n.nspname='jobs' AND CASE WHEN c.relkind='S' THEN
                   has_sequence_privilege(current_user, c.oid, 'USAGE,SELECT,UPDATE') ELSE false END)
      OR NOT has_function_privilege(current_user, 'jobs.prune_job_closures(timestamptz)', 'EXECUTE')
+     OR EXISTS (SELECT FROM pg_proc WHERE oid=to_regprocedure('jobs.careers_page(bigint,text)')
+          AND (NOT has_function_privilege(current_user,oid,'EXECUTE')
+            OR has_function_privilege(current_user,oid,'EXECUTE WITH GRANT OPTION')
+            OR EXISTS (SELECT FROM aclexplode(coalesce(proacl,acldefault('f',proowner)))
+                       WHERE grantee=0)))
      OR EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
                 WHERE n.nspname='jobs'
                   AND p.oid <> 'jobs.prune_job_closures(timestamptz)'::regprocedure
+                  AND p.oid IS DISTINCT FROM to_regprocedure('jobs.careers_page(bigint,text)')
                   AND has_function_privilege(current_user, p.oid, 'EXECUTE'))
      OR has_database_privilege(current_user, current_database(), 'CREATE')
      OR has_database_privilege(current_user, current_database(), 'TEMP')

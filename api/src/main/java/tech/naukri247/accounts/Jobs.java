@@ -15,6 +15,7 @@ import java.util.zip.GZIPInputStream;
 import javax.sql.DataSource;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Service;
 
 /**
@@ -656,29 +657,32 @@ public class Jobs {
   // One indexed lookup per returned ID in a single round trip. Match the published
   // URL too, since a crawl or an admin override can change it between statements.
   void markCareersPages(List<Map<String, Object>> rows) {
-    var ids = new LinkedHashSet<Long>();
+    var urls = new LinkedHashMap<Long, String>();
     for (var row : rows) {
-      if (!"".equals(row.get("applyUrl"))) ids.add(detailId(row));
+      var url = (String) row.get("applyUrl");
+      if (!url.isEmpty()) urls.put(detailId(row), url);
     }
-    if (ids.isEmpty()) return;
-    var targets = new HashMap<Long, String>();
+    if (urls.isEmpty()) return;
+    List<Long> matches;
     try {
-      read.query(
-          """
-          SELECT target.id,target.apply_url FROM unnest(?::bigint[]) m(member_id)
-          CROSS JOIN LATERAL (SELECT id,apply_url FROM jobs.published_careers_pages
-            WHERE id=m.member_id LIMIT 1) target
-          """,
-          rs -> {
-            targets.put(rs.getLong(1), rs.getString(2));
-          },
-          OpeningGroups.ids(ids));
+      matches =
+          read.queryForList(
+              """
+              SELECT id FROM unnest(?::bigint[],?::text[]) m(id,url)
+              WHERE jobs.careers_page(id,url)
+              """,
+              Long.class,
+              OpeningGroups.ids(urls.keySet()),
+              new SqlArrayValue("text", urls.values().toArray()));
     } catch (DataAccessException unavailable) {
       // Optional during rollout or rollback. Never use a partial result.
       return;
     }
     for (var row : rows) {
-      if (row.get("applyUrl").equals(targets.get(detailId(row)))) row.put("careersPage", true);
+      long id = detailId(row);
+      if (matches.contains(id) && row.get("applyUrl").equals(urls.get(id))) {
+        row.put("careersPage", true);
+      }
     }
   }
 

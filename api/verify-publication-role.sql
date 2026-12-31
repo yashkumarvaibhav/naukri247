@@ -26,9 +26,15 @@ BEGIN
      OR has_function_privilege(current_user,'jobs.creation_day_threshold()','EXECUTE WITH GRANT OPTION')
      OR EXISTS (SELECT FROM pg_attribute WHERE attrelid='jobs.published_job_dates'::regclass
           AND attnum>0 AND has_column_privilege(current_user,attrelid,attnum,'SELECT WITH GRANT OPTION'))
+     OR EXISTS (SELECT FROM pg_proc WHERE oid=to_regprocedure('jobs.careers_page(bigint,text)')
+          AND (NOT has_function_privilege(current_user,oid,'EXECUTE')
+            OR has_function_privilege(current_user,oid,'EXECUTE WITH GRANT OPTION')
+            OR EXISTS (SELECT FROM aclexplode(coalesce(proacl,acldefault('f',proowner)))
+                       WHERE grantee=0)))
      OR EXISTS (SELECT FROM pg_proc WHERE pronamespace='jobs'::regnamespace
           AND oid NOT IN ('jobs.creation_day_threshold()'::regprocedure,
                          'jobs.prune_job_closures(timestamptz)'::regprocedure)
+          AND oid IS DISTINCT FROM to_regprocedure('jobs.careers_page(bigint,text)')
           AND has_function_privilege(current_user,oid,'EXECUTE'))
      OR has_table_privilege(current_user,'jobs.judge_state','SELECT,DELETE,TRUNCATE,TRIGGER,MAINTAIN')
      OR has_any_column_privilege(current_user,'jobs.judge_state','INSERT,UPDATE,REFERENCES')
@@ -43,13 +49,6 @@ BEGIN
                 WHERE attrelid=oid AND attnum>0 AND NOT attisdropped
                   AND has_column_privilege(current_user,attrelid,attnum,'SELECT'))
                 IS DISTINCT FROM ARRAY['group_id','members']))
-     OR EXISTS (SELECT FROM pg_class WHERE oid=to_regclass('jobs.published_careers_pages')
-          AND (has_table_privilege(current_user,oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
-            OR has_any_column_privilege(current_user,oid,'INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')
-            OR (SELECT array_agg(attname::text ORDER BY attnum) FROM pg_attribute
-                WHERE attrelid=oid AND attnum>0 AND NOT attisdropped
-                  AND has_column_privilege(current_user,attrelid,attnum,'SELECT'))
-                IS DISTINCT FROM ARRAY['id','apply_url']))
      OR EXISTS (SELECT FROM pg_class WHERE relnamespace='jobs'::regnamespace
           AND relkind IN ('r','p','v','m','f')
           AND relname NOT IN (
@@ -65,8 +64,7 @@ BEGIN
                   'job_moderation', 'apply_link_overrides', 'board_quarantine', 'staged_sources',
                   'crawl_runs', 'crawl_run_boards', 'crawl_control_requests', 'catalog_leases',
                   'catalog_admin_jobs', 'catalog_admin_sources', 'catalog_admin_boards',
-            'published_ready_matching_jobs','published_matching_status','published_job_dates','published_openings',
-            'published_careers_pages')
+            'published_ready_matching_jobs','published_matching_status','published_job_dates','published_openings')
           AND (has_any_column_privilege(current_user,oid,'SELECT,INSERT,UPDATE,REFERENCES')
             OR has_table_privilege(current_user,oid,'DELETE,TRUNCATE,TRIGGER,MAINTAIN')))
      OR has_sequence_privilege(current_user,'jobs.publication_batch','USAGE,SELECT,UPDATE')

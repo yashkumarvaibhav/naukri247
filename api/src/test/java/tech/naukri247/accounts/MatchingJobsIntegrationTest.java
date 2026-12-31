@@ -153,18 +153,19 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     for (int i = 2; i <= 5; i++) {
       assertFalse(jobs.job(person.id, "10000" + i).containsKey("careersPage"));
     }
-    crawlerSql("REVOKE SELECT (id,apply_url) ON jobs.published_careers_pages FROM naukri247_api");
+    String function = " FUNCTION jobs.careers_page(bigint,text)";
+    crawlerSql("REVOKE EXECUTE ON" + function + " FROM naukri247_api");
     try {
       assertFalse(jobs.job(person.id, "100001").containsKey("careersPage"));
     } finally {
-      crawlerSql("GRANT SELECT (id,apply_url) ON jobs.published_careers_pages TO naukri247_api");
+      crawlerSql("GRANT EXECUTE ON" + function + " TO naukri247_api");
     }
-    crawlerSql("ALTER VIEW jobs.published_careers_pages RENAME TO pending_careers");
+    crawlerSql("ALTER" + function + " RENAME TO pending_careers");
     try {
       assertEquals(
           "https://example.test/jobs/100001", jobs.job(person.id, "100001").get("applyUrl"));
     } finally {
-      crawlerSql("ALTER VIEW jobs.pending_careers RENAME TO published_careers_pages");
+      crawlerSql("ALTER FUNCTION jobs.pending_careers(bigint,text) RENAME TO careers_page");
     }
     assertEquals(true, jobs.job(person.id, "100001").get("careersPage"));
   }

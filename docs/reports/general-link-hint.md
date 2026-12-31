@@ -54,3 +54,11 @@ COMMIT;
 The next normal migration run would recreate the view if 053 remains in the release.
 No job data needs restoration. An unverified direct address cannot be recovered from
 a shared application page by this change. No live catalog counts were checked.
+
+## Timing correction
+
+91d075e365c0a594dfd2e8a96ebc9be538c2a02d, API run 52985920438, api / core job
+164058906598, MatchingJobsIntegrationTest.broadReadyPublicationBudget. The view query
+measured 3,003,434 ns median for one positive destination, exceeding 2,000,000 ns.
+Moved the same publication check behind a boolean function with a reusable generic
+plan and a single EXECUTE grant. The original timing assertion remains in force.

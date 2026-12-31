@@ -375,6 +375,7 @@ test.describe("Apply destinations", () => {
           await page.setContent(renderJobFrame(panel, { theme, account: true, returnTo: "/jobs", jobsSession: "fixture" }, job.title, "", "job"));
           await page.evaluate(() => document.fonts.ready);
           const apply = page.locator("#job-panel .btn.primary").filter({ hasText: /^Apply$/ });
+          await expect(apply).toHaveAttribute("href", job.applyUrl);
           await expect(apply).toHaveAccessibleDescription(careersPage
             ? `Opens the careers page of ${job.company}. Look there for "${job.title}" in Bengaluru.` : "");
           if (careersPage) await expect(page.locator("#apply-hint")).toBeInViewport({ ratio: 1 });
