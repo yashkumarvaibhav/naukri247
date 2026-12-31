@@ -117,3 +117,51 @@ func TestCareerBoundary(t *testing.T) {
 		}
 	}
 }
+
+func TestCareerForwardBoundary(t *testing.T) {
+	body := sampleDuties + "\nRequires 3+ years of Linux."
+	for _, tail := range []string{
+		"\nApply for this job\nFirst Name *\nLast Name *\nEmail *\nWhy this role\nCV\nResume\nPDF up to 10 MB\nSubmit\nMore openings at our Pune office\nTalk to us",
+		" Full Name * Email * Phone * Upload CV/Resume * Allowed type(s): .pdf By using this form you agree ... Product Finder",
+		"\nFill out the form below\n👤 FULL NAME (optional):\n📧 Email address *\nOdd widget",
+		"\nSend us your details\nUpload CV\nPortfolio\nMobile number:\nOther sites",
+		"\nApply for this position\nYour name\nYour email\nMessage\nSend",
+		"\nWe use cookies to improve performance.\nUnknown analytics vendor",
+		"\nSubscribe to our newsletter\nArchive\nProducts",
+		"\n© 2026 Example\nSee more products",
+	} {
+		if got := cleanCareerText(body + tail); got != body {
+			t.Errorf("%q produced %q", tail, got)
+		}
+	}
+	form := "Name\nEmail\nSubmit"
+	for _, fact := range []string{"Send your CV to jobs@example.test with the subject Go Developer.", "Subject: Go Developer", "Phone: +91 98765 43210", "Walk-in on 4 March, 10 am"} {
+		want := body + "\n" + fact
+		for _, in := range []string{want + "\n" + form, body + "\n" + form + "\n" + fact + "\nProduct finder"} {
+			if got := cleanCareerText(in); got != want {
+				t.Errorf("contact %q became %q", in, got)
+			}
+		}
+	}
+	for _, tail := range []string{
+		"Documents to bring:\nFull name on ID\nEmail printout\nResume",
+		"Name the risk factors. Email clients. Phone vendors.",
+		"Upload CVs to the system\nPhone customers each week",
+		"Send us your details\nEmail a sample to hr@example.test",
+		"Design a cookie choice popup and newsletter box.",
+		"Name\nEmail\nSubmit\nData Engineer\nYou will build pipelines and need 4 years of Python.",
+		"We use cookies to improve performance.\nRequired skills\n• Linux\n• SQL",
+		"© 2026 Example\nNight shifts and medical insurance",
+		"Subscribe to our newsletter\nApply by 31 March",
+	} {
+		in := body + "\n" + tail
+		if got := cleanCareerText(in); got != in {
+			t.Errorf("lost evidence in %q", tail)
+		}
+	}
+	for _, head := range []string{"Name\nPhone\nCustom choice\nSubmit", "Cookie settings\nChoose partners\nAccept all", "Home\nAbout us\nServices\nCareers\nContact us"} {
+		if got := cleanCareerText(head + "\n" + body); got != body {
+			t.Errorf("prefix %q left %q", head, got)
+		}
+	}
+}
