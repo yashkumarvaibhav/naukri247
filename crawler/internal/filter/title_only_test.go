@@ -39,14 +39,14 @@ func TestMissingDescriptionEvidence(t *testing.T) {
 	}{{yes, true}, {no, false}} {
 		for _, title := range group.titles {
 			t.Run(title, func(t *testing.T) {
-				if got := missingTitleRole(title); (got != "") != group.want {
+				if got := missingTitleRole(title, ""); (got != "") != group.want {
 					t.Errorf("role %q, want match %t", got, group.want)
 				}
 				for _, dept := range []string{"", "Software Engineering", "Sales"} {
 					for _, body := range []string{"", "  \n", "Responsibilities\nProcess invoices and reconcile the general ledger.", "Responsibilities\nBuild software applications and deploy services on AWS."} {
 						before := classify(title, dept, body, nil, true)
 						got := ClassifyWithBoilerplate(title, dept, body, nil)
-						if before.Keep && before.Unsure && group.want && strings.TrimSpace(body) == "" {
+						if before.Keep && before.Unsure && (group.want || title == "Senior Engineer - Search" && dept == "Software Engineering") && strings.TrimSpace(body) == "" {
 							if !got.Keep || got.Unsure || got.Stage != StageTitle || got.EvidenceStrength != "strong" {
 								t.Errorf("%q: missing promotion %+v", dept, got)
 							}
