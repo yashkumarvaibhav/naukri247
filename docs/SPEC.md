@@ -458,6 +458,15 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   identity, duplicate lookup and links. A storage-only edit follows the existing
   content update path and never establishes a posting or reopening date.
   See [measurements and limits](reports/clean-end.md).
+  Before `cleanCareerText`, `cleanCareerStart` removes clearly identified leading
+  site chrome (skip-link/search headers, cookie notices, chat widgets, QR/app
+  download and OTP login modals, navigation strips, phone/copyright/quick-enquiry
+  forms, and repeated openings lists) up to a verified job start (title, heading,
+  role line, or real job/employer sentence). Employer introductions, applicant
+  outage/scam notices, posting dates, reference numbers, locations, pay, shifts,
+  and walk-in addresses stay, even before the title. Any Part 1 cut leaving
+  fewer than 200 characters (alone or combined with `cleanCareerText`) is
+  reverted. See [rules and limits](reports/clean-start.md).
   **Missing JSON descriptions (CR-1, CR-2, CR-3, CR-6, CR-7, CR-8, CR-9).**
   Choose the list and identify each vacancy before recovering text. Keep a nonempty
   body. Otherwise consider one unambiguous text in a description object or a
