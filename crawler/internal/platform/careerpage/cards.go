@@ -265,6 +265,34 @@ func pageCards(root *html.Node, raw string) map[*html.Node]jobCard {
 	return found
 }
 
+// Employment paths describe the advertised role, even when one of the
+// employment types (such as an internship) can also be a standalone title.
+var employmentPath = regexp.MustCompile(`(?i)^(?:internship|apprenticeship|contract|part[- ]time)[- ]to[- ](?:full[- ]time|permanent)(?: (?:opportunity|conversion|employment))?$`)
+
+// Only inspect surrounding furniture when a competing heading would
+// otherwise reject the detail. Remove the whole panel so its actions and
+// text cannot prove the selected job.
+func nonJobPanel(h *html.Node, label string) *html.Node {
+	for n := range h.Ancestors() {
+		switch n.Data {
+		case "body", "main", "article":
+			return nil
+		case "ul":
+			if strings.Contains(" "+attr(n, "class")+" ", " nav ") {
+				return n
+			}
+		case "a":
+			if u, err := url.Parse(attr(n, "href")); err == nil && strings.Contains(u.Path, "/articles/") {
+				return n
+			}
+		}
+		if attr(n, "role") == "dialog" && strings.HasSuffix(strings.ToLower(label), " assistant") {
+			return n
+		}
+	}
+	return nil
+}
+
 // Discard recommendation panels before checking duties, application
 // evidence, or dates. Reject a second independent job heading instead of
 // concatenating two vacancies into one successful detail.
@@ -279,9 +307,16 @@ func scopeDetail(root *html.Node, title string) bool {
 			return false
 		}
 		if n.Data == "h1" || n.Data == "h2" || n.Data == "h3" || n.Data == "h4" {
-			if info := parseTitle(visible(n)); info.title != "" {
+			label := visible(n)
+			if matched && employmentPath.MatchString(label) {
+				return false
+			}
+			if info := parseTitle(label); info.title != "" {
 				if titlesMatch(info.title, title) {
 					matched = true
+				} else if panel := nonJobPanel(n, label); panel != nil {
+					remove[panel] = true
+					return false
 				} else if matched && linkedHeading(n) {
 					// A link to the next vacancy ends this section. Its
 					// following text must not supply duties or an action.
@@ -327,7 +362,7 @@ func ownsDetailHeading(n *html.Node, title string) bool {
 			return false
 		}
 		label := visible(c)
-		return strings.EqualFold(parseTitle(label).title, title) && !platform.OtherJobs(n, label)
+		return cardTitleKey(parseTitle(label).title) == cardTitleKey(title) && !platform.OtherJobs(n, label)
 	}
 	return false
 }
