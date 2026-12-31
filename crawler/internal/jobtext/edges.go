@@ -5,26 +5,40 @@ import (
 	"strings"
 )
 
-// An upload hint has a closed vocabulary. In particular no free-form
-// instructions, addresses, links or dates are consumed.
-var fileHint = regexp.MustCompile(`^(?:allowed type\(s\)|accepted file types): (?:\.?(?:pdf|docx?|rtf)[, ]*)+(?:max\. file size: [0-9]{1,3} mb\.?)?$`)
-var uploadField = regexp.MustCompile(`^(?:attach|upload)(?: your)? (?:resume|cv)(?:\s*/\s*(?:resume|cv|cover letter))*(?: \((?:\.?(?:docx?|pdf)|max [0-9]{1,3}mb| only|[ /])+\))?$`)
+// Constraints remain verbatim even when the surrounding form goes.
+var constraint = regexp.MustCompile(`^(?:(?:upload|attach)(?: your)? (?:cv|resume|résumé)|resume|cv|portfolio(?: summary)?|cover (?:letter|note)|list of your skills & experience) *\(.+\)|^(?:please upload (?:your )?(?:cv|resume)|accepted file types|allowed type\(s\)|max(?:imum)?\.? file size|file size|pdf, docx|click to upload or drag & drop)(?:[: ]|$)`)
+var validation = regexp.MustCompile(`^(?:(?:this field|full name|name|email(?: address)?|phone(?: number)?|mobile(?: number)?|resume|cv) is required|please enter (?:a valid |your )?(?:email(?: address)?|phone(?: number)?|mobile(?: number)?|full name)|invalid (?:email(?: address)?|phone number)|please select a file)[.!]?$`)
+
+func label(line string) string { return strings.ToLower(strings.Join(strings.Fields(line), " ")) }
+
+// HasConstraint protects instructions from the earlier whole-tail cut.
+func HasConstraint(text string) bool {
+	for line := range strings.SplitSeq(text, "\n") {
+		if constraint.MatchString(label(line)) {
+			return true
+		}
+	}
+	return false
+}
 
 // Match whole controls only. Keep original bytes for the retained lines.
 func edges(s string) string {
 	lines := strings.Split(s, "\n")
 	labels := make([]string, len(lines))
 	for i, line := range lines {
-		labels[i] = strings.ToLower(strings.Join(strings.Fields(line), " "))
+		labels[i] = label(line)
 	}
 	first := 0
 	for first < len(lines) && labels[first] == "" {
 		first++
 	}
 	start := first
+	if first+2 < len(labels) && labels[first] == "home" && labels[first+1] == "careers" && labels[first+2] == "view all jobs" {
+		first += 2
+	}
 	for first < len(lines) {
 		switch labels[first] {
-		case "skip to content", "skip to main content", "back to all jobs", "back to search", "view all jobs", "toggle main site navigation", "toggle search panel":
+		case "back to jobs", "skip to content", "skip to main content", "back to all jobs", "back to search", "view all jobs", "toggle main site navigation", "toggle search panel":
 		case "home", "careers", "/ careers", "← all roles", "search", "close this search box.":
 			if first == start {
 				goto body
@@ -39,6 +53,9 @@ func edges(s string) string {
 	}
 body:
 	end := previous(lines, len(lines)) + 1
+	for end > first && (labels[end-1] == "back to jobs" || labels[end-1] == "back to all jobs" || labels[end-1] == "view all jobs") {
+		end = previous(lines, end-1) + 1
+	}
 	for i := end - 1; i >= first; i-- {
 		switch labels[i] {
 		case "", "linkedin", "facebook", "twitter", "whatsapp", "copy link":
@@ -67,10 +84,16 @@ body:
 		if j == i {
 			continue
 		}
+		formStart := i
 		for i > from && labels[i-1] == "" {
 			i--
 		}
 		kept = append(kept, lines[from:i]...)
+		for k := formStart; k < j; k++ {
+			if constraint.MatchString(labels[k]) {
+				kept = append(kept, lines[k])
+			}
+		}
 		from = j
 		i = j - 1
 	}
@@ -111,18 +134,24 @@ func form(labels []string, i int, leading bool) int {
 			if !name {
 				return i
 			}
-		case "resume / cv":
+		case "resume / cv", "resume", "cv", "upload cv", "upload resume", "upload your cv", "upload your resume", "attach your cv", "attach your resume", "attach cv", "attach resume", "upload cv/resume":
 			upload = true
+		case "choose file", "no file chosen", "no file selected", "browse", "browse files":
+			if !upload {
+				return i
+			}
 		case "submit", "submit application", "submit application →", "send", "send to us":
 			submit = true
 		case "close", "×", "✕":
 			closed = true
 		default:
-			if upload && fileHint.MatchString(field) {
+			if name && validation.MatchString(field) {
 				continue
 			}
-			if name && uploadField.MatchString(field) {
-				upload = true
+			if name && !strings.Contains(field, "@") && constraint.MatchString(field) {
+				if strings.HasPrefix(field, "upload ") || strings.HasPrefix(field, "attach ") || strings.HasPrefix(field, "please upload ") {
+					upload = true
+				}
 				continue
 			}
 			goto done
