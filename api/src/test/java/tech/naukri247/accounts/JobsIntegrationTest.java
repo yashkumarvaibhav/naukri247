@@ -1276,6 +1276,150 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
     assertNull(other.get("fresherReason"));
   }
 
+  // Correlate the predicates. Each tenth job matches all three, and the same
+  // jobs contain both words. Independent selectivity estimates miss this.
+  private void seedBrowse(Connection c, int size) throws Exception {
+    try (var s = c.createStatement()) {
+      s.executeUpdate(
+          """
+          INSERT INTO jobs.jobs (
+            id, company_id, title, domains, country_codes, job_type, work_mode, posted_at,
+            first_seen_at, apply_url, description, description_hash, content_hash, fresher_friendly, details)
+          OVERRIDING SYSTEM VALUE
+          SELECT 300000 + n, company_id,
+            CASE WHEN n%10=0 THEN 'Quartz developer ' ELSE 'Board designer ' END || n,
+            CASE WHEN n%10=0 THEN domains ELSE ARRAY['hardware_electronics'] END,
+            country_codes, CASE WHEN n%10=0 THEN job_type ELSE 'full-time' END, work_mode,
+            posted_at - (n%7)*interval '1 day', first_seen_at, apply_url || '/' || n,
+            description, description_hash, content_hash, n%10=0, details
+          FROM jobs.jobs CROSS JOIN generate_series(1,
+          """
+              + size
+              + ") AS n WHERE id=9015");
+      JobSeed.confirmFixtures(c, 300001, 300000 + size);
+      JobSeed.analyzePublishedJobs(c);
+      db.execute("ANALYZE app.job_actions");
+    }
+  }
+
+  private static void clearBrowse(Connection c) throws Exception {
+    try (var s = c.createStatement()) {
+      s.executeUpdate("DELETE FROM jobs.jobs WHERE id BETWEEN 300001 AND 320000");
+      s.execute("VACUUM jobs.jobs, jobs.job_sources, jobs.ready_matching");
+      JobSeed.analyzePublishedJobs(c);
+    }
+  }
+
+  @Test
+  void selectiveBrowseIncludesCountWithinThreeSeconds() throws Exception {
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"))) {
+      try {
+        seedBrowse(c, 20000);
+        var words = Jobs.query("quartz developer", null, null, null, null, null, null, null, null);
+        var filters =
+            Jobs.query(
+                null, "software_it", null, null, null, "1", List.of("internship"), null, null);
+        assertAll(
+            () -> checkBrowseTime(words, 2000, 2000), () -> checkBrowseTime(filters, 2001, 2024));
+      } finally {
+        clearBrowse(c);
+      }
+    }
+  }
+
+  private void checkBrowseTime(Jobs.Query q, int min, int max) {
+    var page = assertTimeout(Duration.ofSeconds(3), () -> jobs.list(userId, q), q.toString());
+    assertEquals(Jobs.PAGE, page.rows().size());
+    assertTrue(page.total() >= min && page.total() <= max, page::toString);
+    assertNotNull(page.next());
+  }
+
+  @Test
+  void browseMatchesOrderedReferenceAcrossFiltersAndMissingBoundary() throws Exception {
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement()) {
+      try {
+        seedBrowse(c, 450);
+        tracker.act(token, "9015", Profiles.JSON.readTree("{\"action\":\"hide\"}"));
+        var all = Jobs.query(null, null, null, null, null, null, null, null, null);
+        compareBrowse(all, "true");
+        compareBrowse(
+            Jobs.query("quartz developer", null, null, null, null, null, null, null, null),
+            "title LIKE 'Quartz developer %'");
+        compareBrowse(
+            Jobs.query(
+                null, "software_it", null, null, null, "1", List.of("internship"), null, null),
+            "'software_it'=ANY(domains) AND fresher_tier='fresher' AND job_type='internship'");
+        compareBrowse(
+            Jobs.query(null, null, "0", "2", "0", "early", null, null, null),
+            "fresher_tier IS NOT NULL AND (experience_min IS NOT NULL OR experience_max IS NOT"
+                + " NULL) AND coalesce(experience_min,0)<=2 AND coalesce(experience_max,60)>=0 AND"
+                + " (experience_min>experience_max) IS NOT TRUE");
+        compareBrowse(
+            Jobs.query(
+                null, null, null, null, null, null, List.of("full-time", "not-stated"), null, null),
+            "job_type NOT IN ('internship','contract','part-time','apprenticeship')");
+        compareBrowse(
+            Jobs.query("absentword", null, null, null, null, null, null, null, null), "false");
+        var boundary = Jobs.Cursor.parse(jobs.list(userId, all).next());
+        assertEquals(1, s.executeUpdate("DELETE FROM jobs.jobs WHERE id=" + boundary.id()));
+        var remaining = referenceRows("true");
+        compareWindow(all, remaining, boundary, Jobs.PAGE - 1, false);
+        compareWindow(all, remaining, boundary, Jobs.PAGE - 1, true);
+      } finally {
+        clearBrowse(c);
+      }
+    }
+  }
+
+  private List<Jobs.Row> referenceRows(String predicate) {
+    return jobs.read.query(
+        "SELECT "
+            + Jobs.COLUMNS
+            + ",publication_order FROM jobs.published_jobs"
+            + Publication.JOIN
+            + " WHERE id<>9015 AND "
+            + predicate
+            + Publication.ORDER,
+        (rs, i) -> new Jobs.Row(Jobs.card(rs), Jobs.cursor(rs)));
+  }
+
+  private void compareBrowse(Jobs.Query q, String predicate) {
+    var rows = referenceRows(predicate);
+    compareWindow(q, rows, null, 0, false);
+    for (int i : Set.of(0, 19, 20, 41)) {
+      if (i >= rows.size()) continue;
+      compareWindow(q, rows, rows.get(i).cursor(), i + 1, false);
+      compareWindow(q, rows, rows.get(i).cursor(), i, true);
+    }
+    if (!rows.isEmpty()) compareWindow(q, rows, rows.getLast().cursor(), rows.size(), false);
+  }
+
+  private void compareWindow(
+      Jobs.Query q, List<Jobs.Row> rows, Jobs.Cursor cursor, int cut, boolean back) {
+    var query =
+        new Jobs.Query(
+            q.terms(),
+            q.field(),
+            q.min(),
+            q.max(),
+            q.unknown(),
+            q.fresher(),
+            q.types(),
+            back ? null : cursor,
+            back ? cursor : null);
+    int start = back ? Math.max(0, cut - Jobs.PAGE) : cut;
+    int end = back ? cut : Math.min(rows.size(), cut + Jobs.PAGE);
+    var page = rows.subList(start, end);
+    String next =
+        !page.isEmpty() && (back || end < rows.size()) ? page.getLast().cursor().text() : null;
+    String prev = !page.isEmpty() && start > 0 ? page.getFirst().cursor().text() : null;
+    assertEquals(
+        new Jobs.ListPage(page, rows.size(), rows.size(), next, prev),
+        jobs.list(userId, query),
+        query.toString());
+  }
+
   @Test
   void fresherCountAndCursorsCoverTheSameFilteredSet() throws Exception {
     try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
