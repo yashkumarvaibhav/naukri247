@@ -36,9 +36,9 @@ func TestJSONMissingBody(t *testing.T) {
 		`"unusualSection":"` + prose + `"`,
 		`"description":{"a":"` + prose + `","b":"` + prose + `Other"}`,
 		`"applicationSettings":{"message":"` + strings.Repeat(prose, 6) + `"}`,
-		`"description":"Keep this","notes":"` + prose + `"`,
+		`"description":"Keep this","notes":"` + prose + `Additional notes"`,
 	} {
-		records = append(records, fmt.Sprintf(`{"id":"%d","title":"Software Engineer","location":"Pune","department":"Engineering","intro":%q,%s}`, i+1, shared, extra))
+		records = append(records, fmt.Sprintf(`{"id":"sample.%d","title":"Software Engineer","location":"Pune","department":"Engineering","intro":%q,%s}`, i+1, shared, extra))
 	}
 	got := textList(t, "["+strings.Join(records, ",")+"]", nil)
 	if len(got) != 5 {
@@ -99,5 +99,44 @@ func TestJSONGroupedUUID(t *testing.T) {
 	})
 	if err != nil || len(r.Postings) != 1 || r.Postings[0].DescriptionPlain != "Build widgets" {
 		t.Fatalf("grouped: %+v %v", r, err)
+	}
+}
+
+func TestJSONBudgetAndEmptyCache(t *testing.T) {
+	b := platform.Board{Token: "https://lilac.example/api/jobs", Tenant: "https://lilac.example/careers", Site: "json"}
+	var records []string
+	for n := range 109 {
+		records = append(records, fmt.Sprintf(`{"id":"%d","title":"Software Engineer","location":"Pune","department":"Engineering"}`, n+1))
+	}
+	known := map[string]bool{}
+	for pass, want := range []int{40, 40, 29, 0} {
+		calls := 0
+		s := Source{Known: func(p *platform.Posting) bool { return known[p.ListSignature] }, EmptyText: func(sig string) { known[sig] = true }}
+		r, err := s.read(b, func(u string) ([]byte, error) {
+			if u == b.Token {
+				return []byte("[" + strings.Join(records, ",") + "]"), nil
+			}
+			calls++
+			id := strings.TrimPrefix(u, b.Token+"/")
+			return []byte(fmt.Sprintf(`{"id":%q,"description":""}`, id)), nil
+		})
+		if err != nil || calls != want || len(r.Postings) != 109 || r.Truncated {
+			t.Fatalf("pass %d: calls %d, rows %d, err %v", pass, calls, len(r.Postings), err)
+		}
+	}
+}
+
+func TestJSONNoCrossJobProof(t *testing.T) {
+	const list = `[{"id":"1","slug":"first","title":"Software Engineer","location":"Pune","department":"IT"}]`
+	for _, reply := range []string{
+		`{"id":"2","title":"Software Engineer","location":"Pune","description":"Wrong job"}`,
+		`{"id":"2","id":"1","description":"Wrong job"}`,
+		`{"id":"1","description":{"one":"Other","two":"Another"}}`,
+		`<h2>Software Engineer</h2><p>Pune</p><h2>Data Engineer</h2><h3>Requirements</h3><p>Build widgets</p>`,
+		`<h2>Software Engineer</h2><p>Pune</p><h2>Software Engineer</h2><p>Delhi</p><h3>Requirements</h3><p>Build widgets</p>`,
+	} {
+		if p := textList(t, list, map[string]string{"https://lilac.example/api/jobs/first": reply})[0]; p.DescriptionPlain != "" {
+			t.Errorf("copied %q", p.DescriptionPlain)
+		}
 	}
 }

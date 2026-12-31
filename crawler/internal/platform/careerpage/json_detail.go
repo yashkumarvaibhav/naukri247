@@ -158,7 +158,7 @@ func sameRecord(list, detail fields, p platform.Posting) bool {
 	matched := false
 	for _, k := range []string{"id", "jobid", "postingid", "uuid", "jobcode", "code", "requisitionid", "slug", "jobslug"} {
 		a, b := directValue(list[k]), directValue(detail[k])
-		if a == "" || b == "" {
+		if isPlaceholder(a) || isPlaceholder(b) {
 			continue
 		}
 		if a != b {
@@ -199,11 +199,12 @@ func pageText(body []byte, p platform.Posting) (string, bool) {
 				place = false
 				continue
 			}
+			if title && section == nil && !duties.MatchString(text) {
+				return "", false
+			}
 			if title && place && duties.MatchString(text) && len(text) < 70 {
-				if section != nil {
-					return "", false
-				}
 				section = n
+				break
 			}
 		}
 		if title && n.FirstChild != nil && n.FirstChild == n.LastChild && n.FirstChild.Type == html.TextNode && samePlace(p, n.FirstChild.Data) {
@@ -213,13 +214,29 @@ func pageText(body []byte, p platform.Posting) (string, bool) {
 	if section == nil {
 		return "", false
 	}
-	for n := section.NextSibling; n != nil; n = n.NextSibling {
-		if n.Type == html.ElementNode && !ignored(n) && !isHeading(n) {
-			text := visible(n)
-			if dutyContent(text) {
-				return text, true
-			}
+	// A disclosure control may wrap the heading. Its sibling owns the
+	// content, while the next control may belong to another role.
+	for a := section.Parent; a != nil && a != root; a = a.Parent {
+		if attr(a, "role") == "button" && attr(a, "aria-expanded") == "true" {
+			section = a
+			break
 		}
+		if a.Data == "main" || a.Data == "article" {
+			break
+		}
+	}
+	for n := section.NextSibling; n != nil; n = n.NextSibling {
+		if n.Type != html.ElementNode {
+			continue
+		}
+		if isHeading(n) || ignored(n) || n.Data == "a" || attr(n, "role") == "button" {
+			return "", false
+		}
+		text := visible(n)
+		if dutyContent(text) && !servicePitch.MatchString(text) {
+			return text, true
+		}
+		return "", false
 	}
 	return "", false
 }
