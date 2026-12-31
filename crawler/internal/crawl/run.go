@@ -1332,6 +1332,10 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				rawLocations[p.SourceJobID] = strings.Join(parts, " | ")
 			}
 		}
+		if p.Closed {
+			remember(p.SourceJobID, filter.Decision{Reason: "closed", EvidenceStrength: "strong"}, false)
+			continue
+		}
 		// Optional reads never withdraw an existing listing or overwrite its
 		// description or decision. Presence alone confirms the list observation.
 		if ownJSON && p.DescriptionPlain == "" {
@@ -1648,14 +1652,14 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 		noteAttachment(plain, p.DescriptionHTML)
 		if extract.ExplicitInternalOnly(p.Title, plain) {
-			d.Keep = false
+			d = filter.Decision{Reason: "internal_only", EvidenceStrength: "strong"}
 			d.NeedsJD = false
 			d.Stage = filter.StageJD
 			d.DropReason = "internal_only"
 		}
 		writeDecision(p, d, plain)
 		if !d.Keep {
-			if listSignature != "" && (plain != "" || (limited && hasPlain)) {
+			if d.Reason != "internal_only" && listSignature != "" && (plain != "" || (limited && hasPlain)) {
 				excluded = append(excluded, listSignature)
 			}
 			remember(p.SourceJobID, d, false)

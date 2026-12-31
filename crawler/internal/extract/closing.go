@@ -14,7 +14,7 @@ var (
 	closingLabel = regexp.MustCompile(`(?i)\b(?:apply\s+(?:by|before)|last\s+date(?:\s+(?:to\s+apply|for\s+applications?))?|` +
 		`applications?\s+deadline|deadline\s+for\s+applications?|applications?(?:\s+for\s+` + rolePhrase + `)?\s+closes?(?:\s+on)?|` +
 		`closes\s+on|closing\s+date|valid\s+through)\b(?:\s+for\s+` + rolePhrase + `)?[ \t]*[:–—-]?\s*`)
-	foreignClosing = regexp.MustCompile(`(?i)\b(?:(?:financial|fiscal)\s+year|event|project|contract|registration|webinar|conference|tender|offer|visa|job\s+fair|` +
+	foreignClosing = regexp.MustCompile(`(?i)\b(?:(?:financial|fiscal)\s+year|batch|joining|event|project|contract|registration|webinar|conference|tender|offer|visa|job\s+fair|` +
 		`(?:other|another|all|related|similar|different|multiple)\s+(?:jobs?|roles?|vacanc(?:y|ies)|positions?|openings?|postings?)|` +
 		`careers?\s+(?:page|site|portal)|(?:hiring|recruitment|campus|placement)\s+drive)\b`)
 	thisJob      = regexp.MustCompile(`(?i)\b` + rolePhrase)

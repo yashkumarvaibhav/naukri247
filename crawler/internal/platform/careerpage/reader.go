@@ -334,6 +334,9 @@ func (s Source) links(b platform.Board, body []byte, get loader) (platform.Resul
 var ErrMissingFile = errors.New("detail absent from saved files")
 
 func (s Source) loadDetail(p *platform.Posting, strict bool, get loader, attempts *int) (bool, error) {
+	if p.Closed {
+		return true, nil
+	}
 	if s.Known != nil && s.Known(p) {
 		p.NeedsDetail = true
 		return true, nil

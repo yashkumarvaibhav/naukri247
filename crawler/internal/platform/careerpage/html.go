@@ -461,11 +461,13 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 		locs := s.locations
 		hasEvidence := duties.MatchString(dutyText(text)) || experienceCue.MatchString(text) || jobTypeCue.MatchString(text) || len(locs) > 0
 		link := s.card.link
-		if link == "" && (!hasEvidence || (!s.card.optional && !pageApply && !s.action && !apply.MatchString(text))) {
+		closed := closedMark.MatchString(text)
+		if !closed && link == "" && (!hasEvidence || (!s.card.optional && !pageApply && !s.action && !apply.MatchString(text))) {
 			out.Truncated = true
 			continue
 		}
 		p := s.dates
+		p.Closed, p.ClosingText = closed, text
 		p.Title, p.ApplyURL, p.SharedApply, p.DescriptionPlain, p.Experience = s.name, raw, true, text, s.exp
 		locateAll(&p, locs)
 		identify(&p)
@@ -664,6 +666,8 @@ func jobLinks(body []byte, raw string) listing {
 		}
 		if c.root != nil {
 			p.CareerDates(c.root)
+			p.ClosingText = sections(c.root, false, nil)[0].body.String()
+			p.Closed = closedMark.MatchString(p.ClosingText)
 		} else {
 			p.CareerDates(listDateRoot(n))
 		}
@@ -858,6 +862,10 @@ func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, o
 	}
 	s := sections(root, false, nil)[0]
 	text := strings.TrimSpace(s.body.String())
+	if closedMark.MatchString(text) && (optional && evidence.info.title != "" || !optional && detailTitleInfo(root, p.Title).title != "") {
+		p.Closed = true
+		return true
+	}
 	// A card action can itself lead to the application page. Optional
 	// destinations still need the exact title and actual duty content.
 	hasDetailApply := optional || apply.MatchString(text) || s.action || asideHasAction(root)
@@ -919,6 +927,7 @@ func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, o
 						d.Experience = p.Experience
 					}
 				}
+				d.ClosingText = p.ClosingText
 				d.SourceJobID, d.ListSignature = p.SourceJobID, p.ListSignature
 				var locs []platform.Location
 				for _, loc := range d.Locations {

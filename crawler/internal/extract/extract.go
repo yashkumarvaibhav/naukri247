@@ -19,6 +19,7 @@ import (
 type Input struct {
 	PostedAt, ApplyBy *time.Time
 	SharedApply       bool
+	ClosingText       string
 	IgnoreClosing     bool
 	Title             string
 	Text              string
@@ -84,8 +85,12 @@ func Run(in Input) Result {
 		if (in.PostedAt == nil || !in.ApplyBy.Before(IndiaDay(*in.PostedAt))) && !in.ApplyBy.After(IndiaDay(time.Now()).AddDate(2, 0, 0)) {
 			r.ApplyBy, r.closingSource = in.ApplyBy, "jsonld.validThrough"
 		}
-	} else if !in.SharedApply && !in.IgnoreClosing {
-		r.ApplyBy, r.closingSource = closingDate(text, in.PostedAt, time.Now()), "rules"
+	} else if (!in.SharedApply || in.ClosingText != "") && !in.IgnoreClosing {
+		evidence := text
+		if in.ClosingText != "" && in.ClosingText != text {
+			evidence = in.ClosingText + "\n" + text
+		}
+		r.ApplyBy, r.closingSource = closingDate(evidence, in.PostedAt, time.Now()), "rules"
 	}
 	r.Coverage = extractCoverage(in.Title, text, r.JobType, in.Experience, in.PrimaryRole)
 	certs := certifications(text)
@@ -101,6 +106,9 @@ func Run(in Input) Result {
 // applicants (EX-33). "Internal and external" is not a match.
 func ExplicitInternalOnly(title, text string) bool {
 	blob := title + "\n" + text
+	if reserved.MatchString(blob) {
+		return true
+	}
 	if internalOpen.MatchString(blob) {
 		return false
 	}
@@ -108,6 +116,9 @@ func ExplicitInternalOnly(title, text string) bool {
 }
 
 var (
+	reserved = regexp.MustCompile(`(?i)\b(?:no\s+other\s+resource\s+should\s+be\s+assigned\s+on\s+this\s+prf|` +
+		`(?:position|role|opening|job) is reserved for (?:a named (?:candidate|person|assignment)|` +
+		`(?:assignment|employee|candidate) (?:id )?[a-z]*[-#]?\d+|(?-i:[A-Z][a-z]+ [A-Z][a-z]+)))\b`)
 	internalOnly = regexp.MustCompile(`(?i)\b(?:internal(?:\s+candidates?|\s+applicants?)?\s+only|employees only|existing employees only|internal position only)\b`)
 	internalOpen = regexp.MustCompile(`(?i)\binternal and external\b`)
 )
