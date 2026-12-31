@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"encoding/csv"
 	"io"
@@ -39,13 +40,23 @@ func (s *Store) PreviewSecondJudge(ctx context.Context, out io.Writer) error {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	rows, err := tx.Query(ctx, `
-		SELECT p.id,p.title,p.company,c.reason,c.lead FROM jobs.published_jobs p
-		JOIN jobs.judge_candidates c ON c.id=p.id WHERE c.entering ORDER BY p.id`)
+		WITH public_jobs AS MATERIALIZED (
+			SELECT id,title,company FROM jobs.published_jobs
+		), candidates AS MATERIALIZED (
+			SELECT id,reason,lead FROM jobs.judge_candidates WHERE entering
+		)
+		SELECT p.id,p.title,p.company,c.reason,c.lead FROM public_jobs p
+		JOIN candidates c ON c.id=p.id ORDER BY p.id`)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
-	w := csv.NewWriter(out)
+	return writeJudgePreview(rows, out)
+}
+
+func writeJudgePreview(rows pgx.Rows, out io.Writer) error {
+	var buf bytes.Buffer
+	w := csv.NewWriter(&buf)
 	w.Comma = '\t'
 	if err := w.Write([]string{"id", "title", "employer", "reason", "lead"}); err != nil {
 		return err
@@ -65,5 +76,9 @@ func (s *Store) PreviewSecondJudge(ctx context.Context, out io.Writer) error {
 		return err
 	}
 	w.Flush()
-	return w.Error()
+	if err := w.Error(); err != nil {
+		return err
+	}
+	_, err := buf.WriteTo(out)
+	return err
 }
