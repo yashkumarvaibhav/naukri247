@@ -239,3 +239,12 @@ func TestCareerKeepsTitleAndWorkplace(t *testing.T) {
 		t.Fatalf("lost title or place in %q", got)
 	}
 }
+
+func TestCareerStableContact(t *testing.T) {
+	const address = "Send your application to work@example.test"
+	want := sampleDuties + "\n" + address
+	got := cleanCareerText(sampleDuties + "\nFull name\nEmail\nSubmit\n" + address + "\nRequest a demo")
+	if got != want || cleanCareerText(got) != want {
+		t.Fatalf("unstable contact boundary %q", got)
+	}
+}

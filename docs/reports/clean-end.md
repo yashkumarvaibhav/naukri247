@@ -2,9 +2,25 @@
 
 ## Progress
 
-Implemented on `task/clean-end` from `19ef7368`. Synthetic tests came first. The
-external measurement and cut review are complete. Check the crawler (task)
-workflow on the branch tip for the exact CI result. No deployment or backfill.
+Revised on `task/clean-end` from `0c8025fb`. Tests preceded the implementation.
+The existing storage call and all four original tests stay. The current branch
+tip's crawler (task) workflow is the CI record. No deployment or backfill.
+
+## Boundary rule
+
+Scan forward for a form start. Check up to six following nonblank lines for
+corroborating fields and recognize common inline combinations. An upload
+control can also be corroborated by file limits, validation or submission UI.
+A directly preceding form introduction can go with it. Distinctive cookie,
+consent, newsletter, copyright and menu markers work independently. A new
+label or unrecognized widget at the end need not be enumerated.
+
+Keep contacts from the tail and stop a proposed cut at evidence of another
+job, duties, pay, dates, skills, company notes, sustained prose or bullets.
+A later independent start can still qualify. Only a narrow, field-only block
+with both submit and close controls can be removed before protected text.
+Leading menus and popups require a separate retained body. Preserve small
+remainders by returning the original below 100 characters or 12 words.
 
 ## Placement and effects
 
@@ -31,49 +47,69 @@ workflow on the branch tip for the exact CI result. No deployment or backfill.
 
 ## External measurement
 
-Used only the supplied dev.jsonl, with the benchmark and output outside Git.
-Copied clean_end.go changing only the package to main, then ran
-`go build -p 2 -o bench main.go cleaner.go signals.go` and
-`./bench < dev > out` with dev pointing to that file. Go 1.27.5 linux/amd64.
-Decoded once and timed five complete in-memory passes, excluding I/O, signal
-counts and review. Mean **50.985 µs per text** against a 1 ms budget.
+Before re-reading the supplied dev.jsonl, sort distinct unmodified company
+strings by SHA-256 of UTF-8 bytes, ascending. Reserve the first floor(509/3)
+companies, preserving file order within both parts. No employer crosses the
+split. This is an internal check on a previously supplied sample. The owner's
+separate 243 employers were unavailable.
 
-| Measure | Before | After |
+The unchanged signal expressions from the first report count name, upload,
+attachment, submission, validation and captcha cues or pairs of short form
+labels within three nonblank lines. Footer cues include copyright, newsletter,
+cookies, contact, policy, navigation, testimonials, FAQ and download labels.
+Inspect the whole text. Count a text once in the union, even with both
+categories. A clean result has no signal anywhere. The detector is independent
+of the cleaner. It can miss unusual wording and flag legitimate contact labels.
+
+| Final pass | Development | Reserved |
 |---|---:|---:|
-| Texts | 2,184 | 2,184 |
-| Unicode characters including whitespace | 4,600,770 | 4,527,302 |
-| Suspected form blocks (texts containing them) | 501 (382) | 316 (233) |
-| Suspected footer blocks (texts containing them) | 274 (237) | 201 (181) |
+| Employers / texts | 340 / 1,493 | 169 / 691 |
+| Texts with form signals before → after | 212 → 50 | 170 → 47 |
+| Texts with footer signals before → after | 139 → 43 | 98 → 46 |
+| Texts with either before → after | 268 → 78 | 191 → 56 |
+| Cleared, raw | 190/268 (70.9%) | 135/191 (70.7%) |
+| Retained forms with later evidence, manually identified | 22 | 39 |
+| Cleared after those exclusions | 190/246 (77.2%) | 135/152 (88.8%) |
+| Changed texts / affected employers | 284 / 106 | 208 / 54 |
+| Unicode characters removed, including whitespace | 150,154 | 61,767 |
+| Shortest changed result, characters | 199 | 230 |
+| Mean per text | 307.227 µs | 361.928 µs |
 
-230 changed across 61 employers, one leading cut and 229 trailing cuts.
-73,468 characters removed. Every output was a substring of its input, the
-shortest changed body was 303 characters and a second pass changed zero.
-Read the removed blocks grouped by identical whitespace-normalized wording
-and checked the adjacent retained text for each changed record, including
-the additional cuts after refinement. No lost job fact spotted in that review.
+The original version cleared 64/268 on development. The first reserved pass
+at `d39eea33` cleared **76/191** before further changes. It missed the goal.
+After examining residuals, added tests and refined controls with file-size
+hints, menu groups, contact and job safeguards. The 88.8% result is a
+recheck on those same employers. It exceeds the adjusted target but is
+not an independent generalization estimate. Neither raw rate reaches 80%.
 
-The separate counter scans the entire text including middle blocks. It flags
-name, upload, attachment, submission, validation and captcha cues or two
-short contact/form labels within three nonblank lines. Footer cues include
-copyright, newsletter, cookies, contact, policy and navigation labels,
-testimonials, FAQs and download links. For each category a gap greater than
-six nonblank line positions between hits starts another block. These are
-proxies. They can count a legitimate label or split a long form and miss
-unusual wording. They do not measure recall on unseen employers.
+Exclusions are a conservative manual count of residuals, separate from
+automatic hits. On the reserved side 35 forms preceded equal-opportunity
+material, two preceded posting dates and two preceded additional role or
+workplace information. The development count includes later requirements,
+screening facts, other roles, applicant notices and company or benefit notes.
+No exclusion for unexplained leftovers or contact labels alone.
 
-## Limits and checks
+Reviewed over 150 cuts starting with the longest removals, reading boundary
+context and grouping identical removals. Early proposals crossed job titles
+after a leading button or copyright. Restricted those starts and added
+regressions. The final output preserved all detected email addresses and
+a second pass changed zero texts in either part.
 
-Keep document checklists, isolated location or experience labels, job-specific
-email/subject/walk-in directions, forms before further content or another job,
-and ambiguous company prose or benefits in quotes and FAQs. Shared text alone
-never qualifies. Unknown languages, mixed lines, incomplete menus, unsupported
-widgets and tiny remainders are deliberately conservative. In particular some
-forms precede equal-opportunity text or posting dates and some cuts leave
-earlier fields. The quote and FAQ rules require narrow, complete structures.
+## Reproduction and limits
 
-Local checks used the external program, a Python comparison of its output
-against the sample, gofmt on edited Go files and `git diff --check`. Only
-GitHub Actions runs the repository tests, lint and builds. The storage tests
-cover hashes, skill evidence, cached and other-platform bodies. The synthetic
-edge cases exercise both directions, near misses and short results. No live
-source, server, database or held-out sample was used for the measurements.
+Outside the repository, run `python3 split.py` as described above. Copy
+clean_end.go with only its package declaration changed to main. Run
+`go build -p 2 -o bench main.go cleaner.go signals.go`, then
+`./bench < work > work.out` and `./bench < check > check.out`. Go 1.27.5
+linux/amd64. Five in-memory passes exclude JSON, counting and review.
+Used Python for sorted cut review, residual checks and aggregate comparisons.
+Local repository checks were gofmt and `git diff --check`. Only Actions
+runs repository builds, lint and tests.
+
+The old field and hint inventory is gone. New evidence and contact checks
+increase the size of the production file from 269 to 336 lines. Synthetic
+tests increase from 119 to 250 lines. No original test removed.
+The main remaining risks are unusual single-line forms, mixed navigation
+and company copy, incomplete forms with later job text, and unrecognized
+language or contact formats. Real contact labels can still trigger the
+counter. No public pages, database or other workspace data were queried.

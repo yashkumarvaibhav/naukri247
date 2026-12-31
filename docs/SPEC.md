@@ -385,15 +385,19 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   canonical card hop below. Only explicit vacancy-free
   notices count as empty. Unreadable lists fail and incomplete observations cannot confirm absence.
 
-  **Stored career descriptions (CR-7, EX-A5).** For a fresh accepted `careerpage`
-  body only, strip recognized application controls, consent, contact, newsletter,
-  cookie, copyright, navigation, employee quote and general application FAQ blocks
-  at the edges immediately before compression. Keep unrecognized lines, job facts,
-  company information and application instructions. Never split around a middle
-  form or replace the body with fewer than 100 characters or 12 words.
-  Use the original text for reading, admission, extraction, dates, identity,
-  duplicate lookup and links. A storage-only edit follows the existing content
-  update path and never establishes a posting or reopening date.
+  **Stored career descriptions (CR-7, EX-A5).** Only when compressing a fresh
+  accepted `careerpage` body, look for the beginning of a form or footer. Nearby
+  name and contact fields, upload controls with supporting evidence, inline
+  fields and distinctive consent, newsletter, copyright and navigation blocks
+  can start a cut. Include a directly preceding form introduction. Unknown
+  trailing labels need no individual rule. Preserve application contacts and
+  directions. Later job or company evidence prevents cutting through it.
+  A clearly bounded field-only form can be removed between retained sections.
+  Remove leading furniture only with a distinct main body. Keep ambiguous
+  checklists and any original whose remainder would be under 100 characters
+  or 12 words. Use the original for reading, admission, extraction, dates,
+  identity, duplicate lookup and links. A storage-only edit follows the existing
+  content update path and never establishes a posting or reopening date.
   See [measurements and limits](reports/clean-end.md).
 
   **Career card details (CR-1, CR-2, CR-3, CR-7, CR-8).** In `page` mode the list
