@@ -67,8 +67,10 @@ public class JobsController {
   }
 
   @GetMapping("/{slug}")
-  Map<String, Object> job(HttpServletRequest req, @PathVariable String slug) {
-    return jobs.job(jobs.user(AccountController.session(req)), slug);
+  Map<String, Object> job(HttpServletRequest req, @PathVariable String slug,
+      @RequestParam(defaultValue="0") String openingOffset) {
+    if (!openingOffset.matches("[0-9]{1,8}")) throw new ApiError(400,"invalid_cursor");
+    return jobs.job(jobs.user(AccountController.session(req)), slug,Integer.parseInt(openingOffset));
   }
 
   @GetMapping("/outage/catalog")

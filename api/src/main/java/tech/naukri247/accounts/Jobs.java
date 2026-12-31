@@ -410,11 +410,12 @@ public class Jobs {
         Cursor.parse(before));
   }
 
-  record ListPage(List<Row> rows, long total, String next, String prev) {
+  record ListPage(List<Row> rows, long total, long openingTotal, String next, String prev) {
     Map<String, Object> response() {
       var out = new LinkedHashMap<String, Object>();
       out.put("jobs", rows.stream().map(Row::json).toList());
       out.put("total", total);
+      if (total != openingTotal) out.put("openingTotal", openingTotal);
       out.put("next", next);
       out.put("prev", prev);
       return out;
@@ -468,6 +469,12 @@ public class Jobs {
     Long total =
         read.queryForObject(
             "SELECT count(*) FROM jobs.published_jobs" + where, Long.class, args.toArray());
+    var groups = OpeningGroups.load(read, user, null, where.toString(), args);
+    var omitted = groups.others();
+    if (!omitted.isEmpty()) {
+      where.append(" AND id<>ALL(?::bigint[])");
+      args.add(OpeningGroups.ids(omitted));
+    }
     var pageArgs = new ArrayList<>(args);
     String keyset = "", order = Publication.ORDER;
     Cursor cursor = q.after() != null ? q.after() : q.before();
@@ -504,7 +511,12 @@ public class Jobs {
         prev = q.after() != null ? rows.getFirst().cursor().text() : null;
       }
     }
-    return new ListPage(rows, total == null ? 0 : total, next, prev);
+    for (var row : rows) {
+      int size = groups.members(row.cursor.id).size();
+      if (size > 1) row.json.put("openingCount", size);
+    }
+    long openings = total == null ? 0 : total;
+    return new ListPage(rows, openings-omitted.size(), openings, next, prev);
   }
 
   /**
@@ -532,6 +544,10 @@ public class Jobs {
   }
 
   Map<String, Object> job(long user, String slug) {
+    return job(user,slug,0);
+  }
+
+  Map<String,Object> job(long user, String slug, int offset) {
     admit("detail:" + user, DETAIL_PER_MINUTE);
     // Always ask the view (id 0 never exists), so "not found" also proves the jobs read works.
     long id = slug != null && slug.matches("[1-9][0-9]{0,17}") ? Long.parseLong(slug) : 0L;
@@ -556,7 +572,29 @@ public class Jobs {
             },
             id);
     if (rows.isEmpty()) throw new ApiError(404, "not_found");
-    return rows.getFirst();
+    var job = rows.getFirst();
+    var groups = OpeningGroups.load(read, null, id,
+        " WHERE " + Tracker.visibleJob("published_jobs.id"),List.of(user));
+    var members = groups.members(id);
+    if (members.size() > 1 && offset < members.size()) {
+      var batch = members.subList(offset,Math.min(offset+10,members.size()));
+      var links = read.query(
+          "SELECT id,apply_url,"+Publication.COLUMNS+" FROM jobs.published_jobs"
+              +Publication.JOIN+" WHERE id=ANY(?::bigint[]) ORDER BY array_position(?::bigint[],id)",
+          (rs,i) -> {
+            var item = new LinkedHashMap<String,Object>();
+            item.put("id", Long.toString(rs.getLong("id")));
+            String url=rs.getString("apply_url");
+            item.put("applyUrl",url!=null && url.length()<=2000 ? url : "");
+            item.put("publication",Publication.read(rs));
+            var posted=rs.getObject("posting",OffsetDateTime.class);
+            item.put("postedAt",posted==null ? null : posted.toInstant().toString());
+            return item;
+          },OpeningGroups.ids(batch),OpeningGroups.ids(batch));
+      job.put("openingCount",members.size());
+      job.put("openings",links);
+    }
+    return job;
   }
 
   static Cursor cursor(ResultSet rs) throws SQLException {

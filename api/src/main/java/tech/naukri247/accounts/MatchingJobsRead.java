@@ -329,21 +329,30 @@ final class MatchingJobsRead {
    * one lookahead to establish whether there is a next page, even if many IDs have disappeared.
    */
   List<LiveRow> page(long[] ids, int start, Where filters, boolean texts) {
+    return page(ids,start,filters,texts,new BitSet());
+  }
+
+  List<LiveRow> page(long[] ids, int start, Where filters, boolean texts,BitSet siblings) {
     if (start == ids.length) return List.of();
     // The role join and filters already ran for the whole ranking. Recheck a small
     // window by primary key for the cards, including a lookahead. If too many jobs
     // disappeared, use the original full seek in one statement for a consistent page.
-    int window = 2 * Jobs.PAGE;
+    int boundary=start;
+    for (int i=0;i<2*Jobs.PAGE && boundary<ids.length;i++)
+      boundary=siblings.nextClearBit(boundary+1);
+    int window=boundary-start;
     if (ids.length - start > window) {
-      var nearby = seek(ids, start, window, filters, texts);
+      var nearby = seek(ids, start, window, filters, texts,siblings);
       if (nearby.size() > Jobs.PAGE) return nearby;
     }
-    return seek(ids, start, ids.length - start, filters, texts);
+    return seek(ids, start, ids.length - start, filters, texts,siblings);
   }
 
-  private List<LiveRow> seek(long[] ids, int start, int count, Where filters, boolean texts) {
+  private List<LiveRow> seek(long[] ids, int start, int count, Where filters, boolean texts, BitSet siblings) {
     Long[] remaining = new Long[count];
     for (int i = 0; i < count; i++) remaining[i] = ids[start + i];
+    int firstSibling=siblings.nextSetBit(start);
+    boolean grouped=firstSibling>=0 && firstSibling<start+count;
     String view = currentView();
     String source =
         count < ids.length - start
@@ -352,33 +361,48 @@ final class MatchingJobsRead {
     var args = new ArrayList<Object>();
     args.add(new SqlArrayValue("bigint", (Object[]) remaining));
     args.add(new SqlArrayValue("bigint", (Object[]) remaining));
+    String input = " FROM unnest(?::bigint[]) WITH ORDINALITY AS ranked(id, ord)";
+    if (grouped) {
+      Integer[] cards = new Integer[count];
+      int card = 0;
+      for (int i=0; i<count; i++) {
+        if (!siblings.get(start+i)) card++;
+        cards[i] = card;
+      }
+      args.add(new SqlArrayValue("integer",(Object[])cards));
+      input = " FROM unnest(?::bigint[],?::integer[]) WITH ORDINALITY AS ranked(id,card_no,ord)";
+    }
     args.addAll(filters.args);
     args.add(Jobs.PAGE + 1);
     return read.query(
         (count <= 2 * Jobs.PAGE ? WINDOW_DATES : PAGE_DATES)
-            + "SELECT "
+            + (grouped ? "SELECT * FROM (SELECT DISTINCT ON (ranked.card_no) ranked.card_no,"
+                + "count(*) OVER (PARTITION BY ranked.card_no) AS opening_count," : "SELECT ")
             + Jobs.CARD_COLUMNS
             + ",published.fresher_reason,published.last_checked_at"
             + ","
             + facts(texts, filters.combined)
             + ",pay_min,pay_max,pay_unit,pay_basis,"
             + "stipend_min,stipend_max,stipend_unit,ranked.ord"
-            + " FROM unnest(?::bigint[]) WITH ORDINALITY AS ranked(id, ord)"
+            + input
             + " JOIN "
             + source
             + " AS p USING (id) JOIN page_dates USING (id)"
             + " CROSS JOIN LATERAL (SELECT fresher_reason,last_checked_at"
             + " FROM jobs.published_jobs WHERE id=p.id LIMIT 1) AS published"
             + filters.sql
-            + " ORDER BY ranked.ord LIMIT ?",
-        (rs, n) ->
-            new LiveRow(
+            + (grouped ? " ORDER BY ranked.card_no,ranked.ord) surviving ORDER BY card_no LIMIT ?" : " ORDER BY ranked.ord LIMIT ?"),
+        (rs, n) -> {
+          var card = Jobs.card(rs);
+          if (grouped && rs.getInt("opening_count")>1) card.put("openingCount",rs.getInt("opening_count"));
+          return new LiveRow(
                 start + rs.getInt("ord") - 1,
-                Jobs.card(rs),
+                card,
                 opening(rs, filters.combined),
                 text(rs, texts),
                 pay(rs, "pay"),
-                pay(rs, "stipend")),
+                pay(rs, "stipend"));
+        },
         args.toArray());
   }
 
