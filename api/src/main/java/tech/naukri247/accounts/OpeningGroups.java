@@ -31,11 +31,19 @@ final class OpeningGroups {
     if (pin) params.add(user);
     // Ranking and digest intersect these IDs with their own eligible rows.
     // For detail and browse, check publication and the account before counting.
-    String published =
-        where.isEmpty()
-            ? ""
-            : " CROSS JOIN LATERAL (SELECT * FROM jobs.published_jobs WHERE id=m.member_id LIMIT 1)"
-                + " published_jobs";
+    // 048 enforces the same visibility gates without building the card facts.
+    // Only a filtered browse needs the wider publication view.
+    String published = "";
+    if (!where.isEmpty()) {
+      String source =
+          where.equals(" WHERE " + Tracker.visibleJob("published_jobs.id"))
+              ? "id FROM jobs.published_job_dates"
+              : "* FROM jobs.published_jobs";
+      published =
+          " CROSS JOIN LATERAL (SELECT "
+              + source
+              + " WHERE id=m.member_id LIMIT 1) published_jobs";
+    }
     String sql =
         "SELECT member_id FROM unnest(?::bigint[]) WITH ORDINALITY m(member_id,ord)"
             + published

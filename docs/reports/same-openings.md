@@ -17,6 +17,8 @@
 
 The first paired run showed a 375.57 ms warm grouped detail despite one membership scan. The batch join left one publication barrier unrestricted. Use lateral ID equality for both visibility and the ten links. Keep membership IDs in publication order at refresh and apply tracker preference on every request. The previous warm sample medians were 6.70 ms single, 375.57 ms grouped, 2157.86 ms browse, 1414.44 ms ready and 2451.00 ms ordinary. See the core log for the paired controls.
 
+`663f64fbf754ad14d4eabfea262ba07c69f45072` · API [52963044844](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52963044844), core 163981825128. All 396 and packaged tests passed. Final formatting check required reflow of OpeningIndex.java SQL. Applied the artifact. The 500-member detail fell to 19.26 ms vs 0.96 ms and All jobs measured 2536.55 vs 2486.39 ms. Both still exceeded the overhead targets. Use the visibility gates of 048 published_job_dates for ID-only requests and keep the wider published_jobs view for additional browse predicates. Both For you paths met the target. Web 52963044829, crawler 52963044764 and all four connected browser jobs passed.
+
 ### Original implementation
 
 - Base `19ef7368`. Added a final comparison to the existing isolated Actions 100,000-job suite. After its original measurements, give 500 openings the same employer, title, place and stored description and measure four first pages per path. Keep the existing machine calibration and record the middle-pair median.

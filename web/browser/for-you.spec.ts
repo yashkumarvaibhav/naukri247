@@ -976,7 +976,9 @@ test("identical openings stay addressable in both lists and the saved catalog", 
         const current = page.locator('.cards .card[aria-current="page"]');
         await expect(current).toHaveAttribute("href", new RegExp("^/jobs/" + (id - 1) + "[?]"));
         await expect(page.locator("[data-outside-results]")).toHaveCount(0);
-        await expect(page.locator(".job-step-count")).toHaveText(/^[123] of 3$/);
+        const position = await current.evaluate(card =>
+          Array.from(document.querySelectorAll(".cards .card")).indexOf(card) + 1);
+        await expect(page.locator(".job-step-count")).toHaveText(position + " of 3");
         await shot(String(size));
         for (let n = 10; n < size; n += 10) {
           await page.locator("[data-more-openings]").click();
@@ -1026,8 +1028,11 @@ test("identical openings stay addressable in both lists and the saved catalog", 
       await expect(page.locator(`.card[href^="/jobs/${71021 + shift}?"]`)).toBeVisible();
       await expect(page.getByText(/3 jobs · 77 openings/)).toBeVisible();
       await shot("saved-copy");
-      await page.goto("/jobs/" + (71631 + shift));
+      await page.goto("/jobs/" + (71631 + shift) + "?from=%2Fjobs%3Fq%3DCopperline");
       await expect(page.getByRole("heading", { name: "63 identical openings" })).toBeVisible();
+      await expect(page.locator('.cards .card[aria-current="page"]')).toHaveAttribute("href",
+        new RegExp("^/jobs/" + (71630 + shift) + "[?]"));
+      await expect(page.locator("[data-outside-results]")).toHaveCount(0);
       await shot("saved-detail");
       // Only fail the next link batch. A concurrent panel prefetch can use the same URL.
       const detailUrl = "**/jobs/" + (71631 + shift);

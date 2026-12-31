@@ -10,7 +10,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** One immutable public ID index per API. Never cache eligibility, ordering or tracker state. */
+/** One immutable public ID index per API. Never cache account eligibility or tracker state. */
 final class OpeningIndex {
   private record Copy(Instant until, Instant refresh, Map<Long, List<Long>> members) {}
 
@@ -82,9 +82,9 @@ final class OpeningIndex {
           "SELECT group_id,id FROM jobs.published_openings CROSS JOIN unnest(members) m(member_id)"
               + " CROSS JOIN LATERAL (SELECT id,posting,date_value,discovery FROM "
               + Publication.PROJECTION
-              + " WHERE id=m.member_id LIMIT 1) d"
-              + " ORDER BY group_id,CASE WHEN posting IS NOT NULL THEN date_value END DESC NULLS LAST,"
-              + " (discovery AT TIME ZONE 'Asia/Kolkata')::date DESC,id",
+              + " WHERE id=m.member_id LIMIT 1) d ORDER BY group_id,CASE WHEN posting IS NOT NULL"
+              + " THEN date_value END DESC NULLS LAST, (discovery AT TIME ZONE"
+              + " 'Asia/Kolkata')::date DESC,id",
           rs -> {
             grouped.computeIfAbsent(rs.getLong(1), ignored -> new ArrayList<>()).add(rs.getLong(2));
           });
