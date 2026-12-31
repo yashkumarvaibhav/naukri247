@@ -180,3 +180,11 @@ This leaves the newly predicted labels and level intact. Publication still requi
 switch and all CR-6 checks, independently of the scoring settings.
 
 The profile catalog pins the full taxonomy document digest. The fit changes no taxonomy IDs.
+
+## City filters and crawler evidence
+
+CR-5 can fill a missing published city from an accepted posting's workplace field or title.
+The existing locations and city IDs carry these names. The crawler keeps the origin in
+`jobs.jobs.details.city_source`. A city alone does not establish country, work mode or
+remote eligibility. The India-employer fallback can still have `location_unknown` set
+after a city is filled. See [the crawler contract](../docs/SPEC.md).

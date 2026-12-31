@@ -251,6 +251,12 @@ Old reads retained raw dates. See [048 cutover results and limits](reports/posti
   `TestLevelParity` and `TestHiddenTechPublication` cover the fit, stored evidence and unchanged publication contract.
   `TestCompanyLadderCost/RoleRefresh/RoleTable40K` measures the full role and level pass and checks zero repeat writes for 20,000 ordinary and 20,000 unsure jobs. [Measured in Actions](reports/role-table.md#actions-measurements) on `e5dfa949` for the earlier fit.
 
+## City evidence · 2026-12-31
+
+| Requirement | Implementation | Evidence |
+|---|---|---|
+| CR-5, EX-A2 | `filter/city_text.go` uses complete fields and isolated title qualifiers. `store/{city_text,apply,city_backfill}.go` and `extract/details.go` keep provenance and search IDs separate from source identity and geographic decisions. `crawl/run.go` counts conflicts and foreign labels. | `TestCityText`, `TestCityEligibility`, `TestCityAbstentionCounts`, `TestCityTextStorage`, `TestBackfillCityText`, `TestLabeledBenchmark/city_cost`. [Sample review and stored jobs](reports/city-text.md) |
+
 ## Place scope · 2026-12-27
 
 | Requirement | Implementation | Evidence |
