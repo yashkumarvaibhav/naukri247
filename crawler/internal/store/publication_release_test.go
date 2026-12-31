@@ -30,7 +30,7 @@ func measurePostingDateUpgrade(t *testing.T) {
 				ANALYZE jobs.jobs,jobs.job_sources,jobs.ready_matching,jobs.job_search`, size))
 			requireWriterState(t, s, fmt.Sprintf(`SELECT count(*)=%d AND count(DISTINCT job_id)=%d
 				FROM jobs.job_sources`, size, size))
-			for _, file := range []string{"048_publication_dates.sql", "049_broad_confirmation.sql", "050_matching_lookup.sql", "051_identical_openings.sql"} {
+			for _, file := range []string{"048_publication_dates.sql", "049_broad_confirmation.sql", "050_matching_lookup.sql", "051_identical_openings.sql", "052_old_jobs.sql"} {
 				measureReleaseFile(t, s, size, file)
 				checkCutoverDates(t, s, 1, "2024-02-01 18:30Z", "2024-02-02")
 			}
@@ -38,6 +38,7 @@ func measurePostingDateUpgrade(t *testing.T) {
 				FROM jobs.published_job_dates`, size, size/4))
 			legacyInsert(t, s)
 			checkCutoverDates(t, s, size+1, "2024-02-01 18:30Z", "2024-02-02")
+			measureOldJobs(t, s)
 		})
 	}
 }

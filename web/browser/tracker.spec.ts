@@ -352,3 +352,38 @@ test.describe("connected tracker", () => {
     await expect(opener).toHaveCSS("outline-width", "2px");
   });
 });
+
+test("older saved and applied snapshots and coverage copy", async ({ page, request }, info) => {
+  test.skip(process.env.NAUKRI247_ACCOUNT_CI !== "1" || process.env.NAUKRI247_JOBS_DOWN === "1", "Needs the connected API");
+  const widths = info.project.name === "mobile-360" ? [360] : [768, 1280];
+  await isolatedSession(page, request, "older-" + widths[0]);
+  await update(page, "/api/tracker/jobs/9002", { action: "save" });
+  await update(page, "/api/tracker/jobs/9003", { action: "applied" });
+  await page.route("**/api/tracker", async route => {
+    const response = await route.fetch();
+    const rows = await response.json();
+    await route.fulfill({ response, json: rows.map((entry: object) => ({ ...entry, publication: null, oldPosting: true })) });
+  });
+  for (const theme of ["light", "dark"]) {
+    await page.context().addCookies([{ name: "naukri247_theme", value: theme, url: origin }]);
+    await page.goto("/tracker");
+    const notes = context(page).getByText("Not listed here any more");
+    await expect(notes).toHaveCount(2);
+    await expect(context(page)).not.toContainText("Closed on");
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const [i, status] of ["saved", "applied"].entries()) {
+        await notes.nth(i).scrollIntoViewIfNeeded();
+        await capture(page, info, "older-" + status, theme);
+      }
+    }
+    await page.goto("/coverage");
+    const method = page.locator(".coverage-method");
+    await expect(method).toContainText("We don’t list jobs posted more than a year ago.");
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      await method.scrollIntoViewIfNeeded();
+      await capture(page, info, "older-coverage", theme);
+    }
+  }
+});
