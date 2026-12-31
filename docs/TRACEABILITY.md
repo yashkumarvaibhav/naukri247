@@ -255,7 +255,7 @@ Old reads retained raw dates. See [048 cutover results and limits](reports/posti
 
 | Requirement | Implementation | Evidence |
 |---|---|---|
-| CR-5, EX-A2 | `filter/city_text.go` uses complete fields and isolated title qualifiers. `store/{city_text,apply,city_backfill}.go` and `extract/details.go` keep provenance and search IDs separate from source identity and geographic decisions. `crawl/run.go` counts conflicts and foreign labels. | `TestCityText`, `TestCityEligibility`, `TestCityAbstentionCounts`, `TestCityTextStorage`, `TestBackfillCityText`, `TestLabeledBenchmark/city_cost`. [Sample review and stored jobs](reports/city-text.md) |
+| CR-5, EX-A2 | `filter/city_text.go` uses leading place lists, clause checks and isolated title qualifiers. `store/{city_text,apply,city_backfill}.go` and `extract/details.go` keep provenance and search IDs separate from source identity and geographic decisions. `crawl/run.go` counts conflicts and foreign labels. | `TestCityText`, `TestCityFieldForms`, `TestCityTitleForms`, `TestCityEligibility`, `TestCityAbstentionCounts`, `TestCityTextStorage`, `TestBackfillCityText`, `TestLabeledBenchmark/city_cost`. [Sample review and stored jobs](reports/city-text.md) |
 
 ## Place scope · 2026-12-27
 

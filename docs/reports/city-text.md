@@ -7,6 +7,62 @@ Branch `task/city-text` starts at `19ef7368`. Synthetic tests came first in
 Final push checks are tracked by SHA in the handoff. No live reads, production writes,
 reruns, PR, merge or release.
 
+### Prefix parser follow-up
+
+Tests in `196641dd` precede parser `7f269ea0`. All original assertions remain.
+The parser reads the longest known component first, checks the rest of the
+clause for competing evidence, and compares repeated fields. Titles still
+require isolated components. The three implementation files city_address.go,
+city_fields.go and city_text.go went from 72 + 175 + 126 = 373 lines at
+`5189bd44` to 102 + 181 + 122 = 405. They were 395 lines with the inherited
+edits. The paired test file grew from 92 to 121. Removing the next-heading
+and office-note grammars simplified the decision, but the explicit cursor and
+conflict checks cost more lines.
+
+**Failure audit.** At `5189bd446f3899638d91514407a467835e209f00` in
+[52956522335, store-2](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52956522335/job/163958784882)
+TestPresenceCityPreservesPublication passed in 0.19 s. The earlier failure
+at line 216 is recorded below and was fixed by `7fe474f2`.
+[store-1](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52956522335/job/163958784957)
+failed TestCompanyLadderCost/RoleRefresh/HiddenTech. At hidden_tech_cost_test.go
+lines 203 and 209, counts took 212.453 and 210.699 ms against a 208.572 ms
+limit (188.572 ms baseline). Retrieved both job logs with
+`gh api repos/yashkumarvaibhav/naukri247/actions/jobs/<job-id>/logs`.
+No changes to storage, timing limits or tech rules.
+
+**Offline replay.** Before examining rows, assign the employer by joining the
+case-folded company words with single spaces and taking SHA-256 of UTF-8 as
+a big-endian integer modulo three. Zero is held out. Join dev-missed.jsonl
+by ID to dev.jsonl. For both revisions run one temporary external command
+built with `GOTOOLCHAIN=local GOPROXY=off go build -p 2 -o measure measure.go`
+(Go 1.27.3, temporary module copy, cached packages). It decodes each row,
+calls filter.CityText on title and text, and emits the set and reason.
+This measures parser output before structured-source or eligibility gates.
+Only aggregate held-out results were used until the parser was frozen.
+Older work had already seen this development corpus.
+
+| Partition | Employers | Jobs | Manual index filled, old → new | Supplemental exact sets, old → new | Other outputs, old → new |
+|---|---:|---:|---:|---:|---:|
+| Development | 156 | 978 | 303/303 → 303/303 | 37/44 → 40/44 | 13 → 13 |
+| Held out | 69 | 194 | 2/2 → 2/2 | 14/14 → 13/14 | 3 → 4 |
+
+The 305 manual decisions below have no expected city sets. Count only
+nonempty results there. The supplement has 58 positive sets (compare Delhi
+as Delhi NCR) and five explicit empty sets, all five correctly empty in
+development. The two indexes are disjoint. This yields 363 positive jobs,
+not the previously quoted 360. Combined coverage was 356/363 → 358/363.
+No wrong nonempty set among the explicit labels. Unindexed outputs are
+ungraded, so these numbers cannot establish precision on unseen employers.
+
+Development misses on lines 62, 223, 494 and 568 involve multiple job
+descriptions, virtual work or competing locations. The one final held-out
+review found a regression on line 651, a Pune field inside an India/hybrid
+qualifier. Line 658 newly yields Pune from a base or relocation requirement,
+consistent with the office context but absent from the index. Lines 982,
+1089 and 1164 yield Thrissur from titles in both versions and already name
+it in source metadata. No tuning from these cases. Independent employers,
+structured-source replay and the release-gated stored pass remain open.
+
 ## Manual review
 
 I read the public development file read-only. I grouped title endings and lines by

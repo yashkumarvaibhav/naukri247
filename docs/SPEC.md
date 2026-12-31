@@ -894,8 +894,12 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   **no location at all** from an India-based company are kept with `location_unknown = true` (see SF-6).
   **City fallback after acceptance.** For an already kept India posting (including the
   India-employer unknown-location fallback), with no source cities, remote scope or remote
-  work mode, use a complete job location field or explicit role-based statement, then an
-  isolated title qualifier. Normalize aliases and deduplicate all cities on a line. Reject
+  work mode, read the longest place prefix after a job location label or explicit
+  role statement, including inside flattened text or across a label/value line break.
+  Allow bounded address components, city lists, states, India and postal codes. Normalize
+  aliases and deduplicate cities. Ignore trailing prose only after checking the same
+  clause for a different city, foreign place or remote work. Check repeated fields
+  for agreement. Fall back to an isolated title qualifier. Reject
   unresolved alternatives, foreign labels, conflicting city sets and unrelated contexts.
   Record `details.city_source` as `source`, `text` or `title` for newly written non-remote city sets.
   Only canonical locations and search city IDs gain inferred names. They supply no scope,

@@ -183,7 +183,8 @@ The profile catalog pins the full taxonomy document digest. The fit changes no t
 
 ## City filters and crawler evidence
 
-CR-5 can fill a missing published city from an accepted posting's workplace field or title.
+CR-5 can fill a missing published city from an accepted posting's workplace field, explicit role statement or title.
+Several cities can come from one field even when the next heading shares its line.
 The existing locations and city IDs carry these names. The crawler keeps the origin in
 `jobs.jobs.details.city_source`. A city alone does not establish country, work mode or
 remote eligibility. The India-employer fallback can still have `location_unknown` set
