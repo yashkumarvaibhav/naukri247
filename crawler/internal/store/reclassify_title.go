@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"encoding/json"
-	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
@@ -47,10 +46,10 @@ func (s *Store) ReclassifyTitleOnly(ctx context.Context, dry bool) (int, error) 
 			return 0, err
 		}
 		text, err := readDescription(body)
-		if err != nil || strings.TrimSpace(text) != "" || extract.ExplicitInternalOnly(p.title, "") {
+		if err != nil || !filter.EmptyDescription(p.title, text) || extract.ExplicitInternalOnly(p.title, text) {
 			continue
 		}
-		p.decision = classifyStored(p.title, dept, team, cities, labels, nil, nil)
+		p.decision = classifyStored(p.title, dept, team, cities, labels, body, nil)
 		if p.decision.Reason == filter.MissingTitleReason {
 			changes = append(changes, p)
 		}

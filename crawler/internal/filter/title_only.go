@@ -1,6 +1,9 @@
 package filter
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 const MissingTitleReason = "technical_title_without_description"
 
@@ -110,4 +113,42 @@ func missingTitleRole(title, department string) string {
 		}
 	}
 	return ""
+}
+
+var descriptionWords = rx(`[\pL\pM\pN]+`)
+
+// EmptyDescription accepts only headings, placeholders and repeated title words.
+func EmptyDescription(title, text string) bool {
+	if text == "" {
+		return true
+	}
+	words := descriptionWords.FindAllString(strings.ToLower(text), -1)
+	titleWords := descriptionWords.FindAllString(strings.ToLower(title), -1)
+	for len(words) > 0 {
+		matched := false
+		for _, heading := range []string{
+			"area s of responsibility", "areas of responsibility", "area of responsibility",
+			"job description", "key deliverables", "preferred qualifications",
+			"general requirements", "n a",
+		} {
+			parts := strings.Fields(heading)
+			if len(words) >= len(parts) && slices.Equal(words[:len(parts)], parts) {
+				words = words[len(parts):]
+				matched = true
+				break
+			}
+		}
+		if matched {
+			continue
+		}
+		switch words[0] {
+		case "jd", "null", "na", "tbd", "responsibilities", "experience", "industry", "qualifications", "requirements":
+		default:
+			if !slices.Contains(titleWords, words[0]) {
+				return false
+			}
+		}
+		words = words[1:]
+	}
+	return true
 }
