@@ -47,3 +47,7 @@ A cut without a recognizable ending can escape detection.
   Reproduce via a crawler push on the task branch. Used `gh run watch 53051221863 --exit-status --interval 20`
   and `gh run view 53051221863 --json status,conclusion,headSha,jobs`.
   Local formatting and `git diff --check e13c2491` only. No live verification or release.
+- 6b115251d31db84053e25615ca27925cce85d75d · 53055619633 · crawler / crawl
+  164288154532 · TestMarksUpgradePartialBudget, marks_cache_test.go:153.
+  Pass 3 reread ID 1. A completed retry was mistaken for an unseen partial row.
+  b31e7e74 explicitly resolves it and f5f660b3 covers the transition.
