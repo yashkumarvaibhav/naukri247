@@ -48,7 +48,7 @@ func TestBrowseFortySites(t *testing.T) {
 	}
 	exec("INSERT INTO jobs.last_checked_backfill DEFAULT VALUES; ANALYZE jobs.jobs; ANALYZE jobs.job_sources")
 	durations := map[string][]time.Duration{}
-	for _, mode := range []string{"warm", "off", "on", "on", "off", "off", "on"} {
+	for round, mode := range []string{"warm", "off", "on", "on", "off", "off", "on"} {
 		action := "ENABLE"
 		if mode == "off" {
 			action = "DISABLE"
@@ -59,7 +59,13 @@ func TestBrowseFortySites(t *testing.T) {
 				EXECUTE format('ALTER TABLE %%s %s TRIGGER %%I',r.tbl,r.tgname);
 			END LOOP;
 		END $$`, action))
+		// Each site changes a title and advances every source across midnight.
+		// Keep control setup, including a fresh baseline, outside the timer.
+		exec("UPDATE jobs.job_sources SET last_seen_at=now()-interval '1 day'")
 		exec("DELETE FROM jobs.browse_state; SELECT jobs.prepare_browse()")
+		for i := range inputs {
+			inputs[i].Postings[0].Title = fmt.Sprintf("site%d engineer revision %d", i, round)
+		}
 		start := make(chan struct{})
 		done := make(chan error, len(inputs))
 		for _, in := range inputs {
@@ -67,7 +73,7 @@ func TestBrowseFortySites(t *testing.T) {
 				worker := &Store{pool: pool, dict: s.dict, skillID: s.skillID, hook: s.hook}
 				<-start
 				got, err := worker.ApplyBoard(ctx, in)
-				if err == nil && got.Unchanged != 50 {
+				if err == nil && (got.Unchanged != 49 || got.Updated != 1) {
 					err = fmt.Errorf("unexpected confirmation result %+v", got)
 				}
 				done <- err
@@ -81,6 +87,10 @@ func TestBrowseFortySites(t *testing.T) {
 			}
 		}
 		durations[mode] = append(durations[mode], time.Since(begin))
+		if mode == "on" {
+			requireWriterState(t, s, "SELECT count(*)=40 FROM jobs.browse_changes")
+			checkBrowseIDs(t, s)
+		}
 	}
 	for _, mode := range []string{"off", "on"} {
 		slices.Sort(durations[mode])

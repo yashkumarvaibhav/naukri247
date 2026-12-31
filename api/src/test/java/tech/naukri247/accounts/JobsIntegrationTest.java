@@ -1487,8 +1487,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         var pool = Executors.newVirtualThreadPerTaskExecutor()) {
       try {
         seedBrowse(c, 30);
-        s.executeUpdate(
-            "UPDATE jobs.jobs SET title='Quartz pair' WHERE id IN (300010,300020)");
+        s.executeUpdate("UPDATE jobs.jobs SET title='Quartz pair' WHERE id IN (300010,300020)");
         s.execute("SELECT jobs.prepare_browse()");
         a.openings.clear();
         var q = Jobs.query("quartz", null, null, null, null, null, null, null, null);
@@ -1540,7 +1539,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
     snapshot.setIsolationLevel(Connection.TRANSACTION_REPEATABLE_READ);
     var all = Jobs.query(null, null, null, null, null, null, null, null, null);
     var words =
-        Jobs.query("quartz", "software_it", "0", "3", "1", "early", List.of("internship"), null, null);
+        Jobs.query(
+            "quartz", "software_it", "0", "3", "1", "early", List.of("internship"), null, null);
     try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
         var s = c.createStatement();
         var pool = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -1560,11 +1560,14 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
                   work_mode,job_type,description,description_hash,content_hash,now(),now(),apply_url
                 FROM jobs.jobs WHERE id=300020
                 """,
-                "INSERT INTO jobs.job_moderation(job_id,hidden,reason) VALUES (300020,true,'test hide now')",
-                "UPDATE jobs.jobs SET posted_at=NULL,first_seen_at=now() WHERE id%3=1 AND id>300000",
+                "INSERT INTO jobs.job_moderation(job_id,hidden,reason) VALUES (300020,true,'test"
+                    + " hide now')",
+                "UPDATE jobs.jobs SET posted_at=NULL,first_seen_at=now() WHERE id%3=1 AND"
+                    + " id>300000",
                 "DELETE FROM jobs.jobs WHERE id IN (300020,300030)",
                 "SELECT jobs.prepare_browse()",
-                "UPDATE jobs.job_sources SET last_seen_at=now()-interval '30 days' WHERE job_id=300300")) {
+                "UPDATE jobs.job_sources SET last_seen_at=now()-interval '30 days' WHERE"
+                    + " job_id=300300")) {
           clock.advance(Duration.ofMinutes(1));
           try (var gate = SqlGate.after("SELECT complete FROM jobs.published_browse_status")) {
             var during =
@@ -1579,7 +1582,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
             gate.await(during);
             c.setAutoCommit(false);
             s.execute(change);
-            if (change.contains("INSERT INTO jobs.jobs")) JobSeed.confirmFixtures(c, 300300, 300300);
+            if (change.contains("INSERT INTO jobs.jobs"))
+              JobSeed.confirmFixtures(c, 300300, 300300);
             c.commit();
             c.setAutoCommit(true);
             gate.open();
@@ -1591,10 +1595,12 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
                   var first = reference.list(userId, all);
                   assertEquals(first, jobs.list(userId, all));
                   assertEquals(reference.list(userId, words), jobs.list(userId, words));
-                  var next = Jobs.query(null, null, null, null, null, null, null, first.next(), null);
+                  var next =
+                      Jobs.query(null, null, null, null, null, null, null, first.next(), null);
                   var second = reference.list(userId, next);
                   assertEquals(second, jobs.list(userId, next));
-                  var back = Jobs.query(null, null, null, null, null, null, null, null, second.prev());
+                  var back =
+                      Jobs.query(null, null, null, null, null, null, null, null, second.prev());
                   assertEquals(reference.list(userId, back), jobs.list(userId, back));
                 });
             assertEquals(4, prepared.seen(), change);
@@ -1699,9 +1705,9 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
                     s,
                     "SELECT count(*) FROM ("
                         + Publication.BROWSE_KEYS
-                        + ") k JOIN jobs.published_jobs j USING(id)"
-                        + " FULL JOIN jobs.published_browse_order b USING(id)"
-                        + " WHERE (k.id,k.publication_order,k.verified,k.discovered,j.domains,j.company)"
+                        + ") k JOIN jobs.published_jobs j USING(id) FULL JOIN"
+                        + " jobs.published_browse_order b USING(id) WHERE"
+                        + " (k.id,k.publication_order,k.verified,k.discovered,j.domains,j.company)"
                         + " IS DISTINCT FROM"
                         + " (b.id,b.publication_order,b.verified,b.discovered,b.domains,b.company)"),
                 change);

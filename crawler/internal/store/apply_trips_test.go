@@ -55,8 +55,9 @@ func TestBoardTrips(t *testing.T) {
 	measure := func(label string, want ApplyResult) {
 		t.Helper()
 		trips.Store(0)
+		start := time.Now()
 		got, err := worker.ApplyBoard(ctx, in)
-		t.Logf("board trips %s %d result %+v", label, trips.Load(), got)
+		t.Logf("board trips %s %d result %+v elapsed=%v", label, trips.Load(), got, time.Since(start))
 		limit := int64(15)
 		if label == "new" || label == "expired" {
 			limit = 40
