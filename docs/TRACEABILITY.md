@@ -3,6 +3,12 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Prepared All jobs order · 2027-01-01
+
+| Requirements | Implementation | Evidence |
+|---|---|---|
+| LJ-2, LJ-11, LJ-14, LJ-15, MA-6 | 056, store.PrepareBrowse after checkMatching, Jobs.listSnapshot and browsePage | JobsIntegrationTest.preparedOrderTracksEveryPublicationInput, preparedReadersKeepTheirSnapshotAcrossCrawlCommit, browseMatchesOrderedReferenceAcrossFiltersAndMissingBoundary, groupedBrowseMatchesPlainWindowsWithAndWithoutReadyRows, TestBrowseLateCommit, MatchingJobsIntegrationTest.broadReadyPublicationBudget, [SQL and results](reports/prepared-order.md) |
+
 ## Crawl startup · 2027-01-01
 
 `crawl.omitBlocked` reads staged and quarantine reasons in seed order with one

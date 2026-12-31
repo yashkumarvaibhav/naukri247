@@ -30,7 +30,7 @@ transaction finishes. One extra presence check and one build per scheduled run,
 zero client calls per job. No change to matching repair, scoring or its lock.
 The builder tries advisory key (247,56) without waiting. It deletes visible
 dirty markers **before** reading the public views, replaces the copy with
-DELETE and INSERT and writes the India day and row count, all in one transaction.
+DELETE and INSERT and writes the India day, creation threshold and row count, all in one transaction.
 A source writer inserts its own full transaction ID once with ON CONFLICT
 DO NOTHING. It never updates a shared counter. The builder cannot erase a
 marker committed after its DELETE snapshot, even if the transaction started
@@ -63,10 +63,10 @@ zero-row statements. The next read falls back until the next successful clean fi
 | jobs.publication_holds | Active marks, releases, automated age and second-judge decisions all invalidate. Policy settings and calibration affect visibility through the resulting hold writes. |
 | jobs.job_roles and jobs.hidden_tech | Eligible text, labels, best, lead, role removal and the global switch change resolved visibility and projected domains. Vector changes that clear a role fire the role trigger. |
 | jobs.legacy_job_dates and jobs.legacy_source_dates | Install, re-key, correct, retire or undo a mark. Live evidence takes precedence. The source table also invalidates conservatively. |
-| Creation-day votes and jobs.expired_creation_counts | All jobs, including hidden jobs, and applicable legacy marks vote. Crossing five votes can change peers at the same employer. Retained expiry votes also invalidate. |
+| Creation-day votes and jobs.expired_creation_counts | All jobs, including hidden jobs, and applicable legacy marks vote. Crossing five votes can change peers at the same employer. Retained expiry votes also invalidate. Reads compare the current threshold with the stored one. |
 | jobs.last_checked_backfill | Installing or removing the singleton changes every confirmation gate. |
 | apply_by and India midnight | Deadline edits mark jobs dirty. Read-time day equality expires the whole copy at midnight, including inclusive application deadlines, hidden-tech picks and confirmation cutoffs, even without writes. |
-| Prepared data | Any direct order-table DML or truncate removes the completion record. Missing state, wrong day, mismatched count or any dirty marker closes both public views to prepared reads. |
+| Prepared data | Any direct order-table DML or truncate removes the completion record. Missing state, missing original card or date access, wrong day, mismatched count or any dirty marker closes both public views to prepared reads. |
 | Account hides and tracked or saved openings | Never copied. app.job_actions and app.applications are read for the current person in the list statement. Description hash, normalized title and locations for identical openings remain with 051. |
 | Ready matching, apply link overrides, reports and alerts | None supplies a prepared card field. Ready status and missing IDs retain the existing behavior on fallback. |
 
@@ -127,3 +127,412 @@ with `permission denied to set parameter "naukri247.broad_candidates"`.
 Moved the custom option from CREATE FUNCTION to a transaction-local
 set_config during the build, restoring the caller's setting. Applied the
 Actions formatter output for Jobs.java.
+
+## Read-only psql examples
+
+Run the setup, then **one** matching block. Repeat the setup for another
+block. Use the API login. These are first pages for a synthetic user -1,
+experience 1 through 4, unknown off. The third and second blocks also work
+as controls after a fill. Use `\timing on` or prefix WITH with
+`EXPLAIN (ANALYZE, BUFFERS)` to measure without printing cards. Compare
+like-for-like with a warm 051 index by timing the page separately from setup.
+
+```sql
+BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+SET LOCAL jit = off;
+SELECT refreshed_at,
+       has_any_column_privilege(current_user,to_regclass('jobs.published_openings'),'SELECT'),
+       (SELECT revision FROM jobs.published_hold_revision)
+FROM jobs.catalog_status;
+SELECT coalesce(array_agg(id ORDER BY id),'{}') AS ids,
+       coalesce(array_agg(group_id ORDER BY id),'{}') AS families
+FROM (SELECT group_id,id FROM jobs.published_openings CROSS JOIN unnest(members) m(id)) g
+\gset
+-- Skip absent or ungranted probes on older installations.
+SELECT complete FROM jobs.published_browse_status;
+SELECT has_table_privilege(current_user,'jobs.published_matching_jobs','SELECT')
+  AND has_any_column_privilege(current_user,to_regclass('jobs.published_ready_matching_jobs'),'SELECT')
+  AND has_any_column_privilege(current_user,to_regclass('jobs.published_matching_status'),'SELECT')
+  AND to_regclass('jobs.ready_matching') IS NOT NULL;
+SELECT complete FROM jobs.published_matching_status;
+```
+
+Use prepared when the first complete flag is true and enabled. Otherwise
+use ready when enabled, installed and complete, ordinary in all other cases.
+The API probes ready only on fallback. The setup supplies the parallel 051
+arrays on a cold read. If 051 is unavailable use `\set ids '{}'` and
+`\set families '{}'` instead of its query. The SQL total is openings.
+Subtract excluded for cards. Drop a null page ID. Row 21 signals more.
+For a forward page insert `AND (publication_order,id) < (21790000000000000::bigint,12345)`
+before the page ORDER BY. For backward use > and ASC in both page and result,
+discard any 21st row then reverse. Replace the empty bigint array in page
+with the actual continuation exclusion IDs when applicable.
+
+For unfiltered requests keep the account exclusion alone in prepared.
+In both fallback blocks the unfiltered matches body is exactly
+`SELECT * FROM keys published_jobs WHERE NOT EXISTS (SELECT 1 FROM app.job_actions action WHERE action.user_id=-1 AND action.job_id=published_jobs.id)`.
+
+### Prepared
+
+```sql
+WITH matches AS MATERIALIZED (
+  SELECT id,publication_order,verified,discovered
+  FROM jobs.published_browse_order published_jobs
+  WHERE NOT EXISTS (SELECT 1 FROM app.job_actions action
+       WHERE action.user_id=-1 AND action.job_id=published_jobs.id)
+    AND (((experience_min IS NULL AND experience_max IS NULL) AND false)
+      OR (NOT (experience_min IS NULL AND experience_max IS NULL)
+        AND NOT (experience_min IS NOT NULL AND experience_max IS NOT NULL
+                 AND experience_min > experience_max)
+        AND COALESCE(experience_min,-32768) <= 4 AND 1 <= COALESCE(experience_max,32767)))
+), families AS MATERIALIZED (
+  SELECT array_agg(id ORDER BY EXISTS (
+    SELECT FROM app.applications a WHERE a.user_id=-1 AND a.job_id=m.id
+  ) DESC,verified DESC NULLS LAST,discovered DESC,id) AS members
+  FROM matches m JOIN unnest(:'ids'::bigint[],:'families'::bigint[]) g(id,family) USING(id)
+  GROUP BY family HAVING count(*)>1
+), omitted AS MATERIALIZED (
+  SELECT unnest(members[2:]) AS id FROM families
+), page AS MATERIALIZED (
+  SELECT id,publication_order FROM matches
+  WHERE id NOT IN (SELECT id FROM omitted)
+    AND id NOT IN (SELECT unnest('{}'::bigint[])) ORDER BY publication_order DESC, id DESC LIMIT 21
+)
+SELECT total,excluded,page.*,members,job.*
+FROM (SELECT count(*) AS total,(SELECT count(*) FROM omitted) AS excluded FROM matches) counts
+LEFT JOIN (
+  page LEFT JOIN families ON members[1]=page.id
+  CROSS JOIN LATERAL (
+    SELECT title,company,domains,locations,experience_min,experience_max,job_type,fresher_friendly,
+           posting,date_kind,date_source,date_value,date_period,date_precision,approximate,
+           discovery,use_discovery,fresher_reason,last_checked_at,fresher_tier
+    FROM jobs.published_browse_order WHERE id=page.id LIMIT 1
+  ) job
+) ON true WHERE (SELECT complete FROM jobs.published_browse_status)
+ORDER BY publication_order DESC, id DESC;
+ROLLBACK;
+```
+
+### Ready fallback
+
+```sql
+WITH keys AS MATERIALIZED (
+  SELECT unnest(d.ids) AS id,p.* FROM (
+  SELECT array_agg(id) AS ids,date_kind,date_source,date_value,date_period,date_precision,
+         approximate,first_seen_at,after_first_seen,creation_cluster,effective_posted_at,
+         posted_within_eligible,freshness_eligible,NULL::boolean AS newness_eligible
+  FROM jobs.published_job_dates
+  GROUP BY date_kind,date_source,date_value,date_period,date_precision,approximate,
+           first_seen_at,after_first_seen,creation_cluster,effective_posted_at,
+           posted_within_eligible,freshness_eligible
+) d CROSS JOIN LATERAL (
+SELECT publication_order,CASE WHEN posting IS NOT NULL THEN date_value END AS verified,
+       (discovery AT TIME ZONE 'Asia/Kolkata')::date AS discovered FROM (
+  SELECT id, date_kind, date_source, date_value, date_period, date_precision, approximate,
+         first_seen_at AS discovery, NOT accepted AS use_discovery,
+         CASE WHEN confirmed AND posted_within_eligible THEN effective_posted_at END AS posting,
+         confirmed AND newness_eligible AS can_notify,
+         CASE WHEN confirmed AND freshness_eligible THEN
+           20000000000000000 + (extract(epoch FROM effective_posted_at)*1000000)::bigint
+         ELSE 10000000000000000 + CASE WHEN accepted AND date_period IS NOT NULL
+           THEN rpad(replace(date_period,'-',''),8,'0')::bigint
+           ELSE extract(year FROM evidence_day)::bigint*10000
+              + extract(month FROM evidence_day)::bigint*100 + extract(day FROM evidence_day)::bigint
+           END
+         END AS publication_order
+  FROM (
+    SELECT checked.*,
+           accepted AND date_kind='posted' AND NOT approximate AND NOT creation_cluster
+             AND date_precision IN ('day','instant','unknown')
+             AND effective_posted_at IS NOT NULL AS confirmed,
+           CASE WHEN accepted THEN date_value ELSE seen_day END AS evidence_day
+    FROM (
+      SELECT facts.*,
+             (NOT after_first_seen AND date_kind IN ('posted','online_since')
+              AND date_source <> 'first_seen_at'
+              AND length(btrim(date_source)) BETWEEN 1 AND 256
+              AND (date_source='legacy.posted_at' OR date_source !~* '(^|[._:/ -])(last[_ -]?)?(date[_ -]?)?(updated|modified|edit|edited)([_ -]?(at|on|date|time|gmt))?($|[.+:/ -])')
+              AND CASE
+                WHEN date_precision IN ('year','month') THEN
+                  effective_posted_at IS NULL AND date_value IS NULL
+                  AND (approximate OR date_kind='posted')
+                  AND left(date_period,4) <> '0000'
+                  AND date_period <= to_char(seen_day,'YYYY-MM')
+                  AND CASE WHEN date_precision='year' THEN date_period ~ '^[0-9]{4}$'
+                           ELSE date_period ~ '^[0-9]{4}-(0[1-9]|1[0-2])$' END
+                WHEN approximate THEN date_precision IN ('day','week')
+                  AND effective_posted_at IS NULL AND date_value <= seen_day
+                WHEN date_kind='online_since' THEN
+                  date_precision IN ('instant','day') AND date_value <= seen_day
+                WHEN date_precision='day' THEN
+                  date_value=(effective_posted_at AT TIME ZONE 'UTC')::date AND date_value <= seen_day
+                ELSE date_precision IN ('instant','unknown') AND effective_posted_at <= first_seen_at
+                  AND date_value=(effective_posted_at AT TIME ZONE 'Asia/Kolkata')::date
+              END) IS TRUE AS accepted
+      FROM (
+        SELECT NULL::bigint AS id,date_kind,date_source,date_value,date_period,date_precision,approximate,
+               first_seen_at,after_first_seen,creation_cluster,effective_posted_at,
+               posted_within_eligible,freshness_eligible,newness_eligible,
+               (first_seen_at AT TIME ZONE 'Asia/Kolkata')::date AS seen_day
+
+      ) facts OFFSET 0
+    ) checked
+  ) evidence
+) dates OFFSET 0) p
+), matches AS MATERIALIZED (
+  SELECT k.* FROM keys k LEFT JOIN (
+    SELECT id, (NOT EXISTS (SELECT 1 FROM app.job_actions action
+       WHERE action.user_id=-1 AND action.job_id=published_jobs.id)
+    AND (((experience_min IS NULL AND experience_max IS NULL) AND false)
+      OR (NOT (experience_min IS NULL AND experience_max IS NULL)
+        AND NOT (experience_min IS NOT NULL AND experience_max IS NOT NULL
+                 AND experience_min > experience_max)
+        AND COALESCE(experience_min,-32768) <= 4 AND 1 <= COALESCE(experience_max,32767)))) IS TRUE AS keep,
+           experience_min IS NULL OR experience_max IS NULL AS uncertain
+    FROM jobs.published_ready_matching_jobs published_jobs OFFSET 0
+  ) r USING(id)
+  WHERE CASE WHEN r.id IS NULL OR r.uncertain THEN EXISTS (
+    SELECT FROM (SELECT * FROM jobs.published_jobs WHERE id=k.id LIMIT 1) published_jobs
+    WHERE NOT EXISTS (SELECT 1 FROM app.job_actions action
+       WHERE action.user_id=-1 AND action.job_id=published_jobs.id)
+    AND (((experience_min IS NULL AND experience_max IS NULL) AND false)
+      OR (NOT (experience_min IS NULL AND experience_max IS NULL)
+        AND NOT (experience_min IS NOT NULL AND experience_max IS NOT NULL
+                 AND experience_min > experience_max)
+        AND COALESCE(experience_min,-32768) <= 4 AND 1 <= COALESCE(experience_max,32767)))
+  ) ELSE r.keep END
+), families AS MATERIALIZED (
+  SELECT array_agg(id ORDER BY EXISTS (
+    SELECT FROM app.applications a WHERE a.user_id=-1 AND a.job_id=m.id
+  ) DESC,verified DESC NULLS LAST,discovered DESC,id) AS members
+  FROM matches m JOIN unnest(:'ids'::bigint[],:'families'::bigint[]) g(id,family) USING(id)
+  GROUP BY family HAVING count(*)>1
+), omitted AS MATERIALIZED (
+  SELECT unnest(members[2:]) AS id FROM families
+), page AS MATERIALIZED (
+  SELECT id,publication_order FROM matches
+  WHERE id NOT IN (SELECT id FROM omitted)
+    AND id NOT IN (SELECT unnest('{}'::bigint[])) ORDER BY publication_order DESC, id DESC LIMIT 21
+)
+SELECT total,excluded,page.*,members,job.*,evidence.*
+FROM (SELECT count(*) AS total,(SELECT count(*) FROM omitted) AS excluded FROM matches) counts
+LEFT JOIN (
+  page LEFT JOIN families ON members[1]=page.id
+  CROSS JOIN LATERAL (
+    SELECT title,company,domains,locations,experience_min,experience_max,job_type,
+           fresher_friendly,fresher_reason,last_checked_at,fresher_tier
+    FROM jobs.published_jobs WHERE id=page.id LIMIT 1
+  ) job
+  CROSS JOIN LATERAL (
+    SELECT posting,date_kind,date_source,date_value,date_period,date_precision,approximate,discovery,use_discovery FROM (
+  SELECT id, date_kind, date_source, date_value, date_period, date_precision, approximate,
+         first_seen_at AS discovery, NOT accepted AS use_discovery,
+         CASE WHEN confirmed AND posted_within_eligible THEN effective_posted_at END AS posting,
+         confirmed AND newness_eligible AS can_notify,
+         CASE WHEN confirmed AND freshness_eligible THEN
+           20000000000000000 + (extract(epoch FROM effective_posted_at)*1000000)::bigint
+         ELSE 10000000000000000 + CASE WHEN accepted AND date_period IS NOT NULL
+           THEN rpad(replace(date_period,'-',''),8,'0')::bigint
+           ELSE extract(year FROM evidence_day)::bigint*10000
+              + extract(month FROM evidence_day)::bigint*100 + extract(day FROM evidence_day)::bigint
+           END
+         END AS publication_order
+  FROM (
+    SELECT checked.*,
+           accepted AND date_kind='posted' AND NOT approximate AND NOT creation_cluster
+             AND date_precision IN ('day','instant','unknown')
+             AND effective_posted_at IS NOT NULL AS confirmed,
+           CASE WHEN accepted THEN date_value ELSE seen_day END AS evidence_day
+    FROM (
+      SELECT facts.*,
+             (NOT after_first_seen AND date_kind IN ('posted','online_since')
+              AND date_source <> 'first_seen_at'
+              AND length(btrim(date_source)) BETWEEN 1 AND 256
+              AND (date_source='legacy.posted_at' OR date_source !~* '(^|[._:/ -])(last[_ -]?)?(date[_ -]?)?(updated|modified|edit|edited)([_ -]?(at|on|date|time|gmt))?($|[.+:/ -])')
+              AND CASE
+                WHEN date_precision IN ('year','month') THEN
+                  effective_posted_at IS NULL AND date_value IS NULL
+                  AND (approximate OR date_kind='posted')
+                  AND left(date_period,4) <> '0000'
+                  AND date_period <= to_char(seen_day,'YYYY-MM')
+                  AND CASE WHEN date_precision='year' THEN date_period ~ '^[0-9]{4}$'
+                           ELSE date_period ~ '^[0-9]{4}-(0[1-9]|1[0-2])$' END
+                WHEN approximate THEN date_precision IN ('day','week')
+                  AND effective_posted_at IS NULL AND date_value <= seen_day
+                WHEN date_kind='online_since' THEN
+                  date_precision IN ('instant','day') AND date_value <= seen_day
+                WHEN date_precision='day' THEN
+                  date_value=(effective_posted_at AT TIME ZONE 'UTC')::date AND date_value <= seen_day
+                ELSE date_precision IN ('instant','unknown') AND effective_posted_at <= first_seen_at
+                  AND date_value=(effective_posted_at AT TIME ZONE 'Asia/Kolkata')::date
+              END) IS TRUE AS accepted
+      FROM (
+        SELECT id,date_kind,date_source,date_value,date_period,date_precision,approximate,
+               first_seen_at,after_first_seen,creation_cluster,effective_posted_at,
+               posted_within_eligible,freshness_eligible,newness_eligible,
+               (first_seen_at AT TIME ZONE 'Asia/Kolkata')::date AS seen_day
+        FROM jobs.published_job_dates
+      ) facts
+    ) checked
+  ) evidence
+) dates WHERE id=page.id LIMIT 1
+  ) evidence
+) ON true ORDER BY publication_order DESC, id DESC;
+ROLLBACK;
+```
+
+### Ordinary fallback
+
+```sql
+WITH keys AS MATERIALIZED (
+  SELECT unnest(d.ids) AS id,p.* FROM (
+  SELECT array_agg(id) AS ids,date_kind,date_source,date_value,date_period,date_precision,
+         approximate,first_seen_at,after_first_seen,creation_cluster,effective_posted_at,
+         posted_within_eligible,freshness_eligible,NULL::boolean AS newness_eligible
+  FROM jobs.published_job_dates
+  GROUP BY date_kind,date_source,date_value,date_period,date_precision,approximate,
+           first_seen_at,after_first_seen,creation_cluster,effective_posted_at,
+           posted_within_eligible,freshness_eligible
+) d CROSS JOIN LATERAL (
+SELECT publication_order,CASE WHEN posting IS NOT NULL THEN date_value END AS verified,
+       (discovery AT TIME ZONE 'Asia/Kolkata')::date AS discovered FROM (
+  SELECT id, date_kind, date_source, date_value, date_period, date_precision, approximate,
+         first_seen_at AS discovery, NOT accepted AS use_discovery,
+         CASE WHEN confirmed AND posted_within_eligible THEN effective_posted_at END AS posting,
+         confirmed AND newness_eligible AS can_notify,
+         CASE WHEN confirmed AND freshness_eligible THEN
+           20000000000000000 + (extract(epoch FROM effective_posted_at)*1000000)::bigint
+         ELSE 10000000000000000 + CASE WHEN accepted AND date_period IS NOT NULL
+           THEN rpad(replace(date_period,'-',''),8,'0')::bigint
+           ELSE extract(year FROM evidence_day)::bigint*10000
+              + extract(month FROM evidence_day)::bigint*100 + extract(day FROM evidence_day)::bigint
+           END
+         END AS publication_order
+  FROM (
+    SELECT checked.*,
+           accepted AND date_kind='posted' AND NOT approximate AND NOT creation_cluster
+             AND date_precision IN ('day','instant','unknown')
+             AND effective_posted_at IS NOT NULL AS confirmed,
+           CASE WHEN accepted THEN date_value ELSE seen_day END AS evidence_day
+    FROM (
+      SELECT facts.*,
+             (NOT after_first_seen AND date_kind IN ('posted','online_since')
+              AND date_source <> 'first_seen_at'
+              AND length(btrim(date_source)) BETWEEN 1 AND 256
+              AND (date_source='legacy.posted_at' OR date_source !~* '(^|[._:/ -])(last[_ -]?)?(date[_ -]?)?(updated|modified|edit|edited)([_ -]?(at|on|date|time|gmt))?($|[.+:/ -])')
+              AND CASE
+                WHEN date_precision IN ('year','month') THEN
+                  effective_posted_at IS NULL AND date_value IS NULL
+                  AND (approximate OR date_kind='posted')
+                  AND left(date_period,4) <> '0000'
+                  AND date_period <= to_char(seen_day,'YYYY-MM')
+                  AND CASE WHEN date_precision='year' THEN date_period ~ '^[0-9]{4}$'
+                           ELSE date_period ~ '^[0-9]{4}-(0[1-9]|1[0-2])$' END
+                WHEN approximate THEN date_precision IN ('day','week')
+                  AND effective_posted_at IS NULL AND date_value <= seen_day
+                WHEN date_kind='online_since' THEN
+                  date_precision IN ('instant','day') AND date_value <= seen_day
+                WHEN date_precision='day' THEN
+                  date_value=(effective_posted_at AT TIME ZONE 'UTC')::date AND date_value <= seen_day
+                ELSE date_precision IN ('instant','unknown') AND effective_posted_at <= first_seen_at
+                  AND date_value=(effective_posted_at AT TIME ZONE 'Asia/Kolkata')::date
+              END) IS TRUE AS accepted
+      FROM (
+        SELECT NULL::bigint AS id,date_kind,date_source,date_value,date_period,date_precision,approximate,
+               first_seen_at,after_first_seen,creation_cluster,effective_posted_at,
+               posted_within_eligible,freshness_eligible,newness_eligible,
+               (first_seen_at AT TIME ZONE 'Asia/Kolkata')::date AS seen_day
+
+      ) facts OFFSET 0
+    ) checked
+  ) evidence
+) dates OFFSET 0) p
+), matches AS MATERIALIZED (
+  WITH filtered AS MATERIALIZED (SELECT id FROM jobs.published_jobs
+    WHERE NOT EXISTS (SELECT 1 FROM app.job_actions action
+       WHERE action.user_id=-1 AND action.job_id=published_jobs.id)
+    AND (((experience_min IS NULL AND experience_max IS NULL) AND false)
+      OR (NOT (experience_min IS NULL AND experience_max IS NULL)
+        AND NOT (experience_min IS NOT NULL AND experience_max IS NOT NULL
+                 AND experience_min > experience_max)
+        AND COALESCE(experience_min,-32768) <= 4 AND 1 <= COALESCE(experience_max,32767))))
+  SELECT k.* FROM keys k JOIN filtered USING (id)
+), families AS MATERIALIZED (
+  SELECT array_agg(id ORDER BY EXISTS (
+    SELECT FROM app.applications a WHERE a.user_id=-1 AND a.job_id=m.id
+  ) DESC,verified DESC NULLS LAST,discovered DESC,id) AS members
+  FROM matches m JOIN unnest(:'ids'::bigint[],:'families'::bigint[]) g(id,family) USING(id)
+  GROUP BY family HAVING count(*)>1
+), omitted AS MATERIALIZED (
+  SELECT unnest(members[2:]) AS id FROM families
+), page AS MATERIALIZED (
+  SELECT id,publication_order FROM matches
+  WHERE id NOT IN (SELECT id FROM omitted)
+    AND id NOT IN (SELECT unnest('{}'::bigint[])) ORDER BY publication_order DESC, id DESC LIMIT 21
+)
+SELECT total,excluded,page.*,members,job.*,evidence.*
+FROM (SELECT count(*) AS total,(SELECT count(*) FROM omitted) AS excluded FROM matches) counts
+LEFT JOIN (
+  page LEFT JOIN families ON members[1]=page.id
+  CROSS JOIN LATERAL (
+    SELECT title,company,domains,locations,experience_min,experience_max,job_type,
+           fresher_friendly,fresher_reason,last_checked_at,fresher_tier
+    FROM jobs.published_jobs WHERE id=page.id LIMIT 1
+  ) job
+  CROSS JOIN LATERAL (
+    SELECT posting,date_kind,date_source,date_value,date_period,date_precision,approximate,discovery,use_discovery FROM (
+  SELECT id, date_kind, date_source, date_value, date_period, date_precision, approximate,
+         first_seen_at AS discovery, NOT accepted AS use_discovery,
+         CASE WHEN confirmed AND posted_within_eligible THEN effective_posted_at END AS posting,
+         confirmed AND newness_eligible AS can_notify,
+         CASE WHEN confirmed AND freshness_eligible THEN
+           20000000000000000 + (extract(epoch FROM effective_posted_at)*1000000)::bigint
+         ELSE 10000000000000000 + CASE WHEN accepted AND date_period IS NOT NULL
+           THEN rpad(replace(date_period,'-',''),8,'0')::bigint
+           ELSE extract(year FROM evidence_day)::bigint*10000
+              + extract(month FROM evidence_day)::bigint*100 + extract(day FROM evidence_day)::bigint
+           END
+         END AS publication_order
+  FROM (
+    SELECT checked.*,
+           accepted AND date_kind='posted' AND NOT approximate AND NOT creation_cluster
+             AND date_precision IN ('day','instant','unknown')
+             AND effective_posted_at IS NOT NULL AS confirmed,
+           CASE WHEN accepted THEN date_value ELSE seen_day END AS evidence_day
+    FROM (
+      SELECT facts.*,
+             (NOT after_first_seen AND date_kind IN ('posted','online_since')
+              AND date_source <> 'first_seen_at'
+              AND length(btrim(date_source)) BETWEEN 1 AND 256
+              AND (date_source='legacy.posted_at' OR date_source !~* '(^|[._:/ -])(last[_ -]?)?(date[_ -]?)?(updated|modified|edit|edited)([_ -]?(at|on|date|time|gmt))?($|[.+:/ -])')
+              AND CASE
+                WHEN date_precision IN ('year','month') THEN
+                  effective_posted_at IS NULL AND date_value IS NULL
+                  AND (approximate OR date_kind='posted')
+                  AND left(date_period,4) <> '0000'
+                  AND date_period <= to_char(seen_day,'YYYY-MM')
+                  AND CASE WHEN date_precision='year' THEN date_period ~ '^[0-9]{4}$'
+                           ELSE date_period ~ '^[0-9]{4}-(0[1-9]|1[0-2])$' END
+                WHEN approximate THEN date_precision IN ('day','week')
+                  AND effective_posted_at IS NULL AND date_value <= seen_day
+                WHEN date_kind='online_since' THEN
+                  date_precision IN ('instant','day') AND date_value <= seen_day
+                WHEN date_precision='day' THEN
+                  date_value=(effective_posted_at AT TIME ZONE 'UTC')::date AND date_value <= seen_day
+                ELSE date_precision IN ('instant','unknown') AND effective_posted_at <= first_seen_at
+                  AND date_value=(effective_posted_at AT TIME ZONE 'Asia/Kolkata')::date
+              END) IS TRUE AS accepted
+      FROM (
+        SELECT id,date_kind,date_source,date_value,date_period,date_precision,approximate,
+               first_seen_at,after_first_seen,creation_cluster,effective_posted_at,
+               posted_within_eligible,freshness_eligible,newness_eligible,
+               (first_seen_at AT TIME ZONE 'Asia/Kolkata')::date AS seen_day
+        FROM jobs.published_job_dates
+      ) facts
+    ) checked
+  ) evidence
+) dates WHERE id=page.id LIMIT 1
+  ) evidence
+) ON true ORDER BY publication_order DESC, id DESC;
+ROLLBACK;
+```

@@ -154,8 +154,18 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   The total counts all visible matches before the cursor restriction, even for an empty page.
   Read both in one statement. CI checks the three-second limit with 20,000 extra jobs for two words
   and separately for field, fresher tier and job type together.
-  Use the MA-6 ready switch, installation, grants and completeness check in the same
-  repeatable-read snapshot as LJ-15 membership, filtering, totals and page facts. The ready
+  Keep LJ-15 membership, source choice, filtering, totals and page facts in one
+  read-only repeatable-read snapshot. Optional 056 prepares public LJ-2 card fields
+  and LJ-14 order, verified and discovery keys after scheduled matching checks and
+  on `check-matching --apply`. The API uses these fields directly for both MA-6
+  modes when complete, enabled and current for the statement's India day.
+  Never store account choices in this projection. Invalidate on every change to
+  publication, legacy evidence, creation votes, confirmation or card inputs.
+  See [inputs and rollback](reports/prepared-order.md). Set `NAUKRI247_PREPARED_ORDER=off`
+  and restart to disable. Target less than 800 ms per prepared search including
+  count in the 100,000-job Actions fixture and 500 ms on the live catalogue.
+  If disabled, unavailable, incomplete or dirty, use the existing query with
+  the MA-6 ready switch, installation, grants and completeness check. The ready
   projection excludes past apply-by dates and can normalize years to unknown. Use LJ-2
   facts for missing published IDs and uncertain experience bounds when years matter.
   Without ready data, filter published jobs directly. Compute LJ-14 keys once independently
