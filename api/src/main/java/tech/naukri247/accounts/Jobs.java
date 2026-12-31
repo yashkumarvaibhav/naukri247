@@ -615,15 +615,16 @@ public class Jobs {
                 + COLUMNS.substring("id,".length())
                 + " FROM jobs.published_browse_order WHERE id=page.id LIMIT 1) job"
             : """
-          CROSS JOIN LATERAL (
-            SELECT title,company,domains,locations,experience_min,experience_max,job_type,
-                   fresher_friendly,fresher_reason,last_checked_at,fresher_tier
-            FROM jobs.published_jobs WHERE id=page.id LIMIT 1
-          ) job
-          CROSS JOIN LATERAL (
-            SELECT %s FROM %s WHERE id=page.id LIMIT 1
-          ) evidence
-              """.formatted(Publication.COLUMNS, Publication.PROJECTION);
+            CROSS JOIN LATERAL (
+              SELECT title,company,domains,locations,experience_min,experience_max,job_type,
+                     fresher_friendly,fresher_reason,last_checked_at,fresher_tier
+              FROM jobs.published_jobs WHERE id=page.id LIMIT 1
+            ) job
+            CROSS JOIN LATERAL (
+              SELECT %s FROM %s WHERE id=page.id LIMIT 1
+            ) evidence
+            """
+                .formatted(Publication.COLUMNS, Publication.PROJECTION);
     String sql =
         """
         WITH %s matches AS MATERIALIZED (

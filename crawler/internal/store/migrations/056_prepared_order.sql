@@ -46,11 +46,13 @@ REVOKE ALL ON jobs.published_browse_status, jobs.published_browse_order FROM PUB
 -- their original MVCC version. Concurrent source commits remain dirty.
 CREATE OR REPLACE FUNCTION jobs.prepare_browse() RETURNS boolean
 LANGUAGE plpgsql SET search_path=pg_catalog SET jit=off
-SET naukri247.broad_candidates='on' AS $$
+AS $$
 DECLARE
     built bigint;
+    prior_mode text := current_setting('naukri247.broad_candidates',true);
 BEGIN
     IF NOT pg_try_advisory_xact_lock(247,56) THEN RETURN false; END IF;
+    PERFORM set_config('naukri247.broad_candidates','on',true);
     DELETE FROM jobs.browse_dirty;
     DELETE FROM jobs.browse_order;
     -- Publication.PROJECTION and the three LJ-2 keys. Compare all IDs
@@ -125,6 +127,7 @@ BEGIN
            discovery,use_discovery
     FROM cards FULL JOIN dates USING(id);
     GET DIAGNOSTICS built = ROW_COUNT;
+    PERFORM set_config('naukri247.broad_candidates',coalesce(prior_mode,''),true);
     INSERT INTO jobs.browse_state(built_day,row_count)
     VALUES ((statement_timestamp() AT TIME ZONE 'Asia/Kolkata')::date,built);
     RETURN true;
