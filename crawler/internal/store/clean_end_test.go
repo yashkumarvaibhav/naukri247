@@ -78,3 +78,32 @@ func TestCareerMaterialize(t *testing.T) {
 		t.Fatal("cached body was rewritten")
 	}
 }
+
+func TestCareerBoundary(t *testing.T) {
+	for _, tail := range []string{
+		"Required documents\nName\nEmail\nPhone\nCover Letter",
+		"Tools\nFacebook\nInstagram\nTwitter",
+		"Employee testimonials\n“Working here includes paid leave.”\n— J. Example",
+		"© 2026 Example. Apply at careers@jobs.example.org",
+		"We use cookies for analytics. Apply before June 2.",
+		"Upload Resume (subject Java Developer)\nSubmit",
+		"Location\nExperience\nUpload CV\nSend by Friday",
+	} {
+		input := sampleDuties + "\n" + tail
+		if cleanCareerText(input) != input {
+			t.Errorf("lost evidence %q", tail)
+		}
+	}
+	for _, block := range []string{
+		"Application form\nName *\nEmail *\nExperience in yrs\nAttach CV\nSubmit",
+		"Privacy Overview\nThis site uses cookies to remember preferences.\nNecessary\nAlways Enabled\nAnalytics",
+		"Get in touch, let's discuss your requirements",
+		"Full Name *\nPhone *\nEmail *\nMessage *",
+		"Download for Mac Download for Windows\nDownload for iOS Download for Android",
+	} {
+		input := block + "\n" + sampleDuties + "\n" + block
+		if got := cleanCareerText(input); got != sampleDuties {
+			t.Errorf("unexpected boundary %q", got)
+		}
+	}
+}
