@@ -148,11 +148,18 @@ public class Jobs {
   }
 
   private final TransactionTemplate browse;
+  private final TransactionTemplate optionalBrowse;
+
+  @org.springframework.beans.factory.annotation.Value("${NAUKRI247_PREPARED_ORDER:on}")
+  private String preparedOrder;
+
   private final ObjectProvider<MatchingJobsRead> matching;
 
   Jobs(Accounts a, DataSource dataSource, ObjectProvider<MatchingJobsRead> matching) {
     this.matching = matching;
     browse = new TransactionTemplate(a.tx.getTransactionManager());
+    optionalBrowse = new TransactionTemplate(a.tx.getTransactionManager());
+    optionalBrowse.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
     browse.setReadOnly(true);
     browse.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     this.a = a;
@@ -550,7 +557,42 @@ public class Jobs {
                 + (q.before() != null
                     ? "before:" + q.before().text()
                     : "after:" + (q.after() == null ? "" : q.after().text())));
-    String matches = matches(matching.getObject().readyForScan(), q, where.toString(), args);
+    if ("on".equals(preparedOrder)) {
+      try {
+        var page =
+            optionalBrowse.execute(
+                status -> {
+                  if (!Boolean.TRUE.equals(
+                      read.queryForObject(
+                          "SELECT complete FROM jobs.published_browse_status", Boolean.class)))
+                    return null;
+                  return browsePage(
+                      user, q, where.toString(), new ArrayList<>(args), groups, scope, seen, true);
+                });
+        if (page != null) return page;
+      } catch (org.springframework.jdbc.BadSqlGrammarException
+          | org.springframework.dao.PermissionDeniedDataAccessException unavailable) {
+        // Optional 056 absent or grant not installed. Roll back just the probe.
+      }
+    }
+    return browsePage(user, q, where.toString(), args, groups, scope, seen, false);
+  }
+
+  private ListPage browsePage(
+      long user,
+      Query q,
+      String where,
+      List<Object> args,
+      Map<Long, List<Long>> groups,
+      String scope,
+      Set<Long> seen,
+      boolean prepared) {
+    String matches =
+        prepared
+            ? "SELECT id,publication_order,verified,discovered FROM jobs.published_browse_order"
+                + " published_jobs"
+                + where
+            : matches(matching.getObject().readyForScan(), q, where, args);
     args.add(user);
     args.add(OpeningGroups.ids(groups.keySet()));
     args.add(OpeningGroups.ids(groups.values().stream().map(List::getFirst).toList()));
@@ -567,11 +609,24 @@ public class Jobs {
     // A selective filter can make the planner rescan the entire date view per match.
     // Compute keys independently, then use equality on both views only for the window.
     // Anchor on the count so even an exhausted cursor returns the unpaged total.
+    String cards =
+        prepared
+            ? " CROSS JOIN LATERAL (SELECT "
+                + COLUMNS.substring("id,".length())
+                + " FROM jobs.published_browse_order WHERE id=page.id LIMIT 1) job"
+            : """
+          CROSS JOIN LATERAL (
+            SELECT title,company,domains,locations,experience_min,experience_max,job_type,
+                   fresher_friendly,fresher_reason,last_checked_at,fresher_tier
+            FROM jobs.published_jobs WHERE id=page.id LIMIT 1
+          ) job
+          CROSS JOIN LATERAL (
+            SELECT %s FROM %s WHERE id=page.id LIMIT 1
+          ) evidence
+              """.formatted(Publication.COLUMNS, Publication.PROJECTION);
     String sql =
         """
-        WITH keys AS MATERIALIZED (
-          %s
-        ), matches AS MATERIALIZED (
+        WITH %s matches AS MATERIALIZED (
           %s
         ), families AS MATERIALIZED (
           SELECT array_agg(id ORDER BY EXISTS (
@@ -586,36 +641,33 @@ public class Jobs {
           WHERE id NOT IN (SELECT id FROM omitted)
             AND id NOT IN (SELECT unnest(?::bigint[]))%s%s LIMIT %d
         )
-        SELECT total,excluded,page.*,members,job.*,evidence.*
+        SELECT total,excluded,page.*,members,job.*%s
         FROM (SELECT count(*) AS total,(SELECT count(*) FROM omitted) AS excluded FROM matches) counts
         LEFT JOIN (
           page LEFT JOIN families ON members[1]=page.id
-          CROSS JOIN LATERAL (
-            SELECT title,company,domains,locations,experience_min,experience_max,job_type,
-                   fresher_friendly,fresher_reason,last_checked_at,fresher_tier
-            FROM jobs.published_jobs WHERE id=page.id LIMIT 1
-          ) job
-          CROSS JOIN LATERAL (
-            SELECT %s FROM %s WHERE id=page.id LIMIT 1
-          ) evidence
-        ) ON true%s
+          %s
+        ) ON true%s%s
         """
             .formatted(
-                Publication.BROWSE_KEYS,
+                prepared ? "" : "keys AS MATERIALIZED (" + Publication.BROWSE_KEYS + "),",
                 matches,
                 keyset,
                 order,
                 PAGE + 1,
-                Publication.COLUMNS,
-                Publication.PROJECTION,
+                prepared ? "" : ",evidence.*",
+                cards,
+                prepared ? " WHERE (SELECT complete FROM jobs.published_browse_status)" : "",
                 order);
     return read.query(
         sql,
         rs -> {
           var rows = new ArrayList<Row>();
           var siblings = new HashMap<Long, List<Long>>();
-          long total = 0, excluded = 0;
-          while (rs.next()) {
+          // Even an empty page has a counts row. No row means midnight passed
+          // between the probe and this statement. Retry with the ordinary SQL.
+          if (!rs.next()) return null;
+          long total, excluded;
+          do {
             total = rs.getLong("total");
             excluded = rs.getLong("excluded");
             if (rs.getObject("id") == null) continue;
@@ -623,7 +675,7 @@ public class Jobs {
             Array members = rs.getArray("members");
             if (members != null)
               siblings.put(rs.getLong("id"), List.of((Long[]) members.getArray()));
-          }
+          } while (rs.next());
           return listPage(q, rows, total, excluded, siblings, scope, seen);
         },
         args.toArray());

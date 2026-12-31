@@ -2076,7 +2076,9 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     long preparation = System.nanoTime();
     s.execute("SELECT jobs.prepare_browse()");
     System.out.println("prepare 100k ms=" + (System.nanoTime() - preparation) / 1e6);
-    assertEquals(100_000, db.queryForObject("SELECT count(id) FROM jobs.published_browse_order", Integer.class));
+    assertEquals(
+        100_000,
+        db.queryForObject("SELECT count(id) FROM jobs.published_browse_order", Integer.class));
     accounts.openings.clear();
     matchingRead.configureReady("on");
     for (var query :

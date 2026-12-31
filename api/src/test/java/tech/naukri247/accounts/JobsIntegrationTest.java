@@ -1485,27 +1485,41 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         var s = c.createStatement()) {
       c.setAutoCommit(false);
       try {
-        s.execute("UPDATE jobs.jobs SET posted_at=first_seen_at-interval '1 day',date_fact=NULL WHERE id=9001");
+        s.execute(
+            "UPDATE jobs.jobs SET posted_at=first_seen_at-interval '1 day',date_fact=NULL WHERE"
+                + " id=9001");
         for (String change :
             List.of(
                 "UPDATE jobs.jobs SET first_seen_at=first_seen_at+interval '1 hour' WHERE id=9001",
-                "UPDATE jobs.companies SET name=name||' changed' WHERE id=(SELECT company_id FROM jobs.jobs WHERE id=9001)",
-                "INSERT INTO jobs.job_moderation(job_id,hidden,reason) VALUES (9001,true,'test change')",
+                "UPDATE jobs.companies SET name=name||' changed' WHERE id=(SELECT company_id FROM"
+                    + " jobs.jobs WHERE id=9001)",
+                "INSERT INTO jobs.job_moderation(job_id,hidden,reason) VALUES (9001,true,'test"
+                    + " change')",
                 "UPDATE jobs.job_moderation SET hidden=false WHERE job_id=9001",
-                "INSERT INTO jobs.publication_holds(job_id,reason,batch_id) VALUES (9001,'test','test')",
+                "INSERT INTO jobs.publication_holds(job_id,reason,batch_id) VALUES"
+                    + " (9001,'test','test')",
                 "DELETE FROM jobs.publication_holds WHERE job_id=9001",
-                "INSERT INTO jobs.board_quarantine(board_id,reason) SELECT board_id,'test change' FROM jobs.job_sources WHERE job_id=9001",
+                "INSERT INTO jobs.board_quarantine(board_id,reason) SELECT board_id,'test change'"
+                    + " FROM jobs.job_sources WHERE job_id=9001",
                 "DELETE FROM jobs.board_quarantine",
-                "UPDATE jobs.job_sources SET last_seen_at=now()-interval '10 days' WHERE job_id=9001",
-                "UPDATE jobs.boards SET platform='workday' WHERE id IN (SELECT board_id FROM jobs.job_sources WHERE job_id=9001)",
+                "UPDATE jobs.job_sources SET last_seen_at=now()-interval '10 days' WHERE"
+                    + " job_id=9001",
+                "UPDATE jobs.boards SET platform='workday' WHERE id IN (SELECT board_id FROM"
+                    + " jobs.job_sources WHERE job_id=9001)",
                 "DELETE FROM jobs.last_checked_backfill",
                 "INSERT INTO jobs.last_checked_backfill DEFAULT VALUES",
                 "UPDATE jobs.jobs SET apply_by=current_date-2 WHERE id=9001",
                 "UPDATE jobs.jobs SET apply_by=NULL WHERE id=9001",
-                "INSERT INTO jobs.legacy_source_dates SELECT id,board_id,source_job_id,now(),'{}' FROM jobs.job_sources WHERE job_id=9001",
-                "INSERT INTO jobs.legacy_job_dates SELECT id,company_id,posted_at,'{\"kind\":\"online_since\"}' FROM jobs.jobs WHERE id=9001",
-                "UPDATE jobs.jobs SET date_fact='{\"creation\":true,\"kind\":\"posted\",\"source\":\"createdAt\",\"precision\":\"instant\"}' WHERE id=9001",
-                "INSERT INTO jobs.expired_creation_counts SELECT company_id,(posted_at AT TIME ZONE 'Asia/Kolkata')::date,4 FROM jobs.jobs WHERE id=9001",
+                "INSERT INTO jobs.legacy_source_dates SELECT id,board_id,source_job_id,now(),'{}'"
+                    + " FROM jobs.job_sources WHERE job_id=9001",
+                "INSERT INTO jobs.legacy_job_dates SELECT"
+                    + " id,company_id,posted_at,'{\"kind\":\"online_since\"}' FROM jobs.jobs WHERE"
+                    + " id=9001",
+                "UPDATE jobs.jobs SET"
+                    + " date_fact='{\"creation\":true,\"kind\":\"posted\",\"source\":\"createdAt\",\"precision\":\"instant\"}'"
+                    + " WHERE id=9001",
+                "INSERT INTO jobs.expired_creation_counts SELECT company_id,(posted_at AT TIME ZONE"
+                    + " 'Asia/Kolkata')::date,4 FROM jobs.jobs WHERE id=9001",
                 "UPDATE jobs.jobs SET tech_unsure=true WHERE id=9001",
                 "UPDATE jobs.hidden_tech SET enabled=true",
                 """
@@ -1524,16 +1538,23 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
                 "DELETE FROM jobs.browse_state",
                 "DELETE FROM jobs.jobs WHERE id=9001")) {
           s.execute("SELECT jobs.prepare_browse()");
-          assertEquals(1, count(s, "SELECT count(*) FROM jobs.published_browse_status WHERE complete"));
+          assertEquals(
+              1, count(s, "SELECT count(*) FROM jobs.published_browse_status WHERE complete"));
           assertEquals(
               0,
-              count(s, "SELECT count(*) FROM (" + Publication.BROWSE_KEYS
-                  + ") k FULL JOIN jobs.published_browse_order b USING(id)"
-                  + " WHERE (k.id,k.publication_order,k.verified,k.discovered)"
-                  + " IS DISTINCT FROM (b.id,b.publication_order,b.verified,b.discovered)"));
+              count(
+                  s,
+                  "SELECT count(*) FROM ("
+                      + Publication.BROWSE_KEYS
+                      + ") k FULL JOIN jobs.published_browse_order b USING(id)"
+                      + " WHERE (k.id,k.publication_order,k.verified,k.discovered)"
+                      + " IS DISTINCT FROM (b.id,b.publication_order,b.verified,b.discovered)"));
           s.execute(change);
           assertEquals(0, count(s, "SELECT count(*) FROM jobs.published_browse_order"), change);
-          assertEquals(0, count(s, "SELECT count(*) FROM jobs.published_browse_status WHERE complete"), change);
+          assertEquals(
+              0,
+              count(s, "SELECT count(*) FROM jobs.published_browse_status WHERE complete"),
+              change);
         }
       } finally {
         c.rollback();
