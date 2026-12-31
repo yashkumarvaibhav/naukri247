@@ -28,6 +28,8 @@ public class FakeProviders implements AutoCloseable {
   volatile String readJit;
   volatile String seedStatistics;
   volatile Runnable isolate;
+  volatile java.util.function.Consumer<String> openings;
+  volatile boolean savedOpenings;
   volatile java.util.function.Supplier<String> ownerSession;
   volatile java.util.function.Consumer<Boolean> catalogFreshness = populated -> {};
   volatile java.util.function.LongConsumer advance = seconds -> {};
@@ -204,6 +206,16 @@ public class FakeProviders implements AutoCloseable {
               reply(e, 200, JSONObjectUtils.toJSONString(Map.of("token", token)));
             } catch (RuntimeException ex) {
               reply(e, 500, "{\"code\":\"fixture_failed\"}");
+            }
+          });
+      server.createContext(
+          "/same-openings",
+          e -> {
+            try {
+              openings.accept(params(e.getRequestURI().getRawQuery()).get("state"));
+              reply(e, 200, "{}");
+            } catch (RuntimeException ex) {
+              reply(e, 500, "{}");
             }
           });
       server.createContext(

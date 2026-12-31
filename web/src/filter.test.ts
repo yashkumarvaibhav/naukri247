@@ -242,3 +242,19 @@ test("city search accepts new locations from the feed", () => {
     assert.equal(queryJobs([job], emptyQuery({ text })).total, 1);
   }
 });
+
+test("saved copies group after filtering and before the page boundary", () => {
+  const job = fixture.jobs[0]!;
+  const rows = [1, 2, 3].map(i => ({ ...job, id: String(i), experienceMin: i, experienceMax: i,
+    group: "1", openingRank: i }));
+  rows.push({ ...rows[0]!, id: "4", group: "4" });
+  const first = queryJobs(rows, emptyQuery(), 1);
+  const second = queryJobs(rows, emptyQuery({ page: 2 }), 1);
+  assert.equal(first.total, 2);
+  assert.equal(first.openingTotal, 4);
+  assert.equal(second.jobs[0]!.id, "1");
+  assert.equal(second.jobs[0]!.openingCount, 3);
+  assert.equal(queryJobs(rows, emptyQuery({ min: 2 })).jobs[0]!.id, "2");
+  assert.equal(queryJobs(rows, emptyQuery(), 2, new Set(["3"])).jobs[1]!.id, "3");
+  assert.equal(queryJobs(rows.slice(2), emptyQuery()).jobs[1]!.openingCount, undefined);
+});

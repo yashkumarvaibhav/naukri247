@@ -76,6 +76,7 @@ final class OutageCatalog {
       "SELECT revision FROM jobs.published_hold_revision";
   private static final String PUBLICATION_FENCE = "publication-fence";
 
+  private final PlatformTransactionManager manager;
   private final JdbcTemplate sql;
   private final TransactionTemplate read;
   private final TransactionTemplate revisionRead;
@@ -90,6 +91,8 @@ final class OutageCatalog {
       String digest,
       byte[] payload,
       Map<Long, Instant> confirmations,
+      byte[] datePayload,
+      String dateDigest,
       byte[] legacyPayload,
       String legacyDigest) {}
 
@@ -106,13 +109,20 @@ final class OutageCatalog {
       List<String> locations,
       Integer experienceMin,
       Integer experienceMax,
-      String lastCheckedAt) {}
+      String lastCheckedAt,
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+          String group,
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+          Integer openingRank) {}
 
   OutageCatalog(
       DataSource dataSource,
       PlatformTransactionManager manager,
       @Value("${NAUKRI247_OUTAGE_CATALOG_ENABLED:false}") boolean enabled,
       @Value("${STATE_DIRECTORY:/var/lib/naukri247-outage-catalog}") String stateDirectory) {
+    this.manager = manager;
     this.enabled = enabled;
     directory = Path.of(stateDirectory);
     sql = new JdbcTemplate(dataSource);
@@ -188,7 +198,13 @@ final class OutageCatalog {
             && !upgrade)) return null;
     if (refreshedAt.isAfter(Instant.now())) throw new IllegalArgumentException("future refresh");
 
-    try (var stream = sql.queryForStream(EXPORT_SQL, (rs, row) -> savedJob(rs), MAX_JOBS + 1)) {
+    // Export only on a new revision, with membership from this repeatable-read snapshot.
+    var groups =
+        new OpeningIndex(java.time.Clock.systemUTC(), manager).load(sql, null, null, "", List.of());
+    // File-local labels never disclose a sibling outside the bounded export.
+    var labels = new HashMap<Long, String>();
+    try (var stream =
+        sql.queryForStream(EXPORT_SQL, (rs, row) -> savedJob(rs, groups, labels), MAX_JOBS + 1)) {
       return new Export(
           bounded(stream.iterator(), Instant.now(), refreshedAt, MAX_JOBS, MAX_BYTES), revision);
     }
@@ -248,11 +264,17 @@ final class OutageCatalog {
     return body.toByteArray();
   }
 
-  private static SavedJob savedJob(ResultSet row) throws SQLException {
+  private static SavedJob savedJob(ResultSet row, OpeningGroups groups, Map<Long, String> labels)
+      throws SQLException {
     long id = row.getLong("id");
     List<String> domains = Jobs.domains(row.getArray("domains"));
     Instant checked = timestamp(row, "last_checked_at");
     Instant posted = timestamp(row, "posting");
+    String label =
+        groups.members(id).size() < 2
+            ? null
+            : labels.computeIfAbsent(
+                groups.family(id), ignored -> Integer.toString(labels.size() + 1));
     return new SavedJob(
         Long.toString(id),
         catalogText(row.getString("title"), 300, "Untitled role"),
@@ -264,7 +286,9 @@ final class OutageCatalog {
         catalogLocations(row.getArray("locations")),
         Jobs.year(row.getObject("experience_min", Integer.class)),
         Jobs.year(row.getObject("experience_max", Integer.class)),
-        checked == null ? null : checked.toString());
+        checked == null ? null : checked.toString(),
+        label,
+        label == null ? null : groups.rank(id));
   }
 
   private static String trimCatalogText(String value) {
@@ -478,7 +502,13 @@ final class OutageCatalog {
     var confirmations = new HashMap<Long, Instant>();
     for (JsonNode row : rows) {
       if (!row.isObject()
-          || row.size() != (row.has("publication") ? 11 : 10)
+          || row.size() != (row.has("publication") ? 11 : 10) + (row.has("group") ? 2 : 0)
+          || (row.has("group")
+              && (!row.has("publication")
+                  || !row.path("group").isTextual()
+                  || !ID.matcher(row.path("group").asText()).matches()
+                  || !row.path("openingRank").isInt()
+                  || row.path("openingRank").asInt() < 1))
           || !ID.matcher(row.path("id").asText()).matches()
           || !row.path("id").isTextual()
           || !validText(row.path("title"), 300)
@@ -510,6 +540,15 @@ final class OutageCatalog {
     }
     // Old Workers reject additional row keys. Derive their representation only after
     // validating the complete fenced payload, and cache it with that same digest.
+    boolean grouped = false;
+    for (JsonNode row : rows) {
+      if (row.has("group")) {
+        ((tools.jackson.databind.node.ObjectNode) row).remove("group");
+        ((tools.jackson.databind.node.ObjectNode) row).remove("openingRank");
+        grouped = true;
+      }
+    }
+    byte[] dates = grouped ? JSON.writeValueAsBytes(root) : bytes;
     boolean extended = false;
     for (JsonNode row : rows) {
       if (row.has("publication")) {
@@ -523,6 +562,8 @@ final class OutageCatalog {
         digest,
         bytes,
         Collections.unmodifiableMap(confirmations),
+        dates,
+        grouped ? digest(dates) : digest,
         legacy,
         extended ? digest(legacy) : digest);
   }

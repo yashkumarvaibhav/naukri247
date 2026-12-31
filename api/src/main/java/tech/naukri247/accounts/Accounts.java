@@ -49,6 +49,7 @@ public class Accounts {
           "team",
           "oauth",
           "callback");
+  final OpeningIndex openings;
   final JdbcTemplate db;
   final TransactionTemplate tx;
   final Clock clock;
@@ -63,6 +64,7 @@ public class Accounts {
       Crypto crypto,
       EmailSender sender,
       Environment environment) {
+    openings = new OpeningIndex(clock, tx.getTransactionManager());
     this.db = db;
     this.tx = tx;
     this.clock = clock;

@@ -38,6 +38,7 @@ export interface ListView {
   jobs: PreviewJob[];
   matches?: ReadonlyMap<string, BrowseMatch>;
   total: number;
+  openingTotal?: number;
   page: number;
   pageCount: number;
   problem: QueryProblem;
@@ -230,6 +231,7 @@ function jobCard(job: PreviewJob, href: string, selected: boolean, match?: Brows
     <p class="meta">${escapeHtml(job.company)}</p>
     <h2>${escapeHtml(job.title)}</h2>
     <p class="meta">${escapeHtml(locationLabel(job))}${years} · ${publicationHtml(date)}</p>
+    ${job.openingCount && job.openingCount > 1 ? `<p class="meta opening-count">${formatCount(job.openingCount)} openings</p>` : ""}
     ${lastCheckedNote(job)}
     <div class="chips">${score}${chips}</div>
     ${notes}
@@ -342,12 +344,16 @@ function listState(query: JobQuery, view: ListView): string {
 function showing(view: ListView): string {
   if (view.problem !== "none") return "";
   if (view.total === 0) return `<p class="meta">0 jobs</p>`;
+  const total = view.openingTotal && view.openingTotal > view.total
+    ? `${formatCount(view.total)} ${view.total === 1 ? "job" : "jobs"} · ${formatCount(view.openingTotal)} openings`
+    : formatCount(view.total);
+  if (view.jobs.length === 0 && view.openingTotal) return `<p class="meta">${total}</p>`;
   if (view.jobs.length === 0) {
     return `<p class="meta">0 jobs on this page. ${formatCount(view.total)} jobs match.</p>`;
   }
   const start = (view.page - 1) * PAGE_SIZE + 1;
   const end = Math.min(view.total, start + view.jobs.length - 1);
-  return `<p class="meta">Showing ${formatCount(Math.min(start, end))}–${formatCount(end)} of ${formatCount(view.total)}</p>`;
+  return `<p class="meta">Showing ${formatCount(Math.min(start, end))}–${formatCount(end)} of ${total}</p>`;
 }
 
 function pager(view: ListView): string {
@@ -372,6 +378,7 @@ export function renderWaitingFrame(chrome: Chrome, google = false): string {
 export interface OpenJob {
   panel: string;
   selectedId: string;
+  openingIds?: string[];
   documentTitle: string;
 }
 
@@ -379,8 +386,10 @@ export function renderJobs(query: JobQuery, view: ListView, chrome: Chrome, open
   const listHref = jobsHref(query, { page: view.page });
   const panel = open?.panel ?? "";
   const session = view.live && chrome.account ? chrome.jobsSession : undefined;
+  const selected = view.jobs.find(job => job.id === open?.selectedId)
+    ?? view.jobs.find(job => open?.openingIds?.includes(job.id));
   const cards = view.jobs
-    .map((job) => jobCard(job, `/jobs/${job.id}?from=${encodeURIComponent(listHref)}`, job.id === open?.selectedId, session ? view.matches?.get(job.id) : undefined))
+    .map((job) => jobCard(job, `/jobs/${job.id}?from=${encodeURIComponent(listHref)}`, job === selected, session ? view.matches?.get(job.id) : undefined))
     .join("");
   const notes = [
     query.unrecognizedField ? "That field isn't in this list. Showing all jobs." : "",
@@ -595,7 +604,25 @@ function jobPanelHead(job: PreviewJob | null, back: string, origin: string, appl
 }
 
 /** The signed-in job. Title and company lead; Apply sits with them. Share uses the canonical site URL. */
-export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: string, savedAt: string | null = null, partial = false): string {
+function openingLinks(job: PreviewJob, offset: number): string {
+  const count = job.openingCount;
+  if (!count || count < 2 || !job.openings?.length) return "";
+  const items = job.openings.map((item, index) => {
+    const url = employerApplyUrl(item.applyUrl);
+    const label = "Opening " + formatCount(offset + index + 1);
+    const link = url
+      ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" aria-label="Apply for ${label.toLowerCase()} (opens in a new tab)">${label} ↗</a>`
+      : `<span>${label} · Link unavailable</span>`;
+    return `<li data-opening="${escapeHtml(item.id)}">${link}<span class="meta">${publicationHtml(displayPublication(item))}</span></li>`;
+  }).join("");
+  const end = offset + job.openings.length;
+  const more = end < count ? `<button type="button" class="btn tiny" data-more-openings="${end}">Show more</button>` : "";
+  return `<section class="identical-openings" aria-labelledby="opening-title">
+    <h2 id="opening-title">${formatCount(count)} identical openings</h2>
+    <ul>${items}</ul>${more}<span role="status" class="meta"></span></section>`;
+}
+
+export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: string, savedAt: string | null = null, partial = false, openingOffset = 0): string {
   const apply = employerApplyUrl(job.applyUrl);
   const applyBlock = apply === null
     ? `<p class="apply-missing">This preview doesn't have a verified employer link for this job.</p>`
@@ -617,7 +644,7 @@ export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: 
     about = `<section class="description" aria-labelledby="about-job"><h2 id="about-job">About the job</h2>${body === "" ? `<p class="meta">This posting has no description here. The company site has the details.</p>` : body}${rest}</section>`;
   }
   const saved = savedAt === null ? "" : `<p class="notice" role="status">${escapeHtml(savedNotice(savedAt, Date.now(), partial))}</p>`;
-  return `<aside id="job-panel" class="job-panel" role="dialog" aria-modal="false" aria-labelledby="job-panel-title" tabindex="-1" data-job-id="${escapeHtml(job.id)}" data-document-title="${escapeHtml(jobDocumentTitle(job))}">
+  return `<aside id="job-panel" class="job-panel" role="dialog" aria-modal="false" aria-labelledby="job-panel-title" tabindex="-1" data-job-id="${escapeHtml(job.id)}"${job.openingIds ? ` data-opening-ids="${escapeHtml(job.openingIds.join(" "))}"` : ""} data-document-title="${escapeHtml(jobDocumentTitle(job))}">
     ${jobPanelHead(job, back, origin, applyBlock)}
     <div class="job-panel-scroll">
       ${saved}
@@ -633,6 +660,7 @@ export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: 
       </section>
       <article class="detail">
         ${facts ? `<dl class="job-facts">${facts}</dl>` : ""}
+        ${openingLinks(job, openingOffset)}
         ${about}
       </article>
       ${jobReportForm(job.id)}

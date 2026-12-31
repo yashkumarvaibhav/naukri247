@@ -89,6 +89,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
 
   @BeforeEach
   void resetClock() {
+    accounts.openings.clear();
     clock.reset();
   }
 
@@ -107,6 +108,186 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
               + " domain='syntheticmatchingcompany.example')");
       s.executeUpdate("DELETE FROM jobs.companies WHERE domain='syntheticmatchingcompany.example'");
     }
+  }
+
+  @Autowired Tracker tracker;
+
+  private Jobs.ListPage apprentices(User user, String after) {
+    return jobs.list(user.id, Jobs.query(COMPANY, null, null, null, null, null, null, after, null));
+  }
+
+  @Test
+  void identityAndActionsBelongToRealOpenings() throws Exception {
+    var one = user(true);
+    var two = user(true);
+    save(one, 0, "Go");
+    save(two, 0, "Go");
+    try (var c = crawler()) {
+      for (int i = 1; i <= 8; i++) job(c, 100000 + i, "Pune", 1, 2, STACK);
+    }
+    crawlerSql(
+        """
+        UPDATE jobs.jobs j SET description=b.description,description_hash=b.description_hash,
+          locations=CASE j.id WHEN 100002 THEN ARRAY['Mumbai','Pune','Pune']
+            WHEN 100004 THEN ARRAY['Delhi'] ELSE ARRAY['Pune','Mumbai'] END,
+          title=CASE j.id WHEN 100002 THEN 'SYNTHETIC - engineer'
+            WHEN 100005 THEN 'Synthetic engineer II' ELSE j.title END
+        FROM jobs.jobs b WHERE b.id=100001 AND j.id BETWEEN 100001 AND 100005
+        """);
+    crawlerSql("UPDATE jobs.jobs SET description='' WHERE id IN (100007,100008)");
+    String everywhere = "\"locations\":[],\"remoteIndia\":false";
+    // An API-first upgrade still serves every individual row until 051 arrives.
+    crawlerSql("ALTER VIEW jobs.published_openings RENAME TO pending_openings");
+    try {
+      assertEquals(8, apprentices(one, null).total());
+      assertFalse(jobs.job(one.id, "100003").containsKey("openings"));
+      assertEquals(8, slugs(page(one, search(everywhere, null))).size());
+    } finally {
+      crawlerSql("ALTER VIEW jobs.pending_openings RENAME TO published_openings");
+    }
+    clock.advance(Duration.ofMinutes(6));
+    assertEquals(6, apprentices(one, "123_99").total());
+    assertEquals(8, apprentices(one, null).openingTotal());
+    var detail = jobs.job(one.id, "100003");
+    assertEquals("https://example.test/jobs/100003", detail.get("applyUrl"));
+    assertEquals(3, ((List<?>) detail.get("openings")).size());
+    tracker.act(one.token, "100002", Profiles.JSON.readTree("{\"action\":\"save\"}"));
+    tracker.act(two.token, "100003", Profiles.JSON.readTree("{\"action\":\"applied\"}"));
+    for (var person : List.of(one, two)) {
+      String selected = person == one ? "100002" : "100003";
+      var card =
+          apprentices(person, null).rows().stream()
+              .map(Jobs.Row::json)
+              .filter(row -> row.containsKey("openingCount"))
+              .findFirst()
+              .orElseThrow();
+      assertEquals(selected, card.get("slug"));
+      assertEquals(3, card.get("openingCount"));
+      var ranked = page(person, search(everywhere, null));
+      assertEquals(6, ((Number) ranked.get("snapshotCount")).intValue());
+      assertTrue(slugs(ranked).contains(selected));
+    }
+    tracker.act(one.token, "100002", Profiles.JSON.readTree("{\"action\":\"hide\"}"));
+    assertEquals(7, apprentices(one, null).openingTotal());
+    assertEquals(8, apprentices(two, null).openingTotal());
+    assertEquals(2, ((List<?>) jobs.job(one.id, "100003").get("openings")).size());
+    assertEquals(3, ((List<?>) jobs.job(two.id, "100003").get("openings")).size());
+  }
+
+  @Test
+  void oneRefreshWhileReadersUseOnlySurvivingMembers() throws Exception {
+    var person = user(true);
+    try (var c = crawler()) {
+      for (int i = 1; i <= 4; i++) job(c, 100000 + i, "Pune", 1, 2, STACK);
+    }
+    crawlerSql(
+        """
+        UPDATE jobs.jobs j SET description=b.description,description_hash=b.description_hash
+        FROM jobs.jobs b WHERE b.id=100001 AND j.id IN (100002,100003)
+        """);
+    assertEquals(3, jobs.job(person.id, "100001").get("openingCount"));
+    crawlerSql("DELETE FROM jobs.jobs WHERE id=100002");
+    assertEquals(2, jobs.job(person.id, "100001").get("openingCount"));
+    crawlerSql(
+        """
+        UPDATE jobs.jobs j SET description=b.description,description_hash=b.description_hash
+        FROM jobs.jobs b WHERE b.id=100001 AND j.id=100004
+        """);
+    crawlerSql(
+        """
+        INSERT INTO jobs.crawl_runs(started_at,finished_at,catalog_refreshed_at,notes)
+        VALUES(now(),now(),now()+interval '1 day','openings-refresh')
+        """);
+    try (var executor = Executors.newVirtualThreadPerTaskExecutor();
+        var gate = SqlGate.before("FROM jobs.published_openings", 1)) {
+      var first = executor.submit(() -> jobs.job(person.id, "100001"));
+      gate.await(first);
+      assertEquals(2, jobs.job(person.id, "100001").get("openingCount"));
+      gate.open();
+      assertEquals(3, first.get().get("openingCount"));
+      assertEquals(1, apprentices(person, null).total());
+      assertEquals(1, gate.seen());
+    } finally {
+      crawlerSql("DELETE FROM jobs.crawl_runs WHERE notes='openings-refresh'");
+    }
+    // A real SQL error after the privilege probe must discard the old copy.
+    crawlerSql("ALTER VIEW jobs.published_openings RENAME COLUMN members TO unavailable");
+    try {
+      clock.advance(Duration.ofMinutes(6));
+      assertFalse(jobs.job(person.id, "100001").containsKey("openingCount"));
+      assertEquals(3, apprentices(person, null).total());
+    } finally {
+      crawlerSql("ALTER VIEW jobs.published_openings RENAME COLUMN unavailable TO members");
+    }
+    clock.advance(Duration.ofMinutes(6));
+    assertEquals(3, jobs.job(person.id, "100001").get("openingCount"));
+  }
+
+  @Test
+  void closingAnAlreadySeenCardDoesNotRepeatItsOlderSibling() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      for (int i = 1; i <= 23; i++) job(c, 100000 + i, "Pune", 1, 2, STACK);
+    }
+    crawlerSql(
+        """
+        UPDATE jobs.jobs a SET description=b.description,description_hash=b.description_hash,
+          posted_at=now()-interval '10 minutes'
+        FROM jobs.jobs b WHERE a.id=100023 AND b.id=100001
+        """);
+    crawlerSql("UPDATE jobs.jobs SET posted_at=now()-interval '10 days' WHERE id=100001");
+    db.update(
+        "INSERT INTO jobs.job_reports(job_id,account_id,reason) VALUES (100023,?,'duplicate')",
+        person.id);
+    try {
+      var first = apprentices(person, null);
+      assertEquals(22, first.total());
+      assertEquals(100023, first.rows().getFirst().cursor().id());
+      assertEquals(2, first.rows().getFirst().json().get("openingCount"));
+      var recent = page(person, search("\"postedWithinDays\":1", null));
+      assertEquals(List.of("100023"), slugs(recent));
+      assertFalse(card(recent, "100023").containsKey("openingCount"));
+      crawlerSql("DELETE FROM jobs.jobs WHERE id=100023");
+      var next = apprentices(person, first.next());
+      assertEquals(2, next.rows().size());
+      assertFalse(next.rows().stream().anyMatch(row -> row.cursor().id() == 100001));
+      assertEquals(22, apprentices(person, null).total());
+    } finally {
+      db.update("DELETE FROM jobs.job_reports WHERE account_id=?", person.id);
+    }
+  }
+
+  @Test
+  void pageResumesAfterWholeCardsAndPromotesASurvivor() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      for (int i = 1; i <= 24; i++) job(c, 100000 + i, "Pune", 1, 2, STACK);
+    }
+    crawlerSql(
+        """
+        UPDATE jobs.jobs j SET description=b.description,description_hash=b.description_hash,
+          posted_at=now()-(j.id-100000)*interval '1 day'
+        FROM jobs.jobs b WHERE b.id=100021 AND j.id BETWEEN 100021 AND 100023
+        """);
+    crawlerSql(
+        "UPDATE jobs.jobs SET posted_at=now(),first_seen_at=now() WHERE id BETWEEN 100001 AND"
+            + " 100020 OR id=100024");
+    String filters = "\"sort\":\"newest\"";
+    var first = page(person, search(filters, null));
+    assertEquals(22, ((Number) first.get("snapshotCount")).intValue());
+    assertEquals(20, slugs(first).size());
+    var browse = apprentices(person, null);
+    assertEquals(22, browse.total());
+    assertEquals(2, apprentices(person, browse.next()).rows().size());
+    crawlerSql("DELETE FROM jobs.jobs WHERE id=100021");
+    var later = page(person, search(filters, (String) first.get("next")));
+    assertEquals(List.of("100001", "100022"), slugs(later));
+    assertEquals(2, ((Number) card(later, "100022").get("openingCount")).intValue());
+    assertNull(later.get("next"));
+    assertEquals(22, apprentices(person, null).total());
+    assertEquals(23, apprentices(person, null).openingTotal());
   }
 
   @Test
@@ -1749,6 +1930,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         matchingRead.configureReady("on");
         requireBroadConfirmation(s);
         measureBroadReady(person.id, confirmation, existing);
+        measureSameOpenings(person.id, s);
       } finally {
         matchingRead.configureReady("off");
         s.executeUpdate("DELETE FROM jobs.jobs WHERE id BETWEEN 100001 AND 200000");
@@ -1756,6 +1938,84 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         JobSeed.analyzePublishedJobs(c);
         s.execute("ANALYZE jobs.ready_matching");
       }
+    }
+  }
+
+  // Run last so the original broad, mixed-board and transfer controls stay independent.
+  private void measureSameOpenings(long user, Statement s) throws Exception {
+    // 600 triples, 200 pairs, one 500-member group. Distinct, gzip-stored bodies
+    // for everything else, including the control job. Build outside the timers.
+    s.execute("CREATE TABLE jobs.opening_bodies (id bigint PRIMARY KEY, body bytea, hash bytea)");
+    try (var insert =
+        s.getConnection().prepareStatement("INSERT INTO jobs.opening_bodies VALUES (?,?,?)")) {
+      for (int n = 0; n < 100000; n++) {
+        int key = n < 500 ? 0 : n < 2300 ? 1 + (n - 500) / 3 : n < 2700 ? 601 + (n - 2300) / 2 : n;
+        StringBuilder text = new StringBuilder("Engineering role " + key);
+        var random = new Random(key);
+        for (int line = 0; line < 36; line++) {
+          text.append("\nBuild and maintain reliable services with the Pune team. Review designs,")
+              .append(" test releases and document changes for component ")
+              .append(random.nextInt(100000));
+        }
+        insert.setLong(1, 100001 + n);
+        insert.setBytes(2, JobSeed.gzip(text.toString()));
+        insert.setBytes(3, JobSeed.sha(text.toString()));
+        insert.addBatch();
+        if (n % 1000 == 999) insert.executeBatch();
+      }
+    }
+    s.executeUpdate(
+        """
+        UPDATE jobs.jobs j SET description=b.body,description_hash=b.hash,
+          title=CASE WHEN j.id<=102700 THEN 'Repeated apprentice' ELSE title END,
+          locations=CASE WHEN j.id<=102700 THEN ARRAY['Pune'] ELSE locations END
+        FROM jobs.opening_bodies b WHERE b.id=j.id
+        """);
+    s.execute("DROP TABLE jobs.opening_bodies");
+    JobSeed.analyzePublishedJobs(s.getConnection());
+    s.execute("ANALYZE jobs.ready_matching");
+    var filters =
+        Profiles.JSON.readTree(
+            """
+            {"experienceMin":null,"experienceMax":null,"locations":[],"roles":[],"jobTypes":[],
+             "workModes":[],"remoteIndia":false,"showMore":true}
+            """);
+    var all = Jobs.query(null, null, null, null, null, null, null, null, null);
+    var timing = SearchTiming.measure(db, "same-openings");
+    for (String mode : List.of("single", "group", "browse", "on", "off")) {
+      matchingRead.configureReady(mode.equals("on") ? "on" : "off");
+      clock.advance(Duration.ofMinutes(6));
+      var times = new ArrayList<Double>();
+      try (var reads = SqlGate.counter("FROM jobs.published_openings")) {
+        for (int i = 0; i < 5; i++) {
+          long start = System.nanoTime();
+          switch (mode) {
+            case "single" -> assertFalse(jobs.job(user, "103000").containsKey("openings"));
+            case "group" -> assertEquals(500, jobs.job(user, "100002").get("openingCount"));
+            case "browse" -> {
+              var page = jobs.list(user, all);
+              assertEquals(98_101, page.total());
+              assertEquals(100_000, page.openingTotal());
+              assertEquals(Jobs.PAGE, page.rows().size());
+            }
+            default -> {
+              var page = matchingJobs.search(user, filters, null);
+              assertEquals(98_101, page.snapshotCount());
+              assertEquals(100_000, page.openingTotal());
+              assertEquals(Jobs.PAGE, page.jobs().size());
+            }
+          }
+          times.add((System.nanoTime() - start) / 1e6);
+          assertEquals(1, reads.seen());
+        }
+      }
+      var sorted = times.stream().skip(1).sorted().toList();
+      double median = (sorted.get(1) + sorted.get(2)) / 2.0;
+      String name = "same-openings-" + mode;
+      System.out.println(name + " refresh_ms=" + times.getFirst() + " warm_median_ms=" + median);
+      if (mode.equals("single") || mode.equals("group")) continue;
+      int limit = mode.equals("on") ? 2000 : mode.equals("off") ? 3600 : 3000;
+      budgets.add(() -> timing.check(name, times, median, limit, mode.equals("on")));
     }
   }
 
@@ -4448,7 +4708,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             max,
             "2026-11-04T00:00:00Z",
             "https://example.test/jobs/" + id,
-            null));
+            "Synthetic requirements for " + id));
     try (var ps =
         c.prepareStatement(
             """

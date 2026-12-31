@@ -159,7 +159,16 @@ export const JOB_PANEL_SCRIPT = `(function(){
     return "/jobs/" + id + "?from=" + encodeURIComponent(list);
   }
   function cards() { return Array.from(root.querySelectorAll(".cards a.card:not([hidden])")); }
-  function cardFor(id) { return cards().find(function(card) { return jobIdFrom(card.getAttribute("href")) === id; }); }
+  function cardFor(id) {
+    if (!id) return;
+    var page = cards();
+    var exact = page.find(function(card) { return jobIdFrom(card.getAttribute("href")) === id; });
+    if (exact) return exact;
+    var panel = detailPane();
+    if (!panel || panel.dataset.jobId !== id || !panel.dataset.openingIds) return;
+    var siblings = new Set(panel.dataset.openingIds.split(" "));
+    return page.find(function(card) { return siblings.has(jobIdFrom(card.getAttribute("href"))); });
+  }
   function nearby(panel) {
     var page = cards();
     var current = panel && cardFor(panel.getAttribute("data-job-id"));
@@ -418,10 +427,9 @@ export const JOB_PANEL_SCRIPT = `(function(){
     title.focus({ preventScroll: preventScroll });
   }
   function markSelected(id) {
+    var selected = cardFor(id);
     document.querySelectorAll(".cards a.card").forEach(function(card) {
-      var href = card.getAttribute("href") || "";
-      var match = /^\\/jobs\\/([A-Za-z0-9_-]{1,64})(?:\\?|$)/.exec(href);
-      if (id && match && match[1] === id) card.setAttribute("aria-current", "page");
+      if (card === selected) card.setAttribute("aria-current", "page");
       else card.removeAttribute("aria-current");
     });
   }
@@ -612,6 +620,60 @@ export const JOB_PANEL_SCRIPT = `(function(){
     if (speculative) headers["x-naukri247-prefetch"] = "1";
     return fetch(href, { headers: headers, cache: "no-store", credentials: "same-origin", signal: signal });
   }
+  root.addEventListener("click", async function(event) {
+    var button = event.target.closest("[data-more-openings]");
+    if (!button || button.disabled || stale) return;
+    var section = button.closest(".identical-openings");
+    var panel = button.closest("#job-panel");
+    var id = panel.dataset.jobId;
+    var status = section.querySelector("[role=status]");
+    button.disabled = true;
+    status.textContent = "Loading…";
+    try {
+      var response = await fetch("/jobs/" + encodeURIComponent(id), {
+        headers: { "x-naukri247-panel": "1", "x-naukri247-opening-offset": button.dataset.moreOpenings },
+        credentials: "same-origin", cache: "no-store", redirect: "error"
+      });
+      if (!response.ok) throw new Error();
+      var doc = new DOMParser().parseFromString(await response.text(), "text/html");
+      if (!button.isConnected || stale || detailPane() !== panel) return;
+      var next = doc.querySelector(".identical-openings");
+      if (doc.getElementById("job-panel")?.dataset.jobId !== id) throw new Error();
+      // A closure or hide can move an unseen link across the offset. Restart just
+      // the links from the current catalog instead of appending a page with a gap.
+      if (!next || next.querySelector("h2").textContent !== section.querySelector("h2").textContent) {
+        var first = await requestDetail("/jobs/" + encodeURIComponent(id), undefined, false);
+        if (!first.ok || first.redirected) throw new Error();
+        var fresh = new DOMParser().parseFromString(await first.text(), "text/html");
+        if (!button.isConnected || stale || detailPane() !== panel) return;
+        if (fresh.getElementById("job-panel")?.dataset.jobId !== id) throw new Error();
+        var replacement = fresh.querySelector(".identical-openings");
+        if (replacement) {
+          section.replaceWith(replacement);
+          replacement.querySelector("[role=status]").textContent = "Openings changed. Showing the latest list.";
+          replacement.querySelector("a")?.focus();
+        } else {
+          section.remove();
+          panel.focus();
+        }
+        return;
+      }
+      var seen = new Set(Array.from(section.querySelectorAll("li"), function(li) { return li.dataset.opening; }));
+      var added = Array.from(next.querySelectorAll("li")).filter(function(li) { return !seen.has(li.dataset.opening); });
+      section.querySelector("ul").append(...added);
+      section.querySelector("h2").textContent = next.querySelector("h2").textContent;
+      var more = next.querySelector("[data-more-openings]");
+      if (more) button.dataset.moreOpenings = more.dataset.moreOpenings;
+      else button.remove();
+      status.textContent = "";
+      refreshAges(section);
+      if (added.length) added[0].querySelector("a")?.focus();
+    } catch (error) {
+      status.textContent = "Couldn’t load more openings. Try again.";
+    } finally {
+      button.disabled = false;
+    }
+  });
   function readyDetail(href) {
     var item = warm.get(href);
     if (!item) return null;

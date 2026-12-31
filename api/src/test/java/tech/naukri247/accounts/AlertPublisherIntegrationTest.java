@@ -49,6 +49,7 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
 
   @BeforeEach
   void reset() {
+    accounts.openings.clear();
     clock.instant = Instant.parse("2026-12-07T18:20:00Z"); // 23:50 IST
     resetBudget();
     mail.messages.clear();
@@ -73,6 +74,22 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
         "DELETE FROM jobs.boards WHERE company_id IN (SELECT id FROM jobs.companies WHERE"
             + " domain='syntheticalertcompany.example')");
     crawlerSql("DELETE FROM jobs.companies WHERE domain='syntheticalertcompany.example'");
+  }
+
+  @Test
+  void oneDigestLinkCoversAllQualifyingCopies() throws Exception {
+    var user = user("copies", true);
+    optIn(user);
+    clock.advance(Duration.ofMinutes(11));
+    for (int i = 1; i <= 3; i++) job(i, "Bengaluru", clock.instant(), STRONG, List.of());
+    crawlerSql(
+        """
+        UPDATE jobs.jobs a SET title=b.title,description=b.description,description_hash=b.description_hash
+        FROM jobs.jobs b WHERE a.id=150002 AND b.id=150001
+        """);
+    dispatch(publisher);
+    assertEquals(List.of(BASE + 1, BASE + 3), mail.ids(0));
+    assertEquals(BASE + 3, checkpoint(user));
   }
 
   @Test

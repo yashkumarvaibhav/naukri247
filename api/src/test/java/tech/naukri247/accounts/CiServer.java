@@ -54,6 +54,12 @@ public class CiServer {
                   }
                 }
               }
+              if (PROVIDERS.savedOpenings
+                  && request instanceof HttpServletRequest job
+                  && job.getRequestURI().matches("/api/jobs(/[0-9]+)?")) {
+                ((jakarta.servlet.http.HttpServletResponse) response).setStatus(503);
+                return;
+              }
               chain.doFilter(request, response);
             } finally {
               lock.unlock();
@@ -202,6 +208,59 @@ public class CiServer {
                 ConsentFixture.accepted(accounts, SyntheticOwner.ID);
                 return accounts.issueSession(SyntheticOwner.ID).token();
               });
+        };
+    PROVIDERS.openings =
+        state -> {
+          PROVIDERS.savedOpenings = false;
+          if (state.equals("saved")) {
+            context.getBean(OutageCatalog.class).refreshScheduled();
+            PROVIDERS.savedOpenings = true;
+            return;
+          }
+          try (var crawler = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+              var sql = crawler.createStatement()) {
+            sql.execute("DELETE FROM jobs.jobs WHERE id BETWEEN 71000 AND 71999");
+            sql.execute("DELETE FROM jobs.crawl_runs WHERE notes='same-openings'");
+            if (state.equals("clear")) {
+              clearOutageCatalog(context);
+              return;
+            }
+            var companies = new java.util.HashMap<String, Long>();
+            for (int size : java.util.List.of(2, 12, 63)) {
+              for (int i = 0; i < size; i++) {
+                int id = 71000 + (state.equals("dark") ? 200 : 0) + size * 10 + i;
+                JobSeed.insert(
+                    crawler,
+                    companies,
+                    JobSeed.job(
+                        id,
+                        "Backend apprentice " + size,
+                        "Copperline Systems",
+                        "software_it",
+                        "Pune",
+                        "full-time",
+                        0,
+                        18,
+                        java.time.Instant.now().minusSeconds(i * 86400L + 60).toString(),
+                        "https://example.test/apply/" + id,
+                        "Build and test our Go services with the engineering team in Pune."));
+              }
+            }
+            sql.execute(
+                """
+                UPDATE jobs.jobs SET subdomains='{backend}',work_mode='hybrid',
+                  details='{"skills_required":{"value":["Go","Java","Docker"]},
+                    "work_mode":{"value":"hybrid","source":"api","confidence":"high"}}'
+                WHERE id BETWEEN 71000 AND 71999
+                """);
+            sql.execute(
+                """
+                INSERT INTO jobs.crawl_runs(started_at,finished_at,catalog_refreshed_at,notes)
+                VALUES (now(),now(),now(),'same-openings')
+                """);
+          } catch (Exception ex) {
+            throw new IllegalStateException(ex);
+          }
         };
     PROVIDERS.catalogFreshness =
         populated -> {
@@ -1195,6 +1254,20 @@ public class CiServer {
     }
   }
 
+  // A scheduler in this same JVM can hold the channel during fixture cleanup.
+  // FileChannel.lock throws immediately for that overlap instead of waiting.
+  private static java.nio.channels.FileLock cleanupLock(FileChannel channel) throws Exception {
+    int attempt = 0;
+    while (true) {
+      try {
+        return channel.lock();
+      } catch (java.nio.channels.OverlappingFileLockException busy) {
+        if (++attempt > 100) throw busy;
+        Thread.sleep(50);
+      }
+    }
+  }
+
   private static void clearOutageCatalog(
       org.springframework.context.ConfigurableApplicationContext context) {
     context.getBean(Jobs.class).stats = null;
@@ -1208,7 +1281,7 @@ public class CiServer {
     var lockPath = outage.directory.resolve("refresh.lock");
     try (var channel =
         FileChannel.open(lockPath, Set.of(StandardOpenOption.CREATE, StandardOpenOption.WRITE))) {
-      try (var fileLock = channel.lock()) {
+      try (var fileLock = cleanupLock(channel)) {
         synchronized (outage) {
           outage.cached = null;
         }

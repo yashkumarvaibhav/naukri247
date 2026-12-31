@@ -27,6 +27,11 @@ export interface PreviewJob {
   experienceMin: number | null;
   experienceMax: number | null;
   lastCheckedAt?: string;
+  group?: string;
+  openingRank?: number;
+  openingCount?: number;
+  openingIds?: string[];
+  openings?: Pick<PreviewJob, "id" | "applyUrl" | "publication" | "postedAt">[];
   /** These fields come from the signed-in live API. */
   jobType?: JobType;
   fresherFriendly?: boolean;
@@ -109,6 +114,7 @@ export type QueryProblem = "none" | "years" | "order";
 
 export interface QueryResult {
   total: number;
+  openingTotal?: number;
   page: number;
   pageCount: number;
   jobs: PreviewJob[];

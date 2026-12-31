@@ -67,8 +67,13 @@ public class JobsController {
   }
 
   @GetMapping("/{slug}")
-  Map<String, Object> job(HttpServletRequest req, @PathVariable String slug) {
-    return jobs.job(jobs.user(AccountController.session(req)), slug);
+  Map<String, Object> job(
+      HttpServletRequest req,
+      @PathVariable String slug,
+      @RequestParam(defaultValue = "0") String openingOffset) {
+    if (!openingOffset.matches("[0-9]{1,8}")) throw new ApiError(400, "invalid_cursor");
+    return jobs.job(
+        jobs.user(AccountController.session(req)), slug, Integer.parseInt(openingOffset));
   }
 
   @GetMapping("/outage/catalog")
@@ -79,12 +84,15 @@ public class JobsController {
     if (copy == null) throw new ApiError(503, "jobs_unavailable");
     // Only the second reader understands IST instants and unrounded publication periods.
     boolean dates = "2".equals(req.getHeader("X-Naukri247-Publication"));
+    boolean groups = dates && "1".equals(req.getHeader("X-Naukri247-Openings"));
     return ResponseEntity.ok()
         .contentType(MediaType.APPLICATION_JSON)
         .header("Cache-Control", "private, no-store, no-transform")
-        .header("X-Naukri247-Snapshot-SHA256", dates ? copy.digest() : copy.legacyDigest())
-        .header("Vary", "Cookie, X-Naukri247-Publication")
-        .body(dates ? copy.payload() : copy.legacyPayload());
+        .header(
+            "X-Naukri247-Snapshot-SHA256",
+            groups ? copy.digest() : dates ? copy.dateDigest() : copy.legacyDigest())
+        .header("Vary", "Cookie, X-Naukri247-Publication, X-Naukri247-Openings")
+        .body(groups ? copy.payload() : dates ? copy.datePayload() : copy.legacyPayload());
   }
 
   /**

@@ -865,6 +865,13 @@ function trackerClient(
     }
     const active = section?.isConnected && currentJob(id) === section;
     if (active && section) {
+      // A direct link may save a sibling other than the current card. Refresh the
+      // same account-scoped results without changing the open detail or its URL.
+      if (!suppression && !prior.entry && item.state.entry &&
+          section.closest("#job-panel")?.querySelector(".identical-openings") &&
+          !workspace?.querySelector('.cards .card[aria-current="page"]')?.getAttribute("href")?.startsWith("/jobs/" + id + "?")) {
+        visibility(id, item.state.visibility !== "visible", true);
+      }
       paintJob(section, item, action === "show" ? "Job restored to your results." : "");
       if (action === "applied" && item.state.entry) openerEvent(trigger, "tracker", item.state.entry.id);
       else if (action === "hide" || action === "not_interested") section.querySelector<HTMLButtonElement>("[data-track-extra] button")?.focus();

@@ -331,6 +331,37 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Both representations share the hold fence and have individual response digests.
   Upgrade old data at the next successful export without changing the qualifying refresh timestamp.
 
+- **LJ-15 Identical openings.** In signed-in All jobs, For you and the eligible saved copy,
+  keep one card for openings with the same company ID, title after lowercasing and collapsing
+  runs of punctuation and whitespace to one space (keep `+` and `#`), set of stored locations and exact stored
+  description hash. Require a nonempty description. Migration 051 exposes only public member IDs
+  through a column-granted view. C, C++ and C# remain distinct.
+  Share only the public IDs in representative order without tracker preference across API requests. Refresh on a changed catalog
+  timestamp or after five minutes. One caller reads the view while others use the last
+  complete copy or individual results on cold start. Missing access or a failed read
+  yields individual results. Retry without restarting the API. Check publication,
+  account visibility, filters and saved or tracked choices independently on each request.
+  The scheduled saved export reads membership inside its own consistent snapshot.
+  Each opening retains its own ID, link, facts, publication, actions and report history.
+  Public previews, coverage, homepage totals, staff tools and search metadata keep their old scope.
+  After all eligibility checks, prefer an opening the account saved or tracked. Within that set,
+  or across all eligible members if none qualify, choose the newest verified posting day,
+  then newest first-seen day in India, then lowest numeric ID. A report alone has no visibility effect.
+  Keep the chosen opening's existing list position, score and details. Apply card pagination
+  after selection. Return card totals in `total` or `snapshotCount` with optional `openingTotal`
+  when the two differ. Only multi-opening cards carry `openingCount`.
+  Keep LJ-2 cursor grammar and restart rules. Short-lived private continuation state can
+  suppress an already displayed sibling that moves past the cursor when its representative closes.
+  LJ-3 keeps the requested ID, including for a sibling. For a group, return up to ten public
+  and account-visible application links with individual LJ-14 evidence, in representative
+  order without tracker preference. Include `openingIds` for all currently visible siblings
+  on the first signed-in detail response so a list representative outside the first ten links
+  can still be selected. The internal `openingOffset` selects subsequent batches.
+  The saved copy keeps the LJ-13 prefix, job and UTF-8 byte caps including any group metadata.
+  With the openings header the Worker receives file-local labels and ranks on grouped rows.
+  Apply current visibility, preferences and filters independently at read time. No account
+  information goes into the shared file. Older Workers receive their original row shapes.
+
 ## 4. Crawler (milestone M1)
 
 - **CR-1 Sources (v0):** Greenhouse, Lever, Ashby, SmartRecruiters and Workday (endpoints in `AGENTS.md`),
@@ -1579,6 +1610,9 @@ provide a bounded re-extraction plan for previously stored listings.
   "New jobs — refresh" pill appears only for a confirmed, newness-eligible job above the
   captured ID with both discovery and posting after the snapshot. For a literal posting day,
   require a strictly later India day than the snapshot. Exclude resolved tech jobs.
+  Apply LJ-15 after the candidate cap, ranking, score floor, band visibility and judge review.
+  Keep all eligible IDs and their scoring data within the same entry budget. Paginate by card
+  and recheck each requested group for surviving matches before advancing past that group.
 - **MA-8 Saved copy for outages (WE-1, later slice):** each time a user's **default** search is scored, the first ~50 results
   (cards only) are written to Cloudflare KV, so a returning user still sees their last list if the API or database is
   down.
@@ -1989,6 +2023,8 @@ Sign up and sign in are separate. The account identity remains the normalized **
   With missing Strong answers and a successful judge run less than 24 hours old, defer
   the digest once for up to two hours. Preserve its checkpoint and provider budget.
   Re-evaluate before sending and use ordinary scores for answers still missing.
+  Within each digest, include one eligible link per LJ-15 group. Apply the ordinary score,
+  date and review checks first. Keep the original ID scan limit, checkpoint and delivery rules.
 - **AL-3 Delivery.** Schedule at most one digest per opted-in account per IST day, with bounded
   work and a separate delivery guard so digest traffic leaves room for account security email.
   Record delivery state on the primary database and make runs safe to retry or overlap. Prevent

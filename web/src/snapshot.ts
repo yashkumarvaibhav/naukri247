@@ -83,6 +83,7 @@ function parseDomains(value: unknown, index: number): Domain[] {
 function parseJob(value: unknown, index: number, privateCatalog = false): PreviewJob {
   if (!isRecord(value) || !(exactKeys(value, JOB_KEYS_WITH_CHECK) ||
       exactKeys(value, [...JOB_KEYS_WITH_CHECK, "publication"]) ||
+      (privateCatalog && exactKeys(value, [...JOB_KEYS_WITH_CHECK, "publication", "group", "openingRank"])) ||
       (!privateCatalog && (exactKeys(value, JOB_KEYS) || exactKeys(value, [...JOB_KEYS, "publication"]))))) {
     throw new SnapshotError(`jobs[${index}] has unexpected or missing fields`);
   }
@@ -122,7 +123,13 @@ function parseJob(value: unknown, index: number, privateCatalog = false): Previe
   if (checked !== undefined && !isTimestamp(checked)) {
     throw new SnapshotError(`jobs[${index}] has a last-checked time this preview cannot read`);
   }
+  const group = value.group;
+  const rank = value.openingRank;
+  if (("group" in value || "openingRank" in value) &&
+      (!isCatalogId(group) || typeof rank !== "number" || !Number.isSafeInteger(rank) || rank < 1))
+    throw new SnapshotError("invalid opening membership");
   return {
+    ...(typeof group === "string" && typeof rank === "number" ? { group, openingRank: rank } : {}),
     ...(checked === undefined ? {} : { lastCheckedAt: checked }),
     id: value.id,
     title: value.title,
