@@ -29,7 +29,7 @@ func TestStored(t *testing.T) {
 
 func TestPreserve(t *testing.T) {
 	for _, s := range []string{
-		"👩🏽‍💻 👨‍👩‍👧‍👦 ❤️", "हिन्दी क्‍ष فارسی می‌روم", "A\u009dB â\u0080 Ã ©", "a\u0301\u034f\u0300",
+		"👩🏽\u200d💻 👨\u200d👩\u200d👧\u200d👦 ❤️", "हिन्दी क्\u200dष فارسی می\u200cروم", "A\u009dB â\u0080 Ã ©", "a\u0301\u034f\u0300",
 		"Bengaluru\nBengaluru", "Required\nPython\nPreferred\nPython", duty + "\n" + strings.ToLower(duty), duty + "\n" + strings.Replace(duty, "regions", "cities", 1),
 		"ExperienceBachelor", "Key Responsibilities1. Debug", "GenAI.iOS Node.js 2.5",
 		duty + "\nEmail\n" + facts, duty + "\nName\nEmail\nUpload CV\n" + facts, facts + "\nSend your resume to careers@example.org", facts + "\nName\nEmail\nUpload CV by 5 June",
