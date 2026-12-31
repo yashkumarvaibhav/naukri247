@@ -1076,3 +1076,13 @@ func TestClosedDetailOwnership(t *testing.T) {
 		}
 	}
 }
+
+func TestSharedJSONRowMarks(t *testing.T) {
+	body := `[{"id":"1","title":"Backend Developer","location":"Pune","description":"Requirements: Go. Closing date: 16/11/2026"},
+ {"id":"2","title":"Frontend Developer","location":"Delhi","description":"Requirements: JavaScript.","status":"Closed"},
+ {"id":"3","title":"Software Engineer","location":"Mumbai","description":"Build closed-loop systems.","status":"Open"}]`
+	r := parse(t, "json", body, nil)
+	if len(r.Postings) != 3 || !r.Postings[0].SharedApply || !strings.Contains(r.Postings[0].ClosingText, "16/11/2026") || r.Postings[0].Closed || !r.Postings[1].Closed || r.Postings[2].Closed {
+		t.Fatalf("rows: %+v", r.Postings)
+	}
+}

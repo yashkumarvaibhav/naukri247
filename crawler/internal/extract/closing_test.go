@@ -73,3 +73,32 @@ func TestClosingBounds(t *testing.T) {
 		t.Fatal("two calendar years from today in India")
 	}
 }
+
+func TestClosingContextBoundaries(t *testing.T) {
+	for text, want := range map[string]bool{
+		"Joining date: 12 November 2026. Application deadline: Nov 16, 2026": true,
+		"2025 batch eligible. Last date : Dec. 30, 2026":                     true,
+		"Batch closing date: 16/11/2026":                                     false,
+		"Joining deadline: 16/11/2026":                                       false,
+		"Last date: 16/11/2026 for joining":                                  false,
+	} {
+		if got := closingDate(text, nil, time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)); (got != nil) != want {
+			t.Errorf("%s: %v", text, got)
+		}
+	}
+}
+
+func TestAssignmentEvidence(t *testing.T) {
+	for text, want := range map[string]bool{
+		"NO OTHER RESOURCE SHOULD BE ASSIGNED ON THIS PRF":            true,
+		"This position is reserved for assignment PRF-123":            true,
+		"This role is reserved for Riya Sen.":                         true,
+		"This position is reserved for Indian Citizens":               false,
+		"This position is reserved for Fresh Graduates":               false,
+		"No other resource should be assigned on this support ticket": false,
+	} {
+		if ExplicitInternalOnly("", text) != want {
+			t.Error(text)
+		}
+	}
+}
