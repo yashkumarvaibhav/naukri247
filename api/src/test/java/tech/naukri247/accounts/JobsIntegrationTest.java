@@ -1546,6 +1546,14 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         var pool = Executors.newVirtualThreadPerTaskExecutor()) {
       try {
         seedBrowse(c, 260);
+        s.executeUpdate("UPDATE jobs.jobs SET title='École 50%_!' WHERE id=300040");
+        s.executeUpdate("UPDATE jobs.jobs SET title='École 500X!' WHERE id=300050");
+        var literal = Jobs.query("ÉCOLE 50%_!", null, null, null, null, null, null, null, null);
+        matchingRead.configureReady("off");
+        s.execute("SELECT jobs.prepare_browse()");
+        assertEquals(reference.list(userId, literal), jobs.list(userId, literal));
+        s.executeUpdate("UPDATE jobs.jobs SET title='Revised' WHERE id=300040");
+        assertEquals(reference.list(userId, literal), jobs.list(userId, literal));
         tracker.act(token, "300010", Profiles.JSON.readTree("{\"action\":\"hide\"}"));
         tracker.act(token, "300020", Profiles.JSON.readTree("{\"action\":\"save\"}"));
         s.execute("SELECT jobs.prepare_browse()");

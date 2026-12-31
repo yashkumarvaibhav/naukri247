@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS jobs.browse_order (
     id bigint PRIMARY KEY, title text NOT NULL, company text NOT NULL, locations text[], domains text[],
     experience_min smallint, experience_max smallint, fresher_tier text, job_type text,
     publication_order bigint NOT NULL, verified date, discovered date NOT NULL,
-    company_id bigint NOT NULL, creation_day date, until_day date
+    company_id bigint NOT NULL, creation_day date, until_day date, search_text text NOT NULL
 );
 CREATE INDEX IF NOT EXISTS browse_creation ON jobs.browse_order(company_id,creation_day)
     WHERE creation_day IS NOT NULL;
@@ -164,7 +164,8 @@ SELECT p.id,p.title,p.company,p.locations,p.domains,p.experience_min,p.experienc
            (SELECT max((s.last_seen_at AT TIME ZONE 'Asia/Kolkata')::date
                       + CASE WHEN b.platform='workday' THEN 14 ELSE 7 END)
             FROM jobs.job_sources s JOIN jobs.boards b ON b.id=s.board_id
-            WHERE s.job_id=p.id) END) AS until_day
+            WHERE s.job_id=p.id) END) AS until_day,
+       lower(concat_ws(chr(10),p.title,p.company,array_to_string(p.locations,chr(10)))) AS search_text
 FROM jobs.published_jobs p JOIN jobs.job_date_basis j USING(id)
 JOIN jobs.jobs base USING(id)
 JOIN
@@ -259,7 +260,11 @@ SELECT EXISTS (
 CREATE OR REPLACE VIEW jobs.published_browse_order WITH (security_barrier=true) AS
 WITH changed AS MATERIALIZED (SELECT id FROM jobs.browse_changes)
 SELECT id,title,company,locations,domains,experience_min,experience_max,fresher_tier,job_type,
-       publication_order,verified,discovered
+       publication_order,verified,discovered,
+       CASE WHEN (SELECT has_column_privilege(current_user,'jobs.published_browse_order','title','SELECT')
+             AND has_column_privilege(current_user,'jobs.published_browse_order','company','SELECT')
+             AND has_column_privilege(current_user,'jobs.published_browse_order','locations','SELECT'))
+            THEN search_text END AS search_text
 FROM (
     SELECT * FROM jobs.browse_order b
     WHERE (until_day IS NULL OR until_day >=
@@ -379,7 +384,7 @@ BEGIN
         GRANT SELECT (group_id,members) ON jobs.published_browse_openings TO naukri247_api;
         GRANT SELECT (complete) ON jobs.published_browse_status TO naukri247_api;
         GRANT SELECT (id,title,company,locations,domains,experience_min,experience_max,fresher_tier,
-                      job_type,publication_order,verified,discovered)
+                      job_type,publication_order,verified,discovered,search_text)
             ON jobs.published_browse_order TO naukri247_api;
     END IF;
     FOREACH source IN ARRAY ARRAY['jobs','job_sources','boards','companies','job_roles',

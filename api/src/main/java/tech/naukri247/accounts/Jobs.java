@@ -502,6 +502,9 @@ public class Jobs {
             where);
   }
 
+  private static final String TERM =
+      "concat_ws(chr(10),title,company,array_to_string(locations,chr(10))) ILIKE ? ESCAPE '!'";
+
   private ListPage listSnapshot(long user, Query q) {
     // The public barriers and point lookups create a large expression tree. Avoid
     // compiling it for a single page. The setting expires with this transaction.
@@ -510,9 +513,7 @@ public class Jobs {
     var args = new ArrayList<Object>();
     args.add(user);
     for (String term : q.terms()) {
-      where.append(
-          " AND concat_ws(chr(10),title,company,array_to_string(locations,chr(10)))"
-              + " ILIKE ? ESCAPE '!'");
+      where.append(" AND ").append(TERM);
       args.add("%" + term.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%");
     }
     if (q.field() != null) {
@@ -602,7 +603,10 @@ public class Jobs {
         prepared
             ? "SELECT id,publication_order,verified,discovered FROM jobs.published_browse_order"
                 + " published_jobs"
-                + where
+                + where.replace(
+                    TERM,
+                    "coalesce(search_text,lower(concat_ws(chr(10),title,company,"
+                        + "array_to_string(locations,chr(10))))) LIKE lower(?) ESCAPE '!'")
             : matches(matching.getObject().readyForScan(), q, where, args);
     args.add(user);
     String membership =
