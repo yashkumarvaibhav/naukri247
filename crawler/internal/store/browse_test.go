@@ -134,3 +134,49 @@ func TestBrowseHiddenPeer(t *testing.T) {
 		}
 	}
 }
+
+func TestBrowseBulkAndRecovery(t *testing.T) {
+	s := testStore(t)
+	vectorBoard(t, s, 3)
+	cutoverExec(t, s, `
+		SELECT jobs.prepare_browse();
+		UPDATE jobs.jobs SET title=title||' bulk';
+		INSERT INTO jobs.schema_migrations(version) VALUES ('test-later')`)
+	requireWriterState(t, s, "SELECT NOT complete FROM jobs.published_browse_status")
+	cutoverExec(t, s, "DELETE FROM jobs.schema_migrations WHERE version='test-later'")
+	checkBrowseIDs(t, s)
+	requireWriterState(t, s, "SELECT count(*)=3 FROM jobs.published_browse_order WHERE title LIKE '% bulk'")
+	cutoverExec(t, s, "TRUNCATE jobs.job_moderation")
+	requireWriterState(t, s, "SELECT NOT complete FROM jobs.published_browse_status")
+	cutoverExec(t, s, "SELECT jobs.prepare_browse(); INSERT INTO jobs.browse_dirty(id) SELECT generate_series(1,5001)")
+	requireWriterState(t, s, "SELECT NOT complete FROM jobs.published_browse_status")
+	cutoverExec(t, s, "SELECT jobs.prepare_browse()")
+	checkBrowseIDs(t, s)
+}
+
+func TestBrowseRefreshDoesNotFenceWriter(t *testing.T) {
+	s := testStore(t)
+	ctx := t.Context()
+	vectorBoard(t, s, 4)
+	cutoverExec(t, s, "SELECT jobs.prepare_browse(); UPDATE jobs.jobs SET title='Earlier' WHERE id=1")
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var built bool
+	if err := tx.QueryRow(ctx, "SELECT jobs.prepare_browse()").Scan(&built); err != nil || !built {
+		t.Fatalf("refresh %v %v", built, err)
+	}
+	if ok, err := s.PrepareBrowse(ctx); ok || err != nil {
+		t.Fatalf("concurrent refresh %v %v", ok, err)
+	}
+	cutoverExec(t, s, "SET LOCAL lock_timeout='500ms'; UPDATE jobs.jobs SET title='Later' WHERE id=1")
+	requireWriterState(t, s, "SELECT title='Later' FROM jobs.published_browse_order WHERE id=1")
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	requireWriterState(t, s, "SELECT title='Later' FROM jobs.published_browse_order WHERE id=1")
+	cutoverExec(t, s, "SELECT jobs.prepare_browse()")
+	requireWriterState(t, s, "SELECT title='Later' FROM jobs.browse_order WHERE id=1")
+}
