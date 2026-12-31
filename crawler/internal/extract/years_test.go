@@ -108,3 +108,48 @@ func TestYearsFieldParity(t *testing.T) {
 		checkYearsStored(t, r, body)
 	}
 }
+
+func TestTitleKeepsIndependentRoleEvidence(t *testing.T) {
+	const title = "Developer 3-12 years"
+	for _, tc := range []struct{ body, want string }{
+		{"Experience: 4-10 years. 7+ years with Java", "4:10"},
+		{"Experience: 5-9 years. 6+ years leading teams", "5:9"},
+		{"7+ years with Java", "3:12"},
+		{"Preferred qualifications: 8-10 years of experience", "3:12"},
+		{"Experience: 4-8 years. Experience: 10-12 years", "conflict"},
+	} {
+		r := Run(Input{Title: title, Text: tc.body})
+		lo, hi := r.YearBounds()
+		got := bound(lo) + ":" + bound(hi)
+		if r.Exp.Conflict {
+			got = "conflict"
+		}
+		if got != tc.want || len(r.requirements) == 0 {
+			t.Errorf("%s got %s want %s", tc.body, got, tc.want)
+		}
+		stored, err := ExtractStoredCoverage(title, tc.body, r.JobType, r.DetailsJSON)
+		if err != nil || !reflect.DeepEqual(stored, r.Coverage) {
+			t.Error("stored title mismatch")
+		}
+	}
+}
+
+func TestLimitUnits(t *testing.T) {
+	for _, tc := range []struct {
+		body     string
+		min, max int
+		open     bool
+	}{
+		{"Min Exp: 15 months\nMax Exp: 22 months", 15, 22, false},
+		{"Min Exp: 15 months\nMax Exp: 3 years", 15, 0, true},
+		{"Min Exp: 15 months", 15, 0, true},
+		{"Experience: 15 months", 15, 15, false},
+	} {
+		r := Run(Input{Title: "Engineer", Text: tc.body})
+		e := r.Exp
+		if !e.MonthsKnown || e.MonthsMin != tc.min || e.MonthsMinOnly != tc.open || !tc.open && e.MonthsMax != tc.max {
+			t.Errorf("%q %+v", tc.body, e)
+		}
+		checkYearsStored(t, r, tc.body)
+	}
+}
