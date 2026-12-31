@@ -1,7 +1,9 @@
 package store
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -58,7 +60,7 @@ type dateReport struct {
 	Findings []dateFinding        `json:"findings"`
 }
 
-var dateCategories = []string{"missing", "lost", "later", "invalid_eligibility", "future", "concentration", "coverage_drop"}
+var dateCategories = []string{"missing", "lost", "invalid_eligibility", "future", "later", "concentration", "coverage_drop"}
 
 type companyDay struct {
 	company int64
@@ -181,8 +183,55 @@ func (r dateReport) summary() string {
 	for _, k := range dateCategories {
 		fmt.Fprintf(&out, " %s=%d", k, r.Counts[k])
 	}
-	for _, f := range r.Findings[:min(40, len(r.Findings))] {
-		fmt.Fprintf(&out, "\nemployer=%q system=%q category=%s count=%d ids=%v", f.Employer, f.System, f.Category, f.Count, f.IDs[:min(3, len(f.IDs))])
-	}
+	r.writeDetails(&out)
 	return out.String()
 }
+
+// Build a separate console view. Coverage has exactly one group per
+// employer and system in Findings, so each such group adds one employer.
+func (r dateReport) writeDetails(out *strings.Builder) {
+	buckets := make(map[string][]dateFinding)
+	employers := make(map[string]int)
+	for _, f := range r.Findings {
+		if f.Category == "coverage_drop" {
+			employers[f.System]++
+			continue
+		}
+		buckets[f.Category] = append(buckets[f.Category], f)
+	}
+	for system := range employers {
+		share := r.Now[system]
+		buckets["coverage_drop"] = append(buckets["coverage_drop"], dateFinding{
+			dateGroup: dateGroup{Category: "coverage_drop", System: system}, Count: int(share.Total - share.Verified),
+		})
+	}
+	remaining, omitted := 40, 0
+	for _, category := range dateCategories {
+		lines := buckets[category]
+		if len(lines) == 0 {
+			continue
+		}
+		slices.SortStableFunc(lines, func(a, b dateFinding) int {
+			return cmp.Or(cmp.Compare(b.Count, a.Count), strings.Compare(a.Employer, b.Employer), strings.Compare(a.System, b.System))
+		})
+		// Reserve one slot for each nonempty category still to come.
+		delete(buckets, category)
+		take := min(len(lines), remaining-len(buckets))
+		remaining -= take
+		omitted += len(lines) - take
+		for _, f := range lines[:take] {
+			if category == "coverage_drop" {
+				fmt.Fprintf(out, "\nsystem=%q category=coverage_drop count=%d before=%.2f%% now=%.2f%% employers=%d",
+					f.System, f.Count, r.Before[f.System].percent(), r.Now[f.System].percent(), employers[f.System])
+				continue
+			}
+			fmt.Fprintf(out, "\nemployer=%q system=%q category=%s count=%d ids=%v", f.Employer, f.System, f.Category, f.Count, f.IDs[:min(3, len(f.IDs))])
+		}
+	}
+	if omitted > 0 {
+		fmt.Fprintf(out, "\nomitted=%d", omitted)
+	}
+}
+
+// Coverage alerts require at least 50 jobs in both snapshots.
+func (s dateShare) percent() float64 { return 100 * float64(s.Verified) / float64(s.Total) }
