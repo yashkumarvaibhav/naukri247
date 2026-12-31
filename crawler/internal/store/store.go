@@ -132,6 +132,7 @@ type Posting struct {
 	ApplyNorm               string
 	Plain                   string
 	HasPlain                bool
+	careerPage              bool // Storage presentation only. Never change Plain for identity or extraction.
 	Department              string
 	Team                    string
 	Domains                 []string

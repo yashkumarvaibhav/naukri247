@@ -148,6 +148,7 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 	cities := cityWrites{map[string]int16{}, &res}
 	for _, p := range in.Postings {
 		p = cleanPosting(p)
+		p.careerPage = in.Platform == platform.CareerPage
 		if p.SourceJobID == "" {
 			continue
 		}
@@ -489,7 +490,11 @@ func writePublicationDate(ctx context.Context, tx pgx.Tx, jobID int64, posted *t
 
 func (s *Store) materialize(p Posting, ex *existingSource) (desc, descHash []byte, skillIDs []int32) {
 	if p.HasPlain {
-		desc, descHash = gzipText(p.Plain)
+		plain := p.Plain
+		if p.careerPage {
+			plain = cleanCareerText(plain)
+		}
+		desc, descHash = gzipText(plain)
 	} else if ex != nil {
 		desc, descHash = ex.Desc, ex.DescHash
 	} else {
