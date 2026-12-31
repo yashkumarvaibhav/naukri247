@@ -89,6 +89,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
 
   @BeforeEach
   void resetClock() {
+    accounts.openings.clear();
     clock.reset();
   }
 
@@ -144,6 +145,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     } finally {
       crawlerSql("ALTER VIEW jobs.pending_openings RENAME TO published_openings");
     }
+    clock.advance(Duration.ofMinutes(6));
     assertEquals(6, apprentices(one, "123_99").total());
     assertEquals(8, apprentices(one, null).openingTotal());
     var detail = jobs.job(one.id, "100003");
@@ -170,6 +172,55 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(8, apprentices(two, null).openingTotal());
     assertEquals(2, ((List<?>) jobs.job(one.id, "100003").get("openings")).size());
     assertEquals(3, ((List<?>) jobs.job(two.id, "100003").get("openings")).size());
+  }
+
+  @Test
+  void oneRefreshWhileReadersUseOnlySurvivingMembers() throws Exception {
+    var person = user(true);
+    try (var c = crawler()) {
+      for (int i = 1; i <= 4; i++) job(c, 100000 + i, "Pune", 1, 2, STACK);
+    }
+    crawlerSql(
+        """
+        UPDATE jobs.jobs j SET description=b.description,description_hash=b.description_hash
+        FROM jobs.jobs b WHERE b.id=100001 AND j.id IN (100002,100003)
+        """);
+    assertEquals(3, jobs.job(person.id, "100001").get("openingCount"));
+    crawlerSql("DELETE FROM jobs.jobs WHERE id=100002");
+    assertEquals(2, jobs.job(person.id, "100001").get("openingCount"));
+    crawlerSql(
+        """
+        UPDATE jobs.jobs j SET description=b.description,description_hash=b.description_hash
+        FROM jobs.jobs b WHERE b.id=100001 AND j.id=100004
+        """);
+    crawlerSql(
+        """
+        INSERT INTO jobs.crawl_runs(started_at,finished_at,catalog_refreshed_at,notes)
+        VALUES(now(),now(),now()+interval '1 day','openings-refresh')
+        """);
+    try (var executor = Executors.newVirtualThreadPerTaskExecutor();
+        var gate = SqlGate.before("FROM jobs.published_openings", 1)) {
+      var first = executor.submit(() -> jobs.job(person.id, "100001"));
+      gate.await(first);
+      assertEquals(2, jobs.job(person.id, "100001").get("openingCount"));
+      gate.open();
+      assertEquals(3, first.get().get("openingCount"));
+      assertEquals(1, apprentices(person, null).total());
+      assertEquals(1, gate.seen());
+    } finally {
+      crawlerSql("DELETE FROM jobs.crawl_runs WHERE notes='openings-refresh'");
+    }
+    // A real SQL error after the privilege probe must discard the old copy.
+    crawlerSql("ALTER VIEW jobs.published_openings RENAME COLUMN members TO unavailable");
+    try {
+      clock.advance(Duration.ofMinutes(6));
+      assertFalse(jobs.job(person.id, "100001").containsKey("openingCount"));
+      assertEquals(3, apprentices(person, null).total());
+    } finally {
+      crawlerSql("ALTER VIEW jobs.published_openings RENAME COLUMN unavailable TO members");
+    }
+    clock.advance(Duration.ofMinutes(6));
+    assertEquals(3, jobs.job(person.id, "100001").get("openingCount"));
   }
 
   @Test

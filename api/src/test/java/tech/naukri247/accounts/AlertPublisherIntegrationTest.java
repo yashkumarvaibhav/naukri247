@@ -49,6 +49,7 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
 
   @BeforeEach
   void reset() {
+    accounts.openings.clear();
     clock.instant = Instant.parse("2026-12-07T18:20:00Z"); // 23:50 IST
     resetBudget();
     mail.messages.clear();
