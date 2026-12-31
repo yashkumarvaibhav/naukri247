@@ -50,13 +50,23 @@ final class OpeningIndex {
     }
   }
 
+  OpeningGroups export(JdbcTemplate db) {
+    return nested.execute(
+        status -> {
+          // Roll back even on success to restore the outer statement timeout.
+          status.setRollbackOnly();
+          db.execute("SET LOCAL statement_timeout = '4s'");
+          return select(db, null, null, "", List.of());
+        });
+  }
+
   OpeningGroups ranked(JdbcTemplate db, long user) {
     return load(db, user, null, "", List.of());
   }
 
   OpeningGroups load(JdbcTemplate db, Long user, Long detail, String where, List<Object> args) {
     try {
-      // A failed optional query must not abort the digest or saved export transaction.
+      // A failed optional query must not abort the digest transaction.
       if (TransactionSynchronizationManager.isActualTransactionActive())
         return nested.execute(status -> select(db, user, detail, where, args));
       return select(db, user, detail, where, args);
