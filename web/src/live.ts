@@ -11,6 +11,7 @@ export interface LiveList {
   jobs: PreviewJob[];
   matches: ReadonlyMap<string, BrowseMatch>;
   total: number;
+  openingTotal?: number;
   next: string | null;
   prev: string | null;
 }
@@ -133,6 +134,8 @@ export function parseLiveCard(value: unknown): PreviewJob | null {
     title,
     company,
     domains,
+    ...(typeof value.openingCount === "number" && Number.isSafeInteger(value.openingCount) && value.openingCount > 1
+      ? { openingCount: value.openingCount } : {}),
     applyUrl: "",
     postedAt: value.publication === undefined || publication ? posted : null,
     ...(publication ? { publication } : {}),
@@ -161,7 +164,9 @@ export function parseLiveList(value: unknown): LiveList | null {
     const match = parseBrowseMatch(row.match);
     if (match) matches.set(job.id, match);
   }
-  return { jobs, matches, total, next: cursor(value.next), prev: cursor(value.prev) };
+  const count = value.openingTotal;
+  const openingTotal = typeof count === "number" && Number.isSafeInteger(count) && count > total ? count : undefined;
+  return { jobs, matches, total, ...(openingTotal ? { openingTotal } : {}), next: cursor(value.next), prev: cursor(value.prev) };
 }
 
 function parseBrowseMatch(value: unknown): BrowseMatch | null {
@@ -195,9 +200,16 @@ export function parseSharedPreview(value: unknown): SharedPreview | null {
 export function parseLiveJob(value: unknown): LiveJob | null {
   const card = parseLiveCard(value);
   if (card === null || !isRecord(value)) return null;
+  const openings = Array.isArray(value.openings) ? value.openings.slice(0, 10).flatMap((item: unknown) => {
+    if (!isRecord(item) || !isCatalogId(item.id) || typeof item.applyUrl !== "string") return [];
+    const time = validPostingTime(item.postedAt) ? item.postedAt : null;
+    const publication = validPublication(item.publication, time) ? item.publication : undefined;
+    return [{ id: item.id, applyUrl: item.applyUrl.slice(0, 2000), publication, postedAt: publication ? time : null }];
+  }) : [];
   const description = typeof value.description === "string" ? value.description.slice(0, 20_000) : "";
   return {
     ...card,
+    ...(openings.length ? { openings } : {}),
     jobType: card.jobType ?? "not-stated",
     applyUrl: typeof value.applyUrl === "string" ? value.applyUrl.slice(0, 2000) : "",
     description,
@@ -282,7 +294,8 @@ export function fetchLiveList(request: Request, env: AccountEnv, upstream: typeo
 
 export function fetchLiveJob(request: Request, env: AccountEnv, upstream: typeof fetch, slug: string): Promise<Live<LiveJob>> {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(slug)) return Promise.resolve({ kind: "not_found" });
-  return call(request, env, upstream, `/api/jobs/${slug}`, parseLiveJob);
+  const offset = openingOffset(request);
+  return call(request, env, upstream, `/api/jobs/${slug}` + (offset ? "?openingOffset=" + offset : ""), parseLiveJob);
 }
 
 export function fetchSharedPreview(request: Request, env: AccountEnv, upstream: typeof fetch, slug: string): Promise<Live<SharedPreview>> {
@@ -296,9 +309,20 @@ export function fetchOutageCatalog(request: Request, env: AccountEnv, upstream: 
   return call(request, env, upstream, OUTAGE_CATALOG_PATH, (body) => parseOutageCatalog(body, now()), readOutageCatalog);
 }
 
-export async function fetchSavedSuppressions(request: Request, env: AccountEnv, upstream: typeof fetch): Promise<Live<Set<string>>> {
-  const result = await call(request, env, upstream, "/api/tracker/suppressed", (body) =>
-    Array.isArray(body) && body.every(isCatalogId) ? new Set<string>(body) : null,
+export function openingOffset(request: Request): number {
+  const offset = request.headers.get("x-naukri247-opening-offset");
+  return offset && /^[1-9]\d{0,6}0$/.test(offset) ? Number(offset) : 0;
+}
+
+export interface SavedChoices { hidden: Set<string>; tracked: Set<string> }
+
+export async function fetchSavedSuppressions(request: Request, env: AccountEnv, upstream: typeof fetch): Promise<Live<SavedChoices>> {
+  const result = await call(request, env, upstream, "/api/tracker/suppressed", (body) => {
+    const choices = Array.isArray(body) ? { hidden: body, tracked: [] } : body;
+    if (!isRecord(choices) || !Array.isArray(choices.hidden) || !choices.hidden.every(isCatalogId)
+        || !Array.isArray(choices.tracked) || !choices.tracked.every(isCatalogId)) return null;
+    return { hidden: new Set<string>(choices.hidden), tracked: new Set<string>(choices.tracked) };
+  },
     (response) => response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() === "application/json"
       ? readJson(response) : Promise.resolve(undefined),
   );

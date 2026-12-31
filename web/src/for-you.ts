@@ -60,6 +60,7 @@ interface Reasons {
 }
 interface RankedCard {
   slug: string;
+  openingCount?: number;
   title: string;
   company: string;
   domains: string[];
@@ -93,6 +94,7 @@ interface RankedPage {
   jobs: RankedCard[];
   next: string | null;
   snapshotCount: number;
+  openingTotal?: number;
   narrowed: boolean;
   hasShowMore: boolean;
   newJobsAvailable: boolean;
@@ -278,6 +280,8 @@ function forYouClient(
     const line = element("p", "meta", metadata + " · ");
     appendDate(line, posted);
     append(link, headline, line);
+    if (Number.isSafeInteger(job.openingCount) && job.openingCount! > 1)
+      append(link, element("p", "meta opening-count", job.openingCount!.toLocaleString("en-IN") + " openings"));
     const lastChecked = checked(age(job.lastCheckedAt));
     if (lastChecked) append(link, element("p", "meta last-checked", lastChecked));
     const pay = compensation(job.pay);
@@ -497,7 +501,10 @@ function forYouClient(
         if (data.newJobsAvailable) control(".match-new").hidden = false;
         control(".match-narrowed").hidden = !data.narrowed;
         control("[data-match-more]").hidden = filters.showMore === true || !data.hasShowMore;
-        control("[data-match-count]").textContent = data.snapshotCount.toLocaleString("en-IN") + (data.snapshotCount === 1 ? " match" : " matches");
+        control("[data-match-count]").textContent = data.snapshotCount.toLocaleString("en-IN") +
+          (Number.isSafeInteger(data.openingTotal) && data.openingTotal! > data.snapshotCount
+            ? (data.snapshotCount === 1 ? " card" : " cards") + " · " + data.openingTotal!.toLocaleString("en-IN") + " openings"
+            : data.snapshotCount === 1 ? " match" : " matches");
         loadMore.hidden = !next;
         if (!jobs.size) message(data.hasShowMore ? "No matches at 40% or above." : "No jobs match these filters right now.");
         workspace.changed(true);

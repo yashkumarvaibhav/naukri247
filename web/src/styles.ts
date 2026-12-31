@@ -399,6 +399,13 @@ input[type="search"], input[type="text"], input[type="number"] {
 .chip.fresher-badge { border-color: var(--line); background: var(--surface-2); color: var(--text); }
 .notice { border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; padding: 10px 14px; margin: 14px 0; color: var(--text); max-width: 72ch; }
 .description { margin-top: 26px; border-top: 1px solid var(--line); padding-top: 18px; max-width: 72ch; }
+.card .opening-count { font-weight:600; color:var(--text); }
+.identical-openings { margin-block:20px; }
+.identical-openings h2 { font-size:18px; margin:0 0 8px; }
+.identical-openings ul { margin:0 0 12px; padding:0; list-style:none; }
+.identical-openings li { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:3px 12px; border-block-end:1px solid var(--line); padding:10px 0; }
+.identical-openings a { font-size:14px; font-weight:600; text-underline-offset:3px; }
+.identical-openings [role=status] { margin-inline-start:8px; }
 .description h2 { font-size: 20px; margin: 0 0 10px; }
 .description p { margin: 0 0 12px; overflow-wrap: anywhere; line-height: 1.6; }
 .jobs-shell { min-width: 0; --job-panel-width: 400px; }

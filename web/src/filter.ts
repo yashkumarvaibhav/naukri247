@@ -160,16 +160,31 @@ function matches(job: PreviewJob, query: JobQuery): boolean {
   return matchesExperience(job, query);
 }
 
-export function queryJobs(jobs: readonly PreviewJob[], query: JobQuery, pageSize = PAGE_SIZE): QueryResult {
+export function queryJobs(jobs: readonly PreviewJob[], query: JobQuery, pageSize = PAGE_SIZE, tracked: ReadonlySet<string> = new Set()): QueryResult {
   if (query.yearsInvalid) return { total: 0, page: 1, pageCount: 1, jobs: [], problem: "years" };
   if (query.orderInvalid) return { total: 0, page: 1, pageCount: 1, jobs: [], problem: "order" };
   // Validate each matching row once, even when sorting the full saved catalog.
   const matched = jobs.filter((job) => matches(job, query)).map(job => ({ job, key: evidenceKey(job) }));
-  matched.sort((a, b) => compareOrder(a.job, b.job, a.key, b.key));
-  const pageCount = Math.max(1, Math.ceil(matched.length / pageSize));
+  const groups = new Map<string, { chosen: PreviewJob; count: number }>();
+  for (const { job } of matched) {
+    if (!job.group) continue;
+    const group = groups.get(job.group);
+    if (!group) groups.set(job.group, { chosen: job, count: 1 });
+    else {
+      group.count++;
+      const prefer = Number(tracked.has(job.id)) - Number(tracked.has(group.chosen.id));
+      if (prefer > 0 || (prefer === 0 && job.openingRank! < group.chosen.openingRank!)) group.chosen = job;
+    }
+  }
+  const cards = matched.filter(({ job }) => !job.group || groups.get(job.group)?.chosen === job);
+  cards.sort((a, b) => compareOrder(a.job, b.job, a.key, b.key));
+  const pageCount = Math.max(1, Math.ceil(cards.length / pageSize));
   const start = (query.page - 1) * pageSize;
-  const pageJobs = matched.slice(start, start + pageSize).map(entry => entry.job);
-  return { total: matched.length, page: query.page, pageCount, jobs: pageJobs, problem: "none" };
+  const pageJobs = cards.slice(start, start + pageSize).map(({ job }) => {
+    const count = job.group && groups.get(job.group)?.count;
+    return count && count > 1 ? { ...job, openingCount: count } : job;
+  });
+  return { total: cards.length, ...(cards.length < matched.length ? { openingTotal: matched.length } : {}), page: query.page, pageCount, jobs: pageJobs, problem: "none" };
 }
 
 export function emptyQuery(patch: Partial<JobQuery> = {}): JobQuery {

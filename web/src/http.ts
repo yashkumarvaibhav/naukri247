@@ -8,7 +8,7 @@ import { decideAdmin, renderLocked, type AdminHeaderMeta } from "./admin-suite.t
 import { ADMIN_SCRIPT, ANNOUNCEMENT_SCRIPT, REPORT_SCRIPT } from "./admin-script.ts";
 import type { AccountEnv } from "./accounts.ts";
 import { jobsHref, PAGE_SIZE, parseJobQuery, queryJobs } from "./filter.ts";
-import { fetchLiveJob, fetchLiveList, fetchOutageCatalog, fetchSavedSuppressions, fetchSharedPreview } from "./live.ts";
+import { fetchLiveJob, fetchLiveList, fetchOutageCatalog, fetchSavedSuppressions, fetchSharedPreview, openingOffset, type SavedChoices } from "./live.ts";
 import { edgeCoverageStore, publicCoverage, type CoverageStore } from "./coverage.ts";
 import { catalogResponse, CATALOG_REFRESH_SCRIPT, edgeStatsStore, homeStats } from "./stats.ts";
 import type { StatsStore } from "./stats.ts";
@@ -390,6 +390,7 @@ function liveView(query: JobQuery, list: LiveList): ListView {
     jobs: list.jobs,
     matches: list.matches,
     total: list.total,
+    openingTotal: list.openingTotal,
     page,
     pageCount: Math.max(1, Math.ceil(list.total / PAGE_SIZE)),
     problem: "none",
@@ -402,16 +403,17 @@ function liveView(query: JobQuery, list: LiveList): ListView {
   };
 }
 
-function savedView(query: JobQuery, snapshot: SavedCatalog, now: number, suppressed: Set<string>): ListView | null {
+function savedView(query: JobQuery, snapshot: SavedCatalog, now: number, choices: SavedChoices): ListView | null {
   const eligible = visibleSavedJobs(snapshot, now);
   if (eligible.length === 0) return null;
   // The saved catalog uses page numbers and pauses the type and fresher filters.
-  const result = queryJobs(eligible.filter((job) => !suppressed.has(job.id)), query);
+  const result = queryJobs(eligible.filter((job) => !choices.hidden.has(job.id)), query, PAGE_SIZE, choices.tracked);
   const at = (page: number) => jobsHref(query, { page, after: null, before: null });
   return {
     live: false,
     jobs: result.jobs,
     total: result.total,
+    openingTotal: result.openingTotal,
     page: result.page,
     pageCount: result.pageCount,
     problem: result.problem,
@@ -762,7 +764,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   // the origin's session check must pass before that copy can be rendered.
   let catalogRead: Promise<Live<SavedCatalog>> | undefined;
   const savedCatalog = () => catalogRead ??= fetchOutageCatalog(request, env, accountFetch, now);
-  let suppressionsRead: Promise<Live<Set<string>>> | undefined;
+  let suppressionsRead: Promise<Live<SavedChoices>> | undefined;
   const savedSuppressions = () => suppressionsRead ??= fetchSavedSuppressions(request, env, accountFetch);
   async function savedBrowse(query: JobQuery): Promise<Live<ListView | null>> {
     const catalog = await savedCatalog();
@@ -844,13 +846,19 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
       const suppressedDenied = closed(suppressed);
       if (suppressedDenied) return suppressedDenied;
       if (suppressed.kind !== "ok") return unavailable();
-      const saved = visibleSavedJobs(catalog.value, now()).find((item) => item.id === id);
+      const eligible = visibleSavedJobs(catalog.value, now());
+      const saved = eligible.find((item) => item.id === id);
       if (saved === undefined) return unavailable();
-      job = saved;
+      const siblings = saved.group && !suppressed.value.hidden.has(id)
+        ? eligible.filter(item => item.group === saved.group && !suppressed.value.hidden.has(item.id))
+          .sort((a, b) => a.openingRank! - b.openingRank!) : [];
+      const offset = openingOffset(request);
+      job = siblings.length > 1
+        ? { ...saved, openingCount: siblings.length, openings: siblings.slice(offset, offset + 10) } : saved;
       savedAt = catalog.value.exportedAt;
       partial = catalog.value.partial === true;
     }
-    const panel = renderJobPanel(job, from, url.origin, savedAt, partial);
+    const panel = renderJobPanel(job, from, url.origin, savedAt, partial, openingOffset(request));
     const title = jobDocumentTitle(job);
     if (panelOnly) return htmlResponse(`<!DOCTYPE html><html lang="en"><body>${panel}</body></html>`, 200, sessionCookies, true);
     if (url.searchParams.get("layout") === "job") return respond(renderJobFrame(panel, chrome, title, "", "job"), 200);
