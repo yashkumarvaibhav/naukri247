@@ -3,6 +3,12 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Crawl startup · 2027-01-01
+
+`crawl.omitBlocked` reads staged and quarantine reasons in seed order with one
+`store.BoardCrawlBlocks` query for nonempty input. Single-board checks remain live.
+Covered by `TestOmitBlocked` and `TestBoardCrawlBlocks`.
+
 ## Second-source publication dates · 2026-12-31
 
 | Requirements | Implementation | Evidence |

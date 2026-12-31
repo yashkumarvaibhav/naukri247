@@ -597,17 +597,38 @@ func scheduledPaused(ctx context.Context, opt Options) (bool, error) {
 }
 
 func omitBlocked(ctx context.Context, opt Options, boards []seed.Board) ([]seed.Board, error) {
-	blocker, ok := opt.Applier.(interface {
+	if len(boards) == 0 {
+		return boards, nil
+	}
+	single, hasSingle := opt.Applier.(interface {
 		BoardCrawlBlock(context.Context, string, string, string, string) (string, error)
 	})
-	if !ok || opt.Applier == nil {
+	var reasons []string
+	if bulk, ok := opt.Applier.(interface {
+		BoardCrawlBlocks(context.Context, []seed.Board) ([]string, error)
+	}); ok {
+		var err error
+		reasons, err = bulk.BoardCrawlBlocks(ctx, boards)
+		if err != nil {
+			return nil, err
+		}
+		if len(reasons) != len(boards) {
+			return nil, fmt.Errorf("got %d block reasons for %d boards", len(reasons), len(boards))
+		}
+	} else if !hasSingle {
 		return boards, nil
 	}
 	out := make([]seed.Board, 0, len(boards))
-	for _, b := range boards {
-		reason, err := blocker.BoardCrawlBlock(ctx, b.Platform, b.Token, b.Tenant, b.Site)
-		if err != nil {
-			return nil, err
+	for i, b := range boards {
+		var reason string
+		if reasons != nil {
+			reason = reasons[i]
+		} else {
+			var err error
+			reason, err = single.BoardCrawlBlock(ctx, b.Platform, b.Token, b.Tenant, b.Site)
+			if err != nil {
+				return nil, err
+			}
 		}
 		if reason != "" {
 			fmt.Fprintf(opt.Out, "%s status=skipped reason=%s\n", boardLabel(b), reason)
