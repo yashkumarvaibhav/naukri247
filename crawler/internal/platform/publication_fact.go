@@ -212,7 +212,7 @@ func (p *Posting) publicationFact(n *html.Node, marked *Posting, career, indian 
 			if career {
 				text = strings.TrimPrefix(text, calendarMarker.FindString(text))
 				if m := labelledValue.FindStringSubmatch(text); indian && m != nil {
-					marked.indianSlash(m[2])
+					marked.indianNumeric(m[2])
 				}
 			}
 		}
@@ -230,7 +230,7 @@ func (p *Posting) publicationFact(n *html.Node, marked *Posting, career, indian 
 						raw = indentedDisclosureValue(next)
 					}
 					if indian {
-						marked.indianSlash(raw)
+						marked.indianNumeric(raw)
 					}
 					marked.offer(labelKind("label", label[1]), lineDay(raw), "day")
 				}

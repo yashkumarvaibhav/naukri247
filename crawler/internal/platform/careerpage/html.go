@@ -450,6 +450,7 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 	pageApply := hasPageApply(parts)
 	identities := map[string]bool{}
 	inlineSeen := map[string]bool{}
+	schema := platform.InlineCareerPostings(root)
 	var pending []jobCard
 	for _, s := range parts[1:] {
 		if s.skip {
@@ -468,7 +469,9 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 		locateAll(&p, locs)
 		identify(&p)
 		for _, script := range s.scripts {
-			p.CareerDates(script)
+			if !strings.EqualFold(attr(script, "type"), "application/ld+json") {
+				p.CareerDates(script)
+			}
 		}
 		if link != "" {
 			norm := cardURLKey(link)
@@ -494,6 +497,7 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 		identities[p.SourceJobID] = true
 		// Additional label evidence must not enter grouping or the inline key.
 		p.MergeDate(s.inlineDates)
+		schema.Apply(&p)
 		p.ScopedDates = true
 		pending = append(pending, s.card)
 		out.Postings = append(out.Postings, p)

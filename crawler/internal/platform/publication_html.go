@@ -141,7 +141,9 @@ func (p *Posting) JobDates(root *html.Node) {
 
 // CareerDates also admits job-bound creation evidence as a last resort.
 func (p *Posting) CareerDates(root *html.Node) {
-	jobState{Posting: p, ownCareer: true, indian: indianPage(root, p.ApplyURL)}.read(root)
+	var jobs CareerPostings
+	jobState{Posting: p, ownCareer: true, indian: indianPage(root, p.ApplyURL), schema: &jobs}.read(root)
+	jobs.Apply(p)
 	p.CheckCareerDay()
 }
 
@@ -162,6 +164,12 @@ func (p jobState) read(root *html.Node) {
 	corroborated := false
 	var boundary *html.Node
 	closed := false
+	var replacements map[string]bool
+	var blocks Posting
+	blockCount := 0
+	if detail {
+		replacements = careerReplacements(root)
+	}
 	var visit func(*html.Node, *publicationTable)
 	visit = func(n *html.Node, table *publicationTable) {
 		marked := p.Posting
@@ -195,10 +203,29 @@ func (p jobState) read(root *html.Node) {
 			if p.ownCareer && careerExcluded(n) {
 				return
 			}
-			if n != root && (otherJobBlock(n, p.Title, detail) || nonPostingElement(n) || hiddenFact(n)) {
+			if n != root && (nonPostingElement(n) || hiddenFact(n) && !(n.Data == "div" && replacements[attribute(n, "id")])) {
+				return
+			}
+			if detail && table == nil {
+				if n.Data == "div" || n.Data == "section" || n.Data == "body" || n.Data == "main" {
+					if dates, ok := p.siblingSection(n); ok {
+						blocks = dates
+						blockCount++
+					}
+				}
+				if dates, ok := p.precedingFact(n); ok {
+					blocks = dates
+					blockCount++
+				}
+			}
+			if n != root && otherJobBlock(n, p.Title, detail) {
 				return
 			}
 			if detail {
+				p.schema.observe(n)
+				if careerHeading(n) && strings.EqualFold(dateText(n), "Jobs in India") {
+					p.indian = true
+				}
 				if n.Data == "meta" && applicationTitle(n, p.Title) {
 					corroborated = true
 				}
@@ -324,6 +351,9 @@ func (p jobState) read(root *html.Node) {
 	}
 	visit(root, nil)
 	p.flightDates(flight.String())
+	if blockCount == 1 && !p.DateConflict {
+		p.MergeDate(blocks)
+	}
 	if single && !competing && headings <= 1 && !p.DateConflict {
 		if matchingTables == 1 {
 			p.MergeDate(tables)

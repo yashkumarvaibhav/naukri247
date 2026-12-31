@@ -64,6 +64,7 @@ func (p *Posting) PublicationFields(prefix string, fields map[string]any) {
 type jobState struct {
 	*Posting
 	ownCareer bool
+	schema    *CareerPostings
 	indian    bool
 }
 
@@ -89,6 +90,10 @@ func (p jobState) stateDate(v any, depth int, jobRecord bool) {
 				}
 			}
 			return ""
+		}
+		if p.schema != nil && schemaType(x["@type"]) && x["datePosted"] != nil {
+			p.schema.add(x)
+			return
 		}
 		typ := val("@type")
 		title := val("jobTitle", "job_title", "title", "postingTitle", "Posting_Title")
