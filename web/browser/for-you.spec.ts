@@ -974,6 +974,11 @@ test("identical openings stay addressable in both lists and the saved catalog", 
         for (const action of ["save", "applied"]) {
           await page.locator('[data-track-action="' + action + '"]').click();
           await expect(page.locator("[data-track-status]")).toHaveText(action === "save" ? "Saved in your tracker." : "Applied in your tracker.");
+          if (action === "applied") {
+            await expect(page.getByRole("heading", { name: "Status timeline" })).toBeVisible();
+          } else {
+            await expect(page.locator('.card[href^="/jobs/71021?"]')).toHaveCount(1);
+          }
           await shot(action);
           await page.goto("/jobs?q=Copperline");
           const pinned = page.locator('.card[href^="/jobs/71021?"]');
@@ -990,6 +995,9 @@ test("identical openings stay addressable in both lists and the saved catalog", 
       await page.goto("/jobs/71631");
       await expect(page.getByRole("heading", { name: "63 identical openings" })).toBeVisible();
       await shot("saved-detail");
+      await page.locator("[data-more-openings]").click();
+      await expect(page.locator(".identical-openings a")).toHaveCount(20);
+      await shot("saved-more");
     } finally {
       await fixture("clear");
     }
