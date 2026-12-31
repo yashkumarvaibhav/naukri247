@@ -21,7 +21,9 @@ func TestPublicOpeningMembership(t *testing.T) {
 		var safe bool
 		err := tx.QueryRow(ctx, `
 			SELECT ARRAY(SELECT unnest(members) FROM jobs.published_openings ORDER BY 1),
-				NOT EXISTS (SELECT FROM jobs.published_openings
+				ARRAY(SELECT unnest(members) FROM jobs.published_browse_openings ORDER BY 1)
+					= ARRAY(SELECT unnest(members) FROM jobs.published_openings ORDER BY 1)
+				AND NOT EXISTS (SELECT FROM jobs.published_openings
 					WHERE group_id<>(SELECT min(i) FROM unnest(members) i))
 				AND NOT has_table_privilege(current_user,'jobs.published_openings','SELECT')
 				AND NOT has_any_column_privilege(current_user,'jobs.published_openings','UPDATE,INSERT,REFERENCES')`).
@@ -53,6 +55,8 @@ func TestPublicOpeningMembership(t *testing.T) {
 	cutoverExec(t, s, "UPDATE jobs.jobs SET title='Engineer III' WHERE id=4")
 	check(1, 2)
 	cutoverExec(t, s, "UPDATE jobs.jobs SET title='Engineer II' WHERE id=4")
+	check(1, 2, 4)
+	cutoverExec(t, s, "SELECT jobs.prepare_browse()")
 	check(1, 2, 4)
 	cutoverExec(t, s, "INSERT INTO jobs.job_moderation(job_id,hidden,reason) VALUES(1,true,'moderation')")
 	check(2, 4)

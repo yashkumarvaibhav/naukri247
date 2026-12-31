@@ -607,7 +607,8 @@ public class Jobs {
     args.add(user);
     String membership =
         groups
-            ? "SELECT group_id AS family,unnest(members) AS id FROM jobs.published_openings"
+            ? "SELECT group_id AS family,unnest(members) AS id FROM jobs."
+                + (prepared ? "published_browse_openings" : "published_openings")
             : "SELECT NULL::bigint AS family,NULL::bigint AS id WHERE false";
     args.add(OpeningGroups.ids(seen));
     String keyset = "", order = Publication.ORDER;

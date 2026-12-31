@@ -15,7 +15,7 @@ CREATE INDEX IF NOT EXISTS browse_creation ON jobs.browse_order(company_id,creat
 CREATE TABLE IF NOT EXISTS jobs.browse_state (
     singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
     built_day date NOT NULL, threshold integer NOT NULL, row_count bigint NOT NULL,
-    schema_versions text[] NOT NULL
+    schema_versions text[] NOT NULL, candidates jsonb NOT NULL
 );
 
 -- No unique key, sequence watermark, FK or shared row. Each change commits
@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS jobs.browse_state (
 -- resolve the dependencies, including other transactions' moves and votes.
 CREATE TABLE IF NOT EXISTS jobs.browse_dirty (
     id bigint, company_id bigint, creation_day date, board_id bigint,
-    reset boolean NOT NULL DEFAULT false, advance boolean NOT NULL DEFAULT false
+    reset boolean NOT NULL DEFAULT false, advance boolean NOT NULL DEFAULT false, regroup boolean NOT NULL DEFAULT false
 );
 REVOKE ALL ON jobs.browse_order, jobs.browse_state, jobs.browse_dirty FROM PUBLIC;
 
@@ -33,6 +33,20 @@ BEGIN
     IF TG_OP='TRUNCATE' OR TG_TABLE_NAME IN ('hidden_tech','last_checked_backfill') THEN
         INSERT INTO jobs.browse_dirty(reset) VALUES(true);
     ELSIF TG_TABLE_NAME='jobs' THEN
+        -- Only structural changes invalidate the unpublished candidate sets.
+        -- Publication and account filters are always checked at request time.
+        IF TG_OP='UPDATE' THEN
+            IF EXISTS (
+                SELECT FROM old_rows o FULL JOIN new_rows n USING(id)
+                WHERE (o.company_id,o.title,o.locations,o.description_hash,octet_length(o.description)>0)
+                   IS DISTINCT FROM
+                      (n.company_id,n.title,n.locations,n.description_hash,octet_length(n.description)>0)
+            ) THEN
+                INSERT INTO jobs.browse_dirty(regroup) VALUES(true);
+            END IF;
+        ELSE
+            INSERT INTO jobs.browse_dirty(regroup) VALUES(true);
+        END IF;
         -- Include possible legacy voters even if this job has never been public.
         IF TG_OP<>'INSERT' THEN
             INSERT INTO jobs.browse_dirty(id,company_id,creation_day)
@@ -247,6 +261,27 @@ FROM (
 WHERE (SELECT complete FROM jobs.published_browse_status);
 REVOKE ALL ON jobs.published_browse_status, jobs.published_browse_order FROM PUBLIC;
 
+-- Store only candidate ID sets, including currently ineligible siblings.
+-- Reapply 051's publication barrier before exposing even a group identifier.
+CREATE OR REPLACE VIEW jobs.published_browse_openings WITH (security_barrier=true) AS
+WITH usable AS MATERIALIZED (
+    SELECT candidates FROM jobs.browse_state
+    WHERE (SELECT complete FROM jobs.published_browse_status)
+      AND NOT EXISTS (SELECT FROM jobs.browse_dirty WHERE regroup)
+), visible AS (
+    SELECT min(p.id) AS group_id,array_agg(p.id) AS members
+    FROM usable u CROSS JOIN LATERAL jsonb_array_elements(u.candidates) WITH ORDINALITY g(ids,num)
+    CROSS JOIN LATERAL jsonb_array_elements_text(g.ids) candidate(id)
+    CROSS JOIN LATERAL (SELECT id FROM jobs.published_jobs WHERE id=candidate.id::bigint LIMIT 1) p
+    GROUP BY g.num HAVING count(*)>1
+    UNION ALL
+    SELECT group_id,members FROM jobs.published_openings WHERE NOT EXISTS (SELECT FROM usable)
+)
+SELECT group_id,members FROM visible
+WHERE (SELECT has_column_privilege(current_user,'jobs.published_openings','members','SELECT')
+          AND has_column_privilege(current_user,'jobs.published_openings','group_id','SELECT'));
+REVOKE ALL ON jobs.published_browse_openings FROM PUBLIC;
+
 CREATE OR REPLACE FUNCTION jobs.prepare_browse() RETURNS boolean
 LANGUAGE plpgsql SET search_path=pg_catalog SET jit=off
 AS $$
@@ -293,9 +328,27 @@ BEGIN
         INSERT INTO jobs.browse_order SELECT * FROM jobs.browse_expected;
     END IF;
     PERFORM set_config('naukri247.broad_candidates',coalesce(prior_mode,''),true);
-    INSERT INTO jobs.browse_state(built_day,threshold,row_count,schema_versions)
+    -- Repeat 051's identity test before its publication gate.
+    WITH repeated AS MATERIALIZED (
+    SELECT company_id, description_hash, array_agg(id) AS ids
+    FROM jobs.jobs
+    WHERE octet_length(description)>0 AND octet_length(description_hash)>0
+      AND description_hash <> sha256(''::bytea)
+    GROUP BY company_id, description_hash HAVING count(*)>1
+), identical AS MATERIALIZED (
+    SELECT array_agg(j.id) AS ids
+    FROM repeated r CROSS JOIN LATERAL unnest(r.ids) candidate(id)
+    JOIN jobs.jobs j ON j.id=candidate.id
+    GROUP BY r.company_id, r.description_hash,
+        -- Keep language suffixes such as C++ and C# inside the word.
+        btrim(regexp_replace(lower(j.title), '((?![+#])[[:space:][:punct:]])+', ' ', 'g')),
+        ARRAY(SELECT DISTINCT place FROM unnest(j.locations) place ORDER BY place)
+    HAVING count(*)>1
+)
+    INSERT INTO jobs.browse_state(built_day,threshold,row_count,schema_versions,candidates)
     SELECT day_ist,jobs.creation_day_threshold(),count(*),
-           ARRAY(SELECT version FROM jobs.schema_migrations ORDER BY version)
+           ARRAY(SELECT version FROM jobs.schema_migrations ORDER BY version),
+           (SELECT coalesce(jsonb_agg(ids),'[]'::jsonb) FROM identical)
     FROM jobs.browse_order;
     RETURN true;
 END $$;
@@ -306,6 +359,7 @@ DECLARE
     source text;
 BEGIN
     IF to_regrole('naukri247_api') IS NOT NULL THEN
+        GRANT SELECT (group_id,members) ON jobs.published_browse_openings TO naukri247_api;
         GRANT SELECT (complete) ON jobs.published_browse_status TO naukri247_api;
         GRANT SELECT (id,title,company,locations,domains,experience_min,experience_max,fresher_tier,
                       job_type,publication_order,verified,discovered)
