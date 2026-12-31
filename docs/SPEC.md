@@ -483,6 +483,18 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   identity, duplicate lookup and links. A storage-only edit follows the existing
   content update path and never establishes a posting or reopening date.
   See [measurements and limits](reports/clean-end.md).
+  Before `cleanCareerText`, `careerpage` boards also strip any word-for-word
+  prefix (within the first 9,000 bytes, at least 3 words) shared with at least
+  two other fresh distinct-title postings on the same board, up to the job's own
+  standalone title line (starting `len(title)` before to 12 words after the
+  shared end, no letter or digit before it, at most 4 words after it). Cuts stop
+  at the first protected line (place/experience/pay/CTC/stipend/shift/date/ID/
+  company/outage/apply cues, years, own place, or a 12+-word sentence naming the
+  employer or starting with "We are" / "At") and do nothing if fewer than 15
+  characters would go or fewer than 200 would stay. Role, skills, dates,
+  duplicates and links keep the full text. On partial or incremental reads,
+  existing descriptions are kept if the candidate only adds a line-aligned
+  prefix over the stored body. See [shared start report](reports/clean-start-shared.md).
   **Missing JSON descriptions (CR-1, CR-2, CR-3, CR-6, CR-7, CR-8, CR-9).**
   Choose the list and identify each vacancy before recovering text. Keep a nonempty
   body. Otherwise consider one unambiguous text in a description object or a
