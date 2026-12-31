@@ -41,7 +41,7 @@ func TestPublicOpeningMembership(t *testing.T) {
 	check(1, 2)
 	cutoverExec(t, s, "UPDATE jobs.jobs SET title='Engineer II' WHERE id=4")
 	check(1, 2, 4)
-	cutoverExec(t, s, "INSERT INTO jobs.job_moderation(job_id,hidden,reason) VALUES(1,true,'test')")
+	cutoverExec(t, s, "INSERT INTO jobs.job_moderation(job_id,hidden,reason) VALUES(1,true,'moderation')")
 	check(2, 4)
 	cutoverExec(t, s, "UPDATE jobs.jobs SET description_hash=sha256('changed'::bytea) WHERE id=4")
 	check()

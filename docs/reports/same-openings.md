@@ -45,3 +45,19 @@ The original comparison without the 500-copy substitution measured 1125.5 ms rea
 | For you, ordinary | 2627, 2665, 2687, 2643 | 2654 | <3673.73 |
 
 The All jobs margin prompted a keyed lateral lookup on the second publication barrier. The original 20k controls measured 237 ms ready and 479 ms ordinary. The original 100k controls measured 1332 ms ready, 2543 ms ordinary and 2772 ms mixed. Check the final core log for the keyed version. The measurements used different hosted runners, so differences include runner speed.
+
+`17e2dad59f804ebc2e9b5bd8fdae483abc41cd02` · [API 52951764462, browser-prod-mobile 163945809670](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52951764462/job/163945809670) · production connected tests at 360px. The opening test attached all 26 captures through saved-more-dark-360. Its final cleanup at for-you.spec.ts:1002 then received HTTP 500 from the fixture endpoint. The endpoint had no underlying exception in the output. Cleanup could hit the one-second scheduler's lock, for which FileChannel.lock throws immediately within a JVM. The test-only cleanup now waits up to five seconds specifically for that overlap. Also applied the format artifact's two-space correction to OpeningGroups.java. Web 52951764383 passed.
+
+[API 52951764462 core 163945809682](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52951764462/job/163945809682) at the same SHA passed all 395 tests and packaged verification. The final format step failed only on the two spaces before the DESC continuation. [Crawler 52951764380 store-2 163942901529](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52951764380/job/163942901529) failed TestPublicOpeningMembership at identical_openings_test.go:40 with SQLSTATE 23514, job_moderation_reason_check. Use the accepted synthetic reason “moderation” instead of “test”. No constraint changes.
+
+## After the keyed lookup
+
+The same API core job measured the final lookup on 100,000 openings, asserting 99,501 cards. Machine reference 31.102243 ms, factor 1. Independent runners mean this comparison verifies the limits, without establishing a speedup.
+
+| Path | Before median (ms) | After samples (ms) | After median (ms) | Limit (ms) |
+|---|---:|---|---:|---:|
+| All jobs | 1855.5 | 1756, 1724, 1766, 1648 | 1740 | <3000 |
+| For you, ready | 1120.5 | 1061, 1004, 1047, 1013 | 1030 | ≤2000 |
+| For you, ordinary | 2195.5 | 1853, 1810, 1957, 1835 | 1844 | <3600 |
+
+Original 100k controls measured 996 ms ready, 1701.5 ms ordinary and 1973 ms mixed. At 20k they measured 185 ms ready and 337 ms ordinary. Added browser checks for a member hidden between batches and a transient saved-detail request failure. If the count changes, the panel reloads the links from the beginning to avoid skipping a survivor. Live verification and release remain outside this task.
