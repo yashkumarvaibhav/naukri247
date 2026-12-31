@@ -8,6 +8,7 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/jobtext"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
@@ -32,10 +33,33 @@ func plainOf(p platform.Posting) string {
 	return htmltext.Normalize(raw)
 }
 
+func repairedValues(values []string) []string {
+	for i, value := range values {
+		if fixed := jobtext.Repair(value); fixed != value {
+			values = slices.Clone(values)
+			values[i] = fixed
+			for j := i + 1; j < len(values); j++ {
+				values[j] = jobtext.Repair(values[j])
+			}
+			break
+		}
+	}
+	return values
+}
+
 func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain bool) store.Posting {
+	p.SourceJobID = jobtext.Repair(p.SourceJobID)
+	p.RequisitionID = jobtext.Repair(p.RequisitionID)
+	p.Title = jobtext.Repair(p.Title)
+	p.ApplyURL = jobtext.Repair(p.ApplyURL)
+	p.SFListURL = jobtext.Repair(p.SFListURL)
+	p.Department = jobtext.Repair(p.Department)
+	p.Team = jobtext.Repair(p.Team)
+	place.Cities = repairedValues(place.Cities)
+	place.CountryCodes = repairedValues(place.CountryCodes)
 	text := ""
 	if hasPlain {
-		text = plainOf(p)
+		text = jobtext.Repair(plainOf(p))
 	}
 	if p.DescriptionPlain == "" {
 		p.DescriptionPlain = text

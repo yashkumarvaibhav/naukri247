@@ -1,0 +1,90 @@
+// Package jobtext decodes public job responses before parsing.
+package jobtext
+
+import (
+	"bytes"
+	"mime"
+	"strings"
+	"unicode/utf8"
+
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/charset"
+	"golang.org/x/text/encoding/charmap"
+)
+
+// Repair preserves UTF-8 runs even when a reader splices in a stray legacy byte.
+func Repair(s string) string {
+	if utf8.ValidString(s) {
+		return s
+	}
+	var out strings.Builder
+	for len(s) > 0 {
+		r, n := utf8.DecodeRuneInString(s)
+		if r == utf8.RuneError && n == 1 {
+			r = charmap.Windows1252.DecodeByte(s[0])
+		}
+		out.WriteRune(r)
+		s = s[n:]
+	}
+	return out.String()
+}
+
+func declared(contentType string) string {
+	_, params, _ := mime.ParseMediaType(contentType)
+	return params["charset"]
+}
+
+func meta(body []byte) string {
+	z := html.NewTokenizer(bytes.NewReader(body[:min(len(body), 1024)]))
+	for {
+		switch z.Next() {
+		case html.ErrorToken:
+			return ""
+		case html.StartTagToken, html.SelfClosingTagToken:
+			name, more := z.TagName()
+			if !bytes.Equal(name, []byte("meta")) {
+				continue
+			}
+			var content string
+			var pragma bool
+			for more {
+				k, v, next := z.TagAttr()
+				more = next
+				switch string(k) {
+				case "charset":
+					if enc, _ := charset.Lookup(string(v)); enc != nil {
+						return string(v)
+					}
+				case "http-equiv":
+					pragma = strings.EqualFold(string(v), "content-type")
+				case "content":
+					content = string(v)
+				}
+			}
+			if pragma {
+				if label := declared(content); label != "" {
+					return label
+				}
+			}
+		}
+	}
+}
+
+// Decode honors a recognized declaration, except that invalid UTF-8 falls
+// back to Windows-1252. JSON strings must be repaired before unmarshalling.
+func Decode(body []byte, contentType string) []byte {
+	enc, name := charset.Lookup(declared(contentType))
+	if enc == nil && bytes.Contains(bytes.ToLower(body[:min(1024, len(body))]), []byte("<meta")) && !strings.Contains(strings.ToLower(contentType), "json") {
+		enc, name = charset.Lookup(meta(body))
+	}
+	if enc != nil && name != "utf-8" {
+		if decoded, err := enc.NewDecoder().Bytes(body); err == nil && utf8.Valid(decoded) {
+			return decoded
+		}
+	}
+	if utf8.Valid(body) {
+		return body
+	}
+	decoded, _ := charmap.Windows1252.NewDecoder().Bytes(body)
+	return decoded
+}

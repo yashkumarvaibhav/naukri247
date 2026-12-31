@@ -602,6 +602,9 @@ func (c *Client) onceWithClient(ctx context.Context, client *http.Client, method
 		return Response{}, fmt.Errorf("decoded %w %d bytes from %s", ErrResponseTooLarge, limit, u.Host)
 	}
 	out.Body = payload
+	if ctx.Value(robotsRequestKey{}) == nil {
+		out.Body = jobtext.Decode(payload, resp.Header.Get("Content-Type"))
+	}
 	return out, nil
 }
 
