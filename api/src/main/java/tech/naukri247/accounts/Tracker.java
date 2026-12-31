@@ -128,6 +128,12 @@ final class Tracker {
                 user));
   }
 
+  Map<String,List<String>> savedChoices(String session) {
+    return withUser(session, user -> Map.of(
+        "hidden",db.queryForList("SELECT job_id::text FROM app.job_actions WHERE user_id=?",String.class,user),
+        "tracked",db.queryForList("SELECT job_id::text FROM app.applications WHERE user_id=?",String.class,user)));
+  }
+
   List<String> suppressed(String session) {
     return withUser(
         session,

@@ -50,7 +50,9 @@ final class TrackerController {
   }
 
   @GetMapping("/suppressed")
-  List<String> suppressed(HttpServletRequest req) {
+  Object suppressed(HttpServletRequest req) {
+    if ("1".equals(req.getHeader("X-Naukri247-Openings")))
+      return tracker.savedChoices(AccountController.session(req));
     return tracker.suppressed(AccountController.session(req));
   }
 
