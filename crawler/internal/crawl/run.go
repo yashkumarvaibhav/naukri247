@@ -970,7 +970,9 @@ func (opt Options) ownPage(b seed.Board, history sourceHistory) careerpage.Sourc
 				return false
 			}
 			info, ok := history.sources[p.SourceJobID]
-			if ok && info.Stored && info.ListSignature == p.ListSignature {
+			// A stored signature proves which page was read. It cannot
+			// supply a missing body when the detail has since gained one.
+			if ok && info.Stored && info.ListSignature == p.ListSignature && !info.DescriptionEmpty {
 				restore(p, info)
 				return true
 			}
@@ -995,6 +997,13 @@ func (opt Options) ownPage(b seed.Board, history sourceHistory) careerpage.Sourc
 		source.Budget = budget.(*careerpage.DetailBudget)
 	}
 	return source
+}
+
+// A partial JSON collection proves presence for an identified vacancy
+// with a decisive title. Department-only guesses and weak titles still
+// require text. This never authorizes absence or changes the decision.
+func confirmedJSONTitle(p platform.Posting, d filter.Decision) bool {
+	return p.SourceJobID != "" && p.Title != "" && d.Keep && !d.NeedsJD && !d.Unsure && !d.Weak && d.Stage == filter.StageTitle
 }
 
 func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source, pb platform.Board, companyID, boardID int64, history sourceHistory, enc *lockedJSON) (result boardResult) {
@@ -1283,7 +1292,15 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		// description or decision. Presence alone confirms the list observation.
 		if ownJSON && p.DescriptionPlain == "" {
 			if info := history.sources[p.SourceJobID]; info.Stored {
-				confirmStored(p.SourceJobID, info)
+				if res.Truncated && info.DescriptionEmpty && !info.GeoRejected && !history.excluded[p.ListSignature] {
+					place := postingPlace(b, p)
+					d := filter.ClassifyListing(p.Title, platform.JoinFields(p.Department, p.Team))
+					if confirmedJSONTitle(p, d) && place.Keep && !confirmedWorksite(place, p, "") && filter.GateOverseas(place, "").Keep && !extract.ExplicitInternalOnly(p.Title, "") {
+						confirmedPartialIDs = append(confirmedPartialIDs, p.SourceJobID)
+					}
+				} else {
+					confirmStored(p.SourceJobID, info)
+				}
 				if history.excluded[p.ListSignature] {
 					excluded = append(excluded, p.ListSignature)
 				}
@@ -1599,7 +1616,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			} else {
 				row.ListSignature = listSignature
 			}
-			if listed && plain != "" {
+			if listed && (plain != "" || ownJSON && confirmedJSONTitle(p, item.initial) && confirmedJSONTitle(p, d)) {
 				confirmedPartialIDs = append(confirmedPartialIDs, p.SourceJobID)
 			}
 		}
