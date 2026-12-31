@@ -36,13 +36,13 @@ BEGIN
          WHERE attrelid='jobs.judge_state'::regclass AND attnum>0 AND NOT attisdropped
            AND has_column_privilege(current_user,attrelid,attnum,'SELECT'))
         IS DISTINCT FROM ARRAY['last_run']
-     OR EXISTS (SELECT FROM pg_class WHERE oid=to_regclass('jobs.published_openings')
+     OR EXISTS (SELECT FROM pg_class WHERE oid=to_regclass('jobs.published_careers_pages')
           AND (has_table_privilege(current_user,oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
-            OR has_any_column_privilege(current_user,oid,'INSERT,UPDATE,REFERENCES')
+            OR has_any_column_privilege(current_user,oid,'INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')
             OR (SELECT array_agg(attname::text ORDER BY attnum) FROM pg_attribute
                 WHERE attrelid=oid AND attnum>0 AND NOT attisdropped
                   AND has_column_privilege(current_user,attrelid,attnum,'SELECT'))
-                IS DISTINCT FROM ARRAY['group_id','members']))
+                IS DISTINCT FROM ARRAY['id','apply_url']))
      OR EXISTS (SELECT FROM pg_class WHERE relnamespace='jobs'::regnamespace
           AND relkind IN ('r','p','v','m','f')
           AND relname NOT IN (
@@ -58,7 +58,8 @@ BEGIN
                   'job_moderation', 'apply_link_overrides', 'board_quarantine', 'staged_sources',
                   'crawl_runs', 'crawl_run_boards', 'crawl_control_requests', 'catalog_leases',
                   'catalog_admin_jobs', 'catalog_admin_sources', 'catalog_admin_boards',
-            'published_ready_matching_jobs','published_matching_status','published_job_dates','published_openings')
+            'published_ready_matching_jobs','published_matching_status','published_job_dates','published_openings',
+            'published_careers_pages')
           AND (has_any_column_privilege(current_user,oid,'SELECT,INSERT,UPDATE,REFERENCES')
             OR has_table_privilege(current_user,oid,'DELETE,TRUNCATE,TRIGGER,MAINTAIN')))
      OR has_sequence_privilege(current_user,'jobs.publication_batch','USAGE,SELECT,UPDATE')
