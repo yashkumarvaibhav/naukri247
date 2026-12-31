@@ -474,7 +474,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   notices count as empty. Unreadable lists fail and incomplete observations cannot confirm absence.
 
   **Employer posting days (D-238).** Bind labelled dates to the selected job block.
-  Resolve ambiguous slash days only with an Indian locale or domain. Require a matching
+  A peer job heading ends a label block. Resolve ambiguous numeric days only with
+  explicit Indian page evidence. Match JobPosting by title or job-specific address
+  across scripts, independently of expiry. Conflicting matching days give no date.
+  Require a matching
   title and address for CMS publication. Withhold both clocks when publication tracks
   an edit within five minutes more than 24 hours after creation.
 

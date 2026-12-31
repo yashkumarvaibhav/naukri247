@@ -119,6 +119,7 @@ func hasAction(n *html.Node) bool {
 }
 
 func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*section {
+	indian := split && platform.IndianCareerPage(root, "")
 	s := &section{}
 	all := []*section{s}
 	entries := make(map[*html.Node]jobCard)
@@ -263,7 +264,7 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 			panelControl(s, n)
 			s.dates.PublicationNode(n)
 			if s.name != "" {
-				s.inlineDates.InlinePublication(n, s.name)
+				s.inlineDates.InlinePublication(n, s.name, indian)
 			}
 		}
 		switch n.Data {
@@ -498,6 +499,7 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 		// Additional label evidence must not enter grouping or the inline key.
 		p.MergeDate(s.inlineDates)
 		schema.Apply(&p)
+		p.CheckCareerDay()
 		p.ScopedDates = true
 		pending = append(pending, s.card)
 		out.Postings = append(out.Postings, p)

@@ -142,7 +142,7 @@ func (p *Posting) JobDates(root *html.Node) {
 // CareerDates also admits job-bound creation evidence as a last resort.
 func (p *Posting) CareerDates(root *html.Node) {
 	var jobs CareerPostings
-	jobState{Posting: p, ownCareer: true, indian: indianPage(root, p.ApplyURL), schema: &jobs}.read(root)
+	jobState{Posting: p, ownCareer: true, indian: IndianCareerPage(root, p.ApplyURL), schema: &jobs}.read(root)
 	jobs.Apply(p)
 	p.CheckCareerDay()
 }
@@ -163,6 +163,8 @@ func (p jobState) read(root *html.Node) {
 	competing := false
 	corroborated := false
 	var boundary *html.Node
+	var priorCompetition bool
+	var priorHeadings int
 	closed := false
 	var replacements map[string]bool
 	var blocks Posting
@@ -206,7 +208,7 @@ func (p jobState) read(root *html.Node) {
 			if n != root && (nonPostingElement(n) || hiddenFact(n) && !(n.Data == "div" && replacements[attribute(n, "id")])) {
 				return
 			}
-			if detail && table == nil {
+			if detail && table == nil && !otherJobs.MatchString(attribute(n, "class")+" "+attribute(n, "id")) {
 				if n.Data == "div" || n.Data == "section" || n.Data == "body" || n.Data == "main" {
 					if dates, ok := p.siblingSection(n); ok {
 						blocks = dates
@@ -233,6 +235,9 @@ func (p jobState) read(root *html.Node) {
 					if matched || boundary != nil {
 						return
 					}
+					// An unrelated card can have its own nested role headings.
+					// Do not let those headings invalidate the next independent card.
+					priorCompetition, priorHeadings = competing, headings
 					boundary = n
 				}
 				if table == nil && !matched && careerDivTitle(n, p.Title, corroborated) {
@@ -337,6 +342,9 @@ func (p jobState) read(root *html.Node) {
 			visit(c, table)
 		}
 		if n == boundary {
+			// An unrelated card can have its own nested role headings.
+			// Do not let those headings invalidate the next independent card.
+			priorCompetition, priorHeadings = competing, headings
 			boundary = nil
 			closed = matched
 		}

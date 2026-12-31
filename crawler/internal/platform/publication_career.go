@@ -76,8 +76,8 @@ func careerDivTitle(n *html.Node, title string, corroborated bool) bool {
 	return false
 }
 
-// Only a declared Indian locale or Indian domain resolves ambiguous slash dates.
-func indianPage(root *html.Node, addr string) bool {
+// IndianCareerPage authorizes day-first numeric dates for a declared Indian locale or domain.
+func IndianCareerPage(root *html.Node, addr string) bool {
 	for c := root.FirstChild; c != nil; c = c.NextSibling {
 		if c.Type == html.ElementNode && c.Data == "html" {
 			if lang := strings.ToLower(attribute(c, "lang")); strings.Contains(lang, "-") {

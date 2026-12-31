@@ -287,8 +287,25 @@ func (t *publicationTable) checkTitle(row *html.Node, title string) {
 
 // InlinePublication reads only a label and its next sibling inside the
 // current section. It cannot authorize a job or complete a neighbouring card.
-func (p *Posting) InlinePublication(n *html.Node, title string) {
+func (p *Posting) InlinePublication(n *html.Node, title string, indian bool) {
 	if n.Data != "strong" && n.Data != "b" {
+		switch n.Data {
+		case "p", "span", "div", "label", "dt", "td", "th", "h3", "h4", "h5", "h6":
+			text := factText(n)
+			if !labelOnly.MatchString(text) && !labelledValue.MatchString(text) {
+				return
+			}
+			if hiddenFact(n) || careerExcluded(n) {
+				return
+			}
+			for a := range n.Ancestors() {
+				if hiddenFact(a) || nonPostingElement(a) || careerExcluded(a) || OtherJobs(a, title) {
+					return
+				}
+			}
+			p.ScopedDates = true
+			p.publicationFact(n, p, true, indian)
+		}
 		return
 	}
 	label := labelOnly.FindStringSubmatch(factText(n))
@@ -296,7 +313,7 @@ func (p *Posting) InlinePublication(n *html.Node, title string) {
 		return
 	}
 	for a := range n.Ancestors() {
-		if hiddenFact(a) || nonPostingElement(a) || OtherJobs(a, title) {
+		if hiddenFact(a) || nonPostingElement(a) || careerExcluded(a) || OtherJobs(a, title) {
 			return
 		}
 	}

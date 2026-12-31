@@ -70,6 +70,7 @@ func (jobs *CareerPostings) add(x map[string]any) {
 }
 
 var (
+	boardPath   = regexp.MustCompile(`(?i)^https?://[^/]+(?:/(?:jobs?|careers?|openings|vacancies)(?:\.html?)?)?/?$`)
 	schemaDash  = regexp.MustCompile(` *[-–—‑] *`)
 	schemaLevel = regexp.MustCompile(`(?i) *(?:- *)?\(?(?:level|grade|band) [a-z0-9]{1,4}\)?$`)
 )
@@ -162,7 +163,9 @@ func (jobs CareerPostings) Apply(p *Posting) {
 		addr := schemaAddress(p.ApplyURL, j.address)
 		same := addr != "" && addr == base
 		title := j.matchesTitle(p.Title)
-		if !title && !jobs.categoryMatch(p, j, base) && !(same && !p.SharedApply && len(jobs.entries) == 1 && !strings.Contains(j.address, "#apply")) {
+		// Never use a landing page or a shared form as an address-only match.
+		byAddress := same && !p.SharedApply && !strings.Contains(j.address, "#") && !boardPath.MatchString(base)
+		if !title && !byAddress && !jobs.categoryMatch(p, j, base) {
 			continue
 		}
 		if j.address != "" && !same && !p.SharedApply && base != "" {
