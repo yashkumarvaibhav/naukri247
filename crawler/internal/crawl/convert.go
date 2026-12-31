@@ -67,6 +67,12 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 	if mode == "" {
 		mode = "unknown"
 	}
+	var display string
+	if hasPlain {
+		if rendered := htmltext.Storage(p.DescriptionHTML, text); rendered != text {
+			display = rendered
+		}
+	}
 	return store.Posting{
 		SourceJobID:       p.SourceJobID,
 		RequisitionID:     p.RequisitionID,
@@ -90,6 +96,7 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 		ApplyURL:          p.ApplyURL,
 		ApplyNorm:         applyIdentity(p),
 		Plain:             text,
+		DisplayPlain:      display,
 		HasPlain:          hasPlain,
 		Department:        p.Department,
 		Team:              p.Team,
