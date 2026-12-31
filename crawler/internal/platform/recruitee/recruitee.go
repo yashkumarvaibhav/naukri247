@@ -14,6 +14,9 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
+
+	"golang.org/x/net/publicsuffix"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
@@ -69,7 +72,7 @@ func (Source) Detail(context.Context, *httpclient.Client, platform.Board, *platf
 // Parse turns a company offers document into postings. Only status=published
 // rows are returned. closed and draft are inactive because the offer element
 // says so. Any other status, a second root, trailing markup, a document with
-// no offer elements, or a career link on another host is rejected so the
+// no offer elements, or inconsistent employer links is rejected so the
 // caller cannot expire jobs. The root is either offers or a hash whose only
 // element child is one offers container.
 func Parse(body []byte, host string) (platform.Result, error) {
@@ -85,14 +88,20 @@ func Parse(body []byte, host string) (platform.Result, error) {
 		return platform.Result{}, fmt.Errorf("%w: recruitee offers document has no offers", platform.ErrInvalidPortal)
 	}
 	var out platform.Result
-	if len(doc.Offers) > MaxOffers {
-		out.Truncated = true
-		doc.Offers = doc.Offers[:MaxOffers]
-	}
+	out.Truncated = len(doc.Offers) > MaxOffers
 	seen := map[string]bool{}
 	var company string
-	for _, offer := range doc.Offers {
-		posting, name, ok, err := offer.posting(host)
+	links := documentLinks{board: host}
+	for i, offer := range doc.Offers {
+		link, err := links.selectLink(offer)
+		if err != nil {
+			return platform.Result{}, err
+		}
+		// The host constraint covers inactive rows and the truncated tail.
+		if i >= MaxOffers {
+			continue
+		}
+		posting, name, ok, err := offer.posting(host, link)
 		if err != nil {
 			return platform.Result{}, err
 		}
@@ -233,6 +242,8 @@ type xmlText struct {
 	Raw string `xml:",innerxml"`
 }
 
+type linkSet []string
+
 type offer struct {
 	ID                string  `xml:"id"`
 	Title             string  `xml:"title"`
@@ -260,11 +271,11 @@ type offer struct {
 	Employment        string  `xml:"employment-type-code"`
 	EmploymentUnder   string  `xml:"employment_type_code"`
 	Slug              string  `xml:"slug"`
-	CareersURL        string  `xml:"careers-url"`
-	CareersUnder      string  `xml:"careers_url"`
-	CareersApply      string  `xml:"careers-apply-url"`
-	CareersApplyUnder string  `xml:"careers_apply_url"`
-	GUID              string  `xml:"guid"`
+	CareersURL        linkSet `xml:"careers-url"`
+	CareersUnder      linkSet `xml:"careers_url"`
+	CareersApply      linkSet `xml:"careers-apply-url"`
+	CareersApplyUnder linkSet `xml:"careers_apply_url"`
+	GUID              linkSet `xml:"guid"`
 	Places            []place `xml:"locations>location"`
 }
 
@@ -284,7 +295,7 @@ var (
 )
 
 // posting reports ok=false for a well-formed offer that is not published.
-func (o offer) posting(host string) (platform.Posting, string, bool, error) {
+func (o offer) posting(host, link string) (platform.Posting, string, bool, error) {
 	id := strings.TrimSpace(o.ID)
 	if !offerID.MatchString(id) {
 		return platform.Posting{}, "", false, fmt.Errorf("%w: recruitee offer is missing a stable id", platform.ErrInvalidPortal)
@@ -295,9 +306,6 @@ func (o offer) posting(host string) (platform.Posting, string, bool, error) {
 	}
 	name, err := companyName(o.CompanyName, o.CompanyNameUnder)
 	if err != nil {
-		return platform.Posting{}, "", false, err
-	}
-	if err := validateLinks(host, o); err != nil {
 		return platform.Posting{}, "", false, err
 	}
 	switch status {
@@ -312,9 +320,12 @@ func (o offer) posting(host string) (platform.Posting, string, bool, error) {
 	if title == "" {
 		return platform.Posting{}, "", false, fmt.Errorf("%w: recruitee offer %s is missing a title", platform.ErrInvalidPortal, id)
 	}
-	link, err := officialLink(host, o)
-	if err != nil {
-		return platform.Posting{}, "", false, err
+	if link == "" {
+		slug := strings.TrimSpace(o.Slug)
+		if !offerSlug.MatchString(slug) {
+			return platform.Posting{}, "", false, fmt.Errorf("%w: recruitee offer has no official careers link", platform.ErrInvalidPortal)
+		}
+		link = "https://" + host + "/o/" + slug
 	}
 	remote, hybrid, onsite := flag(o.Remote), flag(o.Hybrid), flag(pick(o.OnSite, o.OnSiteUnder))
 	html, plain := description(o.Description.Raw, o.Requirements.Raw)
@@ -378,65 +389,96 @@ func placeEmpty(loc platform.Location) bool {
 	return loc.City == "" && loc.Region == "" && loc.Country == "" && loc.Text == ""
 }
 
-func validateLinks(host string, o offer) error {
-	for _, raw := range []string{pick(o.CareersURL, o.CareersUnder), o.GUID, pick(o.CareersApply, o.CareersApplyUnder)} {
-		if !looksURL(raw) {
-			continue
-		}
-		if _, err := boardURL(host, raw); err != nil {
-			return err
-		}
-	}
-	return nil
+// documentLinks never resolves DNS or fetches a destination. Only the board
+// and one additional employer hostname may appear in the XML.
+type documentLinks struct {
+	board, employer string
 }
 
-func officialLink(host string, o offer) (string, error) {
-	candidates := []string{
-		pick(o.CareersURL, o.CareersUnder),
-		strings.TrimSpace(o.GUID),
-		pick(o.CareersApply, o.CareersApplyUnder),
-	}
+// Validate every occurrence, including aliases, in the original preference order.
+func (d *documentLinks) selectLink(o offer) (string, error) {
 	var link string
-	for _, raw := range candidates {
-		if strings.TrimSpace(raw) == "" {
-			continue
-		}
-		if !looksURL(raw) {
-			continue
-		}
-		got, err := boardURL(host, raw)
-		if err != nil {
-			return "", err
-		}
-		if link == "" {
-			link = got
+	for _, group := range []struct {
+		values []string
+		guid   bool
+	}{
+		{o.CareersURL, false}, {o.CareersUnder, false}, {o.GUID, true},
+		{o.CareersApply, false}, {o.CareersApplyUnder, false},
+	} {
+		// encoding/xml used to retain the last value for a repeated field.
+		for i := len(group.values) - 1; i >= 0; i-- {
+			raw := strings.TrimSpace(group.values[i])
+			if raw == "" || (group.guid && !looksURL(raw)) {
+				continue // GUIDs may be opaque identifiers.
+			}
+			u, err := url.Parse(raw)
+			if err != nil || u.User != nil || strings.ContainsAny(raw, " \\\t\r\n") {
+				return "", invalidLink()
+			}
+			if strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") {
+				base := url.URL{Scheme: "https", Host: d.board, Path: "/"}
+				u = base.ResolveReference(u)
+			}
+			if u.Scheme != "https" || u.Host == "" || u.Host != u.Hostname() || !asciiHost(u.Host) {
+				return "", invalidLink()
+			}
+			host := strings.ToLower(u.Host)
+			if host != d.board {
+				if d.employer == "" && employerHost(host) {
+					d.employer = host
+				}
+				if host != d.employer {
+					return "", invalidLink()
+				}
+			}
+			if link == "" {
+				u.Host, u.Fragment = host, ""
+				link = u.String()
+			}
 		}
 	}
-	if link != "" {
-		return link, nil
-	}
-	slug := strings.TrimSpace(o.Slug)
-	if offerSlug.MatchString(slug) {
-		return "https://" + host + "/o/" + slug, nil
-	}
-	return "", fmt.Errorf("%w: recruitee offer has no official careers link", platform.ErrInvalidPortal)
+	return link, nil
 }
 
-func boardURL(host, raw string) (string, error) {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || u.User != nil {
-		return "", fmt.Errorf("%w: recruitee careers link is not on this board", platform.ErrInvalidPortal)
+func asciiHost(host string) bool {
+	for _, r := range host {
+		if r >= utf8.RuneSelf {
+			return false
+		}
 	}
-	if u.Host == "" {
-		base, _ := url.Parse("https://" + host + "/")
-		u = base.ResolveReference(u)
+	return true
+}
+
+func invalidLink() error {
+	return fmt.Errorf("%w: recruitee careers link is not on this board", platform.ErrInvalidPortal)
+}
+
+func employerHost(host string) bool {
+	if !platform.ValidEnterpriseHost(host) || !platform.ValidOwnPageURL("https://"+host) {
+		return false
 	}
-	if u.Scheme != "https" || !strings.EqualFold(u.Hostname(), host) || u.Port() != "" || u.User != nil {
-		return "", fmt.Errorf("%w: recruitee careers link is not on this board", platform.ErrInvalidPortal)
+	// Use the bundled suffix table, never a network lookup.
+	_, icann := publicsuffix.PublicSuffix(host)
+	if _, err := publicsuffix.EffectiveTLDPlusOne(host); err != nil || !icann {
+		return false
 	}
-	u.Host = host
-	u.Fragment = ""
-	return u.String(), nil
+	for _, domain := range []string{
+		"recruitee.com", "greenhouse.io", "greenhouse.com", "lever.co", "ashbyhq.com",
+		"smartrecruiters.com", "myworkdayjobs.com", "myworkdaysite.com", "workday.com",
+		"workable.com", "keka.com", "zohorecruit.com", "zohorecruit.in", "zohorecruit.eu",
+		"eightfold.ai", "oraclecloud.com", "successfactors.com", "successfactors.eu",
+		"ripplehire.com", "bamboohr.com", "breezy.hr", "kula.ai", "radancy.com",
+		"phenom.com", "phenompeople.com", "freshteam.com", "teamtailor.com",
+		"darwinbox.com", "darwinbox.in", "icims.com", "jobvite.com", "taleo.net",
+		"recruitee.net", "recruitee.io", "jobs2web.com", "paradox.ai",
+		"jobylon.com", "hire.trakstar.com", "workdayjobs.com", "join.com", "bamboohr.co.uk",
+		"personio.de", "personio.com", "applytojob.com", "jazz.co", "pinpointhq.com",
+	} {
+		if host == domain || strings.HasSuffix(host, "."+domain) {
+			return false
+		}
+	}
+	return true
 }
 
 func looksURL(raw string) bool {

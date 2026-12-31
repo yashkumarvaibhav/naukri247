@@ -199,9 +199,9 @@ func (b Board) Valid(platform string) bool {
 	case Phenom:
 		return b.Tenant == "" && b.Site == "" && b.WD == "" && validPhenomList(b.Token)
 	case Radancy:
-		return b.Tenant == "" && b.WD == "" && enterpriseHost(b.Token) && radancySite.MatchString(b.Site)
+		return b.Tenant == "" && b.WD == "" && ValidEnterpriseHost(b.Token) && radancySite.MatchString(b.Site)
 	case RippleHire, BambooHR, Breezy, Kula:
-		if b.Tenant != "" || b.WD != "" || !enterpriseHost(b.Token) || strings.Count(b.Token, ".") != 2 {
+		if b.Tenant != "" || b.WD != "" || !ValidEnterpriseHost(b.Token) || strings.Count(b.Token, ".") != 2 {
 			return false
 		}
 		switch platform {
@@ -215,7 +215,7 @@ func (b Board) Valid(platform string) bool {
 			return b.Token == "careers.kula.ai" && smallSite.MatchString(b.Site) && !strings.EqualFold(b.Site, "api")
 		}
 	case Oracle, SuccessFactors:
-		if b.Tenant != "" || b.WD != "" || !enterpriseHost(b.Token) {
+		if b.Tenant != "" || b.WD != "" || !ValidEnterpriseHost(b.Token) {
 			return false
 		}
 		if platform == Oracle {
@@ -361,7 +361,8 @@ var radancySite = regexp.MustCompile(`^([a-z]{2}/)?[0-9]{1,20}$`)
 var smallSite = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$`)
 var publicDNS = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
 
-func enterpriseHost(host string) bool {
+// ValidEnterpriseHost checks the DNS syntax and exclusions for employer hosts.
+func ValidEnterpriseHost(host string) bool {
 	if len(host) > 253 || !publicDNS.MatchString(host) || !ValidCareerURL("https://"+host) {
 		return false
 	}
