@@ -9,6 +9,10 @@ import (
 
 func TestYearsReading(t *testing.T) {
 	for _, tc := range []struct{ body, want string }{
+		{"At least 9 years of IT industry experience preferably in commerce. 3-4 years as a systems analyst or similar role. Experience: 7-9 years", "9:9"},
+		{"3-4 years as a systems analyst or similar role", "3:4"},
+		{"8+ years overall. 3-4 years of overall experience", "conflict"},
+		{"8+ years overall. 3-4 years of experience", "conflict"},
 		{"Experience: 10+ years overall experience preferred", ":"},
 		{"Preferred tools: Rust and Go\nExperience Level: 5-8 years", "5:8"},
 		{"Experience: 3+ years. Preferred Qualifications: 6-9 years of experience", "3:"},
