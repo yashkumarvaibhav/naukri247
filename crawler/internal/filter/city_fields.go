@@ -8,12 +8,11 @@ import (
 const locationLabel = `(?:(?:(?:job|work|base|primary|posting|role|(?:joining (?:&|and) )?project) )?location(?:s|\(s\))?(?: for this role| of work)?|place of (?:posting|work)|worksite|city|positions in)`
 
 var (
-	cityField       = rx(`^` + locationLabel + `(?: *[:=–—-] *| (?:is|will be) | +|$)(.*)$`)
-	inlineField     = rx(`\b` + locationLabel + ` *[:=] *`)
-	unrelatedPrefix = rx(`\b(?:interview|preferred|current|previous|client|customer|company|office|headquarters|travel|test|exam|training|campus|college|university|other|secondary|alternate|home|candidate|event|venue|relocation|desired)\b`)
-	nextField       = rx(`(?:^|[,; ]+)(?:experience(?: required)?|qualifications?|education|employment(?: type)?|(?:job )?type|shift(?: timings?)?|work(?:ing)? mode|notice period|openings?|(?:number|no\.?) of (?:openings?|positions?)|department|role level|salary|joining(?: date)?)(?: *[:=–—-]| [0-9])`)
-	basedField      = rx(`(?:^|[.!?] +)(?:(?:(?:this|the) (?:role|position|job)|you) (?:is|will be|are) |this is an? (?:hybrid|on[- ]?site) (?:role|position|job),? |office-)?based (?:in|out of)\b *:? *([^.!?]+)`)
+	cityField       = rx(`\b(?:` + locationLabel + `|(?:(?:this|the) (?:role|position|job)|you) (?:is|will be|are) based (?:in|out of)|(?:role|job|position),? (?:is |will be )?based (?:in|out of)|(?:^|[.!?] )(?:office-)?based (?:in|out of))(?: *[:=–—-] *| (?:is|will be) | +|$)`)
+	sentenceEnd     = rx(`[!?]|\. +`)
+	unrelatedPrefix = rx(`\b(?:interview|preferred|current|previous|client|customer|company|office|headquarters|travel|test|exam|training|campus|college|university|other|secondary|alternate|home|candidate|event|venue|relocation|desired|based|geo)\b(?:[ -]+[a-z]+)?[ :-]*$`)
 	companyFact     = rx(`^(?:company (?:facts|profile|details|information|info|name|size|website)|(?:client|customer|employer) (?:details|profile|information|facts)|our (?:locations|offices|clients?)|office locations?|headquarters?|head office|founded|industry|employees|size|website|interview(?: details| venue)?|education details|contact us|application form) *(?:[:=–—-]|$)`)
+	fieldCaution    = rx(`^(?:preferred|preference|interview|work from home|wfh)\b`)
 	companyIntro    = rx(`^(?:about (?:us|the company|the client|our company|the employer)|who we are|company) *:?$`)
 	jobStart        = rx(`^(?:job|role) (?:details|description|summary|title)\b`)
 	otherJobs       = rx(`\b(?:(?:similar jobs|related jobs|related openings|(?:other|another|more|additional) (?:locations?|openings?|jobs?|positions?|vacanc(?:y|ies)|roles?))|also hiring|also looking for)\b`)
@@ -21,41 +20,36 @@ var (
 	remoteOption    = rx(`^(?:fully |partially )?(?:remote|wfh|virtual|work from home)(?:$| *[(,/–-]| +(?:work|option|only|within|in|from)\b)`)
 	workArrangement = rx(`(?:^|[|· ])(?:work(?:ing)? mode|work arrangement|workplace|location type) *[:–=-] *[^|·]*$`)
 	officePrefix    = rx(`^on[ -]?site (?:from|at) [a-z0-9 .-]*office *: *`)
-	roleClause      = rx(`, (?:this|the) (?:role|position|job)\b`)
 	placeholder     = rx(`^(?:offshore|education|experience|[0-9]+ *(?:[-–] *[0-9]+)? *\+? *(?:years?|yrs?)) *:?$`)
 )
 
-// A flattened job header may follow the title. Do not reinterpret an
-// interview, preference, company or customer field as a job field.
-func locationValue(line string) (string, bool) {
-	if m := cityField.FindStringSubmatch(line); m != nil {
-		return m[1], true
-	}
-	if m := basedField.FindStringSubmatch(line); m != nil {
-		place := m[1]
-		if i := roleClause.FindStringIndex(place); i != nil {
-			place = place[:i[0]]
+// Discard prose mentions before splitting fields. Otherwise a phrase
+// like "client location" can hide a conflicting city later in the clause.
+func fieldStarts(s string) [][]int {
+	matches := cityField.FindAllStringIndex(s, -1)
+	fields := matches[:0]
+	for _, m := range matches {
+		prefix := s[max(0, m[0]-64):m[0]]
+		if unrelatedPrefix.MatchString(prefix) || strings.HasSuffix(prefix, "sri ") && strings.HasPrefix(s[m[0]:], "city") {
+			continue
 		}
-		return place, true
-	}
-	if loc := inlineField.FindStringIndex(line); loc != nil {
-		prefix := line[:loc[0]]
-		if !unrelatedPrefix.MatchString(prefix) && (nextField.MatchString(line[loc[1]:]) || strings.HasSuffix(prefix, ". ")) {
-			return line[loc[1]:], true
+		if m[0] > 0 && !strings.ContainsAny(s[m[0]:m[1]], ":=–—-") {
+			value := s[m[1]:]
+			if _, rest := placePrefix(value); rest == value && !remoteOption.MatchString(value) && !hasForeignPlace(value[:min(len(value), 64)]) {
+				continue
+			}
 		}
+		fields = append(fields, m)
 	}
-	return "", false
+	return fields
 }
 
 func fieldCities(value string) ([]string, string) {
-	if end := strings.Index(value, ". "); end > 0 && !strings.HasSuffix(value[:end], "no") && !strings.Contains(value[:end], "(") {
-		value = value[:end]
+	value = strings.Trim(value, " :;,.")
+	if end := sentenceEnd.FindStringIndex(value); end != nil {
+		value = value[:end[0]]
 	}
-	if i := nextField.FindStringIndex(value); i != nil && strings.Count(value[:i[0]], "(") == strings.Count(value[:i[0]], ")") {
-		value = value[:i[0]]
-	}
-	value = strings.Trim(value, " ,;.")
-	if len(value) > 256 {
+	if value == "" {
 		return nil, "unclear"
 	}
 	if placeholder.MatchString(value) || strings.HasPrefix(value, "& ") {
@@ -112,35 +106,40 @@ func CityText(title, text string) ([]string, string) {
 		if i+1 < n {
 			next = lines[i+1]
 		}
-		for _, segment := range strings.FieldsFunc(line, func(r rune) bool { return r == '|' || r == '·' }) {
+		parts := strings.FieldsFunc(line, func(r rune) bool { return r == '|' || r == '·' })
+		for j, segment := range parts {
 			segment = strings.Join(strings.Fields(segment), " ")
-			value, ok := locationValue(segment)
-			if !ok {
-				continue
-			}
-			if companyFact.MatchString(prev) || companyIntro.MatchString(prev) && (jobStart.MatchString(next) || strings.HasPrefix(segment, "based ")) {
-				continue
-			}
-			if value == "" {
-				if next == "" {
+			matches := fieldStarts(segment)
+			for k, m := range matches {
+				end := len(segment)
+				if k+1 < len(matches) {
+					end = matches[k+1][0]
+				}
+				value := strings.TrimSpace(segment[m[1]:end])
+				if companyFact.MatchString(prev) || companyIntro.MatchString(prev) && (jobStart.MatchString(next) && strings.HasPrefix(segment, "location") || strings.HasPrefix(segment, "based ")) {
+					continue
+				}
+				if value == "" {
+					if next == "" {
+						return nil, "unclear"
+					}
+					value = strings.Join(strings.Fields(next), " ")
+				}
+				if companyFact.MatchString(next) || conflictingField(parts, j) || remoteMode(next) || remoteMode(prev) {
 					return nil, "unclear"
 				}
-				value = strings.Join(strings.Fields(next), " ")
+				cities, reason := fieldCities(value)
+				if reason != "" {
+					return nil, reason
+				}
+				if len(cities) == 0 {
+					continue
+				}
+				if len(names) > 0 && !slices.Equal(names, cities) {
+					return nil, "conflict"
+				}
+				names = cities
 			}
-			if companyFact.MatchString(next) || cityRemote.MatchString(value) || remoteField(line) {
-				return nil, "unclear"
-			}
-			cities, reason := fieldCities(value)
-			if reason != "" {
-				return nil, reason
-			}
-			if len(cities) == 0 {
-				continue
-			}
-			if len(names) > 0 && !slices.Equal(names, cities) {
-				return nil, "conflict"
-			}
-			names = cities
 		}
 	}
 	if descriptions > 1 && len(names) > 0 {
@@ -159,17 +158,24 @@ func CityText(title, text string) ([]string, string) {
 	return nil, "none"
 }
 
-// A remote work-mode field vetoes the location. Technical terms such as
-// remote access elsewhere in a description are not workplace evidence.
-func remoteField(line string) bool {
-	if !cityRemote.MatchString(line) {
-		return false
-	}
-	for _, part := range strings.FieldsFunc(line, func(r rune) bool { return r == '|' || r == '·' }) {
-		part = strings.TrimSpace(part)
-		if cityRemote.MatchString(part) && (workArrangement.MatchString(part) || remoteOption.MatchString(part)) {
+// Check the neighbouring metadata, not arbitrary mentions of remote
+// access, customers or international teams in the rest of the description.
+func conflictingField(parts []string, index int) bool {
+	for _, j := range []int{index - 1, index + 1} {
+		if j < 0 || j >= len(parts) {
+			continue
+		}
+		part := strings.TrimSpace(parts[j])
+		if companyFact.MatchString(part) || fieldCaution.MatchString(part) || remoteMode(part) {
+			return true
+		}
+		if len(part) < 80 && !strings.Contains(part, ":") && (hasForeignPlace(part) || len(findCountries(part)) > 0) {
 			return true
 		}
 	}
 	return false
+}
+
+func remoteMode(part string) bool {
+	return cityRemote.MatchString(part) && (workArrangement.MatchString(part) || remoteOption.MatchString(part))
 }

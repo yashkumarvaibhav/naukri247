@@ -1,22 +1,18 @@
 package filter
 
-import (
-	"strings"
-)
+import "strings"
 
-// These patterns consume whole fields. A substring match would also pick up
+// Title qualifiers consume whole components. A substring match would also pick up
 // e.g. a university, a client address or the first half of a mixed list.
 var (
 	citySeparator = rx(` *(?:[,/;&|]|\band\b|\bor\b| [–—-] ) *`)
 	cityMode      = rx(`(?: *,? *\((?:hybrid|on-?site|work from office|wfo|hybrid/onsite)\)|[, ]+ *(?:hybrid|on-?site|wfo))$`)
+	projectRoles  = strings.NewReplacer("project manager", "manager", "project management", "management")
 	titleContext  = rx(`\b(?:teams?|projects?|interviews?|venue|clients?|customers?|university|college|campus|language|territory|travel|market|region|office|remote|wfh|time zone|preferred|preference|product name|code name|codename)\b`)
 )
 
-func cityList(value string, title bool) ([]string, string) {
+func titleCities(value string) []string {
 	value = strings.TrimSpace(strings.TrimSuffix(value, "."))
-	if !title && (hasForeignPlace(value) || len(findCountries(value)) > 0) {
-		return nil, "foreign"
-	}
 	value = cityMode.ReplaceAllString(value, "")
 	if head, state, ok := strings.Cut(value, " ("); ok && strings.HasSuffix(state, ")") && IndiaStateName(strings.TrimSuffix(state, ")")) && exactCity(strings.TrimSuffix(state, ")")) == "" {
 		value = head
@@ -28,22 +24,22 @@ func cityList(value string, title bool) ([]string, string) {
 		case "india", "in", "ind", "pan india", "pan-india":
 			continue
 		case "thane", "goa":
-			return nil, "unclear"
+			return nil
 		}
 		name := exactCity(part)
 		if name == "" {
-			if IndiaStateName(part) && (!title || len(names) > 0) {
+			if IndiaStateName(part) && len(names) > 0 {
 				continue
 			}
-			return nil, "unclear"
+			return nil
 		}
 		names = appendUniq(names, name)
 	}
 	if len(names) > 20 {
-		return nil, "unclear"
+		return nil
 	}
 	sortStrings(names)
-	return names, ""
+	return names
 }
 
 func exactCity(part string) string {
@@ -77,18 +73,18 @@ func exactCity(part string) string {
 }
 
 func cityTitle(title string) []string {
-	context := strings.NewReplacer("project manager", "manager", "project management", "management").Replace(title)
+	title = strings.TrimSuffix(title, " +")
+	context := projectRoles.Replace(title)
 	if titleContext.MatchString(context) || cityRemote.MatchString(title) || strings.Contains(title, "product -") || hasForeignPlace(title) || ForeignWorksite(title) {
 		return nil
 	}
 	// A whole trailing qualifier, including a parenthesized list. Never
 	// salvage the last city from an unknown slash-separated alternative.
 	if before, after, ok := strings.Cut(title, "] "); ok && strings.HasPrefix(before, "[") && after != "" && !strings.ContainsAny(after, "-|(") {
-		names, _ := cityList(before[1:], true)
-		return names
+		return titleCities(before[1:])
 	}
 	if prefix, rest, ok := strings.Cut(title, " | "); ok && !strings.ContainsAny(rest, "-|(") && rest != "" {
-		if names, _ := cityList(prefix, true); len(names) > 0 {
+		if names := titleCities(prefix); len(names) > 0 {
 			return names
 		}
 	}
@@ -101,7 +97,7 @@ func cityTitle(title string) []string {
 		if r == ',' && strings.ContainsAny(title[:i], "/|") {
 			continue
 		}
-		if names, _ := cityList(strings.TrimSpace(title[i+len(string(r)):]), true); len(names) > 0 {
+		if names := titleCities(strings.TrimSpace(title[i+len(string(r)):])); len(names) > 0 {
 			return names
 		}
 	}
@@ -109,7 +105,7 @@ func cityTitle(title string) []string {
 	// together, including when the title starts with a skills list.
 	parts := strings.FieldsFunc(title, func(r rune) bool { return strings.ContainsRune("-–—|", r) })
 	for i := 1; i+1 < len(parts); i++ {
-		if names, _ := cityList(strings.TrimSpace(parts[i]), true); len(names) > 0 {
+		if names := titleCities(strings.TrimSpace(parts[i])); len(names) > 0 {
 			return names
 		}
 	}
@@ -117,7 +113,7 @@ func cityTitle(title string) []string {
 	// delimited component if the complete inside is a place list.
 	if _, tail, ok := strings.Cut(title, "/"); ok {
 		if j := strings.LastIndexByte(tail, '/'); j > 0 {
-			if names, _ := cityList(strings.TrimSpace(tail[:j]), true); len(names) > 0 {
+			if names := titleCities(strings.TrimSpace(tail[:j])); len(names) > 0 {
 				return names
 			}
 		}
