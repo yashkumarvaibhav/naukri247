@@ -142,6 +142,7 @@ func TestBoardWriterParity(t *testing.T) {
 					in.Postings[i].Locations = []string{"Delhi", "Mumbai"}
 				}
 			}
+			in.Postings[4].Locations = nil
 			in.Postings = append(in.Postings, in.Postings[1])
 			check("seed", in)
 			if n := fillVectors(t, s, 1); n != 300 {
@@ -186,6 +187,8 @@ func TestBoardWriterParity(t *testing.T) {
 			partial.Truncated = true
 			partial.Postings = in.Postings[:180]
 			partial.ConfirmedPartialIDs = []string{"1", "2"}
+			partial.ListCities = map[string][]string{"5": {"Kochi"}}
+			partial.ScopeUpdates = []ScopeUpdate{{SourceJobID: "8"}, {SourceJobID: "9"}, {SourceJobID: "8"}, {SourceJobID: "unknown"}}
 			check("partial", partial)
 			bad := in
 			bad.Postings = slices.Clone(in.Postings)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -103,6 +104,13 @@ func (s *Store) insertJobs(ctx context.Context, tx pgx.Tx, in ApplyInput, c *cat
 		s.queueJob(&inserts, in.CompanyID, j, cities)
 	}
 	if err := tx.SendBatch(ctx, &inserts).Close(); err != nil {
+		return err
+	}
+	groups := make([][]string, len(jobs))
+	for i, j := range jobs {
+		groups[i] = j.locs
+	}
+	if err := primeCities(ctx, tx, cities.ids, groups); err != nil {
 		return err
 	}
 	for _, j := range jobs {
@@ -206,4 +214,72 @@ func remainingScopes(ctx context.Context, tx pgx.Tx, ids []int64) (map[int64][]s
 		current[id] = c
 	}
 	return links, current, rows.Err()
+}
+
+// List-only city fills happen after repairs and may see a different canonical
+// row from the board snapshot. Take all requested locks in ascending order.
+func listCityFields(ctx context.Context, tx pgx.Tx, in ApplyInput, existing map[string]existingSource) (map[int64]jobFields, error) {
+	var ids []int64
+	for id, names := range in.ListCities {
+		if ex, ok := existing[id]; ok && len(ex.SourceLocations) == 0 && len(names) > 0 {
+			ids = append(ids, ex.JobID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := tx.Query(ctx, `SELECT id,locations,coalesce(details->>'city_source','') FROM jobs.jobs
+WHERE id=ANY($1) ORDER BY id FOR UPDATE`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]jobFields{}
+	for rows.Next() {
+		var id int64
+		var fields jobFields
+		if err := rows.Scan(&id, &fields.locations, &fields.origin); err != nil {
+			return nil, err
+		}
+		out[id] = fields
+	}
+	return out, rows.Err()
+}
+
+// Keep dictionary identity allocation in first-use order, including the
+// sequence advances on conflicts. A second statement sees conflicting rows.
+func primeCities(ctx context.Context, tx pgx.Tx, cache map[string]int16, groups [][]string) error {
+	var names []string
+	seen := map[string]bool{}
+	for _, group := range groups {
+		for _, raw := range group {
+			name := strings.TrimSpace(raw)
+			if _, ok := cache[name]; !ok && name != "" && !seen[name] {
+				names = append(names, name)
+				seen[name] = true
+			}
+		}
+	}
+	if len(names) < 2 {
+		return nil
+	}
+	if err := sendGroups(ctx, tx, names, func(b *pgx.Batch, name string) {
+		b.Queue("INSERT INTO jobs.cities (name) VALUES ($1) ON CONFLICT (name) DO NOTHING", name)
+	}); err != nil {
+		return err
+	}
+	rows, err := tx.Query(ctx, "SELECT name,id FROM jobs.cities WHERE name=ANY($1)", names)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		var id int16
+		if err := rows.Scan(&name, &id); err != nil {
+			return err
+		}
+		cache[name] = id
+	}
+	return rows.Err()
 }

@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -41,34 +40,56 @@ type canonicalScope struct {
 // labels from every live source. One source cannot erase another source's keep,
 // and an identical decision does not bump the publication revision.
 func (s *Store) applyScopeUpdates(ctx context.Context, tx pgx.Tx, in ApplyInput) error {
-	seen := map[int64]struct{}{}
-	var jobs []int64
-	for _, u := range in.ScopeUpdates {
-		id, err := recordSourceScope(ctx, tx, in.BoardID, u)
-		if err != nil {
-			return err
-		}
-		if id == 0 {
-			continue
-		}
-		if _, ok := seen[id]; ok {
-			continue
-		}
-		seen[id] = struct{}{}
-		jobs = append(jobs, id)
+	if len(in.ScopeUpdates) == 0 {
+		return nil
 	}
-	changed, err := reconcileJobs(ctx, tx, jobs)
-	if err != nil || !changed {
+	// Even an unchanged decision participates in reconciliation. Resolve all
+	// identities after moves and attachments, retaining the first input order.
+	ids := make([]string, 0, len(in.ScopeUpdates))
+	if err := sendGroups(ctx, tx, in.ScopeUpdates, func(b *pgx.Batch, u ScopeUpdate) {
+		if u.SourceJobID != "" {
+			ids = append(ids, u.SourceJobID)
+			queueSourceScope(b, in.BoardID, u)
+		}
+	}); err != nil {
+		return err
+	}
+	rows, err := tx.Query(ctx, `SELECT s.job_id FROM unnest($2::text[]) WITH ORDINALITY AS u(id,n)
+JOIN jobs.job_sources s ON s.board_id=$1 AND s.source_job_id=u.id
+GROUP BY s.job_id ORDER BY min(u.n)`, in.BoardID, ids)
+	if err != nil {
+		return err
+	}
+	jobs, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil || len(jobs) == 0 {
+		return err
+	}
+	links, current, err := remainingScopes(ctx, tx, jobs)
+	if err != nil {
+		return err
+	}
+	changed := false
+	if err := sendGroups(ctx, tx, jobs, func(b *pgx.Batch, id int64) {
+		if queueScopeChange(b, id, links[id], current[id]) {
+			changed = true
+		}
+	}); err != nil || !changed {
 		return err
 	}
 	_, err = bumpHoldRevision(ctx, tx)
 	return err
 }
 
-func recordSourceScope(ctx context.Context, tx pgx.Tx, boardID int64, u ScopeUpdate) (int64, error) {
-	if u.SourceJobID == "" {
-		return 0, nil
+func queueScopeChange(b *pgx.Batch, id int64, links []sourceScope, current canonicalScope) bool {
+	desired, write := chooseCanonical(links, current)
+	if !write || sameCanonical(current, desired) {
+		return false
 	}
+	queueCanonical(b, id, desired)
+	return true
+}
+
+func queueSourceScope(b *pgx.Batch, boardID int64, u ScopeUpdate) {
 	decision := "keep"
 	if len(u.Domains) == 0 {
 		decision = "drop"
@@ -77,8 +98,8 @@ func recordSourceScope(ctx context.Context, tx pgx.Tx, boardID int64, u ScopeUpd
 	if len(evidence) == 0 {
 		evidence = []byte(`{}`)
 	}
-	var id int64
-	err := tx.QueryRow(ctx, `
+
+	b.Queue(`
 		UPDATE jobs.job_sources
 		SET scope_decision = $3,
 		    scope_domains = $4,
@@ -97,32 +118,9 @@ func recordSourceScope(ctx context.Context, tx pgx.Tx, boardID int64, u ScopeUpd
 		    OR scope_evidence IS DISTINCT FROM $7::jsonb OR scope_country_codes IS DISTINCT FROM $8
 		    OR scope_remote_scope IS DISTINCT FROM $9 OR scope_location_unknown IS DISTINCT FROM $10
 		    OR scope_work_mode IS DISTINCT FROM $11 OR scope_geo IS DISTINCT FROM $12
-		  )
-		RETURNING job_id`,
+		  )`,
 		boardID, u.SourceJobID, decision, textSlice(u.Domains), textSlice(u.Subdomains), u.Unsure, string(evidence),
-		textSlice(u.CountryCodes), u.RemoteScope, u.LocationUnknown, u.WorkMode, u.ReplaceGeography).Scan(&id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		err = tx.QueryRow(ctx, `
-			SELECT job_id FROM jobs.job_sources
-			WHERE board_id = $1 AND source_job_id = $2`, boardID, u.SourceJobID).Scan(&id)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return 0, nil
-		}
-		return id, err
-	}
-	return id, err
-}
-
-func reconcileJobs(ctx context.Context, tx pgx.Tx, ids []int64) (bool, error) {
-	changed := false
-	for _, id := range ids {
-		ok, err := reconcileJob(ctx, tx, id)
-		if err != nil {
-			return false, err
-		}
-		changed = changed || ok
-	}
-	return changed, nil
+		textSlice(u.CountryCodes), u.RemoteScope, u.LocationUnknown, u.WorkMode, u.ReplaceGeography)
 }
 
 func reconcileJob(ctx context.Context, tx pgx.Tx, jobID int64) (bool, error) {

@@ -271,6 +271,10 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 	}
 	// Unchanged enterprise lists skip the detail and normal posting write.
 	// Fill cities only, leaving the stored scope, body and signature intact.
+	fields, err := listCityFields(ctx, tx, in, existing)
+	if err != nil {
+		return ApplyResult{}, err
+	}
 	for id, names := range in.ListCities {
 		ex, ok := existing[id]
 		if !ok || len(ex.SourceLocations) != 0 || len(names) == 0 {
@@ -279,17 +283,23 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 		if len(names) > 20 {
 			names = names[:20]
 		}
-		var locs []string
-		var origin string
-		if err := tx.QueryRow(ctx, "SELECT locations, coalesce(details->>'city_source','') FROM jobs.jobs WHERE id=$1 FOR UPDATE", ex.JobID).Scan(&locs, &origin); err != nil {
-			return ApplyResult{}, err
+		cur, ok := fields[ex.JobID]
+		if !ok {
+			// A sibling may have updated this canonical job in the same list.
+			if err := writes.flush(ctx, tx); err != nil {
+				return ApplyResult{}, err
+			}
+			if err := tx.QueryRow(ctx, "SELECT locations, coalesce(details->>'city_source','') FROM jobs.jobs WHERE id=$1 FOR UPDATE", ex.JobID).Scan(&cur.locations, &cur.origin); err != nil {
+				return ApplyResult{}, err
+			}
 		}
-		locs = unionStrings(sourceLocations(locs, origin), names)
+		delete(fields, ex.JobID)
+		locs := unionStrings(sourceLocations(cur.locations, cur.origin), names)
 		ids, err := cityIDs(ctx, tx, locs, cities.ids)
 		if err != nil {
 			return ApplyResult{}, err
 		}
-		if _, err := tx.Exec(ctx, `
+		writes.Queue(`
 			WITH source AS (
 				UPDATE jobs.job_sources SET source_locations=$2 WHERE id=$1 RETURNING job_id
 			), changed AS (
@@ -299,10 +309,16 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 				WHERE id IN (SELECT job_id FROM source) RETURNING id
 			)
 			UPDATE jobs.job_search SET city_ids=$4 WHERE job_id IN (SELECT id FROM changed)`,
-			ex.RowID, names, locs, ids); err != nil {
-			return ApplyResult{}, err
-		}
+			ex.RowID, names, locs, ids)
 		res.Updated++
+		if writes.Len() >= boardGroupSize {
+			if err := writes.flush(ctx, tx); err != nil {
+				return ApplyResult{}, err
+			}
+		}
+	}
+	if err := writes.flush(ctx, tx); err != nil {
+		return ApplyResult{}, err
 	}
 	// One write per board, including unchanged and newly ineligible sources.
 	// No source is created for a filtered listing.
@@ -1011,8 +1027,7 @@ func (s *Store) expire(ctx context.Context, tx pgx.Tx, company, platform string,
 			dying = append(dying, id)
 			return
 		}
-		if desired, write := chooseCanonical(links[id], current[id]); write && !sameCanonical(current[id], desired) {
-			queueCanonical(b, id, desired)
+		if queueScopeChange(b, id, links[id], current[id]) {
 			changed = true
 		}
 	}); err != nil {

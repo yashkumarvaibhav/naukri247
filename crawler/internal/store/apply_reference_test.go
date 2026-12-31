@@ -238,7 +238,7 @@ func (s *Store) oldApplyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (App
 			return ApplyResult{}, err
 		}
 	}
-	if err := s.applyScopeUpdates(ctx, tx, in); err != nil {
+	if err := s.oldApplyScopeUpdates(ctx, tx, in); err != nil {
 		return ApplyResult{}, err
 	}
 	if !in.Truncated {
@@ -780,4 +780,89 @@ func writeSearch(ctx context.Context, tx pgx.Tx, writes *pgx.Batch, jobID int64,
 		return err
 	}
 	return tx.SendBatch(ctx, writes).Close()
+}
+
+func (s *Store) oldApplyScopeUpdates(ctx context.Context, tx pgx.Tx, in ApplyInput) error {
+	seen := map[int64]struct{}{}
+	var jobs []int64
+	for _, u := range in.ScopeUpdates {
+		id, err := recordSourceScope(ctx, tx, in.BoardID, u)
+		if err != nil {
+			return err
+		}
+		if id == 0 {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		jobs = append(jobs, id)
+	}
+	changed, err := reconcileJobs(ctx, tx, jobs)
+	if err != nil || !changed {
+		return err
+	}
+	_, err = bumpHoldRevision(ctx, tx)
+	return err
+}
+
+func recordSourceScope(ctx context.Context, tx pgx.Tx, boardID int64, u ScopeUpdate) (int64, error) {
+	if u.SourceJobID == "" {
+		return 0, nil
+	}
+	decision := "keep"
+	if len(u.Domains) == 0 {
+		decision = "drop"
+	}
+	evidence := u.RoleEvidence
+	if len(evidence) == 0 {
+		evidence = []byte(`{}`)
+	}
+	var id int64
+	err := tx.QueryRow(ctx, `
+		UPDATE jobs.job_sources
+		SET scope_decision = $3,
+		    scope_domains = $4,
+		    scope_subdomains = $5,
+		    scope_unsure = $6,
+		    scope_evidence = $7::jsonb,
+		    scope_country_codes = $8,
+		    scope_remote_scope = $9,
+		    scope_location_unknown = $10,
+		    scope_work_mode = $11,
+		    scope_geo = $12
+		WHERE board_id = $1 AND source_job_id = $2
+		  AND (
+		    scope_decision IS DISTINCT FROM $3 OR scope_domains IS DISTINCT FROM $4
+		    OR scope_subdomains IS DISTINCT FROM $5 OR scope_unsure IS DISTINCT FROM $6
+		    OR scope_evidence IS DISTINCT FROM $7::jsonb OR scope_country_codes IS DISTINCT FROM $8
+		    OR scope_remote_scope IS DISTINCT FROM $9 OR scope_location_unknown IS DISTINCT FROM $10
+		    OR scope_work_mode IS DISTINCT FROM $11 OR scope_geo IS DISTINCT FROM $12
+		  )
+		RETURNING job_id`,
+		boardID, u.SourceJobID, decision, textSlice(u.Domains), textSlice(u.Subdomains), u.Unsure, string(evidence),
+		textSlice(u.CountryCodes), u.RemoteScope, u.LocationUnknown, u.WorkMode, u.ReplaceGeography).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = tx.QueryRow(ctx, `
+			SELECT job_id FROM jobs.job_sources
+			WHERE board_id = $1 AND source_job_id = $2`, boardID, u.SourceJobID).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, nil
+		}
+		return id, err
+	}
+	return id, err
+}
+
+func reconcileJobs(ctx context.Context, tx pgx.Tx, ids []int64) (bool, error) {
+	changed := false
+	for _, id := range ids {
+		ok, err := reconcileJob(ctx, tx, id)
+		if err != nil {
+			return false, err
+		}
+		changed = changed || ok
+	}
+	return changed, nil
 }
