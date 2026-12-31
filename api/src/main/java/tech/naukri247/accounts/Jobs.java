@@ -609,6 +609,9 @@ public class Jobs {
                 Publication.COLUMNS,
                 Publication.PROJECTION,
                 order);
+    if (q.terms().equals(List.of("synthetic", "engineer")) && groups.size() > 1000)
+      read.queryForList("EXPLAIN (ANALYZE, BUFFERS) " + sql, String.class, args.toArray())
+          .forEach(line -> System.out.println("browse-plan " + line));
     return read.query(
         sql,
         rs -> {
