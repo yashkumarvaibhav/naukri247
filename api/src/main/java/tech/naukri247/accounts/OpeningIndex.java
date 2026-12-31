@@ -64,8 +64,7 @@ final class OpeningIndex {
 
   private Map<Long, List<Long>> index(JdbcTemplate db, boolean order) {
     var previous = order ? current : browseCopy;
-    if (!loading.compareAndSet(false, true))
-      return previous == null ? Map.of() : previous.members;
+    if (!loading.compareAndSet(false, true)) return previous == null ? Map.of() : previous.members;
     try {
       previous = order ? current : browseCopy;
       var now = clock.instant();
@@ -85,9 +84,7 @@ final class OpeningIndex {
         clear();
         return Map.of();
       }
-      if (previous != null
-          && previous.refresh.equals(stamp)
-          && now.isBefore(previous.until))
+      if (previous != null && previous.refresh.equals(stamp) && now.isBefore(previous.until))
         return previous.members;
       // Other readers need IDs in publication order. A literal day uses date_value, not
       // a UTC conversion. Within a day, time of day has no vote.
@@ -95,12 +92,13 @@ final class OpeningIndex {
       db.query(
           !order
               ? "SELECT group_id,id FROM jobs.published_openings CROSS JOIN unnest(members) m(id)"
-              : "SELECT group_id,id FROM jobs.published_openings CROSS JOIN unnest(members) m(member_id)"
-              + " CROSS JOIN LATERAL (SELECT id,posting,date_value,discovery FROM "
-              + Publication.PROJECTION
-              + " WHERE id=m.member_id LIMIT 1) d ORDER BY group_id,CASE WHEN posting IS NOT NULL"
-              + " THEN date_value END DESC NULLS LAST, (discovery AT TIME ZONE"
-              + " 'Asia/Kolkata')::date DESC,id",
+              : "SELECT group_id,id FROM jobs.published_openings CROSS JOIN unnest(members)"
+                    + " m(member_id) CROSS JOIN LATERAL (SELECT id,posting,date_value,discovery"
+                    + " FROM "
+                  + Publication.PROJECTION
+                  + " WHERE id=m.member_id LIMIT 1) d ORDER BY group_id,CASE WHEN posting IS NOT"
+                  + " NULL THEN date_value END DESC NULLS LAST, (discovery AT TIME ZONE"
+                  + " 'Asia/Kolkata')::date DESC,id",
           rs -> {
             grouped.computeIfAbsent(rs.getLong(1), ignored -> new ArrayList<>()).add(rs.getLong(2));
           });

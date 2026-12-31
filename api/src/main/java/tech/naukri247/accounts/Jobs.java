@@ -15,9 +15,9 @@ import java.util.zip.GZIPInputStream;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.stereotype.Service;
 
 /**
  * Read-only jobs for signed-in users (D-068). Public reads use jobs.published_jobs,
@@ -468,20 +468,20 @@ public class Jobs {
   // through the public card view. A failed predicate is distinct from an absent ID.
   private static String matches(boolean ready, Query q, String where, List<Object> args) {
     if (!ready)
-      return "SELECT k.* FROM keys k JOIN (SELECT id FROM jobs.published_jobs"
+      return "WITH filtered AS MATERIALIZED (SELECT id FROM jobs.published_jobs"
           + where
-          + ") filtered USING (id)";
+          + ") SELECT k.* FROM keys k JOIN filtered USING (id)";
     boolean years = q.min() != null || q.max() != null || !q.unknown();
     args.addAll(new ArrayList<>(args));
     return """
-        SELECT k.* FROM keys k LEFT JOIN (
-          SELECT id, (%s) IS TRUE AS keep%s
-          FROM jobs.published_ready_matching_jobs published_jobs OFFSET 0
-        ) r USING(id)
-        WHERE CASE WHEN r.id IS NULL%s THEN EXISTS (
-          SELECT FROM (SELECT * FROM jobs.published_jobs WHERE id=k.id LIMIT 1) published_jobs%s
-        ) ELSE r.keep END
-        """
+    SELECT k.* FROM keys k LEFT JOIN (
+      SELECT id, (%s) IS TRUE AS keep%s
+      FROM jobs.published_ready_matching_jobs published_jobs OFFSET 0
+    ) r USING(id)
+    WHERE CASE WHEN r.id IS NULL%s THEN EXISTS (
+      SELECT FROM (SELECT * FROM jobs.published_jobs WHERE id=k.id LIMIT 1) published_jobs%s
+    ) ELSE r.keep END
+    """
         .formatted(
             where.substring(" WHERE ".length()),
             years ? ", experience_min IS NULL OR experience_max IS NULL AS uncertain" : "",
@@ -490,6 +490,9 @@ public class Jobs {
   }
 
   private ListPage listSnapshot(long user, Query q) {
+    // The public barriers and point lookups create a large expression tree. Avoid
+    // compiling it for a single page. The setting expires with this transaction.
+    read.execute("SET LOCAL jit = off");
     var where = new StringBuilder(" WHERE ").append(Tracker.visibleJob("published_jobs.id"));
     var args = new ArrayList<Object>();
     args.add(user);
@@ -549,8 +552,7 @@ public class Jobs {
     String keyset = "", order = Publication.ORDER;
     Cursor cursor = q.after() != null ? q.after() : q.before();
     if (cursor != null) {
-      keyset =
-          " AND (publication_order,id) " + (q.after() != null ? "<" : ">") + " (?::bigint,?)";
+      keyset = " AND (publication_order,id) " + (q.after() != null ? "<" : ">") + " (?::bigint,?)";
       args.add(cursor.order());
       args.add(cursor.id());
       if (q.before() != null) order = " ORDER BY publication_order ASC, id ASC";
@@ -613,7 +615,8 @@ public class Jobs {
             if (rs.getObject("id") == null) continue;
             rows.add(new Row(card(rs), cursor(rs)));
             Array members = rs.getArray("members");
-            if (members != null) siblings.put(rs.getLong("id"), List.of((Long[]) members.getArray()));
+            if (members != null)
+              siblings.put(rs.getLong("id"), List.of((Long[]) members.getArray()));
           }
           return listPage(q, rows, total, excluded, siblings, scope, seen);
         },

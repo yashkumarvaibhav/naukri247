@@ -4,6 +4,13 @@
 
 Tests only on 71b148ff, commit `955af912efd9ffc4d45c39ae45dc24b947dc8f39`, [run 52987700985, api / core 164062205684](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52987700985/job/164062205684). Both page queries in `selectiveBrowseIncludesCountWithinThreeSeconds` hit the JDBC timeout (PostgreSQL “canceling statement due to user request” for two words and field + fresher + type). One failed test of 398. Merged eaef32c0 and pushed the snapshot implementation for Actions.
 
+Commit `9551e7a81ae14a7caed455112c888c94fb74aa5d`, [run 52989578260, api / core 164069237296](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52989578260/job/164069237296).
+Two failures in 400 tests. The ordinary two-word call took 3,100 ms and
+the cold 100k ready list took 1,549 ms. Broad words, grouped words, multiple
+filters and empty measured 1,431 / 1,268 / 1,183 / 1,254 ms. Fenced the ordinary
+ID projection separately, turned off JIT locally in the list transaction and
+applied the CI formatter artifact.
+
 ## Read-only SQL
 
 Run the setup and one example in the same psql session with the API role. These
@@ -17,6 +24,7 @@ as the application does. Each example ends the transaction.
 
 ```sql
 BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+SET LOCAL jit = off;
 SELECT refreshed_at,
        has_any_column_privilege(current_user,to_regclass('jobs.published_openings'),'SELECT')
 FROM jobs.catalog_status;
@@ -246,10 +254,10 @@ WITH keys AS MATERIALIZED (
   ) evidence
 ) dates
 ), matches AS MATERIALIZED (
-  SELECT k.* FROM keys k JOIN (SELECT id FROM jobs.published_jobs WHERE NOT EXISTS (SELECT 1 FROM app.job_actions action WHERE action.user_id=-1
+  WITH filtered AS MATERIALIZED (SELECT id FROM jobs.published_jobs WHERE NOT EXISTS (SELECT 1 FROM app.job_actions action WHERE action.user_id=-1
                    AND action.job_id=published_jobs.id)
     AND concat_ws(chr(10),title,company,array_to_string(locations,chr(10))) ILIKE '%software%' ESCAPE '!'
-    AND concat_ws(chr(10),title,company,array_to_string(locations,chr(10))) ILIKE '%engineer%' ESCAPE '!') filtered USING (id)
+    AND concat_ws(chr(10),title,company,array_to_string(locations,chr(10))) ILIKE '%engineer%' ESCAPE '!') SELECT k.* FROM keys k JOIN filtered USING (id)
 ), families AS MATERIALIZED (
   SELECT array_agg(id ORDER BY EXISTS (
     SELECT FROM app.applications a WHERE a.user_id=-1 AND a.job_id=m.id

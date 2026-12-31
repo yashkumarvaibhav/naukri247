@@ -1355,11 +1355,19 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
           compareBrowse(
               Jobs.query(null, null, "0", "2", "0", "early", null, null, null),
               "fresher_tier IS NOT NULL AND (experience_min IS NOT NULL OR experience_max IS NOT"
-                  + " NULL) AND coalesce(experience_min,0)<=2 AND coalesce(experience_max,60)>=0 AND"
-                  + " (experience_min>experience_max) IS NOT TRUE");
+                  + " NULL) AND coalesce(experience_min,0)<=2 AND coalesce(experience_max,60)>=0"
+                  + " AND (experience_min>experience_max) IS NOT TRUE");
           compareBrowse(
               Jobs.query(
-                  null, null, null, null, null, null, List.of("full-time", "not-stated"), null, null),
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  List.of("full-time", "not-stated"),
+                  null,
+                  null),
               "job_type NOT IN ('internship','contract','part-time','apprenticeship')");
           compareBrowse(
               Jobs.query("absentword", null, null, null, null, null, null, null, null), "false");
@@ -1409,8 +1417,9 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
       } finally {
         matchingRead.configureReady("off");
         clearBrowse(c);
-        s.execute("DELETE FROM jobs.ready_matching; INSERT INTO jobs.ready_matching SELECT * FROM"
-            + " jobs.matching_expected; UPDATE jobs.matching_state SET complete=true");
+        s.execute(
+            "DELETE FROM jobs.ready_matching; INSERT INTO jobs.ready_matching SELECT * FROM"
+                + " jobs.matching_expected; UPDATE jobs.matching_state SET complete=true");
       }
     }
   }
@@ -1430,8 +1439,17 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         for (String mode : List.of("off", "on")) {
           matchingRead.configureReady(mode);
           for (String field : List.of("", "software_it")) {
-            var q = Jobs.query("quartz developer", field.isEmpty() ? null : field, null, null,
-                null, "1", List.of("internship"), null, null);
+            var q =
+                Jobs.query(
+                    "quartz developer",
+                    field.isEmpty() ? null : field,
+                    null,
+                    null,
+                    null,
+                    "1",
+                    List.of("internship"),
+                    null,
+                    null);
             var rows = referenceRows("title LIKE 'Quartz developer pair %' AND id%20=10");
             assertEquals(25, rows.size());
             for (var row : rows) row.json().put("openingCount", 2);
