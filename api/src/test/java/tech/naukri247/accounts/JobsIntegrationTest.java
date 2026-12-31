@@ -1480,6 +1480,101 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void preparedOrderTracksEveryPublicationInput() throws Exception {
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement()) {
+      c.setAutoCommit(false);
+      try {
+        s.execute("UPDATE jobs.jobs SET posted_at=first_seen_at-interval '1 day',date_fact=NULL WHERE id=9001");
+        for (String change :
+            List.of(
+                "UPDATE jobs.jobs SET first_seen_at=first_seen_at+interval '1 hour' WHERE id=9001",
+                "UPDATE jobs.companies SET name=name||' changed' WHERE id=(SELECT company_id FROM jobs.jobs WHERE id=9001)",
+                "INSERT INTO jobs.job_moderation(job_id,hidden,reason) VALUES (9001,true,'test change')",
+                "UPDATE jobs.job_moderation SET hidden=false WHERE job_id=9001",
+                "INSERT INTO jobs.publication_holds(job_id,reason,batch_id) VALUES (9001,'test','test')",
+                "DELETE FROM jobs.publication_holds WHERE job_id=9001",
+                "INSERT INTO jobs.board_quarantine(board_id,reason) SELECT board_id,'test change' FROM jobs.job_sources WHERE job_id=9001",
+                "DELETE FROM jobs.board_quarantine",
+                "UPDATE jobs.job_sources SET last_seen_at=now()-interval '10 days' WHERE job_id=9001",
+                "UPDATE jobs.boards SET platform='workday' WHERE id IN (SELECT board_id FROM jobs.job_sources WHERE job_id=9001)",
+                "DELETE FROM jobs.last_checked_backfill",
+                "INSERT INTO jobs.last_checked_backfill DEFAULT VALUES",
+                "UPDATE jobs.jobs SET apply_by=current_date-2 WHERE id=9001",
+                "UPDATE jobs.jobs SET apply_by=NULL WHERE id=9001",
+                "INSERT INTO jobs.legacy_source_dates SELECT id,board_id,source_job_id,now(),'{}' FROM jobs.job_sources WHERE job_id=9001",
+                "INSERT INTO jobs.legacy_job_dates SELECT id,company_id,posted_at,'{\"kind\":\"online_since\"}' FROM jobs.jobs WHERE id=9001",
+                "UPDATE jobs.jobs SET date_fact='{\"creation\":true,\"kind\":\"posted\",\"source\":\"createdAt\",\"precision\":\"instant\"}' WHERE id=9001",
+                "INSERT INTO jobs.expired_creation_counts SELECT company_id,(posted_at AT TIME ZONE 'Asia/Kolkata')::date,4 FROM jobs.jobs WHERE id=9001",
+                "UPDATE jobs.jobs SET tech_unsure=true WHERE id=9001",
+                "UPDATE jobs.hidden_tech SET enabled=true",
+                """
+                INSERT INTO jobs.job_vectors(job_id,model,recipe,text_hash,vector,text_chars)
+                SELECT id,'BAAI/bge-small-en-v1.5','r1',jobs.job_text_hash(title,description_hash),
+                       decode(repeat('01',384),'hex'),200 FROM jobs.jobs WHERE id=9001;
+                INSERT INTO jobs.job_roles(job_id,labels,best,gap,table_version,lead)
+                VALUES (9001,'{embedded_firmware}','embedded_firmware',0.1,'test',0.2)
+                """,
+                "DELETE FROM jobs.job_roles WHERE job_id=9001",
+                "UPDATE jobs.jobs SET tech_unsure=false WHERE id=9001",
+                "UPDATE jobs.browse_state SET built_day=built_day-1",
+                "DELETE FROM jobs.browse_order WHERE id=9001",
+                "UPDATE jobs.browse_order SET publication_order=0",
+                "TRUNCATE jobs.browse_order",
+                "DELETE FROM jobs.browse_state",
+                "DELETE FROM jobs.jobs WHERE id=9001")) {
+          s.execute("SELECT jobs.prepare_browse()");
+          assertEquals(1, count(s, "SELECT count(*) FROM jobs.published_browse_status WHERE complete"));
+          assertEquals(
+              0,
+              count(s, "SELECT count(*) FROM (" + Publication.BROWSE_KEYS
+                  + ") k FULL JOIN jobs.published_browse_order b USING(id)"
+                  + " WHERE (k.id,k.publication_order,k.verified,k.discovered)"
+                  + " IS DISTINCT FROM (b.id,b.publication_order,b.verified,b.discovered)"));
+          s.execute(change);
+          assertEquals(0, count(s, "SELECT count(*) FROM jobs.published_browse_order"), change);
+          assertEquals(0, count(s, "SELECT count(*) FROM jobs.published_browse_status WHERE complete"), change);
+        }
+      } finally {
+        c.rollback();
+      }
+    }
+  }
+
+  @Test
+  void preparedReadersKeepTheirSnapshotAcrossCrawlCommit() throws Exception {
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement();
+        var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      try {
+        seedBrowse(c, 50);
+        var q = Jobs.query("quartz", null, null, null, null, null, null, null, null);
+        var expected = jobs.list(userId, q);
+        s.execute("SELECT jobs.prepare_browse()");
+        try (var gate = SqlGate.after("SELECT complete FROM jobs.published_browse_status")) {
+          var first = pool.submit(() -> jobs.list(userId, q));
+          gate.await(first);
+          c.setAutoCommit(false);
+          s.executeUpdate("DELETE FROM jobs.jobs WHERE id=300010");
+          assertEquals(expected, pool.submit(() -> jobs.list(userId, q)).get());
+          c.commit();
+          gate.open();
+          assertEquals(expected, first.get());
+        }
+        assertEquals(4, jobs.list(userId, q).total());
+        s.execute("SELECT jobs.prepare_browse()");
+        s.executeUpdate("DELETE FROM jobs.browse_order WHERE id=300020");
+        c.commit();
+        assertEquals(4, jobs.list(userId, q).total());
+      } finally {
+        if (!c.getAutoCommit()) c.rollback();
+        c.setAutoCommit(true);
+        clearBrowse(c);
+      }
+    }
+  }
+
+  @Test
   void browseMatchesOrderedReferenceAcrossFiltersAndMissingBoundary() throws Exception {
     try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
         var s = c.createStatement()) {
@@ -1487,7 +1582,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         seedBrowse(c, 450);
         tracker.act(token, "9015", Profiles.JSON.readTree("{\"action\":\"hide\"}"));
         var all = Jobs.query(null, null, null, null, null, null, null, null, null);
-        for (String mode : List.of("off", "on")) {
+        for (String mode : List.of("off", "on", "prepared")) {
+          if (mode.equals("prepared")) s.execute("SELECT jobs.prepare_browse()");
           matchingRead.configureReady(mode);
           compareBrowse(all, "true");
           compareBrowse(
@@ -1596,7 +1692,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
               posted_at=NULL WHERE id BETWEEN 300001 AND 300500 AND id%10=0
             """);
         a.openings.clear();
-        for (String mode : List.of("off", "on")) {
+        for (String mode : List.of("off", "on", "prepared")) {
+          if (mode.equals("prepared")) s.execute("SELECT jobs.prepare_browse()");
           matchingRead.configureReady(mode);
           for (String field : List.of("", "software_it")) {
             var q =
