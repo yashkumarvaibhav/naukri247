@@ -104,10 +104,6 @@ var (
 		[]byte("end chat"),
 		[]byte("close chat"),
 	}
-	navConnectorWords = map[string]bool{
-		"of": true, "and": true, "for": true, "in": true, "to": true,
-		"at": true, "as": true, "on": true, "by": true, "the": true, "a": true, "an": true,
-	}
 )
 
 // cleanCareerStart removes clearly identified leading site chrome (navigation,
@@ -585,7 +581,8 @@ func firstProtectedOffset(s string) int {
 	if len(s) == 0 {
 		return -1
 	}
-	toks := make([]wordTok, 0, min(len(s)/4+1, 128))
+	var stackToks [32]wordTok
+	toks := stackToks[:0]
 	byteBest := -1
 	start := -1
 	for i := 0; i < len(s); i++ {
@@ -937,12 +934,17 @@ func firstProtectedOffset(s string) int {
 func findLastChatMarkerEnd(low []byte) int {
 	bestEnd := -1
 	for _, phrase := range chatMarkerPhrases {
+		minStart := 0
+		if bestEnd >= 0 {
+			minStart = max(0, bestEnd+1-len(phrase))
+		}
 		off := len(low)
-		for off > 0 {
-			i := bytes.LastIndex(low[:off], phrase)
-			if i < 0 {
+		for off-minStart >= len(phrase) {
+			rel := bytes.LastIndex(low[minStart:off], phrase)
+			if rel < 0 {
 				break
 			}
+			i := minStart + rel
 			end := i + len(phrase)
 			leftOK := i == 0 || !isWordByte(phrase[0]) || !isWordByte(low[i-1])
 			rightOK := end == len(low) || !isWordByte(phrase[len(phrase)-1]) || !isWordByte(low[end])
@@ -952,7 +954,7 @@ func findLastChatMarkerEnd(low []byte) int {
 				}
 				break
 			}
-			off = i
+			off = i + len(phrase) - 1
 		}
 	}
 	return bestEnd
@@ -1011,6 +1013,9 @@ func startWordTokens(s string) []string {
 }
 
 func startsWithTitle(s, title string) bool {
+	if title == "" {
+		return false
+	}
 	tw := startWordTokens(title)
 	if len(tw) == 0 {
 		return false
@@ -1023,7 +1028,75 @@ func startsWithTitle(s, title string) bool {
 	return slices.Equal(got[:len(tw)], tw)
 }
 
+func isPureASCIITitle(title string) bool {
+	for i := 0; i < len(title); i++ {
+		c := title[i]
+		if c >= utf8.RuneSelf || c == '+' || c == '#' {
+			return false
+		}
+	}
+	return true
+}
+
 func findTitleByteOffset(s, title string) int {
+	if title == "" {
+		return -1
+	}
+	if isPureASCIITitle(title) {
+		var tbuf [12]wordTok
+		tw := tbuf[:0]
+		start := -1
+		for i := 0; i < len(title); i++ {
+			if isWordByte(title[i]) {
+				if start < 0 {
+					start = i
+				}
+			} else if start >= 0 {
+				tw = append(tw, wordTok{start: start, end: i})
+				start = -1
+			}
+		}
+		if start >= 0 {
+			tw = append(tw, wordTok{start: start, end: len(title)})
+		}
+		if len(tw) == 0 {
+			return -1
+		}
+		first := tw[0]
+		firstLen := first.end - first.start
+		for i := 0; i < len(s); {
+			if !isWordByte(s[i]) {
+				i++
+				continue
+			}
+			tStart := i
+			for i < len(s) && isWordByte(s[i]) {
+				i++
+			}
+			if i-tStart != firstLen || !eqWordTok(s, tStart, i, title, first.start, first.end) {
+				continue
+			}
+			matched := true
+			pos := i
+			for j := 1; j < len(tw); j++ {
+				for pos < len(s) && !isWordByte(s[pos]) {
+					pos++
+				}
+				nStart := pos
+				for pos < len(s) && isWordByte(s[pos]) {
+					pos++
+				}
+				if pos-nStart != tw[j].end-tw[j].start || !eqWordTok(s, nStart, pos, title, tw[j].start, tw[j].end) {
+					matched = false
+					break
+				}
+			}
+			if matched {
+				return tStart
+			}
+		}
+		return -1
+	}
 	tw := startWordTokens(title)
 	if len(tw) == 0 {
 		return -1
@@ -1063,6 +1136,19 @@ func findTitleByteOffset(s, title string) int {
 		}
 	}
 	return -1
+}
+
+func eqWordTok(a string, aStart, aEnd int, b string, bStart, bEnd int) bool {
+	n := aEnd - aStart
+	if n != bEnd-bStart {
+		return false
+	}
+	for k := 0; k < n; k++ {
+		if toLowerASCII(a[aStart+k]) != toLowerASCII(b[bStart+k]) {
+			return false
+		}
+	}
+	return true
 }
 
 func isStartAnchor(rest, title string) bool {
@@ -1252,15 +1338,22 @@ func cutAppDownload(s string) (int, bool) {
 		if m == nil {
 			break
 		}
-		if startProtected(rem[:m[1]]) {
-			return 0, false
-		}
 		pos += m[1]
 	}
-	if pos <= start || !appCueRe.MatchString(s[start:pos]) {
+	if pos <= start || firstProtectedOffset(s[start:pos]) >= 0 || !appCueRe.MatchString(s[start:pos]) {
 		return 0, false
 	}
 	return pos, true
+}
+
+func hasASCIILetter(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') {
+			return true
+		}
+	}
+	return false
 }
 
 func cutLoginModal(s string) (int, bool) {
@@ -1286,18 +1379,34 @@ func cutLoginModal(s string) (int, bool) {
 			break
 		}
 		tok := rem[:m[1]]
-		if startProtected(tok) {
-			return 0, false
-		}
-		if pos > start && strings.IndexFunc(tok, unicode.IsLetter) >= 0 {
+		if pos > start && hasASCIILetter(tok) {
 			controls++
 		}
 		pos += m[1]
 	}
-	if pos <= start || controls < 2 || !loginStrongRe.MatchString(s[start:pos]) {
+	if pos <= start || controls < 2 || firstProtectedOffset(s[start:pos]) >= 0 || !loginStrongRe.MatchString(s[start:pos]) {
 		return 0, false
 	}
 	return pos, true
+}
+
+func isNavConnector(low []byte, a, b int) bool {
+	switch b - a {
+	case 1:
+		return low[a] == 'a'
+	case 2:
+		w0, w1 := low[a], low[a+1]
+		return (w0 == 'o' && (w1 == 'f' || w1 == 'n')) ||
+			(w0 == 'i' && w1 == 'n') ||
+			(w0 == 't' && w1 == 'o') ||
+			(w0 == 'a' && (w1 == 't' || w1 == 's' || w1 == 'n')) ||
+			(w0 == 'b' && w1 == 'y')
+	case 3:
+		return (low[a] == 'a' && low[a+1] == 'n' && low[a+2] == 'd') ||
+			(low[a] == 'f' && low[a+1] == 'o' && low[a+2] == 'r') ||
+			(low[a] == 't' && low[a+1] == 'h' && low[a+2] == 'e')
+	}
+	return false
 }
 
 func hasNavProse(cand string, low []byte) bool {
@@ -1317,25 +1426,38 @@ func hasNavProse(cand string, low []byte) bool {
 		return false
 	}
 	run := 0
-	for _, w := range strings.Fields(cand) {
-		cleanW := strings.Trim(w, ",|/•·›»>–—-")
-		if cleanW == "" {
-			continue
+	for i := 0; i < len(cand); {
+		for i < len(cand) && (cand[i] == ' ' || cand[i] == '\t' || cand[i] == ',' || cand[i] == '|' || cand[i] == '/' || cand[i] == '-') {
+			i++
 		}
-		low := strings.ToLower(cleanW)
-		if navConnectorWords[low] {
-			continue
+		if i >= len(cand) {
+			break
 		}
-		allLower := true
+		wStart := i
 		hasLetter := false
-		for _, r := range cleanW {
-			if unicode.IsLetter(r) {
+		allLower := true
+		for i < len(cand) && cand[i] != ' ' && cand[i] != '\t' && cand[i] != ',' && cand[i] != '|' && cand[i] != '/' && cand[i] != '-' {
+			c := cand[i]
+			if c >= 'a' && c <= 'z' {
 				hasLetter = true
-				if !unicode.IsLower(r) {
-					allLower = false
-					break
+			} else if c >= 'A' && c <= 'Z' {
+				hasLetter = true
+				allLower = false
+			} else if c >= utf8.RuneSelf {
+				r, size := utf8.DecodeRuneInString(cand[i:])
+				if unicode.IsLetter(r) {
+					hasLetter = true
+					if !unicode.IsLower(r) {
+						allLower = false
+					}
 				}
+				i += size
+				continue
 			}
+			i++
+		}
+		if isNavConnector(low, wStart, i) {
+			continue
 		}
 		if hasLetter && allLower {
 			run++
@@ -1354,8 +1476,9 @@ func cutNavStrip(s, title string) (int, bool) {
 		return 0, false
 	}
 	limit := len(slicePrefix(s, 2000))
-	if idx := findTitleByteOffset(s[:limit], title); idx >= 0 {
-		limit = idx
+	titleOffset := findTitleByteOffset(s[:limit], title)
+	if titleOffset >= 0 {
+		limit = titleOffset
 	}
 	if veto := firstProtectedOffset(s[:limit]); veto >= 0 {
 		limit = veto
@@ -1364,7 +1487,7 @@ func cutNavStrip(s, title string) (int, bool) {
 	window := s[:limit]
 	bestEnd := 0
 	for _, m := range navEndRe.FindAllIndex(low, -1) {
-		if startsWithTitle(s[m[0]:], title) {
+		if titleOffset < 0 && startsWithTitle(s[m[0]:], title) {
 			break
 		}
 		cand := window[:m[1]]
