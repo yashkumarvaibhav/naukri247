@@ -8,13 +8,13 @@ Synthetic migration and crawl fixtures only. No live reads, backfill, migration 
 
 A rules change suppresses the board ETag. In `crawl/run.go`, a matching list signature can still set `wantText=false` and reuse the stored description. When only the detail carries the day, `resolveSource` retains the old source timestamp with no fact. `chooseDate` correctly requires proof to replace the Workday exclusion. With fresh proof the unchanged hash path already writes both dates.
 
-On a rules change, `KnownSources` withholds the matching signature for JSON-LD, Phenom and careerpage siblings with a raw stamp and a Workday link. This also refreshes already proved siblings on version changes. Only the existing date checks can change the job. A complete board write records the version. The normal reader must still return proof. A 304, missing page or bare timestamp cannot promote a job.
+On a rules change, `KnownSources` withholds the matching signature for JSON-LD, Phenom and careerpage siblings with a raw stamp, no live fact and a Workday link. A proved day saves a source fact. A late day fails the discovery check and leaves the fact null. A completed detail without usable proof saves `@date-v<rules version>` on the signature so even a permanently partial board can reuse it. Readers compare the original signature, so changed listings still refresh. Only the existing date checks can change the job. A complete board write records the version. The normal reader must still return proof. A 304, missing page or bare timestamp cannot promote a job.
 
 ## Cases
 
 - A prior day, the same India day and a day matching discovery after UTC 18:30 qualify when the existing legacy comparison permits them. Both later-day examples stay first seen.
 - Radancy and Paradox JSON-LD lists can skip detail. Generic JSON-LD pages have no such signature gate. Phenom can supply proof on the list or detail. Careerpage JSON can reuse a matching row, though its decision signature already includes the rules version. Greenhouse reads publication fields from the full list.
-- Tests cover matching body hashes, fresh proof, removing the proving source and India-day boundaries. The date chooser, age, creation and repost rules are unchanged.
+- Tests cover two consecutive partial reads at board version 4 for accepted and late days, matching body hashes, fresh proof, removing the proving source and India-day boundaries. The date chooser, age, creation and repost rules are unchanged.
 
 ## Actions evidence
 

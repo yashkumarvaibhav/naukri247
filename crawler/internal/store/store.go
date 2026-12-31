@@ -284,11 +284,13 @@ func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]Sou
                 -- change, let the reader prove the sibling's stamp itself.
                 b.rules_version<>$3 AND b.platform IN ('jsonld','phenom','careerpage')
                 AND s.list_signature<>'' AND s.source_posted_at IS NOT NULL
-                -- This reader also runs before 048. Select by link, never
-                -- infer publication evidence from the retained timestamp.
+                -- 047 has no date_fact column. A late day also has no fact,
+                -- so remember a successful detail read on partial boards.
+                AND to_jsonb(s)->>'date_fact' IS NULL
+                AND split_part(s.list_signature,'@date-v',2)<>$3
                 AND EXISTS (SELECT FROM jobs.job_sources wd JOIN jobs.boards wb ON wb.id=wd.board_id
                             WHERE wd.job_id=s.job_id AND wb.platform='workday')
-            ) THEN '' ELSE s.list_signature END,
+            ) THEN '' ELSE split_part(s.list_signature,'@date-v',1) END,
                legacy.shared OR j.description_hash = $2, COALESCE(s.source_title,j.title), j.job_type,
 		       j.domains, j.subdomains, j.tech_unsure, j.fresher_friendly,
 		       j.experience_min, j.experience_max,

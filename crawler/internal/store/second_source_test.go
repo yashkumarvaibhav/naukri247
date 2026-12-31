@@ -16,17 +16,19 @@ func TestWorkdaySecondSource(t *testing.T) {
  INSERT INTO jobs.boards(company_id,platform,token,tenant,site,wd) VALUES
  (1,'workday','','quill','Careers','wd5'),(1,'jsonld','https://quill.test/jobs','','radancy',''),
  (1,'phenom','quill','','',''),(1,'careerpage','https://quill.test/api','https://quill.test/jobs','json',''),
- (1,'greenhouse','quill','','','');
+ (1,'greenhouse','quill','','',''),(1,'phenom','late','','','');
+ UPDATE jobs.boards SET rules_version='4';
  INSERT INTO jobs.jobs(company_id,title,work_mode,job_type,country_codes,domains,subdomains,content_hash,description_hash,posted_at,first_seen_at,apply_url)
  SELECT 1,'Engineer '||i,'hybrid','full-time','{IN}','{software_it}','{backend}','x','x',
- '2024-11-27 00:17:34Z','2024-11-02 14:57Z','https://quill.test/jobs/'||i FROM generate_series(2,5) i;
+ '2024-11-27 00:17:34Z','2024-11-02 14:57Z','https://quill.test/jobs/'||i FROM generate_series(2,6) i;
  INSERT INTO jobs.job_sources(job_id,board_id,source_job_id,source_title,apply_url,apply_url_norm,content_hash,source_posted_at,first_seen_at,last_seen_at)
  SELECT id,1,'wd-'||id,title,apply_url,apply_url,'x','2024-11-30 00:14Z',first_seen_at,now() FROM jobs.jobs;
  INSERT INTO jobs.job_sources(job_id,board_id,source_job_id,source_title,apply_url,apply_url_norm,content_hash,source_posted_at,first_seen_at,last_seen_at,list_signature)
- SELECT id,id+1,(id+1)::text,title,apply_url,apply_url,'x','2024-10-21','2024-12-05',now(),'same' FROM jobs.jobs;
+ SELECT id,id+1,(id+1)::text,title,apply_url,apply_url,'x',
+ CASE WHEN id=5 THEN '2024-12-10'::timestamptz ELSE '2024-10-21' END,'2024-12-05',now(),'same' FROM jobs.jobs;
  INSERT INTO jobs.job_search(job_id,subdomains,job_type,work_mode,fresher_friendly,posted_on)
  SELECT id,subdomains,job_type,work_mode,false,posted_at::date FROM jobs.jobs;`)
-	for i, name := range []string{platform.JSONLD, platform.Phenom, platform.CareerPage, platform.Greenhouse} {
+	for i, name := range []string{platform.JSONLD, platform.Phenom, platform.CareerPage, platform.Greenhouse, platform.Phenom} {
 		id := i + 1
 		board := int64(id + 1)
 		expectLegacy(t, st, id, "first_seen", "2024-11-02", false, false)
@@ -43,37 +45,42 @@ func TestWorkdaySecondSource(t *testing.T) {
 		if _, err := st.pool.Exec(ctx, "UPDATE jobs.job_sources SET content_hash=$2 WHERE board_id=$1", board, sum); err != nil {
 			t.Fatal(err)
 		}
-		history, err := st.KnownSources(ctx, board)
-		if err != nil {
-			t.Fatal(err)
-		}
 		in := ApplyInput{CompanyID: 1, BoardID: board, Company: "Quill Orchard", Platform: name, Truncated: true}
-		// A matching detail signature reuses the body without reading datePosted.
-		skip := name != platform.Greenhouse && history[post.SourceJobID].ListSignature == post.ListSignature
-		if skip {
-			warm := post
-			warm.HasPlain, warm.Plain = false, ""
-			if name != platform.CareerPage {
-				applyQuill(t, st, in, warm)
+		day, kind, display := "2024-10-21", "posted", "2024-10-21"
+		if board == 6 {
+			day, kind, display = "2024-12-10", "first_seen", "2024-11-02"
+		}
+		field := []string{"jsonld.datePosted", "phenom.postedDate", "postingdate", "original.first_published", "phenom.postedDate"}[i]
+		for pass := range 2 {
+			history, err := st.KnownSources(ctx, board)
+			if err != nil {
+				t.Fatal(err)
 			}
-			fmt.Printf("::error title=%s::%s reused unchanged list without publication proof\n", t.Name(), name)
-			t.Errorf("%s skipped detail", name)
+			// Mirror the detail choice exercised by TestSecondSourceSignatureControlsProof.
+			read := history[post.SourceJobID].ListSignature != post.ListSignature
+			row := post
+			if name != platform.Greenhouse && read != (pass == 0) {
+				t.Fatalf("%s %s pass %d: detail=%v", name, day, pass, read)
+			}
+			if read || name == platform.Greenhouse {
+				var page platform.Posting
+				page.OfferDate(field, day)
+				row.PostedAt, row.DateFact = page.PostedAt, page.ResolveDate(time.Time{})
+			} else {
+				row.HasPlain, row.Plain, row.ListSignature = false, "", ""
+			}
+			applyQuill(t, st, in, row)
+			var proved, partial bool
+			if err := st.pool.QueryRow(ctx, `SELECT s.date_fact IS NOT NULL,b.rules_version='4'
+ FROM jobs.job_sources s JOIN jobs.boards b ON b.id=s.board_id WHERE b.id=$1`, board).Scan(&proved, &partial); err != nil || !partial || proved != (kind == "posted") {
+				t.Fatalf("%s %s: proof=%v partial=%v err=%v", name, day, proved, partial, err)
+			}
+			expectLegacy(t, st, id, kind, display, proved, false)
 		}
-		// Control for the same body delivered with fresh proof.
-		var page platform.Posting
-		page.OfferDate([]string{"jsonld.datePosted", "phenom.postedDate", "postingdate", "original.first_published"}[i], "2024-10-21")
-		post.PostedAt, post.DateFact = page.PostedAt, page.ResolveDate(time.Time{})
-		applyQuill(t, st, in, post)
-		var proved bool
-		if err := st.pool.QueryRow(ctx, `SELECT coalesce(date_fact->>'kind'='posted',false)
- FROM jobs.job_sources WHERE board_id=$1`, board).Scan(&proved); err != nil || !proved {
-			t.Fatalf("%s missing source proof: %v", name, err)
-		}
-		expectLegacy(t, st, id, "posted", "2024-10-21", true, false)
 		if _, err := st.pool.Exec(ctx, "DELETE FROM jobs.job_sources WHERE board_id=$1", board); err != nil {
 			t.Fatal(err)
 		}
-		expectLegacy(t, st, id, "posted", "2024-10-21", true, false)
+		expectLegacy(t, st, id, kind, display, kind == "posted", false)
 	}
 }
 
