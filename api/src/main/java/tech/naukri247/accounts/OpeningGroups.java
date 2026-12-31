@@ -33,17 +33,24 @@ final class OpeningGroups {
     // For detail and browse, check publication and the account before counting.
     // 048 enforces the same visibility gates without building the card facts.
     // Only a filtered browse needs the wider publication view.
+    String prefix = "";
     String published = "";
     if (!where.isEmpty()) {
       String source =
           where.equals(" WHERE " + Tracker.visibleJob("published_jobs.id"))
               ? "id FROM jobs.published_job_dates"
               : "* FROM jobs.published_jobs";
-      published =
-          " CROSS JOIN LATERAL (SELECT " + source + " WHERE id=m.member_id LIMIT 1) published_jobs";
+      if (candidates.size() > Jobs.PAGE) {
+        prefix = "WITH published_jobs AS MATERIALIZED (SELECT " + source + ") ";
+        published = " JOIN published_jobs ON published_jobs.id=m.member_id";
+      } else {
+        published =
+            " CROSS JOIN LATERAL (SELECT " + source + " WHERE id=m.member_id LIMIT 1) published_jobs";
+      }
     }
     String sql =
-        "SELECT member_id FROM unnest(?::bigint[]) WITH ORDINALITY m(member_id,ord)"
+        prefix
+            + "SELECT member_id FROM unnest(?::bigint[]) WITH ORDINALITY m(member_id,ord)"
             + published
             + where
             + " ORDER BY "

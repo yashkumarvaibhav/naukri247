@@ -86,6 +86,9 @@ record Publication(
   static final String RANKING_KEYS =
       "SELECT id,posting,publication_order FROM " + projection(" OFFSET 0");
 
+  static final String OPENING_KEYS =
+      "SELECT id,posting,date_value,discovery FROM " + projection(" OFFSET 0");
+
   // Compute one key per distinct set of browse inputs before expanding the IDs.
   // Notification eligibility is unused here. OFFSET 0 keeps expansion after projection.
   static final String BROWSE_KEYS =
