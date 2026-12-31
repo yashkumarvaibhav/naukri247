@@ -83,7 +83,11 @@ final class BaseMatchingJobsRead {
   final MatchJudge judge;
 
   BaseMatchingJobsRead(
-      BaseJobs jobs, ProfileCatalog catalog, JobVectors vectors, RoleLabels labels, MatchJudge judge) {
+      BaseJobs jobs,
+      ProfileCatalog catalog,
+      JobVectors vectors,
+      RoleLabels labels,
+      MatchJudge judge) {
     this.judge = judge;
     this.labels = labels;
     this.vectors = vectors;

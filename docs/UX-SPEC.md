@@ -310,7 +310,8 @@ and browse controls usable.
 
 **Identical openings (LJ-15).** All jobs, For you and the saved list show a quiet
 **63 openings** line below the location and date. Only matching, visible openings count.
-Show both totals when they differ, for example **Showing 1–20 of 41 cards · 103 openings**.
+When the totals differ, show **Showing 1–20 of 27 jobs · 101 openings** in All jobs and the saved
+list. For you shows **24 jobs · 98 openings**. Use **1 job · 63 openings** for a single job.
 Keep the usual single card and count copy otherwise. The selected opening supplies its own
 date, match, details and Apply link. Prefer the person's saved or tracked opening.
 Save, Applied, Hide, Not interested and Report affect only the selected opening.
@@ -319,7 +320,9 @@ On the signed-in job page, **63 identical openings** follows the facts. Each row
 numbered employer link and its own publication label and age. Start with the newest ten.
 **Show more** adds the next ten in place, keeps the original job open and disappears at the end.
 If a link fails the existing safety check, show **Link unavailable**. A direct link still
-opens its exact job. The tracker retains one entry and timeline per opening.
+opens its exact job. Mark the visible representative as current and show its position even
+if the requested ID is another opening in that group. Show **This job is not in these results.**
+only when neither the job nor a sibling is in the displayed results. The tracker retains one entry and timeline per opening.
 
 Card: match % badge (colour by band), title, company, **up to 3 sub-domain tags** (e.g. AI/ML · Full stack), location(s) or "Location not stated", work mode, job type,
 experience range, salary if stated, one publication or discovery label, experience-level chip (Fresher / Early career), Save/Hide icons.

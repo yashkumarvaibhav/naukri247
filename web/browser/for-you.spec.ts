@@ -963,6 +963,7 @@ test("identical openings stay addressable in both lists and the saved catalog", 
       await page.goto("/jobs?q=Copperline");
       await page.getByRole("button", { name: "For you", exact: true }).click();
       await expect(page.locator("[data-match-cards] .opening-count")).toHaveCount(3);
+      await expect(page.locator("[data-match-count]")).toHaveText(/jobs · [\d,]+ openings/);
       await shot("ranked");
       for (const size of [2, 12, 63]) {
         const id = 71000 + shift + 10 * size + 1;

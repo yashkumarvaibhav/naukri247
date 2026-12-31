@@ -2,6 +2,19 @@
 
 ## Progress
 
+### Follow-up to ef90a2e1
+
+- Regression cases first in `61365374`. The paired Actions benchmark in `edd7ec63` uses test-only copies of Jobs, MatchingJobs and MatchingJobsRead from `19ef7368` with class names prefixed and component registration removed. It alternates the two versions against the same rows, JVM and database. Each series starts after advancing the test clock six minutes and asserts exactly one membership query. The first sample includes the refresh. Use the median of the following four for steady state.
+- F1 uses one immutable public ID lookup for detail, browse, rankings and alerts because all four needed the expensive view. A job-specific query alone would leave three scans. The catalog timestamp and a five-minute lifetime bound staleness. Only the refreshing caller waits. A missing view or failed membership query gives individual jobs. A savepoint protects the digest and scheduled export transactions. The export builds once per revision in its own snapshot. Publication, account exclusions, filters and tracker choices remain request-local.
+- F2 keeps + and # in 051. F3 uses job/jobs in all grouped totals. F4 resolves an exact ID first, then a visible sibling from the complete signed-in detail ID list, even beyond the first ten links. The selected result drives the stepper and note. Saving still refreshes the representative.
+- The dark applied screenshot said “Closed on 31 Dec 2026” because deleting the light fixtures wrote closure rows and the test reused their IDs. Production allocates fresh IDs after deletion. Dark fixtures now have separate IDs and assert no closure line.
+
+#### D-266 follow-up evidence
+
+`f26e0bacdb047843ead7ac3000829ade26da3778` · API [52959831976](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52959831976). Core 163969694055, 396 tests, one error. MatchingJobsIntegrationTest.measureSameOpenings:1948 received “permission denied to create temporary tables in database naukri247_test”. Use a fixture in the CI crawler’s own jobs schema, then drop it. Applied the CI Java format artifact. Browser-dev-mobile 163969693923, private-jobs.spec.ts:51 expected the sign-in redirect after the simulated 31 days but remained on /jobs/9001 for five seconds. The other 171 tests passed including identical openings. No session changes.
+
+### Original implementation
+
 - Base `19ef7368`. Added a final comparison to the existing isolated Actions 100,000-job suite. After its original measurements, give 500 openings the same employer, title, place and stored description and measure four first pages per path. Keep the existing machine calibration and record the middle-pair median.
 - The ungrouped comparison ran on `c88a826e1866cf9d240af8a6e762bb50873e1c1a`, [API 52948440356, core 163931798818](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52948440356/job/163931798818). All 391 unit and integration cases and both packaged tests passed.
 - Tests precede implementation in `e26e53fa`. The first combined push through `4664f34c` includes the view, live and saved read paths, browser fixtures and specs.

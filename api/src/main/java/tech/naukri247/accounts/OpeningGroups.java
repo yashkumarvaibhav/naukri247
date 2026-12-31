@@ -37,7 +37,8 @@ final class OpeningGroups {
             + " published_jobs USING(id)";
     // published_job_dates already applies all publication gates. Only extra
     // browse predicates need fields from the second view.
-    if (detail != null || args.size() == 1 && where.equals(" WHERE " + Tracker.visibleJob("published_jobs.id"))) {
+    if (detail != null
+        || args.size() == 1 && where.equals(" WHERE " + Tracker.visibleJob("published_jobs.id"))) {
       published = "";
       where = " WHERE " + Tracker.visibleJob("dates.id");
     }

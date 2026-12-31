@@ -1945,8 +1945,10 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   private void measureSameOpenings(long user, Statement s) throws Exception {
     // 600 triples, 200 pairs, one 500-member group. Distinct, gzip-stored bodies
     // for everything else, including the control job. Build outside the timers.
-    s.execute("CREATE TEMP TABLE bodies (id bigint PRIMARY KEY, body bytea, hash bytea)");
-    try (var insert = s.getConnection().prepareStatement("INSERT INTO bodies VALUES (?,?,?)")) {
+    s.execute(
+        "CREATE TABLE jobs.opening_bodies (id bigint PRIMARY KEY, body bytea, hash bytea)");
+    try (var insert =
+        s.getConnection().prepareStatement("INSERT INTO jobs.opening_bodies VALUES (?,?,?)")) {
       for (int n = 0; n < 100000; n++) {
         int key = n < 500 ? 0 : n < 2300 ? 1 + (n - 500) / 3 : n < 2700 ? 601 + (n - 2300) / 2 : n;
         StringBuilder text = new StringBuilder("Engineering role " + key);
@@ -1968,9 +1970,9 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         UPDATE jobs.jobs j SET description=b.body,description_hash=b.hash,
           title=CASE WHEN j.id<=102700 THEN 'Repeated apprentice' ELSE title END,
           locations=CASE WHEN j.id<=102700 THEN ARRAY['Pune'] ELSE locations END
-        FROM bodies b WHERE b.id=j.id
+        FROM jobs.opening_bodies b WHERE b.id=j.id
         """);
-    s.execute("DROP TABLE bodies");
+    s.execute("DROP TABLE jobs.opening_bodies");
     JobSeed.analyzePublishedJobs(s.getConnection());
     s.execute("ANALYZE jobs.ready_matching");
     var filters =
@@ -2007,7 +2009,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
               case "single" -> assertFalse(jobs.job(user, slug).containsKey("openings"));
               case "group" -> assertEquals(500, jobs.job(user, slug).get("openingCount"));
               case "browse" -> assertEquals(98_101, jobs.list(user, all).total());
-              default -> assertEquals(98_101, matchingJobs.search(user, filters, null).snapshotCount());
+              default ->
+                  assertEquals(98_101, matchingJobs.search(user, filters, null).snapshotCount());
             }
           }
           (control ? before : after).add((System.nanoTime() - start) / 1e6);

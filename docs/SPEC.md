@@ -333,9 +333,15 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 
 - **LJ-15 Identical openings.** In signed-in All jobs, For you and the eligible saved copy,
   keep one card for openings with the same company ID, title after lowercasing and collapsing
-  runs of punctuation and whitespace to one space, set of stored locations and exact stored
+  runs of punctuation and whitespace to one space (keep `+` and `#`), set of stored locations and exact stored
   description hash. Require a nonempty description. Migration 051 exposes only public member IDs
-  through a column-granted view. Before installation, keep individual results.
+  through a column-granted view. C, C++ and C# remain distinct.
+  Share only the public ID membership across API requests. Refresh on a changed catalog
+  timestamp or after five minutes. One caller reads the view while others use the last
+  complete copy or individual results on cold start. Missing access or a failed read
+  yields individual results. Retry without restarting the API. Check publication,
+  account visibility, filters and saved or tracked choices independently on each request.
+  The scheduled saved export reads membership inside its own consistent snapshot.
   Each opening retains its own ID, link, facts, publication, actions and report history.
   Public previews, coverage, homepage totals, staff tools and search metadata keep their old scope.
   After all eligibility checks, prefer an opening the account saved or tracked. Within that set,
@@ -348,7 +354,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   suppress an already displayed sibling that moves past the cursor when its representative closes.
   LJ-3 keeps the requested ID, including for a sibling. For a group, return up to ten public
   and account-visible application links with individual LJ-14 evidence, in representative
-  order without tracker preference. The internal `openingOffset` selects subsequent batches.
+  order without tracker preference. Include `openingIds` for all currently visible siblings
+  on the first signed-in detail response so a list representative outside the first ten links
+  can still be selected. The internal `openingOffset` selects subsequent batches.
   The saved copy keeps the LJ-13 prefix, job and UTF-8 byte caps including any group metadata.
   With the openings header the Worker receives file-local labels and ranks on grouped rows.
   Apply current visibility, preferences and filters independently at read time. No account

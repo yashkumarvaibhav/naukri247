@@ -617,8 +617,7 @@ public class Jobs {
     if (rows.isEmpty()) throw new ApiError(404, "not_found");
     var job = rows.getFirst();
     var groups =
-        a.openings.load(
-            read, null, id, " WHERE " + Tracker.visibleJob("dates.id"), List.of(user));
+        a.openings.load(read, null, id, " WHERE " + Tracker.visibleJob("dates.id"), List.of(user));
     var members = groups.members(id);
     if (members.size() > 1 && offset < members.size()) {
       var batch = members.subList(offset, Math.min(offset + 10, members.size()));

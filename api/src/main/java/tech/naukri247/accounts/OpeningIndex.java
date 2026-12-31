@@ -53,8 +53,7 @@ final class OpeningIndex {
 
   private Map<Long, List<Long>> index(JdbcTemplate db) {
     var previous = current;
-    if (!loading.compareAndSet(false, true))
-      return previous == null ? Map.of() : previous.members;
+    if (!loading.compareAndSet(false, true)) return previous == null ? Map.of() : previous.members;
     try {
       previous = current;
       var now = clock.instant();
