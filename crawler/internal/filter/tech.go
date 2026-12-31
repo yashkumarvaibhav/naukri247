@@ -261,7 +261,16 @@ func Classify(title, department, plain string) Decision {
 
 // ClassifyWithBoilerplate decides an observed posting, including an empty JD.
 func ClassifyWithBoilerplate(title, department, plain string, boilerplate jd.Boilerplate) Decision {
-	return classify(title, department, plain, boilerplate, true)
+	d := classify(title, department, plain, boilerplate, true)
+	if d.Keep && d.Unsure && strings.TrimSpace(plain) == "" {
+		if sub := missingTitleRole(title); sub != "" {
+			promoted := kept(StageTitle, []string{sub}, false)
+			promoted.DepartmentSupport = d.DepartmentSupport
+			promoted.Reason = "technical_title_without_description"
+			return finish(promoted)
+		}
+	}
+	return d
 }
 
 func classify(title, department, plain string, boilerplate jd.Boilerplate, observed bool) Decision {
