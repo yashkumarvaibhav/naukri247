@@ -42,6 +42,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   @Autowired MatchingJobs matching;
   @Autowired Tracker tracker;
   @Autowired MatchingJobsRead matchingRead;
+  @Autowired org.springframework.beans.factory.ObjectProvider<MatchingJobsRead> reader;
   final HttpClient http = HttpClient.newHttpClient();
   String token;
   long userId;
@@ -1526,6 +1527,83 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
       } finally {
         clearBrowse(c);
         a.openings.clear();
+      }
+    }
+  }
+
+  @Test
+  void compareEveryCommittedWindowWhileChangingTheCatalog() throws Exception {
+    // A separate Jobs instance has no prepared-order injection or shared cursor history.
+    var reference = new Jobs(a, dataSource, reader);
+    var snapshot = new org.springframework.transaction.support.TransactionTemplate(manager);
+    snapshot.setReadOnly(true);
+    snapshot.setIsolationLevel(Connection.TRANSACTION_REPEATABLE_READ);
+    var all = Jobs.query(null, null, null, null, null, null, null, null, null);
+    var words =
+        Jobs.query("quartz", "software_it", "0", "3", "1", "early", List.of("internship"), null, null);
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement();
+        var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      try {
+        seedBrowse(c, 260);
+        tracker.act(token, "300010", Profiles.JSON.readTree("{\"action\":\"hide\"}"));
+        tracker.act(token, "300020", Profiles.JSON.readTree("{\"action\":\"save\"}"));
+        s.execute("SELECT jobs.prepare_browse()");
+        matchingRead.configureReady("off");
+        for (String change :
+            List.of(
+                "UPDATE jobs.jobs SET title='Quartz pair' WHERE id IN (300020,300030)",
+                """
+                INSERT INTO jobs.jobs(id,company_id,title,country_codes,domains,work_mode,job_type,
+                  description,description_hash,content_hash,first_seen_at,posted_at,apply_url)
+                OVERRIDING SYSTEM VALUE SELECT 300300,company_id,title,country_codes,domains,
+                  work_mode,job_type,description,description_hash,content_hash,now(),now(),apply_url
+                FROM jobs.jobs WHERE id=300020
+                """,
+                "INSERT INTO jobs.job_moderation(job_id,hidden,reason) VALUES (300020,true,'test hide now')",
+                "UPDATE jobs.jobs SET posted_at=NULL,first_seen_at=now() WHERE id%3=1 AND id>300000",
+                "DELETE FROM jobs.jobs WHERE id IN (300020,300030)",
+                "SELECT jobs.prepare_browse()",
+                "UPDATE jobs.job_sources SET last_seen_at=now()-interval '30 days' WHERE job_id=300300")) {
+          clock.advance(Duration.ofMinutes(1));
+          try (var gate = SqlGate.after("SELECT complete FROM jobs.published_browse_status")) {
+            var during =
+                pool.submit(
+                    () ->
+                        snapshot.execute(
+                            status -> {
+                              var page = jobs.list(userId, all);
+                              assertEquals(reference.list(userId, all), page);
+                              return page;
+                            }));
+            gate.await(during);
+            c.setAutoCommit(false);
+            s.execute(change);
+            if (change.contains("INSERT INTO jobs.jobs")) JobSeed.confirmFixtures(c, 300300, 300300);
+            c.commit();
+            c.setAutoCommit(true);
+            gate.open();
+            during.get();
+          }
+          try (var prepared = SqlGate.counter("FROM jobs.published_browse_order published_jobs")) {
+            snapshot.executeWithoutResult(
+                status -> {
+                  var first = reference.list(userId, all);
+                  assertEquals(first, jobs.list(userId, all));
+                  assertEquals(reference.list(userId, words), jobs.list(userId, words));
+                  var next = Jobs.query(null, null, null, null, null, null, null, first.next(), null);
+                  var second = reference.list(userId, next);
+                  assertEquals(second, jobs.list(userId, next));
+                  var back = Jobs.query(null, null, null, null, null, null, null, null, second.prev());
+                  assertEquals(reference.list(userId, back), jobs.list(userId, back));
+                });
+            assertEquals(4, prepared.seen(), change);
+          }
+        }
+      } finally {
+        if (!c.getAutoCommit()) c.rollback();
+        c.setAutoCommit(true);
+        clearBrowse(c);
       }
     }
   }
