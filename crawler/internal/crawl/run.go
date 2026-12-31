@@ -1024,6 +1024,11 @@ func confirmedJSONTitle(p platform.Posting, d filter.Decision) bool {
 	return p.SourceJobID != "" && p.Title != "" && d.Keep && !d.NeedsJD && !d.Unsure && !d.Weak && d.Stage == filter.StageTitle
 }
 
+// Only a completed empty observation may resolve an ambiguous listing.
+func confirmedEmptyJSON(p platform.Posting, listing, observed filter.Decision) bool {
+	return confirmedJSONTitle(p, observed) && (confirmedJSONTitle(p, listing) || observed.Reason == filter.MissingTitleReason)
+}
+
 func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source, pb platform.Board, companyID, boardID int64, history sourceHistory, enc *lockedJSON) (result boardResult) {
 	label := boardLabel(b)
 	ownJSON := b.Platform == platform.CareerPage && b.Site == "json"
@@ -1312,8 +1317,10 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			if info := history.sources[p.SourceJobID]; info.Stored {
 				if res.Truncated && info.DescriptionEmpty && !info.GeoRejected && !history.excluded[p.ListSignature] {
 					place := postingPlace(b, p)
-					d := filter.ClassifyListing(p.Title, platform.JoinFields(p.Department, p.Team))
-					if confirmedJSONTitle(p, d) && place.Keep && !confirmedWorksite(place, p, "") && filter.GateOverseas(place, "").Keep && !extract.ExplicitInternalOnly(p.Title, "") {
+					dept := platform.JoinFields(p.Department, p.Team)
+					listing := filter.ClassifyListing(p.Title, dept)
+					observed := filter.ClassifyWithBoilerplate(p.Title, dept, "", nil)
+					if confirmedEmptyJSON(p, listing, observed) && place.Keep && !confirmedWorksite(place, p, "") && filter.GateOverseas(place, "").Keep && !extract.ExplicitInternalOnly(p.Title, "") {
 						confirmedPartialIDs = append(confirmedPartialIDs, p.SourceJobID)
 					}
 				} else {
@@ -1634,7 +1641,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			} else {
 				row.ListSignature = listSignature
 			}
-			if listed && (plain != "" || ownJSON && confirmedJSONTitle(p, item.initial) && confirmedJSONTitle(p, d)) {
+			if listed && (plain != "" || ownJSON && confirmedEmptyJSON(p, item.initial, d)) {
 				confirmedPartialIDs = append(confirmedPartialIDs, p.SourceJobID)
 			}
 		}
