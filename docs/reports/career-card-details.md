@@ -2,6 +2,12 @@
 
 ## Progress
 
+- 2027-01-01 — Live replay of `495c8051` still gave zero jobs. In `00a8a1ba`, `jobLinks` set `fromSlug` even for visible card titles. Keep strict proof for URL guesses and newly inferred titles, and restore ordinary proof when the original links reader agrees.
+  Later `scopeDetail` conflicts include navigation, a dialog, an editorial link and an employment path. Keep heading isolation and allow punctuation in the selected wrapper. The button rule alone cannot explain all seven results at `087704e3`.
+  From `crawler/`, run `NAUKRI247_LINKS_PAGES=/path/to/pages go test ./internal/platform/careerpage -run '^TestSavedLinks$' -count=1 -v` for p1–p7 (3/3/5/5/6/11/9 expected). Local replay reserved to owner.
+  Test-only `4a2085a9cb49cd80eefac1601cd468366b20bff9`, [run 53036118016, crawler / other](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53036118016/job/164224200819) failed all seven `TestLinksVisibleCardTitle` layouts at `details_test.go:297` with “invalid careers portal”.
+  Test-only `86354dfebf6f427af5bd38dd9fff564694128688`, [run 53030677713, crawler / other](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53030677713/job/164206038098) failed at `details_test.go:255` with “invalid careers portal” for whole_card, action and linked_title.
+
 - 2026-12-27 — Entry boundaries and duplicate renderings from `55c06a3`.
   Test-only commit `e5730df` adds four transformed saved lists and a fifth
   example from the written expectations.

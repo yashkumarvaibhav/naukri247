@@ -239,3 +239,84 @@ func TestLegacyJSONEditOnlyForComparison(t *testing.T) {
 		}
 	}
 }
+
+func TestLinksDetailScope(t *testing.T) {
+	const url = "https://jobs.lilac.example/openings/cloud-engineer"
+	const titleLink = `<h3><a href="/openings/cloud-engineer">Cloud Engineer</a></h3>`
+	const job = `<h1>Cloud Engineer</h1><p>Requirements: Linux. Apply now</p>`
+	for _, tc := range []struct{ name, list, detail string }{
+		{"whole card", `<a href="/openings/cloud-engineer"><span>Infrastructure</span><h2>Cloud Engineer</h2></a>`,
+			`<article><h1>Cloud Engineer | Pune</h1><p>Requirements: Linux. Apply now</p></article>`},
+		{"action", `<div><h3>Cloud Engineer</h3><a href="/openings/cloud-engineer">View job</a></div>`,
+			`<header role="banner"><h3>Executive Team</h3></header><main>` + job + `</main>`},
+		{"linked title", titleLink, job + `<h3><a href="/openings/sales">Sales Executive</a></h3>`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := parse(t, "links", tc.list, map[string]string{url: tc.detail})
+			if r.Truncated || len(r.Postings) != 1 || r.Postings[0].SourceJobID != url ||
+				!strings.Contains(r.Postings[0].DescriptionPlain, "Linux") || strings.Contains(r.Postings[0].DescriptionPlain, "Sales Executive") {
+				t.Fatal(r)
+			}
+		})
+	}
+	for _, detail := range []string{
+		`<h1>Cloud Engineer</h1><h3><a href="/openings/sales">Sales Executive</a></h3><p>Requirements: CRM. Apply now</p>`,
+		job + `<h2>Sales Executive</h2><p>Requirements: CRM. Apply now</p>`,
+		`<h1>Cloud Engineer</h1><section class="related-jobs"><h2>Sales Executive</h2><p>Requirements: CRM. Apply now</p></section>`,
+	} {
+		p := platform.Posting{Title: "Cloud Engineer", ApplyURL: url}
+		if proveDetail(&p, []byte(detail), false) {
+			t.Fatal("accepted competing vacancy or borrowed its proof")
+		}
+	}
+}
+
+func TestLinksVisibleCardTitle(t *testing.T) {
+	const url = "https://jobs.lilac.example/openings/cloud-engineer"
+	const job = "<p>Responsibilities: Maintain Linux systems. Apply now</p>"
+	const named = `<a href="/openings/cloud-engineer">Cloud Engineer</a>`
+	for _, tc := range []struct{ name, list, detail string }{
+		{"paragraph", `<div><p class="title-normal">Cloud Engineer</p><p>2-5 years of experience</p><a href="/openings/cloud-engineer">View job</a></div>`,
+			`<section><p class="section-heading">Cloud Engineer</p>` + job + "</section>"},
+		{"fourth level", `<div><ul><li>Pune</li></ul><h4>Cloud Engineer</h4><h6><a href="/openings/cloud-engineer">Know more</a></h6></div>`,
+			`<div><h4>Cloud Engineer</h4>` + job + `</div><div><h4>Related Jobs</h4><h4>Sales Executive</h4></div>`},
+		{"apply with slug", `<div><h3>Cloud Engineer, Platform</h3><div><span>Pune, India</span><a href="/openings/cloud-engineer-platform">Apply Now</a></div></div>`,
+			`<div><h3>Cloud Engineer, Platform</h3></div>` + job},
+		{"navigation", `<a href="/openings/cloud-engineer"><span>Tech</span><h3>Cloud Engineer</h3></a>`,
+			`<header><ul class="nav"><li><div><h3>QA Advisory</h3></div></li></ul></header><h1>Cloud Engineer</h1>` + job},
+		{"employment section", `<article><h3>Cloud Engineer</h3><a href="/openings/cloud-engineer">View Role -&gt;</a><a href="/openings/cloud-engineer#apply">Apply Now -&gt;</a></article>`,
+			`<h1>Cloud Engineer</h1>` + job + `<article><h3>Internship-to-Full-Time Opportunity</h3><p>Conversion depends on performance.</p></article>`},
+		{"assistant", named, `<h1>Cloud Engineer</h1>` + job + `<div role="dialog"><div><h3>Help Assistant</h3></div></div>`},
+		{"article link", named, `<h1>Cloud Engineer</h1>` + job + `<a href="/articles/interview"><div><span>Interview</span><h3>Life as a Product Manager</h3></div></a>`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			target := url
+			if tc.name == "apply with slug" {
+				target += "-platform"
+			}
+			r := parse(t, "links", tc.list, map[string]string{target: tc.detail})
+			if len(r.Postings) != 1 || r.Postings[0].ApplyURL != target || !strings.Contains(r.Postings[0].DescriptionPlain, "Linux") {
+				t.Fatal(r)
+			}
+		})
+	}
+}
+
+func TestLinksUnprovenCard(t *testing.T) {
+	const action = `<a href="/openings/cloud-engineer">View job</a>`
+	for _, tc := range []struct{ list, detail string }{
+		{action, "<p>Requirements: Go. Apply now</p>"},
+		{vacancy("Python", 7), "<p>Requirements: Go. Apply now</p>"},
+		{`<div><p class="title">Cloud Engineer</p>` + action + "</div>", "<h1>Sales Executive</h1><p>Requirements: CRM. Apply now</p>"},
+	} {
+		r, err := Read(board("links"), func(u string) ([]byte, error) {
+			if u == base {
+				return []byte(tc.list), nil
+			}
+			return []byte(tc.detail), nil
+		})
+		if err != platform.ErrInvalidPortal || len(r.Postings) != 0 {
+			t.Fatal("accepted unproven link", err, r)
+		}
+	}
+}

@@ -630,7 +630,13 @@ func jobLinks(body []byte, raw string) listing {
 				l.partial = true
 				return false
 			}
-			info, entry, fromSlug = c.info, visible(c.root), true
+			// A detail button can sit beside an ordinary, visible list
+			// title. Preserve the original proof level only when the links
+			// reader independently identifies that same role. Slug guesses
+			// and titles found only by widening the card still need proof.
+			listed, _, _, guessed := card(n, raw, link)
+			info, entry = c.info, visible(c.root)
+			fromSlug = guessed || listed.title == "" || cardTitleKey(listed.title) != cardTitleKey(info.title)
 			local := sections(c.root, false, nil)[0]
 			locs = sectionLocations(local.body.String(), local.place, info.place)
 		} else {
