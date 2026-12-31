@@ -260,6 +260,7 @@ func TestLinksDetailScope(t *testing.T) {
 		})
 	}
 	for _, detail := range []string{
+		`<h1>Cloud Engineer</h1><h3><a href="/openings/sales">Sales Executive</a></h3><p>Requirements: CRM. Apply now</p>`,
 		job + `<h2>Sales Executive</h2><p>Requirements: CRM. Apply now</p>`,
 		`<h1>Cloud Engineer</h1><section class="related-jobs"><h2>Sales Executive</h2><p>Requirements: CRM. Apply now</p></section>`,
 	} {

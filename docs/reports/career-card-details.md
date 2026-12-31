@@ -2,6 +2,11 @@
 
 ## Progress
 
+- 2027-01-01 — In links mode, `07528bd5` added `scopeDetail`. It could discard a job wrapper on a title suffix or reject a banner or linked recommendation as a second vacancy.
+  Keep the selected heading after title parsing, skip banner headings and cut off a following linked vacancy. Independent headings still fail and recommendations cannot supply proof.
+  The seven saved lists have 44 distinct detail paths for 42 prior successes. No details were saved, so site recovery remains unverified.
+  Test-only `86354dfebf6f427af5bd38dd9fff564694128688`, [run 53030677713, crawler / other](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53030677713/job/164206038098) failed at `details_test.go:255` with “invalid careers portal” for whole_card, action and linked_title.
+
 - 2026-12-27 — Entry boundaries and duplicate renderings from `55c06a3`.
   Test-only commit `e5730df` adds four transformed saved lists and a fifth
   example from the written expectations.

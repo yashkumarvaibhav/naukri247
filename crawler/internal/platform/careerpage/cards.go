@@ -269,30 +269,67 @@ func pageCards(root *html.Node, raw string) map[*html.Node]jobCard {
 // evidence, or dates. Reject a second independent job heading instead of
 // concatenating two vacancies into one successful detail.
 func scopeDetail(root *html.Node, title string) bool {
-	var remove []*html.Node
-	valid := true
+	remove := map[*html.Node]bool{}
+	valid, matched := true, false
 	walk(root, func(n *html.Node) bool {
 		if n.Type != html.ElementNode {
 			return true
 		}
-		if ignored(n) {
+		if remove[n] || ignored(n) || n.Data == "header" && attr(n, "role") == "banner" {
 			return false
 		}
 		if n.Data == "h1" || n.Data == "h2" || n.Data == "h3" || n.Data == "h4" {
-			if info := parseTitle(visible(n)); info.title != "" && !titlesMatch(info.title, title) {
-				valid = false
+			if info := parseTitle(visible(n)); info.title != "" {
+				if titlesMatch(info.title, title) {
+					matched = true
+				} else if matched && linkedHeading(n) {
+					// A link to the next vacancy ends this section. Its
+					// following text must not supply duties or an action.
+					for v := n; v != nil; v = v.NextSibling {
+						remove[v] = true
+					}
+					return false
+				} else {
+					valid = false
+				}
 			}
 		}
-		if platform.OtherJobs(n, title) {
-			remove = append(remove, n)
+		if platform.OtherJobs(n, title) && !ownsDetailHeading(n, title) {
+			remove[n] = true
 			return false
 		}
 		return true
 	})
-	for _, n := range remove {
+	for n := range remove {
 		n.Parent.RemoveChild(n)
 	}
 	return valid
+}
+
+func linkedHeading(n *html.Node) bool {
+	for v := range n.Descendants() {
+		if v.Type == html.ElementNode && v.Data == "a" && attr(v, "href") != "" && visible(v) == visible(n) {
+			return true
+		}
+	}
+	return false
+}
+
+// OtherJobs compares the first child's raw label. A location or experience
+// suffix can make the selected role look like a different vacancy. Recheck
+// with the displayed spelling so explicit recommendation panels still win.
+func ownsDetailHeading(n *html.Node, title string) bool {
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type != html.ElementNode {
+			continue
+		}
+		if !isHeading(c) && c.Data != "strong" {
+			return false
+		}
+		label := visible(c)
+		return strings.EqualFold(parseTitle(label).title, title) && !platform.OtherJobs(n, label)
+	}
+	return false
 }
 
 // A title link may have a sibling publication time. Stop at the smallest
