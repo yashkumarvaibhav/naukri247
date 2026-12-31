@@ -4,16 +4,24 @@
 
 Tests first in `05248b1b`, classifier in `16580286`, scoped reclassification in
 `de5a4310`, partial JSON confirmation in `2fc7a672` and review cases in `51e959ca`.
+The second pass adds paired family tests in `003ab852` and `4cd88d51`, a public
+sample replay in `81c0bb48` and family rules in `c058015a` and `941a9801`.
 No production reads, writes or deployment.
 
 ## Decision
 
 CR-6 runs unchanged first. Only a completed observation with empty or whitespace-only
 plain text and a kept but unsure result can receive strong title evidence. The
-classifier pairs named technologies with technical functions, accepts product
-shorthand such as JDE Technical, and pairs technical grades with explicit lines
-of work. Conflicting duties and functional-only roles veto this fallback. Neither
-employer names nor department labels supply the missing title evidence. Existing
+classifier normalizes grade separators, common misspellings of technical and
+trailing contract labels. Security, data, software, testing, enterprise packages,
+electronics, AI research and systems administration each have compatible grades.
+A product with a technical designation such as JDE Technical still qualifies.
+
+A manager must name a data, cloud, platform or software engineering line. Project,
+program and delivery roles remain excluded. A language or software can qualify an
+intern, trainee or fresher. An engineering department can corroborate a senior
+engineer in a named software area such as Search. Staff Engineer alone stays
+unsure. The classifier never looks up an employer name. Existing
 exclusions and required detail reads remain in force. The partial JSON presence
 check accepts the same decision for new and stored empty postings.
 
@@ -23,27 +31,55 @@ are unchanged. No dictionary, taxonomy data or API catalog changed.
 
 ## Public review sample
 
-The supplied TSV contained 544 rows and 731 openings. By manual review, 42 rows
-(41 distinct titles, 87 openings) qualify and 502 rows (644 openings) stay unsure.
-Rows are numbered from 1 after the header. The two .NET Architect rows both count.
-The candidate rows were
+The Actions replay uses `crawler/internal/filter/testdata/title_only.tsv`.
+The fixture preserves the order, title, department and opening count of each
+public row and omits employers. Its first column records the expected outcome
+for comparison only. The classifier receives just the title, department and
+blank text. Row numbers start at 1 after the original header.
 
-    23 34 52 53 56 57 63 66 68 75 76 83 85 95 96 97 98 99 100 101 102
-    118 119 137 162 163 164 165 435 436 458 471 474 478 479 484 486
-    491 492 493 505 522
+| Public sample | Title rows | Openings |
+|---|---:|---:|
+| Previously qualifying | 42 | 87 |
+| Newly qualifying | 17 | 22 |
+| Total qualifying | 59 | 109 |
+| Still hidden by this rule | 485 | 622 |
+| Total | 544 | 731 |
 
-`TestMissingTitleReview` checks the distinct candidates with their supplied departments
-through the observed classifier in Actions. The remainder was reviewed manually.
-These are title decisions. Location, publication holds, expiry and duplicate handling
-can change actual visible totals. No held-out data was accessed.
+There are 58 distinct qualifying title strings. Both .NET Architect rows count.
+The newly included titles are listed below.
 
-Borderline inclusions were BI Architect, MQ Administrator, Engineer - AI and
-Technical Lead-service integration SME. Each names a technical area with a specific
-grade. I left out MES Technical Consultant (possible plant work), JDE CNC,
-Azure Databricks and Oracle SOA -App Development (no clear grade), Test Architect
-and Lead Engineer - Product Testing (unclear what is tested), Senior Desktop Engineer
-and Associate Backup Engineer (no named platform), and Manager Technology / Python
-(management). Tool names alone and ambiguous terms like Go do not suffice.
+| Row | Employer wording | Openings |
+|---:|---|---:|
+| 24 | Engineer - Product and Platform Engineering | 2 |
+| 43 | Cyber Threat Analyst | 1 |
+| 47 | Software Testing | 1 |
+| 54 | Cloud EPM Technical -4C | 1 |
+| 60 | GEN AI Lead | 1 |
+| 62 | JDE CNC Security Consultant | 1 |
+| 65 | Manager-Cloud & Infra Engg | 1 |
+| 67 | MES Technical Consultant | 1 |
+| 72 | Oracle- Security Administration-5A | 1 |
+| 88 | Sr Lead - Informatica IDMC with MDM | 3 |
+| 109 | Associate Manager - Data Engineering | 1 |
+| 174 | GBM - Private Dept-Bengaluru-Associate-Software Engineering | 1 |
+| 440 | UI Architect | 1 |
+| 477 | Senior Systems and Storage Engineer | 1 |
+| 485 | Senior Engineer, Search | 1 |
+| 488 | Remote, chennai,MumbaiMachine Learning Engineer | 1 |
+| 489 | Manager Data Engineering | 3 |
+
+The most uncertain additions are MES Technical Consultant (the explicit package
+and technical function qualify), UI Architect, and Senior Engineer, Search
+(the Engineering department supplies context). The joined location and area in
+row 488 are separated at the capitalized technical phrase. Generic Test Lead,
+Integration Engineer, Oracle Delivery Leader and Manager Technology / Python
+remain outside the rule. Tool-only titles and functional-only consultants also
+remain out. Publication still depends on location, expiry, holds and deduplication.
+
+The owner measured 28/67 technical and 0/380 nontechnical admissions before the
+expansion. The private evaluation remains unseen. A pass at 85% requires at
+least 57/67 technical admissions. Counts on this public sample cannot establish
+that result.
 
 ## Stored jobs
 
@@ -70,10 +106,21 @@ A repeat after a successful apply skips the promoted rows.
 
 ## Verification
 
+The expanded tests cover 130 positive and 153 negative cases plus seven department pairs.
 Local work was limited to inspection, editing, gofmt, git diff --check and Git/GitHub
 operations. Builds, race tests, lint and samples run in the existing crawler task
 workflow. The database test covers preview, apply, unchanged ambiguous and described
 rows, and a second apply. Existing benchmarks and title tests were left intact.
+
+[Expanded rule run 53013848255](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53013848255)
+passed all seven jobs at `941a98019d908b25a7f3cdace0fd9df7c35ed4c5`.
+I ran `gh run watch 53013848255 --exit-status --interval 20` and verified
+`gh run view 53013848255 --json headSha,conclusion,jobs`. Job 164150157927
+passed the filter package, including the per-row comparison and all four
+aggregate assertions (59 rows, 17 new, 109 openings, 22 new). The earlier
+expansion run 53013558102 was superseded and cancelled.
+
+### Original implementation
 
 [Actions run 53011227243](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53011227243)
 passed on `51e959ca716aa48749a92775f79390c5d78b781e`. All seven jobs passed
