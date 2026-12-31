@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 )
 
 // BackfillCities reads only the published archive. Commit at most 100 jobs
@@ -20,7 +21,8 @@ func (s *Store) BackfillCities(ctx context.Context, apply bool) (map[string]int,
 				}
 			}
 			rows, err := tx.Query(ctx, `
- SELECT j.id,j.title,j.description,j.country_codes,j.location_unknown
+ SELECT j.id,j.title,j.description,j.country_codes,j.location_unknown,
+        ARRAY(SELECT raw_location FROM jobs.job_sources WHERE job_id=j.id AND raw_location<>'')
  FROM jobs.jobs j JOIN jobs.published_jobs p USING(id)
  WHERE j.id>$1 AND cardinality(j.locations)=0 AND j.remote_scope='' AND j.work_mode<>'remote'
  AND NOT EXISTS(SELECT FROM jobs.job_sources s WHERE s.job_id=j.id AND cardinality(s.source_locations)>0)
@@ -38,10 +40,22 @@ func (s *Store) BackfillCities(ctx context.Context, apply bool) (map[string]int,
 			for rows.Next() {
 				var p Posting
 				var body []byte
-				if err := rows.Scan(&last, &p.Title, &body, &p.CountryCodes, &p.LocationUnknown); err != nil {
+				var raw []string
+				if err := rows.Scan(&last, &p.Title, &body, &p.CountryCodes, &p.LocationUnknown, &raw); err != nil {
 					return err
 				}
 				names, reason := displayLocations(p, body)
+				// A prior reader may have saved a city that newer aliases
+				// now recognize. Wait for real source fields to confirm it.
+				if len(names) > 0 {
+					for _, label := range raw {
+						place := filter.Decide([]filter.Loc{{Text: label}}, true)
+						if len(place.Cities) > 0 || place.RemoteScope != "" || !place.Keep {
+							names, reason = nil, "source_pending"
+							break
+						}
+					}
+				}
 				counts[reason]++
 				if apply && len(names) > 0 {
 					changes = append(changes, fill{last, names, reason})

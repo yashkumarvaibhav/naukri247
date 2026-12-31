@@ -72,6 +72,15 @@ func TestBackfillCityText(t *testing.T) {
 	if _, err = s.pool.Exec(ctx, `UPDATE jobs.jobs SET locations='{}',details=details-'city_source'; UPDATE jobs.job_search SET city_ids='{}'`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err = s.pool.Exec(ctx, `UPDATE jobs.job_sources SET raw_location='Thrissur, Kerala, India'`); err != nil {
+		t.Fatal(err)
+	}
+	if counts, err := s.BackfillCities(ctx, false); err != nil || counts["source_pending"] != 1 {
+		t.Fatalf("raw source: %v %v", counts, err)
+	}
+	if _, err = s.pool.Exec(ctx, `UPDATE jobs.job_sources SET raw_location='India'`); err != nil {
+		t.Fatal(err)
+	}
 	for i, apply := range []bool{false, true, true} {
 		counts, err := s.BackfillCities(ctx, apply)
 		var ok bool

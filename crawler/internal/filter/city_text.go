@@ -38,7 +38,7 @@ func cityList(value string, title bool) ([]string, string) {
 		}
 		name := exactCity(part)
 		if name == "" {
-			if !title && IndiaStateName(part) {
+			if IndiaStateName(part) && (!title || len(names) > 0) {
 				continue
 			}
 			return nil, "unclear"
@@ -83,14 +83,23 @@ func exactCity(part string) string {
 }
 
 func cityTitle(title string) []string {
-	if strings.Contains(title, "product -") || titleContext.MatchString(title) || hasForeignPlace(title) || ForeignWorksite(title) {
+	if titleContext.MatchString(title) || strings.Contains(title, "product -") || hasForeignPlace(title) || ForeignWorksite(title) {
 		return nil
 	}
 	// A whole trailing qualifier, including a parenthesized list. Never
 	// salvage the last city from an unknown slash-separated alternative.
-	title = strings.TrimSuffix(title, ")")
+	if before, after, ok := strings.Cut(title, "] "); ok && strings.HasPrefix(before, "[") && after != "" && !strings.ContainsAny(after, "-|(") {
+		names, _ := cityList(before[1:], true)
+		return names
+	}
+	if prefix, rest, ok := strings.Cut(title, " | "); ok && !strings.ContainsAny(rest, "-|(") && rest != "" {
+		if names, _ := cityList(prefix, true); len(names) > 0 {
+			return names
+		}
+	}
+	title = strings.TrimSuffix(strings.TrimSuffix(title, ")"), "]")
 	for i, r := range title {
-		if i == 0 || !strings.ContainsRune("-–—|(@,_", r) {
+		if i == 0 || !strings.ContainsRune("-–—|(@,_[", r) {
 			continue
 		}
 		if r == ',' && strings.ContainsAny(title[:i], "/|") {
@@ -120,7 +129,10 @@ func CityText(title, text string) ([]string, string) {
 		if len(names) > 0 && (strings.HasPrefix(line, "/") || strings.HasPrefix(line, "or ") || strings.HasPrefix(line, "and/or ")) {
 			return nil, "unclear"
 		}
-		if otherJobs.MatchString(line) {
+		if len(names) > 0 && (strings.HasPrefix(line, "founded:") || strings.HasPrefix(line, "company size:")) {
+			return nil, "unclear"
+		}
+		if (strings.Contains(line, "other") || strings.Contains(line, "similar") || strings.Contains(line, "related") || strings.Contains(line, "more ") || strings.Contains(line, "additional") || strings.Contains(line, "also ")) && otherJobs.MatchString(line) {
 			return nil, "unclear"
 		}
 		if !pending {
@@ -128,7 +140,7 @@ func CityText(title, text string) ([]string, string) {
 				excluded = true
 				continue
 			}
-			if cityResume.MatchString(line) {
+			if excluded && cityResume.MatchString(line) {
 				excluded = false
 			}
 			if excluded || !strings.Contains(line, "locat") && !strings.Contains(line, "based") && !strings.HasPrefix(line, "city") && !strings.HasPrefix(line, "place of") && !strings.HasPrefix(line, "worksite") {
