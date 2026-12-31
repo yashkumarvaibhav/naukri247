@@ -609,3 +609,23 @@ func TestTeaserBoundaries(t *testing.T) {
 		}
 	}
 }
+
+func TestEmbeddedFullRecord(t *testing.T) {
+	for _, records := range []string{
+		`[{"id":"42","Job_Description":"Build backend APIs in Go."}]`,
+		`[{"id":"43","Job_Description":"Build backend APIs in Go."}]`,
+		`[{"id":"42","Job_Description":"Build backend APIs..."}]`,
+		`[{"id":"42","Job_Description":"Build backend APIs in Go."},{"id":"42"}]`,
+	} {
+		body := append(page(`[{"id":"42","Posting_Title":"Backend Engineer","Job_Description":"Build backend APIs..."}]`), detailPage(t, records)...)
+		r, err := Parse(body, "https://acme.zohorecruit.in", DefaultPortal)
+		if err != nil || len(r.Postings) != 1 {
+			t.Fatal(err)
+		}
+		p := r.Postings[0]
+		full := strings.HasPrefix(records, `[{"id":"42","Job_Description":"Build backend APIs in Go."}]`)
+		if p.NeedsDetail == full || (p.DescriptionPlain == "Build backend APIs in Go.") != full {
+			t.Errorf("%s -> %s", records, p.DescriptionPlain)
+		}
+	}
+}

@@ -65,3 +65,24 @@ func TestOwnMarks(t *testing.T) {
 		}
 	}
 }
+
+type teaserBoard struct{ enterpriseFixture }
+
+func (*teaserBoard) Fetch(context.Context, *httpclient.Client, platform.Board) (platform.Result, error) {
+	return platform.Result{Postings: []platform.Posting{{SourceJobID: "42", Title: "Software Engineer", Locations: []platform.Location{{Country: "IN"}}, DescriptionPlain: "Build Go APIs...", NeedsDetail: true, ListSignature: "teaser42"}}}, nil
+}
+func (f *teaserBoard) Detail(context.Context, *httpclient.Client, platform.Board, *platform.Posting) error {
+	f.calls = append(f.calls, "42")
+	return platform.ErrInvalidPortal
+}
+func TestDeferredTeaser(t *testing.T) {
+	for _, used := range []int{0, 300} {
+		f := &teaserBoard{}
+		a := &fakeApply{}
+		b := seed.Board{Domain: "lilac.test", Platform: platform.ZohoRecruit}
+		r := finish(t.Context(), Options{Applier: a, budget: &detailBudget{used: map[string]int{b.Domain: used}}}, b, f, platform.Board{}, 1, 2, sourceHistory{}, nil)
+		if !r.truncated || (len(f.calls) == 0) != (used == 300) || len(a.last.ConfirmedPartialIDs) != 0 || len(a.last.Postings) != 1 || a.last.Postings[0].Plain != "Build Go APIs..." || a.last.Postings[0].ListSignature != "" {
+			t.Errorf("%s calls=%v rows=%v", r.line, f.calls, a.last.Postings)
+		}
+	}
+}
