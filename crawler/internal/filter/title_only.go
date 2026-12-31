@@ -1,6 +1,8 @@
 package filter
 
 import (
+	_ "embed"
+	"encoding/json"
 	"slices"
 	"strings"
 )
@@ -117,6 +119,23 @@ func missingTitleRole(title, department string) string {
 
 var descriptionWords = rx(`[\pL\pM\pN]+`)
 
+// Shared with the Worker job panel. Match whole phrases before title words.
+//
+//go:embed description_headings.json
+var descriptionHeadings []byte
+
+var headingWords = func() [][]string {
+	var headings []string
+	if err := json.Unmarshal(descriptionHeadings, &headings); err != nil {
+		panic(err)
+	}
+	parts := make([][]string, len(headings))
+	for i, heading := range headings {
+		parts[i] = strings.Fields(heading)
+	}
+	return parts
+}()
+
 // EmptyDescription accepts only headings, placeholders and repeated title words.
 func EmptyDescription(title, text string) bool {
 	if text == "" {
@@ -124,29 +143,16 @@ func EmptyDescription(title, text string) bool {
 	}
 	words := descriptionWords.FindAllString(strings.ToLower(text), -1)
 	titleWords := descriptionWords.FindAllString(strings.ToLower(title), -1)
+nextWord:
 	for len(words) > 0 {
-		matched := false
-		for _, heading := range []string{
-			"area s of responsibility", "areas of responsibility", "area of responsibility",
-			"job description", "key deliverables", "preferred qualifications",
-			"general requirements", "n a",
-		} {
-			parts := strings.Fields(heading)
+		for _, parts := range headingWords {
 			if len(words) >= len(parts) && slices.Equal(words[:len(parts)], parts) {
 				words = words[len(parts):]
-				matched = true
-				break
+				continue nextWord
 			}
 		}
-		if matched {
-			continue
-		}
-		switch words[0] {
-		case "jd", "null", "na", "tbd", "responsibilities", "experience", "industry", "qualifications", "requirements":
-		default:
-			if !slices.Contains(titleWords, words[0]) {
-				return false
-			}
+		if !slices.Contains(titleWords, words[0]) {
+			return false
 		}
 		words = words[1:]
 	}

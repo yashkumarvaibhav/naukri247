@@ -1,3 +1,4 @@
+import headings from "../../crawler/internal/filter/description_headings.json" with { type: "json" };
 import { displayPublication } from "./publication.ts";
 import { BOT_SIGNATURE_AGENT, KEY_DIRECTORY_URL } from "./web-bot-auth.ts";
 import { PROFILE_MAIN, PROFILE_VIEW_MAIN } from "./profile.ts";
@@ -624,6 +625,24 @@ function openingLinks(job: PreviewJob, offset: number): string {
     <ul>${items}</ul>${more}<span role="status" class="meta"></span></section>`;
 }
 
+// Keep the same ordered, whole-word consumption as filter.EmptyDescription.
+const headingWords = headings.map(heading => heading.split(" "));
+function descriptionWords(text: string): string[] {
+  return text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+}
+
+function emptyDescription(title: string, text: string): boolean {
+  const words = descriptionWords(text);
+  const titleWords = new Set(descriptionWords(title));
+  for (let i = 0; i < words.length;) {
+    const heading = headingWords.find(parts => parts.every((part, j) => words[i + j] === part));
+    if (heading) i += heading.length;
+    else if (titleWords.has(words[i]!)) i++;
+    else return false;
+  }
+  return true;
+}
+
 export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: string, savedAt: string | null = null, partial = false, openingOffset = 0): string {
   const apply = employerApplyUrl(job.applyUrl);
   const place = job.locations.length === 1 ? " in " + escapeHtml(locationLabel(job)) : "";
@@ -645,9 +664,17 @@ export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: 
   const facts = experienceFact(job) + fresherFact + payFacts(job) + workFact + type + posted;
   let about = "";
   if ("description" in job) {
-    const body = descriptionHtml(job.description);
-    const rest = job.descriptionTruncated ? `<p class="meta">The rest of the description is on the company site.</p>` : "";
-    about = `<section class="description" aria-labelledby="about-job"><h2 id="about-job">About the job</h2>${body === "" ? `<p class="meta">This posting has no description here. The company site has the details.</p>` : body}${rest}</section>`;
+    let body: string;
+    if (emptyDescription(job.title, job.description)) {
+      const more = apply && !job.careersPage
+        ? ` <a href="${escapeHtml(apply)}" target="_blank" rel="noopener noreferrer">Open the job on the employer's site</a> to read more.`
+        : "";
+      body = `<p>The employer gives no description here.${more}</p>`;
+    } else {
+      body = descriptionHtml(job.description);
+      if (job.descriptionTruncated) body += `<p class="meta">The rest of the description is on the company site.</p>`;
+    }
+    about = `<section class="description" aria-labelledby="about-job"><h2 id="about-job">About the job</h2>${body}</section>`;
   }
   const saved = savedAt === null ? "" : `<p class="notice" role="status">${escapeHtml(savedNotice(savedAt, Date.now(), partial))}</p>`;
   return `<aside id="job-panel" class="job-panel" role="dialog" aria-modal="false" aria-labelledby="job-panel-title" tabindex="-1" data-job-id="${escapeHtml(job.id)}"${job.openingIds ? ` data-opening-ids="${escapeHtml(job.openingIds.join(" "))}"` : ""} data-document-title="${escapeHtml(jobDocumentTitle(job))}">
