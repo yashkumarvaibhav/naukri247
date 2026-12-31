@@ -1869,6 +1869,17 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
               String.class),
           table);
     assertEquals(
+        true,
+        db.queryForObject(
+            """
+            SELECT has_function_privilege(current_user,oid,'EXECUTE')
+              AND NOT has_function_privilege(current_user,oid,'EXECUTE WITH GRANT OPTION')
+              AND NOT EXISTS (SELECT FROM aclexplode(proacl) WHERE grantee=0)
+              AND NOT jobs.careers_page(0,'https://example.test/jobs')
+            FROM pg_proc WHERE oid='jobs.careers_page(bigint,text)'::regprocedure
+            """,
+            Boolean.class));
+    assertEquals(
         false,
         db.queryForObject(
             "SELECT has_schema_privilege(current_user, 'jobs', 'CREATE') OR EXISTS (SELECT 1 FROM"
@@ -1876,6 +1887,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
                 + " AND c.relkind='S' AND has_sequence_privilege(current_user, c.oid,"
                 + " 'USAGE,SELECT,UPDATE')) OR EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n"
                 + " ON n.oid=p.pronamespace WHERE n.nspname='jobs'"
+                + " AND p.oid <> 'jobs.careers_page(bigint,text)'::regprocedure"
                 + " AND p.oid <> 'jobs.creation_day_threshold()'::regprocedure"
                 + " AND p.oid <> 'jobs.prune_job_closures(timestamptz)'::regprocedure"
                 + " AND has_function_privilege(current_user, p.oid, 'EXECUTE'))",
