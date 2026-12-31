@@ -8,8 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -75,7 +75,7 @@ func TestDateCheckFiles(t *testing.T) {
 	cutoverExec(t, s, `UPDATE jobs.jobs SET posted_at=NULL,date_fact='{"kind":"posted","precision":"month","date":"2024-01"}' WHERE id=1;
  UPDATE jobs.job_sources SET last_seen_at=now() WHERE board_id>1;
  UPDATE jobs.jobs SET date_fact='{"kind":"posted","precision":"text"}' WHERE id=2;
- UPDATE jobs.jobs SET posted_at=now()+interval '2 days' WHERE id=3;
+ UPDATE jobs.jobs SET posted_at=now()+interval '2 days',date_fact='{"kind":"posted","precision":"instant","source":"test"}' WHERE id=3;
  UPDATE jobs.jobs SET posted_at=NULL,date_fact='{"kind":"posted","precision":"day"}' WHERE id=4`)
 	line := run(false, true)
 	for _, part := range []string{"lost=1", "invalid_eligibility=1", "future=1", "missing=1", "ashby"} {
@@ -174,8 +174,10 @@ func TestDateCheckCost(t *testing.T) {
  WHERE NOT EXISTS(SELECT FROM jobs.job_sources s WHERE s.job_id=j.id);
  ANALYZE jobs.jobs; ANALYZE jobs.job_sources`)
 		for pass := 1; pass <= 2; pass++ {
+			// Isolate the peak from the race-enabled parent footprint at fork.
+			usage := filepath.Join(dir, "peak")
 			start := time.Now()
-			cmd := exec.CommandContext(t.Context(), bin, "date-check", "--state", state, "--report", report) // #nosec G204 -- freshly built fixture
+			cmd := exec.CommandContext(t.Context(), "/usr/bin/time", "-f", "%M", "-o", usage, bin, "date-check", "--state", state, "--report", report) // #nosec G204 -- freshly built fixture
 			out, err := cmd.CombinedOutput()
 			elapsed := time.Since(start)
 			if err != nil || !strings.Contains(string(out), fmt.Sprintf("jobs=%d ", n)) {
@@ -185,7 +187,14 @@ func TestDateCheckCost(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			rss := cmd.ProcessState.SysUsage().(*syscall.Rusage).Maxrss
+			peak, err := os.ReadFile(usage) // #nosec G304 -- private temporary test directory
+			if err != nil {
+				t.Fatal(err)
+			}
+			rss, err := strconv.ParseInt(strings.TrimSpace(string(peak)), 10, 64)
+			if err != nil || rss <= 0 {
+				t.Fatalf("invalid peak RSS %q: %v", peak, err)
+			}
 			t.Logf("date-check jobs=%d pass=%d state_bytes=%d peak_KiB=%d elapsed=%s", n, pass, info.Size(), rss, elapsed)
 			if n == 30000 && (rss*1024 > 200000000 || elapsed > time.Minute) {
 				t.Fatal("date-check budget")
@@ -193,7 +202,7 @@ func TestDateCheckCost(t *testing.T) {
 		}
 	}
 	// Check the executable contract, including failures before any summary.
-	cutoverExec(t, s, `UPDATE jobs.jobs SET posted_at=now()+interval '2 days' WHERE id=1`)
+	cutoverExec(t, s, `UPDATE jobs.jobs SET posted_at=now()+interval '2 days',date_fact='{"kind":"posted","precision":"instant","source":"test"}' WHERE id=1`)
 	for _, want := range []int{3, 1} {
 		if want == 1 {
 			if err := os.WriteFile(state, []byte("corrupt"), 0600); err != nil {

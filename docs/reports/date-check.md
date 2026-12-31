@@ -73,3 +73,18 @@ one link per job and varied dates. The second pass compares equal-sized
 snapshots. Linux child peak RSS and elapsed time include process startup,
 database reads, report and state writes. Fixture setup, compilation and the
 PostgreSQL server are excluded. Compression varies with IDs and date distribution.
+
+### CI diagnostic
+
+Commit `665d5934f7b930d8f91dd478c0c17f75463659a3`, [run 52948979770,
+crawler / store-2, job 163933696566](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52948979770/job/163933696566)
+failed TestDateCheckFiles at line 83 with future=0 instead of 1. Changing
+posted_at alone unbound the old fact under 048, allowing the Greenhouse
+legacy fallback. Supply the synthetic fact explicitly on the stamp update.
+TestDateCheckCost at line 191 observed 195396 KiB (200085504 bytes),
+2.511284318 s and 202567 state bytes on the 30000-job baseline. A fork
+from the race-enabled test process can carry its resident footprint into
+the child's high-water mark. Use GNU time as a small intermediate parent
+and measure its CLI child with %M, preserving the decimal 200 MB gate.
+The command also sets a 120 MiB Go runtime soft limit to encourage earlier
+collection of unused snapshot buffers.
