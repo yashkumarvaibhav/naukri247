@@ -1139,6 +1139,12 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   ≥ 95%, sub-domain micro-F1 ≥ 0.90 — checked in CI; no one-off words fitted to single titles. The same bar
   is checked on the separate mixed-board holdout in `crawler/internal/filter/testdata/catalog_relevance/`.
   Log drops per reason.
+- **CR-6 Second judge (055, off by default).** On ordinary jobs only, require a current
+  r1 BGE vector, ≥200 text characters, usable description, the calibrated MA-13 table
+  and a winning `none`. For `jd_role` enter at lead ≤ −0.40 and retain through −0.39
+  with description lead ≤ −0.04. For strong `title_role` use −0.50, −0.49 and ≤ 0.06.
+  Preview only new public exclusions. Recheck held jobs and release on loss of eligibility
+  or disable. Preserve owner records, age and reviewer holds. See [second judge](reports/second-judge.md).
 - **CR-6 Hidden tech resolver (040, off by default).** The single row in `jobs.hidden_tech`
   controls publication independently of API scoring settings. Only `tech_unsure` may be resolved.
   Require the ordinary domain, India or eligible remote or unknown location, source confirmation,

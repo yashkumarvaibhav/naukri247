@@ -2428,3 +2428,10 @@ assertions failed after midnight IST. Later workflow steps were skipped.
   `JobsIntegrationTest` compares ordinary and ready windows, checks grouped counts and
   invalidates ready data mid-request. `MatchingJobsIntegrationTest.broadReadyPublicationBudget`
   times five searches with 100,000 openings. [SQL and results](reports/fast-list.md).
+
+### CR-6 / MA-13 · [Second judge](reports/second-judge.md)
+
+Migration 055, `store/second_judge.go`, `job_roles.go` and `roles/table.go` implement
+the optional hold. `TestSecondJudge` covers preview, switch, calibration and coexistence.
+`AccountIntegrationTest` checks owner access. `TestLeadParity`, `TestRoleRetentionRefresh`
+and `TestCompanyLadderCost/RoleRefresh/RoleTable40K` cover returns and refresh cost.

@@ -175,3 +175,10 @@ the ordinary rules. Profile lookup accepts all three kinds equally.
 The field labels do not create roles. The classifier keeps its frozen dictionary.
 `RDBMS` and `API design` retain their existing IDs and spelling ownership as fields.
 `Relational databases` and `API development` own their remaining spellings.
+
+### Second judge
+
+An optional [publication hold](reports/second-judge.md) checks ordinary `jd_role`
+and strong `title_role` decisions against the role and description models.
+It preserves the rule labels and evidence. Supporting titles, department-only evidence,
+missing reasons and `tech_unsure` are outside this policy.
