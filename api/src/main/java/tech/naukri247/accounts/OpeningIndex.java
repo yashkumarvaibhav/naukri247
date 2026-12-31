@@ -12,7 +12,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** One immutable public ID index per API. Never cache account eligibility or tracker state. */
 final class OpeningIndex {
-  private record Copy(Instant until, Instant refresh, Map<Long, List<Long>> members) {}
+  private record Stamp(Instant refresh, long revision) {}
+
+  private record Copy(Instant until, Stamp refresh, Map<Long, List<Long>> members) {}
 
   private volatile Copy current;
   private final AtomicBoolean loading = new AtomicBoolean();
@@ -61,13 +63,14 @@ final class OpeningIndex {
           db.queryForObject(
               """
               SELECT refreshed_at,
-                has_any_column_privilege(current_user,to_regclass('jobs.published_openings'),'SELECT')
+                has_any_column_privilege(current_user,to_regclass('jobs.published_openings'),'SELECT'),
+                (SELECT revision FROM jobs.published_hold_revision)
               FROM jobs.catalog_status
               """,
               (rs, i) -> {
                 if (!rs.getBoolean(2)) return null;
                 var value = rs.getObject(1, OffsetDateTime.class);
-                return value == null ? Instant.MIN : value.toInstant();
+                return new Stamp(value == null ? Instant.MIN : value.toInstant(), rs.getLong(3));
               });
       if (stamp == null) {
         clear();

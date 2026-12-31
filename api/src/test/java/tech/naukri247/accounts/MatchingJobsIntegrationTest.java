@@ -186,6 +186,10 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         FROM jobs.jobs b WHERE b.id=100001 AND j.id IN (100002,100003)
         """);
     assertEquals(3, jobs.job(person.id, "100001").get("openingCount"));
+    crawlerSql("UPDATE jobs.jobs SET apply_by='2000-01-01' WHERE id=100002");
+    assertEquals(2, jobs.job(person.id, "100001").get("openingCount"));
+    crawlerSql("UPDATE jobs.jobs SET apply_by=NULL WHERE id=100002");
+    assertEquals(3, jobs.job(person.id, "100001").get("openingCount"));
     crawlerSql("DELETE FROM jobs.jobs WHERE id=100002");
     assertEquals(2, jobs.job(person.id, "100001").get("openingCount"));
     crawlerSql(

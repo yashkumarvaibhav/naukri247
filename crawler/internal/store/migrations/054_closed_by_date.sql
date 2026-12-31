@@ -21,6 +21,7 @@ BEGIN
     FOREACH v IN ARRAY ARRAY['jobs.publication_candidates'::regclass,
                              'jobs.published_job_dates'::regclass] LOOP
         definition := pg_get_viewdef(v);
+        IF regexp_count(definition, 'jobs\.open_jobs\M') = 1 THEN CONTINUE; END IF;
         IF regexp_count(definition, 'jobs\.jobs\M') <> 1 THEN
             RAISE EXCEPTION 'Expected one jobs scan in %', v;
         END IF;

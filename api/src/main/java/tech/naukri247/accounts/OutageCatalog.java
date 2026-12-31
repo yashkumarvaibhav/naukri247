@@ -189,7 +189,9 @@ final class OutageCatalog {
     boolean holdMoved = current != null && !legacy && stamped != revision;
     boolean upgrade =
         current != null
-            && (fence == null || fence.days() == null || current.legacyPayload() == current.payload())
+            && (fence == null
+                || fence.days() == null
+                || current.legacyPayload() == current.payload())
             && !current.confirmations().isEmpty()
             && current.refreshedAt().equals(refreshedAt);
     if (refreshedAt == null
@@ -205,11 +207,14 @@ final class OutageCatalog {
     // File-local labels never disclose a sibling outside the bounded export.
     var labels = new HashMap<Long, String>();
     String days =
-        sql.queryForObject("SELECT closing_days::text FROM jobs.published_hold_revision", String.class);
+        sql.queryForObject(
+            "SELECT closing_days::text FROM jobs.published_hold_revision", String.class);
     try (var stream =
         sql.queryForStream(EXPORT_SQL, (rs, row) -> savedJob(rs, groups, labels), MAX_JOBS + 1)) {
       return new Export(
-          bounded(stream.iterator(), Instant.now(), refreshedAt, MAX_JOBS, MAX_BYTES), revision, days);
+          bounded(stream.iterator(), Instant.now(), refreshedAt, MAX_JOBS, MAX_BYTES),
+          revision,
+          days);
     }
   }
 
@@ -375,8 +380,9 @@ final class OutageCatalog {
     try {
       try (var file = new FileOutputStream(temp.toFile())) {
         String data = revision + "\n" + digest + "\n" + days + "\n";
-        file.write((data + digest(data.getBytes(StandardCharsets.US_ASCII)) + "\n")
-            .getBytes(StandardCharsets.US_ASCII));
+        file.write(
+            (data + digest(data.getBytes(StandardCharsets.US_ASCII)) + "\n")
+                .getBytes(StandardCharsets.US_ASCII));
         file.getFD().sync();
       }
       Files.move(

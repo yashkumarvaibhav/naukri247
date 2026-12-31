@@ -135,12 +135,11 @@ final class ConfirmationProbe implements AutoCloseable {
       midnight = row.getDate(1).toLocalDate().atStartOfDay(ZoneId.of("Asia/Kolkata")).toInstant();
     }
     var before =
-        List.of(14, 13, 12, 7, 6, 5, 4, 3, 2, 1, 15).stream()
+        List.of(14, 13, 7, 6, 5, 4, 3, 2, 1, 15).stream()
             .map(n -> new Seen(100000 + n, null))
             .toList();
     var after =
         List.of(
-            new Seen(100012, midnight.minusSeconds(86400)),
             new Seen(100007, midnight.minusSeconds(10800)),
             new Seen(100006, midnight.minusSeconds(7200)),
             new Seen(100005, midnight.minusSeconds(12 * 86400)),
@@ -205,9 +204,7 @@ final class ConfirmationProbe implements AutoCloseable {
   }
 
   private static void assertVisibility(Statement s, List<Seen> expected) throws Exception {
-    // Expired ordinary jobs still have public dates. Matching alone drops them.
     for (boolean matching : List.of(false, true)) {
-      var wanted = expected.stream().filter(r -> !matching || r.id != 100012).toList();
       String view = matching ? "published_matching_jobs" : "published_jobs";
       String range = " WHERE id BETWEEN 100001 AND 100015";
       // Check 040 alone first. An inner join to 048 could mask a leaked row.
@@ -215,9 +212,9 @@ final class ConfirmationProbe implements AutoCloseable {
       try (var rows = s.executeQuery("SELECT id FROM jobs." + view + range + " ORDER BY id")) {
         while (rows.next()) ids.add(rows.getLong(1));
       }
-      assertEquals(wanted.stream().map(Seen::id).sorted().toList(), ids);
+      assertEquals(expected.stream().map(Seen::id).sorted().toList(), ids);
       String join = matching ? " JOIN jobs.published_matching_jobs USING (id)" : "";
-      assertEquals(wanted, read(s, join + Publication.JOIN + range + Publication.ORDER));
+      assertEquals(expected, read(s, join + Publication.JOIN + range + Publication.ORDER));
     }
   }
 

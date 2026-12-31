@@ -235,7 +235,14 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         assertTrue(catalog.refresh());
         assertTrue(catalog.containsEligible(9001));
         var tomorrow = LocalDate.now(ZoneId.of("Asia/Kolkata")).plusDays(1);
-        var copy = catalog.latest(tomorrow);
+        OutageCatalog.Copy copy;
+        sql.execute("REVOKE SELECT ON jobs.published_hold_revision FROM naukri247_api");
+        try {
+          var restarted = new OutageCatalog(dataSource, manager, true, state.toString());
+          copy = restarted.latest(tomorrow);
+        } finally {
+          sql.execute("GRANT SELECT ON jobs.published_hold_revision TO naukri247_api");
+        }
         assertNotNull(copy);
         assertFalse(copy.confirmations().containsKey(9001L));
         for (byte[] bytes : List.of(copy.payload(), copy.datePayload(), copy.legacyPayload())) {
