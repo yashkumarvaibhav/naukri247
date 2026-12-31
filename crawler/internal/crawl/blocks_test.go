@@ -18,6 +18,8 @@ type singleBlockReader struct {
 func (s *singleBlockReader) BoardCrawlBlock(_ context.Context, _, token, _, _ string) (string, error) {
 	s.calls++
 	switch token {
+	case "error":
+		return "", errors.New("single lookup failed")
 	case "a":
 		return "staged", nil
 	case "b":
@@ -66,5 +68,15 @@ func TestOmitBlocked(t *testing.T) {
 	bulk.err = errors.New("lookup failed")
 	if _, err := Run(context.Background(), Options{Applier: bulk, Seeds: boards}); !errors.Is(err, bulk.err) || bulk.calls != 0 {
 		t.Fatalf("err=%v fallback=%d", err, bulk.calls)
+	}
+}
+
+func TestOmitBlockedSingleErrorKeepsEarlierOutput(t *testing.T) {
+	var out strings.Builder
+	opt := Options{Applier: new(singleBlockReader), Out: &out}
+	boards := []seed.Board{{Platform: "lever", Token: "a"}, {Token: "error"}}
+	got, err := omitBlocked(context.Background(), opt, boards)
+	if err == nil || got != nil || out.String() != "lever/a status=skipped reason=staged\n" {
+		t.Fatalf("got=%v err=%v output=%q", got, err, out.String())
 	}
 }
