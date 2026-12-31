@@ -55,7 +55,7 @@ var (
 	fieldValue          = regexp.MustCompile(`(?i)^\d{1,2}(?:\s*\+|\s*(?:[-–—]|to)\s*\d{1,2})?$`)
 	wrappedBand         = regexp.MustCompile(`(?i)(\b\d{1,2}[ \t]*(?:[-–—]|to)[ \t]*\d{1,2})[ \t]*\n[ \t]*(years?|yrs?)\b`)
 	localPreference     = regexp.MustCompile(`(?i)^preferred (?:locations?|cities|city|tools?|technolog(?:y|ies))\b`)
-	preferenceObject    = regexp.MustCompile(`(?i)^[ \t]+(?:in|with|for|using)\b`)
+	preferenceObject    = regexp.MustCompile(`(?i)^[ \t]*(?:in|with|for|using)\b`)
 	applicantSubject    = regexp.MustCompile(`(?i)\b(?:candidates?|applicants?|you|we (?:seek|require|need|are looking for))\b`)
 	companyClaim        = regexp.MustCompile(`(?i)\b(?:(?:firm|organization|organisation|business|enterprise|team|company) (?:has|have|brings?|boasts?)|we (?:bring|have|offer|boast)|our (?:combined )?expertise (?:of|spans?))\b`)
 	experienceCodeRange = regexp.MustCompile(`(?i)[a-z_][0-9]+\s*[-–—]\s*$`)
