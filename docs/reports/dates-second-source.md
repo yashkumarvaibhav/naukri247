@@ -8,7 +8,7 @@ Synthetic migration and crawl fixtures only. No live reads, backfill, migration 
 
 A rules change suppresses the board ETag. In `crawl/run.go`, a matching list signature can still set `wantText=false` and reuse the stored description. When only the detail carries the day, `resolveSource` retains the old source timestamp with no fact. `chooseDate` correctly requires proof to replace the Workday exclusion. With fresh proof the unchanged hash path already writes both dates.
 
-On a rules change, `KnownSources` withholds the matching signature for JSON-LD, Phenom and careerpage siblings with a raw stamp, no live fact and a Workday-excluded job. Both the live exclusion and 048's matching history count. A complete board write records the version. The normal reader must still return proof. A 304, missing page or bare timestamp cannot promote a job.
+On a rules change, `KnownSources` withholds the matching signature for JSON-LD, Phenom and careerpage siblings with a raw stamp and a Workday link. This also refreshes already proved siblings on version changes. Only the existing date checks can change the job. A complete board write records the version. The normal reader must still return proof. A 304, missing page or bare timestamp cannot promote a job.
 
 ## Cases
 
@@ -19,3 +19,5 @@ On a rules change, `KnownSources` withholds the matching signature for JSON-LD, 
 ## Actions evidence
 
 [Run 53013995943, crawler / store-2, job 164150514998](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53013995943/job/164150514998) on `5155d245cdfb6328781638232b2938b23b7d18d3` failed `TestWorkdaySecondSource` at `second_source_test.go:60` with “skipped detail” for jsonld, phenom and careerpage. The full proof controls passed. Reproduce through crawler task CI with `go test -race -run 'Test(WorkdaySecondSource|SecondSource)' ./internal/store ./internal/crawl` from crawler.
+
+[Run 53015774257, crawler / store-2, job 164156472331](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53015774257/job/164156472331) on `de53fe9d9f21f83845001abec635cba4102f26b4` passed the new tests but failed `TestSharedPreviewEqualEdits` and `TestSharedPreviewCutover` with “047 conversion boards_ok=0 boards_304=0 boards_failed=1”. Selecting by link keeps the reader compatible with 047.
