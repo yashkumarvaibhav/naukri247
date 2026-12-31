@@ -229,7 +229,7 @@ func TestDateCheckMidnightAndLimits(t *testing.T) {
 	before.Rows = after.Rows
 	report := compareDates(dateSnapshot{At: before.At.Add(-time.Hour)}, before)
 	if report.Counts["future"] != 164 || len(report.Findings) != 41 || len(report.Findings[40].IDs) != 4 ||
-		strings.Count(report.summary(), "\n") != 40 || !strings.Contains(report.summary(), "ids=[1 2 3]") {
+		strings.Count(report.summary(), "\n") != 41 || !strings.HasSuffix(report.summary(), "omitted=1") || !strings.Contains(report.summary(), "ids=[1 2 3]") {
 		t.Fatal(report.summary())
 	}
 	if compareDates(before, after).dirty() {
@@ -260,5 +260,154 @@ func TestDateCheckCrossPostedThreshold(t *testing.T) {
 	current.Rows = current.Rows[2:40]
 	if compareDates(old, current).dirty() {
 		t.Fatal("only 19 distinct jobs")
+	}
+}
+
+func TestDateCheckConsolePriority(t *testing.T) {
+	for _, missing := range []int64{1, 45} {
+		old := dateSnapshot{At: time.Unix(1, 0)}
+		now := dateSnapshot{At: time.Unix(2, 0)}
+		for i := int64(1); i <= 50; i++ {
+			r := dateRow{ID: i, Company: i, name: fmt.Sprintf("Employer%02d", i), System: "ashby", Kind: "posted", Day: "2024-01-01"}
+			old.Rows = append(old.Rows, r)
+			r.Kind, r.Day, r.missing = "first_seen", "", i > 50-missing
+			now.Rows = append(now.Rows, r)
+		}
+		result := compareDates(old, now)
+		before, err := json.Marshal(result)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(result.summary(), "\n")
+		after, err := json.Marshal(result)
+		if err != nil || !bytes.Equal(before, after) || len(result.Findings) != 50+int(missing) {
+			t.Fatal("full report changed", err)
+		}
+		if len(lines) < 3 || !strings.Contains(lines[1], "category=missing") {
+			t.Fatal(lines)
+		}
+		if missing == 1 {
+			if len(lines) != 3 || !strings.Contains(lines[1], "ids=[50]") {
+				t.Fatal(lines)
+			}
+		} else if len(lines) != 42 || lines[41] != "omitted=6" {
+			t.Fatal(lines)
+		}
+		drop := lines[min(40, len(lines)-1)]
+		for _, part := range []string{"category=coverage_drop", "before=100.00%", "now=0.00%", "employers=50"} {
+			if !strings.Contains(drop, part) {
+				t.Fatal(drop)
+			}
+		}
+	}
+}
+
+func TestDateCheckConsoleOrder(t *testing.T) {
+	r := dateReport{}
+	for _, category := range []string{"concentration", "later", "future", "invalid_eligibility", "lost", "missing"} {
+		for i := range 41 {
+			f := dateFinding{dateGroup: dateGroup{Category: category, Employer: "Z", System: "lever"}, Count: 1, IDs: []int64{int64(i + 1)}}
+			switch i {
+			case 38:
+				f.Employer = "A"
+			case 39:
+				f.Employer, f.System = "A", "ashby"
+			case 40:
+				f.Count = 2
+				f.IDs = append(f.IDs, 42)
+			}
+			r.Findings = append(r.Findings, f)
+		}
+	}
+	lines := strings.Split(r.summary(), "\n")
+	if len(lines) != 42 || !strings.Contains(lines[1], "count=2") || !strings.Contains(lines[2], `employer="A" system="ashby"`) || !strings.Contains(lines[3], `employer="A" system="lever"`) {
+		t.Fatal(lines)
+	}
+	for i, category := range []string{"missing", "lost", "invalid_eligibility", "future", "later", "concentration"} {
+		if !strings.Contains(lines[35+i], "category="+category) {
+			t.Fatal(lines)
+		}
+	}
+}
+
+func TestDateCheckDeferredLoss(t *testing.T) {
+	for _, tc := range []struct {
+		name, day   string
+		skips       int
+		closed      bool
+		lost, later int
+	}{
+		{"once", "", 1, false, 1, 0}, {"twice", "", 2, false, 1, 0}, {"closed", "", 1, true, 0, 0},
+		{"restored", "2024-01-02", 1, false, 0, 0}, {"earlier", "2024-01-01", 2, false, 0, 0}, {"later", "2024-01-03", 2, false, 0, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "state")
+			old := dateSnapshot{}
+			step := func(day string, read, closed bool) dateReport {
+				t.Helper()
+				now := dateSnapshot{Version: 1, At: old.At.Add(time.Second), Rows: []dateRow{}}
+				if !closed {
+					for _, system := range []string{"ashby", "lever"} {
+						row := dateRow{ID: 1, Company: 1, System: system, Kind: "first_seen", Day: day, read: read && system == "lever"}
+						if day != "" {
+							row.Kind = "posted"
+						}
+						now.Rows = append(now.Rows, row)
+					}
+				}
+				result := compareDates(old, now)
+				if err := writeDateFile(path, now, true); err != nil {
+					t.Fatal(err)
+				}
+				var err error
+				old, err = loadDates(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return result
+			}
+			step("2024-01-02", false, false)
+			for range tc.skips {
+				if r := step("", false, false); r.dirty() || r.Now["lever"].Verified != 0 {
+					t.Fatal(r)
+				}
+			}
+			if tc.closed {
+				step("", false, true)
+			}
+			result := step(tc.day, true, false)
+			if result.Counts["lost"] != tc.lost || result.Counts["later"] != tc.later || result.Before["ashby"].Verified != 0 {
+				t.Fatal(result)
+			}
+			if r := step(tc.day, true, false); r.dirty() {
+				t.Fatal("repeated", r)
+			}
+			for i := range old.Rows {
+				old.Rows[i].read = true
+			}
+			if compareDates(old, old).dirty() {
+				t.Fatal("sibling retained history")
+			}
+		})
+	}
+}
+
+func TestDateCheckDamagedKeptDay(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state")
+	a := dateRow{ID: 1, Company: 1, System: "ashby", Kind: "first_seen", Kept: "2024-02-29"}
+	b := a
+	b.System = "lever"
+	for _, value := range []string{"2024-02-30", "2024-02", "garbage", "2024-02-28", ""} {
+		b.Kept = value
+		rows := []dateRow{a, b}
+		if value != "2024-02-28" && value != "" {
+			rows = rows[1:]
+		}
+		if err := writeDateFile(path, dateSnapshot{Version: 1, At: time.Unix(1, 0), Rows: rows}, true); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := loadDates(path); err == nil {
+			t.Fatalf("accepted damaged history %q", value)
+		}
 	}
 }
