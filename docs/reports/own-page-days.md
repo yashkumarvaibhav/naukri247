@@ -47,3 +47,5 @@ Broad CSS token matching hid theme wrappers. Ordinary section headings also clos
 Approximate months assume a January 2027 read. Store `TestPublicationHistoryAndProjection` applies a later day and asserts the earlier source, canonical, search and published dates survive. This does not establish the first read's accuracy.
 
 **Checks** · Bounded Python inspection, `gofmt -w`, `git diff --check`. Builds and tests only in crawler Actions. Owner replay from `crawler/` with `NAUKRI247_OWN_DAYS=/path/to/input go test ./internal/platform -run '^TestSavedOwnDays(Second)?$' -count=1 -v` logs evidence without list admission. Follow-up and hidden holdout await replay.
+
+D-266 · `b88f577eec15faaeb52099b9d98ee76219693624`, run 53024830977, build 164186754542. Unused priorCompetition and priorHeadings in publication_html.go:166–167 blocked compilation. Restore the saved heading state on leaving an unrelated card.

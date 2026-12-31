@@ -342,9 +342,9 @@ func (p jobState) read(root *html.Node) {
 			visit(c, table)
 		}
 		if n == boundary {
-			// An unrelated card can have its own nested role headings.
-			// Do not let those headings invalidate the next independent card.
-			priorCompetition, priorHeadings = competing, headings
+			if !matched {
+				competing, headings = priorCompetition, priorHeadings
+			}
 			boundary = nil
 			closed = matched
 		}
