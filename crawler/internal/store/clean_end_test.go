@@ -271,3 +271,56 @@ func TestCareerProtectCompactCard(t *testing.T) {
 		t.Errorf("lost document choice in %q", got)
 	}
 }
+
+func TestCareerConsentEdges(t *testing.T) {
+	body := "Systems Engineer\n" + sampleDuties
+	for _, block := range []string{
+		"More details are on the Privacy & Cookies page. Accept",
+		"Clicking “Accept All” indicates consent to our use of cookies. Clicking “Decline All” disables tracking.\nAccept All\nDecline All",
+		"Cookies on sample.test\nWe use essential cookies to operate this website.\nReject all\nAccept all\nSave my choices",
+		"Your consent is needed to store information on your device.\nSave preferences",
+	} {
+		for _, in := range []string{block + "\n" + body, body + "\n" + block + "\nImage gallery"} {
+			if got := cleanCareerText(in); got != body {
+				t.Errorf("notice %q left %q", block, got)
+			}
+		}
+	}
+	for _, block := range []string{
+		"You will build our cookie consent product.\nAccept",
+		"Design controls that accept or reject cookies.",
+		"We use essential cookies for authentication.",
+		"Read our cookie policy.\nApply by Friday\nAccept",
+		"Read our cookie policy.\nAccept\nSalary: 10 LPA",
+	} {
+		in := body + "\n" + block
+		if got := cleanCareerText(in); got != in {
+			t.Errorf("lost evidence %q", got)
+		}
+	}
+}
+
+func TestCareerApplicationSentences(t *testing.T) {
+	for _, sentence := range []string{
+		"Attach a CV if available. A short description of something you built helps us most.",
+		"Send two writing samples.",
+		"To apply, use the portal linked above.",
+		"After applying, expect a call within a week.",
+		"We will review your application and contact shortlisted candidates.",
+	} {
+		for _, block := range []string{
+			"Applying\n" + sentence + "\nUpload CV *\nSubmit",
+			"Name\nEmail\n" + sentence + "\nUpload CV *\nSubmit",
+			"Name\nEmail\nSubmit\n" + sentence,
+			"Name\nEmail\n" + sentence + "\nSubmit\n" + sampleDuties,
+		} {
+			in := sampleDuties + "\n" + block
+			if strings.HasSuffix(block, sampleDuties) {
+				in = block
+			}
+			if got := cleanCareerText(in); !strings.Contains(got, sentence) {
+				t.Errorf("lost %q in %q", sentence, got)
+			}
+		}
+	}
+}
