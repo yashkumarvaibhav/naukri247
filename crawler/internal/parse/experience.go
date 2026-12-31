@@ -568,7 +568,7 @@ func narrowExperience(before, after string) bool {
 func invalidNumericPrefix(before string) bool {
 	// Reject partial matches on decimal values, quantities with separators,
 	// and the tail of a number longer than the duration pattern accepts.
-	if codeRange.MatchString(before) {
+	if experienceCodeRange.MatchString(before) {
 		return true
 	}
 	if len(before) < 2 {
