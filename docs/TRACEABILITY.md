@@ -2373,4 +2373,4 @@ assertions failed after midnight IST. Later workflow steps were skipped.
 
 | Requirements | Implementation | Synthetic Actions evidence |
 |---|---|---|
-| CR-7, LJ-14, SF-4, MA-6 | `cmd/naukri247/main.go`, `internal/store/date_check.go` and `date_compare.go` under crawler | [Operator guide and measurement method](reports/date-check.md). `date_check_test.go` covers comparison boundaries, multiple systems, India midnight, schema and file failures, CLI exits, output limits and resource budgets. |
+| CR-7, LJ-14, SF-4, MA-6 | `cmd/naukri247/main.go`, `internal/store/date_check.go` and `date_compare.go` under crawler | [Operator guide and measurement method](reports/date-check.md). `date_check_test.go` covers comparison boundaries, multiple systems, India midnight, schema and file failures, CLI exits, output limits and resource budgets. F1 and F2 add console priority and coverage aggregation, JSON preservation and deferred losses across version 1 snapshots. |
