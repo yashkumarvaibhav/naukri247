@@ -31,6 +31,8 @@ func main() {
 		os.Exit(2)
 	}
 	switch os.Args[1] {
+	case "date-check":
+		os.Exit(runDateCheck(os.Args[2:]))
 	case "publication-dates":
 		os.Exit(runPublicationDates(os.Args[2:]))
 	case "check-matching":
@@ -73,6 +75,7 @@ func main() {
 
 func usage() {
 	fmt.Fprintf(os.Stderr, `naukri247 %s
+  naukri247 date-check --state FILE [--report FILE]
   naukri247 publication-dates --board-id N [--after-source-id N] [--limit 1..40] [--partial-json] [--apply [--review TOKEN]]
   naukri247 migrate
   naukri247 check-matching [--apply]
@@ -748,6 +751,34 @@ func runPublicationDates(args []string) int {
 	}
 	if err := json.NewEncoder(os.Stdout).Encode(rows); err != nil {
 		return 1
+	}
+	return 0
+}
+
+func runDateCheck(args []string) int {
+	fs := flag.NewFlagSet("date-check", flag.ContinueOnError)
+	state := fs.String("state", "", "compressed baseline")
+	report := fs.String("report", "", "full JSON report")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || *state == "" {
+		fmt.Fprintln(os.Stderr, "usage: naukri247 date-check --state FILE [--report FILE]")
+		return 1
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	_, s, err := openDBContext(ctx)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "date-check: database connection failed")
+		return 1
+	}
+	defer s.Close()
+	summary, dirty, err := s.DateCheck(ctx, *state, *report)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "date-check:", err)
+		return 1
+	}
+	fmt.Println(summary)
+	if dirty {
+		return 3
 	}
 	return 0
 }
