@@ -16,6 +16,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/config"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/crawl"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
@@ -848,6 +850,10 @@ func runSecondJudge(args []string) int {
 		return 2
 	}
 	if err != nil {
+		if strings.HasPrefix(args[0], "preview") {
+			fmt.Fprintln(os.Stderr, "second-judge preview:", previewFailure(err))
+			return 1
+		}
 		fmt.Fprintln(os.Stderr, "second-judge: operation failed")
 		return 1
 	}
@@ -881,8 +887,30 @@ func runOldJobs(args []string) int {
 		return 2
 	}
 	if err != nil {
+		if strings.HasPrefix(args[0], "preview") {
+			fmt.Fprintln(os.Stderr, "old-jobs preview:", previewFailure(err))
+			return 1
+		}
 		fmt.Fprintln(os.Stderr, "old-jobs: operation failed")
 		return 1
 	}
 	return 0
+}
+
+// Keep database messages and row contents out of CLI diagnostics.
+func previewFailure(err error) string {
+	var pgErr *pgconn.PgError
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "deadline exceeded"
+	case errors.Is(err, context.Canceled):
+		return "request canceled"
+	case errors.As(err, &pgErr):
+		if pgErr.Code == "57014" {
+			return "database query canceled or timed out"
+		}
+		return "database query failed (SQLSTATE " + pgErr.Code + ")"
+	default:
+		return "could not read or write the complete preview"
+	}
 }

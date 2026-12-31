@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -52,7 +53,11 @@ func (s *Store) PreviewOldJobs(ctx context.Context, out io.Writer, disable bool)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	rows, err := tx.Query(ctx, `
-		WITH changes AS MATERIALIZED (
+		WITH public_ids AS MATERIALIZED (
+			SELECT id FROM jobs.published_jobs
+		), fact_ids AS MATERIALIZED (
+			SELECT id FROM jobs.published_jobs_facts
+		), changes AS MATERIALIZED (
 			SELECT a.*, h.job_id IS NOT NULL AS returning_job
 			FROM jobs.posting_age a LEFT JOIN jobs.publication_holds h
 			  ON h.job_id=a.id AND h.active AND h.batch_id='automatic-age'
@@ -63,8 +68,8 @@ func (s *Store) PreviewOldJobs(ctx context.Context, out io.Writer, disable bool)
 		            WHEN $1 THEN 'return: age policy disabled'
 		            ELSE 'return: no longer proven old' END
 		FROM changes a JOIN jobs.jobs j ON j.id=a.id
-		WHERE CASE WHEN NOT returning_job THEN EXISTS (SELECT FROM jobs.published_jobs p WHERE p.id=a.id)
-		ELSE EXISTS (SELECT FROM jobs.published_jobs_facts p WHERE p.id=a.id)
+		WHERE CASE WHEN NOT returning_job THEN a.id IN (SELECT id FROM public_ids)
+		ELSE a.id IN (SELECT id FROM fact_ids)
 		  AND NOT EXISTS (SELECT FROM jobs.publication_holds h WHERE h.job_id=a.id AND h.active
 		                  AND h.batch_id<>'automatic-age')
 		  AND (NOT j.tech_unsure OR a.id IN (SELECT id FROM jobs.hidden_tech_picks
@@ -78,7 +83,8 @@ func (s *Store) PreviewOldJobs(ctx context.Context, out io.Writer, disable bool)
 		return err
 	}
 	defer rows.Close()
-	if _, err := fmt.Fprintln(out, "id\tday\tprecision\treason"); err != nil {
+	var buf bytes.Buffer
+	if _, err := fmt.Fprintln(&buf, "id\tday\tprecision\treason"); err != nil {
 		return err
 	}
 	for rows.Next() {
@@ -87,9 +93,13 @@ func (s *Store) PreviewOldJobs(ctx context.Context, out io.Writer, disable bool)
 		if err := rows.Scan(&id, &day, &precision, &reason); err != nil {
 			return err
 		}
-		if _, err := fmt.Fprintf(out, "%d\t%s\t%s\t%s\n", id, day, precision, reason); err != nil {
+		if _, err := fmt.Fprintf(&buf, "%d\t%s\t%s\t%s\n", id, day, precision, reason); err != nil {
 			return err
 		}
 	}
-	return rows.Err()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	_, err = buf.WriteTo(out)
+	return err
 }

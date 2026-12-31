@@ -2,6 +2,12 @@
 
 ## Progress
 
+GitHub Actions run [53030614891](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53030614891) passed all seven jobs on `49cbca3b`.
+
+2027-01-01 · Both previews materialize publication sets and buffer TSV until reads
+finish. `TestJudgePreviewReadFailure` interrupts after three large rows and expects
+zero bytes. No live timing or production data was used.
+
 Migration 055 and the packed fit are on `task/second-judge` from `88454c3b`.
 The switch defaults off. No production change, live preview or retraining in this review.
 
