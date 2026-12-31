@@ -97,3 +97,21 @@ func TestEnterpriseListCities(t *testing.T) {
 		t.Fatalf("details %d city updates %v", len(f.calls), a.last.ListCities)
 	}
 }
+
+func TestFableBreezyWarmCountries(t *testing.T) {
+	a := &fakeApply{}
+	h := sourceHistory{sources: map[string]store.SourceInfo{}}
+	for i := range 700 {
+		id := fmt.Sprint(i)
+		info := store.SourceInfo{Stored: true, ListSignature: "sig" + id, CountryCodes: []string{"IN"}, Domains: []string{"software_it"}}
+		if i == 0 {
+			info.CountryCodes = nil
+		}
+		h.sources[id] = info
+	}
+	f := &enterpriseFixture{}
+	finish(context.Background(), Options{Applier: a}, seed.Board{Platform: platform.Breezy, Company: "Fable"}, f, platform.Board{}, 1, 2, h, nil)
+	if len(f.calls) != 0 || len(a.last.Postings) != 1 || !slices.Equal(a.last.Postings[0].CountryCodes, []string{"IN"}) {
+		t.Fatalf("details %d postings %d", len(f.calls), len(a.last.Postings))
+	}
+}

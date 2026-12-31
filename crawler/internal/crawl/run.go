@@ -1419,7 +1419,11 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			isRecheck = isRecheck || b.Platform == platform.Oracle && info.Stored && !info.GeoRejected &&
 				info.ListSignature == listSignature && len(info.Locations) == 0 &&
 				enterprise.OracleListCountry(p.Locations) != "" && opt.recheck.take(b)
-			if !isRecheck {
+			// Breezy gives the full country list on the board. Let a
+			// missing code reach body reuse without scheduling a detail.
+			missing := b.Platform == platform.Breezy && info.Stored && !info.GeoRejected &&
+				slices.Contains(place.CountryCodes, "IN") && slices.ContainsFunc(place.CountryCodes, func(code string) bool { return !slices.Contains(info.CountryCodes, code) })
+			if !isRecheck && !missing {
 				if info.Stored && !info.GeoRejected && len(info.Locations) == 0 && len(place.Cities) > 0 {
 					listCities[p.SourceJobID] = place.Cities
 				}
