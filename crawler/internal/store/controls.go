@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
 )
 
 // ControlBoard is the enrolled board a retry request names.
@@ -76,6 +77,40 @@ func (s *Store) BoardCrawlBlock(ctx context.Context, platformName, token, tenant
 			ELSE ''
 		END`, platformName, token, tenant, site).Scan(&reason)
 	return reason, err
+}
+
+// BoardCrawlBlocks returns one startup reason per input, including duplicates.
+// Keep the snapshot local to startup. Later single-board checks must read live state.
+func (s *Store) BoardCrawlBlocks(ctx context.Context, boards []seed.Board) ([]string, error) {
+	if len(boards) == 0 {
+		return nil, nil
+	}
+	platforms, tokens := make([]string, len(boards)), make([]string, len(boards))
+	tenants, sites := make([]string, len(boards)), make([]string, len(boards))
+	for i, b := range boards {
+		platforms[i], tokens[i], tenants[i], sites[i] = b.Platform, b.Token, b.Tenant, b.Site
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT CASE
+			WHEN EXISTS (
+				SELECT 1 FROM jobs.staged_sources s
+				WHERE (s.platform, s.token, s.tenant, s.site) = (r.platform, r.token, r.tenant, r.site)
+				  AND s.status <> 'enrolled'
+			) THEN 'staged'
+			WHEN EXISTS (
+				SELECT 1 FROM jobs.boards b
+				JOIN jobs.board_quarantine q ON q.board_id = b.id AND q.active
+				WHERE (b.platform, b.token, b.tenant, b.site) = (r.platform, r.token, r.tenant, r.site)
+			) THEN 'quarantine'
+			ELSE ''
+		END
+		FROM unnest($1::text[], $2::text[], $3::text[], $4::text[])
+			WITH ORDINALITY AS r(platform, token, tenant, site, ord)
+		ORDER BY r.ord`, platforms, tokens, tenants, sites)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 // PrepareControls expires stale queued requests, enforces the AS-7 caps, and
