@@ -151,17 +151,35 @@ func collapseSpaces(s string) string {
 
 var structural = regexp.MustCompile(`(?i)(?:<|&(?:amp;)?lt;)/?(?:article|header|footer|hr|td|th|dt|dd|dl|ul|ol|table)\b`)
 
-// Storage restores structural separators only when the original renderer
-// reproduces the complete description. Readers may append other fields.
+// Storage requires a complete, unique line-aligned rendering. Composed
+// readers may prepend a heading or append facts outside the HTML fragment.
 func Storage(src, plain string) string {
 	if src == "" || !structural.MatchString(src) {
 		return plain
 	}
-	if ToText(src) == plain {
-		return render(src, true)
+	if part := ToText(src); part != "" {
+		if start, ok := fragment(plain, part); ok {
+			return plain[:start] + render(src, true) + plain[start+len(part):]
+		}
 	}
-	if Normalize(src) == plain {
-		return normalize(src, true)
+	part := Normalize(src)
+	if start, ok := fragment(plain, part); ok {
+		return plain[:start] + normalize(src, true) + plain[start+len(part):]
 	}
 	return plain
+}
+
+func fragment(plain, part string) (int, bool) {
+	if part == "" {
+		return 0, false
+	}
+	if plain == part {
+		return 0, true
+	}
+	i := strings.Index(plain, part)
+	if i < 0 || i != strings.LastIndex(plain, part) {
+		return 0, false
+	}
+	end := i + len(part)
+	return i, (i == 0 || plain[i-1] == '\n') && (end == len(plain) || plain[end] == '\n')
 }

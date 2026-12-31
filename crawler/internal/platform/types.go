@@ -323,9 +323,12 @@ type Posting struct {
 	periodConflict   bool
 	DescriptionHTML  string
 	DescriptionPlain string
-	Employment       string
-	Workplace        string
-	Compensation     string
+
+	DescriptionDisplay string `json:"-"` // Optional structural spacing for composed fragments.
+
+	Employment   string
+	Workplace    string
+	Compensation string
 	// Experience is the source's own structured experience field, e.g. "3 - 5 Years" or "5+".
 	Experience      string
 	NeedsDetail     bool

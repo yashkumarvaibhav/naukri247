@@ -69,7 +69,9 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 	}
 	var display string
 	if hasPlain {
-		if rendered := htmltext.Storage(p.DescriptionHTML, text); rendered != text {
+		if p.DescriptionDisplay != "" && text == p.DescriptionPlain {
+			display = p.DescriptionDisplay
+		} else if rendered := htmltext.Storage(p.DescriptionHTML, text); rendered != text {
 			display = rendered
 		}
 	}
