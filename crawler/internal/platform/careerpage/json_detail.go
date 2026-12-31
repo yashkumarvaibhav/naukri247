@@ -11,64 +11,55 @@ import (
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
-	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/smartrecruiters"
 	"golang.org/x/net/html"
 )
 
 var groupedJobs = regexp.MustCompile(`^(/api/v[0-9]+/)careers/([a-zA-Z0-9_-]+)/groupByDepartment$`)
 var itemCollection = regexp.MustCompile(`/(jobs|positions|openings|vacancies)/?$`)
 
-type textTarget struct {
-	address string
-	ad      *smartrecruiters.LinkedAd
-}
-
-func targetFor(b platform.Board, p platform.Posting, f fields) textTarget {
+func targetFor(b platform.Board, p platform.Posting, f fields) string {
 	if f == nil || p.DescriptionPlain != "" {
-		return textTarget{}
+		return ""
 	}
 	if !p.SharedApply {
-		if ad, ok := smartrecruiters.Linked(p.ApplyURL); ok {
-			return textTarget{ad.URL(), &ad}
-		}
 		u, err := url.Parse(p.ApplyURL)
 		if err == nil && platform.ValidOwnPageURL(p.ApplyURL) && !badPath.MatchString(u.Path) && u.Path != "/" && u.Path != "" {
 			for _, raw := range []string{b.Token, b.Tenant} {
 				origin, _ := url.Parse(raw)
 				if origin.Host == u.Host && u.Path != origin.Path && p.ApplyURL != b.Token && p.ApplyURL != b.Tenant {
-					return textTarget{address: p.ApplyURL}
+					return p.ApplyURL
 				}
 			}
 		}
-		return textTarget{}
+		return ""
 	}
 	u, _ := url.Parse(b.Token)
 	origin := "https://" + u.Host
 	if m := groupedJobs.FindStringSubmatch(u.EscapedPath()); m != nil && bulkSlug.MatchString(f.first("uuid")) {
-		return textTarget{address: origin + m[1] + "getJob/" + m[2] + "/" + f.first("uuid")}
+		return origin + m[1] + "getJob/" + m[2] + "/" + f.first("uuid")
 	}
 	if !itemCollection.MatchString(u.EscapedPath()) || u.RawQuery != "" {
-		return textTarget{}
+		return ""
 	}
 	key := f.first("slug", "jobslug", "id", "jobid", "uuid", "jobcode", "code")
 	if !bulkSlug.MatchString(key) || len(key) > 200 {
-		return textTarget{}
+		return ""
 	}
 	if key == f.first("code") && u.Path == "/api/jobs" && strings.HasPrefix(b.Tenant, origin+"/") {
-		return textTarget{address: origin + "/apply/" + key}
+		return origin + "/apply/" + key
 	}
-	return textTarget{address: strings.TrimSuffix(b.Token, "/") + "/" + key}
+	return strings.TrimSuffix(b.Token, "/") + "/" + key
 }
 
 func (s Source) enrichJSON(ctx context.Context, b platform.Board, out *platform.Result, records map[string]fields, get loader) error {
 	if s.Budget == nil {
 		s.Budget = new(DetailBudget)
 	}
-	targets := make([]textTarget, len(out.Postings))
+	targets := make([]string, len(out.Postings))
 	uses := map[string]int{}
 	for i, p := range out.Postings {
 		targets[i] = targetFor(b, p, records[p.SourceJobID])
-		uses[targets[i].address]++
+		uses[targets[i]]++
 	}
 	// A template may echo each requested ID but serve the same company
 	// paragraph for distinct roles. Withhold both copies in that case.
@@ -81,7 +72,7 @@ func (s Source) enrichJSON(ctx context.Context, b platform.Board, out *platform.
 	attempts := 0
 	for _, i := range s.requestOrder(out.Postings) {
 		p, t := &out.Postings[i], targets[i]
-		if t.address == "" || uses[t.address] != 1 || s.Eligible != nil && !s.Eligible(*p) {
+		if t == "" || uses[t] != 1 || s.Eligible != nil && !s.Eligible(*p) {
 			continue
 		}
 		f := records[p.SourceJobID]
@@ -89,13 +80,13 @@ func (s Source) enrichJSON(ctx context.Context, b platform.Board, out *platform.
 		if err != nil {
 			continue
 		}
-		sig := decisionSignature("json-text-v1", p.SourceJobID, t.address, string(encoded))
+		sig := decisionSignature("json-text-v1", p.SourceJobID, t, string(encoded))
 		p.ListSignature = sig
 		if s.Known != nil && s.Known(p) {
 			continue
 		}
 		p.ListSignature = ""
-		candidate := platform.Posting{ApplyURL: t.address, SourceJobID: p.SourceJobID}
+		candidate := platform.Posting{ApplyURL: t, SourceJobID: p.SourceJobID}
 		body, err := s.readCard(ctx, out, &candidate, b.Token, get, &attempts)
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -103,7 +94,7 @@ func (s Source) enrichJSON(ctx context.Context, b platform.Board, out *platform.
 		if err != nil {
 			continue
 		}
-		raw, valid := t.readText(body, *p, f)
+		raw, valid := readJSONText(body, *p, f)
 		if !valid {
 			continue
 		}
@@ -133,15 +124,12 @@ func (s Source) enrichJSON(ctx context.Context, b platform.Board, out *platform.
 	return nil
 }
 
-func (t textTarget) readText(body []byte, p platform.Posting, list fields) (string, bool) {
-	if bytes.HasPrefix(bytes.TrimSpace(body), []byte("<")) && t.ad == nil {
+func readJSONText(body []byte, p platform.Posting, list fields) (string, bool) {
+	if bytes.HasPrefix(bytes.TrimSpace(body), []byte("<")) {
 		return pageText(body, p)
 	}
 	if !(JSONReview{}).uniqueMembers(body) {
 		return "", false
-	}
-	if t.ad != nil {
-		return t.ad.Text(body)
 	}
 	d := json.NewDecoder(bytes.NewReader(body))
 	d.UseNumber()
