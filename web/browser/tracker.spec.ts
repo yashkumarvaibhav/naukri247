@@ -362,7 +362,7 @@ test("older saved and applied snapshots and coverage copy", async ({ page, reque
   await page.route("**/api/tracker", async route => {
     const response = await route.fetch();
     const rows = await response.json();
-    await route.fulfill({ response, json: rows.map((entry: object) => ({ ...entry, publication: null, oldPosting: true })) });
+    await route.fulfill({ response, json: rows.map((entry: object) => ({ ...entry, publication: null })) });
   });
   for (const theme of ["light", "dark"]) {
     await page.context().addCookies([{ name: "naukri247_theme", value: theme, url: origin }]);

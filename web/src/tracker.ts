@@ -161,7 +161,12 @@ function trackerClient(
     time.dateTime = value;
     return time;
   }
-  function closed(entry: Entry) {
+  function listingNote(entry: Entry) {
+    // A missing companion is shared by all publication exclusions. Only
+    // an actual closure marker establishes that the job closed.
+    if (!entry.closedOn && entry.publication === null) {
+      return node("span", "Not listed here any more. We don’t list jobs posted more than a year ago.", "meta");
+    }
     if (!entry.closedOn || !entry.keptUntil) return null;
     const note = node("span", "", "tracker-closed");
     append(note, "Closed on ", date(entry.closedOn), " · kept until ", date(entry.keptUntil));
@@ -380,7 +385,7 @@ function trackerClient(
             if (entry.nextStepOn) append(next, " · ", date(entry.nextStepOn));
             append(edit, next);
           }
-          const expiry = closed(entry);
+          const expiry = listingNote(entry);
           if (expiry) append(edit, expiry);
           append(item, edit);
           append(list, item);
@@ -464,7 +469,7 @@ function trackerClient(
     const publication = node("p", "", "meta");
     appendDate(publication, dateParts(entry, validateDate, validTime, elapsed));
     append(body, publication);
-    const expiry = closed(entry);
+    const expiry = listingNote(entry);
     if (expiry) append(body, expiry);
     const source = safeLink(entry.jobLink);
     if (source) {

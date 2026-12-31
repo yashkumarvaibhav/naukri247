@@ -791,7 +791,7 @@ export function renderCoverage(chrome: Chrome, view: CoverageView, rawQuery: str
   const how = `<section class="coverage-method" aria-labelledby="coverage-method">
     <h2 id="coverage-method">How we collect jobs</h2>
     <p>We collect public listings from company career sites and their hiring systems. We use public directories and links to find employers’ official career pages.</p>
-    <p>Scheduled checks run about three times a day. Workday and Eightfold career sites are checked once a day. We hide listings once we confirm they are closed, or when more than seven days pass without confirmation (14 days for Workday listings).</p>
+    <p>Scheduled checks run about three times a day. Workday and Eightfold career sites are checked once a day. We hide listings once we confirm they are closed, or when more than seven days pass without confirmation (14 days for Workday listings). We don’t list jobs posted more than a year ago.</p>
     <p>We do not collect jobs from LinkedIn, Indeed or Naukri.</p>
     <p>We follow robots.txt, identify ourselves as naukri247-bot on every request and keep requests slow. If a site answers with a bot challenge, we stop requesting it for the rest of that crawl. Companies can ask us to stop at any time. <a href="/bot">Read our crawler policy</a>.</p>
   </section>`;
