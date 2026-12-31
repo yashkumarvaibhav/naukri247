@@ -158,6 +158,9 @@ BEGIN
     FOREACH source IN ARRAY ARRAY['jobs','job_sources','boards','companies','job_roles',
         'hidden_tech','job_moderation','board_quarantine','publication_holds','last_checked_backfill',
         'legacy_source_dates','legacy_job_dates','expired_creation_counts','browse_order'] LOOP
+        -- Take only the lock CREATE TRIGGER requires. Do not queue behind a crawl
+        -- while retaining locks on earlier tables. A busy install can be retried.
+        EXECUTE format('LOCK TABLE jobs.%I IN SHARE ROW EXCLUSIVE MODE NOWAIT',source);
         EXECUTE format('CREATE OR REPLACE TRIGGER dirty_browse AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE
             ON jobs.%I FOR EACH STATEMENT EXECUTE FUNCTION jobs.dirty_browse()',source);
     END LOOP;

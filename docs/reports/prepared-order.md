@@ -9,6 +9,43 @@ logged PostgreSQL `function jobs.prepare_browse() does not exist at character 8`
 The implementation superseded this run. Cancelled the remaining ordered job to release its queue.
 Migration and scheduled fill at `0def3a54`, API at `471adcbc`.
 
+## Actions measurements and open cases
+
+[API core 164244540782](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53042297270/job/164244540782)
+at `4ebeb7b07ec931e7765f95fc012972fdc813e1a5` passed 406 tests, including 41
+JobsIntegrationTest and 71 MatchingJobsIntegrationTest cases. Raw Jobs.list
+wall time with totals on 100,000 synthetic public jobs, 2,700 members of
+repeated groups and a cold 051 index at the first call. Each row is one
+observation. Preparation took 2,348.77 ms separately.
+
+| Search | Cards | ms |
+|---|---:|---:|
+| All | 98,101 | 390.12 |
+| synthetic engineer | 97,276 | 419.03 |
+| repeated apprentice | 801 | 163.91 |
+| Software, 1–4 years, known, full time | 9,757 | 97.40 |
+| 1–4 years, known | 9,856 | 70.28 |
+| missing term | 0 | 144.98 |
+
+With ready matching off, All took 408.79 ms on opening-index refresh
+and 130.79 ms warm median. The [crawler suite](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53042382995/job/164244815632)
+at `c4d9d5f1bfeca6e71d68997f61cdf99d1780a5cc` passed all seven jobs.
+TestBrowseLateCommit, TestBoardWriterParity, TestMatchingLookupInserts and
+TestBoardTrips passed. For 300 new, known, redated, changed, absent and
+expired jobs the trips were 23, 11, 11, 13, 11 and 31 respectively, identical
+to [the existing batched writer](crawl-writes.md).
+
+The fixture does not establish live latency, throughput under simultaneous
+heavy searches, or unchanged production crawl wall time. Source DML adds a
+statement trigger and the publisher adds a full read and replacement after
+the crawl. Monitor actual table size, WAL, vacuum and the fraction of time
+complete. After any invalidation or midnight the old query pays the old cost
+until a clean fill. No background writer runs under the API login.
+A future view or rule migration must invalidate the state in its transaction
+and update the builder as needed. Clear state before serving restored data or
+maintenance that bypasses triggers. Never restore the cache independently
+as evidence of freshness.
+
 ## What a request reads
 
 The supplied years plan spent 784.306 ms in keys for 25,774 rows out of
@@ -73,7 +110,9 @@ zero-row statements. The next read falls back until the next successful clean fi
 ## Installation, diagnosis and rollback
 
 Run `naukri247 migrate` as the jobs owner. Installation creates empty objects
-and attaches triggers without a data fill. Existing binaries keep their reads
+and attaches triggers without a data fill. Trigger installation requests
+the PostgreSQL DDL locks with NOWAIT. A conflicting writer makes the installation
+fail immediately. Retry migrate when the writer has finished. Existing binaries keep their reads
 and writes. A new crawler skips a missing function. A new API can run before
 056. To populate as the crawler, use the scheduled run or the standalone
 builder below. The usual `check-matching --apply` also runs the builder and can
