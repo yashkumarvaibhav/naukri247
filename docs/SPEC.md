@@ -154,6 +154,13 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   The total counts all visible matches before the cursor restriction, even for an empty page.
   Read both in one statement. CI checks the three-second limit with 20,000 extra jobs for two words
   and separately for field, fresher tier and job type together.
+  Use the MA-6 ready switch, installation, grants and completeness check in the same
+  repeatable-read snapshot as LJ-15 membership, filtering, totals and page facts. The ready
+  projection excludes past apply-by dates and can normalize years to unknown. Use LJ-2
+  facts for missing published IDs and uncertain experience bounds when years matter.
+  Without ready data, filter published jobs directly. Compute LJ-14 keys once independently
+  of filter selectivity. Target less than 1.5 seconds per ready search including totals
+  on the 100,000-job Actions fixture.
   Return `jobs`, `total`, `next`, `prev`. Bad input → 400.
   Each signed-in card includes boolean `fresherFriendly`, nullable `fresherReason`, nullable
   `fresherTier` (`fresher` / `early_career`), and nullable ISO
@@ -356,7 +363,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   runs of punctuation and whitespace to one space (keep `+` and `#`), set of stored locations and exact stored
   description hash. Require a nonempty description. Migration 051 exposes only public member IDs
   through a column-granted view. C, C++ and C# remain distinct.
-  Share only the public IDs in representative order without tracker preference across API requests. Refresh on a changed catalog
+  Share only public IDs across API requests. Browse can use unordered families because
+  it computes representative order with the page keys. Other readers use IDs in
+  representative order without tracker preference. Refresh on a changed catalog
   timestamp or after five minutes. One caller reads the view while others use the last
   complete copy or individual results on cold start. Missing access or a failed read
   yields individual results. Retry without restarting the API. Check publication,
