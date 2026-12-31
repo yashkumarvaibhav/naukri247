@@ -15,13 +15,14 @@ type dateSnapshot struct {
 // Only verified days participate in historical comparisons. The remaining
 // observations are needed for this report only.
 type dateRow struct {
-	ID                             int64  `json:"i"`
-	Company                        int64  `json:"c"`
-	System                         string `json:"s"`
-	Kind                           string `json:"k"`
-	Day                            string `json:"d,omitempty"`
-	name                           string
-	read, missing, invalid, future bool
+	ID                     int64  `json:"i"`
+	Company                int64  `json:"c"`
+	System                 string `json:"s"`
+	Kind                   string `json:"k"`
+	Day                    string `json:"d,omitempty"`
+	name                   string
+	display                string
+	read, missing, invalid bool
 }
 
 type dateShare struct {
@@ -117,6 +118,7 @@ func compareDates(old, now dateSnapshot) dateReport {
 	report.Counts["coverage_drop"] = len(drops)
 	groups := map[dateGroup]int{}
 	last := map[string]int64{}
+	today := now.At.In(indiaDay).Format(time.DateOnly)
 	j := 0
 	for _, r := range now.Rows {
 		for j < len(old.Rows) && old.Rows[j].ID < r.ID {
@@ -154,7 +156,7 @@ func compareDates(old, now dateSnapshot) dateReport {
 		if r.invalid {
 			add("invalid_eligibility", "")
 		}
-		if r.future {
+		if r.display > today {
 			add("future", "")
 		}
 		key := companyDay{r.Company, r.Day}

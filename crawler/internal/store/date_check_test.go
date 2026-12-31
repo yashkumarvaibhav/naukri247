@@ -192,4 +192,64 @@ func TestDateCheckCost(t *testing.T) {
 			}
 		}
 	}
+	// Check the executable contract, including failures before any summary.
+	cutoverExec(t, s, `UPDATE jobs.jobs SET posted_at=now()+interval '2 days' WHERE id=1`)
+	for _, want := range []int{3, 1} {
+		if want == 1 {
+			if err := os.WriteFile(state, []byte("corrupt"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cmd := exec.CommandContext(t.Context(), bin, "date-check", "--state", state) // #nosec G204 -- freshly built fixture
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		out, err := cmd.Output()
+		if err == nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != want ||
+			want == 3 && !bytes.Contains(out, []byte("future=1")) || want == 1 && (len(out) != 0 || stderr.Len() == 0) {
+			t.Fatalf("expected exit %d: %v stdout=%s stderr=%s", want, err, out, stderr.String())
+		}
+	}
+}
+
+func TestDateCheckMidnightAndLimits(t *testing.T) {
+	before := dateSnapshot{At: time.Date(2026, 12, 31, 18, 29, 59, 0, time.UTC)}
+	after := dateSnapshot{At: before.At.Add(time.Second)}
+	for i := int64(1); i <= 164; i++ {
+		after.Rows = append(after.Rows, dateRow{ID: i, Company: (i-1)/4 + 1, name: "Test\nEmployer", System: "ashby", Kind: "first_seen", display: "2027-01-01"})
+	}
+	before.Rows = after.Rows
+	report := compareDates(dateSnapshot{At: before.At.Add(-time.Hour)}, before)
+	if report.Counts["future"] != 164 || len(report.Findings) != 41 || len(report.Findings[40].IDs) != 4 ||
+		strings.Count(report.summary(), "\n") != 40 || !strings.Contains(report.summary(), "ids=[1 2 3]") {
+		t.Fatal(report.summary())
+	}
+	if compareDates(before, after).dirty() {
+		t.Fatal("today in India")
+	}
+}
+
+func TestDateCheckCrossPostedThreshold(t *testing.T) {
+	old := dateSnapshot{At: time.Unix(1, 0)}
+	current := dateSnapshot{At: time.Unix(2, 0)}
+	for i := int64(1); i <= 41; i++ {
+		for _, system := range []string{"ashby", "lever"} {
+			r := dateRow{ID: i, Company: 1, System: system, Kind: "first_seen"}
+			if i <= 20 {
+				r.Kind, r.Day = "posted", "2024-02-01"
+			}
+			current.Rows = append(current.Rows, r)
+		}
+	}
+	if compareDates(old, current).dirty() {
+		t.Fatal("less than half")
+	}
+	current.Rows = current.Rows[:80]
+	result := compareDates(old, current)
+	if result.Counts["concentration"] != 20 || len(result.Findings) != 2 {
+		t.Fatal(result)
+	}
+	current.Rows = current.Rows[2:40]
+	if compareDates(old, current).dirty() {
+		t.Fatal("only 19 distinct jobs")
+	}
 }
