@@ -39,6 +39,8 @@ func modernPlaces(p *platform.Posting, raw string) {
 			upper := strings.ToUpper(part)
 			switch {
 			case upper == "":
+			case upper == "IN" && len(names) > 0 && !indianAddress(names):
+				names = append(names, part)
 			case upper == "IND" || upper == "INDIA" || upper == "IN":
 				india = true
 			case strings.HasPrefix(upper, "IND-"):

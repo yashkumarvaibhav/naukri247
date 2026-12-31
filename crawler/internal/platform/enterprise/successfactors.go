@@ -54,6 +54,15 @@ func successFactors(b platform.Board, read request) (platform.Result, error) {
 	return successFactorsSitemap(b, read)
 }
 
+func indianAddress(parts []string) bool {
+	for _, part := range parts {
+		if filter.HasIndiaCity(part) || filter.IndiaStateName(part) || filter.IndiaRegionCode(part) || strings.EqualFold(strings.TrimSpace(part), "India") {
+			return true
+		}
+	}
+	return false
+}
+
 func addLocation(p *platform.Posting, text string) {
 	text = strings.TrimSpace(text)
 	if text == "" {
@@ -70,13 +79,27 @@ func addLocation(p *platform.Posting, text string) {
 		i--
 	}
 	code := strings.TrimSpace(parts[i])
+	if i > 0 && filter.IndiaRegionCode(code) {
+		prev := strings.ToUpper(strings.TrimSpace(parts[i-1]))
+		if prev == "IN" || prev == "IND" || prev == "INDIA" {
+			p.Locations = append(p.Locations, platform.Location{Text: text, Country: "IN", Region: code})
+			return
+		}
+	}
 	// A comma can separate offices. A trailing "country - city" is
 	// another entry in the label, never the country of the entire row.
 	if i > 0 && filter.HasIndianOfficeList(text) {
 		code = ""
 	}
 	switch strings.ToUpper(code) {
-	case "IND", "INDIA", "IN":
+	case "IN":
+		if i > 0 && !indianAddress(parts[:i]) {
+			// A US postal state is not a structured country.
+			code = ""
+		} else {
+			code = "IN"
+		}
+	case "IND", "INDIA":
 		code = "IN"
 	default:
 		if len(code) != 2 && i == 0 {
@@ -327,6 +350,7 @@ func htmlDetailAt(data []byte, p *platform.Posting, address string) error {
 		return err
 	}
 	var desc strings.Builder
+	var regions []string
 	var pageTitle, pageID, canonical, plainLocation string
 	var scripts strings.Builder
 	var layoutTokens, placeTokens []*dom.Node
@@ -414,7 +438,17 @@ func htmlDetailAt(data []byte, p *platform.Posting, address string) error {
 			if v := text(n); v != "" {
 				pageID = v
 			}
-		case "streetaddress", "addresslocality", "addressregion", "addresscountry", "location", "joblocation", "city", "state", "country", "primarylocation":
+		case "addressregion", "state":
+			v := strings.TrimSpace(attr(n, "content"))
+			if v == "" {
+				v = text(n)
+			}
+			if len(v) == 2 {
+				regions = append(regions, v)
+			} else {
+				addLocation(p, v)
+			}
+		case "streetaddress", "addresslocality", "addresscountry", "location", "joblocation", "city", "country", "primarylocation":
 			if v := strings.TrimSpace(attr(n, "content")); v != "" {
 				addLocation(p, v)
 			} else if key == "joblocation" {
@@ -431,6 +465,20 @@ func htmlDetailAt(data []byte, p *platform.Posting, address string) error {
 	if len(p.Locations) == 0 && desc.Len() > 0 {
 		if l := sfLayoutPlace(placeTokens); l.Country != "" {
 			p.Locations = append(p.Locations, l)
+		}
+	}
+	// These fields belong to an address. Never parse them as separate
+	// offices (UK, for example, can mean Uttarakhand).
+	for _, region := range regions {
+		for i, l := range p.Locations {
+			if l.Country == "IN" && filter.IndiaRegionCode(region) {
+				if l.Region == "" {
+					p.Locations[i].Region = region
+				} else {
+					p.Locations = append(p.Locations, platform.Location{Country: "IN", Region: region})
+				}
+				break
+			}
 		}
 	}
 	bodyText := text(doc)

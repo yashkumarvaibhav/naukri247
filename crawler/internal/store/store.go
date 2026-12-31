@@ -117,6 +117,7 @@ type Posting struct {
 	Title                   string
 	Locations               []string
 	CountryCodes            []string
+	IndiaRegions            []string `json:"-"` // confirmed subdivision fields for this observation
 	WorkMode                string
 	RemoteScope             string
 	LocationUnknown         bool
