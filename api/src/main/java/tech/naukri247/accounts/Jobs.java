@@ -471,6 +471,10 @@ public class Jobs {
       return "WITH filtered AS MATERIALIZED (SELECT id FROM jobs.published_jobs"
           + where
           + ") SELECT k.* FROM keys k JOIN filtered USING (id)";
+    // With no catalog predicates the date companion already has every browse ID,
+    // including the past-deadline exceptions. Only the account exclusion remains.
+    if (where.equals(" WHERE " + Tracker.visibleJob("published_jobs.id")))
+      return "SELECT * FROM keys published_jobs" + where;
     boolean years = q.min() != null || q.max() != null || !q.unknown();
     args.addAll(new ArrayList<>(args));
     return """

@@ -63,30 +63,37 @@ record Publication(
                          AND date_value=(effective_posted_at AT TIME ZONE 'Asia/Kolkata')::date
                      END) IS TRUE AS accepted
              FROM (
-               SELECT id,date_kind,date_source,date_value,date_period,date_precision,approximate,
+               SELECT %s,date_kind,date_source,date_value,date_period,date_precision,approximate,
                       first_seen_at,after_first_seen,creation_cluster,effective_posted_at,
                       posted_within_eligible,freshness_eligible,newness_eligible,
                       (first_seen_at AT TIME ZONE 'Asia/Kolkata')::date AS seen_day
-               FROM jobs.published_job_dates
+               %s
              ) facts%s
            ) checked
          ) evidence
        ) dates
       """;
 
-  static final String PROJECTION = PROJECTION_SQL.formatted(EDIT_SOURCE, "");
+  private static String projection(String fence) {
+    return PROJECTION_SQL.formatted(EDIT_SOURCE, "id", "FROM jobs.published_job_dates", fence);
+  }
+
+  static final String PROJECTION = projection("");
 
   // Ranking already scans the whole companion. Keep PostgreSQL from pulling up
   // checked and repeating accepted in posting and the order key. Leave keyed reads
   // unfenced so their ID restrictions can still reach the publication view.
   static final String RANKING_KEYS =
-      "SELECT id,posting,publication_order FROM "
-          + PROJECTION_SQL.formatted(EDIT_SOURCE, " OFFSET 0");
+      "SELECT id,posting,publication_order FROM " + projection(" OFFSET 0");
 
+  // Read the date view once. Keep the unique ID outside the one-row calculation
+  // so PostgreSQL can memoize equal evidence tuples within this statement.
   static final String BROWSE_KEYS =
-      "SELECT id,publication_order,CASE WHEN posting IS NOT NULL THEN date_value END AS verified,"
+      "SELECT d.id,p.* FROM jobs.published_job_dates d CROSS JOIN LATERAL ("
+          + "SELECT publication_order,CASE WHEN posting IS NOT NULL THEN date_value END AS verified,"
           + " (discovery AT TIME ZONE 'Asia/Kolkata')::date AS discovered FROM "
-          + PROJECTION_SQL.formatted(EDIT_SOURCE, " OFFSET 0");
+          + PROJECTION_SQL.formatted(EDIT_SOURCE, "NULL::bigint AS id", "", " OFFSET 0")
+          + " OFFSET 0) p";
 
   // A written day cannot establish publication after a checkpoint on that same day.
   // Compare in India before considering the ID and original discovery window.

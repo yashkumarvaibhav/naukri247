@@ -11,6 +11,55 @@ filters and empty measured 1,431 / 1,268 / 1,183 / 1,254 ms. Fenced the ordinary
 ID projection separately, turned off JIT locally in the list transaction and
 applied the CI formatter artifact.
 
+Commit `c60fe50f3c738f752e6b7d66247b4605ca20d695`, [run 52991716197, api / core 164076543131](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52991716197/job/164076543131).
+The 20k gate passed. Cold ready list 1,607 ms was the only failure in 400 tests.
+The other searches took 1,464 / 1,309 / 1,210 / 1,305 ms. Desktop dev job
+164076543055 also exceeded 30 seconds in profile.spec.ts:34.
+Moved the unique ID outside the date calculation to allow statement-local reuse
+and removed the redundant ready join when there is no catalog predicate.
+
+## Design
+
+Merged `eaef32c0` at `a24b3c31`. All jobs runs in one read-only repeatable-read
+transaction. It probes 051 inside a savepoint so a missing grant or failed
+optional membership read can still return individual cards. The existing
+catalog timestamp, five-minute lifetime and single-loader policy apply. Browse
+can consume the ordered public copy or refresh just the family IDs. Its refresh
+does not replace the copy used by detail, ranking or alerts. No account choice
+is part of either copy.
+
+The list and ranking share `MatchingJobsRead.readyForScan()`. When the switch,
+installation, grants and complete flag permit it, compute one boolean per ready
+ID. An outer join from the 048 published IDs preserves ordinary jobs whose
+apply-by date has passed. Only missing IDs need a keyed ordinary predicate
+check for text, field, tier and type searches. Experience searches also check
+IDs with either ready bound null because 040 can clear ambiguous 0–1 and
+out-of-range values. A false predicate never means an absent ID. The fallback
+materializes ordinary filtered IDs separately from the date projection.
+
+Both paths use the existing Publication expression with a pull-up fence.
+A persisted date key would need invalidation on sibling creation votes, retained
+expiry counts, threshold changes and legacy proof repairs. Matching completeness
+does not certify those inputs. No new migration or persistent date cache.
+The keys CTE computes order and the two tie-breaking days independently of
+filter selectivity. Only matching family members enter the aggregate that prefers
+a saved or tracked opening, then verified day, discovery day in India and lowest ID.
+The aggregate produces one ordered array per surviving multi-opening family.
+Count all matches before the cursor and subtract array tails. Exclude those tails
+and the direction-specific continuation IDs before the 21-row window. Only that
+window loads full cards and evidence by ID. Remember siblings of returned cards
+only. The count anchor survives an empty page.
+
+## Scope and open cases
+
+No live measurement, deployment, reader cutover or schema change. The 700 ms
+production target remains unverified. Cold 051 membership still reads the catalog
+once. The public ID cache has the existing refresh lag for membership changes.
+A high fraction of missing or normalized experience bounds can increase keyed
+ordinary reads. No measurements here cover concurrent production crawl or repair
+load. Query timeout remains three seconds. JIT is disabled only inside the list
+transaction. Reverting the API change requires no data rollback.
+
 ## Read-only SQL
 
 Run the setup and one example in the same psql session with the API role. These
