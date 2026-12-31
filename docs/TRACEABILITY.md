@@ -3,6 +3,12 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Closed marks · 2027-01-01
+
+CR-9, EX-30, EX-33 and 02c-6 · `careerpage`, `extract`, `crawl`, `store`, `zohorecruit`.
+`TestOwnMarks`, `TestClosedDetailOwnership`, `TestReopenIdenticalPosting`, `TestZohoTeaserRefresh`
+and `TestDeferredTeaser` cover ownership, restoration and incomplete reads. See [report](reports/closed-marks.md).
+
 ## Crawl startup · 2027-01-01
 
 `crawl.omitBlocked` reads staged and quarantine reasons in seed order with one

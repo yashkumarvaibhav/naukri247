@@ -870,7 +870,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   an old midnight value. See [bounded recovery and undo](reports/posting-dates-all.md).
 
   **02c-6 Zoho description recovery (D-113):** Use a usable description from the public board
-  record when available. Eligible retained listings with missing text may fetch the original
+  record when available. Resolve teasers from a unique same-ID detail payload or a budgeted page.
+  Reuse completed unchanged reads. A teaser alone stays retryable and cannot replace known full text.
+  Eligible retained listings with missing text may fetch the original
   robots-allowed detail page through the bounded crawler detail flow. Verify the specific listing's
   identity and send sanitized plain text through the usual description pipeline. A failed, empty or
   ambiguous detail response cannot replace known good text or imply a job's removal. Existing
@@ -1258,7 +1260,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
     with the same separator and year width that proves the order, and none proving the opposite.
     Leave impossible, unresolved, pre-posting and beyond-two-calendar-year dates empty.
     Exclude contract, project, event, financial-year, other-job, careers-page and general
-    drive deadlines. Shared forms alone do not identify a job. A truncated list still provides valid
+    drive, batch and joining deadlines. A bounded job section or record can establish a deadline
+    even when several jobs share an application form. Shared forms alone do not identify a job. A truncated list still provides valid
     evidence for each job read in full. Accept first, earlier and later deadlines from
     fresh job text or structured data. Preserve the stored day when neither was read.
     Keep a JSON-LD job without a deadline when validity precedes posting or exceeds
@@ -1295,6 +1298,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   failure keeps the normal skip reason and diagnostic category and cannot trigger a third pass.
   Report deferred, retried and recovered robots boards separately from 429s.
   A posting that is still present but rejected or held does not accrue an absence miss.
+  Hide a source with its own explicit closed badge or named assignment restriction immediately.
+  Keep its identity for reopening. Ignore prose, opening hours and other vacancies’ status.
   A complete repeat, a changed detail, a missing description, and an HTTP 304 confirmation keep that source
   present. Two genuine absences still expire it. If that was the last source, the canonical job is deleted.
   If a rejecting source remains, the job stays and is unpublished. An in-place scope update can unpublish a

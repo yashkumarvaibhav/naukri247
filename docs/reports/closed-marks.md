@@ -42,3 +42,8 @@ A cut without a recognizable ending can escape detection.
   164270365530 · TestWorkdayWarmCrawlReusesDetailExclusions, run_test.go:304.
   Empty exclusions on the first internal-only read. Restore signature caching
   for internal decisions. Closed marks remain separate from that cache.
+- ea794c2ccf8baea11565d4baa266f16647ccf89d · [53051221863](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53051221863)
+  passed all seven jobs (build, lint, samples, other, crawl, store-1, store-2).
+  Reproduce via a crawler push on the task branch. Used `gh run watch 53051221863 --exit-status --interval 20`
+  and `gh run view 53051221863 --json status,conclusion,headSha,jobs`.
+  Local formatting and `git diff --check e13c2491` only. No live verification or release.
