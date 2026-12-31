@@ -17,3 +17,6 @@ var (
 func closedBadge(n *html.Node) bool {
 	return (statusClass.MatchString(attr(n, "class")) || attr(n, "role") == "status" || n.Data == "button") && strings.EqualFold(visible(n), "closed")
 }
+
+// ClosedStatus checks the contents of one verified job description.
+func ClosedStatus(text string) bool { return jobStatus.MatchString(text) }
