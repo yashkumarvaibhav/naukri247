@@ -602,6 +602,25 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   | freshness_eligible | boolean | Required for freshness scores and boosts. No substitution of listed_at or discovery when false. |
   | newness_eligible | boolean | Required alongside LJ-14 confirmation and the original discovery window. Never sufficient by itself. |
 
+  **Post-crawl monitoring (CR-7, LJ-14, SF-4).** Run
+  `naukri247 date-check --state FILE [--report FILE]` after a crawl. Read
+  published_jobs and published_job_dates in one bounded read-only snapshot.
+  Keep the verified day only for an exact Posted value consistent with the
+  effective timestamp, including permitted unknown-precision legacy stamps.
+  Use the 048 result for job_date_basis evidence and creation_day_threshold
+  exclusions. Never infer a verified day from a period, approximate age or text.
+
+  Compare canonical jobs with the previous successful snapshot. Report missing
+  labels, verified losses following source confirmation, later verified days,
+  unsupported freshness or posted-within eligibility, and future India days.
+  Flag an employer-day newly covering at least 20 jobs and at least half of
+  shown jobs, and a platform losing over ten percentage points of verified
+  coverage with at least 50 shown jobs in each snapshot. Count distinct jobs
+  per platform and once across platforms for employer totals. The initial run
+  only establishes state. Exit 0 or 3 advances the private compressed state
+  atomically, 3 indicates findings and 1 preserves the prior state on failure.
+  See the [operator guide](reports/date-check.md) for output and triage.
+
   **Historical dates at the 048 cutover.** The predecessor for this migration is
   `b040d92`. Capture only affected evidence in private source and job snapshots.
   Keep every raw value. Do not equate an unchanged list, an equal day or an old
