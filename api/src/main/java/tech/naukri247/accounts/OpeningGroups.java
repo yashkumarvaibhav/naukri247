@@ -14,27 +14,19 @@ final class OpeningGroups {
     return new SqlArrayValue("bigint", ids.toArray());
   }
 
-  // An older crawler exposes no reliable identity. Keep all of its rows separate.
-  static OpeningGroups load(
-      JdbcTemplate db, Long user, Long detail, String where, List<Object> args) {
+  static OpeningGroups select(
+      JdbcTemplate db,
+      Map<Long, List<Long>> members,
+      Long user,
+      Long detail,
+      String where,
+      List<Object> args) {
     var result = new OpeningGroups();
-    if (!Boolean.TRUE.equals(
-        db.queryForObject(
-            "SELECT"
-                + " has_any_column_privilege(current_user,to_regclass('jobs.published_openings'),'SELECT')",
-            Boolean.class))) return result;
-    Map<Long, Long> candidates = new HashMap<>();
-    db.query(
-        "SELECT group_id,members FROM jobs.published_openings",
-        rs -> {
-          var members = (Long[]) rs.getArray(2).getArray();
-          if (detail != null && !Arrays.asList(members).contains(detail)) return;
-          for (long id : members) candidates.put(id, rs.getLong(1));
-        });
-    if (candidates.isEmpty()) return result;
+    if (members.isEmpty()) return result;
+    Collection<Long> candidates = detail == null ? members.keySet() : members.get(detail);
     var params = new ArrayList<Object>();
     params.addAll(args);
-    params.add(ids(candidates.keySet()));
+    params.add(ids(candidates));
     boolean pin = user != null && detail == null;
     if (pin) params.add(user);
     // Date evidence stays in the publication projection. Within one calendar day the
@@ -43,6 +35,12 @@ final class OpeningGroups {
     String published =
         " JOIN LATERAL (SELECT * FROM jobs.published_jobs WHERE id=dates.id LIMIT 1)"
             + " published_jobs USING(id)";
+    // published_job_dates already applies all publication gates. Only extra
+    // browse predicates need fields from the second view.
+    if (detail != null || args.size() == 1 && where.equals(" WHERE " + Tracker.visibleJob("published_jobs.id"))) {
+      published = "";
+      where = " WHERE " + Tracker.visibleJob("dates.id");
+    }
     String sql =
         "SELECT id FROM "
             + Publication.PROJECTION
@@ -58,7 +56,7 @@ final class OpeningGroups {
         sql,
         rs -> {
           long id = rs.getLong(1);
-          long group = candidates.get(id);
+          long group = members.get(id).getFirst();
           result.families.put(id, group);
           var list = result.groups.computeIfAbsent(group, ignored -> new ArrayList<>());
           list.add(id);
@@ -66,10 +64,6 @@ final class OpeningGroups {
         },
         params.toArray());
     return result;
-  }
-
-  static OpeningGroups ranked(JdbcTemplate db, long user) {
-    return load(db, user, null, "", List.of());
   }
 
   long family(long id) {

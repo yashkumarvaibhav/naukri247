@@ -76,6 +76,7 @@ final class OutageCatalog {
       "SELECT revision FROM jobs.published_hold_revision";
   private static final String PUBLICATION_FENCE = "publication-fence";
 
+  private final PlatformTransactionManager manager;
   private final JdbcTemplate sql;
   private final TransactionTemplate read;
   private final TransactionTemplate revisionRead;
@@ -121,6 +122,7 @@ final class OutageCatalog {
       PlatformTransactionManager manager,
       @Value("${NAUKRI247_OUTAGE_CATALOG_ENABLED:false}") boolean enabled,
       @Value("${STATE_DIRECTORY:/var/lib/naukri247-outage-catalog}") String stateDirectory) {
+    this.manager = manager;
     this.enabled = enabled;
     directory = Path.of(stateDirectory);
     sql = new JdbcTemplate(dataSource);
@@ -196,7 +198,9 @@ final class OutageCatalog {
             && !upgrade)) return null;
     if (refreshedAt.isAfter(Instant.now())) throw new IllegalArgumentException("future refresh");
 
-    var groups = OpeningGroups.load(sql, null, null, "", List.of());
+    // Export only on a new revision, with membership from this repeatable-read snapshot.
+    var groups =
+        new OpeningIndex(java.time.Clock.systemUTC(), manager).load(sql, null, null, "", List.of());
     // File-local labels never disclose a sibling outside the bounded export.
     var labels = new HashMap<Long, String>();
     try (var stream =

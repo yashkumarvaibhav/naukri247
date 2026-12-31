@@ -495,11 +495,11 @@ public class Jobs {
     Long total =
         read.queryForObject(
             "SELECT count(*) FROM jobs.published_jobs" + where, Long.class, args.toArray());
-    var groups = OpeningGroups.load(read, user, null, where.toString(), args);
+    var groups = a.openings.load(read, user, null, where.toString(), args);
     String scope = a.crypto.mac("browse:" + where + ":" + Profiles.JSON.writeValueAsString(args));
     var omitted = groups.others();
     if (!omitted.isEmpty()) {
-      where.append(" AND id<>ALL(?::bigint[])");
+      where.append(" AND id NOT IN (SELECT unnest(?::bigint[]))");
       args.add(OpeningGroups.ids(omitted));
     }
     var seen =
@@ -510,7 +510,7 @@ public class Jobs {
                     ? "before:" + q.before().text()
                     : "after:" + (q.after() == null ? "" : q.after().text())));
     if (!seen.isEmpty()) {
-      where.append(" AND id<>ALL(?::bigint[])");
+      where.append(" AND id NOT IN (SELECT unnest(?::bigint[]))");
       args.add(OpeningGroups.ids(seen));
     }
     var pageArgs = new ArrayList<>(args);
@@ -617,8 +617,8 @@ public class Jobs {
     if (rows.isEmpty()) throw new ApiError(404, "not_found");
     var job = rows.getFirst();
     var groups =
-        OpeningGroups.load(
-            read, null, id, " WHERE " + Tracker.visibleJob("published_jobs.id"), List.of(user));
+        a.openings.load(
+            read, null, id, " WHERE " + Tracker.visibleJob("dates.id"), List.of(user));
     var members = groups.members(id);
     if (members.size() > 1 && offset < members.size()) {
       var batch = members.subList(offset, Math.min(offset + 10, members.size()));
@@ -641,6 +641,7 @@ public class Jobs {
               },
               OpeningGroups.ids(batch),
               OpeningGroups.ids(batch));
+      if (offset == 0) job.put("openingIds", members.stream().map(String::valueOf).toList());
       job.put("openingCount", members.size());
       job.put("openings", links);
     }

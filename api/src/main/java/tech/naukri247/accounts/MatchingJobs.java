@@ -235,7 +235,7 @@ final class MatchingJobs {
     var batch = read.candidates(where, candidateCap, moved, ranking::add);
     ranking.review(read.judge, user, source, judge, null);
     var siblings = new BitSet();
-    var ranked = OpeningGroups.ranked(jobs.read, user).arrange(ranking.sorted(), siblings);
+    var ranked = jobs.a.openings.ranked(jobs.read, user).arrange(ranking.sorted(), siblings);
     long[] ids = new long[ranked.size()];
     // MA-14 always recomputes the card, so its three bytes can all hold the cosine.
     byte[] scores = where.combined ? null : new byte[ranked.size()];

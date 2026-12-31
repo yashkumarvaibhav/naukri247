@@ -13,7 +13,7 @@ WITH repeated AS MATERIALIZED (
     FROM repeated r CROSS JOIN LATERAL unnest(r.ids) candidate(id)
     JOIN jobs.jobs j ON j.id=candidate.id
     GROUP BY r.company_id, r.description_hash,
-        btrim(regexp_replace(lower(j.title), '[[:space:][:punct:]]+', ' ', 'g')),
+        btrim(regexp_replace(lower(j.title), '((?![+#])[[:space:][:punct:]])+', ' ', 'g')),
         ARRAY(SELECT DISTINCT place FROM unnest(j.locations) place ORDER BY place)
     HAVING count(*)>1
 )

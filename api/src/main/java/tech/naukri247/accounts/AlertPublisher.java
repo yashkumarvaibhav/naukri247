@@ -343,7 +343,7 @@ final class AlertPublisher {
     var judge = read.judge.load(user, points != null && points.combined(), prepared, query);
     var needs = new ArrayList<MatchJudge.Need>();
     var matches = new ArrayList<Match>();
-    var groups = OpeningGroups.ranked(accounts.db, user);
+    var groups = accounts.openings.ranked(accounts.db, user);
     var positions = new HashMap<Long, Integer>();
     int count = Math.min(rows.size(), SCAN_LIMIT);
     long covered = rows.size() > SCAN_LIMIT ? rows.get(count - 1).opening().id() : through;
