@@ -2,6 +2,12 @@
 
 ## Progress
 
+GitHub Actions run [53030614891](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53030614891) passed all seven jobs on `49cbca3b`.
+
+2027-01-01 · `TestEmptyDescription` covers 25 placeholders and 25 substantive texts.
+Observed jobs and `reclassify --title-only` share the check. The job page still
+renders stored placeholders in `web/src/render.ts`, outside this crawler change.
+
 Tests first in `05248b1b`, classifier in `16580286`, scoped reclassification in
 `de5a4310`, partial JSON confirmation in `2fc7a672` and review cases in `51e959ca`.
 The second pass adds paired family tests in `003ab852` and `4cd88d51`, a public
@@ -10,7 +16,7 @@ No production reads, writes or deployment.
 
 ## Decision
 
-CR-6 runs unchanged first. Only a completed observation with empty or whitespace-only
+CR-6 runs unchanged first. Only a completed observation with empty, title-only or placeholder
 plain text and a kept but unsure result can receive strong title evidence. The
 classifier normalizes grade separators, common misspellings of technical and
 trailing contract labels. Security, data, software, testing, enterprise packages,
@@ -25,7 +31,7 @@ unsure. The classifier never looks up an employer name. Existing
 exclusions and required detail reads remain in force. The partial JSON presence
 check accepts the same decision for new and stored empty postings.
 
-A nonblank description, including generic prose, immediately uses the ordinary
+A substantive description, including generic prose, immediately uses the ordinary
 rules. No skills are inserted. The missing-description note and For you handling
 are unchanged. No dictionary, taxonomy data or API catalog changed.
 

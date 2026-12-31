@@ -2457,7 +2457,8 @@ assertions failed after midnight IST. Later workflow steps were skipped.
 ### CR-6 / MA-13 · [Second judge](reports/second-judge.md)
 
 Migration 055, `store/second_judge.go`, `job_roles.go` and `roles/table.go` implement
-the optional hold. `TestSecondJudge` covers preview, switch, calibration and coexistence.
+the optional hold. `TestJudgePreviewReadFailure` covers interrupted reads.
+`TestSecondJudge` covers preview, switch, calibration and coexistence.
 `AccountIntegrationTest` checks owner access. `TestLeadParity`, `TestRoleRetentionRefresh`
 and `TestCompanyLadderCost/RoleRefresh/RoleTable40K` cover returns and refresh cost.
 
@@ -2465,7 +2466,7 @@ and `TestCompanyLadderCost/RoleRefresh/RoleTable40K` cover returns and refresh c
 
 CR-6 / D-284 · `crawler/internal/filter/title_only.go` resolves observed uncertain jobs.
 `crawl/run.go` uses the same evidence for partial JSON confirmation. The scoped
-`reclassify` command includes hidden jobs. See `TestMissingDescriptionEvidence`,
+`reclassify` command includes hidden jobs. `TestEmptyDescription` covers placeholders. See `TestMissingDescriptionEvidence`,
 `TestMissingTitleReview`, `TestLaterDutiesDecide`, `TestObservedJSONTitle` and
 `TestReclassifyTitleOnly` in the respective packages and [the report](reports/title-only.md).
 
