@@ -275,6 +275,7 @@ func TestCareerProtectCompactCard(t *testing.T) {
 func TestCareerConsentEdges(t *testing.T) {
 	body := "Systems Engineer\n" + sampleDuties
 	for _, block := range []string{
+		"Clicking Accept indicates consent to cookies. " + strings.Repeat("These help us understand traffic. ", 12) + "\nAccept\nDecline",
 		"More details are on the Privacy & Cookies page. Accept",
 		"Clicking “Accept All” indicates consent to our use of cookies. Clicking “Decline All” disables tracking.\nAccept All\nDecline All",
 		"Cookies on sample.test\nWe use essential cookies to operate this website.\nReject all\nAccept all\nSave my choices",
@@ -301,9 +302,14 @@ func TestCareerConsentEdges(t *testing.T) {
 }
 
 func TestCareerApplicationSentences(t *testing.T) {
+	if got := cleanCareerText(sampleDuties + "\nUpload CV * (.pdf, .docx)\nSubmit"); got != sampleDuties {
+		t.Errorf("kept file hints %q", got)
+	}
 	for _, sentence := range []string{
 		"Attach a CV if available. A short description of something you built helps us most.",
 		"Send two writing samples.",
+		"Please send something you made.",
+		"Once you apply, our team reviews your submission.",
 		"To apply, use the portal linked above.",
 		"After applying, expect a call within a week.",
 		"We will review your application and contact shortlisted candidates.",
