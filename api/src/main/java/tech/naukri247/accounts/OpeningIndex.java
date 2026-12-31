@@ -15,6 +15,7 @@ final class OpeningIndex {
   private record Copy(Instant until, Instant refresh, Map<Long, List<Long>> members) {}
 
   private volatile Copy current;
+  private volatile Copy browseCopy;
   private final AtomicBoolean loading = new AtomicBoolean();
   private final Clock clock;
   private final TransactionTemplate nested;
@@ -26,7 +27,17 @@ final class OpeningIndex {
   }
 
   void clear() {
-    current = null;
+    current = browseCopy = null;
+  }
+
+  // Browse already computes publication keys. Share only the public families and
+  // let that same statement order their eligible members, even on a cold start.
+  Map<Long, List<Long>> browse(JdbcTemplate db) {
+    try {
+      return nested.execute(status -> index(db, false));
+    } catch (DataAccessException failure) {
+      return Map.of();
+    }
   }
 
   OpeningGroups ranked(JdbcTemplate db, long user) {
@@ -46,16 +57,16 @@ final class OpeningIndex {
 
   private OpeningGroups select(
       JdbcTemplate db, Long user, Long detail, String where, List<Object> args) {
-    var members = index(db);
+    var members = index(db, true);
     if (detail != null && !members.containsKey(detail)) return new OpeningGroups();
     return OpeningGroups.select(db, members, user, detail, where, args);
   }
 
-  private Map<Long, List<Long>> index(JdbcTemplate db) {
-    var previous = current;
+  private Map<Long, List<Long>> index(JdbcTemplate db, boolean order) {
+    var previous = order ? current : browseCopy;
     if (!loading.compareAndSet(false, true)) return previous == null ? Map.of() : previous.members;
     try {
-      previous = current;
+      previous = order ? current : browseCopy;
       var now = clock.instant();
       var stamp =
           db.queryForObject(
@@ -75,16 +86,19 @@ final class OpeningIndex {
       }
       if (previous != null && previous.refresh.equals(stamp) && now.isBefore(previous.until))
         return previous.members;
-      // Store only IDs in publication order. A literal day uses date_value, not
+      // Other readers need IDs in publication order. A literal day uses date_value, not
       // a UTC conversion. Within a day, time of day has no vote.
       var grouped = new LinkedHashMap<Long, List<Long>>();
       db.query(
-          "SELECT group_id,id FROM jobs.published_openings CROSS JOIN unnest(members) m(member_id)"
-              + " CROSS JOIN LATERAL (SELECT id,posting,date_value,discovery FROM "
-              + Publication.PROJECTION
-              + " WHERE id=m.member_id LIMIT 1) d ORDER BY group_id,CASE WHEN posting IS NOT NULL"
-              + " THEN date_value END DESC NULLS LAST, (discovery AT TIME ZONE"
-              + " 'Asia/Kolkata')::date DESC,id",
+          !order
+              ? "SELECT group_id,id FROM jobs.published_openings CROSS JOIN unnest(members) m(id)"
+              : "SELECT group_id,id FROM jobs.published_openings CROSS JOIN unnest(members)"
+                  + " m(member_id) CROSS JOIN LATERAL (SELECT id,posting,date_value,discovery"
+                  + " FROM "
+                  + Publication.PROJECTION
+                  + " WHERE id=m.member_id LIMIT 1) d ORDER BY group_id,CASE WHEN posting IS NOT"
+                  + " NULL THEN date_value END DESC NULLS LAST, (discovery AT TIME ZONE"
+                  + " 'Asia/Kolkata')::date DESC,id",
           rs -> {
             grouped.computeIfAbsent(rs.getLong(1), ignored -> new ArrayList<>()).add(rs.getLong(2));
           });
@@ -93,8 +107,10 @@ final class OpeningIndex {
         var ids = List.copyOf(group);
         for (long id : ids) next.put(id, ids);
       }
-      current = new Copy(now.plusSeconds(300), stamp, Collections.unmodifiableMap(next));
-      return current.members;
+      var nextCopy = new Copy(now.plusSeconds(300), stamp, Collections.unmodifiableMap(next));
+      if (order) current = nextCopy;
+      browseCopy = nextCopy;
+      return nextCopy.members;
     } catch (DataAccessException failure) {
       clear();
       throw failure;

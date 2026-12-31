@@ -43,9 +43,11 @@ final class MatchingJobsRead {
 
   // A large scan uses one repeatable-read snapshot for the choice, watermark and rows.
   private String rankingView() {
-    return installed() && Boolean.TRUE.equals(read.queryForObject(COMPLETE, Boolean.class))
-        ? READY
-        : VIEW;
+    return readyForScan() ? READY : VIEW;
+  }
+
+  boolean readyForScan() {
+    return installed() && Boolean.TRUE.equals(read.queryForObject(COMPLETE, Boolean.class));
   }
 
   // Short reads may be part of an existing READ COMMITTED transaction. Make
