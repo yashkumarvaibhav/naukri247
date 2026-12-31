@@ -84,6 +84,9 @@ final class OutageCatalog {
   Path directory;
   boolean enabled;
   Copy cached;
+  private Filtered filtered;
+
+  private record Filtered(Fence fence, LocalDate day, Copy copy) {}
 
   private record Fence(long revision, String digest, String days) {}
 
@@ -455,6 +458,12 @@ final class OutageCatalog {
                         OpeningGroups.ids(copy.confirmations().keySet())));
         return visible != null && visible == copy.confirmations().size() ? copy : null;
       }
+      // The verified fence includes the file digest, revision and deadline map.
+      // Keep this lookup after disk integrity and live revision checks, under
+      // the same monitor as the build. Release yesterday's arrays before parsing.
+      if (filtered != null && filtered.fence().equals(fence) && filtered.day().equals(today))
+        return filtered.copy();
+      filtered = null;
       var deadlines = JSON.readTree(fence.days());
       if (!deadlines.isObject()) return null;
       var closed = new HashSet<Long>();
@@ -462,7 +471,10 @@ final class OutageCatalog {
         var day = deadlines.get(Long.toString(id));
         if (day != null && LocalDate.parse(day.asText()).isBefore(today)) closed.add(id);
       }
-      if (closed.isEmpty()) return copy;
+      if (closed.isEmpty()) {
+        filtered = new Filtered(fence, today, copy);
+        return copy;
+      }
       // Never mutate the disk cache. Revalidate and derive every wire variant,
       // including its digest and tracker eligibility, from the surviving rows.
       var root = (tools.jackson.databind.node.ObjectNode) JSON.readTree(copy.payload());
@@ -473,7 +485,8 @@ final class OutageCatalog {
       root.set("jobs", kept);
       root.put("jobCount", kept.size());
       byte[] bytes = JSON.writeValueAsBytes(root);
-      return inspect(bytes, digest(bytes));
+      filtered = new Filtered(fence, today, inspect(bytes, digest(bytes)));
+      return filtered.copy();
     } catch (Exception e) {
       return null;
     }
@@ -492,6 +505,7 @@ final class OutageCatalog {
       String sha = new String(header, 0, HEADER_BYTES - 1, StandardCharsets.US_ASCII);
       if (cached != null && cached.digest().equals(sha))
         return matches(in, cached.payload()) ? cached : null;
+      filtered = null;
       cached = inspect(in.readNBytes(MAX_BYTES + 1), sha);
       return cached;
     }
