@@ -178,6 +178,14 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 					p.PostedAt, p.DateFact = ex.PostedAt, ex.JobFact
 				}
 			}
+			// A partial board never advances rules_version. If the detail
+			// supplied no usable proof, cache the read, never a fabricated fact.
+			if p.HasPlain && p.ListSignature != "" && ex.SourceDate != nil && (p.DateFact == nil || excludedLegacy(p.DateFact)) {
+				switch in.Platform {
+				case platform.JSONLD, platform.Phenom, platform.CareerPage:
+					p.ListSignature += "@date-v" + filter.RulesVersion
+				}
+			}
 			changed, err := s.touchSource(ctx, tx, ex, p, cities, in.Ladder)
 			if err != nil {
 				return ApplyResult{}, err
