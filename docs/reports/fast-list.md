@@ -2,6 +2,32 @@
 
 ## Progress
 
+Release fix `3b7d075bf5f88918506fbbf53342f451d42ea36d`, [run 53011145706, API core 164144209125](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53011145706/job/164144209125).
+All six Actions jobs and all 403 core tests passed, including deadline removal and restoration in both modes,
+a separate missing open ID with a complete flag, the concurrent snapshot,
+grouped windows in both directions and the 20k selective gate.
+
+| 100k ready search | c3353ded ms | 3b7d075b ms |
+| --- | ---: | ---: |
+| All, cold | 1470.130 | 884.397 |
+| synthetic engineer | 1500.924 | 882.648 |
+| repeated apprentice | 1318.066 | 781.208 |
+| Field, experience and type | 1229.578 | 712.858 |
+| missing term | 1318.544 | 761.871 |
+
+The maximum fell 41.1% across these two Ubuntu 26.04 Actions core jobs.
+The unchanged ceiling is 1,500 ms. Ready-off browse refresh and warm median
+went from 1,396.254 / 1,171.059 to 827.678 / 657.550 ms. These are raw
+measurements on separate runners. The ready100k reference also ran faster
+(52.305 vs 33.295 ms), so the change alone cannot be credited with the full drop.
+
+Both publication-confirmation.txt artifacts show 100,000 distinct ready IDs.
+The first used 24 existing fixtures and 99,976 generated jobs, the second
+zero existing and 100,000 generated. The first 2,700 generated jobs become
+repeated apprentices. Synthetic engineer therefore returned 97,276 vs 97,300.
+The combined filters returned 9,757 vs 9,744. All, repeated and empty returned
+98,101 / 801 / 0 in both. Use the fixed-fixture comparison tests for parity.
+
 Diagnostic `1c15ff110901d0f827aa26bb96293f9c391730ef`, [run 53009975262, API core 164137066126](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53009975262/job/164137066126).
 The deadline and missing-ID regression passed. Only the instrumented budget failed
 (1,720 ms including the extra EXPLAIN ANALYZE). The single plan ran in 915.979 ms.
