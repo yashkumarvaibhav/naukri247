@@ -841,7 +841,7 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) (
 				return failBoard(ctx, opt, boardID, b, err)
 			}
 		}
-		if usesListSignatures(b) {
+		if usesListSignatures(b) || b.Platform == platform.ZohoRecruit {
 			signatures, err := opt.Applier.ListExclusions(ctx, boardID)
 			if err != nil {
 				return failBoard(ctx, opt, boardID, b, fmt.Errorf("list exclusions: %w", err))
@@ -1162,7 +1162,8 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		waiting = []string{}
 		waitingFirst(res.Postings, history.waiting)
 	}
-	if limited && opt.budget == nil {
+	bounded := limited || b.Platform == platform.ZohoRecruit
+	if bounded && opt.budget == nil {
 		opt.budget = &detailBudget{}
 	}
 	if limited && opt.recheck == nil {
@@ -1440,7 +1441,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		// the file has the requirements text.
 		wantText := p.NeedsDetail && (opt.Decisions != "" || !seen || info.DescriptionEmpty || isRecheck)
 		if listSignature != "" {
-			wantText = opt.Decisions != "" || !seen || listSignature != baseSig(info.ListSignature) || isRecheck
+			wantText = opt.Decisions != "" || !seen || listSignature != baseSig(info.ListSignature) || isRecheck || b.Platform == platform.ZohoRecruit && info.DescriptionEmpty
 		}
 		// The list signature cannot attest that an old worksite requirement
 		// still applies. Refresh just these conflicting detail-only listings.
@@ -1464,15 +1465,18 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			if revisit && limited && opt.beforePlaceRechecks != nil {
 				opt.beforePlaceRechecks()
 			}
-			if limited && !opt.budget.take(b) {
-				if revisit {
-					// A complete list may still defer details. Leave the mark stale.
-					resolvedPlaces[listSignature] = false
+			if bounded && !opt.budget.take(b) {
+				if b.Platform == platform.ZohoRecruit {
+					res.Truncated = true
+				} else {
+					if revisit {
+						// A complete list may still defer details. Leave the mark stale.
+						resolvedPlaces[listSignature] = false
+					}
+					waiting = append(waiting, p.SourceJobID)
+					continue
 				}
-				waiting = append(waiting, p.SourceJobID)
-				continue
-			}
-			if err := src.Detail(ctx, opt.Client, pb, &p); err != nil {
+			} else if err := src.Detail(ctx, opt.Client, pb, &p); err != nil {
 				if revisit {
 					resolvedPlaces[listSignature] = false
 				}
@@ -1521,7 +1525,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 					// Presence is recorded. Preserve prior scope on a failed refresh.
 					continue
 				}
-				if !seen {
+				if !seen && !(b.Platform == platform.ZohoRecruit && p.DescriptionPlain != "") {
 					if d.NeedsJD {
 						d = filter.Decision{Stage: filter.StageJD, DropReason: "no_description"}
 						dropTech++
@@ -1564,6 +1568,14 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 					}
 				}
 			}
+		}
+		if b.Platform == platform.ZohoRecruit && p.NeedsDetail && wantText {
+			// Never replace an existing body with a teaser or attest its completeness.
+			if seen && !info.DescriptionEmpty || p.DescriptionPlain == "" {
+				continue
+			}
+			hasPlain = true
+			listSignature = ""
 		}
 		if parse.JobType(p.Employment, p.Title, "") == "unknown" && seen && info.JobType != "" && info.JobType != "unknown" {
 			p.Employment = info.JobType
@@ -1684,7 +1696,12 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			} else {
 				row.ListSignature = listSignature
 			}
-			if listed && (plain != "" || ownJSON && confirmedEmptyJSON(p, item.initial, d)) {
+			// A full list body supersedes a prior teaser/detail pair. The old
+			// signature must not validate the next recurrence of that teaser.
+			if b.Platform == platform.ZohoRecruit && !p.NeedsDetail && listSignature == "" && strings.HasPrefix(info.ListSignature, "zoho-") {
+				row.ListSignature = "zoho-full"
+			}
+			if listed && !(b.Platform == platform.ZohoRecruit && p.NeedsDetail) && (plain != "" || ownJSON && confirmedEmptyJSON(p, item.initial, d)) {
 				confirmedPartialIDs = append(confirmedPartialIDs, p.SourceJobID)
 			}
 		}
@@ -2025,7 +2042,7 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine)
 	if b.Platform == platform.CareerPage {
 		src = opt.ownPage(b, sourceHistory{})
 	}
-	if enterpriseBoard(b) {
+	if enterpriseBoard(b) || b.Platform == platform.ZohoRecruit {
 		if opt.budget == nil {
 			opt.budget = &detailBudget{}
 		}
@@ -2146,6 +2163,9 @@ func hasIndianAddress(p platform.Posting) bool {
 }
 
 func verifyPosting(ctx context.Context, c *httpclient.Client, src platform.Source, pb platform.Board, b seed.Board, p platform.Posting) (string, error) {
+	if p.Closed {
+		return "", nil
+	}
 	sitemapRow := p.Title == "" && p.NeedsDetail
 	if !sitemapRow {
 		if !postingPlace(b, p).Keep {

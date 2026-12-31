@@ -158,6 +158,9 @@ func (line *VerifyLine) countSample(ctx context.Context, c *httpclient.Client, s
 	var detailErr error
 	boilerplate := jd.Boilerplate{}
 	for i, p := range res.Postings {
+		if p.Closed {
+			continue
+		}
 		id := strings.TrimSpace(p.SourceJobID)
 		if id == "" {
 			s.flag("missing_id")
