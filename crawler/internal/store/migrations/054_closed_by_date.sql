@@ -33,7 +33,7 @@ BEGIN
     PERFORM set_config('search_path',previous_path,true);
 END $$;
 
--- Only the exporter requests this column. No new API relation, job fields
+-- Only the exporter requests column two. The existing revision stays first. No new API relation, job fields
 -- or access to unpublished IDs. Ordinary revision reads prune the subquery.
 CREATE OR REPLACE VIEW jobs.published_hold_revision WITH (security_barrier=true) AS
 SELECT revision, (SELECT coalesce(jsonb_object_agg(j.id,j.apply_by),'{}'::jsonb)

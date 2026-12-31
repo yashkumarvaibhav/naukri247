@@ -2405,3 +2405,9 @@ assertions failed after midnight IST. Later workflow steps were skipped.
 |---|---|---|
 | LJ-14/15/16, CR-7/9, MA-7 | 052_old_jobs.sql, store/old_jobs.go, publication_hold.go, crawl/run.go, cmd/naukri247/main.go | TestOldJobDays, TestOldJobLifecycle, TestOldJobBoardCorrection, TestCutoverReaders, TestCompanyLadderCost/PostingDateUpgrade |
 | TR-1/4, U-14/15, coverage | web/src/tracker.ts and render.ts, existing private snapshot response | AccountIntegrationTest.trackerKeepsTheSnapshotUntilSixCalendarMonthsFromActualDeletion and browser/tracker.spec.ts. [Operator commands, measurements and screenshots](reports/old-jobs.md) |
+
+## Application closing day · 2026-12-31
+
+| Requirements | Implementation | Verification |
+|---|---|---|
+| EX-30, LJ-1/2/3/9/13/14/15/17, MA-7, TR-1/4 | 054_closed_by_date.sql, OpeningIndex, OutageCatalog, existing 043 matching_current and 051 published_openings | TestClosingMidnight, TestPublicationVisibility, TestPartialBoardClosingEvidence, TestCompanyLadderCost/PostingDateUpgrade, ConfirmationProbe, AccountIntegrationTest, JobsIntegrationTest and MatchingJobsIntegrationTest. [Design, preview, rollback and Actions evidence](reports/closed-by-date.md) |

@@ -331,6 +331,19 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Both representations share the hold fence and have individual response digests.
   Upgrade old data at the next successful export without changing the qualifying refresh timestamp.
 
+- **LJ-17 Application closing day (054).** At each statement, use the calendar day in
+  Asia/Kolkata. An accepted EX-30 `jobs.apply_by` before that day excludes the opening
+  from LJ-1 and the LJ-14 companion before grouping, counting, filtering or paging.
+  Apply this to lists, employer totals, details, shared previews, matching, alerts and
+  the outage catalog. Keep the whole closing day. Null supplies no exclusion. No crawl,
+  sweep or deletion is required. An extension or removal restores the same ID subject to
+  every other gate. Keep the private saved or tracked snapshot as for LJ-16, without
+  starting closure retention. Keep existing EX-30 evidence rules for incomplete reads.
+  For LJ-13 bind the exported deadlines to the private publication fence. Filter each
+  representation and tracker fallback at read time, including after an offline restart.
+  A changed deadline invalidates the fence and group cache. Check pre-054 files against
+  current publication before use and upgrade on export. See [rollout](reports/closed-by-date.md).
+
 - **LJ-16 Posting age (2026-12-31).** Before LJ-15 grouping, exclude each opening whose
   latest defensible posting day is strictly earlier than the India calendar day minus 365.
   Keep day 365. Count only visible siblings. Use LJ-14 accepted evidence, including the
@@ -1193,8 +1206,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
     Keep a JSON-LD job without a deadline when validity precedes posting or exceeds
     the two-year horizon. Unparseable validity remains malformed. Valid past deadlines
     still expire the listing. Version 9 refreshes stored text dates and search copies together.
-    Published matching includes the entire closing day in Asia/Kolkata. Ordinary Browse
-    retains its existing visibility rules. See [coverage and limits](reports/closing-dates.md).
+    All publication, including Browse and matching, includes the entire closing day in
+    Asia/Kolkata and ends at the next midnight (LJ-17). See [coverage and limits](reports/closing-dates.md).
 - **CR-8 Dedup.** Match by board and source ID first. Within a company, another source can match
   by nonempty requisition or normalized apply URL. Lowercase the host, remove fragments, trailing
   slashes, `utm_*`, `gh_src`, `lever-source`, `lever-origin`, `source`, `ref` and `src`. Keep
