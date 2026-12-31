@@ -148,15 +148,24 @@ final class OutageCatalog {
       fixedDelayString = "${naukri247.outage-catalog.poll-delay:PT5M}")
   void refreshScheduled() {
     if (!enabled) return;
+    var progress = new Progress();
     try {
-      if (refresh()) LOG.info("Outage catalog refreshed");
+      if (refresh(progress)) LOG.info("Outage catalog refreshed");
     } catch (Exception e) {
       // SQL/Jackson/filesystem exception messages can include input or paths.
-      LOG.warn("Outage catalog refresh failed");
+      LOG.warn("Outage catalog refresh failed at {}", progress.step);
     }
   }
 
+  private static final class Progress {
+    String step = "file";
+  }
+
   boolean refresh() throws IOException {
+    return refresh(new Progress());
+  }
+
+  private boolean refresh(Progress progress) throws IOException {
     if (!enabled) return false;
     requirePrivateDirectory();
     Path lockPath = directory.resolve("refresh.lock");
@@ -170,8 +179,10 @@ final class OutageCatalog {
         Copy current = latest();
         // The timestamp and every job come from the same committed DB snapshot. A failed query,
         // row validation or transaction ends before a candidate can replace the file.
-        Export export = read.execute(status -> export(current));
+        progress.step = "list";
+        Export export = read.execute(status -> export(current, progress));
         if (export == null) return false;
+        progress.step = "file";
         publish(export);
         return true;
       }
@@ -180,11 +191,13 @@ final class OutageCatalog {
     }
   }
 
-  private Export export(Copy current) {
+  private Export export(Copy current, Progress progress) {
     Instant refreshedAt =
         sql.queryForObject(Jobs.CATALOG_REFRESHED_SQL, (rs, row) -> timestamp(rs, "refreshed_at"));
     long revision = holdRevision();
+    progress.step = "file";
     Fence fence = readFence();
+    progress.step = "list";
     long stamped = fence == null ? -1L : fence.revision();
     // A file written before the fence existed remains usable only while the
     // publication revision is still zero. A later revision withholds it.
@@ -205,19 +218,30 @@ final class OutageCatalog {
     if (refreshedAt.isAfter(Instant.now())) throw new IllegalArgumentException("future refresh");
 
     // Export only on a new revision, with membership from this repeatable-read snapshot.
-    var groups =
-        new OpeningIndex(java.time.Clock.systemUTC(), manager).load(sql, null, null, "", List.of());
+    progress.step = "groups";
+    var groups = exportGroups();
+    progress.step = "closing days";
     // File-local labels never disclose a sibling outside the bounded export.
     var labels = new HashMap<Long, String>();
     String days =
         sql.queryForObject(
             "SELECT closing_days::text FROM jobs.published_hold_revision", String.class);
+    progress.step = "list";
     try (var stream =
         sql.queryForStream(EXPORT_SQL, (rs, row) -> savedJob(rs, groups, labels), MAX_JOBS + 1)) {
       return new Export(
           bounded(stream.iterator(), Instant.now(), refreshedAt, MAX_JOBS, MAX_BYTES),
           revision,
           days);
+    }
+  }
+
+  private OpeningGroups exportGroups() {
+    try {
+      return new OpeningIndex(java.time.Clock.systemUTC(), manager).export(sql);
+    } catch (org.springframework.dao.DataAccessException failure) {
+      LOG.warn("Outage catalog refresh failed at groups, exporting list without groups");
+      return new OpeningGroups();
     }
   }
 

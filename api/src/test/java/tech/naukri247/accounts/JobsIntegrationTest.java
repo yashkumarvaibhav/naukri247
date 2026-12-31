@@ -242,6 +242,39 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void cancelledGroupsStillPublishTheList(@TempDir Path state) throws Exception {
+    Files.setPosixFilePermissions(
+        state, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+    var catalog = new OutageCatalog(dataSource, manager, true, state.toString());
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var sql = c.createStatement()) {
+      sql.execute("ALTER VIEW jobs.published_openings RENAME TO saved_openings");
+      try {
+        sql.execute(
+            """
+            CREATE VIEW jobs.published_openings AS
+            SELECT 9001::bigint AS group_id, ARRAY[9001,9002]::bigint[] AS members
+            FROM pg_sleep(15);
+            GRANT SELECT ON jobs.published_openings TO naukri247_api
+            """);
+        putCatalogRefresh(c, Instant.now().minusSeconds(30), true);
+        long start = System.nanoTime();
+        assertTrue(catalog.refresh());
+        long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        System.out.println("cancelled groups export ms=" + elapsed);
+        assertTrue(elapsed >= 3500 && elapsed < 10000);
+        var copy = new OutageCatalog(dataSource, manager, true, state.toString()).latest();
+        assertTrue(copy.confirmations().containsKey(9001L));
+        assertFalse(new String(copy.payload(), StandardCharsets.UTF_8).contains("openingRank"));
+      } finally {
+        sql.execute("DROP VIEW IF EXISTS jobs.published_openings");
+        sql.execute("ALTER VIEW jobs.saved_openings RENAME TO published_openings");
+        sql.execute("DELETE FROM jobs.crawl_runs WHERE notes='outage-fixture'");
+      }
+    }
+  }
+
+  @Test
   void oneFilteredCopyPerDayFenceAndExport(@TempDir Path state) throws Exception {
     Files.setPosixFilePermissions(
         state, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));

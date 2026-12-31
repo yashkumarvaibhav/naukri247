@@ -2089,6 +2089,19 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       if (query == all) assertEquals(98_101, result.total());
       budgets.add(() -> assertTrue(elapsed < 1500, query + " ms=" + elapsed));
     }
+    // Leave the 200 pairs in the full benchmark below. Time just the triples and large family.
+    String ordered = OpeningIndex.ORDERED;
+    assertTrue(ordered.contains("d AS MATERIALIZED (" + Publication.OPENING_KEYS + ")"));
+    assertTrue(ordered.contains("FROM m JOIN d ON d.id=m.member_id"));
+    assertFalse(ordered.contains("LATERAL"));
+    String subset = ordered.replace("u(member_id)", "u(member_id) WHERE member_id<=102300");
+    long began = System.nanoTime();
+    var ids = db.query(subset, (rs, row) -> rs.getLong(2));
+    double millis = (System.nanoTime() - began) / 1e6;
+    System.out.println("ordered 2300 members ms=" + millis);
+    assertEquals(2300, ids.size());
+    assertEquals(2300, new HashSet<>(ids).size());
+    budgets.add(() -> assertTrue(millis < 4000, "ordered ms=" + millis));
     var timing = SearchTiming.measure(db, "same-openings");
     for (String mode : List.of("single", "group", "browse", "on", "off")) {
       matchingRead.configureReady(mode.equals("on") ? "on" : "off");

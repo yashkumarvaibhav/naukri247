@@ -12,6 +12,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** One immutable public ID index per API. Never cache account eligibility or tracker state. */
 final class OpeningIndex {
+  static final String ORDERED =
+      "WITH m AS MATERIALIZED (SELECT group_id,member_id FROM jobs.published_openings"
+          + " CROSS JOIN unnest(members) u(member_id)), d AS MATERIALIZED ("
+          + Publication.OPENING_KEYS
+          + ") SELECT group_id,id FROM m JOIN d ON d.id=m.member_id ORDER BY group_id,"
+          + "CASE WHEN posting IS NOT NULL THEN date_value END DESC NULLS LAST,"
+          + " (discovery AT TIME ZONE 'Asia/Kolkata')::date DESC,id";
+
   private record Stamp(Instant refresh, long revision) {}
 
   private record Copy(Instant until, Stamp refresh, Map<Long, List<Long>> members) {}
@@ -42,13 +50,23 @@ final class OpeningIndex {
     }
   }
 
+  OpeningGroups export(JdbcTemplate db) {
+    return nested.execute(
+        status -> {
+          // Roll back even on success to restore the outer statement timeout.
+          status.setRollbackOnly();
+          db.execute("SET LOCAL statement_timeout = '4s'");
+          return select(db, null, null, "", List.of());
+        });
+  }
+
   OpeningGroups ranked(JdbcTemplate db, long user) {
     return load(db, user, null, "", List.of());
   }
 
   OpeningGroups load(JdbcTemplate db, Long user, Long detail, String where, List<Object> args) {
     try {
-      // A failed optional query must not abort the digest or saved export transaction.
+      // A failed optional query must not abort the digest transaction.
       if (TransactionSynchronizationManager.isActualTransactionActive())
         return nested.execute(status -> select(db, user, detail, where, args));
       return select(db, user, detail, where, args);
@@ -95,13 +113,7 @@ final class OpeningIndex {
       db.query(
           !order
               ? "SELECT group_id,id FROM jobs.published_openings CROSS JOIN unnest(members) m(id)"
-              : "SELECT group_id,id FROM jobs.published_openings CROSS JOIN unnest(members)"
-                  + " m(member_id) CROSS JOIN LATERAL (SELECT id,posting,date_value,discovery"
-                  + " FROM "
-                  + Publication.PROJECTION
-                  + " WHERE id=m.member_id LIMIT 1) d ORDER BY group_id,CASE WHEN posting IS NOT"
-                  + " NULL THEN date_value END DESC NULLS LAST, (discovery AT TIME ZONE"
-                  + " 'Asia/Kolkata')::date DESC,id",
+              : ORDERED,
           rs -> {
             grouped.computeIfAbsent(rs.getLong(1), ignored -> new ArrayList<>()).add(rs.getLong(2));
           });
