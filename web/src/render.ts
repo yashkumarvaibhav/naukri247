@@ -573,7 +573,7 @@ const ICON_FILTER = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" str
 const ICON_BACK = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m14 5-7 7 7 7"/></svg>';
 const ICON_EXPAND = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M14 4h6v6m0-6-6 6M10 20H4v-6m0 6 6-6"/></svg>';
 
-function jobPanelHead(job: PreviewJob | null, back: string, origin: string, apply: string): string {
+function jobPanelHead(job: PreviewJob | null, back: string, origin: string, apply: string, hint = ""): string {
   const company = job?.company ?? "";
   const initials = company.trim().split(/\s+/u).slice(0, 2).map((part) => Array.from(part)[0] ?? "").join("").toUpperCase();
   const pending = job === null;
@@ -597,6 +597,7 @@ function jobPanelHead(job: PreviewJob | null, back: string, origin: string, appl
         <div class="job-heading-copy"><p class="company">${escapeHtml(company)}</p><p class="meta" data-job-location>${job && job.locations.length ? escapeHtml(locationLabel(job)) : ""}</p></div>
         ${pending ? '<span class="job-apply-placeholder" aria-hidden="true"></span>' : apply}
       </div>
+      ${hint}
       <h1 tabindex="-1" id="job-panel-title">${escapeHtml(job?.title ?? "")}</h1>
       ${job ? lastCheckedNote(job) : ""}
     </div>
@@ -610,8 +611,9 @@ function openingLinks(job: PreviewJob, offset: number): string {
   const items = job.openings.map((item, index) => {
     const url = employerApplyUrl(item.applyUrl);
     const label = "Opening " + formatCount(offset + index + 1);
+    const destination = item.careersPage ? " · Careers page" : "";
     const link = url
-      ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" aria-label="Apply for ${label.toLowerCase()} (opens in a new tab)">${label} ↗</a>`
+      ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" aria-label="Apply for ${label.toLowerCase()}${destination} (opens in a new tab)">${label}${destination} ↗</a>`
       : `<span>${label} · Link unavailable</span>`;
     return `<li data-opening="${escapeHtml(item.id)}">${link}<span class="meta">${publicationHtml(displayPublication(item))}</span></li>`;
   }).join("");
@@ -624,9 +626,13 @@ function openingLinks(job: PreviewJob, offset: number): string {
 
 export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: string, savedAt: string | null = null, partial = false, openingOffset = 0): string {
   const apply = employerApplyUrl(job.applyUrl);
+  const place = job.locations.length === 1 ? " in " + escapeHtml(locationLabel(job)) : "";
+  const hint = apply && job.careersPage
+    ? `<p class="meta" id="apply-hint">Opens the careers page of ${escapeHtml(job.company)}. Look there for "${escapeHtml(job.title)}"${place}.</p>`
+    : "";
   const applyBlock = apply === null
     ? `<p class="apply-missing">This preview doesn't have a verified employer link for this job.</p>`
-    : `<a class="btn primary" href="${escapeHtml(apply)}" target="_blank" rel="noopener noreferrer" aria-label="Apply on the company site (opens in a new tab)">Apply</a>`;
+    : `<a class="btn primary" href="${escapeHtml(apply)}" target="_blank" rel="noopener noreferrer" aria-label="Apply on the company site (opens in a new tab)"${hint ? ' aria-describedby="apply-hint"' : ""}>Apply</a>`;
   const type = job.jobType === undefined || job.jobType === "not-stated" ? "" : `<div><dt>Job type</dt><dd>${escapeHtml(jobTypeLabel(job.jobType))}</dd></div>`;
   const workMode = "workMode" in job ? job.workMode : null;
   const work = workMode === "remote" ? "Remote" : workMode === "hybrid" ? "Hybrid" : workMode === "onsite" ? "On-site" : "";
@@ -645,7 +651,7 @@ export function renderJobPanel(job: PreviewJob | LiveJob, back: string, origin: 
   }
   const saved = savedAt === null ? "" : `<p class="notice" role="status">${escapeHtml(savedNotice(savedAt, Date.now(), partial))}</p>`;
   return `<aside id="job-panel" class="job-panel" role="dialog" aria-modal="false" aria-labelledby="job-panel-title" tabindex="-1" data-job-id="${escapeHtml(job.id)}"${job.openingIds ? ` data-opening-ids="${escapeHtml(job.openingIds.join(" "))}"` : ""} data-document-title="${escapeHtml(jobDocumentTitle(job))}">
-    ${jobPanelHead(job, back, origin, applyBlock)}
+    ${jobPanelHead(job, back, origin, applyBlock, hint)}
     <div class="job-panel-scroll">
       ${saved}
       <section class="job-tracker" data-job-tracker aria-label="Job actions">

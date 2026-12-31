@@ -204,11 +204,13 @@ export function parseLiveJob(value: unknown): LiveJob | null {
     if (!isRecord(item) || !isCatalogId(item.id) || typeof item.applyUrl !== "string") return [];
     const time = validPostingTime(item.postedAt) ? item.postedAt : null;
     const publication = validPublication(item.publication, time) ? item.publication : undefined;
-    return [{ id: item.id, applyUrl: item.applyUrl.slice(0, 2000), publication, postedAt: publication ? time : null }];
+    return [{ id: item.id, applyUrl: item.applyUrl.slice(0, 2000),
+      ...(item.careersPage === true ? { careersPage: true } : {}), publication, postedAt: publication ? time : null }];
   }) : [];
   const description = typeof value.description === "string" ? value.description.slice(0, 20_000) : "";
   return {
     ...card,
+    ...(value.careersPage === true ? { careersPage: true } : {}),
     ...(openings.length ? { openings } : {}),
     ...(Array.isArray(value.openingIds) && value.openingIds.length === card.openingCount &&
         value.openingIds.every(isCatalogId) && value.openingIds.includes(card.id)

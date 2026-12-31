@@ -21,6 +21,7 @@ export interface PreviewJob {
   company: string;
   domains: Domain[];
   applyUrl: string;
+  careersPage?: boolean;
   postedAt: string | null;
   publication?: import("./publication.ts").Publication;
   locations: string[];
@@ -31,7 +32,7 @@ export interface PreviewJob {
   openingRank?: number;
   openingCount?: number;
   openingIds?: string[];
-  openings?: Pick<PreviewJob, "id" | "applyUrl" | "publication" | "postedAt">[];
+  openings?: Pick<PreviewJob, "id" | "applyUrl" | "careersPage" | "publication" | "postedAt">[];
   /** These fields come from the signed-in live API. */
   jobType?: JobType;
   fresherFriendly?: boolean;

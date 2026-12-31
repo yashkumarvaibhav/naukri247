@@ -923,6 +923,8 @@ html[data-theme="light"] { --level-text:var(--accent); }
 .job-company-row .meta { margin:3px 0 0; font-family:inherit; font-size:13px; overflow-wrap:anywhere; }
 .job-company-row .meta:empty { display:none; }
 .job-company-row .company { margin:0; }
+#apply-hint { margin:6px 0 0; font:inherit; font-size:13px; line-height:1.4; overflow-wrap:anywhere; }
+.job-panel-head:has(#apply-hint) { max-height:60dvh; overflow-y:auto; }
 .job-company-row .apply-missing { align-self:center; flex:0 0 min(140px,33%); font-size:11px; line-height:1.25; }
 .job-company-row .btn.primary { min-width:74px; border-radius:9px; }
 .job-apply-placeholder { flex-basis:74px; }
