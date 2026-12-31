@@ -56,6 +56,7 @@ func runBackfillLastChecked(args []string) int {
 
 func runBackfillCities(args []string) int {
 	fs := flag.NewFlagSet("backfill-cities", flag.ContinueOnError)
+	countries := fs.Bool("preview-countries", false, "count possible country corrections without writing")
 	apply := fs.Bool("apply", false, "write city names and search identifiers")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
 		return 2
@@ -66,7 +67,15 @@ func runBackfillCities(args []string) int {
 		return 1
 	}
 	defer st.Close()
-	counts, err := st.BackfillCities(context.Background(), *apply)
+	var counts map[string]int
+	if *countries {
+		if *apply {
+			return 2
+		}
+		counts, err = st.PreviewCountries(context.Background())
+	} else {
+		counts, err = st.BackfillCities(context.Background(), *apply)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
