@@ -569,7 +569,6 @@ func cutSkipHeader(s, title string) (int, bool) {
 		return startEnd + m[1], true
 	}
 	if veto := firstProtectedOffsetLower(s[startEnd:limit], low); veto >= 0 {
-		limit = startEnd + veto
 		low = low[:veto]
 	}
 	for _, m := range bareSearchRe.FindAllIndex(low, -1) {
