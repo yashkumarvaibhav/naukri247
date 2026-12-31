@@ -548,7 +548,18 @@ public class Jobs {
             "job_type NOT IN ('full-time','internship','contract','part-time','apprenticeship')");
       where.append(" AND (").append(String.join(" OR ", parts)).append(")");
     }
-    var groups = a.openings.browse(read);
+    // The catalog and hold stamps can stay unchanged across a group split.
+    // Read 051 inside the page statement, including on the fallback path.
+    boolean groups =
+        Boolean.TRUE.equals(
+            read.queryForObject(
+                """
+                SELECT count(*)=2 FROM pg_attribute
+                WHERE attrelid=to_regclass('jobs.published_openings')
+                  AND attname IN ('members','group_id') AND NOT attisdropped
+                  AND has_column_privilege(current_user,attrelid,attnum,'SELECT')
+                """,
+                Boolean.class));
     String scope = a.crypto.mac("browse:" + where + ":" + Profiles.JSON.writeValueAsString(args));
     var seen =
         history(
@@ -583,7 +594,7 @@ public class Jobs {
       Query q,
       String where,
       List<Object> args,
-      Map<Long, List<Long>> groups,
+      boolean groups,
       String scope,
       Set<Long> seen,
       boolean prepared) {
@@ -594,8 +605,10 @@ public class Jobs {
                 + where
             : matches(matching.getObject().readyForScan(), q, where, args);
     args.add(user);
-    args.add(OpeningGroups.ids(groups.keySet()));
-    args.add(OpeningGroups.ids(groups.values().stream().map(List::getFirst).toList()));
+    String membership =
+        groups
+            ? "SELECT group_id AS family,unnest(members) AS id FROM jobs.published_openings"
+            : "SELECT NULL::bigint AS family,NULL::bigint AS id WHERE false";
     args.add(OpeningGroups.ids(seen));
     String keyset = "", order = Publication.ORDER;
     Cursor cursor = q.after() != null ? q.after() : q.before();
@@ -610,21 +623,17 @@ public class Jobs {
     // Compute keys independently, then use equality on both views only for the window.
     // Anchor on the count so even an exhausted cursor returns the unpaged total.
     String cards =
-        prepared
-            ? " CROSS JOIN LATERAL (SELECT "
-                + COLUMNS.substring("id,".length())
-                + " FROM jobs.published_browse_order WHERE id=page.id LIMIT 1) job"
-            : """
-            CROSS JOIN LATERAL (
-              SELECT title,company,domains,locations,experience_min,experience_max,job_type,
-                     fresher_friendly,fresher_reason,last_checked_at,fresher_tier
-              FROM jobs.published_jobs WHERE id=page.id LIMIT 1
-            ) job
-            CROSS JOIN LATERAL (
-              SELECT %s FROM %s WHERE id=page.id LIMIT 1
-            ) evidence
-            """
-                .formatted(Publication.COLUMNS, Publication.PROJECTION);
+        """
+        CROSS JOIN LATERAL (
+          SELECT title,company,domains,locations,experience_min,experience_max,job_type,
+                 fresher_friendly,fresher_reason,last_checked_at,fresher_tier
+          FROM jobs.published_jobs WHERE id=page.id LIMIT 1
+        ) job
+        CROSS JOIN LATERAL (
+          SELECT %s FROM %s WHERE id=page.id LIMIT 1
+        ) evidence
+        """
+            .formatted(Publication.COLUMNS, Publication.PROJECTION);
     String sql =
         """
         WITH %s matches AS MATERIALIZED (
@@ -633,7 +642,7 @@ public class Jobs {
           SELECT array_agg(id ORDER BY EXISTS (
             SELECT FROM app.applications a WHERE a.user_id=? AND a.job_id=m.id
           ) DESC,verified DESC NULLS LAST,discovered DESC,id) AS members
-          FROM matches m JOIN unnest(?::bigint[],?::bigint[]) g(id,family) USING(id)
+          FROM matches m JOIN (%s) g USING(id)
           GROUP BY family HAVING count(*)>1
         ), omitted AS MATERIALIZED (
           SELECT unnest(members[2:]) AS id FROM families
@@ -642,7 +651,7 @@ public class Jobs {
           WHERE id NOT IN (SELECT id FROM omitted)
             AND id NOT IN (SELECT unnest(?::bigint[]))%s%s LIMIT %d
         )
-        SELECT total,excluded,page.*,members,job.*%s
+        SELECT total,excluded,page.*,members,job.*,evidence.*
         FROM (SELECT count(*) AS total,(SELECT count(*) FROM omitted) AS excluded FROM matches) counts
         LEFT JOIN (
           page LEFT JOIN families ON members[1]=page.id
@@ -652,10 +661,10 @@ public class Jobs {
             .formatted(
                 prepared ? "" : "keys AS MATERIALIZED (" + Publication.BROWSE_KEYS + "),",
                 matches,
+                membership,
                 keyset,
                 order,
                 PAGE + 1,
-                prepared ? "" : ",evidence.*",
                 cards,
                 prepared ? " WHERE (SELECT complete FROM jobs.published_browse_status)" : "",
                 order);
@@ -664,8 +673,7 @@ public class Jobs {
         rs -> {
           var rows = new ArrayList<Row>();
           var siblings = new HashMap<Long, List<Long>>();
-          // Even an empty page has a counts row. No row means midnight passed
-          // between the probe and this statement. Retry with the ordinary SQL.
+          // Even an empty page has a counts row. Recheck availability in the page statement.
           if (!rs.next()) return null;
           long total, excluded;
           do {

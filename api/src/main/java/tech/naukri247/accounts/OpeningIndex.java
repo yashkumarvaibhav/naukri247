@@ -25,7 +25,6 @@ final class OpeningIndex {
   private record Copy(Instant until, Stamp refresh, Map<Long, List<Long>> members) {}
 
   private volatile Copy current;
-  private volatile Copy browseCopy;
   private final AtomicBoolean loading = new AtomicBoolean();
   private final Clock clock;
   private final TransactionTemplate nested;
@@ -37,17 +36,7 @@ final class OpeningIndex {
   }
 
   void clear() {
-    current = browseCopy = null;
-  }
-
-  // Browse already computes publication keys. Share only the public families and
-  // let that same statement order their eligible members, even on a cold start.
-  Map<Long, List<Long>> browse(JdbcTemplate db) {
-    try {
-      return nested.execute(status -> index(db, false));
-    } catch (DataAccessException failure) {
-      return Map.of();
-    }
+    current = null;
   }
 
   OpeningGroups export(JdbcTemplate db) {
@@ -77,16 +66,16 @@ final class OpeningIndex {
 
   private OpeningGroups select(
       JdbcTemplate db, Long user, Long detail, String where, List<Object> args) {
-    var members = index(db, true);
+    var members = index(db);
     if (detail != null && !members.containsKey(detail)) return new OpeningGroups();
     return OpeningGroups.select(db, members, user, detail, where, args);
   }
 
-  private Map<Long, List<Long>> index(JdbcTemplate db, boolean order) {
-    var previous = order ? current : browseCopy;
+  private Map<Long, List<Long>> index(JdbcTemplate db) {
+    var previous = current;
     if (!loading.compareAndSet(false, true)) return previous == null ? Map.of() : previous.members;
     try {
-      previous = order ? current : browseCopy;
+      previous = current;
       var now = clock.instant();
       var stamp =
           db.queryForObject(
@@ -111,9 +100,7 @@ final class OpeningIndex {
       // a UTC conversion. Within a day, time of day has no vote.
       var grouped = new LinkedHashMap<Long, List<Long>>();
       db.query(
-          !order
-              ? "SELECT group_id,id FROM jobs.published_openings CROSS JOIN unnest(members) m(id)"
-              : ORDERED,
+          ORDERED,
           rs -> {
             grouped.computeIfAbsent(rs.getLong(1), ignored -> new ArrayList<>()).add(rs.getLong(2));
           });
@@ -123,8 +110,7 @@ final class OpeningIndex {
         for (long id : ids) next.put(id, ids);
       }
       var nextCopy = new Copy(now.plusSeconds(300), stamp, Collections.unmodifiableMap(next));
-      if (order) current = nextCopy;
-      browseCopy = nextCopy;
+      current = nextCopy;
       return nextCopy.members;
     } catch (DataAccessException failure) {
       clear();

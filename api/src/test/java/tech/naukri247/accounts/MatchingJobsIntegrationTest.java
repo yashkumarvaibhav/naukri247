@@ -264,7 +264,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       gate.open();
       assertEquals(3, first.get().get("openingCount"));
       assertEquals(1, apprentices(person, null).total());
-      assertEquals(1, gate.seen());
+      assertEquals(2, gate.seen());
     } finally {
       crawlerSql("DELETE FROM jobs.crawl_runs WHERE notes='openings-refresh'");
     }
@@ -2140,7 +2140,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
             }
           }
           times.add((System.nanoTime() - start) / 1e6);
-          assertEquals(1, reads.seen());
+          assertEquals(mode.equals("browse") ? i + 1 : 1, reads.seen());
         }
       }
       var sorted = times.stream().skip(1).sorted().toList();
