@@ -23,6 +23,8 @@ type Remote struct {
 	wait                       func(context.Context, time.Duration) bool
 }
 
+// NewRemote uses the operator-supplied endpoint. For production, configure
+// the Modal deployment in the European Union named in the privacy notice.
 func NewRemote(base, dir string, limit int) (*Remote, error) {
 	u, err := url.Parse(base)
 	key, secret := os.Getenv("NAUKRI247_JUDGE_MODAL_KEY"), os.Getenv("NAUKRI247_JUDGE_MODAL_SECRET")

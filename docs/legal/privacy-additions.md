@@ -10,7 +10,7 @@ of today's notice stays as it is):
 
 **What changed**
 **2027-01-01**
-- The check of Strong matches now runs at Modal, a cloud company, in a data centre in India, instead of on our shared server. The facts it gets are the same as before.
+- The check of Strong matches now runs at Modal, a cloud company, in a data centre in the European Union, instead of on our shared server in India. The facts it gets are the same as before.
 
 **2026-12-25**
 - A small AI model double-checks your Strong matches. It gets your skills, target roles, work preferences and the years and places you search for, never your name, contact details, employers, colleges or resume.
@@ -39,7 +39,7 @@ We rank jobs with a fixed formula. A small AI model then reads the jobs that the
 
 The model can only move a job from Strong to Good. It never hides a job, never changes your profile, and no employer sees its result. It can be wrong, so read the post yourself.
 
-It runs on computers of Modal, a US cloud company, in a data centre in India. The facts go there under a random key, without your name, username, email, phone, links, employers, colleges, notes or resume. Modal does not store them, and nothing about you stays there after each check. We keep the result with your account and delete it when those facts change or when you delete your account. We don't use your data to train the model.
+It runs on computers of Modal, a US cloud company, in a data centre in the European Union. The facts go there under a random key, without your name, username, email, phone, links, employers, colleges, notes or resume. Modal does not store them, and nothing about you stays there after each check. We keep the result with your account and delete it when those facts change or when you delete your account. We don't use your data to train the model.
 
 **Your rights and choices**
 - See your data: your saved profile and settings are always on the site. Write to us for a summary of what we hold

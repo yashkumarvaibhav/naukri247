@@ -60,7 +60,7 @@ export const PRIVACY_ADDITIONS = `
   <h2>What changed</h2>
   <p><strong>2027-01-01</strong></p>
   <ul>
-  <li>The check of Strong matches now runs at Modal, a cloud company, in a data centre in India, instead of on our shared server. The facts it gets are the same as before.</li>
+  <li>The check of Strong matches now runs at Modal, a cloud company, in a data centre in the European Union, instead of on our shared server in India. The facts it gets are the same as before.</li>
   </ul>
   <p><strong>2026-12-25</strong></p>
   <ul>
@@ -86,7 +86,7 @@ export const PRIVACY_ADDITIONS = `
   <h2>How we double-check Strong matches</h2>
   <p>We rank jobs with a fixed formula. A small AI model then reads the jobs that the formula calls a Strong match and compares each post with these facts from your profile and search: your skills, target roles, the years and cities you search for, work mode, and whether you want remote work or would relocate.</p>
   <p>The model can only move a job from Strong to Good. It never hides a job, never changes your profile, and no employer sees its result. It can be wrong, so read the post yourself.</p>
-  <p>It runs on computers of Modal, a US cloud company, in a data centre in India. The facts go there under a random key, without your name, username, email, phone, links, employers, colleges, notes or resume. Modal does not store them, and nothing about you stays there after each check. We keep the result with your account and delete it when those facts change or when you delete your account. We don't use your data to train the model.</p>
+  <p>It runs on computers of Modal, a US cloud company, in a data centre in the European Union. The facts go there under a random key, without your name, username, email, phone, links, employers, colleges, notes or resume. Modal does not store them, and nothing about you stays there after each check. We keep the result with your account and delete it when those facts change or when you delete your account. We don't use your data to train the model.</p>
   <h2>Your rights and choices</h2>
   <ul>
   <li>See your data: your saved profile and settings are always on the site. Write to us for a summary of what we hold and who processed it for us.</li>

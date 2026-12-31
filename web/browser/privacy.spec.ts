@@ -21,6 +21,8 @@ test("privacy is public during API outages and linked from the footer", async ({
   await expect(page.locator("article")).toContainText("a private copy in Cloudflare R2 in Asia-Pacific only when private storage is configured");
   await expect(page.locator("article")).toContainText("Updated 2027-01-01");
   await expect(page.locator("article")).toContainText("How we double-check Strong matches");
+  await expect(page.locator("article")).toContainText("It runs on computers of Modal, a US cloud company, in a data centre in the European Union. The facts go there under a random key,");
+  await expect(page.locator(".legal-additions li").first()).toHaveText("The check of Strong matches now runs at Modal, a cloud company, in a data centre in the European Union, instead of on our shared server in India. The facts it gets are the same as before.");
   await expect(page.locator("article")).toContainText("Modal gets only the facts named in “How we double-check Strong matches”, under a random key, and nothing else from your account.");
   await expect(page.locator("article")).not.toContainText("never goes to our shared crawl server");
   await expect(page.locator("article")).toContainText("The site owner can view your saved profile, including your contact details, to run this pilot: answering support requests, checking safety and abuse, and checking job matches. Staff can't see it, every view is logged, and we never sell or share it.");

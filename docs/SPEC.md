@@ -24,7 +24,7 @@ Everything runs on free tiers.
 
 | Part | Where | Notes |
 |---|---|---|
-| Crawler (public jobs, plus the limited MA-15 projection for match-judge only) | Crawler server, with optional MA-15 inference at Modal in India | Outbound only. May disappear any time: nothing user-facing depends on it. |
+| Crawler (public jobs, plus the limited MA-15 projection for match-judge only) | Crawler server, with optional MA-15 inference at Modal in the European Union | Outbound only. May disappear any time: nothing user-facing depends on it. |
 | Database | Azure Database for PostgreSQL 18, free tier (B1ms: 1 vCore, 2 GB RAM, 32 GB) | Region East Asia (Hong Kong). D-061 (2026-11-06): launch from here; no India move before launch (revisited only if a free Oracle Hyderabad server lands; DPDP cross-border rules re-checked at the launch gate). See QUESTIONS Q-01. |
 | API — Spring Boot (accounts, profile, resume parsing, matching, tracker) | Azure free Arm VM (B2pts v2, 2 vCPU, 1 GB) behind a Cloudflare Tunnel — proposed, QUESTIONS Q-02 | No open web ports. |
 | Website | Cloudflare Workers + static assets on `naukri247.tech` | Job data is gated by live API session validation; generic landing remains available during auth outages. |
@@ -2062,9 +2062,10 @@ account list, no catalog row, no write action and no new cookie.
   skills or places, free text, names, contacts, links, employers, colleges, resumes or account
   identifiers. Keep the random per-person, per-facts key mapping in app only. Erase evicted keys
   and their work transactionally. Erase all keys and work on profile or saved-default
-  changes and account deletion. Pass only
-  projected facts and public posting fields over stdin. No credentials, external network,
-  prompt files or input logging. Never include judge rows in a public job export.
+  changes and account deletion. Pass only projected facts and public posting fields
+  to the model. Local inference uses stdin without credentials or external network access.
+  Remote inference uses the MA-15 HTTPS endpoint at Modal in the European Union.
+  No prompt files or input logging. Never include judge rows in a public job export.
 - **SE-2** Secrets only in env files / platform secrets; never in git or logs.
 - **SE-3** India DPDP Act: consent notice at sign-up, privacy page, deletion (AU-10), breach plan, before launch; Terms page, grievance officer and recorded sign-up consent (D-174, UX-SPEC U-21, `docs/legal/`)
   (main duties from 2027-05-13).

@@ -4,6 +4,12 @@
 
 ### Remote judge on task/judge-remote
 
+The remote judge runs at Modal in the European Union. In the owner's 2026-12-31
+measurements, neither India nor the broader Asia region had a GPU available within
+ten minutes. The EU provided one within one minute. Of 389 synthetic matches, 388
+stayed on the same side of the Strong-to-Good threshold as before. These figures
+measure agreement with the previous decisions, not accuracy against human labels.
+
 Based on 25c87cb8. Tests first, then the HTTPS backend and command selection. Push together with
 `git push -u origin task/judge-remote`. Check the exact pushed commit with
 `gh run list --commit "$(git rev-parse HEAD)"` and `gh run view RUN_ID`. Actions results follow
@@ -11,7 +17,7 @@ in the handoff so that the verified commit remains the tip. No local builds, tes
 
 On the crawler with its normal database environment, set NAUKRI247_JUDGE_MODAL_KEY and
 NAUKRI247_JUDGE_MODAL_SECRET through the private environment. Set JUDGE_BASE_URL to the
-operator-provided HTTPS base without /grade. Run
+EU deployment’s HTTPS base without /grade. Run
 
 ```sh
 naukri247 match-judge --url "$JUDGE_BASE_URL" --state "$HOME/.local/state/naukri247-judge" --daily-runs 12
@@ -34,7 +40,7 @@ Consent.pending checks only terms_version. Existing users are not prompted again
 date change. Consent.complete checks both dates for a new signup, so a flow spanning the change
 may need restarting. The provisional 2027-01-01 date is shared by the web notice and API consent
 record. Reconcile both and the fixtures if release moves. Operator verification of the endpoint,
-region, retention, credentials and live behavior remains open. No real requests sent.
+retention, credentials and live behavior remains open. No real requests sent.
 
 ### Original implementation
 
