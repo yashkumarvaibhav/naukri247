@@ -45,7 +45,9 @@ final class OpeningGroups {
         published = " JOIN published_jobs ON published_jobs.id=m.member_id";
       } else {
         published =
-            " CROSS JOIN LATERAL (SELECT " + source + " WHERE id=m.member_id LIMIT 1) published_jobs";
+            " CROSS JOIN LATERAL (SELECT "
+                + source
+                + " WHERE id=m.member_id LIMIT 1) published_jobs";
       }
     }
     String sql =
