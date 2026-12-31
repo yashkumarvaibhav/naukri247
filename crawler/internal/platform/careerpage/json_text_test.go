@@ -164,3 +164,14 @@ func TestJSONEmptyAdWithCompanyNotes(t *testing.T) {
 		t.Fatal("accepted company notes alone")
 	}
 }
+
+func TestJSONRepeatedDetail(t *testing.T) {
+	const list = `[{"id":"1","title":"Software Engineer","location":"Pune","department":"IT"},{"id":"2","title":"Cloud Architect","location":"Delhi","department":"IT"}]`
+	const base = "https://lilac.example/api/jobs/"
+	got := textList(t, list, map[string]string{base + "1": `{"id":"1","description":"Our team has great experience."}`, base + "2": `{"id":"2","description":"Our team has great experience."}`})
+	for _, p := range got {
+		if p.DescriptionPlain != "" {
+			t.Fatal("accepted generic detail")
+		}
+	}
+}

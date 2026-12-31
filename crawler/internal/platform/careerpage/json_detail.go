@@ -70,6 +70,14 @@ func (s Source) enrichJSON(ctx context.Context, b platform.Board, out *platform.
 		targets[i] = targetFor(b, p, records[p.SourceJobID])
 		uses[targets[i].address]++
 	}
+	// A template may echo each requested ID but serve the same company
+	// paragraph for distinct roles. Withhold both copies in that case.
+	type result struct {
+		index                int
+		raw, plain, sig, key string
+	}
+	var proved []result
+	owners := map[string]string{}
 	attempts := 0
 	for _, i := range s.requestOrder(out.Postings) {
 		p, t := &out.Postings[i], targets[i]
@@ -95,8 +103,8 @@ func (s Source) enrichJSON(ctx context.Context, b platform.Board, out *platform.
 		if err != nil {
 			continue
 		}
-		raw, proved := t.readText(body, *p, f)
-		if !proved {
+		raw, valid := t.readText(body, *p, f)
+		if !valid {
 			continue
 		}
 		plain := htmltext.ToText(raw)
@@ -106,8 +114,21 @@ func (s Source) enrichJSON(ctx context.Context, b platform.Board, out *platform.
 			}
 			continue
 		}
-		p.DescriptionHTML, p.DescriptionPlain, p.ScopedDates = raw, plain, true
-		p.ListSignature = sig
+		key := digest(clean(plain))
+		if title, seen := owners[key]; seen && title != p.Title {
+			owners[key] = ""
+		} else {
+			owners[key] = p.Title
+		}
+		proved = append(proved, result{i, raw, plain, sig, key})
+	}
+	for _, r := range proved {
+		if owners[r.key] == "" {
+			continue
+		}
+		p := &out.Postings[r.index]
+		p.DescriptionHTML, p.DescriptionPlain, p.ScopedDates = r.raw, r.plain, true
+		p.ListSignature = r.sig
 	}
 	return nil
 }
@@ -130,11 +151,14 @@ func (t textTarget) readText(body []byte, p platform.Posting, list fields) (stri
 	}
 	for _, k := range []string{"data", "job", "posting"} {
 		if inner, ok := m[k].(map[string]any); ok {
+			if collection(m) {
+				return "", false
+			}
 			m = inner
 		}
 	}
 	f := keys(m)
-	if len(f) != len(m) || !sameRecord(list, f, p) {
+	if collection(m) || len(f) != len(m) || !sameRecord(list, f, p) {
 		return "", false
 	}
 	// A missing body field is not proof of an empty ad.
@@ -154,6 +178,19 @@ func (t textTarget) readText(body []byte, p platform.Posting, list fields) (stri
 	return "", false
 }
 
+// A matching ID in the response envelope must never authorize list copy.
+func collection(m map[string]any) bool {
+	for k, v := range m {
+		switch fieldName(k) {
+		case "jobs", "postings", "positions", "vacancies", "openings", "results", "items", "data":
+			if _, ok := v.([]any); ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func sameRecord(list, detail fields, p platform.Posting) bool {
 	matched := false
 	for _, k := range []string{"id", "jobid", "postingid", "uuid", "jobcode", "code", "requisitionid", "slug", "jobslug"} {
@@ -164,7 +201,11 @@ func sameRecord(list, detail fields, p platform.Posting) bool {
 		if a != b {
 			return false
 		}
-		matched = true
+		// A slug can be shared across offices. It can veto a mismatch,
+		// but it cannot substitute for an employer-issued ID.
+		if k != "slug" && k != "jobslug" {
+			matched = true
+		}
 	}
 	if matched {
 		return true
@@ -199,7 +240,7 @@ func pageText(body []byte, p platform.Posting) (string, bool) {
 				place = false
 				continue
 			}
-			if title && section == nil && !duties.MatchString(text) {
+			if title && !duties.MatchString(text) {
 				return "", false
 			}
 			if title && place && duties.MatchString(text) && len(text) < 70 {

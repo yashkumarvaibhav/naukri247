@@ -10,7 +10,7 @@ import (
 
 // Look only in the selected job, after membership, identity, geography
 // and date evidence have been decided. Never walk arbitrary child objects.
-var nonBody = regexp.MustCompile(`company|organisation|organization|employer|about|brand|benefit|policy|privacy|disclaimer|equalopportunity|setting|config|application|template|formfield|question|metadata|url|link|address|location|country|city|office|department|category|title|name|slug|code|identifier|id$|email|image|logo|banner|salary|compensation|seo|footer|header`)
+var nonBody = regexp.MustCompile(`company|organisation|organization|employer|about|brand|benefit|policy|privacy|disclaimer|equalopportunity|setting|config|application|template|formfield|question|metadata|url|link|address|location|country|city|office|department|category|title|label|name|slug|code|identifier|id$|email|image|logo|banner|salary|compensation|seo|footer|header`)
 
 func jobProse(f fields, repeated map[string]int) string {
 	for _, key := range []string{"jobdescription", "description", "content", "jd", "details", "desc"} {
@@ -21,7 +21,7 @@ func jobProse(f fields, repeated map[string]int) string {
 		var only string
 		for k, v := range obj {
 			raw, ok := v.(string)
-			if !ok || nonBody.MatchString(fieldName(k)) || isPlaceholder(raw) {
+			if !ok || nonBody.MatchString(fieldName(k)) || isPlaceholder(raw) || strings.HasPrefix(strings.TrimSpace(raw), "http") {
 				continue
 			}
 			if only != "" {
@@ -40,7 +40,8 @@ func jobProse(f fields, repeated map[string]int) string {
 			continue
 		}
 		text := htmltext.ToText(raw)
-		if len(text) < 200 || len(strings.Fields(text)) < 20 || !(duties.MatchString(text) || descEvidence.MatchString(text)) {
+		evidence := duties.MatchString(text) || descEvidence.MatchString(text) && (proseCue.MatchString(text) || strings.HasPrefix(strings.ToLower(strings.TrimSpace(text)), "skills:"))
+		if len(text) < 200 || len(strings.Fields(text)) < 20 || servicePitch.MatchString(text) || !evidence {
 			continue
 		}
 		if only != "" {

@@ -129,10 +129,14 @@ func decodeAd(data []byte, p *platform.Posting, linked bool) error {
 		return err
 	}
 	if linked {
-		_, jd := body.JobAd.Sections["jobDescription"]
-		_, qual := body.JobAd.Sections["qualifications"]
-		if string(body.ID) != p.SourceJobID || (!jd && !qual) {
+		jd, hasJD := body.JobAd.Sections["jobDescription"]
+		qual, hasQual := body.JobAd.Sections["qualifications"]
+		if string(body.ID) != p.SourceJobID || (!hasJD && !hasQual) {
 			return platform.ErrInvalidPortal
+		}
+		// Company notes alone cannot establish that this role has duties.
+		if strings.TrimSpace(htmltext.ToText(jd.Text+" "+qual.Text)) == "" {
+			return nil
 		}
 	}
 	if string(body.ID) == p.SourceJobID {
