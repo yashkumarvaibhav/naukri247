@@ -468,7 +468,8 @@ public class Jobs {
     String keyset = "", order = Publication.ORDER;
     Cursor cursor = q.after() != null ? q.after() : q.before();
     if (cursor != null) {
-      keyset = " WHERE (publication_order,id) " + (q.after() != null ? "<" : ">") + " (?::bigint,?)";
+      keyset =
+          " WHERE (publication_order,id) " + (q.after() != null ? "<" : ">") + " (?::bigint,?)";
       args.add(cursor.order());
       args.add(cursor.id());
       if (q.before() != null) order = " ORDER BY publication_order ASC, id ASC";
