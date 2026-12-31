@@ -220,6 +220,71 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
     }
   }
 
+  private static OutageCatalog.Copy concurrentReads(OutageCatalog catalog, LocalDate day)
+      throws Exception {
+    try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      var start = new CountDownLatch(1);
+      var reads = new ArrayList<Future<OutageCatalog.Copy>>();
+      for (int i = 0; i < 24; i++) {
+        reads.add(
+            pool.submit(
+                () -> {
+                  start.await();
+                  return catalog.latest(day);
+                }));
+      }
+      start.countDown();
+      var first = reads.getFirst().get();
+      assertNotNull(first);
+      for (var read : reads) assertSame(first, read.get());
+      return first;
+    }
+  }
+
+  @Test
+  void oneFilteredCopyPerDayFenceAndExport(@TempDir Path state) throws Exception {
+    Files.setPosixFilePermissions(
+        state, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+    var catalog = new OutageCatalog(dataSource, manager, true, state.toString());
+    var today = LocalDate.now(ZoneId.of("Asia/Kolkata"));
+    var fence = state.resolve("publication-fence");
+    try (var crawler = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var sql = crawler.createStatement()) {
+      try {
+        var at = Instant.now().minusSeconds(60);
+        putCatalogRefresh(crawler, at, true);
+        sql.execute(
+            "UPDATE jobs.jobs SET apply_by=(statement_timestamp() AT TIME ZONE"
+                + " 'Asia/Kolkata')::date WHERE id=9001");
+        assertTrue(catalog.refresh());
+        var original = catalog.latest(today);
+        var next = concurrentReads(catalog, today.plusDays(1));
+        assertFalse(next.confirmations().containsKey(9001L));
+        assertSame(original, catalog.cached);
+        assertTrue(original.confirmations().containsKey(9001L));
+        var later = concurrentReads(catalog, today.plusDays(2));
+        assertNotSame(next, later);
+        assertSame(original, catalog.cached);
+        var oldFence = Files.readString(fence);
+        putCatalogRefresh(crawler, at.plusSeconds(30), true);
+        assertTrue(catalog.refresh());
+        var replacement = concurrentReads(catalog, today.plusDays(2));
+        assertNotSame(later, replacement);
+        assertNotEquals(later.digest(), replacement.digest());
+        var good = Files.readString(fence);
+        Files.writeString(fence, oldFence);
+        assertNull(catalog.latest(today.plusDays(2)));
+        Files.writeString(fence, good);
+        assertNotNull(catalog.latest(today.plusDays(2)));
+        sql.execute("UPDATE jobs.jobs SET apply_by=NULL WHERE id=9001");
+        assertNull(catalog.latest(today.plusDays(2)));
+      } finally {
+        sql.execute("UPDATE jobs.jobs SET apply_by=NULL WHERE id=9001");
+        sql.execute("DELETE FROM jobs.crawl_runs WHERE notes='outage-fixture'");
+      }
+    }
+  }
+
   @Test
   void closingDayFiltersSavedCopyAndBothCursorDirections(@TempDir Path state) throws Exception {
     Files.setPosixFilePermissions(
