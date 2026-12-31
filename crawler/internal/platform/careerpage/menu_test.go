@@ -6,13 +6,16 @@ import (
 )
 
 func TestCountryMenuBesideShortRoles(t *testing.T) {
-	body := `<div class="country-selector">` + actionCard("MY", "#", "Apply") + actionCard("AU", "#", "Apply") + actionCard("IT", "#", "Apply") + `</div><div aria-label="Language menu">` + actionCard("English", "#", "Apply") + `</div>`
-	for _, code := range []string{"MY", "AU", "fr"} {
-		body += actionCard(code, "#", "Apply")
+	card := func(title string) string {
+		return "<article><h3>" + title + "</h3><p>Location: Pune</p><p>Experience: 2 years</p><button>Apply</button></article>"
+	}
+	body := `<div class="country-selector">` + card("MY") + card("AU") + card("IT") + `</div><div aria-label="Language menu">` + card("English") + card("QA") + `</div>`
+	for _, code := range []string{"MY", "AU", "fr", "en-US"} {
+		body += card(code)
 	}
 	want := []string{"SRE", "QA", "CTO", "PMO", "SAP", "IT", "BDM", "GET", "IC design"}
 	for _, title := range want {
-		body += actionCard(title, "#", "Apply")
+		body += card(title)
 	}
 	var got []string
 	for _, p := range parse(t, "page", body, nil).Postings {

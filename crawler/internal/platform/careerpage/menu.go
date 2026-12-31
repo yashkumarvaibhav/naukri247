@@ -7,7 +7,7 @@ import (
 	"golang.org/x/text/language"
 )
 
-var localeControl = regexp.MustCompile(`(?i)(?:^|[ _-])(?:country|countries|language|lang|locale|region)[ _-]*(?:menu|list|options|switch(?:er)?|select(?:or)?|picker|dropdown)(?:$|[ _-])|^(?:select |choose )?(?:country|language|locale)$`)
+var localeControl = regexp.MustCompile(`(?i)(?:^|[ _-])(?:country|countries|language|lang|locale|region)[ _-]*(?:menu|list|options|switch(?:er)?|select(?:or)?|picker|dropdown)(?:$|[ _-])|^(?:select |choose )(?:country|language|locale)$`)
 
 // Two-letter roles can also be regions. A labeled selector is ignored
 // separately, so these titles are safe in an actual vacancy.
