@@ -2460,3 +2460,8 @@ CR-6 / D-284 · `crawler/internal/filter/title_only.go` resolves observed uncert
 CR-6 / D-284 follow-up · `TestMissingTitleFamilies` and `TestMissingEngineeringDepartment`
 exercise technical grades, exclusions and department context. `TestMissingTitleSample`
 checks every public review row and the totals for promotions and openings in Actions.
+
+### Employer posting days · 2027-01-01
+CR-7, EX-A3, EX-31, D-238 — `platform/publication_{career,html,fact,state}.go` and
+`careerpage/json.go`. Synthetic coverage in `own_page_days_test.go` and
+`careerpage/own_days_test.go`. [Offline expectations and checks](reports/own-page-days.md).

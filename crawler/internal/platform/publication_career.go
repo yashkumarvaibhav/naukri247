@@ -10,7 +10,7 @@ import (
 )
 
 var (
-	careerSection    = regexp.MustCompile(`(?i)^(?:(?:job|role|position) (?:summary|description|details|overview)|about (?:the |this )?(?:role|job|position)|(?:key |main )?responsibilities|(?:required |preferred |technical |additional / desirable |backend |frontend )?(?:skills?|skill set|qualifications|requirements)|why join us|apply now|benefits(?: & perks)?) *[?:]?$`)
+	careerSection    = regexp.MustCompile(`(?i)^(?:(?:job|role|position) (?:summary|description|details|overview)|about (?:the |this )?(?:role|job|position)|(?:key |main )?responsibilities|(?:(?:required|preferred|technical|additional|desirable|core)(?: / [a-z]+)? )?(?:skills?|skill set|qualifications|requirements)|why join us|apply now|benefits(?: & perks)?) *[?:]?$`)
 	experienceSuffix = regexp.MustCompile(`(?i) *\(\d{1,2}(?: *[-–] *\d{1,2}|\+)? years? experience\)$`)
 	jobTitleClass    = regexp.MustCompile(`(?i)(?:^|[ _-])(?:job|role|position)(?:[-_]?card)?[-_]?title(?:$|[ _-])`)
 	unrelatedBlock   = regexp.MustCompile(`(?i)(?:^|[ _-])(?:events?|blogs?|news|copyright|hidden|articles?|settings)(?:$|[ _-])`)
@@ -23,6 +23,11 @@ func sameCareerTitle(raw, title string) bool {
 		raw = strings.TrimSpace(after)
 	}
 	return title != "" && (strings.EqualFold(raw, title) || strings.EqualFold(experienceSuffix.ReplaceAllString(raw, ""), title))
+}
+
+func careerCard(n *html.Node) bool {
+	class := attribute(n, "class")
+	return n.Data == "article" || jobBlock.MatchString(class) && !jobTitleClass.MatchString(class)
 }
 
 func careerExcluded(n *html.Node) bool {

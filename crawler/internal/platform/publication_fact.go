@@ -81,12 +81,15 @@ func readFact(n *html.Node, padded bool) string {
 		case html.CommentNode:
 			return true
 		case html.ElementNode:
+			// Decorative icons often carry aria-hidden. Their contents
+			// cannot supply any part of the label or day.
+			if (v.Data == "svg" || v.Data == "img" || v.Data == "i" && v.FirstChild == nil) && !nonPostingElement(v) {
+				return true
+			}
 			if nonPostingElement(v) || hiddenFact(v) {
 				return false
 			}
 			switch v.Data {
-			case "svg", "img":
-				return true
 			case "i":
 				if strings.Contains(strings.ToLower(attribute(v, "class")), "icon") {
 					return true
@@ -215,6 +218,9 @@ func (p *Posting) publicationFact(n *html.Node, marked *Posting, career, indian 
 		}
 		if label := labelOnly.FindStringSubmatch(text); label != nil {
 			if next := factSibling(n, true); next != nil {
+				if career && (careerExcluded(next) || careerCard(next)) {
+					return
+				}
 				raw := strings.TrimSpace(factLines(next))
 				value := strings.Join(strings.Fields(raw), " ")
 				if agePattern.MatchString(value) || (!p.ScopedDates || marked == nil) && fullDay.MatchString(value) {

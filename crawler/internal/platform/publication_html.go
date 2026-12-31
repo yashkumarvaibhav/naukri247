@@ -202,7 +202,7 @@ func (p jobState) read(root *html.Node) {
 				if n.Data == "meta" && applicationTitle(n, p.Title) {
 					corroborated = true
 				}
-				if n.Data == "article" || jobBlock.MatchString(attribute(n, "class")) && !jobTitleClass.MatchString(attribute(n, "class")) {
+				if careerCard(n) {
 					if matched || boundary != nil {
 						return
 					}
