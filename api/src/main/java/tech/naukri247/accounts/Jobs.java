@@ -465,12 +465,12 @@ public class Jobs {
     return browse.execute(status -> listSnapshot(user, q));
   }
 
-  // The complete matching set can omit an ordinary job past apply_by. Matching also
+  // Recheck missing ready IDs against open jobs only. Matching also
   // normalizes ambiguous or out-of-range years to NULL. Recheck only those exceptions
   // through the public card view. A failed predicate is distinct from an absent ID.
   private static String matches(boolean ready, Query q, String where, List<Object> args) {
     // With no catalog predicates the date companion already has every browse ID,
-    // including the past-deadline exceptions. Only the account exclusion remains.
+    // so only the account exclusion remains.
     if (where.equals(" WHERE " + Tracker.visibleJob("published_jobs.id")))
       return "SELECT * FROM keys published_jobs" + where;
     if (!ready)

@@ -2,6 +2,12 @@
 
 ## Progress
 
+Release join `c3353ded19234ad707a5cb271dcdeb959fe54167`, [run 53004652439, API core 164119175780](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53004652439/job/164119175780).
+JobsIntegrationTest:1512 expected 45 but saw 44 after 054 correctly excluded
+a closed job. MatchingJobsIntegrationTest.broadReadyPublicationBudget measured
+1,470.130 / 1,500.924 / 1,318.066 / 1,229.578 / 1,318.544 ms in test order.
+The synthetic engineer search exceeded 1,500 ms.
+
 Tests only on 71b148ff, commit `955af912efd9ffc4d45c39ae45dc24b947dc8f39`, [run 52987700985, api / core 164062205684](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52987700985/job/164062205684). Both page queries in `selectiveBrowseIncludesCountWithinThreeSeconds` hit the JDBC timeout (PostgreSQL “canceling statement due to user request” for two words and field + fresher + type). One failed test of 398. Merged eaef32c0 and pushed the snapshot implementation for Actions.
 
 Commit `9551e7a81ae14a7caed455112c888c94fb74aa5d`, [run 52989578260, api / core 164069237296](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52989578260/job/164069237296).
@@ -39,8 +45,8 @@ is part of either copy.
 Without catalog filters both modes need only the 048 ID set and account exclusion.
 The list and ranking share `MatchingJobsRead.readyForScan()`. When the switch,
 installation, grants and complete flag permit it, compute one boolean per ready
-ID. An outer join from the 048 published IDs preserves ordinary jobs whose
-apply-by date has passed. Only missing IDs need a keyed ordinary predicate
+ID. An outer join from the 048 published IDs keeps open jobs even if their
+ready row is missing. Both paths exclude jobs after their last day (054). Only missing IDs need a keyed ordinary predicate
 check for text, field, tier and type searches. Experience searches also check
 IDs with either ready bound null because 040 can clear ambiguous 0–1 and
 out-of-range values. A false predicate never means an absent ID. The fallback

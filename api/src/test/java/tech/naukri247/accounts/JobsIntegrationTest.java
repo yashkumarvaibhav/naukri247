@@ -1508,12 +1508,27 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
             "UPDATE jobs.jobs SET experience_min=0,experience_max=1,details='{}' WHERE id=300020");
         var words = Jobs.query("quartz developer", null, null, null, null, null, null, null, null);
         var years = Jobs.query("quartz", null, "0", "1", "0", null, null, null, null);
+        matchingRead.configureReady("off");
+        var closed = jobs.list(userId, words);
+        assertEquals(44, closed.total());
+        matchingRead.configureReady("on");
+        assertEquals(closed, jobs.list(userId, words));
+        s.executeUpdate("UPDATE jobs.jobs SET apply_by=current_date+2 WHERE id=300010");
+        matchingRead.configureReady("off");
         var ordinary = jobs.list(userId, words);
         assertEquals(45, ordinary.total());
         var stated = jobs.list(userId, years);
         assertEquals(1, stated.total());
         matchingRead.configureReady("on");
+        assertEquals(ordinary, jobs.list(userId, words));
         assertEquals(stated, jobs.list(userId, years));
+        // Simulate an open job missing despite a complete flag. Force the per-ID recheck.
+        assertEquals(1, s.executeUpdate("DELETE FROM jobs.ready_matching WHERE id=300050"));
+        s.executeUpdate("UPDATE jobs.matching_state SET complete=true");
+        try (var reads = SqlGate.counter("FROM jobs.published_ready_matching_jobs")) {
+          assertEquals(ordinary, jobs.list(userId, words));
+          assertEquals(1, reads.seen());
+        }
         try (var gate = SqlGate.after("SELECT complete FROM jobs.published_matching_status")) {
           var page = pool.submit(() -> jobs.list(userId, words));
           gate.await(page);
