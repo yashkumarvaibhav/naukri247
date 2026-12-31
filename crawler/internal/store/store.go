@@ -133,6 +133,8 @@ type Posting struct {
 	Plain                   string
 	HasPlain                bool
 	careerPage              bool // Storage presentation only. Never change Plain for identity or extraction.
+	startCut                int
+	keepSuffix              bool
 	Department              string
 	Team                    string
 	Domains                 []string
