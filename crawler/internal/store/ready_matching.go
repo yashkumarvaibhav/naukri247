@@ -75,7 +75,7 @@ func (s *Store) CheckMatching(ctx context.Context, apply bool) (MatchingDiff, er
 	return d, tx.Commit(ctx)
 }
 
-// PrepareBrowse runs after the scheduled check commits and releases its writer
+// PrepareBrowse runs independently or after the scheduled check releases its writer
 // lock. Older databases have no builder. An unsuccessful build leaves the
 // ordinary query available and must not turn a successful crawl into a failure.
 func (s *Store) PrepareBrowse(ctx context.Context) (bool, error) {

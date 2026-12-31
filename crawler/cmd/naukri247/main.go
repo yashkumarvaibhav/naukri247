@@ -43,6 +43,8 @@ func main() {
 		os.Exit(runDateCheck(os.Args[2:]))
 	case "publication-dates":
 		os.Exit(runPublicationDates(os.Args[2:]))
+	case "prepare-browse":
+		os.Exit(runPrepareBrowse(os.Args[2:]))
 	case "check-matching":
 		os.Exit(runCheckMatching(os.Args[2:]))
 	case "migrate":
@@ -90,6 +92,7 @@ func usage() {
   naukri247 date-check --state FILE [--report FILE]
   naukri247 publication-dates --board-id N [--after-source-id N] [--limit 1..40] [--partial-json] [--apply [--review TOKEN]]
   naukri247 migrate
+  naukri247 prepare-browse
   naukri247 check-matching [--apply]
   naukri247 crawl [--platform P] [--board T] [--limit N] [--jsonl PATH] [--seed PATH] [--decisions PATH] [--recover-publication-dates]
   naukri247 stats
@@ -108,6 +111,28 @@ func usage() {
   naukri247 job-vectors --python PATH [--device cpu|cuda] [--limit N] | --check
 
 `, version.Version)
+}
+
+// The five-minute scheduler can call this independently of the crawl.
+func runPrepareBrowse(args []string) int {
+	if len(args) != 0 {
+		return 2
+	}
+	_, st, err := openDB()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "database connection failed")
+		return 1
+	}
+	defer st.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	built, err := st.PrepareBrowse(ctx)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "browse preparation failed")
+		return 1
+	}
+	fmt.Printf("browse prepared=%t\n", built)
+	return 0
 }
 
 func runCheckMatching(args []string) int {
