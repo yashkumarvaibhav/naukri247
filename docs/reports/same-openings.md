@@ -13,6 +13,10 @@
 
 `f26e0bacdb047843ead7ac3000829ade26da3778` · API [52959831976](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52959831976). Core 163969694055, 396 tests, one error. MatchingJobsIntegrationTest.measureSameOpenings:1948 received “permission denied to create temporary tables in database naukri247_test”. Use a fixture in the CI crawler’s own jobs schema, then drop it. Applied the CI Java format artifact. Browser-dev-mobile 163969693923, private-jobs.spec.ts:51 expected the sign-in redirect after the simulated 31 days but remained on /jobs/9001 for five seconds. The other 171 tests passed including identical openings. No session changes.
 
+`ac8882921874e3745e6f6fe7ca94b195815b2833` · API [52960908561](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52960908561). Core 163975646579 passed all 396 and packaged tests. Format check required a one-line CREATE TABLE string. Browser-dev-desktop 163975647068 failed for-you.spec.ts:1034 waiting for the saved retry message. Target the injected 503 specifically at offset 10 and await that response. Web 52960908714 and crawler 52960908586 passed.
+
+The first paired run showed a 375.57 ms warm grouped detail despite one membership scan. The batch join left one publication barrier unrestricted. Use lateral ID equality for both visibility and the ten links. Keep membership IDs in publication order at refresh and apply tracker preference on every request. The previous warm sample medians were 6.70 ms single, 375.57 ms grouped, 2157.86 ms browse, 1414.44 ms ready and 2451.00 ms ordinary. See the core log for the paired controls.
+
 ### Original implementation
 
 - Base `19ef7368`. Added a final comparison to the existing isolated Actions 100,000-job suite. After its original measurements, give 500 openings the same employer, title, place and stored description and measure four first pages per path. Keep the existing machine calibration and record the middle-pair median.

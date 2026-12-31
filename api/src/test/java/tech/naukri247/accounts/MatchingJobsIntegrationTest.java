@@ -1945,8 +1945,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   private void measureSameOpenings(long user, Statement s) throws Exception {
     // 600 triples, 200 pairs, one 500-member group. Distinct, gzip-stored bodies
     // for everything else, including the control job. Build outside the timers.
-    s.execute(
-        "CREATE TABLE jobs.opening_bodies (id bigint PRIMARY KEY, body bytea, hash bytea)");
+    s.execute("CREATE TABLE jobs.opening_bodies (id bigint PRIMARY KEY, body bytea, hash bytea)");
     try (var insert =
         s.getConnection().prepareStatement("INSERT INTO jobs.opening_bodies VALUES (?,?,?)")) {
       for (int n = 0; n < 100000; n++) {

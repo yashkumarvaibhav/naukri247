@@ -1029,8 +1029,16 @@ test("identical openings stay addressable in both lists and the saved catalog", 
       await page.goto("/jobs/" + (71631 + shift));
       await expect(page.getByRole("heading", { name: "63 identical openings" })).toBeVisible();
       await shot("saved-detail");
-      await page.route("**/jobs/" + (71631 + shift), route => route.fulfill({ status: 503 }), { times: 1 });
-      await page.locator("[data-more-openings]").click();
+      // Only fail the next link batch. A concurrent panel prefetch can use the same URL.
+      const detailUrl = "**/jobs/" + (71631 + shift);
+      await page.route(detailUrl, route => route.request().headers()["x-naukri247-opening-offset"] === "10"
+        ? route.fulfill({ status: 503 }) : route.fallback());
+      await Promise.all([
+        page.waitForResponse(response => response.status() === 503 &&
+          response.request().headers()["x-naukri247-opening-offset"] === "10"),
+        page.locator("[data-more-openings]").click(),
+      ]);
+      await page.unroute(detailUrl);
       await expect(page.getByText("Couldn’t load more openings. Try again.")).toBeVisible();
       await shot("saved-retry");
       await page.locator("[data-more-openings]").click();

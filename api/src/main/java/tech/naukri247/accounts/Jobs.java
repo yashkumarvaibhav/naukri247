@@ -617,17 +617,19 @@ public class Jobs {
     if (rows.isEmpty()) throw new ApiError(404, "not_found");
     var job = rows.getFirst();
     var groups =
-        a.openings.load(read, null, id, " WHERE " + Tracker.visibleJob("dates.id"), List.of(user));
+        a.openings.load(
+            read, null, id, " WHERE " + Tracker.visibleJob("published_jobs.id"), List.of(user));
     var members = groups.members(id);
     if (members.size() > 1 && offset < members.size()) {
       var batch = members.subList(offset, Math.min(offset + 10, members.size()));
       var links =
           read.query(
-              "SELECT id,apply_url,"
+              "SELECT item.* FROM unnest(?::bigint[]) WITH ORDINALITY m(member_id,ord)"
+                  + " CROSS JOIN LATERAL (SELECT id,apply_url,"
                   + Publication.COLUMNS
                   + " FROM jobs.published_jobs"
                   + Publication.JOIN
-                  + " WHERE id=ANY(?::bigint[]) ORDER BY array_position(?::bigint[],id)",
+                  + " WHERE id=m.member_id LIMIT 1) item ORDER BY m.ord",
               (rs, i) -> {
                 var item = new LinkedHashMap<String, Object>();
                 item.put("id", Long.toString(rs.getLong("id")));
@@ -638,7 +640,6 @@ public class Jobs {
                 item.put("postedAt", posted == null ? null : posted.toInstant().toString());
                 return item;
               },
-              OpeningGroups.ids(batch),
               OpeningGroups.ids(batch));
       if (offset == 0) job.put("openingIds", members.stream().map(String::valueOf).toList());
       job.put("openingCount", members.size());

@@ -25,34 +25,27 @@ final class OpeningGroups {
     if (members.isEmpty()) return result;
     Collection<Long> candidates = detail == null ? members.keySet() : members.get(detail);
     var params = new ArrayList<Object>();
-    params.addAll(args);
     params.add(ids(candidates));
+    params.addAll(args);
     boolean pin = user != null && detail == null;
     if (pin) params.add(user);
-    // Date evidence stays in the publication projection. Within one calendar day the
-    // time of day has no vote. A literal day uses date_value, not a UTC conversion.
-    // Restrict the second barrier independently, as in the ranked window read.
+    // Ranking and digest intersect these IDs with their own eligible rows.
+    // For detail and browse, check publication and the account before counting.
     String published =
-        " JOIN LATERAL (SELECT * FROM jobs.published_jobs WHERE id=dates.id LIMIT 1)"
-            + " published_jobs USING(id)";
-    // published_job_dates already applies all publication gates. Only extra
-    // browse predicates need fields from the second view.
-    if (detail != null
-        || args.size() == 1 && where.equals(" WHERE " + Tracker.visibleJob("published_jobs.id"))) {
-      published = "";
-      where = " WHERE " + Tracker.visibleJob("dates.id");
-    }
+        where.isEmpty()
+            ? ""
+            : " CROSS JOIN LATERAL (SELECT * FROM jobs.published_jobs WHERE id=m.member_id LIMIT 1)"
+                + " published_jobs";
     String sql =
-        "SELECT id FROM "
-            + Publication.PROJECTION
-            + (where.isEmpty() ? " WHERE true" : published + where)
-            + " AND id=ANY(?::bigint[]) ORDER BY "
+        "SELECT member_id FROM unnest(?::bigint[]) WITH ORDINALITY m(member_id,ord)"
+            + published
+            + where
+            + " ORDER BY "
             + (pin
-                ? "EXISTS (SELECT FROM app.applications a WHERE a.user_id=? AND a.job_id=dates.id)"
-                    + " DESC,"
+                ? "EXISTS (SELECT FROM app.applications a WHERE a.user_id=? AND"
+                    + " a.job_id=m.member_id) DESC,"
                 : "")
-            + "CASE WHEN posting IS NOT NULL THEN date_value END DESC NULLS LAST,"
-            + "(discovery AT TIME ZONE 'Asia/Kolkata')::date DESC,id";
+            + "m.ord";
     db.query(
         sql,
         rs -> {

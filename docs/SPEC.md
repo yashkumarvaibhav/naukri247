@@ -336,7 +336,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   runs of punctuation and whitespace to one space (keep `+` and `#`), set of stored locations and exact stored
   description hash. Require a nonempty description. Migration 051 exposes only public member IDs
   through a column-granted view. C, C++ and C# remain distinct.
-  Share only the public ID membership across API requests. Refresh on a changed catalog
+  Share only the public IDs in representative order without tracker preference across API requests. Refresh on a changed catalog
   timestamp or after five minutes. One caller reads the view while others use the last
   complete copy or individual results on cold start. Missing access or a failed read
   yields individual results. Retry without restarting the API. Check publication,

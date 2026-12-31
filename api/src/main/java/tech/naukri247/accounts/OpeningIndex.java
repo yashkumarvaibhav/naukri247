@@ -75,14 +75,25 @@ final class OpeningIndex {
       }
       if (previous != null && previous.refresh.equals(stamp) && now.isBefore(previous.until))
         return previous.members;
-      var next = new HashMap<Long, List<Long>>();
+      // Store only IDs in publication order. A literal day uses date_value, not
+      // a UTC conversion. Within a day, time of day has no vote.
+      var grouped = new LinkedHashMap<Long, List<Long>>();
       db.query(
-          "SELECT group_id,members FROM jobs.published_openings",
+          "SELECT group_id,id FROM jobs.published_openings CROSS JOIN unnest(members) m(member_id)"
+              + " CROSS JOIN LATERAL (SELECT id,posting,date_value,discovery FROM "
+              + Publication.PROJECTION
+              + " WHERE id=m.member_id LIMIT 1) d"
+              + " ORDER BY group_id,CASE WHEN posting IS NOT NULL THEN date_value END DESC NULLS LAST,"
+              + " (discovery AT TIME ZONE 'Asia/Kolkata')::date DESC,id",
           rs -> {
-            var ids = List.of((Long[]) rs.getArray(2).getArray());
-            for (long id : ids) next.put(id, ids);
+            grouped.computeIfAbsent(rs.getLong(1), ignored -> new ArrayList<>()).add(rs.getLong(2));
           });
-      current = new Copy(now.plusSeconds(300), stamp, Map.copyOf(next));
+      var next = new LinkedHashMap<Long, List<Long>>();
+      for (var group : grouped.values()) {
+        var ids = List.copyOf(group);
+        for (long id : ids) next.put(id, ids);
+      }
+      current = new Copy(now.plusSeconds(300), stamp, Collections.unmodifiableMap(next));
       return current.members;
     } catch (DataAccessException failure) {
       clear();
