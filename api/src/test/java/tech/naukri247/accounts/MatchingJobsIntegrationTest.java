@@ -1749,6 +1749,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         matchingRead.configureReady("on");
         requireBroadConfirmation(s);
         measureBroadReady(person.id, confirmation, existing);
+        measureSameOpenings(person.id, s);
       } finally {
         matchingRead.configureReady("off");
         s.executeUpdate("DELETE FROM jobs.jobs WHERE id BETWEEN 100001 AND 200000");
@@ -1756,6 +1757,50 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         JobSeed.analyzePublishedJobs(c);
         s.execute("ANALYZE jobs.ready_matching");
       }
+    }
+  }
+
+  // Run last so the original broad, mixed-board and transfer controls stay independent.
+  private void measureSameOpenings(long user, Statement s) throws Exception {
+    assertEquals(
+        500,
+        s.executeUpdate(
+            """
+            UPDATE jobs.jobs j SET title='Repeated apprentice',locations='{Pune}',
+              description=base.description,description_hash=base.description_hash
+            FROM jobs.jobs base WHERE base.id=100001 AND j.id BETWEEN 100002 AND 100501
+            """));
+    var filters =
+        Profiles.JSON.readTree(
+            """
+            {"experienceMin":null,"experienceMax":null,"locations":[],"roles":[],"jobTypes":[],
+             "workModes":[],"remoteIndia":false,"showMore":true}
+            """);
+    var all = Jobs.query(null, null, null, null, null, null, null, null, null);
+    var timing = SearchTiming.measure(db, "same-openings");
+    for (String mode : List.of("browse", "on", "off")) {
+      matchingRead.configureReady(mode.equals("on") ? "on" : "off");
+      var times = new ArrayList<Long>();
+      for (int i = 0; i < 4; i++) {
+        clock.advance(Duration.ofSeconds(61));
+        long start = System.nanoTime();
+        if (mode.equals("browse")) {
+          var page = jobs.list(user, all);
+          times.add(millisSince(start));
+          assertEquals(100_000, page.total());
+          assertEquals(Jobs.PAGE, page.rows().size());
+        } else {
+          var page = matchingJobs.search(user, filters, null);
+          times.add(millisSince(start));
+          assertEquals(100_000, page.snapshotCount());
+          assertEquals(Jobs.PAGE, page.jobs().size());
+        }
+      }
+      var sorted = times.stream().sorted().toList();
+      double median = (sorted.get(1) + sorted.get(2)) / 2.0;
+      int limit = mode.equals("on") ? 2000 : mode.equals("off") ? 3600 : 3000;
+      budgets.add(
+          () -> timing.check("same-openings-" + mode, times, median, limit, mode.equals("on")));
     }
   }
 
