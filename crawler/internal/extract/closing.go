@@ -48,9 +48,9 @@ func closingDate(text string, posted *time.Time, now time.Time) *time.Time {
 		}
 		// A batch or joining date in a separate sentence is not a
 		// qualifier of the application deadline.
-		clause := before
-		if i := strings.LastIndexAny(before, ".;\n•|"); i >= 0 {
-			clause = before[i:]
+		clause := strings.TrimSpace(before)
+		if i := strings.LastIndexAny(clause, ".;\n•|"); i >= 0 {
+			clause = clause[i:]
 		}
 		if foreignClosing.MatchString(before) || unrelatedDeadline.MatchString(clause) {
 			continue

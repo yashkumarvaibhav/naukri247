@@ -1570,7 +1570,9 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 					continue
 				}
 			} else {
-				delete(pendingMarks, p.SourceJobID)
+				if pendingMarks[p.SourceJobID] {
+					pendingMarks[p.SourceJobID] = false
+				}
 				hasPlain = true
 				if revisit {
 					resolvedPlaces[listSignature] = true
@@ -1604,6 +1606,9 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 					}
 				}
 			}
+		}
+		if b.Platform == platform.ZohoRecruit && !p.NeedsDetail && pendingMarks[p.SourceJobID] {
+			pendingMarks[p.SourceJobID] = false
 		}
 		if b.Platform == platform.ZohoRecruit && p.NeedsDetail && wantText {
 			// Never replace an existing body with a teaser or attest its completeness.
