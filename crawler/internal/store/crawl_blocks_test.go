@@ -70,6 +70,11 @@ func TestBoardCrawlBlocks(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
+	// Open installs an AfterConnect SET search_path. Count only the lookup.
+	if err := pool.Ping(ctx); err != nil {
+		t.Fatal(err)
+	}
+	counter.calls.Store(0)
 	traced := &Store{pool: pool}
 	if got, err := traced.BoardCrawlBlocks(ctx, nil); err != nil || len(got) != 0 || counter.calls.Load() != 0 {
 		t.Fatalf("empty lookup = %v, %v, queries=%d", got, err, counter.calls.Load())

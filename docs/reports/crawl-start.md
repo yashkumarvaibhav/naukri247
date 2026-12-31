@@ -17,3 +17,8 @@ serialize graceful-stop claims when enabled and load board identity, ETag,
 source history and applicable queues/exclusions as they start. Moving these
 earlier would change live decisions or require bulk writes and history loading.
 No live timings or production access.
+
+Run 53020580093 on f2090ee80b52e97de30cde20f93f4bf047010218 failed only
+in crawler / store-2 (164172686424), crawl_blocks_test.go:79,
+"results=3000 err=<nil> queries=2". Open installs an AfterConnect SET search_path.
+Warm the test connection and reset the tracer before measuring the lookup.
