@@ -107,7 +107,14 @@ BEGIN
     ELSE
         target := NEW.job_id;
     END IF;
-    PERFORM jobs.sync_posting_age(target);
+    -- Avoid firing two statement-level matching triggers per unchanged
+    -- decision, particularly on boards that refresh relative dates.
+    IF EXISTS (SELECT FROM jobs.posting_age a WHERE a.id=target
+        AND jobs.posting_is_old(a.latest,statement_timestamp()) <>
+            EXISTS (SELECT FROM jobs.publication_holds h WHERE h.job_id=target
+                    AND h.active AND h.batch_id='automatic-age')) THEN
+        PERFORM jobs.sync_posting_age(target);
+    END IF;
     RETURN NULL;
 END $$;
 REVOKE ALL ON FUNCTION jobs.check_posting_age() FROM PUBLIC;
@@ -118,3 +125,6 @@ WHEN ((OLD.posted_at,OLD.date_fact,OLD.company_id,OLD.first_seen_at) IS DISTINCT
       (NEW.posted_at,NEW.date_fact,NEW.company_id,NEW.first_seen_at)) EXECUTE FUNCTION jobs.check_posting_age();
 CREATE TRIGGER check_age_legacy AFTER INSERT OR UPDATE OR DELETE ON jobs.legacy_job_dates
 FOR EACH ROW EXECUTE FUNCTION jobs.check_posting_age();
+REVOKE ALL ON FUNCTION jobs.latest_posting_day(timestamptz,timestamptz,jsonb),
+    jobs.posting_is_old(date,timestamptz) FROM PUBLIC;
+REVOKE ALL ON jobs.posting_age FROM PUBLIC;
