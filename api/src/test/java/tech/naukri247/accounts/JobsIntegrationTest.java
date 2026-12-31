@@ -1480,6 +1480,57 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void browseRechecksGroupsDuringWritesWithoutRefresh() throws Exception {
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement();
+        var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      try {
+        seedBrowse(c, 30);
+        s.executeUpdate(
+            "UPDATE jobs.jobs SET title='Quartz pair' WHERE id IN (300010,300020)");
+        s.execute("SELECT jobs.prepare_browse()");
+        a.openings.clear();
+        var q = Jobs.query("quartz", null, null, null, null, null, null, null, null);
+        var pair = jobs.list(userId, q);
+        assertEquals(2, pair.total());
+        assertEquals(3, pair.openingTotal());
+        try (var fallback = SqlGate.counter("FROM jobs.published_job_dates")) {
+          for (String change :
+              List.of(
+                  "UPDATE jobs.jobs SET title='Quartz split' WHERE id=300010",
+                  "UPDATE jobs.jobs SET title='Quartz pair' WHERE id=300010",
+                  "UPDATE jobs.jobs SET country_codes='{US}',remote_scope='',location_unknown=false"
+                      + " WHERE id=300010",
+                  "DELETE FROM jobs.jobs WHERE id=300020")) {
+            var before = jobs.list(userId, q);
+            try (var gate = SqlGate.after("SELECT complete FROM jobs.published_browse_status")) {
+              var reading = pool.submit(() -> jobs.list(userId, q));
+              gate.await(reading);
+              assertEquals(1, s.executeUpdate(change));
+              gate.open();
+              assertEquals(before, reading.get());
+            }
+            var after = jobs.list(userId, q);
+            var current =
+                db.queryForList(
+                    "SELECT id FROM jobs.published_jobs WHERE title LIKE 'Quartz%'", Long.class);
+            int siblings =
+                db.queryForObject(
+                    "SELECT count(*) FROM jobs.published_openings WHERE 300010=ANY(members)",
+                    Integer.class);
+            assertEquals(current.size(), after.openingTotal(), change);
+            assertEquals(current.size() - siblings, after.total(), change);
+          }
+          assertEquals(0, fallback.seen());
+        }
+      } finally {
+        clearBrowse(c);
+        a.openings.clear();
+      }
+    }
+  }
+
+  @Test
   void preparedOrderTracksEveryPublicationInput() throws Exception {
     try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
         var s = c.createStatement()) {

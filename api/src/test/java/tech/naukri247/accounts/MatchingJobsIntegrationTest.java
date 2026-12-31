@@ -2079,6 +2079,12 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
     assertEquals(
         100_000,
         db.queryForObject("SELECT count(id) FROM jobs.published_browse_order", Integer.class));
+    s.executeUpdate(
+        "UPDATE jobs.jobs SET first_seen_at=first_seen_at+interval '1 second'"
+            + " WHERE id BETWEEN 100001 AND 102000");
+    assertEquals(
+        100_000,
+        db.queryForObject("SELECT count(id) FROM jobs.published_browse_order", Integer.class));
     accounts.openings.clear();
     matchingRead.configureReady("on");
     for (var query :

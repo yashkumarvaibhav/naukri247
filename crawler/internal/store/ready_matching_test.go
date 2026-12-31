@@ -191,7 +191,8 @@ func TestBrowseLateCommit(t *testing.T) {
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	requireWriterState(t, s, "SELECT NOT complete FROM jobs.published_browse_status")
+	requireWriterState(t, s, "SELECT complete FROM jobs.published_browse_status")
+	requireWriterState(t, s, "SELECT title='Later commit' FROM jobs.published_browse_order WHERE id=1")
 	if built, err := s.PrepareBrowse(ctx); err != nil || !built {
 		t.Fatalf("rebuild=%v err=%v", built, err)
 	}
