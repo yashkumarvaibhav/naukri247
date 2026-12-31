@@ -18,7 +18,7 @@ var groupedJobs = regexp.MustCompile(`^(/api/v[0-9]+/)careers/([a-zA-Z0-9_-]+)/g
 var itemCollection = regexp.MustCompile(`/(jobs|positions|openings|vacancies)/?$`)
 
 func targetFor(b platform.Board, p platform.Posting, f fields) string {
-	if f == nil || p.DescriptionPlain != "" {
+	if p.Closed || f == nil || p.DescriptionPlain != "" {
 		return ""
 	}
 	if !p.SharedApply {

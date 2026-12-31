@@ -233,6 +233,7 @@ func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool)
 		}
 	}
 	p.DescriptionPlain = strings.TrimSpace(description.String())
+	p.Closed = closedMark.MatchString(f.first("jobstatus", "status")) || closedMark.MatchString(htmltext.ToText(p.DescriptionHTML))
 	address := strings.TrimSpace(f.first(addressFields...))
 	isUnusableAddress := strings.HasPrefix(strings.ToLower(address), "mailto:") ||
 		(!strings.ContainsAny(address, "/:?#.") && (strings.ContainsAny(address, " \t") || formName.MatchString(address)))

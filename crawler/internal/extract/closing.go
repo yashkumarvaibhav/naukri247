@@ -14,11 +14,12 @@ var (
 	closingLabel = regexp.MustCompile(`(?i)\b(?:apply\s+(?:by|before)|last\s+date(?:\s+(?:to\s+apply|for\s+applications?))?|` +
 		`applications?\s+deadline|deadline\s+for\s+applications?|applications?(?:\s+for\s+` + rolePhrase + `)?\s+closes?(?:\s+on)?|` +
 		`closes\s+on|closing\s+date|valid\s+through)\b(?:\s+for\s+` + rolePhrase + `)?[ \t]*[:–—-]?\s*`)
-	foreignClosing = regexp.MustCompile(`(?i)\b(?:(?:financial|fiscal)\s+year|batch|joining|event|project|contract|registration|webinar|conference|tender|offer|visa|job\s+fair|` +
+	foreignClosing = regexp.MustCompile(`(?i)\b(?:(?:financial|fiscal)\s+year|event|project|contract|registration|webinar|conference|tender|offer|visa|job\s+fair|` +
 		`(?:other|another|all|related|similar|different|multiple)\s+(?:jobs?|roles?|vacanc(?:y|ies)|positions?|openings?|postings?)|` +
 		`careers?\s+(?:page|site|portal)|(?:hiring|recruitment|campus|placement)\s+drive)\b`)
-	thisJob      = regexp.MustCompile(`(?i)\b` + rolePhrase)
-	dateFragment = regexp.MustCompile(`^(?:[./-]\d|\d)`)
+	batchOrJoining = regexp.MustCompile(`(?i)\b(?:batch|joining)\b`)
+	thisJob        = regexp.MustCompile(`(?i)\b` + rolePhrase)
+	dateFragment   = regexp.MustCompile(`^(?:[./-]\d|\d)`)
 	// Capture all three tokens so a numeric witness must use both the
 	// same separator and the same year width as the deadline.
 	numberDate = regexp.MustCompile(`\b(\d{1,2})([./-])(\d{1,2})([./-])(20\d\d|\d\d)\b`)
@@ -45,7 +46,10 @@ func closingDate(text string, posted *time.Time, now time.Time) *time.Time {
 		if own := thisJob.FindAllStringIndex(before, -1); len(own) > 0 {
 			before = before[own[len(own)-1][1]:]
 		}
-		if foreignClosing.MatchString(before) {
+		// A batch or joining date in a separate sentence is not a
+		// qualifier of the application deadline.
+		clause := before[strings.LastIndexAny(before, ".;\n")+1:]
+		if foreignClosing.MatchString(before) || batchOrJoining.MatchString(clause) {
 			continue
 		}
 		raw := text[span[1]:]
@@ -63,7 +67,7 @@ func closingDate(text string, posted *time.Time, now time.Time) *time.Time {
 		if i := strings.IndexAny(after, ".;\n"); i >= 0 {
 			after = after[:i]
 		}
-		if foreignClosing.MatchString(after) {
+		if foreignClosing.MatchString(after) || batchOrJoining.MatchString(after) {
 			continue
 		}
 		// An unresolved extension cannot safely be shortened to an older date.

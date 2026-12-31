@@ -172,6 +172,11 @@ func (s Source) readContext(ctx context.Context, b platform.Board, get loader) (
 			if s.JSONReview == nil {
 				err = s.enrichJSON(ctx, b, &out, records, get)
 			}
+			for i := range out.Postings {
+				p := &out.Postings[i]
+				p.ClosingText = p.DescriptionPlain
+				p.Closed = p.Closed || closedMark.MatchString(p.DescriptionPlain)
+			}
 			return out, err
 		}
 	case "page":

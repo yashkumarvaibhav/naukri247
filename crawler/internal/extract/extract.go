@@ -106,7 +106,7 @@ func Run(in Input) Result {
 // applicants (EX-33). "Internal and external" is not a match.
 func ExplicitInternalOnly(title, text string) bool {
 	blob := title + "\n" + text
-	if reserved.MatchString(blob) {
+	if reserved.MatchString(blob) || namedReservation.MatchString(blob) && !groupReservation.MatchString(blob) {
 		return true
 	}
 	if internalOpen.MatchString(blob) {
@@ -116,9 +116,11 @@ func ExplicitInternalOnly(title, text string) bool {
 }
 
 var (
-	reserved = regexp.MustCompile(`(?i)\b(?:no\s+other\s+resource\s+should\s+be\s+assigned\s+on\s+this\s+prf|` +
+	namedReservation = regexp.MustCompile(`(?im)\b(?:position|role|opening|job) is reserved for (?-i:[A-Z][a-z]+ [A-Z][a-z]+)[ \t]*(?:[.!]|$)`)
+	groupReservation = regexp.MustCompile(`(?i)\breserved for [a-z]+ (?:candidates|applicants|employees|citizens|residents|graduates|students|nationals|professionals|veterans|engineers|only)\b`)
+	reserved         = regexp.MustCompile(`(?i)\b(?:no\s+other\s+resource\s+should\s+be\s+assigned\s+on\s+this\s+prf|` +
 		`(?:position|role|opening|job) is reserved for (?:a named (?:candidate|person|assignment)|` +
-		`(?:assignment|employee|candidate) (?:id )?[a-z]*[-#]?\d+|(?-i:[A-Z][a-z]+ [A-Z][a-z]+)))\b`)
+		`(?:assignment|employee|candidate) (?:id )?[a-z]*[-#]?\d+))\b`)
 	internalOnly = regexp.MustCompile(`(?i)\b(?:internal(?:\s+candidates?|\s+applicants?)?\s+only|employees only|existing employees only|internal position only)\b`)
 	internalOpen = regexp.MustCompile(`(?i)\binternal and external\b`)
 )
