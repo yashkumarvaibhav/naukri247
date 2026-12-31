@@ -467,14 +467,14 @@ public class Jobs {
   // normalizes ambiguous or out-of-range years to NULL. Recheck only those exceptions
   // through the public card view. A failed predicate is distinct from an absent ID.
   private static String matches(boolean ready, Query q, String where, List<Object> args) {
-    if (!ready)
-      return "WITH filtered AS MATERIALIZED (SELECT id FROM jobs.published_jobs"
-          + where
-          + ") SELECT k.* FROM keys k JOIN filtered USING (id)";
     // With no catalog predicates the date companion already has every browse ID,
     // including the past-deadline exceptions. Only the account exclusion remains.
     if (where.equals(" WHERE " + Tracker.visibleJob("published_jobs.id")))
       return "SELECT * FROM keys published_jobs" + where;
+    if (!ready)
+      return "WITH filtered AS MATERIALIZED (SELECT id FROM jobs.published_jobs"
+          + where
+          + ") SELECT k.* FROM keys k JOIN filtered USING (id)";
     boolean years = q.min() != null || q.max() != null || !q.unknown();
     args.addAll(new ArrayList<>(args));
     return """

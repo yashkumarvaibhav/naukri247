@@ -2030,6 +2030,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
       String name = "same-openings-" + mode;
       System.out.println(name + " refresh_ms=" + times.getFirst() + " warm_median_ms=" + median);
       if (mode.equals("single") || mode.equals("group")) continue;
+      if (mode.equals("browse"))
+        budgets.add(() -> assertTrue(Collections.max(times) < 1500, times::toString));
       int limit = mode.equals("on") ? 2000 : mode.equals("off") ? 3600 : 3000;
       budgets.add(() -> timing.check(name, times, median, limit, mode.equals("on")));
     }

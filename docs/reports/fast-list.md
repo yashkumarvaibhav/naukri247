@@ -20,6 +20,12 @@ and removed the redundant ready join when there is no catalog predicate.
 
 Commit `5dd0826625eb1f9f210cee2bb8ec02b15fb66058`, [run 52993904563, api / core 164084135849](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52993904563/job/164084135849). All 400 tests passed. The only core failure was Java formatting in OpeningIndex and Publication. Applied both files from the Actions artifact. Ready list measurements in order were 820, 888, 759, 687 and 744 ms.
 
+Commit `fc8b3f9af1ae4f82e8876b196192de621afd6dd8`, [run 52995453998](https://github.com/yashkumarvaibhav/naukri247/actions/runs/52995453998).
+All six jobs passed. Ready calls took 1,363 / 1,414 / 1,223 / 1,146 / 1,220 ms.
+The existing ready-off unfiltered control took 2,074 ms cold and 1,862 ms warm
+median. Use the 048 ID set for an unfiltered request in both modes and check
+each of the five ready-off unfiltered calls against 1,500 ms too.
+
 ## Design
 
 Merged `eaef32c0` at `a24b3c31`. All jobs runs in one read-only repeatable-read
@@ -30,6 +36,7 @@ can consume the ordered public copy or refresh just the family IDs. Its refresh
 does not replace the copy used by detail, ranking or alerts. No account choice
 is part of either copy.
 
+Without catalog filters both modes need only the 048 ID set and account exclusion.
 The list and ranking share `MatchingJobsRead.readyForScan()`. When the switch,
 installation, grants and complete flag permit it, compute one boolean per ready
 ID. An outer join from the 048 published IDs preserves ordinary jobs whose
@@ -88,6 +95,15 @@ SELECT has_table_privilege(current_user,'jobs.published_matching_jobs','SELECT')
   AND has_any_column_privilege(current_user,to_regclass('jobs.published_matching_status'),'SELECT')
   AND to_regclass('jobs.ready_matching') IS NOT NULL;
 SELECT complete FROM jobs.published_matching_status;
+```
+
+For an unfiltered page in either mode, replace the body of `matches` in either
+example with the following query. Keep every other CTE, including keys.
+
+```sql
+SELECT * FROM keys published_jobs
+WHERE NOT EXISTS (SELECT 1 FROM app.job_actions action WHERE action.user_id=-1
+                  AND action.job_id=published_jobs.id)
 ```
 
 The SQL returns opening count in `total`. Subtract `excluded` to get card count.
