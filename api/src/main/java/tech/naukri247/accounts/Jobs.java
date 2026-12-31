@@ -13,7 +13,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.stereotype.Service;
 
 /**
@@ -142,7 +145,14 @@ public class Jobs {
     }
   }
 
-  Jobs(Accounts a, DataSource dataSource) {
+  private final TransactionTemplate browse;
+  private final ObjectProvider<MatchingJobsRead> matching;
+
+  Jobs(Accounts a, DataSource dataSource, ObjectProvider<MatchingJobsRead> matching) {
+    this.matching = matching;
+    browse = new TransactionTemplate(a.tx.getTransactionManager());
+    browse.setReadOnly(true);
+    browse.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     this.a = a;
     this.read = new JdbcTemplate(dataSource);
     read.setQueryTimeout(3);
@@ -450,6 +460,36 @@ public class Jobs {
 
   ListPage list(long user, Query q) {
     admit("list:" + user, LIST_PER_MINUTE);
+    return browse.execute(status -> listSnapshot(user, q));
+  }
+
+  // The complete matching set can omit an ordinary job past apply_by. Matching also
+  // normalizes ambiguous or out-of-range years to NULL. Recheck only those exceptions
+  // through the public card view. A failed predicate is distinct from an absent ID.
+  private static String matches(boolean ready, Query q, String where, List<Object> args) {
+    if (!ready)
+      return "SELECT k.* FROM keys k JOIN (SELECT id FROM jobs.published_jobs"
+          + where
+          + ") filtered USING (id)";
+    boolean years = q.min() != null || q.max() != null || !q.unknown();
+    args.addAll(new ArrayList<>(args));
+    return """
+        SELECT k.* FROM keys k LEFT JOIN (
+          SELECT id, (%s) IS TRUE AS keep%s
+          FROM jobs.published_ready_matching_jobs published_jobs OFFSET 0
+        ) r USING(id)
+        WHERE CASE WHEN r.id IS NULL%s THEN EXISTS (
+          SELECT FROM (SELECT * FROM jobs.published_jobs WHERE id=k.id LIMIT 1) published_jobs%s
+        ) ELSE r.keep END
+        """
+        .formatted(
+            where.substring(" WHERE ".length()),
+            years ? ", experience_min IS NULL OR experience_max IS NULL AS uncertain" : "",
+            years ? " OR r.uncertain" : "",
+            where);
+  }
+
+  private ListPage listSnapshot(long user, Query q) {
     var where = new StringBuilder(" WHERE ").append(Tracker.visibleJob("published_jobs.id"));
     var args = new ArrayList<Object>();
     args.add(user);
@@ -492,9 +532,8 @@ public class Jobs {
             "job_type NOT IN ('full-time','internship','contract','part-time','apprenticeship')");
       where.append(" AND (").append(String.join(" OR ", parts)).append(")");
     }
-    var groups = a.openings.load(read, user, null, where.toString(), args);
+    var groups = a.openings.browse(read);
     String scope = a.crypto.mac("browse:" + where + ":" + Profiles.JSON.writeValueAsString(args));
-    var omitted = groups.others();
     var seen =
         history(
             scope
@@ -502,9 +541,11 @@ public class Jobs {
                 + (q.before() != null
                     ? "before:" + q.before().text()
                     : "after:" + (q.after() == null ? "" : q.after().text())));
-    var excluded = new ArrayList<>(omitted);
-    excluded.addAll(seen);
-    args.add(OpeningGroups.ids(excluded));
+    String matches = matches(matching.getObject().readyForScan(), q, where.toString(), args);
+    args.add(user);
+    args.add(OpeningGroups.ids(groups.keySet()));
+    args.add(OpeningGroups.ids(groups.values().stream().map(List::getFirst).toList()));
+    args.add(OpeningGroups.ids(seen));
     String keyset = "", order = Publication.ORDER;
     Cursor cursor = q.after() != null ? q.after() : q.before();
     if (cursor != null) {
@@ -520,18 +561,27 @@ public class Jobs {
     // Anchor on the count so even an exhausted cursor returns the unpaged total.
     String sql =
         """
-        WITH matches AS MATERIALIZED (
-          SELECT id FROM jobs.published_jobs%s
-        ), keys AS MATERIALIZED (
-          SELECT id,publication_order FROM %s
+        WITH keys AS MATERIALIZED (
+          %s
+        ), matches AS MATERIALIZED (
+          %s
+        ), families AS MATERIALIZED (
+          SELECT array_agg(id ORDER BY EXISTS (
+            SELECT FROM app.applications a WHERE a.user_id=? AND a.job_id=m.id
+          ) DESC,verified DESC NULLS LAST,discovered DESC,id) AS members
+          FROM matches m JOIN unnest(?::bigint[],?::bigint[]) g(id,family) USING(id)
+          GROUP BY family HAVING count(*)>1
+        ), omitted AS MATERIALIZED (
+          SELECT unnest(members[2:]) AS id FROM families
         ), page AS MATERIALIZED (
-          SELECT id,publication_order FROM matches JOIN keys USING (id)
-          WHERE id <> ALL(?::bigint[])%s%s LIMIT %d
+          SELECT id,publication_order FROM matches
+          WHERE id NOT IN (SELECT id FROM omitted)
+            AND id NOT IN (SELECT unnest(?::bigint[]))%s%s LIMIT %d
         )
-        SELECT total,page.*,job.*,evidence.*
-        FROM (SELECT count(*) AS total FROM matches) counts
+        SELECT total,excluded,page.*,members,job.*,evidence.*
+        FROM (SELECT count(*) AS total,(SELECT count(*) FROM omitted) AS excluded FROM matches) counts
         LEFT JOIN (
-          page
+          page LEFT JOIN families ON members[1]=page.id
           CROSS JOIN LATERAL (
             SELECT title,company,domains,locations,experience_min,experience_max,job_type,
                    fresher_friendly,fresher_reason,last_checked_at,fresher_tier
@@ -543,8 +593,8 @@ public class Jobs {
         ) ON true%s
         """
             .formatted(
-                where,
-                Publication.PROJECTION,
+                Publication.BROWSE_KEYS,
+                matches,
                 keyset,
                 order,
                 PAGE + 1,
@@ -555,18 +605,29 @@ public class Jobs {
         sql,
         rs -> {
           var rows = new ArrayList<Row>();
-          long total = 0;
+          var siblings = new HashMap<Long, List<Long>>();
+          long total = 0, excluded = 0;
           while (rs.next()) {
             total = rs.getLong("total");
-            if (rs.getObject("id") != null) rows.add(new Row(card(rs), cursor(rs)));
+            excluded = rs.getLong("excluded");
+            if (rs.getObject("id") == null) continue;
+            rows.add(new Row(card(rs), cursor(rs)));
+            Array members = rs.getArray("members");
+            if (members != null) siblings.put(rs.getLong("id"), List.of((Long[]) members.getArray()));
           }
-          return listPage(q, rows, total, groups, scope, seen);
+          return listPage(q, rows, total, excluded, siblings, scope, seen);
         },
         args.toArray());
   }
 
   private ListPage listPage(
-      Query q, List<Row> rows, long openings, OpeningGroups groups, String scope, Set<Long> seen) {
+      Query q,
+      List<Row> rows,
+      long openings,
+      long excluded,
+      Map<Long, List<Long>> groups,
+      String scope,
+      Set<Long> seen) {
     boolean more = rows.size() > PAGE;
     if (more) rows = new ArrayList<>(rows.subList(0, PAGE));
     if (q.before() != null) Collections.reverse(rows);
@@ -581,15 +642,15 @@ public class Jobs {
       }
     }
     for (var row : rows) {
-      int size = groups.members(row.cursor.id).size();
-      if (size > 1) {
-        row.json.put("openingCount", size);
-        seen.addAll(groups.members(row.cursor.id));
+      var members = groups.getOrDefault(row.cursor.id, List.of());
+      if (members.size() > 1) {
+        row.json.put("openingCount", members.size());
+        seen.addAll(members);
       }
     }
     if (q.before() == null && next != null) remember(scope + ":after:" + next, seen);
     if (q.before() != null && prev != null) remember(scope + ":before:" + prev, seen);
-    return new ListPage(rows, openings - groups.others().size(), openings, next, prev);
+    return new ListPage(rows, openings - excluded, openings, next, prev);
   }
 
   /**

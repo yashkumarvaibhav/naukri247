@@ -1342,31 +1342,35 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         seedBrowse(c, 450);
         tracker.act(token, "9015", Profiles.JSON.readTree("{\"action\":\"hide\"}"));
         var all = Jobs.query(null, null, null, null, null, null, null, null, null);
-        compareBrowse(all, "true");
-        compareBrowse(
-            Jobs.query("quartz developer", null, null, null, null, null, null, null, null),
-            "title LIKE 'Quartz developer %'");
-        compareBrowse(
-            Jobs.query(
-                null, "software_it", null, null, null, "1", List.of("internship"), null, null),
-            "'software_it'=ANY(domains) AND fresher_tier='fresher' AND job_type='internship'");
-        compareBrowse(
-            Jobs.query(null, null, "0", "2", "0", "early", null, null, null),
-            "fresher_tier IS NOT NULL AND (experience_min IS NOT NULL OR experience_max IS NOT"
-                + " NULL) AND coalesce(experience_min,0)<=2 AND coalesce(experience_max,60)>=0 AND"
-                + " (experience_min>experience_max) IS NOT TRUE");
-        compareBrowse(
-            Jobs.query(
-                null, null, null, null, null, null, List.of("full-time", "not-stated"), null, null),
-            "job_type NOT IN ('internship','contract','part-time','apprenticeship')");
-        compareBrowse(
-            Jobs.query("absentword", null, null, null, null, null, null, null, null), "false");
+        for (String mode : List.of("off", "on")) {
+          matchingRead.configureReady(mode);
+          compareBrowse(all, "true");
+          compareBrowse(
+              Jobs.query("quartz developer", null, null, null, null, null, null, null, null),
+              "title LIKE 'Quartz developer %'");
+          compareBrowse(
+              Jobs.query(
+                  null, "software_it", null, null, null, "1", List.of("internship"), null, null),
+              "'software_it'=ANY(domains) AND fresher_tier='fresher' AND job_type='internship'");
+          compareBrowse(
+              Jobs.query(null, null, "0", "2", "0", "early", null, null, null),
+              "fresher_tier IS NOT NULL AND (experience_min IS NOT NULL OR experience_max IS NOT"
+                  + " NULL) AND coalesce(experience_min,0)<=2 AND coalesce(experience_max,60)>=0 AND"
+                  + " (experience_min>experience_max) IS NOT TRUE");
+          compareBrowse(
+              Jobs.query(
+                  null, null, null, null, null, null, List.of("full-time", "not-stated"), null, null),
+              "job_type NOT IN ('internship','contract','part-time','apprenticeship')");
+          compareBrowse(
+              Jobs.query("absentword", null, null, null, null, null, null, null, null), "false");
+        }
         var boundary = Jobs.Cursor.parse(jobs.list(userId, all).next());
         assertEquals(1, s.executeUpdate("DELETE FROM jobs.jobs WHERE id=" + boundary.id()));
         var remaining = referenceRows("true");
         compareWindow(all, remaining, boundary, Jobs.PAGE - 1, false);
         compareWindow(all, remaining, boundary, Jobs.PAGE - 1, true);
       } finally {
+        matchingRead.configureReady("off");
         clearBrowse(c);
       }
     }

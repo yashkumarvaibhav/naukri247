@@ -1981,6 +1981,8 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
              "workModes":[],"remoteIndia":false,"showMore":true}
             """);
     var all = Jobs.query(null, null, null, null, null, null, null, null, null);
+    accounts.openings.clear();
+    matchingRead.configureReady("on");
     for (var query :
         List.of(
             all,
