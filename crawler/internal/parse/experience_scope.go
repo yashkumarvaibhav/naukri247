@@ -25,9 +25,9 @@ var (
 	claimTail        = regexp.MustCompile(`(?i)^\s*(?:in a row|consecutively\b|of (?:\w+ ){0,5}(?:experience|expertise)[^.;]{0,90},\s*(?:we|our|the company|the team|[\d,]+\+?\s+(?:professionals|employees|clients|customers|partners|offices))\b)`)
 	monthContext     = regexp.MustCompile(`(?i)^\s*['’]?\s*(?:of\s+)?(?:[\pL+#./-]+\s+){0,7}(?:experience|exp)\b`)
 	experienceLabel  = regexp.MustCompile(`(?i)\bexperience(?: level)?\s*[:–—-]?\s*$`)
-	requiredList     = regexp.MustCompile(`(?im)^[ \t•●*-]*(?:(?:required|mandatory|basic|minimum|essential) (?:qualifications?|requirements|skills|experience|knowledge)\b|must[- ]haves?|requirements (?:and|&) preferred experience|what (?:you(?:['’]ll)? bring|we['’]re looking for)|(?:qualifications?|requirements)\b[ \t]*(?::|$)|required\b[ \t]*$)`)
+	requiredList     = regexp.MustCompile(`(?im)^[ \t•●*-]*(?:requirements (?:and|&) skills|qualifications (?:and|&) requirements|(?:required|mandatory|basic|minimum|essential) (?:qualifications?|requirements|skills|experience|knowledge)\b|must[- ]haves?|requirements (?:and|&) preferred experience|what (?:you(?:['’]ll)? bring|we['’]re looking for)|(?:qualifications?|requirements)\b[ \t]*(?::|$)|required\b[ \t]*$)`)
 	desiredList      = regexp.MustCompile(`(?i)^desired (?:experience|candidate profile|(?:skills|qualifications) (?:and|&) experience)\b`)
-	amountPreferred  = regexp.MustCompile(`(?i)^[\s,:(\[]*(?:of\s+)?(?:(?:relevant|professional|work)\s+)?(?:experience\s+)?(?:(?:is|are|would be|strongly|highly)\s+)*(?:preferred|optional)\b`)
+	amountPreferred  = regexp.MustCompile(`(?i)^[\s,:(\[]*(?:of\s+)?(?:(?:relevant|professional|work)\s+)?(?:experience\s+)?(?:(?:is|are|would be|strongly|highly)\s+)*(?:preferred|preferable|optional)\b`)
 	bracketPreferred = regexp.MustCompile(`(?i)^\s*[(\[]\s*preferred\s*[])]`)
 )
 
@@ -44,5 +44,44 @@ func optionalAmount(before, after string, e Experience) bool {
 var otherOptional = regexp.MustCompile(`(?i)^[^,;:]{0,110}\b(?:desired|desirable|nice[- ]to[- ]have|good[- ]to[- ]have|bonus|a plus|not (?:required|necessary))\b`)
 
 func nonApplicant(before, after string) bool {
-	return claimSubject.MatchString(before) || claimTail.MatchString(after)
+	return companyClaim.MatchString(before) || claimSubject.MatchString(before) || claimTail.MatchString(after)
+}
+
+// These labels carry their own unit. Accept a bare value only when it
+// fills the whole field, never a number embedded in the following prose.
+var (
+	yearsField       = regexp.MustCompile(`(?i)^experience[ \t]*\(years?\)[ \t]*:?[ \t]*`)
+	fieldValue       = regexp.MustCompile(`(?i)^\d{1,2}(?:\s*\+|\s*(?:[-–—]|to)\s*\d{1,2})?$`)
+	wrappedBand      = regexp.MustCompile(`(?i)(\b\d{1,2}[ \t]*(?:[-–—]|to)[ \t]*\d{1,2})[ \t]*\n[ \t]*(years?|yrs?)\b`)
+	localPreference  = regexp.MustCompile(`(?i)^preferred (?:locations?|cities|city|tools?|technolog(?:y|ies))\b`)
+	preferenceObject = regexp.MustCompile(`(?i)^[ \t]+(?:in|with|for|using)\b`)
+	applicantSubject = regexp.MustCompile(`(?i)\b(?:candidates?|applicants?|you|we (?:seek|require|need|are looking for))\b`)
+	companyClaim     = regexp.MustCompile(`(?i)\b(?:(?:firm|organization|organisation|business|enterprise|team|company) (?:has|have|brings?|boasts?)|we (?:bring|have|offer|boast)|our (?:combined )?expertise (?:of|spans?))\b`)
+	codeRange        = regexp.MustCompile(`(?i)[a-z_][0-9]+\s*[-–—]\s*$`)
+	gluedRequired    = regexp.MustCompile(`(?i)\brequired[0-9]{1,2}[-–—][0-9]{1,2}\s*(?:years?|yrs?)\b`)
+)
+
+// Match from the digit following a complete label. Keep offsets into
+// the original clause for evidence, even when the space is missing.
+func durationMatches(clause string) [][]int {
+	matches := experienceNumber.FindAllStringSubmatchIndex(clause, -1)
+	for _, loc := range gluedRequired.FindAllStringIndex(clause, -1) {
+		start := loc[0] + len("required")
+		for i, m := range matches {
+			if m[0] < start || m[0] >= loc[1] {
+				continue
+			}
+			full := experienceNumber.FindStringSubmatchIndex(clause[start:])
+			if full != nil && full[0] == 0 {
+				for j, n := range full {
+					if n >= 0 {
+						full[j] += start
+					}
+				}
+				matches[i] = full
+			}
+			break
+		}
+	}
+	return matches
 }

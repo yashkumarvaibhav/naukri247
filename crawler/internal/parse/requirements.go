@@ -21,7 +21,7 @@ type ExperienceRequirement struct {
 
 type statement struct {
 	exp                                Experience
-	rank                               int
+	rank, limitClause                  int
 	degree, skill, quote               string
 	leadership, preferred, alternative bool
 	specific, relative, equivalent     bool
@@ -60,7 +60,10 @@ func lower(a, b Experience) bool {
 // The highest floor wins. Only explicit role bands and upper limits
 // constrain another statement. "2 years of SQL" is not a career ceiling.
 func resolve(all []statement) (Experience, int, int) {
-	active := applicable(all)
+	return resolveActive(all, applicable(all))
+}
+
+func resolveActive(all []statement, active []int) (Experience, int, int) {
 	winner, fallback := -1, -1
 	for _, i := range active {
 		s := all[i]
@@ -94,6 +97,18 @@ func resolve(all []statement) (Experience, int, int) {
 	for _, i := range active {
 		s := all[i]
 		e := s.exp
+		if e.MaxOnly || e.MonthsMaxOnly {
+			// Separate labelled limits refer to one field only when adjacent.
+			if best.limitClause != 0 && s.limitClause != 0 && (s.limitClause < best.limitClause-1 || s.limitClause > best.limitClause+1) {
+				continue
+			}
+			if e.MonthsMaxOnly && out.MonthsMinOnly && best.limitClause != 0 && s.limitClause != 0 {
+				if e.MonthsMax < out.MonthsMin {
+					return Experience{Conflict: true}, roleExperience, -1
+				}
+				out = monthsToYears(out.MonthsMin, e.MonthsMax, false)
+			}
+		}
 		if e.MonthsKnown || e.MaxNil || !e.MaxOnly && e.Min == e.Max || s.rank < roleExperience {
 			continue
 		}

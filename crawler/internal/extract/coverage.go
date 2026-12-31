@@ -12,7 +12,7 @@ import (
 )
 
 // Version advances whenever the persisted closing date, experience or skill rules change.
-const Version = 9
+const Version = 10
 
 // Coverage contains the facts that can be refreshed from the stored JD.
 // API-only facts such as compensation and workplace are outside this set.
@@ -109,9 +109,10 @@ func extractExperience(title, text, jobType, structured string, secs jd.Sections
 }
 
 var (
-	earlyWords  = regexp.MustCompile(`(?i)\b(?:freshers?|new grads?|new graduates?|entry[- ]level|no (?:prior |work |professional )?experience (?:is )?(?:required|needed|necessary))\b`)
-	internRole  = regexp.MustCompile(`(?i)\b(?:(?:this|the) (?:role|position) is an? internship|(?:this|the|an) internship (?:role|position|is|will|offers)|(?:we are|we're) (?:hiring|seeking|looking for) (?:an? )?(?:[a-z-]+ ){0,4}interns?|[1-9][0-9]?[- ]months? internship)\b`)
-	earlyReject = regexp.MustCompile(`(?i)\b(?:no (?:freshers?|interns?|new grads?)|(?:freshers?|interns?|new grads?|entry[- ]level(?: candidates)?)\s+(?:are |need )?not (?:eligible|considered|apply|accepted)|not (?:an? )?(?:entry[- ]level|internship)|(?:mentor|train|manage|support|hiring of|experience with) (?:the |our |junior )?(?:freshers?|interns?|new grads?)|internship experience|entry[- ]level (?:support|tasks|tickets)|experienced candidates only|(?:freshers?|interns?|new grads?) (?:cannot|can.t|should not|must not) apply)\b`)
+	entryCertification = regexp.MustCompile(`(?i)\bentry[- ]level\s+(?:certifications?|certificates?)\b`)
+	earlyWords         = regexp.MustCompile(`(?i)\b(?:freshers?|new grads?|new graduates?|entry[- ]level|no (?:prior |work |professional )?experience (?:is )?(?:required|needed|necessary))\b`)
+	internRole         = regexp.MustCompile(`(?i)\b(?:(?:this|the) (?:role|position) is an? internship|(?:this|the|an) internship (?:role|position|is|will|offers)|(?:we are|we're) (?:hiring|seeking|looking for) (?:an? )?(?:[a-z-]+ ){0,4}interns?|[1-9][0-9]?[- ]months? internship)\b`)
+	earlyReject        = regexp.MustCompile(`(?i)\b(?:no (?:freshers?|interns?|new grads?)|(?:freshers?|interns?|new grads?|entry[- ]level(?: candidates)?)\s+(?:are |need )?not (?:eligible|considered|apply|accepted)|not (?:an? )?(?:entry[- ]level|internship)|(?:mentor|train|manage|support|hiring of|experience with) (?:the |our |junior )?(?:freshers?|interns?|new grads?)|internship experience|entry[- ]level (?:support|tasks|tickets)|experienced candidates only|(?:freshers?|interns?|new grads?) (?:cannot|can.t|should not|must not) apply)\b`)
 )
 
 func earlyCareer(text string) (cue string, blocked bool) {
@@ -120,7 +121,7 @@ func earlyCareer(text string) (cue string, blocked bool) {
 			blocked = true
 			continue
 		}
-		if m := earlyWords.FindString(clause); m != "" {
+		if m := earlyWords.FindString(entryCertification.ReplaceAllString(clause, "")); m != "" {
 			if cue == "" {
 				cue = strings.ToLower(m)
 			}
