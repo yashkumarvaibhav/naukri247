@@ -1342,32 +1342,87 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         seedBrowse(c, 450);
         tracker.act(token, "9015", Profiles.JSON.readTree("{\"action\":\"hide\"}"));
         var all = Jobs.query(null, null, null, null, null, null, null, null, null);
-        compareBrowse(all, "true");
-        compareBrowse(
-            Jobs.query("quartz developer", null, null, null, null, null, null, null, null),
-            "title LIKE 'Quartz developer %'");
-        compareBrowse(
-            Jobs.query(
-                null, "software_it", null, null, null, "1", List.of("internship"), null, null),
-            "'software_it'=ANY(domains) AND fresher_tier='fresher' AND job_type='internship'");
-        compareBrowse(
-            Jobs.query(null, null, "0", "2", "0", "early", null, null, null),
-            "fresher_tier IS NOT NULL AND (experience_min IS NOT NULL OR experience_max IS NOT"
-                + " NULL) AND coalesce(experience_min,0)<=2 AND coalesce(experience_max,60)>=0 AND"
-                + " (experience_min>experience_max) IS NOT TRUE");
-        compareBrowse(
-            Jobs.query(
-                null, null, null, null, null, null, List.of("full-time", "not-stated"), null, null),
-            "job_type NOT IN ('internship','contract','part-time','apprenticeship')");
-        compareBrowse(
-            Jobs.query("absentword", null, null, null, null, null, null, null, null), "false");
+        for (String mode : List.of("off", "on")) {
+          matchingRead.configureReady(mode);
+          compareBrowse(all, "true");
+          compareBrowse(
+              Jobs.query("quartz developer", null, null, null, null, null, null, null, null),
+              "title LIKE 'Quartz developer %'");
+          compareBrowse(
+              Jobs.query(
+                  null, "software_it", null, null, null, "1", List.of("internship"), null, null),
+              "'software_it'=ANY(domains) AND fresher_tier='fresher' AND job_type='internship'");
+          compareBrowse(
+              Jobs.query(null, null, "0", "2", "0", "early", null, null, null),
+              "fresher_tier IS NOT NULL AND (experience_min IS NOT NULL OR experience_max IS NOT"
+                  + " NULL) AND coalesce(experience_min,0)<=2 AND coalesce(experience_max,60)>=0"
+                  + " AND (experience_min>experience_max) IS NOT TRUE");
+          compareBrowse(
+              Jobs.query(
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  List.of("full-time", "not-stated"),
+                  null,
+                  null),
+              "job_type NOT IN ('internship','contract','part-time','apprenticeship')");
+          compareBrowse(
+              Jobs.query("absentword", null, null, null, null, null, null, null, null), "false");
+        }
         var boundary = Jobs.Cursor.parse(jobs.list(userId, all).next());
         assertEquals(1, s.executeUpdate("DELETE FROM jobs.jobs WHERE id=" + boundary.id()));
         var remaining = referenceRows("true");
         compareWindow(all, remaining, boundary, Jobs.PAGE - 1, false);
         compareWindow(all, remaining, boundary, Jobs.PAGE - 1, true);
       } finally {
+        matchingRead.configureReady("off");
         clearBrowse(c);
+      }
+    }
+  }
+
+  @Test
+  void readyBrowseKeepsTheSnapshotAndOrdinaryOnlyRows() throws Exception {
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement();
+        var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      try {
+        seedBrowse(c, 450);
+        s.executeUpdate("UPDATE jobs.jobs SET apply_by=current_date-2 WHERE id=300010");
+        s.executeUpdate(
+            "UPDATE jobs.jobs SET experience_min=0,experience_max=1,details='{}' WHERE id=300020");
+        var words = Jobs.query("quartz developer", null, null, null, null, null, null, null, null);
+        var years = Jobs.query("quartz", null, "0", "1", "0", null, null, null, null);
+        var ordinary = jobs.list(userId, words);
+        assertEquals(45, ordinary.total());
+        var stated = jobs.list(userId, years);
+        assertEquals(1, stated.total());
+        matchingRead.configureReady("on");
+        try (var reads = SqlGate.counter("FROM jobs.published_ready_matching_jobs")) {
+          assertEquals(stated, jobs.list(userId, years));
+          assertEquals(1, reads.seen(), "complete Ready list must filter and count on Ready");
+        }
+        try (var gate = SqlGate.after("SELECT complete FROM jobs.published_matching_status")) {
+          var page = pool.submit(() -> jobs.list(userId, words));
+          gate.await(page);
+          s.executeUpdate("DELETE FROM jobs.ready_matching WHERE id=300030");
+          s.executeUpdate("DELETE FROM jobs.jobs WHERE id=300040");
+          gate.open();
+          assertEquals(ordinary, page.get());
+        }
+        try (var reads = SqlGate.counter("FROM jobs.published_ready_matching_jobs")) {
+          assertEquals(44, jobs.list(userId, words).total());
+          assertEquals(0, reads.seen());
+        }
+      } finally {
+        matchingRead.configureReady("off");
+        clearBrowse(c);
+        s.execute(
+            "DELETE FROM jobs.ready_matching; INSERT INTO jobs.ready_matching SELECT * FROM"
+                + " jobs.matching_expected; UPDATE jobs.matching_state SET complete=true");
       }
     }
   }
@@ -1385,6 +1440,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   private void compareBrowse(Jobs.Query q, String predicate) {
+    clock.advance(Duration.ofMinutes(1));
     var rows = referenceRows(predicate);
     compareWindow(q, rows, null, 0, false);
     for (int i : Set.of(0, 19, 20, 41)) {

@@ -1749,6 +1749,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         matchingRead.configureReady("on");
         requireBroadConfirmation(s);
         measureBroadReady(person.id, confirmation, existing);
+        measureBrowse(person.id);
       } finally {
         matchingRead.configureReady("off");
         s.executeUpdate("DELETE FROM jobs.jobs WHERE id BETWEEN 100001 AND 200000");
@@ -1756,6 +1757,27 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         JobSeed.analyzePublishedJobs(c);
         s.execute("ANALYZE jobs.ready_matching");
       }
+    }
+  }
+
+  private void measureBrowse(long user) {
+    matchingRead.configureReady("on");
+    var all = Jobs.query(null, null, null, null, null, null, null, null, null);
+    for (var query :
+        List.of(
+            all,
+            Jobs.query("synthetic engineer", null, null, null, null, null, null, null, null),
+            Jobs.query(null, null, null, null, null, "1", null, null, null),
+            Jobs.query(null, null, "1", "4", "0", null, null, null, null),
+            Jobs.query("engineer", "software_it", null, null, null, "1", null, null, null),
+            Jobs.query(null, "software_it", "1", "4", "0", null, List.of("full-time"), null, null),
+            Jobs.query("missing term", null, null, null, null, null, null, null, null))) {
+      long start = System.nanoTime();
+      var result = jobs.list(user, query);
+      double elapsed = (System.nanoTime() - start) / 1e6;
+      System.out.println("fast-list " + query + " total=" + result.total() + " ms=" + elapsed);
+      if (query == all) assertEquals(100_000, result.total());
+      budgets.add(() -> assertTrue(elapsed < 1500, query + " ms=" + elapsed));
     }
   }
 
