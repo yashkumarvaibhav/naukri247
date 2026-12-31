@@ -421,3 +421,34 @@ test("sibling links keep individual evidence, URL safety and the exact direct jo
   assert.doesNotMatch(html, /javascript:alert|data-more-openings/);
   assert.equal(parseSharedPreview({ title: base.title, company: base.company, openingCount: 2 }), null);
 });
+
+test("only confirmed general links describe Apply, with exactly one place", () => {
+  const panel = (fields: object) => renderJobPanel(parseLiveJob({ ...base, ...fields })!, "/jobs", "https://example.test");
+  const job = { careersPage: true, title: "Java Developer", company: "IDBI Intech" };
+  const html = panel({ ...job, locations: ["Mumbai"] });
+  assert.match(html, /href="https:\/\/example.com\/jobs\/42"[^>]*aria-describedby="apply-hint"[^>]*>Apply<\/a>/);
+  assert.ok(html.includes('Opens the careers page of IDBI Intech. Look there for "Java Developer" in Mumbai.'));
+  for (const locations of [[], ["Mumbai", "Pune"]]) {
+    assert.ok(panel({ ...job, locations }).includes('Look there for "Java Developer".'));
+  }
+  for (const careersPage of [false, undefined, "true", 1]) {
+    assert.doesNotMatch(panel({ careersPage }), /apply-hint/);
+  }
+  assert.doesNotMatch(panel({ ...job, applyUrl: "javascript:alert(1)" }), /apply-hint/);
+  assert.doesNotMatch(renderJobPanel(parseLiveJob(base)!, "/jobs", "", "2026-12-20T00:00:00Z"), /apply-hint/);
+  const escaped = panel({ careersPage: true, title: "T".repeat(290) + '"<x>', company: "A".repeat(190) + "&B", locations: ["<City>"] });
+  assert.ok(escaped.includes('of ' + "A".repeat(190) + '&amp;B. Look there for "' + "T".repeat(290) + '&quot;&lt;x&gt;" in &lt;City&gt;.'));
+});
+
+test("mixed openings mark only the general links, once each", () => {
+  const job = parseLiveJob({ ...base, careersPage: true, openingCount: 3, openings: [
+    { id: "42", applyUrl: base.applyUrl, careersPage: true },
+    { id: "43", applyUrl: "https://example.test/direct" },
+    { id: "44", applyUrl: "https://example.test/list", careersPage: true },
+  ] })!;
+  const html = renderJobPanel(job, "/jobs", "");
+  assert.equal(html.split("Look there for").length, 2);
+  assert.equal(html.split("· Careers page").length, 3);
+  assert.match(html, /Opening 2 ↗<\/a>/);
+  assert.match(html, /Opening 3 · Careers page/);
+});

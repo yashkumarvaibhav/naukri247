@@ -360,3 +360,31 @@ test.describe("server-rendered publication labels", () => {
     }
   });
 });
+
+test.describe("Apply destinations", () => {
+  test.use({ javaScriptEnabled: false });
+  test("long title with and without a careers page hint", async ({ page }, info) => {
+    const widths = info.project.name === "mobile-360" ? [360] : [768, 1280];
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const theme of ["light", "dark"] as const) {
+        for (const careersPage of [true, false]) {
+          const job = { ...jobs[2]!, careersPage, company: "Northwind Engineering and Technology Services",
+            title: "Senior Java Developer for Distributed Systems and Cloud Infrastructure" };
+          const panel = renderJobPanel(job, "/jobs", "http://127.0.0.1:4173");
+          await page.setContent(renderJobFrame(panel, { theme, account: true, returnTo: "/jobs", jobsSession: "fixture" }, job.title, "", "job"));
+          await page.evaluate(() => document.fonts.ready);
+          const apply = page.locator("#job-panel .btn.primary").filter({ hasText: /^Apply$/ });
+          await expect(apply).toHaveAccessibleDescription(careersPage
+            ? `Opens the careers page of ${job.company}. Look there for "${job.title}" in Bengaluru.` : "");
+          if (careersPage) await expect(page.locator("#apply-hint")).toBeInViewport({ ratio: 1 });
+          expect(await page.locator(".job-heading").first().evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+          const name = `apply-${careersPage ? "general" : "direct"}-${width}-${theme}`;
+          const path = info.outputPath(name + ".png");
+          await page.screenshot({ path });
+          await info.attach(name, { path, contentType: "image/png" });
+        }
+      }
+    }
+  });
+});

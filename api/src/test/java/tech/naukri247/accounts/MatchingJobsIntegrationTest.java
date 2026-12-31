@@ -117,6 +117,58 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void careersPageRequiresSharedTargetAndNoDirectSource() throws Exception {
+    var person = user(true);
+    try (var c = crawler()) {
+      for (int i = 1; i <= 5; i++) job(c, 100000 + i, "Pune", 1, 2, STACK);
+    }
+    crawlerSql(
+        """
+        UPDATE jobs.jobs j SET description=b.description,description_hash=b.description_hash
+        FROM jobs.jobs b WHERE b.id=100001 AND j.id=100002;
+        UPDATE jobs.boards SET platform='careerpage'
+        WHERE id IN (SELECT board_id FROM jobs.job_sources WHERE job_id=100001);
+        UPDATE jobs.jobs SET apply_url='https://example.ripplehire.com/candidate/#detail/job/5'
+        WHERE id=100005;
+        UPDATE jobs.job_sources s SET apply_url=j.apply_url,
+          apply_url_norm=CASE WHEN j.id=100002 THEN j.apply_url ELSE '' END
+        FROM jobs.jobs j WHERE j.id=s.job_id AND j.id IN (100001,100002,100003,100005);
+        INSERT INTO jobs.boards(company_id,platform,token)
+        SELECT company_id,'ripplehire','example.ripplehire.com' FROM jobs.jobs WHERE id=100005;
+        UPDATE jobs.job_sources SET board_id=(SELECT id FROM jobs.boards
+          WHERE token='example.ripplehire.com') WHERE job_id=100005;
+        INSERT INTO jobs.job_sources(job_id,board_id,source_job_id,content_hash,apply_url,
+          apply_url_norm,last_seen_at)
+        SELECT 100003,board_id,'additional',content_hash,'https://example.test/direct',
+          'example.test/direct',now() FROM jobs.job_sources WHERE job_id=100003
+        """);
+    var detail = jobs.job(person.id, "100001");
+    assertEquals(true, detail.get("careersPage"));
+    var links = (List<?>) detail.get("openings");
+    assertEquals(2, links.size());
+    for (var link : links) {
+      var item = (Map<?, ?>) link;
+      assertEquals("100001".equals(item.get("id")), item.containsKey("careersPage"));
+    }
+    for (int i = 2; i <= 5; i++) {
+      assertFalse(jobs.job(person.id, "10000" + i).containsKey("careersPage"));
+    }
+    crawlerSql("REVOKE SELECT (id,apply_url) ON jobs.published_careers_pages FROM naukri247_api");
+    try {
+      assertFalse(jobs.job(person.id, "100001").containsKey("careersPage"));
+    } finally {
+      crawlerSql("GRANT SELECT (id,apply_url) ON jobs.published_careers_pages TO naukri247_api");
+    }
+    crawlerSql("ALTER VIEW jobs.published_careers_pages RENAME TO pending_careers");
+    try {
+      assertEquals("https://example.test/jobs/100001", jobs.job(person.id, "100001").get("applyUrl"));
+    } finally {
+      crawlerSql("ALTER VIEW jobs.pending_careers RENAME TO published_careers_pages");
+    }
+    assertEquals(true, jobs.job(person.id, "100001").get("careersPage"));
+  }
+
+  @Test
   void identityAndActionsBelongToRealOpenings() throws Exception {
     var one = user(true);
     var two = user(true);
@@ -1931,6 +1983,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         requireBroadConfirmation(s);
         measureBroadReady(person.id, confirmation, existing);
         measureSameOpenings(person.id, s);
+        measureCareersPages();
       } finally {
         matchingRead.configureReady("off");
         s.executeUpdate("DELETE FROM jobs.jobs WHERE id BETWEEN 100001 AND 200000");
@@ -1942,6 +1995,28 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   // Run last so the original broad, mixed-board and transfer controls stay independent.
+  private void measureCareersPages() {
+    for (int size : List.of(1, 11)) {
+      var rows = new ArrayList<Map<String, Object>>();
+      for (int i = 1; i <= size; i++) {
+        var row = new HashMap<String, Object>();
+        row.put("id", Integer.toString(100000 + i));
+        row.put("applyUrl", "https://example.test/jobs/" + (100000 + i));
+        rows.add(row);
+      }
+      var times = new ArrayList<Long>();
+      for (int i = 0; i < 35; i++) {
+        long start = System.nanoTime();
+        jobs.markCareersPages(rows);
+        if (i >= 5) times.add(System.nanoTime() - start);
+      }
+      Collections.sort(times);
+      long median = times.get(times.size() / 2);
+      System.out.println("careers page 100000 jobs, links=" + size + ", median ns=" + median);
+      assertTrue(median <= 2_000_000, times.toString());
+    }
+  }
+
   private void measureSameOpenings(long user, Statement s) throws Exception {
     // 600 triples, 200 pairs, one 500-member group. Distinct, gzip-stored bodies
     // for everything else, including the control job. Build outside the timers.
