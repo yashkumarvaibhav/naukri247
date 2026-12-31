@@ -180,3 +180,23 @@ func TestBrowseRefreshDoesNotFenceWriter(t *testing.T) {
 	cutoverExec(t, s, "SELECT jobs.prepare_browse()")
 	requireWriterState(t, s, "SELECT title='Later' FROM jobs.browse_order WHERE id=1")
 }
+
+// The first crawl of a new day can confirm a whole board at once. A later
+// stamp cannot hide a still-open cached job, but it can restore an absent one.
+func TestBrowseForwardConfirmations(t *testing.T) {
+	s := testStore(t)
+	vectorBoard(t, s, 3)
+	cutoverExec(t, s, `
+		INSERT INTO jobs.last_checked_backfill DEFAULT VALUES;
+		UPDATE jobs.job_sources SET last_seen_at=now()-interval '3 days';
+		UPDATE jobs.job_sources SET last_seen_at=now()-interval '10 days' WHERE job_id=3;
+		SELECT jobs.prepare_browse();
+		UPDATE jobs.job_sources SET last_seen_at=now()`)
+	checkBrowseIDs(t, s)
+	requireWriterState(t, s, "SELECT array_agg(id)=ARRAY[3]::bigint[] FROM jobs.browse_changes")
+	cutoverExec(t, s, "SELECT jobs.prepare_browse()")
+	requireWriterState(t, s, `SELECT count(*)=3 AND bool_and(until_day=(now() AT TIME ZONE 'Asia/Kolkata')::date+7)
+		FROM jobs.browse_order`)
+	cutoverExec(t, s, "UPDATE jobs.job_sources SET last_seen_at=now()-interval '9 days' WHERE job_id=1")
+	checkBrowseIDs(t, s)
+}
