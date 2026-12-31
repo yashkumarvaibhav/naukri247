@@ -384,8 +384,17 @@ newest first and keeps the filter rail and page links. At ≥1280 CSS px the ope
 is 216 px wide, with even group padding and shorter Field labels. Filters add **Job type: Any type /
 Full-time / Internship** (radio, auto-applies like Field). Cards show a job-type badge (accent outline) before the
 field chips when the type is stated; nothing when it isn't. The job page adds a **Job type** fact when known and an **About the job** section: the description as plain-text paragraphs (never HTML), with "The rest of
-the description is on the company site." when cut at 20,000 characters, or "This posting has no description here.
-The company site has the details." when empty. **All jobs** uses the browse list and facts strip.
+the description is on the company site." when cut at 20,000 characters. **All jobs** uses the browse list and facts strip.
+
+**Missing description (U-13).** When only headings, placeholders or title words remain, or the body is empty,
+keep all known facts and show this under **About the job** in place of the body and truncation notice.
+
+> The employer gives no description here. Open the job on the employer's site to read more.
+
+Link “Open the job on the employer's site” to the same verified destination as Apply, opening in a new tab.
+For a general careers page keep the existing lookup hint by Apply and show only the first sentence here.
+Use only that first sentence if no safe link exists. Keep even very short substantive descriptions intact.
+Keep the body out of search and share metadata. The shared preview uses the company name as its description.
 
 **For you (05c).** Signed-in Jobs offers **All jobs** and **For you** in the same workspace. An incomplete
 profile gives a short prompt and **Finish profile**. The first search starts with the saved profile unless the
