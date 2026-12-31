@@ -101,7 +101,7 @@ func (s *Store) insertJobs(ctx context.Context, tx pgx.Tx, in ApplyInput, c *cat
 	}
 	var inserts, links pgx.Batch
 	for _, j := range jobs {
-		s.queueJob(&inserts, in.CompanyID, j, cities)
+		s.insertJob(&inserts, in.CompanyID, j, cities)
 	}
 	if err := tx.SendBatch(ctx, &inserts).Close(); err != nil {
 		return err

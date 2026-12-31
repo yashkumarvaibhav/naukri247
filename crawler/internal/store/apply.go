@@ -618,7 +618,7 @@ func updateJob(ctx context.Context, tx pgx.Tx, writes *boardWrites, cur jobField
 	return queueSearch(ctx, tx, &writes.Batch, jobID, p, locs, skillIDs, cities.ids)
 }
 
-func (s *Store) queueJob(writes *pgx.Batch, companyID int64, j *pendingJob, cities cityWrites) {
+func (s *Store) insertJob(writes *pgx.Batch, companyID int64, j *pendingJob, cities cityWrites) {
 	p := j.p
 	desc, descHash, skillIDs := s.materialize(p, nil)
 	sum := hashPosting(p, descHash, skillIDs)
