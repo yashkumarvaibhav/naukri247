@@ -928,6 +928,31 @@ class AccountIntegrationTest {
         sql.execute(
             "UPDATE jobs.publication_holds SET active=false,released_at=now()"
                 + " WHERE job_id=1930002 AND active AND batch_id='scope-review'");
+        // Visit every combination, changing only one hold at each step.
+        var batches = List.of("automatic-judge", "automatic-age", "scope-review");
+        for (boolean expired : List.of(false, true)) {
+          if (expired) {
+            sql.execute("UPDATE jobs.jobs SET apply_by='2001-01-01' WHERE id=1930002");
+          }
+          int previous = 0;
+          for (int mask : List.of(1, 3, 2, 6, 7, 5, 4, 0)) {
+            int changed = previous ^ mask;
+            String query =
+                (mask & changed) != 0
+                    ? "INSERT INTO jobs.publication_holds(job_id,batch_id,reason)"
+                        + " VALUES(1930002,?,'Publication hold')"
+                    : "UPDATE jobs.publication_holds SET active=false,released_at=now()"
+                        + " WHERE job_id=1930002 AND active AND batch_id=?";
+            try (var statement = crawler.prepareStatement(query)) {
+              statement.setString(1, batches.get(Integer.numberOfTrailingZeros(changed)));
+              assertEquals(1, statement.executeUpdate());
+            }
+            var publication = owner.accept(owner.call("GET", entry, null)).get("publication");
+            assertEquals(!expired && mask == 0, publication != null, "mask=" + mask);
+            previous = mask;
+          }
+          sql.execute("UPDATE jobs.jobs SET apply_by=NULL WHERE id=1930002");
+        }
         for (String status : List.of("saved", "applied")) {
           if (status.equals("applied")) {
             owner.accept(owner.call("PUT", action, Map.of("action", "applied")));
