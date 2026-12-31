@@ -146,9 +146,15 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 	touched := map[int64]bool{}
 	seen := map[string]struct{}{}
 	cities := cityWrites{map[string]int16{}, &res}
+	var startCuts map[string]int
+	var partial bool
+	if in.Platform == platform.CareerPage {
+		startCuts, partial = boardStartCuts(in, existing)
+	}
 	for _, p := range in.Postings {
 		p = cleanPosting(p)
 		p.careerPage = in.Platform == platform.CareerPage
+		p.startCut, p.keepSuffix = startCuts[p.SourceJobID], partial
 		if p.SourceJobID == "" {
 			continue
 		}
@@ -492,9 +498,14 @@ func (s *Store) materialize(p Posting, ex *existingSource) (desc, descHash []byt
 	if p.HasPlain {
 		plain := p.Plain
 		if p.careerPage {
-			plain = cleanCareerText(plain)
+			plain = cleanCareerText(plain[p.startCut:])
+			if p.keepSuffix && ex != nil && isSuffixCut(plain, gunzipText(ex.Desc)) {
+				desc, descHash = ex.Desc, ex.DescHash
+			}
 		}
-		desc, descHash = gzipText(plain)
+		if desc == nil {
+			desc, descHash = gzipText(plain)
+		}
 	} else if ex != nil {
 		desc, descHash = ex.Desc, ex.DescHash
 	} else {
