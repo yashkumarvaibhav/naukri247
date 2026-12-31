@@ -422,6 +422,28 @@ public class Jobs {
     }
   }
 
+  // A surviving sibling may sort after an already issued boundary if the card closes.
+  // Keep the wire cursor unchanged. Bind a bounded, short-lived hint to that account,
+  // filter and direction. Old links and evicted hints still use the original keyset.
+  private record History(Instant until, long[] ids) {}
+  private final SequencedMap<String,History> continuations = new LinkedHashMap<>();
+
+  private synchronized Set<Long> history(String key) {
+    var seen = new LinkedHashSet<Long>();
+    History previous = continuations.get(key);
+    if (previous != null && previous.until.isAfter(a.clock.instant()))
+      for (long id : previous.ids) seen.add(id);
+    return seen;
+  }
+
+  private synchronized void remember(String key, Set<Long> seen) {
+    continuations.remove(key);
+    if (seen.isEmpty() || seen.size()>10000) return;
+    if (continuations.size()>=128) continuations.pollFirstEntry();
+    continuations.put(key,new History(a.clock.instant().plus(MatchingJobs.TTL),
+        seen.stream().mapToLong(Long::longValue).toArray()));
+  }
+
   ListPage list(long user, Query q) {
     admit("list:" + user, LIST_PER_MINUTE);
     var where = new StringBuilder(" WHERE ").append(Tracker.visibleJob("published_jobs.id"));
@@ -470,10 +492,16 @@ public class Jobs {
         read.queryForObject(
             "SELECT count(*) FROM jobs.published_jobs" + where, Long.class, args.toArray());
     var groups = OpeningGroups.load(read, user, null, where.toString(), args);
+    String scope = a.crypto.mac("browse:" + where + ":" + Profiles.JSON.writeValueAsString(args));
     var omitted = groups.others();
     if (!omitted.isEmpty()) {
       where.append(" AND id<>ALL(?::bigint[])");
       args.add(OpeningGroups.ids(omitted));
+    }
+    var seen = history(scope + ":" + (q.before()!=null ? "before:"+q.before().text() : "after:"+(q.after()==null ? "" : q.after().text())));
+    if (!seen.isEmpty()) {
+      where.append(" AND id<>ALL(?::bigint[])");
+      args.add(OpeningGroups.ids(seen));
     }
     var pageArgs = new ArrayList<>(args);
     String keyset = "", order = Publication.ORDER;
@@ -513,8 +541,13 @@ public class Jobs {
     }
     for (var row : rows) {
       int size = groups.members(row.cursor.id).size();
-      if (size > 1) row.json.put("openingCount", size);
+      if (size > 1) {
+        row.json.put("openingCount", size);
+        seen.addAll(groups.members(row.cursor.id));
+      }
     }
+    if (q.before()==null && next!=null) remember(scope+":after:"+next,seen);
+    if (q.before()!=null && prev!=null) remember(scope+":before:"+prev,seen);
     long openings = total == null ? 0 : total;
     return new ListPage(rows, openings-omitted.size(), openings, next, prev);
   }

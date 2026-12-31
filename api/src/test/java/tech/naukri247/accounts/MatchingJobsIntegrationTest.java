@@ -164,6 +164,39 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void closingAnAlreadySeenCardDoesNotRepeatItsOlderSibling() throws Exception {
+    var person = user(true);
+    save(person, 0, "Go");
+    try (var c = crawler()) {
+      for (int i=1;i<=23;i++) job(c,100000+i,"Pune",1,2,STACK);
+    }
+    crawlerSql(
+        """
+        UPDATE jobs.jobs a SET description=b.description,description_hash=b.description_hash,
+          posted_at=now()-interval '10 minutes'
+        FROM jobs.jobs b WHERE a.id=100023 AND b.id=100001
+        """);
+    crawlerSql("UPDATE jobs.jobs SET posted_at=now()-interval '10 days' WHERE id=100001");
+    db.update("INSERT INTO jobs.job_reports(job_id,account_id,reason) VALUES (100023,?,'duplicate')",person.id);
+    try {
+      var first=apprentices(person,null);
+      assertEquals(22,first.total());
+      assertEquals(100023,first.rows().getFirst().cursor().id());
+      assertEquals(2,first.rows().getFirst().json().get("openingCount"));
+      var recent=page(person,search("\"postedWithinDays\":1",null));
+      assertEquals(List.of("100023"),slugs(recent));
+      assertFalse(card(recent,"100023").containsKey("openingCount"));
+      crawlerSql("DELETE FROM jobs.jobs WHERE id=100023");
+      var next=apprentices(person,first.next());
+      assertEquals(2,next.rows().size());
+      assertFalse(next.rows().stream().anyMatch(row -> row.cursor().id()==100001));
+      assertEquals(22,apprentices(person,null).total());
+    } finally {
+      db.update("DELETE FROM jobs.job_reports WHERE account_id=?",person.id);
+    }
+  }
+
+  @Test
   void pageResumesAfterWholeCardsAndPromotesASurvivor() throws Exception {
     var person = user(true);
     save(person, 0, "Go");
@@ -177,7 +210,7 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
         FROM jobs.jobs b WHERE b.id=100021 AND j.id BETWEEN 100021 AND 100023
         """);
     crawlerSql(
-        "UPDATE jobs.jobs SET posted_at=now() WHERE id BETWEEN 100001 AND 100020 OR id=100024");
+        "UPDATE jobs.jobs SET posted_at=now(),first_seen_at=now() WHERE id BETWEEN 100001 AND 100020 OR id=100024");
     String filters = "\"sort\":\"newest\"";
     var first = page(person, search(filters, null));
     assertEquals(22, ((Number) first.get("snapshotCount")).intValue());

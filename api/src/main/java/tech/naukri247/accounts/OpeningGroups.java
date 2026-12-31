@@ -63,7 +63,7 @@ final class OpeningGroups {
   }
 
   List<Long> members(long id) {
-    return groups.getOrDefault(family(id),List.of());
+    return groups.getOrDefault(families.get(id),List.of());
   }
 
   Collection<Long> others() {
