@@ -343,8 +343,8 @@ final class AlertPublisher {
     var judge = read.judge.load(user, points != null && points.combined(), prepared, query);
     var needs = new ArrayList<MatchJudge.Need>();
     var matches = new ArrayList<Match>();
-    var groups = OpeningGroups.ranked(accounts.db,user);
-    var positions = new HashMap<Long,Integer>();
+    var groups = OpeningGroups.ranked(accounts.db, user);
+    var positions = new HashMap<Long, Integer>();
     int count = Math.min(rows.size(), SCAN_LIMIT);
     long covered = rows.size() > SCAN_LIMIT ? rows.get(count - 1).opening().id() : through;
     for (int i = 0; i < count; i++) {
@@ -362,10 +362,10 @@ final class AlertPublisher {
         if (judge.moved(id, row.text(), Matching.bandRank(score.band()))) continue;
         if (judge.missing(id, row.text()))
           needs.add(new MatchJudge.Need(new MatchJudge.Job(id, row.text()), score.score()));
-        var position = positions.putIfAbsent(groups.family(id),matches.size());
-        if (position!=null) {
-          if (groups.rank(id)<groups.rank(matches.get(position).row().opening().id()))
-            matches.set(position,new Match(row,score.score()));
+        var position = positions.putIfAbsent(groups.family(id), matches.size());
+        if (position != null) {
+          if (groups.rank(id) < groups.rank(matches.get(position).row().opening().id()))
+            matches.set(position, new Match(row, score.score()));
           continue;
         }
         matches.add(new Match(row, score.score()));

@@ -235,7 +235,7 @@ final class MatchingJobs {
     var batch = read.candidates(where, candidateCap, moved, ranking::add);
     ranking.review(read.judge, user, source, judge, null);
     var siblings = new BitSet();
-    var ranked = OpeningGroups.ranked(jobs.read,user).arrange(ranking.sorted(),siblings);
+    var ranked = OpeningGroups.ranked(jobs.read, user).arrange(ranking.sorted(), siblings);
     long[] ids = new long[ranked.size()];
     // MA-14 always recomputes the card, so its three bytes can all hold the cosine.
     byte[] scores = where.combined ? null : new byte[ranked.size()];
@@ -267,7 +267,8 @@ final class MatchingJobs {
         points,
         texts,
         batch.narrowed(),
-        ranking.showMore, siblings);
+        ranking.showMore,
+        siblings);
   }
 
   private Page page(
@@ -279,7 +280,7 @@ final class MatchingJobs {
       MatchingJobsRead.Where where,
       boolean newJobs,
       MatchJudge.Decision judge) {
-    var live = read.page(snapshot.ids, start, where, snapshot.points != null,snapshot.siblings);
+    var live = read.page(snapshot.ids, start, where, snapshot.points != null, snapshot.siblings);
     var cards = new ArrayList<Map<String, Object>>();
     int end = Math.min(Jobs.PAGE, live.size());
     for (int i = 0; i < end; i++) {
@@ -319,12 +320,14 @@ final class MatchingJobs {
     }
     String next =
         live.size() > Jobs.PAGE
-            ? cursor(new Position(key, snapshot.siblings.nextClearBit(live.get(end - 1).position() + 1)), snapshot.user)
+            ? cursor(
+                new Position(key, snapshot.siblings.nextClearBit(live.get(end - 1).position() + 1)),
+                snapshot.user)
             : null;
     return new Page(
         cards,
         next,
-        snapshot.ids.length-snapshot.siblings.cardinality(),
+        snapshot.ids.length - snapshot.siblings.cardinality(),
         snapshot.siblings.isEmpty() ? null : snapshot.ids.length,
         snapshot.narrowed,
         snapshot.hasShowMore,
@@ -373,7 +376,9 @@ final class MatchingJobs {
       List<Map<String, Object>> jobs,
       String next,
       int snapshotCount,
-      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) Integer openingTotal,
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+          Integer openingTotal,
       boolean narrowed,
       boolean hasShowMore,
       boolean newJobsAvailable,
@@ -466,11 +471,37 @@ final class MatchingJobs {
       byte[] points,
       long[] texts,
       boolean narrowed,
-      boolean hasShowMore, BitSet siblings) {
-    Snapshot(long user, long profileVersion, String filterKey, LocalDate asOf,
-        MatchingJobsRead.Watermark seenThrough, Instant createdAt, long[] ids,
-        byte[] scores, byte[] bands, byte[] points, long[] texts, boolean narrowed, boolean hasShowMore) {
-      this(user,profileVersion,filterKey,asOf,seenThrough,createdAt,ids,scores,bands,points,texts,narrowed,hasShowMore,new BitSet());
+      boolean hasShowMore,
+      BitSet siblings) {
+    Snapshot(
+        long user,
+        long profileVersion,
+        String filterKey,
+        LocalDate asOf,
+        MatchingJobsRead.Watermark seenThrough,
+        Instant createdAt,
+        long[] ids,
+        byte[] scores,
+        byte[] bands,
+        byte[] points,
+        long[] texts,
+        boolean narrowed,
+        boolean hasShowMore) {
+      this(
+          user,
+          profileVersion,
+          filterKey,
+          asOf,
+          seenThrough,
+          createdAt,
+          ids,
+          scores,
+          bands,
+          points,
+          texts,
+          narrowed,
+          hasShowMore,
+          new BitSet());
     }
 
     boolean combined() {

@@ -426,7 +426,8 @@ public class Jobs {
   // Keep the wire cursor unchanged. Bind a bounded, short-lived hint to that account,
   // filter and direction. Old links and evicted hints still use the original keyset.
   private record History(Instant until, long[] ids) {}
-  private final SequencedMap<String,History> continuations = new LinkedHashMap<>();
+
+  private final SequencedMap<String, History> continuations = new LinkedHashMap<>();
 
   private synchronized Set<Long> history(String key) {
     var seen = new LinkedHashSet<Long>();
@@ -438,10 +439,13 @@ public class Jobs {
 
   private synchronized void remember(String key, Set<Long> seen) {
     continuations.remove(key);
-    if (seen.isEmpty() || seen.size()>10000) return;
-    if (continuations.size()>=128) continuations.pollFirstEntry();
-    continuations.put(key,new History(a.clock.instant().plus(MatchingJobs.TTL),
-        seen.stream().mapToLong(Long::longValue).toArray()));
+    if (seen.isEmpty() || seen.size() > 10000) return;
+    if (continuations.size() >= 128) continuations.pollFirstEntry();
+    continuations.put(
+        key,
+        new History(
+            a.clock.instant().plus(MatchingJobs.TTL),
+            seen.stream().mapToLong(Long::longValue).toArray()));
   }
 
   ListPage list(long user, Query q) {
@@ -498,7 +502,13 @@ public class Jobs {
       where.append(" AND id<>ALL(?::bigint[])");
       args.add(OpeningGroups.ids(omitted));
     }
-    var seen = history(scope + ":" + (q.before()!=null ? "before:"+q.before().text() : "after:"+(q.after()==null ? "" : q.after().text())));
+    var seen =
+        history(
+            scope
+                + ":"
+                + (q.before() != null
+                    ? "before:" + q.before().text()
+                    : "after:" + (q.after() == null ? "" : q.after().text())));
     if (!seen.isEmpty()) {
       where.append(" AND id<>ALL(?::bigint[])");
       args.add(OpeningGroups.ids(seen));
@@ -546,10 +556,10 @@ public class Jobs {
         seen.addAll(groups.members(row.cursor.id));
       }
     }
-    if (q.before()==null && next!=null) remember(scope+":after:"+next,seen);
-    if (q.before()!=null && prev!=null) remember(scope+":before:"+prev,seen);
+    if (q.before() == null && next != null) remember(scope + ":after:" + next, seen);
+    if (q.before() != null && prev != null) remember(scope + ":before:" + prev, seen);
     long openings = total == null ? 0 : total;
-    return new ListPage(rows, openings-omitted.size(), openings, next, prev);
+    return new ListPage(rows, openings - omitted.size(), openings, next, prev);
   }
 
   /**
@@ -577,10 +587,10 @@ public class Jobs {
   }
 
   Map<String, Object> job(long user, String slug) {
-    return job(user,slug,0);
+    return job(user, slug, 0);
   }
 
-  Map<String,Object> job(long user, String slug, int offset) {
+  Map<String, Object> job(long user, String slug, int offset) {
     admit("detail:" + user, DETAIL_PER_MINUTE);
     // Always ask the view (id 0 never exists), so "not found" also proves the jobs read works.
     long id = slug != null && slug.matches("[1-9][0-9]{0,17}") ? Long.parseLong(slug) : 0L;
@@ -606,26 +616,33 @@ public class Jobs {
             id);
     if (rows.isEmpty()) throw new ApiError(404, "not_found");
     var job = rows.getFirst();
-    var groups = OpeningGroups.load(read, null, id,
-        " WHERE " + Tracker.visibleJob("published_jobs.id"),List.of(user));
+    var groups =
+        OpeningGroups.load(
+            read, null, id, " WHERE " + Tracker.visibleJob("published_jobs.id"), List.of(user));
     var members = groups.members(id);
     if (members.size() > 1 && offset < members.size()) {
-      var batch = members.subList(offset,Math.min(offset+10,members.size()));
-      var links = read.query(
-          "SELECT id,apply_url,"+Publication.COLUMNS+" FROM jobs.published_jobs"
-              +Publication.JOIN+" WHERE id=ANY(?::bigint[]) ORDER BY array_position(?::bigint[],id)",
-          (rs,i) -> {
-            var item = new LinkedHashMap<String,Object>();
-            item.put("id", Long.toString(rs.getLong("id")));
-            String url=rs.getString("apply_url");
-            item.put("applyUrl",url!=null && url.length()<=2000 ? url : "");
-            item.put("publication",Publication.read(rs));
-            var posted=rs.getObject("posting",OffsetDateTime.class);
-            item.put("postedAt",posted==null ? null : posted.toInstant().toString());
-            return item;
-          },OpeningGroups.ids(batch),OpeningGroups.ids(batch));
-      job.put("openingCount",members.size());
-      job.put("openings",links);
+      var batch = members.subList(offset, Math.min(offset + 10, members.size()));
+      var links =
+          read.query(
+              "SELECT id,apply_url,"
+                  + Publication.COLUMNS
+                  + " FROM jobs.published_jobs"
+                  + Publication.JOIN
+                  + " WHERE id=ANY(?::bigint[]) ORDER BY array_position(?::bigint[],id)",
+              (rs, i) -> {
+                var item = new LinkedHashMap<String, Object>();
+                item.put("id", Long.toString(rs.getLong("id")));
+                String url = rs.getString("apply_url");
+                item.put("applyUrl", url != null && url.length() <= 2000 ? url : "");
+                item.put("publication", Publication.read(rs));
+                var posted = rs.getObject("posting", OffsetDateTime.class);
+                item.put("postedAt", posted == null ? null : posted.toInstant().toString());
+                return item;
+              },
+              OpeningGroups.ids(batch),
+              OpeningGroups.ids(batch));
+      job.put("openingCount", members.size());
+      job.put("openings", links);
     }
     return job;
   }
