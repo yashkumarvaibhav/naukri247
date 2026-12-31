@@ -2434,3 +2434,11 @@ assertions failed after midnight IST. Later workflow steps were skipped.
 | Requirements | Implementation | Verification |
 |---|---|---|
 | EX-30, LJ-1/2/3/9/13/14/15/17, MA-7, TR-1/4 | 054_closed_by_date.sql, OpeningIndex, OutageCatalog, existing 043 matching_current and 051 published_openings | TestClosingMidnight, TestPublicationVisibility, TestPartialBoardClosingEvidence, TestCompanyLadderCost/PostingDateUpgrade, ConfirmationProbe, AccountIntegrationTest, JobsIntegrationTest and MatchingJobsIntegrationTest. [Design, preview, rollback and Actions evidence](reports/closed-by-date.md) |
+
+## Technical titles with blank descriptions · 2026-12-31
+
+CR-6 / D-284 · `crawler/internal/filter/title_only.go` resolves observed uncertain jobs.
+`crawl/run.go` uses the same evidence for partial JSON confirmation. The scoped
+`reclassify` command includes hidden jobs. See `TestMissingDescriptionEvidence`,
+`TestMissingTitleReview`, `TestLaterDutiesDecide`, `TestObservedJSONTitle` and
+`TestReclassifyTitleOnly` in the respective packages and [the report](reports/title-only.md).

@@ -1134,6 +1134,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   A weak department or board placeholder (bare platform, engineering, helpdesk, analytics, security, or AI)
   supplies supporting evidence. When observed role evidence is insufficient, retain the posting as
   `tech_unsure` with the appropriate general sub-domain. Keep it unpublished unless the resolver below accepts it (D-180).
+  Under D-284, after observing blank text, an otherwise unsure job may qualify by the technical
+  title rule in TAXONOMY. Keep requesting required details. Recompute normally on any nonblank
+  description. Use `reclassify --title-only --dry-run` to preview stored promotions, then omit
+  `--dry-run` to apply. Existing missing-text copy, skills and For you rules still apply.
   For the business occupations in TAXONOMY, require core software or systems duties to override
   the title. Tools alone cannot do so. Request duties for sales and pre-sales engineers. Exclude
   voice or language-led L1 desk trainees and paid course or simulated placement listings.
