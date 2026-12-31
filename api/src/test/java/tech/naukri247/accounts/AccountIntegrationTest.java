@@ -951,7 +951,9 @@ class AccountIntegrationTest {
             assertEquals("Original job description", tracked.get("description"));
             var publication = tracked.get("publication");
             assertEquals(
-                !expired && mask == 0, publication != null, "expired=" + expired + ", mask=" + mask);
+                !expired && mask == 0,
+                publication != null,
+                "expired=" + expired + ", mask=" + mask);
             previous = mask;
           }
           sql.execute("UPDATE jobs.jobs SET apply_by=NULL WHERE id=1930002");
