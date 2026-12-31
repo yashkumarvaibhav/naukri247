@@ -54,3 +54,53 @@ func TestCityTextStorage(t *testing.T) {
 	apply()
 	check("Pune", "source", 1)
 }
+
+func TestBackfillCityText(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	company, board, err := s.EnsureBoard(ctx, "Example", "example.test", "greenhouse", "example", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := sample("one", "https://example.test/jobs/one", "ONE")
+	p.Locations = nil
+	p.Plain = "Location: Pune"
+	in := ApplyInput{BoardID: board, CompanyID: company, Company: "Example", Platform: "greenhouse", Postings: []Posting{p}}
+	if _, err = s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.pool.Exec(ctx, `UPDATE jobs.jobs SET locations='{}',details=details-'city_source'; UPDATE jobs.job_search SET city_ids='{}'`); err != nil {
+		t.Fatal(err)
+	}
+	for i, apply := range []bool{false, true, true} {
+		counts, err := s.BackfillCities(ctx, apply)
+		var ok bool
+		if err != nil || counts["text"] != []int{1, 1, 0}[i] {
+			t.Fatalf("step %d: %v %v", i, counts, err)
+		}
+		err = s.pool.QueryRow(ctx, `SELECT (j.locations=ARRAY['Pune'] AND cardinality(q.city_ids)=1 AND coalesce(j.details->>'city_source','')='text')=$1 AND cardinality(s.source_locations)=0
+ FROM jobs.jobs j JOIN jobs.job_sources s ON j.id=s.job_id JOIN jobs.job_search q ON j.id=q.job_id`, apply).Scan(&ok)
+		if err != nil || !ok {
+			t.Fatalf("step %d: %v", i, err)
+		}
+	}
+	in.Postings = nil
+	in.PresentSourceIDs = []string{"one"}
+	in.ListCities = map[string][]string{"one": {"Mumbai"}}
+	if _, err = s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	var replaced bool
+	if err = s.pool.QueryRow(ctx, `SELECT locations=ARRAY['Mumbai'] AND details->>'city_source'='source' FROM jobs.jobs`).Scan(&replaced); err != nil || !replaced {
+		t.Fatalf("presence-only replacement: %v", err)
+	}
+}
+
+func TestCityEligibility(t *testing.T) {
+	for _, p := range []Posting{{CountryCodes: []string{"GB"}}, {CountryCodes: []string{"IN"}, RemoteScope: "india"}, {WorkMode: "remote", LocationUnknown: true}, {}} {
+		p.Title = "Developer - BLR"
+		if names, _ := displayLocations(p, nil); len(names) > 0 {
+			t.Fatal(names)
+		}
+	}
+}
