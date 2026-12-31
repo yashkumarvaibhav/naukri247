@@ -26,7 +26,7 @@ WITH links AS (
  GROUP BY s.job_id,b.platform
 )
 SELECT p.id,j.company_id,p.company,coalesce(l.platform,'unknown'),
- coalesce(l.checked>$1,false),coalesce(d.date_kind,'missing'),
+ coalesce(l.checked>$1,false),coalesce(nullif(d.date_kind,''),'missing'),
  coalesce(to_char(d.date_value,'YYYY-MM-DD'),''),coalesce(d.date_period,''),
  coalesce(d.date_precision,''),
  coalesce(d.effective_posted_at IS NOT NULL AND NOT d.approximate
@@ -36,7 +36,7 @@ SELECT p.id,j.company_id,p.company,coalesce(l.platform,'unknown'),
 FROM jobs.published_jobs p JOIN jobs.jobs j ON j.id=p.id
 LEFT JOIN jobs.published_job_dates d ON d.id=p.id
 LEFT JOIN links l ON l.job_id=p.id
-ORDER BY p.id,l.platform`
+ORDER BY p.id,l.platform COLLATE "C"`
 
 func (s *Store) readDates(ctx context.Context, since time.Time) (dateSnapshot, error) {
 	snapshot := dateSnapshot{Version: dateVersion, Rows: []dateRow{}}
@@ -48,8 +48,7 @@ func (s *Store) readDates(ctx context.Context, since time.Time) (dateSnapshot, e
 	if _, err = tx.Exec(ctx, "SET LOCAL statement_timeout = '50s'"); err != nil {
 		return snapshot, err
 	}
-	var today string
-	if err = tx.QueryRow(ctx, `SELECT now(),to_char(now() AT TIME ZONE 'Asia/Kolkata','YYYY-MM-DD')`).Scan(&snapshot.At, &today); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT now()`).Scan(&snapshot.At); err != nil {
 		return snapshot, err
 	}
 	rows, err := tx.Query(ctx, dateCheckSQL, since)
@@ -66,7 +65,7 @@ func (s *Store) readDates(ctx context.Context, since time.Time) (dateSnapshot, e
 		}
 		known := r.Kind == "posted" || r.Kind == "online_since" || r.Kind == "first_seen"
 		r.missing = !known || value == "" && !validDatePeriod(period, precision)
-		r.future = value > today
+		r.display = value
 		if effective && r.Kind == "posted" && (precision == "instant" || precision == "day" || precision == "unknown") {
 			r.Day = value
 		}
@@ -120,18 +119,25 @@ func loadDates(path string) (dateSnapshot, error) {
 		return old, err
 	}
 	defer reader.Close()
-	dec := json.NewDecoder(io.LimitReader(reader, 64<<20))
+	limited := &io.LimitedReader{R: reader, N: 64 << 20}
+	dec := json.NewDecoder(limited)
 	dec.DisallowUnknownFields()
 	if err = dec.Decode(&old); err != nil {
 		return old, err
 	}
 	// Force gzip CRC and trailer verification, including truncation after valid JSON.
-	if dec.Decode(new(any)) != io.EOF || old.Version != dateVersion || old.At.IsZero() || old.Rows == nil {
+	if dec.Decode(new(any)) != io.EOF || limited.N == 0 || old.Version != dateVersion || old.At.IsZero() || old.Rows == nil {
 		return old, errors.New("invalid or unsupported date state")
 	}
 	for i, r := range old.Rows {
-		if r.ID <= 0 || r.Company <= 0 || r.System == "" || r.Kind == "" || i > 0 && old.Rows[i-1].ID >= r.ID && (old.Rows[i-1].ID != r.ID || old.Rows[i-1].System == r.System) {
+		if r.ID <= 0 || r.Company <= 0 || r.System == "" || r.Kind == "" {
 			return old, errors.New("invalid date state row")
+		}
+		if i > 0 {
+			prev := old.Rows[i-1]
+			if prev.ID > r.ID || prev.ID == r.ID && (prev.System >= r.System || prev.Company != r.Company || prev.Day != r.Day || prev.Kind != r.Kind) {
+				return old, errors.New("inconsistent date state rows")
+			}
 		}
 		if r.Day != "" {
 			if _, err = time.Parse(time.DateOnly, r.Day); err != nil || r.Kind != "posted" {
