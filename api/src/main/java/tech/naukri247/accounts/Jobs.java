@@ -465,32 +465,65 @@ public class Jobs {
             "job_type NOT IN ('full-time','internship','contract','part-time','apprenticeship')");
       where.append(" AND (").append(String.join(" OR ", parts)).append(")");
     }
-    Long total =
-        read.queryForObject(
-            "SELECT count(*) FROM jobs.published_jobs" + where, Long.class, args.toArray());
-    var pageArgs = new ArrayList<>(args);
     String keyset = "", order = Publication.ORDER;
     Cursor cursor = q.after() != null ? q.after() : q.before();
     if (cursor != null) {
-      keyset = " AND (publication_order,id) " + (q.after() != null ? "<" : ">") + " (?::bigint,?)";
-      pageArgs.add(cursor.order());
-      pageArgs.add(cursor.id());
+      keyset = " WHERE (publication_order,id) " + (q.after() != null ? "<" : ">") + " (?::bigint,?)";
+      args.add(cursor.order());
+      args.add(cursor.id());
       if (q.before() != null) order = " ORDER BY publication_order ASC, id ASC";
     }
-    List<Row> rows =
-        new ArrayList<>(
-            read.query(
-                "SELECT "
-                    + COLUMNS
-                    + ",publication_order FROM jobs.published_jobs"
-                    + Publication.JOIN
-                    + where
-                    + keyset
-                    + order
-                    + " LIMIT "
-                    + (PAGE + 1),
-                (rs, i) -> new Row(card(rs), cursor(rs)),
-                pageArgs.toArray()));
+
+    // A selective filter can make the planner rescan the entire date view per match.
+    // Compute keys independently, then use equality on both views only for the window.
+    // Anchor on the count so even an exhausted cursor returns the unpaged total.
+    String sql =
+        """
+        WITH matches AS MATERIALIZED (
+          SELECT id FROM jobs.published_jobs%s
+        ), keys AS MATERIALIZED (
+          SELECT id,publication_order FROM %s
+        ), page AS MATERIALIZED (
+          SELECT id,publication_order FROM matches JOIN keys USING (id)%s%s LIMIT %d
+        )
+        SELECT total,page.*,job.*,evidence.*
+        FROM (SELECT count(*) AS total FROM matches) counts
+        LEFT JOIN (
+          page
+          CROSS JOIN LATERAL (
+            SELECT title,company,domains,locations,experience_min,experience_max,job_type,
+                   fresher_friendly,fresher_reason,last_checked_at,fresher_tier
+            FROM jobs.published_jobs WHERE id=page.id LIMIT 1
+          ) job
+          CROSS JOIN LATERAL (
+            SELECT %s FROM %s WHERE id=page.id LIMIT 1
+          ) evidence
+        ) ON true%s
+        """
+            .formatted(
+                where,
+                Publication.PROJECTION,
+                keyset,
+                order,
+                PAGE + 1,
+                Publication.COLUMNS,
+                Publication.PROJECTION,
+                order);
+    return read.query(
+        sql,
+        rs -> {
+          var rows = new ArrayList<Row>();
+          long total = 0;
+          while (rs.next()) {
+            total = rs.getLong("total");
+            if (rs.getObject("id") != null) rows.add(new Row(card(rs), cursor(rs)));
+          }
+          return listPage(q, rows, total);
+        },
+        args.toArray());
+  }
+
+  private static ListPage listPage(Query q, List<Row> rows, long total) {
     boolean more = rows.size() > PAGE;
     if (more) rows = new ArrayList<>(rows.subList(0, PAGE));
     if (q.before() != null) Collections.reverse(rows);
@@ -504,7 +537,7 @@ public class Jobs {
         prev = q.after() != null ? rows.getFirst().cursor().text() : null;
       }
     }
-    return new ListPage(rows, total == null ? 0 : total, next, prev);
+    return new ListPage(rows, total, next, prev);
   }
 
   /**

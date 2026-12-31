@@ -1317,10 +1317,10 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         seedBrowse(c, 20000);
         var words = Jobs.query("quartz developer", null, null, null, null, null, null, null, null);
         var filters =
-            Jobs.query(null, "software_it", null, null, null, "1", List.of("internship"), null, null);
+            Jobs.query(
+                null, "software_it", null, null, null, "1", List.of("internship"), null, null);
         assertAll(
-            () -> checkBrowseTime(words, 2000, 2000),
-            () -> checkBrowseTime(filters, 2001, 2024));
+            () -> checkBrowseTime(words, 2000, 2000), () -> checkBrowseTime(filters, 2001, 2024));
       } finally {
         clearBrowse(c);
       }
@@ -1340,22 +1340,24 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         var s = c.createStatement()) {
       try {
         seedBrowse(c, 450);
-        tracker.act(token, "9015", Profiles.JSON.readTree("{\"action\":\"save\"}"));
+        tracker.act(token, "9015", Profiles.JSON.readTree("{\"action\":\"hide\"}"));
         var all = Jobs.query(null, null, null, null, null, null, null, null, null);
         compareBrowse(all, "true");
         compareBrowse(
             Jobs.query("quartz developer", null, null, null, null, null, null, null, null),
             "title LIKE 'Quartz developer %'");
         compareBrowse(
-            Jobs.query(null, "software_it", null, null, null, "1", List.of("internship"), null, null),
+            Jobs.query(
+                null, "software_it", null, null, null, "1", List.of("internship"), null, null),
             "'software_it'=ANY(domains) AND fresher_tier='fresher' AND job_type='internship'");
         compareBrowse(
             Jobs.query(null, null, "0", "2", "0", "early", null, null, null),
-            "fresher_tier IS NOT NULL AND (experience_min IS NOT NULL OR experience_max IS NOT NULL)"
-                + " AND coalesce(experience_min,0)<=2 AND coalesce(experience_max,60)>=0"
-                + " AND (experience_min>experience_max) IS NOT TRUE");
+            "fresher_tier IS NOT NULL AND (experience_min IS NOT NULL OR experience_max IS NOT"
+                + " NULL) AND coalesce(experience_min,0)<=2 AND coalesce(experience_max,60)>=0 AND"
+                + " (experience_min>experience_max) IS NOT TRUE");
         compareBrowse(
-            Jobs.query(null, null, null, null, null, null, List.of("full-time", "not-stated"), null, null),
+            Jobs.query(
+                null, null, null, null, null, null, List.of("full-time", "not-stated"), null, null),
             "job_type NOT IN ('internship','contract','part-time','apprenticeship')");
         compareBrowse(
             Jobs.query("absentword", null, null, null, null, null, null, null, null), "false");
@@ -1372,8 +1374,13 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
 
   private List<Jobs.Row> referenceRows(String predicate) {
     return jobs.read.query(
-        "SELECT " + Jobs.COLUMNS + ",publication_order FROM jobs.published_jobs"
-            + Publication.JOIN + " WHERE id<>9015 AND " + predicate + Publication.ORDER,
+        "SELECT "
+            + Jobs.COLUMNS
+            + ",publication_order FROM jobs.published_jobs"
+            + Publication.JOIN
+            + " WHERE id<>9015 AND "
+            + predicate
+            + Publication.ORDER,
         (rs, i) -> new Jobs.Row(Jobs.card(rs), Jobs.cursor(rs)));
   }
 
@@ -1392,14 +1399,25 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
       Jobs.Query q, List<Jobs.Row> rows, Jobs.Cursor cursor, int cut, boolean back) {
     var query =
         new Jobs.Query(
-            q.terms(), q.field(), q.min(), q.max(), q.unknown(), q.fresher(), q.types(),
-            back ? null : cursor, back ? cursor : null);
+            q.terms(),
+            q.field(),
+            q.min(),
+            q.max(),
+            q.unknown(),
+            q.fresher(),
+            q.types(),
+            back ? null : cursor,
+            back ? cursor : null);
     int start = back ? Math.max(0, cut - Jobs.PAGE) : cut;
     int end = back ? cut : Math.min(rows.size(), cut + Jobs.PAGE);
     var page = rows.subList(start, end);
-    String next = !page.isEmpty() && (back || end < rows.size()) ? page.getLast().cursor().text() : null;
+    String next =
+        !page.isEmpty() && (back || end < rows.size()) ? page.getLast().cursor().text() : null;
     String prev = !page.isEmpty() && start > 0 ? page.getFirst().cursor().text() : null;
-    assertEquals(new Jobs.ListPage(page, rows.size(), next, prev), jobs.list(userId, query), query.toString());
+    assertEquals(
+        new Jobs.ListPage(page, rows.size(), next, prev),
+        jobs.list(userId, query),
+        query.toString());
   }
 
   @Test
