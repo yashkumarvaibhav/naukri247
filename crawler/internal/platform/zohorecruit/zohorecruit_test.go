@@ -600,3 +600,12 @@ func TestDateOpenedPrecision(t *testing.T) {
 		}
 	}
 }
+
+func TestTeaserBoundaries(t *testing.T) {
+	for body, want := range map[string]bool{"Build APIs...": true, "<p>Build APIs…</p>": true, "Build APIs.": false, "Go... and SQL.": false, "<ul><li>Design systems</li></ul>": false} {
+		p := (job{Description: body}).posting("100", "Software Engineer", "https://acme.zohorecruit.in", DefaultPortal)
+		if p.NeedsDetail != want || p.DescriptionPlain == "" {
+			t.Errorf("%s needs detail %v", body, p.NeedsDetail)
+		}
+	}
+}

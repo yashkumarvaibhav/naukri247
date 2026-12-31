@@ -1,0 +1,67 @@
+package crawl
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/careerpage"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
+)
+
+type marksPage struct {
+	enterpriseFixture
+	body string
+}
+
+func (m *marksPage) Fetch(context.Context, *httpclient.Client, platform.Board) (platform.Result, error) {
+	return careerpage.Read(platform.Board{Token: "https://jobs.lilac.example/work?lang=en", Site: "page"}, func(string) ([]byte, error) { return []byte(m.body), nil })
+}
+
+func TestOwnMarks(t *testing.T) {
+	const next = "<h3>Frontend Developer</h3><p>Location: Delhi</p><p>Closing date: 30 December 2026</p><p>Responsibilities: Build user interfaces.</p><button>Apply</button>"
+	h := sourceHistory{sources: map[string]store.SourceInfo{}}
+	read := func(mark string) store.ApplyInput {
+		t.Helper()
+		f := &marksPage{body: "<h3>Backend Developer</h3><p>Location: Pune</p><p>" + mark + "</p><p>Responsibilities: Build backend APIs in Go.</p><button>Apply</button>" + next}
+		a := &fakeApply{}
+		r := finish(t.Context(), Options{Applier: a}, seed.Board{Company: "Lilac", Platform: platform.CareerPage, Site: "page"}, f, platform.Board{}, 1, 2, h, nil)
+		if !r.ok || r.truncated {
+			t.Fatal(r.line)
+		}
+		return a.last
+	}
+	open := read("Full time")
+	if len(open.Postings) != 2 {
+		t.Fatal(len(open.Postings))
+	}
+	id := open.Postings[0].SourceJobID
+	h.sources[id] = store.SourceInfo{Stored: true}
+	for _, mark := range []string{"Ahmedabad · Full time Closed", "Applications closed", "Apply on LinkedIn Position Closed View job openings", "NO OTHER RESOURCE SHOULD BE ASSIGNED ON THIS PRF", "This position is reserved for Priya Sharma."} {
+		a := read(mark)
+		if len(a.Postings) != 1 || len(a.ScopeUpdates) != 1 || a.ScopeUpdates[0].SourceJobID != id || len(a.ScopeUpdates[0].Domains) != 0 {
+			t.Errorf("%s: kept %d, updates %v", mark, len(a.Postings), a.ScopeUpdates)
+		}
+	}
+	for mark, want := range map[string]string{
+		"Full time": "", "Closed-loop control": "", "Deals closed": "", "Closing tickets": "", "Closed on Sundays": "", "Applications closed on Sundays": "", "Internal and external applicants welcome": "", "Resources assigned to this project": "", "This position is reserved for graduates.": "",
+		"Batch closing date: 16/11/2026": "", "Event closing date: 16/11/2026": "", "Joining date: 16/11/2026": "",
+		"Application deadline: Nov 16, 2026": "2026-11-16", "Last date : Dec. 30, 2026": "2026-12-30", "closing date: 19 Nov 2026": "2026-11-19", "closing date: 16/11/2026": "2026-11-16", "closing date: 30 November 2026": "2026-11-30",
+	} {
+		a := read(mark)
+		if len(a.Postings) != 2 || a.Postings[0].SourceJobID != id {
+			t.Errorf("%s: identity lost", mark)
+			continue
+		}
+		got := ""
+		if d := a.Postings[0].ApplyBy; d != nil {
+			got = d.Format(time.DateOnly)
+		}
+		if got != want || a.Postings[1].ApplyBy == nil {
+			t.Errorf("%s: got %s want %s, next %v", mark, got, want, a.Postings[1].ApplyBy)
+		}
+	}
+}
