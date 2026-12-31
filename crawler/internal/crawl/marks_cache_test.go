@@ -216,3 +216,21 @@ func TestLinkedUpgradeAcrossPartialLists(t *testing.T) {
 		}
 	}
 }
+
+func TestResolvedRetryOnPartialBoard(t *testing.T) {
+	b := seed.Board{Company: "Lilac", Platform: platform.SuccessFactors, Domain: "lilac.example"}
+	a := &fakeApply{}
+	h := sourceHistory{rules: "12", sources: map[string]store.SourceInfo{"0": {Stored: true, ListSignature: "sig0"}}, excluded: map[string]bool{retryPrefix + "0": true, "sig1": true, "sig2": true}}
+	for pass := range 2 {
+		f := &placeBudgetFixture{}
+		f.partial = true
+		r := finish(t.Context(), Options{Applier: a}, b, f, platform.Board{}, 1, 2, h, nil)
+		if !r.ok || len(f.calls) != 1-pass || len(a.last.ListExcluded) != 2 {
+			t.Fatalf("pass %d: %v %v", pass, f.calls, a.last.ListExcluded)
+		}
+		h.excluded = map[string]bool{}
+		for _, key := range a.last.ListExcluded {
+			h.excluded[key] = true
+		}
+	}
+}

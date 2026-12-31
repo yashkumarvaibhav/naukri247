@@ -102,3 +102,22 @@ func TestAssignmentEvidence(t *testing.T) {
 		}
 	}
 }
+
+func TestDocumentAndNoticeLabels(t *testing.T) {
+	for label, want := range map[string]string{
+		"Notice period closes on 18/11/2026":                                     "",
+		"Passport valid through 18 Nov 2026":                                     "",
+		"Passport valid through:\n18 Nov 2026":                                   "",
+		"Work permit valid through 18 Nov 2026":                                  "",
+		"Expected joining date: 20 Nov 2026 • Application deadline: 18 Nov 2026": "2026-11-18",
+		"Application deadline: 18 Nov 2026 • Expected joining date: 20 Nov 2026": "2026-11-18",
+	} {
+		got := ""
+		if day := closingDate(label, nil, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)); day != nil {
+			got = day.Format(time.DateOnly)
+		}
+		if got != want {
+			t.Errorf("%q got %q want %q", label, got, want)
+		}
+	}
+}
