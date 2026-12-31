@@ -1671,7 +1671,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 		writeDecision(p, d, plain)
 		if !d.Keep {
-			if d.Reason != "internal_only" && listSignature != "" && (plain != "" || (limited && hasPlain)) {
+			if listSignature != "" && (plain != "" || (limited && hasPlain)) {
 				excluded = append(excluded, listSignature)
 			}
 			remember(p.SourceJobID, d, false)

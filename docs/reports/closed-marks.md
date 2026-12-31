@@ -38,3 +38,7 @@ A cut without a recognizable ending can escape detection.
   164268861378 · TestStoryNavigationBesideRealLinks, adjacent_test.go:154.
   Three links comparisons differed with two complete jobs. Use the same scoped
   entry as the existing list signature, avoiding a second subtree serialization.
+- cd6c38e3358b1aa14a1380c4d16f6b2ed410f77d · 53050151682 · crawler / crawl
+  164270365530 · TestWorkdayWarmCrawlReusesDetailExclusions, run_test.go:304.
+  Empty exclusions on the first internal-only read. Restore signature caching
+  for internal decisions. Closed marks remain separate from that cache.
