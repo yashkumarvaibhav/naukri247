@@ -7,6 +7,7 @@ func TestWidePlaces(t *testing.T) {
 		{"India India IN", "", "India", ""},
 		{"India | Pune, India", "", "", "Pune"},
 		{"Ernakulam, Kerala, India IN", "", "", "Ernakulam"},
+		{"Ratnagiri, Maharashtra, India", "", "", "Ratnagiri"},
 		{"Ernakulam, Gujarat, India", "", "Gujarat, India", ""},
 		{"Sanand, Gujarat, India", "", "", "Sanand"},
 		{"Mundra, Gujarat, India", "", "", "Mundra"},
