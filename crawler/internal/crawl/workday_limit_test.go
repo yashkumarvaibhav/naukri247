@@ -120,7 +120,7 @@ func TestWorkdayShareBounds(t *testing.T) {
 	other := a
 	other.Site = "Other"
 	boards := []seed.Board{a, b, other}
-	shares := workdayShares(context.Background(), nil, boards)
+	shares := new(workdayIntake).shares(context.Background(), nil, boards)
 	if shares[a].slots != 1 || shares[other].slots != 1 || shares[b].slots != 2 {
 		t.Fatal("unequal employer shares")
 	}
@@ -134,7 +134,7 @@ func TestWorkdayShareBounds(t *testing.T) {
 			t.Fatal("late pass replenished share")
 		}
 	}
-	completed := workdayShares(context.Background(), &fakeApply{}, boards)
+	completed := new(workdayIntake).shares(context.Background(), &fakeApply{}, boards)
 	for range 10 {
 		if !completed[a].take() {
 			t.Fatal("complete board charged")
@@ -160,7 +160,7 @@ func (*rotatedStore) ListExclusions(_ context.Context, id int64) ([]string, erro
 func TestWorkdayFewerPagesThanEmployers(t *testing.T) {
 	t.Setenv("WORKDAY_NEW_DETAILS_PER_CRAWL", "1")
 	a, b := lateSeed("a"), lateSeed("b")
-	shares := workdayShares(context.Background(), &rotatedStore{}, []seed.Board{a, b})
+	shares := new(workdayIntake).shares(context.Background(), &rotatedStore{}, []seed.Board{a, b})
 	if shares[a].take() || !shares[b].take() || shares[b].take() {
 		t.Fatal("oldest unserved employer must win")
 	}
@@ -204,7 +204,7 @@ func TestWorkdayFailedDetailRotation(t *testing.T) {
 				{"ab", "a", "ba", "", false, true, true},
 				{second, "b", "a", "b", false, true, false},
 				{"cab", "a", "ca", "b", false, true, true},
-				{"a", "a", "ca", "b", true, true, true},    // unseen c and stored b survive
+				{"a", "a", "ca", "b", true, true, true},     // unseen c and stored b survive
 				{"dac", "c", "ad", "c", false, true, false}, // b really disappeared
 				{"da", "a", "d", "a", false, false, false},
 				{"ad", "d", "", "ad", false, false, false},

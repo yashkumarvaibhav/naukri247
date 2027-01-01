@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
 )
 
@@ -130,4 +131,35 @@ func TestWorkdayIntakeStorage(t *testing.T) {
 	a.readErr = nil
 	a.writeErr = errors.New("write")
 	a.run(t, "ab", "a", plain403, "a", "")
+}
+
+// Legacy single-run fixtures do not simulate durable refusal state.
+func (*fakeApply) LoadWorkdayIntake(context.Context) (string, error)       { return "", nil }
+func (*fakeApply) SaveWorkdayIntake(context.Context, string, string) error { return nil }
+
+func TestWorkdayIntakeRepeatAndNew429(t *testing.T) {
+	a := &intakeFixture{now: time.Unix(1800000000, 0)}
+	a.run(t, "ab", "a", "HTTP/1.1 429 Slow\r\n\r\n", "a", "")
+	a.run(t, "bp", "", "", "pP", "p")
+	a.now = a.now.Add(7 * 24 * time.Hour)
+	a.run(t, "ab", "a", plain403, "a", "")
+	a.run(t, "abc", "b", plain403, "b", "")
+	// The repeated employer is still one refusal. A third distinct
+	// refusal is needed, even if the third crawl reads a present site.
+	a.run(t, "abcp", "c", plain403, "pPc", "p")
+	a.run(t, "dp", "", "", "pP", "p")
+}
+
+func TestWorkdayIntakeShares(t *testing.T) {
+	t.Setenv("WORKDAY_NEW_DETAILS_PER_CRAWL", "1")
+	a := &intakeFixture{now: time.Unix(1800000000, 0)}
+	a.run(t, "a", "a", plain403, "a", "")
+	held, other := lateSeed("a"), lateSeed("b")
+	sibling := lateSeed("c")
+	sibling.Domain = "A"
+	i := workdayIntake{now: func() time.Time { return a.now }}
+	shares := i.shares(context.Background(), a, []seed.Board{held, sibling, other})
+	if shares[held].skip == "" || shares[sibling].skip == "" || !shares[other].take() {
+		t.Fatal("held employer consumed a detail slot")
+	}
 }
