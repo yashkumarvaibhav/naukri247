@@ -174,3 +174,68 @@ func TestLimitUnits(t *testing.T) {
 		checkYearsStored(t, r, tc.body)
 	}
 }
+
+// Repeated fields and role-prefixed abbreviated labels retain the
+// pre-v10 reading. No attempt to infer which opening the reader wants.
+func TestYearsAudit(t *testing.T) {
+	for _, tc := range []struct{ body, want string }{
+		{"Min-Max Experience: 3–8 years\n2+ years with Go", "3:8"},
+		{"Min–Max Experience: 4-7 years", "4:7"},
+		{"Experience4-9 years total\n2+ years with Go", "4:9"},
+		{"Experience3–6 years total", "3:6"},
+		{"CodeExperience4-9 years total\n2+ years with Go", "2:"},
+		{"REF_Experience4-9 years total", ":"},
+		{"RefA4-9 years total", ":"},
+		{"Max Exp: 8 years", ":8"},
+		{"Maximum experience: 6 years", ":6"},
+		{"Minimum Experience: 6 years", "6:"},
+		{"Editor: Min Exp: 2 years\nProducer: Max Exp: 9 years", "9:9"},
+		{"Designer: Min Exp: 4 years\nWriter: Max Exp: 5 years", "5:5"},
+		{"Experience: 6-12 years\nOther opening\nExperience (years): 4-8 years", "6:12"},
+		{"Experience: 8+ years\nOther opening\nExperience (years): 4-6 years", "8:"},
+		{"Experience (years): 4-8 years\nExperience: 6-12 years", "6:12"},
+		{"Experience (years): 4-8 years\nExperience (years): 6-9 years", ":"},
+		{"Our 11 years of experience shape our work", ":"},
+		{"Our 12 years of expertise support our clients. 3+ years of experience required", "3:"},
+		{"Required: 4 years undergraduate course", ":"},
+		{"Required: 3 years of undergraduate study", ":"},
+		{"Required: 2 years of full-time education", ":"},
+		{"Our ideal candidate has 6 years of experience", "6:6"},
+		{"Our applicants need 4 years of experience", "4:4"},
+		{"Our team requires applicants with 5+ years of experience", "5:"},
+		{"Experience Level 5+ years of data modelling experience preferred", ":"},
+		{"Experience Level 6 years of systems engineering experience is preferred", ":"},
+		{"Preferred Qualifications\nExperience Level 8+ years of experience", ":"},
+		{"Preferred Qualifications\nQualification & Years of Experience\n3 to 6 years of relevant experience", "3:6"},
+		{"Benefits\nQualifications and Years of Experience:\n4-7 years of experience", "4:7"},
+		{"Preferred location: Pune\nExperience: 2–5 years", "2:5"},
+		{"Experience Level 5+ years of experience in SQL preferred", "5:"},
+		{"Experience: 3-8 years (preferred)", "3:8"},
+		{"Preferred Qualifications\n4 years of experience", ":"},
+		{"Nice to have: 8 years of experience", ":"},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			r := Run(Input{Title: "Engineer", Text: tc.body})
+			checkYearsStored(t, r, tc.body)
+			lo, hi := r.YearBounds()
+			if got := bound(lo) + ":" + bound(hi); got != tc.want || r.Exp.Conflict {
+				t.Errorf("got %s conflict %t want %s", got, r.Exp.Conflict, tc.want)
+			}
+			selected := 0
+			for _, s := range r.requirements {
+				if s.Selected {
+					selected++
+					if !s.Required {
+						t.Error("optional winner")
+					}
+				}
+				if !strings.Contains(tc.body, s.Quote) {
+					t.Errorf("quote %q", s.Quote)
+				}
+			}
+			if selected > 1 || (selected == 1) != r.Exp.Known {
+				t.Errorf("selection count %d", selected)
+			}
+		})
+	}
+}
