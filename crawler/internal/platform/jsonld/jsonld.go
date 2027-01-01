@@ -207,6 +207,17 @@ func ParseJobPostings(body, page string, now time.Time) ([]platform.Posting, boo
 }
 
 func parseHTML(body, page string, now time.Time) ([]platform.Posting, []string, bool) {
+	return parsePage(body, page, now, false)
+}
+
+// ParseLinkedJobPostings requires the publisher to supply a rooted job path.
+// A missing URL or a query alone would otherwise inherit the requested ID.
+func ParseLinkedJobPostings(body, page string, now time.Time) ([]platform.Posting, bool) {
+	posts, _, broken := parsePage(body, page, now, true)
+	return posts, broken
+}
+
+func parsePage(body, page string, now time.Time, requirePath bool) ([]platform.Posting, []string, bool) {
 	doc, err := html.Parse(strings.NewReader(body))
 	if err != nil {
 		return nil, nil, true
@@ -261,7 +272,15 @@ func parseHTML(body, page string, now time.Time) ([]platform.Posting, []string, 
 							}
 							if isJob(v["@type"]) {
 								records++
-								explicitURL = str(v["url"]) != ""
+								raw := str(v["url"])
+								explicitURL = raw != ""
+								if requirePath {
+									u, err := url.Parse(raw)
+									if err != nil || !strings.HasPrefix(u.Path, "/") {
+										broken = true
+										return
+									}
+								}
 								p, valid, malformed := posting(v, page, now)
 								broken = broken || malformed
 								if valid {

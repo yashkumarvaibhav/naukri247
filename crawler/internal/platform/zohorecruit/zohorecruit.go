@@ -46,6 +46,9 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 	if portal == "" {
 		portal = DefaultPortal
 	}
+	if b.Token == platform.ColruytHost {
+		ctx = httpclient.WithCareerRequestsNoRedirects(ctx)
+	}
 	base := "https://" + b.Token
 	path := "/jobs/" + url.PathEscape(portal)
 	u := platform.BaseURL(ctx, base) + path
@@ -92,6 +95,13 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 		portal = DefaultPortal
 	}
 	path := "/jobs/" + url.PathEscape(portal) + "/" + url.PathEscape(id) + "/" + Slug(p.Title)
+	if b.Token == platform.ColruytHost {
+		path = colruytPath(id, p.Title)
+		if path == "" || p.ApplyURL != "https://"+b.Token+path || p.SourceJobID != id {
+			return fmt.Errorf("%w: inconsistent Colruyt detail route", platform.ErrInvalidPortal)
+		}
+		ctx = httpclient.WithCareerRequestsNoRedirects(ctx)
+	}
 	u := platform.BaseURL(ctx, "https://"+b.Token) + path
 	c.MinimumHostDelay(u, time.Second)
 	res, err := c.Get(ctx, u, map[string]string{"Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1"})
@@ -179,6 +189,13 @@ func parseJobs(body []byte, base, portal string, b platform.Board) (platform.Res
 		}
 		seen[id] = len(out.Postings)
 		p := j.posting(id, title, base, portal)
+		if b.Token == platform.ColruytHost {
+			path := colruytPath(id, title)
+			if path == "" {
+				return platform.Result{}, fmt.Errorf("invalid Colruyt job route")
+			}
+			p.ApplyURL = base + path
+		}
 		if record, ok := details[id]; ok && numericZohoID(id) {
 			if text := htmltext.ToText(record.Description); p.NeedsDetail && strings.TrimSpace(text) != "" && !teaser(text) {
 				p.DescriptionHTML, p.DescriptionPlain, p.NeedsDetail, p.ListSignature = record.Description, text, false, ""
@@ -386,6 +403,19 @@ func (j job) posting(id, title, base, portal string) platform.Posting {
 		p.Workplace = "remote"
 	}
 	return p
+}
+
+// Preserve adjacent separators on the custom portal, including the three
+// hyphens produced by a space, a dash and a space. Use the same public URL
+// for detail and Apply so the robots check includes the actual query.
+var colruytSeparator = regexp.MustCompile(`[^A-Za-z0-9]`)
+
+func colruytPath(id, title string) string {
+	slug := strings.Trim(colruytSeparator.ReplaceAllString(title, "-"), "-")
+	if !numericZohoID(id) || slug == "" {
+		return ""
+	}
+	return "/jobs/Careers/" + id + "/" + slug + "?source=CareerSite"
 }
 
 var slugJunk = regexp.MustCompile(`[^A-Za-z0-9]+`)

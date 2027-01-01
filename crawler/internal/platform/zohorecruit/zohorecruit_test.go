@@ -732,3 +732,17 @@ func TestColruytPublicRoutes(t *testing.T) {
 		}
 	}
 }
+
+func TestColruytRejectsUnusableRoutes(t *testing.T) {
+	b := platform.Board{Token: "careers.in.colruytgroup.com"}
+	for _, jobs := range []string{
+		`[{"id":"../other","Posting_Title":"Engineer"}]`,
+		`[{"id":"123","Posting_Title":"---"}]`,
+	} {
+		srv := serve(t, "/jobs/Careers", http.StatusOK, page(jobs))
+		ctx := platform.WithBaseURL(context.Background(), srv.URL)
+		if _, err := (Source{}).Fetch(ctx, client(), b); !errors.Is(err, platform.ErrInvalidPortal) {
+			t.Errorf("accepted unproved route: %v", err)
+		}
+	}
+}

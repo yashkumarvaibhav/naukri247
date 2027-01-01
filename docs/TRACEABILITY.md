@@ -2542,3 +2542,12 @@ partial pagination (TestFreshteamPartialPages), empty or unusable lists
 ## Crawler rules 13 · 2027-01-01
 
 CR-5, EX-A3 — [Joint release](reports/release-three.md) covers labelled days, Freshteam links and NTT DATA invitation cities with reader-to-store repeat checks.
+
+### Six offline reader checks (CR-2, CR-3, CR-6)
+
+[Reader evidence and validation limits](reports/companies-readers-2.md).
+Freshteam TestFreshteamRequiresPublisherIdentity checks the explicit URL
+requirement. TestSmartXPublicRoutes and TestSmartXBoundaries cover host,
+card, robots and redirect boundaries. Zoho Recruit TestColruytPublicRoutes
+checks exact portal, Apply and detail query, host isolation and denied paths.
+No company enrollment or change to shared transport.

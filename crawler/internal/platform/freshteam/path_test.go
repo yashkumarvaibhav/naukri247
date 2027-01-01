@@ -190,3 +190,26 @@ func TestSmartXBoundaries(t *testing.T) {
 		}
 	}
 }
+
+func TestSmartXOnlyReviewedList(t *testing.T) {
+	b := platform.Board{Token: "jobs.smartxtech.co"}
+	const path = "/jobs/A/one"
+	ctx, c := fixtureClient(t, map[string]string{
+		"/jobs": cards(path) + `<link rel="next" href="/jobs?page=2">`,
+		path:    postingScript("https://smartxtech.freshteam.com" + path),
+	})
+	out, err := (Source{}).Fetch(ctx, c, b)
+	if err != nil || len(out.Postings) != 1 || !out.Truncated {
+		t.Fatalf("unexpected pagination: %+v %v", out, err)
+	}
+	p := out.Postings[0]
+	if err := (Source{}).Detail(ctx, c, b, &p); !errors.Is(err, platform.ErrInvalidPortal) || !p.NeedsDetail {
+		t.Fatalf("accepted tenant identity: %v", err)
+	}
+	for _, raw := range []string{"/jobs/A/", "/unrelated/../jobs/A/one", path + "?other", "https://jobs.smartxtech.co.example" + path} {
+		p.ApplyURL = raw
+		if err := (Source{}).Detail(ctx, c, b, &p); !errors.Is(err, platform.ErrInvalidPortal) {
+			t.Errorf("unexpected route %q: %v", raw, err)
+		}
+	}
+}

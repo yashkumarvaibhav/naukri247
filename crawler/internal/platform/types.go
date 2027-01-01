@@ -91,6 +91,13 @@ const (
 	Teamtailor      = "teamtailor"
 )
 
+// These signed-out portals use custom domains. Keep them exact, without
+// extending the vendor suffix rules to other hosts.
+const (
+	SmartXHost  = "jobs.smartxtech.co"
+	ColruytHost = "careers.in.colruytgroup.com"
+)
+
 // Explicit site keys select paginated India readers within the JSON-LD source.
 const (
 	RadancySite = "radancy"
@@ -225,7 +232,7 @@ func (b Board) Valid(platform string) bool {
 	case Eightfold:
 		return validCareerOrigin(b.Token) && validCareerOrigin("https://"+b.Site) && b.Tenant == "" && b.WD == ""
 	case Freshteam:
-		return freshteamHost.MatchString(b.Token) && b.Tenant == "" && b.Site == "" && b.WD == ""
+		return (freshteamHost.MatchString(b.Token) || b.Token == SmartXHost) && b.Tenant == "" && b.Site == "" && b.WD == ""
 	case Recruitee:
 		label := strings.TrimSuffix(b.Token, ".recruitee.com")
 		return recruiteeHost.MatchString(b.Token) && !recruiteeReserved(label) && b.Tenant == "" && b.Site == "" && b.WD == ""
@@ -236,6 +243,9 @@ func (b Board) Valid(platform string) bool {
 	case Keka:
 		return kekaTenant.MatchString(b.Token) && !kekaReserved(b.Token) && b.Tenant == "" && b.Site == "" && b.WD == ""
 	case ZohoRecruit:
+		if b.Token == ColruytHost {
+			return b.Tenant == "" && b.WD == "" && (b.Site == "" || b.Site == "Careers")
+		}
 		return zohoHost.MatchString(b.Token) && b.Tenant == "" && b.WD == "" && (b.Site == "" || zohoPortal.MatchString(b.Site))
 	default:
 		return safeToken.MatchString(b.Token)
