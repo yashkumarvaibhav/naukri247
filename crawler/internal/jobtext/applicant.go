@@ -12,10 +12,10 @@ var (
 	fileOrAnswer = regexp.MustCompile(`(?i)\b(?:[0-9]+(?:[.,][0-9]+)?\s*(?:kb|mb|gb|kib|mib|characters?|chars?|words?|pages?|files?)|` +
 		`(?:allowed|accepted|supported|permitted|required) (?:file )?(?:types?|formats?)|(?:file|attachment) size|` +
 		`(?:pdf|docx?|odt|rtf|word) (?:only|format|up to)|only (?:pdf|docx?|odt|rtf|word)|` +
-		`(?:upload|attach|resume|résumé|cv|file|format|document|cover letter)\b.{0,60}\b(?:pdf|docx?|odt|rtf|word)|` +
+		`(?:upload|attach|resume|résumé|cv|file|cover letter)\b.{0,60}\b(?:pdf|docx?|odt|rtf|word)|` +
 		`(?:pdf|docx?|rtf|odt)\s*(?:,|/|or|and)\s*\.?(?:pdf|docx?|rtf|odt|word))\b`)
 	consent = regexp.MustCompile(`(?i)^[^a-z0-9]*(?:(?:i|you) (?:have read (?:and )?|hereby )?(?:agree|consent|authori[sz]e|acknowledge|confirm|accept|certify)\b|` +
-		`by (?:using|submitting|sending|completing|signing|clicking) (?:this |your |the )?(?:form|application|resume|cv|submit|apply)\b|by applying\b)`)
+		`by (?:using|submitting|sending|completing|signing|clicking) (?:this |your |the )?(?:form|application|resume|cv|submit|apply)\b|by applying\b.*\b(?:agree|consent|acknowledge|accept|authori[sz]e|confirm)\b)`)
 	instruction = regexp.MustCompile(`(?i)^(?:please |kindly )?(?:apply (?:online )?(?:by|before|until|via|through|using|at|on|to)|apply here: +https?|` +
 		`application (?:link|url)|(?:email )?subject(?: line)?(?: *[:–-] *| +)[a-z]+|` +
 		`(?:send|mail|email|share|submit|upload) (?:your |a )?(?:cv|resume|application|portfolio) (?:to|at|by)|` +
