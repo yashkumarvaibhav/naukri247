@@ -110,15 +110,12 @@ func TestRobotsRefreshFloor(t *testing.T) {
 						t.Fatalf("jobs=%d err=%v", jobs, err)
 					}
 				default:
-					if err != nil || !strings.Contains(c.Findings()[0].Error, "retained") {
-						t.Fatalf("err=%v findings=%+v", err, c.Findings())
+					if !errors.Is(err, ErrRobotsUnavailable) || jobs != 2 {
+						t.Fatalf("refresh: %v jobs=%d", err, jobs)
 					}
-					if err := get("/private"); !errors.Is(err, ErrRobotsDisallowed) || calls != 2 {
-						t.Fatalf("calls=%d err=%v", calls, err)
-					}
-					time.Sleep(23 * time.Hour)
-					if err := get("/jobs"); !errors.Is(err, ErrRobotsUnavailable) {
-						t.Fatalf("24h err=%v", err)
+					c.RecheckLateRobots()
+					if err := get("/private"); err != nil || calls != 3 || jobs != 3 {
+						t.Fatalf("no disk fallback calls=%d jobs=%d err=%v", calls, jobs, err)
 					}
 				}
 			})

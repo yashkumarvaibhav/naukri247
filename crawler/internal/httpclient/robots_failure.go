@@ -27,7 +27,9 @@ func (e *RobotsFailure) Category() string { return e.category }
 
 // Transient reports whether a failed robots fetch qualifies for the late pass.
 func (e *RobotsFailure) Transient() bool {
-	return transientCategory(e.category)
+	var status *StatusError
+	return transientCategory(e.category) || e.category == "http" && errors.As(e.cause, &status) &&
+		status.Status >= 500 && status.Status < 600 && !errors.Is(e.cause, ErrRetryAfterTooLong)
 }
 
 func transientCategory(category string) bool {

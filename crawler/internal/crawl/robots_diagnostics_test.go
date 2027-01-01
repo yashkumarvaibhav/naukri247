@@ -48,16 +48,24 @@ esac
 			var out bytes.Buffer
 			sum, err := Run(context.Background(), Options{Client: client, Applier: fake, Out: &out,
 				Seeds: []seed.Board{{Platform: "workday", Company: "Fake", Tenant: "fake", WD: "wd1", Site: "Careers"}}})
-			if err != nil || len(sum.Failures) != 1 || sum.Failures[0].Reason != tc.status ||
-				len(sum.Robots) != 1 || sum.Robots[0].Error != tc.category || sum.Robots[0].Status != 0 ||
-				!sum.Robots[0].DisallowAll || fake.effortN != 1 || fake.applied != 0 || sum.Expired != 0 ||
-				len(fake.run.Boards) != 1 || fake.run.Boards[0].Reason != tc.status || fake.run.Boards[0].Closed != 0 {
-				t.Fatal("wrong board outcome, effort or robots finding")
-			}
-			if len(fake.failed) != 1 || fake.failed[0] != tc.status || len(fake.failMsg) != 1 ||
-				fake.failMsg[0] != "robots.txt unavailable: "+tc.category ||
-				!strings.Contains(out.String(), "status="+tc.status+" reason="+tc.status+" robots_failure="+tc.category+"\n") {
-				t.Fatal("wrong board diagnostic")
+			if tc.category != "unknown" {
+				if err != nil || len(sum.Robots) != 1 || sum.Robots[0].DisallowAll ||
+					sum.Robots[0].Error != tc.category+"; proceeding without rules" ||
+					!strings.Contains(out.String(), "status=deferred_robots reason="+tc.status+" robots_failure="+tc.category) {
+					t.Fatal("wrong late robots diagnostics")
+				}
+			} else {
+				if err != nil || len(sum.Failures) != 1 || sum.Failures[0].Reason != tc.status ||
+					len(sum.Robots) != 1 || sum.Robots[0].Error != tc.category || sum.Robots[0].Status != 0 ||
+					!sum.Robots[0].DisallowAll || fake.effortN != 1 || fake.applied != 0 || sum.Expired != 0 ||
+					len(fake.run.Boards) != 1 || fake.run.Boards[0].Reason != tc.status || fake.run.Boards[0].Closed != 0 {
+					t.Fatal("wrong board outcome, effort or robots finding")
+				}
+				if len(fake.failed) != 1 || fake.failed[0] != tc.status || len(fake.failMsg) != 1 ||
+					fake.failMsg[0] != "robots.txt unavailable: "+tc.category ||
+					!strings.Contains(out.String(), "status="+tc.status+" reason="+tc.status+" robots_failure="+tc.category+"\n") {
+					t.Fatal("wrong board diagnostic")
+				}
 			}
 			report, err := json.Marshal(sum)
 			if err != nil || strings.Contains(string(report)+out.String(), "private") {
