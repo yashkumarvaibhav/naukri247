@@ -238,6 +238,9 @@ func (p *Posting) publicationFact(n *html.Node, marked *Posting, career, indian 
 			next := factSibling(n, true)
 			if career && marked != nil {
 				next = labelSibling(n)
+				if (n.Data == "strong" || n.Data == "b") && next != nil && next.Type != html.TextNode && next.Data != "span" && next.Data != "time" {
+					return
+				}
 			}
 			if next != nil {
 				if career && (careerExcluded(next) || careerCard(next)) {
@@ -307,41 +310,54 @@ func (t *publicationTable) checkTitle(row *html.Node, title string) {
 	}
 }
 
-// InlinePublication reads only a label and its next sibling inside the
-// current section. It cannot authorize a job or complete a neighbouring card.
-func (p *Posting) InlinePublication(n *html.Node, title string, indian bool) {
-	if n.Data != "strong" && n.Data != "b" {
-		switch n.Data {
-		case "p", "span", "div", "label", "dt", "td", "th", "h3", "h4", "h5", "h6":
-			text := factText(n)
-			if !labelOnly.MatchString(text) && !labelledValue.MatchString(text) {
-				return
-			}
-			if hiddenFact(n) || careerExcluded(n) {
-				return
-			}
-			for a := range n.Ancestors() {
-				if hiddenFact(a) || nonPostingElement(a) || careerExcluded(a) || OtherJobs(a, title) {
-					return
-				}
-			}
-			p.ScopedDates = true
-			p.publicationFact(n, p, true, indian)
-		}
-		return
-	}
-	label := labelOnly.FindStringSubmatch(factText(n))
-	if label == nil {
+// InlineDates keeps publication evidence separate from the historical
+// listing key. Each heading starts a fresh scope in the career reader.
+type InlineDates struct {
+	fields, labels Posting
+	closed         bool
+}
+
+func (d *InlineDates) Read(n *html.Node, indian bool) {
+	if d.closed {
 		return
 	}
 	for a := range n.Ancestors() {
-		if hiddenFact(a) || nonPostingElement(a) || careerExcluded(a) || OtherJobs(a, title) {
+		if hiddenFact(a) || nonPostingElement(a) || careerExcluded(a) {
 			return
 		}
 	}
-	next := labelSibling(n)
-	if next == nil || next.Type != html.TextNode && next.Data != "span" && next.Data != "time" {
+	if n.Type == html.TextNode {
+		for line := range strings.SplitSeq(n.Data, "\n") {
+			line = strings.Join(strings.Fields(line), " ")
+			if otherJobs.MatchString(line) || unrelatedSection.MatchString(line) {
+				d.closed = true
+				return
+			}
+			d.labels.localLabels(line, "label", &d.labels, true)
+		}
 		return
 	}
-	p.offer(labelKind("label", label[1]), lineDay(strings.TrimSpace(factLines(next))), "day")
+	if n.Type != html.ElementNode {
+		return
+	}
+	if careerExcluded(n) || otherJobs.MatchString(attribute(n, "class")+" "+attribute(n, "id")) {
+		d.closed = true
+		return
+	}
+	if hiddenFact(n) || nonPostingElement(n) {
+		return
+	}
+	d.labels.ScopedDates = true
+	jobState{Posting: &d.fields, ownCareer: true, indian: indian}.publicationNode(n, &d.labels, &d.labels)
+}
+
+// Posting resolves only this section. The reader supplies the matching
+// heading separately because it may itself be the card boundary.
+func (d *InlineDates) Posting(heading *html.Node) Posting {
+	p := d.fields
+	if heading != nil {
+		p.HeadingDate(heading)
+	}
+	p.mergeCareerLabels(d.labels)
+	return p
 }
