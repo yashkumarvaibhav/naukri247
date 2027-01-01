@@ -2542,3 +2542,7 @@ partial pagination (TestFreshteamPartialPages), empty or unusable lists
 ## Crawler rules 13 · 2027-01-01
 
 CR-5, EX-A3 — [Joint release](reports/release-three.md) covers labelled days, Freshteam links and NTT DATA invitation cities with reader-to-store repeat checks.
+
+### Workday employer refusal holds (companies-release-2)
+
+- **CR-2, CR-8, CR-12, D-152.** `crawl/workday_limit.go` orders present boards first and gates new reads across runs. `httpclient/challenge.go` distinguishes bot evidence on a 403. `store/workday_intake.go` persists holds and review beside initial state. `TestWorkdayIntake*` covers refusal order, exact expiry, reset, repeated employers, storage errors and skipped requests and applies. `TestWorkdayListSignaturePersistsIndependentlyOfJobContent` checks marker retention. [Evidence and review procedure](reports/companies-release-2.md)
