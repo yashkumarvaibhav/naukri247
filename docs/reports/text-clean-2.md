@@ -9,8 +9,9 @@ including known losses. No migration, backfill or deployment.
 ## Display changes
 
 - Render private-use and decorative arrow markers as bullets at line starts.
-  One inline marker gives `A - B`. Two or more give `A · B · C`. Counts reset
+  One inline run gives `A - B`. Two or more give `A · B · C`. Counts reset
   per line and exclude leading bullets. Invisible marks never create separators.
+  Before comparing repeated passages, collapse each symbol run to one separator, a space beside existing punctuation or nothing at line end.
   Preserve ordinary arrows, script and emoji joiners. Repair known broken
   punctuation and rupee sequences.
 - Remove empty trailing SuccessFactors Skill/Other Requirements fields, including
