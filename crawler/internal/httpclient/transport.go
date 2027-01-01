@@ -152,17 +152,25 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	evidence := hasChallengeEvidence(req, res, workday)
 	challenged := evidence || workday && refused
 	var rateLimitedUntil time.Time
-	eightfoldCooldown := eightfoldRefusal && (res.StatusCode == http.StatusTooManyRequests || res.Header.Get("Retry-After") != "")
-	if family != nil && (!challenged && retryable(res.StatusCode) || eightfoldCooldown) {
+	serverError := res.StatusCode >= 500 && res.StatusCode < 600
+	limited := res.StatusCode == http.StatusTooManyRequests
+	after := res.Header.Get("Retry-After") != ""
+	if family != nil && (limited || serverError || refused && after) {
 		attempt, _ := ctx.Value(attemptKey{}).(int)
 		wait := retryWait(res.Header, attempt)
-		if res.StatusCode == http.StatusTooManyRequests {
+		if limited {
 			wait = max(wait, family429Cooldown)
 		}
-		family.retryAt = time.Now().Add(wait)
-		family.retryStatus = res.StatusCode
-		if res.StatusCode == http.StatusTooManyRequests {
-			rateLimitedUntil = family.retryAt
+		until := time.Now().Add(wait)
+		if serverError && !after && !workday && family != &c.eightfold {
+			c.mu.Lock()
+			h.retryAt, h.retryStatus = until, res.StatusCode
+			c.mu.Unlock()
+		} else {
+			family.retryAt, family.retryStatus = until, res.StatusCode
+			if limited {
+				rateLimitedUntil = until
+			}
 		}
 	}
 	if challenged {
@@ -254,10 +262,28 @@ func inHostFamily(host, base string) bool {
 
 // waitFamily holds the family slot as it waits, without taking a global slot.
 func (c *Client) waitFamily(ctx context.Context, g *familyGate, h *hostCtl, host string) error {
-	select {
-	case g.slot <- struct{}{}:
-	case <-ctx.Done():
-		return ctx.Err()
+	// Recheck after queuing behind another request for this tenant.
+	// Never hold the family slot during a tenant's private backoff.
+	for {
+		select {
+		case g.slot <- struct{}{}:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		c.mu.Lock()
+		until, status := h.retryAt, h.retryStatus
+		c.mu.Unlock()
+		wait := time.Until(until)
+		if wait <= 0 {
+			break
+		}
+		<-g.slot
+		if wait > c.retryAfterMax {
+			return &FamilyCooldownError{Family: g.name, Status: status, until: until, host: host}
+		}
+		if err := waitContext(ctx, wait); err != nil {
+			return err
+		}
 	}
 	if err := c.challengeBlock(host); err != nil {
 		<-g.slot

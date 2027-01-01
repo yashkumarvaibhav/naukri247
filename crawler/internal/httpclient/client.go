@@ -245,7 +245,9 @@ type hostCtl struct {
 	sem        chan struct{}
 	delay      time.Duration
 	// Accessed under Client.mu while holding a family slot.
-	lastStart time.Time
+	lastStart   time.Time
+	retryAt     time.Time
+	retryStatus int
 }
 
 // New builds a client. It does not cap the rate; the CLI does (CR-2).
