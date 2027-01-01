@@ -107,3 +107,24 @@ func TestFileDisplayParity(t *testing.T) {
 		}
 	}
 }
+
+func TestPhenomPreservesExistingCity(t *testing.T) {
+	const generic = "Join our team in building reliable services."
+	for _, tc := range []struct{ title, body, origin string }{
+		{"Engineer - Pune", generic, "title"},
+		{"Engineer", "Location: Pune, India\n" + generic, "text"},
+		{"Engineer - Pune", "Join our team in Pune, Maharashtra, India.", "title"},
+	} {
+		p := Posting{Title: tc.title, Plain: tc.body, HasPlain: true, CountryCodes: []string{"IN"}}
+		want, origin := displayLocations(p, nil)
+		if !slices.Equal(want, []string{"Pune"}) || origin != tc.origin {
+			t.Fatalf("invalid baseline %q %q got %v/%s", tc.title, tc.body, want, origin)
+		}
+		p.textPlatform = "phenom"
+		got, why := displayLocations(p, nil)
+		preview, source := PreviewLocations("phenom", p)
+		if !slices.Equal(got, want) || why != origin || !slices.Equal(preview, want) || source != origin {
+			t.Errorf("%q %q canonical %v/%s preview %v/%s want %v/%s", tc.title, tc.body, got, why, preview, source, want, origin)
+		}
+	}
+}
