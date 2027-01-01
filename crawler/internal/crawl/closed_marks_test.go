@@ -2,6 +2,7 @@ package crawl
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,7 +25,7 @@ func (m *marksPage) Fetch(context.Context, *httpclient.Client, platform.Board) (
 func TestOwnMarks(t *testing.T) {
 	const next = "<h3>Frontend Developer</h3><p>Location: Delhi</p><p>Closing date: 30 December 2026</p><p>Responsibilities: Build user interfaces.</p><button>Apply</button>"
 	h := sourceHistory{sources: map[string]store.SourceInfo{}}
-	read := func(mark string) store.ApplyInput {
+	read := func(t *testing.T, mark string) store.ApplyInput {
 		t.Helper()
 		f := &marksPage{body: "<h3>Backend Developer</h3><p>Location: Pune</p><p>" + mark + "</p><p>Responsibilities: Build backend APIs in Go.</p><button>Apply</button>" + next}
 		a := &fakeApply{}
@@ -34,14 +35,39 @@ func TestOwnMarks(t *testing.T) {
 		}
 		return a.last
 	}
-	open := read("Full time")
+	open := read(t, "Full time")
 	if len(open.Postings) != 2 {
 		t.Fatal(len(open.Postings))
 	}
 	id := open.Postings[0].SourceJobID
 	h.sources[id] = store.SourceInfo{Stored: true}
+	for _, example := range []string{
+		"Support coverage / Delhi Closed / Mumbai Open",
+		"Locations / Pune – Open / Delhi Closed",
+		"Store hours / Bangalore / Closed",
+		"Current openings / Full time Closed / Part time Open",
+		"Full time Closed / Part time Open",
+		"Responsibilities / Delhi Closed",
+		"Joining formalities / Last date: 20 November 2026",
+		"Walk-in registration / Closing date: 20 November 2026",
+		"Training batch / Last date to apply: 20 November 2026",
+		"Annual hackathon / Application deadline: 20 November 2026",
+		"Scholarship programme / Apply by: 20 November 2026",
+		"Employee referral programme / Closing date: 20 November 2026",
+		"Project timeline / Closing date: 20 November 2026",
+		"Tender submission / Last date: 20 November 2026",
+		"Offer acceptance / Last date: 20 November 2026",
+		"Closing date: 20 November 2026 (event registration)",
+	} {
+		t.Run(example, func(t *testing.T) {
+			a := read(t, strings.ReplaceAll(example, " / ", "</p><p>"))
+			if len(a.Postings) != 2 || a.Postings[0].SourceJobID != id || a.Postings[0].ApplyBy != nil || a.Postings[1].ApplyBy == nil || len(a.ScopeUpdates) != 0 {
+				t.Errorf("unrelated mark affected jobs, kept %d, updates %d", len(a.Postings), len(a.ScopeUpdates))
+			}
+		})
+	}
 	for _, mark := range []string{"Ahmedabad · Full time Closed", "Applications closed", "Position closed", "This job is closed", "No longer accepting applications", "This position has been filled", "NO OTHER RESOURCE SHOULD BE ASSIGNED ON THIS PRF"} {
-		a := read(mark)
+		a := read(t, mark)
 		if len(a.Postings) != 1 || len(a.ScopeUpdates) != 1 || a.ScopeUpdates[0].SourceJobID != id || len(a.ScopeUpdates[0].Domains) != 0 {
 			t.Errorf("%s: kept %d, updates %v", mark, len(a.Postings), a.ScopeUpdates)
 		}
@@ -73,7 +99,7 @@ func TestOwnMarks(t *testing.T) {
 		"Batch closing date: 16/11/2026": "", "Event closing date: 16/11/2026": "", "Joining date: 16/11/2026": "",
 		"Application deadline: Nov 16, 2026": "2026-11-16", "Last date : Dec. 30, 2026": "2026-12-30", "closing date: 19 Nov 2026": "2026-11-19", "closing date: 16/11/2026": "2026-11-16", "closing date: 30 November 2026": "2026-11-30",
 	} {
-		a := read(mark)
+		a := read(t, mark)
 		if len(a.Postings) != 2 || a.Postings[0].SourceJobID != id {
 			t.Errorf("%s: identity lost", mark)
 			continue
