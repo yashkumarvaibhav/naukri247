@@ -2514,3 +2514,10 @@ and store `TestPublicationHistoryAndProjection` for protection against advancing
 CR-7, EX-A3, EX-31, LJ-11 — [Posting labels](reports/date-labels.md), platform
 TestJobDescriptionLabelScope, TestCareerLabelScope, Zoho TestEmbeddedDateWithCompleteListText,
 store TestDescriptionDayHistory and TestLabelRulesUpgrade, tools/date-labels TestKnownLabels.
+### Freshteam reader repair (CR-2, CR-3, CR-6 and empty-board protection)
+
+`crawler/internal/platform/freshteam/path_test.go` exercises the linked ID-only
+route and matching canonical identity (TestFreshteamCard28), rejected links and
+partial pagination (TestFreshteamPartialPages), empty or unusable lists
+(TestFreshteamNoUsableCards) and wrong or ambiguous detail identities
+(TestFreshteamDetailIdentity). See [report](reports/companies-freshteam-path.md).
