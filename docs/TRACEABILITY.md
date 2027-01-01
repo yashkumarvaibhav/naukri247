@@ -2496,4 +2496,6 @@ and store `TestPublicationHistoryAndProjection` for protection against advancing
 CR-16 / EX-10 v10 · `parse.ReadExperience`, `resolveActive`, `extract.earlyCareer`.
 `TestYearsReading`, `TestTitleKeepsIndependentRoleEvidence`, `TestLimitUnits`,
 `TestYearsFieldParity` and `cmd/years-compare.TestOffline` cover labelled bounds,
-scope, evidence, source priority, replay and comparison. See [years-fix](reports/years-fix.md).
+scope, evidence, source priority, replay and comparison. `TestYearsAudit` and
+`TestAuditDigests` check range integrity, separate openings, attribution, preference
+scope and downstream controls. See [years-fix](reports/years-fix.md).

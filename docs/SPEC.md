@@ -1476,8 +1476,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 
 ### Employer-stated experience from title and description (02e-f)
 
-Version 10 reads explicit YOE, years-labelled values, wrapped ranges and adjacent
-same-unit Min Exp and Max Exp fields. A parsed employer field still wins on replay.
+Version 10 reads explicit YOE, wrapped ranges and adjacent standalone same-unit
+Min Exp and Max Exp fields. A complete Min-Max range retains both endpoints.
+An isolated Experience (years) value fills an otherwise empty description reading.
+Do not combine role-prefixed limits. A parsed employer field still wins on replay.
 Resume at independent experience or required qualifications headings. Keep local
 tool preferences, company history and entry-level certificates separate from applicant
 requirements. When a title states years, retain independent role evidence even when
