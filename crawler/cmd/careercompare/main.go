@@ -1,5 +1,5 @@
 // Command careercompare emits one offline reader snapshot per supplied list.
-// Run via tools/career-page-gaps.py to compare revisions and survey rows.
+// Run via crawler/cmd/careercompare/compare.py to compare revisions and survey rows.
 package main
 
 import (

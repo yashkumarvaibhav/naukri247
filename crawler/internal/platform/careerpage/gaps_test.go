@@ -18,6 +18,9 @@ func TestCareerPageGaps(t *testing.T) {
 		{"disabled layout", `<div><section class="` + hidden + `"><h3>Legacy Developer</h3>Requirements: Python. Apply now</section>` + live + `<ul><li hidden><h3>Network Engineer</h3>Requirements: Linux. Apply now</li></ul></div>`, "Network Engineer"},
 		{"closed list", `<section><table><tr><th><a href="#apply">Web Developer</a></th><td>Requirements: Go. Apply now</td></tr></table><p>Nothing on this list is open at the moment.</p></section>`, ""},
 		{"empty accordion", `<div><p>We currently don't have any active job openings.</p><div style="display:none"><h3>Cloud Developer</h3>Requirements: Go. Apply now</div></div>`, ""},
+		{"targeted layout", `<div><button aria-controls="more">Load more</button><section id="more" class="` + hidden + `"><h3>Cloud Engineer</h3>Requirements: Linux. Apply now</section>` + live + `</div>`, "Cloud Engineer"},
+		{"other modal", `<div><h3>Timing Closure</h3><button data-target="#other">Know more</button><button data-job-title="Timing Closure">Apply now</button></div>
+ <div id="other" role="dialog"><p>Work Culture</p><p>Job Description: Validate timing constraints.</p></div>`, ""},
 		{"unrelated controls", `<div id="topics"><h4><a href="#topics">Storage L1</a></h4><p>Experience: 3 years</p><button data-job-title="Another">Apply now</button></div>`, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

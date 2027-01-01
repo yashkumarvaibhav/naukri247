@@ -2542,3 +2542,7 @@ partial pagination (TestFreshteamPartialPages), empty or unusable lists
 ## Crawler rules 13 · 2027-01-01
 
 CR-5, EX-A3 — [Joint release](reports/release-three.md) covers labelled days, Freshteam links and NTT DATA invitation cities with reader-to-store repeat checks.
+
+## Crawler rules 14 · 2027-01-02
+
+CR-1, CR-5, CR-7 — [Career page gaps](reports/career-page-gaps.md) covers labelled inline panels, inactive lists, regression fixtures in `careerpage/gaps_test.go` and offline source ID comparison in `crawler/cmd/careercompare`.
