@@ -691,7 +691,8 @@ public class Jobs {
       } catch (DataAccessException groupRead) {
         if (path == OrderPath.PREPARED
             && (groupRead instanceof org.springframework.jdbc.BadSqlGrammarException
-                || groupRead instanceof org.springframework.dao.PermissionDeniedDataAccessException))
+                || groupRead
+                    instanceof org.springframework.dao.PermissionDeniedDataAccessException))
           throw groupRead;
         // PostgreSQL has rolled back the failed statement to its savepoint.
         // Retry once without membership. A failure of the list itself still escapes.
