@@ -47,6 +47,8 @@ func TestPhenomDisplay(t *testing.T) {
 		"Pune, Maharashtra (IN-MH)/(IN-KA), India (IN).":       "",
 		"Bangalore/Pune, Karnātaka (IN-KA), India (IN).":       "",
 		"Remote, Karnātaka (IN-KA), India (IN).":               "",
+		"Pune, London (IN-MH), India (IN).":                    "",
+		"Pune, Canada (IN-MH), India (IN).":                    "",
 		"Pune, Remote (IN-MH), India (IN).":                    "",
 		"Bangalore, Karn?taka (IN-KA), India.":                 "",
 		"Chennai, Tamil Nādu (IN-TN), India (US).":             "",

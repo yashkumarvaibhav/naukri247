@@ -29,3 +29,11 @@ Tests-first a035c5aaff74b9a52675d99e16f75cc2de2de1cf, Actions 53125947103, crawl
 - Traceability updated in `docs/TRACEABILITY.md`. Historical reprocessing needs a new rules version. Version 13 stays unchanged. Private measurements and replay remain pending for others. No historical or production results inferred.
 
 Tests-first f527e1e251c2b583687b0736749fe513e3987d50, Actions 53131955271, crawler / store-2 job 164530285098. TestPhenomPreservesExistingCity failed at phenom_city_test.go:127. Both canonical and preview returned []/unclear instead of [Pune]/title and [Pune]/text for generic prose. An agreeing invitation changed [Pune]/title to [Pune]/text. Verified with `gh api repos/{owner}/{repo}/actions/jobs/164530285098/logs`. Watched using `gh run watch 53131955271 --interval 60 --exit-status`.
+
+## Invitation state validation
+
+- Synthetic cases in `crawler/internal/store/phenom_city_test.go` exercise both canonical display and file preview. They cover Bangalore and Bengaluru, Mumbai, Chennai, Pune, Coimbatore and both Hyderabad codes, mixed case, composed and decomposed marks, damaged labels, wrong codes, lists, remote and foreign evidence and India suffixes.
+- In `crawler/internal/filter/phenom_city.go`, a single subdivision code must match the allowed city and requires the India (IN) suffix. The state spelling does not determine a coded match. Without a code, Unicode decomposition and removal of nonspacing marks must produce the expected state exactly. Question marks and replacement characters remain unmatched without a code.
+- The city allowlist, independent title and labelled inference, source locations, eligibility, mode, dates, seed brand and other platforms are unchanged. No private material used. Repeat replay and coverage measurement remain pending with others. Historical reprocessing needs a new rules version. Version 13 remains unchanged.
+
+Tests-first aa5c42e8dd3b78d5fe919286c744a92aecef141e, Actions 53136016107, crawler / store-2 job 164542907939. TestPhenomDisplay failed at phenom_city_test.go:79 with 19 unexpected []/unclear results, including Bangalore with Karn?taka (IN-KA), both damaged Hyderabad labels, marked Mumbai and decomposed Chennai. Evidence from `gh api repos/{owner}/{repo}/actions/jobs/164542907939/logs`. Actions watch command for each push was `gh run watch <run-id> --interval 60 --exit-status`.

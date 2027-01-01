@@ -3,24 +3,48 @@ package filter
 import (
 	"slices"
 	"strings"
+	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // Restrict this display-only template to observed cities. A canonical
 // metro alias alone cannot establish a state (notably Delhi NCR).
-var invitationRegions = map[string]string{
-	"bangalore": "karnataka (in-ka)", "bengaluru": "karnataka (in-ka)",
-	"pune": "maharashtra (in-mh)", "mumbai": "maharashtra (in-mh)",
-	"chennai": "tamil nadu (in-tn)", "coimbatore": "tamil nadu (in-tn)",
-	"hyderabad": "telangana (in-ts)", "noida": "uttar pradesh (in-up)",
-	"gurgaon": "haryana (in-hr)", "delhi": "delhi (in-dl)",
+var invitationRegions = map[string]struct{ state, code string }{
+	"bangalore": {"karnataka", "ka"}, "bengaluru": {"karnataka", "ka"},
+	"pune": {"maharashtra", "mh"}, "mumbai": {"maharashtra", "mh"},
+	"chennai": {"tamil nadu", "tn"}, "coimbatore": {"tamil nadu", "tn"},
+	"hyderabad": {"telangana", "ts"}, "noida": {"uttar pradesh", "up"},
+	"gurgaon": {"haryana", "hr"}, "delhi": {"delhi", "dl"},
 }
 
 var (
 	invitation      = rx(`\bjoin our team in\b`)
-	invitationPlace = rx(`^ ([a-z]+), ([a-z ]+)( \(in-[a-z]{2}\))?, india( \(in\))?(?:$|\.(?: |$))`)
+	invitationPlace = rx(`^ ([a-z]+), ([\p{L}\p{M}?\x{FFFD} ]+)(?: \(in-([a-z]{2})\))?, india( \(in\))?(?:$|\.(?: |$))`)
+	invitationList  = rx(`\b(?:and|or)\b`)
 	nonRecruiting   = rx(`\b(?:client|customer|partner|office|offices|visitors?|interview|event|training|volunteer|other team|another team|do not|cannot|never)\b`)
 	remoteRole      = rx(`\b(?:(?:remote|virtual|home-based) (?:role|position|job|worksite)|(?:role|position|job) (?:is |will be )?(?:fully )?remote)\b`)
 )
+
+// A single subdivision code identifies the state even when its label is
+// damaged. Without a code, remove only diacritics and require the full name.
+func invitationState(city, label, code string, countryCode bool) bool {
+	region, ok := invitationRegions[city]
+	if !ok || invitationList.MatchString(label) || cityRemote.MatchString(label) ||
+		hasForeignPlace(label) || len(findCountries(label)) > 0 {
+		return false
+	}
+	if code != "" {
+		return countryCode && (code == region.code || city == "hyderabad" && code == "tg")
+	}
+	folded := strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Mn, r) {
+			return -1
+		}
+		return r
+	}, norm.NFD.String(label))
+	return folded == region.state
+}
 
 // PhenomCityText requires agreement with normal labelled fields and titles.
 // Unrecognized invitations cannot supply a city or undo a normal field.
@@ -62,12 +86,7 @@ func PhenomCityText(title, text string) ([]string, string) {
 		if fields == nil {
 			return fallback()
 		}
-		region := invitationRegions[fields[1]]
-		if fields[1] == "hyderabad" && fields[3] == " (in-tg)" {
-			region = "telangana (in-tg)"
-		}
-		state, _, _ := strings.Cut(region, " (")
-		if state != fields[2] || fields[3] != "" && (region != fields[2]+fields[3] || fields[4] == "") {
+		if !invitationState(fields[1], fields[2], fields[3], fields[4] != "") {
 			return fallback()
 		}
 		city = exactCity(fields[1])

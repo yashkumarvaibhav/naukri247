@@ -2517,3 +2517,6 @@ and store `TestPublicationHistoryAndProjection` for protection against advancing
   generic parser. `TestPhenomFileEvidence` exercises list and detail through Run
   and JSONL for plain and coded invitations, conflicts, remote and structured
   sites, including India, mode, posting date, Disney and Niveus controls.
+  In the same display path, `TestPhenomDisplay` covers marked and damaged state
+  labels, case variants, both Hyderabad codes, exact uncoded states after
+  diacritic removal, and rejection of lists, wrong codes and invalid suffixes.
