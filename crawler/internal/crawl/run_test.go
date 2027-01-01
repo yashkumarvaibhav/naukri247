@@ -1561,9 +1561,8 @@ func (robotsRetrySource) Fetch(context.Context, *httpclient.Client, platform.Boa
 
 func (s robotsRetrySource) Detail(ctx context.Context, c *httpclient.Client, _ platform.Board, p *platform.Posting) error {
 	if p.SourceJobID == "one" {
-		// Ordinary detail errors emit an immediate decision before the
-		// second detail interrupts the board.
-		return errors.New("missing detail")
+		// A successful first detail stages a decision before robots interrupts the second.
+		return nil
 	}
 	_, err := c.Get(ctx, s.url, nil)
 	return err

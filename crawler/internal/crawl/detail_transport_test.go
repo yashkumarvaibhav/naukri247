@@ -109,6 +109,13 @@ func TestDetailTransportKeepsPartialBoard(t *testing.T) {
 }
 
 func TestLateTransportOnLaterListPage(t *testing.T) {
+	page := func(start, count int) string {
+		var rows []string
+		for i := range count {
+			rows = append(rows, fmt.Sprintf(`{"title":"Engineer","externalPath":"/job/Paris/%d","locationsText":"Paris, France"}`, start+i))
+		}
+		return "HTTP/1.1 200 OK\r\n\r\n" + `{"total":21,"jobPostings":[` + strings.Join(rows, ",") + `]}`
+	}
 	var lists atomic.Int32
 	opt := lateFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/robots.txt") {
@@ -117,11 +124,11 @@ func TestLateTransportOnLaterListPage(t *testing.T) {
 		}
 		switch lists.Add(1) {
 		case 1, 3:
-			_, _ = io.WriteString(w, "HTTP/1.1 200 OK\r\n\r\n"+`{"total":21,"jobPostings":[{"title":"Engineer","externalPath":"/job/Paris/one","locationsText":"Paris, France"}]}`)
+			_, _ = io.WriteString(w, page(0, 20))
 		case 2:
 			_, _ = io.WriteString(w, "exit28")
 		default:
-			_, _ = io.WriteString(w, lateJobs)
+			_, _ = io.WriteString(w, page(20, 1))
 		}
 	})
 	f := opt.Applier.(*fakeApply)
