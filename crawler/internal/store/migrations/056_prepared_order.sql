@@ -115,15 +115,32 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION jobs.dirty_browse() FROM PUBLIC;
 
--- A direct edit or lost journal must never certify stale data. Even the
--- builder loses its certificate on drain and renews it only at the end.
+-- Serialize destructive maintenance with the builder before touching rows.
+-- Appending source events deliberately takes no advisory lock. The AFTER
+-- trigger runs after the drain CTE has read the previous completion state.
+-- Use the unique index to reach even a replacement singleton invisible to
+-- the maintenance statement. A stale repeatable read must abort on conflict.
 CREATE OR REPLACE FUNCTION jobs.invalidate_browse() RETURNS trigger
 LANGUAGE plpgsql SET search_path=pg_catalog AS $$
 BEGIN
-    DELETE FROM jobs.browse_state;
+    IF TG_WHEN='BEFORE' THEN
+        PERFORM pg_advisory_xact_lock(247,56);
+    ELSE
+        INSERT INTO jobs.browse_state(built_day,threshold,row_count,schema_versions,candidates)
+        VALUES ('-infinity',0,-1,'{}','[]')
+        ON CONFLICT (singleton) DO UPDATE SET row_count=-1;
+    END IF;
     RETURN NULL;
 END $$;
 REVOKE ALL ON FUNCTION jobs.invalidate_browse() FROM PUBLIC;
+CREATE OR REPLACE TRIGGER lock_browse BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE
+ON jobs.browse_order FOR EACH STATEMENT EXECUTE FUNCTION jobs.invalidate_browse();
+CREATE OR REPLACE TRIGGER lock_browse BEFORE UPDATE OR DELETE OR TRUNCATE
+ON jobs.browse_dirty FOR EACH STATEMENT EXECUTE FUNCTION jobs.invalidate_browse();
+CREATE OR REPLACE TRIGGER lock_browse BEFORE UPDATE OF candidates
+ON jobs.browse_state FOR EACH STATEMENT EXECUTE FUNCTION jobs.invalidate_browse();
+CREATE OR REPLACE TRIGGER invalidate_browse AFTER UPDATE OF candidates
+ON jobs.browse_state FOR EACH STATEMENT EXECUTE FUNCTION jobs.invalidate_browse();
 CREATE OR REPLACE TRIGGER invalidate_browse AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE
 ON jobs.browse_order FOR EACH STATEMENT EXECUTE FUNCTION jobs.invalidate_browse();
 CREATE OR REPLACE TRIGGER invalidate_browse AFTER UPDATE OR DELETE OR TRUNCATE
@@ -258,7 +275,7 @@ SELECT EXISTS (
       AND NOT EXISTS (SELECT FROM jobs.browse_dirty WHERE reset)
       AND NOT EXISTS (SELECT FROM jobs.browse_changes OFFSET 5000)
       AND row_count=(SELECT count(*) FROM jobs.browse_order)
-) AS complete;
+) AS complete, EXISTS (SELECT FROM jobs.browse_dirty WHERE regroup) AS live_regroup;
 
 CREATE OR REPLACE VIEW jobs.published_browse_order WITH (security_barrier=true) AS
 WITH changed AS MATERIALIZED (SELECT id FROM jobs.browse_changes)
@@ -353,6 +370,8 @@ BEGIN
         INSERT INTO jobs.browse_order SELECT * FROM jobs.browse_expected;
     END IF;
     PERFORM set_config('naukri247.broad_candidates',coalesce(prior_mode,''),true);
+    -- Only the builder replaces the invalid marker with a complete state.
+    DELETE FROM jobs.browse_state;
     -- Repeat 051's identity test before its publication gate.
     WITH repeated AS MATERIALIZED (
         SELECT company_id, description_hash, array_agg(id) AS ids
@@ -385,7 +404,7 @@ DECLARE
 BEGIN
     IF to_regrole('naukri247_api') IS NOT NULL THEN
         GRANT SELECT (group_id,members) ON jobs.published_browse_openings TO naukri247_api;
-        GRANT SELECT (complete) ON jobs.published_browse_status TO naukri247_api;
+        GRANT SELECT (complete,live_regroup) ON jobs.published_browse_status TO naukri247_api;
         GRANT SELECT (id,title,company,locations,domains,experience_min,experience_max,fresher_tier,
                       job_type,publication_order,verified,discovered,search_text)
             ON jobs.published_browse_order TO naukri247_api;
