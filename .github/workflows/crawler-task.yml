@@ -17,3 +17,25 @@ concurrency:
 jobs:
   crawler:
     uses: ./.github/workflows/crawler.yml
+
+  baseline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 6
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+          cache-dependency-path: crawler/go.sum
+      - name: Verify fixture expectations with 4aac3820
+        run: |
+          git fetch --depth=1 origin 4aac38202e19dd25d69873c12b7d32528e00d7ab
+          git diff 5dd3d7ee 2ac0903a -- crawler > "$RUNNER_TEMP/fixtures.patch"
+          git restore --source=FETCH_HEAD --worktree crawler
+          git apply "$RUNNER_TEMP/fixtures.patch"
+          for f in careerpage/details_test.go own_page_days_test.go; do
+            git show "HEAD:crawler/internal/platform/$f" | sed -n '/^func TestInlinePostedTime(/,$p; /^func TestSplitPostingBeforeSchema(/,$p' >> "crawler/internal/platform/$f"
+          done
+          cd crawler
+          go test -v -run '^(TestCompleteCardLists|TestPublicSearchAndDetail|TestPublicListDetailAndPagination|TestJobPostingGraphRemoteAndBroken|TestParseFixtureMapsFields|TestPublicEmbeddedListAndJobPosting|TestParseFixtureMapsHyphenatedFields|TestRootFeedMapsFields|TestLocaleFeedMapsFieldsAndRemoteFlag|TestInlinePostedTime|TestSplitPostingBeforeSchema|TestDetailSplitLabelBeforeJSONLD|TestNewGapOnlyFillsMissingDay)$' ./internal/platform ./internal/platform/{careerpage,eightfold,freshteam,jsonld,keka,phenom,recruitee,teamtailor,zohorecruit}
