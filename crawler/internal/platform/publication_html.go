@@ -360,19 +360,31 @@ func (p jobState) read(root *html.Node) {
 	visit(root, nil)
 	p.flightDates(flight.String())
 	if blockCount == 1 && !p.DateConflict {
-		p.MergeDate(blocks)
+		p.mergeCareerLabels(blocks)
 	}
 	if single && !competing && headings <= 1 && !p.DateConflict {
 		if matchingTables == 1 {
-			p.MergeDate(tables)
+			p.mergeCareerLabels(tables)
 		}
 		if matched {
-			p.MergeDate(pending)
+			p.mergeCareerLabels(pending)
 			if !weak.DateConflict || p.PostedAt == nil {
 				p.MergeDate(weak)
 			}
 		}
 	}
+}
+
+// Distinct labels within one selected section are ambiguous. Keep
+// independently verified structured fields outside that decision.
+func (p *Posting) mergeCareerLabels(labels Posting) {
+	if labels.DateEvidence == "label+reposted" || labels.DateEvidence == "original.label+reposted" {
+		labels.PostedAt, labels.DateConflict = nil, true
+	}
+	if p.PostedAt != nil && evidenceRank(p.DateEvidence) > 2 && (labels.DateEvidence == "label" || labels.DateEvidence == "original.label") {
+		return
+	}
+	p.MergeDate(labels)
 }
 
 func (p *Posting) DetailDates(body []byte) {

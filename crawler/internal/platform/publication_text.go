@@ -8,10 +8,12 @@ import (
 )
 
 var (
-	dayMonth   = regexp.MustCompile(`(?i)^(\d{1,2})(st|nd|rd|th)? ([a-z]{3,9}),? (\d{4})$`)
-	monthDay   = regexp.MustCompile(`(?i)^([a-z]{3,9}) (\d{1,2})(st|nd|rd|th)?,? (\d{4})$`)
-	splitMonth = regexp.MustCompile(`(?i)^(?:\d{1,2}(?:st|nd|rd|th)?[/-][a-z]{3,9}|[a-z]{3,9}[/-]\d{1,2}(?:st|nd|rd|th)?)[/-]\d{4}$`)
-	numericDay = regexp.MustCompile(`^\d{1,2}-\d{1,2}-\d{4}$`)
+	unrelatedSection = regexp.MustCompile(`(?i)^(?:(?:company|latest|recent|related|upcoming|more) )?(?:news(?: and events)?|events?|blog(?: posts)?|press releases?|walk[- ]?in(?: drive)?|jobs you may like|you may also like) *:?$`)
+	jobIDLine        = regexp.MustCompile(`(?i)^(?:job (?:id|number|code)|requisition id) *(?:[:#]|$)`)
+	dayMonth         = regexp.MustCompile(`(?i)^(\d{1,2})(st|nd|rd|th)? ([a-z]{3,9}),? (\d{4})$`)
+	monthDay         = regexp.MustCompile(`(?i)^([a-z]{3,9}) (\d{1,2})(st|nd|rd|th)?,? (\d{4})$`)
+	splitMonth       = regexp.MustCompile(`(?i)^(?:\d{1,2}(?:st|nd|rd|th)?[/-][a-z]{3,9}|[a-z]{3,9}[/-]\d{1,2}(?:st|nd|rd|th)?)[/-]\d{4}$`)
+	numericDay       = regexp.MustCompile(`^\d{1,2}-\d{1,2}-\d{4}$`)
 )
 
 // PublicationDay accepts a complete calendar value in a posting label.

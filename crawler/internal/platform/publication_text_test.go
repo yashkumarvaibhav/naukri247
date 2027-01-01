@@ -1,10 +1,11 @@
 package platform
 
 import (
-	"golang.org/x/net/html"
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/net/html"
 )
 
 func TestExactPublicationText(t *testing.T) {

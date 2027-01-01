@@ -2504,3 +2504,7 @@ CR-7, EX-A3, EX-31, D-238 — `platform/publication_{career,html,fact,state}.go`
 D-238 follow-up F1–F4 — `publication_schema.go`, `careerpage/html.go`, employer label
 and state readers. See `own_page_followup_test.go`, `careerpage/own_followup_test.go`
 and store `TestPublicationHistoryAndProjection` for protection against advancing dates.
+
+CR-7, EX-A3, EX-31, LJ-11 — [Posting labels](reports/date-labels.md), platform
+TestJobDescriptionLabelScope, TestCareerLabelScope, Zoho TestEmbeddedDateWithCompleteListText,
+store TestDescriptionDayHistory and TestLabelRulesUpgrade, tools/date-labels TestKnownLabels.

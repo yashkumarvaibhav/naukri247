@@ -40,6 +40,17 @@ func chooseDate(old *time.Time, prior *platform.DateFact, next *time.Time, fact 
 		// date, including a separately supported legacy date on the same day.
 		return old, prior
 	}
+	// A literal label can fill an excluded Workday estimate even when
+	// later than that estimate. resolveSource already checked first sight.
+	if next != nil && fact != nil && fact.Kind == "posted" && fact.Precision == "day" &&
+		(fact.Source == "text.label" || fact.Source == "label" || fact.Source == "original.label") {
+		if prior != nil && (prior.Kind == "online_since" || excludedLegacy(prior) && prior.Source == "legacy.workday.postedOn") {
+			return next, fact
+		}
+		if old != nil && !excludedLegacy(prior) && (prior == nil || !prior.Creation) {
+			return old, prior
+		}
+	}
 	if excludedLegacy(prior) {
 		if next == nil || fact == nil || fact.Approximate || mayBeRepost(fact) {
 			return old, prior

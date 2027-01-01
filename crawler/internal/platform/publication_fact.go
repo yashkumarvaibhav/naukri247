@@ -160,6 +160,24 @@ func factSibling(n *html.Node, next bool) *html.Node {
 	}
 }
 
+// Cross only literal blank lines, never an empty-looking hidden field,
+// a semantic container, or a node rejected by the fact reader.
+func labelSibling(n *html.Node) *html.Node {
+	for next := factSibling(n, true); next != nil; next = factSibling(next, true) {
+		if next.Type != html.ElementNode || len(next.Attr) != 0 {
+			return next
+		}
+		if next.Data == "br" {
+			continue
+		}
+		if next.Data == "p" && (next.FirstChild == nil || next.FirstChild == next.LastChild && next.FirstChild.Type == html.TextNode && strings.TrimSpace(next.FirstChild.Data) == "") {
+			continue
+		}
+		return next
+	}
+	return nil
+}
+
 // Only the adjacent value inside a disclosure may have extra template padding.
 func indentedDisclosureValue(n *html.Node) string {
 	for depth, a := 0, n.Parent; a != nil && depth < 10; depth, a = depth+1, a.Parent {
@@ -217,7 +235,11 @@ func (p *Posting) publicationFact(n *html.Node, marked *Posting, career, indian 
 			}
 		}
 		if label := labelOnly.FindStringSubmatch(text); label != nil {
-			if next := factSibling(n, true); next != nil {
+			next := factSibling(n, true)
+			if career && marked != nil {
+				next = labelSibling(n)
+			}
+			if next != nil {
 				if career && (careerExcluded(next) || careerCard(next)) {
 					return
 				}
@@ -317,7 +339,7 @@ func (p *Posting) InlinePublication(n *html.Node, title string, indian bool) {
 			return
 		}
 	}
-	next := factSibling(n, true)
+	next := labelSibling(n)
 	if next == nil || next.Type != html.TextNode && next.Data != "span" && next.Data != "time" {
 		return
 	}

@@ -644,9 +644,9 @@ func TestLabelRulesUpgrade(t *testing.T) {
 				}
 				var ok bool
 				err = db.QueryRow(ctx, `SELECT count(*)=1 FROM jobs.jobs j JOIN jobs.job_sources s ON s.job_id=j.id
- JOIN jobs.published_job_dates d ON d.id=j.id JOIN jobs.publication_holds h ON h.job_id=j.id
- WHERE j.first_seen_at=$1 AND j.description_hash=$2 AND d.effective_posted_at='2024-03-01 00:00Z'
- AND s.source_posted_at=d.effective_posted_at AND d.date_precision='day' AND h.batch_id='automatic-age' AND h.active
+ JOIN jobs.job_date_basis d ON d.id=j.id JOIN jobs.publication_holds h ON h.job_id=j.id
+ WHERE j.first_seen_at=$1 AND j.description_hash=$2 AND d.posted_at='2024-03-01 00:00Z'
+ AND s.source_posted_at=d.posted_at AND d.date_fact->>'precision'='day' AND h.batch_id='automatic-age' AND h.active
  AND NOT EXISTS (SELECT FROM jobs.published_jobs WHERE id=j.id)`, first, hash).Scan(&ok)
 				if err != nil || !ok || b.Platform == platform.Workday && details.Load() != 2 {
 					t.Fatalf("pass %d posted and hidden=%v detail reads=%d err=%v", pass, ok, details.Load(), err)
