@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/jobtext"
 )
 
@@ -85,8 +86,78 @@ func TestNewLeadingInstructionIsNotOldMenu(t *testing.T) {
 	for _, cut := range []int{0, len(instruction)} {
 		p.startCut = cut
 		got, _, _ := new(Store).materialize(p, &existingSource{Desc: desc, DescHash: sum})
-		if gunzipText(got) != p.Plain {
+		want := p.Plain
+		if cut != 0 {
+			want = sampleDuties + "\n" + strings.TrimSpace(instruction)
+		}
+		if gunzipText(got) != want {
 			t.Fatalf("lost application change at cut %d", cut)
+		}
+	}
+}
+
+func checkStoredCareer(t *testing.T, raw, want string) {
+	t.Helper()
+	p := Posting{HasPlain: true, ExtractionVersion: 1, careerPage: true, textPlatform: "careerpage"}
+	for pass := 1; pass <= 2; pass++ {
+		p.Plain = raw
+		desc, _, _ := new(Store).materialize(p, nil)
+		if got := gunzipText(desc); got != want {
+			t.Errorf("pass %d: %q => %q, want %q", pass, raw, got, want)
+			return
+		}
+		raw = want
+	}
+}
+
+func TestCareerCutAtStorage(t *testing.T) {
+	const limit = "PDF only, max 2MB"
+	const consent = "By submitting this application, I consent to the processing of my personal data for recruitment."
+	const fields = "Name\nEmail\nMobile\nUniversity\nDepartment\n" + limit + "\nAddress\nCity\nState\nCountry\nPostal code\n"
+	const footer = "Submit\nShare this job\nLinkedIn\nSenior Analyst\nWe use cookies to improve performance.\nAccept all\nCookie settings"
+	const body = sampleDuties + "\n"
+	checkStoredCareer(t, body+fields+footer, body+limit)
+	const facts = "Your answer must contain a minimum of 80 characters.\nApply via the candidate portal\njobs@example.test\nApplications close 20 May\n" + consent
+	checkStoredCareer(t, body+fields+facts+"\n"+consent+"\n"+footer, body+limit+"\n"+facts)
+	const duty = "Design a validator that enforces a minimum of 80 characters for each response."
+	checkStoredCareer(t, body+duty+"\n"+fields+footer, body+duty+"\n"+limit)
+	const untouched = body + "Required documents\nName\nEmail\nUpload CV (PDF only, max 2MB)\nSubmit"
+	checkStoredCareer(t, untouched, untouched)
+	for _, n := range []int{12, 13} {
+		var limits []string
+		for i := range n {
+			limits = append(limits, "Answer "+string(rune('A'+i))+" (minimum 80 characters)")
+		}
+		terms := strings.Join(limits, "\n")
+		raw := body + "Name\nEmail\n" + terms + "\nSubmit"
+		want := body + terms
+		if n > 12 {
+			want = raw
+		}
+		checkStoredCareer(t, raw, want)
+	}
+}
+
+func TestCareerStoredSkills(t *testing.T) {
+	const body = sampleDuties + "\nRequired skills\nPython"
+	const limit = "Upload CV (Microsoft Word or PDF only, max 2MB)"
+	p := Posting{Plain: body + "\nName\nEmail\n" + limit + "\nSubmit", HasPlain: true, ExtractionVersion: 1, careerPage: true, textPlatform: "careerpage"}
+	desc, _, _ := new(Store).materialize(p, nil)
+	stored := gunzipText(desc)
+	if stored != body+"\n"+limit {
+		t.Fatal(stored)
+	}
+	for _, text := range []string{p.Plain, stored} {
+		coverage, err := extract.ExtractStoredCoverage("Engineer", text, "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		details, err := coverage.CoverageDetails(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if names := extract.CoverageSkills(details); strings.Join(names, ",") != "Python" || strings.Contains(string(details), "Microsoft Word") {
+			t.Errorf("unexpected skill evidence %s", details)
 		}
 	}
 }

@@ -12,7 +12,6 @@ func TestCareerEdges(t *testing.T) {
 	for _, block := range []string{
 		"Full name\nEmail address\nLocation\nExperience\nPhone number\nSubmit application",
 		"Name *\nEmail *\nPhone *\nMessage *\nSend",
-		"I agree to the processing of my personal data under the privacy policy.\nThis site is protected by reCAPTCHA.",
 		"Get in touch\nLet’s discuss your requirements\nContact us",
 		"Subscribe to our newsletter\nYour email\nSubscribe",
 		"We use cookies to improve your browsing experience.\nAccept all\nReject all",
@@ -101,7 +100,6 @@ func TestCareerBoundary(t *testing.T) {
 	}
 	for _, block := range []string{
 		"First Name *\nLast Name *\nUpload your Resume/CV *\nSubmit application",
-		"Name *\nEmail *\nPhone *\nUpload CV\nBy using this form you agree with the storage and handling of your data.",
 		"Application form\nName *\nEmail *\nExperience in yrs\nAttach CV\nSubmit",
 		"Privacy Overview\nThis site uses cookies to remember preferences.\nNecessary\nAlways Enabled\nAnalytics",
 		"Get in touch, let's discuss your requirements",
@@ -295,22 +293,6 @@ func TestCareerConsentEdges(t *testing.T) {
 }
 
 func TestCareerApplicationSentences(t *testing.T) {
-	for _, limit := range []string{
-		"First Name *\nLast Name *\nUpload Resume (PDF, max 2MB) *\nSubmit",
-		"Upload CV *\nChoose file\nPDF, DOCX (max 5 MB)\nSubmit",
-		"First Name * Last Name * Upload Resume (PDF, max 2MB) * Submit",
-		"Name *\nEmail *\nPhone *\nUpload file\nYou can upload only 1 file (5mb max).\nSubmit",
-		"\nApply for this job\nFirst Name *\nLast Name *\nEmail *\nWhy this role\nCV\nResume\nPDF up to 10 MB\nSubmit\nMore openings at our Pune office\nTalk to us",
-		" Full Name * Email * Phone * Upload CV/Resume * Allowed type(s): .pdf By using this form you agree ... Product Finder",
-		"Upload File\nMaximum file size 3 MB\nUnexpected validation hint",
-		"Upload CV * (.pdf, .docx)\nSubmit",
-	} {
-		for _, in := range []string{sampleDuties + "\n" + limit, limit + "\n" + sampleDuties} {
-			if got := cleanCareerText(in); !strings.Contains(got, strings.TrimSpace(limit)) {
-				t.Errorf("lost file terms %q in %q", limit, got)
-			}
-		}
-	}
 	for _, sentence := range []string{
 		"Attach a CV if available. A short description of something you built helps us most.",
 		"Send two writing samples.",
@@ -333,6 +315,25 @@ func TestCareerApplicationSentences(t *testing.T) {
 			if got := cleanCareerText(in); !strings.Contains(got, sentence) {
 				t.Errorf("lost %q in %q", sentence, got)
 			}
+		}
+	}
+}
+
+func TestCareerRetainedLines(t *testing.T) {
+	for _, tc := range []struct{ block, want string }{
+		{"First Name *\nLast Name *\nUpload Resume (PDF, max 2MB) *\nSubmit", "Upload Resume (PDF, max 2MB) *"},
+		{"Upload CV *\nChoose file\nPDF, DOCX (max 5 MB)\nSubmit", "PDF, DOCX (max 5 MB)"},
+		{"First Name * Last Name * Upload Resume (PDF, max 2MB) * Submit", "First Name * Last Name * Upload Resume (PDF, max 2MB) * Submit"},
+		{"Name *\nEmail *\nPhone *\nUpload file\nYou can upload only 1 file (5mb max).\nSubmit", "You can upload only 1 file (5mb max)."},
+		{"Apply for this job\nFirst Name *\nLast Name *\nEmail *\nWhy this role\nCV\nResume\nPDF up to 10 MB\nSubmit\nMore openings at our Pune office\nTalk to us", "PDF up to 10 MB"},
+		{"Full Name * Email * Phone * Upload CV/Resume * Allowed type(s): .pdf By using this form you agree ... Product Finder", "Full Name * Email * Phone * Upload CV/Resume * Allowed type(s): .pdf By using this form you agree ... Product Finder"},
+		{"Upload File\nMaximum file size 3 MB\nUnexpected validation hint", "Maximum file size 3 MB"},
+		{"Upload CV * (.pdf, .docx)\nSubmit", "Upload CV * (.pdf, .docx)"},
+		{"I agree to the processing of my personal data under the privacy policy.\nThis site is protected by reCAPTCHA.", "I agree to the processing of my personal data under the privacy policy."},
+		{"Name *\nEmail *\nPhone *\nUpload CV\nBy using this form you agree with the storage and handling of your data.", "By using this form you agree with the storage and handling of your data."},
+	} {
+		for _, raw := range []string{sampleDuties + "\n" + tc.block, tc.block + "\n" + sampleDuties, tc.block + "\n" + sampleDuties + "\n" + tc.block} {
+			checkStoredCareer(t, raw, sampleDuties+"\n"+tc.want)
 		}
 	}
 }
