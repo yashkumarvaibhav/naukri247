@@ -86,10 +86,7 @@ func TestNewLeadingInstructionIsNotOldMenu(t *testing.T) {
 	for _, cut := range []int{0, len(instruction)} {
 		p.startCut = cut
 		got, _, _ := new(Store).materialize(p, &existingSource{Desc: desc, DescHash: sum})
-		want := p.Plain
-		if cut != 0 {
-			want = sampleDuties + "\n" + strings.TrimSpace(instruction)
-		}
+		want := sampleDuties + "\n" + strings.TrimSpace(instruction)
 		if gunzipText(got) != want {
 			t.Fatalf("lost application change at cut %d", cut)
 		}

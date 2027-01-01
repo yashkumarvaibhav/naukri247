@@ -333,7 +333,13 @@ func TestCareerRetainedLines(t *testing.T) {
 		{"Name *\nEmail *\nPhone *\nUpload CV\nBy using this form you agree with the storage and handling of your data.", "By using this form you agree with the storage and handling of your data."},
 	} {
 		for _, raw := range []string{sampleDuties + "\n" + tc.block, tc.block + "\n" + sampleDuties, tc.block + "\n" + sampleDuties + "\n" + tc.block} {
-			checkStoredCareer(t, raw, sampleDuties+"\n"+tc.want)
+			want := sampleDuties + "\n" + tc.want
+			// The original leading cut stops at Submit. The next two lines
+			// are outside it, unlike the same lines in a trailing cut.
+			if strings.HasPrefix(raw, "Apply for this job\n") {
+				want = "More openings at our Pune office\nTalk to us\n" + want
+			}
+			checkStoredCareer(t, raw, want)
 		}
 	}
 }

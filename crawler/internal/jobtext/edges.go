@@ -20,7 +20,19 @@ func label(line string) string { return strings.ToLower(strings.Join(strings.Fie
 func ApplicationLimit(line string) bool { return constraint.MatchString(label(line)) }
 
 // Match whole controls only. Keep original bytes for the retained lines.
-func edges(s string) string {
+func edges(s string) string { return careerEdges(s, true) }
+
+// AfterCareerCuts respects the storage detector's rejected forms. The
+// standalone preview has its own form scanner for previously stored text.
+func AfterCareerCuts(text string) string {
+	s := duplicates(careerEdges(characters(text), false))
+	if strings.TrimSpace(s) == "" {
+		return text
+	}
+	return s
+}
+
+func careerEdges(s string, scanForms bool) string {
 	lines := strings.Split(s, "\n")
 	labels := make([]string, len(lines))
 	for i, line := range lines {
@@ -71,6 +83,9 @@ body:
 	}
 	if end == previous(lines, len(lines))+1 {
 		end = len(lines)
+	}
+	if !scanForms {
+		return strings.Join(lines[first:end], "\n")
 	}
 	var kept []string
 	from := first

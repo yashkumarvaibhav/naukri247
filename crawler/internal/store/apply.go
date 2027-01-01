@@ -574,21 +574,32 @@ func (s *Store) materialize(p Posting, ex *existingSource) (desc, descHash []byt
 	if p.HasPlain {
 		plain := p.Plain
 		if p.careerPage {
-			if !applicantPrefix(plain[:p.startCut]) {
-				plain = plain[p.startCut:]
-			}
-			plain = cleanCareerText(plain)
+			plain = cleanCareerCuts(plain, p.startCut)
 		}
 		display := plain
 		if plain == p.Plain && p.DisplayPlain != "" {
 			display = p.DisplayPlain
 		}
-		display = jobtext.Stored(p.textPlatform, display)
+		if p.careerPage {
+			display = jobtext.AfterCareerCuts(display)
+		} else {
+			display = jobtext.Stored(p.textPlatform, display)
+		}
 		if p.careerPage && p.keepSuffix && ex != nil {
 			// A prior full read may have stored either rendering.
 			prev := gunzipText(ex.Desc)
-			if isSuffixCut(plain, prev) || isSuffixCut(display, prev) {
-				desc, descHash = ex.Desc, ex.DescHash
+			for _, candidate := range []string{display, plain} {
+				if !isSuffixCut(candidate, prev) {
+					continue
+				}
+				var kept applicantLines
+				if kept.collect(candidate[:len(candidate)-len(prev)]) {
+					display = kept.below(prev)
+					if display == prev {
+						desc, descHash = ex.Desc, ex.DescHash
+					}
+				}
+				break
 			}
 		}
 		if desc == nil {

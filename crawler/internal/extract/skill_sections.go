@@ -6,6 +6,7 @@ import (
 	"unicode"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/jobtext"
 )
 
 const (
@@ -76,6 +77,9 @@ func skillSections(text string) []skillLine {
 	cur := skillSecOther
 	for _, raw := range strings.Split(htmltext.Normalize(text), "\n") {
 		line := strings.TrimSpace(raw)
+		if jobtext.ApplicantInstruction(line) {
+			continue
+		}
 		if kind, rest, ok := skillHeadingKind(line); ok {
 			// A reviewed clause may itself look like a heading with
 			// inline text. Do not strip its prefix or change section.

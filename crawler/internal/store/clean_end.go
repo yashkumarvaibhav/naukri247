@@ -5,8 +5,6 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
-
-	"github.com/yashkumarvaibhav/naukri247/crawler/internal/jobtext"
 )
 
 // Keep offsets into the original. Only the detector sees normalized labels.
@@ -129,43 +127,6 @@ func applicationSentence(s string) bool {
 	return sentenceEnd.MatchString(s) && directions.MatchString(s)
 }
 
-// Check the proposed prefix, including partial-read suffix reuse. A new
-// application instruction above an unchanged body is a real edit.
-func applicantPrefix(text string) bool {
-	for line := range strings.SplitSeq(text, "\n") {
-		s := strings.TrimSpace(line)
-		if s == "" {
-			continue
-		}
-		l := edgeLine{text: s}
-		if jobtext.ApplicationLimit(s) || contactDetail.MatchString(s) || directions.MatchString(s) ||
-			protectedCue.MatchString(strings.ToLower(s)) || nameField.MatchString(l.label()) || inlineFields.MatchString(s) {
-			return true
-		}
-	}
-	return false
-}
-
-// Once a candidate reaches a form, require positive evidence that each
-// remaining line is UI. A short, unfamiliar sentence may be the only
-// instruction. Later, independent footer candidates can still be tried.
-var formControl = regexp.MustCompile(`(?i)^(?:(?:attach|upload)(?: your)? (?:file|résumé|cv|resume)(?:/(?:cv|resume))?|` +
-	`choose (?:a )?file|resume|cv|portfolio|cover letter|message|location|experience(?: in yrs)?|choose job location|select job location|` +
-	`custom choice|\w+ widget|other sites|our other products|product finder|we collect personal information in accordance with our privacy policy)$`)
-
-func formLine(l edgeLine, active *bool) bool {
-	s := l.label()
-	field := nameField.MatchString(s) || contactField.MatchString(s)
-	if field || uploadField.MatchString(s) || inlineFields.MatchString(l.text) {
-		*active = true
-	}
-	if jobtext.ApplicationLimit(l.text) {
-		return false
-	}
-	return !*active || field || formControl.MatchString(s) || endControl.MatchString(s) ||
-		introduction.MatchString(s) || navLabel.MatchString(s) || menuCue.MatchString(s) || footerStart.MatchString(l.text)
-}
-
 // Only consume a continuous notice ending in controls. Never search through
 // an unknown line (which could be the title) for a later button.
 func noticeEnd(lines []edgeLine) int {
@@ -245,12 +206,11 @@ func leadingEnd(lines []edgeLine) int {
 	if strings.HasPrefix(first, "©") && !contactDetail.MatchString(first) && !jobEvidence.MatchString(first) {
 		return 1
 	}
-	inForm := false
 	for i, l := range lines[:min(32, len(lines))] {
 		if i > 0 && jobStart.MatchString(l.text) {
 			return i
 		}
-		if !formLine(l, &inForm) || applicationSentence(l.text) || contactDetail.MatchString(l.text) || jobEvidence.MatchString(l.text) || i > 0 && len(l.text) > 100 && !footerStart.MatchString(l.text) {
+		if applicationSentence(l.text) || contactDetail.MatchString(l.text) || jobEvidence.MatchString(l.text) || i > 0 && len(l.text) > 100 && !footerStart.MatchString(l.text) {
 			break
 		}
 		if endControl.MatchString(l.text) && i+1 < len(lines) && !endControl.MatchString(lines[i+1].text) {
@@ -261,6 +221,14 @@ func leadingEnd(lines []edgeLine) int {
 }
 
 func cleanCareerText(text string) string {
+	return cleanCareerCuts(text, 0)
+}
+
+func cleanCareerCuts(text string, shared int) string {
+	var kept applicantLines
+	if kept.collect(text[:shared]) {
+		text = text[shared:]
+	}
 	var lines []edgeLine
 	for offset := 0; offset < len(text); {
 		raw, _, _ := strings.Cut(text[offset:], "\n")
@@ -276,17 +244,13 @@ func cleanCareerText(text string) string {
 			lo = 0
 		}
 	}
-	// Fast paths for notices and menus do not traverse the form scanner.
-	for _, line := range lines[:lo] {
-		if jobtext.ApplicationLimit(line.text) || applicationSentence(line.text) || contactDetail.MatchString(line.text) {
-			lo = 0
-			break
-		}
-	}
 	if lo >= len(lines) {
-		return text
+		return kept.below(text)
 	}
 
+	if lo > 0 && !kept.collect(text[:lines[lo].start]) {
+		lo = 0
+	}
 	start := lines[lo].start
 	var prefix string
 	// Each rejected candidate skips forward through its last protected line.
@@ -312,9 +276,9 @@ func cleanCareerText(text string) string {
 		if !substantial(body) {
 			continue
 		}
-		kept, blocked := applicationLines(lines[i:], l.text[max(0, pos-l.start):])
+		blocked := applicationBlocker(lines[i:], l.text[max(0, pos-l.start):])
 		if blocked >= 0 {
-			if end := closedForm(lines[i:]); end > 0 && end <= blocked && pos <= l.start {
+			if end := closedForm(lines[i:]); end > 0 && end <= blocked && pos <= l.start && kept.collect(text[pos:lines[i+end].start]) {
 				prefix = body + "\n"
 				start = lines[i+end].start
 				lo = i + end
@@ -322,12 +286,15 @@ func cleanCareerText(text string) string {
 			i += blocked
 			continue
 		}
-		return body + kept
+		if !kept.collect(text[pos:]) {
+			break
+		}
+		return kept.below(body)
 	}
 	if lo > 0 && substantial(prefix+text[start:]) {
-		return prefix + strings.TrimSpace(text[start:])
+		return kept.below(prefix + strings.TrimSpace(text[start:]))
 	}
-	return text
+	return kept.below(text)
 }
 
 func substantial(s string) bool {
@@ -357,13 +324,11 @@ func closedForm(lines []edgeLine) int {
 	return 0
 }
 
-// Preserve contact lines verbatim. One concrete fact is enough to veto a
+// Check the original boundary independently of line retention. A fact vetoes a
 // cut. Also veto sustained prose or bullets without requiring English cues.
-func applicationLines(lines []edgeLine, first string) (string, int) {
-	var kept strings.Builder
+func applicationBlocker(lines []edgeLine, first string) int {
 	long, bullets := 0, 0
 	cookies := false
-	inForm := false
 	for i, l := range lines {
 		s := l.text
 		if i == 0 {
@@ -378,14 +343,14 @@ func applicationLines(lines []edgeLine, first string) (string, int) {
 		if (contactDetail.MatchString(s) && !strings.HasPrefix(s, "ISO ")) || documentChoice.MatchString(s) {
 			// An apparent upload heading with its own directions isn't a form.
 			if i == 0 {
-				return "", i
+				return i
 			}
-			kept.WriteString("\n" + s)
+
 			continue
 		}
 		// Keep the paragraph in place, including any continuation lines.
-		if applicationSentence(s) || !formLine(edgeLine{text: s}, &inForm) {
-			return "", i
+		if applicationSentence(s) {
+			return i
 		}
 		if (footerStart.MatchString(s) || len(lines)-i <= 10 && noticeEnd(lines[i:]) > 0) && !jobEvidence.MatchString(s) {
 			cookies = cookies || strings.Contains(strings.ToLower(s), "cookie")
@@ -403,7 +368,7 @@ func applicationLines(lines []edgeLine, first string) (string, int) {
 			if strings.EqualFold(s, "about us") && i > 0 && navLabel.MatchString(lines[i-1].text) && i+1 < len(lines) && navLabel.MatchString(lines[i+1].text) {
 				continue
 			}
-			return "", i
+			return i
 		}
 		words := len(strings.Fields(s))
 		if words >= 12 && !strings.Contains(strings.ToLower(s), "download") {
@@ -417,10 +382,10 @@ func applicationLines(lines []edgeLine, first string) (string, int) {
 			bullets = 0
 		}
 		if long >= 3 || bullets >= 2 || words > 55 && !strings.Contains(strings.ToLower(s), "privacy policy") {
-			return "", i
+			return i
 		}
 	}
-	return kept.String(), -1
+	return -1
 }
 
 func foreignText(s string) bool {
