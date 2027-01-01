@@ -144,7 +144,7 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 			if split {
 				s.dates.ListingLabels(n.Data)
 				if s.name != "" {
-					s.inlineDates.Read(n, indian)
+					s.inlineDates.Read(n, s.heading, indian)
 				}
 			}
 			if prev := n.PrevSibling; prev != nil && prev.Type == html.ElementNode {
@@ -273,7 +273,7 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 			panelControl(s, n)
 			s.dates.PublicationNode(n)
 			if s.name != "" {
-				s.inlineDates.Read(n, indian)
+				s.inlineDates.Read(n, s.heading, indian)
 			}
 		}
 		switch n.Data {

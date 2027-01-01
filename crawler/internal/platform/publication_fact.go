@@ -322,12 +322,32 @@ type InlineDates struct {
 	closed, excluded      bool
 }
 
-func (d *InlineDates) Read(n *html.Node, indian bool) {
+func wrapsHeading(wrapper, heading *html.Node) bool {
+	for h := heading; h != nil; h = h.Parent {
+		if h == wrapper {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *InlineDates) Read(n, heading *html.Node, indian bool) {
 	if d.closed {
 		return
 	}
+	// A paginated list can hide an entire job, including its heading.
+	// Keep only the historical listing grammar there. A hidden fragment
+	// inside a visible job still cannot contribute a date.
+	hiddenJob := false
 	for a := range n.Ancestors() {
-		if hiddenFact(a) || nonPostingElement(a) || otherJobs.MatchString(attribute(a, "class")+" "+attribute(a, "id")) {
+		if hiddenFact(a) {
+			if !wrapsHeading(a, heading) {
+				d.excluded = true
+				return
+			}
+			hiddenJob = true
+		}
+		if nonPostingElement(a) || otherJobs.MatchString(attribute(a, "class")+" "+attribute(a, "id")) {
 			d.excluded = true
 			return
 		}
@@ -346,7 +366,9 @@ func (d *InlineDates) Read(n *html.Node, indian bool) {
 				return
 			}
 			d.labels.ListingLabels(line)
-			d.extra.localLabels(line, "label", &d.extra, true)
+			if !hiddenJob {
+				d.extra.localLabels(line, "label", &d.extra, true)
+			}
 		}
 		return
 	}
@@ -359,6 +381,10 @@ func (d *InlineDates) Read(n *html.Node, indian bool) {
 	}
 	if hiddenFact(n) || nonPostingElement(n) {
 		d.excluded = true
+		return
+	}
+	if hiddenJob {
+		jobState{Posting: &d.fields}.publicationNode(n, &d.labels, &d.labels)
 		return
 	}
 	// Only the original inline elements could contribute extended labels.
