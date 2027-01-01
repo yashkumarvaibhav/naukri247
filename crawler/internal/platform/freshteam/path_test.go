@@ -120,3 +120,73 @@ func TestFreshteamDetailIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestFreshteamRequiresPublisherIdentity(t *testing.T) {
+	for _, raw := range []string{"", "#here", "?source=other", "https://other.freshteam.com/jobs/A/one"} {
+		ctx, c := fixtureClient(t, map[string]string{"/jobs/A/one": postingScript(raw)})
+		p := platform.Posting{SourceJobID: "A", ApplyURL: tenant + "/jobs/A/one", NeedsDetail: true}
+		if err := (Source{}).Detail(ctx, c, board, &p); !errors.Is(err, platform.ErrInvalidPortal) || !p.NeedsDetail {
+			t.Errorf("accepted unproved identity %q: %v", raw, err)
+		}
+	}
+}
+
+func TestSmartXPublicRoutes(t *testing.T) {
+	b := platform.Board{Token: "jobs.smartxtech.co"}
+	const path = "/jobs/Ab12/engineer"
+	const link = "https://jobs.smartxtech.co" + path
+	ctx, c := fixtureClient(t, map[string]string{
+		"/jobs": cards(path, "https://smartxtech.freshteam.com"+path, "/other/Ab12/engineer"),
+		path:    postingScript(link),
+	})
+	out, err := (Source{}).Fetch(ctx, c, b)
+	if err != nil || !out.Truncated || len(out.Postings) != 1 {
+		t.Fatalf("custom list: %v", err)
+	}
+	p := out.Postings[0]
+	if err := (Source{}).Detail(ctx, c, b, &p); err != nil || p.ApplyURL != link || p.DescriptionPlain != "Build systems" {
+		t.Fatalf("custom detail: %v", err)
+	}
+}
+
+func TestSmartXBoundaries(t *testing.T) {
+	b := platform.Board{Token: "jobs.smartxtech.co"}
+	for _, token := range []string{b.Token + ".example", "other.smartxtech.co", b.Token + "/jobs"} {
+		if (platform.Board{Token: token}).Valid(platform.Freshteam) {
+			t.Errorf("accepted %q", token)
+		}
+	}
+	for _, deny := range []string{"/jobs", "/jobs/A/one", ""} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.RequestURI {
+			case "/robots.txt":
+				_, _ = io.WriteString(w, "User-agent: *\nDisallow: "+deny+"\n")
+			case "/jobs/A/one":
+				if deny == "" {
+					http.Redirect(w, r, "/outside", http.StatusFound)
+					return
+				}
+				fallthrough
+			default:
+				t.Errorf("unexpected request %s", r.RequestURI)
+			}
+		}))
+		t.Cleanup(srv.Close)
+		ctx := platform.WithBaseURL(context.Background(), srv.URL)
+		c := httpclient.New(httpclient.Options{UserAgent: "naukri247-bot/test (+https://naukri247.tech/bot)"})
+		want := httpclient.ErrRobotsDisallowed
+		var err error
+		if deny == "/jobs" {
+			_, err = (Source{}).Fetch(ctx, c, b)
+		} else {
+			p := platform.Posting{SourceJobID: "A", ApplyURL: "https://" + b.Token + "/jobs/A/one"}
+			err = (Source{}).Detail(ctx, c, b, &p)
+			if deny == "" {
+				want = httpclient.ErrCareerRequest
+			}
+		}
+		if !errors.Is(err, want) {
+			t.Errorf("deny %q: %v", deny, err)
+		}
+	}
+}
