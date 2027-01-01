@@ -2564,3 +2564,7 @@ U-13, CR-5, EX-A2 · Employer place lines and checked towns · migration 059, fi
 ### Workday employer refusal holds (companies-release-2)
 
 - **CR-2, CR-8, CR-12, D-152.** `crawl/workday_limit.go` orders present boards first and gates new reads across runs. `httpclient/challenge.go` distinguishes bot evidence on a 403. `store/workday_intake.go` persists holds and review beside initial state. `TestWorkdayIntake*` covers refusal order, exact expiry, reset, repeated employers, storage errors and skipped requests and applies. `TestWorkdayListSignaturePersistsIndependentlyOfJobContent` checks marker retention. [Evidence and review procedure](reports/companies-release-2.md)
+
+## Crawler rules 14 · 2027-01-02
+
+CR-1, CR-5, CR-7 — [Career page gaps](reports/career-page-gaps.md) covers labelled inline panels, inactive lists, regression fixtures in `careerpage/gaps_test.go` and offline source ID comparison in `crawler/cmd/careercompare`.
