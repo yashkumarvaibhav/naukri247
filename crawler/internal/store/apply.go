@@ -620,6 +620,16 @@ func (s *Store) materialize(p Posting, ex *existingSource) (desc, descHash []byt
 	if !p.HasPlain && ex != nil {
 		plain = gunzipText(ex.Desc)
 	}
+	if p.careerPage {
+		// The legacy dictionary path does not use extract.skillSections.
+		lines := strings.Split(plain, "\n")
+		for i, line := range lines {
+			if jobtext.ApplicantInstruction(strings.TrimSpace(line)) {
+				lines[i] = ""
+			}
+		}
+		plain = strings.Join(lines, "\n")
+	}
 	return desc, descHash, s.skillIDs(s.dict.Extract(p.Title + "\n" + plain))
 }
 

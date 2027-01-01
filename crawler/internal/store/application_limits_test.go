@@ -7,6 +7,7 @@ import (
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/jobtext"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/skills"
 )
 
 func TestApplicantInstructionsAtStorage(t *testing.T) {
@@ -146,6 +147,12 @@ func TestCareerStoredSkills(t *testing.T) {
 	stored := gunzipText(desc)
 	if stored != body+"\n"+limit {
 		t.Fatal(stored)
+	}
+	legacy := &Store{dict: skills.LoadExtraction(), skillID: map[string]int32{"Python": 1, "Java": 2, "Microsoft Word": 3}}
+	p.ExtractionVersion = 0
+	_, _, ids := legacy.materialize(p, nil)
+	if len(ids) != 1 || ids[0] != 1 {
+		t.Fatalf("fallback skills %v", ids)
 	}
 	for _, text := range []string{p.Plain, stored} {
 		coverage, err := extract.ExtractStoredCoverage("Engineer", text, "", nil)

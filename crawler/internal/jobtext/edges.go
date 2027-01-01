@@ -15,10 +15,6 @@ var validation = regexp.MustCompile(`^(?:(?:this field|full name|name|email(?: a
 
 func label(line string) string { return strings.ToLower(strings.Join(strings.Fields(line), " ")) }
 
-// ApplicationLimit identifies a line to retain, never a reason to cut.
-// The whole original line is kept, including an inline field and its terms.
-func ApplicationLimit(line string) bool { return constraint.MatchString(label(line)) }
-
 // Match whole controls only. Keep original bytes for the retained lines.
 func edges(s string) string { return careerEdges(s, true) }
 
