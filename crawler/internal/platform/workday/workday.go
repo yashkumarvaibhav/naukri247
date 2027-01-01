@@ -63,7 +63,8 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 	if first.Total == nil || *first.Total < 0 || first.JobPostings == nil {
 		return platform.Result{}, fmt.Errorf("incomplete workday list")
 	}
-	total := *first.Total
+	highestTotal := *first.Total
+	received := 0
 	var all []platform.Posting
 	seenPath := map[string]int{}
 	page := first
@@ -75,9 +76,14 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 				return platform.Result{}, err
 			}
 		}
-		if page.Total != nil && *page.Total != 0 && *page.Total != total {
+		// Pagination offsets are request positions, not evidence of rows.
+		// Workday counts repeated paths too, before we merge their dates.
+		if page.Total != nil && *page.Total < 0 {
 			partial = true
+		} else if page.Total != nil {
+			highestTotal = max(highestTotal, *page.Total)
 		}
+		received += len(page.JobPostings)
 		for _, j := range page.JobPostings {
 			if !strings.HasPrefix(j.ExternalPath, "/job/") || strings.TrimSpace(j.Title) == "" {
 				partial = true
@@ -97,8 +103,8 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 		if b.ShouldStop != nil && b.ShouldStop(all) {
 			return platform.Result{Postings: all, Truncated: true}, nil
 		}
-		if len(page.JobPostings) == 0 || offset >= total {
-			return platform.Result{Postings: all, Truncated: partial || len(seenPath) != total}, nil
+		if len(page.JobPostings) == 0 || offset >= highestTotal || received >= highestTotal {
+			return platform.Result{Postings: all, Truncated: partial || received < highestTotal}, nil
 		}
 	}
 	return platform.Result{Postings: all, Truncated: true}, nil

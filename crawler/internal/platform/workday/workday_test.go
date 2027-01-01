@@ -228,7 +228,7 @@ func TestWorkdayRowCoverage(t *testing.T) {
 		{"increase", []string{page(21, 20), page(22, 2)}, false, false},
 		{"extra page after increase", []string{page(21, 20), page(41, 20), page(0, 1)}, false, false},
 		{"decrease", []string{page(22, 20), page(21, 2)}, false, false},
-		{"overdelivery", []string{page(1, 2)}, false, false},
+		{"overdelivery", []string{page(2, 3)}, false, false},
 		{"later zero", []string{page(21, 20), page(0, 1)}, false, false},
 		{"later omitted", []string{page(21, 20), `{"jobPostings":[` + row + `]}`}, false, false},
 		{"short after increase", []string{page(21, 20), page(22, 1)}, true, false},
