@@ -86,8 +86,16 @@ func TestCrawlEmployerRows(t *testing.T) {
 			t.Errorf("%+v: got %v old %v", tc, got, want)
 		}
 	}
+	// The second job retains an alias. Held, closed and moderated jobs
+	// must not acquire a published closure even on their last source.
+	losing, err := publishedLosingLastSource(ctx, tx, []int64{1, 2, 5, 6, 7}, []int64{1, 2, 6, 7, 8})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := losing[1]; !ok || len(losing) != 1 {
+		t.Fatalf("unexpected published closures: %v", losing)
+	}
 }
-
 func TestCrawlEmployerLoad(t *testing.T) {
 	ctx := t.Context()
 	tx, err := testStore(t).pool.Begin(ctx)
@@ -138,11 +146,20 @@ func TestCrawlEmployerLoad(t *testing.T) {
 	measure("fingerprints", blocked.sql, blocked.args...)
 	measure("IDs", "SELECT id FROM jobs.jobs WHERE company_id=$1", 300)
 	measure("catalog", entrySQL+" WHERE j.company_id=$1 ORDER BY j.id,s.first_seen_at,s.id", 300)
-	closure := &crawlStatement{Tx: tx}
-	if _, err := publishedLosingLastSource(ctx, closure, []int64{3076}, []int64{3076}); err != nil {
+	var source int64
+	if err := tx.QueryRow(ctx, "SELECT id FROM jobs.job_sources WHERE job_id=3076").Scan(&source); err != nil {
 		t.Fatal(err)
 	}
-	measure("expiry", closure.sql, closure.args...)
+	closure := &crawlStatement{Tx: tx}
+	if _, err := publishedLosingLastSource(ctx, closure, []int64{3076}, []int64{source}); err != nil {
+		t.Fatal(err)
+	}
+	measure("expiry old", `SELECT j.id FROM unnest($1::bigint[]) AS j(id)
+		WHERE NOT EXISTS (SELECT 1 FROM jobs.job_sources s WHERE s.job_id=j.id AND NOT(s.id=ANY($2::bigint[])))
+		AND EXISTS (SELECT 1 FROM jobs.published_jobs p WHERE p.id=j.id)`, closure.args...)
+	if p := measure("expiry", closure.sql, closure.args...); p.Rows != 1 || p.Hit+p.Read > 2000 {
+		t.Errorf("expiry rows=%.0f blocks=%d", p.Rows, p.Hit+p.Read)
+	}
 	// PREPARE the underlying SELECT, not an EXPLAIN utility statement.
 	exec("PREPARE old_cohort AS " + originalEmployerSQL)
 	exec("PREPARE new_cohort AS " + companyDescriptions)
@@ -150,9 +167,12 @@ func TestCrawlEmployerLoad(t *testing.T) {
 		params := fmt.Sprintf("(%d,%d,ARRAY['3076'])", id, id)
 		old := measure(label+" old", "EXECUTE old_cohort"+params)
 		p := measure(label+" current", "EXECUTE new_cohort"+params)
-		var probes int
+		var probes, scan int
 		var visit func(node)
 		visit = func(n node) {
+			if n.Relation == "jobs" && n.Type == "Seq Scan" && n.Loops == 1 {
+				scan = n.Hit + n.Read
+			}
 			if n.Index == "jobs_pkey" {
 				probes += n.Loops
 			}
@@ -161,7 +181,7 @@ func TestCrawlEmployerLoad(t *testing.T) {
 			}
 		}
 		visit(p)
-		t.Logf("%s jobs_pkey probes=%d", label, probes)
+		t.Logf("%s jobs_pkey probes=%d scan=%d remaining=%d", label, probes, scan, p.Hit+p.Read-scan)
 		if old.Rows != p.Rows || float64(probes) < p.Rows || probes > 2*1500 {
 			t.Errorf("%s visibility rows=%.0f old=%.0f probes=%d", label, p.Rows, old.Rows, probes)
 		}
