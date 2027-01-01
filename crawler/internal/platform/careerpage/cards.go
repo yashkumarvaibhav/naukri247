@@ -23,6 +23,7 @@ type jobCard struct {
 	optional      bool // Apply action, as opposed to a description link
 	whole         bool
 	alternate     bool // www variant used for comparison only
+	labelled      bool // title and application verified together in a local panel
 	bounded       bool // complete entry with a known end, including inline content
 }
 
