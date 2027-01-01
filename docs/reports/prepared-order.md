@@ -2,7 +2,42 @@
 
 ## Progress
 
-On `task/prepared-order` the final code SHA is
+### Joined with 19e716f4
+
+Merge `1e555261021f18df27f6199c8b30dbe8afda50e3` joined `ee032350` and `19e716f4`.
+The only conflict was at the top of TRACEABILITY. Both sets of entries appear once.
+No silent conflicts found. Compared CLI dispatch, usage and apply hook, LJ and CR/EX
+requirements, traceability, and reader and store changes since `5281450f`.
+Main changed the values written to canonical jobs, including domains, apply_by
+and description, with no API or publication schema changes. RulesVersion remains
+12. Only 056 follows 055, byte-identical to `ee032350`.
+
+All checks passed on `109e38135b1af4988f0d8e3a81c24308fe3f9ab4`
+([crawler](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53125465394),
+[API](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53125465270),
+[web](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53125465272)).
+[Store tests](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53125465394/job/164509992127)
+in `crawler/internal/store/browse_test.go` check the journal and compare prepared
+IDs with `published_jobs` before and after refresh. `TestBrowseClosedMark` (83)
+removes a keep changed to drop with empty domains. `TestBrowseWithoutText` (99)
+adds a reclassified title with empty text. `TestBrowseLastDay` (121) journals
+the extracted deadline and verifies expiry at India midnight without another write.
+
+[API core](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53125465270/job/164509991904)
+measured the 100,000-job fixture with 2,000 pending changes. All six passed the 800 ms limit.
+
+| Search | ms |
+|---|---:|
+| All | 556.41 |
+| synthetic engineer | 587.43 |
+| repeated apprentice | 551.27 |
+| Software IT, 1–4 years, known, full-time | 509.69 |
+| 1–4 years, known | 508.88 |
+| missing term | 559.88 |
+
+### Before the merge
+
+The earlier code SHA was
 `8f482663b0816b5eff53e2718368afcbeb2a7d83`.
 [API core](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53093203293/job/164411320856)
 passed all 416 tests with zero skips. The first
