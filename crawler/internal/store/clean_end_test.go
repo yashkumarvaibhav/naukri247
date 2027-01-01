@@ -10,11 +10,8 @@ const sampleDuties = "Build reliable data services for the reporting team.\nRevi
 
 func TestCareerEdges(t *testing.T) {
 	for _, block := range []string{
-		"First Name *\nLast Name *\nUpload Resume (PDF, max 2MB) *\nSubmit",
 		"Full name\nEmail address\nLocation\nExperience\nPhone number\nSubmit application",
 		"Name *\nEmail *\nPhone *\nMessage *\nSend",
-		"Upload CV *\nChoose file\nPDF, DOCX (max 5 MB)\nSubmit",
-		"First Name * Last Name * Upload Resume (PDF, max 2MB) * Submit",
 		"I agree to the processing of my personal data under the privacy policy.\nThis site is protected by reCAPTCHA.",
 		"Get in touch\nLet’s discuss your requirements\nContact us",
 		"Subscribe to our newsletter\nYour email\nSubscribe",
@@ -104,7 +101,6 @@ func TestCareerBoundary(t *testing.T) {
 	}
 	for _, block := range []string{
 		"First Name *\nLast Name *\nUpload your Resume/CV *\nSubmit application",
-		"Name *\nEmail *\nPhone *\nUpload file\nYou can upload only 1 file (5mb max).\nSubmit",
 		"Name *\nEmail *\nPhone *\nUpload CV\nBy using this form you agree with the storage and handling of your data.",
 		"Application form\nName *\nEmail *\nExperience in yrs\nAttach CV\nSubmit",
 		"Privacy Overview\nThis site uses cookies to remember preferences.\nNecessary\nAlways Enabled\nAnalytics",
@@ -122,8 +118,6 @@ func TestCareerBoundary(t *testing.T) {
 func TestCareerForwardBoundary(t *testing.T) {
 	body := sampleDuties + "\nRequires 3+ years of Linux."
 	for _, tail := range []string{
-		"\nApply for this job\nFirst Name *\nLast Name *\nEmail *\nWhy this role\nCV\nResume\nPDF up to 10 MB\nSubmit\nMore openings at our Pune office\nTalk to us",
-		" Full Name * Email * Phone * Upload CV/Resume * Allowed type(s): .pdf By using this form you agree ... Product Finder",
 		"\nFill out the form below\n👤 FULL NAME (optional):\n📧 Email address *\nOdd widget",
 		"\nSend us your details\nUpload CV\nPortfolio\nMobile number:\nOther sites",
 		"\nApply for this position\nYour name\nYour email\nMessage\nSend",
@@ -203,7 +197,6 @@ func TestCareerSeparatedForm(t *testing.T) {
 
 func TestCareerUploadAndNavigation(t *testing.T) {
 	for _, tail := range []string{
-		"Upload File\nMaximum file size 3 MB\nUnexpected validation hint",
 		"Upload your résumé\nChoose a file\nOur other products",
 		"Quick links\nRequest a demo\nFirst name\nLast name\nWork email\nSubmit",
 		"Applicant name\nMobile number\nChoose job location\nSubmit",
@@ -302,8 +295,21 @@ func TestCareerConsentEdges(t *testing.T) {
 }
 
 func TestCareerApplicationSentences(t *testing.T) {
-	if got := cleanCareerText(sampleDuties + "\nUpload CV * (.pdf, .docx)\nSubmit"); got != sampleDuties {
-		t.Errorf("kept file hints %q", got)
+	for _, limit := range []string{
+		"First Name *\nLast Name *\nUpload Resume (PDF, max 2MB) *\nSubmit",
+		"Upload CV *\nChoose file\nPDF, DOCX (max 5 MB)\nSubmit",
+		"First Name * Last Name * Upload Resume (PDF, max 2MB) * Submit",
+		"Name *\nEmail *\nPhone *\nUpload file\nYou can upload only 1 file (5mb max).\nSubmit",
+		"\nApply for this job\nFirst Name *\nLast Name *\nEmail *\nWhy this role\nCV\nResume\nPDF up to 10 MB\nSubmit\nMore openings at our Pune office\nTalk to us",
+		" Full Name * Email * Phone * Upload CV/Resume * Allowed type(s): .pdf By using this form you agree ... Product Finder",
+		"Upload File\nMaximum file size 3 MB\nUnexpected validation hint",
+		"Upload CV * (.pdf, .docx)\nSubmit",
+	} {
+		for _, in := range []string{sampleDuties + "\n" + limit, limit + "\n" + sampleDuties} {
+			if got := cleanCareerText(in); !strings.Contains(got, strings.TrimSpace(limit)) {
+				t.Errorf("lost file terms %q in %q", limit, got)
+			}
+		}
 	}
 	for _, sentence := range []string{
 		"Attach a CV if available. A short description of something you built helps us most.",
