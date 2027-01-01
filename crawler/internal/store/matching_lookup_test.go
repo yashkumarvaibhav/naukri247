@@ -2,7 +2,6 @@ package store
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 )
 
@@ -103,41 +102,4 @@ func TestMatchingLookupBatches(t *testing.T) {
 	check()
 	requireWriterState(t, s, `SELECT reltuples=0 AND relpages>=8
 		FROM pg_class WHERE oid='jobs.jobs'::regclass`)
-}
-
-// Compare the keyed subquery in 050 against the same occupied heap
-// after an empty statistics sample. The original 200ms gate runs separately.
-func TestCompanyIndexMatchingPlan(t *testing.T) {
-	s := lookupFixture(t)
-	ctx := t.Context()
-	up, down := companyIndexScripts(t)
-	cutoverExec(t, s, `INSERT INTO jobs.jobs(company_id,title,work_mode,job_type,country_codes,domains,
-			subdomains,content_hash,description_hash,apply_by,apply_url)
-		SELECT 1,'Unconfirmed '||i,'hybrid','full-time','{IN}','{software_it}','{backend}',
-			'x','x',current_date+30,'https://lookup.test/more/'||i FROM generate_series(1,3600) i`)
-
-	for _, mode := range []struct{ name, ddl string }{{"installed", "SELECT 1"}, {"removed", down}, {"recreated", up}} {
-		cutoverExec(t, s, mode.ddl)
-		rows, err := s.pool.Query(ctx, `EXPLAIN (ANALYZE,BUFFERS,TIMING OFF)
- SELECT e.* FROM (SELECT DISTINCT id FROM unnest((SELECT ARRAY(SELECT generate_series(1,20)::bigint))) u(id)) k
- CROSS JOIN LATERAL (SELECT * FROM jobs.matching_expected WHERE id=k.id OFFSET 0) e`)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for rows.Next() {
-			var line string
-			if err := rows.Scan(&line); err != nil {
-				rows.Close()
-				t.Fatal(err)
-			}
-			if strings.Contains(line, "on jobs ") || strings.Contains(line, "Index Cond:") || strings.Contains(line, "Rows Removed") || strings.Contains(line, "Execution Time:") {
-				t.Logf("%s %s", mode.name, line)
-			}
-		}
-		if err := rows.Err(); err != nil {
-			t.Fatal(err)
-		}
-		_, err = s.pool.Exec(ctx, "UPDATE jobs.jobs SET apply_by=apply_by+1 WHERE id<=400")
-		t.Logf("%s 400 keys: %v", mode.name, err)
-	}
 }

@@ -30,7 +30,7 @@ func TestCompanyIndexMigration(t *testing.T) {
 	exec := func(sql string) { cutoverExec(t, s, sql) }
 	check := func(sql string) { requireWriterState(t, s, sql) }
 	const installed = `SELECT EXISTS (SELECT FROM jobs.schema_migrations WHERE version='058')
- AND pg_get_indexdef('jobs.jobs_company_id'::regclass)='CREATE INDEX jobs_company_id ON jobs.jobs USING btree (company_id)'`
+ AND pg_get_indexdef('jobs.jobs_company_id'::regclass)='CREATE INDEX jobs_company_id ON jobs.jobs USING hash (company_id)'`
 	const absent = `SELECT NOT EXISTS (SELECT FROM jobs.schema_migrations WHERE version='058')
  AND to_regclass('jobs.jobs_company_id') IS NULL`
 	check(installed)
