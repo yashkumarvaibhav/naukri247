@@ -136,3 +136,7 @@ func TestSavedOwnDays(t *testing.T) {
 		t.Logf("%s requested %s got %+v", row[0], row[4], ownDay(t, string(b), row[2], row[3]))
 	}
 }
+
+func TestCareerSchemaBeforeLabels(t *testing.T) {
+	checkOwnDay(t, `<h1>Cloud Engineer</h1><p>Posted: 2024-02-01</p><script type="application/ld+json">{"@type":"JobPosting","title":"Cloud Engineer","datePosted":"2024-04-01"}</script>`, "2024-04-01")
+}

@@ -320,3 +320,30 @@ func TestLinksUnprovenCard(t *testing.T) {
 		}
 	}
 }
+
+func TestInlineLabelPrecedenceAndBoundaries(t *testing.T) {
+	const first = "<h2>Backend Engineer</h2><p>Location: Pune</p><p>Requirements: Go. Apply now</p>"
+	const second = "<h2>Frontend Engineer</h2><p>Location: Pune</p><p>Requirements: React. Apply now</p><p>Posted: 2024-05-09</p>"
+	const early = "<p>Posted: 2024-02-01</p>"
+	for _, tc := range []struct{ fields, want string }{
+		{early + "<p>Posted: 2024-02-02</p>", ""},
+		{early + early, "2024-02-01"},
+		{"<section class='news'>" + early + "</section>", ""},
+		{"<p>Similar jobs</p>" + early, ""},
+		{early + `<span itemprop="datePosted" content="2024-04-01"></span>`, "2024-04-01"},
+	} {
+		r := parse(t, "page", first+tc.fields+second, nil)
+		if len(r.Postings) != 2 {
+			t.Fatalf("%s: got %d jobs", tc.fields, len(r.Postings))
+		}
+		for i, want := range []string{tc.want, "2024-05-09"} {
+			got := ""
+			if d := r.Postings[i].PostedAt; d != nil {
+				got = d.Format("2006-01-02")
+			}
+			if got != want {
+				t.Errorf("%s job %d got %q want %q", tc.fields, i, got, want)
+			}
+		}
+	}
+}
