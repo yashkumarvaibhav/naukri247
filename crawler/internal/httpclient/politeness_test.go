@@ -133,6 +133,10 @@ func TestWorkdayChallengeStopsFamilyOnly(t *testing.T) {
 		body       string
 		wireStarts int
 	}{
+		{"plain refusal", first + "/jobs", 403, nil, "", 2},
+		{"plain rate limit", first + detail, 429, http.Header{"Retry-After": {"120"}}, "", 3},
+		{"mislabelled robots", first + "/robots.txt", 200, nil, "Verify you are human", 1},
+		{"mislabelled list", first + "/jobs", 200, http.Header{"Content-Type": {"application/json"}}, "<title>Just a moment...</title>", 2},
 		{"first robots request", first + "/robots.txt", http.StatusTooManyRequests,
 			http.Header{"Cf-Mitigated": {"challenge"}}, "", 1},
 		{"list after robots", first + "/jobs", http.StatusTooManyRequests,
