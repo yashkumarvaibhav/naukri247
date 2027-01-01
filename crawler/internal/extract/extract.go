@@ -30,7 +30,7 @@ type Input struct {
 	LocationMode      string
 	PrimaryRole       string
 	// Experience is the source's structured experience field. When it parses,
-	// it wins over the description, like the API employment field.
+	// it wins unless a clear whole-job statement is disjoint.
 	Experience string
 }
 

@@ -3,6 +3,12 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Experience field precedence · 2027-01-01
+
+| Requirements | Implementation | Evidence |
+|---|---|---|
+| CR-6, EX-10, EX-19 | `parse.PreferJobText`, `extract.extractExperience`, stored coverage v10 | `TestWholeJobOverField`, `TestKeepSiteYears`, `TestSiteFieldContext`, `TestStructuredExperienceWinsOverDescription`, `TestStoredExperienceReading`, `TestExportBounds` · [report](reports/years-field.md) |
+
 ## Prepared All jobs order · 2027-01-01
 
 | Requirements | Implementation | Evidence |

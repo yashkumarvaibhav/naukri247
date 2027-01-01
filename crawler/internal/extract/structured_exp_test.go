@@ -6,6 +6,10 @@ import (
 )
 
 func TestStructuredExperienceWinsOverDescription(t *testing.T) {
+	whole := Run(Input{Title: "Engineer", Text: "Experience: 8-11 years", Experience: "Fresher"})
+	if whole.ExpSource != "rules" || whole.Exp.Min != 8 || whole.Fresher || whole.EarlyCareerCue != "" {
+		t.Errorf("whole job %+v", whole.Coverage)
+	}
 	r := Run(Input{Title: "Backend Engineer", Text: "We need 2-4 years of experience with Go.", Experience: "5 - 7 Years"})
 	if !r.Exp.Known || r.Exp.Min != 5 || r.Exp.Max != 7 || r.ExpSource != "api" {
 		t.Fatalf("exp=%+v source=%s", r.Exp, r.ExpSource)
