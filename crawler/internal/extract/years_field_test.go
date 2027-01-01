@@ -76,6 +76,8 @@ func TestKeepSiteYears(t *testing.T) {
 func TestSiteFieldContext(t *testing.T) {
 	for _, body := range []string{
 		"Experience: 8+ years\nAt least 3 years of experience with Python",
+		"Total experience: 8-9 years\nRelevant experience: Minimum 3 years of hands-on experience in Python",
+		"8+ years of overall experience\n3 years of development experience using Ruby",
 		"Minimum of eight years of professional experience. Our firm began 11 years ago.",
 		"Bachelor’s degree with 8-9 years of manufacturing industry experience",
 		"Job Title: Platform Engineer Location: Remote Experience Required: 8-9 years",
@@ -91,6 +93,7 @@ func TestSiteFieldContext(t *testing.T) {
 	}
 	for _, body := range []string{
 		"With 3 9 years of professional experience", "Experience: 7 9 yrs",
+		"Suggested:\n8 years of professional experience",
 		"Suggested: 8 years of overall experience", "Ideally 8 years of work experience",
 		"Preferably 8 years of industry experience", "A minimum of 8 years of professional experience would be a plus",
 		"Experience: 8 years\nExperience: 3 years", "8 years of engineering experience\n3 years of professional experience",
