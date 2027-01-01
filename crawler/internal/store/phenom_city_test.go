@@ -34,10 +34,29 @@ func TestPhenomDisplay(t *testing.T) {
 	} {
 		p.Plain = strings.Repeat("Testing. ", 100) + "\n" + invite + suffix
 		got, why := displayLocations(p, nil)
+		preview, origin := PreviewLocations("phenom", p)
+		if !slices.Equal(preview, got) || origin != why {
+			t.Fatalf("preview %v/%s canonical %v/%s", preview, origin, got, why)
+		}
 		if want == "" && len(got) > 0 || want != "" && (!slices.Equal(got, []string{want}) || why != "text") {
 			t.Errorf("%q got %v/%s want %q", suffix, got, why, want)
 		}
 	}
+	for _, prefix := range []string{"Client address: ", "Other team wants analysts to ", "Our offices: ", "Visitors are invited to ", "This is a remote role. "} {
+		p.Plain = prefix + "join our team in " + pune
+		if got, _ := displayLocations(p, nil); len(got) > 0 {
+			t.Errorf("%s got %v", prefix, got)
+		}
+	}
+	p.Plain = invite + pune + "\nBenefits include remote/hybrid options."
+	if got, why := displayLocations(p, nil); why != "text" || !slices.Equal(got, []string{"Pune"}) {
+		t.Fatal(got, why)
+	}
+	p.WorkMode = "remote"
+	if got, _ := displayLocations(p, nil); len(got) > 0 {
+		t.Fatal(got)
+	}
+	p.WorkMode = "hybrid"
 	p.Plain = invite + pune
 	for _, title := range []string{"Engineer - Mumbai", "Engineer (Remote)", "Engineer - London", "Engineer - Pune/Mumbai"} {
 		p.Title = title

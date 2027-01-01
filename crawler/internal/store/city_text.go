@@ -78,5 +78,5 @@ func PreviewLocations(kind string, p Posting) ([]string, string) {
 		return []string{}, "unavailable"
 	}
 	p.textPlatform = kind
-	return displayLocations(p, nil)
+	return displayLocations(cleanPosting(p), nil)
 }

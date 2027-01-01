@@ -41,8 +41,10 @@ func fileEvidence(b seed.Board, p store.Posting) keptFile {
 		row.EmployerReview = "match"
 	}
 	for _, locality := range e.Localities {
-		if !slices.Contains(cities, filter.IndiaCity(locality)) {
-			row.LocationReview = true
+		for _, part := range strings.FieldsFunc(locality, func(r rune) bool { return r == '/' || r == ',' }) {
+			if !slices.Contains(cities, filter.IndiaCity(part)) {
+				row.LocationReview = true
+			}
 		}
 	}
 	if len(cities) > 0 && filter.PhenomPlaceReview(p.Title, p.Plain, cities) {

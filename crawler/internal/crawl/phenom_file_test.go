@@ -60,7 +60,7 @@ func TestPhenomReviewOnly(t *testing.T) {
 		b.Company = tc.seed
 		p := store.Posting{Evidence: platform.DetailEvidence{HiringOrganization: tc.name, CompanyName: tc.company, Localities: []string{"Bengaluru / Mumbai"}}, Locations: []string{"Bengaluru", "Mumbai"}, HasPlain: true, Plain: "Develop systems."}
 		row := fileEvidence(b, p)
-		if row.EmployerReview != tc.want || row.SeedCompany != tc.seed || !slices.Equal(row.DisplayLocations, p.Locations) || row.DisplayOrigin != "source" {
+		if row.LocationReview || row.EmployerReview != tc.want || row.SeedCompany != tc.seed || !slices.Equal(row.DisplayLocations, p.Locations) || row.DisplayOrigin != "source" {
 			t.Fatal(row)
 		}
 	}
