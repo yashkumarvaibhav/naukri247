@@ -316,6 +316,11 @@ func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool)
 	if admission.PostedAt == nil {
 		admission.ListingLabels(htmltext.ToText(p.DescriptionHTML))
 	}
+	// Shared landing reviews use the original combination to detect
+	// disagreement with a direct instant. They have no job-local fallback.
+	if p.SharedApply {
+		p = admission
+	}
 	if !cms {
 		p.OfferDate("careerpage.createdAt", created)
 	} else if !p.SharedApply && platform.CMSPublication(created, updated, published) {
