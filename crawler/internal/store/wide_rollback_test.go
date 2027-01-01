@@ -68,7 +68,7 @@ func TestWideRollback(t *testing.T) {
 		SELECT jobs.prepare_browse()`)
 	const projected = `SELECT place_line='Kerala' AND locations=ARRAY['Kochi'] FROM jobs.published_jobs`
 	check(projected)
-	_, err = s.pool.Exec(ctx, "INSERT INTO jobs.schema_migrations(version) VALUES ('060');"+down)
+	_, err := s.pool.Exec(ctx, "INSERT INTO jobs.schema_migrations(version) VALUES ('060');"+down)
 	var pg *pgconn.PgError
 	if !errors.As(err, &pg) || pg.Code != "P0001" || pg.Message != "Later migrations installed" {
 		t.Fatalf("expected later migration refusal, got %v", err)

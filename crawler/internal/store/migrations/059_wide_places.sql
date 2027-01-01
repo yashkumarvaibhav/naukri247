@@ -19,11 +19,11 @@ BEGIN
                        jobs.open_jobs, jobs.jobs IN ACCESS EXCLUSIVE MODE NOWAIT;
             EXIT;
         EXCEPTION WHEN lock_not_available THEN
+            PERFORM pg_sleep(0.01);
             IF clock_timestamp() >= deadline THEN
                 RAISE EXCEPTION '059 lock timeout before altering jobs.jobs' USING ERRCODE='55P03';
             END IF;
         END;
-        PERFORM pg_sleep(0.01);
     END LOOP;
 END $locks$;
 

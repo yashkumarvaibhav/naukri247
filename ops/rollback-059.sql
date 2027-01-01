@@ -35,11 +35,11 @@ BEGIN
                 IN ACCESS EXCLUSIVE MODE NOWAIT;
             EXIT;
         EXCEPTION WHEN lock_not_available THEN
+            PERFORM pg_sleep(0.01);
             IF clock_timestamp() >= deadline THEN
                 RAISE EXCEPTION '059 rollback lock timeout' USING ERRCODE='55P03';
             END IF;
         END;
-        PERFORM pg_sleep(0.01);
     END LOOP;
 
     PERFORM set_config('search_path','pg_catalog',true);
