@@ -116,6 +116,9 @@ func TestCareerCutAtStorage(t *testing.T) {
 	checkStoredCareer(t, body+fields+footer, body+limit)
 	const facts = "Your answer must contain a minimum of 80 characters.\nApply via the candidate portal\njobs@example.test\nApplications close 20 May\n" + consent
 	checkStoredCareer(t, body+fields+facts+"\n"+consent+"\n"+footer, body+limit+"\n"+facts)
+	const prompt = "Write at least 100 words about your approach."
+	const agreement = "I have read and agree to the recruitment privacy policy."
+	checkStoredCareer(t, body+fields+"Click to upload or drag & drop\n"+prompt+"\n"+agreement+"\n"+footer, body+limit+"\n"+prompt+"\n"+agreement)
 	const duty = "Design a validator that enforces a minimum of 80 characters for each response."
 	checkStoredCareer(t, body+duty+"\n"+fields+footer, body+duty+"\n"+limit)
 	const untouched = body + "Required documents\nName\nEmail\nUpload CV (PDF only, max 2MB)\nSubmit"
@@ -137,7 +140,7 @@ func TestCareerCutAtStorage(t *testing.T) {
 
 func TestCareerStoredSkills(t *testing.T) {
 	const body = sampleDuties + "\nRequired skills\nPython"
-	const limit = "Upload CV (Microsoft Word or PDF only, max 2MB)"
+	const limit = "Upload CV (Microsoft Word or PDF only, max 2MB)\nSubject: Java Developer"
 	p := Posting{Plain: body + "\nName\nEmail\n" + limit + "\nSubmit", HasPlain: true, ExtractionVersion: 1, careerPage: true, textPlatform: "careerpage"}
 	desc, _, _ := new(Store).materialize(p, nil)
 	stored := gunzipText(desc)
@@ -153,7 +156,7 @@ func TestCareerStoredSkills(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if names := extract.CoverageSkills(details); strings.Join(names, ",") != "Python" || strings.Contains(string(details), "Microsoft Word") {
+		if names := extract.CoverageSkills(details); strings.Join(names, ",") != "Python" || strings.Contains(string(details), "Microsoft Word") || strings.Contains(string(details), "Java") {
 			t.Errorf("unexpected skill evidence %s", details)
 		}
 	}
