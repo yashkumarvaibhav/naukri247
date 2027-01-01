@@ -1,95 +1,74 @@
 package jobtext
 
 import (
-	"regexp"
+	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
-// Decode only repeated line separators with paragraph or list evidence.
-// Refuse mixed escapes, paths, quoted examples and standalone backslashes.
-var escapedLine = regexp.MustCompile(`(?:\\{1,4}r)?\\{1,4}n`)
-
-func escapedBreaks(s string) string {
-	if !strings.Contains(s, `\`) {
-		return s
-	}
-	sep := escapedLine.FindString(s)
-	if sep == "" {
-		return s
-	}
-	if before, after, ok := strings.Cut(sep, "r"); ok && before != strings.TrimSuffix(after, "n") {
-		return s
-	}
-	parts := strings.Split(s, sep)
-	if len(parts) < 3 {
-		return s
-	}
-	for _, part := range parts {
-		if strings.Contains(part, `\`) {
-			return s
-		}
-	}
-	if !strings.HasSuffix(strings.TrimSpace(parts[0]), ":") && !strings.HasSuffix(strings.TrimSpace(parts[0]), ".") {
-		return s
-	}
-	if parts[1] != "" && !strings.HasPrefix(strings.TrimSpace(parts[1]), "• ") {
-		return s
-	}
-	return strings.Join(parts, "\n")
-}
-
-// Collapse adjacent copies only. A different intervening heading can
-// change the meaning of identical prose. Include headings and separators
-// in the block, and require at least one substantial line in each copy.
+// Only compare adjacent, complete passages. Blank lines may separate the
+// copies, but spelling, bullets, indentation and internal breaks must match.
+// Treat unpunctuated labels and headings as barriers, even when repeated.
 func duplicates(s string) string {
 	lines := strings.Split(s, "\n")
-	type entry struct {
-		key   string
-		index int
-		prose bool
-	}
-	var stack []entry
-	for i, line := range lines {
-		key := strings.TrimSpace(line)
-		if key == "" {
+	kept := lines[:0]
+	start := 0
+	for _, line := range lines {
+		kept = append(kept, line)
+		text := strings.TrimSpace(line)
+		if text == "" {
 			continue
 		}
-		key = strings.TrimSpace(strings.TrimPrefix(key, "•"))
-		prose := utf8.RuneCountInString(key) >= 65 && len(strings.Fields(key)) >= 5
-		stack = append(stack, entry{key, i, prose})
-		// After removing a copy the remaining prefix was already checked.
-		n := len(stack)
-		substantial := false
-		for width := 1; width <= min(128, n/2); width++ {
-			substantial = substantial || stack[n-width].prose
-			if !substantial || stack[n-width-1].key != key {
+		if !passageLine(text) {
+			start = len(kept)
+			continue
+		}
+		// The prefix before the new line has already been checked. Look for
+		// a second copy ending here, shortest first, within the same section.
+		n := len(kept)
+		chars := 0
+		for width := 1; width <= min(128, (n-start)/2); width++ {
+			b := n - width
+			part := strings.TrimSpace(kept[b])
+			if part == "" {
 				continue
 			}
-			a, b := n-2*width, n-width
-			for b < n && stack[a].key == stack[b].key {
-				a++
-				b++
+			chars += utf8.RuneCountInString(part)
+			if chars < 70 {
+				continue
 			}
-			if b == n {
-				stack = stack[:n-width]
+			end := previous(kept, b) + 1
+			if end-width >= start && kept[end-1] == line && slices.Equal(kept[end-width:end], kept[b:]) {
+				kept = kept[:end]
 				break
 			}
 		}
 	}
-	if len(stack) == 0 {
+	if len(kept) == len(lines) {
 		return s
 	}
-	var kept []string
-	start := 0
-	for i, e := range stack {
-		if i > 0 && previous(lines, e.index) != stack[i-1].index {
-			// Use only the separator following the discarded copy.
-			start = previous(lines, e.index) + 1
-		}
-		kept = append(kept, lines[start:e.index+1]...)
-		start = e.index + 1
-	}
-	kept = append(kept, lines[previous(lines, len(lines))+1:]...)
 	return strings.Join(kept, "\n")
+}
+
+// Prefer leaving ambiguous plain-text headings intact. A bullet or a
+// sentence ending is evidence of prose unless the line looks like a title.
+func passageLine(s string) bool {
+	if strings.HasPrefix(s, "#") || strings.HasSuffix(s, ":") {
+		return false
+	}
+	if !strings.HasSuffix(s, ".") && !strings.HasSuffix(s, "!") && !strings.HasPrefix(s, "• ") {
+		return false
+	}
+	if strings.IndexFunc(s, unicode.IsLetter) < 0 {
+		return false
+	}
+	// Title case and all-caps section labels can also carry punctuation.
+	for _, word := range strings.Fields(s) {
+		r, _ := utf8.DecodeRuneInString(word)
+		if unicode.IsLower(r) && utf8.RuneCountInString(word) >= 4 || unicode.IsLetter(r) && !unicode.IsUpper(r) && !unicode.IsLower(r) {
+			return true
+		}
+	}
+	return false
 }

@@ -221,14 +221,6 @@ func leadingEnd(lines []edgeLine) int {
 }
 
 func cleanCareerText(text string) string {
-	return cleanCareerCuts(text, 0)
-}
-
-func cleanCareerCuts(text string, shared int) string {
-	var kept applicantLines
-	if kept.collect(text[:shared]) {
-		text = text[shared:]
-	}
 	var lines []edgeLine
 	for offset := 0; offset < len(text); {
 		raw, _, _ := strings.Cut(text[offset:], "\n")
@@ -245,12 +237,9 @@ func cleanCareerCuts(text string, shared int) string {
 		}
 	}
 	if lo >= len(lines) {
-		return kept.below(text)
+		return text
 	}
 
-	if lo > 0 && !kept.collect(text[:lines[lo].start]) {
-		lo = 0
-	}
 	start := lines[lo].start
 	var prefix string
 	// Each rejected candidate skips forward through its last protected line.
@@ -276,9 +265,9 @@ func cleanCareerCuts(text string, shared int) string {
 		if !substantial(body) {
 			continue
 		}
-		blocked := applicationBlocker(lines[i:], l.text[max(0, pos-l.start):])
+		kept, blocked := applicationLines(lines[i:], l.text[max(0, pos-l.start):])
 		if blocked >= 0 {
-			if end := closedForm(lines[i:]); end > 0 && end <= blocked && pos <= l.start && kept.collect(text[pos:lines[i+end].start]) {
+			if end := closedForm(lines[i:]); end > 0 && end <= blocked && pos <= l.start {
 				prefix = body + "\n"
 				start = lines[i+end].start
 				lo = i + end
@@ -286,15 +275,12 @@ func cleanCareerCuts(text string, shared int) string {
 			i += blocked
 			continue
 		}
-		if !kept.collect(text[pos:]) {
-			break
-		}
-		return kept.below(body)
+		return body + kept
 	}
 	if lo > 0 && substantial(prefix+text[start:]) {
-		return kept.below(prefix + strings.TrimSpace(text[start:]))
+		return prefix + strings.TrimSpace(text[start:])
 	}
-	return kept.below(text)
+	return text
 }
 
 func substantial(s string) bool {
@@ -324,9 +310,10 @@ func closedForm(lines []edgeLine) int {
 	return 0
 }
 
-// Check the original boundary independently of line retention. A fact vetoes a
+// Preserve contact lines verbatim. One concrete fact is enough to veto a
 // cut. Also veto sustained prose or bullets without requiring English cues.
-func applicationBlocker(lines []edgeLine, first string) int {
+func applicationLines(lines []edgeLine, first string) (string, int) {
+	var kept strings.Builder
 	long, bullets := 0, 0
 	cookies := false
 	for i, l := range lines {
@@ -343,14 +330,14 @@ func applicationBlocker(lines []edgeLine, first string) int {
 		if (contactDetail.MatchString(s) && !strings.HasPrefix(s, "ISO ")) || documentChoice.MatchString(s) {
 			// An apparent upload heading with its own directions isn't a form.
 			if i == 0 {
-				return i
+				return "", i
 			}
-
+			kept.WriteString("\n" + s)
 			continue
 		}
 		// Keep the paragraph in place, including any continuation lines.
 		if applicationSentence(s) {
-			return i
+			return "", i
 		}
 		if (footerStart.MatchString(s) || len(lines)-i <= 10 && noticeEnd(lines[i:]) > 0) && !jobEvidence.MatchString(s) {
 			cookies = cookies || strings.Contains(strings.ToLower(s), "cookie")
@@ -368,7 +355,7 @@ func applicationBlocker(lines []edgeLine, first string) int {
 			if strings.EqualFold(s, "about us") && i > 0 && navLabel.MatchString(lines[i-1].text) && i+1 < len(lines) && navLabel.MatchString(lines[i+1].text) {
 				continue
 			}
-			return i
+			return "", i
 		}
 		words := len(strings.Fields(s))
 		if words >= 12 && !strings.Contains(strings.ToLower(s), "download") {
@@ -382,10 +369,10 @@ func applicationBlocker(lines []edgeLine, first string) int {
 			bullets = 0
 		}
 		if long >= 3 || bullets >= 2 || words > 55 && !strings.Contains(strings.ToLower(s), "privacy policy") {
-			return i
+			return "", i
 		}
 	}
-	return -1
+	return kept.String(), -1
 }
 
 func foreignText(s string) bool {

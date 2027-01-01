@@ -574,36 +574,17 @@ func (s *Store) materialize(p Posting, ex *existingSource) (desc, descHash []byt
 	if p.HasPlain {
 		plain := p.Plain
 		if p.careerPage {
-			plain = cleanCareerCuts(plain, p.startCut)
-		}
-		display := plain
-		if plain == p.Plain && p.DisplayPlain != "" {
-			display = p.DisplayPlain
-		}
-		if p.careerPage {
-			display = jobtext.AfterCareerCuts(display)
-		} else {
-			display = jobtext.Stored(p.textPlatform, display)
-		}
-		if p.careerPage && p.keepSuffix && ex != nil {
-			// A prior full read may have stored either rendering.
-			prev := gunzipText(ex.Desc)
-			for _, candidate := range []string{display, plain} {
-				if !isSuffixCut(candidate, prev) {
-					continue
-				}
-				var kept applicantLines
-				if kept.collect(candidate[:len(candidate)-len(prev)]) {
-					display = kept.below(prev)
-					if display == prev {
-						desc, descHash = ex.Desc, ex.DescHash
-					}
-				}
-				break
+			plain = cleanCareerText(plain[p.startCut:])
+			if p.keepSuffix && ex != nil && isSuffixCut(plain, gunzipText(ex.Desc)) {
+				desc, descHash = ex.Desc, ex.DescHash
 			}
 		}
 		if desc == nil {
-			desc, descHash = gzipText(display)
+			// Apply display repairs only after the original career cuts and reuse decision.
+			if plain == p.Plain && p.DisplayPlain != "" {
+				plain = p.DisplayPlain
+			}
+			desc, descHash = gzipText(jobtext.Stored(p.textPlatform, plain))
 		}
 	} else if ex != nil {
 		desc, descHash = ex.Desc, ex.DescHash
@@ -619,16 +600,6 @@ func (s *Store) materialize(p Posting, ex *existingSource) (desc, descHash []byt
 	plain := p.Plain
 	if !p.HasPlain && ex != nil {
 		plain = gunzipText(ex.Desc)
-	}
-	if p.careerPage {
-		// The legacy dictionary path does not use extract.skillSections.
-		lines := strings.Split(plain, "\n")
-		for i, line := range lines {
-			if jobtext.ApplicantInstruction(strings.TrimSpace(line)) {
-				lines[i] = ""
-			}
-		}
-		plain = strings.Join(lines, "\n")
 	}
 	return desc, descHash, s.skillIDs(s.dict.Extract(p.Title + "\n" + plain))
 }

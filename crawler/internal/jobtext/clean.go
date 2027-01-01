@@ -10,10 +10,7 @@ import (
 // Stored applies only rules supported by evidence in plain text.
 func Stored(source, text string) string {
 	s := characters(text)
-	switch source {
-	case "careerpage":
-		s = edges(s)
-	case "successfactors":
+	if source == "successfactors" {
 		s = emptyFields(s)
 	}
 	s = duplicates(s)
@@ -35,7 +32,7 @@ var punctuation = strings.NewReplacer(
 )
 
 func characters(s string) string {
-	if !strings.ContainsAny(s, "\\â`") {
+	if !strings.ContainsAny(s, "â`") {
 		return marks(s)
 	}
 	lines := strings.Split(s, "\n")
@@ -49,7 +46,7 @@ func characters(s string) string {
 			continue
 		}
 		if !strings.Contains(line, "\"") && !strings.Contains(line, "'\\") {
-			line = escapedBreaks(punctuation.Replace(line))
+			line = punctuation.Replace(line)
 		}
 		lines[i] = marks(line)
 	}
@@ -57,7 +54,6 @@ func characters(s string) string {
 }
 
 func marks(s string) string {
-
 	if !strings.ContainsAny(s, "\u034f\u00ad\u200b\ufeff\u2060") && strings.IndexFunc(s, func(r rune) bool { return unicode.Is(unicode.Co, r) }) < 0 {
 		return s
 	}
