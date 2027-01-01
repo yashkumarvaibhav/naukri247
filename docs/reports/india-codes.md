@@ -12,7 +12,6 @@ The first implementation on `task/india-codes` from `5281450f` passed its tests 
 * Workday can supply only an office label. Recognise the uppercase country and subdivision before the building name. A preposition or Indiana postal suffix supplies no India evidence.
 * Source cities and Kerala already give India on a fresh read. A stored rejection can clear geography, a matching hash could leave canonical countries empty, and cached rows could lose countries while keeping cities. Restore missing countries from accepted observations. Keep shared-city foreign evidence local. Title and description city inference stays display-only.
 * SuccessFactors fed region metadata into the country parser. Keep state fields with India, and remove a stale country on refresh only with subdivision evidence and no competing country source. Preserve independent Togo offices.
-
 * SuccessFactors used recognition of an Indian town or state as a prerequisite for trusting a trailing IN. This dropped Hosakote even with PIN 562122. Treat IN as India by default. Only an adjacent US country marker, a following five-digit ZIP or a listed Indiana city supplies US evidence. A following six-digit PIN keeps India. Check each place before removing postal fields, including comma-separated RippleHire addresses. Preserve separate offices and the state-field handling above.
 
 ## Operation
@@ -28,6 +27,8 @@ The correction uses synthetic reader inputs. `TestSuccessFactorsIN` checks each 
 Compared fixture literals with `git grep` at `4dccba1a`. `TestSuccessFactorsFixtureCountries` and `TestEnterpriseFixtureCountries` pin country fields per place. The existing `TestModernPlaces`, `TestSFLayoutPlaces` and `TestOracleOfficeTownScenarios` cover expanded regions, detail fields and office lists. These are checked-in expectations, without a separate build of the old revision.
 
 Red `a169e4c8c8f9f156f5112fe8fccc2eda4550c9fd`, run 53089504622, crawler / other 164397514286. `gh api repos/{owner}/{repo}/actions/jobs/164397514286/logs` showed `TestModernINCountries` returning empty countries for both Fort Wayne, IN and Fort Wayne, IN, 562122. Pushed the correction without waiting for unrelated jobs.
+
+Green `55ab4cae8a6bf8cc328ecdfe4aaca9276d6851b3`, [run 53090043674](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53090043674). All seven jobs passed, including crawl, other, samples, both store jobs, lint and build. Used `gh run watch 53089504622 --interval 60 --exit-status` for the first run, which the fix superseded. Used `gh run watch 53090043674 --interval 60 --exit-status` for the correction and resumed the same watch after interruption. Verified the code SHA and job conclusions with `gh run view 53090043674 --json headSha,conclusion,jobs`. Local formatting and whitespace checks used `gofmt` and `git diff e13c2491 --check`.
 
 ## Original verification
 
