@@ -607,26 +607,14 @@ test("pending detail uses the card location and stays blank without a matching c
   await signedIn(page, request, "location-" + info.project.name);
   for (const known of [true, false]) {
     await page.goto("/jobs");
-    let release!: () => void;
-    const held = new Promise<void>(resolve => { release = resolve; });
-    const detail = /\/jobs\/[A-Za-z0-9_-]+(?:\?|$)/;
-    await page.route(detail, async route => {
-      await held;
-      await route.continue();
-    });
-    try {
-      const card = page.locator(".cards > .card").first();
-      await card.evaluate((link, known) => {
-        link.setAttribute("data-location", "Location not stated");
-        if (!known) link.addEventListener("click", () => link.setAttribute("hidden", ""), { capture: true });
-      }, known);
-      await card.click();
-      await expect(page.getByText("Loading this job")).toBeVisible();
-      await expect(page.locator("#job-panel [data-job-location]")).toHaveText(known ? "Location not stated" : "");
-    } finally {
-      release();
-      await page.unroute(detail);
-    }
+    // Read in the click task, before a network response can replace the pending panel.
+    const pending = await page.locator(".cards > .card").first().evaluate((link, known) => {
+      link.setAttribute("data-location", "Location not stated");
+      if (!known) link.setAttribute("hidden", "");
+      (link as HTMLAnchorElement).click();
+      return document.querySelector("#job-panel[data-pending] [data-job-location]")?.textContent;
+    }, known);
+    expect(pending).toBe(known ? "Location not stated" : "");
     await expect(page.locator("#job-panel[data-pending]")).toHaveCount(0);
   }
 });
