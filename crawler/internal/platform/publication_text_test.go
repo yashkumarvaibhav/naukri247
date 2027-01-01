@@ -1,6 +1,8 @@
 package platform
 
 import (
+	"golang.org/x/net/html"
+	"strings"
 	"testing"
 	"time"
 )
@@ -100,6 +102,63 @@ func TestScopedPublicationTextDays(t *testing.T) {
 		}
 		if got != tc.want {
 			t.Errorf("%s: %s", tc.body, got)
+		}
+	}
+}
+
+func TestJobDescriptionLabelScope(t *testing.T) {
+	for _, text := range []string{
+		"Last modified", "Last updated", "Closing date", "Deadline", "Apply by", "Joining date", "Event date", "Walk-in date",
+	} {
+		p := Posting{DescriptionPlain: text + ": 2024-03-01"}
+		if f := p.ResolveDate(time.Time{}); f != nil {
+			t.Errorf("%s: %+v", text, f)
+		}
+	}
+	for _, text := range []string{
+		"Posted 1 month ago", "Posted: 03/04/2024", "Posted: 2024-02-01\nDate Published: 2024-03-01",
+		"Company News\nPosted: 2024-03-01", "Similar Jobs\nDeveloper\nPosted: 2024-03-01",
+		"Job ID: 42\nResponsibilities\nJob ID: 43\nPosted: 2024-03-01",
+	} {
+		for _, direct := range []bool{true, false} {
+			p := Posting{DescriptionPlain: text}
+			if direct {
+				p.LabelledDates(text)
+			}
+			if f := p.ResolveDate(time.Time{}); f != nil {
+				t.Errorf("%q direct=%v: %+v", text, direct, f)
+			}
+		}
+	}
+	p := Posting{}
+	p.OfferDate("datePosted", "2024-04-01")
+	p.LabelledDates("Posted: 2024-03-01")
+	if f := p.ResolveDate(time.Time{}); f == nil || f.Source != "datePosted" || f.Date != "2024-04-01" {
+		t.Errorf("structured: %+v", f)
+	}
+}
+
+func TestCareerLabelScope(t *testing.T) {
+	for _, tc := range []struct{ body, day string }{
+		{"<p>Posted date :</p><br><br><p>2024-03-01</p>", "2024-03-01"},
+		{"<p>Date Published</p><p>&nbsp;</p><p>01-Mar-2024</p>", "2024-03-01"},
+		{"<p>Posted: 2024-03-01</p><p>Posted: 2024-03-02</p>", ""},
+		{"<section class='news'><p>Posted: 2024-03-01</p></section>", ""},
+		{"<h2>Software Developer</h2><p>Posted: 2024-03-01</p>", ""},
+		{"<p>Posted: 2024-03-01</p><h2>Similar jobs</h2><p>Posted: 2024-03-02</p>", "2024-03-01"},
+	} {
+		root, err := html.Parse(strings.NewReader("<h1>Engineer</h1>" + tc.body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := Posting{Title: "Engineer"}
+		p.CareerDates(root)
+		got := ""
+		if f := p.ResolveDate(time.Time{}); f != nil {
+			got = f.Date
+		}
+		if got != tc.day {
+			t.Errorf("%s got %s want %s", tc.body, got, tc.day)
 		}
 	}
 }

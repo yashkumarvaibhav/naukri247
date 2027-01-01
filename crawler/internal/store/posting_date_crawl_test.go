@@ -585,3 +585,73 @@ func TestWorkdayOrdinaryPostingEvidence(t *testing.T) {
 		}
 	}
 }
+
+// Simulate the previous parser on the first write, keeping the actual text and signatures.
+type withoutLabel struct{ *store.Store }
+
+func (s withoutLabel) ApplyBoard(ctx context.Context, in store.ApplyInput) (store.ApplyResult, error) {
+	for i := range in.Postings {
+		in.Postings[i].PostedAt, in.Postings[i].DateFact = nil, nil
+	}
+	return s.Store.ApplyBoard(ctx, in)
+}
+
+func TestLabelRulesUpgrade(t *testing.T) {
+	for _, b := range []seed.Board{
+		{Company: "Quill Orchard", Domain: "quill.test", Platform: platform.Workday, Tenant: "quill", Site: "Careers", WD: "wd5"},
+		{Company: "Lilac", Domain: "lilac.example", Platform: platform.CareerPage, Token: "https://careers.lilac.example/work", Site: "page"},
+	} {
+		t.Run(b.Platform, func(t *testing.T) {
+			ctx := t.Context()
+			st, db := store.CrawlTestStore(t)
+			if _, err := st.SyncOldJobs(ctx, "enable"); err != nil {
+				t.Fatal(err)
+			}
+			var details atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/robots.txt" {
+					return
+				}
+				if b.Platform == platform.CareerPage {
+					_, _ = io.WriteString(w, "<h2>Backend Engineer</h2><p>Location: Pune</p><p>Posted date :</p><br><br><p>2024-03-01</p>Requirements: Go and SQL. Apply now")
+				} else if strings.HasSuffix(r.URL.Path, "/job/Bengaluru/Engineer_JR4") {
+					details.Add(1)
+					_, _ = io.WriteString(w, `{"jobPostingInfo":{"title":"Software Engineer","jobReqId":"JR4","jobDescription":"<p>Location:</p><p>Bengaluru</p><p>Job ID:</p><p>JR4</p><p>Date Posted:</p><p>2024-03-01</p><p>Company Name:</p><p>Quill Orchard</p><p>Build backend APIs in Go.</p>","location":"Bengaluru","country":{"descriptor":"India"},"timeType":"Full time"}}`)
+				} else {
+					_, _ = io.WriteString(w, `{"total":1,"jobPostings":[{"title":"Software Engineer","externalPath":"/job/Bengaluru/Engineer_JR4","locationsText":"Bengaluru","postedOn":"Posted 30+ Days Ago","bulletFields":["JR4","Full time"]}]}`)
+				}
+			}))
+			defer srv.Close()
+			var first time.Time
+			var hash []byte
+			for pass := range 3 {
+				var writer crawl.Applier = st
+				if pass == 0 {
+					writer = withoutLabel{st}
+				}
+				sum, err := crawl.Run(ctx, dateCrawlOptions(writer, srv.URL, b.Platform, b))
+				if err != nil || sum.BoardsOK != 1 {
+					t.Fatal(pass, sum.BoardsOK, err)
+				}
+				if pass == 0 {
+					if err := db.QueryRow(ctx, "SELECT first_seen_at,description_hash FROM jobs.jobs WHERE posted_at IS NULL").Scan(&first, &hash); err != nil {
+						t.Fatal(err)
+					}
+					if _, err := db.Exec(ctx, "UPDATE jobs.boards SET rules_version='previous'"); err != nil {
+						t.Fatal(err)
+					}
+					continue
+				}
+				var ok bool
+				err = db.QueryRow(ctx, `SELECT count(*)=1 FROM jobs.jobs j JOIN jobs.job_sources s ON s.job_id=j.id
+ JOIN jobs.published_job_dates d ON d.id=j.id JOIN jobs.publication_holds h ON h.job_id=j.id
+ WHERE j.first_seen_at=$1 AND j.description_hash=$2 AND d.effective_posted_at='2024-03-01 00:00Z'
+ AND s.source_posted_at=d.effective_posted_at AND d.date_precision='day' AND h.batch_id='automatic-age' AND h.active
+ AND NOT EXISTS (SELECT FROM jobs.published_jobs WHERE id=j.id)`, first, hash).Scan(&ok)
+				if err != nil || !ok || b.Platform == platform.Workday && details.Load() != 2 {
+					t.Fatalf("pass %d posted and hidden=%v detail reads=%d err=%v", pass, ok, details.Load(), err)
+				}
+			}
+		})
+	}
+}

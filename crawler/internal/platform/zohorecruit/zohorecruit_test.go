@@ -629,3 +629,25 @@ func TestEmbeddedFullRecord(t *testing.T) {
 		}
 	}
 }
+
+func TestEmbeddedDateWithCompleteListText(t *testing.T) {
+	for _, tc := range []struct{ records, day string }{
+		{`[{"id":"42","Date_Opened":"2024-05-16"}]`, "2024-05-16"},
+		{`[{"id":"43","Date_Opened":"2024-05-16"}]`, ""},
+		{`[{"id":"42","Date_Opened":"2024-05-16"},{"id":"42"}]`, ""},
+	} {
+		body := append(page(`[{"id":"42","Posting_Title":"Backend Engineer","Job_Description":"Build backend APIs in Go."}]`), detailPage(t, tc.records)...)
+		r, err := Parse(body, "https://acme.zohorecruit.in", DefaultPortal)
+		if err != nil || len(r.Postings) != 1 {
+			t.Fatal(err)
+		}
+		p := r.Postings[0]
+		got := ""
+		if f := p.ResolveDate(time.Time{}); f != nil {
+			got = f.Date
+		}
+		if got != tc.day || p.NeedsDetail || p.DescriptionPlain != "Build backend APIs in Go." {
+			t.Errorf("%s got %s", tc.records, got)
+		}
+	}
+}
