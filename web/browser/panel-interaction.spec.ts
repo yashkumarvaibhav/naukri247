@@ -602,3 +602,19 @@ test("the server-rendered list can filter, page and open a detail with scripts d
     await context.close();
   }
 });
+
+test("pending detail uses the card location and stays blank without a matching card", async ({ page, request }, info) => {
+  await signedIn(page, request, "location-" + info.project.name);
+  for (const known of [true, false]) {
+    await page.goto("/jobs");
+    // Read in the click task, before a network response can replace the pending panel.
+    const pending = await page.locator(".cards > .card").first().evaluate((link, known) => {
+      link.setAttribute("data-location", "Location not stated");
+      if (!known) link.setAttribute("hidden", "");
+      (link as HTMLAnchorElement).click();
+      return document.querySelector("#job-panel[data-pending] [data-job-location]")?.textContent;
+    }, known);
+    expect(pending).toBe(known ? "Location not stated" : "");
+    await expect(page.locator("#job-panel[data-pending]")).toHaveCount(0);
+  }
+});

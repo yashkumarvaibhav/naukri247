@@ -1,5 +1,5 @@
 import { appendPublication, type publicationAge, publicationParts, validPublication, validPostingTime, type Publication } from "./publication.ts";
-import { experienceInterval, FRESHER_LABELS, jobTypeLabel } from "./labels.ts";
+import { experienceInterval, FRESHER_LABELS, jobTypeLabel, LOCATION_NOT_STATED } from "./labels.ts";
 import { SEARCH_CONTROLS, SEARCH_PREFERENCES_CONFIG, type SearchPreferencesClient } from "./search-preferences.ts";
 import { checkedAge, checkedLabel } from "./time.ts";
 import { WAIT_DELAY_MS } from "./waiting.ts";
@@ -128,6 +128,7 @@ function forYouClient(
   validateDate: typeof validPublication,
   validTime: typeof validPostingTime,
   appendDate: typeof appendPublication,
+  missingLocation: string,
   elapsed: typeof publicationAge,
 ) {
   const template = root.querySelector<HTMLTemplateElement>("#for-you-template");
@@ -262,7 +263,7 @@ function forYouClient(
     const link = element("a", "card");
     // The panel navigator reads the original relative href, including its list return context.
     link.setAttribute("href", workspace.jobHref(job.slug));
-    const locations = strings(job.locations, 20).join(", ") || "Location not stated";
+    const locations = strings(job.locations, 20).join(", ") || missingLocation;
     const experience = years(job.experienceMin, job.experienceMax, "year");
     link.dataset.location = locations;
     link.dataset.years = experience;
@@ -631,5 +632,5 @@ export const FOR_YOU_CONFIG = [
   experienceInterval.toString(), jobTypeLabel.toString(), String(WAIT_DELAY_MS), SEARCH_PREFERENCES_CONFIG,
   checkedAge.toString(), checkedLabel.toString(),
   informationLine.toString(), JSON.stringify(JUDGE_LINE), publicationParts.toString(), validPublication.toString(), validPostingTime.toString(),
-  appendPublication.toString(),
+  appendPublication.toString(), JSON.stringify(LOCATION_NOT_STATED),
 ].join(",");

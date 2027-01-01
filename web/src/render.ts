@@ -595,7 +595,7 @@ function jobPanelHead(job: PreviewJob | null, back: string, origin: string, appl
     <div class="job-heading">
       <div class="job-company-row">
         <span class="identity-tile" aria-hidden="true">${escapeHtml(initials)}</span>
-        <div class="job-heading-copy"><p class="company">${escapeHtml(company)}</p><p class="meta" data-job-location>${job && job.locations.length ? escapeHtml(locationLabel(job)) : ""}</p></div>
+        <div class="job-heading-copy"><p class="company">${escapeHtml(company)}</p><p class="meta" data-job-location>${job ? escapeHtml(locationLabel(job)) : ""}</p></div>
         ${pending ? '<span class="job-apply-placeholder" aria-hidden="true"></span>' : apply}
       </div>
       ${hint}

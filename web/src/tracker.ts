@@ -1,3 +1,4 @@
+import { LOCATION_NOT_STATED } from "./labels.ts";
 import { appendPublication, publicationAge, validPostingTime, publicationParts, validPublication, type Publication } from "./publication.ts";
 const statuses = [
   ["saved", "Saved"], ["applied", "Applied"], ["assessment", "Assessment"],
@@ -94,6 +95,7 @@ function trackerClient(
   hints: typeof statusHints,
   editorFields: typeof fields,
   minDate: string,
+  missingLocation: string,
   group: typeof groupTrackerEntries,
   safeLink: typeof trackerLink,
   localToday: typeof localTrackerDate,
@@ -465,7 +467,7 @@ function trackerClient(
     if (!body) return;
     body.classList.add("tracker-editing");
     previousStep();
-    append(body, node("p", [entry.company, entry.location].filter(Boolean).join(" · "), "tracker-company meta"));
+    append(body, node("p", [entry.company, entry.location || missingLocation].filter(Boolean).join(" · "), "tracker-company meta"));
     const publication = node("p", "", "meta");
     appendDate(publication, dateParts(entry, validateDate, validTime, elapsed));
     append(body, publication);
@@ -928,4 +930,4 @@ function trackerClient(
   window.addEventListener("pagehide", () => { observer.disconnect(); endSession(); });
 }
 
-export const TRACKER_SCRIPT = `(${trackerClient.toString()})(${JSON.stringify(statuses)},${JSON.stringify(statusHints)},${JSON.stringify(fields)},${JSON.stringify(earliestDate)},${groupTrackerEntries.toString()},${trackerLink.toString()},${localTrackerDate.toString()},${formatTrackerDate.toString()},${publicationParts.toString()},${validPublication.toString()},${appendPublication.toString()},${validPostingTime.toString()},${publicationAge.toString()});`;
+export const TRACKER_SCRIPT = `(${trackerClient.toString()})(${JSON.stringify(statuses)},${JSON.stringify(statusHints)},${JSON.stringify(fields)},${JSON.stringify(earliestDate)},${JSON.stringify(LOCATION_NOT_STATED)},${groupTrackerEntries.toString()},${trackerLink.toString()},${localTrackerDate.toString()},${formatTrackerDate.toString()},${publicationParts.toString()},${validPublication.toString()},${appendPublication.toString()},${validPostingTime.toString()},${publicationAge.toString()});`;

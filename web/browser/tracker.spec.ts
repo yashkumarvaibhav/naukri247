@@ -361,6 +361,10 @@ test("older saved and applied snapshots and coverage copy", async ({ page, reque
   await isolatedSession(page, request, "older-" + widths[0]);
   await update(page, "/api/tracker/jobs/9002", { action: "save" });
   await update(page, "/api/tracker/jobs/9003", { action: "applied" });
+  await page.route(/\/api\/tracker\/[a-f0-9-]{36}$/, async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), location: "" } });
+  });
   await page.route("**/api/tracker", async route => {
     const response = await route.fetch();
     const rows = await response.json();
@@ -382,6 +386,8 @@ test("older saved and applied snapshots and coverage copy", async ({ page, reque
         await capture(page, info, "older-" + status, theme);
       }
     }
+    await context(page).locator('[aria-labelledby="tracker-lane-saved"] [data-tracker-entry]').click();
+    await expect(context(page).locator(".tracker-company")).toContainText(" · Location not stated");
     await page.goto("/coverage");
     const method = page.locator(".coverage-method");
     await expect(method).toContainText("We don’t list jobs posted more than a year ago.");
