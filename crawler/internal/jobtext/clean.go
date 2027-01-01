@@ -88,54 +88,83 @@ func symbolMarker(r rune) bool {
 		r >= '➘' && r <= '➯' || r >= '➱' && r <= '➾'
 }
 
-// Count inline markers on this line only. Keep indentation and unrelated
-// whitespace intact. A run of markers between entries needs just one gap.
+type symbolGap struct {
+	start, end  int
+	replacement string
+}
+
+// Count gaps between entries, excluding runs at either edge and gaps
+// already marked by punctuation. Preserve unrelated spaces and indentation.
 func separators(line string) string {
 	if strings.IndexFunc(line, symbolMarker) < 0 {
 		return line
 	}
-	// Remove the leading bullet from consideration before counting.
-	content := strings.TrimLeftFunc(line, unicode.IsSpace)
-	first, size := utf8.DecodeRuneInString(content)
-	if symbolMarker(first) && !strings.HasPrefix(content[size:], "\ufe0f") {
-		line = line[:len(line)-len(content)] + "•" + content[size:]
-	}
-	var parts []string
-	start, count := 0, 0
-	last := len(strings.TrimRightFunc(line, unicode.IsSpace))
-	for i, r := range line {
-		if !symbolMarker(r) {
+	var gaps []symbolGap
+	count := 0
+	for i := 0; i < len(line); {
+		r, size := utf8.DecodeRuneInString(line[i:])
+		if !symbolMarker(r) || strings.HasPrefix(line[i+size:], "\ufe0f") {
+			i += size
 			continue
 		}
-		end := i + utf8.RuneLen(r)
-		if strings.HasPrefix(line[end:], "\ufe0f") {
-			continue
-		}
-		if end == last {
-			// A trailing control is not between entries.
-			if unicode.Is(unicode.Co, r) {
-				line = line[:i] + line[end:]
+		first := i
+		i += size
+		for i < len(line) {
+			next, n := utf8.DecodeRuneInString(line[i:])
+			if next == '\r' || !unicode.IsSpace(next) && (!symbolMarker(next) || strings.HasPrefix(line[i+n:], "\ufe0f")) {
+				break
 			}
-			break
+			i += n
 		}
-		before := strings.TrimRightFunc(line[start:i], unicode.IsSpace)
-		if start > 0 {
-			before = strings.TrimLeftFunc(before, unicode.IsSpace)
+		start := first
+		for start > 0 {
+			prev, n := utf8.DecodeLastRuneInString(line[:start])
+			if !unicode.IsSpace(prev) || prev == '\r' {
+				break
+			}
+			start -= n
 		}
-		if before != "" {
-			parts = append(parts, before)
+		left, _ := utf8.DecodeLastRuneInString(line[:start])
+		right, _ := utf8.DecodeRuneInString(line[i:])
+		const punctuationMarks = ",;:|-–—•·/()[]{}<>"
+		g := symbolGap{start, i, ""}
+		switch {
+		case i == len(line) || right == '\r':
+			return renderGaps(line[:start]+line[i:], gaps, count)
+		case strings.ContainsRune(punctuationMarks, left) || strings.ContainsRune(punctuationMarks, right):
+			g.replacement = " "
+		case start == 0 || left == '\r':
+			g.start = first
+			g.replacement = "• "
+		default:
+			count++
 		}
-		count++
-		start = end
+		gaps = append(gaps, g)
 	}
-	if count == 0 {
+	return renderGaps(line, gaps, count)
+}
+
+func renderGaps(line string, gaps []symbolGap, count int) string {
+	if len(gaps) == 0 {
 		return line
 	}
-	parts = append(parts, strings.TrimLeftFunc(line[start:], unicode.IsSpace))
-	if count == 1 {
-		return strings.Join(parts, " - ")
+	sep := " - "
+	if count > 1 {
+		sep = " · "
 	}
-	return strings.Join(parts, " · ")
+	var b strings.Builder
+	from := 0
+	for _, g := range gaps {
+		b.WriteString(line[from:g.start])
+		if g.replacement == "" {
+			b.WriteString(sep)
+		} else {
+			b.WriteString(g.replacement)
+		}
+		from = g.end
+	}
+	b.WriteString(line[from:])
+	return b.String()
 }
 
 // Only the trailing SuccessFactors requirements template. A value, even
