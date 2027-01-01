@@ -6,6 +6,8 @@ Tests first at 5969f5476b5e33092306393ce5e92679cb15f463, Actions 53206536230,
 crawler / other (164765434696). TestTenantCooldown reproduced a RippleHire
 sibling blocked by HTTP 503. TestRobotsPageEvidence saw zero jobs on Home HTML.
 TestRobotsOutageRestart and TestRobotsTransportDiagnostics also failed as expected.
+Run 53207210685 at 76575e7e, crawler / build (164767676472), caught a missing
+strings import in client.go lines 366–367. Fixed after c0691e46.
 
 ## Behaviour and scope
 - Freshteam, Recruitee, Teamtailor, Kula, Radancy, restricted Zoho routes and
