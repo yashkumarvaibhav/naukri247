@@ -12,7 +12,7 @@ func TestStored(t *testing.T) {
 	for _, tc := range []struct{ source, in, want string }{
 		{"keka", "\uf0b7 Build\n  \uf0a7 Test\n\uf0d8 Ship\n\uf0fc Go\nA\ue12cB", "• Build\n  • Test\n• Ship\n• Go\nA - B"},
 		{"lever", "co\u00adop\u034f\u200b\ufeff\u2060", "co\u00adop"},
-		{"keka", "A \ue12c \ue12c B", "A · B"},
+		{"keka", "A \ue12c \ue12c B", "A - B"},
 		{"lever", "teamâ\u0080\u0099s tools", "team’s tools"},
 		{"oracle", duty + "\nOther duties\n" + duty, duty + "\nOther duties\n" + duty},
 		{"successfactors", facts + "\n\nSkill Requirements\nnull\nOther Requirements\nNA", facts},
@@ -89,6 +89,28 @@ func TestInlineSymbols(t *testing.T) {
 		{"\uf0d8 Py\u200bthon\u034f \uf0a7 SQL\u00ad", "• Python - SQL"},
 		{"A\ue12cB\nC➢D➢E\nF\uf0d8G", "A - B\nC · D · E\nF - G"},
 		{"Apply →\nInput → Output", "Apply →\nInput → Output"},
+	} {
+		got := Stored("careerpage", tc.in)
+		if again := Stored("careerpage", got); got != tc.want || again != got {
+			t.Errorf("%q => %q => %q, want %q", tc.in, got, again, tc.want)
+		}
+	}
+}
+
+func TestSymbolRuns(t *testing.T) {
+	const prose = "Design resilient payment services, monitor deployments and document incidents across regions."
+	for _, tc := range []struct{ in, want string }{
+		{"Go➢\uf0d8Rust", "Go - Rust"},
+		{"Go  ➢  \uf0d8  Rust", "Go - Rust"},
+		{"Python, ➢ SQL", "Python, SQL"},
+		{"(Go ➢)", "(Go )"},
+		{"Go ➢ \uf0d8  ", "Go"},
+		{"A➢➢ B➢➢ C➢➢", "A · B · C"},
+		{"  ➢ ➢ Build", "  • Build"},
+		{"• ➢ Build ➢ - ➢ Test", "• Build - Test"},
+		{"A;➢B:➢C|➢D–➢E·➢F/➢G", "A; B: C| D– E· F/ G"},
+		{prose + "\n" + strings.Replace(prose, ", ", ",➢ ", 1), prose},
+		{prose + " ➢\n" + prose, prose},
 	} {
 		got := Stored("careerpage", tc.in)
 		if again := Stored("careerpage", got); got != tc.want || again != got {
