@@ -18,3 +18,12 @@
 Use the crawler task workflow on a branch push. Relevant tests are TestPhenomDisplay, TestFileDisplayParity, TestMatchedEmployer, TestPhenomFileEvidence and TestPhenomReviewOnly. Local operations were file inspection, editing, gofmt, Git and GitHub Actions inspection only. No local builds or test execution.
 
 Tests-first a035c5aaff74b9a52675d99e16f75cc2de2de1cf, Actions 53125947103, crawler / crawl job 164511498165. TestPhenomFileEvidence failed at phenom_file_test.go:45. Synthetic J1/R1 kept its title and empty raw cities but lacked display cities, origin, seed, hiring name, corroboration and review flag. Retrieved via gh api actions/jobs/164511498165/logs while the workflow was active. Pushed fixes without waiting for remaining jobs. Watch command used for each run was `gh run watch <run-id> --interval 60 --exit-status`.
+
+## Audit follow-up
+
+- `crawler/internal/store/phenom_city_test.go` compares the generic baseline with canonical Phenom display and file preview. Unrecognized invitation prose must retain title and labelled cities. Agreement must retain title origin.
+- `crawler/internal/filter/phenom_city.go` preserves the independent inference when invitation parsing fails. Without a baseline the same failures still return unclear. Recognized conflicting cities still veto inference. The invitation vocabulary and eligibility rules are unchanged.
+- `crawler/internal/crawl/phenom_file_test.go` uses synthetic list and detail responses through the reader, Run and JSONL. Checks cover India and raw locations, mode and scope, publication instant and evidence, and fresh canonical display via the shared store preview. Disney remains the seed with a different matched legal name and separate Disney corroboration. Niveus is held independently against NTT DATA. Corroboration alone remains unresolved.
+- Traceability updated in `docs/TRACEABILITY.md`. Historical reprocessing needs a new rules version. Version 13 stays unchanged. Private measurements and replay remain pending for others. No historical or production results inferred.
+
+Tests-first f527e1e251c2b583687b0736749fe513e3987d50, Actions 53131955271, crawler / store-2 job 164530285098. TestPhenomPreservesExistingCity failed at phenom_city_test.go:127. Both canonical and preview returned []/unclear instead of [Pune]/title and [Pune]/text for generic prose. An agreeing invitation changed [Pune]/title to [Pune]/text. Verified with `gh api repos/{owner}/{repo}/actions/jobs/164530285098/logs`. Watched using `gh run watch 53131955271 --interval 60 --exit-status`.

@@ -23,7 +23,7 @@ var (
 )
 
 // PhenomCityText requires agreement with normal labelled fields and titles.
-// Invalid invitations veto a fallback, including a plausible title suffix.
+// Unrecognized invitations cannot supply a city or undo a normal field.
 func PhenomCityText(title, text string) ([]string, string) {
 	names, reason := CityText(title, text)
 	if reason != "none" && reason != "title" && reason != "text" {
@@ -32,6 +32,12 @@ func PhenomCityText(title, text string) ([]string, string) {
 	low := strings.ToLower(text)
 	if !strings.Contains(low, "join") {
 		return names, reason
+	}
+	fallback := func() ([]string, string) {
+		if len(names) != 0 {
+			return names, reason
+		}
+		return nil, "unclear"
 	}
 	lines := strings.Split(low, "\n")
 	city := ""
@@ -42,7 +48,7 @@ func PhenomCityText(title, text string) ([]string, string) {
 			continue
 		}
 		if city != "" || len(matches) != 1 {
-			return nil, "unclear"
+			return fallback()
 		}
 		m := matches[0]
 		prefix := line[:m[0]]
@@ -50,11 +56,11 @@ func PhenomCityText(title, text string) ([]string, string) {
 			prefix = strings.TrimLeft(prefix[end+1:], " ")
 		}
 		if prefix != "" && !strings.HasSuffix(prefix, "to ") || nonRecruiting.MatchString(prefix) || cityRemote.MatchString(prefix) || hasForeignPlace(prefix) || i > 0 && companyFact.MatchString(strings.TrimSpace(lines[i-1])) {
-			return nil, "unclear"
+			return fallback()
 		}
 		fields := invitationPlace.FindStringSubmatch(line[m[1]:])
 		if fields == nil {
-			return nil, "unclear"
+			return fallback()
 		}
 		region := invitationRegions[fields[1]]
 		if fields[1] == "hyderabad" && fields[3] == " (in-tg)" {
@@ -62,11 +68,11 @@ func PhenomCityText(title, text string) ([]string, string) {
 		}
 		state, _, _ := strings.Cut(region, " (")
 		if state != fields[2] || fields[3] != "" && (region != fields[2]+fields[3] || fields[4] == "") {
-			return nil, "unclear"
+			return fallback()
 		}
 		city = exactCity(fields[1])
 		if city == "" {
-			return nil, "unclear"
+			return fallback()
 		}
 	}
 	if city == "" {
@@ -85,6 +91,9 @@ func PhenomCityText(title, text string) ([]string, string) {
 		if remoteMode(line) || strings.HasPrefix(line, "or ") || strings.HasPrefix(line, "/") || strings.HasPrefix(line, "and/or ") {
 			return nil, "unclear"
 		}
+	}
+	if len(names) != 0 {
+		return names, reason
 	}
 	return want, "text"
 }
