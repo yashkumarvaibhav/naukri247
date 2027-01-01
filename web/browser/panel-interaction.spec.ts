@@ -624,7 +624,7 @@ test("wide place agrees on the card, pending panel, loaded panel and job page", 
   await page.goto("/jobs?q=phonepe");
   const card = page.locator('.cards > .card[href^="/jobs/9007"]');
   const label = "Remote, India";
-  await expect(card.locator(".meta")).toContainText(label);
+  await expect(card.locator("h2 + .meta")).toContainText(label);
   await card.scrollIntoViewIfNeeded();
   await capture(page, info, "wide-card");
   const pending = await card.evaluate((link) => {
