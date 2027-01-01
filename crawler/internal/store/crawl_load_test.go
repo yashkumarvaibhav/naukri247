@@ -169,9 +169,9 @@ func TestCrawlEmployerLoad(t *testing.T) {
 			t.Errorf("%s missing company index", label)
 		}
 	}
-	const catalogSQL = entrySQL + " WHERE j.company_id=$1 ORDER BY j.id,s.first_seen_at,s.id"
+	const originalCatalogSQL = entrySQL + " WHERE j.company_id=$1 ORDER BY j.id,s.first_seen_at,s.id"
 	measure("IDs before", "SELECT id FROM jobs.jobs WHERE company_id=$1", 300)
-	before := measure("catalog before", catalogSQL, 300)
+	before := measure("catalog before", originalCatalogSQL, 300)
 	measure("ordinary original", originalEmployerSQL, 300, 300, []string{"3076"})
 	measure("ordinary lateral before", companyDescriptions, 300, 300, []string{"3076"})
 	exec(addIndex)

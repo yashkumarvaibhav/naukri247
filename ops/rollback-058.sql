@@ -1,4 +1,5 @@
 -- Run in one transaction, with crawls stopped.
+-- Keep the pre-058 migrator during rollback and run prepare-browse after commit.
 SET LOCAL lock_timeout = '2s';
 
 DO $$
