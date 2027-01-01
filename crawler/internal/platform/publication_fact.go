@@ -361,3 +361,10 @@ func (d *InlineDates) Posting(heading *html.Node) Posting {
 	p.mergeCareerLabels(d.labels)
 	return p
 }
+
+// MergeDate combines a matched panel and its control without letting a
+// label from either section override a structured field in the other.
+func (d *InlineDates) MergeDate(other InlineDates) {
+	d.fields.MergeDate(other.fields)
+	d.labels.MergeDate(other.labels)
+}
