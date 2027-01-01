@@ -63,6 +63,14 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	family := c.requestFamily(ctx, req.URL.Hostname())
 	robotsHost, _ := ctx.Value(robotsRequestKey{}).(string)
 	workday := family == &c.workday || (robotsHost != "" && c.isWorkdayHost(robotsHost))
+	check := workdayCheck(ctx)
+	if check != nil {
+		// Even an off-origin robots redirect stays on the same curl lane.
+		family, workday = &c.workday, true
+		if check.Stopped() {
+			return nil, errCheckStopped
+		}
+	}
 	wire, via, err := t.wire(workday)
 	if publicPeersOnly(ctx) {
 		wire = c.public
@@ -121,8 +129,23 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		// on stale idle connections from bypassing the family scheduler.
 		req.Close = true
 	}
-	noteRequest(ctx)
+	// Real curl counts after argument and private header preparation.
+	_, curl := wire.(*curlTransport)
+	if check == nil || !curl {
+		if check != nil {
+			check.Attempts++
+		}
+		noteRequest(ctx)
+	}
 	res, err := wire.RoundTrip(req)
+	if check != nil {
+		// Conservatively pace from the returned headers (or failed send),
+		// including any time spent starting the curl subprocess.
+		family.lastStart = time.Now()
+		c.mu.Lock()
+		h.lastStart = family.lastStart
+		c.mu.Unlock()
+	}
 	if err != nil {
 		c.noteResponse(host, 0, nil, via)
 		if robotsHost == "" && ctx.Err() == nil {
@@ -139,6 +162,21 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	c.noteResponse(host, res.StatusCode, refusal, via)
 	challenged := isChallenge(req, res, workday)
+	if check != nil && (challenged || refused) {
+		switch {
+		case challenged:
+			check.StopReason = "bot"
+		case res.StatusCode == http.StatusForbidden:
+			check.StopReason = "http_403"
+		default:
+			check.StopReason = "http_429"
+		}
+		if !challenged {
+			_ = res.Body.Close()
+			done()
+			return nil, &StatusError{Status: res.StatusCode, Path: req.URL.Path}
+		}
+	}
 	var rateLimitedUntil time.Time
 	eightfoldCooldown := eightfoldRefusal && (res.StatusCode == http.StatusTooManyRequests || res.Header.Get("Retry-After") != "")
 	if family != nil && (!challenged && retryable(res.StatusCode) || eightfoldCooldown) {
@@ -262,7 +300,11 @@ func (c *Client) waitFamily(ctx context.Context, g *familyGate, h *hostCtl, host
 	c.mu.Lock()
 	delay, lastHostStart := h.delay, h.lastStart
 	c.mu.Unlock()
-	next := g.lastStart.Add(g.gap)
+	gap := g.gap
+	if workdayCheck(ctx) != nil {
+		gap = max(gap, 5*time.Second)
+	}
+	next := g.lastStart.Add(gap)
 	for _, at := range []time.Time{lastHostStart.Add(delay), g.retryAt} {
 		if at.After(next) {
 			next = at

@@ -232,8 +232,21 @@ func (t *curlTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
+	check := workdayCheck(ctx)
+	if check != nil {
+		if check.Stopped() {
+			return nil, errCheckStopped
+		}
+		check.Attempts++
+	}
 	if err := cmd.Start(); err != nil {
+		if check != nil {
+			check.Attempts--
+		}
 		return nil, fmt.Errorf("%w: %w", ErrCurlUnavailable, err)
+	}
+	if check != nil {
+		noteRequest(ctx)
 	}
 	head := &io.LimitedReader{R: stdout, N: maxCurlHead}
 	br := bufio.NewReaderSize(head, 64<<10)

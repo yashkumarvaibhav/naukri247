@@ -81,11 +81,12 @@ func isChallenge(req *http.Request, res *http.Response, workday bool) bool {
 	}
 	refused := res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusTooManyRequests
 	inspectHTML := (workday || careerRequests(req.Context())) && strings.Contains(strings.ToLower(res.Header.Get("Content-Type")), "text/html")
-	if !refused && !inspectHTML {
+	checking := workdayCheck(req.Context()) != nil
+	if !checking && !refused && !inspectHTML {
 		return false
 	}
 	robotsHost, _ := req.Context().Value(robotsRequestKey{}).(string)
-	if refused && (robotsHost != "" || req.URL.Path == "/robots.txt") {
+	if !checking && refused && (robotsHost != "" || req.URL.Path == "/robots.txt") {
 		return true
 	}
 	// Sniff a bounded prefix and replay it when the response is not a challenge.
