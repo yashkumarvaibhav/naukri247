@@ -3,44 +3,45 @@
 ## Progress
 
 Verified 2027-01-01 on `task/prepared-order` at code SHA
-`da18e19eb3be99d157e6ccb574accd13966cbc51`.
-[API](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53067592746)
-passed all six jobs, including all 410 core tests with zero skips and all five browser jobs.
-[Crawler](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53067592712)
+`73dd7a75b4749a2f3c1c2dfd6caf721c39e5b02a`.
+[API](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53089247730)
+passed all six jobs, including all 413 core tests with zero skips and all five browser jobs.
+[Crawler](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53089247728)
 passed all seven jobs. Builds and tests ran only in Actions. No deployment or crawler scheduler change.
 
 ```sh
-gh run watch 53067592746 --interval 60 --exit-status
-gh run watch 53067592712 --interval 60 --exit-status
+gh run watch 53070829066 --interval 60 --exit-status
+gh run watch 53089247730 --interval 60 --exit-status
+gh run watch 53089247728 --interval 60 --exit-status
 git diff --check
 ```
 
 ## Measurements with 100,000 jobs and 2,000 pending changes
 
-[API core](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53067592746/job/164328416636)
-prepared 100,000 IDs in 3,162.57 ms. The test advanced first_seen_at by one
+[API core](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53089247730/job/164396706076)
+prepared 100,000 IDs in 2,346.85 ms. The test advanced first_seen_at by one
 second for IDs 100001 through 102000, confirmed all 100,000 IDs remained
 available and ran these searches before refresh. Each time includes count,
 grouping and first page. Each row is one measurement.
 
 | Search | Cards after grouping | ms |
 |---|---:|---:|
-| All | 98,101 | 434.86 |
-| synthetic engineer | 97,276 | 438.01 |
-| repeated apprentice | 801 | 388.95 |
-| Software IT, 1–4 years, known, full-time | 9,757 | 381.05 |
-| 1–4 years, known | 9,856 | 355.52 |
-| missing term | 0 | 417.05 |
+| All | 98,101 | 404.94 |
+| synthetic engineer | 97,300 | 445.60 |
+| repeated apprentice | 801 | 370.16 |
+| Software IT, 1–4 years, known, full-time | 9,744 | 374.88 |
+| 1–4 years, known | 9,839 | 344.31 |
+| missing term | 0 | 371.11 |
 
-Five additional unfiltered calls took 438.44, 400.52, 401.32, 415.73 and
-406.59 ms. Median of the last four was 403.95 ms. Each read the prepared
+Five additional unfiltered calls took 405.81, 406.76, 402.31, 407.11 and
+405.52 ms. Median of the last four was 406.14 ms. Each read the prepared
 opening view once and returned 100,000 openings across 98,101 cards.
 
-[Store-2](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53067592712/job/164327369864)
+[Store-2](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53089247728/job/164396705470)
 separately measured 40 concurrent site clients with 50 jobs each, one
 title edit per site and all confirmations advancing across an India day.
-Median elapsed time over three batches was 5.019 s with triggers and
-5.166 s without. The sample ranges overlap. ApplyBoard still serializes
+Median elapsed time over three batches was 4.372 s with triggers and
+4.555 s without. The sample ranges overlap. ApplyBoard still serializes
 writes. Each measurement covers the entire batch.
 
 For comparison, the [previous API baseline](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53059102482/job/164299450978)
@@ -72,6 +73,20 @@ until the next build. Account exclusions and filters precede representative
 selection in either case.
 
 ### Review findings
+
+Test-only commit `bf832ecd3eb301abdaf0667db052f51e1b4d62bf` failed in
+[API core 164337670805](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53070829066/job/164337670805).
+The 100 ms lock timeout escaped the status probe at JobsIntegrationTest.java:1566.
+A real division by zero injected at the 051 permission query escaped at line
+1584. With only SELECT(live_regroup) revoked the saved pair returned two
+cards instead of one at line 1614. The repair isolates both probes and
+checks both 056 status columns before attempting grouped membership.
+All three pass in the final API run. The locked probe falls back to
+ordinary keys with one card for two openings. A failed 051 probe returns
+individual rows. With only the metadata grant missing, the saved sibling
+still represents the pair through ordinary 051. A failed 051 read there
+returns two individual rows. Restoring the grant restores prepared grouping.
+Each tested fallback or restoration records just its final outcome.
 
 Regression commit `0fc201e5cd97d527e3c6957870322bd646e14b58` ran before
 the repairs. [Store-2](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53064287286/job/164316435830)
@@ -171,6 +186,15 @@ never runs, the post-check hook still runs after successful matching checks
 with apply. If neither runs, the bounded merge remains available until a
 limit or reset, then searches stay on fallback. Journal growth continues
 until a successful drain. The API never refreshes data.
+
+The mutation test compares all prepared filter columns, search text, order,
+verified day and discovery day against published jobs and Java publication
+keys both while dirty and after rebuilding. It transfers a confirmation
+between two jobs, changes experience bounds, breaks and restores month
+confidence, changes the fresher reason and switches from a valid to an
+invalid publication month. The store test independently reaches 5,000
+distinct IDs and 50,000 repeated events, checks that the next event in each
+case closes the public view, and verifies recovery after preparation.
 
 ## Inputs and coverage
 
@@ -307,18 +331,26 @@ completion record independently. No live requests or deployment.
 Use a synthetic user `-1`, years 1 through 4, exclude unknown experience, no
 history, first page. Run this setup and **one** path in psql as the API role.
 Use `EXPLAIN (ANALYZE, BUFFERS)` before WITH for timings without printing cards.
-The application wraps optional prepared reads and each grouped attempt in nested transactions (savepoints).
-Run only the applicable probes. Skip missing optional views in this manual example.
+Run the applicable probes one at a time. The API gives each probe, the prepared
+attempt and each grouped page its own savepoint. For this manual session,
+on a probe error issue `ROLLBACK TO SAVEPOINT opening_probe;` or
+`ROLLBACK TO SAVEPOINT order_probe;` before releasing that savepoint.
+Keep the transaction open for the chosen page.
 
 ```sql
 BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SET LOCAL jit = off;
+SET LOCAL statement_timeout = '3s';
+SAVEPOINT opening_probe;
 SELECT count(*)=2 FROM pg_attribute
 WHERE attrelid=to_regclass('jobs.published_openings')
   AND attname IN ('members','group_id') AND NOT attisdropped
   AND has_column_privilege(current_user,attrelid,attnum,'SELECT');
--- Skip this probe if disabled or absent.
-SELECT complete FROM jobs.published_browse_status;
+RELEASE SAVEPOINT opening_probe;
+-- Skip this block if prepared order is disabled.
+SAVEPOINT order_probe;
+SELECT complete FROM jobs.published_browse_status WHERE live_regroup IS NOT NULL;
+RELEASE SAVEPOINT order_probe;
 -- Only on fallback when ready matching is enabled
 SELECT has_table_privilege(current_user,'jobs.published_matching_jobs','SELECT')
   AND has_any_column_privilege(current_user,to_regclass('jobs.published_ready_matching_jobs'),'SELECT')
@@ -327,10 +359,16 @@ SELECT has_table_privilege(current_user,'jobs.published_matching_jobs','SELECT')
 SELECT complete FROM jobs.published_matching_status;
 ```
 
-If the opening permission probe is false or the grouped read fails, omit
+If the order probe fails, including denial of just `live_regroup`, or
+returns no true row, keep the 051 probe result and choose ready or ordinary.
+For a grouped page run `SAVEPOINT grouped_page;` before its WITH. On a
+group read failure use `ROLLBACK TO SAVEPOINT grouped_page;` and retry once
+with individual rows and fresh arguments. A failed final page propagates.
+If the opening permission probe fails or returns false, go straight to
+individual rows. For individual rows omit
 the live_regroup output and replace the membership subquery on any path with
 `SELECT NULL::bigint AS family,NULL::bigint AS id WHERE false`.
-A complete enabled 056 takes priority. Otherwise choose ready if available,
+A complete enabled 056 with both status grants takes priority. Otherwise choose ready if available,
 enabled and complete, ordinary otherwise. Without catalog filters the two
 fallback paths replace the matches body with
 `SELECT * FROM keys published_jobs WHERE NOT EXISTS (SELECT 1 FROM app.job_actions action WHERE action.user_id=-1 AND action.job_id=published_jobs.id)`.
