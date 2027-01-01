@@ -61,6 +61,11 @@ final class SqlGate implements AutoCloseable {
     return new SqlGate(part, true, 1, true);
   }
 
+  // Abort the actual PostgreSQL transaction so recovery requires a savepoint.
+  static SqlGate fail(String part) {
+    return new SqlGate(part, false, -2, false);
+  }
+
   /** Stops nobody. */
   static SqlGate counter(String part) {
     return new SqlGate(part, false, 0, false);
@@ -108,9 +113,15 @@ final class SqlGate implements AutoCloseable {
   }
 
   private static void pass(String sql, boolean after, Connection owner)
-      throws InterruptedException {
+      throws InterruptedException, SQLException {
     for (var gate : CLOSED) {
       if (gate.after != after || !sql.contains(gate.part)) continue;
+      if (gate.stopAt == -2) {
+        gate.seen.incrementAndGet();
+        try (var statement = owner.createStatement()) {
+          statement.execute("SELECT 1/0");
+        }
+      }
       if (gate.stopAt == -1) gate.mark = System.nanoTime();
       gate.statement = sql;
       if (gate.seen.incrementAndGet() != gate.stopAt) continue;

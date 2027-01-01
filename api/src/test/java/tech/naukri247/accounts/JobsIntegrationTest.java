@@ -1525,6 +1525,113 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
     }
   }
 
+  private Jobs.Query preparedPair(Connection c) throws Exception {
+    seedBrowse(c, 20);
+    try (var s = c.createStatement()) {
+      s.executeUpdate("UPDATE jobs.jobs SET title='Quartz 50%_!' WHERE id IN (300010,300020)");
+      s.execute("SELECT jobs.prepare_browse()");
+    }
+    matchingRead.configureReady("off");
+    return Jobs.query("Quartz 50%_!", "software_it", null, null, null, null, null, null, null);
+  }
+
+  private void outcome(Jobs.BrowseCounts before, boolean prepared, boolean individual) {
+    var after = jobs.browseCounts();
+    assertEquals(prepared ? 1 : 0, after.prepared() - before.prepared());
+    assertEquals(prepared ? 0 : 1, after.ordinary() - before.ordinary());
+    assertEquals(before.ready(), after.ready());
+    assertEquals(before.errors(), after.errors());
+    assertEquals(before.regroup(), after.regroup());
+    assertEquals(individual ? 1 : 0, after.individual() - before.individual());
+  }
+
+  @Test
+  void lockedPreparedProbeKeepsOrdinaryGroups() throws Exception {
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement()) {
+      try {
+        var q = preparedPair(c);
+        var expected = jobs.list(userId, q);
+        assertEquals(1, expected.total());
+        assertEquals(2, expected.openingTotal());
+        var before = jobs.browseCounts();
+        var tx = new org.springframework.transaction.support.TransactionTemplate(manager);
+        tx.setIsolationLevel(Connection.TRANSACTION_REPEATABLE_READ);
+        tx.setReadOnly(true);
+        c.setAutoCommit(false);
+        s.execute("LOCK TABLE jobs.browse_state IN ACCESS EXCLUSIVE MODE");
+        tx.executeWithoutResult(
+            status -> {
+              db.execute("SET LOCAL lock_timeout='100ms'");
+              assertEquals(expected, jobs.list(userId, q));
+            });
+        outcome(before, false, false);
+      } finally {
+        if (!c.getAutoCommit()) c.rollback();
+        c.setAutoCommit(true);
+        clearBrowse(c);
+      }
+    }
+  }
+
+  @Test
+  void failedOpeningProbeKeepsList() throws Exception {
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"))) {
+      try {
+        var q = preparedPair(c);
+        var before = jobs.browseCounts();
+        try (var probe = SqlGate.fail("attrelid=to_regclass('jobs.published_openings')")) {
+          assertEquals(2, jobs.list(userId, q).total());
+          assertEquals(1, probe.seen());
+        }
+        outcome(before, true, true);
+        assertEquals(1, jobs.list(userId, q).total());
+      } finally {
+        clearBrowse(c);
+      }
+    }
+  }
+
+  @Test
+  void missingRegroupGrantKeepsSavedRepresentative() throws Exception {
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement()) {
+      try {
+        var q = preparedPair(c);
+        long saved = 600030 - jobs.list(userId, q).rows().getFirst().cursor().id();
+        tracker.act(token, Long.toString(saved), JsonMapper.builder().build().readTree("{\"action\":\"save\"}"));
+        var expected = jobs.list(userId, q);
+        assertEquals(1, expected.total());
+        assertEquals(2, expected.openingTotal());
+        assertEquals(saved, expected.rows().getFirst().cursor().id());
+        s.execute("REVOKE SELECT(live_regroup) ON jobs.published_browse_status FROM naukri247_api");
+        try {
+          var before = jobs.browseCounts();
+          var grouped = jobs.list(userId, q);
+          assertEquals(1, grouped.total());
+          assertEquals(expected, grouped);
+          outcome(before, false, false);
+          before = jobs.browseCounts();
+          try (var failed = SqlGate.fail("AS family,unnest(members)")) {
+            var page = jobs.list(userId, q);
+            assertEquals(2, page.total());
+            assertEquals(2, page.openingTotal());
+            assertEquals(1, failed.seen());
+          }
+          outcome(before, false, true);
+        } finally {
+          s.execute("GRANT SELECT(live_regroup) ON jobs.published_browse_status TO naukri247_api");
+        }
+        var before = jobs.browseCounts();
+        assertEquals(expected, jobs.list(userId, q));
+        outcome(before, true, false);
+      } finally {
+        db.update("DELETE FROM app.applications WHERE user_id=? AND job_id IN (300010,300020)", userId);
+        clearBrowse(c);
+      }
+    }
+  }
+
   @Test
   void failedOpeningReadKeepsSnapshotAndArguments() throws Exception {
     var plain = new Jobs(a, dataSource, reader);
