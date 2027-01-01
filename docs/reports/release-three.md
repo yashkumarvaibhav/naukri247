@@ -13,3 +13,20 @@
 ## Posting-day compatibility
 
 Tests first at `5dd3d7ee7848503f3a8cb91f8dc9481e4ea6fcfb`. [53161195727, crawler / other 164621918684](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53161195727/job/164621918684) failed TestInlinePostedTime at details_test.go:362 with nil and empty evidence for both responsive layouts, and TestSplitPostingBeforeSchema at own_page_days_test.go:150 with 2026-11-02 state.datePosted instead of 2026-10-30 label+reposted. The plain wrapper passed. The responsive wrapper is a synthetic reproduction, not a claim about the live site's CSS.
+
+**Comparison with 4aac3820** — [Baseline 164624138288](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53161870327/job/164624138288) ran the fixture assertions on 4aac38202e19dd25d69873c12b7d32528e00d7ab in Actions. [Joined reader 164624138641](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53161870327/job/164624138641) passed the same saved fixture checks. The temporary baseline job was removed after the comparison. The assertions remain in the reader tests. From crawler, the relevant command in CI is `go test -race ./internal/platform/...`. No local build, test or live read.
+
+| Saved fixture | Dated rows | Exact source |
+| --- | ---: | --- |
+| Career tabs | 12 | label |
+| JSON-LD graph and Freshteam detail | 2 | jsonld.datePosted |
+| Phenom list | 1 | phenom.postedDate |
+| Zoho careers | 5 | Date_Opened |
+| Keka active | 6 | publishedOn |
+| Recruitee offers | 6 | recruitee.published-at |
+| Teamtailor root and locale | 7 | teamtailor.pubDate |
+| Eightfold search | 1 | eightfold.postedTs |
+
+**Exceptions** — None among the 40 dated rows. Eleven other tab rows have ambiguous day/month order and stay empty. The negative cases still reject unrelated sections, a second job and two distinct label days. A valid label paired with a later structured day is a repost. The three post-merge expectations for label versus schema, itemprop and description versus datePosted now retain the earlier label in line with 4aac3820.
+
+**Cause and correction** — Inline publication discarded the section's listing evidence even when the scoped scan had no date. Retain it inside the job boundary, keeping the grouping key independent. The adjacent block reader already calls lineDay on the sibling. The regression came after parsing, when mergeCareerLabels suppressed the label against an existing structured date and CareerPostings.Apply independently erased labels before schema reconciliation. Both paths now merge established evidence. Newly bridged labels wait for existing dates. JSON keeps admission separate from job-local labels. Zoho checks list duplicates and existing evidence before the same-ID embedded opening. No change to rules 13. The owner's site files were not part of this checkout, so the seven live rows still need a file replay.

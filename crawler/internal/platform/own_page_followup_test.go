@@ -15,15 +15,15 @@ func TestEmployerDateLayout(t *testing.T) {
 	defer publicationFailure(t)
 	const h = "<h1>Cloud Engineer</h1>"
 	const metadata = `<meta property="article:published_time" content="2024-05-12">`
-	for _, body := range []string{
-		h + `<h3>Basic Information</h3><details class="article"><div>Date Published</div><div>May 12, 2024</div></details>`,
-		h + `<div class="full-blog"><h5>Job Post Date</h5><p>2024-05-12</p></div>`,
-		metadata + `<body class="theme-blog-layout">` + h,
-		metadata + `<div class="blog-single"><article>` + h + `</article></div>`,
-		`<body class="old-blog-grid"><script type="application/ld+json">{"@type":"JobPosting","title":"Cloud Engineer","datePosted":"2024-05-12"}</script>`,
-		`<div hidden id="S:3"><h1>Cloud Engineer (4+ years Exp)</h1><div>Published Date: <!-- -->12 May 2024</div></div><script>$RC("B:3","S:3")</script>`,
+	for _, tc := range []struct{ body, source string }{
+		{h + `<h3>Basic Information</h3><details class="article"><div>Date Published</div><div>May 12, 2024</div></details>`, "label"},
+		{h + `<div class="full-blog"><h5>Job Post Date</h5><p>2024-05-12</p></div>`, "label"},
+		{metadata + `<body class="theme-blog-layout">` + h, "page.article:published_time"},
+		{metadata + `<div class="blog-single"><article>` + h + `</article></div>`, "page.article:published_time"},
+		{`<body class="old-blog-grid"><script type="application/ld+json">{"@type":"JobPosting","title":"Cloud Engineer","datePosted":"2024-05-12"}</script>`, "state.datePosted"},
+		{`<div hidden id="S:3"><h1>Cloud Engineer (4+ years Exp)</h1><div>Published Date: <!-- -->12 May 2024</div></div><script>$RC("B:3","S:3")</script>`, "label"},
 	} {
-		checkOwnDay(t, body, "2024-05-12")
+		checkOwnSource(t, tc.body, "2024-05-12", tc.source)
 	}
 	for _, body := range []string{
 		h + `<h2>Apply for this position</h2><h2>Quick Summary</h2><h3>Posted</h3><p>4 months ago</p>`,
@@ -65,7 +65,7 @@ func TestEmployerPostingIdentity(t *testing.T) {
 		ld(job("Cloud Engineer", addr, day)) + `<script type="application/ld+json">{"@type":"WebPage","datePublished":"2021-02-03"}</script>`,
 		ld(job("Cloud Engineer II", addr, day)),
 	} {
-		checkOwnDay(t, body, day)
+		checkOwnSource(t, body, day, "state.datePosted")
 	}
 	for _, body := range []string{ld(one, two), ld(two) + ld(one), ld(one, two) + `<h1>Cloud Engineer</h1><p>Posted 2024-04-01</p>`, ld(wrong), ld(job("Cloud Engineer", other, day)), ld(job("Cloud Engineer", addr, "2098-02-01")), ld(job("Cloud Engineer", addr, "2024-02-31")), ld(job("Cloud Engineer", addr, "2024-02")), ld(job("Cloud Engineer II", "", day)), ld(job("Cloud Engineer – Security", "", day))} {
 		checkOwnDay(t, body, "")
@@ -77,7 +77,7 @@ func TestEmployerPostingIdentity(t *testing.T) {
 		{"Cloud Engineer (Level 2)", "Cloud Engineer", ""},
 	} {
 		f := ownDay(t, ld(wrong, job(tc.raw, tc.extra, day)), tc.title, "https://example.org/jobs/cloud")
-		if f == nil || f.Date != day {
+		if f == nil || f.Date != day || f.Source != "state.datePosted" {
 			t.Errorf("%q: %+v", tc.title, f)
 		}
 	}
@@ -153,13 +153,13 @@ func TestEmployerSchemaAddress(t *testing.T) {
 	defer publicationFailure(t)
 	const head = `<link rel="canonical" href="https://example.org/jobs/cloud"><h1>Data Operations</h1><div><span><strong>Job Category:</strong></span><span>Cloud Engineer</span></div>`
 	const job = `<script type="application/ld+json">{"@type":"JobPosting","title":"Data Operations","datePosted":"2024-02-01"}</script>`
-	checkOwnDay(t, head+job, "2024-02-01")
+	checkOwnSource(t, head+job, "2024-02-01", "state.datePosted")
 	for _, change := range []string{"Data Operations", "Cloud Engineer", "/jobs/cloud"} {
 		checkOwnDay(t, strings.Replace(head, change, "different", 1)+job, "")
 	}
 	const different = `<script type="application/ld+json">{"@type":"JobPosting","title":"Operations II","url":"/jobs/cloud","datePosted":"2024-03-01"}</script>`
-	checkOwnDay(t, different+strings.Replace(job, `"title"`, `"url":"/jobs/other","title"`, 1), "2024-03-01")
-	checkOwnDay(t, different+strings.Replace(different, "2024-03-01", "2024-01-01", 1), "")
+	checkOwnSource(t, different+strings.Replace(job, `"title"`, `"url":"/jobs/other","title"`, 1), "2024-03-01", "state.datePosted")
+	checkOwnSource(t, different+strings.Replace(different, "2024-03-01", "2024-01-01", 1), "", "state.datePosted")
 	checkOwnDay(t, strings.Replace(different, "/jobs/cloud", "/jobs/cloud#apply", 1), "")
 }
 

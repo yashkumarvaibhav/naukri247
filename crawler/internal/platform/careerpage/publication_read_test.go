@@ -16,7 +16,7 @@ func checkReadDay(t *testing.T, p platform.Posting, want string) {
 		if f == nil && p.PostedAt == nil {
 			return
 		}
-	} else if f != nil && f.Date == want && f.Precision == "day" && f.Kind == "posted" &&
+	} else if f != nil && f.Date == want && f.Source == "label" && f.Precision == "day" && f.Kind == "posted" &&
 		!f.Approximate && f.ObservedAt == "" && p.PostedAt != nil && p.PostedAt.UTC().Format(time.RFC3339) == want+"T00:00:00Z" {
 		return
 	}

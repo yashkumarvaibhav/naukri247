@@ -242,9 +242,9 @@ func (p *Posting) publicationFact(n *html.Node, marked *Posting, career, indian 
 					if gaps != nil {
 						marked = gaps
 					}
-				}
-				if (n.Data == "strong" || n.Data == "b") && next != nil && next.Type != html.TextNode && next.Data != "span" && next.Data != "time" {
-					return
+					if (n.Data == "strong" || n.Data == "b") && next != nil && next.Type != html.TextNode && next.Data != "span" && next.Data != "time" {
+						return
+					}
 				}
 			}
 			if next != nil {
@@ -318,8 +318,8 @@ func (t *publicationTable) checkTitle(row *html.Node, title string) {
 // InlineDates keeps publication evidence separate from the historical
 // listing key. Each heading starts a fresh scope in the career reader.
 type InlineDates struct {
-	fields, labels, gaps Posting
-	closed, excluded     bool
+	fields, labels, extra Posting
+	closed, excluded      bool
 }
 
 func (d *InlineDates) Read(n *html.Node, indian bool) {
@@ -331,9 +331,10 @@ func (d *InlineDates) Read(n *html.Node, indian bool) {
 			d.excluded = true
 			return
 		}
-		if careerExcluded(a) {
-			// A wrapper around the entire listing can be hidden at one
-			// breakpoint. Nested excluded regions close the scope below.
+		// A CSS class on the whole listing can hide it at one breakpoint.
+		// Nested exclusions after the heading still close the scope below.
+		if tag := unrelatedBlock.FindString(attribute(a, "class") + " " + attribute(a, "id")); tag != "" && !strings.EqualFold(strings.TrimSpace(tag), "hidden") {
+			d.excluded = true
 			return
 		}
 	}
@@ -344,7 +345,8 @@ func (d *InlineDates) Read(n *html.Node, indian bool) {
 				d.closed = true
 				return
 			}
-			d.labels.localLabels(line, "label", &d.labels, true)
+			d.labels.ListingLabels(line)
+			d.extra.localLabels(line, "label", &d.extra, true)
 		}
 		return
 	}
@@ -359,8 +361,15 @@ func (d *InlineDates) Read(n *html.Node, indian bool) {
 		d.excluded = true
 		return
 	}
-	d.labels.ScopedDates = true
-	jobState{Posting: &d.fields, ownCareer: true, indian: indian, gaps: &d.gaps}.publicationNode(n, &d.labels, &d.labels)
+	// Only the original inline elements could contribute extended labels.
+	// New containers and bare text may fill a gap after schema selection.
+	labels := &d.extra
+	switch n.Data {
+	case "p", "span", "div", "label", "dt", "td", "th", "h3", "h4", "h5", "h6", "strong", "b", "time":
+		labels = &d.labels
+	}
+	labels.ScopedDates = true
+	jobState{Posting: &d.fields, ownCareer: true, indian: indian, gaps: &d.extra}.publicationNode(n, labels, labels)
 }
 
 // Posting resolves only this section. The reader supplies the matching
@@ -380,7 +389,7 @@ func (d *InlineDates) Posting(heading *html.Node, listing Posting) Posting {
 // FillMissing runs after embedded state and matching schema have voted.
 func (d *InlineDates) FillMissing(p *Posting) {
 	if p.PostedAt == nil && !p.DateConflict {
-		p.mergeCareerLabels(d.gaps)
+		p.mergeCareerLabels(d.extra)
 	}
 }
 
@@ -388,6 +397,6 @@ func (d *InlineDates) FillMissing(p *Posting) {
 func (d *InlineDates) MergeDate(other InlineDates) {
 	d.fields.MergeDate(other.fields)
 	d.labels.MergeDate(other.labels)
-	d.gaps.MergeDate(other.gaps)
+	d.extra.MergeDate(other.extra)
 	d.excluded = d.excluded || other.excluded || other.closed
 }

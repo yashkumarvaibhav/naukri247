@@ -312,14 +312,11 @@ func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool)
 	// labels with structured fields only after checking their scope.
 	admission := p
 	admission.ListingLabels(p.DescriptionPlain)
-	// Preserve original line boundaries for labels after the first paragraph.
+	p.ListingDates(p.DescriptionPlain)
 	if admission.PostedAt == nil {
-		admission.ListingLabels(htmltext.ToText(p.DescriptionHTML))
-	}
-	// Shared landing reviews use the original combination to detect
-	// disagreement with a direct instant. They have no job-local fallback.
-	if p.SharedApply {
-		p = admission
+		raw := htmltext.ToText(p.DescriptionHTML)
+		admission.ListingLabels(raw)
+		p.ListingDates(raw)
 	}
 	if !cms {
 		p.OfferDate("careerpage.createdAt", created)
@@ -348,7 +345,7 @@ func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool)
 	identify(&p)
 	if !p.SharedApply {
 		p.LabelledDates(p.DescriptionPlain)
-		if !p.DateConflict && (p.PostedAt == nil || admission.PostedAt != nil && p.DateEvidence != admission.DateEvidence) {
+		if p.PostedAt == nil && !p.DateConflict {
 			p.LabelledDates(htmltext.ToText(p.DescriptionHTML))
 		}
 	}

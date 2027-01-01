@@ -662,3 +662,12 @@ func TestListPostingBeforeEmbeddedOpening(t *testing.T) {
 	}
 	postingtest.Days(t, r.Postings, "label+reposted", "2024-04-01")
 }
+
+func TestRepeatedListDayBeforeEmbeddedOpening(t *testing.T) {
+	body := append(page(`[{"id":"42","Posting_Title":"Database Engineer","Job_Description":"Maintain our database cluster."},{"id":"42","Posting_Title":"Database Engineer","Date_Opened":"2024-05-16"}]`), detailPage(t, `[{"id":"42","Date_Opened":"2024-03-01"}]`)...)
+	r, err := Parse(body, "https://acme.zohorecruit.in", DefaultPortal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	postingtest.Days(t, r.Postings, "Date_Opened", "2024-05-16")
+}

@@ -331,6 +331,7 @@ func TestInlineLabelPrecedenceAndBoundaries(t *testing.T) {
 		{"<section class='news'>" + early + "</section>", ""},
 		{"<p>Similar jobs</p>" + early, ""},
 		{early + `<span itemprop="datePosted" content="2024-04-01"></span>`, "2024-02-01"},
+		{`<div>Posted:</div><br><div>2024-02-01</div><span itemprop="datePosted" content="2024-04-01"></span>`, "2024-04-01"},
 	} {
 		r := parse(t, "page", first+tc.fields+second, nil)
 		if len(r.Postings) != 2 {
@@ -374,9 +375,11 @@ func TestJSONPostingProvenance(t *testing.T) {
 		{"Posted: 2024-05-01", "2024-04-01", "dateposted+reposted"},
 		{"Company News<br>Posted: 2024-02-01", "2024-04-01", "dateposted"},
 	} {
-		p, ok := row(map[string]any{"id": "17", "title": "Cloud Engineer", "location": "Pune", "url": "/jobs/17", "datePosted": "2024-04-01", "description": tc.description}, base, false)
-		if !ok || p.SharedApply || p.PostedAt == nil || p.PostedAt.Format("2006-01-02") != tc.day || p.DateEvidence != tc.source {
-			t.Errorf("%s: got %v %q", tc.description, p.PostedAt, p.DateEvidence)
+		for _, url := range []string{"/jobs/17", ""} {
+			p, ok := row(map[string]any{"id": "17", "title": "Cloud Engineer", "location": "Pune", "url": url, "datePosted": "2024-04-01", "description": tc.description}, base, false)
+			if !ok || p.SharedApply != (url == "") || p.PostedAt == nil || p.PostedAt.Format("2006-01-02") != tc.day || p.DateEvidence != tc.source {
+				t.Errorf("%s: got %v %q", tc.description, p.PostedAt, p.DateEvidence)
+			}
 		}
 	}
 }

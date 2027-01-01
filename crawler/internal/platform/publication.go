@@ -203,10 +203,7 @@ var calendarMarker = regexp.MustCompile(`^[📅📆🗓]\x{FE0F}? *`)
 func (p *Posting) LabelledDates(text string) {
 	var labels Posting
 	labels.labelLines(text, "label")
-	if strings.HasSuffix(labels.DateEvidence, "+reposted") {
-		labels.PostedAt, labels.DateConflict = nil, true
-	}
-	p.MergeDate(labels)
+	p.mergeCareerLabels(labels)
 }
 
 func (p *Posting) labelLines(text, source string) {
@@ -220,9 +217,21 @@ func (p *Posting) ListingLabels(text string) {
 	p.localLabels(text, "label", p, false)
 }
 
+// ListingDates uses the listing grammar within one JSON job. Keep the
+// unfiltered admission vote separate so boundaries cannot drop a row.
+func (p *Posting) ListingDates(text string) {
+	var labels Posting
+	labels.scanLabels(text, "label", &labels, false, true)
+	p.mergeCareerLabels(labels)
+}
+
 // A marked fact must occupy the entire line. A document reader can hold
 // these separately until it has verified the job heading and boundaries.
 func (p *Posting) localLabels(text, source string, marked *Posting, exact bool) {
+	p.scanLabels(text, source, marked, exact, exact)
+}
+
+func (p *Posting) scanLabels(text, source string, marked *Posting, exact, scoped bool) {
 	var pending string
 	var seenID bool
 	for line := range strings.SplitSeq(text, "\n") {
@@ -230,7 +239,7 @@ func (p *Posting) localLabels(text, source string, marked *Posting, exact bool) 
 		if line == "" {
 			continue
 		}
-		if exact {
+		if scoped {
 			if unrelatedSection.MatchString(line) {
 				break
 			}
@@ -242,7 +251,7 @@ func (p *Posting) localLabels(text, source string, marked *Posting, exact bool) 
 			}
 		}
 		if otherJobs.MatchString(line) {
-			if source != "label" || exact {
+			if source != "label" || scoped {
 				break
 			}
 			marked = nil
