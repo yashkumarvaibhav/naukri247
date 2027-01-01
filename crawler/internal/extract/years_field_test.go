@@ -72,3 +72,34 @@ func TestKeepSiteYears(t *testing.T) {
 		}
 	}
 }
+
+func TestSiteFieldContext(t *testing.T) {
+	for _, body := range []string{
+		"Experience: 8+ years\nAt least 3 years of experience with Python",
+		"Minimum of eight years of professional experience. Our firm began 11 years ago.",
+		"Bachelor’s degree with 8-9 years of manufacturing industry experience",
+		"Job Title: Platform Engineer Location: Remote Experience Required: 8-9 years",
+		"8+ years of hands-on platform engineering experience",
+		"8 years of experience in production support with 2 years leading a team",
+		"8-10 years of overall experience, including 3 years of hands-on implementation",
+		"Requirements\n8 years of IT experience and at least 3 years with Linux",
+	} {
+		r := Run(Input{Title: "Platform Engineer", Text: body, Experience: "3-5"})
+		if r.ExpSource != "rules" || !r.Exp.Known || r.Exp.Min != 8 {
+			t.Errorf("%q: %s", body, r.DetailsJSON)
+		}
+	}
+	for _, body := range []string{
+		"With 3 9 years of professional experience", "Experience: 7 9 yrs",
+		"Suggested: 8 years of overall experience", "Ideally 8 years of work experience",
+		"Preferably 8 years of industry experience", "A minimum of 8 years of professional experience would be a plus",
+		"Experience: 8 years\nExperience: 3 years", "8 years of engineering experience\n3 years of professional experience",
+		"8 years of hands-on Docker experience", "8 years of experience with Terraform and 2 years in testing",
+		"Experience: 8-10 years\nBerlin: 4-6 years", "Experience: 8 years\nJunior: 4 years",
+	} {
+		r := Run(Input{Title: "Platform Engineer", Text: body, Experience: "3-5"})
+		if r.ExpSource != "api" || !r.Exp.Known || r.Exp.Min != 3 || r.Exp.Max != 5 {
+			t.Errorf("%q: %s", body, r.DetailsJSON)
+		}
+	}
+}
