@@ -361,10 +361,14 @@ test("older saved and applied snapshots and coverage copy", async ({ page, reque
   await isolatedSession(page, request, "older-" + widths[0]);
   await update(page, "/api/tracker/jobs/9002", { action: "save" });
   await update(page, "/api/tracker/jobs/9003", { action: "applied" });
+  await page.route(/\/api\/tracker\/[a-f0-9-]{36}$/, async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), location: "" } });
+  });
   await page.route("**/api/tracker", async route => {
     const response = await route.fetch();
     const rows = await response.json();
-    await route.fulfill({ response, json: rows.map((entry: object) => ({ ...entry, location: "", publication: null })) });
+    await route.fulfill({ response, json: rows.map((entry: object) => ({ ...entry, publication: null })) });
   });
   for (const theme of ["light", "dark"]) {
     await page.context().addCookies([{ name: "naukri247_theme", value: theme, url: origin }]);
