@@ -2,8 +2,8 @@
 
 ## Progress
 
-Branch `task/text-clean-2` from `e13c2491`, rules 12. Tests first in `031c8c9e` and
-`12074c11`. Reviewed the 85 original examples as data. No catalog measurements,
+Branch `task/text-clean-2` from `e13c2491`, rules 12. Tests first in `031c8c9e`,
+`12074c11` and `4e3a5813`. Reviewed the 85 original examples as data. No catalog measurements,
 backfill, live requests or deployment. The 14 cut-short examples remain out of scope.
 
 ## Stored text and limits
@@ -32,10 +32,23 @@ Render structural tags such as table cells and definition lists for display only
 Require the original rendering to match the body or a unique complete line range.
 Lever renders each list fragment before assembly. Preserve appended fields.
 Missing markup, ambiguous fragments, inline styling and earlier career cuts that
-change the body can prevent repair. Recognized constraints veto the earlier
-whole-tail cleaner, so more surrounding furniture can remain. Skipped reads
-reuse cached text. Extraction, decisions and duplicate lookup keep original inputs.
-A changed compressed description has a new hash.
+change the body can prevent repair. Original decision inputs remain unchanged.
+
+Career storage checks each proposed cut. In the four name/email fixtures the
+decompressed body is exactly the duties, one newline and the original instruction
+below, including all three lines in the third case.
+
+- Attach your résumé / profile / cover letter (.pdf / .odt / max 4MB)
+- Upload CV/Resume * Allowed Type(s): .rtf, .pdf
+- Select a document<br>
+  3 MB limit.<br>
+  Allowed types: pdf, odt.
+- You may attach only two files (8 MB combined).
+
+The notice, name/email fields, validation messages, Submit and copyright footer go.
+Unknown prose can keep the surrounding form. Contacts and deadlines stay. Partial
+reads check the added prefix for instructions before reusing the stored suffix.
+Skipped reads keep cached bytes. Previously lost instructions need a fresh read.
 
 ## Verification
 
@@ -46,7 +59,8 @@ D-266 history for `3455ccca9f155c1f2333affdca19901abd3ce4d8`, run 53048223373,
 `crawler / lint` 164264087389, ST1018 at `internal/jobtext/clean_test.go:32:55`.
 Escaped literal joiners. Prior run 53048606084 passed on `0e531af4`.
 
-Final code `c834aab125923acf1762f6166359bf49970d5de4` passed all seven jobs in
-[run 53053474181](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53053474181).
-Used `gh run watch 53053474181 --interval 60 --exit-status` (retried after a connection
-error) and `gh run view 53053474181 --json headSha,conclusion,jobs` to verify.
+Final code `c533a69ff1c3c438f569ebf3c18695913cc56dcf` passed all seven jobs in
+[run 53061948631](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53061948631).
+Used `gh run watch 53061948631 --interval 60 --exit-status` (retried after a connection
+error) and `gh run view 53061948631 --json headSha,conclusion,jobs`. Verified all six
+storage cases and boundary tests in [store-2](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53061948631/job/164308824669).

@@ -509,7 +509,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   prefix over the stored body. See [shared start report](reports/clean-start-shared.md).
   **Description display (CR-7, EX-A5, rules 12).** At compression, clean stray marks and exact
   adjacent repeated passages, bounded career page controls and empty SuccessFactors requirements tails.
-  Keep application constraints and independent sections. Restore HTML spaces only in verified fresh
+  Check each career cut and partial prefix for applicant instructions. Keep uncertain forms
+  and independent sections. Restore HTML spaces only in verified fresh
   fragments, including composed descriptions. Preserve ambiguous text
   and all decision inputs. See [text cleaning](reports/text-clean-2.md).
   **Missing JSON descriptions (CR-1, CR-2, CR-3, CR-6, CR-7, CR-8, CR-9).**
