@@ -607,15 +607,13 @@ public class Jobs {
     // The catalog and hold stamps can stay unchanged across a group split.
     // Read 051 inside the page statement, including on the fallback path.
     boolean groups =
-        Boolean.TRUE.equals(
-            read.queryForObject(
-                """
-                SELECT count(*)=2 FROM pg_attribute
-                WHERE attrelid=to_regclass('jobs.published_openings')
-                  AND attname IN ('members','group_id') AND NOT attisdropped
-                  AND has_column_privilege(current_user,attrelid,attnum,'SELECT')
-                """,
-                Boolean.class));
+        browseProbe(
+            """
+            SELECT count(*)=2 FROM pg_attribute
+            WHERE attrelid=to_regclass('jobs.published_openings')
+              AND attname IN ('members','group_id') AND NOT attisdropped
+              AND has_column_privilege(current_user,attrelid,attnum,'SELECT')
+            """);
     String scope = a.crypto.mac("browse:" + where + ":" + Profiles.JSON.writeValueAsString(args));
     var seen =
         history(
@@ -624,22 +622,20 @@ public class Jobs {
                 + (q.before() != null
                     ? "before:" + q.before().text()
                     : "after:" + (q.after() == null ? "" : q.after().text())));
-    if ("on".equals(preparedOrder)) {
+    // Check both status grants before a metadata error can look like a failed 051 read.
+    if ("on".equals(preparedOrder)
+        && browseProbe(
+            "SELECT complete FROM jobs.published_browse_status WHERE live_regroup IS NOT NULL")) {
       try {
         var page =
             optionalBrowse.execute(
-                status -> {
-                  if (!Boolean.TRUE.equals(
-                      read.queryForObject(
-                          "SELECT complete FROM jobs.published_browse_status", Boolean.class)))
-                    return null;
-                  return readPage(
-                      user, q, where.toString(), args, groups, scope, seen, OrderPath.PREPARED);
-                });
+                status ->
+                    readPage(
+                        user, q, where.toString(), args, groups, scope, seen, OrderPath.PREPARED));
         if (page != null) return page;
       } catch (org.springframework.jdbc.BadSqlGrammarException
           | org.springframework.dao.PermissionDeniedDataAccessException unavailable) {
-        // Optional 056 absent or grant not installed. Roll back just the probe.
+        // Optional 056 absent or grant not installed. Retry with ordinary or ready keys.
       }
     }
     boolean ready =
@@ -654,6 +650,16 @@ public class Jobs {
         scope,
         seen,
         ready ? OrderPath.READY : OrderPath.ORDINARY);
+  }
+
+  private boolean browseProbe(String sql) {
+    try {
+      return Boolean.TRUE.equals(
+          optionalBrowse.execute(status -> read.queryForObject(sql, Boolean.class)));
+    } catch (DataAccessException unavailable) {
+      // Only the optional probe failed. Keep the snapshot and let page errors propagate.
+      return false;
+    }
   }
 
   private BrowseResult readPage(
