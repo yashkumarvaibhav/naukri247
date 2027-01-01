@@ -29,7 +29,7 @@ SELECT 1+k%769,CASE WHEN k%34=0 THEN 'Java Engineer ' WHEN k%5=0 THEN 'Python De
     ARRAY[CASE WHEN k%7=0 THEN 'hardware_electronics' ELSE 'software_it' END],
     CASE WHEN i<=35836 THEN '{IN}' ELSE '{US}' END::text[],
     CASE WHEN k%179=0 THEN 'internship' ELSE 'full-time' END,'onsite',
-    now()-(1+k%769)*interval '1 day',now(),body,sha256(body),sha256(i::text::bytea),
+    CASE WHEN i=26134 THEN now() ELSE now()-(1+k%769)*interval '1 day' END,now(),body,sha256(body),sha256(i::text::bytea),
     -- Exercise lazy role lookups inside candidates and on the internship
     -- page, but not the Java page. Also reject 1916 unsure jobs outright.
     i<=1915 OR i=26134 OR i BETWEEN 26309 AND 28224,
@@ -135,6 +135,17 @@ func TestBrowseSpeed(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Logf("browse %s %s %.2f ms %d buffers jobs_pkey probes=%d", version, label, ms, blocks, probes)
+		// A benchmark that silently skips the role or date subplans can
+		// pass the ceiling without exercising the expensive live case.
+		if version == "056" && (label == "one word" || label == "type") {
+			want := int64(26347 + 21*1061)
+			if label == "type" {
+				want += 2 * 26347
+			}
+			if probes < want {
+				t.Errorf("056 %s only exercised %d jobs_pkey probes, want >= %d", label, probes, want)
+			}
+		}
 		if version == "057" && blocks > 60000 {
 			t.Errorf("%s exceeded 60000 buffers", label)
 		}
