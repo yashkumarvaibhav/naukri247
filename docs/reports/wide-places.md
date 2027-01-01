@@ -67,3 +67,5 @@ Apply 059 before switching the API. On the authorized crawler host use `naukri24
 Laptop — `cd crawler && go test ./internal/filter -run '^TestWidePlaces$'`, the comparison command above on the supplied gzip, a small Python count and ID check, and `git diff --check origin/main`. No local full build, database, browser or suite.
 
 9e1e90029f22a05563c9fc910bf664fb2eef7f33, crawler 53184993039, other 164697196501. TestJudgeCityAliases reported missing Ratnagiri and Ernakulam in JudgeFacts, 217 aliases versus 219. Mirrored both names. Web 53184993005 passed.
+
+9e1e90029f22a05563c9fc910bf664fb2eef7f33, crawler 53184993039, store-2 164697196615. TestMatchingLookupUpgrade at matching_upgrade_test.go:48, TestCutoverReaders at publication_reader_cutover_test.go:193 and TestCutoverMigration at publication_upgrade_test.go:108 detected 059 fields in whole-row 047 comparisons. Compare all original columns and row versions, allowing only the new null values and the specific text columns without column ACLs.

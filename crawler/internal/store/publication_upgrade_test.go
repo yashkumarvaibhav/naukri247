@@ -43,7 +43,8 @@ const cutoverCatalog = `
 
 // Remove only the two new keys. xmin detects a rewrite to identical values.
 const cutoverRows = `
-	SELECT jsonb_agg(jsonb_build_array(to_jsonb(j)-'date_fact',j.xmin::text,
+	SELECT jsonb_agg(jsonb_build_array(CASE WHEN to_jsonb(j)->>'place_line' IS NULL AND to_jsonb(j)->>'wide_city' IS NULL
+        THEN to_jsonb(j)-'date_fact'-'place_line'-'wide_city' ELSE to_jsonb(j)-'date_fact' END,j.xmin::text,
 		to_jsonb(s)-'date_fact',s.xmin::text,to_jsonb(q),q.xmin::text) ORDER BY j.id,s.id)::text
 	FROM jobs.jobs j JOIN jobs.job_sources s ON s.job_id=j.id JOIN jobs.job_search q ON q.job_id=j.id`
 

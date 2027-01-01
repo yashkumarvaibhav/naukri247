@@ -20,7 +20,10 @@ const oldViewContract = `
 	FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
 	WHERE c.relnamespace='jobs'::regnamespace AND c.relkind='v'
 	AND c.relname NOT IN ('published_job_dates','job_date_basis','creation_day_counts','creation_clusters','published_openings','posting_age','open_jobs','judge_candidates','published_browse_order','published_browse_status','browse_changes','browse_expected','published_browse_openings')
-	AND NOT (c.relname='published_hold_revision' AND a.attnum=2 AND a.attname='closing_days'
+	AND NOT (((c.relname IN ('publication_candidates','published_jobs') AND a.attname='place_line')
+        OR (c.relname='publication_candidates' AND a.attname='wide_city'))
+        AND a.atttypid='text'::regtype AND a.attacl IS NULL)
+ AND NOT (c.relname='published_hold_revision' AND a.attnum=2 AND a.attname='closing_days'
 		AND a.atttypid='jsonb'::regtype AND a.attacl IS NULL)`
 
 func cutoverReader(t *testing.T, admin *Store) pgx.Tx {
@@ -54,7 +57,7 @@ func legacyRead(t *testing.T, admin *Store, want ...int64) string {
 			ARRAY(SELECT id FROM jobs.published_matching_jobs ORDER BY id),
 			ARRAY(SELECT id FROM jobs.published_ready_matching_jobs ORDER BY id),
 			jsonb_build_array(
-				(SELECT jsonb_agg(p ORDER BY id) FROM jobs.published_jobs p),
+				(SELECT jsonb_agg(CASE WHEN to_jsonb(p)->>'place_line' IS NULL THEN to_jsonb(p)-'place_line' ELSE to_jsonb(p) END ORDER BY id) FROM jobs.published_jobs p),
 				(SELECT jsonb_agg(m ORDER BY id) FROM jobs.published_matching_jobs m),
 				(SELECT jsonb_agg(r ORDER BY id) FROM jobs.published_ready_matching_jobs r))::text`).
 		Scan(&allowed, &cards, &matching, &ready, &data)
