@@ -1282,7 +1282,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		opt.decLog.Write(decisionRows)
 		if enc != nil {
 			for _, row := range kept {
-				enc.write(row)
+				enc.write(fileEvidence(b, row))
 			}
 		}
 	}()

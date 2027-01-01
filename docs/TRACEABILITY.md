@@ -2521,3 +2521,18 @@ route and matching canonical identity (TestFreshteamCard28), rejected links and
 partial pagination (TestFreshteamPartialPages), empty or unusable lists
 (TestFreshteamNoUsableCards) and wrong or ambiguous detail identities
 (TestFreshteamDetailIdentity). See [report](reports/companies-freshteam-path.md).
+### Phenom display and file evidence, 2027-01-01
+
+- **CR-1, CR-5, CR-8, EX-A2.** [Companies report](reports/companies-ntt-city.md).
+  `store.PreviewLocations` and canonical writes share `displayLocations`.
+  `filter.PhenomCityText` applies only after acceptance. See `TestPhenomDisplay`
+  and `TestFileDisplayParity` for guard cases, other platforms and source hash stability.
+  `TestMatchedEmployer`, `TestPhenomFileEvidence` and `TestPhenomReviewOnly`
+  cover detail identity, separate corroboration, raw locations and review flags.
+  `TestPhenomPreservesExistingCity` checks title and labelled origins against the
+  generic parser. `TestPhenomFileEvidence` exercises list and detail through Run
+  and JSONL for plain and coded invitations, conflicts, remote and structured
+  sites, including India, mode, posting date, Disney and Niveus controls.
+  In the same display path, `TestPhenomDisplay` covers marked and damaged state
+  labels, case variants, both Hyderabad codes, exact uncoded states after
+  diacritic removal, and rejection of lists, wrong codes and invalid suffixes.
