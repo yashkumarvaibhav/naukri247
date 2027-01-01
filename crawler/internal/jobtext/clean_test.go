@@ -45,10 +45,12 @@ func TestExactPassages(t *testing.T) {
 	const block = first + "\n" + second
 	const heading = "Requirements"
 	const longHeading = "Technical Requirements and Preferred Qualifications for the Engineering Team"
+	plain := strings.Repeat("a", 70)
 	line := strings.Repeat("界", 69) + "."
 	short := strings.Repeat("界", 68) + "."
 	for _, tc := range []struct{ in, want string }{
 		{line + "\n" + line, line},
+		{plain + "\n" + plain, plain},
 		{duty + "\n\n" + duty + "\n" + duty + "\n\nNext", duty + "\n\nNext"},
 		{heading + "\n" + block + "\n\n" + block, heading + "\n" + block},
 		{block + "\n" + block + "\n" + block, block},
@@ -66,6 +68,7 @@ func TestExactPassages(t *testing.T) {
 		duty + "\n" + strings.TrimSuffix(duty, "."),
 		first + "\n\n" + second + "\n" + block,
 		longHeading + "\n" + longHeading,
+		longHeading + ".\n" + longHeading + ".",
 		heading + "\n" + duty + "\n" + heading + "\n" + duty,
 		"Required\n" + block + "\nPreferred\n" + block,
 		"Required\n" + duty + "\nPreferred\n" + duty + "\nPreferred\n" + duty,

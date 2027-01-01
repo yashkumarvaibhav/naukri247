@@ -34,7 +34,9 @@ func duplicates(s string) string {
 			if part == "" {
 				continue
 			}
-			chars += utf8.RuneCountInString(part)
+			if chars < 70 {
+				chars += utf8.RuneCountInString(part)
+			}
 			if chars < 70 {
 				continue
 			}
@@ -51,22 +53,20 @@ func duplicates(s string) string {
 	return strings.Join(kept, "\n")
 }
 
-// Prefer leaving ambiguous plain-text headings intact. A bullet or a
-// sentence ending is evidence of prose unless the line looks like a title.
+// Prefer leaving ambiguous plain-text headings intact. Lowercase prose, a bullet
+// or a sentence ending is evidence of prose unless the line looks like a title.
 func passageLine(s string) bool {
 	if strings.HasPrefix(s, "#") || strings.HasSuffix(s, ":") {
 		return false
 	}
-	if !strings.HasSuffix(s, ".") && !strings.HasSuffix(s, "!") && !strings.HasPrefix(s, "• ") {
-		return false
-	}
-	if strings.IndexFunc(s, unicode.IsLetter) < 0 {
+	first, _ := utf8.DecodeRuneInString(s)
+	if !unicode.IsLower(first) && !strings.HasSuffix(s, ".") && !strings.HasSuffix(s, "!") && !strings.HasPrefix(s, "• ") {
 		return false
 	}
 	// Title case and all-caps section labels can also carry punctuation.
 	for _, word := range strings.Fields(s) {
 		r, _ := utf8.DecodeRuneInString(word)
-		if unicode.IsLower(r) && utf8.RuneCountInString(word) >= 4 || unicode.IsLetter(r) && !unicode.IsUpper(r) && !unicode.IsLower(r) {
+		if unicode.IsLower(r) && utf8.RuneCountInString(word) >= 4 || unicode.Is(unicode.Lo, r) {
 			return true
 		}
 	}
