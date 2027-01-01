@@ -469,20 +469,18 @@ func (c *Client) Do(ctx context.Context, method, rawURL string, body []byte, hea
 	if err != nil {
 		return Response{}, err
 	}
-	return c.fetch(ctx, method, u, body, headers, false)
+	return c.fetch(ctx, method, u, body, headers, c.maxRetries)
 }
 
 type attemptKey struct{}
 type robotsRequestKey struct{}
 
 // fetch shares the same retry policy between robots.txt and job requests.
-func (c *Client) fetch(ctx context.Context, method string, u *url.URL, body []byte, headers map[string]string, isRobots bool) (Response, error) {
+func (c *Client) fetch(ctx context.Context, method string, u *url.URL, body []byte, headers map[string]string, retries int) (Response, error) {
 	if err := checkCareerURL(ctx, u); err != nil {
 		return Response{}, err
 	}
-	if isRobots {
-		ctx = context.WithValue(ctx, robotsRequestKey{}, u.Host)
-	}
+	isRobots := ctx.Value(robotsRequestKey{}) != nil
 	for attempt := 0; ; attempt++ {
 		if err := c.challengeBlock(u.Host); err != nil {
 			return Response{}, err
@@ -531,7 +529,7 @@ func (c *Client) fetch(ctx context.Context, method string, u *url.URL, body []by
 		if wait > c.retryAfterMax {
 			return res, fmt.Errorf("%w: %w", ErrRetryAfterTooLong, failure)
 		}
-		if familyLimited || attempt == c.maxRetries {
+		if familyLimited || attempt == retries {
 			return res, fmt.Errorf("%w: %w", ErrRetriesExhausted, failure)
 		}
 		if err := c.doSleep(ctx, wait); err != nil {

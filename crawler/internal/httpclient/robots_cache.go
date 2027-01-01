@@ -144,7 +144,12 @@ func (c *Client) loadRobots(ctx context.Context, host, rawURL string, late bool)
 	if err != nil {
 		return robotsPolicy{err: err}, f
 	}
-	res, err := c.fetch(ctx, http.MethodGet, u, nil, nil, true)
+	retries := c.maxRetries
+	if late {
+		retries = 0
+	}
+	ctx = context.WithValue(ctx, robotsRequestKey{}, u.Host)
+	res, err := c.fetch(ctx, http.MethodGet, u, nil, nil, retries)
 	f.Status = res.Status
 	var challenge *ChallengeError
 	if errors.As(err, &challenge) || errors.Is(err, ErrWorkdayChallengeStop) {
