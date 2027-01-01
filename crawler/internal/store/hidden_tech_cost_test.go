@@ -157,7 +157,9 @@ func measureHiddenTech(t *testing.T, s *Store) {
 			}
 		}
 		var best [3]float64
-		for round := 0; round <= 5; round++ {
+		// The best of five still moved by 10 ms on slow runners, half of the
+		// allowance. Eleven rounds steady the minimum, the limits stay.
+		for round := 0; round <= 11; round++ {
 			for i := range 3 {
 				mode := (i + round) % 3
 				sql := q.query
