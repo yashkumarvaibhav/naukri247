@@ -168,7 +168,7 @@ func TestDuplicateExternalPathKeptOnce(t *testing.T) {
 		}
 		_, _ = w.Write([]byte(`{"total":2,"jobPostings":[
 			{"title":"Engineer","externalPath":"/job/Mumbai/Engineer_JR1","locationsText":"Mumbai"},
-			{"title":"Engineer","externalPath":"/job/Mumbai/Engineer_JR1","locationsText":"Mumbai"}
+			{"title":"Engineer","externalPath":"/job/Mumbai/Engineer_JR1","locationsText":"Mumbai","postedOn":"Posted Today"}
 		]}`))
 	}))
 	defer srv.Close()
@@ -178,9 +178,13 @@ func TestDuplicateExternalPathKeptOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Duplicate paths cannot prove both advertised openings were read.
-	if len(res.Postings) != 1 || !res.Truncated {
+	// Both rows arrived. Only the second supplies a date for the shared ID.
+	if len(res.Postings) != 1 || res.Truncated {
 		t.Fatalf("n=%d trunc=%v", len(res.Postings), res.Truncated)
+	}
+	obs := time.Date(2024, 4, 2, 10, 0, 0, 0, time.UTC)
+	if f := res.Postings[0].ResolveDate(obs); f == nil || f.Date != "2024-04-02" {
+		t.Fatal("lost duplicate date", f)
 	}
 }
 
@@ -207,5 +211,63 @@ func TestWorkdayListAgePrecision(t *testing.T) {
 		if p.PostedAt != nil || f == nil || !f.Approximate || f.Kind != tc.kind || f.Precision != tc.precision || f.Date != tc.value || f.ObservedAt != obs.Format(time.RFC3339Nano) || f.Source != "workday.postedOn" {
 			t.Fatal(tc.raw, f)
 		}
+	}
+}
+
+func TestWorkdayRowCoverage(t *testing.T) {
+	const row = `{"title":"Engineer","externalPath":"/job/a"}`
+	page := func(total, count int) string {
+		rows := strings.TrimSuffix(strings.Repeat(row+",", count), ",")
+		return fmt.Sprintf(`{"total":%d,"jobPostings":[%s]}`, total, rows)
+	}
+	for _, tc := range []struct {
+		name             string
+		pages            []string
+		partial, invalid bool
+	}{
+		{"increase", []string{page(21, 20), page(22, 2)}, false, false},
+		{"extra page after increase", []string{page(21, 20), page(41, 20), page(0, 1)}, false, false},
+		{"decrease", []string{page(22, 20), page(21, 2)}, false, false},
+		{"overdelivery", []string{page(1, 2)}, false, false},
+		{"later zero", []string{page(21, 20), page(0, 1)}, false, false},
+		{"later omitted", []string{page(21, 20), `{"jobPostings":[` + row + `]}`}, false, false},
+		{"short after increase", []string{page(21, 20), page(22, 1)}, true, false},
+		{"short after decrease", []string{page(22, 20), page(21, 1)}, true, false},
+		{"short first page", []string{page(21, 19), page(0, 1)}, true, false},
+		{"empty page", []string{page(21, 20), page(0, 0)}, true, false},
+		{"missing rows", []string{page(21, 20), `{}`}, true, false},
+		{"bad path", []string{`{"total":2,"jobPostings":[` + row + `,{"title":"Engineer"}]}`}, true, false},
+		{"blank title", []string{`{"total":2,"jobPostings":[` + row + `,{"externalPath":"/job/b","title":" "}]}`}, true, false},
+		{"early stop", []string{page(2, 2)}, true, false},
+		{"missing total", []string{`{"jobPostings":[]}`}, false, true},
+		{"negative total", []string{page(-1, 1)}, false, true},
+		{"missing initial rows", []string{`{"total":0}`}, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/robots.txt" {
+					_, _ = io.WriteString(w, "User-agent: *\nAllow: /\n")
+					return
+				}
+				i := int(calls.Add(1)) - 1
+				if i >= len(tc.pages) {
+					t.Error("unexpected page", i)
+					http.NotFound(w, r)
+					return
+				}
+				_, _ = io.WriteString(w, tc.pages[i])
+			}))
+			defer srv.Close()
+			b := platform.Board{Tenant: "alpha", Site: "Careers", WD: "wd1", PageCap: 5}
+			if tc.name == "early stop" {
+				b.ShouldStop = func([]platform.Posting) bool { return true }
+			}
+			c := httpclient.New(httpclient.Options{HostRPS: 1000})
+			res, err := Source{}.Fetch(platform.WithBaseURL(context.Background(), srv.URL), c, b)
+			if (err != nil) != tc.invalid || int(calls.Load()) != len(tc.pages) || res.Truncated != tc.partial || !tc.invalid && len(res.Postings) != 1 {
+				t.Fatalf("pages=%d jobs=%d truncated=%v err=%v", calls.Load(), len(res.Postings), res.Truncated, err)
+			}
+		})
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -265,5 +266,52 @@ esac
 				}
 			}
 		}
+	}
+}
+
+func TestWorkdayDuplicateListState(t *testing.T) {
+	t.Setenv("WORKDAY_NEW_DETAILS_PER_CRAWL", "1")
+	const a = `{"title":"Software Engineer","externalPath":"/job/a","locationsText":"Pune, India"}`
+	const b = `{"title":"Software Engineer","externalPath":"/job/b","locationsText":"Pune, India"}`
+	for _, existing := range []bool{false, true} {
+		t.Run(fmt.Sprintf("existing=%t", existing), func(t *testing.T) {
+			s := &queueStore{}
+			s.known = map[string]store.SourceInfo{}
+			if existing {
+				s.rules = filter.RulesVersion
+				s.known["/job/gone"] = store.SourceInfo{Stored: true}
+			}
+			// The first two lists lack one row. Even after all visible
+			// details drain, only the third list can prove absence or completion.
+			for i, total := range []int{4, 4, 3} {
+				opt := lateFixture(t, func(w http.ResponseWriter, r *http.Request) {
+					switch {
+					case strings.HasSuffix(r.URL.Path, "/robots.txt"):
+						_, _ = io.WriteString(w, lateAllow)
+					case strings.HasSuffix(r.URL.Path, "/jobs"):
+						_, _ = fmt.Fprintf(w, "HTTP/1.1 200 OK\r\n\r\n"+`{"total":%d,"jobPostings":[%s,%s,%s]}`, total, a, a, b)
+					default:
+						_, _ = io.WriteString(w, "HTTP/1.1 200 OK\r\n\r\n"+`{"jobPostingInfo":{"jobDescription":"Build Go APIs and databases."}}`)
+					}
+				})
+				opt.Applier = s
+				sum, err := Run(context.Background(), opt)
+				if err != nil || sum.BoardsFailed != 0 || s.applied != i+1 {
+					t.Fatal(i, sum, err)
+				}
+				var waits []string
+				if !existing && i == 0 {
+					waits = []string{"/job/b"}
+				}
+				hole := total > 3
+				marked := slices.ContainsFunc(s.excluded, func(k string) bool { return strings.HasPrefix(k, unfinishedPrefix) })
+				if s.last.Truncated != hole || !slices.Equal(s.last.DetailWaiting, waits) ||
+					len(s.last.PresentSourceIDs) != 2 || !slices.Contains(s.last.PresentSourceIDs, "/job/a") || !slices.Contains(s.last.PresentSourceIDs, "/job/b") ||
+					s.known["/job/gone"].Stored != (existing && hole) || !s.known["/job/a"].Stored || s.known["/job/b"].Stored != (len(waits) == 0) ||
+					marked != (!existing && hole) || (s.rules == "") != (!existing && hole) {
+					t.Fatalf("pass=%d truncated=%v waits=%v present=%v known=%v marked=%v rules=%q", i, s.last.Truncated, s.last.DetailWaiting, s.last.PresentSourceIDs, s.known, marked, s.rules)
+				}
+			}
+		})
 	}
 }
