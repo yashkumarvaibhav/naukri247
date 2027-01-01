@@ -276,7 +276,7 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	opt.check = &httpclient.WorkdayCheck{Limit: opt.WorkdayCheckLimit}
 	if opt.WorkdayCheckLimit < 0 || opt.JSONL == "" || opt.Applier != nil || opt.ScheduledCohorts || (opt.Platform != "" && opt.Platform != platform.Workday) {
 		opt.check.StopReason = "error"
-		return Summary{Partial: true, WorkdayCheck: opt.check}, errors.New("Workday check requires a positive limit and files only")
+		return Summary{Partial: true, WorkdayCheck: opt.check}, errors.New("workday check requires a positive limit and files only")
 	}
 	opt.Platform = platform.Workday
 	opt.samples = make(map[string]*workday.Sample)

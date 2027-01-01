@@ -3,6 +3,12 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Files-only Workday sample · 2027-01-01
+
+| Requirements | Implementation | Evidence |
+|---|---|---|
+| CR-1, CR-2 | Optional `crawl --workday-check-limit`, serial curl launch accounting, refusal stops and bounded Workday sample | `TestWorkdayCheckStartup`, `TestCheckCLIRefusalOnLastAttempt`, `TestOrdinaryWorkdayDetailsAndRetry`, `TestWorkdayCheckWire`, `TestCheckRetryAndPacing`, `TestCheckIncludesFacetInListSample`, [reviewer contract](reports/companies-workday-check.md) |
+
 ## Prepared All jobs order · 2027-01-01
 
 | Requirements | Implementation | Evidence |
