@@ -4,6 +4,14 @@ import "testing"
 
 func TestWidePlaces(t *testing.T) {
 	for _, c := range []struct{ raw, body, line, city string }{
+		{"Ernakulam India Ernakulam India", "", "", "Ernakulam"},
+		{"Ernakulam KL IN", "", "", "Ernakulam"},
+		{"Mundra GJ IN", "", "", "Mundra"},
+		{"Sanand - 411B - Operations, India", "", "", "Sanand"},
+		{"Sanand - 411B - Operations, USA", "", "", ""},
+		{"Glasgow, UK IN", "", "", ""},
+		{"Remote, India", "Visit the office every Thursday", "India", ""},
+		{"India", "Job Location: Gujarat\nWork mode: Hybrid", "Gujarat, India", ""},
 		{"India India IN", "", "India", ""},
 		{"India | Pune, India", "", "", "Pune"},
 		{"Ernakulam, Kerala, India IN", "", "", "Ernakulam"},

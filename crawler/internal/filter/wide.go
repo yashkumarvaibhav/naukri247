@@ -7,8 +7,10 @@ import (
 )
 
 var (
-	wideField  = regexp.MustCompile(`(?im)^[ \t•*-]*(?:(?:(?:job|work) +)?location(?: of work)?|place of work|work mode)[ \t]*[:–-][ \t]*([^\r\n]{1,160})\r?$`)
-	officeDay  = regexp.MustCompile(`(?i)\b(?:hybrid|office days?|days? (?:a week |per week )?(?:at|in|from) (?:the )?office|work from office|wfo|on-?site)\b`)
+	wideField  = regexp.MustCompile(`(?im)^[ \t•*-]*(?:(?:(?:job|work) +)?location(?: of work)?|place of work)[ \t]*[:–-][ \t]*([^\r\n]{1,160})\r?$`)
+	wideMode   = regexp.MustCompile(`(?im)^[ \t]*work mode[ \t]*[:–-][ \t]*(remote|fully remote|work from home|wfh)[ \t]*\r?$`)
+	siteCode   = regexp.MustCompile(`^([a-z]+)\s+-\s+[0-9]{2,5}[a-z]?\s+-\s+[a-z /]+,\s*india$`)
+	officeDay  = regexp.MustCompile(`(?i)\b(?:hybrid|(?:visit|attend|come to) (?:the )?office|office days?|days? (?:a week |per week )?(?:at|in|from) (?:the )?office|work from office|wfo|on-?site)\b`)
 	wideSep    = regexp.MustCompile(`[^\pL\pN]+`)
 	wideNoise  = regexp.MustCompile(`\b(?:office|interview|headquarters|address|road|street|ltd|limited|pvt|technologies|software|solutions|services|bus|labs|abroad|willing|ready|relocate|except|excluding|not|outside)\b`)
 	wideStates = strings.Split("Andhra Pradesh|Arunachal Pradesh|Assam|Bihar|Chhattisgarh|Goa|Gujarat|Haryana|Himachal Pradesh|Jharkhand|Karnataka|Kerala|Madhya Pradesh|Maharashtra|Manipur|Meghalaya|Mizoram|Nagaland|Odisha|Punjab|Rajasthan|Sikkim|Tamil Nadu|Telangana|Tripura|Uttar Pradesh|Uttarakhand|West Bengal|Jammu and Kashmir|Ladakh", "|")
@@ -35,7 +37,8 @@ func (a *area) read(field string) {
 	if has("hybrid") || has("onsite") {
 		a.mixed = true
 	}
-	if has("california") || has("united kingdom") && !has("india") {
+	// A trailing IN must not override a named foreign place or country.
+	if !has("india") && (s == "in" || strings.HasSuffix(s, " in") || strings.HasPrefix(s, "in ")) && (hasForeignPlace(s) || len(findCountries(s)) > 0 || has("california")) {
 		return
 	}
 	india := has("india") || s == "in" || strings.HasSuffix(s, " in") || strings.HasPrefix(s, "in ")
@@ -79,6 +82,18 @@ func (a *area) read(field string) {
 		return
 	}
 	rest = strings.TrimSuffix(rest, " wfh")
+	// Some feeds concatenate identical display and structured fields.
+	parts := strings.Fields(rest)
+	if n := len(parts); n > 0 && n%2 == 0 && strings.Join(parts[:n/2], " ") == strings.Join(parts[n/2:], " ") {
+		rest = strings.Join(parts[:n/2], " ")
+	}
+	if site := siteCode.FindStringSubmatch(strings.ToLower(strings.TrimSpace(field))); site != nil && townStates[site[1]] != "" {
+		rest = site[1]
+	}
+	// Accept state codes only alongside the exact town and country.
+	if name, code, ok := strings.Cut(rest, " "); ok && india && townStates[name] != "" && stateCodes[townStates[name]] == code {
+		rest = name
+	}
 
 	if rest == "fatorda margao" {
 		rest = "margao"
@@ -87,6 +102,9 @@ func (a *area) read(field string) {
 		rest = "thrissur"
 	}
 	city := exactCity(rest)
+	if rest == "ernakulam" && india {
+		city = "Ernakulam"
+	}
 	for _, alias := range displayCities {
 		if rest == alias.name && alias.state != "" && has(alias.state) {
 			city = alias.city
@@ -115,6 +133,9 @@ func WidePlace(raw []string, body, mode string) (string, string) {
 	// End at another vacancy and discard company and interview metadata.
 	if cut := otherJobs.FindStringIndex(strings.ToLower(body)); cut != nil {
 		body = body[:cut[0]]
+	}
+	if modeLine := wideMode.FindStringSubmatch(body); modeLine != nil {
+		a.read(modeLine[1])
 	}
 	fields := wideField.FindAllStringSubmatch(body, 3)
 	if len(fields) > 0 {

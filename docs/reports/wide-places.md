@@ -14,7 +14,7 @@ Read the original export before designing the rules. Re-read the replacement wit
 
 | Employer field | Jobs | Output on those jobs |
 |---|---:|---|
-| India or IN, including repeats and mode qualifiers | 326 | 317 India · 9 Remote, India |
+| India or IN, including repeats and mode qualifiers | 326 | 315 India · 11 Remote, India |
 | Empty | 267 | 259 unstated · 5 Across India · 1 Remote · 2 cities |
 | Remote with India | 82 | 70 Remote, India · 12 India |
 | Several countries including India | 65 | 44 India · 21 Remote, India |
@@ -27,7 +27,7 @@ Read the original export before designing the rules. Re-read the replacement wit
 | Overseas or conflicting | 7 | 7 unchanged |
 | **Total** | **887** | **581 improved, 306 unchanged** |
 
-New lines in total — 379 India, 105 Remote, India, 40 Remote, 11 Remote, worldwide, 11 Across India, 10 Worldwide, 9 state lines, 3 Remote, APAC and 13 normal cities. The latter are Thrissur (3), Shirwal (2), Ernakulam (2), Margao, Satara, Amaravati, Aurangabad, Ratnagiri and Hyderabad (one each). The last two came from explicit job fields. Existing canonical spellings apply. Sanand and Mundra already exist in the place lists. District references for the additions are [Ernakulam, Kerala](https://ernakulam.nic.in/en/) and [Ratnagiri, Maharashtra](https://ratnagiri.gov.in/en/about-district/).
+New lines in total — 377 India, 107 Remote, India, 40 Remote, 11 Remote, worldwide, 11 Across India, 10 Worldwide, 9 state lines, 3 Remote, APAC and 13 normal cities. The latter are Thrissur (3), Shirwal (2), Ernakulam (2), Margao, Satara, Amaravati, Aurangabad, Ratnagiri and Hyderabad (one each). The last two came from explicit job fields. Existing canonical spellings apply. Sanand and Mundra already exist in the place lists. District references for the additions are [Ernakulam, Kerala](https://ernakulam.nic.in/en/) and [Ratnagiri, Maharashtra](https://ratnagiri.gov.in/en/about-district/).
 
 ## Overseas review
 
