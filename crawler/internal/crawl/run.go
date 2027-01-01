@@ -91,6 +91,9 @@ type Options struct {
 	RecoverPublicationDates bool
 	BaseURL                 string
 	WorkdayPages            int
+	WorkdayCheckLimit       int
+	check                   *httpclient.WorkdayCheck
+	samples                 map[string]*workday.Sample
 	SRPages                 int
 	CareerPages             int
 	Out                     io.Writer
@@ -139,11 +142,12 @@ type Summary struct {
 	HTTP              map[string]httpclient.HostMetrics
 	BoardEffort       []BoardEffort
 	// WorkdayCurl is the curl program's version line when Workday ran (D-100).
-	WorkdayCurl       string `json:",omitempty"`
+	WorkdayCheck      *httpclient.WorkdayCheck `json:",omitempty"`
+	WorkdayCurl       string                   `json:",omitempty"`
 	WebBotAuthSigning bool
 	// Paused is a scheduled run that honored crawl_scheduled and did not fetch.
 	Paused bool `json:",omitempty"`
-	// Partial is a graceful stop after in-flight boards finished.
+	// Partial marks a graceful stop or a files-only Workday sample.
 	Partial bool `json:",omitempty"`
 }
 
@@ -266,6 +270,32 @@ var ErrAgeSweep = errors.New("posting age sweep failed")
 
 // Run fetches every selected board, keeps India tech jobs, and stores them.
 func Run(ctx context.Context, opt Options) (Summary, error) {
+	if opt.WorkdayCheckLimit == 0 {
+		return run(ctx, opt)
+	}
+	opt.check = &httpclient.WorkdayCheck{Limit: opt.WorkdayCheckLimit}
+	if opt.WorkdayCheckLimit < 0 || opt.JSONL == "" || opt.Applier != nil || opt.ScheduledCohorts || (opt.Platform != "" && opt.Platform != platform.Workday) {
+		opt.check.StopReason = "error"
+		return Summary{Partial: true, WorkdayCheck: opt.check}, errors.New("Workday check requires a positive limit and files only")
+	}
+	opt.Platform = platform.Workday
+	opt.samples = make(map[string]*workday.Sample)
+	sum, err := run(httpclient.WithWorkdayCheck(ctx, opt.check), opt)
+	sum.Partial, sum.WorkdayCheck = true, opt.check
+	if opt.check.StopReason == "" {
+		switch {
+		case ctx.Err() != nil:
+			opt.check.StopReason = "cancelled"
+		case err != nil || sum.BoardsFailed > 0 || len(sum.BoardEffort) == 0:
+			opt.check.StopReason = "error"
+		default:
+			opt.check.StopReason = "complete"
+		}
+	}
+	return sum, err
+}
+
+func run(ctx context.Context, opt Options) (summary Summary, runErr error) {
 	opt.transportRetries = new(atomic.Int64)
 	opt.careerDetails = new(sync.Map)
 	if opt.Out == nil {
@@ -306,6 +336,9 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		defer func() {
 			if err := log.Close(); err != nil {
 				fmt.Fprintf(opt.Out, "decisions file: %v\n", err)
+				if opt.check != nil {
+					runErr = errors.Join(runErr, err)
+				}
 			}
 		}()
 	}
@@ -315,8 +348,13 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		if err != nil {
 			return Summary{}, err
 		}
-		defer f.Close()
 		enc = &lockedJSON{enc: json.NewEncoder(f)}
+		defer func() {
+			err := f.Close()
+			if opt.check != nil {
+				runErr = errors.Join(runErr, enc.err, err)
+			}
+		}()
 	}
 	if opt.BaseURL != "" {
 		ctx = platform.WithBaseURL(ctx, opt.BaseURL)
@@ -423,7 +461,7 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	for r := range runBoardPass(boards, func(b seed.Board, wait func()) boardOutcome {
 		opt := opt
 		opt.beforePlaceRechecks = wait
-		if stopNow() {
+		if stopNow() || opt.check.Stopped() || (opt.check != nil && ctx.Err() != nil) {
 			return boardOutcome{board: b, boardResult: boardResult{
 				stopped: true,
 				line:    fmt.Sprintf("%s status=stopped", boardLabel(b)),
@@ -453,7 +491,7 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		}
 		count(r, false)
 	}
-	if stopID.Load() != 0 {
+	if stopID.Load() != 0 || (len(lateBoards) > 0 && opt.check.Stopped()) {
 		sum.Partial = true
 		for _, b := range lateBoards {
 			count(boardOutcome{board: b, boardResult: deferred[b]}, true)
@@ -467,6 +505,9 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 			opt := opt
 			opt.beforePlaceRechecks = wait
 			first := deferred[b]
+			if opt.check.Stopped() {
+				return boardOutcome{board: b, boardResult: first}
+			}
 			if err := opt.Client.RetryChallenge(first.retryErr); err != nil {
 				result := failBoard(ctx, opt, first.failedBoardID, b, err)
 				result.requests, result.duration = first.requests, first.duration
@@ -793,12 +834,15 @@ func connector(name string) (platform.Source, bool) {
 type lockedJSON struct {
 	mu  sync.Mutex
 	enc *json.Encoder
+	err error
 }
 
 func (e *lockedJSON) write(v any) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	_ = e.enc.Encode(v)
+	if err := e.enc.Encode(v); err != nil {
+		e.err = err
+	}
 }
 
 func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) (result boardResult) {
@@ -1135,6 +1179,15 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			result.line += " detail_issue=" + strings.Join(issues, ",")
 		}
 	}()
+	var sample *workday.Sample
+	if opt.check != nil {
+		key := b.Tenant + "/" + b.WD + "/" + b.Site
+		if opt.samples[key] == nil {
+			opt.samples[key] = new(workday.Sample)
+		}
+		sample = opt.samples[key]
+		src = workday.Source{Sample: sample}
+	}
 	res, err := src.Fetch(ctx, opt.Client, pb)
 	if err != nil {
 		if errors.Is(err, platform.ErrDetailRead) {
@@ -1275,7 +1328,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	defer func() {
 		// A retry starts the board from its first page. Keep diagnostics from
 		// the final attempt so an interrupted detail loop cannot duplicate rows.
-		if result.retryErr != nil || !result.retryAt.IsZero() || result.failure.Reason == "challenged" || result.failure.Reason == "workday_challenge_stop" {
+		if result.retryErr != nil || !result.retryAt.IsZero() || (sample == nil && (result.failure.Reason == "challenged" || result.failure.Reason == "workday_challenge_stop")) {
 			return
 		}
 		result.emptyJDAttachment = attachments
@@ -1503,6 +1556,13 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			wantText = false
 		}
 		if wantText {
+			if sample != nil {
+				if sample.Details >= workday.SamplePages {
+					res.Truncated = true
+					break
+				}
+				sample.Details++
+			}
 			if revisit && limited && opt.beforePlaceRechecks != nil {
 				opt.beforePlaceRechecks()
 			}
@@ -1536,7 +1596,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				}
 				// A protection/rate response stops the entire board, including
 				// detail calls. It must never become a successful missing-job pass.
-				if ctx.Err() != nil || blocksBoard(err) {
+				if sample != nil || ctx.Err() != nil || blocksBoard(err) {
 					return failBoard(ctx, opt, boardID, b, err)
 				}
 				if b.Platform == platform.SuccessFactors {

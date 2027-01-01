@@ -20,7 +20,13 @@ import (
 )
 
 // Source is the Workday connector.
-type Source struct{}
+type Source struct{ Sample *Sample }
+
+// Sample counts logical pages across passes, including the facet lookup.
+// Transport retries are separately charged against the run limit.
+const SamplePages = 5
+
+type Sample struct{ Lists, Details int }
 
 type wdRequest struct {
 	Limit         int                 `json:"limit"`
@@ -30,13 +36,19 @@ type wdRequest struct {
 }
 
 // Fetch pages the tenant. It uses an India location facet when the tenant offers one.
-func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board) (platform.Result, error) {
+func (s Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board) (platform.Result, error) {
 	if !b.Valid(platform.Workday) {
 		return platform.Result{}, fmt.Errorf("invalid workday board")
 	}
 	capPages := b.PageCap
 	if capPages <= 0 {
 		capPages = 100
+	}
+	if s.Sample != nil {
+		if s.Sample.Lists >= SamplePages {
+			return platform.Result{Truncated: true}, nil
+		}
+		s.Sample.Lists++
 	}
 	endpoint := endpoint(ctx, b)
 	first, err := postPage(ctx, c, endpoint, 0, nil)
@@ -51,6 +63,12 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 		}
 		facets[facetKey] = facetIDs
 		// The unfiltered first page is not the India list. Start again with the facet.
+		if s.Sample != nil {
+			if s.Sample.Lists >= SamplePages {
+				return platform.Result{Truncated: true}, nil
+			}
+			s.Sample.Lists++
+		}
 		first, err = postPage(ctx, c, endpoint, 0, facets)
 		if err != nil {
 			return platform.Result{}, err
@@ -62,6 +80,12 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 	offset := 0
 	for n := 0; n < capPages; n++ {
 		if n > 0 {
+			if s.Sample != nil {
+				if s.Sample.Lists >= SamplePages {
+					return platform.Result{Postings: all, Truncated: true}, nil
+				}
+				s.Sample.Lists++
+			}
 			page, err = postPage(ctx, c, endpoint, offset, facets)
 			if err != nil {
 				return platform.Result{}, err
