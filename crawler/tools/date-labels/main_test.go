@@ -10,7 +10,7 @@ import (
 )
 
 func TestKnownLabels(t *testing.T) {
-	data, err := os.ReadFile("testdata/labels.jsonl")
+	data, err := os.ReadFile("testdata/labels.ndjson")
 	if err != nil {
 		t.Fatal(err)
 	}
