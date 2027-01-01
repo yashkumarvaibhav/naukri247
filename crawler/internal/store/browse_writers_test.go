@@ -48,7 +48,15 @@ func TestBrowseFortySites(t *testing.T) {
 	}
 	exec("INSERT INTO jobs.last_checked_backfill DEFAULT VALUES; ANALYZE jobs.jobs; ANALYZE jobs.job_sources")
 	durations := map[string][]time.Duration{}
-	for round, mode := range []string{"warm", "off", "on", "on", "off", "off", "on"} {
+	up, down := speedScripts(t)
+	// Keep the existing trigger-off control. Compare both installed versions
+	// with journaling enabled and rotate their positions within each triple.
+	for round, mode := range []string{"warm", "056", "on", "off", "on", "off", "056", "off", "056", "on"} {
+		if mode == "056" {
+			exec(down)
+		} else {
+			exec(up)
+		}
 		action := "ENABLE"
 		if mode == "off" {
 			action = "DISABLE"
@@ -87,13 +95,14 @@ func TestBrowseFortySites(t *testing.T) {
 			}
 		}
 		durations[mode] = append(durations[mode], time.Since(begin))
-		if mode == "on" {
+		if mode == "on" || mode == "056" {
 			requireWriterState(t, s, "SELECT count(*)=40 FROM jobs.browse_changes")
 			checkBrowseIDs(t, s)
 		}
 	}
-	for _, mode := range []string{"off", "on"} {
+	for _, mode := range []string{"off", "056", "on"} {
 		slices.Sort(durations[mode])
-		t.Logf("40 sites x 50 jobs triggers=%s median=%v samples=%v", mode, durations[mode][1], durations[mode])
+		t.Logf("40 sites x 50 jobs mode=%s median=%v samples=%v", mode, durations[mode][1], durations[mode])
 	}
+	t.Logf("057/056 median writer ratio %.3f", float64(durations["on"][1])/float64(durations["056"][1]))
 }

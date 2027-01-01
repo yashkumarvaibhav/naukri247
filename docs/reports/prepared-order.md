@@ -2,6 +2,142 @@
 
 ## Progress
 
+### 057 prepared search speed
+
+The two supplied live plans spent 32.46 ms and 9.22 ms finding the matches
+(1,003 and 991 shared blocks). Total execution took 469.64 ms and 770.40 ms
+(242,168 and 404,153 blocks). Both probed 3,771 candidates individually.
+The role scan joined 26,347 predictions to jobs and returned 1,916 **permitted**
+unsure IDs. It ran once for Java and three times for internship. Each plan
+also looked up 1,061 legacy creation voters 21 times (67,348 blocks).
+Single-client samples included a 1,191.3 ms experience outlier. The slowest
+of the three synchronized clients reached 2,145.3 ms for field.
+
+057 replaces three security-barrier views and private browse_changes
+in place. Each evaluation of browse_changes reads the journal heap once,
+then expands only the distinct affected boards and companies. No new relations,
+grants, triggers, indexes, write columns, builder changes or API flags.
+The verifier also checks barrier options. The same journal, generation,
+row-count, threshold, privilege, maintenance and change-limit checks as
+056 certify the candidate lists. Only unchanged IDs present in browse_order
+and within their inclusive India-day deadline can pass from that table.
+Changed siblings, including newly released ones, must pass published_jobs.
+Recompute the minimum visible ID and drop groups smaller than two.
+Structural edits or incomplete certification select 051. The API retains
+its existing fallback and snapshot checks.
+
+Cards and labels remain live. For unsure rows published_jobs tests
+membership in the enabled, positive-domain role set. Its candidate row
+already carries the unsure flag and passes the 054 deadline, so this
+avoids joining the role set back to jobs. The date view checks the current
+ID in hidden_tech_picks. Only eligible creation dates consult the set of
+clustered company-days.
+The vote definition, including legacy and expired votes, is unchanged.
+Account omissions, representative choice, ordering and cursors stay in
+the original query.
+
+**Actions comparison.** TestBrowseSpeed runs the rollback script and 057 in
+one rolled-back transaction on PostgreSQL 18. It checks the 41,853 jobs,
+40,209 roles, 43,081 sources, 7,612 holds, 26,308 public jobs, 3,771
+candidates and 841 groups with 2,326 visible members. It includes 1,916
+role recoveries and another 1,916 role rejections, wide descriptions and
+1,061 legacy voters across 769 dates and 99 current voters. The test sets random_page_cost to
+1.1 to model cached index probes and clears bulk-load events before the
+forced full build. The adapted comparison SQL uses empty temporary
+action and application tables in the isolated store database. It compares
+the packed 21-row window, totals, exclusions, member arrays, card facts,
+date evidence and every ordered ID against the ordinary answer on both
+versions. The separate API tests exercise real grants and user state.
+Time is one prepared execution with JSON packing. Buffers are root shared
+hits plus reads from a separate EXPLAIN ANALYZE with timing off.
+Only 057 is subject to the 60,000-block ceiling.
+
+[Store-2](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53153863497/job/164598952111)
+passed all eleven comparisons on `fa9b92d08156377d919932cd41effde284cbb057`.
+The synthetic baseline is heavier than the live plans by 16% for Java
+and 9% for internship. CI checks that the old jobs_pkey loop counts
+cover at least 21 × 1,061 legacy lookups plus one or three sets of
+26,347 role lookups respectively. Observed loops fell from 56,233 to
+63 for Java and from 108,927 to 64 for internship. These are fixture
+measurements only. Live latency alone and with three clients remains open.
+
+| Search | 056 blocks | 056 ms | 057 blocks | 057 ms |
+|---|---:|---:|---:|---:|
+| none | 440,333 | 248.35 | 13,697 | 76.78 |
+| one word | 280,998 | 155.57 | 8,831 | 45.88 |
+| two words | 280,999 | 157.14 | 8,832 | 46.83 |
+| three words | 281,000 | 159.39 | 8,833 | 52.33 |
+| no match | 191,026 | 113.40 | 7,773 | 46.59 |
+| field | 281,000 | 158.77 | 8,833 | 46.92 |
+| fresher | 440,345 | 240.01 | 13,709 | 64.52 |
+| experience | 440,333 | 246.23 | 13,697 | 74.49 |
+| type | 440,334 | 238.13 | 9,462 | 57.21 |
+| field+fresher+type | 440,337 | 236.36 | 9,463 | 60.41 |
+| word+field+fresher | 440,345 | 235.40 | 13,709 | 62.35 |
+
+With both versions journaling, the median of three batches of 40 concurrent
+sites × 50 jobs was 3.797 s on 056 and 3.696 s on 057 (ratio 0.974,
+limit 1.10). The ranges overlap. Each site edits a title and advances all
+confirmations across midnight. These timings exclude preparation.
+
+All seven [crawler checks](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53153863497)
+passed. Only the benchmark changed after the installation code at
+`abc4573ddcda0a1afc4800516d9d515e137c7caa`, which passed
+[crawler](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53149234208),
+[ops](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53149234189)
+and [API](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53149234383).
+[Core](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53149234383/job/164584573058)
+passed 416 tests with zero skips. The 100,000-job fixture with 2,000
+pending edits took 461.42, 506.67, 432.90, 448.10, 408.39 and 443.63 ms
+in the six-search order below. Builds and tests ran only in Actions.
+Used `gh run watch <run-id> --interval 60 --exit-status` for each run,
+retrieved the job logs and checked `git diff --check 4aac3820`.
+
+The [test-only push](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53145602397)
+was superseded. On `68f778ce1fcce8dadd33d35d4cd48ed28a23d984`,
+[store-1](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53146130178/job/164574722158)
+and [samples](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53146130178/job/164574722475)
+found that using correlated EXISTS for both views caused 22,900 index
+lookups on ordinary counts. Store-1 measured 169.178 ms with roles
+off against 162.330 ms allowed. The hashable card predicate fixed this.
+[Store-2](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53146130178/job/164574721857)
+also reported a short moderation reason and a standalone fixture SQL
+writer. The fixture now takes the writer lock in test code and supplies a
+valid reason. The initial one-day distribution understated the old cost
+(139,138 Java and 161,331 internship buffers).
+[API core](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53146983379/job/164579302640)
+on `8c132429e802caa193028491aef3dba08ddb49b5` measured 861.89, 801.82
+and 804.64 ms against the separate 800 ms pending-edit budget. This
+motivated the journal change. The baseline fixture also now spreads
+legacy voters across the heap instead of using consecutive low IDs.
+
+**Installation from 056.** Keep API 19e716f4 and crawler 4aac3820.
+Use the existing authenticated connections from the repository root.
+Run the first command as jobs owner and the second as the website login.
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -1 -f crawler/internal/store/migrations/057_prepared_speed.sql
+psql -X -v ON_ERROR_STOP=1 -f api/verify-publication-role.sql
+```
+
+The version marker commits with the views. The two-second lock timeout
+aborts a busy install. Retry the whole file in a quieter window.
+A generation mismatch sends reads to the ordinary path. As crawler run
+`naukri247 prepare-browse` and require `browse prepared=true`. As API run
+`SELECT complete,live_regroup FROM jobs.published_browse_status` and require
+true,false for measurement. Repeat preparation if a concurrent structural
+change intervened. Run the eleven release comparisons alone and with three
+synchronized clients. No live connection or deployment was used here.
+
+**Return to 056.** Keep the 056 crawler as the migration runner so 057
+will stay removed. Before any later migration, as jobs owner run
+`psql -X -v ON_ERROR_STOP=1 -1 -f ops/rollback-057.sql`. This restores
+040 cards, 048 dates with 054 open_jobs, and 056 opening membership and
+journal expansion. It removes only marker 057. Repeat the verifier, preparation, status and
+comparison steps above. No truncation, journal clearing or grant changes.
+TestBrowseSpeedRollback exercises a blocked install, rollback, reinstallation,
+repeat application, date expiry and moderation before refresh.
+
 ### Joined with 19e716f4
 
 Merge `1e555261021f18df27f6199c8b30dbe8afda50e3` joined `ee032350` and `19e716f4`.

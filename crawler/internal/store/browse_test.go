@@ -61,7 +61,8 @@ const browseClock = `
 		BEGIN
 			FOREACH v IN ARRAY ARRAY['jobs.open_jobs'::regclass,'jobs.publication_candidates'::regclass,
 				'jobs.hidden_tech_picks'::regclass,'jobs.published_job_dates'::regclass,
-				'jobs.browse_changes'::regclass,'jobs.published_browse_status'::regclass,'jobs.published_browse_order'::regclass] LOOP
+				'jobs.browse_changes'::regclass,'jobs.published_browse_status'::regclass,'jobs.published_browse_order'::regclass,
+				'jobs.published_browse_openings'::regclass] LOOP
 				EXECUTE format('CREATE OR REPLACE VIEW %s AS %s',v,
 					replace(pg_get_viewdef(v),'statement_timestamp()', 'current_setting(''test.as_of'')::timestamptz'));
 			END LOOP;
@@ -171,6 +172,8 @@ func TestBrowseMidnight(t *testing.T) {
 		SET LOCAL TIME ZONE 'America/Los_Angeles';
 		SET LOCAL test.as_of='2030-01-14 18:29:59.999999Z';
 `+browseClock+`
+		UPDATE jobs.jobs SET title='Identical',description='body',description_hash=sha256('body'::bytea),
+			locations='{Pune}';
 		UPDATE jobs.jobs SET apply_by='2030-01-14' WHERE id=1;
 		INSERT INTO jobs.last_checked_backfill DEFAULT VALUES;
 		UPDATE jobs.job_sources SET last_seen_at=CASE WHEN job_id IN (2,4) THEN '2030-01-07 10:00Z'::timestamptz
@@ -191,7 +194,9 @@ func TestBrowseMidnight(t *testing.T) {
 		var ok bool
 		err = tx.QueryRow(ctx, `SELECT (SELECT complete FROM jobs.published_browse_status)
 			AND ARRAY(SELECT id FROM jobs.published_browse_order ORDER BY id)
-				=ARRAY(SELECT id FROM jobs.published_jobs ORDER BY id)`).Scan(&ok)
+				=ARRAY(SELECT id FROM jobs.published_jobs ORDER BY id)
+			AND ARRAY(SELECT unnest(members) AS m FROM jobs.published_browse_openings ORDER BY m)
+				=ARRAY(SELECT unnest(members) AS m FROM jobs.published_openings ORDER BY m)`).Scan(&ok)
 		if err != nil || !ok {
 			t.Fatalf("%s: midnight visibility mismatch %v", step, err)
 		}

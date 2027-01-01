@@ -161,11 +161,15 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   on the statement's India day. Replace affected IDs and creation peers from current
   publication in the request until refreshed. Both MA-6 modes use the same keys.
   Read actual page facts, confirmations and LJ-15 membership in the page statement.
-  Recheck visibility of private candidate IDs or read 051 on a structural change.
+  With 057, use unexpired prepared IDs for unchanged candidates only. Intersect
+  the journal with candidate IDs and check those changes against current publication.
+  Read 051 on a structural change or when preparation cannot certify membership.
   Never store account choices in this projection.
   See [inputs and rollback](reports/prepared-order.md). Set `NAUKRI247_PREPARED_ORDER=off`
   and restart to disable. Target less than 800 ms per prepared search including
-  count in the 100,000-job Actions fixture and 500 ms on the live catalogue.
+  count in the 100,000-job Actions fixture. On the live catalogue target under
+  500 ms alone and under 1,500 ms each with three simultaneous searches. In CI
+  require at most 60,000 shared blocks per prepared search in the 41,853-job fixture.
   If disabled, unavailable, incomplete or over the change limit, use the existing query with
   the MA-6 ready switch, installation, grants and completeness check. The ready
   projection excludes past apply-by dates and can normalize years to unknown. Use LJ-2
