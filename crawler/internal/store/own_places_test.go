@@ -15,6 +15,9 @@ func TestOwnPlaces(t *testing.T) {
 		"Location & Engagement\nChennai, India (offshore). Full-time.":          "Chennai",
 		"This position is located in Gurgaon. Build APIs.":                      "Gurugram",
 		"This role is based in Bangalore.\nJob Location: Bengaluru":             "Bengaluru",
+		"Job Location:\nPune and Chennai.":                                      "Chennai,Pune",
+		"This position requires you to work from Bombay.":                       "Mumbai",
+		"Location & Engagement: Hyderabad, India (offshore). Full-time.":        "Hyderabad",
 		"Job Location:\nSalem, Tamil Nadu":                                      "Salem",
 	} {
 		for _, p.Plain = range []string{body, strings.ReplaceAll(body, "\n", " ")} {
@@ -35,6 +38,12 @@ func TestOwnPlaces(t *testing.T) {
 		}
 	}
 	for _, body := range []string{
+		"Location: Mumbai or India", "Location: Mumbai / Karnataka", "Location: Mumbai and Maharashtra",
+		"Location: Mumbai\nChennai", "Location: Mumbai\nLondon", "Location: Mumbai\n/ Atlantis",
+		"Location: Pune. Or remote.", "Location: Pune. Or Dubai.", "Location: Pune. Or Atlantis.",
+		"Indore ITPL, Mumbai – Atlantis 3 years Apply", "Indore ITPL, Mumbai – Unknown 3 years Apply", "Indore ITPL, Mumbai – TBD 3 years Apply",
+		"Location: Pune. Location: Mumbai Apply now", "Work location: Goa or Pune", "Current city: Pune",
+
 		"India, in office", "Location: Karnataka", "Location: India", "Location: Goa", "Location: Salem", "Location: Salem, Kerala", "Location: Thane",
 		"Location: Mumbai, Unknown", "Location: Pune | TBD", "Location: Pune / Somewhere",
 		"Location: Pune | Dubai", "Location: Mumbai / London", "Location: Pune, Canada",

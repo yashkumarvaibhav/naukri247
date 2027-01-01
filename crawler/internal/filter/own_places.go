@@ -8,9 +8,9 @@ import (
 const ownYears = `[0-9]{1,2}(?: *[-–—] *[0-9]{1,2})? *\+? *(?:years?|yrs?)\b`
 
 var (
-	ownContinuation = rx(`(?i)\n *(?:[/|,&;]|(?:or|and)\b)`)
+	ownContinuation = rx(`(?i)(?:\n *(?:[/|,&;]|(?:or|and)\b)|[.!?] +or\b)`)
 	ownStop         = rx(`(?i)\b(?:apply(?: now| here| for this (?:role|position|job))?|application form|your details|personal details|full name|first name|upload (?:your )?(?:resume|cv)|contact(?: us)?|address|headquarters?|hq|head office|corporate office|registered office|office locations?|company (?:details|profile|locations?)|our (?:locations|offices)|office (?:directory|locations?)|branch offices?|(?:related|similar|other|more|next) (?:roles?|positions?|openings?|jobs?)|other vacancies|current openings|more opportunities|about us|about the company)\b`)
-	ownRisk         = rx(`(?i)\b(?:clients?|customers?|travel|business trips?|interviews?|offices|office directory|venue|preferences?|preferred|preferably|candidate|relocation|training|campus|current location|office address|anywhere|work from anywhere|wfa|tbd|unknown|unspecified|overseas|abroad)\b`)
+	ownRisk         = rx(`(?i)\b(?:clients?|customers?|travel|business trips?|interviews?|offices|office directory|venue|preferences?|preferred|preferably|candidate|relocation|training|campus|current (?:location|city)|previous (?:location|city)|home (?:location|city)|office address|anywhere|work from anywhere|wfa|tbd|unknown|unspecified|overseas|abroad)\b`)
 	ownLabel        = rx(`(?i)\b(?:location (?:&|and) engagement|` + locationLabel + `|(?:this|the) (?:position|job|role) (?:is|will be) (?:located (?:in|at)|based (?:in|out of|at)|stationed in|in|at)|you will be based (?:in|out of)|(?:this|the) (?:role|position|job) requires you to work (?:in|from)|(?:role|job|position) based (?:in|out of))\b(?: *[:=–—-] *| (?:is|will be) |[ \n]+|$)`)
 	ownEnd          = rx(`(?i)[.!?\n]|\b(?:experience|requirements|responsibilities|skills|salary|job description|employment type|job type|full[ -]time|part[ -]time|apply|\d+ *years?)\b`)
 	ownType         = rx(`(?i)\b(?:full|part)[ -]time +(.{1,140}?) +\| *india +apply\b`)
@@ -63,7 +63,7 @@ func ownBlock(title, text string) ([]string, string) {
 	text = strings.TrimSpace(strings.Join(lines, "\n"))
 	flat := strings.Join(strings.Fields(text), " ")
 	low := strings.ToLower(flat)
-	if ownContinuation.MatchString(text) || otherJobs.MatchString(low) || cityRemote.MatchString(low) || strings.Count(low, "job description:") > 1 {
+	if ownContinuation.MatchString(flat) || ownContinuation.MatchString(text) || otherJobs.MatchString(low) || cityRemote.MatchString(low) || strings.Count(low, "job description:") > 1 {
 		return nil, "unclear"
 	}
 	// Retain the first Apply as a closing delimiter, never the next card.
@@ -103,6 +103,13 @@ func ownBlock(title, text string) ([]string, string) {
 		}
 		value := strings.TrimSpace(text[m[1]:end])
 		if at := ownEnd.FindStringIndex(value); at != nil {
+			if value[at[0]] == '\n' {
+				next, _, _ := strings.Cut(strings.TrimSpace(value[at[1]:]), "\n")
+				next = strings.ToLower(next)
+				if city, _ := placePrefix(next); city != "" || hasForeignPlace(next) || len(findCountries(next)) > 0 {
+					return nil, "unclear"
+				}
+			}
 			value = value[:at[0]]
 		}
 		if why := add(strings.TrimSpace(value), false, false); why != "" {
@@ -148,14 +155,20 @@ func ownList(value string, area, sites bool) ([]string, string) {
 		return nil, "foreign"
 	}
 	value = ownMode.ReplaceAllString(value, "")
-	parts := citySeparator.Split(value, -1)
-	if sites {
-		parts = strings.Split(value, ",")
+	// State and country suffixes may qualify a city after a comma.
+	// Across a slash or "or" they are unresolved worksite alternatives.
+	parts := strings.Split(value, ",")
+	var separators [][]int
+	if !sites {
+		value = strings.ToLower(value)
+		parts = citySeparator.Split(value, -1)
+		separators = citySeparator.FindAllStringIndex(value, -1)
 	}
 	if len(parts) > 24 {
 		return nil, "unclear"
 	}
 	var names []string
+	var uncertain, anchored []string
 	for i, part := range parts {
 		part = strings.TrimSpace(part)
 		if sites {
@@ -164,12 +177,22 @@ func ownList(value string, area, sites bool) ([]string, string) {
 				if otherCity(tail, nil) || notArea.MatchString(tail) {
 					return nil, "unclear"
 				}
+				// An unfamiliar dash suffix alone could be another city.
+				// Require a second site in that city with an area marker.
+				base := exactCity(strings.ToLower(m[1]))
+				if strings.ContainsAny(tail, "-–—") {
+					if ownArea.MatchString(strings.TrimLeft(tail, " -–—")) {
+						anchored = appendUniq(anchored, base)
+					} else {
+						uncertain = appendUniq(uncertain, base)
+					}
+				}
 				part = m[1]
 			}
 		}
 		key := strings.ToLower(part)
 		if key == "india" || IndiaStateName(key) && exactCity(key) == "" {
-			if sites || len(parts) > 1 && len(names) == 0 {
+			if sites || len(parts) > 1 && (i == 0 || strings.TrimSpace(value[separators[i-1][0]:separators[i-1][1]]) != ",") {
 				return nil, "unclear"
 			}
 			continue
@@ -191,6 +214,11 @@ func ownList(value string, area, sites bool) ([]string, string) {
 			return nil, "unclear"
 		}
 		names = appendUniq(names, city)
+	}
+	for _, city := range uncertain {
+		if !slices.Contains(anchored, city) {
+			return nil, "unclear"
+		}
 	}
 	if len(names) > 20 {
 		return nil, "unclear"

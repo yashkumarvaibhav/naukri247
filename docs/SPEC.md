@@ -1093,6 +1093,11 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   identity or work-mode evidence. A source city displaces any inference. Preserve country
   codes and the unknown-location flag. Preview stored published gaps with
   `naukri247 backfill-cities` and fill them once with `--apply` after release approval.
+  For accepted `careerpage` gaps, compare the selected card, role location fields,
+  explicit position statements and title. Require complete, agreeing sets. Stop at
+  applications, adjacent openings and unrelated sections. Never infer from a URL.
+  Use the same rules for saved text attributable to one own-page source. Card-only
+  clues require a list read. See [examples and refresh limits](reports/places-own-pages.md).
   **Place scope (rules v8).** Evaluate each listed place independently, including `/;|`
   alternatives inside one combined place field. **A label beside an address** adds an
   eligible place when it pairs India with a known Indian city in either order (including

@@ -5,6 +5,8 @@ the code is and which tests prove it. Auditors check it against the code._
 
 CR-1 · [Page encoding](reports/page-encoding.md) · `jobtext.Decode`, `crawl.toStore`, `careerpage` · `TestJobResponseEncoding`, `TestStoreTextEncoding`, `TestCountryMenuBesideShortRoles`.
 
+CR-5 · [Own-page display cities](reports/places-own-pages.md) · `filter/own_places.go`, `crawl/convert.go`, `store/{apply,city_text,city_backfill}.go` · `TestOwnPlaces`, `TestSelectedCardAfterDetail`, `TestOwnCardIsDisplayOnly`, `TestOwnCardRefresh`.
+
 ## Closed marks · 2027-01-01
 
 CR-9, EX-30, EX-33 and 02c-6 · `careerpage`, `extract`, `crawl`, `store`, `zohorecruit`.
