@@ -88,3 +88,10 @@ func PhenomCityText(title, text string) ([]string, string) {
 	}
 	return want, "text"
 }
+
+// PhenomPlaceReview is a screen, never a source of new cities. A title
+// area may warrant review even if it has no standalone city alias.
+func PhenomPlaceReview(title, text string, cities []string) bool {
+	title = strings.ToLower(title)
+	return len(title) > 512 || len(text) > 200000 || strings.Contains(title, "chembur") || otherCity(title, cities) || otherCity(strings.ToLower(text), cities)
+}

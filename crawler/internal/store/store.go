@@ -109,8 +109,9 @@ func (s *Store) callHook(ctx context.Context, snaps []Snapshot) error {
 
 // Posting is a filtered job ready to store.
 type Posting struct {
-	DateFact                *platform.DateFact `json:"date_fact,omitempty"`
-	Republication           bool               `json:"-"`
+	Evidence                platform.DetailEvidence `json:"-"`
+	DateFact                *platform.DateFact      `json:"date_fact,omitempty"`
+	Republication           bool                    `json:"-"`
 	SourceJobID             string
 	ListSignature           string `json:"-"`
 	RequisitionID           string

@@ -100,6 +100,7 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 		}
 	}
 	return store.Posting{
+		Evidence:          p.Evidence,
 		SourceJobID:       p.SourceJobID,
 		RequisitionID:     p.RequisitionID,
 		Title:             normalize.Title(p.Title),

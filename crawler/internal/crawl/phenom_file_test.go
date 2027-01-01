@@ -11,7 +11,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
 )
 
 func TestPhenomFileEvidence(t *testing.T) {
@@ -43,5 +45,35 @@ func TestPhenomFileEvidence(t *testing.T) {
 	}
 	if row.SourceJobID != "J1" || row.RequisitionID != "R1" || row.Title != "Software Engineer" || len(row.Locations) != 0 || !slices.Equal(row.DisplayLocations, []string{"Bengaluru"}) || row.DisplayOrigin != "text" || row.SeedCompany != "NTT DATA" || row.HiringOrganization != "Niveus" || row.CompanyName != "Niveus" || row.EmployerReview != "hold" {
 		t.Errorf("file evidence %+v", row)
+	}
+}
+
+func TestPhenomReviewOnly(t *testing.T) {
+	b := seed.Board{Platform: "phenom", Company: "NTT DATA"}
+	for _, tc := range []struct{ seed, name, company, want string }{
+		{"NTT DATA", "Niveus", "Niveus", "hold"},
+		{"NTT DATA", "NTTD Info Pro Ser Pte Ltd", "", "hold"},
+		{"NTT DATA", "NTT DATA", "Other", "hold"},
+		{"NTT DATA", "", "NTT DATA", "unresolved"},
+		{"United Airlines", "UNITED AIRLINES", "", "match"},
+	} {
+		b.Company = tc.seed
+		p := store.Posting{Evidence: platform.DetailEvidence{HiringOrganization: tc.name, CompanyName: tc.company, Localities: []string{"Bengaluru / Mumbai"}}, Locations: []string{"Bengaluru", "Mumbai"}, HasPlain: true, Plain: "Develop systems."}
+		row := fileEvidence(b, p)
+		if row.EmployerReview != tc.want || row.SeedCompany != tc.seed || !slices.Equal(row.DisplayLocations, p.Locations) || row.DisplayOrigin != "source" {
+			t.Fatal(row)
+		}
+	}
+	for _, p := range []store.Posting{
+		{Locations: []string{"Mangaluru"}, Evidence: platform.DetailEvidence{Localities: []string{"Udupi / Mangalore"}}, Plain: "Build systems."},
+		{Locations: []string{"Mumbai"}, Plain: "Work at the Mangalore office."},
+		{Title: "Developer - Chembur", Plain: "Location: Nashik, India"},
+	} {
+		p.HasPlain = true
+		p.CountryCodes = []string{"IN"}
+		row := fileEvidence(b, p)
+		if !row.LocationReview || len(p.Locations) > 0 && !slices.Equal(row.DisplayLocations, p.Locations) {
+			t.Fatal(row)
+		}
 	}
 }
