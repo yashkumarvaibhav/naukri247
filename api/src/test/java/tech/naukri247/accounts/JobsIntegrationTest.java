@@ -1481,6 +1481,51 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void browseCountsOneFinalOutcomeAndChangingFilters() throws Exception {
+    var plain = new Jobs(a, dataSource, reader);
+    var words = Jobs.query("Quartz", "software_it", null, null, null, null, null, null, null);
+    var other = Jobs.query("revised", null, null, null, null, null, List.of("contract"), null, null);
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement()) {
+      try {
+        seedBrowse(c, 30);
+        matchingRead.configureReady("off");
+        s.execute("SELECT jobs.prepare_browse()");
+        var before = jobs.browseCounts();
+        assertEquals(plain.list(userId, words), jobs.list(userId, words));
+        s.executeUpdate(
+            "UPDATE jobs.jobs SET title='Revised',job_type='contract' WHERE id=300010");
+        assertEquals(plain.list(userId, words), jobs.list(userId, words));
+        assertEquals(plain.list(userId, other), jobs.list(userId, other));
+        assertEquals(1, plain.list(userId, other).total());
+        s.execute("DELETE FROM jobs.browse_state");
+        assertEquals(plain.list(userId, other), jobs.list(userId, other));
+        matchingRead.configureReady("on");
+        s.execute("UPDATE jobs.matching_state SET complete=true");
+        try (var reads = SqlGate.counter("FROM jobs.published_ready_matching_jobs")) {
+          assertEquals(1, jobs.list(userId, other).total());
+          assertEquals(1, reads.seen());
+        }
+        s.execute("REVOKE SELECT ON jobs.published_jobs FROM naukri247_api");
+        try {
+          assertThrows(DataAccessException.class, () -> jobs.list(userId, other));
+        } finally {
+          s.execute("GRANT SELECT ON jobs.published_jobs TO naukri247_api");
+        }
+        var after = jobs.browseCounts();
+        assertEquals(3, after.prepared() - before.prepared());
+        assertEquals(2, after.regroup() - before.regroup());
+        assertEquals(1, after.ready() - before.ready());
+        assertEquals(1, after.ordinary() - before.ordinary());
+        assertEquals(1, after.errors() - before.errors());
+      } finally {
+        matchingRead.configureReady("off");
+        clearBrowse(c);
+      }
+    }
+  }
+
+  @Test
   void failedOpeningReadKeepsSnapshotAndArguments() throws Exception {
     var plain = new Jobs(a, dataSource, reader);
     var query = Jobs.query("Quartz 50%_!", "software_it", null, null, null, null, null, null, null);
@@ -1508,6 +1553,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
               """);
           try (var gate = SqlGate.after("attrelid=to_regclass('jobs.published_openings')");
               var attempts = SqlGate.counter("AS family,unnest(members)")) {
+            var before = service.browseCounts();
             var result = pool.submit(() -> service.list(userId, query));
             gate.await(result);
             s.executeUpdate("UPDATE jobs.jobs SET title='Later' WHERE id=300010");
@@ -1516,6 +1562,11 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
             assertEquals(2, page.total());
             assertEquals(2, page.openingTotal());
             assertEquals(1, attempts.seen());
+            var after = service.browseCounts();
+            assertEquals(before.errors(), after.errors());
+            assertEquals(before.regroup(), after.regroup());
+            assertEquals(1, after.individual() - before.individual());
+            assertEquals(service == plain ? 0 : 1, after.prepared() - before.prepared());
           } finally {
             s.execute("CREATE OR REPLACE VIEW jobs.published_openings AS " + original);
           }
