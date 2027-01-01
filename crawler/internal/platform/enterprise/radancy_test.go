@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
@@ -159,5 +160,60 @@ func TestJobPostingStringControls(t *testing.T) {
 				t.Fatalf("accepted=%v description=%q", ok, p.DescriptionHTML)
 			}
 		})
+	}
+}
+
+func TestRadancyShownDay(t *testing.T) {
+	for _, host := range []string{"careers.synopsys.com", "careers.unitedhealthgroup.com", "careers.cargill.com"} {
+		b := platform.Board{Token: host, Site: "en/77"}
+		page, _, err := radancyPage(b, radPage(1, 1, radCard), 1)
+		if err != nil || len(page.rows) != 1 {
+			t.Fatal(host, err)
+		}
+		legacy := page.rows[0]
+		legacy.ListSignature = ""
+		sign(&legacy, "")
+		if legacy.ListSignature == page.rows[0].ListSignature {
+			t.Fatal("old card would skip detail", host)
+		}
+		label := "Date posted"
+		if host == "careers.unitedhealthgroup.com" {
+			label += ":"
+		}
+		for _, tc := range []struct{ schema, shown, want string }{
+			{"2026-12-16", "12/15/2026", "2026-12-15"},
+			{"2026-12-30", "12/29/2026", "2026-12-29"},
+			{"2026-12-02", "12/01/2026", "2026-12-01"},
+			{"2026-10-22T23:59:59Z", "10/22/2026", "2026-10-22"},
+			{"2026-10-23T00:00:00Z", "10/22/2026", "2026-10-22"},
+			{"2026-10-22T23:59:59+05:30", "10/22/2026", "2026-10-22"},
+			{"2026-10-23T00:00:00+05:30", "10/23/2026", "2026-10-23"},
+			{"2026-10-22T23:59:59-07:00", "10/22/2026", "2026-10-22"},
+			{"2026-10-23T00:00:00-07:00", "10/23/2026", "2026-10-23"},
+		} {
+			p := page.rows[0]
+			err := radancyDetail(b, &p, func(string, []byte) ([]byte, error) {
+				span := fmt.Sprintf(`<span class="job-date job-info"><b>%s</b> %s</span>`, label, tc.shown)
+				return []byte(span + span + `<script type="application/ld+json">{"@type":"JobPosting","title":"Developer","datePosted":"` + tc.schema + `"}</script>`), nil
+			})
+			f := p.ResolveDate(time.Time{})
+			if err != nil || f == nil || f.Date != tc.want || f.Precision != "day" || f.Source != "radancy.jobDate" || p.PostedAt == nil || p.PostedAt.Format(time.RFC3339) != tc.want+"T00:00:00Z" {
+				t.Fatalf("%s %v: %+v %v", host, tc, f, err)
+			}
+		}
+	}
+}
+
+func TestRadancyShownDayFallback(t *testing.T) {
+	b := platform.Board{Token: "careers.synopsys.com", Site: "77"}
+	const prefix = `<span class="job-date job-info"><b>Date posted</b> `
+	for _, body := range []string{"", prefix + "02/30/2026</span>", prefix + "10/22/2026</span>" + prefix + "10/21/2026</span>", "<p>Date posted 10/21/2026</p>"} {
+		p := platform.Posting{SourceJobID: "91", ApplyURL: "https://" + b.Token + "/job/pune/developer/77/91"}
+		err := radancyDetail(b, &p, func(string, []byte) ([]byte, error) {
+			return []byte(body + `<script type="application/ld+json">{"@type":"JobPosting","title":"Developer","datePosted":"2026-10-23"}</script>`), nil
+		})
+		if err != nil || p.PostedAt == nil || p.PostedAt.Format(time.DateOnly) != "2026-10-23" {
+			t.Fatal(body, err, p)
+		}
 	}
 }

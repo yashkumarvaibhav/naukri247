@@ -186,11 +186,11 @@ test("the owner dashboard fits both themes at the project width", async ({ page,
     }
     const lock = page.getByRole("button", { name: "Lock now", exact: true });
     const sessionPath = "/api/admin/session";
-    for (const failure of ["415", "network"]) {
+    for (const failure of ["415", "204", "network"]) {
       await test.step("Lock now keeps admin open on " + failure + " failure", async () => {
         await page.route(sessionPath, route => failure === "415"
           ? route.fulfill({ status: 415, json: { code: "json_required" } })
-          : route.abort(), { times: 1 });
+          : failure === "204" ? route.fulfill({ status: 204 }) : route.abort(), { times: 1 });
         await lock.click();
         await expect(page.locator("[data-lock-error]")).toHaveText("Admin mode is still open. Try again, or sign out.");
         await expect(page.locator("[data-lock-error]")).toBeVisible();
@@ -209,6 +209,7 @@ test("the owner dashboard fits both themes at the project width", async ({ page,
           && new URL(response.url()).pathname === sessionPath),
         lock.click(),
       ]);
+      expect(answer.request().headers()["content-type"]).toBe("application/json");
       expect(answer.status()).toBe(200);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Unlock admin mode");
       // Replay the original cookie to distinguish revocation from browser-only deletion.

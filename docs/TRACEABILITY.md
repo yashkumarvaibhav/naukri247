@@ -2559,3 +2559,4 @@ See [crawl database load](reports/crawl-db-load.md).
 U-13, CR-5, EX-A2 · Employer place lines and checked towns · migration 059, filter/WidePlace, TestWideRefresh, TestBrowseSpeed, panel-interaction.spec.ts · [report](reports/wide-places.md)
 
 - **AS / AU · 2027-01-02** — Lock now success, revocation and retry on failure in `web/browser/admin-dashboard.spec.ts`. See [last small fixes](reports/last-small-fixes.md).
+- **CR-3 · 2027-01-02** — Radancy label and stored day repair in TestRadancyShownDay, TestRadancyShownDayFallback and TestRadancyRereadCorrectsOnlyEarlier. See [last small fixes](reports/last-small-fixes.md).
