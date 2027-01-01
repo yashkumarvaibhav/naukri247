@@ -38,6 +38,7 @@ func TestRepositoryCompanyDisplayNames(t *testing.T) {
 	// unrelated board's slug. Each exception must be an actual brand spelling.
 	lowercaseBrands := map[string]string{
 		"10decoders.keka.com":                "10decoders",
+		"e6data.com":                         "e6data",
 		"iamneo.keka.com":                    "iamneo",
 		"iion.keka.com":                      "iion",
 		"job-boards.greenhouse.io/66degrees": "66degrees",
