@@ -467,9 +467,65 @@ public class Jobs {
             seen.stream().mapToLong(Long::longValue).toArray()));
   }
 
+  private enum OrderPath {
+    PREPARED,
+    READY,
+    ORDINARY
+  }
+
+  private record BrowseResult(
+      ListPage page, OrderPath path, boolean regroup, boolean individual) {}
+
+  record BrowseCounts(
+      long prepared, long ready, long ordinary, long errors, long regroup, long individual) {}
+
+  private final UUID browseInstance = UUID.randomUUID();
+  private long preparedLists, readyLists, ordinaryLists, failedLists, regroups, individualLists;
+
+  synchronized BrowseCounts browseCounts() {
+    return new BrowseCounts(
+        preparedLists, readyLists, ordinaryLists, failedLists, regroups, individualLists);
+  }
+
+  private synchronized void recordBrowse(BrowseResult result) {
+    if (result == null) {
+      failedLists++;
+      return;
+    }
+    switch (result.path()) {
+      case PREPARED -> preparedLists++;
+      case READY -> readyLists++;
+      case ORDINARY -> ordinaryLists++;
+    }
+    if (result.regroup()) regroups++;
+    if (result.individual()) individualLists++;
+  }
+
+  @org.springframework.scheduling.annotation.Scheduled(fixedDelayString = "PT1M")
+  void logBrowseCounts() {
+    var counts = browseCounts();
+    org.slf4j.LoggerFactory.getLogger(Jobs.class)
+        .info(
+            "browse_counts instance={} prepared={} ready={} ordinary={} errors={} regroup={}"
+                + " individual={}",
+            browseInstance,
+            counts.prepared(),
+            counts.ready(),
+            counts.ordinary(),
+            counts.errors(),
+            counts.regroup(),
+            counts.individual());
+  }
+
   ListPage list(long user, Query q) {
     admit("list:" + user, LIST_PER_MINUTE);
-    return browse.execute(status -> listSnapshot(user, q));
+    BrowseResult result = null;
+    try {
+      result = browse.execute(status -> listSnapshot(user, q));
+      return result.page();
+    } finally {
+      recordBrowse(result);
+    }
   }
 
   // Recheck missing ready IDs against open jobs only. Matching also
@@ -505,7 +561,7 @@ public class Jobs {
   private static final String TERM =
       "concat_ws(chr(10),title,company,array_to_string(locations,chr(10))) ILIKE ? ESCAPE '!'";
 
-  private ListPage listSnapshot(long user, Query q) {
+  private BrowseResult listSnapshot(long user, Query q) {
     // The public barriers and point lookups create a large expression tree. Avoid
     // compiling it for a single page. The setting expires with this transaction.
     read.execute("SET LOCAL jit = off");
@@ -578,8 +634,8 @@ public class Jobs {
                       read.queryForObject(
                           "SELECT complete FROM jobs.published_browse_status", Boolean.class)))
                     return null;
-                  return browsePage(
-                      user, q, where.toString(), new ArrayList<>(args), groups, scope, seen, true);
+                  return readPage(
+                      user, q, where.toString(), args, groups, scope, seen, OrderPath.PREPARED);
                 });
         if (page != null) return page;
       } catch (org.springframework.jdbc.BadSqlGrammarException
@@ -587,10 +643,21 @@ public class Jobs {
         // Optional 056 absent or grant not installed. Roll back just the probe.
       }
     }
-    return browsePage(user, q, where.toString(), args, groups, scope, seen, false);
+    boolean ready =
+        !where.toString().equals(" WHERE " + Tracker.visibleJob("published_jobs.id"))
+            && matching.getObject().readyForScan();
+    return readPage(
+        user,
+        q,
+        where.toString(),
+        args,
+        groups,
+        scope,
+        seen,
+        ready ? OrderPath.READY : OrderPath.ORDINARY);
   }
 
-  private ListPage browsePage(
+  private BrowseResult readPage(
       long user,
       Query q,
       String where,
@@ -598,7 +665,30 @@ public class Jobs {
       boolean groups,
       String scope,
       Set<Long> seen,
-      boolean prepared) {
+      OrderPath path) {
+    if (groups) {
+      try {
+        return optionalBrowse.execute(
+            status ->
+                browsePage(user, q, where, new ArrayList<>(args), true, scope, seen, path));
+      } catch (DataAccessException groupRead) {
+        // PostgreSQL has rolled back the failed statement to its savepoint.
+        // Retry once without membership. A failure of the list itself still escapes.
+      }
+    }
+    return browsePage(user, q, where, new ArrayList<>(args), false, scope, seen, path);
+  }
+
+  private BrowseResult browsePage(
+      long user,
+      Query q,
+      String where,
+      List<Object> args,
+      boolean groups,
+      String scope,
+      Set<Long> seen,
+      OrderPath path) {
+    boolean prepared = path == OrderPath.PREPARED;
     // The prepared branch has a private argument list. Bind literal substrings
     // after the user ID, leaving the escaped patterns intact for fallback.
     if (prepared) {
@@ -612,7 +702,7 @@ public class Jobs {
                     TERM,
                     "strpos(coalesce(search_text,lower(concat_ws(chr(10),title,company,"
                         + "array_to_string(locations,chr(10))))),(SELECT lower(?)))>0")
-            : matches(matching.getObject().readyForScan(), q, where, args);
+            : matches(path == OrderPath.READY, q, where, args);
     args.add(user);
     String membership =
         groups
@@ -661,7 +751,7 @@ public class Jobs {
           WHERE id NOT IN (SELECT id FROM omitted)
             AND id NOT IN (SELECT unnest(?::bigint[]))%s%s LIMIT %d
         )
-        SELECT total,excluded,page.*,members,job.*,evidence.*
+        SELECT total,excluded,page.*,members,job.*,evidence.*%s
         FROM (SELECT count(*) AS total,(SELECT count(*) FROM omitted) AS excluded FROM matches) counts
         LEFT JOIN (
           page LEFT JOIN families ON members[1]=page.id
@@ -675,6 +765,9 @@ public class Jobs {
                 keyset,
                 order,
                 PAGE + 1,
+                prepared && groups
+                    ? ",(SELECT live_regroup FROM jobs.published_browse_status) AS live_regroup"
+                    : "",
                 cards,
                 prepared ? " WHERE (SELECT complete FROM jobs.published_browse_status)" : "",
                 order);
@@ -685,6 +778,7 @@ public class Jobs {
           var siblings = new HashMap<Long, List<Long>>();
           // Even an empty page has a counts row. Recheck availability in the page statement.
           if (!rs.next()) return null;
+          boolean regroup = prepared && groups && rs.getBoolean("live_regroup");
           long total, excluded;
           do {
             total = rs.getLong("total");
@@ -695,7 +789,8 @@ public class Jobs {
             if (members != null)
               siblings.put(rs.getLong("id"), List.of((Long[]) members.getArray()));
           } while (rs.next());
-          return listPage(q, rows, total, excluded, siblings, scope, seen);
+          return new BrowseResult(
+              listPage(q, rows, total, excluded, siblings, scope, seen), path, regroup, !groups);
         },
         args.toArray());
   }
