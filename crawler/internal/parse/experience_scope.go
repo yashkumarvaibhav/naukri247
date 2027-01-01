@@ -39,27 +39,35 @@ func optionalAmount(before, after string, e Experience) bool {
 	if experienceLabel.MatchString(before) && e.Min < e.Max && !e.MaxOnly && bracketPreferred.MatchString(after) {
 		return false
 	}
-	return amountPreferred.MatchString(after) || otherOptional.MatchString(after)
+	return preferredDuration.MatchString(after) || amountPreferred.MatchString(after) || otherOptional.MatchString(after)
 }
+
+var preferredDuration = regexp.MustCompile(`(?i)^\s+of\s+(?:[\pL-]+\s+){1,5}experience\s+(?:is\s+)?preferred\b`)
+var courseDuration = regexp.MustCompile(`(?i)^\s+(?:of\s+)?(?:full[- ]time|undergraduate|postgraduate|graduate|college|university)\s+(?:course|study|education|degree)\b`)
 
 var otherOptional = regexp.MustCompile(`(?i)^[^,;:]{0,110}\b(?:desired|desirable|nice[- ]to[- ]have|good[- ]to[- ]have|bonus|a plus|not (?:required|necessary))\b`)
 
 func nonApplicant(before, after string) bool {
-	return companyClaim.MatchString(before) || claimSubject.MatchString(before) || claimTail.MatchString(after)
+	return courseDuration.MatchString(after) || companyClaim.MatchString(before) || claimSubject.MatchString(before) || claimTail.MatchString(after)
 }
 
 // These labels carry their own unit. Accept a bare value only when it
 // fills the whole field, never a number embedded in the following prose.
 var (
+	levelBand           = regexp.MustCompile(`(?i)^experience level\s+\d{1,2}\s*[-–—]\s*\d{1,2}\s*(?:years?|yrs?)$`)
+	shortLimit          = regexp.MustCompile(`(?i)^\s*(min|max)\.?\s+exp\.?\s*[:–-]?\s*$`)
+	rangeLabel          = regexp.MustCompile(`(?i)\bmin(?:imum)?\s*[-–—/]\s*max(?:imum)?\s+experience\s*[:–-]?\s*$`)
+	independentHeading  = regexp.MustCompile(`(?i)^(?:experience (?:criteria|(?:&|and) education)|qualifications? (?:&|and) (?:years of experience|requirements)|requirements (?:&|and) skills)\s*:?$`)
+	fieldValue          = regexp.MustCompile(`(?i)^\d{1,2}(?:\s*\+|\s*(?:[-–—]|to)\s*\d{1,2})?(?:\s*(?:years?|yrs?))?$`)
 	yearsField          = regexp.MustCompile(`(?i)^experience[ \t]*\(years?\)[ \t]*:?[ \t]*`)
-	fieldValue          = regexp.MustCompile(`(?i)^\d{1,2}(?:\s*\+|\s*(?:[-–—]|to)\s*\d{1,2})?$`)
+	bareYears           = regexp.MustCompile(`(?i)^\d{1,2}(?:\s*\+|\s*(?:[-–—]|to)\s*\d{1,2})?$`)
 	wrappedBand         = regexp.MustCompile(`(?i)(\b\d{1,2}[ \t]*(?:[-–—]|to)[ \t]*\d{1,2})[ \t]*\n[ \t]*(years?|yrs?)\b`)
 	localPreference     = regexp.MustCompile(`(?i)^preferred (?:locations?|cities|city|tools?|technolog(?:y|ies))\b`)
 	preferenceObject    = regexp.MustCompile(`(?i)^[ \t]*(?:in|with|for|using)\b`)
-	applicantSubject    = regexp.MustCompile(`(?i)\b(?:candidates?|applicants?|you|we (?:seek|require|need|are looking for))\b`)
-	companyClaim        = regexp.MustCompile(`(?i)\b(?:(?:firm|organization|organisation|business|enterprise|team|company) (?:has|have|brings?|boasts?)|we (?:bring|have|offer|boast)|our (?:combined )?expertise (?:of|spans?))\b`)
+	applicantSubject    = regexp.MustCompile(`(?i)\b(?:candidates?|applicants?|you)\s+(?:(?:has|have|need|needs|with|bring|brings|must have|should have)\s+)?(?:over\s+)?$`)
+	companyClaim        = regexp.MustCompile(`(?i)\bour\s*$|\b(?:(?:firm|organization|organisation|business|enterprise|team|company) (?:has|have|brings?|boasts?)|we (?:bring|have|offer|boast)|our (?:combined )?expertise (?:of|spans?))\b`)
 	experienceCodeRange = regexp.MustCompile(`(?i)[a-z_][0-9]+\s*[-–—]\s*$`)
-	gluedRequired       = regexp.MustCompile(`(?i)\brequired[0-9]{1,2}[-–—][0-9]{1,2}\s*(?:years?|yrs?)\b`)
+	gluedLabel          = regexp.MustCompile(`(?i)(\brequired|^experience)[0-9]{1,2}[-–—][0-9]{1,2}\s*(?:years?|yrs?)\b`)
 )
 
 var (
@@ -72,8 +80,8 @@ var (
 // the original clause for evidence, even when the space is missing.
 func durationMatches(clause string) [][]int {
 	matches := experienceNumber.FindAllStringSubmatchIndex(clause, -1)
-	for _, loc := range gluedRequired.FindAllStringIndex(clause, -1) {
-		start := loc[0] + len("required")
+	for _, loc := range gluedLabel.FindAllStringSubmatchIndex(clause, -1) {
+		start := loc[3]
 		for i, m := range matches {
 			if m[0] < start || m[0] >= loc[1] {
 				continue
