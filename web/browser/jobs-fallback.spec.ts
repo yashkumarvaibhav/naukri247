@@ -55,7 +55,18 @@ test("a failed jobs read after a valid session shows the saved list with updated
   expect(normalized?.status()).toBe(200);
   await expect(page.getByRole("heading", { name: "Untitled role" })).toBeVisible();
   await expect(page.locator("#job-panel .company")).toHaveText("Company not stated");
-  await expect(page.locator("[data-job-location]")).toHaveText("");
+  for (const theme of ["light", "dark"]) {
+    await context.addCookies([{ name: "naukri247_theme", value: theme, url: "http://127.0.0.1:4173/" }]);
+    for (const surface of ["page", "panel"]) {
+      await page.goto("/jobs/9023" + (surface === "page" ? "?layout=job" : "?from=%2Fjobs%3Fpage%3D2"));
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await expect(page.locator("[data-job-page]")).toHaveCount(surface === "page" ? 1 : 0);
+      const place = page.locator("#job-panel .meta[data-job-location]");
+      await expect(place).toHaveText("Location not stated");
+      await expect(place).toBeInViewport();
+      await capture(page, info, "no-place-" + surface + "-" + theme);
+    }
+  }
   await page.goto("/jobs");
   await expect(page.locator(".chip.type")).toHaveCount(0);
   await capture(page, info, "fallback-01-list");

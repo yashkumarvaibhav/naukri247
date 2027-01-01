@@ -364,7 +364,7 @@ test("older saved and applied snapshots and coverage copy", async ({ page, reque
   await page.route("**/api/tracker", async route => {
     const response = await route.fetch();
     const rows = await response.json();
-    await route.fulfill({ response, json: rows.map((entry: object) => ({ ...entry, publication: null })) });
+    await route.fulfill({ response, json: rows.map((entry: object) => ({ ...entry, location: "", publication: null })) });
   });
   for (const theme of ["light", "dark"]) {
     await page.context().addCookies([{ name: "naukri247_theme", value: theme, url: origin }]);
@@ -382,6 +382,8 @@ test("older saved and applied snapshots and coverage copy", async ({ page, reque
         await capture(page, info, "older-" + status, theme);
       }
     }
+    await context(page).locator('[aria-labelledby="tracker-lane-saved"] [data-tracker-entry]').click();
+    await expect(context(page).locator(".tracker-company")).toContainText(" · Location not stated");
     await page.goto("/coverage");
     const method = page.locator(".coverage-method");
     await expect(method).toContainText("We don’t list jobs posted more than a year ago.");
