@@ -2,6 +2,7 @@ package crawl
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -161,5 +162,108 @@ func TestWorkdayFewerPagesThanEmployers(t *testing.T) {
 	shares := workdayShares(context.Background(), &rotatedStore{}, []seed.Board{a, b})
 	if shares[a].take() || !shares[b].take() || shares[b].take() {
 		t.Fatal("oldest unserved employer must win")
+	}
+}
+
+// fakeApply persists ListExcluded and last.DetailWaiting. Carry the other
+// board state across Run calls using only what ApplyBoard actually received.
+type queueStore struct{ firstReadStore }
+
+func (a *queueStore) ApplyBoard(ctx context.Context, in store.ApplyInput) (store.ApplyResult, error) {
+	result, err := a.fakeApply.ApplyBoard(ctx, in)
+	if err != nil {
+		return result, err
+	}
+	if !in.Truncated {
+		a.rules = filter.RulesVersion
+		for id := range a.known {
+			if !slices.Contains(in.PresentSourceIDs, id) {
+				delete(a.known, id)
+			}
+		}
+	}
+	for _, p := range in.Postings {
+		if p.HasPlain {
+			a.known[p.SourceJobID] = store.SourceInfo{Stored: true, DescriptionEmpty: p.Plain == "", ListSignature: p.ListSignature}
+		}
+	}
+	return result, nil
+}
+
+func TestWorkdayFailedDetailRotation(t *testing.T) {
+	t.Setenv("WORKDAY_NEW_DETAILS_PER_CRAWL", "1")
+	for _, failure := range []string{`{"jobPostingInfo":{"jobDescription":""}}`, `invalid JSON`} {
+		for _, second := range []string{"ab", "ba"} {
+			a := &queueStore{}
+			a.known = map[string]store.SourceInfo{}
+			for i, step := range []struct {
+				list, calls, waits, stored string
+				hole, broken, truncated    bool
+			}{
+				{"ab", "a", "ba", "", false, true, true},
+				{second, "b", "a", "b", false, true, false},
+				{"cab", "a", "ca", "b", false, true, true},
+				{"a", "a", "ca", "b", true, true, true},    // unseen c and stored b survive
+				{"dac", "c", "ad", "c", false, true, false}, // b really disappeared
+				{"da", "a", "d", "a", false, false, false},
+				{"ad", "d", "", "ad", false, false, false},
+				{"adef", "ef", "", "adef", false, false, false},
+			} {
+				var rows []string
+				for _, id := range step.list {
+					rows = append(rows, fmt.Sprintf(`{"title":"Software Engineer","externalPath":"/job/%c","locationsText":"Pune, India"}`, id))
+				}
+				total := len(rows)
+				if step.hole {
+					total++
+				}
+				dir := t.TempDir()
+				path := filepath.Join(dir, "curl-stub")
+				script := `#!/bin/sh
+if [ "$2" = "--version" ]; then echo 'curl 8.test'; exit 0; fi
+for url do :; done
+printf 'HTTP/1.1 200 OK\r\n\r\n'
+case "$url" in
+ */robots.txt) printf 'User-agent: *\nAllow: /' ;;
+ */jobs) printf '%s' '{"total":` + fmt.Sprint(total) + `,"jobPostings":[` + strings.Join(rows, ",") + `]}' ;;
+ */job/*)
+   printf '%s' "${url##*/}" >> "${0%/*}/calls"
+   if [ "${url##*/}" = a ] && [ "` + fmt.Sprint(step.broken) + `" = true ]; then
+     printf '%s' '` + failure + `'
+   else
+     printf '%s' '{"jobPostingInfo":{"jobDescription":"Build Go APIs and databases."}}'
+   fi ;;
+esac
+`
+				if err := os.WriteFile(path, []byte(script), 0700); err != nil { // #nosec G306 -- executable fake curl.
+					t.Fatal(err)
+				}
+				opt := Options{Client: httpclient.New(httpclient.Options{CurlPath: path, HostRPS: 1000, WorkdayGap: time.Millisecond}), Applier: a, Seeds: []seed.Board{lateSeed("alpha")}, Out: io.Discard}
+				sum, err := Run(context.Background(), opt)
+				if err != nil || sum.BoardsFailed != 0 || a.applied != i+1 {
+					t.Fatal(i, sum, err)
+				}
+				calls, err := os.ReadFile(filepath.Join(dir, "calls")) // #nosec G304 -- fixture only.
+				var waits []string
+				for _, id := range step.waits {
+					waits = append(waits, "/job/"+string(id))
+				}
+				marked := slices.ContainsFunc(a.excluded, func(s string) bool { return strings.HasPrefix(s, unfinishedPrefix) })
+				if err != nil || string(calls) != step.calls || !slices.Equal(a.last.DetailWaiting, waits) || a.last.Truncated != step.truncated ||
+					marked != (step.waits != "") || (a.rules == "") != (i == 0) || len(a.known) != len(step.stored) {
+					t.Fatalf("step %d %+v calls=%s waits=%v truncated=%v marked=%v rules=%q stored=%v err=%v", i, step, calls, a.last.DetailWaiting, a.last.Truncated, marked, a.rules, a.known, err)
+				}
+				for _, id := range step.stored {
+					if info := a.known["/job/"+string(id)]; !info.Stored || info.DescriptionEmpty {
+						t.Fatal(i, id, info)
+					}
+				}
+				for _, p := range a.last.Postings {
+					if !a.known[p.SourceJobID].Stored || p.HasPlain && p.Plain == "" {
+						t.Fatal(i, p.SourceJobID)
+					}
+				}
+			}
+		}
 	}
 }
