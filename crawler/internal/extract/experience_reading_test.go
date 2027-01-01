@@ -81,6 +81,7 @@ func TestStoredExperienceReading(t *testing.T) {
 		field, text, selected string
 		fresher               bool
 	}{
+		{"5-7 Years", "Experience: 0-1 years", "Experience: 0-1 years", true},
 		{"5-7 Years", "1+ year of experience with Go", "5-7 Years", false},
 		{"1 year 6 months", "2 years of experience with Java", "1 year 6 months", false},
 		{"Fresher", "3 years of experience with Go", "", true},

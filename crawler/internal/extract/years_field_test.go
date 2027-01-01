@@ -1,0 +1,69 @@
+package extract
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestWholeJobOverField(t *testing.T) {
+	for _, tc := range []struct{ field, text string }{
+		{"2-4", "Experience: 6-8 years"},
+		{"2-4", "6+ years of total experience, including 2 years with Java"},
+		{"2-4", "6+ years of professional experience"},
+		{"2-4", "6+ years of industry experience"},
+		{"2-4", "6+ years of software development experience"},
+		{"2-4", "6+ years of experience as a backend engineer"},
+		{"8+", "Experience required: 3-6 years"},
+		{"18 months", "Experience: 2-3 years"},
+		{"2+", "Experience: 12-18 months"},
+		{"7-9", "Experience: 0-1 years"},
+	} {
+		in := Input{Title: "Backend Engineer", Experience: tc.field, Text: tc.text}
+		got := Run(in)
+		in.Experience = ""
+		want := Run(in)
+		if !got.Exp.Known || got.Exp != want.Exp || got.ExpSource != "rules" || got.Seniority != want.Seniority || got.Fresher != want.Fresher || got.EarlyCareerCue != want.EarlyCareerCue || !strings.Contains(string(got.DetailsJSON), "text over site field") || !strings.Contains(string(got.DetailsJSON), tc.field) {
+			t.Errorf("%s vs %s: %s", tc.field, tc.text, got.DetailsJSON)
+		}
+		replay, err := ExtractStoredCoverage(in.Title, in.Text, got.JobType, got.DetailsJSON)
+		if err != nil || replay.Exp != want.Exp || replay.ExpSource != "rules" {
+			t.Errorf("stored %s %+v %v", tc.text, replay, err)
+		}
+		reverted, err := ExtractStoredCoverage(in.Title, "", got.JobType, got.DetailsJSON)
+		details, mergeErr := reverted.CoverageDetails(got.DetailsJSON)
+		if err != nil || mergeErr != nil || reverted.ExpSource != "api" || strings.Contains(string(details), "text over site field") {
+			t.Errorf("stale decision %s", details)
+		}
+	}
+}
+
+func TestKeepSiteYears(t *testing.T) {
+	for _, body := range []string{
+		"6 years of experience with Rust", "6 years of experience using Terraform", "6 years of Salesforce experience",
+		"6 years of experience in banking and 2 years of experience in lending",
+		"6 years of experience leading people", "6 years of professional experience preferred",
+		"Nice to have: 6 years of industry experience", "Typically 6 years of experience",
+		"Our company has 6 years of experience", "6 years of education", "Contract duration: 6 years", "Notice period: 6 months",
+		"Other openings: Designer - Experience: 6-9 years",
+		"Experience: 6-9 years. Total experience: 7-8 years",
+		"Level I: 6 years. Level II: 9 years of professional experience",
+		"London: 6 years. Paris: 9 years of professional experience",
+		"Experience: 2-5 years. 7 years of overall experience",
+		"Experience: 4-8 years", "Experience: 1-2 years", "Experience: 24-36 months", "Experience: 3+ years",
+	} {
+		got := Run(Input{Title: "Engineer", Text: body, Experience: "2-4"})
+		if got.ExpSource != "api" || !got.Exp.Known || got.Exp.Min != 2 || got.Exp.Max != 4 {
+			t.Errorf("%s: %s", body, got.DetailsJSON)
+		}
+	}
+	for _, tc := range []struct{ title, field, body string }{
+		{"Engineer 5-8 years", "2-4", "Experience: 6-8 years"},
+		{"Engineer 6+ years", "2-4", "Build systems"},
+		{"Engineer", "2+", "Experience: 6+ years"},
+		{"Engineer", "18-24 months", "Experience: 2-4 years"},
+	} {
+		if got := Run(Input{Title: tc.title, Text: tc.body, Experience: tc.field}); got.ExpSource != "api" || !got.Exp.Known {
+			t.Errorf("%+v: %s", tc, got.DetailsJSON)
+		}
+	}
+}
