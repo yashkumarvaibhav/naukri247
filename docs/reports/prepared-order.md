@@ -3,45 +3,50 @@
 ## Progress
 
 Verified 2027-01-01 on `task/prepared-order` at code SHA
-`de0353bd0e6d635310728e91b70b45975acd55e2`.
-[API](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53059102482)
-passed all six jobs, including all 408 core tests with zero skips and all five browser jobs.
-[Crawler](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53059102386)
-passed all seven jobs. Builds and tests ran only in Actions. No deployment or scheduler change.
+`da18e19eb3be99d157e6ccb574accd13966cbc51`.
+[API](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53067592746)
+passed all six jobs, including all 410 core tests with zero skips and all five browser jobs.
+[Crawler](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53067592712)
+passed all seven jobs. Builds and tests ran only in Actions. No deployment or crawler scheduler change.
 
 ```sh
-gh run watch 53059102482 --interval 60 --exit-status
-gh run watch 53059102386 --interval 60 --exit-status
+gh run watch 53067592746 --interval 60 --exit-status
+gh run watch 53067592712 --interval 60 --exit-status
 git diff --check
 ```
 
 ## Measurements with 100,000 jobs and 2,000 pending changes
 
-[API core](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53059102482/job/164299450978)
-prepared 100,000 IDs in 3,408.55 ms. The test advanced first_seen_at by one
+[API core](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53067592746/job/164328416636)
+prepared 100,000 IDs in 3,162.57 ms. The test advanced first_seen_at by one
 second for IDs 100001 through 102000, confirmed all 100,000 IDs remained
 available and ran these searches before refresh. Each time includes count,
 grouping and first page. Each row is one measurement.
 
 | Search | Cards after grouping | ms |
 |---|---:|---:|
-| All | 98,101 | 531.98 |
-| synthetic engineer | 97,276 | 558.83 |
-| repeated apprentice | 801 | 525.00 |
-| Software IT, 1–4 years, known, full-time | 9,757 | 523.08 |
-| 1–4 years, known | 9,856 | 485.50 |
-| missing term | 0 | 512.05 |
+| All | 98,101 | 434.86 |
+| synthetic engineer | 97,276 | 438.01 |
+| repeated apprentice | 801 | 388.95 |
+| Software IT, 1–4 years, known, full-time | 9,757 | 381.05 |
+| 1–4 years, known | 9,856 | 355.52 |
+| missing term | 0 | 417.05 |
 
-Five additional unfiltered calls took 554.52, 536.67, 526.50, 523.69 and
-527.48 ms. Median of the last four was 526.99 ms. Each read the prepared
+Five additional unfiltered calls took 438.44, 400.52, 401.32, 415.73 and
+406.59 ms. Median of the last four was 403.95 ms. Each read the prepared
 opening view once and returned 100,000 openings across 98,101 cards.
 
-[Store-2](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53059102386/job/164299395637)
+[Store-2](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53067592712/job/164327369864)
 separately measured 40 concurrent site clients with 50 jobs each, one
 title edit per site and all confirmations advancing across an India day.
-Median elapsed time over three batches was 5.167 s with triggers and
-5.191 s without. The sample ranges overlap. ApplyBoard still serializes
-writes. This test measures a batch, not 40 simultaneous database commits.
+Median elapsed time over three batches was 5.019 s with triggers and
+5.166 s without. The sample ranges overlap. ApplyBoard still serializes
+writes. Each measurement covers the entire batch.
+
+For comparison, the [previous API baseline](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53059102482/job/164299450978)
+measured 485.50–558.83 ms for the same six searches and the [previous writer run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53059102386/job/164299395637)
+measured 5.167 s with triggers and 5.191 s without. Different Actions runners
+and short samples preclude a claim of improved throughput.
 
 ## What is prepared
 
@@ -68,6 +73,23 @@ selection in either case.
 
 ### Review findings
 
+Regression commit `0fc201e5cd97d527e3c6957870322bd646e14b58` ran before
+the repairs. [Store-2](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53064287286/job/164316435830)
+lost the pair after the candidate edit at browse_test.go:246. Both the
+committed journal deletion and same-count edit left complete=true at line
+313. Their rollback controls passed. [API core](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53064287287/job/164316436540)
+propagated the injected division by zero from 051 at JobsIntegrationTest.java:1515.
+
+The regression checks cover a clean genuine duplicate pair, split, merge
+and recovery. The maintenance tests observe B blocked by A, commit another
+source edit while B waits, and compare visibility after rollback or rebuild.
+The API tests commit an edit between the privilege probe and failing group
+read. They check the original snapshot, literal search characters, filtered
+individual results, the next healthy request and one final outcome. A
+separate comparison changes title and job type while prepared rows are
+pending, checks both old and new filters against ordinary results, and
+exercises ready, ordinary and denied base reads.
+
 * The 100,000-job benchmark times only `jobs.list`. Building the fixture,
   preparing the order and committing 2,000 edits all finish before it starts.
   [The failing core job](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53047885479/job/164263299813)
@@ -89,10 +111,23 @@ selection in either case.
   Status now compares the snapshot's pg_class file numbers with the current
   relation mappings. A mismatch forces fallback. The page statement holds
   read locks while checking the inputs and selecting results.
-* Removing the last invalidation by DELETE or TRUNCATE could certify the
-  old rows again. Such journal operations and direct edits to the private
-  order now remove the completion row, including during refresh. Only the
-  builder restores it, in the same transaction as the replacement.
+* An edit to the private candidate arrays can split a real pair without
+  changing any job count. Updating candidates now invalidates the singleton.
+  The prepared opening view uses live 051 and the next fill rebuilds the pair.
+* A destructive journal edit could wait for a fill, miss the newly inserted
+  singleton and leave a hidden job certified. Private order mutations, journal
+  updates, deletes and truncation, and candidate updates take the builder's
+  advisory lock before changing rows. Afterward an upsert marks row_count
+  as −1 even for same-count changes. The unique index reaches the replacement
+  row or rejects a conflicting stale snapshot. Only the builder deletes the
+  marker and inserts fresh state. Rollback undoes the invalidation. Source
+  inserts into the journal never take this lock.
+* A successful privilege check does not guarantee a successful 051 read.
+  Grouped page attempts now have a savepoint inside the list snapshot.
+  A data-access failure rolls back that attempt and retries the same order
+  path once with individual jobs and fresh arguments. The next request
+  checks grouping again. Failure of the underlying list still propagates.
+  A missing optional 056 or missing grant retains the existing order fallback.
 * A committed write or date rollover formerly removed the fast path for
   every request. Deadlines now age out separately. Committed changes replace
   the affected rows in the query until the next successful refresh.
@@ -179,7 +214,7 @@ operations. This change installs neither a timer nor a workflow.
 Inspect with the jobs owner login.
 
 ```sql
-SELECT complete FROM jobs.published_browse_status;
+SELECT complete,live_regroup FROM jobs.published_browse_status;
 SELECT built_day, threshold, row_count FROM jobs.browse_state;
 SELECT count(*) AS events, count(*) FILTER (WHERE reset) AS resets FROM jobs.browse_dirty;
 SELECT count(*) AS affected FROM jobs.browse_changes;
@@ -215,6 +250,43 @@ DELETE FROM jobs.schema_migrations WHERE version='056';
 COMMIT;
 ```
 
+## Measuring the full-crawl 10% gate
+
+The API uses its existing scheduling facility to emit one cumulative `browse_counts` INFO record per minute, identified
+by a random instance UUID generated when the Jobs service starts. Only that UUID
+and six aggregate integers are logged. There is no request-level telemetry,
+database write or HTTP endpoint. The denominator begins after sign-in, query
+validation and admission to `Jobs.list`. Each call contributes one outcome
+when its list transaction returns or throws. Probes, rolled-back attempts and
+subsequent scoring do not contribute separate observations.
+
+| Counter | Meaning |
+|---|---|
+| prepared | Returned with 056 ordering, including overlays and live grouping. |
+| ready | Returned through the ready candidate query. |
+| ordinary | Returned with ordinary publication keys, including the unfiltered fallback that needs no ready predicates. |
+| errors | List failed, including an unsuccessful individual retry or commit. |
+| regroup | Subset of prepared where structural changes required live 051 in the successful page statement. |
+| individual | Subset of successful requests that omitted optional membership after a failed probe or read. |
+
+1. Select the last sample at or before full-crawl start and the first at or
+   after completion for each serving instance. Record both timestamps and
+   the extra coverage on either side. Use a complete crawl with preparation
+   enabled throughout. A partial interval cannot establish the gate.
+2. Subtract the first counters from the last for each UUID, then sum the
+   deltas across instances. Let N = prepared + ready + ordinary + errors.
+   Report order fallback as 100 × (ready + ordinary) / N, errors separately
+   and the conservative percentage 100 × (ready + ordinary + errors) / N.
+   Compare the fallback percentage with the 10% gate. Also report the
+   conservative figure so errors cannot hide a problem. Show the raw counts
+   and regroup / prepared separately when prepared is nonzero.
+   Neither regroup nor individual adds to N. Zero traffic gives no verdict.
+3. A new UUID starts a new series. Never subtract across a restart or a
+   counter decrease. Sum only covered segments. Missing start/end samples,
+   a lost shutdown tail, unknown instance coverage or a reset without
+   complete boundaries make the interval inconclusive. Measure the next
+   uninterrupted full crawl. A deploy or switch change starts a new window.
+
 ## Open cases
 
 These are synthetic Actions measurements. They do not establish the fraction
@@ -235,7 +307,7 @@ completion record independently. No live requests or deployment.
 Use a synthetic user `-1`, years 1 through 4, exclude unknown experience, no
 history, first page. Run this setup and **one** path in psql as the API role.
 Use `EXPLAIN (ANALYZE, BUFFERS)` before WITH for timings without printing cards.
-The application wraps optional prepared reads in a nested transaction (a savepoint).
+The application wraps optional prepared reads and each grouped attempt in nested transactions (savepoints).
 Run only the applicable probes. Skip missing optional views in this manual example.
 
 ```sql
@@ -255,8 +327,9 @@ SELECT has_table_privilege(current_user,'jobs.published_matching_jobs','SELECT')
 SELECT complete FROM jobs.published_matching_status;
 ```
 
-If the opening permission probe is false the membership subquery in all
-three statements is `SELECT NULL::bigint AS family,NULL::bigint AS id WHERE false`.
+If the opening permission probe is false or the grouped read fails, omit
+the live_regroup output and replace the membership subquery on any path with
+`SELECT NULL::bigint AS family,NULL::bigint AS id WHERE false`.
 A complete enabled 056 takes priority. Otherwise choose ready if available,
 enabled and complete, ordinary otherwise. Without catalog filters the two
 fallback paths replace the matches body with
@@ -305,7 +378,8 @@ WITH matches AS MATERIALIZED (
   WHERE id NOT IN (SELECT id FROM omitted)
     AND id NOT IN (SELECT unnest('{}'::bigint[])) ORDER BY publication_order DESC, id DESC LIMIT 21
 )
-SELECT total,excluded,page.*,members,job.*,evidence.*
+SELECT total,excluded,page.*,members,job.*,evidence.*,
+       (SELECT live_regroup FROM jobs.published_browse_status) AS live_regroup
 FROM (SELECT count(*) AS total,(SELECT count(*) FROM omitted) AS excluded FROM matches) counts
 LEFT JOIN (
   page LEFT JOIN families ON members[1]=page.id
