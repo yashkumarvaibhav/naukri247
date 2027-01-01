@@ -183,13 +183,20 @@ func parseJobs(body []byte, base, portal string, b platform.Board) (platform.Res
 			if text := htmltext.ToText(record.Description); p.NeedsDetail && strings.TrimSpace(text) != "" && !teaser(text) {
 				p.DescriptionHTML, p.DescriptionPlain, p.NeedsDetail, p.ListSignature = record.Description, text, false, ""
 				record.dates(&p)
-			} else if p.PostedAt == nil {
-				// A complete list description needs no detail request. The same
-				// response can still include the opening field for this exact ID.
-				record.opened(&p)
 			}
 		}
 		out.Postings = append(out.Postings, p)
+	}
+	// Let all list rows for the same job vote before trying a new opening
+	// date. A detail request or an existing title day takes precedence.
+	for i := range out.Postings {
+		p := &out.Postings[i]
+		if record, ok := details[p.SourceJobID]; ok && !p.NeedsDetail && numericZohoID(p.SourceJobID) && p.PostedAt == nil && !p.DateConflict {
+			prior := *p
+			if prior.ResolveDate(time.Time{}) == nil && !prior.DateConflict {
+				record.opened(p)
+			}
+		}
 	}
 	return out, nil
 }

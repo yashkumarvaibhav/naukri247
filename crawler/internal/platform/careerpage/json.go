@@ -308,8 +308,8 @@ func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool)
 	if wordpress {
 		wordpressPublication(&p, m)
 	}
-	// Preserve the old admission vote without promoting an unscoped
-	// description label above the record's structured publication.
+	// The original listing vote controls admission. Reconcile job-local
+	// labels with structured fields only after checking their scope.
 	admission := p
 	admission.ListingLabels(p.DescriptionPlain)
 	// Preserve original line boundaries for labels after the first paragraph.
@@ -348,7 +348,7 @@ func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool)
 	identify(&p)
 	if !p.SharedApply {
 		p.LabelledDates(p.DescriptionPlain)
-		if p.PostedAt == nil && !p.DateConflict {
+		if !p.DateConflict && (p.PostedAt == nil || admission.PostedAt != nil && p.DateEvidence != admission.DateEvidence) {
 			p.LabelledDates(htmltext.ToText(p.DescriptionHTML))
 		}
 	}

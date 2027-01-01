@@ -134,7 +134,7 @@ func TestJobDescriptionLabelScope(t *testing.T) {
 	p := Posting{}
 	p.OfferDate("datePosted", "2024-04-01")
 	p.LabelledDates("Posted: 2024-03-01")
-	if f := p.ResolveDate(time.Time{}); f == nil || f.Source != "datePosted" || f.Date != "2024-04-01" {
+	if f := p.ResolveDate(time.Time{}); f == nil || f.Source != "label+reposted" || f.Date != "2024-03-01" {
 		t.Errorf("structured: %+v", f)
 	}
 }

@@ -206,10 +206,6 @@ func (p *Posting) LabelledDates(text string) {
 	if strings.HasSuffix(labels.DateEvidence, "+reposted") {
 		labels.PostedAt, labels.DateConflict = nil, true
 	}
-	// A description cannot move a structured posting to an earlier day.
-	if p.PostedAt != nil && !creationEvidence(p.DateEvidence) && labels.PostedAt != nil && labels.PostedAt.Before(*p.PostedAt) {
-		return
-	}
 	p.MergeDate(labels)
 }
 

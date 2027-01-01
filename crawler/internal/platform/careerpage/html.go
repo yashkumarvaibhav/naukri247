@@ -476,7 +476,7 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 			continue
 		}
 		// Keep the historical grouping key independent of new evidence.
-		p := s.inlineDates.Posting(s.heading)
+		p := s.inlineDates.Posting(s.heading, s.dates)
 		p.Closed, p.ClosingText = closed, text
 		p.InlineComplete = link == "" && duties.MatchString(dutyText(text)) && (s.action || apply.MatchString(text))
 		p.Title, p.ApplyURL, p.SharedApply, p.DescriptionPlain, p.Experience = s.name, raw, true, text, s.exp
@@ -515,6 +515,7 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 		}
 		identities[p.SourceJobID] = true
 		schema.Apply(&p)
+		s.inlineDates.FillMissing(&p)
 		p.CheckCareerDay()
 		p.ScopedDates = true
 		pending = append(pending, s.card)

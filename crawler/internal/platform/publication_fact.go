@@ -215,7 +215,7 @@ func (p *Posting) careerJobLine(raw string) {
 	}
 }
 
-func (p *Posting) publicationFact(n *html.Node, marked *Posting, career, indian bool) {
+func (p *Posting) publicationFact(n *html.Node, marked *Posting, career, indian bool, gaps *Posting) {
 	if nonPostingElement(n) || n.FirstChild == nil && n.Data != "time" {
 		return
 	}
@@ -237,7 +237,12 @@ func (p *Posting) publicationFact(n *html.Node, marked *Posting, career, indian 
 		if label := labelOnly.FindStringSubmatch(text); label != nil {
 			next := factSibling(n, true)
 			if career && marked != nil {
-				next = labelSibling(n)
+				if across := labelSibling(n); across != next {
+					next = across
+					if gaps != nil {
+						marked = gaps
+					}
+				}
 				if (n.Data == "strong" || n.Data == "b") && next != nil && next.Type != html.TextNode && next.Data != "span" && next.Data != "time" {
 					return
 				}
@@ -313,8 +318,8 @@ func (t *publicationTable) checkTitle(row *html.Node, title string) {
 // InlineDates keeps publication evidence separate from the historical
 // listing key. Each heading starts a fresh scope in the career reader.
 type InlineDates struct {
-	fields, labels Posting
-	closed         bool
+	fields, labels, gaps Posting
+	closed, excluded     bool
 }
 
 func (d *InlineDates) Read(n *html.Node, indian bool) {
@@ -322,7 +327,13 @@ func (d *InlineDates) Read(n *html.Node, indian bool) {
 		return
 	}
 	for a := range n.Ancestors() {
-		if hiddenFact(a) || nonPostingElement(a) || careerExcluded(a) {
+		if hiddenFact(a) || nonPostingElement(a) || otherJobs.MatchString(attribute(a, "class")+" "+attribute(a, "id")) {
+			d.excluded = true
+			return
+		}
+		if careerExcluded(a) {
+			// A wrapper around the entire listing can be hidden at one
+			// breakpoint. Nested excluded regions close the scope below.
 			return
 		}
 	}
@@ -345,26 +356,38 @@ func (d *InlineDates) Read(n *html.Node, indian bool) {
 		return
 	}
 	if hiddenFact(n) || nonPostingElement(n) {
+		d.excluded = true
 		return
 	}
 	d.labels.ScopedDates = true
-	jobState{Posting: &d.fields, ownCareer: true, indian: indian}.publicationNode(n, &d.labels, &d.labels)
+	jobState{Posting: &d.fields, ownCareer: true, indian: indian, gaps: &d.gaps}.publicationNode(n, &d.labels, &d.labels)
 }
 
 // Posting resolves only this section. The reader supplies the matching
 // heading separately because it may itself be the card boundary.
-func (d *InlineDates) Posting(heading *html.Node) Posting {
+func (d *InlineDates) Posting(heading *html.Node, listing Posting) Posting {
 	p := d.fields
 	if heading != nil {
 		p.HeadingDate(heading)
+	}
+	if !d.closed && !d.excluded && !strings.HasSuffix(d.labels.DateEvidence, "+reposted") {
+		p = listing
 	}
 	p.mergeCareerLabels(d.labels)
 	return p
 }
 
-// MergeDate combines a matched panel and its control without letting a
-// label from either section override a structured field in the other.
+// FillMissing runs after embedded state and matching schema have voted.
+func (d *InlineDates) FillMissing(p *Posting) {
+	if p.PostedAt == nil && !p.DateConflict {
+		p.mergeCareerLabels(d.gaps)
+	}
+}
+
+// MergeDate combines a matched panel and its control.
 func (d *InlineDates) MergeDate(other InlineDates) {
 	d.fields.MergeDate(other.fields)
 	d.labels.MergeDate(other.labels)
+	d.gaps.MergeDate(other.gaps)
+	d.excluded = d.excluded || other.excluded || other.closed
 }

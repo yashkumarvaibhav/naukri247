@@ -101,7 +101,7 @@ func (p jobState) publicationNode(n *html.Node, labels, marked *Posting) {
 		}
 	}
 	if labels != nil {
-		labels.publicationFact(n, marked, p.ownCareer, p.indian)
+		labels.publicationFact(n, marked, p.ownCareer, p.indian, p.gaps)
 	}
 }
 
@@ -142,9 +142,20 @@ func (p *Posting) JobDates(root *html.Node) {
 // CareerDates also admits job-bound creation evidence as a last resort.
 func (p *Posting) CareerDates(root *html.Node) {
 	var jobs CareerPostings
-	jobState{Posting: p, ownCareer: true, indian: IndianCareerPage(root, p.ApplyURL), schema: &jobs}.read(root)
+	var gaps Posting
+	reader := jobState{Posting: p, ownCareer: true, indian: IndianCareerPage(root, p.ApplyURL), schema: &jobs, gaps: &gaps}
+	reader.read(root)
 	jobs.Apply(p)
 	p.CheckCareerDay()
+	// Only retry pages with an actual blank-line candidate and no old day.
+	// Replay the same table, heading and card checks before accepting it.
+	if p.PostedAt == nil && !p.DateConflict && gaps.PostedAt != nil {
+		reader.gaps = nil
+		jobs = CareerPostings{}
+		reader.read(root)
+		jobs.Apply(p)
+		p.CheckCareerDay()
+	}
 }
 
 func (p jobState) read(root *html.Node) {
@@ -380,9 +391,6 @@ func (p jobState) read(root *html.Node) {
 func (p *Posting) mergeCareerLabels(labels Posting) {
 	if labels.DateEvidence == "label+reposted" || labels.DateEvidence == "original.label+reposted" {
 		labels.PostedAt, labels.DateConflict = nil, true
-	}
-	if p.PostedAt != nil && evidenceRank(p.DateEvidence) > 2 && (labels.DateEvidence == "label" || labels.DateEvidence == "original.label") {
-		return
 	}
 	p.MergeDate(labels)
 }

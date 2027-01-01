@@ -137,8 +137,8 @@ func TestSavedOwnDays(t *testing.T) {
 	}
 }
 
-func TestCareerSchemaBeforeLabels(t *testing.T) {
-	checkOwnDay(t, `<h1>Cloud Engineer</h1><p>Posted: 2024-02-01</p><script type="application/ld+json">{"@type":"JobPosting","title":"Cloud Engineer","datePosted":"2024-04-01"}</script>`, "2024-04-01")
+func TestCareerLabelBeforeRepost(t *testing.T) {
+	checkOwnDay(t, `<h1>Cloud Engineer</h1><p>Posted: 2024-02-01</p><script type="application/ld+json">{"@type":"JobPosting","title":"Cloud Engineer","datePosted":"2024-04-01"}</script>`, "2024-02-01")
 }
 
 func TestSplitPostingBeforeSchema(t *testing.T) {

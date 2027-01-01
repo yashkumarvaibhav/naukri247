@@ -197,9 +197,6 @@ func (jobs CareerPostings) Apply(p *Posting) {
 		day = d
 	}
 	if day != "" {
-		if p.DateEvidence == "label" || p.DateEvidence == "original.label" || p.DateEvidence == "label+reposted" || p.DateEvidence == "original.label+reposted" {
-			p.PostedAt, p.DateEvidence, p.DateConflict = nil, "", false
-		}
 		p.MergeDate(selected)
 	}
 }

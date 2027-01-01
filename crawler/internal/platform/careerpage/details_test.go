@@ -330,7 +330,7 @@ func TestInlineLabelPrecedenceAndBoundaries(t *testing.T) {
 		{early + early, "2024-02-01"},
 		{"<section class='news'>" + early + "</section>", ""},
 		{"<p>Similar jobs</p>" + early, ""},
-		{early + `<span itemprop="datePosted" content="2024-04-01"></span>`, "2024-04-01"},
+		{early + `<span itemprop="datePosted" content="2024-04-01"></span>`, "2024-02-01"},
 	} {
 		r := parse(t, "page", first+tc.fields+second, nil)
 		if len(r.Postings) != 2 {
@@ -378,5 +378,19 @@ func TestJSONPostingProvenance(t *testing.T) {
 		if !ok || p.SharedApply || p.PostedAt == nil || p.PostedAt.Format("2006-01-02") != tc.day || p.DateEvidence != tc.source {
 			t.Errorf("%s: got %v %q", tc.description, p.PostedAt, p.DateEvidence)
 		}
+	}
+}
+
+func TestDetailSplitLabelBeforeJSONLD(t *testing.T) {
+	const url = "https://jobs.lilac.example/jobs/database"
+	const body = `<h1>Database Engineer</h1><div class="paragraph caption">Posted:</div><div id="time-ago" class="paragraph value">2026-10-30</div><p>Requirements: Monitor database replication. Apply now</p>
+<script type="application/ld+json">{"@type":"JobPosting","title":"Database Engineer","description":"Monitor database replication.","datePosted":"2026-11-02T06:31:19.207Z"}</script>`
+	r := parse(t, "links", `<a href="/jobs/database">Database Engineer</a>`, map[string]string{url: body})
+	if len(r.Postings) != 1 {
+		t.Fatalf("got %d jobs", len(r.Postings))
+	}
+	p := r.Postings[0]
+	if p.PostedAt == nil || p.PostedAt.Format("2006-01-02") != "2026-10-30" || p.DateEvidence != "label+reposted" {
+		t.Errorf("detail got %v %q", p.PostedAt, p.DateEvidence)
 	}
 }
