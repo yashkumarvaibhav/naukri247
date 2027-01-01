@@ -111,3 +111,18 @@ Static review of `ddcfdf536369020cef485016ccd471c4d39b40c1`, Actions run 5306522
   missed 223 and 256 (445/447). Both store jobs passed. Applying knowledge
   is not consent. A document format in a work description lacks an upload cue.
   Added `TestApplicationContext` and narrowed both patterns.
+
+### Final verification
+
+Code `cb1cbe532b0132a9c5fa444497debc8e2af7d923` passed all seven checks in
+[run 53067200643](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53067200643)
+including build, lint, crawl, other, samples and both store jobs.
+[Store-2](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53067200643/job/164325983500)
+passed the six storage and prefix tests listed in traceability.
+[Samples](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53067200643/job/164325983496)
+retained 447/447 reviewed positives with 181 negative references.
+
+Used `gh run watch 53067200643 --interval 60 --exit-status`,
+`gh run view 53067200643 --json headSha,conclusion,jobs` and `gh api` for the
+commit check runs and job logs. Local checks were formatting and
+`git diff --check e13c2491`. The final follow-up commit changes this report only.
