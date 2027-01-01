@@ -1,5 +1,32 @@
 -- Presentation only. 056 orders IDs, both readers fetch these facts after paging.
 SET LOCAL lock_timeout = '2s';
+
+-- Readers enter published_jobs through publication_candidates. Its facts
+-- branch already reaches jobs.jobs before the open_jobs branch. Dates enter
+-- open_jobs directly, openings and browse_changes can start at jobs.jobs,
+-- and matching/administration can join both sides. There is no single
+-- blocking order. Never wait holding part of the recursive view lock.
+-- Only lock the changed tree: recursing from prepared status would also
+-- request ACCESS EXCLUSIVE on pg_class. Judge/writer table locks conflict
+-- at jobs.jobs too. A failed subtransaction releases every partial lock.
+DO $locks$
+DECLARE
+    deadline timestamptz := clock_timestamp() + current_setting('lock_timeout')::interval;
+BEGIN
+    LOOP
+        BEGIN
+            LOCK TABLE jobs.published_jobs, jobs.publication_candidates,
+                       jobs.open_jobs, jobs.jobs IN ACCESS EXCLUSIVE MODE NOWAIT;
+            EXIT;
+        EXCEPTION WHEN lock_not_available THEN
+            IF clock_timestamp() >= deadline THEN
+                RAISE EXCEPTION '059 lock timeout before altering jobs.jobs' USING ERRCODE='55P03';
+            END IF;
+        END;
+        PERFORM pg_sleep(0.01);
+    END LOOP;
+END $locks$;
+
 ALTER TABLE jobs.jobs ADD COLUMN IF NOT EXISTS place_line text,
                       ADD COLUMN IF NOT EXISTS wide_city text;
 

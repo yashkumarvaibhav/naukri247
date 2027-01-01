@@ -4,6 +4,7 @@ SET LOCAL lock_timeout = '2s';
 
 DO $rollback$
 DECLARE
+    deadline timestamptz := clock_timestamp() + current_setting('lock_timeout')::interval;
     old_views oid[] := ARRAY['jobs.open_jobs'::regclass, 'jobs.publication_candidates'::regclass,
                              'jobs.published_jobs'::regclass];
     readers text[];
@@ -17,6 +18,29 @@ BEGIN
     IF NOT EXISTS (SELECT FROM jobs.schema_migrations WHERE version='059') THEN
         RETURN;
     END IF;
+
+    -- Also protect the direct readers we rebind below. The outer prepared
+    -- openings view references pg_class through status, so lock just that
+    -- view by a transactional rename and rename back before capturing SQL.
+    -- This is the only blocking acquisition and comes before all others.
+    LOOP
+        BEGIN
+            ALTER VIEW jobs.published_browse_openings RENAME TO published_browse_openings_059;
+            ALTER VIEW jobs.published_browse_openings_059 RENAME TO published_browse_openings;
+            LOCK TABLE jobs.published_matching_jobs, jobs.published_openings,
+                       jobs.published_role_evidence, jobs.catalog_admin_jobs,
+                       jobs.published_hold_revision, jobs.browse_expected,
+                       jobs.published_job_dates, jobs.published_jobs,
+                       jobs.publication_candidates, jobs.open_jobs, jobs.jobs
+                IN ACCESS EXCLUSIVE MODE NOWAIT;
+            EXIT;
+        EXCEPTION WHEN lock_not_available THEN
+            IF clock_timestamp() >= deadline THEN
+                RAISE EXCEPTION '059 rollback lock timeout' USING ERRCODE='55P03';
+            END IF;
+        END;
+        PERFORM pg_sleep(0.01);
+    END LOOP;
 
     PERFORM set_config('search_path','pg_catalog',true);
     -- PostgreSQL cannot shorten a view in place. Capture just the direct

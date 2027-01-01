@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -35,18 +36,23 @@ func rollbackWide(t *testing.T, s *Store) {
 	})
 }
 
-func TestWideRollback(t *testing.T) {
-	s := testStore(t)
-	ctx := t.Context()
-	names, err := fs.Glob(migrations.FS, "0[0-5][0-9]_*.sql")
+func install058(t *testing.T, s *Store) {
+	t.Helper()
+	names, err := fs.Glob(migrations.FS, "*.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
-	installMigrationFixture(t, ctx, s, names[:len(names)-1])
+	installMigrationFixture(t, t.Context(), s, slices.DeleteFunc(names, func(n string) bool { return n[:3] > "058" }))
+	requireWriterState(t, s, "SELECT max(version)='058' FROM jobs.schema_migrations")
+}
+
+func TestWideRollback(t *testing.T) {
+	s := testStore(t)
+	ctx := t.Context()
+	install058(t, s)
 	up, down := wideScripts(t)
 	exec := func(sql string) { cutoverExec(t, s, sql) }
 	check := func(sql string) { requireWriterState(t, s, sql) }
-	check("SELECT max(version)='058' FROM jobs.schema_migrations")
 	exec("GRANT SELECT (id) ON jobs.published_jobs TO PUBLIC")
 	const views = `SELECT jsonb_agg(jsonb_build_array(c.relname,pg_get_viewdef(c.oid),c.reloptions,
 		(SELECT jsonb_agg(jsonb_build_array(attname,atttypid,attacl) ORDER BY attnum)
