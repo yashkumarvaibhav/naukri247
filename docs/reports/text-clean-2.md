@@ -8,8 +8,11 @@ including known losses. No migration, backfill or deployment.
 
 ## Display changes
 
-- Repair stray marks, private-use bullets and known broken punctuation and rupee
-  sequences. Preserve script and emoji joiners and literal escaped line breaks.
+- Render private-use and decorative arrow markers as bullets at line starts.
+  One inline marker gives `A - B`. Two or more give `A · B · C`. Counts reset
+  per line and exclude leading bullets. Invisible marks never create separators.
+  Preserve ordinary arrows, script and emoji joiners. Repair known broken
+  punctuation and rupee sequences.
 - Remove empty trailing SuccessFactors Skill/Other Requirements fields, including
   `null` and `NA`.
 - Collapse adjacent exact copies of whole lines or blocks of at least 70 Unicode
@@ -27,7 +30,13 @@ with the restored cleaner. The original assertions remain. Local checks used
 `gofmt`, `git diff --check e13c2491` and a zero diff for the two career cleaners,
 skills and extraction. Builds and tests ran only in Actions.
 
-All seven checks passed on `860b48ffe1f2e337762002e4255c131baab6cc28` in
-[Actions 53069835623](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53069835623).
-Repeated `gh run watch 53069835623 --interval 60 --exit-status` after a connection
-error. Verified the commit checks and [store-2 fixtures](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53069835623/job/164334493364).
+Added `TestInlineSymbols` first in `840a9740`. It checks spaced and unspaced
+entries, mixed markers, line boundaries and a second cleaning pass.
+
+D-266 · `e62ab24a058d1a340b5b4794259ea42de5548599`, run 53089833161,
+samples 164398571411, `TestCompanyLadderCost/RoleRefresh/HiddenTech`.
+At `hidden_tech_cost_test.go:203`, alerts off took 328.502 ms against 322.044 ms.
+All seven checks passed on the same SHA after `gh run rerun 53089833161 --failed`.
+Used `gh run watch 53089833161 --interval 60 --exit-status` and verified the
+[run](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53089833161)
+and commit checks. No benchmark or threshold changes.
