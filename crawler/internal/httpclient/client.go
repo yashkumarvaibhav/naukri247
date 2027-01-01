@@ -344,8 +344,9 @@ func (c *Client) ReserveDiscoveryPage(raw string, limit int) bool {
 // the original host. A robots.txt fetch may follow a redirect to another host,
 // because that file is allowed to live elsewhere.
 func (c *Client) redirectPolicy(req *http.Request, via []*http.Request) error {
-	if req.Context().Value(careerNoRedirectsKey{}) == true {
-		if req.Context().Value(careerDetailKey{}) == true && req.Context().Value(robotsRequestKey{}) == nil {
+	robotsFetch := req.Context().Value(robotsRequestKey{}) != nil
+	if !robotsFetch && req.Context().Value(careerNoRedirectsKey{}) == true {
+		if req.Context().Value(careerDetailKey{}) == true {
 			return http.ErrUseLastResponse
 		}
 		return ErrCareerRequest
@@ -361,9 +362,13 @@ func (c *Client) redirectPolicy(req *http.Request, via []*http.Request) error {
 	if len(via) >= 6 {
 		return errors.New("too many redirects")
 	}
-	robotsHost, _ := req.Context().Value(robotsRequestKey{}).(string)
-	robotsFetch := robotsHost != ""
-	if req.Context().Value(enterpriseKey{}) == true && (req.URL.User != nil || robotsOrigin(req.URL) != robotsOrigin(via[0].URL)) {
+	if careerRequests(req.Context()) && robotsFetch {
+		p := strings.ToLower(req.URL.Path)
+		if req.URL.User != nil || strings.Contains(p, "/login") || strings.Contains(p, "/signin") || strings.Contains(p, "/sign-in") {
+			return ErrCareerRequest
+		}
+	}
+	if req.Context().Value(enterpriseKey{}) == true && req.URL.User != nil {
 		return ErrCareerRequest
 	}
 	if !robotsFetch && robotsOrigin(req.URL) != robotsOrigin(via[0].URL) {

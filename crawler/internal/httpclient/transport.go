@@ -69,7 +69,7 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		family = &c.workday
 	}
 	wire, via, err := t.wire(workday)
-	if publicPeersOnly(ctx) {
+	if publicPeersOnly(ctx) || (robotsHost != "" && robotsHost != host && ctx.Value(careerNoRedirectsKey{}) == true) {
 		wire = c.public
 	}
 	if err != nil {

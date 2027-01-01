@@ -467,7 +467,8 @@ func TestAccessRateAndRobotsStops(t *testing.T) {
 		})
 		res, err := Source{}.Fetch(ctxOf(srv), testClient(), rootBoard)
 		assertStopped(t, res, err)
-		if errors.Is(err, httpclient.ErrRobotsUnavailable) {
+		var status *httpclient.StatusError
+		if !errors.As(err, &status) || status.Status != http.StatusNotFound {
 			t.Fatal(err)
 		}
 	})

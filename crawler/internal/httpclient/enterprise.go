@@ -4,7 +4,7 @@ import "context"
 
 type enterpriseKey struct{}
 
-// WithEnterpriseRequests keeps robots and all subsequent hops on the seed origin.
+// WithEnterpriseRequests keeps job requests on the seed origin and checks public peers on every hop.
 func WithEnterpriseRequests(ctx context.Context) context.Context {
 	return context.WithValue(WithPublicPeers(WithCareerRequests(ctx)), enterpriseKey{}, true)
 }

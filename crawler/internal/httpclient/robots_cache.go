@@ -221,7 +221,12 @@ func (c *Client) loadRobots(ctx context.Context, host, rawURL string, late bool)
 	now := time.Now()
 	rec := robotsRecord{Status: res.Status, Fetched: now, Expires: now.Add(robotsFreshness(res.Header))}
 	if res.Status >= 200 && res.Status < 300 {
-		rec.Body = string(res.Body)
+		body := strings.TrimSpace(strings.TrimPrefix(string(res.Body), "\ufeff"))
+		// Challenge detection already ran on the wire. Don't cache a site's
+		// HTML or interpret lines in its markup as robots directives.
+		if !strings.HasPrefix(body, "<") {
+			rec.Body = body
+		}
 	}
 	if path != "" {
 		// A new no-store response also supersedes any older outage state.

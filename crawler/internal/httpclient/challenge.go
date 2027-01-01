@@ -85,15 +85,18 @@ func hasChallengeEvidence(req *http.Request, res *http.Response, workday bool) b
 	if workday && res.StatusCode == http.StatusTooManyRequests {
 		return false
 	}
-	if !workday && !refused && !inspectHTML {
+	robotsHost, _ := req.Context().Value(robotsRequestKey{}).(string)
+	if !workday && robotsHost == "" && !refused && !inspectHTML {
 		return false
 	}
-	robotsHost, _ := req.Context().Value(robotsRequestKey{}).(string)
 	if !workday && refused && (robotsHost != "" || req.URL.Path == "/robots.txt") {
 		return true
 	}
 	// Sniff a bounded prefix and replay it when the response is not a challenge.
-	const maxPrefix = 32 << 10
+	maxPrefix := int64(32 << 10)
+	if robotsHost != "" {
+		maxPrefix = maxRobotsBody
+	}
 	limited := &io.LimitedReader{R: res.Body, N: maxPrefix}
 	wire, readErr := io.ReadAll(limited)
 	var tail io.Reader = res.Body
@@ -116,6 +119,20 @@ func hasChallengeEvidence(req *http.Request, res *http.Response, workday bool) b
 		prefix, _ = io.ReadAll(io.LimitReader(reader, maxPrefix))
 	}
 	page := strings.ToLower(string(prefix))
+	if robotsHost != "" && strings.Contains(page, "<") {
+		for _, marker := range []string{"captcha", "turnstile", "security check", "security verification",
+			"are you human", "are you a robot", "unusual traffic", "enable javascript and cookies",
+			"request blocked", "access denied", "<title>sign in", "<title>login", "bot detection"} {
+			if strings.Contains(page, marker) {
+				return true
+			}
+		}
+		// A script-only interstitial has no identifiable ordinary page.
+		if strings.Contains(page, "<script") && !strings.Contains(page, "<title>") &&
+			!strings.Contains(page, "<main") && !strings.Contains(page, "<h1") {
+			return true
+		}
+	}
 	return strings.Contains(page, "/cdn-cgi/challenge-platform/") ||
 		strings.Contains(page, "cf-chl-") || strings.Contains(page, "cf_chl_opt") ||
 		strings.Contains(page, "<title>just a moment") || strings.Contains(page, "<title>access denied") ||

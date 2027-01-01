@@ -64,6 +64,8 @@ func TestRobotsPageEvidence(t *testing.T) {
 	}{
 		{"<html><title>Home</title></html>", false},
 		{"not a rule", false},
+		{"<html><pre>\nDisallow: /\n</pre></html>", false},
+		{"<html><script>location.reload()</script></html>", true},
 		{"<html>Verify you are human</html>", true},
 		{"<html><script src='/captcha.js'></script></html>", true},
 		{"<html><title>Security check</title></html>", true},

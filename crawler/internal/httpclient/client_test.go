@@ -354,6 +354,9 @@ func TestRobotsRedirectMayChangeHost(t *testing.T) {
 	if _, err := c.Get(context.Background(), src.URL+"/jobs", nil); err != nil || api.Load() != 1 {
 		t.Fatalf("err %v api %d", err, api.Load())
 	}
+	if _, err := c.Get(context.Background(), src.URL+"/private", nil); !errors.Is(err, ErrRobotsDisallowed) || api.Load() != 1 {
+		t.Fatalf("redirected rules lost: %v jobs=%d", err, api.Load())
+	}
 }
 
 func TestJobRedirectStaysOnHost(t *testing.T) {

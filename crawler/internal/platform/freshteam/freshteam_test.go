@@ -146,7 +146,9 @@ func TestFreshteamRejectsSignInRobots(t *testing.T) {
 			}))
 			defer server.Close()
 			ctx := platform.WithBaseURL(context.Background(), server.URL)
-			if _, err := (Source{}).Fetch(ctx, httpclient.New(httpclient.Options{}), board); !errors.Is(err, httpclient.ErrRobotsUnavailable) {
+			_, err := (Source{}).Fetch(ctx, httpclient.New(httpclient.Options{}), board)
+			var challenge *httpclient.ChallengeError
+			if htmlPage && !errors.As(err, &challenge) || !htmlPage && !errors.Is(err, httpclient.ErrRobotsUnavailable) {
 				t.Fatalf("robots error %v", err)
 			}
 		})

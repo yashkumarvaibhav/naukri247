@@ -27,9 +27,8 @@ func WithEightfoldRequests(ctx context.Context) context.Context {
 	return context.WithValue(WithCareerRequests(ctx), eightfoldRequestsKey{}, true)
 }
 
-// WithCareerRequestsNoRedirects limits a source to the exact requested URLs,
-// including the origin's robots.txt. It prevents portal handoffs to sign-in,
-// other tenants or unreviewed routes.
+// WithCareerRequestsNoRedirects prevents job page handoffs. Public robots
+// redirects still follow the shared five-hop policy.
 func WithCareerRequestsNoRedirects(ctx context.Context) context.Context {
 	return context.WithValue(WithCareerRequests(ctx), careerNoRedirectsKey{}, true)
 }

@@ -32,6 +32,10 @@ func TestEnterpriseGuards(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := c.redirectPolicy(to, []*http.Request{from}); err != nil {
+		t.Fatal(err)
+	}
+	to = to.WithContext(WithEnterpriseRequests(context.Background()))
 	if c.redirectPolicy(to, []*http.Request{from}) == nil {
 		t.Fatal("off-origin redirect")
 	}
