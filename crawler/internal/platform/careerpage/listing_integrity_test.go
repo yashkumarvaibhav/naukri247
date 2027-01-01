@@ -25,7 +25,7 @@ func TestEmployeeStoryBesideOpenings(t *testing.T) {
 	if want.Truncated || len(want.Postings) != 2 || want.Postings[0].ApplyURL != cardHost+path || !want.Postings[1].SharedApply {
 		t.Fatalf("control openings: %+v", want)
 	}
-	checkReadDay(t, want.Postings[0], "2024-01-02")
+	checkReadSource(t, want.Postings[0], "2024-01-02", "heading.date")
 	for name, body := range map[string]string{
 		"same title and location": story + real + second,
 		"shared action":           second + inline + real,
@@ -76,7 +76,7 @@ func TestStoryCannotProveDetail(t *testing.T) {
 	}
 	r = parse(t, "page", card, map[string]string{cardHost + "/position": fullRole("Backend Developer") + story})
 	p = r.Postings[0]
-	checkReadDay(t, p, "2024-01-02")
+	checkReadSource(t, p, "2024-01-02", "heading.date")
 	if p.SharedApply || !strings.Contains(p.DescriptionPlain, "payment systems") || strings.Contains(p.DescriptionPlain, "mentoring") {
 		t.Errorf("story contaminated detail: %+v", p)
 	}

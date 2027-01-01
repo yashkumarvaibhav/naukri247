@@ -11,17 +11,22 @@ import (
 
 func checkReadDay(t *testing.T, p platform.Posting, want string) {
 	t.Helper()
+	checkReadSource(t, p, want, "label")
+}
+
+func checkReadSource(t *testing.T, p platform.Posting, want, source string) {
+	t.Helper()
 	f := p.ResolveDate(time.Date(2025, 2, 1, 0, 0, 0, 0, time.UTC))
 	if want == "" {
 		if f == nil && p.PostedAt == nil {
 			return
 		}
-	} else if f != nil && f.Date == want && f.Source == "label" && f.Precision == "day" && f.Kind == "posted" &&
+	} else if f != nil && f.Date == want && f.Source == source && f.Precision == "day" && f.Kind == "posted" &&
 		!f.Approximate && f.ObservedAt == "" && p.PostedAt != nil && p.PostedAt.UTC().Format(time.RFC3339) == want+"T00:00:00Z" {
 		return
 	}
 	fmt.Printf("::error title=%s::wanted day %q, got %+v\n", t.Name(), want, f)
-	t.Errorf("publication %v, fact %+v, want %q", p.PostedAt, f, want)
+	t.Errorf("publication %v, fact %+v, want %q %q", p.PostedAt, f, want, source)
 }
 
 func TestReadDetailPublicationFields(t *testing.T) {
