@@ -22,11 +22,23 @@ import (
 // Source is the Workday connector.
 type Source struct{ Sample *Sample }
 
-// Sample counts logical pages across passes, including the facet lookup.
-// Transport retries are separately charged against the run limit.
 const SamplePages = 5
 
+// Sample counts logical pages across passes, including the facet lookup.
+// Transport retries are separately charged against the run limit.
+
 type Sample struct{ Lists, Details int }
+
+func (s *Sample) takeList() bool {
+	if s == nil {
+		return true
+	}
+	if s.Lists >= SamplePages {
+		return false
+	}
+	s.Lists++
+	return true
+}
 
 type wdRequest struct {
 	Limit         int                 `json:"limit"`
@@ -44,11 +56,8 @@ func (s Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Boar
 	if capPages <= 0 {
 		capPages = 100
 	}
-	if s.Sample != nil {
-		if s.Sample.Lists >= SamplePages {
-			return platform.Result{Truncated: true}, nil
-		}
-		s.Sample.Lists++
+	if !s.Sample.takeList() {
+		return platform.Result{Truncated: true}, nil
 	}
 	endpoint := endpoint(ctx, b)
 	first, err := postPage(ctx, c, endpoint, 0, nil)
@@ -63,11 +72,8 @@ func (s Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Boar
 		}
 		facets[facetKey] = facetIDs
 		// The unfiltered first page is not the India list. Start again with the facet.
-		if s.Sample != nil {
-			if s.Sample.Lists >= SamplePages {
-				return platform.Result{Truncated: true}, nil
-			}
-			s.Sample.Lists++
+		if !s.Sample.takeList() {
+			return platform.Result{Truncated: true}, nil
 		}
 		first, err = postPage(ctx, c, endpoint, 0, facets)
 		if err != nil {
@@ -80,11 +86,8 @@ func (s Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Boar
 	offset := 0
 	for n := 0; n < capPages; n++ {
 		if n > 0 {
-			if s.Sample != nil {
-				if s.Sample.Lists >= SamplePages {
-					return platform.Result{Postings: all, Truncated: true}, nil
-				}
-				s.Sample.Lists++
+			if !s.Sample.takeList() {
+				return platform.Result{Postings: all, Truncated: true}, nil
 			}
 			page, err = postPage(ctx, c, endpoint, offset, facets)
 			if err != nil {

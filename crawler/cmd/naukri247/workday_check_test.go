@@ -2,15 +2,14 @@ package main
 
 import (
 	"context"
-	"io"
-
-	"github.com/yashkumarvaibhav/naukri247/crawler/internal/crawl"
-	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
-
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/crawl"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 )
 
 func TestWorkdayCheckStartup(t *testing.T) {

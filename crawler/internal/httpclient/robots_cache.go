@@ -186,6 +186,9 @@ func (c *Client) loadRobots(ctx context.Context, host, rawURL string) (robotsPol
 		var cooldown *FamilyCooldownError
 		var network net.Error
 		switch {
+		case workdayCheck(ctx) != nil && errors.As(err, &status):
+			f.Status = status.Status
+			failure.category, f.Error = "http", fmt.Sprintf("status %d", status.Status)
 		case res.Status != 0:
 			failure.category, f.Error = "http", fmt.Sprintf("status %d", res.Status)
 		case errors.As(err, &cooldown):

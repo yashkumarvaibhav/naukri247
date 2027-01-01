@@ -72,7 +72,7 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 	}
 	wire, via, err := t.wire(workday)
-	if publicPeersOnly(ctx) {
+	if publicPeersOnly(ctx) && check == nil {
 		wire = c.public
 	}
 	if err != nil {
@@ -131,6 +131,10 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	// Real curl counts after argument and private header preparation.
 	_, curl := wire.(*curlTransport)
+	before := 0
+	if check != nil {
+		before = check.Attempts
+	}
 	if check == nil || !curl {
 		if check != nil {
 			check.Attempts++
@@ -147,7 +151,9 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		c.mu.Unlock()
 	}
 	if err != nil {
-		c.noteResponse(host, 0, nil, via)
+		if check == nil || check.Attempts != before {
+			c.noteResponse(host, 0, nil, via)
+		}
 		if robotsHost == "" && ctx.Err() == nil {
 			err = jobTransportFailure(host, err)
 		}

@@ -207,3 +207,28 @@ func TestWorkdayListAgePrecision(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckIncludesFacetInListSample(t *testing.T) {
+	var sends atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			_, _ = io.WriteString(w, "User-agent: *\nAllow: /\n")
+			return
+		}
+		if sends.Add(1) == 1 {
+			_, _ = io.WriteString(w, `{"total":200,"facets":[{"facetParameter":"locationCountry","values":[{"descriptor":"India","id":"INDIA","count":180}]}]}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"total":180,"jobPostings":[{"title":"Software Engineer","externalPath":"/job/Pune/Engineer_JR1","locationsText":"Pune"}]}`)
+	}))
+	defer srv.Close()
+	ctx := platform.WithBaseURL(context.Background(), srv.URL)
+	c := httpclient.New(httpclient.Options{HostRPS: 1000})
+	src := Source{Sample: new(Sample)}
+	for range 2 {
+		res, err := src.Fetch(ctx, c, platform.Board{Tenant: "acme", Site: "Careers", WD: "wd5"})
+		if err != nil || !res.Truncated || sends.Load() != 5 {
+			t.Fatalf("sends=%d truncated=%v err=%v", sends.Load(), res.Truncated, err)
+		}
+	}
+}
