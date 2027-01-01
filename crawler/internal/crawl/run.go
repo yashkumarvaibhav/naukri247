@@ -831,7 +831,7 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) (
 		if err != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("read etag: %w", err))
 		}
-		if enterpriseBoard(b) || b.Platform == platform.CareerPage || b.Platform == platform.ZohoRecruit {
+		if enterpriseBoard(b) || b.Platform == platform.CareerPage || b.Platform == platform.ZohoRecruit || b.Platform == platform.Workday {
 			history.rules = rulesVersion
 		}
 		history.sources, err = opt.Applier.KnownSources(ctx, boardID)
@@ -1448,7 +1448,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			continue
 		}
 		info, seen := history.sources[p.SourceJobID]
-		refresh := (limited || b.Platform == platform.ZohoRecruit) && p.NeedsDetail && history.refresh(p.SourceJobID, listSignature)
+		refresh := (limited || b.Platform == platform.ZohoRecruit || b.Platform == platform.Workday) && p.NeedsDetail && history.refresh(p.SourceJobID, listSignature)
 		if refresh {
 			pendingMarks[p.SourceJobID] = true
 		}
@@ -1802,7 +1802,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				excluded = append(excluded, signature)
 			}
 		}
-		if limited || ownLinks || ownJSON || b.Platform == platform.ZohoRecruit {
+		if limited || ownLinks || ownJSON || b.Platform == platform.ZohoRecruit || b.Platform == platform.Workday {
 			excluded = history.saveMarks(excluded, pendingMarks, kept, res.Truncated)
 			if slices.ContainsFunc(excluded, func(key string) bool { return strings.HasPrefix(key, retryPrefix) }) {
 				res.ETag = ""

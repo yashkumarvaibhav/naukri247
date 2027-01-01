@@ -179,10 +179,14 @@ func parseJobs(body []byte, base, portal string, b platform.Board) (platform.Res
 		}
 		seen[id] = len(out.Postings)
 		p := j.posting(id, title, base, portal)
-		if record, ok := details[id]; ok && p.NeedsDetail && numericZohoID(id) {
-			if text := htmltext.ToText(record.Description); strings.TrimSpace(text) != "" && !teaser(text) {
+		if record, ok := details[id]; ok && numericZohoID(id) {
+			if text := htmltext.ToText(record.Description); p.NeedsDetail && strings.TrimSpace(text) != "" && !teaser(text) {
 				p.DescriptionHTML, p.DescriptionPlain, p.NeedsDetail, p.ListSignature = record.Description, text, false, ""
 				record.dates(&p)
+			} else if p.PostedAt == nil {
+				// A complete list description needs no detail request. The same
+				// response can still include the opening field for this exact ID.
+				record.opened(&p)
 			}
 		}
 		out.Postings = append(out.Postings, p)
@@ -652,11 +656,14 @@ func (j job) dates(p *platform.Posting) {
 	p.OfferDate("Published_On", j.PublishedOn)
 	p.OfferDate("Posting_Date", j.PostingDate)
 	p.OfferDate("Date_Posted", j.DatePostedUnder)
+	j.opened(p)
+	p.LabelledDates(htmltext.ToText(j.Description))
+}
+
+func (j job) opened(p *platform.Posting) {
 	// Keep the existing full-date grammar. Resolve literal periods through
 	// the shared validator without inventing a timestamp or admitting ages.
 	if raw := strings.TrimSpace(j.DateOpened); platform.ParseTime(raw) != nil || openingPeriod.MatchString(raw) {
 		p.OfferDate("Date_Opened", raw)
 	}
-
-	p.LabelledDates(htmltext.ToText(j.Description))
 }

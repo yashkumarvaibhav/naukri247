@@ -201,7 +201,16 @@ var calendarMarker = regexp.MustCompile(`^[📅📆🗓]\x{FE0F}? *`)
 
 // LabelledDates takes job-local lines, never the flattened text of a board.
 func (p *Posting) LabelledDates(text string) {
-	p.labelLines(text, "label")
+	var labels Posting
+	labels.labelLines(text, "label")
+	if strings.HasSuffix(labels.DateEvidence, "+reposted") {
+		labels.PostedAt, labels.DateConflict = nil, true
+	}
+	// A description cannot move a structured posting to an earlier day.
+	if p.PostedAt != nil && !creationEvidence(p.DateEvidence) && labels.PostedAt != nil && labels.PostedAt.Before(*p.PostedAt) {
+		return
+	}
+	p.MergeDate(labels)
 }
 
 func (p *Posting) labelLines(text, source string) {
@@ -219,10 +228,22 @@ func (p *Posting) ListingLabels(text string) {
 // these separately until it has verified the job heading and boundaries.
 func (p *Posting) localLabels(text, source string, marked *Posting, exact bool) {
 	var pending string
+	var seenID bool
 	for line := range strings.SplitSeq(text, "\n") {
 		line = strings.Join(strings.Fields(line), " ")
 		if line == "" {
 			continue
+		}
+		if exact {
+			if unrelatedSection.MatchString(line) {
+				break
+			}
+			if jobIDLine.MatchString(line) {
+				if seenID {
+					break
+				}
+				seenID = true
+			}
 		}
 		if otherJobs.MatchString(line) {
 			if source != "label" || exact {
