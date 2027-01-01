@@ -110,6 +110,8 @@ func TestCrawlEmployerLoad(t *testing.T) {
 		}
 	}
 	addIndex, removeIndex := companyIndexScripts(t)
+	_, removeWide := wideScripts(t)
+	exec(removeWide)
 	exec(removeIndex)
 	exec(browseScale)
 	type node struct {

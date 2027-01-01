@@ -13,6 +13,10 @@ import (
 // writers via (247,13). Alternate the control to avoid comparing cold vs warm.
 func TestBrowseFortySites(t *testing.T) {
 	s := testStore(t)
+	rollbackWide(t, s)
+	// ApplyBoard always reads these nullable fields, even for the single-city
+	// postings here. Supply only writer storage, keeping the pre-059 views.
+	cutoverExec(t, s, "ALTER TABLE jobs.jobs ADD COLUMN place_line text, ADD COLUMN wide_city text")
 	ctx := t.Context()
 	cfg := s.pool.Config()
 	cfg.MaxConns = 42

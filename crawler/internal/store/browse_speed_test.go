@@ -3,7 +3,6 @@ package store
 import (
 	_ "embed"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store/migrations"
@@ -110,14 +109,17 @@ func TestBrowseSpeed(t *testing.T) {
 		t.Fatal(err)
 	}
 	up, down := speedScripts(t)
-	_, removeIndex := companyIndexScripts(t)
+	addIndex, removeIndex := companyIndexScripts(t)
+	wide, removeWide := wideScripts(t)
 	// Measure the rollback and upgrade on identical rows. Preserve 056's
 	// ordinary answer independently of changes to either 057 reader.
 	for _, sql := range []string{
-		removeIndex, down, browseScale,
+		removeWide, removeIndex, down, browseScale,
 		"CREATE TEMP TABLE oracle(label text PRIMARY KEY, card jsonb, ids bigint[]) ON COMMIT DROP",
 		browseCompare,
 		up, "SELECT jobs.prepare_browse(); ANALYZE jobs.browse_order, jobs.browse_dirty",
+		browseCompare,
+		addIndex, wide, "SELECT jobs.prepare_browse(); ANALYZE jobs.browse_order, jobs.browse_dirty",
 		browseCompare,
 	} {
 		if _, err := tx.Exec(ctx, sql); err != nil {
@@ -166,7 +168,7 @@ func TestBrowseSpeed(t *testing.T) {
 				t.Errorf("056 %s only exercised %d jobs_pkey probes, want >= %d", label, probes, want)
 			}
 		}
-		if version == "057" && blocks > 60000 {
+		if (version == "057" || version == "059") && blocks > 60000 {
 			t.Errorf("%s exceeded 60000 buffers", label)
 		}
 	}
@@ -185,34 +187,17 @@ func speedScripts(t *testing.T) (string, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Isolate the 056/057 comparison in this fixture. Keep both 059
-	// display expressions on each side, including the town projection.
-	wide, err := migrations.FS.ReadFile("059_wide_places.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, expr, ok := strings.Cut(string(wide), "CASE WHEN cardinality(p.locations)=0")
-	if !ok {
-		t.Fatal("missing location projection")
-	}
-	locations, _, ok := strings.Cut(expr, " AS locations,")
-	if !ok {
-		t.Fatal("missing location alias")
-	}
-	preserve := func(script []byte) string {
-		body := strings.Replace(string(script), "AS resolved_tech", "AS resolved_tech, p.place_line", 1)
-		return strings.Replace(body, "p.locations,", "CASE WHEN cardinality(p.locations)=0"+locations+" AS locations,", 1)
-	}
-	return preserve(up), strings.Replace(preserve(down), "version>'057'", "version>'057' AND version<>'059'", 1)
+	return string(up), string(down)
 }
 
 func TestBrowseSpeedRollback(t *testing.T) {
 	s := testStore(t)
 	up, down := speedScripts(t)
 	addIndex, removeIndex := companyIndexScripts(t)
+	vectorBoard(t, s, 4)
+	rollbackWide(t, s)
 	cutoverExec(t, s, removeIndex)
 	defer cutoverExec(t, s, addIndex)
-	vectorBoard(t, s, 4)
 	exec := func(sql string) { cutoverExec(t, s, sql) }
 	check := func(sql string) { requireWriterState(t, s, sql) }
 	exec(`UPDATE jobs.jobs SET title='same',description='body',description_hash=sha256('body'::bytea),

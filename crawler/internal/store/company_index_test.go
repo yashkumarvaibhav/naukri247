@@ -33,8 +33,9 @@ func TestCompanyIndexMigration(t *testing.T) {
  AND pg_get_indexdef('jobs.jobs_company_id'::regclass)='CREATE INDEX jobs_company_id ON jobs.jobs USING hash (company_id)'`
 	const absent = `SELECT NOT EXISTS (SELECT FROM jobs.schema_migrations WHERE version='058')
  AND to_regclass('jobs.jobs_company_id') IS NULL`
-	check(installed)
 	in := vectorBoard(t, s, 4)
+	rollbackWide(t, s)
+	check(installed)
 	exec(down)
 	exec(down)
 	check(absent)
