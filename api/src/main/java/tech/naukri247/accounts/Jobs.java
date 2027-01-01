@@ -599,14 +599,19 @@ public class Jobs {
       String scope,
       Set<Long> seen,
       boolean prepared) {
+    // The prepared branch has a private argument list. Bind literal substrings
+    // after the user ID, leaving the escaped patterns intact for fallback.
+    if (prepared) {
+      for (int i = 0; i < q.terms().size(); i++) args.set(i + 1, q.terms().get(i));
+    }
     String matches =
         prepared
             ? "SELECT id,publication_order,verified,discovered FROM jobs.published_browse_order"
                 + " published_jobs"
                 + where.replace(
                     TERM,
-                    "coalesce(search_text,lower(concat_ws(chr(10),title,company,"
-                        + "array_to_string(locations,chr(10))))) LIKE lower(?) ESCAPE '!'")
+                    "strpos(coalesce(search_text,lower(concat_ws(chr(10),title,company,"
+                        + "array_to_string(locations,chr(10))))),(SELECT lower(?)))>0")
             : matches(matching.getObject().readyForScan(), q, where, args);
     args.add(user);
     String membership =

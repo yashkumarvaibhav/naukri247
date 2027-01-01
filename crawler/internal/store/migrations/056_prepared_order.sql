@@ -168,9 +168,11 @@ SELECT p.id,p.title,p.company,p.locations,p.domains,p.experience_min,p.experienc
        lower(concat_ws(chr(10),p.title,p.company,array_to_string(p.locations,chr(10)))) AS search_text
 FROM jobs.published_jobs p JOIN jobs.job_date_basis j USING(id)
 JOIN jobs.jobs base USING(id)
-JOIN
-        (
-         SELECT id, date_kind, date_source, date_value, date_period, date_precision, approximate,
+JOIN jobs.published_job_dates input USING(id)
+-- Keep the indexed ID join outside both expression fences. Evaluate the
+-- policy once per input, even when both order and verified use it.
+CROSS JOIN LATERAL (
+         SELECT date_kind, date_source, date_value, date_period, date_precision, approximate,
                 first_seen_at AS discovery, NOT accepted AS use_discovery,
                 CASE WHEN confirmed AND posted_within_eligible THEN effective_posted_at END AS posting,
                 confirmed AND newness_eligible AS can_notify,
@@ -212,15 +214,16 @@ JOIN
                          AND date_value=(effective_posted_at AT TIME ZONE 'Asia/Kolkata')::date
                      END) IS TRUE AS accepted
              FROM (
-               SELECT id,date_kind,date_source,date_value,date_period,date_precision,approximate,
-                      first_seen_at,after_first_seen,creation_cluster,effective_posted_at,
-                      posted_within_eligible,freshness_eligible,newness_eligible,
-                      (first_seen_at AT TIME ZONE 'Asia/Kolkata')::date AS seen_day
-               FROM jobs.published_job_dates
-             ) facts
+               SELECT input.date_kind,input.date_source,input.date_value,input.date_period,
+                      input.date_precision,input.approximate,input.first_seen_at,input.after_first_seen,
+                      input.creation_cluster,input.effective_posted_at,input.posted_within_eligible,
+                      input.freshness_eligible,input.newness_eligible,
+                      (input.first_seen_at AT TIME ZONE 'Asia/Kolkata')::date AS seen_day
+               OFFSET 0
+             ) facts OFFSET 0
            ) checked
-         ) evidence
-       ) d USING(id);
+         ) evidence OFFSET 0
+       ) d;
 
 REVOKE ALL ON jobs.browse_changes, jobs.browse_expected FROM PUBLIC;
 
