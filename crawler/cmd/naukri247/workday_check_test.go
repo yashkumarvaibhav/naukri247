@@ -1,6 +1,12 @@
 package main
 
 import (
+	"context"
+	"io"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/crawl"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
+
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -34,5 +40,28 @@ func TestWorkdayCheckStartup(t *testing.T) {
 	}
 	if err != nil || json.Unmarshal(data, &sum) != nil || !sum.Partial || sum.WorkdayCheck.Attempts != 0 || sum.WorkdayCheck.Limit != 2 || sum.WorkdayCheck.StopReason != "error" {
 		t.Fatalf("report %s: %v", data, err)
+	}
+}
+
+func TestWorkdayCheckReportExit(t *testing.T) {
+	dir := t.TempDir()
+	report := filepath.Join(dir, "summary")
+	for _, reason := range []string{"complete", "budget", "bot", "http_403", "http_429", "error", "cancelled"} {
+		ctx, cancel := context.WithCancel(context.Background())
+		sum := crawl.Summary{Partial: true, WorkdayCheck: &httpclient.WorkdayCheck{Limit: 2, Attempts: 2, StopReason: reason}, WorkdayCurl: "curl fixture"}
+		if reason == "cancelled" {
+			sum.WorkdayCheck.StopReason = "complete"
+			cancel()
+		}
+		status := writeCrawlResult(ctx, sum, nil, report, io.Discard)
+		cancel()
+		data, err := os.ReadFile(report) // #nosec G304 -- test output
+		var got crawl.Summary
+		if (status == 0) != (reason == "complete") || err != nil || json.Unmarshal(data, &got) != nil || got.WorkdayCheck == nil || got.WorkdayCheck.StopReason != reason || got.WorkdayCheck.Attempts != 2 || got.WorkdayCurl != sum.WorkdayCurl {
+			t.Fatalf("%s exit=%d report=%s err=%v", reason, status, data, err)
+		}
+	}
+	if writeCrawlResult(context.Background(), crawl.Summary{WorkdayCheck: &httpclient.WorkdayCheck{StopReason: "complete"}}, nil, dir, io.Discard) != 1 {
+		t.Fatal("ignored unwritable report")
 	}
 }
