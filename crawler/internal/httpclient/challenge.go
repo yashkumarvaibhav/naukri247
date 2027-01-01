@@ -9,6 +9,8 @@ import (
 	"net"
 	"net/http"
 	"strings"
+
+	"golang.org/x/net/html"
 )
 
 var ErrWorkdayChallengeStop = errors.New("workday challenge stopped the family for this run")
@@ -119,7 +121,19 @@ func hasChallengeEvidence(req *http.Request, res *http.Response, workday bool) b
 		prefix, _ = io.ReadAll(io.LimitReader(reader, maxPrefix))
 	}
 	page := strings.ToLower(string(prefix))
-	if robotsHost != "" && strings.Contains(page, "<") {
+	if robotsHost != "" && !workday {
+		_, markup, rules := splitRobots(page)
+		if res.StatusCode == http.StatusOK && rules {
+			return false
+		}
+		if vendorChallenge(page) {
+			return true
+		}
+		if markup != "" {
+			return robotsInterstitial(markup)
+		}
+	}
+	if workday && robotsHost != "" && strings.Contains(page, "<") {
 		for _, marker := range []string{"captcha", "turnstile", "security check", "security verification",
 			"are you human", "are you a robot", "unusual traffic", "enable javascript and cookies",
 			"request blocked", "access denied", "<title>sign in", "<title>login", "bot detection"} {
@@ -133,11 +147,75 @@ func hasChallengeEvidence(req *http.Request, res *http.Response, workday bool) b
 			return true
 		}
 	}
-	return strings.Contains(page, "/cdn-cgi/challenge-platform/") ||
-		strings.Contains(page, "cf-chl-") || strings.Contains(page, "cf_chl_opt") ||
+	return vendorChallenge(page) ||
 		strings.Contains(page, "<title>just a moment") || strings.Contains(page, "<title>access denied") ||
 		strings.Contains(page, "verify you are human") ||
 		strings.Contains(page, "verify that you are human") || strings.Contains(page, "checking your browser")
+}
+
+func vendorChallenge(page string) bool {
+	return strings.Contains(page, "/cdn-cgi/challenge-platform/") ||
+		strings.Contains(page, "cf-chl-") || strings.Contains(page, "cf_chl_opt")
+}
+
+// Inspect page labels separately from widgets and scripts embedded in normal pages.
+func robotsInterstitial(markup string) bool {
+	doc, err := html.Parse(strings.NewReader(markup))
+	if err != nil {
+		return true
+	}
+	var title, heading, body strings.Builder
+	var script, widget bool
+	var visit func(*html.Node, *strings.Builder)
+	visit = func(n *html.Node, dst *strings.Builder) {
+		switch n.Type {
+		case html.TextNode:
+			dst.WriteString(n.Data)
+			dst.WriteByte(' ')
+		case html.ElementNode:
+			switch n.Data {
+			case "script":
+				script = true
+				return
+			case "style", "template", "noscript":
+				return
+			case "title":
+				dst = &title
+			case "h1":
+				dst = &heading
+			}
+			for _, attr := range n.Attr {
+				if strings.Contains(attr.Val, "captcha") || strings.Contains(attr.Val, "turnstile") {
+					widget = true
+				}
+			}
+		}
+		for child := n.FirstChild; child != nil; child = child.NextSibling {
+			visit(child, dst)
+		}
+	}
+	visit(doc, &body)
+	normalize := func(b *strings.Builder) string { return strings.Join(strings.Fields(b.String()), " ") }
+	t, h, b := normalize(&title), normalize(&heading), normalize(&body)
+	for _, marker := range []string{"captcha", "turnstile", "security check", "security verification",
+		"are you human", "are you a robot", "unusual traffic", "enable javascript and cookies",
+		"request blocked", "access denied", "bot detection", "just a moment", "verify you are human",
+		"verify that you are human", "checking your browser", "sign in", "login", "log in", "sign-in",
+		"forbidden", "too many requests", "access blocked", "authentication required"} {
+		if strings.Contains(t, marker) || strings.Contains(h, marker) {
+			return true
+		}
+	}
+	if t != "" || h != "" {
+		return false
+	}
+	switch strings.TrimRight(b, ".!?…") {
+	case "verify you are human", "verify that you are human", "checking your browser", "access denied", "captcha", "turnstile":
+		return true
+	case "":
+		return script || widget
+	}
+	return false
 }
 
 type prefixedBody struct {

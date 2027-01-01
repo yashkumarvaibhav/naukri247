@@ -1,6 +1,7 @@
 # Companies release 3 · 2027-01-02
 
 ## Progress
+Audit regressions committed first at 48be6088, with one combined CI push.
 Merged readers 44a0c473 into 6f4ee232 and kept both traceability entries.
 Tests first at 5969f5476b5e33092306393ce5e92679cb15f463, Actions 53206536230,
 crawler / other (164765434696). TestTenantCooldown reproduced a RippleHire
@@ -16,14 +17,19 @@ instead of the stronger career host stop (robots_outage_test.go:125).
 - Freshteam, Recruitee, Teamtailor, Kula, Radancy, restricted Zoho routes and
   career pages can read jobs after ordinary HTML. Robots redirects may reach a
   public policy host within five hops. Job redirect limits stay in place.
+  On HTTP 200, robots groups before HTML apply. Markup cannot add rules.
+  Ordinary pages may include login links or widgets. Challenge titles and
+  headings, vendor markers and script-only or captcha-only pages still stop.
   Missing 4xx and malformed rules still allow access. Path bans, sign-in gates,
-  ambiguous script pages, bot checks and robots 403/429 still stop access.
-- All readers using the crawl late pass get one more lookup after network
+  bot checks and robots 403/429 still stop access.
+- Cold lookups get one more attempt in the crawl late pass after network
   errors or 5xx. Existing first-pass 503 retries and wait caps remain.
   A second outage uses the origin's stored rules and delay through 72 hours
   from the first error, even if already stale. With no record, no directory
   or a longer outage, proceed without rules for that run. Success resets
-  the clock. Refusals always win, including on Workday redirects.
+  the clock. A failed network or 5xx refresh reuses in-memory rules and
+  delay immediately within that same window, even without disk storage.
+  Refusals always win, including on Workday redirects.
 - RippleHire, Oracle, Keka and Zoho Recruit tenants on separate hosts can
   continue after a sibling's 5xx without Retry-After. Shared hosts still
   pause together. Family pacing, 429 and Retry-After holds, stricter Workday

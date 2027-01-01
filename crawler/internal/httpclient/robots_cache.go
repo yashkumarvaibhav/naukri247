@@ -32,10 +32,11 @@ type robotsEntry struct {
 }
 
 type robotsPolicy struct {
-	set     *robots.Set
-	expires time.Time
-	late    bool
-	err     error
+	set         *robots.Set
+	expires     time.Time
+	failedSince time.Time
+	late        bool
+	err         error
 }
 
 type robotsRecord struct {
@@ -106,8 +107,11 @@ func (c *Client) robotsFor(ctx context.Context, u *url.URL) robotsPolicy {
 		e := &robotsEntry{ready: make(chan struct{})}
 		c.robots[origin] = e
 		c.mu.Unlock()
-		late := previous != nil && previous.policy.late
-		policy, finding := c.loadRobots(ctx, u.Host, origin+"/robots.txt", late)
+		var last robotsPolicy
+		if previous != nil {
+			last = previous.policy
+		}
+		policy, finding := c.loadRobots(ctx, u.Host, origin+"/robots.txt", last)
 		c.mu.Lock()
 		e.policy = policy
 		close(e.ready)
@@ -125,7 +129,7 @@ func (c *Client) robotsFor(ctx context.Context, u *url.URL) robotsPolicy {
 	}
 }
 
-func (c *Client) loadRobots(ctx context.Context, host, rawURL string, late bool) (robotsPolicy, Finding) {
+func (c *Client) loadRobots(ctx context.Context, host, rawURL string, last robotsPolicy) (robotsPolicy, Finding) {
 	f := Finding{Host: host, RobotsURL: rawURL}
 	var prior robotsRecord
 	path := ""
@@ -145,7 +149,7 @@ func (c *Client) loadRobots(ctx context.Context, host, rawURL string, late bool)
 		return robotsPolicy{err: err}, f
 	}
 	retries := c.maxRetries
-	if late {
+	if last.late {
 		retries = 0
 	}
 	ctx = context.WithValue(ctx, robotsRequestKey{}, u.Host)
@@ -199,25 +203,36 @@ func (c *Client) loadRobots(ctx context.Context, host, rawURL string, late bool)
 		}
 		if failure.Transient() {
 			now := time.Now()
-			if path != "" && prior.FailedSince.IsZero() {
-				prior.FailedSince = now
-				if saveRobotsRecord(path, prior) != nil {
+			if prior.FailedSince.IsZero() || (!last.failedSince.IsZero() && last.failedSince.Before(prior.FailedSince)) {
+				prior.FailedSince = last.failedSince
+				if prior.FailedSince.IsZero() {
+					prior.FailedSince = now
+				}
+				if path != "" && saveRobotsRecord(path, prior) != nil {
 					f.CacheError = true
 				}
 			}
-			if late {
-				// Only the second failure permits fallback. Never refresh disk
-				// freshness or turn the fallback into a successful lookup.
-				if prior.Status != 0 && now.Sub(prior.FailedSince) <= 72*time.Hour {
+			// A refresh already has a usable policy. A cold lookup must
+			// still wait for the late pass before consulting stale disk data.
+			if last.set != nil || last.late {
+				deadline := prior.FailedSince.Add(72 * time.Hour)
+				if now.Before(deadline) && (last.set != nil || prior.Status != 0) {
 					f.CacheHit = true
 					f.Error += "; retained previous robots rules"
+					if last.set != nil {
+						f.CrawlDelay = last.set.CrawlDelay(c.ua)
+						f.DisallowAll = !last.set.Allowed(c.ua, "/")
+						last.failedSince, last.expires = prior.FailedSince, deadline
+						return last, f
+					}
 				} else {
 					prior.Body = ""
+					deadline = time.Time{}
 					f.Error += "; proceeding without rules"
 				}
 				policy, finding := c.useRobots(prior, f)
 				finding.Status = f.Status
-				policy.expires = time.Time{}
+				policy.failedSince, policy.expires = prior.FailedSince, deadline
 				return policy, finding
 			}
 		}
@@ -226,12 +241,7 @@ func (c *Client) loadRobots(ctx context.Context, host, rawURL string, late bool)
 	now := time.Now()
 	rec := robotsRecord{Status: res.Status, Fetched: now, Expires: now.Add(robotsFreshness(res.Header))}
 	if res.Status >= 200 && res.Status < 300 {
-		body := strings.TrimSpace(strings.TrimPrefix(string(res.Body), "\ufeff"))
-		// Challenge detection already ran on the wire. Don't cache a site's
-		// HTML or interpret lines in its markup as robots directives.
-		if !strings.HasPrefix(body, "<") {
-			rec.Body = body
-		}
+		rec.Body, _, _ = splitRobots(string(res.Body))
 	}
 	if path != "" {
 		// A new no-store response also supersedes any older outage state.
@@ -246,12 +256,39 @@ func (c *Client) loadRobots(ctx context.Context, host, rawURL string, late bool)
 	return c.useRobots(rec, f)
 }
 
+// Keep markup out of both the stored policy and the rules parser.
+// A nonempty user-agent starts a group even after managed comments.
+func splitRobots(raw string) (body, markup string, rules bool) {
+	raw = strings.TrimSpace(strings.TrimPrefix(raw, "\ufeff"))
+	body = raw
+	for rest := raw; rest != ""; {
+		line, next, _ := strings.Cut(rest, "\n")
+		if i := strings.IndexByte(line, '<'); i >= 0 && !strings.HasPrefix(strings.TrimSpace(line), "#") {
+			markup = rest[i:]
+			body = strings.TrimSpace(raw[:len(raw)-len(markup)])
+			line = line[:i]
+		}
+		directive, _, _ := strings.Cut(line, "#")
+		key, value, _ := strings.Cut(directive, ":")
+		if strings.EqualFold(strings.TrimSpace(key), "user-agent") && strings.TrimSpace(value) != "" {
+			rules = true
+		}
+		if markup != "" {
+			break
+		}
+		rest = next
+	}
+	return body, markup, rules
+}
+
 func usableRobotsStatus(status int) bool {
 	return (status >= 200 && status < 300) || (status >= 400 && status < 500 && status != http.StatusForbidden && status != http.StatusTooManyRequests)
 }
 
 func (c *Client) useRobots(rec robotsRecord, f Finding) (robotsPolicy, Finding) {
-	set := robots.Parse(rec.Body)
+	// Older cache entries can still contain an appended home page.
+	body, _, _ := splitRobots(rec.Body)
+	set := robots.Parse(body)
 	f.Status = rec.Status
 	f.CrawlDelay = set.CrawlDelay(c.ua)
 	f.DisallowAll = !set.Allowed(c.ua, "/")

@@ -2559,7 +2559,8 @@ No company enrollment or change to shared transport.
 ### Robots outages and tenant cooldowns (companies-release-3)
 
 - **CR-2, 2027-01-02.** `httpclient/{robots_cache,robots_failure,challenge,client,transport}.go`
-  → TestRobotsOutageRestart, TestRobotsPageEvidence, TestRobotsLate503SingleAttempt,
+  → TestRobotsRulesBeforeHTML, TestRobotsPageEvidence, TestRobotsRefreshFloor,
+  TestRobotsOutageRestart, TestRobotsLate503SingleAttempt,
   TestTenantCooldown and crawl TestLateRobots. TestWorkdayChallengeStopsFamilyOnly,
   TestWorkdayShareBounds and TestWorkdayIntakePause cover the retained stops and caps.
   [Decision and test evidence](reports/companies-release-3.md).
