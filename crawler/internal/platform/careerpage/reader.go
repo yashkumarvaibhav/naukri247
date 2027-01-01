@@ -15,6 +15,7 @@ import (
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/jobtext"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
@@ -143,7 +144,7 @@ func Read(b platform.Board, get loader) (platform.Result, error) {
 			}
 			return nil, fmt.Errorf("%w: %v", ErrMissingFile, err)
 		}
-		return data, err
+		return jobtext.Decode(data, ""), err
 	})
 }
 
@@ -188,6 +189,9 @@ func distinct(r platform.Result) platform.Result {
 	urls := map[string]int{}
 	result := r.Postings[:0]
 	for _, p := range r.Postings {
+		if localeCode(p.Title) {
+			continue
+		}
 		if seen[p.SourceJobID] {
 			r.Truncated = true
 			continue
