@@ -26,7 +26,6 @@ const SamplePages = 5
 
 // Sample counts logical pages across passes, including the facet lookup.
 // Transport retries are separately charged against the run limit.
-
 type Sample struct{ Lists, Details int }
 
 func (s *Sample) takeList() bool {

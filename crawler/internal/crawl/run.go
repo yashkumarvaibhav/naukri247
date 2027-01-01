@@ -1379,6 +1379,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		listSignature string
 	}
 	var pending []pendingPosting
+	var sampleErr error
 	var refreshedSourceIDs []string
 	for i := range res.Postings {
 		p := res.Postings[i]
@@ -1596,7 +1597,12 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				}
 				// A protection/rate response stops the entire board, including
 				// detail calls. It must never become a successful missing-job pass.
-				if sample != nil || ctx.Err() != nil || blocksBoard(err) {
+				if sample != nil {
+					// Finish classifying already-read jobs without another send.
+					sampleErr = err
+					break
+				}
+				if ctx.Err() != nil || blocksBoard(err) {
 					return failBoard(ctx, opt, boardID, b, err)
 				}
 				if b.Platform == platform.SuccessFactors {
@@ -1817,6 +1823,13 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			}
 		}
 		kept = append(kept, row)
+	}
+	if sampleErr != nil {
+		result = failBoard(ctx, opt, boardID, b, sampleErr)
+		result.truncated, result.name = true, label
+		result.seen, result.kept = len(res.Postings), len(kept)
+		result.dropLoc, result.dropTech = dropLoc, dropTech
+		return result
 	}
 	applied := store.ApplyResult{}
 	if opt.Applier != nil {

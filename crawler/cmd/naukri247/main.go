@@ -429,8 +429,12 @@ func runCrawl(args []string) int {
 		opt.WorkdayCheckLimit = checkLimit
 	}
 	opt.ScheduledCohorts = scheduledCrawl(opt)
-	signalCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	signalCtx := context.Background()
+	if checkLimit != 0 {
+		var stop context.CancelFunc
+		signalCtx, stop = signal.NotifyContext(signalCtx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+	}
 	startupFailure := func() int {
 		if checkLimit == 0 {
 			return 1
@@ -473,6 +477,11 @@ func runCrawl(args []string) int {
 		}
 		return startupFailure()
 	}
+	if checkLimit == 0 {
+		var stop context.CancelFunc
+		signalCtx, stop = signal.NotifyContext(signalCtx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+	}
 	// Leave room for the summary, filesystem output and shutdown before cron's 5h limit.
 	ctx, cancel := context.WithTimeout(signalCtx, 4*time.Hour+45*time.Minute)
 	defer cancel()
@@ -514,7 +523,9 @@ func distinctOutputs(paths ...string) bool {
 			if other == "" {
 				continue
 			}
-			if filepath.Clean(path) == filepath.Clean(other) {
+			abs, err1 := filepath.Abs(path)
+			prevPath, err2 := filepath.Abs(other)
+			if err1 != nil || err2 != nil || abs == prevPath {
 				return false
 			}
 			if prev, e := os.Stat(other); err == nil && e == nil && os.SameFile(info, prev) {
