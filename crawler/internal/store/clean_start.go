@@ -150,5 +150,5 @@ func boardStartCuts(in ApplyInput, existing map[string]existingSource) (map[stri
 
 func isSuffixCut(candidate, prev string) bool {
 	head, ok := strings.CutSuffix(candidate, prev)
-	return ok && len(prev) > 0 && utf8.RuneCountInString(strings.TrimSpace(head)) >= 15 && utf8.RuneCountInString(prev) >= 100 && strings.HasSuffix(strings.TrimRight(head, " \t\r"), "\n")
+	return ok && len(prev) > 0 && utf8.RuneCountInString(strings.TrimSpace(head)) >= 15 && utf8.RuneCountInString(prev) >= 100 && strings.HasSuffix(strings.TrimRight(head, " \t\r"), "\n") && !applicantPrefix(head)
 }

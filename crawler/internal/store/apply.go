@@ -574,10 +574,10 @@ func (s *Store) materialize(p Posting, ex *existingSource) (desc, descHash []byt
 	if p.HasPlain {
 		plain := p.Plain
 		if p.careerPage {
-			plain = plain[p.startCut:]
-			if !jobtext.HasConstraint(plain) {
-				plain = cleanCareerText(plain)
+			if !applicantPrefix(plain[:p.startCut]) {
+				plain = plain[p.startCut:]
 			}
+			plain = cleanCareerText(plain)
 		}
 		display := plain
 		if plain == p.Plain && p.DisplayPlain != "" {

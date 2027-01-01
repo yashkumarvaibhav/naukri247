@@ -6,20 +6,18 @@ import (
 )
 
 // Constraints remain verbatim even when the surrounding form goes.
-var constraint = regexp.MustCompile(`^(?:(?:upload|attach)(?: your)? (?:cv|resume|résumé)|resume|cv|portfolio(?: summary)?|cover (?:letter|note)|list of your skills & experience) *\(.+\)|^(?:please upload (?:your )?(?:cv|resume)|accepted file types|allowed type\(s\)|max(?:imum)?\.? file size|file size|pdf, docx|click to upload or drag & drop)(?:[: ]|$)`)
+var constraint = regexp.MustCompile(
+	`^(?:(?:upload|attach)(?: your)? (?:cv|resume|résumé)|resume|cv|portfolio(?: summary)?|cover (?:letter|note)|list of your skills & experience) *\(.+\)|` +
+		`^(?:please upload (?:your )?(?:cv|resume)|(?:accepted|allowed) (?:file )?type(?:s|\(s\))|max(?:imum)?\.? file size|file size|pdf, docx|click to upload or drag & drop)(?:[: ]|$)|` +
+		`^(?:upload|attach) .*(?: / |allowed type|accepted file|\(\.|\bmax(?:imum)?\b)|` +
+		`^(?:select a document|you (?:may|can) (?:upload|attach) .+)$|^[0-9]+(?:\.[0-9]+)? *(?:kb|mb|gb)\b`)
 var validation = regexp.MustCompile(`^(?:(?:this field|full name|name|email(?: address)?|phone(?: number)?|mobile(?: number)?|resume|cv) is required|please enter (?:a valid |your )?(?:email(?: address)?|phone(?: number)?|mobile(?: number)?|full name)|invalid (?:email(?: address)?|phone number)|please select a file)[.!]?$`)
 
 func label(line string) string { return strings.ToLower(strings.Join(strings.Fields(line), " ")) }
 
-// HasConstraint protects instructions from the earlier whole-tail cut.
-func HasConstraint(text string) bool {
-	for line := range strings.SplitSeq(text, "\n") {
-		if constraint.MatchString(label(line)) {
-			return true
-		}
-	}
-	return false
-}
+// ApplicationLimit identifies a line to retain, never a reason to cut.
+// The whole original line is kept, including an inline field and its terms.
+func ApplicationLimit(line string) bool { return constraint.MatchString(label(line)) }
 
 // Match whole controls only. Keep original bytes for the retained lines.
 func edges(s string) string {

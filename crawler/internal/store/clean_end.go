@@ -5,6 +5,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/jobtext"
 )
 
 // Keep offsets into the original. Only the detector sees normalized labels.
@@ -127,6 +129,43 @@ func applicationSentence(s string) bool {
 	return sentenceEnd.MatchString(s) && directions.MatchString(s)
 }
 
+// Check the proposed prefix, including partial-read suffix reuse. A new
+// application instruction above an unchanged body is a real edit.
+func applicantPrefix(text string) bool {
+	for line := range strings.SplitSeq(text, "\n") {
+		s := strings.TrimSpace(line)
+		if s == "" {
+			continue
+		}
+		l := edgeLine{text: s}
+		if jobtext.ApplicationLimit(s) || contactDetail.MatchString(s) || directions.MatchString(s) ||
+			protectedCue.MatchString(strings.ToLower(s)) || nameField.MatchString(l.label()) || inlineFields.MatchString(s) {
+			return true
+		}
+	}
+	return false
+}
+
+// Once a candidate reaches a form, require positive evidence that each
+// remaining line is UI. A short, unfamiliar sentence may be the only
+// instruction. Later, independent footer candidates can still be tried.
+var formControl = regexp.MustCompile(`(?i)^(?:(?:attach|upload)(?: your)? (?:file|résumé|cv|resume)(?:/(?:cv|resume))?|` +
+	`choose (?:a )?file|resume|cv|portfolio|cover letter|message|location|experience(?: in yrs)?|choose job location|select job location|` +
+	`custom choice|\w+ widget|other sites|our other products|product finder|we collect personal information in accordance with our privacy policy)$`)
+
+func formLine(l edgeLine, active *bool) bool {
+	s := l.label()
+	field := nameField.MatchString(s) || contactField.MatchString(s)
+	if field || uploadField.MatchString(s) || inlineFields.MatchString(l.text) {
+		*active = true
+	}
+	if jobtext.ApplicationLimit(l.text) {
+		return false
+	}
+	return !*active || field || formControl.MatchString(s) || endControl.MatchString(s) ||
+		introduction.MatchString(s) || navLabel.MatchString(s) || menuCue.MatchString(s) || footerStart.MatchString(l.text)
+}
+
 // Only consume a continuous notice ending in controls. Never search through
 // an unknown line (which could be the title) for a later button.
 func noticeEnd(lines []edgeLine) int {
@@ -206,11 +245,12 @@ func leadingEnd(lines []edgeLine) int {
 	if strings.HasPrefix(first, "©") && !contactDetail.MatchString(first) && !jobEvidence.MatchString(first) {
 		return 1
 	}
+	inForm := false
 	for i, l := range lines[:min(32, len(lines))] {
 		if i > 0 && jobStart.MatchString(l.text) {
 			return i
 		}
-		if applicationSentence(l.text) || contactDetail.MatchString(l.text) || jobEvidence.MatchString(l.text) || i > 0 && len(l.text) > 100 && !footerStart.MatchString(l.text) {
+		if !formLine(l, &inForm) || applicationSentence(l.text) || contactDetail.MatchString(l.text) || jobEvidence.MatchString(l.text) || i > 0 && len(l.text) > 100 && !footerStart.MatchString(l.text) {
 			break
 		}
 		if endControl.MatchString(l.text) && i+1 < len(lines) && !endControl.MatchString(lines[i+1].text) {
@@ -234,6 +274,13 @@ func cleanCareerText(text string) string {
 		lo = leadingEnd(lines)
 		if lo < len(lines) && lines[lo].start > len(text)/2 {
 			lo = 0
+		}
+	}
+	// Fast paths for notices and menus do not traverse the form scanner.
+	for _, line := range lines[:lo] {
+		if jobtext.ApplicationLimit(line.text) || applicationSentence(line.text) || contactDetail.MatchString(line.text) {
+			lo = 0
+			break
 		}
 	}
 	if lo >= len(lines) {
@@ -316,6 +363,7 @@ func applicationLines(lines []edgeLine, first string) (string, int) {
 	var kept strings.Builder
 	long, bullets := 0, 0
 	cookies := false
+	inForm := false
 	for i, l := range lines {
 		s := l.text
 		if i == 0 {
@@ -336,7 +384,7 @@ func applicationLines(lines []edgeLine, first string) (string, int) {
 			continue
 		}
 		// Keep the paragraph in place, including any continuation lines.
-		if applicationSentence(s) {
+		if applicationSentence(s) || !formLine(edgeLine{text: s}, &inForm) {
 			return "", i
 		}
 		if (footerStart.MatchString(s) || len(lines)-i <= 10 && noticeEnd(lines[i:]) > 0) && !jobEvidence.MatchString(s) {
