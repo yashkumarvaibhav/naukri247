@@ -2,7 +2,8 @@
 
 ## Progress
 
-Tests first at `08f7393d` on `task/closed-marks`. Rules version 12, no migration.
+All seven checks passed on [53064458070](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53064458070) for
+`1654768a2d70616f6efef2699f872ade27161583`. Tests first at `08f7393d` on `task/closed-marks`. Rules version 12, no migration.
 Synthetic Actions fixtures only. No live data or release. Zoho reader unchanged from `7e3f523d`.
 
 ## What changed
@@ -23,8 +24,10 @@ Synthetic Actions fixtures only. No live data or release. Zoho reader unchanged 
 
 ## Actions evidence
 
-Push crawler changes to the task branch. Run `gh run watch <run-id> --interval 60 --exit-status`
-and `git diff --check e13c2491`. Earlier diagnostics remain in the report history at `7e3f523d`.
+The 41st link reopened on run two. All first 40 had another turn over ten runs.
+The sibling kept its November 30 deadline over November 18 in the detail.
+Reproduce by pushing crawler changes. Ran `gh run watch 53064458070 --interval 60 --exit-status`
+and `git diff --check e13c2491`. Earlier failures are recorded at `7e3f523d`.
 
 - 08f7393d225ced1548b726c4138684cc0dbbbb37 · 53060545094 · other 164304219129
   · closing_test.go:61 accepted “Applications close 12/12/26”, :101 hid Riya Sen,
@@ -33,4 +36,4 @@ and `git diff --check e13c2491`. Earlier diagnostics remain in the report histor
   · closed.go:12 redeclared vacancyText from stories.go:16. Renamed helper.
 - 5e5456cce6da9b781e6e5166783cd0493137e8d2 · 53062311915 · other 164310016895
   · adjacent_test.go:154 unstable link evidence, reader_test.go:1105 missed
-  “Location: Delhi” before Closed. Reused the scoped entry and recognized field labels.
+  “Location: Delhi” before Closed. Preserved card lines and recognized field labels.
