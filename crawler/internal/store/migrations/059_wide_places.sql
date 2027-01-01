@@ -45,7 +45,7 @@ SELECT p.*,
                WHEN 'entry_level_eligibility' THEN 'fresher'
                WHEN 'eligible_batch' THEN 'fresher'
            END
-       END AS fresher_tier, j.tech_unsure, j.apply_by, j.seniority, j.id AS canonical_id, j.place_line
+       END AS fresher_tier, j.tech_unsure, j.apply_by, j.seniority, j.id AS canonical_id, j.place_line, j.wide_city
 FROM jobs.published_jobs_facts AS p
 JOIN jobs.open_jobs AS j ON j.id = p.id
 CROSS JOIN LATERAL (
@@ -93,7 +93,11 @@ CREATE OR REPLACE VIEW jobs.published_jobs WITH (security_barrier = true) AS
 SELECT p.id, p.title, p.company,
        CASE WHEN p.tech_unsure THEN (SELECT h.domains FROM jobs.hidden_tech_roles h WHERE h.id=p.canonical_id)
             ELSE p.domains END AS domains,
-       p.locations, p.experience_min, p.experience_max, p.job_type, p.posted_at, p.listed_at,
+       -- 051 and 056 group by the original source locations. Only readers
+       -- and the prepared search projection see the additional town.
+       CASE WHEN cardinality(p.locations)=0 AND p.wide_city IS NOT NULL
+            THEN ARRAY[p.wide_city] ELSE p.locations END AS locations,
+       p.experience_min, p.experience_max, p.job_type, p.posted_at, p.listed_at,
        p.apply_url, p.description, p.pay_min, p.pay_max, p.pay_unit, p.pay_basis,
        p.stipend_min, p.stipend_max, p.stipend_unit, p.foreign_pay,
        p.suggested_min, p.suggested_max, p.suggested_label, p.employer_numeric_experience,

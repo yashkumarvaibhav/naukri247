@@ -14,6 +14,13 @@ var (
 	wideStates = strings.Split("Andhra Pradesh|Arunachal Pradesh|Assam|Bihar|Chhattisgarh|Goa|Gujarat|Haryana|Himachal Pradesh|Jharkhand|Karnataka|Kerala|Madhya Pradesh|Maharashtra|Manipur|Meghalaya|Mizoram|Nagaland|Odisha|Punjab|Rajasthan|Sikkim|Tamil Nadu|Telangana|Tripura|Uttar Pradesh|Uttarakhand|West Bengal|Jammu and Kashmir|Ladakh", "|")
 )
 
+// Reject explicit state conflicts even for otherwise distinctive aliases.
+var townStates = map[string]string{
+	"sanand": "gujarat", "mundra": "gujarat", "ernakulam": "kerala", "thrissur": "kerala",
+	"ratnagiri": "maharashtra", "margao": "goa", "chhatrapati sambhajinagar": "maharashtra",
+	"amaravathi": "andhra pradesh", "jodhpur": "rajasthan",
+}
+
 type area struct {
 	india, remote, global, apac, across, mixed bool
 	states, cities                             []string
@@ -38,10 +45,11 @@ func (a *area) read(field string) {
 	if has("worldwide") || s == "anywhere" || has("global") {
 		a.global = true
 	}
-	if has("apac") && (s == "apac" || has("remote")) && !strings.HasSuffix(s, "singapore") {
+	if has("apac") && (s == "apac" || strings.HasSuffix(s, "remote apac") || s == "remote apac oceania") {
 		a.apac = true
 	}
-	if (has("remote") || has("work from home") || has("wfh")) && !has("service") && (india || a.global || a.apac || s == "remote" || s == "remote remote" || s == "fully remote" || s == "100 remote" || s == "wfh" || strings.HasPrefix(s, "work from home")) {
+	generic := s == "remote" || s == "remote remote" || s == "fully remote" || s == "100 remote" || s == "wfh" || s == "work from home" || s == "work from home online" || s == "remote emea apac timezones"
+	if generic || (india || a.global || a.apac) && (has("remote") || has("work from home") || has("wfh")) && !has("service") {
 		a.remote = true
 	}
 	a.india = a.india || india
@@ -84,7 +92,7 @@ func (a *area) read(field string) {
 			city = alias.city
 		}
 	}
-	if (rest == "sanand" || rest == "mundra") && len(states) > 0 && !has("gujarat") {
+	if state := townStates[rest]; state != "" && len(states) > 0 && !has(state) {
 		return
 	}
 	if city != "" {

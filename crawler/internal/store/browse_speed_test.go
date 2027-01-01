@@ -184,9 +184,23 @@ func speedScripts(t *testing.T) (string, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A 057 rollback after 059 must preserve the appended display column.
+	// Isolate the 056/057 comparison in this fixture. Keep both 059
+	// display expressions on each side, including the town projection.
+	wide, err := migrations.FS.ReadFile("059_wide_places.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, expr, ok := strings.Cut(string(wide), "CASE WHEN cardinality(p.locations)=0")
+	if !ok {
+		t.Fatal("missing location projection")
+	}
+	locations, _, ok := strings.Cut(expr, " AS locations,")
+	if !ok {
+		t.Fatal("missing location alias")
+	}
 	preserve := func(script []byte) string {
-		return strings.Replace(string(script), "AS resolved_tech", "AS resolved_tech, p.place_line", 1)
+		body := strings.Replace(string(script), "AS resolved_tech", "AS resolved_tech, p.place_line", 1)
+		return strings.Replace(body, "p.locations,", "CASE WHEN cardinality(p.locations)=0"+locations+" AS locations,", 1)
 	}
 	return preserve(up), strings.Replace(preserve(down), "version>'057'", "version>'057' AND version<>'059'", 1)
 }

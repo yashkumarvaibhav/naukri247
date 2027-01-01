@@ -22,10 +22,15 @@ func TestWideRefresh(t *testing.T) {
 		if _, err := s.ApplyBoard(ctx, in); err != nil {
 			t.Fatal(err)
 		}
+		if _, err := s.pool.Exec(ctx, "SELECT jobs.prepare_browse()"); err != nil {
+			t.Fatal(err)
+		}
 		var line, city string
 		var n int
 		if err := s.pool.QueryRow(ctx, `SELECT coalesce(j.place_line,''),coalesce(j.locations[1],''),cardinality(q.city_ids)
- FROM jobs.published_jobs j JOIN jobs.job_search q ON q.job_id=j.id`).Scan(&line, &city, &n); err != nil {
+ FROM jobs.published_jobs j JOIN jobs.job_search q ON q.job_id=j.id
+ JOIN jobs.published_browse_order b ON b.id=j.id AND b.locations=j.locations
+ JOIN jobs.jobs original ON original.id=j.id AND cardinality(original.locations)=0`).Scan(&line, &city, &n); err != nil {
 			t.Fatal(err)
 		}
 		if line != v.line || city != v.city || (n == 1) != (city != "") {
