@@ -150,3 +150,11 @@ func TestSplitPostingBeforeSchema(t *testing.T) {
 		t.Errorf("split posting: got %+v, want 2026-10-30 label+reposted", f)
 	}
 }
+
+func TestNewGapOnlyFillsMissingDay(t *testing.T) {
+	const body = `<h1>Cloud Engineer</h1><div>Posted:</div><br><div>2024-02-01</div><script type="application/ld+json">{"@type":"JobPosting","title":"Cloud Engineer","datePosted":"2024-04-01"}</script>`
+	f := ownDay(t, body, "Cloud Engineer", "https://example.org/jobs/cloud")
+	if f == nil || f.Date != "2024-04-01" || f.Source != "state.datePosted" {
+		t.Errorf("gap displaced schema: %+v", f)
+	}
+}

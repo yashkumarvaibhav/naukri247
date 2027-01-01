@@ -367,3 +367,16 @@ func TestInlinePostedTime(t *testing.T) {
 		}
 	}
 }
+
+func TestJSONPostingProvenance(t *testing.T) {
+	for _, tc := range []struct{ description, day, source string }{
+		{"Posted: 2024-02-01", "2024-02-01", "label+reposted"},
+		{"Posted: 2024-05-01", "2024-04-01", "dateposted+reposted"},
+		{"Company News<br>Posted: 2024-02-01", "2024-04-01", "dateposted"},
+	} {
+		p, ok := row(map[string]any{"id": "17", "title": "Cloud Engineer", "location": "Pune", "url": "/jobs/17", "datePosted": "2024-04-01", "description": tc.description}, base, false)
+		if !ok || p.SharedApply || p.PostedAt == nil || p.PostedAt.Format("2006-01-02") != tc.day || p.DateEvidence != tc.source {
+			t.Errorf("%s: got %v %q", tc.description, p.PostedAt, p.DateEvidence)
+		}
+	}
+}
