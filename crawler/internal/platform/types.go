@@ -299,8 +299,16 @@ const (
 	SitemapPlacelessUnclear
 )
 
+// DetailEvidence is review-only. Never use it for source identity or filtering.
+type DetailEvidence struct {
+	HiringOrganization string
+	CompanyName        string
+	Localities         []string
+}
+
 // Posting is one job as listed by a source, before India/tech filters.
 type Posting struct {
+	Evidence         DetailEvidence `json:"-"`
 	SourceJobID      string
 	RequisitionID    string
 	Title            string

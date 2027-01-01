@@ -359,6 +359,7 @@ func posting(v map[string]any, page string, now time.Time) (platform.Posting, bo
 	}
 	p.ApplyURL = u.String()
 	// Identifier is the employer's requisition id, allowing cross-platform merge.
+	p.Evidence.HiringOrganization = str(object(v["hiringOrganization"])["name"])
 	id := v["identifier"]
 	p.RequisitionID = str(id)
 	if p.RequisitionID == "" {
