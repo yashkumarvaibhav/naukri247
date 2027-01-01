@@ -408,7 +408,7 @@ func cleanPosting(p Posting) Posting {
 func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]existingSource, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT s.id, j.company_id, s.source_job_id, s.job_id, s.missed_runs,
-		       CASE WHEN NOT s.scope_geo THEN s.content_hash END, s.list_signature,
+		       CASE WHEN NOT s.scope_geo AND COALESCE(s.scope_evidence->>'reason','') NOT IN ('closed','internal_only') THEN s.content_hash END, s.list_signature,
 		       s.requisition_id, s.apply_url_norm, s.apply_url,COALESCE(s.source_title,''),s.source_posted_at,s.source_locations,
 		       j.title, j.apply_by, j.posted_at,coalesce(s.date_fact,ls.fact),coalesce(j.date_fact,lj.fact),j.first_seen_at, j.extraction_version, j.description, j.description_hash, j.details, `+jobFieldsSQL+`,
 		       COALESCE((SELECT array_agg(skill_id ORDER BY skill_id) FROM jobs.job_skills js WHERE js.job_id = j.id), '{}')

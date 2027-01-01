@@ -4,6 +4,18 @@ _Implementors keep this table current: every requirement ID from `docs/SPEC.md` 
 the code is and which tests prove it. Auditors check it against the code._
 
 CR-1 · [Page encoding](reports/page-encoding.md) · `jobtext.Decode`, `crawl.toStore`, `careerpage` · `TestJobResponseEncoding`, `TestStoreTextEncoding`, `TestCountryMenuBesideShortRoles`.
+
+## Closed marks · 2027-01-01
+
+CR-9, EX-30, EX-33 and 02c-6 · `careerpage`, `extract`, `crawl`, `store`, `zohorecruit`.
+`TestOwnMarks`, `TestClosedDetailOwnership`, `TestReopenIdenticalPosting`, `TestZohoTeaserRefresh`
+and `TestDeferredTeaser` cover card headers, competing Open statuses, unrelated deadline headings and suffixes,
+restoration and incomplete reads.
+`TestMarksCache`, `TestMarksUpgradePartialBudget` and `TestLinkedUpgradeAcrossPartialLists`
+exercise version 11 upgrades, rotation across 41 links, sibling capacity, failed probes,
+same-ID inline and JSON reopening, and warm reuse. `TestAssignmentEvidence` and
+`TestClosingDates` cover the PRF restriction and fixed labels. See [report](reports/closed-marks.md).
+
 ## Crawl startup · 2027-01-01
 
 `crawl.omitBlocked` reads staged and quarantine reasons in seed order with one

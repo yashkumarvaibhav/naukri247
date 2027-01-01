@@ -38,7 +38,7 @@ func (s Source) enrichCards(ctx context.Context, out *platform.Result, cards []j
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if card.link == "" {
+		if card.link == "" || rows[i].Closed {
 			continue
 		}
 		inline := &rows[i]

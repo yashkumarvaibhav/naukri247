@@ -73,7 +73,7 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 		primary = d.Primary[0].ID
 	}
 	ex := extract.Run(extract.Input{
-		PrimaryRole: primary, PostedAt: p.PostedAt, ApplyBy: p.ApplyBy, SharedApply: p.SharedApply, IgnoreClosing: p.IgnoreClosing,
+		PrimaryRole: primary, PostedAt: p.PostedAt, ApplyBy: p.ApplyBy, SharedApply: p.SharedApply, ClosingText: p.ClosingText, IgnoreClosing: p.IgnoreClosing,
 		Title: p.Title, Text: text, HTML: p.DescriptionHTML,
 		Employment: p.Employment, Workplace: p.Workplace, Compensation: p.Compensation,
 		LocationMode: place.WorkMode, Experience: p.Experience,

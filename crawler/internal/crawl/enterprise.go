@@ -21,7 +21,8 @@ type detailBudget struct {
 	used map[string]int
 }
 
-func (d *detailBudget) take(b seed.Board) bool {
+func (d *detailBudget) take(b seed.Board) bool { return d.takeDetail(b, false) }
+func (d *detailBudget) takeDetail(b seed.Board, retry bool) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.used == nil {
@@ -30,6 +31,13 @@ func (d *detailBudget) take(b seed.Board) bool {
 	key := strings.ToLower(b.Domain)
 	if d.used[key] >= 300 {
 		return false
+	}
+	if retry {
+		// A separate counter inside the same domain cap.
+		if d.used["marks:"+key] >= 30 {
+			return false
+		}
+		d.used["marks:"+key]++
 	}
 	d.used[key]++
 	return true

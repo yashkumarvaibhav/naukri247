@@ -280,7 +280,7 @@ func (s *Store) ListExclusions(ctx context.Context, boardID int64) ([]string, er
 // KnownSources returns source ids already stored for a board.
 func (s *Store) KnownSources(ctx context.Context, boardID int64) (map[string]SourceInfo, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT s.source_job_id, CASE WHEN legacy.shared OR (
+		SELECT s.source_job_id, CASE WHEN legacy.shared OR s.scope_evidence->>'reason' IN ('closed','internal_only') OR (
                 -- A fresh list can still reuse a pre-cutover detail. On a rules
                 -- change, let the reader prove the sibling's stamp itself.
                 b.rules_version<>$3 AND b.platform IN ('jsonld','phenom','careerpage')
