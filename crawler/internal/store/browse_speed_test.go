@@ -15,17 +15,21 @@ SET LOCAL jit=off;
 SET LOCAL random_page_cost=1.1;
 CREATE TEMP TABLE job_actions(user_id bigint,job_id bigint) ON COMMIT DROP;
 CREATE TEMP TABLE applications(user_id bigint,job_id bigint) ON COMMIT DROP;
-INSERT INTO jobs.companies(name,domain) VALUES ('Example','example.test');
-INSERT INTO jobs.boards(company_id,platform,token) VALUES (1,'greenhouse','example');
+INSERT INTO jobs.companies(name,domain)
+SELECT 'Example '||n,n||'.example.test' FROM generate_series(1,769) n;
+INSERT INTO jobs.boards(company_id,platform,token)
+SELECT id,'greenhouse','example-'||id FROM jobs.companies ORDER BY id;
 INSERT INTO jobs.jobs(company_id,title,locations,domains,country_codes,job_type,work_mode,
     posted_at,first_seen_at,description,description_hash,content_hash,tech_unsure,fresher_friendly,details)
-SELECT 1,CASE WHEN k%34=0 THEN 'Java Engineer ' WHEN k%5=0 THEN 'Python Developer '
+-- Group siblings share one employer. Spread the creation votes across
+-- 769 company-days, including repeated votes on already populated days.
+SELECT 1+k%769,CASE WHEN k%34=0 THEN 'Java Engineer ' WHEN k%5=0 THEN 'Python Developer '
               ELSE 'Data Engineer ' END||k,
     ARRAY[CASE WHEN k%2=0 THEN 'Bengaluru' ELSE 'Pune' END],
     ARRAY[CASE WHEN k%7=0 THEN 'hardware_electronics' ELSE 'software_it' END],
     CASE WHEN i<=35836 THEN '{IN}' ELSE '{US}' END::text[],
     CASE WHEN k%179=0 THEN 'internship' ELSE 'full-time' END,'onsite',
-    now()-(1+i%769)*interval '1 day',now(),body,sha256(body),sha256(i::text::bytea),
+    now()-(1+k%769)*interval '1 day',now(),body,sha256(body),sha256(i::text::bytea),
     -- Exercise lazy role lookups inside candidates and on the internship
     -- page, but not the Java page. Also reject 1916 unsure jobs outright.
     i<=1915 OR i=26134 OR i BETWEEN 26309 AND 28224,
@@ -37,7 +41,8 @@ CROSS JOIN LATERAL (SELECT CASE WHEN i<=1932 THEN (i+2)/3 WHEN i<=2326 THEN 644+
 CROSS JOIN LATERAL (SELECT (SELECT string_agg(sha256((k||'-'||n)::bytea),''::bytea)
     FROM generate_series(1,42) n) AS body) d;
 INSERT INTO jobs.job_sources(job_id,board_id,source_job_id,content_hash,last_seen_at)
-SELECT 1+(i-1)%41853,1,i::text,sha256(i::text::bytea),now() FROM generate_series(1,43081) i;
+SELECT j.id,j.company_id,i::text,sha256(i::text::bytea),now()
+FROM generate_series(1,43081) i JOIN jobs.jobs j ON j.id=1+(i-1)%41853;
 INSERT INTO jobs.last_checked_backfill DEFAULT VALUES;
 INSERT INTO jobs.publication_holds(job_id,reason,batch_id)
 SELECT i,'fixture','speed' FROM generate_series(28225,35836) i;
@@ -50,15 +55,22 @@ SELECT id,'{backend}','backend',0.1,'test',CASE WHEN id<=26308
 UPDATE jobs.hidden_tech SET enabled=true;
 INSERT INTO jobs.legacy_job_dates
 SELECT id,company_id,posted_at,'{"kind":"posted","source":"lever.createdAt","creation":true,"precision":"instant"}'
-FROM jobs.jobs WHERE id%39=0 AND id<=39*1061;
+FROM jobs.jobs WHERE id IN (
+    -- One vote per employer, plus four more for the first 73 clusters.
+    -- Each run lies outside the candidate ranges so its key equals its ID.
+    SELECT 3076+n+769*(n%27) FROM generate_series(1,769) n
+    UNION ALL
+    SELECT 769*r+n FROM generate_series(42,45) r,generate_series(1,73) n
+);
 -- As in the live plan, legacy evidence also contains non-voters. Keep
 -- the creation subset sparse and distributed across the heap.
 INSERT INTO jobs.legacy_job_dates
 SELECT id,company_id,posted_at,'{"kind":"posted","source":"jsonld.datePosted","precision":"instant"}'
-FROM jobs.jobs WHERE id%39<>0 AND id%3=0;
+FROM jobs.jobs WHERE id%3=0 ON CONFLICT DO NOTHING;
 UPDATE jobs.jobs SET date_fact='{"kind":"posted","source":"lever.createdAt","creation":true,"precision":"instant"}'
 WHERE id BETWEEN 30001 AND 30297 AND id%3=1;
-ANALYZE jobs.jobs, jobs.job_sources, jobs.job_roles, jobs.legacy_job_dates, jobs.publication_holds;
+ANALYZE jobs.jobs, jobs.job_sources, jobs.job_roles, jobs.legacy_job_dates, jobs.publication_holds,
+        jobs.companies, jobs.boards, jobs.expired_creation_counts;
 -- Discard bulk-load events only in this isolated fixture. TRUNCATE
 -- invalidates certification and forces a full build without dead events.
 TRUNCATE jobs.browse_dirty;
@@ -110,7 +122,7 @@ func TestBrowseSpeed(t *testing.T) {
 			t.Fatalf("%+v", err)
 		}
 	}
-	rows, err := tx.Query(ctx, "SELECT version,label,ms::float8,blocks FROM measurements ORDER BY version,seq")
+	rows, err := tx.Query(ctx, "SELECT version,label,ms::float8,blocks,probes FROM measurements ORDER BY version,seq")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,11 +130,11 @@ func TestBrowseSpeed(t *testing.T) {
 	for rows.Next() {
 		var version, label string
 		var ms float64
-		var blocks int64
-		if err := rows.Scan(&version, &label, &ms, &blocks); err != nil {
+		var blocks, probes int64
+		if err := rows.Scan(&version, &label, &ms, &blocks, &probes); err != nil {
 			t.Fatal(err)
 		}
-		t.Logf("browse %s %s %.2f ms %d buffers", version, label, ms, blocks)
+		t.Logf("browse %s %s %.2f ms %d buffers jobs_pkey probes=%d", version, label, ms, blocks, probes)
 		if version == "057" && blocks > 60000 {
 			t.Errorf("%s exceeded 60000 buffers", label)
 		}

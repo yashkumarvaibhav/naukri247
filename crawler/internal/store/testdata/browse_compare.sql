@@ -1,5 +1,5 @@
 -- Release comparison SQL, empty synthetic history and root shared block counters.
-CREATE TEMP TABLE IF NOT EXISTS measurements(version text,seq int,label text,ms numeric,blocks bigint) ON COMMIT DROP;
+CREATE TEMP TABLE IF NOT EXISTS measurements(version text,seq int,label text,ms numeric,blocks bigint,probes bigint) ON COMMIT DROP;
 DO $compare$
 DECLARE
   installed text := (SELECT max(version) FROM jobs.schema_migrations);
@@ -253,7 +253,9 @@ BEGIN
       ',(SELECT live_regroup FROM jobs.published_browse_status) AS live_regroup'),
       '@GUARD@',' WHERE (SELECT complete FROM jobs.published_browse_status)')) INTO plan;
     INSERT INTO measurements SELECT installed,n,item.label,round(fast_ms,2),
-        (plan->0->'Plan'->>'Shared Hit Blocks')::bigint+(plan->0->'Plan'->>'Shared Read Blocks')::bigint;
+        (plan->0->'Plan'->>'Shared Hit Blocks')::bigint+(plan->0->'Plan'->>'Shared Read Blocks')::bigint,
+        (SELECT coalesce(sum((node->>'Actual Loops')::bigint),0)
+         FROM jsonb_path_query(plan::jsonb,'strict $.** ? (@."Index Name" == "jobs_pkey")', '{}', true) node);
       EXECUTE ordinary || all_sql INTO STRICT reference_all;
       EXECUTE fast || all_sql INTO STRICT prepared_all;
       -- Keep the API field in the timed query. Check it separately from ordinary card data.
