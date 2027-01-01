@@ -32,8 +32,8 @@ var punctuation = strings.NewReplacer(
 )
 
 func characters(s string) string {
-	if !strings.ContainsAny(s, "â`") {
-		return marks(s)
+	if !strings.ContainsAny(s, "â`\u034f\u00ad\u200b\ufeff\u2060") && strings.IndexFunc(s, symbolMarker) < 0 {
+		return s
 	}
 	lines := strings.Split(s, "\n")
 	fenced := false
@@ -45,21 +45,19 @@ func characters(s string) string {
 		if fenced || strings.Contains(line, "`") {
 			continue
 		}
-		if !strings.Contains(line, "\"") && !strings.Contains(line, "'\\") {
+		if strings.Contains(line, "â") && !strings.Contains(line, "\"") && !strings.Contains(line, "'\\") {
 			line = punctuation.Replace(line)
 		}
-		lines[i] = marks(line)
+		lines[i] = separators(marks(line))
 	}
 	return strings.Join(lines, "\n")
 }
 
 func marks(s string) string {
-	if !strings.ContainsAny(s, "\u034f\u00ad\u200b\ufeff\u2060") && strings.IndexFunc(s, func(r rune) bool { return unicode.Is(unicode.Co, r) }) < 0 {
+	if !strings.ContainsAny(s, "\u034f\u00ad\u200b\ufeff\u2060") {
 		return s
 	}
 	var b strings.Builder
-	start := true
-	space := false
 	var prev rune
 	for i, r := range s {
 		switch r {
@@ -77,30 +75,67 @@ func marks(s string) string {
 		case '\u200b', '\ufeff', '\u2060':
 			continue
 		}
-		if unicode.Is(unicode.Co, r) {
-			if start {
-				r = '•'
-			} else {
-				if !space && !unicode.IsSpace(prev) {
-					b.WriteByte(' ')
-				}
-				space = true
-				continue
-			}
-		}
-		if space && r == ' ' {
-			continue
-		}
-		space = false
 		b.WriteRune(r)
 		prev = r
-		if r == '\n' || r == '\r' {
-			start = true
-		} else if !unicode.IsSpace(r) {
-			start = false
-		}
 	}
 	return b.String()
+}
+
+// Private-use characters and decorative arrow bullets survive text
+// extraction without their symbol font. Ordinary arrows retain their meaning.
+func symbolMarker(r rune) bool {
+	return unicode.Is(unicode.Co, r) || r == '►' || r == '▶' || r == '➔' ||
+		r >= '➘' && r <= '➯' || r >= '➱' && r <= '➾'
+}
+
+// Count inline markers on this line only. Keep indentation and unrelated
+// whitespace intact. A run of markers between entries needs just one gap.
+func separators(line string) string {
+	if strings.IndexFunc(line, symbolMarker) < 0 {
+		return line
+	}
+	// Remove the leading bullet from consideration before counting.
+	content := strings.TrimLeftFunc(line, unicode.IsSpace)
+	first, size := utf8.DecodeRuneInString(content)
+	if symbolMarker(first) && !strings.HasPrefix(content[size:], "\ufe0f") {
+		line = line[:len(line)-len(content)] + "•" + content[size:]
+	}
+	var parts []string
+	start, count := 0, 0
+	last := len(strings.TrimRightFunc(line, unicode.IsSpace))
+	for i, r := range line {
+		if !symbolMarker(r) {
+			continue
+		}
+		end := i + utf8.RuneLen(r)
+		if strings.HasPrefix(line[end:], "\ufe0f") {
+			continue
+		}
+		if end == last {
+			// A trailing control is not between entries.
+			if unicode.Is(unicode.Co, r) {
+				line = line[:i] + line[end:]
+			}
+			break
+		}
+		before := strings.TrimRightFunc(line[start:i], unicode.IsSpace)
+		if start > 0 {
+			before = strings.TrimLeftFunc(before, unicode.IsSpace)
+		}
+		if before != "" {
+			parts = append(parts, before)
+		}
+		count++
+		start = end
+	}
+	if count == 0 {
+		return line
+	}
+	parts = append(parts, strings.TrimLeftFunc(line[start:], unicode.IsSpace))
+	if count == 1 {
+		return strings.Join(parts, " - ")
+	}
+	return strings.Join(parts, " · ")
 }
 
 // Only the trailing SuccessFactors requirements template. A value, even
