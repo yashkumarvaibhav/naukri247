@@ -425,8 +425,8 @@ final class Tracker {
     UUID id = UUID.randomUUID();
     var postings =
         jobs.read.query(
-            "SELECT title,company,locations,place_line,apply_url,description FROM jobs.published_jobs WHERE"
-                + " id=?",
+            "SELECT title,company,locations,place_line,apply_url,description FROM"
+                + " jobs.published_jobs WHERE id=?",
             (rs, i) ->
                 new Snapshot(
                     Jobs.clip(rs.getString("title"), 300, "Untitled role"),

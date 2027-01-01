@@ -65,7 +65,8 @@ final class OutageCatalog {
   private static final JsonMapper JSON = JsonMapper.builder().build();
   private static final Logger LOG = LoggerFactory.getLogger(OutageCatalog.class);
   private static final String EXPORT_SQL =
-      "SELECT id,title,company,domains,apply_url,locations,place_line,experience_min,experience_max,"
+      "SELECT"
+          + " id,title,company,domains,apply_url,locations,place_line,experience_min,experience_max,"
           + "last_checked_at,"
           + Publication.COLUMNS
           + " FROM jobs.published_jobs"

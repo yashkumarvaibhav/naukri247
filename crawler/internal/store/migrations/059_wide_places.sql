@@ -10,7 +10,6 @@ WHERE apply_by IS NULL OR apply_by >=
 
 -- Append to 049 and 057 without replacing grants or the visibility predicates.
 
-
 CREATE OR REPLACE VIEW jobs.publication_candidates AS
 SELECT p.*,
        CASE WHEN j.work_mode IN ('onsite', 'hybrid', 'remote')
@@ -106,3 +105,7 @@ WHERE NOT p.tech_unsure OR p.canonical_id IN (
     SELECT id FROM jobs.hidden_tech_roles
     WHERE (SELECT enabled FROM jobs.hidden_tech) AND cardinality(domains)>0
 );
+
+-- Invalidate the old certification atomically. The next prepare refreshes
+-- schema_versions and the existing dirty overlay handles any town changes.
+INSERT INTO jobs.schema_migrations(version) VALUES ('059') ON CONFLICT DO NOTHING;
