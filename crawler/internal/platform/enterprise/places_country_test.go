@@ -2,6 +2,7 @@ package enterprise
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
@@ -21,6 +22,20 @@ func TestModernINCountries(t *testing.T) {
 		if len(p.Locations) != 1 || p.Locations[0].Country != "US" {
 			t.Errorf("%s: %+v", label, p.Locations)
 		}
+	}
+}
+
+func TestRippleINList(t *testing.T) {
+	var p platform.Posting
+	rippleJob{Locations: "Chakan, IN, Warsaw, IN, US, 46580, Sanand, GJ, IN, London, GB"}.fields(&p)
+	var countries []string
+	for _, l := range p.Locations {
+		if l.Country != "" {
+			countries = append(countries, l.Country)
+		}
+	}
+	if !slices.Equal(countries, []string{"IN", "US", "IN", "GB"}) {
+		t.Errorf("mixed RippleHire places: %+v", p.Locations)
 	}
 }
 

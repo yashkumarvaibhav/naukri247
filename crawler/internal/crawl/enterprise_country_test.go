@@ -48,7 +48,7 @@ func TestSuccessFactorsIN(t *testing.T) {
 // Freeze the country-bearing classic labels from 4dccba1a individually.
 // A surviving Indian office must not mask a lost country on another office.
 func TestSuccessFactorsFixtureCountries(t *testing.T) {
-	for label, code := range map[string]string{"Pune, IN, 411001": "IN", "Delhi, IN": "IN", "India Street, London, GB": "GB", "London, GB": "GB", "Paris, FR": "FR", "India": "IN", "IN": "IN"} {
+	for label, code := range map[string]string{"Pune, IN, 411001": "IN", "Delhi, IN": "IN", "India Street, London, GB": "GB", "London, GB": "GB", "Paris, FR": "FR", "India": "IN", "IN": "IN", "Mumbai, India": "IN", "Bangalore, IN": "IN", "Chennai, IN": "IN"} {
 		checkSFPlaces(t, []string{label}, []string{code})
 	}
 }

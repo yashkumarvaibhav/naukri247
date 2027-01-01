@@ -2,7 +2,9 @@
 
 ## Progress
 
-Tests first on `task/india-codes` from `5281450f`. GitHub Actions only. No employer, database or server access outside CI.
+Follow-up on `task/india-codes-2` from `e13c2491`. Tests first, builds and tests in GitHub Actions only. No live sites, external databases, servers or private data used for the correction. Rules stay at v11 because no full crawl has used that version yet.
+
+The first implementation on `task/india-codes` from `5281450f` passed its tests but dropped India from unfamiliar towns during the site trial.
 
 ## Diagnosis and changes
 
@@ -11,6 +13,8 @@ Tests first on `task/india-codes` from `5281450f`. GitHub Actions only. No emplo
 * Source cities and Kerala already give India on a fresh read. A stored rejection can clear geography, a matching hash could leave canonical countries empty, and cached rows could lose countries while keeping cities. Restore missing countries from accepted observations. Keep shared-city foreign evidence local. Title and description city inference stays display-only.
 * SuccessFactors fed region metadata into the country parser. Keep state fields with India, and remove a stale country on refresh only with subdivision evidence and no competing country source. Preserve independent Togo offices.
 
+* SuccessFactors used recognition of an Indian town or state as a prerequisite for trusting a trailing IN. This dropped Hosakote even with PIN 562122. Treat IN as India by default. Only an adjacent US country marker, a following five-digit ZIP or a listed Indiana city supplies US evidence. A following six-digit PIN keeps India. Check each place before removing postal fields, including comma-separated RippleHire addresses. Preserve separate offices and the state-field handling above.
+
 ## Operation
 
 Rules v11 requests a fresh list on the next scheduled pass. Complete accepted observations repair rows. Cached rejections, partial lists and bounded SuccessFactors detail rechecks can take more passes. An ambiguous old pair alone cannot justify removal. No manual reclassification is needed.
@@ -18,6 +22,14 @@ Rules v11 requests a fresh list on the next scheduled pass. Complete accepted ob
 Run `naukri247 backfill-cities --preview-countries` for read-only, overlapping job counts. Missing India includes candidate raw labels. Missing source country compares source and canonical codes. Possible state includes genuine country collisions. Flattened labels cannot predict exact publication changes. The flag rejects `--apply`. Ordinary city backfill and reclassification do not repair country codes.
 
 ## Verification
+
+The correction uses synthetic reader inputs. `TestSuccessFactorsIN` checks each structured country and the crawl decision for both employer settings. `TestModernINCountries` checks all ten Indiana cities, PIN precedence and HTML breaks. `TestRippleINList` checks mixed offices.
+
+Compared fixture literals with `git grep` at `4dccba1a`. `TestSuccessFactorsFixtureCountries` and `TestEnterpriseFixtureCountries` pin country fields per place. The existing `TestModernPlaces`, `TestSFLayoutPlaces` and `TestOracleOfficeTownScenarios` cover expanded regions, detail fields and office lists. These are checked-in expectations, without a separate build of the old revision.
+
+Red `a169e4c8c8f9f156f5112fe8fccc2eda4550c9fd`, run 53089504622, crawler / other 164397514286. `gh api repos/{owner}/{repo}/actions/jobs/164397514286/logs` showed `TestModernINCountries` returning empty countries for both Fort Wayne, IN and Fort Wayne, IN, 562122. Pushed the correction without waiting for unrelated jobs.
+
+## Original verification
 
 Red `6972bd4e6f77364e7a7c61b9aa360f495a749cd2`, run 53041272878, crawler / other 164241191526. `TestFableMillStateFields` returned [IN TG], [IN MH], [IN UP], [IN KA], [GJ IN] and labelled Fort Wayne as India. Retrieved the completed job log with `gh api repos/{owner}/{repo}/actions/jobs/164241191526/logs`. Pushed without waiting for unrelated jobs.
 
