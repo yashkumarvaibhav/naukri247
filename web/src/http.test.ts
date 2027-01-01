@@ -1737,11 +1737,12 @@ test("job page and panel show the location label, while the empty loading shell 
     [["Delhi", "Pune"], "Delhi, Pune"],
     [[], "Location not stated"],
     [[], "Remote, India"],
+    [[], "Gujarat, India"],
   ] as const) {
     const upstream: typeof fetch = async (input, init) => {
       const response = await apiFetch(input, init);
       if (new URL(String(input)).pathname !== "/api/jobs/soft-paypal") return response;
-      return Response.json({ ...await response.json(), locations, placeLine: label === "Remote, India" ? label : undefined });
+      return Response.json({ ...await response.json(), locations, placeLine: label.endsWith(", India") ? label : undefined });
     };
     for (const suffix of ["?layout=job", ""]) {
       const html = await (await get("/jobs/soft-paypal" + suffix, "", upstream)).text();
