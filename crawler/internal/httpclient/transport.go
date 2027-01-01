@@ -62,7 +62,12 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	h := c.host(host)
 	family := c.requestFamily(ctx, req.URL.Hostname())
 	robotsHost, _ := ctx.Value(robotsRequestKey{}).(string)
-	workday := family == &c.workday || (robotsHost != "" && c.isWorkdayHost(robotsHost))
+	workday := c.isWorkdayHost(host) || (robotsHost != "" && c.isWorkdayHost(robotsHost))
+	// A robots redirect can leave the tenant domain. Keep its original
+	// gate and recheck the origin after waiting behind another tenant.
+	if workday {
+		family = &c.workday
+	}
 	wire, via, err := t.wire(workday)
 	if publicPeersOnly(ctx) {
 		wire = c.public
@@ -100,6 +105,12 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err := c.challengeBlock(host); err != nil {
 		done()
 		return nil, err
+	}
+	if workday && robotsHost != "" {
+		if err := c.challengeBlock(robotsHost); err != nil {
+			done()
+			return nil, err
+		}
 	}
 	if err := c.careerStop(ctx, host); err != nil {
 		done()

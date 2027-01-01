@@ -101,7 +101,8 @@ func TestWorkdayFamilyCompletesRequestsBelowFakeEdgeRate(t *testing.T) {
 }
 
 func TestFamily429WithoutRetryAfterDefersInsteadOfRetryingInline(t *testing.T) {
-	c := New(Options{MaxRetries: 3, UserAgent: version.UserAgent, WorkdayGap: time.Millisecond})
+	c := New(Options{MaxRetries: 3, UserAgent: version.UserAgent, HostRPS: 1000})
+	c.keka.gap = time.Millisecond
 	var jobsHits int
 	c.http.Transport = fakeWires(c, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.URL.Path == "/robots.txt" {
@@ -113,7 +114,7 @@ func TestFamily429WithoutRetryAfterDefersInsteadOfRetryingInline(t *testing.T) {
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	_, err := c.Get(ctx, "https://alpha.wd1.myworkdayjobs.com/jobs", nil)
+	_, err := c.Get(ctx, "https://alpha.keka.com/jobs", nil)
 	until, limited := RateLimitUntil(err)
 	if !limited || until.Sub(start) < 15*time.Second || jobsHits != 1 {
 		t.Fatalf("requests=%d rateLimited=%v delay=%s err=%v", jobsHits, limited, until.Sub(start), err)
@@ -278,7 +279,27 @@ func checkFamilyPacing(t *testing.T, name, originA, originB string, gap time.Dur
 }
 
 func TestWorkdayRetryAfterBlocksOtherTenantAndLeavesOtherHostsRunning(t *testing.T) {
-	checkFamilyCooldown(t, "workday", "a.wd1.myworkdayjobs.com", "b.wd1.myworkdayjobs.com", "other.example")
+	c := New(Options{WorkdayGap: time.Millisecond, HostRPS: 1000})
+	var sends int
+	c.http.Transport = fakeWires(c, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		sends++
+		if req.URL.Path == "/robots.txt" || req.URL.Host == "other.example" {
+			return &http.Response{StatusCode: 200, Body: http.NoBody}, nil
+		}
+		return &http.Response{StatusCode: 429, Header: http.Header{"Retry-After": {"7200"}}, Body: http.NoBody}, nil
+	}))
+	ctx := context.Background()
+	_, err := c.Get(ctx, "https://a.wd1.myworkdayjobs.com/jobs", nil)
+	var challenge *ChallengeError
+	if !errors.As(err, &challenge) {
+		t.Fatal(err)
+	}
+	if _, err = c.Get(ctx, "https://b.wd1.myworkdayjobs.com/jobs", nil); !errors.Is(err, ErrWorkdayChallengeStop) || sends != 2 {
+		t.Fatalf("sends=%d err=%v", sends, err)
+	}
+	if _, err = c.Get(ctx, "https://other.example/jobs", nil); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestIndiaHRRetryAfterIsSharedOnlyWithinFamily(t *testing.T) {

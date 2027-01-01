@@ -81,7 +81,10 @@ func isChallenge(req *http.Request, res *http.Response, workday bool) bool {
 	}
 	refused := res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusTooManyRequests
 	inspectHTML := (workday || careerRequests(req.Context())) && strings.Contains(strings.ToLower(res.Header.Get("Content-Type")), "text/html")
-	if !refused && !inspectHTML {
+	if workday && refused {
+		return true
+	}
+	if !workday && !refused && !inspectHTML {
 		return false
 	}
 	robotsHost, _ := req.Context().Value(robotsRequestKey{}).(string)
@@ -90,8 +93,18 @@ func isChallenge(req *http.Request, res *http.Response, workday bool) bool {
 	}
 	// Sniff a bounded prefix and replay it when the response is not a challenge.
 	const maxPrefix = 32 << 10
-	wire, _ := io.ReadAll(io.LimitReader(res.Body, maxPrefix))
-	res.Body = prefixedBody{Reader: io.MultiReader(bytes.NewReader(wire), res.Body), Closer: res.Body}
+	limited := &io.LimitedReader{R: res.Body, N: maxPrefix}
+	wire, readErr := io.ReadAll(limited)
+	var tail io.Reader = res.Body
+	// A short prefix can consume curl's entire pipe and reap the
+	// subprocess. Replay the terminal result, including transfer failures.
+	if workday && (limited.N > 0 || readErr != nil) {
+		if readErr == nil {
+			readErr = io.EOF
+		}
+		tail = terminalRead{readErr}
+	}
+	res.Body = prefixedBody{Reader: io.MultiReader(bytes.NewReader(wire), tail), Closer: res.Body}
 	prefix := wire
 	if strings.EqualFold(res.Header.Get("Content-Encoding"), "gzip") {
 		reader, err := gzip.NewReader(bytes.NewReader(wire))
@@ -113,3 +126,7 @@ type prefixedBody struct {
 	io.Reader
 	io.Closer
 }
+
+type terminalRead struct{ err error }
+
+func (r terminalRead) Read([]byte) (int, error) { return 0, r.err }
