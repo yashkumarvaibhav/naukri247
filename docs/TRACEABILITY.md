@@ -2490,3 +2490,10 @@ CR-7, EX-A3, EX-31, D-238 — `platform/publication_{career,html,fact,state}.go`
 D-238 follow-up F1–F4 — `publication_schema.go`, `careerpage/html.go`, employer label
 and state readers. See `own_page_followup_test.go`, `careerpage/own_followup_test.go`
 and store `TestPublicationHistoryAndProjection` for protection against advancing dates.
+
+### Applicant years · 2027-01-01
+
+CR-16 / EX-10 v10 · `parse.ReadExperience`, `resolveActive`, `extract.earlyCareer`.
+`TestYearsReading`, `TestTitleKeepsIndependentRoleEvidence`, `TestLimitUnits`,
+`TestYearsFieldParity` and `cmd/years-compare.TestOffline` cover labelled bounds,
+scope, evidence, source priority, replay and comparison. See [years-fix](reports/years-fix.md).

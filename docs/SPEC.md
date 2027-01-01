@@ -1476,6 +1476,13 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 
 ### Employer-stated experience from title and description (02e-f)
 
+Version 10 reads explicit YOE, years-labelled values, wrapped ranges and adjacent
+same-unit Min Exp and Max Exp fields. A parsed employer field still wins on replay.
+Resume at independent experience or required qualifications headings. Keep local
+tool preferences, company history and entry-level certificates separate from applicant
+requirements. When a title states years, retain independent role evidence even when
+a higher skill floor supplies the two-year veto.
+
 Recognize clear overall experience requirements in the employer's title and description, including
 open-ended and abbreviated years, whole-number decimals, field or role durations without
 the word experience and explicit experience-level labels. Optional sections end at required
