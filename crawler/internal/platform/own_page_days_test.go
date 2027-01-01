@@ -140,3 +140,13 @@ func TestSavedOwnDays(t *testing.T) {
 func TestCareerSchemaBeforeLabels(t *testing.T) {
 	checkOwnDay(t, `<h1>Cloud Engineer</h1><p>Posted: 2024-02-01</p><script type="application/ld+json">{"@type":"JobPosting","title":"Cloud Engineer","datePosted":"2024-04-01"}</script>`, "2024-04-01")
 }
+
+func TestSplitPostingBeforeSchema(t *testing.T) {
+	const body = `<h1>Database Engineer</h1><div class="paragraph caption">Posted:</div><div id="time-ago" class="paragraph value">2026-10-30</div>
+<p>Build replication tools and monitor database performance.</p>
+<script type="application/ld+json">{"@type":"JobPosting","title":"Database Engineer","datePosted":"2026-11-02T06:31:19.207Z"}</script>`
+	f := ownDay(t, body, "Database Engineer", "https://example.org/jobs/database")
+	if f == nil || f.Date != "2026-10-30" || f.Source != "label+reposted" {
+		t.Errorf("split posting: got %+v, want 2026-10-30 label+reposted", f)
+	}
+}

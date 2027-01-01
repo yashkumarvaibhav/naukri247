@@ -347,3 +347,23 @@ func TestInlineLabelPrecedenceAndBoundaries(t *testing.T) {
 		}
 	}
 }
+
+func TestInlinePostedTime(t *testing.T) {
+	const first = `<div><h3 class="role">Platform Engineer</h3><span class="stamp">Posted on <time dateTime="2026-09-18">September 18, 2026</time></span></div><div>Location: Pune, India</div><div>Experience: 3-5 years</div><p>Responsibilities: Maintain data pipelines and build monitoring tools. Apply now</p>`
+	const second = `<div><h3 class="role">Frontend Developer</h3></div><div>Location: Mumbai, India</div><p>Requirements: Build dashboards in React. Apply now</p>`
+	for _, class := range []string{"grid", "hidden md:grid"} {
+		for i, next := range []string{"", second} {
+			r := parse(t, "page", `<div class="`+class+`">`+first+"</div>"+next, nil)
+			if len(r.Postings) != i+1 {
+				t.Fatalf("%s: got %d jobs, want %d", class, len(r.Postings), i+1)
+			}
+			p := r.Postings[0]
+			if p.Title != "Platform Engineer" || p.PostedAt == nil || p.PostedAt.Format("2006-01-02") != "2026-09-18" || p.DateEvidence != "label" {
+				t.Errorf("%s, %d neighbours: %s got %v %q", class, i, p.Title, p.PostedAt, p.DateEvidence)
+			}
+			if i == 1 && r.Postings[1].PostedAt != nil {
+				t.Error("undated neighbour borrowed a day")
+			}
+		}
+	}
+}
