@@ -71,7 +71,7 @@ func (s Source) readCard(ctx context.Context, out *platform.Result, p *platform.
 		out.DetailStop = ErrUnreliable
 	}
 	for hop := 0; ; hop++ {
-		if out.DetailStop != nil || !s.reserve(attempts) {
+		if out.DetailStop != nil || !s.reserve(attempts, p.SourceJobID) {
 			if s.Defer != nil && (out.DetailStop == nil || errors.Is(out.DetailStop, ErrUnreliable)) {
 				s.Defer(p.SourceJobID)
 			}

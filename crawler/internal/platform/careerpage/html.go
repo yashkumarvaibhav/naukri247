@@ -471,6 +471,7 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 		}
 		p := s.dates
 		p.Closed, p.ClosingText = closed, text
+		p.InlineComplete = link == "" && duties.MatchString(dutyText(text)) && (s.action || apply.MatchString(text))
 		p.Title, p.ApplyURL, p.SharedApply, p.DescriptionPlain, p.Experience = s.name, raw, true, text, s.exp
 		locateAll(&p, locs)
 		identify(&p)

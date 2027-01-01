@@ -40,7 +40,7 @@ func TestMarksCache(t *testing.T) {
 				case "json":
 					b.Token, b.Tenant = "https://lilac.example/api/jobs", "https://lilac.example/work"
 					listPath, detailPath = "/api/jobs", "/api/jobs/12"
-					list = `[{"id":"12","title":"Software Engineer","location":"Pune"}]`
+					list = `[{"id":"12","title":"Software Engineer","location":"Pune","department":"Engineering"}]`
 				case "enterprise":
 					b.Platform, b.Site, b.Token = platform.SuccessFactors, "", "jobs.fable.test"
 					listPath, detailPath = "/search/", "/job/Software-Engineer/7/"
@@ -66,7 +66,7 @@ func TestMarksCache(t *testing.T) {
 							if site == "page" {
 								fmt.Fprint(w, `<article><h3>Software Engineer</h3><p>Location: Pune</p><p>Responsibilities: Build backend APIs in Go.</p><button>Apply</button></article>`)
 							} else {
-								fmt.Fprint(w, `[{"id":"12","title":"Software Engineer","location":"Pune","description":"Build backend APIs in Go."}]`)
+								fmt.Fprint(w, `[{"id":"12","title":"Software Engineer","location":"Pune","department":"Engineering","description":"Build backend APIs in Go."}]`)
 							}
 							return
 						}
@@ -234,17 +234,16 @@ func TestLinkedUpgradeAcrossPartialLists(t *testing.T) {
 			for _, p := range list.Postings {
 				h.sources[p.SourceJobID] = store.SourceInfo{Stored: true, ListSignature: p.ListSignature, ApplyURL: p.ApplyURL, Locations: []string{"Pune"}, CountryCodes: []string{"IN"}, Domains: []string{"software_it"}}
 			}
-			passes := 3
+			passes := int32(3)
 			if closed {
 				passes = 11
 			}
 			for pass := range passes {
-				passNo.Store(int32(pass))
+				passNo.Store(pass)
 				opt.careerDetails = new(sync.Map)
 				reads.Store(0)
 				r := finish(ctx, opt, b, nil, pb, 1, 2, h, nil)
-				if !r.ok || pass == 0 && (reads.Load() != 40 || !r.truncated) || pass > 0 && (r.truncated || reads.Load() > 5 || !closed && reads.Load() != int32(2-pass)) || pass == 1 && len(a.last.Postings) != 1 {
-
+				if !r.ok || pass == 0 && (reads.Load() != 40 || !r.truncated) || pass > 0 && (r.truncated || reads.Load() > 5 || !closed && reads.Load() != 2-pass) || closed && pass == 1 && len(a.last.Postings) != 1 {
 					t.Fatalf("pass %d reads %d %s", pass, reads.Load(), r.line)
 				}
 				h.waiting = a.last.DetailWaiting

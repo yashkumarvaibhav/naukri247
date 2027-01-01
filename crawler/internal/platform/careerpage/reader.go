@@ -24,6 +24,7 @@ const MaxDetails = 40
 // DetailBudget is shared by the employer's boards and late passes in one run.
 type DetailBudget struct {
 	used     atomic.Int64
+	retries  atomic.Int64
 	timeouts atomic.Int32
 	// Serialize optional requests across boards so the next request observes
 	// the previous response, including its backoff.
@@ -47,6 +48,7 @@ type Source struct {
 	// NoteDetail reports transport errors consumed by optional card fallback.
 	NoteDetail func(string)
 	// Waiting orders requests only. Defer records unrequested listing IDs.
+	Retry   func(string) bool
 	Waiting []string
 	Defer   func(string)
 	// Retain restores a previously proved detail after an inconclusive
@@ -261,6 +263,8 @@ func (s Source) links(b platform.Board, body []byte, get loader) (platform.Resul
 		fromSlug bool
 	}
 	var rechecks []candidate
+	var retries []platform.Posting
+	strict := map[string]bool{}
 	readDetail := func(p platform.Posting, fromSlug bool) error {
 		ok, err := s.loadDetail(&p, fromSlug, get, &attempts)
 		if err != nil {
@@ -312,11 +316,20 @@ func (s Source) links(b platform.Board, body []byte, get loader) (platform.Resul
 				continue
 			}
 			seen[p.SourceJobID] = true
-			if s.Recheck != nil && s.Recheck(p.SourceJobID, p.ListSignature) {
+			if !p.Closed && s.Retry != nil && s.Retry(p.SourceJobID) {
+				retries = append(retries, p)
+				strict[p.SourceJobID] = list.fromSlug[p.SourceJobID]
+			} else if s.Recheck != nil && s.Recheck(p.SourceJobID, p.ListSignature) {
 				rechecks = append(rechecks, candidate{p, list.fromSlug[p.SourceJobID]})
 			} else if err := readDetail(p, list.fromSlug[p.SourceJobID]); err != nil {
 				return platform.Result{}, err
 			}
+		}
+	}
+	for _, i := range s.requestOrder(retries) {
+		p := retries[i]
+		if err := readDetail(p, strict[p.SourceJobID]); err != nil {
+			return platform.Result{}, err
 		}
 	}
 	// A new arrival may be on the last list page. Reuse the same employer
@@ -346,7 +359,12 @@ func (s Source) loadDetail(p *platform.Posting, strict bool, get loader, attempt
 		p.NeedsDetail = true
 		return true, nil
 	}
-	if !s.reserve(attempts) {
+	if !s.reserve(attempts, p.SourceJobID) {
+		if s.Retry != nil && s.Retry(p.SourceJobID) {
+			s.Defer(p.SourceJobID)
+			p.NeedsDetail = true
+			return true, nil
+		}
 		return false, nil
 	}
 	body, err := get(p.ApplyURL)
@@ -371,7 +389,11 @@ func (s Source) detailError(err error) error {
 	return fmt.Errorf("%w: %w", platform.ErrDetailRead, err)
 }
 
-func (s Source) reserve(attempts *int) bool {
+func (s Source) reserve(attempts *int, id string) bool {
+	// Reopening requests, including redirect hops, share a tenth of the domain cap.
+	if s.Retry != nil && s.Retry(id) && s.Budget.retries.Add(1) > MaxDetails/10 {
+		return false
+	}
 	if *attempts >= MaxDetails || s.Budget != nil && s.Budget.used.Add(1) > MaxDetails {
 		return false
 	}

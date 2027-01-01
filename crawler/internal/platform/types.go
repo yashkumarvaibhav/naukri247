@@ -309,6 +309,7 @@ type Posting struct {
 	Locations        []Location
 	ApplyURL         string
 	ApplyBy          *time.Time
+	InlineComplete   bool   `json:"-"` // Full list body without an optional probe.
 	Closed           bool   `json:"-"`
 	ClosingText      string `json:"-"` // Job-local evidence independent of the application URL.
 	IgnoreClosing    bool   `json:"-"`

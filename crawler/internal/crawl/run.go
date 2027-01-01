@@ -838,7 +838,7 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) (
 		if err != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("known sources: %w", err))
 		}
-		if queue, ok := opt.Applier.(waitingStore); ok && (enterpriseBoard(b) || b.Platform == platform.Phenom || b.Platform == platform.CareerPage && (b.Site == "page" || b.Site == "json")) {
+		if queue, ok := opt.Applier.(waitingStore); ok && (enterpriseBoard(b) || b.Platform == platform.Phenom || b.Platform == platform.CareerPage && usesListSignatures(b)) {
 			history.waiting, err = queue.DetailWaiting(ctx, boardID)
 			if err != nil {
 				return failBoard(ctx, opt, boardID, b, err)
@@ -1070,10 +1070,16 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	pendingMarks := map[string]bool{}
 	if ownLinks || ownJSON {
 		reader := opt.ownPage(b, history)
+		reader.Retry = history.retry
+		if reader.Budget == nil {
+			reader.Budget = new(careerpage.DetailBudget)
+		}
 		known := reader.Known
 		reader.Known = func(p *platform.Posting) bool {
 			if history.refresh(p.SourceJobID, p.ListSignature) {
-				pendingMarks[p.SourceJobID] = true
+				if b.Site != "links" || history.retry(p.SourceJobID) {
+					pendingMarks[p.SourceJobID] = true
+				}
 				return false
 			}
 			return known(p)
@@ -1113,11 +1119,11 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				return history.excluded[sig] || info.Stored && !info.DescriptionEmpty && info.ListSignature == sig
 			}
 		}
+		waiting = []string{}
+		reader.Waiting = history.waiting
+		reader.Defer = func(id string) { waiting = append(waiting, id) }
 		if b.Site == "page" || ownJSON {
-			waiting = []string{}
 			reader.NoteDetail = noteDetail
-			reader.Waiting = history.waiting
-			reader.Defer = func(id string) { waiting = append(waiting, id) }
 		}
 		src = reader
 	}
@@ -1363,7 +1369,11 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		if pendingMarks[p.SourceJobID] && (ownLinks || ownJSON) {
 			// Optional probes can return list-only text on an error. That
 			// cannot prove a formerly restricted detail is public again.
-			if p.NeedsDetail || p.ListSignature == "" || ownJSON && p.DescriptionPlain == "" || b.Site == "page" && p.SharedApply && history.retry(p.SourceJobID) {
+			proved := p.ListSignature != "" && !p.NeedsDetail && !(b.Site == "page" && p.SharedApply)
+			if ownJSON {
+				proved = p.DescriptionPlain != ""
+			}
+			if !proved && !p.InlineComplete {
 				continue
 			}
 			pendingMarks[p.SourceJobID] = false
@@ -1500,7 +1510,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			if revisit && limited && opt.beforePlaceRechecks != nil {
 				opt.beforePlaceRechecks()
 			}
-			if bounded && !opt.budget.take(b) {
+			if bounded && !opt.budget.takeDetail(b, limited && history.retry(p.SourceJobID)) {
 				if b.Platform == platform.ZohoRecruit {
 					res.Truncated = true
 				} else {

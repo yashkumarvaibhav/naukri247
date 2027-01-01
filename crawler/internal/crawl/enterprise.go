@@ -17,11 +17,13 @@ func enterpriseBoard(b seed.Board) bool {
 
 // A domain can have multiple sites and a late retry within the same run.
 type detailBudget struct {
-	mu   sync.Mutex
-	used map[string]int
+	mu      sync.Mutex
+	used    map[string]int
+	retries map[string]int
 }
 
-func (d *detailBudget) take(b seed.Board) bool {
+func (d *detailBudget) take(b seed.Board) bool { return d.takeDetail(b, false) }
+func (d *detailBudget) takeDetail(b seed.Board, retry bool) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.used == nil {
@@ -30,6 +32,15 @@ func (d *detailBudget) take(b seed.Board) bool {
 	key := strings.ToLower(b.Domain)
 	if d.used[key] >= 300 {
 		return false
+	}
+	if retry {
+		if d.retries == nil {
+			d.retries = map[string]int{}
+		}
+		if d.retries[key] >= 30 {
+			return false
+		}
+		d.retries[key]++
 	}
 	d.used[key]++
 	return true

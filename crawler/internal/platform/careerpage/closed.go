@@ -1,8 +1,6 @@
 package careerpage
 
-import (
-	"regexp"
-)
+import "regexp"
 
 var (
 	jobStatus   = regexp.MustCompile(`(?im)^[ \t]*(?:position closed|applications (?:are now )?closed|this (?:position|role|job) is closed|no longer accepting applications|this position has been filled)[.!]?[ \t]*$`)
