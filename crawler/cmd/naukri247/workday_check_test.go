@@ -21,7 +21,7 @@ func TestWorkdayCheckStartup(t *testing.T) {
 			t.Fatalf("invalid %q: %d", bad, got)
 		}
 	}
-	for _, args := range [][]string{files[:4], {"--report", report}, append(files, "--platform", "lever"), append(files, "--workday-check-limit=0")} {
+	for _, args := range [][]string{files[:4:4], {"--report", report}, append(files, "--platform", "lever"), append(files, "--workday-check-limit=0")} {
 		if got := runCrawl(append(args, "--workday-check-limit=2")); got != 2 {
 			t.Fatalf("unsafe %v: %d", args, got)
 		}

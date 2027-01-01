@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -80,6 +81,8 @@ func TestWorkdayCheckWire(t *testing.T) {
 		{"redirect budget", "budget", 1, []string{redirect}},
 		{"list", "http_403", 2, []string{lateAllow, forbidden}},
 		{"detail", "bot", 3, []string{lateAllow, checkList(2), bot}},
+		{"partial evidence", "bot", 4, []string{lateAllow, checkList(3), checkDetail, bot}},
+		{"detail budget", "budget", 3, []string{lateAllow, checkList(3), checkDetail}},
 		{"late", "complete", 5, []string{lateAllow, "exit7", lateAllow, lateJobs, lateJobs}},
 		{"no late", "http_429", 8, []string{lateAllow, "exit7", lateAllow, slow}},
 		{"late budget", "budget", 4, []string{lateAllow, "exit7", lateAllow, lateJobs}},
@@ -108,6 +111,12 @@ func TestWorkdayCheckWire(t *testing.T) {
 			check := sum.WorkdayCheck
 			if check == nil || !sum.Partial || check.StopReason != tc.stop || check.Attempts != int(sends.Load()) || check.Attempts != len(tc.replies) || check.Limit != tc.limit || sum.WorkdayCurl != "curl 8.test" || time.Since(start) < time.Duration(len(tc.replies)-1)*5*time.Second {
 				t.Fatalf("sends=%d err=%v check=%+v summary=%+v", sends.Load(), err, check, sum)
+			}
+			if tc.name == "partial evidence" || tc.name == "detail budget" {
+				data, readErr := os.ReadFile(opt.JSONL) // #nosec G304 -- temporary test output
+				if readErr != nil || sum.Kept != 1 || strings.Count(string(data), "\n") != 1 || !strings.Contains(string(data), "Engineer_JR0") {
+					t.Fatalf("missing completed job: kept=%d err=%v", sum.Kept, readErr)
+				}
 			}
 			if tc.name == "sample" && (sum.BoardsTruncated != 1 || sum.BoardsOK != 2 || sum.Kept != 5) {
 				t.Fatalf("sample %+v", sum)
