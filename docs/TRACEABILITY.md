@@ -2513,3 +2513,7 @@ and store `TestPublicationHistoryAndProjection` for protection against advancing
   and `TestFileDisplayParity` for guard cases, other platforms and source hash stability.
   `TestMatchedEmployer`, `TestPhenomFileEvidence` and `TestPhenomReviewOnly`
   cover detail identity, separate corroboration, raw locations and review flags.
+  `TestPhenomPreservesExistingCity` checks title and labelled origins against the
+  generic parser. `TestPhenomFileEvidence` exercises list and detail through Run
+  and JSONL for plain and coded invitations, conflicts, remote and structured
+  sites, including India, mode, posting date, Disney and Niveus controls.
