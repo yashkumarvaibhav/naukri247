@@ -1198,6 +1198,8 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	}
 	limited := enterpriseBoard(b)
 	wd := b.Platform == platform.Workday
+	listIncomplete := res.Truncated
+	var workdayFailed []string
 	share := opt.workdayShares[b]
 	if wd && share == nil {
 		share = &workdayShare{history: history, slots: workdayLimit()}
@@ -1589,7 +1591,11 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				if !recoverDate {
 					res.Truncated = true
 				}
-				if limited || wd {
+				if wd {
+					workdayFailed = append(workdayFailed, p.SourceJobID)
+					continue
+				}
+				if limited {
 					waiting = append(waiting, p.SourceJobID)
 					continue
 				}
@@ -1608,7 +1614,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				}
 			} else {
 				if wd && plainOf(p) == "" {
-					waiting = append(waiting, p.SourceJobID)
+					workdayFailed = append(workdayFailed, p.SourceJobID)
 					res.Truncated = true
 					continue
 				}
@@ -1806,9 +1812,14 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		if !res.Truncated {
 			confirmedPartialIDs = nil
 		}
-		if (queueDetails || ownJSON) && res.Truncated {
+		if (queueDetails || ownJSON) && res.Truncated && (!wd || listIncomplete) {
 			// Missing IDs on a partial list retain their original priority.
 			waiting = retainWaiting(history.waiting, waiting, seenSrc)
+		}
+		// Failed Workday reads spent their turn. Restore unseen waits first
+		// so the previous queue cannot move those failures back to the front.
+		if wd {
+			waiting = append(waiting, workdayFailed...)
 		}
 		if res.SitemapCount > 0 {
 			if res.SFListIssue != "" || pb.PrevSitemapCount > 0 && res.SitemapCount*2 < pb.PrevSitemapCount {
