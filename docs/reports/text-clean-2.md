@@ -2,6 +2,8 @@
 
 ## Progress
 
+Static review of `ddcfdf536369020cef485016ccd471c4d39b40c1`, Actions run 53065228119, caught a package name collision before a job failure was observed. The new matcher `duty` conflicted with `internal/jobtext/clean_test.go:8`. Renamed it to `dutyStart`.
+
 Branch `task/text-clean-2` from `e13c2491`, rules 12. Tests first in `031c8c9e`,
 `12074c11` and `4e3a5813`. Reviewed the 85 original examples as data. No catalog measurements,
 backfill, live requests or deployment. The 14 cut-short examples remain out of scope.
