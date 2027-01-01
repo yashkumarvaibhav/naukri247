@@ -1138,11 +1138,13 @@ func publishedLosingLastSource(ctx context.Context, tx pgx.Tx, jobIDs, sourceRow
 	rows, err := tx.Query(ctx, `
 		SELECT j.id
 		FROM unnest($1::bigint[]) AS j(id)
+		CROSS JOIN LATERAL (
+			SELECT id FROM jobs.published_jobs WHERE id = j.id LIMIT 1
+		) AS published
 		WHERE NOT EXISTS (
 			SELECT 1 FROM jobs.job_sources AS s
 			WHERE s.job_id = j.id AND NOT (s.id = ANY($2::bigint[]))
-		)
-		AND EXISTS (SELECT 1 FROM jobs.published_jobs AS p WHERE p.id = j.id)`, jobIDs, sourceRowIDs)
+		)`, jobIDs, sourceRowIDs)
 	if err != nil {
 		return nil, err
 	}

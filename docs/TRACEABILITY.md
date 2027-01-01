@@ -2542,3 +2542,8 @@ partial pagination (TestFreshteamPartialPages), empty or unusable lists
 ## Crawler rules 13 · 2027-01-01
 
 CR-5, EX-A3 — [Joint release](reports/release-three.md) covers labelled days, Freshteam links and NTT DATA invitation cities with reader-to-store repeat checks.
+### Crawl database load · 2027-01-01
+CR-6, CR-8, CR-9 · `store/reclassify_preview.go` checks publication per canonical
+employer job. `TestCrawlEmployerRows` compares the prior cohort and
+`TestCrawlEmployerLoad` measures prepared plans and other board reads.
+See [crawl database load](reports/crawl-db-load.md).

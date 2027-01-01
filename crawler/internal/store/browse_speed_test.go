@@ -109,10 +109,11 @@ func TestBrowseSpeed(t *testing.T) {
 		t.Fatal(err)
 	}
 	up, down := speedScripts(t)
+	_, removeIndex := companyIndexScripts(t)
 	// Measure the rollback and upgrade on identical rows. Preserve 056's
 	// ordinary answer independently of changes to either 057 reader.
 	for _, sql := range []string{
-		down, browseScale,
+		removeIndex, down, browseScale,
 		"CREATE TEMP TABLE oracle(label text PRIMARY KEY, card jsonb, ids bigint[]) ON COMMIT DROP",
 		browseCompare,
 		up, "SELECT jobs.prepare_browse(); ANALYZE jobs.browse_order, jobs.browse_dirty",
@@ -171,6 +172,9 @@ func speedScripts(t *testing.T) (string, string) {
 func TestBrowseSpeedRollback(t *testing.T) {
 	s := testStore(t)
 	up, down := speedScripts(t)
+	addIndex, removeIndex := companyIndexScripts(t)
+	cutoverExec(t, s, removeIndex)
+	defer cutoverExec(t, s, addIndex)
 	vectorBoard(t, s, 4)
 	exec := func(sql string) { cutoverExec(t, s, sql) }
 	check := func(sql string) { requireWriterState(t, s, sql) }
