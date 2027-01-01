@@ -2536,3 +2536,7 @@ partial pagination (TestFreshteamPartialPages), empty or unusable lists
   In the same display path, `TestPhenomDisplay` covers marked and damaged state
   labels, case variants, both Hyderabad codes, exact uncoded states after
   diacritic removal, and rejection of lists, wrong codes and invalid suffixes.
+
+## Crawler rules 13 · 2027-01-01
+
+CR-5, EX-A3 — [Joint release](reports/release-three.md) covers labelled days, Freshteam links and NTT DATA invitation cities with reader-to-store repeat checks.

@@ -649,7 +649,7 @@ func TestLabelRulesUpgrade(t *testing.T) {
 					if err := db.QueryRow(ctx, "SELECT first_seen_at,description_hash FROM jobs.jobs WHERE posted_at IS NULL").Scan(&first, &hash); err != nil {
 						t.Fatal(err)
 					}
-					if _, err := db.Exec(ctx, "UPDATE jobs.boards SET rules_version='previous'"); err != nil {
+					if _, err := db.Exec(ctx, "UPDATE jobs.boards SET rules_version='12'"); err != nil {
 						t.Fatal(err)
 					}
 					continue
@@ -658,12 +658,60 @@ func TestLabelRulesUpgrade(t *testing.T) {
 				err = db.QueryRow(ctx, `SELECT count(*)=1 FROM jobs.jobs j JOIN jobs.job_sources s ON s.job_id=j.id
  JOIN jobs.job_date_basis d ON d.id=j.id JOIN jobs.publication_holds h ON h.job_id=j.id
  WHERE j.first_seen_at=$1 AND j.description_hash=$2 AND d.posted_at='2024-03-01 00:00Z'
+ AND d.date_fact->>'source'='text.label' AND (SELECT rules_version FROM jobs.boards WHERE id=s.board_id)='13'
  AND s.source_posted_at=d.posted_at AND d.date_fact->>'precision'='day' AND h.batch_id='automatic-age' AND h.active
  AND NOT EXISTS (SELECT FROM jobs.published_jobs WHERE id=j.id)`, first, hash).Scan(&ok)
+				if pass == 2 {
+					checkStableRelease(t, sum)
+				}
 				if err != nil || !ok || b.Platform == platform.Workday && details.Load() != 2 {
 					t.Fatalf("pass %d posted and hidden=%v detail reads=%d err=%v", pass, ok, details.Load(), err)
 				}
 			}
 		})
+	}
+}
+
+func checkStableRelease(t *testing.T, sum crawl.Summary) {
+	t.Helper()
+	if sum.New != 0 || sum.Updated != 0 || sum.Merged != 0 || sum.Expired != 0 {
+		t.Fatalf("repeat changed jobs: new=%d updated=%d merged=%d expired=%d", sum.New, sum.Updated, sum.Merged, sum.Expired)
+	}
+}
+
+func TestPhenomInvitationAndPostingDay(t *testing.T) {
+	ctx := t.Context()
+	st, db := store.CrawlTestStore(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+		case "/us/en/search-results":
+			_, _ = io.WriteString(w, `<script>{"eagerLoadRefineSearch":{"status":200,"hits":1,"totalHits":1,"data":{"ui_selections":{"country":["India"]},"jobs":[{"jobId":"J1","reqId":"J1","title":"Software Engineer","country":"India","location":"India"}]}}}</script>`)
+		case "/us/en/job/J1":
+			_, _ = io.WriteString(w, `<script type="application/ld+json">{"@type":"JobPosting","title":"Software Engineer","identifier":{"value":"J1"},"description":"<p>Date Posted: 2024-03-01</p><p>We seek an engineer to join our team in Pune, Maharashtra (IN-MH), India (IN).</p><p>Build backend APIs in Go and SQL.</p>"}</script>`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	b := seed.Board{Company: "NTT DATA", Domain: "ntt.example", Platform: platform.Phenom, Token: "https://careers.ntt.example/us/en/search-results?qcountry=India"}
+	for pass := range 2 {
+		sum, err := crawl.Run(ctx, dateCrawlOptions(st, srv.URL, b.Platform, b))
+		if err != nil || sum.BoardsOK != 1 {
+			t.Fatal(pass, sum.BoardsOK, err)
+		}
+		if pass == 1 {
+			checkStableRelease(t, sum)
+		}
+		var ok bool
+		err = db.QueryRow(ctx, `SELECT count(*)=1 FROM jobs.jobs j
+ JOIN jobs.job_sources s ON s.job_id=j.id JOIN jobs.boards b ON b.id=s.board_id
+ JOIN jobs.job_date_basis d ON d.id=j.id
+ WHERE b.rules_version='13' AND j.locations=ARRAY['Pune'] AND j.details->>'city_source'='text'
+ AND d.posted_at='2024-03-01 00:00Z' AND s.source_posted_at=d.posted_at
+ AND d.date_fact->>'source'='text.label' AND d.date_fact->>'precision'='day'`).Scan(&ok)
+		if err != nil || !ok {
+			t.Fatalf("pass %d stored invitation city and labelled day=%v err=%v", pass, ok, err)
+		}
 	}
 }
