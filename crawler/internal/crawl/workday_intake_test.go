@@ -102,7 +102,7 @@ func TestWorkdayIntakeOrderAndExpiry(t *testing.T) {
 }
 
 func TestWorkdayIntakePause(t *testing.T) {
-	for _, response := range []string{"HTTP/1.1 429 Slow\r\n\r\n", "HTTP/1.1 200 OK\r\n\r\n<title>Just a moment...</title>", plain403 + " verify you are human"} {
+	for _, response := range []string{"HTTP/1.1 429 Slow\r\n\r\nslow", "HTTP/1.1 200 OK\r\n\r\n<title>Just a moment...</title>", plain403 + " verify you are human"} {
 		a := &intakeFixture{now: time.Unix(1800000000, 0)}
 		a.run(t, "pa", "p", response, "p", "")
 		a.now = a.now.Add(24*time.Hour - time.Nanosecond)
@@ -139,7 +139,7 @@ func (*fakeApply) SaveWorkdayIntake(context.Context, string, string) error { ret
 
 func TestWorkdayIntakeRepeatAndNew429(t *testing.T) {
 	a := &intakeFixture{now: time.Unix(1800000000, 0)}
-	a.run(t, "ab", "a", "HTTP/1.1 429 Slow\r\n\r\n", "a", "")
+	a.run(t, "ab", "a", "HTTP/1.1 429 Slow\r\n\r\nslow", "a", "")
 	a.run(t, "bp", "", "", "pP", "p")
 	a.now = a.now.Add(7 * 24 * time.Hour)
 	a.run(t, "ab", "a", plain403, "a", "")
