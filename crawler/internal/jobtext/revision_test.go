@@ -51,3 +51,24 @@ func TestAmbiguity(t *testing.T) {
 		}
 	}
 }
+
+func TestApplicationContext(t *testing.T) {
+	for _, line := range []string{
+		"By applying their knowledge of Python, engineers automate reporting.",
+		"Communicate findings in document format (Word) and presentation format (PowerPoint).",
+		"Design PDF only reports with SQL.",
+	} {
+		if ApplicantInstruction(line) {
+			t.Errorf("treated duty as application instruction: %q", line)
+		}
+	}
+	for _, line := range []string{
+		"By applying, you agree to our recruitment privacy policy.",
+		"Upload your document in Microsoft Word format.",
+		"Allowed formats: Word, PDF",
+	} {
+		if !ApplicantInstruction(line) {
+			t.Errorf("missed instruction: %q", line)
+		}
+	}
+}
