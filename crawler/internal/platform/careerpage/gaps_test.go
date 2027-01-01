@@ -13,6 +13,8 @@ func TestCareerPageGaps(t *testing.T) {
 		{"modal", `<div><h3>Timing Closure</h3><p>Experience: 4 years</p><button data-target="#timing">Know more</button><button data-job-title="Timing Closure">Apply now</button></div>
  <div id="timing" role="dialog"><p><span>Timing Closure</span></p><p>Location: Pune</p><p>Job Description: Validate timing constraints.</p></div>`, "Timing Closure"},
 		{"accordion", `<div id="db"><h4><a href="#db">Storage L1</a></h4><p>Job Role: Storage L1</p><p>Experience: 3 years. Requirements: Manage disk arrays.</p><a href="#">Apply Now</a></div>`, "Storage L1"},
+		{"role bullets", `<div id="os"><h4><a href="#os">Unix L2</a></h4><p>Job Role: Unix L2</p><ul><li>Maintain server deployments</li><li>Monitor host availability</li><li>Manage secure updates</li></ul><a href="#">Apply Now</a></div>`, "Unix L2"},
+		{"role education", `<div id="ops"><h4><a href="#ops">Unix L1</a></h4><p>Job Role: Server maintenance</p><p>Required Experience: Unix L1 Education: Graduation Location: Pune</p><a href="#">Apply Now</a></div>`, "Unix L1"},
 		{"disabled layout", `<div><section class="` + hidden + `"><h3>Legacy Developer</h3>Requirements: Python. Apply now</section>` + live + `<ul><li hidden><h3>Network Engineer</h3>Requirements: Linux. Apply now</li></ul></div>`, "Network Engineer"},
 		{"closed list", `<section><table><tr><th><a href="#apply">Web Developer</a></th><td>Requirements: Go. Apply now</td></tr></table><p>Nothing on this list is open at the moment.</p></section>`, ""},
 		{"empty accordion", `<div><p>We currently don't have any active job openings.</p><div style="display:none"><h3>Cloud Developer</h3>Requirements: Go. Apply now</div></div>`, ""},
