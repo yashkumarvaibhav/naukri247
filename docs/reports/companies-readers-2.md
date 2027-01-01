@@ -3,13 +3,20 @@
 ## Progress
 
 Base b67d91658c9f9ad5fedd60f1c85a63b9ae2c2a9e on task/companies-readers-2.
-Compared with 5fb47228 first. Freshteam code unchanged, newer date assertion retained.
+Compared with 5fb47228 first. At base, Freshteam code was unchanged and the newer date assertion was retained.
 Offline evidence and synthetic regression cases only. No enrollment.
 Tests d029e82b9bfd26e28637059a825933dce01c9c91 failed in
 [53195960907, crawler / other, job 164731890493](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53195960907/job/164731890493).
 TestFreshteamRequiresPublisherIdentity accepted empty, #here and ?source=other.
 TestSmartXPublicRoutes and TestSmartXBoundaries returned invalid Freshteam host.
 TestColruytPublicRoutes returned invalid zohorecruit board.
+
+Code c9a9ea63de4d3ee38b10ab5939665cd62fcd2716 passed
+[Actions 53196550444](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53196550444).
+Verified seven successful check runs on the code SHA (other, crawl, store-1,
+store-2, samples, lint and build for linux/amd64 and linux/arm64). The earlier
+crawl and store-2 jobs were cancelled after the targeted failure was saved.
+Final report-only update does not trigger crawler-task.yml.
 
 ## Access evidence
 
@@ -78,3 +85,24 @@ skip forbidden ones. No API, feed, alternate tenant or closed cohort retries.
   following unreviewed hops. Stop on refusals or challenges. Review rules
   version and reread effects separately before rollout. No live checks,
   version changes, migration, seed change or release in this task.
+
+## Verification
+
+Push changes under crawler/ on the task branch to run the GitHub Actions
+crawler workflow. The reader tests run in crawler / other with
+`go test -timeout=25m -race $(cat "$RUNNER_TEMP/packages")`. No local builds,
+tests, browser, database or server work. Used git fetch, rev-parse, diff,
+log, show, status, ls-remote, commit and push, read-only file searches and
+CSV/JSON summaries, gh run list and the following checks.
+
+```
+git diff --stat 5fb47228 b67d9165 -- crawler/internal/platform/freshteam
+git diff --cached --check
+gh run watch 53195960907 --interval 60 --exit-status
+gh run view 53195960907 --json headSha,jobs
+gh api repos/yashkumarvaibhav/naukri247/actions/jobs/164731890493/logs
+gh run watch 53196550444 --interval 60 --exit-status
+gh run view 53196550444 --json headSha,jobs
+gh api repos/yashkumarvaibhav/naukri247/commits/c9a9ea63de4d3ee38b10ab5939665cd62fcd2716/check-runs
+git diff --check b67d9165 HEAD
+```
