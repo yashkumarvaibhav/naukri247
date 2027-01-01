@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
 )
 
 func TestBrowseLostJournal(t *testing.T) {
@@ -54,6 +55,107 @@ func TestBrowseCopyAndRollback(t *testing.T) {
 	}
 }
 
+const browseClock = `
+		DO $clock$
+		DECLARE v regclass;
+		BEGIN
+			FOREACH v IN ARRAY ARRAY['jobs.open_jobs'::regclass,'jobs.publication_candidates'::regclass,
+				'jobs.hidden_tech_picks'::regclass,'jobs.published_job_dates'::regclass,
+				'jobs.browse_changes'::regclass,'jobs.published_browse_status'::regclass,'jobs.published_browse_order'::regclass] LOOP
+				EXECUTE format('CREATE OR REPLACE VIEW %s AS %s',v,
+					replace(pg_get_viewdef(v),'statement_timestamp()', 'current_setting(''test.as_of'')::timestamptz'));
+			END LOOP;
+		END $clock$;
+`
+
+func checkBrowseTransition(t *testing.T, s *Store, public bool) {
+	t.Helper()
+	requireWriterState(t, s, "SELECT EXISTS (SELECT FROM jobs.browse_dirty WHERE id=1 AND NOT advance)")
+	for _, step := range []string{"", "SELECT jobs.prepare_browse()"} {
+		if step != "" {
+			cutoverExec(t, s, step)
+		}
+		checkBrowseIDs(t, s)
+		requireWriterState(t, s, fmt.Sprintf("SELECT EXISTS (SELECT FROM jobs.published_jobs WHERE id=1) = %t", public))
+	}
+}
+
+func TestBrowseClosedMark(t *testing.T) {
+	s := testStore(t)
+	in := vectorBoard(t, s, 1)
+	cutoverExec(t, s, "SELECT jobs.prepare_browse()")
+	requireWriterState(t, s, `SELECT scope_decision='keep' AND EXISTS (SELECT FROM jobs.published_browse_order WHERE id=1)
+		FROM jobs.job_sources WHERE job_id=1`)
+	in.Postings = nil
+	in.PresentSourceIDs = []string{"1"}
+	in.ScopeUpdates = []ScopeUpdate{{SourceJobID: "1", RoleEvidence: []byte(`{"decision":"drop","reason":"closed"}`)}}
+	if _, err := s.ApplyBoard(t.Context(), in); err != nil {
+		t.Fatal(err)
+	}
+	requireWriterState(t, s, "SELECT scope_decision='drop' AND cardinality(scope_domains)=0 FROM jobs.job_sources WHERE job_id=1")
+	checkBrowseTransition(t, s, false)
+}
+
+func TestBrowseWithoutText(t *testing.T) {
+	s := testStore(t)
+	ctx := t.Context()
+	company, board, err := s.EnsureBoard(ctx, "Titles", "titles.test", "greenhouse", "titles", "", "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := sample("1", "https://titles.test/1", "REQ-1")
+	p.ApplyNorm, p.Title, p.TechUnsure, p.Plain = p.ApplyURL, "JDE Technical", true, ""
+	in := ApplyInput{BoardID: board, CompanyID: company, Company: "Titles", Platform: "greenhouse", Postings: []Posting{p}}
+	if _, err := s.ApplyBoard(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	cutoverExec(t, s, "SELECT jobs.prepare_browse()")
+	checkBrowseIDs(t, s)
+	requireWriterState(t, s, "SELECT NOT EXISTS (SELECT FROM jobs.published_jobs WHERE id=1)")
+	if n, err := s.ReclassifyTitleOnly(t.Context(), false); err != nil || n != 1 {
+		t.Fatalf("promotions %d: %v", n, err)
+	}
+	checkBrowseTransition(t, s, true)
+}
+
+func TestBrowseLastDay(t *testing.T) {
+	s := testStore(t)
+	ctx := t.Context()
+	vectorBoard(t, s, 1)
+	cutoverExec(t, s, "SELECT jobs.prepare_browse()")
+	day := extract.IndiaDay(time.Now()).AddDate(0, 0, 1)
+	deadline := extract.Run(extract.Input{Text: "Last date to apply: " + day.Format(time.DateOnly)}).ApplyBy
+	if deadline == nil || !deadline.Equal(day) {
+		t.Fatalf("deadline %v, want %v", deadline, day)
+	}
+	if _, err := s.pool.Exec(ctx, "UPDATE jobs.jobs SET apply_by=$1 WHERE id=1", deadline); err != nil {
+		t.Fatal(err)
+	}
+	checkBrowseTransition(t, s, true)
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, browseClock); err != nil {
+		t.Fatal(err)
+	}
+	midnight := day.Add(18*time.Hour + 30*time.Minute)
+	for _, at := range []time.Time{midnight.Add(-time.Microsecond), midnight} {
+		if _, err := tx.Exec(ctx, "SELECT set_config('test.as_of',$1,true)", at.Format(time.RFC3339Nano)); err != nil {
+			t.Fatal(err)
+		}
+		var ok bool
+		err := tx.QueryRow(ctx, `SELECT (SELECT complete FROM jobs.published_browse_status)
+			AND NOT EXISTS (SELECT FROM jobs.browse_dirty)
+			AND EXISTS (SELECT FROM jobs.published_jobs WHERE id=1)=$1
+			AND EXISTS (SELECT FROM jobs.published_browse_order WHERE id=1)=$1`, at.Before(midnight)).Scan(&ok)
+		if err != nil || !ok {
+			t.Fatalf("deadline visibility at %v: %v", at, err)
+		}
+	}
+}
+
 func TestBrowseMidnight(t *testing.T) {
 	s := testStore(t)
 	ctx := t.Context()
@@ -68,16 +170,7 @@ func TestBrowseMidnight(t *testing.T) {
 	_, err = tx.Exec(ctx, `
 		SET LOCAL TIME ZONE 'America/Los_Angeles';
 		SET LOCAL test.as_of='2030-01-14 18:29:59.999999Z';
-		DO $clock$
-		DECLARE v regclass;
-		BEGIN
-			FOREACH v IN ARRAY ARRAY['jobs.open_jobs'::regclass,'jobs.publication_candidates'::regclass,
-				'jobs.hidden_tech_picks'::regclass,'jobs.published_job_dates'::regclass,
-				'jobs.browse_changes'::regclass,'jobs.published_browse_status'::regclass,'jobs.published_browse_order'::regclass] LOOP
-				EXECUTE format('CREATE OR REPLACE VIEW %s AS %s',v,
-					replace(pg_get_viewdef(v),'statement_timestamp()', 'current_setting(''test.as_of'')::timestamptz'));
-			END LOOP;
-		END $clock$;
+`+browseClock+`
 		UPDATE jobs.jobs SET apply_by='2030-01-14' WHERE id=1;
 		INSERT INTO jobs.last_checked_backfill DEFAULT VALUES;
 		UPDATE jobs.job_sources SET last_seen_at=CASE WHEN job_id IN (2,4) THEN '2030-01-07 10:00Z'::timestamptz
