@@ -143,4 +143,21 @@ SELECT group_id,members FROM visible
 WHERE (SELECT has_column_privilege(current_user,'jobs.published_openings','members','SELECT')
           AND has_column_privilege(current_user,'jobs.published_openings','group_id','SELECT'));
 
+CREATE OR REPLACE VIEW jobs.browse_changes AS
+SELECT id FROM jobs.browse_dirty WHERE id IS NOT NULL AND NOT advance
+UNION
+SELECT d.id FROM jobs.browse_dirty d LEFT JOIN jobs.browse_order b USING(id)
+WHERE d.advance AND (b.id IS NULL OR b.until_day <
+    (SELECT (statement_timestamp() AT TIME ZONE 'Asia/Kolkata')::date))
+UNION
+SELECT b.id FROM (SELECT DISTINCT company_id,creation_day FROM jobs.browse_dirty
+                   WHERE creation_day IS NOT NULL) d
+JOIN jobs.browse_order b USING(company_id,creation_day) WHERE b.creation_day IS NOT NULL
+UNION
+SELECT j.id FROM jobs.browse_dirty d JOIN jobs.jobs j USING(company_id)
+WHERE d.id IS NULL AND d.company_id IS NOT NULL AND d.creation_day IS NULL
+UNION
+SELECT s.job_id FROM jobs.browse_dirty d JOIN jobs.job_sources s USING(board_id)
+WHERE d.board_id IS NOT NULL;
+
 DELETE FROM jobs.schema_migrations WHERE version='057';

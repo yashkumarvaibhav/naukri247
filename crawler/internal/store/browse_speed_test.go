@@ -50,7 +50,14 @@ SELECT id,'{backend}','backend',0.1,'test',CASE WHEN id<=26308
 UPDATE jobs.hidden_tech SET enabled=true;
 INSERT INTO jobs.legacy_job_dates
 SELECT id,company_id,posted_at,'{"kind":"posted","source":"lever.createdAt","creation":true,"precision":"instant"}'
-FROM jobs.jobs WHERE id<=1061;
+FROM jobs.jobs WHERE id%39=0 AND id<=39*1061;
+-- As in the live plan, legacy evidence also contains non-voters. Keep
+-- the creation subset sparse and distributed across the heap.
+INSERT INTO jobs.legacy_job_dates
+SELECT id,company_id,posted_at,'{"kind":"posted","source":"jsonld.datePosted","precision":"instant"}'
+FROM jobs.jobs WHERE id%39<>0 AND id%3=0;
+UPDATE jobs.jobs SET date_fact='{"kind":"posted","source":"lever.createdAt","creation":true,"precision":"instant"}'
+WHERE id BETWEEN 30001 AND 30297 AND id%3=1;
 ANALYZE jobs.jobs, jobs.job_sources, jobs.job_roles, jobs.legacy_job_dates, jobs.publication_holds;
 -- Discard bulk-load events only in this isolated fixture. TRUNCATE
 -- invalidates certification and forces a full build without dead events.

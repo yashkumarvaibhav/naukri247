@@ -159,5 +159,31 @@ SELECT group_id,members FROM visible
 WHERE (SELECT has_column_privilege(current_user,'jobs.published_openings','members','SELECT')
           AND has_column_privilege(current_user,'jobs.published_openings','group_id','SELECT'));
 
+-- Resolve each set of changed identities from one physical journal scan.
+-- A bulk refresh may leave many dead event tuples. Skip unrelated parent
+-- scans entirely and expand each changed parent only once.
+CREATE OR REPLACE VIEW jobs.browse_changes AS
+WITH events AS MATERIALIZED (
+    SELECT id,company_id,creation_day,board_id,advance FROM jobs.browse_dirty
+)
+SELECT id FROM events WHERE id IS NOT NULL AND NOT advance
+UNION
+SELECT d.id FROM events d LEFT JOIN jobs.browse_order b USING(id)
+WHERE d.advance AND (b.id IS NULL OR b.until_day <
+    (SELECT (statement_timestamp() AT TIME ZONE 'Asia/Kolkata')::date))
+UNION
+SELECT b.id FROM (SELECT DISTINCT company_id,creation_day FROM events
+                   WHERE creation_day IS NOT NULL) d
+JOIN jobs.browse_order b USING(company_id,creation_day) WHERE b.creation_day IS NOT NULL
+UNION
+SELECT j.id FROM (SELECT DISTINCT company_id FROM events
+                  WHERE id IS NULL AND company_id IS NOT NULL AND creation_day IS NULL) d
+JOIN jobs.jobs j USING(company_id)
+WHERE EXISTS (SELECT FROM events WHERE id IS NULL AND company_id IS NOT NULL AND creation_day IS NULL)
+UNION
+SELECT s.job_id FROM (SELECT DISTINCT board_id FROM events WHERE board_id IS NOT NULL) d
+JOIN jobs.job_sources s USING(board_id)
+WHERE EXISTS (SELECT FROM events WHERE board_id IS NOT NULL);
+
 -- Commit the marker with the views even under the crawler migration runner.
 INSERT INTO jobs.schema_migrations(version) VALUES ('057') ON CONFLICT DO NOTHING;
