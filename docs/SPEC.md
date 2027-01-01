@@ -1252,15 +1252,16 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   `tech_category`).
   - **Application closing day (EX-30 in EXTRACTION).** A JobPosting's valid `validThrough`
     takes priority. Otherwise read the latest job-specific date immediately following
-    “apply by/before”, “last date [to apply / for applications]”, “applications close [on]”,
-    “closes on”, “closing date”, “application deadline”, “deadline for applications” or
-    “valid through”. Accept ISO, English months in either order, ordinals, two-digit years
+    “application deadline”, “last date to apply”, “last date of application”, “last date”,
+    “closing date”, “apply by”, “apply before” or “applications close on”.
+    Accept ISO, English months in either order, ordinals, two-digit years
     (20xx) and numeric day/month or month/day with dots, dashes or slashes.
     For unequal ambiguous numbers, require at least one valid date in the same description
     with the same separator and year width that proves the order, and none proving the opposite.
     Leave impossible, unresolved, pre-posting and beyond-two-calendar-year dates empty.
     Exclude contract, project, event, financial-year, other-job, careers-page and general
-    drive, batch and joining deadlines. A bounded job section or record can establish a deadline
+    drive deadlines and labels for joining, interviews, notice, batches, courses, passports,
+    permits or offers. A bounded job section or record can establish a deadline
     even when several jobs share an application form. Shared forms alone do not identify a job. A truncated list still provides valid
     evidence for each job read in full. Accept first, earlier and later deadlines from
     fresh job text or structured data. Preserve the stored day when neither was read.
@@ -1298,8 +1299,13 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   failure keeps the normal skip reason and diagnostic category and cannot trigger a third pass.
   Report deferred, retried and recovered robots boards separately from 429s.
   A posting that is still present but rejected or held does not accrue an absence miss.
-  Hide a source with its own explicit closed badge or named assignment restriction immediately.
-  Keep its identity for reopening. Ignore prose, opening hours and other vacancies’ status.
+  Hide a source only for its own whole status line or element (“Position closed”,
+  “Applications closed”, “Applications are now closed”, “This position/role/job is closed”,
+  “No longer accepting applications”, “This position has been filled”), or “Closed” immediately
+  after card place or job type. Only “No other resource should be assigned on this PRF” and
+  minor variants establish a reservation. Keep the ID. Rotate hidden detail requests within
+  one tenth of the career-page or enterprise domain budget. A full unmarked replacement
+  on the list can reopen the job. Failed probes cannot.
   A complete repeat, a changed detail, a missing description, and an HTTP 304 confirmation keep that source
   present. Two genuine absences still expire it. If that was the last source, the canonical job is deleted.
   If a rejecting source remains, the job stays and is unpublished. An in-place scope update can unpublish a

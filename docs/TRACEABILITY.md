@@ -9,7 +9,9 @@ CR-9, EX-30, EX-33 and 02c-6 · `careerpage`, `extract`, `crawl`, `store`, `zoho
 `TestOwnMarks`, `TestClosedDetailOwnership`, `TestReopenIdenticalPosting`, `TestZohoTeaserRefresh`
 and `TestDeferredTeaser` cover ownership, restoration and incomplete reads.
 `TestMarksCache`, `TestMarksUpgradePartialBudget` and `TestLinkedUpgradeAcrossPartialLists`
-exercise version 11 upgrades, retries and warm reuse. See [report](reports/closed-marks.md).
+exercise version 11 upgrades, rotation across 41 links, sibling capacity, failed probes,
+same-ID inline and JSON reopening, and warm reuse. `TestAssignmentEvidence` and
+`TestClosingDates` cover the PRF restriction and fixed labels. See [report](reports/closed-marks.md).
 
 ## Crawl startup · 2027-01-01
 

@@ -9,18 +9,18 @@ var (
 )
 
 // Stop before related vacancies even when the heading is just a paragraph.
-func vacancyText(text string) string {
+func beforeRelatedJobs(text string) string {
 	if i := relatedPanel.FindStringIndex(text); i != nil {
 		return text[:i[0]]
 	}
 	return text
 }
 
-func ClosedStatus(text string) bool { return jobStatus.MatchString(vacancyText(text)) }
+func ClosedStatus(text string) bool { return jobStatus.MatchString(beforeRelatedJobs(text)) }
 
 // Only card metadata can use the short status.
 func cardClosed(text string) bool {
-	text = vacancyText(text)
+	text = beforeRelatedJobs(text)
 	for _, m := range shortStatus.FindAllStringSubmatch(text, -1) {
 		if cardType.MatchString(m[1]) || isPurePlace(m[1]) {
 			return true

@@ -52,3 +52,5 @@ Ordinary exclusions still work. Closed sources need fresh evidence to reopen.
 - 08f7393d225ced1548b726c4138684cc0dbbbb37 · 53060545094 · other 164304219129
   · closing_test.go:61 accepted “Applications close 12/12/26”, :101 hid Riya Sen,
   reader_test.go:1078 attributed a neighboring status to Backend Engineer.
+- 07e2b1d49aaa88486270e7231ac8b00073d74623 · 53061598912 · crawl 164307766880
+  · closed.go:12 redeclared vacancyText from stories.go:16. Renamed helper.
