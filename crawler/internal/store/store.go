@@ -133,6 +133,8 @@ type Posting struct {
 	ApplyURL                string
 	ApplyNorm               string
 	Plain                   string
+	DisplayPlain            string `json:"-"` // Optional rendering with structural separators only.
+	textPlatform            string
 	HasPlain                bool
 	careerPage              bool // Storage presentation only. Never change Plain for identity or extraction.
 	startCut                int

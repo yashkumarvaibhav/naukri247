@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/jobtext"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
@@ -166,6 +167,7 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 	}
 	for _, p := range in.Postings {
 		p = cleanPosting(p)
+		p.textPlatform = in.Platform
 		p.careerPage = in.Platform == platform.CareerPage
 		p.startCut, p.keepSuffix = startCuts[p.SourceJobID], partial
 		if p.SourceJobID == "" {
@@ -578,7 +580,11 @@ func (s *Store) materialize(p Posting, ex *existingSource) (desc, descHash []byt
 			}
 		}
 		if desc == nil {
-			desc, descHash = gzipText(plain)
+			// Apply display repairs only after the original career cuts and reuse decision.
+			if plain == p.Plain && p.DisplayPlain != "" {
+				plain = p.DisplayPlain
+			}
+			desc, descHash = gzipText(jobtext.Stored(p.textPlatform, plain))
 		}
 	} else if ex != nil {
 		desc, descHash = ex.Desc, ex.DescHash

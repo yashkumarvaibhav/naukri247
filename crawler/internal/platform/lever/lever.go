@@ -78,25 +78,27 @@ type lvJob struct {
 }
 
 func (j lvJob) posting() platform.Posting {
-	var plain strings.Builder
-	if j.Plain != "" {
-		plain.WriteString(j.Plain)
-	} else if j.Description != "" {
-		plain.WriteString(htmltext.ToText(j.Description))
+	var plain, display strings.Builder
+	write := func(text, src string) {
+		plain.WriteString(text)
+		display.WriteString(htmltext.Storage(src, text))
 	}
+	body := j.Plain
+	if body == "" {
+		body = htmltext.ToText(j.Description)
+	}
+	write(body, j.Description)
 	for _, list := range j.Lists {
 		if list.Text != "" {
-			plain.WriteString("\n")
-			plain.WriteString(list.Text)
+			write("\n"+list.Text, "")
 		}
 		if list.Content != "" {
-			plain.WriteString("\n")
-			plain.WriteString(htmltext.ToText(list.Content))
+			write("\n", "")
+			write(htmltext.ToText(list.Content), list.Content)
 		}
 	}
 	if j.Additional != "" {
-		plain.WriteString("\n")
-		plain.WriteString(j.Additional)
+		write("\n"+j.Additional, "")
 	}
 	apply := j.ApplyURL
 	if apply == "" {
@@ -114,6 +116,9 @@ func (j lvJob) posting() platform.Posting {
 		Employment:       j.Categories.Commitment,
 		Workplace:        j.Workplace,
 		NeedsDetail:      false,
+	}
+	if rendered := strings.TrimSpace(display.String()); rendered != p.DescriptionPlain {
+		p.DescriptionDisplay = rendered
 	}
 	p.OfferDate("lever.publishedAt", string(j.PublishedAt))
 	j.ApplyDates(&p)
