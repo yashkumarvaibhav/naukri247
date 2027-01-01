@@ -473,8 +473,7 @@ public class Jobs {
     ORDINARY
   }
 
-  private record BrowseResult(
-      ListPage page, OrderPath path, boolean regroup, boolean individual) {}
+  private record BrowseResult(ListPage page, OrderPath path, boolean regroup, boolean individual) {}
 
   record BrowseCounts(
       long prepared, long ready, long ordinary, long errors, long regroup, long individual) {}
@@ -669,8 +668,7 @@ public class Jobs {
     if (groups) {
       try {
         return optionalBrowse.execute(
-            status ->
-                browsePage(user, q, where, new ArrayList<>(args), true, scope, seen, path));
+            status -> browsePage(user, q, where, new ArrayList<>(args), true, scope, seen, path));
       } catch (DataAccessException groupRead) {
         // PostgreSQL has rolled back the failed statement to its savepoint.
         // Retry once without membership. A failure of the list itself still escapes.

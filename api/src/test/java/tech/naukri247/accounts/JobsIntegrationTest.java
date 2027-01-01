@@ -1484,7 +1484,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   void browseCountsOneFinalOutcomeAndChangingFilters() throws Exception {
     var plain = new Jobs(a, dataSource, reader);
     var words = Jobs.query("Quartz", "software_it", null, null, null, null, null, null, null);
-    var other = Jobs.query("revised", null, null, null, null, null, List.of("contract"), null, null);
+    var other =
+        Jobs.query("revised", null, null, null, null, null, List.of("contract"), null, null);
     try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
         var s = c.createStatement()) {
       try {
@@ -1493,8 +1494,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         s.execute("SELECT jobs.prepare_browse()");
         var before = jobs.browseCounts();
         assertEquals(plain.list(userId, words), jobs.list(userId, words));
-        s.executeUpdate(
-            "UPDATE jobs.jobs SET title='Revised',job_type='contract' WHERE id=300010");
+        s.executeUpdate("UPDATE jobs.jobs SET title='Revised',job_type='contract' WHERE id=300010");
         assertEquals(plain.list(userId, words), jobs.list(userId, words));
         assertEquals(plain.list(userId, other), jobs.list(userId, other));
         assertEquals(1, plain.list(userId, other).total());

@@ -243,6 +243,7 @@ func TestBrowseCandidateDamage(t *testing.T) {
 	requireWriterState(t, s, pair)
 	requireWriterState(t, s, "SELECT NOT EXISTS (SELECT FROM jobs.browse_dirty)")
 	cutoverExec(t, s, "UPDATE jobs.browse_state SET candidates='[]'")
+	requireWriterState(t, s, "SELECT NOT complete FROM jobs.published_browse_status")
 	requireWriterState(t, s, pair)
 	cutoverExec(t, s, "SELECT jobs.prepare_browse()")
 	requireWriterState(t, s, "SELECT complete FROM jobs.published_browse_status")
