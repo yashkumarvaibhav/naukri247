@@ -2,6 +2,8 @@
 
 ## Progress
 
+Complete on `task/companies-workday-check`. Final code `fd710f99a8584ebb928792959fcd515d2c764207` passed [Actions 53168610899](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53168610899), seven of seven jobs. The follow-up commit only records this evidence.
+
 Base `7321aa23302832c400e461d727274c5c1f032bdd` verified clean. First step tests CLI validation, startup reporting and ordinary scheduled and manual Workday behavior with loopback fixtures.
 
 Red test confirmed on `b773833fe9cedcb22c097b3965e221f2ca8c07c0` in [run 53165154087, crawler / other, job 164634390313](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53165154087/job/164634390313). The job log shows `flag provided but not defined: -workday-check-limit` and `TestWorkdayCheckStartup` failed with `missing seed: want startup error with report, got exit 2`. Pushing the implementation without waiting for unrelated jobs.
@@ -41,3 +43,19 @@ Only GitHub Actions runs tests and builds. Local work used file inspection, gofm
 The intermediate run 53165685736 was superseded. On `0ec78965e60b9d635f188539d8e89065d46fa7a7`, [run 53165895032, crawler / lint, job 164636833755](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53165895032/job/164636833755) reported `internal/crawl/run.go:279:59: error strings should not be capitalized (ST1005)`. Lowercased the error and pushed immediately. The other-packages tests and both builds passed on this intermediate run.
 
 On `2d3d13ce4461afd3b6d52d93f3d4b9572cca0819`, [run 53166641464, crawler / crawl, job 164639189115](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53166641464/job/164639189115) failed `TestWorkdayCheckWire/sample` with two observed sends, two failed boards and zero bytes. The expanded check sniff consumed short curl responses to EOF, then replay read the closed pipe. Preserve the original EOF or transfer error after the buffered prefix. The other six jobs passed.
+
+### Final green run
+
+`gh run watch 53168610899 --interval 60 --exit-status` exited 0. Verified the head SHA and each conclusion with `gh run view 53168610899 --json headSha,conclusion,jobs`.
+
+| Job | ID | Result |
+|---|---|---|
+| crawl, including the fake-curl matrix and disabled controls | 164645306628 | pass |
+| other, including CLI, HTTP client and Workday connector | 164645306634 | pass |
+| lint | 164645306643 | pass |
+| build linux/amd64 and linux/arm64 | 164645306619 | pass |
+| samples | 164645306673 | pass |
+| store-1 | 164645306689 | pass |
+| store-2 | 164645306465 | pass |
+
+Branch verification used `git diff --check 7321aa23302832c400e461d727274c5c1f032bdd` and `git ls-remote origin refs/heads/task/companies-workday-check`. No release or production validation.
