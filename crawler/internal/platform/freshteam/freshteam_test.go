@@ -31,7 +31,8 @@ func TestFreshteamDepartmentCanContainSeveralJobs(t *testing.T) {
 		<a href="/jobs/F-S_1/developer" data-portal-title="developer"><div class="job-title">Developer</div></a>
 		<a href="/jobs/_FS-2/engineer" data-portal-title="engineer"><div class="job-title">Engineer</div></a>
 	</div></div>`
-	jobs, next, _, err := parseList([]byte(list), page, 1)
+	result, next, err := parseList([]byte(list), page, 1)
+	jobs := result.Postings
 	if err != nil || next != nil || len(jobs) != 2 || jobs[0].SourceJobID != "F-S_1" || jobs[1].SourceJobID != "_FS-2" {
 		t.Fatalf("jobs=%+v next=%v error=%v", jobs, next, err)
 	}
