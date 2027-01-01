@@ -218,3 +218,29 @@ func TestWorkdayUnprovedClockCannotVerifyHistory(t *testing.T) {
 		}
 	}
 }
+
+func TestDescriptionDayHistory(t *testing.T) {
+	first := *platform.PublicationTime("2024-04-01T18:30:00Z")
+	old := platform.PublicationTime("2024-03-01")
+	held := &platform.DateFact{Kind: "first_seen", Source: "legacy.workday.postedOn"}
+	for _, tc := range []struct {
+		day    string
+		prior  *platform.DateFact
+		now    time.Time
+		accept bool
+	}{
+		{"2024-04-02", held, first, true},
+		{"2024-04-03", held, first.Add(48 * time.Hour), false},
+		{"2024-04-02", held, first.Add(-time.Second), false},
+		{"2024-02-01", &platform.DateFact{Kind: "posted", Source: "datePosted", Precision: "day"}, first, false},
+		{"2024-04-02", &platform.DateFact{Kind: "online_since", Creation: true}, first, true},
+	} {
+		row := platform.Posting{DescriptionPlain: "Date Posted:\n" + tc.day}
+		f := row.ResolveDate(time.Time{})
+		p := Posting{PostedAt: row.PostedAt, DateFact: f}
+		p.resolveSource(platform.Workday, existingSource{FirstSeen: first, SourceDate: old, SourceFact: tc.prior}, tc.now)
+		if (p.DateFact == f) != tc.accept {
+			t.Errorf("%s prior=%+v now=%v got %+v", tc.day, tc.prior, tc.now, p.DateFact)
+		}
+	}
+}

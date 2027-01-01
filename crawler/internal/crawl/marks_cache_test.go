@@ -93,7 +93,7 @@ func TestMarksCache(t *testing.T) {
 					}
 				}))
 				defer srv.Close()
-				m := &marksCache{fakeApply: &fakeApply{known: map[string]store.SourceInfo{}}, rules: "11"}
+				m := &marksCache{fakeApply: &fakeApply{known: map[string]store.SourceInfo{}}, rules: "12"}
 				var id string
 				run := func(mark string, read bool) store.ApplyInput {
 					t.Helper()
@@ -137,7 +137,7 @@ func TestMarksCache(t *testing.T) {
 					if len(a.Postings) != 0 || initial != "reserved" && len(a.ScopeUpdates) != 1 {
 						t.Fatal("private posting remained visible")
 					}
-					m.rules = "12"
+					m.rules = "13"
 					m.etag = a.ETag
 					if site == "page" || site == "json" || site == "zoho" {
 						if a := run("failure", true); len(a.Postings) != 0 {
@@ -155,7 +155,7 @@ func TestMarksCache(t *testing.T) {
 						t.Fatal("did not reopen")
 					}
 				}
-				m.rules = "12"
+				m.rules = "13"
 				m.etag = ""
 				run("", false)
 			})
@@ -170,14 +170,14 @@ func (h *sourceHistory) afterMarksRun(in store.ApplyInput) {
 		h.excluded[key] = true
 	}
 	if !in.Truncated {
-		h.rules = "12"
+		h.rules = "13"
 	}
 }
 
 func TestMarksUpgradePartialBudget(t *testing.T) {
 	b := seed.Board{Company: "Lilac", Platform: platform.SuccessFactors, Domain: "lilac.example"}
 	a := &fakeApply{}
-	h := sourceHistory{rules: "11", sources: map[string]store.SourceInfo{}, excluded: map[string]bool{}}
+	h := sourceHistory{rules: "12", sources: map[string]store.SourceInfo{}, excluded: map[string]bool{}}
 	for i := range 3 {
 		id := fmt.Sprint(i)
 		h.sources[id] = store.SourceInfo{Stored: true, ListSignature: "sig" + id, Locations: []string{"Pune"}, CountryCodes: []string{"IN"}}
@@ -232,7 +232,7 @@ func TestLinkedUpgradeAcrossPartialLists(t *testing.T) {
 			if err != nil || len(list.Postings) != 41 {
 				t.Fatal(err, len(list.Postings))
 			}
-			h := sourceHistory{rules: "11", sources: map[string]store.SourceInfo{}}
+			h := sourceHistory{rules: "12", sources: map[string]store.SourceInfo{}}
 			for _, p := range list.Postings {
 				h.sources[p.SourceJobID] = store.SourceInfo{Stored: true, ListSignature: p.ListSignature, ApplyURL: p.ApplyURL, Locations: []string{"Pune"}, CountryCodes: []string{"IN"}, Domains: []string{"software_it"}}
 			}
@@ -274,7 +274,7 @@ func TestLinkedUpgradeAcrossPartialLists(t *testing.T) {
 func TestResolvedRetryOnPartialBoard(t *testing.T) {
 	b := seed.Board{Company: "Lilac", Platform: platform.SuccessFactors, Domain: "lilac.example"}
 	a := &fakeApply{}
-	h := sourceHistory{rules: "12", sources: map[string]store.SourceInfo{"0": {Stored: true, ListSignature: "sig0"}}, excluded: map[string]bool{retryPrefix + "0": true, "sig1": true, "sig2": true}}
+	h := sourceHistory{rules: "13", sources: map[string]store.SourceInfo{"0": {Stored: true, ListSignature: "sig0"}}, excluded: map[string]bool{retryPrefix + "0": true, "sig1": true, "sig2": true}}
 	for pass := range 2 {
 		f := &placeBudgetFixture{}
 		f.partial = true

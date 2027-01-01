@@ -16,6 +16,7 @@ import (
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/postingtest"
 )
 
 const robots = "User-agent: *\nAllow: /jobs\nDisallow: /\n"
@@ -31,7 +32,8 @@ func TestFreshteamDepartmentCanContainSeveralJobs(t *testing.T) {
 		<a href="/jobs/F-S_1/developer" data-portal-title="developer"><div class="job-title">Developer</div></a>
 		<a href="/jobs/_FS-2/engineer" data-portal-title="engineer"><div class="job-title">Engineer</div></a>
 	</div></div>`
-	jobs, next, _, err := parseList([]byte(list), page, 1)
+	result, next, err := parseList([]byte(list), page, 1)
+	jobs := result.Postings
 	if err != nil || next != nil || len(jobs) != 2 || jobs[0].SourceJobID != "F-S_1" || jobs[1].SourceJobID != "_FS-2" {
 		t.Fatalf("jobs=%+v next=%v error=%v", jobs, next, err)
 	}
@@ -89,6 +91,7 @@ func TestPublicListDetailAndPagination(t *testing.T) {
 	if p.NeedsDetail || p.DescriptionPlain != "Build and operate Go APIs." || p.PostedAt == nil || p.Employment != "FULL-TIME" || calls.Load() != 4 {
 		t.Fatalf("detail %+v, requests %d", p, calls.Load())
 	}
+	postingtest.Days(t, []platform.Posting{p}, "jsonld.datePosted", "2026-11-28")
 	capped := board
 	capped.PageCap = 1
 	out, err = source.Fetch(ctx, client, capped)

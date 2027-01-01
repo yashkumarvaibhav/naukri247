@@ -13,6 +13,7 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/postingtest"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/version"
 )
 
@@ -40,6 +41,7 @@ func TestParseFixtureMapsHyphenatedFields(t *testing.T) {
 	if err != nil || res.Truncated || len(res.Postings) != 6 {
 		t.Fatalf("n=%d truncated=%v err=%v", len(res.Postings), res.Truncated, err)
 	}
+	postingtest.Days(t, res.Postings, "recruitee.published-at", "2026-10-15", "2026-12-02", "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05")
 	byID := map[string]platform.Posting{}
 	for _, p := range res.Postings {
 		byID[p.SourceJobID] = p

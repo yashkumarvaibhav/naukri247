@@ -320,3 +320,80 @@ func TestLinksUnprovenCard(t *testing.T) {
 		}
 	}
 }
+
+func TestInlineLabelPrecedenceAndBoundaries(t *testing.T) {
+	const first = "<h2>Backend Engineer</h2><p>Location: Pune</p><p>Requirements: Go. Apply now</p>"
+	const second = "<h2>Frontend Engineer</h2><p>Location: Pune</p><p>Requirements: React. Apply now</p><p>Posted: 2024-05-09</p>"
+	const early = "<p>Posted: 2024-02-01</p>"
+	for _, tc := range []struct{ fields, want string }{
+		{early + "<p>Posted: 2024-02-02</p>", ""},
+		{early + early, "2024-02-01"},
+		{"<section class='news'>" + early + "</section>", ""},
+		{"<p>Similar jobs</p>" + early, ""},
+		{early + `<span itemprop="datePosted" content="2024-04-01"></span>`, "2024-02-01"},
+		{`<div>Posted:</div><br><div>2024-02-01</div><span itemprop="datePosted" content="2024-04-01"></span>`, "2024-04-01"},
+	} {
+		r := parse(t, "page", first+tc.fields+second, nil)
+		if len(r.Postings) != 2 {
+			t.Fatalf("%s: got %d jobs", tc.fields, len(r.Postings))
+		}
+		for i, want := range []string{tc.want, "2024-05-09"} {
+			got := ""
+			if d := r.Postings[i].PostedAt; d != nil {
+				got = d.Format("2006-01-02")
+			}
+			if got != want {
+				t.Errorf("%s job %d got %q want %q", tc.fields, i, got, want)
+			}
+		}
+	}
+}
+
+func TestInlinePostedTime(t *testing.T) {
+	const first = `<div><h3 class="role">Platform Engineer</h3><span class="stamp">Posted on <time dateTime="2026-09-18">September 18, 2026</time></span></div><div>Location: Pune, India</div><div>Experience: 3-5 years</div><p>Responsibilities: Maintain data pipelines and build monitoring tools. Apply now</p>`
+	const second = `<div><h3 class="role">Frontend Developer</h3></div><div>Location: Mumbai, India</div><p>Requirements: Build dashboards in React. Apply now</p>`
+	for _, class := range []string{"grid", "hidden md:grid"} {
+		for i, next := range []string{"", second} {
+			r := parse(t, "page", `<div class="`+class+`">`+first+"</div>"+next, nil)
+			if len(r.Postings) != i+1 {
+				t.Fatalf("%s: got %d jobs, want %d", class, len(r.Postings), i+1)
+			}
+			p := r.Postings[0]
+			if p.Title != "Platform Engineer" || p.PostedAt == nil || p.PostedAt.Format("2006-01-02") != "2026-09-18" || p.DateEvidence != "label" {
+				t.Errorf("%s, %d neighbours: %s got %v %q", class, i, p.Title, p.PostedAt, p.DateEvidence)
+			}
+			if i == 1 && r.Postings[1].PostedAt != nil {
+				t.Error("undated neighbour borrowed a day")
+			}
+		}
+	}
+}
+
+func TestJSONPostingProvenance(t *testing.T) {
+	for _, tc := range []struct{ description, day, source string }{
+		{"Posted: 2024-02-01", "2024-02-01", "label+reposted"},
+		{"Posted: 2024-05-01", "2024-04-01", "dateposted+reposted"},
+		{"Company News<br>Posted: 2024-02-01", "2024-04-01", "dateposted"},
+	} {
+		for _, url := range []string{"/jobs/17", ""} {
+			p, ok := row(map[string]any{"id": "17", "title": "Cloud Engineer", "location": "Pune", "url": url, "datePosted": "2024-04-01", "description": tc.description}, base, false)
+			if !ok || p.SharedApply != (url == "") || p.PostedAt == nil || p.PostedAt.Format("2006-01-02") != tc.day || p.DateEvidence != tc.source {
+				t.Errorf("%s: got %v %q", tc.description, p.PostedAt, p.DateEvidence)
+			}
+		}
+	}
+}
+
+func TestDetailSplitLabelBeforeJSONLD(t *testing.T) {
+	const url = "https://jobs.lilac.example/jobs/database"
+	const body = `<h1>Database Engineer</h1><div class="paragraph caption">Posted:</div><div id="time-ago" class="paragraph value">2026-10-30</div><p>Requirements: Monitor database replication. Apply now</p>
+<script type="application/ld+json">{"@type":"JobPosting","title":"Database Engineer","description":"Monitor database replication.","datePosted":"2026-11-02T06:31:19.207Z"}</script>`
+	r := parse(t, "links", `<a href="/jobs/database">Database Engineer</a>`, map[string]string{url: body})
+	if len(r.Postings) != 1 {
+		t.Fatalf("got %d jobs", len(r.Postings))
+	}
+	p := r.Postings[0]
+	if p.PostedAt == nil || p.PostedAt.Format("2006-01-02") != "2026-10-30" || p.DateEvidence != "label+reposted" {
+		t.Errorf("detail got %v %q", p.PostedAt, p.DateEvidence)
+	}
+}

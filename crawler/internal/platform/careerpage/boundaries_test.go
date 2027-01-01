@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/postingtest"
 )
 
 // Exact sizes after folding layout whitespace catch both clipped descriptions
@@ -77,6 +78,15 @@ func TestCompleteCardLists(t *testing.T) {
 			reportRoster(t, &r)
 			if err != nil || len(r.Postings) != len(tc.rows) {
 				t.Fatalf("got %d rows, want %d, err %v", len(r.Postings), len(tc.rows), err)
+			}
+			if tc.name == "tabs" {
+				// 02/02 is invariant. Only 13 through 23 force day-first order.
+				days := make([]string, 23)
+				days[1] = "2025-02-02"
+				for day := 13; day <= 23; day++ {
+					days[day-1] = fmt.Sprintf("2025-02-%02d", day)
+				}
+				postingtest.Days(t, r.Postings, "label", days...)
 			}
 			for i, w := range tc.rows {
 				p := r.Postings[i]

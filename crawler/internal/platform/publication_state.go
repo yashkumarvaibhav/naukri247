@@ -66,6 +66,7 @@ type jobState struct {
 	ownCareer bool
 	schema    *CareerPostings
 	indian    bool
+	gaps      *Posting // Hold newly bridged labels until established facts are resolved.
 }
 
 func (p jobState) stateDate(v any, depth int, jobRecord bool) {

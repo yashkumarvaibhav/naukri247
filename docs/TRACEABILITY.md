@@ -2512,3 +2512,33 @@ CR-7, EX-A3, EX-31, D-238 — `platform/publication_{career,html,fact,state}.go`
 D-238 follow-up F1–F4 — `publication_schema.go`, `careerpage/html.go`, employer label
 and state readers. See `own_page_followup_test.go`, `careerpage/own_followup_test.go`
 and store `TestPublicationHistoryAndProjection` for protection against advancing dates.
+
+CR-7, EX-A3, EX-31, LJ-11 — [Posting labels](reports/date-labels.md), platform
+TestJobDescriptionLabelScope, TestCareerLabelScope, Zoho TestEmbeddedDateWithCompleteListText,
+store TestDescriptionDayHistory and TestLabelRulesUpgrade, tools/date-labels TestKnownLabels.
+### Freshteam reader repair (CR-2, CR-3, CR-6 and empty-board protection)
+
+`crawler/internal/platform/freshteam/path_test.go` exercises the linked ID-only
+route and matching canonical identity (TestFreshteamCard28), rejected links and
+partial pagination (TestFreshteamPartialPages), empty or unusable lists
+(TestFreshteamNoUsableCards) and wrong or ambiguous detail identities
+(TestFreshteamDetailIdentity). See [report](reports/companies-freshteam-path.md).
+### Phenom display and file evidence, 2027-01-01
+
+- **CR-1, CR-5, CR-8, EX-A2.** [Companies report](reports/companies-ntt-city.md).
+  `store.PreviewLocations` and canonical writes share `displayLocations`.
+  `filter.PhenomCityText` applies only after acceptance. See `TestPhenomDisplay`
+  and `TestFileDisplayParity` for guard cases, other platforms and source hash stability.
+  `TestMatchedEmployer`, `TestPhenomFileEvidence` and `TestPhenomReviewOnly`
+  cover detail identity, separate corroboration, raw locations and review flags.
+  `TestPhenomPreservesExistingCity` checks title and labelled origins against the
+  generic parser. `TestPhenomFileEvidence` exercises list and detail through Run
+  and JSONL for plain and coded invitations, conflicts, remote and structured
+  sites, including India, mode, posting date, Disney and Niveus controls.
+  In the same display path, `TestPhenomDisplay` covers marked and damaged state
+  labels, case variants, both Hyderabad codes, exact uncoded states after
+  diacritic removal, and rejection of lists, wrong codes and invalid suffixes.
+
+## Crawler rules 13 · 2027-01-01
+
+CR-5, EX-A3 — [Joint release](reports/release-three.md) covers labelled days, Freshteam links and NTT DATA invitation cities with reader-to-store repeat checks.

@@ -2,9 +2,11 @@ package store
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
 
 // Only the canonical job and search index see these names. Source rows,
@@ -27,7 +29,11 @@ func displayLocations(p Posting, stored []byte) ([]string, string) {
 			return []string{}, "unclear"
 		}
 	}
-	names, reason := filter.CityText(p.Title, text)
+	parse := filter.CityText
+	if p.textPlatform == platform.Phenom {
+		parse = filter.PhenomCityText
+	}
+	names, reason := parse(p.Title, text)
 	if names == nil {
 		names = []string{}
 	}
@@ -64,4 +70,13 @@ func (c cityWrites) canonicalLocations(p Posting, stored []byte) ([]string, stri
 		reason = ""
 	}
 	return names, string(extract.CityDetails(p.Details, reason))
+}
+
+// PreviewLocations predicts a fresh insert only. Files have no stored body.
+func PreviewLocations(kind string, p Posting) ([]string, string) {
+	if !p.HasPlain || strings.TrimSpace(p.Plain) == "" {
+		return []string{}, "unavailable"
+	}
+	p.textPlatform = kind
+	return displayLocations(cleanPosting(p), nil)
 }

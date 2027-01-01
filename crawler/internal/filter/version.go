@@ -6,4 +6,6 @@ package filter
 // Version 11 refreshes structured country evidence.
 // Version 12 refreshes closing evidence, reserved assignments and stored
 // description formatting.
-const RulesVersion = "12"
+// Version 13 refreshes the posting day from a clear label in job text,
+// Freshteam links and the city from the NTT DATA invitation.
+const RulesVersion = "13"

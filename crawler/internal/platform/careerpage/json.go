@@ -308,10 +308,15 @@ func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool)
 	if wordpress {
 		wordpressPublication(&p, m)
 	}
-	p.ListingLabels(p.DescriptionPlain)
-	// Preserve original line boundaries for labels after the first paragraph.
-	if p.PostedAt == nil {
-		p.ListingLabels(htmltext.ToText(p.DescriptionHTML))
+	// The original listing vote controls admission. Reconcile job-local
+	// labels with structured fields only after checking their scope.
+	admission := p
+	admission.ListingLabels(p.DescriptionPlain)
+	p.ListingDates(p.DescriptionPlain)
+	if admission.PostedAt == nil {
+		raw := htmltext.ToText(p.DescriptionHTML)
+		admission.ListingLabels(raw)
+		p.ListingDates(raw)
 	}
 	if !cms {
 		p.OfferDate("careerpage.createdAt", created)
@@ -319,7 +324,7 @@ func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool)
 		p.OfferDate("publishedat", published)
 	}
 	// Structural row evidence is separate from publication evidence.
-	if p.PostedAt != nil || f.first("createdat", "created", "createdon", "updatedat", "updated", "updatedon", "postdate", "postingdate", "startdate", "date", "modified", "modifiedat", "lastmodified", "lastupdated") != "" {
+	if admission.PostedAt != nil || p.PostedAt != nil || f.first("createdat", "created", "createdon", "updatedat", "updated", "updatedon", "postdate", "postingdate", "startdate", "date", "modified", "modifiedat", "lastmodified", "lastupdated") != "" {
 		fieldCount++
 	}
 	if len(p.DescriptionPlain) >= 200 && (duties.MatchString(p.DescriptionPlain) || experienceCue.MatchString(p.DescriptionPlain) || descEvidence.MatchString(p.DescriptionPlain)) {
@@ -340,6 +345,9 @@ func row(m map[string]any, base string, wordpress bool) (platform.Posting, bool)
 	identify(&p)
 	if !p.SharedApply {
 		p.LabelledDates(p.DescriptionPlain)
+		if p.PostedAt == nil && !p.DateConflict {
+			p.LabelledDates(htmltext.ToText(p.DescriptionHTML))
+		}
 	}
 	p.CheckCareerDay()
 	return p, true

@@ -179,13 +179,24 @@ func parseJobs(body []byte, base, portal string, b platform.Board) (platform.Res
 		}
 		seen[id] = len(out.Postings)
 		p := j.posting(id, title, base, portal)
-		if record, ok := details[id]; ok && p.NeedsDetail && numericZohoID(id) {
-			if text := htmltext.ToText(record.Description); strings.TrimSpace(text) != "" && !teaser(text) {
+		if record, ok := details[id]; ok && numericZohoID(id) {
+			if text := htmltext.ToText(record.Description); p.NeedsDetail && strings.TrimSpace(text) != "" && !teaser(text) {
 				p.DescriptionHTML, p.DescriptionPlain, p.NeedsDetail, p.ListSignature = record.Description, text, false, ""
 				record.dates(&p)
 			}
 		}
 		out.Postings = append(out.Postings, p)
+	}
+	// Let all list rows for the same job vote before trying a new opening
+	// date. A detail request or an existing title day takes precedence.
+	for i := range out.Postings {
+		p := &out.Postings[i]
+		if record, ok := details[p.SourceJobID]; ok && !p.NeedsDetail && numericZohoID(p.SourceJobID) && p.PostedAt == nil && !p.DateConflict {
+			prior := *p
+			if prior.ResolveDate(time.Time{}) == nil && !prior.DateConflict {
+				record.opened(p)
+			}
+		}
 	}
 	return out, nil
 }
@@ -652,11 +663,14 @@ func (j job) dates(p *platform.Posting) {
 	p.OfferDate("Published_On", j.PublishedOn)
 	p.OfferDate("Posting_Date", j.PostingDate)
 	p.OfferDate("Date_Posted", j.DatePostedUnder)
+	j.opened(p)
+	p.LabelledDates(htmltext.ToText(j.Description))
+}
+
+func (j job) opened(p *platform.Posting) {
 	// Keep the existing full-date grammar. Resolve literal periods through
 	// the shared validator without inventing a timestamp or admitting ages.
 	if raw := strings.TrimSpace(j.DateOpened); platform.ParseTime(raw) != nil || openingPeriod.MatchString(raw) {
 		p.OfferDate("Date_Opened", raw)
 	}
-
-	p.LabelledDates(htmltext.ToText(j.Description))
 }

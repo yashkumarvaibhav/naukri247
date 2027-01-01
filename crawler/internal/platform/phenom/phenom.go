@@ -307,7 +307,8 @@ func publicVisibility(v string) bool {
 }
 
 func applyDetail(body []byte, page string, p *platform.Posting) error {
-	postings, _ := jsonld.ParseJobPostings(string(body), page, time.Now())
+	p.Evidence = platform.DetailEvidence{}
+	postings, broken := jsonld.ParseJobPostings(string(body), page, time.Now())
 	var anonymous, matched *platform.Posting
 	for i := range postings {
 		detail := &postings[i]
@@ -319,6 +320,10 @@ func applyDetail(body []byte, page string, p *platform.Posting) error {
 				matched = detail
 			} else {
 				matched.MergeDate(*detail)
+				if !strings.EqualFold(matched.Evidence.HiringOrganization, detail.Evidence.HiringOrganization) {
+					matched.Evidence.HiringOrganization = ""
+				}
+				matched.Locations = append(matched.Locations, detail.Locations...)
 			}
 		}
 		if detail.RequisitionID == "" {
@@ -326,10 +331,19 @@ func applyDetail(body []byte, page string, p *platform.Posting) error {
 		}
 	}
 	if matched != nil {
+		if broken {
+			matched.Evidence.HiringOrganization = ""
+		}
+		for _, loc := range matched.Locations {
+			if loc.City != "" {
+				matched.Evidence.Localities = append(matched.Evidence.Localities, loc.City)
+			}
+		}
 		// Markup proves the requisition. Only merge embedded evidence that
 		// independently passes the same identity and public status checks.
 		if state, err := matchedEmbedded(body, p); err == nil {
 			j := state.Data.Job
+			state.corroborate(p)
 			p.OfferDate("phenom.postedDate", j.PostedDate)
 			j.ApplyDates(p)
 		}
@@ -345,9 +359,11 @@ func applyDetail(body []byte, page string, p *platform.Posting) error {
 		return err
 	}
 	j := detail.Data.Job
+	detail.corroborate(p)
 	p.OfferDate("phenom.postedDate", j.PostedDate)
 	j.ApplyDates(p)
 	if anonymous != nil && canonicalMatches(body, page, string(j.ID), string(j.Sequence)) {
+		anonymous.Evidence = platform.DetailEvidence{}
 		return useDetail(p, anonymous)
 	}
 	// Embedded-only descriptions still require explicit public, open status.
@@ -380,6 +396,8 @@ func matchedEmbedded(body []byte, p *platform.Posting) (embedded, error) {
 }
 
 func useDetail(p, detail *platform.Posting) error {
+	p.Evidence.HiringOrganization = detail.Evidence.HiringOrganization
+	p.Evidence.Localities = detail.Evidence.Localities
 	p.MergeDate(*detail)
 	p.DescriptionHTML, p.DescriptionPlain = detail.DescriptionHTML, detail.DescriptionPlain
 	if detail.Employment != "" {
@@ -389,11 +407,24 @@ func useDetail(p, detail *platform.Posting) error {
 	return nil
 }
 
+// Corroboration alone cannot identify the hiring organization. Require
+// explicit public/open status even on pages with a usable description.
+func (e *embedded) corroborate(p *platform.Posting) {
+	j := e.Data.Job
+	if j.Status == "OPEN" && publicVisibility(j.Visibility) && string(j.Requisition) == p.RequisitionID {
+		var name string
+		if json.Unmarshal(j.CompanyName, &name) == nil {
+			p.Evidence.CompanyName = strings.TrimSpace(name)
+		}
+	}
+}
+
 type embedded struct {
 	Status int `json:"status"`
 	Data   struct {
 		Job struct {
 			platform.PublicationAliases
+			CompanyName json.RawMessage `json:"companyName"`
 			PostedDate  string          `json:"postedDate"`
 			Sequence    platform.FlexID `json:"jobSeqNo"`
 			ID          platform.FlexID `json:"jobId"`

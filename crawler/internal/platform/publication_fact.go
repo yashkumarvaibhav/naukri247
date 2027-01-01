@@ -160,6 +160,24 @@ func factSibling(n *html.Node, next bool) *html.Node {
 	}
 }
 
+// Cross only literal blank lines, never an empty-looking hidden field,
+// a semantic container, or a node rejected by the fact reader.
+func labelSibling(n *html.Node) *html.Node {
+	for next := factSibling(n, true); next != nil; next = factSibling(next, true) {
+		if next.Type != html.ElementNode || len(next.Attr) != 0 {
+			return next
+		}
+		if next.Data == "br" {
+			continue
+		}
+		if next.Data == "p" && (next.FirstChild == nil || next.FirstChild == next.LastChild && next.FirstChild.Type == html.TextNode && strings.TrimSpace(next.FirstChild.Data) == "") {
+			continue
+		}
+		return next
+	}
+	return nil
+}
+
 // Only the adjacent value inside a disclosure may have extra template padding.
 func indentedDisclosureValue(n *html.Node) string {
 	for depth, a := 0, n.Parent; a != nil && depth < 10; depth, a = depth+1, a.Parent {
@@ -197,7 +215,7 @@ func (p *Posting) careerJobLine(raw string) {
 	}
 }
 
-func (p *Posting) publicationFact(n *html.Node, marked *Posting, career, indian bool) {
+func (p *Posting) publicationFact(n *html.Node, marked *Posting, career, indian bool, gaps *Posting) {
 	if nonPostingElement(n) || n.FirstChild == nil && n.Data != "time" {
 		return
 	}
@@ -217,7 +235,19 @@ func (p *Posting) publicationFact(n *html.Node, marked *Posting, career, indian 
 			}
 		}
 		if label := labelOnly.FindStringSubmatch(text); label != nil {
-			if next := factSibling(n, true); next != nil {
+			next := factSibling(n, true)
+			if career && marked != nil {
+				if across := labelSibling(n); across != next {
+					next = across
+					if gaps != nil {
+						marked = gaps
+					}
+					if (n.Data == "strong" || n.Data == "b") && next != nil && next.Type != html.TextNode && next.Data != "span" && next.Data != "time" {
+						return
+					}
+				}
+			}
+			if next != nil {
 				if career && (careerExcluded(next) || careerCard(next)) {
 					return
 				}
@@ -285,41 +315,88 @@ func (t *publicationTable) checkTitle(row *html.Node, title string) {
 	}
 }
 
-// InlinePublication reads only a label and its next sibling inside the
-// current section. It cannot authorize a job or complete a neighbouring card.
-func (p *Posting) InlinePublication(n *html.Node, title string, indian bool) {
-	if n.Data != "strong" && n.Data != "b" {
-		switch n.Data {
-		case "p", "span", "div", "label", "dt", "td", "th", "h3", "h4", "h5", "h6":
-			text := factText(n)
-			if !labelOnly.MatchString(text) && !labelledValue.MatchString(text) {
-				return
-			}
-			if hiddenFact(n) || careerExcluded(n) {
-				return
-			}
-			for a := range n.Ancestors() {
-				if hiddenFact(a) || nonPostingElement(a) || careerExcluded(a) || OtherJobs(a, title) {
-					return
-				}
-			}
-			p.ScopedDates = true
-			p.publicationFact(n, p, true, indian)
-		}
-		return
-	}
-	label := labelOnly.FindStringSubmatch(factText(n))
-	if label == nil {
+// InlineDates keeps publication evidence separate from the historical
+// listing key. Each heading starts a fresh scope in the career reader.
+type InlineDates struct {
+	fields, labels, extra Posting
+	closed, excluded      bool
+}
+
+func (d *InlineDates) Read(n *html.Node, indian bool) {
+	if d.closed {
 		return
 	}
 	for a := range n.Ancestors() {
-		if hiddenFact(a) || nonPostingElement(a) || careerExcluded(a) || OtherJobs(a, title) {
+		if hiddenFact(a) || nonPostingElement(a) || otherJobs.MatchString(attribute(a, "class")+" "+attribute(a, "id")) {
+			d.excluded = true
+			return
+		}
+		// A CSS class on the whole listing can hide it at one breakpoint.
+		// Nested exclusions after the heading still close the scope below.
+		if tag := unrelatedBlock.FindString(attribute(a, "class") + " " + attribute(a, "id")); tag != "" && !strings.EqualFold(strings.TrimSpace(tag), "hidden") {
+			d.excluded = true
 			return
 		}
 	}
-	next := factSibling(n, true)
-	if next == nil || next.Type != html.TextNode && next.Data != "span" && next.Data != "time" {
+	if n.Type == html.TextNode {
+		for line := range strings.SplitSeq(n.Data, "\n") {
+			line = strings.Join(strings.Fields(line), " ")
+			if otherJobs.MatchString(line) || unrelatedSection.MatchString(line) {
+				d.closed = true
+				return
+			}
+			d.labels.ListingLabels(line)
+			d.extra.localLabels(line, "label", &d.extra, true)
+		}
 		return
 	}
-	p.offer(labelKind("label", label[1]), lineDay(strings.TrimSpace(factLines(next))), "day")
+	if n.Type != html.ElementNode {
+		return
+	}
+	if careerExcluded(n) || otherJobs.MatchString(attribute(n, "class")+" "+attribute(n, "id")) {
+		d.closed = true
+		return
+	}
+	if hiddenFact(n) || nonPostingElement(n) {
+		d.excluded = true
+		return
+	}
+	// Only the original inline elements could contribute extended labels.
+	// New containers and bare text may fill a gap after schema selection.
+	labels := &d.extra
+	switch n.Data {
+	case "p", "span", "div", "label", "dt", "td", "th", "h3", "h4", "h5", "h6", "strong", "b", "time":
+		labels = &d.labels
+	}
+	labels.ScopedDates = true
+	jobState{Posting: &d.fields, ownCareer: true, indian: indian, gaps: &d.extra}.publicationNode(n, labels, labels)
+}
+
+// Posting resolves only this section. The reader supplies the matching
+// heading separately because it may itself be the card boundary.
+func (d *InlineDates) Posting(heading *html.Node, listing Posting) Posting {
+	p := d.fields
+	if heading != nil {
+		p.HeadingDate(heading)
+	}
+	if !d.closed && !d.excluded && !strings.HasSuffix(d.labels.DateEvidence, "+reposted") {
+		p = listing
+	}
+	p.mergeCareerLabels(d.labels)
+	return p
+}
+
+// FillMissing runs after embedded state and matching schema have voted.
+func (d *InlineDates) FillMissing(p *Posting) {
+	if p.PostedAt == nil && !p.DateConflict {
+		p.mergeCareerLabels(d.extra)
+	}
+}
+
+// MergeDate combines a matched panel and its control.
+func (d *InlineDates) MergeDate(other InlineDates) {
+	d.fields.MergeDate(other.fields)
+	d.labels.MergeDate(other.labels)
+	d.extra.MergeDate(other.extra)
+	d.excluded = d.excluded || other.excluded || other.closed
 }

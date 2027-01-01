@@ -187,7 +187,7 @@ func (p jobState) siblingSection(parent *html.Node) (Posting, bool) {
 		if careerExcluded(n) || hiddenFact(n) || nonPostingElement(n) {
 			continue
 		}
-		dates.publicationFact(n, &dates, true, p.indian)
+		dates.publicationFact(n, &dates, true, p.indian, p.gaps)
 	}
 	return dates, true
 }

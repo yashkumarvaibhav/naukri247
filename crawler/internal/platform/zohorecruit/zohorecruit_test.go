@@ -18,6 +18,7 @@ import (
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/postingtest"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/version"
 )
 
@@ -73,6 +74,7 @@ func TestParseFixtureMapsFields(t *testing.T) {
 	if len(res.Postings) != 5 || res.BoardName != "Jobs at Acme Labs" {
 		t.Fatalf("n=%d name=%q", len(res.Postings), res.BoardName)
 	}
+	postingtest.Days(t, res.Postings, "Date_Opened", "2026-11-04", "2026-11-03", "2026-11-02", "2026-11-02", "2026-11-01")
 	p := res.Postings[0]
 	if p.SourceJobID != "900000000000001" || p.RequisitionID != "900000000000001" || p.Title != "Senior Software Engineer" || p.Employment != "Permanent" || p.Experience != "4-6 years" {
 		t.Fatalf("fields %+v", p)
@@ -628,4 +630,44 @@ func TestEmbeddedFullRecord(t *testing.T) {
 			t.Errorf("%s -> %s", records, p.DescriptionPlain)
 		}
 	}
+}
+
+func TestEmbeddedDateWithCompleteListText(t *testing.T) {
+	for _, tc := range []struct{ records, day string }{
+		{`[{"id":"42","Date_Opened":"2024-05-16"}]`, "2024-05-16"},
+		{`[{"id":"43","Date_Opened":"2024-05-16"}]`, ""},
+		{`[{"id":"42","Date_Opened":"2024-05-16"},{"id":"42"}]`, ""},
+	} {
+		body := append(page(`[{"id":"42","Posting_Title":"Backend Engineer","Job_Description":"Build backend APIs in Go."}]`), detailPage(t, tc.records)...)
+		r, err := Parse(body, "https://acme.zohorecruit.in", DefaultPortal)
+		if err != nil || len(r.Postings) != 1 {
+			t.Fatal(err)
+		}
+		p := r.Postings[0]
+		got := ""
+		if f := p.ResolveDate(time.Time{}); f != nil {
+			got = f.Date
+		}
+		if got != tc.day || p.NeedsDetail || p.DescriptionPlain != "Build backend APIs in Go." {
+			t.Errorf("%s got %s", tc.records, got)
+		}
+	}
+}
+
+func TestListPostingBeforeEmbeddedOpening(t *testing.T) {
+	body := append(page(`[{"id":"42","Posting_Title":"Platform Engineer","Date_Opened":"2024-05-16","Job_Description":"<p>Posted: 2024-04-01</p><p>Run our cloud infrastructure.</p>"}]`), detailPage(t, `[{"id":"42","Date_Opened":"2024-03-01"}]`)...)
+	r, err := Parse(body, "https://acme.zohorecruit.in", DefaultPortal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	postingtest.Days(t, r.Postings, "label+reposted", "2024-04-01")
+}
+
+func TestRepeatedListDayBeforeEmbeddedOpening(t *testing.T) {
+	body := append(page(`[{"id":"42","Posting_Title":"Database Engineer","Job_Description":"Maintain our database cluster."},{"id":"42","Posting_Title":"Database Engineer","Date_Opened":"2024-05-16"}]`), detailPage(t, `[{"id":"42","Date_Opened":"2024-03-01"}]`)...)
+	r, err := Parse(body, "https://acme.zohorecruit.in", DefaultPortal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	postingtest.Days(t, r.Postings, "Date_Opened", "2024-05-16")
 }

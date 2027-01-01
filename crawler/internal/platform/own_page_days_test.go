@@ -25,12 +25,17 @@ func ownDay(t *testing.T, body, title, addr string) *DateFact {
 
 func checkOwnDay(t *testing.T, body, want string) {
 	t.Helper()
+	checkOwnSource(t, body, want, "label")
+}
+
+func checkOwnSource(t *testing.T, body, want, source string) {
+	t.Helper()
 	f := ownDay(t, body, "Cloud Engineer", "https://example.org/jobs/cloud")
 	if want == "" && f == nil {
 		return
 	}
-	if f == nil || f.Date != want || f.Kind != "posted" || f.Approximate {
-		t.Errorf("%.165s got %+v want %q", body, f, want)
+	if f == nil || f.Date != want || f.Source != source || f.Kind != "posted" || f.Approximate {
+		t.Errorf("%.165s got %+v want %q %q", body, f, want, source)
 	}
 }
 
@@ -81,7 +86,7 @@ func TestOwnDayIdentity(t *testing.T) {
 	for _, h := range []string{`<h1>Sales Manager</h1>`, `<h2>Cloud Engineer (Sales)</h2>`, `<div>Cloud Engineer</div>`, `<h1>Cloud Engineer</h1><h2>Buyer</h2>`, `<div class="job-title" hidden>Cloud Engineer</div>`} {
 		checkOwnDay(t, h+posted, "")
 	}
-	checkOwnDay(t, `<script>{"@graph":[{"@type":"JobPosting","title":"Cloud  Engineer","datePosted":"2024-01-02T00:01:02+0530"}]}</script>`, "2024-01-02")
+	checkOwnSource(t, `<script>{"@graph":[{"@type":"JobPosting","title":"Cloud  Engineer","datePosted":"2024-01-02T00:01:02+0530"}]}</script>`, "2024-01-02", "state.datePosted")
 }
 
 func TestOwnDayState(t *testing.T) {
@@ -90,18 +95,18 @@ func TestOwnDayState(t *testing.T) {
 	script := func(row string) string {
 		return fmt.Sprintf(`<script>self.__next_f.push([1,%q])</script>`, `1:{"jobs":[{"title":"Buyer","postedAt":"2024-03-04"},{"closedDate":"2024-05-09",`+row+`}]}`)
 	}
-	checkOwnDay(t, script(`"JobTitle":"Cloud Engineer ","Slug":"cloud",`+clocks), "2024-01-02")
+	checkOwnSource(t, script(`"JobTitle":"Cloud Engineer ","Slug":"cloud",`+clocks), "2024-01-02", "state.publishedAt")
 	for _, row := range []string{`"title":"Buyer","slug":"cloud"`, `"title":"Cloud Engineer","slug":"other"`, `"id":"cloud"`, `"title":"Cloud Engineer"`} {
 		checkOwnDay(t, script(row+","+clocks), "")
 	}
 	const identity = `"title":"Cloud Engineer","url":"/jobs/cloud",`
 	checkOwnDay(t, script(identity+strings.ReplaceAll(clocks, "02T01:01", "22T01:01")), "")
 	for _, k := range []string{"postedAt", "datePosted"} {
-		checkOwnDay(t, script(identity+`"`+k+`":"2024-01-02T11:00:00+0530"`), "2024-01-02")
+		checkOwnSource(t, script(identity+`"`+k+`":"2024-01-02T11:00:00+0530"`), "2024-01-02", "state."+k)
 		checkOwnDay(t, script(identity+`"`+k+`":"2098-01-02"`), "")
 		checkOwnDay(t, script(`"title":"Cloud Engineer","url":"/jobs/other","`+k+`":"2024-01-02"`), "")
 	}
-	checkOwnDay(t, `<script>{"job":{"title":"Cloud Engineer","url":"/jobs/cloud","datePosted":"2024-02-03"},"news":{"title":"Cloud Engineer","url":"/jobs/cloud","postedAt":"2022-02-01"}}</script>`, "2024-02-03")
+	checkOwnSource(t, `<script>{"job":{"title":"Cloud Engineer","url":"/jobs/cloud","datePosted":"2024-02-03"},"news":{"title":"Cloud Engineer","url":"/jobs/cloud","postedAt":"2022-02-01"}}</script>`, "2024-02-03", "state.datePosted")
 	checkOwnDay(t, `<script>{"settings":{"id":1,`+clocks+`}}</script>`, "")
 }
 
@@ -134,5 +139,27 @@ func TestSavedOwnDays(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Logf("%s requested %s got %+v", row[0], row[4], ownDay(t, string(b), row[2], row[3]))
+	}
+}
+
+func TestCareerLabelBeforeRepost(t *testing.T) {
+	checkOwnSource(t, `<h1>Cloud Engineer</h1><p>Posted: 2024-02-01</p><script type="application/ld+json">{"@type":"JobPosting","title":"Cloud Engineer","datePosted":"2024-04-01"}</script>`, "2024-02-01", "label+reposted")
+}
+
+func TestSplitPostingBeforeSchema(t *testing.T) {
+	const body = `<h1>Database Engineer</h1><div class="paragraph caption">Posted:</div><div id="time-ago" class="paragraph value">2026-10-30</div>
+<p>Build replication tools and monitor database performance.</p>
+<script type="application/ld+json">{"@type":"JobPosting","title":"Database Engineer","datePosted":"2026-11-02T06:31:19.207Z"}</script>`
+	f := ownDay(t, body, "Database Engineer", "https://example.org/jobs/database")
+	if f == nil || f.Date != "2026-10-30" || f.Source != "label+reposted" {
+		t.Errorf("split posting: got %+v, want 2026-10-30 label+reposted", f)
+	}
+}
+
+func TestNewGapOnlyFillsMissingDay(t *testing.T) {
+	const body = `<h1>Cloud Engineer</h1><div>Posted:</div><br><div>2024-02-01</div><script type="application/ld+json">{"@type":"JobPosting","title":"Cloud Engineer","datePosted":"2024-04-01"}</script>`
+	f := ownDay(t, body, "Cloud Engineer", "https://example.org/jobs/cloud")
+	if f == nil || f.Date != "2024-04-01" || f.Source != "state.datePosted" {
+		t.Errorf("gap displaced schema: %+v", f)
 	}
 }

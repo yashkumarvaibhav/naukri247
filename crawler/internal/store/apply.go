@@ -729,7 +729,7 @@ func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p P
 	} else if len(locs) > 0 {
 		origin = "source"
 	} else if fillDesc {
-		locs, origin = displayLocations(Posting{Title: curTitle, CountryCodes: codes, WorkMode: mode, RemoteScope: scope, LocationUnknown: unknown, HasPlain: true, Plain: p.Plain}, nil)
+		locs, origin = displayLocations(Posting{textPlatform: p.textPlatform, Title: curTitle, CountryCodes: codes, WorkMode: mode, RemoteScope: scope, LocationUnknown: unknown, HasPlain: true, Plain: p.Plain}, nil)
 		cities.count(origin)
 		if len(locs) == 0 {
 			origin = ""

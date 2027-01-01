@@ -25,8 +25,8 @@ import (
 const listPath = "/jobs"
 const maxPages = 40
 
-var detailPath = regexp.MustCompile(`^/jobs/([A-Za-z0-9_-]{1,64})/[A-Za-z0-9_-]{1,255}/?$`)
-var canonicalDetailPath = regexp.MustCompile(`^/jobs/([A-Za-z0-9_-]{1,64})/[^/]+/?$`)
+var detailPath = regexp.MustCompile(`^/jobs/([A-Za-z0-9_-]{1,64})/([A-Za-z0-9_-]{1,255}/?)?$`)
+var canonicalDetailPath = regexp.MustCompile(`^/jobs/([A-Za-z0-9_-]{1,64})/([^/]+/?)?$`)
 
 type Source struct{}
 
@@ -50,14 +50,15 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 		if err != nil {
 			return platform.Result{}, err
 		}
-		postings, next, name, err := parseList(body, pageURL, page)
+		result, next, err := parseList(body, pageURL, page)
 		if err != nil {
 			return platform.Result{}, err
 		}
 		if page == 1 {
-			out.BoardName = name
+			out.BoardName = result.BoardName
 		}
-		for _, p := range postings {
+		out.Truncated = out.Truncated || result.Truncated
+		for _, p := range result.Postings {
 			if idx, ok := seen[p.SourceJobID]; ok {
 				out.Postings[idx].MergeRepeatedDate(p)
 				out.Truncated = true
@@ -79,54 +80,48 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 	return out, nil
 }
 
-func parseList(body []byte, pageURL *url.URL, page int) ([]platform.Posting, *url.URL, string, error) {
+func parseList(body []byte, pageURL *url.URL, page int) (platform.Result, *url.URL, error) {
 	root, err := html.Parse(bytes.NewReader(body))
 	if err != nil {
-		return nil, nil, "", err
+		return platform.Result{}, nil, err
 	}
-	var (
-		postings []platform.Posting
-		lists    int
-		empty    bool
-		next     *url.URL
-		name     string
-	)
+	var result platform.Result
+	var next *url.URL
 	for node := range root.Descendants() {
 		switch {
 		case node.Type == html.ElementNode && node.Data == "title":
-			name = text(node)
+			result.BoardName = text(node)
 		case hasClass(node, "job-role-list"):
-			lists++
 			for anchor := range node.Descendants() {
 				if anchor.Type != html.ElementNode || anchor.Data != "a" || !hasAttr(anchor, "data-portal-title") {
 					continue
 				}
 				p, ok := cardPosting(anchor, pageURL)
 				if !ok {
-					return nil, nil, "", fmt.Errorf("%w: malformed Freshteam job card", platform.ErrInvalidPortal)
+					result.Truncated = true
+					continue
 				}
-				postings = append(postings, p)
+				result.Postings = append(result.Postings, p)
 			}
-		case hasClass(node, "no-jobs-found"):
-			empty = true
 		case node.Type == html.ElementNode && (node.Data == "a" || node.Data == "link") &&
 			slices.Contains(strings.Fields(attr(node, "rel")), "next"):
 			link, err := pageURL.Parse(attr(node, "href"))
 			if err != nil || !sameOrigin(pageURL, link) || link.EscapedPath() != listPath || link.Fragment != "" {
-				return nil, nil, "", fmt.Errorf("%w: unexpected Freshteam pagination URL", platform.ErrInvalidPortal)
+				return platform.Result{}, nil, fmt.Errorf("%w: unexpected Freshteam pagination URL", platform.ErrInvalidPortal)
 			}
 			query, err := url.ParseQuery(link.RawQuery)
 			if err != nil || len(query) != 1 || len(query["page"]) != 1 || query.Get("page") != strconv.Itoa(page+1) ||
 				(next != nil && next.String() != link.String()) {
-				return nil, nil, "", fmt.Errorf("%w: invalid Freshteam page sequence", platform.ErrInvalidPortal)
+				return platform.Result{}, nil, fmt.Errorf("%w: invalid Freshteam page sequence", platform.ErrInvalidPortal)
 			}
 			next = link
 		}
 	}
-	if lists == 0 || (len(postings) == 0 && (!empty || page > 1 || next != nil)) {
-		return nil, nil, "", fmt.Errorf("%w: missing Freshteam list envelope", platform.ErrInvalidPortal)
+	// Only cards inside the list envelope can establish a usable page.
+	if len(result.Postings) == 0 {
+		return platform.Result{}, nil, fmt.Errorf("%w: no usable Freshteam list cards", platform.ErrInvalidPortal)
 	}
-	return postings, next, name, nil
+	return result, next, nil
 }
 
 func cardPosting(anchor *html.Node, pageURL *url.URL) (platform.Posting, bool) {

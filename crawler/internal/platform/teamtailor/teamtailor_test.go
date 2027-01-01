@@ -16,6 +16,7 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/postingtest"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/version"
 )
 
@@ -49,6 +50,7 @@ func TestRootFeedMapsFields(t *testing.T) {
 	if err != nil || res.Truncated || res.BoardName != "Northwind" || len(res.Postings) != 2 || feeds.Load() != 1 || len(c.Metrics()) != 1 {
 		t.Fatalf("res=%+v feeds=%d hosts=%d err=%v", res, feeds.Load(), len(c.Metrics()), err)
 	}
+	postingtest.Days(t, res.Postings, "teamtailor.pubDate", "2026-12-02", "2026-10-21")
 	posted := mustParse(t, "Wed, 02 Dec 2026 13:12:56 +1100")
 	p := res.Postings[0]
 	if p.SourceJobID != "11111111-1111-4111-8111-111111111111" || p.RequisitionID != "1001" || p.Title != "Backend Engineer" ||
@@ -102,6 +104,7 @@ func TestLocaleFeedMapsFieldsAndRemoteFlag(t *testing.T) {
 	if err != nil || res.Truncated || res.BoardName != "Acme Labs" || len(res.Postings) != 5 || feeds.Load() != 1 {
 		t.Fatalf("n=%d name=%q trunc=%v feeds=%d err=%v", len(res.Postings), res.BoardName, res.Truncated, feeds.Load(), err)
 	}
+	postingtest.Days(t, res.Postings, "teamtailor.pubDate", "2025-12-12", "2026-03-02", "2026-03-03", "2026-03-04", "2026-03-05")
 	byTitle := map[string]platform.Posting{}
 	for _, p := range res.Postings {
 		byTitle[p.Title] = p

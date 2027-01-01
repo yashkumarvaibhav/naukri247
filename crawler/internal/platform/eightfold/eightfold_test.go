@@ -10,6 +10,7 @@ import (
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/postingtest"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/version"
 )
 
@@ -59,6 +60,7 @@ func TestPublicSearchAndDetail(t *testing.T) {
 	if err != nil || result.Truncated || len(result.Postings) != 2 {
 		t.Fatalf("list: %+v %v", result, err)
 	}
+	postingtest.Days(t, result.Postings[:1], "eightfold.postedTs", "2026-12-01")
 	p := result.Postings[0]
 	if p.RequisitionID != "JR1234" || p.SourceJobID != "896397676109" || !p.NeedsDetail || p.ListSignature == "" {
 		t.Fatalf("list row %+v", p)

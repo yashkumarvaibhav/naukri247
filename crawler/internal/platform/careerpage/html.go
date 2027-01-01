@@ -90,7 +90,7 @@ type section struct {
 	scripts                      []*html.Node
 	card                         jobCard
 	dates                        platform.Posting
-	inlineDates                  platform.Posting
+	inlineDates                  platform.InlineDates
 	name, exp, place, titlePlace string
 	body                         strings.Builder
 	action                       bool
@@ -143,6 +143,9 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 		if n.Type == html.TextNode {
 			if split {
 				s.dates.ListingLabels(n.Data)
+				if s.name != "" {
+					s.inlineDates.Read(n, indian)
+				}
 			}
 			if prev := n.PrevSibling; prev != nil && prev.Type == html.ElementNode {
 				switch prev.Data {
@@ -270,7 +273,7 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 			panelControl(s, n)
 			s.dates.PublicationNode(n)
 			if s.name != "" {
-				s.inlineDates.InlinePublication(n, s.name, indian)
+				s.inlineDates.Read(n, indian)
 			}
 		}
 		switch n.Data {
@@ -472,15 +475,21 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 			out.Truncated = true
 			continue
 		}
-		p := s.dates
+		// Keep the historical grouping key independent of new evidence.
+		p := s.inlineDates.Posting(s.heading, s.dates)
 		p.Closed, p.ClosingText = closed, text
 		p.InlineComplete = link == "" && duties.MatchString(dutyText(text)) && (s.action || apply.MatchString(text))
 		p.Title, p.ApplyURL, p.SharedApply, p.DescriptionPlain, p.Experience = s.name, raw, true, text, s.exp
 		locateAll(&p, locs)
 		identify(&p)
+		keyDates := s.dates
+		keyDates.Title, keyDates.ApplyURL, keyDates.SharedApply, keyDates.SourceJobID = p.Title, p.ApplyURL, p.SharedApply, p.SourceJobID
 		for _, script := range s.scripts {
 			if !strings.EqualFold(attr(script, "type"), "application/ld+json") {
 				p.CareerDates(script)
+				if link == "" {
+					keyDates.CareerDates(script)
+				}
 			}
 		}
 		if link != "" {
@@ -493,8 +502,8 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 		}
 		if link == "" {
 			key := digest(p.SourceJobID, clean(text))
-			if p.PostedAt != nil {
-				key = digest(key, p.PostedAt.String())
+			if keyDates.PostedAt != nil {
+				key = digest(key, keyDates.PostedAt.String())
 			}
 			if inlineSeen[key] {
 				continue
@@ -505,9 +514,8 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 			}
 		}
 		identities[p.SourceJobID] = true
-		// Additional label evidence must not enter grouping or the inline key.
-		p.MergeDate(s.inlineDates)
 		schema.Apply(&p)
+		s.inlineDates.FillMissing(&p)
 		p.CheckCareerDay()
 		p.ScopedDates = true
 		pending = append(pending, s.card)

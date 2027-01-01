@@ -17,6 +17,7 @@ import (
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/postingtest"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/version"
 )
 
@@ -90,6 +91,7 @@ func checkPublicList(t *testing.T, prefix string) {
 	if err != nil || got.Truncated || got.ListedTotal == nil || *got.ListedTotal != 3 || len(got.Postings) != 3 || pages.Load() != 2 {
 		t.Fatalf("result=%+v pages=%d err=%v", got, pages.Load(), err)
 	}
+	postingtest.Days(t, got.Postings[:1], "phenom.postedDate", "2026-12-01")
 	p := got.Postings[0]
 	if p.SourceJobID != "R-288001" || p.RequisitionID != p.SourceJobID || p.PostedAt == nil ||
 		p.ApplyURL != "https://careers.acme.test"+globalJobPath || len(p.Locations) != 2 ||
