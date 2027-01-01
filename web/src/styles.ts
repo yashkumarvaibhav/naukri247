@@ -1398,6 +1398,8 @@ body.adm-page :is(a, button, summary, input, select, textarea, .adm-chip) { tran
   font-size: 12px; color: var(--muted);
 }
 .adm-mobile-strip > span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+.adm-mobile-strip:has([data-lock-error]) { flex-wrap: wrap; }
+.adm-mobile-strip > [data-lock-error] { flex-basis: 100%; white-space: normal; }
 .adm-strip-actions { display: inline-flex; align-items: center; gap: 12px; flex: none; }
 .adm-page .adm-strip-link {
   display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px;

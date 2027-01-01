@@ -192,8 +192,17 @@ export const ADMIN_SCRIPT = String.raw`(function(){
     var lockBtn=event.target.closest&&event.target.closest("[data-admin-lock-now]");
     if(lockBtn){
       lockBtn.disabled=true;
-      try{await ioFetch("/api/admin/session",{method:"DELETE",headers:{"x-naukri247-admin":"1"}});}catch(e){}
-      location.assign("/admin");
+      var closed=await ioFetch("/api/admin/session",{method:"DELETE",headers:{"content-type":"application/json","accept":"application/json","x-naukri247-admin":"1"}}).catch(function(){return null;});
+      if(closed&&closed.status===200){location.assign("/admin");return;}
+      lockBtn.disabled=false;
+      var warning=lockBtn.parentElement.querySelector("[data-lock-error]");
+      if(!warning){
+        warning=document.createElement("span");
+        warning.setAttribute("data-lock-error","");
+        warning.setAttribute("role","alert");
+        lockBtn.after(warning);
+      }
+      warning.textContent="Admin mode is still open. Try again, or sign out.";
       return;
     }
     var menuBtn=event.target.closest&&event.target.closest(".adm-menu-btn[aria-controls='adm-drawer']");
@@ -628,7 +637,8 @@ export const ADMIN_SCRIPT = String.raw`(function(){
     if(btn)btn.disabled=true;
     try{
       if(req.inlineCode&&/^[0-9]{6}$/.test(req.inlineCode)){
-        var up=await postJson("/api/admin/session/step-up",{code:req.inlineCode});
+        var up=await postJson("/api/admin/session/step-up",{code:req.inlineCode}).catch(function(){return null;});
+        if(!up){setFormError(form,"Could not verify the code. Try again.");return;}
         if(up.status<200||up.status>=300){setFormError(form,"That authenticator code didn't match. Try again.");return;}
       }
       var result=await exchange(req,{fetch:ioFetch, askCode:askCode});
@@ -638,8 +648,8 @@ export const ADMIN_SCRIPT = String.raw`(function(){
       // Follow-up submit when staged/announcement asked for immediate approval submission.
       if(extra.andSubmitUrl&&result.body&&result.body.id!=null){
         var subUrl=extra.andSubmitUrl.replace("{id}",encodeURIComponent(String(result.body.id)));
-        var subRes=await ioFetch(subUrl,{method:"POST",headers:{"content-type":"application/json","accept":"application/json","x-naukri247-admin":"1"},body:JSON.stringify({reason:req.reason})});
-        if(subRes.status<200||subRes.status>=300){setFormError(form,"Saved draft, but sending for approval failed. You can submit it from the list.");return;}
+        var subRes=await ioFetch(subUrl,{method:"POST",headers:{"content-type":"application/json","accept":"application/json","x-naukri247-admin":"1"},body:JSON.stringify({reason:req.reason})}).catch(function(){return null;});
+        if(!subRes||subRes.status<200||subRes.status>=300){setFormError(form,"Saved draft, but sending for approval failed. You can submit it from the list.");return;}
       }
 
       if(result.body&&showBackupCodes(result.body.backupCodes||result.body.codes)){showToast("New backup codes created.");return;}
@@ -813,8 +823,8 @@ export const ADMIN_SCRIPT = String.raw`(function(){
     if(undoBtn&&lastUndo){
       var cfg=lastUndo; lastUndo=null;
       var box=document.getElementById("admin-toast"); if(box)box.hidden=true;
-      var res=await ioFetch(cfg.url,{method:"POST",headers:{"content-type":"application/json","accept":"application/json","x-naukri247-admin":"1"},body:JSON.stringify({reason:cfg.reason})});
-      if(res.status>=200&&res.status<300){showToast("Undone.");var c=currentSectionAndQuery();load(c.id,c.query,false);}
+      var res=await ioFetch(cfg.url,{method:"POST",headers:{"content-type":"application/json","accept":"application/json","x-naukri247-admin":"1"},body:JSON.stringify({reason:cfg.reason})}).catch(function(){return null;});
+      if(res&&res.status>=200&&res.status<300){showToast("Undone.");var c=currentSectionAndQuery();load(c.id,c.query,false);}
       else say("Could not undo that automatically. Nothing else changed.");
       return;
     }
@@ -1090,9 +1100,10 @@ export const ADMIN_SCRIPT = String.raw`(function(){
       if(!ok)return;
       var count=0;
       for(var i=0;i<ids.length;i++){
-        var r=await ioFetch("/api/admin/sessions/"+encodeURIComponent(ids[i]),{method:"DELETE",headers:{"content-type":"application/json","accept":"application/json","x-naukri247-admin":"1"},body:JSON.stringify({reason:reason})});
-        if(r.status>=200&&r.status<300)count++;
+        var r=await ioFetch("/api/admin/sessions/"+encodeURIComponent(ids[i]),{method:"DELETE",headers:{"content-type":"application/json","accept":"application/json","x-naukri247-admin":"1"},body:JSON.stringify({reason:reason})}).catch(function(){return null;});
+        if(r&&r.status>=200&&r.status<300)count++;
       }
+      if(count!==ids.length){setFormError(form,"Could not confirm all sessions ended. Refresh and try again.");return;}
       showToast("Ended "+count+" other admin session(s).");
       load("sessions","",false);
       return;
