@@ -42,6 +42,10 @@ BEGIN
          WHERE attrelid='jobs.judge_state'::regclass AND attnum>0 AND NOT attisdropped
            AND has_column_privilege(current_user,attrelid,attnum,'SELECT'))
         IS DISTINCT FROM ARRAY['last_run']
+     OR EXISTS (SELECT FROM pg_class WHERE oid IN ('jobs.published_jobs'::regclass,
+            'jobs.published_job_dates'::regclass, to_regclass('jobs.published_browse_openings'),
+            to_regclass('jobs.published_browse_status'), to_regclass('jobs.published_browse_order'))
+          AND (relkind <> 'v' OR NOT coalesce(reloptions @> ARRAY['security_barrier=true'],false)))
      OR EXISTS (SELECT FROM pg_class WHERE oid IN (to_regclass('jobs.published_browse_openings'),
                                                   to_regclass('jobs.published_browse_status'),
                                                   to_regclass('jobs.published_browse_order'))

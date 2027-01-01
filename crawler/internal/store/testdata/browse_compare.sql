@@ -1,12 +1,11 @@
 -- Release comparison SQL, empty synthetic history and root shared block counters.
-CREATE TEMP TABLE measurements(label text,ms numeric,blocks bigint) ON COMMIT DROP;
+CREATE TEMP TABLE IF NOT EXISTS measurements(version text,seq int,label text,ms numeric,blocks bigint) ON COMMIT DROP;
 DO $compare$
 DECLARE
-
+  installed text := (SELECT max(version) FROM jobs.schema_migrations);
   t timestamptz;
   n int := 0;
   plan json;
-  bad int := 0;
   item record;
   ordinary text;
   fast text;
@@ -14,7 +13,6 @@ DECLARE
   prepared_page jsonb;
   reference_all bigint[];
   prepared_all bigint[];
-  ordinary_ms numeric;
   fast_ms numeric;
   live_groups boolean;
   equal_page boolean;
@@ -254,7 +252,7 @@ BEGIN
       fast || replace(replace(page_sql,'@REGROUP@',
       ',(SELECT live_regroup FROM jobs.published_browse_status) AS live_regroup'),
       '@GUARD@',' WHERE (SELECT complete FROM jobs.published_browse_status)')) INTO plan;
-    INSERT INTO measurements SELECT item.label,round(fast_ms,2),
+    INSERT INTO measurements SELECT installed,n,item.label,round(fast_ms,2),
         (plan->0->'Plan'->>'Shared Hit Blocks')::bigint+(plan->0->'Plan'->>'Shared Read Blocks')::bigint;
       EXECUTE ordinary || all_sql INTO STRICT reference_all;
       EXECUTE fast || all_sql INTO STRICT prepared_all;
@@ -266,7 +264,16 @@ BEGIN
       equal_all := reference_all IS NOT DISTINCT FROM prepared_all
         AND cardinality(prepared_all) = (prepared_page->0->>'total')::bigint
                                       - (prepared_page->0->>'excluded')::bigint;
-      IF (equal_page AND equal_all) IS NOT TRUE THEN bad := bad+1; END IF;
+      IF installed='056' THEN
+        INSERT INTO oracle VALUES(item.label,reference_page,reference_all);
+      ELSIF installed<>'057' OR NOT EXISTS (
+        SELECT FROM oracle WHERE label=item.label AND card=reference_page AND ids=reference_all
+      ) THEN
+        RAISE EXCEPTION 'Ordinary answer changed for %',item.label;
+      END IF;
+      IF (equal_page AND equal_all) IS NOT TRUE THEN
+        RAISE EXCEPTION 'Mismatch % % page % order %',installed,item.label,equal_page,equal_all;
+      END IF;
   END LOOP;
-  IF n<>11 OR bad<>0 THEN RAISE EXCEPTION 'Comparison failed % of %',bad,n; END IF;
+  IF n<>11 THEN RAISE EXCEPTION 'Expected eleven comparisons, got %',n; END IF;
 END $compare$;

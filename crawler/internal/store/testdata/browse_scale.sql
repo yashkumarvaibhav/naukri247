@@ -13,7 +13,9 @@ SELECT 1,CASE WHEN k%34=0 THEN 'Java Engineer ' WHEN k%5=0 THEN 'Python Develope
     CASE WHEN i<=35836 THEN '{IN}' ELSE '{US}' END::text[],
     CASE WHEN k%179=0 THEN 'internship' ELSE 'full-time' END,'onsite',
     now()-interval '1 day',now(),body,sha256(body),sha256(i::text::bytea),
-    i BETWEEN 2327 AND 4242 OR i BETWEEN 26309 AND 28224,
+    -- Exercise lazy role lookups inside candidates and on the internship
+    -- page, but not the Java page. Also reject 1916 unsure jobs outright.
+    i<=1915 OR i=26134 OR i BETWEEN 26309 AND 28224,
     k%3=0 OR k%179=0,'{"fresher_friendly_reason":{"value":"internship"}}'
 FROM generate_series(1,41853) i
 -- 644 triples and 197 pairs. Another 1445 held siblings share these keys.
@@ -30,7 +32,7 @@ INSERT INTO jobs.job_vectors(job_id,model,recipe,text_hash,vector,text_chars)
 SELECT id,'BAAI/bge-small-en-v1.5','r1',jobs.job_text_hash(title,description_hash),
        decode(repeat('01',384),'hex'),200 FROM jobs.jobs WHERE id<=40209;
 INSERT INTO jobs.job_roles(job_id,labels,best,gap,table_version,lead)
-SELECT id,'{backend}','backend',0.1,'test',CASE WHEN id<=26347 AND id NOT BETWEEN 26309 AND 28224
+SELECT id,'{backend}','backend',0.1,'test',CASE WHEN id<=26308
     OR id BETWEEN 28225 AND 28263 THEN 0.3 ELSE 0 END FROM jobs.jobs WHERE id<=40209;
 UPDATE jobs.hidden_tech SET enabled=true;
 INSERT INTO jobs.legacy_job_dates
@@ -41,7 +43,12 @@ SELECT jobs.prepare_browse();
 ANALYZE jobs.browse_order, jobs.browse_dirty, jobs.browse_state;
 DO $$
 BEGIN
-    IF (SELECT count(*) FROM jobs.browse_order)<>26308
+    IF (SELECT count(*) FROM jobs.jobs)<>41853
+       OR (SELECT count(*) FROM jobs.job_roles)<>40209
+       OR (SELECT count(*) FROM jobs.job_sources)<>43081
+       OR (SELECT count(*) FROM jobs.publication_holds)<>7612
+       OR (SELECT count(*) FROM jobs.jobs WHERE tech_unsure)<>3832
+       OR (SELECT count(*) FROM jobs.browse_order)<>26308
        OR (SELECT count(*) FROM jobs.hidden_tech_picks)<>1916
        OR (SELECT count(*) FROM jobs.hidden_tech_roles)<>26347
        OR (SELECT sum(jsonb_array_length(g)) FROM jobs.browse_state,
