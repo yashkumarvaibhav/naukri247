@@ -560,6 +560,19 @@ public class Jobs {
   private static final String TERM =
       "concat_ws(chr(10),title,company,array_to_string(locations,chr(10))) ILIKE ? ESCAPE '!'";
 
+  // PostgreSQL resolves and checks every referenced column even in a zero-row projection.
+  // Keep the complete 056 dependency list here, independent of the user's active filters.
+  private static final String PREPARED_GATE =
+      """
+      SELECT complete FROM jobs.published_browse_status WHERE live_regroup IS NOT NULL
+        AND NOT EXISTS (
+          SELECT id,title,company,locations,domains,experience_min,experience_max,fresher_tier,
+                 job_type,publication_order,verified,discovered,search_text,group_id,members
+          FROM jobs.published_browse_order CROSS JOIN jobs.published_browse_openings
+          WHERE false
+        )
+      """;
+
   private BrowseResult listSnapshot(long user, Query q) {
     // The public barriers and point lookups create a large expression tree. Avoid
     // compiling it for a single page. The setting expires with this transaction.
@@ -607,13 +620,14 @@ public class Jobs {
     // The catalog and hold stamps can stay unchanged across a group split.
     // Read 051 inside the page statement, including on the fallback path.
     boolean groups =
-        browseProbe(
-            """
-            SELECT count(*)=2 FROM pg_attribute
-            WHERE attrelid=to_regclass('jobs.published_openings')
-              AND attname IN ('members','group_id') AND NOT attisdropped
-              AND has_column_privilege(current_user,attrelid,attnum,'SELECT')
-            """);
+        Boolean.TRUE.equals(
+            browseProbe(
+                """
+                SELECT count(*)=2 FROM pg_attribute
+                WHERE attrelid=to_regclass('jobs.published_openings')
+                  AND attname IN ('members','group_id') AND NOT attisdropped
+                  AND has_column_privilege(current_user,attrelid,attnum,'SELECT')
+                """));
     String scope = a.crypto.mac("browse:" + where + ":" + Profiles.JSON.writeValueAsString(args));
     var seen =
         history(
@@ -622,10 +636,9 @@ public class Jobs {
                 + (q.before() != null
                     ? "before:" + q.before().text()
                     : "after:" + (q.after() == null ? "" : q.after().text())));
-    // Check both status grants before a metadata error can look like a failed 051 read.
-    if ("on".equals(preparedOrder)
-        && browseProbe(
-            "SELECT complete FROM jobs.published_browse_status WHERE live_regroup IS NOT NULL")) {
+    // A failed gate skips ready as well. A healthy but incomplete build retains MA-6.
+    Boolean complete = "on".equals(preparedOrder) ? browseProbe(PREPARED_GATE) : Boolean.FALSE;
+    if (Boolean.TRUE.equals(complete)) {
       try {
         var page =
             optionalBrowse.execute(
@@ -635,11 +648,12 @@ public class Jobs {
         if (page != null) return page;
       } catch (org.springframework.jdbc.BadSqlGrammarException
           | org.springframework.dao.PermissionDeniedDataAccessException unavailable) {
-        // Optional 056 absent or grant not installed. Retry with ordinary or ready keys.
+        // A lost prepared relation or grant must fall back with live membership.
       }
     }
     boolean ready =
-        !where.toString().equals(" WHERE " + Tracker.visibleJob("published_jobs.id"))
+        Boolean.FALSE.equals(complete)
+            && !where.toString().equals(" WHERE " + Tracker.visibleJob("published_jobs.id"))
             && matching.getObject().readyForScan();
     return readPage(
         user,
@@ -652,13 +666,12 @@ public class Jobs {
         ready ? OrderPath.READY : OrderPath.ORDINARY);
   }
 
-  private boolean browseProbe(String sql) {
+  private Boolean browseProbe(String sql) {
     try {
-      return Boolean.TRUE.equals(
-          optionalBrowse.execute(status -> read.queryForObject(sql, Boolean.class)));
+      return optionalBrowse.execute(status -> read.queryForObject(sql, Boolean.class));
     } catch (DataAccessException unavailable) {
-      // Only the optional probe failed. Keep the snapshot and let page errors propagate.
-      return false;
+      // Distinguish a failed probe from a successful negative answer in the same snapshot.
+      return null;
     }
   }
 
@@ -676,6 +689,10 @@ public class Jobs {
         return optionalBrowse.execute(
             status -> browsePage(user, q, where, new ArrayList<>(args), true, scope, seen, path));
       } catch (DataAccessException groupRead) {
+        if (path == OrderPath.PREPARED
+            && (groupRead instanceof org.springframework.jdbc.BadSqlGrammarException
+                || groupRead instanceof org.springframework.dao.PermissionDeniedDataAccessException))
+          throw groupRead;
         // PostgreSQL has rolled back the failed statement to its savepoint.
         // Retry once without membership. A failure of the list itself still escapes.
       }
