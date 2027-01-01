@@ -37,3 +37,6 @@ and `git diff --check e13c2491`. Earlier failures are recorded at `7e3f523d`.
 - 5e5456cce6da9b781e6e5166783cd0493137e8d2 · 53062311915 · other 164310016895
   · adjacent_test.go:154 unstable link evidence, reader_test.go:1105 missed
   “Location: Delhi” before Closed. Preserved card lines and recognized field labels.
+- 106c2e1cf8154834412e7108a82a1c2bdc137ee6 · 53066666024 · crawl 164324222105
+  · closed_marks_test.go:65 failed all 16 new cases. Six status cases kept one
+  of two jobs. Ten date cases failed the deadline checks.

@@ -1261,7 +1261,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
     Leave impossible, unresolved, pre-posting and beyond-two-calendar-year dates empty.
     Exclude contract, project, event, financial-year, other-job, careers-page and general
     drive deadlines and labels for joining, interviews, notice, batches, courses, passports,
-    permits or offers. A bounded job section or record can establish a deadline
+    permits or offers. Ignore labels whose preceding line or trailing date context names
+    another subject, such as a training event, referral programme or tender. A bounded job section or record can establish a deadline
     even when several jobs share an application form. Shared forms alone do not identify a job. A truncated list still provides valid
     evidence for each job read in full. Accept first, earlier and later deadlines from
     fresh job text or structured data. Preserve the stored day when neither was read.
@@ -1302,7 +1303,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Hide a source only for its own whole status line or element (“Position closed”,
   “Applications closed”, “Applications are now closed”, “This position/role/job is closed”,
   “No longer accepting applications”, “This position has been filled”), or “Closed” immediately
-  after card place or job type. Only “No other resource should be assigned on this PRF” and
+  after place or job type in the card header if the block has no “Open”. Only “No other resource should be assigned on this PRF” and
   minor variants establish a reservation. Keep the ID. Rotate hidden detail requests within
   one tenth of the career-page or enterprise domain budget. A full unmarked replacement
   on the list can reopen the job. Failed probes cannot.

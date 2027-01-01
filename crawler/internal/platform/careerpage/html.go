@@ -464,7 +464,7 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 		locs := s.locations
 		hasEvidence := duties.MatchString(dutyText(text)) || experienceCue.MatchString(text) || jobTypeCue.MatchString(text) || len(locs) > 0
 		link := s.card.link
-		closed := s.dates.Closed || cardClosed(text)
+		closed := s.dates.Closed || cardClosed(text, s.name)
 		if !closed && link == "" && (!hasEvidence || (!s.card.optional && !pageApply && !s.action && !apply.MatchString(text))) {
 			out.Truncated = true
 			continue
@@ -676,7 +676,7 @@ func jobLinks(body []byte, raw string) listing {
 			Experience:    info.exp,
 			ListSignature: decisionSignature(link, info.title, strings.Join(locs, ";"), entry),
 			ClosingText:   strings.TrimSpace(local.body.String()),
-			Closed:        local.dates.Closed || cardClosed(local.body.String()),
+			Closed:        local.dates.Closed || cardClosed(local.body.String(), info.title),
 		}
 		p.CareerDates(cardRoot)
 		locateAll(&p, locs)
@@ -870,7 +870,7 @@ func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, o
 	}
 	s := sections(root, false, nil)[0]
 	text := strings.TrimSpace(s.body.String())
-	if (s.dates.Closed || cardClosed(text)) && (optional && evidence.info.title != "" || !optional && detailTitleInfo(root, p.Title).title != "") {
+	if (s.dates.Closed || cardClosed(text, p.Title)) && (optional && evidence.info.title != "" || !optional && detailTitleInfo(root, p.Title).title != "") {
 		p.Closed = true
 		return true
 	}
