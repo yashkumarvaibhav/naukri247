@@ -258,12 +258,7 @@ func (s Source) links(b platform.Board, body []byte, get loader) (platform.Resul
 	// spending the employer's shared detail slots on this board.
 	var lists []listing
 	total, attempts := 0, 0
-	type candidate struct {
-		posting  platform.Posting
-		fromSlug bool
-	}
-	var rechecks []candidate
-	var retries []platform.Posting
+	var rechecks, retries []platform.Posting
 	strict := map[string]bool{}
 	readDetail := func(p platform.Posting, fromSlug bool) error {
 		ok, err := s.loadDetail(&p, fromSlug, get, &attempts)
@@ -320,7 +315,8 @@ func (s Source) links(b platform.Board, body []byte, get loader) (platform.Resul
 				retries = append(retries, p)
 				strict[p.SourceJobID] = list.fromSlug[p.SourceJobID]
 			} else if s.Recheck != nil && s.Recheck(p.SourceJobID, p.ListSignature) {
-				rechecks = append(rechecks, candidate{p, list.fromSlug[p.SourceJobID]})
+				rechecks = append(rechecks, p)
+				strict[p.SourceJobID] = list.fromSlug[p.SourceJobID]
 			} else if err := readDetail(p, list.fromSlug[p.SourceJobID]); err != nil {
 				return platform.Result{}, err
 			}
@@ -338,7 +334,7 @@ func (s Source) links(b platform.Board, body []byte, get loader) (platform.Resul
 		s.BeforeRechecks()
 	}
 	for _, c := range rechecks {
-		if err := readDetail(c.posting, c.fromSlug); err != nil {
+		if err := readDetail(c, strict[c.SourceJobID]); err != nil {
 			return platform.Result{}, err
 		}
 	}

@@ -48,3 +48,7 @@ Ordinary exclusions still work. Closed sources need fresh evidence to reopen.
   passed all seven jobs. Linked reads were 40/1/0 and enterprise reads 1/1/1/0
   with one slot left. Reproduce by pushing crawler changes on a task branch.
   Ran `gh run watch 53058291904 --interval 60 --exit-status` and `git diff --check e13c2491`.
+
+- 08f7393d225ced1548b726c4138684cc0dbbbb37 · 53060545094 · other 164304219129
+  · closing_test.go:61 accepted “Applications close 12/12/26”, :101 hid Riya Sen,
+  reader_test.go:1078 attributed a neighboring status to Backend Engineer.

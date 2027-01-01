@@ -22,28 +22,21 @@ func (h sourceHistory) upgrading() bool {
 func (h sourceHistory) retry(id string) bool { return h.excluded[retryPrefix+id] }
 
 func (h sourceHistory) refresh(id, sig string) bool {
-	if h.retry(id) {
-		return true
-	}
-	// Existing exclusions already have their own reuse and recheck paths.
-	if h.excluded[sig] || h.excluded["location:"+sig] {
-		return false
-	}
 	info := h.sources[id]
-	return h.upgrading() && info.Stored && sig != "" && baseSig(info.ListSignature) == sig && !h.excluded[checkedPrefix+sig]
+	return h.retry(id) || h.upgrading() && info.Stored && sig != "" && baseSig(info.ListSignature) == sig &&
+		!h.excluded[sig] && !h.excluded["location:"+sig] && !h.excluded[checkedPrefix+sig]
 }
 
 // Separate transient evidence from permanent list exclusions. Do not
 // consume a retry until a fresh, proved detail actually resolves it.
 func (h sourceHistory) saveMarks(excluded []string, pending map[string]bool, kept []store.Posting, partial bool) []string {
-	for key := range h.excluded {
-		if id, ok := strings.CutPrefix(key, retryPrefix); ok {
-			if _, handled := pending[id]; !handled && partial {
-				pending[id] = true
+	if partial {
+		for key := range h.excluded {
+			id, retry := strings.CutPrefix(key, retryPrefix)
+			_, handled := pending[id]
+			if retry && !handled || h.upgrading() && strings.HasPrefix(key, checkedPrefix) {
+				excluded = append(excluded, key)
 			}
-		}
-		if partial && h.upgrading() && strings.HasPrefix(key, checkedPrefix) {
-			excluded = append(excluded, key)
 		}
 	}
 	for id, wait := range pending {

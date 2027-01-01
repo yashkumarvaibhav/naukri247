@@ -1074,16 +1074,6 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		if reader.Budget == nil {
 			reader.Budget = new(careerpage.DetailBudget)
 		}
-		known := reader.Known
-		reader.Known = func(p *platform.Posting) bool {
-			if history.refresh(p.SourceJobID, p.ListSignature) {
-				if b.Site != "links" || history.retry(p.SourceJobID) {
-					pendingMarks[p.SourceJobID] = true
-				}
-				return false
-			}
-			return known(p)
-		}
 		reader.Recheck = func(id, sig string) bool {
 			if !history.recheckPlace(sig) {
 				return false
@@ -1106,10 +1096,6 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			reader.EmptyText = func(sig string) { emptyText = append(emptyText, "json-empty:"+sig) }
 			reader.Known = func(p *platform.Posting) bool {
 				sig := p.ListSignature
-				if history.refresh(p.SourceJobID, sig) {
-					pendingMarks[p.SourceJobID] = true
-					return false
-				}
 				if history.excluded["json-empty:"+sig] {
 					reader.EmptyText(sig)
 					p.ListSignature = ""
@@ -1118,6 +1104,16 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				info := history.sources[p.SourceJobID]
 				return history.excluded[sig] || info.Stored && !info.DescriptionEmpty && info.ListSignature == sig
 			}
+		}
+		known := reader.Known
+		reader.Known = func(p *platform.Posting) bool {
+			if history.refresh(p.SourceJobID, p.ListSignature) {
+				if b.Site != "links" {
+					pendingMarks[p.SourceJobID] = true
+				}
+				return false
+			}
+			return known(p)
 		}
 		waiting = []string{}
 		reader.Waiting = history.waiting
@@ -1720,10 +1716,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 		noteAttachment(plain, p.DescriptionHTML)
 		if extract.ExplicitInternalOnly(p.Title, plain) {
-			d = filter.Decision{Reason: "internal_only", EvidenceStrength: "strong"}
-			d.NeedsJD = false
-			d.Stage = filter.StageJD
-			d.DropReason = "internal_only"
+			d = filter.Decision{Reason: "internal_only", EvidenceStrength: "strong", Stage: filter.StageJD, DropReason: "internal_only"}
 		}
 		writeDecision(p, d, plain)
 		if !d.Keep {
@@ -1811,11 +1804,8 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 		if limited || ownLinks || ownJSON || b.Platform == platform.ZohoRecruit {
 			excluded = history.saveMarks(excluded, pendingMarks, kept, res.Truncated)
-			for _, key := range excluded {
-				if strings.HasPrefix(key, retryPrefix) {
-					res.ETag = ""
-					break
-				}
+			if slices.ContainsFunc(excluded, func(key string) bool { return strings.HasPrefix(key, retryPrefix) }) {
+				res.ETag = ""
 			}
 		}
 		sort.Strings(excluded)
