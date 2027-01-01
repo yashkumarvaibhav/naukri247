@@ -149,7 +149,8 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		refusal = eightfoldRefusalReceipt(req, res)
 	}
 	c.noteResponse(host, res.StatusCode, refusal, via)
-	challenged := isChallenge(req, res, workday)
+	evidence := hasChallengeEvidence(req, res, workday)
+	challenged := evidence || workday && refused
 	var rateLimitedUntil time.Time
 	eightfoldCooldown := eightfoldRefusal && (res.StatusCode == http.StatusTooManyRequests || res.Header.Get("Retry-After") != "")
 	if family != nil && (!challenged && retryable(res.StatusCode) || eightfoldCooldown) {
@@ -165,9 +166,9 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 	}
 	if challenged {
-		challenge := c.markChallenge(host, res.StatusCode)
+		challenge := c.markChallenge(host, res.StatusCode, evidence)
 		if robotsHost != "" && robotsHost != host {
-			c.markChallenge(robotsHost, res.StatusCode)
+			c.markChallenge(robotsHost, res.StatusCode, evidence)
 		}
 		_ = res.Body.Close()
 		done()

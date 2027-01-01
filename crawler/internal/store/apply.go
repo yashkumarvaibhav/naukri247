@@ -117,7 +117,10 @@ func touchBoard(ctx context.Context, tx pgx.Tx, in ApplyInput) error {
 			last_ok_at = CASE WHEN $3 <> 'truncated' THEN clock_timestamp() ELSE last_ok_at END,
 			consecutive_failures = 0,
 			failing = false,
-			workday_excluded = COALESCE($4, workday_excluded)
+			workday_excluded = CASE WHEN $4::text[] IS NULL THEN workday_excluded
+				WHEN platform='workday' THEN $4 || ARRAY(SELECT k FROM unnest(workday_excluded) k
+					WHERE k LIKE 'workday-intake:%')
+				ELSE $4 END
 		WHERE id = $1`,
 		in.BoardID, etag, status, in.ListExcluded, filter.RulesVersion)
 	return err

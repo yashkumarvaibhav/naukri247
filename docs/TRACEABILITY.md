@@ -2560,3 +2560,7 @@ U-13, CR-5, EX-A2 · Employer place lines and checked towns · migration 059, fi
 
 - **AS / AU · 2027-01-02** — Lock now success, revocation and retry on failure in `web/browser/admin-dashboard.spec.ts`. See [last small fixes](reports/last-small-fixes.md).
 - **CR-3 · 2027-01-02** — Radancy label and stored day repair in TestRadancyShownDay, TestRadancyShownDayFallback and TestRadancyRereadCorrectsOnlyEarlier. See [last small fixes](reports/last-small-fixes.md).
+
+### Workday employer refusal holds (companies-release-2)
+
+- **CR-2, CR-8, CR-12, D-152.** `crawl/workday_limit.go` orders present boards first and gates new reads across runs. `httpclient/challenge.go` distinguishes bot evidence on a 403. `store/workday_intake.go` persists holds and review beside initial state. `TestWorkdayIntake*` covers refusal order, exact expiry, reset, repeated employers, storage errors and skipped requests and applies. `TestWorkdayListSignaturePersistsIndependentlyOfJobContent` checks marker retention. [Evidence and review procedure](reports/companies-release-2.md)

@@ -224,6 +224,12 @@ func TestWorkdayListSignaturePersistsIndependentlyOfJobContent(t *testing.T) {
 			t.Fatalf("pass=%d known=%+v error=%v", i, known, err)
 		}
 	}
+	if err := s.SaveWorkdayIntake(ctx, "", "first"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveWorkdayIntake(ctx, "", "stale"); err == nil {
+		t.Fatal("accepted stale intake")
+	}
 	in.ListExcluded = []string{"internal-role"}
 	if _, err := s.ApplyBoard(ctx, in); err != nil {
 		t.Fatal(err)
@@ -239,6 +245,9 @@ func TestWorkdayListSignaturePersistsIndependentlyOfJobContent(t *testing.T) {
 	excluded, err = s.ListExclusions(ctx, boardID)
 	if err != nil || len(excluded) != 0 {
 		t.Fatalf("cleared exclusions=%v error=%v", excluded, err)
+	}
+	if state, err := s.LoadWorkdayIntake(ctx); err != nil || state != "first" {
+		t.Fatalf("lost intake state=%q err=%v", state, err)
 	}
 }
 

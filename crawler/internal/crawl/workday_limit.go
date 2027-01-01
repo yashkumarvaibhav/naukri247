@@ -2,7 +2,11 @@ package crawl
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -25,6 +29,7 @@ type workdayShare struct {
 	unfinished         bool
 	last               int64
 	slots              int
+	skip               string
 }
 
 func workdayLimit() int {
@@ -71,7 +76,123 @@ func (w *workdayShare) load(ctx context.Context, a Applier, b seed.Board) error 
 	return nil
 }
 
-func workdayShares(ctx context.Context, a Applier, boards []seed.Board) map[seed.Board]*workdayShare {
+func workdayEmployer(b seed.Board) string {
+	if b.Domain != "" {
+		return strings.ToLower(b.Domain)
+	}
+	return strings.ToLower(b.Tenant)
+}
+
+type intakeStore interface {
+	LoadWorkdayIntake(context.Context) (string, error)
+	SaveWorkdayIntake(context.Context, string, string) error
+}
+
+type intakeState struct {
+	Holds  map[string]time.Time
+	Pause  time.Time
+	Streak []string
+}
+
+// Only the serial Workday worker mutates this state, across both passes.
+type workdayIntake struct {
+	intakeState
+	db      intakeStore
+	raw     string
+	now     func() time.Time
+	err     error
+	stopped bool
+}
+
+func (i *workdayIntake) load(ctx context.Context, a Applier) {
+	i.Holds = map[string]time.Time{}
+	if a == nil {
+		return
+	}
+	var ok bool
+	i.db, ok = a.(intakeStore)
+	if !ok {
+		i.err = errors.New("missing Workday intake store")
+		return
+	}
+	i.raw, i.err = i.db.LoadWorkdayIntake(ctx)
+	if i.err != nil || i.raw == "" {
+		return
+	}
+	var state intakeState
+	if json.Unmarshal([]byte(i.raw), &state) != nil || state.Holds == nil || len(state.Streak) > 3 {
+		i.err = errors.New("invalid Workday intake state")
+		return
+	}
+	i.intakeState = state
+}
+
+func (i *workdayIntake) hold(key string, now time.Time) string {
+	switch {
+	case i.err != nil:
+		return "workday_storage"
+	case len(i.Streak) >= 3:
+		return "workday_review"
+	case now.Before(i.Pause):
+		return "workday_pause"
+	case now.Before(i.Holds[key]):
+		return "workday_hold"
+	}
+	return ""
+}
+
+func (i *workdayIntake) record(ctx context.Context, b seed.Board, w *workdayShare, r *boardResult) {
+	if i.stopped || i.err != nil {
+		return
+	}
+	key := workdayEmployer(b)
+	now := i.now()
+	if r.refusal != "" {
+		i.stopped = true
+		r.line += fmt.Sprintf(" employer=%q refusal=%s", b.Company, r.refusal)
+		if r.refusal != "http_403" {
+			i.Pause = now.Add(24 * time.Hour)
+		} else if !w.unfinished {
+			return
+		}
+		if w.unfinished {
+			i.Holds[key] = now.Add(7 * 24 * time.Hour)
+			if !slices.Contains(i.Streak, key) {
+				i.Streak = append(i.Streak, key)
+			}
+		}
+	} else if w.unfinished && r.completeRead && len(i.Streak) > 0 {
+		i.Streak = nil
+	} else {
+		return
+	}
+	if i.db == nil {
+		return
+	}
+	for k, until := range i.Holds {
+		if !now.Before(until) {
+			delete(i.Holds, k)
+		}
+	}
+	data, err := json.Marshal(i.intakeState)
+	if err == nil {
+		saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), saveRunTimeout)
+		defer cancel()
+		err = i.db.SaveWorkdayIntake(saveCtx, i.raw, string(data))
+	}
+	if err != nil {
+		i.err = fmt.Errorf("save Workday intake: %w", err)
+		r.line += " intake_save=failed"
+		return
+	}
+	i.raw = string(data)
+}
+
+func (i *workdayIntake) shares(ctx context.Context, a Applier, boards []seed.Board) map[seed.Board]*workdayShare {
+	if i.now == nil {
+		i.now = time.Now
+	}
+	now := i.now()
 	shares := map[seed.Board]*workdayShare{}
 	type employer struct {
 		sites []*workdayShare
@@ -87,18 +208,34 @@ func workdayShares(ctx context.Context, a Applier, boards []seed.Board) map[seed
 		shares[b] = w
 		w.err = w.load(ctx, a, b)
 		w.classify()
-		if w.err != nil || !w.unfinished {
+	}
+	if len(shares) == 0 {
+		return shares
+	}
+	i.load(ctx, a)
+	// Preserve order inside each group and on every other platform.
+	sort.SliceStable(boards, func(x, y int) bool {
+		a, b := shares[boards[x]], shares[boards[y]]
+		return (a == nil || !a.unfinished) && b != nil && b.unfinished
+	})
+	for _, b := range boards {
+		w := shares[b]
+		if w == nil || w.err != nil || !w.unfinished {
 			continue
 		}
-		key := strings.ToLower(b.Domain)
-		if key == "" {
-			key = b.Tenant
+		key := workdayEmployer(b)
+		w.skip = i.hold(key, now)
+		if w.skip != "" {
+			continue
 		}
 		g := groups[key]
 		if g == nil {
 			g = new(employer)
 			groups[key] = g
 			order = append(order, g)
+		}
+		if slices.Contains(g.sites, w) {
+			continue
 		}
 		g.sites = append(g.sites, w)
 		g.last = max(g.last, w.last)

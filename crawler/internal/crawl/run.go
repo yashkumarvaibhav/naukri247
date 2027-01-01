@@ -104,6 +104,7 @@ type Options struct {
 	VerifyWorkers    int
 	ScheduledCohorts bool
 	workdayShares    map[seed.Board]*workdayShare
+	workdayNow       func() time.Time
 	budget           *detailBudget
 	recheck          *recheckBudget
 	decLog           *decisionLog
@@ -195,6 +196,8 @@ type BoardEffort struct {
 
 type boardResult struct {
 	ok, notModified               bool
+	completeRead                  bool
+	refusal                       string
 	failure                       BoardFailure
 	detailFailure                 BoardFailure
 	truncated                     bool
@@ -420,7 +423,8 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		sum.Platforms[r.board.Platform] = platform
 		recorded = append(recorded, boardRecord(r))
 	}
-	opt.workdayShares = workdayShares(ctx, opt.Applier, boards)
+	intake := workdayIntake{now: opt.workdayNow}
+	opt.workdayShares = intake.shares(ctx, opt.Applier, boards)
 	var lateBoards []seed.Board
 	for r := range runBoardPass(boards, func(b seed.Board, wait func()) boardOutcome {
 		opt := opt
@@ -431,7 +435,19 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 				line:    fmt.Sprintf("%s status=stopped", boardLabel(b)),
 			}}
 		}
-		return boardOutcome{board: b, boardResult: crawlOne(ctx, opt, b, enc)}
+		w := opt.workdayShares[b]
+		if w != nil && w.unfinished && (w.skip != "" || intake.err != nil) {
+			reason := w.skip
+			if intake.err != nil {
+				reason = "workday_storage"
+			}
+			return boardOutcome{board: b, boardResult: failedResult(b, "skipped", reason)}
+		}
+		result := crawlOne(ctx, opt, b, enc)
+		if w != nil {
+			intake.record(ctx, b, w, &result)
+		}
+		return boardOutcome{board: b, boardResult: result}
 	}) {
 		if r.stopped {
 			sum.Partial = true
@@ -481,7 +497,13 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 			if !opt.Client.WaitForLateRetry(attemptCtx, first.retryAt) || stopNow() || attemptCtx.Err() != nil {
 				return boardOutcome{board: b, boardResult: first}
 			}
+			if w := opt.workdayShares[b]; w != nil && w.unfinished && intake.err != nil {
+				return boardOutcome{board: b, boardResult: first}
+			}
 			result := crawlOne(attemptCtx, opt, b, enc)
+			if w := opt.workdayShares[b]; w != nil {
+				intake.record(ctx, b, w, &result)
+			}
 			// A shared robots result can settle a board without a wire request of its own.
 			lateAttempted := first.retryRobots != "" || result.requests > 0
 			result.requests += first.requests
@@ -561,9 +583,9 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		if err := opt.Applier.SaveRun(saveCtx, record); err != nil {
 			err = fmt.Errorf("save crawl run: %w", err)
 			fmt.Fprintln(opt.Out, err)
-			return sum, errors.Join(err, sweepErr)
+			return sum, errors.Join(err, sweepErr, intake.err)
 		}
-		return sum, sweepErr
+		return sum, errors.Join(sweepErr, intake.err)
 	}
 	return sum, nil
 }
@@ -1887,6 +1909,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	detailFailure, note := cardDetailReport(b, res.DetailStop)
 	return boardResult{
 		detailFailure: detailFailure,
+		completeRead:  wd && !res.Truncated && len(waiting) == 0,
 		ok:            true, truncated: res.Truncated, name: label,
 		listedTotal: res.ListedTotal,
 		emptyList:   !res.Truncated && len(res.Postings) == 0 && len(res.PresentIDs) == 0 && (res.ListedTotal == nil || *res.ListedTotal == 0),
@@ -1959,6 +1982,17 @@ func failAttempt(ctx context.Context, opt Options, boardID int64, b seed.Board, 
 		}
 	}
 	result := failedResult(b, status, failureReason(status))
+	var challenge *httpclient.ChallengeError
+	if b.Platform == platform.Workday && errors.As(err, &challenge) {
+		switch {
+		case challenge.Status == 429:
+			result.refusal = "http_429"
+		case challenge.Status == 403 && !challenge.BotPage:
+			result.refusal = "http_403"
+		default:
+			result.refusal = "bot_page"
+		}
+	}
 	var robots *httpclient.RobotsFailure
 	if errors.As(err, &robots) {
 		result.line += " robots_failure=" + robots.Category()
