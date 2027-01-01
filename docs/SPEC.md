@@ -507,12 +507,11 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   duplicates and links keep the full text. On partial or incremental reads,
   existing descriptions are kept if the candidate only adds a line-aligned
   prefix over the stored body. See [shared start report](reports/clean-start-shared.md).
-  **Description display (CR-7, EX-A5, rules 12).** At compression, clean stray marks and exact
-  adjacent repeated passages, bounded career page controls and empty SuccessFactors requirements tails.
-  Check each career cut and partial prefix for applicant instructions. Keep uncertain forms
-  and independent sections. Restore HTML spaces only in verified fresh
-  fragments, including composed descriptions. Preserve ambiguous text
-  and all decision inputs. See [text cleaning](reports/text-clean-2.md).
+  **Description display (CR-7, EX-A5, rules 12).** After existing career cuts and cache
+  decisions, repair stray characters, remove empty trailing SuccessFactors requirements
+  and collapse adjacent exact copies of whole passages of at least 70 characters within
+  one section. Preserve headings. On fresh reads restore spaces at verified structural
+  HTML boundaries. See [text cleaning](reports/text-clean-2.md).
   **Missing JSON descriptions (CR-1, CR-2, CR-3, CR-6, CR-7, CR-8, CR-9).**
   Choose the list and identify each vacancy before recovering text. Keep a nonempty
   body. Otherwise consider one unambiguous text in a description object or a
