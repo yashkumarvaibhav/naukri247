@@ -2,7 +2,7 @@
 
 ## Progress
 
-Base 8096240a. Classified 887 supplied rows before design. The first focused Go test failed on undefined WidePlace. The standalone reader uses the same decision as the store. CI and page measurements pending.
+Base 8096240a. Classified 887 supplied rows before design. The first focused Go test failed on undefined WidePlace. The standalone reader uses the same decision as the store. All three workflows passed on code 671de0cabb320f8cc44eca17a155bcdbadf9c7ba. The report-only commit records the evidence below.
 
 505a3cc24a6d703d139c7b6e21f2f559ce6401bb, crawler run 53184010732, lint 164693967818 failed gosec G703 at cmd/naukri247-wide/main.go:21 (os.Open of command argument). Read stdin and detect gzip by header.
 
@@ -73,3 +73,27 @@ Laptop — `cd crawler && go test ./internal/filter -run '^TestWidePlaces$'`, th
 6a697784443b5bc341ec07628892b15498029728, API 53186126448. Core 164702667229, broadReadyPublicationBudget, ConfirmationProbe.select:58 attempted to drop 059 columns when reconstructing the 040 view. Preserved both columns. Connected browser jobs 164702666996, 164702667220, 164702667256 and 164702667267 failed. Logs for prod mobile and dev desktop showed a strict selector matching both company and location. Scoped to the metadata after the heading. Web 53186126490 passed.
 
 6a697784443b5bc341ec07628892b15498029728 crawler 53186126345 store-2 164700801783 and 812082c19ff47d0b5976a4063eff7fe2805d8f20 crawler 53187901049 store-2 164706298923. TestPublishedJobFacts:117 expected the previous column list. TestSharedPreviewCutover:66 and TestSharedPreviewEqualEdits:12 compared pre-059 records with added null fields. Updated the exact public column list and excluded only null additions in the predecessor comparisons. 812082c1 API 53187901037 and web 53187901068 passed.
+
+## Final verification
+
+The [crawler](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53195555821), [API](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53195555866) and [web](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53195555815) workflows all returned success for 671de0cabb320f8cc44eca17a155bcdbadf9c7ba. Used `gh run watch <run-id> --interval 60 --exit-status` and verified the head SHA on all three. The single local alias check `cd crawler && go test ./internal/filter -run '^TestJudgeCityAliases$'` also passed.
+
+The [web browser artifact](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53195555815/artifacts/18422814586) contains all six PNG names, wide-card, wide-page and wide-panel with mobile-360 and desktop-1280 suffixes. The standalone web run uses synthetic Coral Finch data and the production rendering functions. Connected mobile and desktop checks use the seeded API, check the pending state before the network response, then check the finished panel and full page. Saved catalog and saved/applied tracker checks passed. Verified artifact filenames, without a manual visual review.
+
+### One unfiltered prepared page
+
+[Store job](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53195555821/job/164730730824), TestBrowseSpeed, disposable 41,853-job fixture. The two EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) calls compare the old page projection and the same query with place_line on the same migrated database. This isolates the cost of adding the field. It is not a production timing comparison.
+
+| Plan node | Rows before / after | Shared hits before / after | Shared reads before / after |
+|---|---:|---:|---:|
+| Aggregate | 1 / 1 | 13,700 / 13,700 | 0 / 0 |
+| Subquery Scan | 21 / 21 | 13,700 / 13,700 | 0 / 0 |
+| Sort | 21 / 21 | 13,700 / 13,700 | 0 / 0 |
+| Hash Join | 26,308 / 26,308 | 3,100 / 3,100 | 0 / 0 |
+| Seq Scan on browse_order | 26,308 / 26,308 | 1,528 / 1,528 | 0 / 0 |
+
+Counts are inclusive by node. The window is 20 cards plus lookahead. The 057 unfiltered measurement was 105.53 ms with 1,125 jobs_pkey probes. No additional list statement. The comparison checks ordinary versus prepared pages and full ordering. TestWideRefresh separately checks successive changes from India to Ernakulam to Gujarat, search IDs, original grouping inputs and prepared city equality. TestBrowseSpeedRollback, TestPublishedJobFacts and TestSharedPreviewCutover passed.
+
+### Remaining limits
+
+No hidden-half data, production migration, live backfill or release was attempted. Production totals and latency remain unmeasured. An expired tracker snapshot with no original location and no remaining published record cannot recover a label. Unknown or ambiguous sites, mixed modes without geography and the foreign records above retain the fallback. Regional labels never expand eligibility.
