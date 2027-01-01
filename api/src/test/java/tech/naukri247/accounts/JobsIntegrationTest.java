@@ -1481,6 +1481,58 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
+  void failedOpeningReadKeepsSnapshotAndArguments() throws Exception {
+    var plain = new Jobs(a, dataSource, reader);
+    var query = Jobs.query("Quartz 50%_!", "software_it", null, null, null, null, null, null, null);
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement();
+        var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      String original;
+      try (var rs = s.executeQuery("SELECT pg_get_viewdef('jobs.published_openings'::regclass)")) {
+        assertTrue(rs.next());
+        original = rs.getString(1);
+      }
+      try {
+        seedBrowse(c, 30);
+        s.executeUpdate("UPDATE jobs.jobs SET title='Quartz 500X!' WHERE id=300030");
+        for (var service : List.of(plain, jobs)) {
+          matchingRead.configureReady(service == plain ? "on" : "off");
+          s.execute("SELECT jobs.prepare_browse()");
+          s.executeUpdate("UPDATE jobs.jobs SET title='Quartz 50%_!' WHERE id IN (300010,300020)");
+          assertEquals(1, service.list(userId, query).total());
+          s.execute(
+              """
+              CREATE OR REPLACE VIEW jobs.published_openings AS
+              SELECT 1::bigint AS group_id,ARRAY[1::bigint/(id-id)] AS members
+              FROM jobs.jobs WHERE id=300010
+              """);
+          try (var gate = SqlGate.after("attrelid=to_regclass('jobs.published_openings')");
+              var attempts = SqlGate.counter("AS family,unnest(members)")) {
+            var result = pool.submit(() -> service.list(userId, query));
+            gate.await(result);
+            s.executeUpdate("UPDATE jobs.jobs SET title='Later' WHERE id=300010");
+            gate.open();
+            var page = result.get();
+            assertEquals(2, page.total());
+            assertEquals(2, page.openingTotal());
+            assertEquals(1, attempts.seen());
+          } finally {
+            s.execute("CREATE OR REPLACE VIEW jobs.published_openings AS " + original);
+          }
+          assertEquals(1, service.list(userId, query).openingTotal());
+          s.executeUpdate("UPDATE jobs.jobs SET title='Quartz 50%_!' WHERE id=300010");
+          assertEquals(1, service.list(userId, query).total());
+          assertEquals(2, service.list(userId, query).openingTotal());
+          s.executeUpdate("UPDATE jobs.jobs SET title='Reset' WHERE id=300010");
+        }
+      } finally {
+        matchingRead.configureReady("off");
+        clearBrowse(c);
+      }
+    }
+  }
+
+  @Test
   void browseRechecksGroupsDuringWritesWithoutRefresh() throws Exception {
     try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
         var s = c.createStatement();

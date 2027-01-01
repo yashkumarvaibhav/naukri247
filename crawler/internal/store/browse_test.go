@@ -1,7 +1,9 @@
 package store
 
 import (
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -227,5 +229,94 @@ func TestBrowseTruncateDuringSnapshot(t *testing.T) {
 		(SELECT count(*) FROM jobs.published_browse_order)`).Scan(&complete, &ordinary, &prepared)
 	if err != nil || ordinary != 3 || (complete && ordinary != prepared) {
 		t.Fatalf("after truncate: complete=%v ordinary=%d prepared=%d err=%v", complete, ordinary, prepared, err)
+	}
+}
+
+func TestBrowseCandidateDamage(t *testing.T) {
+	s := testStore(t)
+	vectorBoard(t, s, 2)
+	cutoverExec(t, s, `
+		UPDATE jobs.jobs SET title='One opening',description='body',
+			description_hash=sha256('body'::bytea),locations=ARRAY['Delhi'];
+		SELECT jobs.prepare_browse()`)
+	const pair = "SELECT count(*)=1 FROM jobs.published_browse_openings WHERE members @> ARRAY[1,2]::bigint[]"
+	requireWriterState(t, s, pair)
+	requireWriterState(t, s, "SELECT NOT EXISTS (SELECT FROM jobs.browse_dirty)")
+	cutoverExec(t, s, "UPDATE jobs.browse_state SET candidates='[]'")
+	requireWriterState(t, s, pair)
+	cutoverExec(t, s, "SELECT jobs.prepare_browse()")
+	requireWriterState(t, s, "SELECT complete FROM jobs.published_browse_status")
+	requireWriterState(t, s, pair)
+	cutoverExec(t, s, "UPDATE jobs.jobs SET title='Split' WHERE id=1")
+	requireWriterState(t, s, "SELECT NOT EXISTS (SELECT FROM jobs.published_browse_openings)")
+	cutoverExec(t, s, "UPDATE jobs.jobs SET title='One opening' WHERE id=1")
+	requireWriterState(t, s, pair)
+}
+
+func TestBrowseMaintenanceDuringFill(t *testing.T) {
+	for _, damage := range []string{
+		"DELETE FROM jobs.browse_dirty WHERE id=1",
+		"UPDATE jobs.browse_order SET title='Damaged' WHERE id=2",
+	} {
+		for _, rollback := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/rollback=%t", damage, rollback), func(t *testing.T) {
+				s := testStore(t)
+				ctx := t.Context()
+				vectorBoard(t, s, 3)
+				cutoverExec(t, s, "SELECT jobs.prepare_browse()")
+				a, err := s.pool.Begin(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = a.Rollback(ctx) }()
+				if _, err := a.Exec(ctx, "SELECT jobs.prepare_browse()"); err != nil {
+					t.Fatal(err)
+				}
+				cutoverExec(t, s, `SET LOCAL lock_timeout='1s';
+					INSERT INTO jobs.job_moderation(job_id,hidden,reason) VALUES(1,true,'moderation')`)
+				b, err := s.pool.Begin(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				pid := b.Conn().PgConn().PID()
+				done := make(chan error, 1)
+				go func() {
+					_, err := b.Exec(ctx, damage)
+					if err == nil && !rollback {
+						err = b.Commit(ctx)
+					} else {
+						_ = b.Rollback(ctx)
+					}
+					done <- err
+				}()
+				var waiting bool
+				for range 200 {
+					err = a.QueryRow(ctx, "SELECT pg_backend_pid()=ANY(pg_blocking_pids($1))", pid).Scan(&waiting)
+					if err != nil || waiting {
+						break
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+				if err != nil || !waiting {
+					t.Fatalf("maintenance did not wait: %v", err)
+				}
+				cutoverExec(t, s, "SET LOCAL lock_timeout='1s'; UPDATE jobs.jobs SET title='Late' WHERE id=3")
+				if err := a.Commit(ctx); err != nil {
+					t.Fatal(err)
+				}
+				if err := <-done; err != nil {
+					t.Fatal(err)
+				}
+				if rollback {
+					checkBrowseIDs(t, s)
+				} else {
+					requireWriterState(t, s, "SELECT NOT complete FROM jobs.published_browse_status")
+				}
+				cutoverExec(t, s, "SELECT jobs.prepare_browse()")
+				checkBrowseIDs(t, s)
+				requireWriterState(t, s, `SELECT count(*)=2 AND bool_and(title<>'Damaged')
+					AND bool_or(id=3 AND title='Late') FROM jobs.published_browse_order`)
+			})
+		}
 	}
 }
