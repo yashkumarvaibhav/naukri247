@@ -631,7 +631,6 @@ func jobLinks(body []byte, raw string) listing {
 		var locs []string
 		var entry string
 		var fromSlug, closed bool
-		var closingText string
 		if c.heading != nil {
 			if c.link == "" {
 				l.partial = true
@@ -645,7 +644,6 @@ func jobLinks(body []byte, raw string) listing {
 			info, entry = c.info, visible(c.root)
 			fromSlug = guessed || listed.title == "" || cardTitleKey(listed.title) != cardTitleKey(info.title)
 			local := sections(c.root, false, nil)[0]
-			closingText = local.body.String()
 			closed = local.dates.Closed || cardClosed(local.body.String())
 			locs = sectionLocations(local.body.String(), local.place, info.place)
 		} else {
@@ -670,7 +668,7 @@ func jobLinks(body []byte, raw string) listing {
 			SourceJobID:   id,
 			Experience:    info.exp,
 			ListSignature: decisionSignature(link, info.title, strings.Join(locs, ";"), entry),
-			ClosingText:   closingText,
+			ClosingText:   entry,
 		}
 		if c.root != nil {
 			p.CareerDates(c.root)

@@ -4,7 +4,7 @@ import "regexp"
 
 var (
 	jobStatus   = regexp.MustCompile(`(?im)^[ \t]*(?:position closed|applications (?:are now )?closed|this (?:position|role|job) is closed|no longer accepting applications|this position has been filled)[.!]?[ \t]*$`)
-	shortStatus = regexp.MustCompile(`(?im)(?:^|[·•|])[ \t]*([^\n·•|]+?)[ \t\n]+closed[ \t]*$`)
+	shortStatus = regexp.MustCompile(`(?im)(?:^|[·•|])[ \t]*(?:(?:location|job type):[ \t]*)?([^\n·•|]+?)[ \t\n]+closed[ \t]*$`)
 	cardType    = regexp.MustCompile(`(?i)^(?:full[ -]time|part[ -]time|internship|contract)$`)
 )
 
