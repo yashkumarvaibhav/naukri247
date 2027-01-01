@@ -1254,8 +1254,14 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Exclude preferred and nice-to-have sections, company and team history, mentor and founder
   claims, award streaks, benefits, contracts, bonds, notice periods and relative time windows.
   Description months require experience wording. Reject minima of 25 years or more across
-  all sources. A parseable Keka or Zoho structured experience field takes
-  precedence over description text and is retained for re-extraction. Explicit
+  all sources. Retain a parsed employer experience field for replay. It wins unless the existing
+  reader selects a clear, required whole-job description statement with known, conflict-free
+  bounds strictly disjoint from the field. Compare inclusively in months with open ends.
+  Require an experience header or broad career or role requirement. Keep the field for
+  specialties, leadership alone, optional or non-applicant durations, competing overall
+  years in the title or body, different locations or levels with their own ranges, or a
+  header overlapping the field. Derive seniority, eligibility and selected requirements
+  from the winner. Store both values and the reason `text over site field` on override. Explicit
   JD eligibility for freshers, new grads, entry-level applicants, or an internship may use the 0–1 filter
   bucket with `details.employer_early_career_cue` (D-083). Conflicting eligibility cues leave the inferred
   range empty. A calibrated title cohort may add a separate `Naukri24x7 suggested` range to extraction

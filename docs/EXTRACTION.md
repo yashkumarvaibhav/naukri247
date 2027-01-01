@@ -229,7 +229,9 @@ To refresh the list from our own public job texts, follow these steps.
 - New extractions mark explicit numeric experience with `employer_numeric_experience: true`. The `exp_months_min`
   and `exp_months_max` facts store the stated month bounds, including zero. Open bounds omit the unstated side.
   The year buckets used for filtering and eligibility stay as before.
-- **Experience reading v6 (EX-10, EX-15, EX-19).** A parseable structured employer field wins.
+- **Experience reading v6 (EX-10, EX-15, EX-19).** A parsed employer field wins subject to the CR-6 disjoint whole-job exception.
+  Keep the raw field in `structured_experience` and the selected text bounds in the ordinary
+  experience facts. Record `experience_override` only while text wins over a parsed field.
   Bind degree names on either side of the duration (including bracketed BE, B.Tech and BS).
   Choose the bachelor path when degrees carry different amounts. When a master’s or doctorate
   gives a discount on the ordinary path, keep the ordinary band. In the absence of either,

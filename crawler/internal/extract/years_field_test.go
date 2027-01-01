@@ -8,6 +8,7 @@ import (
 func TestWholeJobOverField(t *testing.T) {
 	for _, tc := range []struct{ field, text string }{
 		{"2-4", "Experience: 6-8 years"},
+		{"2-4", "Experience:\n6-8 years"},
 		{"2-4", "6+ years of total experience, including 2 years with Java"},
 		{"2-4", "6+ years of professional experience"},
 		{"2-4", "6+ years of industry experience"},
@@ -44,6 +45,9 @@ func TestKeepSiteYears(t *testing.T) {
 		"6 years of experience leading people", "6 years of professional experience preferred",
 		"Nice to have: 6 years of industry experience", "Typically 6 years of experience",
 		"Our company has 6 years of experience", "6 years of education", "Contract duration: 6 years", "Notice period: 6 months",
+		"About us\n• 9 years of industry experience\n• 500 employees",
+		"Redis experience: 7 years", "Experience: 8 years with Kubernetes",
+		"Experience: 8 years. Experience: 3", "Experience: 6–8+ years",
 		"Other openings: Designer - Experience: 6-9 years",
 		"Experience: 6-9 years. Total experience: 7-8 years",
 		"Level I: 6 years. Level II: 9 years of professional experience",
@@ -57,6 +61,7 @@ func TestKeepSiteYears(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct{ title, field, body string }{
+		{"Engineering Intern", "0-1", "Our milestones\n• 8 years of industry experience"},
 		{"Engineer 5-8 years", "2-4", "Experience: 6-8 years"},
 		{"Engineer 6+ years", "2-4", "Build systems"},
 		{"Engineer", "2+", "Experience: 6+ years"},
