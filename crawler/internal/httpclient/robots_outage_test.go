@@ -130,3 +130,27 @@ func TestTenantCooldown(t *testing.T) {
 		})
 	}
 }
+
+func TestRobotsLate503SingleAttempt(t *testing.T) {
+	c := New(Options{HostRPS: 1000, MaxRetries: 3, Sleep: func(context.Context, time.Duration) error { return nil }})
+	calls := 0
+	c.http.Transport = fakeWires(c, func(req *http.Request) (*http.Response, error) {
+		if req.URL.Path == "/jobs" {
+			return &http.Response{StatusCode: 200, Body: http.NoBody}, nil
+		}
+		calls++
+		code := 503
+		if calls == 1 {
+			code = 502
+		}
+		return &http.Response{StatusCode: code, Body: http.NoBody}, nil
+	})
+	const target = "https://board.invalid/jobs"
+	if _, err := c.Get(context.Background(), target, nil); !errors.Is(err, ErrRobotsUnavailable) {
+		t.Fatal(err)
+	}
+	c.RecheckLateRobots()
+	if _, err := c.Get(context.Background(), target, nil); err != nil || calls != 2 {
+		t.Fatalf("robots=%d err=%v", calls, err)
+	}
+}
