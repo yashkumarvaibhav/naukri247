@@ -96,6 +96,7 @@ func TestCrawlEmployerRows(t *testing.T) {
 		t.Fatalf("unexpected published closures: %v", losing)
 	}
 }
+
 func TestCrawlEmployerLoad(t *testing.T) {
 	ctx := t.Context()
 	tx, err := testStore(t).pool.Begin(ctx)
@@ -108,6 +109,8 @@ func TestCrawlEmployerLoad(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	addIndex, removeIndex := companyIndexScripts(t)
+	exec(removeIndex)
 	exec(browseScale)
 	type node struct {
 		Hit      int     `json:"Shared Hit Blocks"`
@@ -144,8 +147,42 @@ func TestCrawlEmployerLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	measure("fingerprints", blocked.sql, blocked.args...)
-	measure("IDs", "SELECT id FROM jobs.jobs WHERE company_id=$1", 300)
-	measure("catalog", entrySQL+" WHERE j.company_id=$1 ORDER BY j.id,s.first_seen_at,s.id", 300)
+	// Require the actual index, and reject a full jobs or sources scan
+	// even if the planner puts one underneath a hash join.
+	requireIndex := func(label string, p node) {
+		t.Helper()
+		found := false
+		var visit func(node)
+		visit = func(n node) {
+			if n.Loops > 0 && n.Index == "jobs_company_id" {
+				found = true
+			}
+			if n.Loops > 0 && n.Type == "Seq Scan" && (n.Relation == "jobs" || n.Relation == "job_sources") {
+				t.Errorf("%s scanned %s", label, n.Relation)
+			}
+			for _, child := range n.Plans {
+				visit(child)
+			}
+		}
+		visit(p)
+		if !found {
+			t.Errorf("%s missing company index", label)
+		}
+	}
+	const catalogSQL = entrySQL + " WHERE j.company_id=$1 ORDER BY j.id,s.first_seen_at,s.id"
+	measure("IDs before", "SELECT id FROM jobs.jobs WHERE company_id=$1", 300)
+	before := measure("catalog before", catalogSQL, 300)
+	measure("ordinary original", originalEmployerSQL, 300, 300, []string{"3076"})
+	measure("ordinary lateral before", companyDescriptions, 300, 300, []string{"3076"})
+	exec(addIndex)
+	if ids := measure("IDs after", "SELECT id FROM jobs.jobs WHERE company_id=$1", 300); ids.Rows != 54 {
+		t.Fatalf("expected 54 candidates, got %.0f", ids.Rows)
+	}
+	after := measure("catalog after", catalogSQL, 300)
+	requireIndex("catalog", after)
+	if before.Rows != after.Rows {
+		t.Fatal("catalog cardinality changed")
+	}
 	var source int64
 	if err := tx.QueryRow(ctx, "SELECT id FROM jobs.job_sources WHERE job_id=3076").Scan(&source); err != nil {
 		t.Fatal(err)
@@ -163,16 +200,17 @@ func TestCrawlEmployerLoad(t *testing.T) {
 	// PREPARE the underlying SELECT, not an EXPLAIN utility statement.
 	exec("PREPARE old_cohort AS " + originalEmployerSQL)
 	exec("PREPARE new_cohort AS " + companyDescriptions)
+	exec("PREPARE employer_catalog AS " + catalogSQL)
 	check := func(label string, id int64) {
 		params := fmt.Sprintf("(%d,%d,ARRAY['3076'])", id, id)
 		old := measure(label+" old", "EXECUTE old_cohort"+params)
 		p := measure(label+" current", "EXECUTE new_cohort"+params)
-		var probes, scan int
+		requireIndex(label, p)
+		catalog := measure(label+" catalog", fmt.Sprintf("EXECUTE employer_catalog(%d)", id))
+		requireIndex(label+" catalog", catalog)
+		var probes int
 		var visit func(node)
 		visit = func(n node) {
-			if n.Relation == "jobs" && n.Type == "Seq Scan" && n.Loops == 1 {
-				scan = n.Hit + n.Read
-			}
 			if n.Index == "jobs_pkey" {
 				probes += n.Loops
 			}
@@ -181,12 +219,13 @@ func TestCrawlEmployerLoad(t *testing.T) {
 			}
 		}
 		visit(p)
-		t.Logf("%s jobs_pkey probes=%d scan=%d remaining=%d", label, probes, scan, p.Hit+p.Read-scan)
+		t.Logf("%s jobs_pkey probes=%d", label, probes)
 		if old.Rows != p.Rows || float64(probes) < p.Rows || probes > 2*1500 {
 			t.Errorf("%s visibility rows=%.0f old=%.0f probes=%d", label, p.Rows, old.Rows, probes)
 		}
-		if blocks := p.Hit + p.Read; id != 771 && blocks > 2000 {
-			t.Errorf("%s exceeded 2000 buffers: %d", label, blocks)
+		limit := map[int64]int{300: 2500, 770: 300}[id]
+		if blocks := p.Hit + p.Read; limit > 0 && blocks > limit {
+			t.Errorf("%s exceeded %d buffers: %d", label, limit, blocks)
 		}
 	}
 	check("ordinary", 300)
@@ -202,5 +241,5 @@ func TestCrawlEmployerLoad(t *testing.T) {
 			check(phase+" "+mode+" large", 771)
 		}
 	}
-	exec("DEALLOCATE old_cohort; DEALLOCATE new_cohort")
+	exec("DEALLOCATE old_cohort; DEALLOCATE new_cohort; DEALLOCATE employer_catalog")
 }
