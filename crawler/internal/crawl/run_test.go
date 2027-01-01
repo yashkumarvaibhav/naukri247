@@ -1555,15 +1555,14 @@ type robotsRetrySource struct{ url string }
 func (robotsRetrySource) Fetch(context.Context, *httpclient.Client, platform.Board) (platform.Result, error) {
 	p := platform.Posting{SourceJobID: "one", Title: "Software Engineer", Locations: []platform.Location{{Text: "Bengaluru, India"}}, DescriptionPlain: "Build Go APIs."}
 	q := p
-	p.NeedsDetail, q.SourceJobID, q.NeedsDetail = true, "two", true
+	// A title rejection stages a decision immediately, before the second
+	// posting interrupts the loop and prevents batch classification.
+	p.Title = "Sales Manager"
+	q.SourceJobID, q.NeedsDetail = "two", true
 	return platform.Result{Postings: []platform.Posting{p, q}}, nil
 }
 
-func (s robotsRetrySource) Detail(ctx context.Context, c *httpclient.Client, _ platform.Board, p *platform.Posting) error {
-	if p.SourceJobID == "one" {
-		// A successful first detail stages a decision before robots interrupts the second.
-		return nil
-	}
+func (s robotsRetrySource) Detail(ctx context.Context, c *httpclient.Client, _ platform.Board, _ *platform.Posting) error {
 	_, err := c.Get(ctx, s.url, nil)
 	return err
 }
