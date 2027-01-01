@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 )
@@ -90,7 +91,8 @@ func refreshWide(ctx context.Context, tx pgx.Tx, board int64, last *int64, count
 		if err != nil {
 			return err
 		}
-		batch.Queue(`WITH changed AS (UPDATE jobs.jobs SET locations=$2,place_line=nullif($3,''),wide_city=nullif($4,'')
+		batch.Queue(`WITH changed AS (UPDATE jobs.jobs SET locations=$2,place_line=nullif($3,''),wide_city=nullif($4,''),
+ details=CASE WHEN $4='' THEN details-'city_source' ELSE details || '{"city_source":"text"}'::jsonb END
  WHERE id=$1 RETURNING id) UPDATE jobs.job_search SET city_ids=$5 WHERE job_id IN(SELECT id FROM changed)`, c.id, names, c.line, c.city, ids)
 	}
 	if batch.Len() == 0 {

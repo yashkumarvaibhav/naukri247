@@ -7,10 +7,10 @@ import (
 )
 
 var (
-	wideField  = regexp.MustCompile(`(?im)^[ \t•*-]*(?:(?:job|work) +)?location(?: of work)?[ \t]*[:–-][ \t]*([^\r\n]{1,160})$`)
+	wideField  = regexp.MustCompile(`(?im)^[ \t•*-]*(?:(?:(?:job|work) +)?location(?: of work)?|place of work|work mode)[ \t]*[:–-][ \t]*([^\r\n]{1,160})\r?$`)
 	officeDay  = regexp.MustCompile(`(?i)\b(?:hybrid|office days?|days? (?:a week |per week )?(?:at|in|from) (?:the )?office|work from office|wfo|on-?site)\b`)
 	wideSep    = regexp.MustCompile(`[^\pL\pN]+`)
-	wideNoise  = regexp.MustCompile(`\b(?:office|interview|headquarters|address|road|street|ltd|limited|pvt|technologies|software|solutions|services|bus|labs|except|excluding|not|outside)\b`)
+	wideNoise  = regexp.MustCompile(`\b(?:office|interview|headquarters|address|road|street|ltd|limited|pvt|technologies|software|solutions|services|bus|labs|abroad|willing|ready|relocate|except|excluding|not|outside)\b`)
 	wideStates = strings.Split("Andhra Pradesh|Arunachal Pradesh|Assam|Bihar|Chhattisgarh|Goa|Gujarat|Haryana|Himachal Pradesh|Jharkhand|Karnataka|Kerala|Madhya Pradesh|Maharashtra|Manipur|Meghalaya|Mizoram|Nagaland|Odisha|Punjab|Rajasthan|Sikkim|Tamil Nadu|Telangana|Tripura|Uttar Pradesh|Uttarakhand|West Bengal|Jammu and Kashmir|Ladakh", "|")
 )
 
@@ -51,7 +51,7 @@ func (a *area) read(field string) {
 	var states []string
 	for _, state := range wideStates {
 		key := " " + strings.ToLower(state) + " "
-		if strings.Contains(rest, key) {
+		for strings.Contains(rest, key) {
 			states = append(states, state)
 			rest = strings.ReplaceAll(rest, key, " ")
 		}
@@ -62,7 +62,7 @@ func (a *area) read(field string) {
 		}
 	}
 	rest = strings.TrimSpace(rest)
-	if rest == "" || india || len(states) > 0 && strings.Contains(field, ",") {
+	if rest == "" || exactCity(rest) != "" || len(states) > 0 && strings.HasPrefix(strings.ToLower(field), rest+",") {
 		for _, state := range states {
 			a.states = appendUniq(a.states, state)
 		}
@@ -104,7 +104,19 @@ func WidePlace(raw []string, body, mode string) (string, string) {
 	if !a.india && !a.global && !a.apac && len(a.states)+len(a.cities) == 0 && !a.remote && strings.TrimSpace(strings.Join(raw, "")) != "" {
 		return "", ""
 	}
+	// End at another vacancy and discard company and interview metadata.
+	if cut := otherJobs.FindStringIndex(strings.ToLower(body)); cut != nil {
+		body = body[:cut[0]]
+	}
 	fields := wideField.FindAllStringSubmatch(body, 3)
+	if len(fields) > 0 {
+		prefix, _, _ := strings.Cut(body, fields[0][0])
+		lines := strings.Split(strings.ToLower(strings.TrimSpace(prefix)), "\n")
+		prev := strings.TrimSpace(lines[len(lines)-1])
+		if companyFact.MatchString(prev) || companyIntro.MatchString(prev) || strings.HasPrefix(prev, "interview") || strings.HasPrefix(prev, "office address") {
+			fields = nil
+		}
+	}
 	// Repeated headings must agree. A second field can qualify the same
 	// district (for example, a port followed by the district).
 	if len(fields) == 2 {
@@ -118,7 +130,7 @@ func WidePlace(raw []string, body, mode string) (string, string) {
 		a.read(fields[0][1])
 	}
 	remote := a.remote && !a.mixed && mode != "hybrid" && mode != "onsite" && !officeDay.MatchString(body)
-	if len(a.cities) == 1 && !a.remote && !a.across {
+	if len(a.cities) == 1 && !a.remote && !a.across && mode != "remote" {
 		return "", a.cities[0]
 	}
 	switch {

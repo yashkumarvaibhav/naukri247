@@ -24,6 +24,16 @@ func TestWidePlaces(t *testing.T) {
 		{"Head Office Pune, India", "", "", ""},
 		{"", "Interview location: Pune\nHead office: Bengaluru", "", ""},
 		{"", "Job Location: Gujarat", "Gujarat, India", ""},
+		{"", "Other jobs\nJob Location: Pune", "", ""},
+		{"", "Interview details\nLocation: Pune", "", ""},
+		{"", "Work mode: Work from home", "Remote", ""},
+		{"", "Location: Ready to work in India or abroad", "", ""},
+		{"", "Location: Pune\nLocation: Kerala", "", ""},
+		{"London, United Kingdom", "Location: India", "", ""},
+		{"Remote - APAC Singapore", "", "", ""},
+		{"US | Remote India India", "", "Remote, India", ""},
+		{"Gujarat Engineering, India", "", "India", ""},
+		{"India", "Location: Remote\nWork from office on Mondays", "India", ""},
 		{"", "", "", ""},
 	} {
 		line, city := WidePlace([]string{c.raw}, c.body, "")

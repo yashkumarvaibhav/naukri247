@@ -15,17 +15,10 @@ import (
 )
 
 func main() {
-	if len(os.Args) != 2 {
-		log.Fatal("usage: naukri247-wide jobs.jsonl[.gz]")
-	}
-	f, err := os.Open(os.Args[1])
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer f.Close()
-	var r io.Reader = f
-	if strings.HasSuffix(os.Args[1], ".gz") {
-		z, err := gzip.NewReader(f)
+	input := bufio.NewReader(os.Stdin)
+	var r io.Reader = input
+	if magic, _ := input.Peek(2); string(magic) == "\x1f\x8b" {
+		z, err := gzip.NewReader(input)
 		if err != nil {
 			log.Fatal(err)
 		}

@@ -54,7 +54,10 @@ final class Tracker {
           + " AND entry.user_id=?";
   private static final String SUMMARY =
       """
-      SELECT entry.id, CAST(entry.job_id AS text) AS "jobId", status, title, company, location,
+      SELECT entry.id, CAST(entry.job_id AS text) AS "jobId", status, title, company,
+             COALESCE(NULLIF(entry.location,''),
+               (SELECT COALESCE(NULLIF(array_to_string(j.locations, ', '), ''),j.place_line)
+                FROM jobs.published_jobs j WHERE j.id=entry.job_id LIMIT 1),'') AS location,
              to_char(COALESCE(entry.applied_on, applied.recorded_on), 'YYYY-MM-DD') AS "appliedOn",
              next_step AS "nextStep", to_char(next_step_on, 'YYYY-MM-DD') AS "nextStepOn",
              to_char(closure.closed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "closedOn",
