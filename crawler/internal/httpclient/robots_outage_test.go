@@ -64,6 +64,14 @@ func TestRobotsPageEvidence(t *testing.T) {
 	}{
 		{"<html><title>Home</title></html>", false},
 		{"not a rule", false},
+		{`<TITLE data-rh="true"> Home </TITLE><script src="/app.js"></script>`, false},
+		{`<h1>Careers</h1><a href="/login">Sign in</a><div class="cf-turnstile"></div><script src="/captcha.js"></script>`, false},
+		{`<p>Contact our team</p><script src="https://js.hcaptcha.com/1/api.js"></script>`, false},
+		{`<title>Home</title><H1 class="gate"> Sign <span>in</span> </H1>`, true},
+		{`<TITLE data-rh="true"> Access   denied </TITLE><main>Details</main>`, true},
+		{`<title>Home</title><script src="/cdn-cgi/challenge-platform/x"></script>`, true},
+		{`<main><div class="g-recaptcha"></div></main>`, true},
+		{`<main><script>location.reload()</script></main>`, true},
 		{"<html><pre>\nDisallow: /\n</pre></html>", false},
 		{"<html><script>location.reload()</script></html>", true},
 		{"<html>Verify you are human</html>", true},
@@ -158,5 +166,27 @@ func TestRobotsLate503SingleAttempt(t *testing.T) {
 	c.RecheckLateRobots()
 	if _, err := c.Get(context.Background(), target, nil); err != nil || calls != 2 {
 		t.Fatalf("robots=%d err=%v", calls, err)
+	}
+}
+
+func TestRobotsRulesBeforeHTML(t *testing.T) {
+	for _, page := range []string{
+		`<html><script src="https://js.hcaptcha.com/1/api.js"></script>`,
+		`<html><title data-rh="true">Home</title><script src="/app.js"></script>`,
+		`<!doctype html><title>Home</title>`,
+	} {
+		c := New(Options{HostRPS: 1000})
+		body := "\ufeff# Managed rules\nUser-agent: *\nDisallow: /private\n" + page + "\nAllow: /private\nDisallow: /jobs\n</html>"
+		c.http.Transport = fakeWires(c, func(req *http.Request) (*http.Response, error) {
+			if req.URL.Path == "/robots.txt" {
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+			}
+			return &http.Response{StatusCode: 200, Body: http.NoBody}, nil
+		})
+		for path, want := range map[string]error{"/jobs": nil, "/private": ErrRobotsDisallowed} {
+			if _, err := c.Get(context.Background(), "https://board.invalid"+path, nil); !errors.Is(err, want) {
+				t.Errorf("%s %s: got %v want %v", page, path, err, want)
+			}
+		}
 	}
 }

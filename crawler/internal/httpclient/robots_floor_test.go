@@ -52,7 +52,7 @@ func TestRobotsNoStoreRedirectFloor(t *testing.T) {
 }
 
 func TestRobotsRefreshFloor(t *testing.T) {
-	for _, mode := range []string{"tls", "502", "deny", "challenge"} {
+	for _, mode := range []string{"tls", "502", "403", "429", "deny", "challenge"} {
 		t.Run(mode, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				c := New(Options{HostRPS: 1000})
@@ -73,6 +73,10 @@ func TestRobotsRefreshFloor(t *testing.T) {
 							return nil, tls.RecordHeaderError{}
 						case "502":
 							r.StatusCode = 502
+						case "403":
+							r.StatusCode = 403
+						case "429":
+							r.StatusCode = 429
 						case "deny":
 							path = "/jobs"
 						case "challenge":
@@ -94,6 +98,9 @@ func TestRobotsRefreshFloor(t *testing.T) {
 					t.Errorf("early refresh calls=%d err=%v", calls, err)
 					return
 				}
+				if mode == "502" {
+					c.RecheckLateRobots()
+				}
 				time.Sleep(time.Minute)
 				err := get("/jobs")
 				if calls != 2 {
@@ -105,17 +112,21 @@ func TestRobotsRefreshFloor(t *testing.T) {
 					if !errors.Is(err, ErrRobotsDisallowed) || jobs != 2 {
 						t.Fatalf("jobs=%d err=%v", jobs, err)
 					}
-				case "challenge":
+				case "challenge", "403", "429":
 					if !errors.As(err, &challenge) || jobs != 2 {
 						t.Fatalf("jobs=%d err=%v", jobs, err)
 					}
 				default:
-					if !errors.Is(err, ErrRobotsUnavailable) || jobs != 2 {
+					if err != nil || jobs != 3 {
 						t.Fatalf("refresh: %v jobs=%d", err, jobs)
 					}
 					c.RecheckLateRobots()
-					if err := get("/private"); err != nil || calls != 3 || jobs != 3 {
-						t.Fatalf("no disk fallback calls=%d jobs=%d err=%v", calls, jobs, err)
+					if err := get("/private"); !errors.Is(err, ErrRobotsDisallowed) || calls != 2 || jobs != 3 {
+						t.Fatalf("lost in-memory rules calls=%d jobs=%d err=%v", calls, jobs, err)
+					}
+					time.Sleep(73 * time.Hour)
+					if err := get("/private"); err != nil || jobs != 4 || calls != 3 {
+						t.Fatalf("past outage window calls=%d jobs=%d err=%v", calls, jobs, err)
 					}
 				}
 			})
