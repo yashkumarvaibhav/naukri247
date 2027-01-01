@@ -44,3 +44,7 @@ Ordinary exclusions still work. Closed sources need fresh evidence to reopen.
 - 760f6f942a1a943ec09096e033e7a88199bbe8a2 · 53056855248 · store-2 164292222554
   · TestPlaceMarkRecovery, place_marks_test.go:149. Pass 2 read the foreign
   detail twice cumulatively. Leave cached exclusions to their existing recheck path.
+- cdecfae2bb7e732ac85f450cc85f85bd72d10c78 · [53058291904](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53058291904)
+  passed all seven jobs. Linked reads were 40/1/0 and enterprise reads 1/1/1/0
+  with one slot left. Reproduce by pushing crawler changes on a task branch.
+  Ran `gh run watch 53058291904 --interval 60 --exit-status` and `git diff --check e13c2491`.
