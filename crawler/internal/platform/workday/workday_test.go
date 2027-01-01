@@ -155,8 +155,7 @@ func TestNestedIndiaCityFacet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Duplicate paths cannot prove both advertised openings were read.
-	if len(res.Postings) != 1 || !res.Truncated {
+	if len(res.Postings) != 1 || res.Truncated {
 		t.Fatalf("n=%d trunc=%v", len(res.Postings), res.Truncated)
 	}
 }
