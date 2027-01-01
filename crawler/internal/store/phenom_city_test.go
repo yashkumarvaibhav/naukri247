@@ -61,3 +61,30 @@ func TestPhenomDisplay(t *testing.T) {
 		t.Fatal(got, why)
 	}
 }
+
+func TestFileDisplayParity(t *testing.T) {
+	for _, kind := range []string{"phenom", "greenhouse", "workday"} {
+		for _, body := range []string{
+			"Service centres include Chennai and Delhi.\nLocation:\nMumbai, India",
+			"Join our team in Bangalore, Karnataka (IN-KA), India (IN).",
+			"Job location: Pune\nLocation: Mumbai",
+		} {
+			p := Posting{HasPlain: true, Plain: body, CountryCodes: []string{"IN"}, WorkMode: "hybrid", Title: "Engineer"}
+			before := hashPosting(p, nil, nil)
+			got, why := PreviewLocations(kind, p)
+			p.textPlatform = kind
+			want, origin := displayLocations(p, nil)
+			if !slices.Equal(got, want) || why != origin || len(p.Locations) != 0 || !slices.Equal(before, hashPosting(p, nil, nil)) {
+				t.Errorf("%s got %v/%s want %v/%s", kind, got, why, want, origin)
+			}
+			if strings.HasPrefix(body, "Service") && (!slices.Equal(got, []string{"Mumbai"}) || why != "text") {
+				t.Fatal(got, why)
+			}
+		}
+	}
+	for _, p := range []Posting{{Plain: "Location: Pune"}, {HasPlain: true, Plain: "  "}} {
+		if got, why := PreviewLocations("phenom", p); len(got) != 0 || why != "unavailable" {
+			t.Fatal(got, why)
+		}
+	}
+}
