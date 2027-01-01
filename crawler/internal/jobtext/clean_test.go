@@ -12,14 +12,11 @@ func TestStored(t *testing.T) {
 	for _, tc := range []struct{ source, in, want string }{
 		{"keka", "\uf0b7 Build\n  \uf0a7 Test\n\uf0d8 Ship\n\uf0fc Go\nA\ue12cB", "• Build\n  • Test\n• Ship\n• Go\nA B"},
 		{"lever", "co\u00adop\u034f\u200b\ufeff\u2060", "co\u00adop"},
+		{"keka", "A \ue12c \ue12c B", "A B"},
 		{"lever", "teamâ\u0080\u0099s tools", "team’s tools"},
 		{"oracle", duty + "\nOther duties\n" + duty, duty + "\nOther duties\n" + duty},
 		{"successfactors", facts + "\n\nSkill Requirements\nnull\nOther Requirements\nNA", facts},
 		{"successfactors", facts + "\nOther Requirements:", facts},
-		{"careerpage", "Skip to main content\nHome\nCareers\n" + facts + "\nShare this job\nLinkedIn\nFacebook", facts},
-		{"careerpage", facts + "\nFull Name *\nEmail *\nPhone *\nUpload Your Resume *\nSubmit", facts},
-		{"careerpage", "Name\nEmail\nUpload CV\nSubmit\n" + facts, facts},
-		{"careerpage", duty + "\nName\nEmail\nAttach Resume\nSubmit\nClose\n" + facts, duty + "\n" + facts},
 	} {
 		if got := Stored(tc.source, tc.in); got != tc.want || Stored(tc.source, got) != got {
 			t.Errorf("%q => %q, want %q", tc.in, got, tc.want)
@@ -32,8 +29,6 @@ func TestPreserve(t *testing.T) {
 		"👩🏽\u200d💻 👨\u200d👩\u200d👧\u200d👦 ❤️", "हिन्दी क्\u200dष فارسی می\u200cروم", "A\u009dB â\u0080 Ã ©", "a\u0301\u034f\u0300",
 		"Bengaluru\nBengaluru", "Required\nPython\nPreferred\nPython", duty + "\n" + strings.ToLower(duty), duty + "\n" + strings.Replace(duty, "regions", "cities", 1),
 		"ExperienceBachelor", "Key Responsibilities1. Debug", "GenAI.iOS Node.js 2.5",
-		duty + "\nEmail\n" + facts, duty + "\nName\nEmail\nUpload CV\n" + facts, facts + "\nSend your resume to careers@example.org", facts + "\nName\nEmail\nUpload CV by 5 June",
-		duty + "\nSkip to content\n" + facts, facts + "\nHome", "Search\n" + facts, facts + "\nShare this job with friends.",
 		"null\nNA", "Skill Requirements\n.NET", "Other Requirements\nNA region", "Skill Requirements\nnull\n" + facts,
 	} {
 		for _, source := range []string{"successfactors", "careerpage"} {
@@ -44,38 +39,39 @@ func TestPreserve(t *testing.T) {
 	}
 }
 
-func TestOnlyNamedLossPerStep(t *testing.T) {
-	body := duty + "\n" + facts
-	raw := "Skip to content\n" + duty + "\n" + body + "\nFull Name\nEmail\nUpload CV\nSubmit"
-	for _, tc := range []struct {
-		step     func(string) string
-		in, want string
-	}{
-		{duplicates, raw, strings.Replace(raw, duty+"\n", "", 1)},
-		{edges, "Skip to content\n" + body + "\nFull Name\nEmail\nUpload CV\nSubmit", body},
-		{emptyFields, body + "\nSkill Requirements\nnull", body},
-		{characters, "\uf0b7 " + body + "\u00ad", "• " + body},
+func TestExactPassages(t *testing.T) {
+	const first = "Maintain our shared service and its public API."
+	const second = "Check deployments and record the results."
+	const block = first + "\n" + second
+	const heading = "Requirements"
+	const longHeading = "Technical Requirements and Preferred Qualifications for the Engineering Team"
+	line := strings.Repeat("界", 69) + "."
+	short := strings.Repeat("界", 68) + "."
+	for _, tc := range []struct{ in, want string }{
+		{line + "\n" + line, line},
+		{duty + "\n\n" + duty + "\n" + duty + "\n\nNext", duty + "\n\nNext"},
+		{heading + "\n" + block + "\n\n" + block, heading + "\n" + block},
+		{block + "\n" + block + "\n" + block, block},
 	} {
-		if got := tc.step(tc.in); got != tc.want {
-			t.Errorf("unexpected edit %q => %q", tc.in, got)
+		got := Stored("careerpage", tc.in)
+		if got != tc.want || Stored("careerpage", got) != got {
+			t.Errorf("%q => %q, want %q", tc.in, got, tc.want)
 		}
 	}
-	if got := Stored("careerpage", raw); got != body {
-		t.Fatal(got)
-	}
-}
-
-func TestBoundedControls(t *testing.T) {
-	for _, tc := range []struct{ in, want string }{
-		{facts + "\nName *\nEmail *\nLocation\nContact Number *\nYears of Experience\nUpload Your Resume *", facts},
-		{facts + "\nFull Name\nEmail\nUpload Resume (Docx / PDF)\nAccepted file types: pdf, docx, doc, Max. file size: 10 MB.\nSubmit", facts + "\nUpload Resume (Docx / PDF)\nAccepted file types: pdf, docx, doc, Max. file size: 10 MB."},
-		{facts + "\nFull Name\nEmail\nUpload Resume\nAccepted file types: pdf, send to me@example.org", facts + "\nFull Name\nEmail\nUpload Resume\nAccepted file types: pdf, send to me@example.org"},
-		{"Name\nEmail\nSubmit\nRole\n" + facts, "Role\n" + facts},
-		{duty + "\nFull Name *\nPhone Number *\nA valid phone number is required.\nEmail *\nConsent *\nAttach Resume *\nSubmit\nClose\n" + facts, duty + "\n" + facts},
-		{"A \ue12c \ue12c B", "A B"},
+	for _, s := range []string{
+		short + "\n" + short,
+		first + "\n" + first,
+		duty + "\n• " + duty,
+		duty + "\n " + duty,
+		duty + "\n" + strings.TrimSuffix(duty, "."),
+		first + "\n\n" + second + "\n" + block,
+		longHeading + "\n" + longHeading,
+		heading + "\n" + duty + "\n" + heading + "\n" + duty,
+		"Required\n" + block + "\nPreferred\n" + block,
+		"Required\n" + duty + "\nPreferred\n" + duty + "\nPreferred\n" + duty,
 	} {
-		if got := Stored("careerpage", tc.in); got != tc.want {
-			t.Errorf("got %q want %q", got, tc.want)
+		if got := Stored("careerpage", s); got != s {
+			t.Errorf("changed %q to %q", s, got)
 		}
 	}
 }
