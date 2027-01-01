@@ -2,209 +2,252 @@
 
 ## Progress
 
-Final code `6428242dea165af574e48515e2b54fe7d6c167a8` passed all 13 jobs.
-[API 53044250576](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53044250576)
-passed core and all five browser jobs.
-[Crawler 53044250558](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53044250558)
-passed build, lint, samples, crawl, other and both store jobs.
-The measurements below are from this SHA, including the NOWAIT installation change.
-No deployment or live measurement.
+Verified 2027-01-01 on `task/prepared-order` at code SHA
+`de0353bd0e6d635310728e91b70b45975acd55e2`.
+[API](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53059102482)
+passed all six jobs, including all 408 core tests with zero skips and all five browser jobs.
+[Crawler](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53059102386)
+passed all seven jobs. Builds and tests ran only in Actions. No deployment or scheduler change.
 
-Base `5281450f` on task/prepared-order. Tests first at
-`5070b71714dff97c304aef277817e5e1a518bff8`.
-[Run 53041283326, API core 164241126644](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53041283326/job/164241126644)
-logged PostgreSQL `function jobs.prepare_browse() does not exist at character 8`.
-The implementation superseded this run. Cancelled the remaining ordered job to release its queue.
-Migration and scheduled fill at `0def3a54`, API at `471adcbc`.
+```sh
+gh run watch 53059102482 --interval 60 --exit-status
+gh run watch 53059102386 --interval 60 --exit-status
+git diff --check
+```
 
-## Actions measurements and open cases
+## Measurements with 100,000 jobs and 2,000 pending changes
 
-[API core 164250995306](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53044250576/job/164250995306)
-passed 406 tests, including 41
-JobsIntegrationTest and 71 MatchingJobsIntegrationTest cases. Raw Jobs.list
-wall time with totals on 100,000 synthetic public jobs, 2,700 members of
-repeated groups and a cold 051 index at the first call. Each row is one
-observation. Preparation took 2,268.83 ms separately.
+[API core](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53059102482/job/164299450978)
+prepared 100,000 IDs in 3,408.55 ms. The test advanced first_seen_at by one
+second for IDs 100001 through 102000, confirmed all 100,000 IDs remained
+available and ran these searches before refresh. Each time includes count,
+grouping and first page. Each row is one measurement.
 
-| Search | Cards | ms |
+| Search | Cards after grouping | ms |
 |---|---:|---:|
-| All | 98,101 | 396.13 |
-| synthetic engineer | 97,276 | 425.89 |
-| repeated apprentice | 801 | 160.58 |
-| Software, 1–4 years, known, full time | 9,757 | 91.22 |
-| 1–4 years, known | 9,856 | 66.06 |
-| missing term | 0 | 144.68 |
+| All | 98,101 | 531.98 |
+| synthetic engineer | 97,276 | 558.83 |
+| repeated apprentice | 801 | 525.00 |
+| Software IT, 1–4 years, known, full-time | 9,757 | 523.08 |
+| 1–4 years, known | 9,856 | 485.50 |
+| missing term | 0 | 512.05 |
 
-With ready matching off, All took 355.83 ms on opening-index refresh
-and 127.51 ms warm median. The [store job](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53044250558/job/164250881123)
-also confirmed writer parity and migration coverage.
-TestBrowseLateCommit, TestBoardWriterParity, TestMatchingLookupInserts and
-TestBoardTrips passed. For 300 new, known, redated, changed, absent and
-expired jobs the trips were 23, 11, 11, 13, 11 and 31 respectively, identical
-to [the existing batched writer](crawl-writes.md).
+Five additional unfiltered calls took 554.52, 536.67, 526.50, 523.69 and
+527.48 ms. Median of the last four was 526.99 ms. Each read the prepared
+opening view once and returned 100,000 openings across 98,101 cards.
 
-The fixture does not establish live latency, throughput under simultaneous
-heavy searches, or unchanged production crawl wall time. Source DML adds a
-statement trigger and the publisher adds a full read and replacement after
-the crawl. Monitor actual table size, WAL, vacuum and the fraction of time
-complete. After any invalidation or midnight the old query pays the old cost
-until a clean fill. No background writer runs under the API login.
-A future view or rule migration must invalidate the state in its transaction
-and update the builder as needed. Clear state before serving restored data or
-maintenance that bypasses triggers. Never restore the cache independently
-as evidence of freshness.
+[Store-2](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53059102386/job/164299395637)
+separately measured 40 concurrent site clients with 50 jobs each, one
+title edit per site and all confirmations advancing across an India day.
+Median elapsed time over three batches was 5.167 s with triggers and
+5.191 s without. The sample ranges overlap. ApplyBoard still serializes
+writes. This test measures a batch, not 40 simultaneous database commits.
 
-## What a request reads
+## What is prepared
 
-The supplied years plan spent 784.306 ms in keys for 25,774 rows out of
-1,188.058 ms. The card lateral alone averaged 8.273 ms over 21 loops.
-These are input measurements. No live traffic or database access here.
+Migration 056 is optional. It stores one private row per published ID at
+preparation time. The public barrier exposes only the ID, filter columns,
+combined lowercase search text, publication order and two representative dates. The API reads current
+opening families, hidden actions, saved or tracked jobs, the totals and up to
+21 current cards together. It uses the same LJ-14 projection for returned
+cards on all three paths. No descriptions, links, account IDs or scores go
+into the preparation. Ready matching remains independent.
 
-056 copies only public All jobs fields. It reads 049/054 cards using broad
-confirmation and 048/054 evidence in **one** INSERT. The full join, primary
-key and required order and discovery columns reject either missing side and
-duplicates. Publication.PROJECTION is expressed in SQL in 056. Keep these
-expressions paired in future date changes and rebuild before reuse. The test
-compares every key with Publication.BROWSE_KEYS. The extra space buys direct
-filtering of the original year bounds, including unknown and reversed ranges,
-and avoids running both publication views again for each returning card.
-No descriptions, URLs, private evidence, scores or accounts are stored.
+### Opening membership
 
-A successful scheduled matching check with apply calls PrepareBrowse after its
-transaction finishes. One extra presence check and one build per scheduled run,
-zero client calls per job. No change to matching repair, scoring or its lock.
-The builder tries advisory key (247,56) without waiting. It deletes visible
-dirty markers **before** reading the public views, replaces the copy with
-DELETE and INSERT and writes the India day, creation threshold and row count, all in one transaction.
-A source writer inserts its own full transaction ID once with ON CONFLICT
-DO NOTHING. It never updates a shared counter. The builder cannot erase a
-marker committed after its DELETE snapshot, even if the transaction started
-earlier. A rollback undoes the marker with the source write. Readers keep their
-MVCC snapshot. A failed build rolls back and logs a warning. An overlapping
-commit can leave a successful build dirty. Check the status view for usability.
+Every refresh repeats the identity part of 051 once for the whole catalog,
+including on incremental builds. The private state holds arrays of candidate
+IDs, including siblings currently hidden. The column-granted security barrier
+`published_browse_openings` checks each candidate against current published jobs,
+drops groups smaller than two and computes the minimum **visible** ID. Only
+that ID and visible members leave the barrier. The role also needs both 051
+columns. The view converts private JSON IDs to bigint before the barrier lookup so
+that the equality can reach the job index. A structural edit switches grouping to live 051 for the whole request
+until the next build. Account exclusions and filters precede representative
+selection in either case.
 
-The API checks status inside the existing read-only repeatable-read transaction.
-A nested savepoint isolates missing optional relations and grants. A second
-check in the page statement covers midnight between statements. A valid
-zero-result query still returns the counts row. No counts row signals a retry
-on the old path. Both paths use identical filters, family arrays, saved/tracked
-preference, history, count, cursor comparison, limit and result decoding.
-OpeningIndex retains LJ-15's existing timestamp, hold revision, five-minute
-expiry and cold/concurrent behavior. A prepared copy never owns membership.
+### Review findings
 
-## What invalidates the copy
+* The 100,000-job benchmark times only `jobs.list`. Building the fixture,
+  preparing the order and committing 2,000 edits all finish before it starts.
+  [The failing core job](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53047885479/job/164263299813)
+  measured 992.72 ms for synthetic engineer. The fix moves 051 candidate
+  discovery and search text assembly out of the scan, evaluates date
+  acceptance once per changed row and binds each literal substring once.
+  Visibility checks remain in the page statement. All six requests passed
+  the unchanged strict 800 ms limit. `TestPublicOpeningMembership` compares both views through
+  the API role across moderation, title, hash, employer and location edits.
+* A warm browse family could outlive a split, merge or newly eligible
+  sibling. The catalog timestamp and hold revision need not change for
+  these writes. Concurrent cold loads could also give another request no
+  families. All jobs now checks membership in the page statement.
+  Other consumers retain the ordered cache.
+* A repeatable-read snapshot can predate a moderation TRUNCATE but see
+  the empty replacement table on first access. Its snapshot cannot see the
+  reset event. [TestBrowseTruncateDuringSnapshot](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53050832782/job/164272676545)
+  reproduced three ordinary IDs versus two prepared with complete=true.
+  Status now compares the snapshot's pg_class file numbers with the current
+  relation mappings. A mismatch forces fallback. The page statement holds
+  read locks while checking the inputs and selecting results.
+* Removing the last invalidation by DELETE or TRUNCATE could certify the
+  old rows again. Such journal operations and direct edits to the private
+  order now remove the completion row, including during refresh. Only the
+  builder restores it, in the same transaction as the replacement.
+* A committed write or date rollover formerly removed the fast path for
+  every request. Deadlines now age out separately. Committed changes replace
+  the affected rows in the query until the next successful refresh.
+* A source-only legacy record does not directly feed 048. Neither a role's
+  input vector nor an automatic policy toggle is itself a visibility gate.
+  The resulting role, canonical evidence and hold writes are the gates.
 
-Each source below has an AFTER STATEMENT trigger for INSERT, UPDATE, DELETE
-and TRUNCATE, including cascading and trigger-driven writes. Invalidation
-covers the whole copy. This deliberately includes unrelated columns and
-zero-row statements. The next read falls back until the next successful clean fill.
+### Consistency and refresh
 
-| Input | Effect and protection |
+Source statement triggers append old and new identities in the writer's
+transaction. No client call, contended counter, foreign key or lock on the
+prepared rows is added to the source writer. A reader deduplicates the
+committed IDs, removes those rows from the prepared set and unions current
+published rows for those IDs. A missing current ID contributes nothing.
+The changed-ID set includes all affected cached creation voters, even when
+the changed vote came from an unpublished job. Group selection happens
+after eligibility and filtering. Publication, account actions and the
+current page use one read-only repeatable-read snapshot.
+
+The builder tries advisory key (247,56) and returns false immediately if
+busy. It takes no matching or crawler advisory lock. The DELETE of journal
+events and the selection of affected IDs and status are in the same
+data-modifying CTE statement. A transaction that started earlier but
+commits later leaves its own rows for the next request. No numeric cutoff
+or timestamp guesses commit order. Rollback restores both old keys and
+events. Readers retain their old tuples while the builder works.
+
+If at most 5,000 distinct IDs need recomputation and at most 50,000 journal
+rows are pending, the worker reprojects those IDs and advances eligible
+confirmation deadlines in a set update. A still-open row whose source only
+advanced needs no new filter or posting keys. If already absent or past its
+cached deadline, check publication again. At midnight, the inclusive
+minimum of apply-by and the longest qualifying confirmation controls the
+remaining rows. The newest qualifying confirmation for display can differ
+from the one with the last deadline.
+
+Missing state, changed schema versions, a reset, a future build day, a
+different cluster threshold, a row-count mismatch or either limit forces
+the ordinary/ready query. The next worker does a full build. If the worker
+never runs, the post-check hook still runs after successful matching checks
+with apply. If neither runs, the bounded merge remains available until a
+limit or reset, then searches stay on fallback. Journal growth continues
+until a successful drain. The API never refreshes data.
+
+## Inputs and coverage
+
+| Input | How a request sees it |
 |---|---|
-| jobs.jobs | Crawl, repair, split, merge, expiry or delete. ID, employer, posted_at, first_seen_at and date_fact determine evidence and ties. Domains, country_codes, remote_scope, location_unknown and tech_unsure gate visibility. Title, locations, details, year bounds, type and fresher fields supply search and display. All mark dirty. |
-| jobs.companies | Employer join and displayed/searchable name. Changes mark dirty. |
-| jobs.job_sources and jobs.boards | Membership, reassignment, confirmation, losing the last source, platform and last_seen_at. Rebuild tests any qualifying source using 14 India days for Workday and 7 otherwise. Source proof and undo can also rewrite legacy evidence. |
-| jobs.job_moderation and jobs.board_quarantine | Hide, unhide, quarantine and release. All-quarantined and mixed-source cases use the original views. |
-| jobs.publication_holds | Active marks, releases, automated age and second-judge decisions all invalidate. Policy settings and calibration affect visibility through the resulting hold writes. |
-| jobs.job_roles and jobs.hidden_tech | Eligible text, labels, best, lead, role removal and the global switch change resolved visibility and projected domains. Vector changes that clear a role fire the role trigger. |
-| jobs.legacy_job_dates and jobs.legacy_source_dates | Install, re-key, correct, retire or undo a mark. Live evidence takes precedence. The source table also invalidates conservatively. |
-| Creation-day votes and jobs.expired_creation_counts | All jobs, including hidden jobs, and applicable legacy marks vote. Crossing five votes can change peers at the same employer. Retained expiry votes also invalidate. Reads compare the current threshold with the stored one. |
-| jobs.last_checked_backfill | Installing or removing the singleton changes every confirmation gate. |
-| apply_by and India midnight | Deadline edits mark jobs dirty. Read-time day equality expires the whole copy at midnight, including inclusive application deadlines, hidden-tech picks and confirmation cutoffs, even without writes. |
-| Prepared data | Any direct order-table DML or truncate removes the completion record. Missing state, missing original card or date access, wrong day, mismatched count or any dirty marker closes both public views to prepared reads. |
-| Account hides and tracked or saved openings | Never copied. app.job_actions and app.applications are read for the current person in the list statement. Description hash, normalized title and locations for identical openings remain with 051. |
-| Ready matching, apply link overrides, reports and alerts | None supplies a prepared card field. Ready status and missing IDs retain the existing behavior on fallback. |
+| Canonical ID, company, posted_at, first_seen_at, date_fact | All jobs table DML records both identities and both company/India-day keys. 048 binds evidence and 056 applies the same acceptance, precision, discovery and microsecond ordering as Publication. |
+| Country codes, remote scope, unknown location, domains, tech_unsure | All canonical writes enter the journal. 032, 040, 048, 049 and 054 remain authoritative. |
+| Title, locations, job type, experience bounds, details, fresher flags and employer evidence | Canonical edits replace the filter keys, including lowercase title, company and locations joined with newlines. The 21 cards read the current published fields including fresher tier and reason. |
+| Company name or ID, board platform or ID | Parent UPDATE records changed keys. Resolve dependents at read time. A new parent alone has no jobs. FK constraints require dependent changes before deletion. |
+| Source job, board and confirmation timestamp | INSERT, DELETE and reassignment cover both sides. Source clock retreats and restored confirmations are checked. Same-day confirmations only change the live card. Workday lasts 14 India days, other platforms seven. |
+| 048 legacy source identity, title, URL, hash and stamp | Capture and undo update the canonical job or legacy_job_dates. The historical source snapshot alone is absent from job_date_basis. Live facts win. |
+| Legacy job receipts, expiry counts, threshold | Old and new receipt keys, expired company/day votes and the cached creation index cover peers. Check threshold equality per read. |
+| Company ID, nonempty description, description hash, title, locations and sibling gates | Insert, delete or a change to these identity inputs switches grouping to live 051. Otherwise recheck publication of candidate IDs, including after midnight. Representative selection uses tracker preference, verified day, discovery day and ascending ID. |
+| Moderation, holds and board quarantine | Direct and nested writes journal job IDs or both board IDs. Recheck mixed sources. Reviewer, automatic-age and automatic-judge holds coexist. Policy state and judge calibration take effect through actual holds. |
+| Role labels, best, lead, eligible_text, vector invalidation and hidden-tech switch | 040 projects picked domains. Role writes and cascades journal job IDs. Global switch changes force full preparation. |
+| Backfill, apply_by, India day | Backfill changes reset. Application edits record the job. Deadline comparisons use statement time, including role-only jobs. A 052 sweep changes actual holds. |
+| COPY, cascades, multirow updates, split/merge, repair, TRUNCATE | Transition tables cover changed rows, including both halves of upsert. TRUNCATE on covered inputs resets. The migration inventory also gates reuse. |
+| Hidden jobs, saved or tracked openings, filters and cursor history | Account predicates, representative preferences, scope and continuation exclusions are request-specific. A report alone has no effect. |
+| Ready data, overrides, alert state and private metadata | None supplies a prepared key. A URL override changes a detail link only. Matching remains the existing optional fallback for candidate predicates. |
 
-## Installation, diagnosis and rollback
+## Installation and reversal
 
-Run `naukri247 migrate` as the jobs owner. Installation creates empty objects
-and attaches triggers without a data fill. Trigger installation requests
-the PostgreSQL DDL locks with NOWAIT. A conflicting writer makes the installation
-fail immediately. Retry migrate when the writer has finished. Existing binaries keep their reads
-and writes. A new crawler skips a missing function. A new API can run before
-056. To populate as the crawler, use the scheduled run or the standalone
-builder below. The usual `check-matching --apply` also runs the builder and can
-repair matching. The builder alone does not repair matching.
+Run `naukri247 migrate` as the jobs owner. This is the final definition
+of 056. If a test database already recorded a draft 056, remove that draft
+using its matching reversal before migration. A recorded version is skipped. The installation takes only
+short DDL locks, using NOWAIT on input tables. Retry a busy install. An API
+without 056 uses its previous candidate query. Existing writers need no
+new calls. The crawler owns the objects. As the API role run
+`api/verify-publication-role.sql` after the 048 grants. If the role was
+created later, first apply the three column grants at the end of 056 as owner.
+The API has no direct backing-table read, refresh, journal or DDL rights.
+The security-definer trigger writes keys for existing administrative changes.
+
+Run `naukri247 prepare-browse` once after installation and every five minutes
+on the crawler scheduler under the crawler login. The command has a four-minute
+refresh timeout and no matching repair. False means skipped (absent function
+or overlapping builder). An error exits nonzero. The post-check hook logs a
+failure without changing crawl success. Scheduling and release are separate
+operations. This change installs neither a timer nor a workflow.
+
+Inspect with the jobs owner login.
 
 ```sql
--- Writer only, outside the read-only examples
-SELECT jobs.prepare_browse();
 SELECT complete FROM jobs.published_browse_status;
-SELECT built_day,row_count,(SELECT count(*) FROM jobs.browse_dirty) AS dirty_transactions
-FROM jobs.browse_state;
+SELECT built_day, threshold, row_count FROM jobs.browse_state;
+SELECT count(*) AS events, count(*) FILTER (WHERE reset) AS resets FROM jobs.browse_dirty;
+SELECT count(*) AS affected FROM jobs.browse_changes;
 SELECT pg_total_relation_size('jobs.browse_order') AS bytes;
 ```
 
-naukri247_crawler owns the three tables, two barrier views, triggers and
-functions. Keep the API's existing rights. 056 grants naukri247_api column
-SELECT on complete and the listed public fields of published_browse_order
-only. If that login is created later, apply the two GRANTs in 056 as owner.
-No API EXECUTE or direct backing-table access. Verify as the API login with
-`api/verify-publication-role.sql`.
-
-Set `NAUKRI247_PREPARED_ORDER=off` and restart the API to use the previous
-query. The default is on when unset. To remove 056 after switching off, as
-the crawler owner run this transaction outside a crawl. Leave migrations
-through 055 intact. Reapplying migrations restores empty objects.
+Set `NAUKRI247_PREPARED_ORDER=off` and restart the API to bypass the prepared
+query. To suspend it in SQL, stop the scheduled and post-check fills and
+delete the singleton from jobs.browse_state. To remove the schema change,
+stop fills first and use the jobs owner outside a crawl. Reapplying 056
+creates an empty copy.
 
 ```sql
 BEGIN;
 SET LOCAL lock_timeout='2s';
-DROP VIEW jobs.published_browse_order, jobs.published_browse_status;
+DROP VIEW jobs.published_browse_openings;
+DROP VIEW jobs.published_browse_order;
+DROP VIEW jobs.published_browse_status;
 DROP FUNCTION jobs.prepare_browse();
 DO $$
-DECLARE src text;
+DECLARE r record;
 BEGIN
-  FOR src IN SELECT tgrelid::regclass::text FROM pg_trigger
-             WHERE tgfoid='jobs.dirty_browse()'::regprocedure LOOP
-    EXECUTE format('DROP TRIGGER dirty_browse ON %s',src);
+  FOR r IN SELECT tgrelid::regclass AS tbl,tgname FROM pg_trigger
+           WHERE tgfoid='jobs.dirty_browse()'::regprocedure LOOP
+    EXECUTE format('DROP TRIGGER %I ON %s',r.tgname,r.tbl);
   END LOOP;
 END $$;
 DROP FUNCTION jobs.dirty_browse();
-DROP TABLE jobs.browse_order, jobs.browse_state, jobs.browse_dirty;
+DROP VIEW jobs.browse_expected, jobs.browse_changes;
+DROP TABLE jobs.browse_order, jobs.browse_dirty, jobs.browse_state;
+DROP FUNCTION jobs.invalidate_browse();
 DELETE FROM jobs.schema_migrations WHERE version='056';
 COMMIT;
 ```
 
-## CI diagnostics
+## Open cases
 
-`471adcbcfad8b499d22ed9608a8c2523dc12df09` [53041587875](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53041587875)
-core 164242635619 and browser-dev-mobile 164242635518 failed migration
-with `permission denied to set parameter "naukri247.broad_candidates"`.
-Moved the custom option from CREATE FUNCTION to a transaction-local
-set_config during the build, restoring the caller's setting. Applied the
-Actions formatter output for Jobs.java.
+These are synthetic Actions measurements. They do not establish the fraction
+of real requests served by each path, live latency, WAL, vacuum cost or
+throughput on the production tier. A large repair or an unusually large
+creation day can exceed the cap. Structural edits pay the cost of live
+051 grouping until the next fill. The repeated-ID sets use one JSONB value
+and the full grouping pass adds work to every refresh. Keep its identity
+expression synchronized with 051. If triggers are disabled for a restore or
+a future migration changes a publication rule, clear the state in that
+transaction and update the projection before rebuilding. The version marker
+is written separately by the migrator and cannot protect the interval
+between a rule-changing DDL commit and its marker. Never restore a
+completion record independently. No live requests or deployment.
 
-`065e78aa30a24e759a30c019c3136d6bf4407f59` [53041956173, crawler store-2 164243406578](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53041956173/job/164243406578)
-logged TestBoardWriterParity seed differences at apply_compare_test.go:147
-(writer 14040 versus 7377) and version assertions at extraction_migrate_test.go
-43, 161 and 216 ending at 055 instead of 056. Compare marker counts across
-independent transactions and update the migration inventory. The companion
-API run 53041956189 core 164243342641 completed 41 JobsIntegrationTest cases
-without failures before supersession. Neither cancelled run certifies the branch.
+## Executable list SQL
 
-## Read-only psql examples
-
-Run the setup, then **one** matching block. Repeat the setup for another
-block. Use the API login. These are first pages for a synthetic user -1,
-experience 1 through 4, unknown off. The third and second blocks also work
-as controls after a fill. Use `\timing on` or prefix WITH with
-`EXPLAIN (ANALYZE, BUFFERS)` to measure without printing cards. Compare
-like-for-like with a warm 051 index by timing the page separately from setup.
+Use a synthetic user `-1`, years 1 through 4, exclude unknown experience, no
+history, first page. Run this setup and **one** path in psql as the API role.
+Use `EXPLAIN (ANALYZE, BUFFERS)` before WITH for timings without printing cards.
+The application wraps optional prepared reads in a nested transaction (a savepoint).
+Run only the applicable probes. Skip missing optional views in this manual example.
 
 ```sql
 BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SET LOCAL jit = off;
-SELECT refreshed_at,
-       has_any_column_privilege(current_user,to_regclass('jobs.published_openings'),'SELECT'),
-       (SELECT revision FROM jobs.published_hold_revision)
-FROM jobs.catalog_status;
-SELECT coalesce(array_agg(id ORDER BY id),'{}') AS ids,
-       coalesce(array_agg(group_id ORDER BY id),'{}') AS families
-FROM (SELECT group_id,id FROM jobs.published_openings CROSS JOIN unnest(members) m(id)) g
-\gset
--- Skip absent or ungranted probes on older installations.
+SELECT count(*)=2 FROM pg_attribute
+WHERE attrelid=to_regclass('jobs.published_openings')
+  AND attname IN ('members','group_id') AND NOT attisdropped
+  AND has_column_privilege(current_user,attrelid,attnum,'SELECT');
+-- Skip this probe if disabled or absent.
 SELECT complete FROM jobs.published_browse_status;
+-- Only on fallback when ready matching is enabled
 SELECT has_table_privilege(current_user,'jobs.published_matching_jobs','SELECT')
   AND has_any_column_privilege(current_user,to_regclass('jobs.published_ready_matching_jobs'),'SELECT')
   AND has_any_column_privilege(current_user,to_regclass('jobs.published_matching_status'),'SELECT')
@@ -212,22 +255,31 @@ SELECT has_table_privilege(current_user,'jobs.published_matching_jobs','SELECT')
 SELECT complete FROM jobs.published_matching_status;
 ```
 
-Use prepared when the first complete flag is true and enabled. Otherwise
-use ready when enabled, installed and complete, ordinary in all other cases.
-The API probes ready only on fallback. The setup supplies the parallel 051
-arrays on a cold read. If 051 is unavailable use `\set ids '{}'` and
-`\set families '{}'` instead of its query. The SQL total is openings.
-Subtract excluded for cards. Drop a null page ID. Row 21 signals more.
-For a forward page insert `AND (publication_order,id) < (21790000000000000::bigint,12345)`
-before the page ORDER BY. For backward use > and ASC in both page and result,
-discard any 21st row then reverse. Replace the empty bigint array in page
-with the actual continuation exclusion IDs when applicable.
-
-For unfiltered requests keep the account exclusion alone in prepared.
-In both fallback blocks the unfiltered matches body is exactly
+If the opening permission probe is false the membership subquery in all
+three statements is `SELECT NULL::bigint AS family,NULL::bigint AS id WHERE false`.
+A complete enabled 056 takes priority. Otherwise choose ready if available,
+enabled and complete, ordinary otherwise. Without catalog filters the two
+fallback paths replace the matches body with
 `SELECT * FROM keys published_jobs WHERE NOT EXISTS (SELECT 1 FROM app.job_actions action WHERE action.user_id=-1 AND action.job_id=published_jobs.id)`.
+Prepared keeps only that account predicate on its view.
 
-### Prepared
+For example, a search for `Data 50%` adds one predicate per term. For
+the prepared path the first is
+`strpos(coalesce(search_text,lower(concat_ws(chr(10),title,company,array_to_string(locations,chr(10))))),(SELECT lower('data')))>0`.
+Use `(SELECT lower('50%'))` for the second literal. PostgreSQL performs the case
+conversion once per term. No characters act as wildcards in strpos. The fallback paths use
+`concat_ws(chr(10),title,company,array_to_string(locations,chr(10))) ILIKE '%data%' ESCAPE '!'`
+and the same expression with `'%50!%%'`. For ready, repeat the predicates
+in both the ready and missing/uncertain branches. The column grant check
+withholds combined text if access to any constituent column is withdrawn.
+
+For a forward cursor add `AND (publication_order,id) < (21790000000000000::bigint,12345)`
+before the page ORDER BY. For backward use `>` and ASC in both page and result.
+Replace the empty history array with the bound continuation IDs if present.
+SQL total counts matching jobs before grouping. Subtract excluded for cards. A null page ID means
+no rows. Drop the 21st result before reversing backward results.
+
+### Prepared, including unrefreshed writes
 
 ```sql
 WITH matches AS MATERIALIZED (
@@ -244,7 +296,7 @@ WITH matches AS MATERIALIZED (
   SELECT array_agg(id ORDER BY EXISTS (
     SELECT FROM app.applications a WHERE a.user_id=-1 AND a.job_id=m.id
   ) DESC,verified DESC NULLS LAST,discovered DESC,id) AS members
-  FROM matches m JOIN unnest(:'ids'::bigint[],:'families'::bigint[]) g(id,family) USING(id)
+  FROM matches m JOIN (SELECT group_id AS family,unnest(members) AS id FROM jobs.published_browse_openings) g USING(id)
   GROUP BY family HAVING count(*)>1
 ), omitted AS MATERIALIZED (
   SELECT unnest(members[2:]) AS id FROM families
@@ -253,16 +305,69 @@ WITH matches AS MATERIALIZED (
   WHERE id NOT IN (SELECT id FROM omitted)
     AND id NOT IN (SELECT unnest('{}'::bigint[])) ORDER BY publication_order DESC, id DESC LIMIT 21
 )
-SELECT total,excluded,page.*,members,job.*
+SELECT total,excluded,page.*,members,job.*,evidence.*
 FROM (SELECT count(*) AS total,(SELECT count(*) FROM omitted) AS excluded FROM matches) counts
 LEFT JOIN (
   page LEFT JOIN families ON members[1]=page.id
   CROSS JOIN LATERAL (
-    SELECT title,company,domains,locations,experience_min,experience_max,job_type,fresher_friendly,
-           posting,date_kind,date_source,date_value,date_period,date_precision,approximate,
-           discovery,use_discovery,fresher_reason,last_checked_at,fresher_tier
-    FROM jobs.published_browse_order WHERE id=page.id LIMIT 1
+    SELECT title,company,domains,locations,experience_min,experience_max,job_type,
+           fresher_friendly,fresher_reason,last_checked_at,fresher_tier
+    FROM jobs.published_jobs WHERE id=page.id LIMIT 1
   ) job
+  CROSS JOIN LATERAL (
+    SELECT posting,date_kind,date_source,date_value,date_period,date_precision,approximate,discovery,use_discovery FROM (
+  SELECT id, date_kind, date_source, date_value, date_period, date_precision, approximate,
+         first_seen_at AS discovery, NOT accepted AS use_discovery,
+         CASE WHEN confirmed AND posted_within_eligible THEN effective_posted_at END AS posting,
+         confirmed AND newness_eligible AS can_notify,
+         CASE WHEN confirmed AND freshness_eligible THEN
+           20000000000000000 + (extract(epoch FROM effective_posted_at)*1000000)::bigint
+         ELSE 10000000000000000 + CASE WHEN accepted AND date_period IS NOT NULL
+           THEN rpad(replace(date_period,'-',''),8,'0')::bigint
+           ELSE extract(year FROM evidence_day)::bigint*10000
+              + extract(month FROM evidence_day)::bigint*100 + extract(day FROM evidence_day)::bigint
+           END
+         END AS publication_order
+  FROM (
+    SELECT checked.*,
+           accepted AND date_kind='posted' AND NOT approximate AND NOT creation_cluster
+             AND date_precision IN ('day','instant','unknown')
+             AND effective_posted_at IS NOT NULL AS confirmed,
+           CASE WHEN accepted THEN date_value ELSE seen_day END AS evidence_day
+    FROM (
+      SELECT facts.*,
+             (NOT after_first_seen AND date_kind IN ('posted','online_since')
+              AND date_source <> 'first_seen_at'
+              AND length(btrim(date_source)) BETWEEN 1 AND 256
+              AND (date_source='legacy.posted_at' OR date_source !~* '(^|[._:/ -])(last[_ -]?)?(date[_ -]?)?(updated|modified|edit|edited)([_ -]?(at|on|date|time|gmt))?($|[.+:/ -])')
+              AND CASE
+                WHEN date_precision IN ('year','month') THEN
+                  effective_posted_at IS NULL AND date_value IS NULL
+                  AND (approximate OR date_kind='posted')
+                  AND left(date_period,4) <> '0000'
+                  AND date_period <= to_char(seen_day,'YYYY-MM')
+                  AND CASE WHEN date_precision='year' THEN date_period ~ '^[0-9]{4}$'
+                           ELSE date_period ~ '^[0-9]{4}-(0[1-9]|1[0-2])$' END
+                WHEN approximate THEN date_precision IN ('day','week')
+                  AND effective_posted_at IS NULL AND date_value <= seen_day
+                WHEN date_kind='online_since' THEN
+                  date_precision IN ('instant','day') AND date_value <= seen_day
+                WHEN date_precision='day' THEN
+                  date_value=(effective_posted_at AT TIME ZONE 'UTC')::date AND date_value <= seen_day
+                ELSE date_precision IN ('instant','unknown') AND effective_posted_at <= first_seen_at
+                  AND date_value=(effective_posted_at AT TIME ZONE 'Asia/Kolkata')::date
+              END) IS TRUE AS accepted
+      FROM (
+        SELECT id,date_kind,date_source,date_value,date_period,date_precision,approximate,
+               first_seen_at,after_first_seen,creation_cluster,effective_posted_at,
+               posted_within_eligible,freshness_eligible,newness_eligible,
+               (first_seen_at AT TIME ZONE 'Asia/Kolkata')::date AS seen_day
+        FROM jobs.published_job_dates
+      ) facts
+    ) checked
+  ) evidence
+) dates WHERE id=page.id LIMIT 1
+  ) evidence
 ) ON true WHERE (SELECT complete FROM jobs.published_browse_status)
 ORDER BY publication_order DESC, id DESC;
 ROLLBACK;
@@ -360,7 +465,7 @@ SELECT publication_order,CASE WHEN posting IS NOT NULL THEN date_value END AS ve
   SELECT array_agg(id ORDER BY EXISTS (
     SELECT FROM app.applications a WHERE a.user_id=-1 AND a.job_id=m.id
   ) DESC,verified DESC NULLS LAST,discovered DESC,id) AS members
-  FROM matches m JOIN unnest(:'ids'::bigint[],:'families'::bigint[]) g(id,family) USING(id)
+  FROM matches m JOIN (SELECT group_id AS family,unnest(members) AS id FROM jobs.published_openings) g USING(id)
   GROUP BY family HAVING count(*)>1
 ), omitted AS MATERIALIZED (
   SELECT unnest(members[2:]) AS id FROM families
@@ -516,7 +621,7 @@ SELECT publication_order,CASE WHEN posting IS NOT NULL THEN date_value END AS ve
   SELECT array_agg(id ORDER BY EXISTS (
     SELECT FROM app.applications a WHERE a.user_id=-1 AND a.job_id=m.id
   ) DESC,verified DESC NULLS LAST,discovered DESC,id) AS members
-  FROM matches m JOIN unnest(:'ids'::bigint[],:'families'::bigint[]) g(id,family) USING(id)
+  FROM matches m JOIN (SELECT group_id AS family,unnest(members) AS id FROM jobs.published_openings) g USING(id)
   GROUP BY family HAVING count(*)>1
 ), omitted AS MATERIALIZED (
   SELECT unnest(members[2:]) AS id FROM families
