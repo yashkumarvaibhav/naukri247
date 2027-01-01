@@ -121,7 +121,13 @@ func TestTenantCooldown(t *testing.T) {
 			}
 			_ = get("a")
 			var cooldown *FamilyCooldownError
-			if err := get("a"); !errors.As(err, &cooldown) {
+			err := get("a")
+			if tc.code == 429 {
+				var status *StatusError
+				if !errors.As(err, &status) || status.Status != 429 {
+					t.Errorf("career host did not stay closed: %v", err)
+				}
+			} else if !errors.As(err, &cooldown) {
 				t.Errorf("%s missing host pause: %v", tc.domain, err)
 			}
 			if err := get("b"); errors.As(err, &cooldown) != tc.shared || !tc.shared && err != nil {

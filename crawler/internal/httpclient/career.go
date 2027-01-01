@@ -79,7 +79,7 @@ func (c *Client) stopCareer(ctx context.Context, host string, status *StatusErro
 type careerDetailKey struct{}
 
 // WithCareerDetail returns the redirect response to the page reader without
-// following it. Robots lookups still reject redirects outright.
+// following it. Robots lookups use the shared redirect policy.
 func WithCareerDetail(ctx context.Context) context.Context {
 	return context.WithValue(WithCareerRequestsNoRedirects(ctx), careerDetailKey{}, true)
 }

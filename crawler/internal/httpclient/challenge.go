@@ -102,7 +102,7 @@ func hasChallengeEvidence(req *http.Request, res *http.Response, workday bool) b
 	var tail io.Reader = res.Body
 	// A short prefix can consume curl's entire pipe and reap the
 	// subprocess. Replay the terminal result, including transfer failures.
-	if workday && (limited.N > 0 || readErr != nil) {
+	if limited.N > 0 || readErr != nil {
 		if readErr == nil {
 			readErr = io.EOF
 		}

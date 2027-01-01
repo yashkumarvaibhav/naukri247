@@ -8,6 +8,9 @@ sibling blocked by HTTP 503. TestRobotsPageEvidence saw zero jobs on Home HTML.
 TestRobotsOutageRestart and TestRobotsTransportDiagnostics also failed as expected.
 Run 53207210685 at 76575e7e, crawler / build (164767676472), caught a missing
 strings import in client.go lines 366–367. Fixed after c0691e46.
+Run 53207590363 at 9fd1e661, crawler / other (164768880162), caught a second
+read after curl EOF (curl_test.go:283) and a 429 test expecting cooldown
+instead of the stronger career host stop (robots_outage_test.go:125).
 
 ## Behaviour and scope
 - Freshteam, Recruitee, Teamtailor, Kula, Radancy, restricted Zoho routes and
