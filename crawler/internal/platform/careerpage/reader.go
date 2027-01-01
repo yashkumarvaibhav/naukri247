@@ -258,7 +258,7 @@ func (s Source) links(b platform.Board, body []byte, get loader) (platform.Resul
 	// spending the employer's shared detail slots on this board.
 	var lists []listing
 	total, attempts := 0, 0
-	var rechecks, retries []platform.Posting
+	var rechecks []platform.Posting
 	strict := map[string]bool{}
 	readDetail := func(p platform.Posting, fromSlug bool) error {
 		ok, err := s.loadDetail(&p, fromSlug, get, &attempts)
@@ -311,10 +311,7 @@ func (s Source) links(b platform.Board, body []byte, get loader) (platform.Resul
 				continue
 			}
 			seen[p.SourceJobID] = true
-			if !p.Closed && s.Retry != nil && s.Retry(p.SourceJobID) {
-				retries = append(retries, p)
-				strict[p.SourceJobID] = list.fromSlug[p.SourceJobID]
-			} else if s.Recheck != nil && s.Recheck(p.SourceJobID, p.ListSignature) {
+			if !p.Closed && (s.Retry != nil && s.Retry(p.SourceJobID) || s.Recheck != nil && s.Recheck(p.SourceJobID, p.ListSignature)) {
 				rechecks = append(rechecks, p)
 				strict[p.SourceJobID] = list.fromSlug[p.SourceJobID]
 			} else if err := readDetail(p, list.fromSlug[p.SourceJobID]); err != nil {
@@ -322,18 +319,13 @@ func (s Source) links(b platform.Board, body []byte, get loader) (platform.Resul
 			}
 		}
 	}
-	for _, i := range s.requestOrder(retries) {
-		p := retries[i]
-		if err := readDetail(p, strict[p.SourceJobID]); err != nil {
-			return platform.Result{}, err
-		}
-	}
 	// A new arrival may be on the last list page. Reuse the same employer
 	// counter and proof requirements for any remaining slots.
 	if len(rechecks) > 0 && s.BeforeRechecks != nil {
 		s.BeforeRechecks()
 	}
-	for _, c := range rechecks {
+	for _, i := range s.requestOrder(rechecks) {
+		c := rechecks[i]
 		if err := readDetail(c, strict[c.SourceJobID]); err != nil {
 			return platform.Result{}, err
 		}

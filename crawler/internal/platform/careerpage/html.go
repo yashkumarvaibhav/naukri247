@@ -630,7 +630,7 @@ func jobLinks(body []byte, raw string) listing {
 		var info titleInfo
 		var locs []string
 		var entry string
-		var fromSlug, closed bool
+		var fromSlug bool
 		if c.heading != nil {
 			if c.link == "" {
 				l.partial = true
@@ -643,9 +643,6 @@ func jobLinks(body []byte, raw string) listing {
 			listed, _, _, guessed := card(n, raw, link)
 			info, entry = c.info, visible(c.root)
 			fromSlug = guessed || listed.title == "" || cardTitleKey(listed.title) != cardTitleKey(info.title)
-			local := sections(c.root, false, nil)[0]
-			closed = local.dates.Closed || cardClosed(local.body.String())
-			locs = sectionLocations(local.body.String(), local.place, info.place)
 		} else {
 			info, locs, entry, fromSlug = card(n, raw, link)
 		}
@@ -662,20 +659,26 @@ func jobLinks(body []byte, raw string) listing {
 		if fromSlug {
 			l.fromSlug[id] = true
 		}
+		// Preserve label boundaries for closing evidence. Keep the flattened
+		// entry for the existing signature and the same location proof.
+		cardRoot := c.root
+		if cardRoot == nil {
+			cardRoot = listDateRoot(n)
+		}
+		local := sections(cardRoot, false, nil)[0]
+		if c.heading != nil {
+			locs = sectionLocations(local.body.String(), local.place, info.place)
+		}
 		p := platform.Posting{
 			Title:         info.title,
 			ApplyURL:      link,
 			SourceJobID:   id,
 			Experience:    info.exp,
 			ListSignature: decisionSignature(link, info.title, strings.Join(locs, ";"), entry),
-			ClosingText:   entry,
+			ClosingText:   strings.TrimSpace(local.body.String()),
+			Closed:        local.dates.Closed || cardClosed(local.body.String()),
 		}
-		if c.root != nil {
-			p.CareerDates(c.root)
-			p.Closed = closed
-		} else {
-			p.CareerDates(listDateRoot(n))
-		}
+		p.CareerDates(cardRoot)
 		locateAll(&p, locs)
 		groups[folder] = append(groups[folder], p)
 		if len(groups[folder]) > len(l.jobs) {
