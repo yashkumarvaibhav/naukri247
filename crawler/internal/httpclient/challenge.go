@@ -15,8 +15,9 @@ var ErrWorkdayChallengeStop = errors.New("workday challenge stopped the family f
 
 // ChallengeError records a response that closed a host for this run.
 type ChallengeError struct {
-	Host   string
-	Status int
+	Host    string
+	Status  int
+	BotPage bool
 }
 
 func (e *ChallengeError) Error() string {
@@ -64,31 +65,31 @@ func (c *Client) RetryChallenge(err error) error {
 	}
 }
 
-func (c *Client) markChallenge(host string, status int) *ChallengeError {
+func (c *Client) markChallenge(host string, status int, botPage bool) *ChallengeError {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	key := challengeKey(host)
 	if c.challenged[key] == nil {
-		c.challenged[key] = &ChallengeError{Host: host, Status: status}
+		c.challenged[key] = &ChallengeError{Host: host, Status: status, BotPage: botPage}
 	}
 	c.workdayStopped = c.workdayStopped || c.isWorkdayHost(host)
 	return c.challenged[key]
 }
 
-func isChallenge(req *http.Request, res *http.Response, workday bool) bool {
+func hasChallengeEvidence(req *http.Request, res *http.Response, workday bool) bool {
 	if _, present := res.Header[http.CanonicalHeaderKey("cf-mitigated")]; present {
 		return true
 	}
 	refused := res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusTooManyRequests
 	inspectHTML := (workday || careerRequests(req.Context())) && strings.Contains(strings.ToLower(res.Header.Get("Content-Type")), "text/html")
-	if workday && refused {
-		return true
+	if workday && res.StatusCode == http.StatusTooManyRequests {
+		return false
 	}
 	if !workday && !refused && !inspectHTML {
 		return false
 	}
 	robotsHost, _ := req.Context().Value(robotsRequestKey{}).(string)
-	if refused && (robotsHost != "" || req.URL.Path == "/robots.txt") {
+	if !workday && refused && (robotsHost != "" || req.URL.Path == "/robots.txt") {
 		return true
 	}
 	// Sniff a bounded prefix and replay it when the response is not a challenge.

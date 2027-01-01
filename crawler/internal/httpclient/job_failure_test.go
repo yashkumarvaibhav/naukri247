@@ -47,7 +47,7 @@ func TestJobTransportEvidence(t *testing.T) {
 				t.Fatal("bare errors cannot establish a job request")
 			}
 			if tc.want != "" {
-				c.markChallenge("fake.invalid", 403)
+				c.markChallenge("fake.invalid", 403, false)
 				if c.RetryChallenge(wrapped) == nil {
 					t.Fatal("retry ignored a later challenge")
 				}
