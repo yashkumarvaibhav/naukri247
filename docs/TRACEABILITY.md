@@ -45,6 +45,7 @@ Covered by `TestOmitBlocked` and `TestBoardCrawlBlocks`.
 | Requirements | Implementation | Evidence |
 |---|---|---|
 | LJ-3, LJ-15, LJ-17, CR-8 | Migration 053, `api/verify-publication-role.sql`, `Jobs.job` and `markCareersPages` | `MatchingJobsIntegrationTest.careersPageRequiresSharedTargetAndNoDirectSource` and `broadReadyPublicationBudget` |
+| U-13 job location | `web/src/labels.ts`, `render.ts`, `panel.ts`, `tracker.ts`, `for-you.ts` | `http.test.ts`, browser jobs-fallback, panel-interaction and tracker specs · [report](reports/no-place-note.md) |
 | U-13, LJ-5, LJ-17 | `web/src/live.ts`, `types.ts`, `render.ts` and `styles.ts` | `facts.test.ts`, `browser/publication.spec.ts` and [Actions evidence](reports/general-link-hint.md) |
 
 ## Missing career JSON descriptions · 2026-12-31

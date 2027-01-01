@@ -542,7 +542,7 @@ export const JOB_PANEL_SCRIPT = `(function(){
     panel.querySelector(".company").textContent = company;
     panel.querySelector("[data-job-crumb]").textContent = company;
     panel.querySelector(".identity-tile").textContent = company ? company.trim().split(/\\s+/).slice(0, 2).map(function(word) { return Array.from(word)[0]; }).join("").toUpperCase() : "";
-    panel.querySelector("[data-job-location]").textContent = card && card.dataset.location !== "Location not stated" ? card.dataset.location : "";
+    panel.querySelector("[data-job-location]").textContent = card?.dataset.location ?? "";
     var facts = panel.querySelector("[data-pending-facts]");
     if (card) {
       facts.textContent = card.dataset.years || "";
