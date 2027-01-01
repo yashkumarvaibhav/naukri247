@@ -54,15 +54,6 @@ func successFactors(b platform.Board, read request) (platform.Result, error) {
 	return successFactorsSitemap(b, read)
 }
 
-func indianAddress(parts []string) bool {
-	for _, part := range parts {
-		if filter.HasIndiaCity(part) || filter.IndiaStateName(part) || filter.IndiaRegionCode(part) || strings.EqualFold(strings.TrimSpace(part), "India") {
-			return true
-		}
-	}
-	return false
-}
-
 func addLocation(p *platform.Posting, text string) {
 	text = strings.TrimSpace(text)
 	if text == "" {
@@ -93,11 +84,14 @@ func addLocation(p *platform.Posting, text string) {
 	}
 	switch strings.ToUpper(code) {
 	case "IN":
-		if i > 0 && !indianAddress(parts[:i]) {
-			// A US postal state is not a structured country.
-			code = ""
+		if indiana(parts, i) {
+			code = "US"
 		} else {
 			code = "IN"
+		}
+	case "USA", "UNITED STATES":
+		if i > 0 && strings.EqualFold(strings.TrimSpace(parts[i-1]), "IN") {
+			code = "US"
 		}
 	case "IND", "INDIA":
 		code = "IN"

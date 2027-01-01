@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
@@ -26,8 +27,26 @@ func (j rippleJob) fields(p *platform.Posting) {
 		p.RequisitionID = string(j.JobCode)
 	}
 	for _, raw := range []string{j.Locations, j.JobLocation} {
-		for _, place := range strings.Split(raw, ",") {
-			modernPlaces(p, place)
+		// RippleHire also separates independent towns with commas. Keep
+		// IN with its town, subdivision and postal evidence before splitting.
+		parts := strings.Split(raw, ",")
+		for i := 0; i < len(parts); i++ {
+			start := i
+			if i+2 < len(parts) && filter.IndiaRegionCode(parts[i+1]) && strings.EqualFold(strings.TrimSpace(parts[i+2]), "IN") {
+				i++
+			}
+			if i+1 < len(parts) && strings.EqualFold(strings.TrimSpace(parts[i+1]), "IN") {
+				i++
+			}
+			if strings.EqualFold(strings.TrimSpace(parts[i]), "IN") {
+				if i+1 < len(parts) && (usCountry(parts[i+1]) || filter.IndiaRegionCode(parts[i+1])) {
+					i++
+				}
+				if i+1 < len(parts) && jobNumber.MatchString(strings.TrimSpace(parts[i+1])) {
+					i++
+				}
+			}
+			modernPlaces(p, strings.Join(parts[start:i+1], ","))
 		}
 	}
 	j.ApplyDates(p)
