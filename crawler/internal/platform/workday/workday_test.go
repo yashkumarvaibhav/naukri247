@@ -46,7 +46,8 @@ func TestFacetPaginationAndDetail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Postings) != 2 || res.Truncated {
+	// The sparse fixture returns just two of 21 advertised jobs.
+	if len(res.Postings) != 2 || !res.Truncated || posts.Load() != 3 {
 		t.Fatalf("n=%d trunc=%v posts=%d", len(res.Postings), res.Truncated, posts.Load())
 	}
 	if res.Postings[0].RequisitionID != "JR1" || !res.Postings[0].NeedsDetail || res.Postings[0].Employment != "Full time" {
@@ -154,7 +155,8 @@ func TestNestedIndiaCityFacet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Postings) != 1 || res.Truncated {
+	// Duplicate paths cannot prove both advertised openings were read.
+	if len(res.Postings) != 1 || !res.Truncated {
 		t.Fatalf("n=%d trunc=%v", len(res.Postings), res.Truncated)
 	}
 }
@@ -177,7 +179,8 @@ func TestDuplicateExternalPathKeptOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Postings) != 1 || res.Truncated {
+	// Duplicate paths cannot prove both advertised openings were read.
+	if len(res.Postings) != 1 || !res.Truncated {
 		t.Fatalf("n=%d trunc=%v", len(res.Postings), res.Truncated)
 	}
 }

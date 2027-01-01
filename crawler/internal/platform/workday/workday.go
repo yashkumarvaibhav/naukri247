@@ -43,10 +43,12 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 	if err != nil {
 		return platform.Result{}, err
 	}
+	partial := false
 	facetKey, facetIDs := indiaFacet(first.Facets)
 	facets := map[string][]string{}
 	if facetKey != "" && len(facetIDs) > 0 {
 		if len(facetIDs) > 100 {
+			partial = true
 			facetIDs = facetIDs[:100]
 		}
 		facets[facetKey] = facetIDs
@@ -56,6 +58,12 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 			return platform.Result{}, err
 		}
 	}
+	// Only the first filtered page reliably reports a total. Later
+	// offsets can omit it or return zero. A hole must never prove absence.
+	if first.Total == nil || *first.Total < 0 || first.JobPostings == nil {
+		return platform.Result{}, fmt.Errorf("incomplete workday list")
+	}
+	total := *first.Total
 	var all []platform.Posting
 	seenPath := map[string]int{}
 	page := first
@@ -67,7 +75,14 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 				return platform.Result{}, err
 			}
 		}
+		if page.Total != nil && *page.Total != 0 && *page.Total != total {
+			partial = true
+		}
 		for _, j := range page.JobPostings {
+			if !strings.HasPrefix(j.ExternalPath, "/job/") || strings.TrimSpace(j.Title) == "" {
+				partial = true
+				continue
+			}
 			p := j.posting(b)
 			if p.SourceJobID != "" {
 				if idx, dup := seenPath[p.SourceJobID]; dup {
@@ -82,12 +97,11 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 		if b.ShouldStop != nil && b.ShouldStop(all) {
 			return platform.Result{Postings: all, Truncated: true}, nil
 		}
-		if len(page.JobPostings) == 0 || (page.Total > 0 && offset >= page.Total) {
-			return platform.Result{Postings: all}, nil
+		if len(page.JobPostings) == 0 || offset >= total {
+			return platform.Result{Postings: all, Truncated: partial || len(seenPath) != total}, nil
 		}
 	}
-	truncated := page.Total > offset
-	return platform.Result{Postings: all, Truncated: truncated}, nil
+	return platform.Result{Postings: all, Truncated: true}, nil
 }
 
 // Detail loads the job description.
@@ -239,7 +253,7 @@ func postPage(ctx context.Context, c *httpclient.Client, endpoint string, offset
 }
 
 type wdPage struct {
-	Total       int       `json:"total"`
+	Total       *int      `json:"total"`
 	JobPostings []wdJob   `json:"jobPostings"`
 	Facets      []wdFacet `json:"facets"`
 }
