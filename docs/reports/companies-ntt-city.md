@@ -2,7 +2,7 @@
 
 ## Progress
 
-2027-01-01. Base 19e716f4ca32930b8869d5cfa1056cc72befc8b3. Added synthetic canonical and JSONL regressions first. Pending Actions.
+2027-01-01. Base 19e716f4ca32930b8869d5cfa1056cc72befc8b3. Added synthetic canonical and JSONL regressions first. Confirmed red in Actions.
 
 ## Change and limits
 
@@ -14,3 +14,5 @@
 ## Verification
 
 Use the crawler task workflow on a branch push. Relevant tests are TestPhenomDisplay, TestFileDisplayParity, TestMatchedEmployer, TestPhenomFileEvidence and TestPhenomReviewOnly. Local operations were file inspection, editing, gofmt, Git and GitHub Actions inspection only. No local builds or test execution.
+
+Tests-first a035c5aaff74b9a52675d99e16f75cc2de2de1cf, Actions 53125947103, crawler / crawl job 164511498165. TestPhenomFileEvidence failed at phenom_file_test.go:45. Synthetic J1/R1 kept its title and empty raw cities but lacked display cities, origin, seed, hiring name, corroboration and review flag. Retrieved via gh api actions/jobs/164511498165/logs while the workflow was active. Pushed fixes without waiting for remaining jobs. Watch command used for each run was `gh run watch <run-id> --interval 60 --exit-status`.
