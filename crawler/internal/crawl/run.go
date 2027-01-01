@@ -104,6 +104,7 @@ type Options struct {
 	VerifyWorkers    int
 	ScheduledCohorts bool
 	workdayShares    map[seed.Board]*workdayShare
+	workdayNow       func() time.Time
 	budget           *detailBudget
 	recheck          *recheckBudget
 	decLog           *decisionLog
