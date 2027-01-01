@@ -422,13 +422,16 @@ final class Tracker {
     UUID id = UUID.randomUUID();
     var postings =
         jobs.read.query(
-            "SELECT title,company,locations,apply_url,description FROM jobs.published_jobs WHERE"
+            "SELECT title,company,locations,place_line,apply_url,description FROM jobs.published_jobs WHERE"
                 + " id=?",
             (rs, i) ->
                 new Snapshot(
                     Jobs.clip(rs.getString("title"), 300, "Untitled role"),
                     Jobs.clip(rs.getString("company"), 200, "Company not stated"),
-                    Jobs.clip(String.join(", ", Jobs.locations(rs.getArray("locations"))), 480, ""),
+                    Jobs.clip(
+                        String.join(", ", Jobs.locations(rs.getArray("locations"))),
+                        480,
+                        Objects.toString(rs.getString("place_line"), "")),
                     Objects.toString(httpLink(rs.getString("apply_url")), ""),
                     Jobs.clip(Jobs.description(rs.getBytes("description")).value(), 1000, "")),
             job);

@@ -141,6 +141,7 @@ export function parseLiveCard(value: unknown): PreviewJob | null {
     ...(publication ? { publication } : {}),
     ...(checked === undefined ? {} : { lastCheckedAt: checked }),
     locations,
+    ...(text(value.placeLine, 120) ? { placeLine: text(value.placeLine, 120)! } : {}),
     experienceMin: year(value.experienceMin),
     experienceMax: year(value.experienceMax),
     jobType,

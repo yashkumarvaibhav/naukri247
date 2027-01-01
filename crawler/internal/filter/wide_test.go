@@ -1,0 +1,34 @@
+package filter
+
+import "testing"
+
+func TestWidePlaces(t *testing.T) {
+	for _, c := range []struct{ raw, body, line, city string }{
+		{"India India IN", "", "India", ""},
+		{"India | Pune, India", "", "", "Pune"},
+		{"Ernakulam, Kerala, India IN", "", "", "Ernakulam"},
+		{"Ernakulam, Gujarat, India", "", "Gujarat, India", ""},
+		{"Sanand, Gujarat, India", "", "", "Sanand"},
+		{"Mundra, Gujarat, India", "", "", "Mundra"},
+		{"Gujarat Labs Pvt Ltd", "", "", ""},
+		{"Kerala, Gujarat", "", "Gujarat, Kerala, India", ""},
+		{"Remote - India", "One office day each week", "India", ""},
+		{"Remote (India)", "", "Remote, India", ""},
+		{"Remote", "", "Remote", ""},
+		{"Worldwide - remote", "", "Remote, worldwide", ""},
+		{"Remote - APAC", "", "Remote, APAC", ""},
+		{"PAN India", "", "Across India", ""},
+		{"US | IN | SG", "", "India", ""},
+		{"Australia / India", "", "India", ""},
+		{"United States | France", "", "", ""},
+		{"Head Office Pune, India", "", "", ""},
+		{"", "Interview location: Pune\nHead office: Bengaluru", "", ""},
+		{"", "Job Location: Gujarat", "Gujarat, India", ""},
+		{"", "", "", ""},
+	} {
+		line, city := WidePlace([]string{c.raw}, c.body, "")
+		if line != c.line || city != c.city {
+			t.Errorf("%q: got %q %q, want %q %q", c.raw, line, city, c.line, c.city)
+		}
+	}
+}

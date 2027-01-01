@@ -2542,3 +2542,7 @@ partial pagination (TestFreshteamPartialPages), empty or unusable lists
 ## Crawler rules 13 · 2027-01-01
 
 CR-5, EX-A3 — [Joint release](reports/release-three.md) covers labelled days, Freshteam links and NTT DATA invitation cities with reader-to-store repeat checks.
+
+## Wide places
+
+U-13, CR-5, EX-A2 · Employer place lines and checked towns · migration 059, filter/WidePlace, TestWideRefresh, TestBrowseSpeed, panel-interaction.spec.ts · [report](reports/wide-places.md)

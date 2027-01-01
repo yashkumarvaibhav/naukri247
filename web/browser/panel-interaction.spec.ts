@@ -618,3 +618,23 @@ test("pending detail uses the card location and stays blank without a matching c
     await expect(page.locator("#job-panel[data-pending]")).toHaveCount(0);
   }
 });
+
+test("wide place agrees on the card, pending panel, loaded panel and job page", async ({ page, request }, info) => {
+  await signedIn(page, request, "wide-" + info.project.name);
+  await page.goto("/jobs?q=phonepe");
+  const card = page.locator('.cards > .card[href^="/jobs/9007"]');
+  const label = "Remote, India";
+  await expect(card.locator(".meta")).toContainText(label);
+  await card.scrollIntoViewIfNeeded();
+  await capture(page, info, "wide-card");
+  const pending = await card.evaluate((link) => {
+    (link as HTMLAnchorElement).click();
+    return document.querySelector("#job-panel[data-pending] [data-job-location]")?.textContent;
+  });
+  expect(pending).toBe(label);
+  await expect(page.locator("#job-panel:not([data-pending]) [data-job-location]")).toHaveText(label);
+  await capture(page, info, "wide-panel");
+  await page.goto("/jobs/9007?layout=job");
+  await expect(page.locator("[data-job-location]").first()).toHaveText(label);
+  await capture(page, info, "wide-page");
+});

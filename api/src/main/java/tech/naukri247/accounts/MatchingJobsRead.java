@@ -393,7 +393,7 @@ final class MatchingJobsRead {
             + " JOIN "
             + source
             + " AS p USING (id) JOIN page_dates USING (id)"
-            + " CROSS JOIN LATERAL (SELECT fresher_reason,last_checked_at"
+            + " CROSS JOIN LATERAL (SELECT fresher_reason,last_checked_at,place_line"
             + " FROM jobs.published_jobs WHERE id=p.id LIMIT 1) AS published"
             + filters.sql
             + (grouped

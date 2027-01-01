@@ -66,7 +66,7 @@ public class Jobs {
   static final String NOT_STATED = "not-stated";
   static final List<String> DOMAINS = List.of("software_it", "hardware_electronics");
   static final String CARD_COLUMNS =
-      "id,title,company,domains,locations,experience_min,experience_max,job_type,fresher_friendly,"
+      "id,title,company,domains,locations,place_line,experience_min,experience_max,job_type,fresher_friendly,"
           + Publication.COLUMNS;
   static final String COLUMNS = CARD_COLUMNS + ",fresher_reason,last_checked_at,fresher_tier";
 
@@ -747,7 +747,7 @@ public class Jobs {
     String cards =
         """
         CROSS JOIN LATERAL (
-          SELECT title,company,domains,locations,experience_min,experience_max,job_type,
+          SELECT title,company,domains,locations,place_line,experience_min,experience_max,job_type,
                  fresher_friendly,fresher_reason,last_checked_at,fresher_tier
           FROM jobs.published_jobs WHERE id=page.id LIMIT 1
         ) job
@@ -987,6 +987,7 @@ public class Jobs {
     out.put("company", clip(rs.getString("company"), 200, "Company not stated"));
     out.put("domains", domains(rs.getArray("domains")));
     out.put("locations", locations(rs.getArray("locations")));
+    if (rs.getString("place_line") != null) out.put("placeLine", rs.getString("place_line"));
     out.put("experienceMin", year(rs.getObject("experience_min", Integer.class)));
     out.put("experienceMax", year(rs.getObject("experience_max", Integer.class)));
     String type = rs.getString("job_type");
