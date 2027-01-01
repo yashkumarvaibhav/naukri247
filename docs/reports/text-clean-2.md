@@ -66,3 +66,14 @@ Final code `c533a69ff1c3c438f569ebf3c18695913cc56dcf` passed all seven jobs in
 Used `gh run watch 53061948631 --interval 60 --exit-status` (retried after a connection
 error) and `gh run view 53061948631 --json headSha,conclusion,jobs`. Verified all six
 storage cases and boundary tests in [store-2](https://github.com/yashkumarvaibhav/naukri247/actions/runs/53061948631/job/164308824669).
+
+### Follow-up CI evidence
+
+- `9355af29b65041a455881c283986739a05833420`, run 53065257627, samples
+  164319677263, `skill_repeated_test.go:69` missed 38, 223 and 256 (444/447).
+  Store-2 164319677068 was cancelled after logging two incorrect expectations.
+  At `application_limits_test.go:122` the original detector can restart at Email
+  after rejecting Name under a checklist. At line 157 Linux is already in duties.
+- `ad22525c455c438c90a54a79239a69fa499ccdc7`, run 53065385430, samples
+  164320186856, same check missed 223 and 256 (445/447). Restricted application
+  directions and consent to line openings. Added a separate uncut checklist.

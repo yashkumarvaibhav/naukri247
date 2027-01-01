@@ -122,8 +122,10 @@ func TestCareerCutAtStorage(t *testing.T) {
 	checkStoredCareer(t, body+fields+"Click to upload or drag & drop\n"+prompt+"\n"+agreement+"\n"+footer, body+limit+"\n"+prompt+"\n"+agreement)
 	const duty = "Design a validator that enforces a minimum of 80 characters for each response."
 	checkStoredCareer(t, body+duty+"\n"+fields+footer, body+duty+"\n"+limit)
-	const untouched = body + "Required documents\nName\nEmail\nUpload CV (PDF only, max 2MB)\nSubmit"
-	checkStoredCareer(t, untouched, untouched)
+	const laterCut = body + "Required documents\nName\nEmail\nUpload CV (PDF only, max 2MB)\nSubmit"
+	checkStoredCareer(t, laterCut, body+"Required documents\nName\nUpload CV (PDF only, max 2MB)")
+	const checklist = body + "Required documents\nName\nEmail\nPDF only, max 2MB\nSubmit"
+	checkStoredCareer(t, checklist, checklist)
 	for _, n := range []int{12, 13} {
 		var limits []string
 		for i := range n {
@@ -163,7 +165,7 @@ func TestCareerStoredSkills(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if names := extract.CoverageSkills(details); strings.Join(names, ",") != "Python" || strings.Contains(string(details), "Microsoft Word") || strings.Contains(string(details), "Java") {
+		if names := extract.CoverageSkills(details); strings.Join(names, ",") != "Linux,Python" || strings.Contains(string(details), "Microsoft Word") || strings.Contains(string(details), "Java") {
 			t.Errorf("unexpected skill evidence %s", details)
 		}
 	}
