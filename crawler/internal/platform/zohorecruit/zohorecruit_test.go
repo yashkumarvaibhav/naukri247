@@ -671,3 +671,78 @@ func TestRepeatedListDayBeforeEmbeddedOpening(t *testing.T) {
 	}
 	postingtest.Days(t, r.Postings, "Date_Opened", "2024-05-16")
 }
+
+func TestColruytPublicRoutes(t *testing.T) {
+	b := platform.Board{Token: "careers.in.colruytgroup.com", Site: "Careers"}
+	const list = "/jobs/Careers"
+	const path = list + "/123/AS400---RPGLE-Developer?source=CareerSite"
+	for _, bad := range []platform.Board{{Token: b.Token + ".example"}, {Token: b.Token, Site: "Other"}, {Token: b.Token + list}} {
+		if bad.Valid(platform.ZohoRecruit) {
+			t.Errorf("accepted %+v", bad)
+		}
+	}
+	body := detailPage(t, `[{"id":"123","Posting_Title":"AS400 - RPGLE Developer","Job_Description":"Build systems"}]`)
+	for _, deny := range []string{"", list, path, "redirect"} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.RequestURI {
+			case "/robots.txt":
+				_, _ = fmt.Fprint(w, "User-agent: *\nDisallow: "+deny+"\n")
+			case list:
+				if deny == list {
+					t.Error("denied list reached")
+				}
+				_, _ = w.Write(page(`[{"id":"123","Posting_Title":"AS400 - RPGLE Developer"}]`))
+			case path:
+				if deny == path {
+					t.Error("denied detail reached")
+				}
+				if deny == "redirect" {
+					http.Redirect(w, r, "/other", http.StatusFound)
+					return
+				}
+				_, _ = w.Write(body)
+			default:
+				t.Errorf("unexpected request %s", r.RequestURI)
+			}
+		}))
+		t.Cleanup(srv.Close)
+		ctx := platform.WithBaseURL(context.Background(), srv.URL)
+		c := client()
+		out, err := (Source{}).Fetch(ctx, c, b)
+		if deny == list {
+			if !errors.Is(err, httpclient.ErrRobotsDisallowed) {
+				t.Errorf("list denial: %v", err)
+			}
+			continue
+		}
+		if err != nil || len(out.Postings) != 1 || out.Postings[0].ApplyURL != "https://"+b.Token+path {
+			t.Fatalf("custom portal: %+v %v", out, err)
+		}
+		p := out.Postings[0]
+		bad := p
+		bad.ApplyURL = "https://other.example" + path
+		if err := (Source{}).Detail(ctx, c, b, &bad); !errors.Is(err, platform.ErrInvalidPortal) {
+			t.Fatalf("foreign identity: %v", err)
+		}
+		err = (Source{}).Detail(ctx, c, b, &p)
+		if deny == "" && (err != nil || p.DescriptionPlain != "Build systems") ||
+			deny == path && !errors.Is(err, httpclient.ErrRobotsDisallowed) ||
+			deny == "redirect" && !errors.Is(err, httpclient.ErrCareerRequest) {
+			t.Errorf("case %q: %v", deny, err)
+		}
+	}
+}
+
+func TestColruytRejectsUnusableRoutes(t *testing.T) {
+	b := platform.Board{Token: "careers.in.colruytgroup.com"}
+	for _, jobs := range []string{
+		`[{"id":"../other","Posting_Title":"Engineer"}]`,
+		`[{"id":"123","Posting_Title":"---"}]`,
+	} {
+		srv := serve(t, "/jobs/Careers", http.StatusOK, page(jobs))
+		ctx := platform.WithBaseURL(context.Background(), srv.URL)
+		if _, err := (Source{}).Fetch(ctx, client(), b); !errors.Is(err, platform.ErrInvalidPortal) {
+			t.Errorf("accepted unproved route: %v", err)
+		}
+	}
+}

@@ -1334,7 +1334,7 @@ func TestFreshteamFetchesOnlyNewOrChangedIndiaDetails(t *testing.T) {
 		case "/jobs/IND123/software-engineer":
 			details.Add(1)
 			_, _ = io.WriteString(w, `<script type="application/ld+json">
-				{"@type":"JobPosting","title":"Software Engineer","description":"<p>Build Go services.</p>","employmentType":"FULL_TIME"}
+				{"@type":"JobPosting","url":"/jobs/IND123/software-engineer","title":"Software Engineer","description":"<p>Build Go services.</p>","employmentType":"FULL_TIME"}
 			</script>`)
 		default:
 			t.Errorf("unexpected request %s", r.URL.Path)

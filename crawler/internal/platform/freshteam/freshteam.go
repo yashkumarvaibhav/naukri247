@@ -71,6 +71,11 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 			out.Truncated = true
 			break
 		}
+		if next != nil && b.Token == platform.SmartXHost {
+			// Only the first public list route has been reviewed.
+			out.Truncated = true
+			break
+		}
 		if next == nil {
 			break
 		}
@@ -179,7 +184,7 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	if err != nil {
 		return err
 	}
-	jobs, broken := jsonld.ParseJobPostings(string(body), link, time.Now())
+	jobs, broken := jsonld.ParseLinkedJobPostings(string(body), link, time.Now())
 	var detail *platform.Posting
 	for i := range jobs {
 		if canonicalJobID(portal, jobs[i].ApplyURL) != id {
@@ -190,7 +195,7 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 		}
 		detail = &jobs[i]
 	}
-	if broken || detail == nil || detail.DescriptionPlain == "" {
+	if broken || detail == nil || strings.TrimSpace(detail.DescriptionPlain) == "" {
 		return fmt.Errorf("%w: missing matching Freshteam JobPosting", platform.ErrInvalidPortal)
 	}
 	p.RequisitionID = detail.RequisitionID
@@ -220,13 +225,21 @@ func canonicalJobID(base *url.URL, raw string) string {
 }
 
 func jobLink(base *url.URL, raw string) (string, string) {
-	link, err := base.Parse(strings.TrimSpace(raw))
+	raw = strings.TrimSpace(raw)
+	link, err := base.Parse(raw)
 	if err != nil || !sameOrigin(base, link) {
 		return "", ""
 	}
 	match := detailPath.FindStringSubmatch(link.EscapedPath())
 	if match == nil {
 		return "", ""
+	}
+	if base.Host == platform.SmartXHost {
+		// Accept only the linked slug route, without normalization, query
+		// stripping or an ID-only fallback on this custom host.
+		if match[2] == "" || (raw != match[0] && raw != "https://"+base.Host+match[0]) {
+			return "", ""
+		}
 	}
 	// Tracking parameters and fragments are irrelevant to this public route.
 	return base.Scheme + "://" + base.Host + match[0], match[1]

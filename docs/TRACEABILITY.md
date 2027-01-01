@@ -2546,3 +2546,11 @@ CR-5, EX-A3 — [Joint release](reports/release-three.md) covers labelled days, 
 ### Workday employer refusal holds (companies-release-2)
 
 - **CR-2, CR-8, CR-12, D-152.** `crawl/workday_limit.go` orders present boards first and gates new reads across runs. `httpclient/challenge.go` distinguishes bot evidence on a 403. `store/workday_intake.go` persists holds and review beside initial state. `TestWorkdayIntake*` covers refusal order, exact expiry, reset, repeated employers, storage errors and skipped requests and applies. `TestWorkdayListSignaturePersistsIndependentlyOfJobContent` checks marker retention. [Evidence and review procedure](reports/companies-release-2.md)
+### Six offline reader checks (CR-2, CR-3, CR-6)
+
+[Reader evidence and validation limits](reports/companies-readers-2.md).
+Freshteam TestFreshteamRequiresPublisherIdentity checks the explicit URL
+requirement. TestSmartXPublicRoutes and TestSmartXBoundaries cover host,
+card, robots and redirect boundaries. Zoho Recruit TestColruytPublicRoutes
+checks exact portal, Apply and detail query, host isolation and denied paths.
+No company enrollment or change to shared transport.
