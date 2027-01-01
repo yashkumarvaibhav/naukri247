@@ -87,8 +87,21 @@ jobs:
       - uses: actions/checkout@v4
       - *setup-go
       - *tune
-      - name: Store tests (all except TestCompanyLadderCost)
-        run: go test -timeout=25m -race -v -skip '^TestCompanyLadderCost$' ./internal/store
+      # store-3 runs exactly the names skipped here, so every test runs once.
+      - name: Store tests (all except TestCompanyLadderCost and store-3)
+        run: go test -timeout=25m -race -v -skip '^(TestCompanyLadderCost$|TestBrowse|TestWide|TestReader|TestCompanyIndex|TestCrawlEmployerLoad$)' ./internal/store
+
+  store-3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services: *services
+    env: *database
+    steps:
+      - uses: actions/checkout@v4
+      - *setup-go
+      - *tune
+      - name: Store tests (prepared order, wide places, readers, employer load)
+        run: go test -timeout=25m -race -v -run '^(TestBrowse|TestWide|TestReader|TestCompanyIndex|TestCrawlEmployerLoad$)' ./internal/store
 
   crawl:
     runs-on: ubuntu-latest
