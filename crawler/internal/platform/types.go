@@ -309,8 +309,11 @@ type Posting struct {
 	Locations        []Location
 	ApplyURL         string
 	ApplyBy          *time.Time
-	IgnoreClosing    bool `json:"-"`
-	SharedApply      bool // A public list or common form is not a CR-8 job identity.
+	InlineComplete   bool   `json:"-"` // Full list body without an optional probe.
+	Closed           bool   `json:"-"`
+	ClosingText      string `json:"-"` // Job-local evidence independent of the application URL.
+	IgnoreClosing    bool   `json:"-"`
+	SharedApply      bool   // A public list or common form is not a CR-8 job identity.
 	PostedAt         *time.Time
 	LegacyDate       *time.Time `json:"-"` // audit only, never emitted as publication
 	DateEvidence     string     `json:"-"`
@@ -323,9 +326,12 @@ type Posting struct {
 	periodConflict   bool
 	DescriptionHTML  string
 	DescriptionPlain string
-	Employment       string
-	Workplace        string
-	Compensation     string
+
+	DescriptionDisplay string `json:"-"` // Optional structural spacing for composed fragments.
+
+	Employment   string
+	Workplace    string
+	Compensation string
 	// Experience is the source's own structured experience field, e.g. "3 - 5 Years" or "5+".
 	Experience      string
 	NeedsDetail     bool

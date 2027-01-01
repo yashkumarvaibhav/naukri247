@@ -9,6 +9,19 @@ the code is and which tests prove it. Auditors check it against the code._
 |---|---|---|
 | LJ-2, LJ-11, LJ-14–17, MA-6 | 056 change journal, creation peers, inclusive deadlines, `store.PrepareBrowse`, `prepare-browse`, Jobs.listSnapshot, PREPARED_GATE, browseProbe and readPage savepoints, browsePage with 051, logBrowseCounts | JobsIntegrationTest.preparedGateCoversActualPageDependencies, eachPreparedRightIsRequiredBeforeReadingThePage, sameSearchTracksBoardMinimumYearsAndMaximumMonths, lockedPreparedProbeKeepsOrdinaryGroups, failedOpeningProbeKeepsList, missingRegroupGrantKeepsSavedRepresentative, compareBrowseProjection, TestBrowseChangeLimits, TestBrowseCandidateDamage, TestBrowseMaintenanceDuringFill, JobsIntegrationTest.failedOpeningReadKeepsSnapshotAndArguments, browseCountsOneFinalOutcomeAndChangingFilters, TestPublicOpeningMembership, TestBrowseTruncateDuringSnapshot, TestBrowseLateCommit, TestBrowseHiddenPeer, TestBrowseCopyAndRollback, TestBrowseMidnight, TestBrowseForwardConfirmations, TestBrowseBulkAndRecovery, TestBrowseLostJournal, TestBrowseRefreshDoesNotFenceWriter, TestBrowseFortySites, TestCutoverReaders, TestOldJobLifecycle, TestSecondJudge, JobsIntegrationTest.compareEveryCommittedWindowWhileChangingTheCatalog, browseRechecksGroupsDuringWritesWithoutRefresh, preparedOrderTracksEveryPublicationInput, preparedReadersKeepTheirSnapshotAcrossCrawlCommit, MatchingJobsIntegrationTest.broadReadyPublicationBudget, [SQL and results](reports/prepared-order.md) |
 
+CR-1 · [Page encoding](reports/page-encoding.md) · `jobtext.Decode`, `crawl.toStore`, `careerpage` · `TestJobResponseEncoding`, `TestStoreTextEncoding`, `TestCountryMenuBesideShortRoles`.
+
+## Closed marks · 2027-01-01
+
+CR-9, EX-30, EX-33 and 02c-6 · `careerpage`, `extract`, `crawl`, `store`, `zohorecruit`.
+`TestOwnMarks`, `TestClosedDetailOwnership`, `TestReopenIdenticalPosting`, `TestZohoTeaserRefresh`
+and `TestDeferredTeaser` cover card headers, competing Open statuses, unrelated deadline headings and suffixes,
+restoration and incomplete reads.
+`TestMarksCache`, `TestMarksUpgradePartialBudget` and `TestLinkedUpgradeAcrossPartialLists`
+exercise version 11 upgrades, rotation across 41 links, sibling capacity, failed probes,
+same-ID inline and JSON reopening, and warm reuse. `TestAssignmentEvidence` and
+`TestClosingDates` cover the PRF restriction and fixed labels. See [report](reports/closed-marks.md).
+
 ## Crawl startup · 2027-01-01
 
 `crawl.omitBlocked` reads staged and quarantine reasons in seed order with one
@@ -265,6 +278,7 @@ Old reads retained raw dates. See [048 cutover results and limits](reports/posti
 | Requirement | Implementation | Evidence |
 |---|---|---|
 | CR-3, CR-5 | Rules v8, `filter/city_names.go`, `crawl/convert.go`, `crawl/run.go`, `store/apply.go`, `JudgeFacts.java` | `TestCityNames`, `TestDisplayCityDoesNotChangeScope`, `TestReuseListCities`, `TestPresenceCityRepair`, `TestJudgeCityAliases`, web city search. [190 decisions](reports/city-names.md) |
+| CR-5, EX-A2 | Rules v11, `filter/location.go`, SuccessFactors address fields, list reuse and stored country reconciliation | `TestJuniperLoomStoredCountries`, `TestFableBreezyWarmCountries`, `TestFableMillStateFields`, `TestFableMillCountryRefresh`, `TestSuccessFactorsIN`, `TestSuccessFactorsFixtureCountries`, `TestEnterpriseFixtureCountries`, `TestModernINCountries`, `TestRippleINList`, [report](reports/india-codes.md) |
 
 ## MA-12 stored-job update cost · 2026-12-30
 
@@ -2418,6 +2432,7 @@ assertions failed after midnight IST. Later workflow steps were skipped.
 | CR-1, CR-2, CR-7, CR-8, CR-9 | `careerpage/{html,stories,optional}.go` reads lists and required details through forms without listing UI cleanup. Optional proof retains the older form removal and inline fallback. | `TestFormJobLists`, `TestFormDetails`, `TestListingsWithPageControls`, `TestRejectNonDetails`, [round 2 and retired checks](reports/listing-integrity.md#career-forms-round-2) |
 | CR-7, CR-8, CR-9, EX-A5 | `store/{apply,store,clean_end}.go` finds form and footer starts in fresh career descriptions only at compression, preserving original inputs through identity and extraction. | `TestCareerEdges`, `TestCareerKeepsEvidence`, `TestCareerBoundary`, `TestCareerMaterialize`, `TestCareerForwardBoundary`, `TestCareerDoNotCrossEvidence`, `TestCareerSeparatedForm`, `TestCareerUploadAndNavigation`, `TestCareerKeepsTitleAndWorkplace`, `TestCareerStableContact`, `TestCareerProtectCompactCard`, `TestCareerConsentEdges`, `TestCareerApplicationSentences` and [split review](reports/clean-end.md) |
 | CR-7, CR-8, CR-9, EX-A5 | `store/{apply,store,clean_start}.go` computes order-independent shared-prefix cuts per `careerpage` board before `cleanCareerText`, keeping full `Plain` for all other decisions and preventing partial-read flapping. | `TestSharedStartCommonClutter`, `TestSharedStartTitleLineRules`, `TestSharedStartProtectedLines`, `TestSharedStartGuardsAndOrder`, `TestSharedStartBoard1000Speed` (74.86 ms under `-race`), `TestSharedStartMaterializeAndHash`, `TestSharedStartPartialNoFlap` and [report](reports/clean-start-shared.md) |
+| CR-7, CR-8, CR-9, EX-A5 | Rules 12 display repairs in `jobtext.Stored`, `htmltext.Storage`, `crawl.toStore` and `store.materialize`. | `storedCareerText` in the original career tests, `TestMaterializeDisplayOnly`, `TestStored`, `TestPreserve`, `TestExactPassages`, `TestStorageBoundaries`, `TestComposedStorage`, `TestListCellDisplay` and [report](reports/text-clean-2.md) |
 
 ## Post-crawl date check · 2026-12-31
 
@@ -2467,6 +2482,13 @@ the optional hold. `TestJudgePreviewReadFailure` covers interrupted reads.
 `TestSecondJudge` covers preview, switch, calibration and coexistence.
 `AccountIntegrationTest` checks owner access. `TestLeadParity`, `TestRoleRetentionRefresh`
 and `TestCompanyLadderCost/RoleRefresh/RoleTable40K` cover returns and refresh cost.
+
+## Job detail without a description · 2027-01-01
+
+U-13 / CR-6 · The crawler and `web/src/render.ts` share `crawler/internal/filter/description_headings.json`.
+`TestEmptyDescription` and `facts.test.ts` exercise the same 52 cases. `http.test.ts` covers the empty
+truncated response and share metadata. `browser/live-jobs.spec.ts` captures both themes at 360 and
+1280 px. See [the job detail report](reports/no-description-note.md).
 
 ## Technical titles with blank descriptions · 2026-12-31
 

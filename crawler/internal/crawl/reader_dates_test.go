@@ -242,3 +242,14 @@ func TestKekaReaderDates(t *testing.T) {
 		}
 	})
 }
+
+func TestZohoTeaserRefresh(t *testing.T) {
+	const id = "900000000000001"
+	const list = `<input type="hidden" id="pageJson" value='{"detail":{"section":{"data":[{"blocktype":"jobs"}]}}}'><input type="hidden" id="jobs" value='[{"id":"900000000000001","Posting_Title":"Software Engineer","Country":"India","Job_Description":"Build backend APIs..."}]'>`
+	d := dateReader{platform.ZohoRecruit, "acme.zohorecruit.in", id, "/jobs/Careers", "/jobs/Careers/" + id + "/Software-Engineer", list, `<script>var jobs = JSON.parse('[{"id":"900000000000001","Job_Description":"Build backend APIs in Go."}]');</script>`}
+	row := d.read(t, map[string]store.SourceInfo{id: {Stored: true}}, false, true)
+	if row.Plain != "Build backend APIs in Go." || row.ListSignature == "" {
+		t.Fatal(row.Plain, row.ListSignature)
+	}
+	d.read(t, map[string]store.SourceInfo{id: {Stored: true, ListSignature: row.ListSignature}}, false, false)
+}

@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/jobtext"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 )
@@ -166,6 +167,7 @@ func (s *Store) applyFull(ctx context.Context, tx pgx.Tx, in ApplyInput) (ApplyR
 	}
 	for _, p := range in.Postings {
 		p = cleanPosting(p)
+		p.textPlatform = in.Platform
 		p.careerPage = in.Platform == platform.CareerPage
 		p.startCut, p.keepSuffix = startCuts[p.SourceJobID], partial
 		if p.SourceJobID == "" {
@@ -408,7 +410,7 @@ func cleanPosting(p Posting) Posting {
 func loadSources(ctx context.Context, tx pgx.Tx, boardID int64) (map[string]existingSource, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT s.id, j.company_id, s.source_job_id, s.job_id, s.missed_runs,
-		       CASE WHEN NOT s.scope_geo THEN s.content_hash END, s.list_signature,
+		       CASE WHEN NOT s.scope_geo AND COALESCE(s.scope_evidence->>'reason','') NOT IN ('closed','internal_only') THEN s.content_hash END, s.list_signature,
 		       s.requisition_id, s.apply_url_norm, s.apply_url,COALESCE(s.source_title,''),s.source_posted_at,s.source_locations,
 		       j.title, j.apply_by, j.posted_at,coalesce(s.date_fact,ls.fact),coalesce(j.date_fact,lj.fact),j.first_seen_at, j.extraction_version, j.description, j.description_hash, j.details, `+jobFieldsSQL+`,
 		       COALESCE((SELECT array_agg(skill_id ORDER BY skill_id) FROM jobs.job_skills js WHERE js.job_id = j.id), '{}')
@@ -487,6 +489,37 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, writes *boardWrites,
 	if p.ListSignature == "" {
 		p.ListSignature = ex.ListSignature
 	}
+	// Correct only proven subdivisions. A sibling may still name the
+	// same code as a real country, even on a different board.
+	var remove []string
+	for _, region := range p.IndiaRegions {
+		if !slices.Contains(ex.fields.codes, region) || slices.Contains(p.CountryCodes, region) {
+			continue
+		}
+		var other bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM jobs.job_sources WHERE job_id=$1 AND id<>$2 AND (scope_decision IS NULL OR $3=ANY(scope_country_codes)))`, ex.JobID, ex.RowID, region).Scan(&other); err != nil {
+			return false, err
+		}
+		if !other {
+			remove = append(remove, region)
+			unchanged = false
+		}
+	}
+	p.IndiaRegions = remove
+	countriesChanged := false
+	if unchanged && slices.Contains(p.CountryCodes, "IN") {
+		// The source hash can still match after another observation
+		// cleared the canonical countries. Restore only the missing codes.
+		codes := unionStrings(ex.fields.codes, p.CountryCodes)
+		if len(codes) > len(ex.fields.codes) {
+			countriesChanged = true
+			writes.Queue(`UPDATE jobs.jobs SET country_codes=$2,updated_at=now() WHERE id=$1`, ex.JobID, codes)
+			writes.Queue(bumpHoldSQL).QueryRow(func(row pgx.Row) error {
+				var revision int64
+				return row.Scan(&revision)
+			})
+		}
+	}
 	if unchanged {
 		// A source date can change independently of the content hash.
 		dateChanged := !sameDate(sourceDate, ex.SourceDate) || !sameFact(sourceFact, ex.SourceFact)
@@ -503,7 +536,7 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, writes *boardWrites,
 			writes.Queue(publicationDateSQL, ex.JobID, p.PostedAt, p.DateFact)
 			return true, nil
 		}
-		return ex.Missed != 0, nil
+		return ex.Missed != 0 || countriesChanged, nil
 	}
 	writes.Queue(noteOverrideSQL, ex.JobID, p.ApplyURL)
 	writes.Queue(`
@@ -547,7 +580,11 @@ func (s *Store) materialize(p Posting, ex *existingSource) (desc, descHash []byt
 			}
 		}
 		if desc == nil {
-			desc, descHash = gzipText(plain)
+			// Apply display repairs only after the original career cuts and reuse decision.
+			if plain == p.Plain && p.DisplayPlain != "" {
+				plain = p.DisplayPlain
+			}
+			desc, descHash = gzipText(jobtext.Stored(p.textPlatform, plain))
 		}
 	} else if ex != nil {
 		desc, descHash = ex.Desc, ex.DescHash
@@ -587,6 +624,9 @@ func updateJob(ctx context.Context, tx pgx.Tx, writes *boardWrites, cur jobField
 	p.Locations = unionStrings(sourceLocations(cur.locations, cur.origin), p.Locations)
 	locs, details := cities.canonicalLocations(p, desc)
 	codes := unionStrings(cur.codes, p.CountryCodes)
+	if len(p.IndiaRegions) > 0 {
+		codes = slices.DeleteFunc(codes, func(c string) bool { return slices.Contains(p.IndiaRegions, c) })
+	}
 	writes.Queue(`
 		UPDATE jobs.jobs SET
 			title = $2, locations = $3, country_codes = $4, work_mode = $5, remote_scope = $6,

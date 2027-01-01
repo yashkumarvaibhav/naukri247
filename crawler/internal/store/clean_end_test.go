@@ -25,7 +25,7 @@ func TestCareerEdges(t *testing.T) {
 		"Frequently asked questions\nCan I apply for multiple roles?\nYes, you can apply for multiple positions.",
 	} {
 		for _, input := range []string{block + "\n\n" + sampleDuties, sampleDuties + "\n \n" + block} {
-			if got := cleanCareerText(input); got != sampleDuties {
+			if got := storedCareerText(t, input); got != sampleDuties {
 				t.Errorf("block %q left %q", block, got)
 			}
 		}
@@ -50,13 +50,13 @@ func TestCareerKeepsEvidence(t *testing.T) {
 		sampleDuties + "\n" + form + "\nआवेदन की अंतिम तिथि कल है",
 		sampleDuties + "\nSubmit your application before 10 May",
 	} {
-		if got := cleanCareerText(input); got != input {
+		if got := storedCareerText(t, input); got != input {
 			t.Errorf("changed %q to %q", input, got)
 		}
 	}
 	for _, fact := range []string{"Location", "Experience", "Apply by 1 June", "Subject: Engineer", "jobs@example.org"} {
 		body := sampleDuties + "\n" + fact
-		if got := cleanCareerText(body + "\n" + form); got != body {
+		if got := storedCareerText(t, body+"\n"+form); got != body {
 			t.Errorf("lost %q or missed form", fact)
 		}
 	}
@@ -98,7 +98,7 @@ func TestCareerBoundary(t *testing.T) {
 		"Location\nExperience\nUpload CV\nSend by Friday",
 	} {
 		input := sampleDuties + "\n" + tail
-		if cleanCareerText(input) != input {
+		if storedCareerText(t, input) != input {
 			t.Errorf("lost evidence %q", tail)
 		}
 	}
@@ -113,7 +113,7 @@ func TestCareerBoundary(t *testing.T) {
 		"Download for Mac Download for Windows\nDownload for iOS Download for Android",
 	} {
 		input := block + "\n" + sampleDuties + "\n" + block
-		if got := cleanCareerText(input); got != sampleDuties {
+		if got := storedCareerText(t, input); got != sampleDuties {
 			t.Errorf("unexpected boundary %q", got)
 		}
 	}
@@ -131,7 +131,7 @@ func TestCareerForwardBoundary(t *testing.T) {
 		"\nSubscribe to our newsletter\nArchive\nProducts",
 		"\n© 2026 Example\nSee more products",
 	} {
-		if got := cleanCareerText(body + tail); got != body {
+		if got := storedCareerText(t, body+tail); got != body {
 			t.Errorf("%q produced %q", tail, got)
 		}
 	}
@@ -139,7 +139,7 @@ func TestCareerForwardBoundary(t *testing.T) {
 	for _, fact := range []string{"Send your CV to jobs@example.test with the subject Go Developer.", "Subject: Go Developer", "Phone: +91 98765 43210", "Walk-in on 4 March, 10 am"} {
 		want := body + "\n" + fact
 		for _, in := range []string{want + "\n" + form, body + "\n" + form + "\n" + fact + "\nProduct finder"} {
-			if got := cleanCareerText(in); got != want {
+			if got := storedCareerText(t, in); got != want {
 				t.Errorf("contact %q became %q", in, got)
 			}
 		}
@@ -156,12 +156,12 @@ func TestCareerForwardBoundary(t *testing.T) {
 		"Subscribe to our newsletter\nApply by 31 March",
 	} {
 		in := body + "\n" + tail
-		if got := cleanCareerText(in); got != in {
+		if got := storedCareerText(t, in); got != in {
 			t.Errorf("lost evidence in %q", tail)
 		}
 	}
 	for _, head := range []string{"Name\nPhone\nCustom choice\nSubmit", "Cookie settings\nChoose partners\nAccept all", "Home\nAbout us\nServices\nCareers\nContact us"} {
-		if got := cleanCareerText(head + "\n" + body); got != body {
+		if got := storedCareerText(t, head+"\n"+body); got != body {
 			t.Errorf("prefix %q left %q", head, got)
 		}
 	}
@@ -176,7 +176,7 @@ func TestCareerDoNotCrossEvidence(t *testing.T) {
 		sampleDuties + "\nName\nEmail\nSubmit\nLocation: Surat",
 		sampleDuties + "\nHome\nAbout us\nServices\nCareers\nRole requirements\nJava",
 	} {
-		if got := cleanCareerText(in); got != in {
+		if got := storedCareerText(t, in); got != in {
 			t.Errorf("changed %q to %q", in, got)
 		}
 	}
@@ -185,17 +185,17 @@ func TestCareerDoNotCrossEvidence(t *testing.T) {
 func TestCareerSeparatedForm(t *testing.T) {
 	company := "About our company\nWe build navigation aids."
 	form := "Apply for this job\nFull name *\nEmail *\nPhone *\nAttach CV\nSubmit\nClose"
-	if got := cleanCareerText(sampleDuties + "\n" + form + "\n" + company); got != sampleDuties+"\n"+company {
+	if got := storedCareerText(t, sampleDuties+"\n"+form+"\n"+company); got != sampleDuties+"\n"+company {
 		t.Errorf("unexpected boundary %q", got)
 	}
 	question := "Name *\nEmail *\nCan you work on weekends?\nUpload CV\nSubmit\nClose"
 	in := sampleDuties + "\n" + question + "\n" + company
-	if got := cleanCareerText(in); got != in {
+	if got := storedCareerText(t, in); got != in {
 		t.Errorf("lost screening question %q", got)
 	}
 	for _, fact := range []string{"Email your portfolio by Friday.", "Pay: 15 LPA", "Build resilient systems and operate the production service.", "Subject Go Developer"} {
 		in := sampleDuties + "\nName\nEmail\nSubmit\n" + fact
-		if got := cleanCareerText(in); !strings.Contains(got, fact) {
+		if got := storedCareerText(t, in); !strings.Contains(got, fact) {
 			t.Errorf("lost fact %q", fact)
 		}
 	}
@@ -210,7 +210,7 @@ func TestCareerUploadAndNavigation(t *testing.T) {
 		"Upload CV\nWe collect personal information in accordance with our privacy policy.",
 		"Get in touch\nRequest a demo\nNewsletter\nSign up",
 	} {
-		if got := cleanCareerText(sampleDuties + "\n" + tail); got != sampleDuties {
+		if got := storedCareerText(t, sampleDuties+"\n"+tail); got != sampleDuties {
 			t.Errorf("left %q", got)
 		}
 	}
@@ -221,7 +221,7 @@ func TestCareerUploadAndNavigation(t *testing.T) {
 		"Full Name\nEmail\nOther requirements\n3 years of Rust",
 	} {
 		in := sampleDuties + "\n" + tail
-		if got := cleanCareerText(in); got != in {
+		if got := storedCareerText(t, in); got != in {
 			t.Errorf("lost %q", tail)
 		}
 	}
@@ -230,12 +230,12 @@ func TestCareerUploadAndNavigation(t *testing.T) {
 func TestCareerKeepsTitleAndWorkplace(t *testing.T) {
 	for _, tail := range []string{"This role supports hybrid work from our office.", "We offer remote work and flexible hours.", "Our company has offered childcare since 2004.", "You'll be responsible for release planning."} {
 		in := sampleDuties + "\nYour Name\nEmail\nSubmit\n" + tail
-		if got := cleanCareerText(in); got != in {
+		if got := storedCareerText(t, in); got != in {
 			t.Errorf("lost %q", tail)
 		}
 	}
 	in := "Staff Developer\nPune\nQuick links\nHome\nAbout us\nServices\nCareers\n" + sampleDuties
-	if got := cleanCareerText(in); !strings.HasPrefix(got, "Staff Developer\nPune") {
+	if got := storedCareerText(t, in); !strings.HasPrefix(got, "Staff Developer\nPune") {
 		t.Fatalf("lost title or place in %q", got)
 	}
 }
@@ -243,8 +243,8 @@ func TestCareerKeepsTitleAndWorkplace(t *testing.T) {
 func TestCareerStableContact(t *testing.T) {
 	const address = "Send your application to work@example.test"
 	want := sampleDuties + "\n" + address
-	got := cleanCareerText(sampleDuties + "\nFull name\nEmail\nSubmit\n" + address + "\nRequest a demo")
-	if got != want || cleanCareerText(got) != want {
+	got := storedCareerText(t, sampleDuties+"\nFull name\nEmail\nSubmit\n"+address+"\nRequest a demo")
+	if got != want || storedCareerText(t, got) != want {
 		t.Fatalf("unstable contact boundary %q", got)
 	}
 }
@@ -257,17 +257,17 @@ func TestCareerProtectCompactCard(t *testing.T) {
 		"Name\nEmail\nSubmit\nAbout the company\nWe support community projects.",
 	} {
 		in := sampleDuties + "\n" + tail
-		if got := cleanCareerText(in); got != in {
+		if got := storedCareerText(t, in); got != in {
 			t.Errorf("lost card or company detail in %q", tail)
 		}
 	}
 	place := "Mumbai\nHome\nProducts\nCareers\nContact us\nJob Title: Analyst\n" + sampleDuties
-	if got := cleanCareerText(place); !strings.HasPrefix(got, "Mumbai") {
+	if got := storedCareerText(t, place); !strings.HasPrefix(got, "Mumbai") {
 		t.Errorf("lost place before navigation in %q", got)
 	}
 	const choice = "Provide a portfolio, a CV, or both."
 	in := sampleDuties + "\nName\nPhone\nUpload CV\n" + choice + "\nSubmit"
-	if got := cleanCareerText(in); got != sampleDuties+"\n"+choice {
+	if got := storedCareerText(t, in); got != sampleDuties+"\n"+choice {
 		t.Errorf("lost document choice in %q", got)
 	}
 }
@@ -282,7 +282,7 @@ func TestCareerConsentEdges(t *testing.T) {
 		"Your consent is needed to store information on your device.\nSave preferences",
 	} {
 		for _, in := range []string{block + "\n" + body, body + "\n" + block + "\nImage gallery"} {
-			if got := cleanCareerText(in); got != body {
+			if got := storedCareerText(t, in); got != body {
 				t.Errorf("notice %q left %q", block, got)
 			}
 		}
@@ -295,14 +295,14 @@ func TestCareerConsentEdges(t *testing.T) {
 		"Read our cookie policy.\nAccept\nSalary: 10 LPA",
 	} {
 		in := body + "\n" + block
-		if got := cleanCareerText(in); got != in {
+		if got := storedCareerText(t, in); got != in {
 			t.Errorf("lost evidence %q", got)
 		}
 	}
 }
 
 func TestCareerApplicationSentences(t *testing.T) {
-	if got := cleanCareerText(sampleDuties + "\nUpload CV * (.pdf, .docx)\nSubmit"); got != sampleDuties {
+	if got := storedCareerText(t, sampleDuties+"\nUpload CV * (.pdf, .docx)\nSubmit"); got != sampleDuties {
 		t.Errorf("kept file hints %q", got)
 	}
 	for _, sentence := range []string{
@@ -324,9 +324,23 @@ func TestCareerApplicationSentences(t *testing.T) {
 			if strings.HasSuffix(block, sampleDuties) {
 				in = block
 			}
-			if got := cleanCareerText(in); !strings.Contains(got, sentence) {
+			if got := storedCareerText(t, in); !strings.Contains(got, sentence) {
 				t.Errorf("lost %q in %q", sentence, got)
 			}
 		}
 	}
+}
+
+// Run every e13c2491 fixture through compression as well as its original
+// assertion. None of these inputs needs a display repair.
+func storedCareerText(t *testing.T, raw string) string {
+	t.Helper()
+	want := cleanCareerText(raw)
+	p := Posting{Plain: raw, HasPlain: true, ExtractionVersion: 1, careerPage: true, textPlatform: "careerpage"}
+	desc, _, _ := new(Store).materialize(p, nil)
+	got := gunzipText(desc)
+	if got != want {
+		t.Errorf("career storage changed %q: got %q, want %q", raw, got, want)
+	}
+	return got
 }

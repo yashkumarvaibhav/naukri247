@@ -113,6 +113,7 @@ func (s *section) absorb(other *section) {
 		s.exp = other.exp
 	}
 	s.action = s.action || other.action
+	s.dates.Closed = s.dates.Closed || other.dates.Closed
 	s.dates.MergeDate(other.dates)
 	s.inlineDates.MergeDate(other.inlineDates)
 	s.scripts = append(s.scripts, other.scripts...)

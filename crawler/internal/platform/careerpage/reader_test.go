@@ -1060,3 +1060,52 @@ func TestPublicationTextDoesNotAdmitRowsOrChangeCardKeys(t *testing.T) {
 		t.Fatal("date text changed the existing key", a.SourceJobID, b.SourceJobID)
 	}
 }
+
+func TestClosedDetailOwnership(t *testing.T) {
+	for body, want := range map[string]bool{
+		"<h1>Backend Engineer</h1>" + proof + "<p>Applications open</p><p>Other jobs</p><p>Position Closed View job openings</p>":        false,
+		"<h1>Backend Engineer</h1>" + proof + "<p>Other jobs</p><p>Position Closed</p>":                                                  false,
+		"<h1>Backend Engineer</h1>" + proof + "<span class='badge'>Closed</span>":                                                        false,
+		"<h1>Backend Engineer</h1><p>Applications closed</p>":                                                                            true,
+		"<h1>Backend Engineer</h1><p>Ahmedabad · Full time Closed</p>":                                                                   true,
+		"<h1>Backend Engineer</h1><p>Requirements: Go. Apply on LinkedIn</p><span>Position Closed</span><a>View job openings</a><p></p>": true,
+		"<h1>Backend Engineer</h1>" + proof + "<h2><a href='/job/b'>Frontend Engineer</a></h2>Applications closed":                       false,
+		"<h1>Backend Engineer</h1>" + proof + "<p>Closed on Sundays</p>":                                                                 false,
+		"<h1>Backend Engineer</h1>" + proof + "<p>Closed-loop control</p>":                                                               false,
+	} {
+		p := platform.Posting{Title: "Backend Engineer", ApplyURL: base + "/job/a"}
+		if !proveDetail(&p, []byte(body), false) || p.Closed != want {
+			t.Errorf("closed=%v for %s", p.Closed, body)
+		}
+	}
+}
+
+func TestSharedJSONRowMarks(t *testing.T) {
+	body := `[{"id":"1","title":"Backend Developer","location":"Pune","description":"Requirements: Go. Closing date: 16/11/2026"},
+ {"id":"2","title":"Frontend Developer","location":"Delhi","description":"Requirements: JavaScript.","status":"Applications closed"},
+ {"id":"3","title":"Software Engineer","location":"Mumbai","description":"Build closed-loop systems.","status":"Open"}]`
+	r := parse(t, "json", body, nil)
+	if len(r.Postings) != 3 || !r.Postings[0].SharedApply || !strings.Contains(r.Postings[0].ClosingText, "16/11/2026") || r.Postings[0].Closed || !r.Postings[1].Closed || r.Postings[2].Closed {
+		t.Fatalf("rows: %+v", r.Postings)
+	}
+}
+
+func TestStatusOwnershipBothOrders(t *testing.T) {
+	const open = "<h3>Backend Developer</h3><p>Location: Pune</p><p>Requirements: Go</p><button>Apply</button>"
+	for _, tail := range []string{"<p>Support contract closed</p>", "<div>Office hours</div><div>Sunday</div><div>Closed</div>", "<p>Doors closed</p>"} {
+		for _, status := range []string{"This role is closed.", "Applications are now closed.", "Ahmedabad · Full time Closed", "Applications closed", "<span class='status'>Closed</span>"} {
+			closed := "<h3>Frontend Developer</h3><p>Location: Delhi</p><p>" + status + "</p>"
+			for _, body := range []string{open + tail + closed, closed + open + tail} {
+				r := parse(t, "page", body, nil)
+				if len(r.Postings) != 2 || r.Truncated {
+					t.Fatalf("incomplete %s", body)
+				}
+				for _, p := range r.Postings {
+					if p.Closed != (p.Title == "Frontend Developer") {
+						t.Errorf("%s closed=%v for %s", p.Title, p.Closed, body)
+					}
+				}
+			}
+		}
+	}
+}

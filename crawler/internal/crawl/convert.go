@@ -2,11 +2,13 @@ package crawl
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/jobtext"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/normalize"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
@@ -31,10 +33,33 @@ func plainOf(p platform.Posting) string {
 	return htmltext.Normalize(raw)
 }
 
+func repairedValues(values []string) []string {
+	for i, value := range values {
+		if fixed := jobtext.Repair(value); fixed != value {
+			values = slices.Clone(values)
+			values[i] = fixed
+			for j := i + 1; j < len(values); j++ {
+				values[j] = jobtext.Repair(values[j])
+			}
+			break
+		}
+	}
+	return values
+}
+
 func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain bool) store.Posting {
+	p.SourceJobID = jobtext.Repair(p.SourceJobID)
+	p.RequisitionID = jobtext.Repair(p.RequisitionID)
+	p.Title = jobtext.Repair(p.Title)
+	p.ApplyURL = jobtext.Repair(p.ApplyURL)
+	p.SFListURL = jobtext.Repair(p.SFListURL)
+	p.Department = jobtext.Repair(p.Department)
+	p.Team = jobtext.Repair(p.Team)
+	place.Cities = repairedValues(place.Cities)
+	place.CountryCodes = repairedValues(place.CountryCodes)
 	text := ""
 	if hasPlain {
-		text = plainOf(p)
+		text = jobtext.Repair(plainOf(p))
 	}
 	if p.DescriptionPlain == "" {
 		p.DescriptionPlain = text
@@ -48,7 +73,7 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 		primary = d.Primary[0].ID
 	}
 	ex := extract.Run(extract.Input{
-		PrimaryRole: primary, PostedAt: p.PostedAt, ApplyBy: p.ApplyBy, SharedApply: p.SharedApply, IgnoreClosing: p.IgnoreClosing,
+		PrimaryRole: primary, PostedAt: p.PostedAt, ApplyBy: p.ApplyBy, SharedApply: p.SharedApply, ClosingText: p.ClosingText, IgnoreClosing: p.IgnoreClosing,
 		Title: p.Title, Text: text, HTML: p.DescriptionHTML,
 		Employment: p.Employment, Workplace: p.Workplace, Compensation: p.Compensation,
 		LocationMode: place.WorkMode, Experience: p.Experience,
@@ -65,6 +90,14 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 	mode := ex.WorkMode
 	if mode == "" {
 		mode = "unknown"
+	}
+	var display string
+	if hasPlain {
+		if p.DescriptionDisplay != "" && text == p.DescriptionPlain {
+			display = p.DescriptionDisplay
+		} else if rendered := htmltext.Storage(p.DescriptionHTML, text); rendered != text {
+			display = rendered
+		}
 	}
 	return store.Posting{
 		SourceJobID:       p.SourceJobID,
@@ -89,6 +122,7 @@ func toStore(p platform.Posting, place filter.Place, d filter.Decision, hasPlain
 		ApplyURL:          p.ApplyURL,
 		ApplyNorm:         applyIdentity(p),
 		Plain:             text,
+		DisplayPlain:      display,
 		HasPlain:          hasPlain,
 		Department:        p.Department,
 		Team:              p.Team,
@@ -178,7 +212,15 @@ func reuseStoredBody(row store.Posting, info store.SourceInfo) store.Posting {
 		if len(info.Locations) != 0 {
 			row.Locations = append([]string(nil), info.Locations...)
 		}
-		row.CountryCodes = append([]string(nil), info.CountryCodes...)
+		// A shortened list can omit detail countries. A cached detail can
+		// also predate structured list countries. Keep both sets.
+		if slices.Contains(row.CountryCodes, "IN") {
+			row.CountryCodes = append(slices.Clone(row.CountryCodes), info.CountryCodes...)
+			slices.Sort(row.CountryCodes)
+			row.CountryCodes = slices.Compact(row.CountryCodes)
+		} else {
+			row.CountryCodes = slices.Clone(info.CountryCodes)
+		}
 		if info.WorkMode != "" {
 			row.WorkMode = info.WorkMode
 		}

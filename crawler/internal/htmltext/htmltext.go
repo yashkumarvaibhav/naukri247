@@ -23,6 +23,10 @@ func HasMarkup(s string) bool {
 // entity decoding. Callers that split sections must use this first: Greenhouse
 // bodies are HTML, sometimes with the tags still escaped.
 func Normalize(s string) string {
+	return normalize(s, false)
+}
+
+func normalize(s string, display bool) string {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return ""
@@ -35,13 +39,17 @@ func Normalize(s string) string {
 		s = u
 	}
 	if HasMarkup(s) {
-		s = ToText(s)
+		s = render(s, display)
 	}
 	return strings.TrimSpace(s)
 }
 
 // ToText keeps line breaks and list bullets and drops markup.
 func ToText(src string) string {
+	return render(src, false)
+}
+
+func render(src string, display bool) string {
 	if strings.TrimSpace(src) == "" {
 		return ""
 	}
@@ -66,6 +74,10 @@ func ToText(src string) string {
 				continue
 			}
 			switch tag {
+			case "article", "header", "footer", "hr", "td", "th", "dt", "dd", "dl":
+				if display {
+					b.WriteByte(' ')
+				}
 			case "br", "p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "section", "ul", "ol", "table", "blockquote":
 				b.WriteByte('\n')
 			case "li":
@@ -82,6 +94,10 @@ func ToText(src string) string {
 				continue
 			}
 			switch tag {
+			case "article", "header", "footer", "hr", "td", "th", "dt", "dd", "dl", "ul", "ol", "table":
+				if display {
+					b.WriteByte(' ')
+				}
 			case "p", "div", "li", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "section":
 				b.WriteByte('\n')
 			}
@@ -131,4 +147,39 @@ func collapseSpaces(s string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
+}
+
+var structural = regexp.MustCompile(`(?i)(?:<|&(?:amp;)?lt;)/?(?:article|header|footer|hr|td|th|dt|dd|dl|ul|ol|table)\b`)
+
+// Storage requires a complete, unique line-aligned rendering. Composed
+// readers may prepend a heading or append facts outside the HTML fragment.
+func Storage(src, plain string) string {
+	if src == "" || !structural.MatchString(src) {
+		return plain
+	}
+	if part := ToText(src); part != "" {
+		if start, ok := fragment(plain, part); ok {
+			return plain[:start] + render(src, true) + plain[start+len(part):]
+		}
+	}
+	part := Normalize(src)
+	if start, ok := fragment(plain, part); ok {
+		return plain[:start] + normalize(src, true) + plain[start+len(part):]
+	}
+	return plain
+}
+
+func fragment(plain, part string) (int, bool) {
+	if part == "" {
+		return 0, false
+	}
+	if plain == part {
+		return 0, true
+	}
+	i := strings.Index(plain, part)
+	if i < 0 || i != strings.LastIndex(plain, part) {
+		return 0, false
+	}
+	end := i + len(part)
+	return i, (i == 0 || plain[i-1] == '\n') && (end == len(plain) || plain[end] == '\n')
 }

@@ -8,6 +8,7 @@ package zohorecruit
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -104,7 +105,8 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	if err != nil {
 		return err
 	}
-	if p.NeedsDetail && strings.TrimSpace(htmltext.ToText(record.Description)) == "" {
+	plain := htmltext.ToText(record.Description)
+	if p.NeedsDetail && (strings.TrimSpace(plain) == "" || teaser(plain)) {
 		return fmt.Errorf("%w: zohorecruit detail has no description", platform.ErrInvalidPortal)
 	}
 	record.dates(p)
@@ -112,7 +114,6 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	if !p.NeedsDetail {
 		return nil
 	}
-	plain := htmltext.ToText(record.Description)
 	p.DescriptionHTML = record.Description
 	p.DescriptionPlain = plain
 	p.NeedsDetail = false
@@ -149,6 +150,9 @@ func parseJobs(body []byte, base, portal string, b platform.Board) (platform.Res
 	if err := json.Unmarshal(trimmed, &jobs); err != nil {
 		return platform.Result{}, fmt.Errorf("zohorecruit jobs data: %w", err)
 	}
+	// Some lists carry the same signed-out detail payload as a job page.
+	// Index it once. It may supply text, never membership.
+	details, _ := detailRecords(body)
 	out := platform.Result{BoardName: title}
 	seen := map[string]int{}
 	for _, j := range jobs {
@@ -174,7 +178,14 @@ func parseJobs(body []byte, base, portal string, b platform.Board) (platform.Res
 			break
 		}
 		seen[id] = len(out.Postings)
-		out.Postings = append(out.Postings, j.posting(id, title, base, portal))
+		p := j.posting(id, title, base, portal)
+		if record, ok := details[id]; ok && p.NeedsDetail && numericZohoID(id) {
+			if text := htmltext.ToText(record.Description); strings.TrimSpace(text) != "" && !teaser(text) {
+				p.DescriptionHTML, p.DescriptionPlain, p.NeedsDetail, p.ListSignature = record.Description, text, false, ""
+				record.dates(&p)
+			}
+		}
+		out.Postings = append(out.Postings, p)
 	}
 	return out, nil
 }
@@ -323,6 +334,12 @@ type job struct {
 	Publish      *publishFlag    `json:"Publish"`
 }
 
+// Ellipses and a dangling connective at the cut are evidence of a
+// preview. A missing full stop alone is common in headings and lists.
+var cutEnd = regexp.MustCompile(`(?i)(?:\.{3,}|…|\s(?:and|or|the|with|to|for|of|in|including|a|an))\s*$`)
+
+func teaser(text string) bool { return cutEnd.MatchString(text) }
+
 func (j job) posting(id, title, base, portal string) platform.Posting {
 	remote := bool(j.Remote)
 	city, state, country := strings.TrimSpace(j.City), strings.TrimSpace(j.State), strings.TrimSpace(j.Country)
@@ -345,6 +362,10 @@ func (j job) posting(id, title, base, portal string) platform.Posting {
 		NeedsDetail:      strings.TrimSpace(plain) == "",
 		Employment:       Employment(j.JobType, title),
 		Experience:       strings.TrimSpace(j.Experience),
+	}
+	if teaser(plain) {
+		p.NeedsDetail = true
+		p.ListSignature = fmt.Sprintf("zoho-%x", sha256.Sum256([]byte(id+"\x00"+title+"\x00"+j.Description)))
 	}
 	if city != "" || state != "" || country != "" || remote {
 		p.Locations = []platform.Location{{Text: platform.JoinFields(city, state, country), City: city, Region: state, Country: country, Remote: &remote}}
@@ -407,6 +428,18 @@ func numericZohoID(id string) bool {
 // escapes, never evaluated. A second payload, or more than one record with the
 // requested id, is ambiguous and is not used.
 func detailRecord(body []byte, wantID string) (job, error) {
+	records, err := detailRecords(body)
+	if err != nil {
+		return job{}, err
+	}
+	match, ok := records[wantID]
+	if !ok || match.ID == "" {
+		return job{}, fmt.Errorf("%w: zohorecruit detail does not uniquely match the listing", platform.ErrInvalidPortal)
+	}
+	return match, nil
+}
+
+func detailRecords(body []byte) (map[string]job, error) {
 	s := string(body)
 	var found []job
 	payloads := 0
@@ -431,32 +464,26 @@ func detailRecord(body []byte, wantID string) (job, error) {
 		}
 		var records []job
 		if err := json.Unmarshal([]byte(raw), &records); err != nil {
-			return job{}, fmt.Errorf("%w: zohorecruit detail payload is not a job list", platform.ErrInvalidPortal)
+			return nil, fmt.Errorf("%w: zohorecruit detail payload is not a job list", platform.ErrInvalidPortal)
 		}
 		payloads++
 		if payloads > 1 {
-			return job{}, fmt.Errorf("%w: zohorecruit detail page is ambiguous", platform.ErrInvalidPortal)
+			return nil, fmt.Errorf("%w: zohorecruit detail page is ambiguous", platform.ErrInvalidPortal)
 		}
 		found = records
 	}
 	if payloads != 1 {
-		return job{}, fmt.Errorf("%w: zohorecruit detail has no job payload", platform.ErrInvalidPortal)
+		return nil, fmt.Errorf("%w: zohorecruit detail has no job payload", platform.ErrInvalidPortal)
 	}
-	var match *job
-	for i := range found {
-		if strings.TrimSpace(string(found[i].ID)) != wantID {
-			continue
+	byID := make(map[string]job, len(found))
+	for _, record := range found {
+		id := strings.TrimSpace(string(record.ID))
+		if _, dup := byID[id]; dup {
+			record = job{}
 		}
-		if match != nil {
-			return job{}, fmt.Errorf("%w: zohorecruit detail repeats the listing id", platform.ErrInvalidPortal)
-		}
-		copied := found[i]
-		match = &copied
+		byID[id] = record
 	}
-	if match == nil {
-		return job{}, fmt.Errorf("%w: zohorecruit detail does not match the listing", platform.ErrInvalidPortal)
-	}
-	return *match, nil
+	return byID, nil
 }
 
 // detailLiteral returns the index of the first character inside a

@@ -503,3 +503,36 @@ func scopeDrop(id string) ScopeUpdate {
 		RoleEvidence: []byte(`{"version":1,"decision":"drop","reason":"contrary_duties","evidence_strength":"contrary","primary":[],"co_primary":[],"secondary":[]}`),
 	}
 }
+
+func TestReopenIdenticalPosting(t *testing.T) {
+	s := testStore(t)
+	ctx := t.Context()
+	company, board, err := s.EnsureBoard(ctx, "Lilac", "lilac.test", "greenhouse", "lilac", "", "", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := sample("one", "https://example.com/one", "ONE")
+	p.ListSignature = "original"
+	open := ApplyInput{BoardID: board, CompanyID: company, Company: "Lilac", Platform: "greenhouse", Postings: []Posting{p}}
+	shut := open
+	shut.Postings = nil
+	shut.PresentSourceIDs = []string{"one"}
+	shut.ScopeUpdates = []ScopeUpdate{{SourceJobID: "one", RoleEvidence: []byte(`{"reason":"closed"}`)}}
+	var original int64
+	for i, in := range []ApplyInput{open, shut, shut, open} {
+		if _, err := s.ApplyBoard(ctx, in); err != nil {
+			t.Fatal(err)
+		}
+		var id int64
+		var visible bool
+		if err := s.pool.QueryRow(ctx, `SELECT j.id, cardinality(j.domains)>0 FROM jobs.jobs j JOIN jobs.job_sources s ON s.job_id=j.id WHERE s.board_id=$1`, board).Scan(&id, &visible); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			original = id
+		}
+		if id != original || visible != (i == 0 || i == 3) {
+			t.Fatalf("step %d id=%d visible=%v", i, id, visible)
+		}
+	}
+}

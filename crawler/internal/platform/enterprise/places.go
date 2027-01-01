@@ -21,6 +21,43 @@ var indiaRegions = [...]string{
 	34: "Puducherry", 35: "Andaman and Nicobar Islands", 36: "Telangana", 37: "Andhra Pradesh", 38: "Ladakh",
 }
 
+func usCountry(part string) bool {
+	switch strings.ToUpper(strings.TrimSpace(part)) {
+	case "US", "USA", "UNITED STATES":
+		return true
+	}
+	return false
+}
+
+// IN is a country by default. Only consult neighbors in this place,
+// before modernPlaces removes postal codes or expands country names.
+func indiana(parts []string, i int) bool {
+	if i+1 < len(parts) {
+		next := strings.TrimSpace(parts[i+1])
+		if jobNumber.MatchString(next) {
+			switch len(next) {
+			case 6:
+				return false
+			case 5:
+				return true
+			}
+		}
+		if usCountry(next) {
+			return true
+		}
+	}
+	if i == 0 {
+		return false
+	}
+	prev := strings.TrimSpace(parts[i-1])
+	switch strings.ToUpper(prev) {
+	case "INDIANAPOLIS", "FORT WAYNE", "EVANSVILLE", "SOUTH BEND", "CARMEL",
+		"COLUMBUS", "LAFAYETTE", "BLOOMINGTON", "WARSAW", "ELKHART":
+		return true
+	}
+	return usCountry(prev)
+}
+
 // A single array entry may include multiple places separated by HTML breaks.
 func modernPlaces(p *platform.Posting, raw string) {
 	z := dom.NewTokenizer(strings.NewReader(html.UnescapeString(raw)))
@@ -34,11 +71,15 @@ func modernPlaces(p *platform.Posting, raw string) {
 		parts := strings.Split(s, ",")
 		var names []string
 		india := false
-		for _, part := range parts {
+		for i, part := range parts {
 			part = strings.TrimSpace(part)
 			upper := strings.ToUpper(part)
 			switch {
 			case upper == "":
+			case upper == "IN" && indiana(parts, i):
+				// Keep the postal suffix intact for addLocation.
+				addLocation(p, s)
+				return
 			case upper == "IND" || upper == "INDIA" || upper == "IN":
 				india = true
 			case strings.HasPrefix(upper, "IND-"):

@@ -49,6 +49,9 @@ func ignored(n *html.Node) bool {
 	case "script", "style", "svg", "noscript", "footer", "address", "nav", "head", "template", "aside", "select", "datalist", "optgroup":
 		return true
 	}
+	if localeControl.MatchString(attr(n, "aria-label")) || localeControl.MatchString(attr(n, "class")) || localeControl.MatchString(attr(n, "id")) {
+		return true
+	}
 	return chrome.MatchString(attr(n, "class") + " " + attr(n, "id") + " " + attr(n, "role"))
 }
 
@@ -197,6 +200,9 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 			if value := cleanLocation(visible(n)); value != "" {
 				s.place = value
 			}
+		}
+		if n.FirstChild != nil && n.FirstChild == n.LastChild && n.FirstChild.Type == html.TextNode && jobStatus.MatchString(n.FirstChild.Data) && !relatedPanel.MatchString(s.body.String()) {
+			s.dates.Closed = true
 		}
 		if hasAction(n) {
 			s.action = true
@@ -461,11 +467,14 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 		locs := s.locations
 		hasEvidence := duties.MatchString(dutyText(text)) || experienceCue.MatchString(text) || jobTypeCue.MatchString(text) || len(locs) > 0
 		link := s.card.link
-		if link == "" && (!hasEvidence || (!s.card.optional && !pageApply && !s.action && !apply.MatchString(text))) {
+		closed := s.dates.Closed || cardClosed(text, s.name)
+		if !closed && link == "" && (!hasEvidence || (!s.card.optional && !pageApply && !s.action && !apply.MatchString(text))) {
 			out.Truncated = true
 			continue
 		}
 		p := s.dates
+		p.Closed, p.ClosingText = closed, text
+		p.InlineComplete = link == "" && duties.MatchString(dutyText(text)) && (s.action || apply.MatchString(text))
 		p.Title, p.ApplyURL, p.SharedApply, p.DescriptionPlain, p.Experience = s.name, raw, true, text, s.exp
 		locateAll(&p, locs)
 		identify(&p)
@@ -637,8 +646,6 @@ func jobLinks(body []byte, raw string) listing {
 			listed, _, _, guessed := card(n, raw, link)
 			info, entry = c.info, visible(c.root)
 			fromSlug = guessed || listed.title == "" || cardTitleKey(listed.title) != cardTitleKey(info.title)
-			local := sections(c.root, false, nil)[0]
-			locs = sectionLocations(local.body.String(), local.place, info.place)
 		} else {
 			info, locs, entry, fromSlug = card(n, raw, link)
 		}
@@ -655,18 +662,26 @@ func jobLinks(body []byte, raw string) listing {
 		if fromSlug {
 			l.fromSlug[id] = true
 		}
+		// Preserve label boundaries for closing evidence. Keep the flattened
+		// entry for the existing signature and the same location proof.
+		cardRoot := c.root
+		if cardRoot == nil {
+			cardRoot = listDateRoot(n)
+		}
+		local := sections(cardRoot, false, nil)[0]
+		if c.heading != nil {
+			locs = sectionLocations(local.body.String(), local.place, info.place)
+		}
 		p := platform.Posting{
 			Title:         info.title,
 			ApplyURL:      link,
 			SourceJobID:   id,
 			Experience:    info.exp,
 			ListSignature: decisionSignature(link, info.title, strings.Join(locs, ";"), entry),
+			ClosingText:   strings.TrimSpace(local.body.String()),
+			Closed:        local.dates.Closed || cardClosed(local.body.String(), info.title),
 		}
-		if c.root != nil {
-			p.CareerDates(c.root)
-		} else {
-			p.CareerDates(listDateRoot(n))
-		}
+		p.CareerDates(cardRoot)
 		locateAll(&p, locs)
 		groups[folder] = append(groups[folder], p)
 		if len(groups[folder]) > len(l.jobs) {
@@ -858,6 +873,10 @@ func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, o
 	}
 	s := sections(root, false, nil)[0]
 	text := strings.TrimSpace(s.body.String())
+	if (s.dates.Closed || cardClosed(text, p.Title)) && (optional && evidence.info.title != "" || !optional && detailTitleInfo(root, p.Title).title != "") {
+		p.Closed = true
+		return true
+	}
 	// A card action can itself lead to the application page. Optional
 	// destinations still need the exact title and actual duty content.
 	hasDetailApply := optional || apply.MatchString(text) || s.action || asideHasAction(root)
@@ -919,6 +938,7 @@ func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, o
 						d.Experience = p.Experience
 					}
 				}
+				d.ClosingText = p.ClosingText
 				d.SourceJobID, d.ListSignature = p.SourceJobID, p.ListSignature
 				var locs []platform.Location
 				for _, loc := range d.Locations {

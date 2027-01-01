@@ -108,3 +108,44 @@ func TestHCLTechPublication(t *testing.T) {
 		}
 	}
 }
+
+func TestFableMillStateFields(t *testing.T) {
+	for _, state := range []string{"TG", "MH", "UP", "KA", "GJ", "TN", "AR", "GA"} {
+		var p platform.Posting
+		html := `<h1>Software Engineer</h1><meta itemprop="addressRegion" content="` + state + `"><meta itemprop="addressCountry" content="IN"><div itemprop="description">Build software at Fable Mill.</div>`
+		if err := htmlDetail([]byte(html), &p); err != nil {
+			t.Fatal(err)
+		}
+		var locs []filter.Loc
+		for _, l := range p.Locations {
+			locs = append(locs, filter.Loc{Text: l.Text, Country: l.Country, Region: l.Region})
+		}
+		if got := filter.Decide(locs, false); strings.Join(got.CountryCodes, ",") != "IN" {
+			t.Errorf("%s: %+v => %v", state, locs, got.CountryCodes)
+		}
+	}
+	for _, label := range []string{"Fort Wayne, IN", "Lome, TG", "Majuro, MH"} {
+		var p platform.Posting
+		addLocation(&p, label)
+		if p.Locations[0].Country == "IN" {
+			t.Errorf("%s treated as India", label)
+		}
+	}
+}
+
+func TestFableMillPostalPairs(t *testing.T) {
+	for _, label := range []string{"IN, TG", "IN, MH", "IN, UP", "IN, KA", "GJ, IN", "India, UK"} {
+		var p platform.Posting
+		addLocation(&p, label)
+		if p.Locations[0].Country != "IN" {
+			t.Errorf("%s: %+v", label, p.Locations)
+		}
+	}
+	for label, want := range map[string]string{"Lome, TG": "TG", "Majuro, MH": "MH", "Luanda, AO": "AO"} {
+		var p platform.Posting
+		addLocation(&p, label)
+		if p.Locations[0].Country != want {
+			t.Errorf("%s lost %s", label, want)
+		}
+	}
+}

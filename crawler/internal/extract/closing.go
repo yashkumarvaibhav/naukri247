@@ -8,17 +8,12 @@ import (
 	"time"
 )
 
-const rolePhrase = `this\s+(?:job|position|opening|role|vacancy|posting)\b`
-
 var (
-	closingLabel = regexp.MustCompile(`(?i)\b(?:apply\s+(?:by|before)|last\s+date(?:\s+(?:to\s+apply|for\s+applications?))?|` +
-		`applications?\s+deadline|deadline\s+for\s+applications?|applications?(?:\s+for\s+` + rolePhrase + `)?\s+closes?(?:\s+on)?|` +
-		`closes\s+on|closing\s+date|valid\s+through)\b(?:\s+for\s+` + rolePhrase + `)?[ \t]*[:–—-]?\s*`)
-	foreignClosing = regexp.MustCompile(`(?i)\b(?:(?:financial|fiscal)\s+year|event|project|contract|registration|webinar|conference|tender|offer|visa|job\s+fair|` +
-		`(?:other|another|all|related|similar|different|multiple)\s+(?:jobs?|roles?|vacanc(?:y|ies)|positions?|openings?|postings?)|` +
-		`careers?\s+(?:page|site|portal)|(?:hiring|recruitment|campus|placement)\s+drive)\b`)
-	thisJob      = regexp.MustCompile(`(?i)\b` + rolePhrase)
-	dateFragment = regexp.MustCompile(`^(?:[./-]\d|\d)`)
+	closingLabel      = regexp.MustCompile(`(?im)(?:^|[.;•|])[ \t*-]*(?:(?:new|extended) |for this (?:role|position|job), )?(?:apply (?:by|before)|last date(?: to apply| of application)?|application deadline|applications close on|closing date)\b[ \t]*[:–—-]?\s*`)
+	otherSection      = regexp.MustCompile(`(?im)^[ \t]*(?:(?:other|similar|related|more|all) (?:jobs|positions|roles|openings|vacancies)|(?:recruitment|hiring|placement|campus) drive)[: \t]*$`)
+	unrelatedDeadline = regexp.MustCompile(`(?i)\b(?:joining|walk[ ‑–-]?ins?|training|batch(?:es)?|courses?|hackathons?|contests?|scholarships?|referrals?|projects?|tenders?|offers?|events?|registrations?|exams?|interviews?|certifications?|internship[ -]+program(?:me)?s?|notice|passport|permit)\b`)
+	deadlineFor       = regexp.MustCompile(`(?i)\bfor\b`)
+	dateFragment      = regexp.MustCompile(`^(?:[./-]\d|\d)`)
 	// Capture all three tokens so a numeric witness must use both the
 	// same separator and the same year width as the deadline.
 	numberDate = regexp.MustCompile(`\b(\d{1,2})([./-])(\d{1,2})([./-])(20\d\d|\d\d)\b`)
@@ -35,18 +30,21 @@ func IndiaDay(stamp time.Time) time.Time {
 func closingDate(text string, posted *time.Time, now time.Time) *time.Time {
 	var latest *time.Time
 	// Bound work on long lists masquerading as a single description.
+	if section := otherSection.FindStringIndex(text); section != nil {
+		text = text[:section[0]]
+	}
 	labels := closingLabel.FindAllStringIndex(text, 33)
 	if len(labels) > 32 {
 		return nil
 	}
 	var orders map[string]int
 	for _, span := range labels {
-		before := text[max(0, span[0]-160):span[1]]
-		if own := thisJob.FindAllStringIndex(before, -1); len(own) > 0 {
-			before = before[own[len(own)-1][1]:]
-		}
-		if foreignClosing.MatchString(before) {
-			continue
+		// A separate heading can supply the subject of a bare date label.
+		if span[0] > 0 && text[span[0]-1] == '\n' {
+			before := strings.TrimSpace(text[:span[0]])
+			if unrelatedDeadline.MatchString(before[strings.LastIndexByte(before, '\n')+1:]) {
+				continue
+			}
 		}
 		raw := text[span[1]:]
 		d, n := readClosing(raw, text, &orders)
@@ -59,11 +57,11 @@ func closingDate(text string, posted *time.Time, now time.Time) *time.Time {
 			}
 			continue
 		}
-		after := raw[n:min(len(raw), n+70)]
-		if i := strings.IndexAny(after, ".;\n"); i >= 0 {
+		after := raw[n:]
+		if i := strings.IndexAny(after, ".;\n•|"); i >= 0 {
 			after = after[:i]
 		}
-		if foreignClosing.MatchString(after) {
+		if unrelatedDeadline.MatchString(after) || deadlineFor.MatchString(after) {
 			continue
 		}
 		// An unresolved extension cannot safely be shortened to an older date.
