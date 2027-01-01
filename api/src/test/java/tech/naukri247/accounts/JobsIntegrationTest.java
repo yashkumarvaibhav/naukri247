@@ -1599,7 +1599,10 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
       try {
         var q = preparedPair(c);
         long saved = 600030 - jobs.list(userId, q).rows().getFirst().cursor().id();
-        tracker.act(token, Long.toString(saved), JsonMapper.builder().build().readTree("{\"action\":\"save\"}"));
+        tracker.act(
+            token,
+            Long.toString(saved),
+            JsonMapper.builder().build().readTree("{\"action\":\"save\"}"));
         var expected = jobs.list(userId, q);
         assertEquals(1, expected.total());
         assertEquals(2, expected.openingTotal());
@@ -1626,7 +1629,8 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         assertEquals(expected, jobs.list(userId, q));
         outcome(before, true, false);
       } finally {
-        db.update("DELETE FROM app.applications WHERE user_id=? AND job_id IN (300010,300020)", userId);
+        db.update(
+            "DELETE FROM app.applications WHERE user_id=? AND job_id IN (300010,300020)", userId);
         clearBrowse(c);
       }
     }
@@ -1832,6 +1836,28 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
     }
   }
 
+  private void compareBrowseProjection(java.sql.Statement s, String step) throws Exception {
+    assertEquals(
+        1, count(s, "SELECT count(*) FROM jobs.published_browse_status WHERE complete"), step);
+    assertEquals(
+        0,
+        count(
+            s,
+            """
+            SELECT count(*) FROM (%s) k JOIN jobs.published_jobs j USING(id)
+            FULL JOIN jobs.published_browse_order b USING(id)
+            WHERE (k.id,k.publication_order,k.verified,k.discovered,j.domains,j.company,
+                   j.title,j.locations,j.experience_min,j.experience_max,j.fresher_tier,j.job_type,
+                   lower(concat_ws(chr(10),j.title,j.company,array_to_string(j.locations,chr(10)))))
+              IS DISTINCT FROM
+                  (b.id,b.publication_order,b.verified,b.discovered,b.domains,b.company,
+                   b.title,b.locations,b.experience_min,b.experience_max,b.fresher_tier,b.job_type,
+                   b.search_text)
+            """
+                .formatted(Publication.BROWSE_KEYS)),
+        step);
+  }
+
   @Test
   void preparedOrderTracksEveryPublicationInput() throws Exception {
     try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
@@ -1843,6 +1869,33 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
                 + " id=9001");
         for (String change :
             List.of(
+                "DELETE FROM jobs.job_sources WHERE job_id=9002",
+                "UPDATE jobs.job_sources SET job_id=9002 WHERE job_id=9001",
+                "UPDATE jobs.job_sources SET job_id=9001 WHERE job_id=9002",
+                "UPDATE jobs.jobs SET experience_min=2,experience_max=5 WHERE id=9024",
+                "UPDATE jobs.jobs SET experience_max=NULL WHERE id=9024",
+                """
+                UPDATE jobs.jobs SET details=jsonb_set(details,'{exp_months_min,confidence}','"low"')
+                WHERE id=9024
+                """,
+                """
+                UPDATE jobs.jobs SET details=jsonb_set(details,'{exp_months_min,confidence}','"high"')
+                WHERE id=9024
+                """,
+                """
+                UPDATE jobs.jobs SET details=jsonb_set(details,'{fresher_friendly_reason,value}',
+                    '"freshers_can_apply"') WHERE id=9024
+                """,
+                """
+                UPDATE jobs.jobs SET posted_at=NULL,
+                  date_fact='{"kind":"posted","source":"datePosted","precision":"month","date":"2025-10"}'
+                WHERE id=9001
+                """,
+                """
+                UPDATE jobs.jobs SET date_fact=jsonb_set(date_fact,'{date}','"2025-13"') WHERE id=9001
+                """,
+                "UPDATE jobs.jobs SET posted_at=first_seen_at-interval '1 day',date_fact=NULL WHERE"
+                    + " id=9001",
                 "UPDATE jobs.jobs SET first_seen_at=first_seen_at+interval '1 hour' WHERE id=9001",
                 "UPDATE jobs.companies SET name=name||' changed' WHERE id=(SELECT company_id FROM"
                     + " jobs.jobs WHERE id=9001)",
@@ -1894,17 +1947,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
                 "DELETE FROM jobs.browse_state",
                 "DELETE FROM jobs.jobs WHERE id=9001")) {
           s.execute("SELECT jobs.prepare_browse()");
-          assertEquals(
-              1, count(s, "SELECT count(*) FROM jobs.published_browse_status WHERE complete"));
-          assertEquals(
-              0,
-              count(
-                  s,
-                  "SELECT count(*) FROM ("
-                      + Publication.BROWSE_KEYS
-                      + ") k FULL JOIN jobs.published_browse_order b USING(id)"
-                      + " WHERE (k.id,k.publication_order,k.verified,k.discovered)"
-                      + " IS DISTINCT FROM (b.id,b.publication_order,b.verified,b.discovered)"));
+          compareBrowseProjection(s, "rebuilt before " + change);
           s.execute(change);
           boolean reset =
               change.contains("last_checked_backfill")
@@ -1917,18 +1960,7 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
           if (reset) {
             assertEquals(0, count(s, "SELECT count(*) FROM jobs.published_browse_order"), change);
           } else {
-            assertEquals(
-                0,
-                count(
-                    s,
-                    "SELECT count(*) FROM ("
-                        + Publication.BROWSE_KEYS
-                        + ") k JOIN jobs.published_jobs j USING(id) FULL JOIN"
-                        + " jobs.published_browse_order b USING(id) WHERE"
-                        + " (k.id,k.publication_order,k.verified,k.discovered,j.domains,j.company)"
-                        + " IS DISTINCT FROM"
-                        + " (b.id,b.publication_order,b.verified,b.discovered,b.domains,b.company)"),
-                change);
+            compareBrowseProjection(s, "dirty after " + change);
           }
         }
       } finally {

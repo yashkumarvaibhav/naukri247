@@ -151,10 +151,29 @@ func TestBrowseBulkAndRecovery(t *testing.T) {
 	requireWriterState(t, s, "SELECT count(*)=3 FROM jobs.published_browse_order WHERE title LIKE '% bulk'")
 	cutoverExec(t, s, "TRUNCATE jobs.job_moderation")
 	requireWriterState(t, s, "SELECT NOT complete FROM jobs.published_browse_status")
-	cutoverExec(t, s, "SELECT jobs.prepare_browse(); INSERT INTO jobs.browse_dirty(id) SELECT generate_series(1,5001)")
-	requireWriterState(t, s, "SELECT NOT complete FROM jobs.published_browse_status")
 	cutoverExec(t, s, "SELECT jobs.prepare_browse()")
 	checkBrowseIDs(t, s)
+}
+
+func TestBrowseChangeLimits(t *testing.T) {
+	s := testStore(t)
+	vectorBoard(t, s, 3)
+	for _, tc := range []struct {
+		name, fill, extra string
+	}{
+		{"distinct IDs", "SELECT generate_series(1,5000)", "VALUES (5001)"},
+		{"journal rows", "SELECT 1 FROM generate_series(1,50000)", "VALUES (1)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cutoverExec(t, s, "SELECT jobs.prepare_browse(); INSERT INTO jobs.browse_dirty(id) "+tc.fill)
+			checkBrowseIDs(t, s)
+			cutoverExec(t, s, "INSERT INTO jobs.browse_dirty(id) "+tc.extra)
+			requireWriterState(t, s, "SELECT NOT complete FROM jobs.published_browse_status")
+			requireWriterState(t, s, "SELECT NOT EXISTS (SELECT FROM jobs.published_browse_order)")
+			cutoverExec(t, s, "SELECT jobs.prepare_browse()")
+			checkBrowseIDs(t, s)
+		})
+	}
 }
 
 func TestBrowseRefreshDoesNotFenceWriter(t *testing.T) {
