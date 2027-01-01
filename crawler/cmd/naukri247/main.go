@@ -10,7 +10,9 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -396,6 +398,15 @@ func runCrawl(args []string) int {
 	recoverDates := fs.Bool("recover-publication-dates", false, "read detail pages for stored Freshteam and Zoho listings that have no publication date")
 	seedPath := fs.String("seed", "", "seed csv")
 	report := fs.String("report", "", "write crawl summary and HTTP host metrics as JSON")
+	var checkLimit int
+	fs.Func("workday-check-limit", "positive per-run Workday request limit for a files-only sample", func(raw string) error {
+		n, err := strconv.Atoi(raw)
+		if checkLimit != 0 || err != nil || n <= 0 || strings.Trim(raw, "0123456789") != "" {
+			return errors.New("specify one positive decimal limit")
+		}
+		checkLimit = n
+		return nil
+	})
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -403,7 +414,34 @@ func runCrawl(args []string) int {
 		Platform: strings.ToLower(*platformName), Board: *board, Limit: *limit, JSONL: *jsonl,
 		Decisions: *decisions, RecoverPublicationDates: *recoverDates, CareerPages: *careerPages,
 	}
+	for _, arg := range fs.Args() {
+		name, _, _ := strings.Cut(arg, "=")
+		if checkLimit != 0 || strings.TrimLeft(name, "-") == "workday-check-limit" {
+			fmt.Fprintln(os.Stderr, "unexpected arguments for Workday check")
+			return 2
+		}
+	}
+	if checkLimit != 0 {
+		if strings.TrimSpace(opt.JSONL) == "" || strings.TrimSpace(*report) == "" || (opt.Platform != "" && opt.Platform != "workday") || !distinctOutputs(opt.JSONL, opt.Decisions, *report) {
+			fmt.Fprintln(os.Stderr, "Workday sample requires distinct --jsonl and --report files and Workday only")
+			return 2
+		}
+		opt.WorkdayCheckLimit = checkLimit
+	}
 	opt.ScheduledCohorts = scheduledCrawl(opt)
+	signalCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	startupFailure := func() int {
+		if checkLimit == 0 {
+			return 1
+		}
+		reason := "error"
+		if signalCtx.Err() != nil {
+			reason = "cancelled"
+		}
+		sum := crawl.Summary{Partial: true, WorkdayCheck: &httpclient.WorkdayCheck{Limit: checkLimit, StopReason: reason}}
+		return writeCrawlResult(signalCtx, sum, errors.New("check startup failed"), *report, os.Stdout)
+	}
 	cfg, err := config.Load()
 	if err != nil {
 		if opt.ScheduledCohorts {
@@ -411,7 +449,7 @@ func runCrawl(args []string) int {
 		} else {
 			fmt.Fprintln(os.Stderr, err.Error())
 		}
-		return 1
+		return startupFailure()
 	}
 	signer, err := cfg.CrawlerSigner()
 	if err != nil {
@@ -420,7 +458,7 @@ func runCrawl(args []string) int {
 		} else {
 			fmt.Fprintln(os.Stderr, err)
 		}
-		return 1
+		return startupFailure()
 	}
 	path := cfg.SeedPath
 	if *seedPath != "" {
@@ -433,15 +471,17 @@ func runCrawl(args []string) int {
 		} else {
 			fmt.Fprintln(os.Stderr, "cannot read seed list")
 		}
-		return 1
+		return startupFailure()
 	}
-	signalCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	// Leave room for the summary, filesystem output and shutdown before cron's 5h limit.
 	ctx, cancel := context.WithTimeout(signalCtx, 4*time.Hour+45*time.Minute)
 	defer cancel()
 	opt.Seeds = boards
 	opt.WorkdayPages, opt.SRPages = cfg.WorkdayPageCap, cfg.SRPageCap
+	if checkLimit != 0 {
+		opt.Client = newClient(cfg, signer)
+		return finishCrawl(ctx, opt, *report)
+	}
 	startup := crawlStartup{
 		stderr: os.Stderr,
 		open: func(ctx context.Context) (crawlStore, error) {
@@ -464,13 +504,43 @@ func runCrawl(args []string) int {
 	return startup.run(ctx, signalCtx, cfg, path, opt)
 }
 
+func distinctOutputs(paths ...string) bool {
+	for i, path := range paths {
+		if path == "" {
+			continue
+		}
+		info, err := os.Stat(path) // #nosec G703 -- operator output path
+		for _, other := range paths[:i] {
+			if other == "" {
+				continue
+			}
+			if filepath.Clean(path) == filepath.Clean(other) {
+				return false
+			}
+			if prev, e := os.Stat(other); err == nil && e == nil && os.SameFile(info, prev) {
+				return false
+			} // #nosec G703 -- operator output path
+		}
+	}
+	return true
+}
+
 func finishCrawl(ctx context.Context, opt crawl.Options, report string) int {
 	sum, err := crawl.Run(ctx, opt)
 	return writeCrawlResult(ctx, sum, err, report, os.Stdout)
 }
 
 func writeCrawlResult(ctx context.Context, sum crawl.Summary, runErr error, report string, out io.Writer) int {
-	if runErr != nil && !errors.Is(runErr, crawl.ErrAgeSweep) {
+	if check := sum.WorkdayCheck; check != nil {
+		if ctx.Err() != nil && check.StopReason == "complete" {
+			check.StopReason = "cancelled"
+		}
+		fmt.Fprintf(out, "Workday sample attempts=%d limit=%d stop=%s\n", check.Attempts, check.Limit, check.StopReason)
+		if report == "" {
+			fmt.Fprintln(os.Stderr, "missing Workday check report path")
+			return 1
+		}
+	} else if runErr != nil && !errors.Is(runErr, crawl.ErrAgeSweep) {
 		fmt.Fprintln(os.Stderr, "crawl failed")
 		return 1
 	}
@@ -499,7 +569,7 @@ func writeCrawlResult(ctx context.Context, sum crawl.Summary, runErr error, repo
 		fmt.Fprintln(os.Stderr, "crawl interrupted:", ctx.Err())
 		return 1
 	}
-	if runErr != nil {
+	if runErr != nil || (sum.WorkdayCheck != nil && sum.WorkdayCheck.StopReason != "complete") {
 		return 1
 	}
 	return 0
