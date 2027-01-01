@@ -604,6 +604,18 @@ func TestLabelRulesUpgrade(t *testing.T) {
 		t.Run(b.Platform, func(t *testing.T) {
 			ctx := t.Context()
 			st, db := store.CrawlTestStore(t)
+			// CrawlTestStore resets jobs but the policy singleton survives.
+			var enabled bool
+			if err := db.QueryRow(ctx, "SELECT age_enabled FROM jobs.publication_hold_state WHERE singleton").Scan(&enabled); err != nil {
+				t.Fatal(err)
+			}
+			if !enabled {
+				defer func() {
+					if _, err := st.SyncOldJobs(ctx, "disable"); err != nil {
+						t.Error(err)
+					}
+				}()
+			}
 			if _, err := st.SyncOldJobs(ctx, "enable"); err != nil {
 				t.Fatal(err)
 			}
