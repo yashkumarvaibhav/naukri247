@@ -1592,6 +1592,124 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
     }
   }
 
+  // Let PostgreSQL resolve aliases, nested projections and column references in the actual SQL.
+  private List<String> browseDependencies(String sql) {
+    var tx = new org.springframework.transaction.support.TransactionTemplate(manager);
+    return tx.execute(
+        status -> {
+          status.setRollbackOnly();
+          db.execute("CREATE VIEW app.test_browse_dependencies AS " + sql.replace("?", "NULL"));
+          return db.queryForList(
+              """
+              SELECT DISTINCT c.relname || '.' || coalesce(a.attname,'*') AS dependency
+              FROM pg_rewrite r JOIN pg_depend d ON d.objid=r.oid
+              JOIN pg_class c ON c.oid=d.refobjid
+              LEFT JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum=d.refobjsubid
+              WHERE r.ev_class='app.test_browse_dependencies'::regclass
+                AND d.classid='pg_rewrite'::regclass AND d.refclassid='pg_class'::regclass
+                AND c.relnamespace='jobs'::regnamespace
+                AND c.relname NOT IN ('published_jobs','published_job_dates')
+              ORDER BY dependency
+              """,
+              String.class);
+        });
+  }
+
+  @Test
+  void preparedGateCoversActualPageDependencies() throws Exception {
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"))) {
+      try {
+        preparedPair(c);
+        var q =
+            Jobs.query(
+                "quartz", "software_it", "0", "3", "1", "early", List.of("internship"), null, null);
+        try (var gate = SqlGate.counter("SELECT complete FROM jobs.published_browse_status WHERE");
+            var page = SqlGate.counter("FROM jobs.published_browse_order published_jobs")) {
+          jobs.list(userId, q);
+          assertEquals(1, gate.seen());
+          assertEquals(1, page.seen());
+          var required = browseDependencies(page.statement());
+          assertFalse(required.isEmpty());
+          assertEquals(required, browseDependencies(gate.statement()));
+        }
+      } finally {
+        clearBrowse(c);
+      }
+    }
+  }
+
+  private void assertOrdinaryPair(Jobs.Query q, Jobs.ListPage expected, String missing) {
+    var before = jobs.browseCounts();
+    try (var prepared = SqlGate.counter("FROM jobs.published_browse_order published_jobs");
+        var live = SqlGate.counter("AS id FROM jobs.published_openings")) {
+      assertEquals(expected, jobs.list(userId, q), missing);
+      assertEquals(0, prepared.seen(), missing);
+      assertEquals(1, live.seen(), missing);
+      outcome(before, false, false);
+    }
+  }
+
+  @Test
+  void eachPreparedRightIsRequiredBeforeReadingThePage() throws Exception {
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement()) {
+      try {
+        var q = preparedPair(c);
+        long saved = 600030 - jobs.list(userId, q).rows().getFirst().cursor().id();
+        tracker.act(
+            token,
+            Long.toString(saved),
+            JsonMapper.builder().build().readTree("{\"action\":\"save\"}"));
+        var expected = jobs.list(userId, q);
+        assertEquals(saved, expected.rows().getFirst().cursor().id());
+        assertEquals(1, expected.total());
+        assertEquals(2, expected.openingTotal());
+        matchingRead.configureReady("on");
+        s.execute("UPDATE jobs.matching_state SET complete=true");
+        var grants =
+            db.queryForList(
+                """
+                SELECT c.relname || '.' || a.attname
+                FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid
+                WHERE c.relnamespace='jobs'::regnamespace AND c.relname ^@ 'published_browse_'
+                  AND c.relkind='v' AND a.attnum>0 AND NOT a.attisdropped
+                  AND has_column_privilege(current_user,c.oid,a.attnum,'SELECT')
+                ORDER BY c.relname,a.attnum
+                """,
+                String.class);
+        assertFalse(grants.isEmpty());
+        var views = new TreeSet<String>();
+        for (String grant : grants) {
+          String view = grant.substring(0, grant.indexOf('.'));
+          views.add(view);
+          String right = "SELECT(" + grant.substring(grant.indexOf('.') + 1) + ") ON jobs." + view;
+          s.execute("REVOKE " + right + " FROM naukri247_api");
+          try {
+            assertOrdinaryPair(q, expected, grant);
+          } finally {
+            s.execute("GRANT " + right + " TO naukri247_api");
+          }
+          var before = jobs.browseCounts();
+          assertEquals(expected, jobs.list(userId, q), grant);
+          outcome(before, true, false);
+        }
+        for (String view : views) {
+          s.execute("ALTER VIEW jobs." + view + " RENAME TO absent_browse_view");
+          try {
+            assertOrdinaryPair(q, expected, view);
+          } finally {
+            s.execute("ALTER VIEW jobs.absent_browse_view RENAME TO " + view);
+          }
+        }
+      } finally {
+        matchingRead.configureReady("off");
+        db.update(
+            "DELETE FROM app.applications WHERE user_id=? AND job_id IN (300010,300020)", userId);
+        clearBrowse(c);
+      }
+    }
+  }
+
   @Test
   void missingRegroupGrantKeepsSavedRepresentative() throws Exception {
     try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
