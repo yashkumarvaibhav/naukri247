@@ -1976,6 +1976,72 @@ class JobsIntegrationTest extends JobsIntegrationSupport {
         step);
   }
 
+  private void checkMutationSearch(Jobs ordinary, Jobs.Query q, long total, String step) {
+    var expected = ordinary.list(userId, q);
+    assertEquals(total, expected.total(), step);
+    var before = jobs.browseCounts();
+    assertEquals(expected, jobs.list(userId, q), step);
+    outcome(before, true, false);
+  }
+
+  @Test
+  void sameSearchTracksBoardMinimumYearsAndMaximumMonths() throws Exception {
+    var ordinary = new Jobs(a, dataSource, reader);
+    var q = Jobs.query("quartz", "software_it", "0", "2", "0", "early", null, null, null);
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var s = c.createStatement()) {
+      try {
+        seedBrowse(c, 10);
+        matchingRead.configureReady("off");
+        s.execute(
+            """
+            INSERT INTO jobs.boards(company_id,platform,tenant,site)
+            SELECT company_id,'workday','browse-move','careers' FROM jobs.jobs WHERE id=300010;
+            UPDATE jobs.job_sources SET last_seen_at=now()-interval '10 days' WHERE job_id=300010;
+            UPDATE jobs.jobs SET experience_min=2,experience_max=5,
+              details='{"employer_numeric_experience":true,
+                        "exp_months_min":{"value":6,"source":"rules","confidence":"high"},
+                        "exp_months_max":{"value":6,"source":"rules","confidence":"high"},
+                        "fresher_friendly_reason":{"value":"low_experience_minimum","source":"rules",
+                                                   "confidence":"high"}}'
+            WHERE id=300010
+            """);
+        s.execute("SELECT jobs.prepare_browse()");
+        // A ten-day confirmation qualifies only on Workday. Invalidating the month pair
+        // restores the two-year minimum for tiering, outside the early-career filter.
+        long total = 0;
+        for (String edit :
+            List.of(
+                """
+                UPDATE jobs.job_sources SET board_id=(
+                  SELECT id FROM jobs.boards WHERE tenant='browse-move') WHERE job_id=300010
+                """,
+                "UPDATE jobs.jobs SET experience_min=3 WHERE id=300010",
+                "UPDATE jobs.jobs SET experience_min=2 WHERE id=300010",
+                """
+                UPDATE jobs.jobs SET details=jsonb_set(details,'{exp_months_max,value}','5')
+                WHERE id=300010
+                """,
+                """
+                UPDATE jobs.jobs SET details=jsonb_set(details,'{exp_months_max,value}','6')
+                WHERE id=300010
+                """)) {
+          checkMutationSearch(ordinary, q, total, "before " + edit);
+          assertEquals(1, s.executeUpdate(edit), edit);
+          total = 1 - total;
+          compareBrowseProjection(s, "dirty " + edit);
+          checkMutationSearch(ordinary, q, total, "dirty " + edit);
+          s.execute("SELECT jobs.prepare_browse()");
+          compareBrowseProjection(s, "rebuilt " + edit);
+          checkMutationSearch(ordinary, q, total, "rebuilt " + edit);
+        }
+      } finally {
+        clearBrowse(c);
+        s.executeUpdate("DELETE FROM jobs.boards WHERE tenant='browse-move'");
+      }
+    }
+  }
+
   @Test
   void preparedOrderTracksEveryPublicationInput() throws Exception {
     try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
