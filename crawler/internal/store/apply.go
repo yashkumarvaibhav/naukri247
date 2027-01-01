@@ -521,6 +521,29 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, writes *boardWrites,
 		}
 	}
 	if unchanged {
+		// Listing text can change without changing the source hash. Only
+		// refresh display fields on a single-source own page.
+		refreshed := false
+		if p.careerPage && p.CareerCard != "" && len(p.Locations) == 0 && len(sourceLocations(ex.fields.locations, ex.fields.origin)) == 0 && ex.fields.remote == "" && p.RemoteScope == "" && p.WorkMode != "remote" {
+			names, origin := displayLocations(p, desc)
+			if !slices.Equal(names, ex.fields.locations) && origin != "ineligible" {
+				ids, err := cityIDs(ctx, tx, names, cities.ids)
+				if err != nil {
+					return false, err
+				}
+				if len(names) == 0 {
+					origin = ""
+				}
+				writes.Queue(`WITH changed AS (
+ UPDATE jobs.jobs j SET locations=$2, details=CASE WHEN $3::text='' THEN details-'city_source'
+ ELSE jsonb_set(details,'{city_source}',to_jsonb($3::text)) END, updated_at=now()
+ WHERE j.id=$1 AND j.remote_scope='' AND j.work_mode<>'remote'
+ AND NOT EXISTS(SELECT FROM jobs.job_sources s WHERE s.job_id=j.id AND s.id<>$5)
+ RETURNING id)
+ UPDATE jobs.job_search SET city_ids=$4 WHERE job_id IN (SELECT id FROM changed)`, ex.JobID, names, origin, ids, ex.RowID)
+				refreshed = true
+			}
+		}
 		// A source date can change independently of the content hash.
 		dateChanged := !sameDate(sourceDate, ex.SourceDate) || !sameFact(sourceFact, ex.SourceFact)
 		if p.Title != ex.SourceTitle || !slices.Equal(p.Locations, ex.SourceLocations) || dateChanged {
@@ -536,7 +559,7 @@ func (s *Store) touchSource(ctx context.Context, tx pgx.Tx, writes *boardWrites,
 			writes.Queue(publicationDateSQL, ex.JobID, p.PostedAt, p.DateFact)
 			return true, nil
 		}
-		return ex.Missed != 0 || countriesChanged, nil
+		return ex.Missed != 0 || countriesChanged || refreshed, nil
 	}
 	writes.Queue(noteOverrideSQL, ex.JobID, p.ApplyURL)
 	writes.Queue(`
@@ -729,7 +752,7 @@ func (s *Store) attach(ctx context.Context, tx pgx.Tx, boardID, jobID int64, p P
 	} else if len(locs) > 0 {
 		origin = "source"
 	} else if fillDesc {
-		locs, origin = displayLocations(Posting{Title: curTitle, CountryCodes: codes, WorkMode: mode, RemoteScope: scope, LocationUnknown: unknown, HasPlain: true, Plain: p.Plain}, nil)
+		locs, origin = displayLocations(Posting{Title: curTitle, CountryCodes: codes, WorkMode: mode, RemoteScope: scope, LocationUnknown: unknown, HasPlain: true, Plain: p.Plain, careerPage: p.careerPage, CareerCard: p.CareerCard}, nil)
 		cities.count(origin)
 		if len(locs) == 0 {
 			origin = ""

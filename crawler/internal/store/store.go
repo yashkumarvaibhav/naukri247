@@ -136,7 +136,8 @@ type Posting struct {
 	DisplayPlain            string `json:"-"` // Optional rendering with structural separators only.
 	textPlatform            string
 	HasPlain                bool
-	careerPage              bool // Storage presentation only. Never change Plain for identity or extraction.
+	careerPage              bool   // Display only. Never change Plain for identity or extraction.
+	CareerCard              string `json:"-"` // Transient, selected listing text for display cities only.
 	startCut                int
 	keepSuffix              bool
 	Department              string

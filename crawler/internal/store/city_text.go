@@ -27,7 +27,13 @@ func displayLocations(p Posting, stored []byte) ([]string, string) {
 			return []string{}, "unclear"
 		}
 	}
-	names, reason := filter.CityText(p.Title, text)
+	var names []string
+	var reason string
+	if p.careerPage {
+		names, reason = filter.OwnPageCities(p.Title, text, p.CareerCard)
+	} else {
+		names, reason = filter.CityText(p.Title, text)
+	}
 	if names == nil {
 		names = []string{}
 	}

@@ -1109,3 +1109,22 @@ func TestStatusOwnershipBothOrders(t *testing.T) {
 		}
 	}
 }
+
+func TestSelectedCardAfterDetail(t *testing.T) {
+	const origin = "https://jobs.lilac.example"
+	body := `<article><a href="/job/a">Backend Engineer</a><div>Mumbai, Maharashtra Experience: 3 years</div></article><article><a href="/job/engineer-chennai">Data Engineer</a><div>India, in office</div></article>`
+	r := parse(t, "links", body, map[string]string{origin + "/job/a": "<h1>Backend Engineer</h1>" + proof, origin + "/job/engineer-chennai": "<h1>Data Engineer</h1>" + proof})
+	if len(r.Postings) != 2 {
+		t.Fatal(r)
+	}
+	for _, p := range r.Postings {
+		names, _ := filter.OwnPageCities(p.Title, p.DescriptionPlain, p.ClosingText)
+		if p.Title == "Backend Engineer" {
+			if strings.Join(names, ",") != "Mumbai" || strings.Contains(p.DescriptionPlain, "Mumbai") {
+				t.Fatal(p, names)
+			}
+		} else if len(names) != 0 || strings.Contains(p.ClosingText, "Mumbai") {
+			t.Fatal(p, names)
+		}
+	}
+}

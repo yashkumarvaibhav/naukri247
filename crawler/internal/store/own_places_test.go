@@ -59,3 +59,55 @@ func TestOwnPlaces(t *testing.T) {
 		}
 	}
 }
+
+func TestOwnCardRefresh(t *testing.T) {
+	s := testStore(t)
+	ctx := t.Context()
+	company, board, err := s.EnsureBoard(ctx, "Example", "example.test", "careerpage", "https://example.test/jobs", "", "links", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := sample("one", "https://example.test/jobs/one", "ONE")
+	p.Locations = nil
+	in := ApplyInput{BoardID: board, CompanyID: company, Company: "Example", Platform: "careerpage"}
+	check := func(city, origin string) {
+		t.Helper()
+		in.Postings = []Posting{p}
+		if _, err := s.ApplyBoard(ctx, in); err != nil {
+			t.Fatal(err)
+		}
+		var ok bool
+		err := s.pool.QueryRow(ctx, `SELECT coalesce(array_to_string(j.locations,','),'')=$1
+ AND coalesce(j.details->>'city_source','')=$2 AND cardinality(s.source_locations)=$3
+ AND cardinality(q.city_ids)=cardinality(j.locations)
+ AND NOT EXISTS (SELECT FROM jobs.cities WHERE id=ANY(q.city_ids) AND name<>$1)
+ FROM jobs.jobs j JOIN jobs.job_sources s ON s.job_id=j.id JOIN jobs.job_search q ON q.job_id=j.id`, city, origin, len(p.Locations)).Scan(&ok)
+		if err != nil || !ok {
+			t.Fatalf("%q %q: %v", city, origin, err)
+		}
+	}
+	check("", "")
+	p.CareerCard = "Software Engineer Mumbai, Maharashtra Experience: 3 years"
+	check("Mumbai", "text")
+	check("Mumbai", "text")
+	p.CareerCard = "Location: Bangalore"
+	check("Bengaluru", "text")
+	p.Plain = "Location & Engagement\nMumbai, India (offshore). Full-time."
+	check("", "")
+	p.CareerCard = "Location: Mumbai"
+	check("Mumbai", "text")
+	if _, err := s.pool.Exec(ctx, `UPDATE jobs.jobs SET locations='{}',details=details-'city_source'; UPDATE jobs.job_search SET city_ids='{}'`); err != nil {
+		t.Fatal(err)
+	}
+	p.CareerCard = ""
+	for i, apply := range []bool{false, true, true} {
+		counts, err := s.BackfillCities(ctx, apply)
+		if err != nil || counts["text"] != []int{1, 1, 0}[i] {
+			t.Fatalf("backfill %d: %v %v", i, counts, err)
+		}
+	}
+	check("Mumbai", "text")
+	p.Locations = []string{"Chennai"}
+	check("Chennai", "source")
+	check("Chennai", "source")
+}

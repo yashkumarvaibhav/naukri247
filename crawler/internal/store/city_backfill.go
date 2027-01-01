@@ -22,6 +22,8 @@ func (s *Store) BackfillCities(ctx context.Context, apply bool) (map[string]int,
 			}
 			rows, err := tx.Query(ctx, `
  SELECT j.id,j.title,j.description,j.country_codes,j.location_unknown,
+        (SELECT count(*)=1 AND bool_and(b.platform='careerpage')
+         FROM jobs.job_sources s JOIN jobs.boards b ON b.id=s.board_id WHERE s.job_id=j.id),
         ARRAY(SELECT raw_location FROM jobs.job_sources WHERE job_id=j.id AND raw_location<>'')
  FROM jobs.jobs j JOIN jobs.published_jobs p USING(id)
  WHERE j.id>$1 AND cardinality(j.locations)=0 AND j.remote_scope='' AND j.work_mode<>'remote'
@@ -41,7 +43,7 @@ func (s *Store) BackfillCities(ctx context.Context, apply bool) (map[string]int,
 				var p Posting
 				var body []byte
 				var raw []string
-				if err := rows.Scan(&last, &p.Title, &body, &p.CountryCodes, &p.LocationUnknown, &raw); err != nil {
+				if err := rows.Scan(&last, &p.Title, &body, &p.CountryCodes, &p.LocationUnknown, &p.careerPage, &raw); err != nil {
 					return err
 				}
 				names, reason := displayLocations(p, body)
