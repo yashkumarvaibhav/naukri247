@@ -1,9 +1,10 @@
 -- Run in one transaction. Preserve all column grants, OIDs and dependents.
 SET LOCAL lock_timeout = '2s';
 
--- 040 and 048 only need a role decision for the current unsure ID.
--- Keep the canonical pick (including apply_by) and its one-row switch.
--- OFFSET 0 keeps EXISTS keyed even when the outer plan reads one card.
+-- Keep 040's hashable ID test for broad readers. The current candidate
+-- already supplies tech_unsure and passes 054 open_jobs. Joining the role
+-- set back to jobs to check those same facts would repeat one probe per
+-- prediction. Only the positive-domain test remains from hidden_tech_picks.
 CREATE OR REPLACE VIEW jobs.published_jobs WITH (security_barrier = true) AS
 SELECT p.id, p.title, p.company,
        CASE WHEN p.tech_unsure THEN (SELECT h.domains FROM jobs.hidden_tech_roles h WHERE h.id=p.canonical_id)
@@ -16,9 +17,10 @@ SELECT p.id, p.title, p.company,
        p.work_mode_from_description, p.fresher_friendly, p.fresher_reason,
        p.last_checked_at, p.fresher_tier, p.tech_unsure AS resolved_tech
 FROM jobs.publication_candidates p
-WHERE NOT p.tech_unsure OR ((SELECT enabled FROM jobs.hidden_tech) AND EXISTS (
-        SELECT FROM jobs.hidden_tech_picks h WHERE h.id=p.canonical_id OFFSET 0
-    ));
+WHERE NOT p.tech_unsure OR p.canonical_id IN (
+    SELECT id FROM jobs.hidden_tech_roles
+    WHERE (SELECT enabled FROM jobs.hidden_tech) AND cardinality(domains)>0
+);
 
 -- Keep 054 visibility and 048 date policy. Change only the two lookups.
 CREATE OR REPLACE VIEW jobs.published_job_dates WITH (security_barrier=true) AS

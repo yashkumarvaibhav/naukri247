@@ -109,7 +109,7 @@ func TestBrowseSpeedRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(`SELECT NOT EXISTS (SELECT FROM jobs.schema_migrations WHERE version='057')
-		AND pg_get_viewdef('jobs.published_jobs'::regclass) NOT LIKE '%OFFSET 0%'`)
+		AND pg_get_viewdef('jobs.published_jobs'::regclass) LIKE '%hidden_tech_picks%'`)
 	check(ready)
 	exec(up)
 	check(invalid)
