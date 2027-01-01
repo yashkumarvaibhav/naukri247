@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -28,7 +29,7 @@ func (m *marksCache) BoardETag(context.Context, int64) (string, string, error) {
 }
 
 func TestMarksCache(t *testing.T) {
-	for _, site := range []string{"links", "page", "zoho", "enterprise"} {
+	for _, site := range []string{"links", "page", "json", "zoho", "enterprise"} {
 		for _, initial := range []string{"reserved", "existing", "closed", "deadline"} {
 			t.Run(site+"/"+initial, func(t *testing.T) {
 				t.Parallel()
@@ -36,6 +37,10 @@ func TestMarksCache(t *testing.T) {
 				listPath, detailPath := "/work", "/jobs/1"
 				list := `<article><h3>Software Engineer</h3><p>Location: Pune</p><p>Full time</p><a href="/jobs/1">View details</a></article>`
 				switch site {
+				case "json":
+					b.Token, b.Tenant = "https://lilac.example/api/jobs", "https://lilac.example/work"
+					listPath, detailPath = "/api/jobs", "/api/jobs/12"
+					list = `[{"id":"12","title":"Software Engineer","location":"Pune"}]`
 				case "enterprise":
 					b.Platform, b.Site, b.Token = platform.SuccessFactors, "", "jobs.fable.test"
 					listPath, detailPath = "/search/", "/job/Software-Engineer/7/"
@@ -57,6 +62,14 @@ func TestMarksCache(t *testing.T) {
 							return
 						}
 						w.Header().Set("ETag", `"unchanged"`)
+						if detail.Load() == "inline" {
+							if site == "page" {
+								fmt.Fprint(w, `<article><h3>Software Engineer</h3><p>Location: Pune</p><p>Responsibilities: Build backend APIs in Go.</p><button>Apply</button></article>`)
+							} else {
+								fmt.Fprint(w, `[{"id":"12","title":"Software Engineer","location":"Pune","description":"Build backend APIs in Go."}]`)
+							}
+							return
+						}
 						fmt.Fprint(w, list)
 					case detailPath:
 						reads.Add(1)
@@ -66,6 +79,10 @@ func TestMarksCache(t *testing.T) {
 							return
 						}
 						body := `<p>Responsibilities: Build backend APIs in Go and maintain reliable services.</p><p>` + mark + `</p>`
+						if site == "json" {
+							fmt.Fprint(w, `{"id":"12","description":"`+body+`"}`)
+							return
+						}
 						if site == "zoho" {
 							fmt.Fprint(w, `<script>var jobs = JSON.parse('[{"id":"42","Job_Description":"`+body+`"}]');</script>`)
 							return
@@ -92,7 +109,7 @@ func TestMarksCache(t *testing.T) {
 						}
 						id = p.SourceJobID
 						if p.HasPlain {
-							if p.ListSignature == "" {
+							if p.ListSignature == "" && mark != "inline" {
 								t.Fatal("missing signature")
 							}
 							m.known[id] = store.SourceInfo{Stored: true, ListSignature: p.ListSignature, Title: p.Title, Locations: p.Locations, CountryCodes: p.CountryCodes, Domains: p.Domains, ApplyURL: p.ApplyURL, ApplyNorm: p.ApplyNorm}
@@ -106,7 +123,7 @@ func TestMarksCache(t *testing.T) {
 					}
 					m.etag = m.last.ETag
 				}
-				mark := "This position is reserved for Meera Rao."
+				mark := "No other resource should be assigned on this PRF."
 				if initial == "closed" {
 					mark = "Applications are now closed."
 				}
@@ -122,11 +139,17 @@ func TestMarksCache(t *testing.T) {
 					}
 					m.rules = "12"
 					m.etag = a.ETag
-					if site == "page" || site == "zoho" {
+					if site == "page" || site == "json" || site == "zoho" {
 						if a := run("failure", true); len(a.Postings) != 0 {
 							t.Fatal("failed detail restored restricted job")
 						}
 						m.etag = m.last.ETag
+					}
+					if initial == "closed" && (site == "page" || site == "json") {
+						if a := run("inline", false); len(a.Postings) != 1 || !a.Postings[0].HasPlain || len(a.ListExcluded) != 0 {
+							t.Fatal("inline replacement failed", a.ListExcluded)
+						}
+						return
 					}
 					if a := run("", true); len(a.Postings) != 1 || !a.Postings[0].HasPlain {
 						t.Fatal("did not reopen")
@@ -167,54 +190,92 @@ func TestMarksUpgradePartialBudget(t *testing.T) {
 }
 
 func TestLinkedUpgradeAcrossPartialLists(t *testing.T) {
-	t.Parallel()
-	var reads atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/robots.txt":
-			return
-		case "/work":
-			for i := range 41 {
-				fmt.Fprintf(w, `<a href="/jobs/%d">Backend Engineer</a>`, i)
+	for _, closed := range []bool{false, true} {
+		t.Run(fmt.Sprint(closed), func(t *testing.T) {
+			t.Parallel()
+			var passNo atomic.Int32
+			var visited sync.Map
+			var reads atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/robots.txt":
+					return
+				case "/work", "/sibling":
+					if r.URL.Path == "/sibling" {
+						fmt.Fprint(w, `<a href="/jobs/new">Backend Engineer</a>`)
+						return
+					}
+					for i := range 41 {
+						fmt.Fprintf(w, `<a href="/jobs/%d">Backend Engineer</a>`, i)
+					}
+				default:
+					reads.Add(1)
+					if closed && r.URL.Path != "/jobs/new" && !(r.URL.Path == "/jobs/40" && passNo.Load() > 0) {
+						if passNo.Load() > 0 {
+							visited.Store(r.URL.Path, true)
+						}
+						fmt.Fprint(w, `<h1>Backend Engineer</h1><p>Position closed</p>`)
+						return
+					}
+					fmt.Fprint(w, `<h1>Backend Engineer</h1><p>Location: Pune</p><p>Requirements: Go and SQL.</p><p>Application deadline: 18 Nov 2026</p>Apply now`)
+				}
+			}))
+			defer srv.Close()
+			ctx := platform.WithBaseURL(t.Context(), srv.URL)
+			b := seed.Board{Company: "Lilac", Domain: "lilac.example", Platform: platform.CareerPage, Site: "links", Token: "https://lilac.example/work"}
+			a := &fakeApply{}
+			opt := Options{Client: httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000, Sleep: func(context.Context, time.Duration) error { return nil }}), Applier: a}
+			pb := boardOf(b, opt)
+			list, err := (careerpage.Source{Known: func(*platform.Posting) bool { return true }}).Fetch(ctx, opt.Client, pb)
+			if err != nil || len(list.Postings) != 41 {
+				t.Fatal(err, len(list.Postings))
 			}
-		default:
-			reads.Add(1)
-			fmt.Fprint(w, `<h1>Backend Engineer</h1><p>Location: Pune</p><p>Requirements: Go and SQL.</p><p>Application deadline: 18 Nov 2026</p>Apply now`)
-		}
-	}))
-	defer srv.Close()
-	ctx := platform.WithBaseURL(t.Context(), srv.URL)
-	b := seed.Board{Company: "Lilac", Domain: "lilac.example", Platform: platform.CareerPage, Site: "links", Token: "https://lilac.example/work"}
-	a := &fakeApply{}
-	opt := Options{Client: httpclient.New(httpclient.Options{UserAgent: version.UserAgent, HostRPS: 1000, Sleep: func(context.Context, time.Duration) error { return nil }}), Applier: a}
-	pb := boardOf(b, opt)
-	list, err := (careerpage.Source{Known: func(*platform.Posting) bool { return true }}).Fetch(ctx, opt.Client, pb)
-	if err != nil || len(list.Postings) != 41 {
-		t.Fatal(err, len(list.Postings))
-	}
-	h := sourceHistory{rules: "11", sources: map[string]store.SourceInfo{}}
-	for _, p := range list.Postings {
-		h.sources[p.SourceJobID] = store.SourceInfo{Stored: true, ListSignature: p.ListSignature, ApplyURL: p.ApplyURL, Locations: []string{"Pune"}, CountryCodes: []string{"IN"}, Domains: []string{"software_it"}}
-	}
-	for pass, want := range []int32{40, 1, 0} {
-		reads.Store(0)
-		r := finish(ctx, opt, b, nil, pb, 1, 2, h, nil)
-		if !r.ok || reads.Load() != want || r.truncated != (pass == 0) {
-			t.Fatalf("pass %d reads %d %s", pass, reads.Load(), r.line)
-		}
-		h.excluded = map[string]bool{}
-		for _, key := range a.last.ListExcluded {
-			h.excluded[key] = true
-		}
-		if !a.last.Truncated {
-			h.rules = "12"
-		}
-		for _, row := range a.last.Postings {
-			if row.HasPlain && row.ApplyBy == nil {
-				t.Fatal("missing deadline")
+			h := sourceHistory{rules: "11", sources: map[string]store.SourceInfo{}}
+			for _, p := range list.Postings {
+				h.sources[p.SourceJobID] = store.SourceInfo{Stored: true, ListSignature: p.ListSignature, ApplyURL: p.ApplyURL, Locations: []string{"Pune"}, CountryCodes: []string{"IN"}, Domains: []string{"software_it"}}
 			}
-		}
+			passes := 3
+			if closed {
+				passes = 11
+			}
+			for pass := range passes {
+				passNo.Store(int32(pass))
+				opt.careerDetails = new(sync.Map)
+				reads.Store(0)
+				r := finish(ctx, opt, b, nil, pb, 1, 2, h, nil)
+				if !r.ok || pass == 0 && (reads.Load() != 40 || !r.truncated) || pass > 0 && (r.truncated || reads.Load() > 5 || !closed && reads.Load() != int32(2-pass)) || pass == 1 && len(a.last.Postings) != 1 {
+
+					t.Fatalf("pass %d reads %d %s", pass, reads.Load(), r.line)
+				}
+				h.waiting = a.last.DetailWaiting
+				h.excluded = map[string]bool{}
+				for _, key := range a.last.ListExcluded {
+					h.excluded[key] = true
+				}
+				if !a.last.Truncated {
+					h.rules = "12"
+				}
+				for _, row := range a.last.Postings {
+					if row.HasPlain && row.ApplyBy == nil {
+						t.Fatal("missing deadline")
+					}
+				}
+			}
+			if closed {
+				for i := range 40 {
+					if _, ok := visited.Load(fmt.Sprintf("/jobs/%d", i)); !ok {
+						t.Errorf("starved %d", i)
+					}
+				}
+				sibling := b
+				sibling.Token = "https://lilac.example/sibling"
+				if r := finish(ctx, opt, sibling, nil, boardOf(sibling, opt), 1, 3, sourceHistory{}, nil); !r.ok || len(a.last.Postings) != 1 {
+					t.Error("sibling lost", r.line)
+				}
+			}
+		})
 	}
+
 }
 
 func TestResolvedRetryOnPartialBoard(t *testing.T) {
@@ -228,6 +289,7 @@ func TestResolvedRetryOnPartialBoard(t *testing.T) {
 		if !r.ok || len(f.calls) != 1-pass || len(a.last.ListExcluded) != 2 {
 			t.Fatalf("pass %d: %v %v", pass, f.calls, a.last.ListExcluded)
 		}
+		h.waiting = a.last.DetailWaiting
 		h.excluded = map[string]bool{}
 		for _, key := range a.last.ListExcluded {
 			h.excluded[key] = true

@@ -1063,12 +1063,15 @@ func TestPublicationTextDoesNotAdmitRowsOrChangeCardKeys(t *testing.T) {
 
 func TestClosedDetailOwnership(t *testing.T) {
 	for body, want := range map[string]bool{
-		"<h1>Backend Engineer</h1><p>Applications closed</p>":                                                      true,
-		"<h1>Backend Engineer</h1><p>Ahmedabad · Full time Closed</p>":                                             true,
-		"<h1>Backend Engineer</h1><p>Requirements: Go. Apply on LinkedIn Position Closed View job openings</p>":    true,
-		"<h1>Backend Engineer</h1>" + proof + "<h2><a href='/job/b'>Frontend Engineer</a></h2>Applications closed": false,
-		"<h1>Backend Engineer</h1>" + proof + "<p>Closed on Sundays</p>":                                           false,
-		"<h1>Backend Engineer</h1>" + proof + "<p>Closed-loop control</p>":                                         false,
+		"<h1>Backend Engineer</h1>" + proof + "<p>Applications open</p><p>Other jobs</p><p>Position Closed View job openings</p>":        false,
+		"<h1>Backend Engineer</h1>" + proof + "<p>Other jobs</p><p>Position Closed</p>":                                                  false,
+		"<h1>Backend Engineer</h1>" + proof + "<span class='badge'>Closed</span>":                                                        false,
+		"<h1>Backend Engineer</h1><p>Applications closed</p>":                                                                            true,
+		"<h1>Backend Engineer</h1><p>Ahmedabad · Full time Closed</p>":                                                                   true,
+		"<h1>Backend Engineer</h1><p>Requirements: Go. Apply on LinkedIn</p><span>Position Closed</span><a>View job openings</a><p></p>": true,
+		"<h1>Backend Engineer</h1>" + proof + "<h2><a href='/job/b'>Frontend Engineer</a></h2>Applications closed":                       false,
+		"<h1>Backend Engineer</h1>" + proof + "<p>Closed on Sundays</p>":                                                                 false,
+		"<h1>Backend Engineer</h1>" + proof + "<p>Closed-loop control</p>":                                                               false,
 	} {
 		p := platform.Posting{Title: "Backend Engineer", ApplyURL: base + "/job/a"}
 		if !proveDetail(&p, []byte(body), false) || p.Closed != want {
@@ -1079,7 +1082,7 @@ func TestClosedDetailOwnership(t *testing.T) {
 
 func TestSharedJSONRowMarks(t *testing.T) {
 	body := `[{"id":"1","title":"Backend Developer","location":"Pune","description":"Requirements: Go. Closing date: 16/11/2026"},
- {"id":"2","title":"Frontend Developer","location":"Delhi","description":"Requirements: JavaScript.","status":"Closed"},
+ {"id":"2","title":"Frontend Developer","location":"Delhi","description":"Requirements: JavaScript.","status":"Applications closed"},
  {"id":"3","title":"Software Engineer","location":"Mumbai","description":"Build closed-loop systems.","status":"Open"}]`
 	r := parse(t, "json", body, nil)
 	if len(r.Postings) != 3 || !r.Postings[0].SharedApply || !strings.Contains(r.Postings[0].ClosingText, "16/11/2026") || r.Postings[0].Closed || !r.Postings[1].Closed || r.Postings[2].Closed {

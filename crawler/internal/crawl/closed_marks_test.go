@@ -40,13 +40,29 @@ func TestOwnMarks(t *testing.T) {
 	}
 	id := open.Postings[0].SourceJobID
 	h.sources[id] = store.SourceInfo{Stored: true}
-	for _, mark := range []string{"Ahmedabad · Full time Closed", "Applications closed", "Apply on LinkedIn Position Closed View job openings", "NO OTHER RESOURCE SHOULD BE ASSIGNED ON THIS PRF", "This position is reserved for Priya Sharma."} {
+	for _, mark := range []string{"Ahmedabad · Full time Closed", "Applications closed", "Position closed", "This job is closed", "No longer accepting applications", "This position has been filled", "NO OTHER RESOURCE SHOULD BE ASSIGNED ON THIS PRF"} {
 		a := read(mark)
 		if len(a.Postings) != 1 || len(a.ScopeUpdates) != 1 || a.ScopeUpdates[0].SourceJobID != id || len(a.ScopeUpdates[0].Domains) != 0 {
 			t.Errorf("%s: kept %d, updates %v", mark, len(a.Postings), a.ScopeUpdates)
 		}
 	}
 	for mark, want := range map[string]string{
+		"This position is reserved for Priya Sharma.":                                         "",
+		"This job is reserved for Ex Servicemen.":                                             "",
+		"This role is reserved for Differently Abled.":                                        "",
+		"This job is reserved for Chris James.":                                               "",
+		"The referral window closes on 20 Nov 2026":                                           "",
+		"Hackathon closes on 20 Nov 2026":                                                     "",
+		"Certification valid through 20 Nov 2026":                                             "",
+		"Last date of application: 20 Nov 2026":                                               "2026-11-20",
+		"Interview closing date: 20 Nov 2026":                                                 "",
+		"Course application deadline: 20 Nov 2026":                                            "",
+		"Closing date for this job: 20 Nov 2026":                                              "",
+		"Applications open</p><p>Other jobs</p><p>Position Closed View job openings":          "",
+		"Applications open</p><p>Other jobs</p><p>Position closed</p><p>Apply by 20 Nov 2026": "",
+		"Applications are closed":                                                             "",
+		"Vacancy closed":                                                                      "",
+
 		"This position is reserved for Scheduled Castes.":                        "",
 		"This role is reserved for Single Mothers.":                              "",
 		"This role is reserved for Returning Women.":                             "",
