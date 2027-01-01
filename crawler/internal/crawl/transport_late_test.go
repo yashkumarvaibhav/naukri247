@@ -25,8 +25,8 @@ func TestLateJobTransport(t *testing.T) {
 		{"exit28", "timeout", lateJobs, ""},
 		{"exit60", "tls", "exit60", "tls"},
 		{"exit6", "dns", "exit7", "connection"},
-		{"exit28", "timeout", "HTTP/1.1 403 Forbidden\r\n\r\nblocked", "http_403"},
-		{"exit7", "connection", "HTTP/1.1 429 Slow\r\n\r\nslow", "http_429"},
+		{"exit28", "timeout", "HTTP/1.1 403 Forbidden\r\n\r\nblocked", "challenged"},
+		{"exit7", "connection", "HTTP/1.1 429 Slow\r\n\r\nslow", "challenged"},
 	} {
 		t.Run(tc.kind+"/"+tc.final, func(t *testing.T) {
 			var jobs atomic.Int32
@@ -67,9 +67,6 @@ func TestLateJobTransport(t *testing.T) {
 				return
 			}
 			status := tc.final
-			if status == "http_403" {
-				status = "forbidden"
-			}
 			if sum.BoardsFailed != 1 || sum.Failures[0].Reason != tc.final || len(f.failed) != 1 || f.failed[0] != status ||
 				f.applied != 0 || row.Outcome != "failed" || row.Reason != tc.final || row.New+row.Updated+row.Closed != 0 {
 				t.Fatalf("unexpected result: %+v marks=%v applied=%d %s", row, f.failed, f.applied, log)

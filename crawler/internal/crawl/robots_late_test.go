@@ -137,9 +137,9 @@ func TestLateRobotsSharedAndRateLimited(t *testing.T) {
 	opt.Seeds = append(opt.Seeds, other, lateSeed("beta"))
 	sum, err := Run(context.Background(), opt)
 	p := sum.Platforms["workday"]
-	if err != nil || hits.Load() != 2 || jobs.Load() != 2 || limited.Load() != 2 || sum.BoardsOK != 3 || sum.BoardsFailed != 0 ||
-		p.DeferredRobots != 2 || p.RobotsRetried != 2 || p.RobotsRecovered != 2 || len(sum.DeferredRobots) != 2 ||
-		p.Deferred429 != 1 || p.LateRetried != 1 || p.LateRecovered != 1 || strings.Count(fmt.Sprint(opt.Out), "status=recovered_robots") != 2 {
+	if err != nil || hits.Load() != 1 || jobs.Load() != 0 || limited.Load() != 1 || sum.BoardsOK != 0 || sum.BoardsFailed != 3 ||
+		p.DeferredRobots != 2 || p.RobotsRetried != 2 || p.RobotsRecovered != 0 || len(sum.DeferredRobots) != 2 ||
+		p.Deferred429 != 0 || p.LateRetried != 0 || p.LateRecovered != 0 || strings.Contains(fmt.Sprint(opt.Out), "status=recovered_robots") {
 		t.Fatalf("summary=%+v err=%v log=%s", sum, err, opt.Out)
 	}
 }

@@ -103,6 +103,7 @@ type Options struct {
 	CountTech        bool
 	VerifyWorkers    int
 	ScheduledCohorts bool
+	workdayShares    map[seed.Board]*workdayShare
 	budget           *detailBudget
 	recheck          *recheckBudget
 	decLog           *decisionLog
@@ -419,6 +420,7 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 		sum.Platforms[r.board.Platform] = platform
 		recorded = append(recorded, boardRecord(r))
 	}
+	opt.workdayShares = workdayShares(ctx, opt.Applier, boards)
 	var lateBoards []seed.Board
 	for r := range runBoardPass(boards, func(b seed.Board, wait func()) boardOutcome {
 		opt := opt
@@ -821,6 +823,25 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) (
 	}
 	var companyID int64
 	var history sourceHistory
+	if w := opt.workdayShares[b]; w != nil && opt.Applier != nil {
+		boardID = w.boardID
+		if w.err != nil {
+			return failBoard(ctx, opt, boardID, b, w.err)
+		}
+		history = w.history
+		var err error
+		if q, ok := opt.Applier.(waitingStore); ok {
+			history.waiting, err = q.DetailWaiting(ctx, boardID)
+			if err != nil {
+				return failBoard(ctx, opt, boardID, b, err)
+			}
+		}
+		history.sources, err = opt.Applier.KnownSources(ctx, boardID)
+		if err != nil {
+			return failBoard(ctx, opt, boardID, b, err)
+		}
+		return finish(ctx, opt, b, src, boardOf(b, opt), w.companyID, boardID, history, enc)
+	}
 	if opt.Applier != nil {
 		var err error
 		companyID, boardID, err = opt.Applier.EnsureBoard(ctx, b.Company, b.Domain, b.Platform, b.Token, b.Tenant, b.Site, b.WD, b.IndiaBased)
@@ -1176,7 +1197,13 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 	}
 	limited := enterpriseBoard(b)
-	queueDetails := limited || b.Platform == platform.Phenom
+	wd := b.Platform == platform.Workday
+	share := opt.workdayShares[b]
+	if wd && share == nil {
+		share = &workdayShare{history: history, slots: workdayLimit()}
+		share.classify()
+	}
+	queueDetails := limited || b.Platform == platform.Phenom || wd
 	if queueDetails {
 		waiting = []string{}
 		waitingFirst(res.Postings, history.waiting)
@@ -1487,7 +1514,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		// The list signature cannot attest that an old worksite requirement
 		// still applies. Refresh just these conflicting detail-only listings.
 		recheckSite := !isSitemapRow && p.NeedsDetail && seen && place.Reason == "india" && filter.ForeignWorksite(p.Title)
-		wantText = wantText || recheckSite
+		wantText = wantText || recheckSite || wd && seen && info.DescriptionEmpty
 		// Date-only detail reads are not part of a normal crawl. A stored null
 		// stays null until the explicit recovery pass, including when the detail
 		// would succeed. Keka's date is on the list. A 304 returns before this loop.
@@ -1505,6 +1532,10 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		if wantText {
 			if revisit && limited && opt.beforePlaceRechecks != nil {
 				opt.beforePlaceRechecks()
+			}
+			if wd && !share.take() {
+				waiting = append(waiting, p.SourceJobID)
+				continue
 			}
 			if bounded && !opt.budget.takeDetail(b, limited && history.retry(p.SourceJobID)) {
 				if b.Platform == platform.ZohoRecruit {
@@ -1558,7 +1589,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				if !recoverDate {
 					res.Truncated = true
 				}
-				if limited {
+				if limited || wd {
 					waiting = append(waiting, p.SourceJobID)
 					continue
 				}
@@ -1576,6 +1607,11 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 					continue
 				}
 			} else {
+				if wd && plainOf(p) == "" {
+					waiting = append(waiting, p.SourceJobID)
+					res.Truncated = true
+					continue
+				}
 				if pendingMarks[p.SourceJobID] {
 					pendingMarks[p.SourceJobID] = false
 				}
@@ -1808,6 +1844,9 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				res.ETag = ""
 			}
 		}
+		if wd && share.unfinished && (res.Truncated || len(waiting) > 0) {
+			excluded = append(excluded, unfinishedPrefix+strconv.FormatInt(share.last, 10))
+		}
 		sort.Strings(excluded)
 		if careerList || ownJSON || b.Platform == platform.ZohoRecruit {
 			excluded = slices.Compact(excluded)
@@ -1831,7 +1870,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	if res.SFListIssue != "" {
 		trunc += " list_issue=" + res.SFListIssue
 	}
-	if limited {
+	if limited || wd {
 		trunc += fmt.Sprintf(" waiting=%d", len(waiting))
 	}
 	detailFailure, note := cardDetailReport(b, res.DetailStop)
