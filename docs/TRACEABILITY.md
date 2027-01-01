@@ -2512,3 +2512,9 @@ CR-7, EX-A3, EX-31, D-238 — `platform/publication_{career,html,fact,state}.go`
 D-238 follow-up F1–F4 — `publication_schema.go`, `careerpage/html.go`, employer label
 and state readers. See `own_page_followup_test.go`, `careerpage/own_followup_test.go`
 and store `TestPublicationHistoryAndProjection` for protection against advancing dates.
+
+### Crawl database load · 2027-01-01
+CR-6, CR-8, CR-9 · `store/reclassify_preview.go` checks publication per canonical
+employer job. `TestCrawlEmployerRows` compares the prior cohort and
+`TestCrawlEmployerLoad` measures prepared plans and other board reads.
+See [crawl database load](reports/crawl-db-load.md).
