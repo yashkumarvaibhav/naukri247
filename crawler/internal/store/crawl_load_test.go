@@ -2,7 +2,7 @@ package store
 
 import (
 	"context"
-	"encoding/json"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -60,7 +60,7 @@ func TestCrawlEmployerRows(t *testing.T) {
 			if err := rows.Scan(&id, &body); err != nil {
 				t.Fatal(err)
 			}
-			out = append(out, string(body))
+			out = append(out, fmt.Sprintf("%d/%s", id, body))
 		}
 		if err := rows.Err(); err != nil {
 			t.Fatal(err)
@@ -101,27 +101,41 @@ func TestCrawlEmployerLoad(t *testing.T) {
 		}
 	}
 	exec(browseScale)
-	measure := func(label, sql string, args ...any) int {
-		var raw []byte
-		if err := tx.QueryRow(ctx, "EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) "+sql, args...).Scan(&raw); err != nil {
-			t.Fatal(err)
-		}
+	type node struct {
+		Hit      int     `json:"Shared Hit Blocks"`
+		Read     int     `json:"Shared Read Blocks"`
+		Cost     float64 `json:"Total Cost"`
+		Rows     float64 `json:"Actual Rows"`
+		Loops    int     `json:"Actual Loops"`
+		Index    string  `json:"Index Name"`
+		Relation string  `json:"Relation Name"`
+		Type     string  `json:"Node Type"`
+		Plans    []node
+	}
+	measure := func(label, sql string, args ...any) node {
 		var plan []struct {
-			Plan struct {
-				Hit  int     `json:"Shared Hit Blocks"`
-				Read int     `json:"Shared Read Blocks"`
-				Cost float64 `json:"Total Cost"`
-				Rows int     `json:"Actual Rows"`
-			}
+			Plan node
 			Time float64 `json:"Execution Time"`
 		}
-		if err := json.Unmarshal(raw, &plan); err != nil {
+		if err := tx.QueryRow(ctx, "EXPLAIN (ANALYZE,BUFFERS,TIMING OFF,FORMAT JSON) "+sql, args...).Scan(&plan); err != nil {
 			t.Fatal(err)
 		}
 		p := plan[0].Plan
-		t.Logf("crawl %s rows=%d cost=%.2f blocks=%d ms=%.3f", label, p.Rows, p.Cost, p.Hit+p.Read, plan[0].Time)
-		return p.Hit + p.Read
+		t.Logf("crawl %s rows=%.0f cost=%.2f blocks=%d ms=%.3f", label, p.Rows, p.Cost, p.Hit+p.Read, plan[0].Time)
+		return p
 	}
+	// browseScale has no city or expired history distribution. Exercise
+	// both at explicit synthetic sizes instead of costing empty tables.
+	exec(`INSERT INTO jobs.cities(name) SELECT 'City '||n FROM generate_series(1,1000) n;
+	 INSERT INTO jobs.expired_jobs(company_name,platform,source_job_id,requisition_id,apply_url_hash)
+	 SELECT 'Example '||(1+n%769),'greenhouse',n::text,n::text,sha256(n::text::bytea) FROM generate_series(1,41853) n;
+	 ANALYZE jobs.cities,jobs.expired_jobs;`)
+	measure("cities", "SELECT name,id FROM jobs.cities")
+	blocked := &crawlStatement{Tx: tx}
+	if _, err := blockedSources(ctx, blocked, ApplyInput{Company: "Example 300", Platform: "greenhouse", Postings: []Posting{{SourceJobID: "new", RequisitionID: "R"}}}, nil, map[string]int{"new": 0}); err != nil {
+		t.Fatal(err)
+	}
+	measure("fingerprints", blocked.sql, blocked.args...)
 	measure("IDs", "SELECT id FROM jobs.jobs WHERE company_id=$1", 300)
 	measure("catalog", entrySQL+" WHERE j.company_id=$1 ORDER BY j.id,s.first_seen_at,s.id", 300)
 	closure := &crawlStatement{Tx: tx}
@@ -129,14 +143,29 @@ func TestCrawlEmployerLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	measure("expiry", closure.sql, closure.args...)
+	// PREPARE the underlying SELECT, not an EXPLAIN utility statement.
+	exec("PREPARE old_cohort AS " + originalEmployerSQL)
+	exec("PREPARE new_cohort AS " + companyDescriptions)
 	check := func(label string, id int64) {
-		q := &crawlStatement{Tx: tx}
-		ids := []string{"3076"}
-		if _, err := readEmployerBoilerplate(ctx, q, id, id, ids); err != nil {
-			t.Fatal(err)
+		params := fmt.Sprintf("(%d,%d,ARRAY['3076'])", id, id)
+		old := measure(label+" old", "EXECUTE old_cohort"+params)
+		p := measure(label+" current", "EXECUTE new_cohort"+params)
+		var probes int
+		var visit func(node)
+		visit = func(n node) {
+			if n.Index == "jobs_pkey" {
+				probes += n.Loops
+			}
+			for _, child := range n.Plans {
+				visit(child)
+			}
 		}
-		measure(label+" old", originalEmployerSQL, id, id, ids)
-		if blocks := measure(label+" current", q.sql, q.args...); id != 771 && blocks > 2000 {
+		visit(p)
+		t.Logf("%s jobs_pkey probes=%d", label, probes)
+		if old.Rows != p.Rows || float64(probes) < p.Rows || probes > 2*1500 {
+			t.Errorf("%s visibility rows=%.0f old=%.0f probes=%d", label, p.Rows, old.Rows, probes)
+		}
+		if blocks := p.Hit + p.Read; id != 771 && blocks > 2000 {
 			t.Errorf("%s exceeded 2000 buffers: %d", label, blocks)
 		}
 	}
@@ -153,4 +182,5 @@ func TestCrawlEmployerLoad(t *testing.T) {
 			check(phase+" "+mode+" large", 771)
 		}
 	}
+	exec("DEALLOCATE old_cohort; DEALLOCATE new_cohort")
 }
