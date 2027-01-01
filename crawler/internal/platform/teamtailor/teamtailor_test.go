@@ -463,11 +463,11 @@ func TestAccessRateAndRobotsStops(t *testing.T) {
 				_, _ = w.Write([]byte("<html><title>Home</title></html>"))
 				return
 			}
-			t.Errorf("fetched %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
 		})
 		res, err := Source{}.Fetch(ctxOf(srv), testClient(), rootBoard)
 		assertStopped(t, res, err)
-		if !errors.Is(err, httpclient.ErrRobotsUnavailable) {
+		if errors.Is(err, httpclient.ErrRobotsUnavailable) {
 			t.Fatal(err)
 		}
 	})

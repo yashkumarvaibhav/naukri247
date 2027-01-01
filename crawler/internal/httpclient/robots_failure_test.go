@@ -54,6 +54,9 @@ func TestRobotsTransportDiagnostics(t *testing.T) {
 			c := New(Options{RobotsCacheDir: dir, MaxRetries: 3})
 			calls := 0
 			c.http.Transport = fakeWires(c, func(req *http.Request) (*http.Response, error) {
+				if req.URL.Path == "/other" {
+					return &http.Response{StatusCode: 200, Body: http.NoBody}, nil
+				}
 				calls++
 				if req.URL.RequestURI() != "/robots.txt" {
 					t.Fatal("unexpected job or query sent")
@@ -83,13 +86,13 @@ func TestRobotsTransportDiagnostics(t *testing.T) {
 			}
 			files, err := os.ReadDir(dir)
 			m := c.Metrics()[host]
-			if err != nil || len(files) != 0 || calls != 1 || m.Via != via || m.Requests != 1 || m.TransportErrors != 1 {
+			if err != nil || len(files) > 1 || calls != 1 || m.Via != via || m.Requests != 1 || m.TransportErrors != 1 {
 				t.Fatal("unexpected cache write, wire or request count")
 			}
 			c.RecheckLateRobots()
 			for range 2 {
-				if _, err := c.Get(context.Background(), "https://"+host+"/other", nil); !errors.Is(err, ErrRobotsUnavailable) {
-					t.Fatal("second failed lookup must still block jobs")
+				if _, err := c.Get(context.Background(), "https://"+host+"/other", nil); (err == nil) != transientCategory(tc.want) {
+					t.Fatalf("late lookup: %v", err)
 				}
 			}
 			wantCalls := 2

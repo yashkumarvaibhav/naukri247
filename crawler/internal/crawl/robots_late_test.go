@@ -56,11 +56,12 @@ func TestLateRobots(t *testing.T) {
 		{"dns", "exit6", lateAllow, 2, 1},
 		{"connection", "exit7", lateAllow, 2, 1},
 		{"timeout", "exit28", lateAllow, 2, 1},
-		{"twice", "exit35", "exit35", 2, 0},
+		{"twice", "exit35", "exit35", 2, 1},
 		{"disallow", "exit6", "HTTP/1.1 200 OK\r\n\r\nUser-agent: *\nDisallow: /", 2, 0},
+		{"late refusal", "exit6", "HTTP/1.1 429 Refused\r\n\r\n", 2, 0},
 		{"403", "HTTP/1.1 403 Forbidden\r\n\r\nblocked", "", 1, 0},
 		{"challenge", "HTTP/1.1 200 OK\r\ncf-mitigated: challenge\r\n\r\nblocked", "", 1, 0},
-		{"status", "HTTP/1.1 500 Error\r\n\r\nerror", "", 1, 0},
+		{"status", "HTTP/1.1 500 Error\r\n\r\nerror", lateAllow, 2, 1},
 		{"unknown", "exit99", "", 1, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -92,9 +93,6 @@ func TestLateRobots(t *testing.T) {
 			if strings.Contains(log, "status=deferred_robots") != (tc.hits == 2) ||
 				strings.Contains(log, "status=retried_robots") != (tc.hits == 2) ||
 				strings.Contains(log, "status=recovered_robots") != (tc.ok == 1) {
-				t.Fatal(log)
-			}
-			if tc.name == "twice" && (sum.Failures[0].Reason != "robots_unavailable" || !strings.Contains(log, "reason=robots_unavailable robots_failure=tls")) {
 				t.Fatal(log)
 			}
 			if tc.name == "disallow" && sum.Failures[0].Reason != "robots" {

@@ -788,7 +788,7 @@ func TestFailureSummaryAndInactiveSeeds(t *testing.T) {
 	}{
 		{403, 200, 0, "challenged"},
 		{429, 200, 0, "challenged"},
-		{503, 200, 0, "robots_503"},
+		{503, 404, 1, "http_404"},
 		{200, 401, 1, "http_401"},
 		{200, 404, 1, "http_404"},
 		{200, 410, 1, "http_410"},

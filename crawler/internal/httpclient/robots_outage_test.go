@@ -1,0 +1,130 @@
+package httpclient
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+)
+
+func TestRobotsOutageRestart(t *testing.T) {
+	dir := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		const target = "https://board.invalid/jobs"
+		check := func(status int, want error) {
+			t.Helper()
+			c := New(Options{RobotsCacheDir: dir, HostRPS: 1000})
+			calls := 0
+			c.http.Transport = fakeWires(c, func(req *http.Request) (*http.Response, error) {
+				if req.URL.Path == "/jobs" {
+					return &http.Response{StatusCode: 200, Body: http.NoBody}, nil
+				}
+				calls++
+				return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader("User-agent: *\nDisallow: /jobs\nCrawl-delay: 3\n"))}, nil
+			})
+			_, err := c.Get(context.Background(), target, nil)
+			if status >= 500 {
+				if !errors.Is(err, ErrRobotsUnavailable) {
+					t.Fatalf("first: %v", err)
+				}
+				c.RecheckLateRobots()
+				_, err = c.Get(context.Background(), target, nil)
+				if calls != 2 {
+					t.Fatalf("calls=%d", calls)
+				}
+			}
+			if !errors.Is(err, want) {
+				t.Fatalf("status %d: %v want %v", status, err, want)
+			}
+			if want != nil && c.Findings()[0].CrawlDelay != 3*time.Second {
+				t.Fatal("lost delay")
+			}
+		}
+		check(200, ErrRobotsDisallowed)
+		time.Sleep(7 * 24 * time.Hour)
+		check(502, ErrRobotsDisallowed)
+		time.Sleep(72 * time.Hour)
+		check(500, ErrRobotsDisallowed)
+		time.Sleep(time.Second)
+		check(504, nil)
+		check(200, ErrRobotsDisallowed)
+		time.Sleep(25 * time.Hour)
+		check(502, ErrRobotsDisallowed)
+	})
+}
+
+func TestRobotsPageEvidence(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		stop bool
+	}{
+		{"<html><title>Home</title></html>", false},
+		{"not a rule", false},
+		{"<html>Verify you are human</html>", true},
+		{"<html><script src='/captcha.js'></script></html>", true},
+		{"<html><title>Security check</title></html>", true},
+	} {
+		c := New(Options{HostRPS: 1000})
+		jobs := 0
+		c.http.Transport = fakeWires(c, func(req *http.Request) (*http.Response, error) {
+			if req.URL.Path == "/jobs" {
+				jobs++
+			}
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(tc.body))}, nil
+		})
+		_, err := c.Get(WithCareerRequestsNoRedirects(context.Background()), "https://board.invalid/jobs", nil)
+		var challenge *ChallengeError
+		if errors.As(err, &challenge) != tc.stop || (jobs == 0) != tc.stop {
+			t.Errorf("%s jobs=%d err=%v", tc.body, jobs, err)
+		}
+	}
+}
+
+func TestTenantCooldown(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		ctx    context.Context
+		domain string
+		code   int
+		after  string
+		shared bool
+	}{
+		{WithEnterpriseLoopback(ctx), "ripplehire.com", 503, "", false},
+		{WithEnterpriseLoopback(ctx), "oraclecloud.com", 502, "", false},
+		{ctx, "keka.com", 503, "60", true},
+		{ctx, "zohorecruit.in", 502, "60", true},
+		{WithEnterpriseLoopback(ctx), "ripplehire.com", 429, "", true},
+		{ctx, "wd1.myworkdayjobs.com", 503, "", true},
+		{WithEightfoldRequests(ctx), "example.org", 503, "", true},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			c := New(Options{RetryAfterMax: 500 * time.Millisecond, HostRPS: 1000})
+			c.http.Transport = fakeWires(c, func(req *http.Request) (*http.Response, error) {
+				r := &http.Response{StatusCode: 200, Header: http.Header{}, Body: http.NoBody}
+				if req.URL.Path == "/jobs" && req.URL.Host == "a."+tc.domain {
+					r.StatusCode = tc.code
+					if tc.after != "" {
+						r.Header.Set("Retry-After", tc.after)
+					}
+				}
+				return r, nil
+			})
+			get := func(prefix string) error {
+				_, err := c.Get(tc.ctx, "https://"+prefix+"."+tc.domain+"/jobs", nil)
+				return err
+			}
+			_ = get("a")
+			var cooldown *FamilyCooldownError
+			if err := get("a"); !errors.As(err, &cooldown) {
+				t.Errorf("%s missing host pause: %v", tc.domain, err)
+			}
+			if err := get("b"); errors.As(err, &cooldown) != tc.shared || !tc.shared && err != nil {
+				t.Errorf("%s sibling: %v", tc.domain, err)
+			}
+		})
+	}
+}
