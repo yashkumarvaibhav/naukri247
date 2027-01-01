@@ -12,6 +12,7 @@ import (
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/postingtest"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/version"
 )
 
@@ -28,6 +29,7 @@ func TestJobPostingGraphRemoteAndBroken(t *testing.T) {
 	if broken || len(posts) != 2 {
 		t.Fatalf("posts=%+v broken=%v", posts, broken)
 	}
+	postingtest.Days(t, posts[:1], "jsonld.datePosted", "2026-11-01")
 	if posts[0].RequisitionID != "REQ1" || posts[0].Locations[0].Country != "India" || posts[0].DescriptionPlain != "Build APIs with Go and PostgreSQL." || posts[1].Workplace != "remote" || posts[1].Locations[0].Country != "India" {
 		t.Fatalf("%+v", posts)
 	}

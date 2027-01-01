@@ -16,6 +16,7 @@ import (
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/postingtest"
 )
 
 const robots = "User-agent: *\nAllow: /jobs\nDisallow: /\n"
@@ -90,6 +91,7 @@ func TestPublicListDetailAndPagination(t *testing.T) {
 	if p.NeedsDetail || p.DescriptionPlain != "Build and operate Go APIs." || p.PostedAt == nil || p.Employment != "FULL-TIME" || calls.Load() != 4 {
 		t.Fatalf("detail %+v, requests %d", p, calls.Load())
 	}
+	postingtest.Days(t, []platform.Posting{p}, "jsonld.datePosted", "2026-11-28")
 	capped := board
 	capped.PageCap = 1
 	out, err = source.Fetch(ctx, client, capped)

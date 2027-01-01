@@ -14,6 +14,7 @@ import (
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/postingtest"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/version"
 )
 
@@ -58,6 +59,7 @@ func TestParseFixtureMapsFields(t *testing.T) {
 	if err != nil || res.Truncated || len(res.Postings) != 6 {
 		t.Fatalf("res=%+v err=%v", res, err)
 	}
+	postingtest.Days(t, res.Postings, "publishedOn", "2026-11-04", "2026-11-03", "2026-11-02", "2026-11-01", "2026-11-01", "2026-10-30")
 	p := res.Postings[0]
 	if p.SourceJobID != "101" || p.RequisitionID != "ACME-12" || p.Title != "Senior Software Engineer" || p.Department != "Engineering" {
 		t.Fatalf("identity %+v", p)
