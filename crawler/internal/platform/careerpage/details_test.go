@@ -397,3 +397,19 @@ func TestDetailSplitLabelBeforeJSONLD(t *testing.T) {
 		t.Errorf("detail got %v %q", p.PostedAt, p.DateEvidence)
 	}
 }
+
+func TestInlineHiddenJobWrapper(t *testing.T) {
+	const card = `<article><div><h3>Cloud Engineer</h3><span>Posted on <time dateTime="2026-08-14">August 14, 2026</time></span></div><div>Location: Pune, India</div><p>Responsibilities: Monitor cloud services. Apply now</p></article>`
+	const next = `<li><article><h3>Frontend Developer</h3><div hidden><span>Posted on <time dateTime="2026-08-15">August 15, 2026</time></span></div><p>Location: Mumbai, India</p><p>Requirements: Build accessible forms. Apply now</p></article></li>`
+	for _, wrapper := range []string{`<li>`, `<li hidden="">`, `<li aria-hidden="true">`, `<li style="display:none">`} {
+		r := parse(t, "page", "<ul>"+wrapper+card+"</li>"+next+"</ul>", nil)
+		if len(r.Postings) != 2 {
+			t.Fatalf("%s: got %d jobs", wrapper, len(r.Postings))
+		}
+		p := r.Postings[0]
+		if p.Title != "Cloud Engineer" || p.PostedAt == nil || p.PostedAt.Format("2006-01-02") != "2026-08-14" || p.DateEvidence != "label" {
+			t.Errorf("%s: %s got %v %q", wrapper, p.Title, p.PostedAt, p.DateEvidence)
+		}
+		checkReadDay(t, r.Postings[1], "")
+	}
+}
