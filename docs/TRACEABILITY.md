@@ -7,7 +7,7 @@ the code is and which tests prove it. Auditors check it against the code._
 
 | Requirements | Implementation | Evidence |
 |---|---|---|
-| CR-6, EX-10, EX-19 | `parse.PreferJobText`, `extract.extractExperience`, stored coverage v10 | `TestWholeJobOverField`, `TestKeepSiteYears`, `TestStructuredExperienceWinsOverDescription`, `TestStoredExperienceReading`, `TestExportBounds` · [report](reports/years-field.md) |
+| CR-6, EX-10, EX-19 | `parse.PreferJobText`, `extract.extractExperience`, stored coverage v10 | `TestWholeJobOverField`, `TestKeepSiteYears`, `TestSiteFieldContext`, `TestStructuredExperienceWinsOverDescription`, `TestStoredExperienceReading`, `TestExportBounds` · [report](reports/years-field.md) |
 
 ## Prepared All jobs order · 2027-01-01
 

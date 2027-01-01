@@ -87,8 +87,10 @@ func confirmRole(text string, read Experience, selected ExperienceRequirement) b
 			optional = false
 		}
 		underHeader := heading
-		heading = jobHeader.MatchString(clause) && !unsafeScope.MatchString(clause)
 		matches := experienceNumber.FindAllStringSubmatchIndex(clause, -1)
+		// A complete statement ending in "overall experience" does not
+		// supply a header for the next bullet.
+		heading = len(matches) == 0 && jobHeader.MatchString(clause) && !unsafeScope.MatchString(clause)
 		for i, m := range matches {
 			left, right := 0, len(clause)
 			if i > 0 {
