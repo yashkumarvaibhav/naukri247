@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
 )
@@ -59,5 +60,58 @@ func TestOrdinaryWorkdayDetailsAndRetry(t *testing.T) {
 		if err != nil || marshalErr != nil || lists.Load() != 2 || details.Load() != 6 || sum.Partial || sum.BoardsOK != 1 || sum.Platforms["workday"].TransportRecovered != 1 || strings.Contains(string(data), "WorkdayCheck") {
 			t.Fatalf("scheduled=%t lists=%d details=%d err=%v report=%s", scheduled, lists.Load(), details.Load(), err, data)
 		}
+	}
+}
+
+func TestWorkdayCheckWire(t *testing.T) {
+	const forbidden = "HTTP/1.1 403 Forbidden\r\n\r\nno"
+	const slow = "HTTP/1.1 429 Slow\r\n\r\nslow"
+	const bot = checkOK + "<html><title>Just a moment...</title></html>"
+	const redirect = "HTTP/1.1 302 Found\r\nLocation: https://other.invalid/policy\r\n\r\nredirect"
+	for _, tc := range []struct {
+		name, stop string
+		limit      int
+		replies    []string
+	}{
+		{"robots denied", "http_403", 1, []string{forbidden}},
+		{"robots slow", "http_429", 9, []string{slow}},
+		{"robots challenge", "bot", 1, []string{bot}},
+		{"redirect", "http_429", 2, []string{redirect, slow}},
+		{"redirect budget", "budget", 1, []string{redirect}},
+		{"list", "http_403", 2, []string{lateAllow, forbidden}},
+		{"detail", "bot", 3, []string{lateAllow, checkList(2), bot}},
+		{"late", "complete", 5, []string{lateAllow, "exit7", lateAllow, lateJobs, lateJobs}},
+		{"no late", "http_429", 8, []string{lateAllow, "exit7", lateAllow, slow}},
+		{"late budget", "budget", 4, []string{lateAllow, "exit7", lateAllow, lateJobs}},
+		{"between hosts", "budget", 2, []string{lateAllow, lateJobs}},
+		{"malformed", "error", 7, []string{lateAllow, checkOK + "{", lateAllow, lateJobs}},
+		{"sample", "complete", 9, []string{lateAllow, checkList(6), checkDetail, checkDetail, checkDetail, checkDetail, checkDetail, lateAllow, lateJobs}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var sends atomic.Int32
+			opt := lateFixture(t, func(w http.ResponseWriter, r *http.Request) {
+				i := int(sends.Add(1)) - 1
+				if i >= len(tc.replies) {
+					t.Errorf("unexpected send %s", r.URL.Path)
+					_, _ = io.WriteString(w, forbidden)
+					return
+				}
+				_, _ = io.WriteString(w, tc.replies[i])
+			})
+			opt.Applier = nil
+			opt.Seeds = append(opt.Seeds, lateSeed("beta"))
+			opt.JSONL = t.TempDir() + "/jobs"
+			opt.WorkdayCheckLimit = tc.limit
+			start := time.Now()
+			sum, err := Run(context.Background(), opt)
+			check := sum.WorkdayCheck
+			if check == nil || !sum.Partial || check.StopReason != tc.stop || check.Attempts != int(sends.Load()) || check.Attempts != len(tc.replies) || check.Limit != tc.limit || sum.WorkdayCurl != "curl 8.test" || time.Since(start) < time.Duration(len(tc.replies)-1)*5*time.Second {
+				t.Fatalf("sends=%d err=%v check=%+v summary=%+v", sends.Load(), err, check, sum)
+			}
+			if tc.name == "sample" && (sum.BoardsTruncated != 1 || sum.BoardsOK != 2 || sum.Kept != 5) {
+				t.Fatalf("sample %+v", sum)
+			}
+		})
 	}
 }
