@@ -198,7 +198,7 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 				s.place = value
 			}
 		}
-		if closedBadge(n) {
+		if n.FirstChild != nil && n.FirstChild == n.LastChild && n.FirstChild.Type == html.TextNode && jobStatus.MatchString(n.FirstChild.Data) && !relatedPanel.MatchString(s.body.String()) {
 			s.dates.Closed = true
 		}
 		if hasAction(n) {
@@ -464,7 +464,7 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 		locs := s.locations
 		hasEvidence := duties.MatchString(dutyText(text)) || experienceCue.MatchString(text) || jobTypeCue.MatchString(text) || len(locs) > 0
 		link := s.card.link
-		closed := s.dates.Closed || jobStatus.MatchString(text)
+		closed := s.dates.Closed || cardClosed(text)
 		if !closed && link == "" && (!hasEvidence || (!s.card.optional && !pageApply && !s.action && !apply.MatchString(text))) {
 			out.Truncated = true
 			continue
@@ -630,6 +630,7 @@ func jobLinks(body []byte, raw string) listing {
 		var locs []string
 		var entry string
 		var fromSlug, closed bool
+		var closingText string
 		if c.heading != nil {
 			if c.link == "" {
 				l.partial = true
@@ -643,7 +644,8 @@ func jobLinks(body []byte, raw string) listing {
 			info, entry = c.info, visible(c.root)
 			fromSlug = guessed || listed.title == "" || cardTitleKey(listed.title) != cardTitleKey(info.title)
 			local := sections(c.root, false, nil)[0]
-			closed = local.dates.Closed || jobStatus.MatchString(local.body.String())
+			closingText = local.body.String()
+			closed = local.dates.Closed || cardClosed(local.body.String())
 			locs = sectionLocations(local.body.String(), local.place, info.place)
 		} else {
 			info, locs, entry, fromSlug = card(n, raw, link)
@@ -667,7 +669,7 @@ func jobLinks(body []byte, raw string) listing {
 			SourceJobID:   id,
 			Experience:    info.exp,
 			ListSignature: decisionSignature(link, info.title, strings.Join(locs, ";"), entry),
-			ClosingText:   entry,
+			ClosingText:   closingText,
 		}
 		if c.root != nil {
 			p.CareerDates(c.root)
@@ -866,7 +868,7 @@ func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, o
 	}
 	s := sections(root, false, nil)[0]
 	text := strings.TrimSpace(s.body.String())
-	if (s.dates.Closed || jobStatus.MatchString(text)) && (optional && evidence.info.title != "" || !optional && detailTitleInfo(root, p.Title).title != "") {
+	if (s.dates.Closed || cardClosed(text)) && (optional && evidence.info.title != "" || !optional && detailTitleInfo(root, p.Title).title != "") {
 		p.Closed = true
 		return true
 	}

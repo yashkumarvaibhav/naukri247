@@ -115,26 +115,11 @@ func ExplicitInternalOnly(title, text string) bool {
 	return internalOnly.MatchString(blob)
 }
 
-// ReservedAssignment distinguishes a specific assignee from a public
-// eligibility group. A title-cased plural category is not a person's name.
-func ReservedAssignment(text string) bool {
-	if reserved.MatchString(text) {
-		return true
-	}
-	for _, match := range namedReservation.FindAllStringSubmatch(text, -1) {
-		if !groupReservation.MatchString(match[1]) {
-			return true
-		}
-	}
-	return false
-}
+// ReservedAssignment requires the explicit restriction on this PRF.
+func ReservedAssignment(text string) bool { return reserved.MatchString(text) }
 
 var (
-	namedReservation = regexp.MustCompile(`(?im)\b(?:position|role|opening|job) (?:is )?reserved for (?-i:([A-Z][a-z]+ [A-Z][a-z]+))[ \t]*(?:[.!]|$)`)
-	groupReservation = regexp.MustCompile(`(?i)(?:s$|\b(?:women|men|people|staff|personnel|community|category|class|tribe|caste|group|only|quota|talent|team)\b)`)
-	reserved         = regexp.MustCompile(`(?i)\b(?:no\s+other\s+resource\s+should\s+be\s+assigned\s+on\s+this\s+prf|` +
-		`(?:position|role|opening|job) is reserved for (?:a named (?:candidate|person|assignment)|` +
-		`(?:assignment|employee|candidate) (?:id )?[a-z]*[-#]?\d+))\b`)
+	reserved     = regexp.MustCompile(`(?i)\bno\s+other\s+resource\s+should\s+be\s+assigned\s+(?:on|to)\s+this\s+prf\b`)
 	internalOnly = regexp.MustCompile(`(?i)\b(?:internal(?:\s+candidates?|\s+applicants?)?\s+only|employees only|existing employees only|internal position only)\b`)
 	internalOpen = regexp.MustCompile(`(?i)\binternal and external\b`)
 )
