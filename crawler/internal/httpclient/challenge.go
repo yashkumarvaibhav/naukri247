@@ -91,8 +91,18 @@ func isChallenge(req *http.Request, res *http.Response, workday bool) bool {
 	}
 	// Sniff a bounded prefix and replay it when the response is not a challenge.
 	const maxPrefix = 32 << 10
-	wire, _ := io.ReadAll(io.LimitReader(res.Body, maxPrefix))
-	res.Body = prefixedBody{Reader: io.MultiReader(bytes.NewReader(wire), res.Body), Closer: res.Body}
+	limited := &io.LimitedReader{R: res.Body, N: maxPrefix}
+	wire, readErr := io.ReadAll(limited)
+	var tail io.Reader = res.Body
+	if checking && (limited.N > 0 || readErr != nil) {
+		// Curl reaps the process on EOF. Replay the original terminal
+		// result instead of reading its closed stdout pipe a second time.
+		if readErr == nil {
+			readErr = io.EOF
+		}
+		tail = terminalRead{readErr}
+	}
+	res.Body = prefixedBody{Reader: io.MultiReader(bytes.NewReader(wire), tail), Closer: res.Body}
 	prefix := wire
 	if strings.EqualFold(res.Header.Get("Content-Encoding"), "gzip") {
 		reader, err := gzip.NewReader(bytes.NewReader(wire))
@@ -114,3 +124,7 @@ type prefixedBody struct {
 	io.Reader
 	io.Closer
 }
+
+type terminalRead struct{ err error }
+
+func (r terminalRead) Read([]byte) (int, error) { return 0, r.err }
