@@ -163,6 +163,17 @@ func TestMarksCache(t *testing.T) {
 	}
 }
 
+func (h *sourceHistory) afterMarksRun(in store.ApplyInput) {
+	h.waiting = in.DetailWaiting
+	h.excluded = map[string]bool{}
+	for _, key := range in.ListExcluded {
+		h.excluded[key] = true
+	}
+	if !in.Truncated {
+		h.rules = "12"
+	}
+}
+
 func TestMarksUpgradePartialBudget(t *testing.T) {
 	b := seed.Board{Company: "Lilac", Platform: platform.SuccessFactors, Domain: "lilac.example"}
 	a := &fakeApply{}
@@ -178,14 +189,7 @@ func TestMarksUpgradePartialBudget(t *testing.T) {
 		if !r.ok || pass < 3 && (len(f.calls) != 1 || f.calls[0] != fmt.Sprint(pass)) || pass == 3 && len(f.calls) != 0 {
 			t.Fatalf("pass %d got %v %s", pass, f.calls, r.line)
 		}
-		h.waiting = a.last.DetailWaiting
-		h.excluded = map[string]bool{}
-		for _, key := range a.last.ListExcluded {
-			h.excluded[key] = true
-		}
-		if !a.last.Truncated {
-			h.rules = "12"
-		}
+		h.afterMarksRun(a.last)
 	}
 }
 
@@ -200,11 +204,9 @@ func TestLinkedUpgradeAcrossPartialLists(t *testing.T) {
 				switch r.URL.Path {
 				case "/robots.txt":
 					return
-				case "/work", "/sibling":
-					if r.URL.Path == "/sibling" {
-						fmt.Fprint(w, `<a href="/jobs/new">Backend Engineer</a>`)
-						return
-					}
+				case "/sibling":
+					fmt.Fprint(w, `<article><h3>Backend Engineer</h3><p>Location: Pune</p><p>Closing date: 30 Nov 2026</p><a href="/jobs/new">View details</a></article>`)
+				case "/work":
 					for i := range 41 {
 						fmt.Fprintf(w, `<a href="/jobs/%d">Backend Engineer</a>`, i)
 					}
@@ -246,14 +248,7 @@ func TestLinkedUpgradeAcrossPartialLists(t *testing.T) {
 				if !r.ok || pass == 0 && (reads.Load() != 40 || !r.truncated) || pass > 0 && (r.truncated || reads.Load() > 5 || !closed && reads.Load() != 2-pass) || closed && pass == 1 && len(a.last.Postings) != 1 {
 					t.Fatalf("pass %d reads %d %s", pass, reads.Load(), r.line)
 				}
-				h.waiting = a.last.DetailWaiting
-				h.excluded = map[string]bool{}
-				for _, key := range a.last.ListExcluded {
-					h.excluded[key] = true
-				}
-				if !a.last.Truncated {
-					h.rules = "12"
-				}
+				h.afterMarksRun(a.last)
 				for _, row := range a.last.Postings {
 					if row.HasPlain && row.ApplyBy == nil {
 						t.Fatal("missing deadline")
@@ -268,13 +263,12 @@ func TestLinkedUpgradeAcrossPartialLists(t *testing.T) {
 				}
 				sibling := b
 				sibling.Token = "https://lilac.example/sibling"
-				if r := finish(ctx, opt, sibling, nil, boardOf(sibling, opt), 1, 3, sourceHistory{}, nil); !r.ok || len(a.last.Postings) != 1 {
-					t.Error("sibling lost", r.line)
+				if r := finish(ctx, opt, sibling, nil, boardOf(sibling, opt), 1, 3, sourceHistory{}, nil); !r.ok || len(a.last.Postings) != 1 || a.last.Postings[0].ApplyBy == nil || a.last.Postings[0].ApplyBy.Day() != 30 {
+					t.Error("sibling lost or card deadline overwritten", r.line)
 				}
 			}
 		})
 	}
-
 }
 
 func TestResolvedRetryOnPartialBoard(t *testing.T) {
@@ -288,10 +282,6 @@ func TestResolvedRetryOnPartialBoard(t *testing.T) {
 		if !r.ok || len(f.calls) != 1-pass || len(a.last.ListExcluded) != 2 {
 			t.Fatalf("pass %d: %v %v", pass, f.calls, a.last.ListExcluded)
 		}
-		h.waiting = a.last.DetailWaiting
-		h.excluded = map[string]bool{}
-		for _, key := range a.last.ListExcluded {
-			h.excluded[key] = true
-		}
+		h.afterMarksRun(a.last)
 	}
 }
