@@ -749,6 +749,9 @@ public final class JobSeed {
     try (var c = crawler(args[0])) {
       publicationAccess(c, true);
       var confirmations = seed(c);
+      try (var sql = c.createStatement()) {
+        sql.execute("UPDATE jobs.jobs SET place_line='Remote, India' WHERE id=9007");
+      }
       // Both CI invocations run from test-classes, with different working directories.
       var classes = JobSeed.class.getProtectionDomain().getCodeSource().getLocation();
       Files.writeString(

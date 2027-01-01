@@ -65,7 +65,8 @@ final class OutageCatalog {
   private static final JsonMapper JSON = JsonMapper.builder().build();
   private static final Logger LOG = LoggerFactory.getLogger(OutageCatalog.class);
   private static final String EXPORT_SQL =
-      "SELECT id,title,company,domains,apply_url,locations,experience_min,experience_max,"
+      "SELECT"
+          + " id,title,company,domains,apply_url,locations,place_line,experience_min,experience_max,"
           + "last_checked_at,"
           + Publication.COLUMNS
           + " FROM jobs.published_jobs"
@@ -111,6 +112,9 @@ final class OutageCatalog {
       String postedAt,
       Publication publication,
       List<String> locations,
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+          String placeLine,
       Integer experienceMin,
       Integer experienceMax,
       String lastCheckedAt,
@@ -319,6 +323,7 @@ final class OutageCatalog {
         posted == null ? null : posted.toString(),
         Publication.read(row),
         catalogLocations(row.getArray("locations")),
+        row.getString("place_line"),
         Jobs.year(row.getObject("experience_min", Integer.class)),
         Jobs.year(row.getObject("experience_max", Integer.class)),
         checked == null ? null : checked.toString(),
@@ -583,7 +588,11 @@ final class OutageCatalog {
     var confirmations = new HashMap<Long, Instant>();
     for (JsonNode row : rows) {
       if (!row.isObject()
-          || row.size() != (row.has("publication") ? 11 : 10) + (row.has("group") ? 2 : 0)
+          || (row.has("placeLine") && !validText(row.path("placeLine"), 120))
+          || row.size()
+              != (row.has("publication") ? 11 : 10)
+                  + (row.has("group") ? 2 : 0)
+                  + (row.has("placeLine") ? 1 : 0)
           || (row.has("group")
               && (!row.has("publication")
                   || !row.path("group").isTextual()

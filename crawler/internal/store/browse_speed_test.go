@@ -3,6 +3,7 @@ package store
 import (
 	_ "embed"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store/migrations"
@@ -123,6 +124,24 @@ func TestBrowseSpeed(t *testing.T) {
 			t.Fatalf("%+v", err)
 		}
 	}
+	plans, err := tx.Query(ctx, `WITH RECURSIVE nodes AS (
+ SELECT label,doc->0->'Plan' AS node,0 AS depth FROM wide_plans
+ UNION ALL SELECT label,child,depth+1 FROM nodes CROSS JOIN LATERAL jsonb_array_elements(node->'Plans') child)
+ SELECT label,depth,node->>'Node Type',coalesce(node->>'Relation Name',''),node->>'Actual Rows',node->>'Shared Hit Blocks',node->>'Shared Read Blocks'
+ FROM nodes WHERE depth<4 OR node->>'Relation Name'='browse_order' ORDER BY label,depth`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for plans.Next() {
+		v, err := plans.Values()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("wide plan [version depth node relation rows hit read] %v", v)
+	}
+	if err := plans.Err(); err != nil {
+		t.Fatal(err)
+	}
 	rows, err := tx.Query(ctx, "SELECT version,label,ms::float8,blocks,probes FROM measurements ORDER BY version,seq")
 	if err != nil {
 		t.Fatal(err)
@@ -166,7 +185,25 @@ func speedScripts(t *testing.T) (string, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(up), string(down)
+	// Isolate the 056/057 comparison in this fixture. Keep both 059
+	// display expressions on each side, including the town projection.
+	wide, err := migrations.FS.ReadFile("059_wide_places.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, expr, ok := strings.Cut(string(wide), "CASE WHEN cardinality(p.locations)=0")
+	if !ok {
+		t.Fatal("missing location projection")
+	}
+	locations, _, ok := strings.Cut(expr, " AS locations,")
+	if !ok {
+		t.Fatal("missing location alias")
+	}
+	preserve := func(script []byte) string {
+		body := strings.Replace(string(script), "AS resolved_tech", "AS resolved_tech, p.place_line", 1)
+		return strings.Replace(body, "p.locations,", "CASE WHEN cardinality(p.locations)=0"+locations+" AS locations,", 1)
+	}
+	return preserve(up), strings.Replace(preserve(down), "version>'057'", "version>'057' AND version<>'059'", 1)
 }
 
 func TestBrowseSpeedRollback(t *testing.T) {

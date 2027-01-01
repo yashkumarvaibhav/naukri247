@@ -2553,3 +2553,7 @@ CR-6, CR-8, CR-9 · `store/reclassify_preview.go` checks publication per canonic
 employer job. `TestCrawlEmployerRows` compares the prior cohort and
 `TestCrawlEmployerLoad` measures prepared plans and other board reads.
 See [crawl database load](reports/crawl-db-load.md).
+
+## Wide places
+
+U-13, CR-5, EX-A2 · Employer place lines and checked towns · migration 059, filter/WidePlace, TestWideRefresh, TestBrowseSpeed, panel-interaction.spec.ts · [report](reports/wide-places.md)

@@ -81,6 +81,14 @@ function parseDomains(value: unknown, index: number): Domain[] {
 }
 
 function parseJob(value: unknown, index: number, privateCatalog = false): PreviewJob {
+  let placeLine: string | undefined;
+  if (privateCatalog && isRecord(value) && Object.hasOwn(value, "placeLine")) {
+    if (typeof value.placeLine !== "string" || !value.placeLine.trim() || value.placeLine.length > 120)
+      throw new SnapshotError("Invalid place line");
+    const { placeLine: line, ...rest } = value;
+    placeLine = line;
+    value = rest;
+  }
   if (!isRecord(value) || !(exactKeys(value, JOB_KEYS_WITH_CHECK) ||
       exactKeys(value, [...JOB_KEYS_WITH_CHECK, "publication"]) ||
       (privateCatalog && exactKeys(value, [...JOB_KEYS_WITH_CHECK, "publication", "group", "openingRank"])) ||
@@ -139,6 +147,7 @@ function parseJob(value: unknown, index: number, privateCatalog = false): Previe
     postedAt: value.postedAt,
     ...(validPublication(publication) ? { publication } : {}),
     locations,
+    ...(placeLine ? { placeLine } : {}),
     experienceMin: value.experienceMin,
     experienceMax: value.experienceMax,
   };

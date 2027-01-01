@@ -204,6 +204,8 @@ final class JudgeFacts {
           Map.entry("maheshwaram", "Maheshwaram"),
           Map.entry("raigarh", "Raigarh"),
           Map.entry("shirwal", "Shirwal"),
+          Map.entry("ernakulam", "Ernakulam"),
+          Map.entry("ratnagiri", "Ratnagiri"),
           Map.entry("sulthan bathery", "Sulthan Bathery"),
           Map.entry("koraput", "Koraput"),
           Map.entry("samastipur", "Samastipur"),

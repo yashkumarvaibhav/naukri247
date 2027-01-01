@@ -34,7 +34,10 @@ final class ConfirmationProbe implements AutoCloseable {
     String sql = Files.readString(migration);
     int start = sql.indexOf("CREATE VIEW jobs.publication_candidates AS");
     String body = sql.substring(start, sql.indexOf(';', start));
-    original = body.replace("CREATE VIEW", "CREATE OR REPLACE VIEW");
+    // Preserve 059's appended columns while switching the confirmation lookup.
+    original =
+        body.replace("CREATE VIEW", "CREATE OR REPLACE VIEW")
+            .replace("AS canonical_id", "AS canonical_id, j.place_line, j.wide_city");
     migrated = "CREATE OR REPLACE VIEW jobs.publication_candidates AS " + installed.body();
   }
 

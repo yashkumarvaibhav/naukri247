@@ -2,7 +2,7 @@
 CREATE TEMP TABLE IF NOT EXISTS measurements(version text,seq int,label text,ms numeric,blocks bigint,probes bigint) ON COMMIT DROP;
 DO $compare$
 DECLARE
-  installed text := (SELECT max(version) FROM jobs.schema_migrations);
+  installed text := (SELECT max(version) FROM jobs.schema_migrations WHERE version<='057');
   t timestamptz;
   n int := 0;
   plan json;
@@ -112,7 +112,7 @@ FROM (SELECT count(*) AS total,(SELECT count(*) FROM omitted) AS excluded FROM m
 LEFT JOIN (
   page LEFT JOIN families ON members[1]=page.id
   CROSS JOIN LATERAL (
-    SELECT title,company,domains,locations,experience_min,experience_max,job_type,
+    SELECT title,company,domains,locations,place_line,experience_min,experience_max,job_type,
            fresher_friendly,fresher_reason,last_checked_at,fresher_tier
     FROM jobs.published_jobs WHERE id=page.id LIMIT 1
   ) job
@@ -252,6 +252,18 @@ BEGIN
       fast || replace(replace(page_sql,'@REGROUP@',
       ',(SELECT live_regroup FROM jobs.published_browse_status) AS live_regroup'),
       '@GUARD@',' WHERE (SELECT complete FROM jobs.published_browse_status)')) INTO plan;
+    IF installed='057' AND item.label='none' THEN
+      CREATE TEMP TABLE wide_plans(label text, doc jsonb) ON COMMIT DROP;
+      INSERT INTO wide_plans VALUES ('after',plan);
+      DECLARE old_plan jsonb;
+      BEGIN
+    EXECUTE 'EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) ' || format(pack_sql,
+      fast || replace(replace(replace(page_sql,',place_line',''),'@REGROUP@',
+      ',(SELECT live_regroup FROM jobs.published_browse_status) AS live_regroup'),
+      '@GUARD@',' WHERE (SELECT complete FROM jobs.published_browse_status)')) INTO old_plan;
+        INSERT INTO wide_plans VALUES ('before',old_plan);
+      END;
+    END IF;
     INSERT INTO measurements SELECT installed,n,item.label,round(fast_ms,2),
         (plan->0->'Plan'->>'Shared Hit Blocks')::bigint+(plan->0->'Plan'->>'Shared Read Blocks')::bigint,
         (SELECT coalesce(sum((node->>'Actual Loops')::bigint),0)

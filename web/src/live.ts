@@ -118,6 +118,7 @@ export function parseLiveCard(value: unknown): PreviewJob | null {
     ? [...new Set(value.domains.filter((item): item is Domain => (DOMAIN_IDS as readonly unknown[]).includes(item)))]
     : [];
   if (domains.length === 0) return null;
+  const placeLine = text(value.placeLine, 120);
   const locations = Array.isArray(value.locations)
     ? value.locations.map((place) => text(place, 120)).filter((place): place is string => place !== null).slice(0, 20)
     : [];
@@ -141,6 +142,7 @@ export function parseLiveCard(value: unknown): PreviewJob | null {
     ...(publication ? { publication } : {}),
     ...(checked === undefined ? {} : { lastCheckedAt: checked }),
     locations,
+    ...(placeLine ? { placeLine } : {}),
     experienceMin: year(value.experienceMin),
     experienceMax: year(value.experienceMax),
     jobType,

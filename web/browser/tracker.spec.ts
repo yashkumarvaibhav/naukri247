@@ -398,3 +398,15 @@ test("older saved and applied snapshots and coverage copy", async ({ page, reque
     }
   }
 });
+
+test("saved and applied jobs retain the employer place line", async ({ page, request }, info) => {
+  test.skip(process.env.NAUKRI247_ACCOUNT_CI !== "1" || process.env.NAUKRI247_JOBS_DOWN === "1", "Needs connected API");
+  await isolatedSession(page, request, "wide-tracker-" + info.project.name);
+  for (const action of ["save", "applied"]) {
+    const result = await update(page, "/api/tracker/jobs/9007", { action });
+    const detail = await page.request.get("/api/tracker/" + result.entry.id);
+    expect((await detail.json()).location).toBe("Remote, India");
+    await page.goto("/tracker");
+    await expect(context(page)).toContainText("Remote, India");
+  }
+});

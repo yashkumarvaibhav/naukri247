@@ -98,7 +98,7 @@ export function moneyInterval(min: number | null, max: number | null, period: st
 export const LOCATION_NOT_STATED = "Location not stated";
 
 export function locationLabel(job: PreviewJob): string {
-  if (job.locations.length === 0) return LOCATION_NOT_STATED;
+  if (job.locations.length === 0) return job.placeLine || LOCATION_NOT_STATED;
   return job.locations.join(", ");
 }
 
