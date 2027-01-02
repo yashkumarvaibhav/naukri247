@@ -838,10 +838,10 @@ test("crawl progress keeps the saved trial separate on runs and overview", async
       const html = await render({ ...trial, currentBoardsDone }, section);
       if (section === "dashboard") {
         assert.match(html, /<p class="adm-num has-count adm-crawl-state">Running<\/p><p class="adm-lbl adm-crawl-count">/);
-        assert.ok(html.includes(`<p class="adm-lbl adm-crawl-count">${currentBoardsDone} of 3,000 boards</p>`));
+        assert.ok(html.includes(`<p class="adm-lbl adm-crawl-count">${currentBoardsDone} boards so far</p>`));
         assert.doesNotMatch(html, /Running ·/);
       } else {
-        assert.ok(html.includes(`Running · ${currentBoardsDone} of 3,000 boards`));
+        assert.ok(html.includes(`Running · ${currentBoardsDone} boards so far`));
         assert.doesNotMatch(html, /Running · 5 of/);
       }
     }
@@ -853,10 +853,10 @@ test("crawl progress keeps the saved trial separate on runs and overview", async
     }
     const previousFull = await render({ ...trial, boardsDone: 3000, currentBoardsDone: 1 }, section);
     if (section === "dashboard") {
-      assert.match(previousFull, /<p class="adm-num has-count adm-crawl-state">Running<\/p><p class="adm-lbl adm-crawl-count">1 of 3,000 boards<\/p>/);
+      assert.match(previousFull, /<p class="adm-num has-count adm-crawl-state">Running<\/p><p class="adm-lbl adm-crawl-count">1 boards so far<\/p>/);
       assert.doesNotMatch(previousFull, /3,000 of|Running ·/);
     } else {
-      assert.match(previousFull, /Running · 1 of 3,000 boards/);
+      assert.match(previousFull, /Running · 1 boards so far/);
       assert.doesNotMatch(previousFull, /Running · 3,000/);
     }
     const failed = await render(null, section);
@@ -870,7 +870,7 @@ test("crawl progress keeps the saved trial separate on runs and overview", async
   const first = await render({ ...trial, lastFinishedAt: null, currentBoardsDone: null });
   assert.doesNotMatch(first, /Last finished run|Running ·/);
   const activePaused = await render({ ...trial, paused: true, currentBoardsDone: 2 });
-  assert.match(activePaused, /Running · 2 of 3,000 boards/);
+  assert.match(activePaused, /Running · 2 boards so far/);
   assert.match(activePaused, /Scheduled crawls are paused/);
   const idle = await render({ ...trial, running: false, currentBoardsDone: null });
   assert.match(idle, /Idle · next crawl at 05:30 IST/);

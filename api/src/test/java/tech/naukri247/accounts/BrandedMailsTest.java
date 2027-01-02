@@ -59,9 +59,40 @@ class BrandedMailsTest {
             81));
   }
 
+  private static List<Match> goodOnly() {
+    return List.of(
+        new Match(
+            900000011, "Platform Engineer, APIs", "Brightleaf", List.of("Bengaluru"), 2, 4, 76),
+        new Match(
+            900000012, "Backend Developer, Billing", "Clearway Labs", List.of("Pune"), 1, 3, 71),
+        new Match(
+            900000013,
+            "Software Engineer",
+            "Kiteworks India",
+            List.of("Remote in India"),
+            0,
+            2,
+            64));
+  }
+
+  private static List<Match> mixed() {
+    var combined = new ArrayList<>(ordinary());
+    combined.addAll(goodOnly());
+    combined.add(
+        new Match(
+            900000014, "Systems Engineer, Cloud", "Riverstone", List.of("Hyderabad"), 2, 5, 62));
+    return combined;
+  }
+
   private static List<Match> matches(int count, String title, String company, String place) {
+    return matches(count, title, company, place, 99);
+  }
+
+  private static List<Match> matches(
+      int count, String title, String company, String place, int startPercent) {
     return IntStream.range(0, count)
-        .mapToObj(i -> new Match(900000001 + i, title, company, List.of(place), 0, 2, 99 - i))
+        .mapToObj(
+            i -> new Match(900000001 + i, title, company, List.of(place), 0, 2, startPercent - i))
         .toList();
   }
 
@@ -74,6 +105,8 @@ class BrandedMailsTest {
     // Only this test makes that mail. The site has no code for it.
     mails.put("privacy-change", MailTemplate.mail("privacy-change", Map.of(), SHARED, null));
     mails.put("job-alert", MAILS.jobAlert(ordinary(), OFF));
+    mails.put("job-alert-good", MAILS.jobAlert(goodOnly(), OFF));
+    mails.put("job-alert-mixed", MAILS.jobAlert(mixed(), OFF));
     mails.put("job-alert-one", MAILS.jobAlert(ordinary().subList(0, 1), OFF));
     mails.put("job-alert-hindi", MAILS.jobAlert(matches(3, HINDI, "भारत टेक", "बेंगलुरु"), OFF));
     mails.put("job-alert-hostile", MAILS.jobAlert(matches(3, HOSTILE, HOSTILE, HOSTILE), OFF));
@@ -184,17 +217,121 @@ class BrandedMailsTest {
   }
 
   @Test
-  void alertIntroductionAgreesWithTheNumberOfMatches() {
-    var matches = ordinary();
-    for (int count : List.of(1, 3)) {
-      var mail = MAILS.jobAlert(matches.subList(0, count), OFF);
-      String expected =
-          (count == 1 ? "It fits" : "They fit")
-              + " your profile and your default search. A Strong match is 80% or more.";
-      assertTrue(mail.html().contains(expected));
-      assertTrue(mail.text().replace('\n', ' ').contains(expected));
+  void alertVariantsCoverBandsPluralizationExplanationsAndSize() {
+    var cases =
+        List.of(
+            new Variant(
+                ordinary().subList(0, 1),
+                "1 new Strong match",
+                "It fits",
+                "A Strong match is 80% or more.",
+                List.of("93% · Strong match"),
+                "60% to 79%",
+                "Good match"),
+            new Variant(
+                ordinary(),
+                "3 new Strong matches",
+                "They fit",
+                "A Strong match is 80% or more.",
+                List.of("93% · Strong match", "88% · Strong match", "81% · Strong match"),
+                "60% to 79%",
+                "Good match"),
+            new Variant(
+                goodOnly().subList(0, 1),
+                "1 new Good match",
+                "It fits",
+                "A Good match is 60% to 79%.",
+                List.of("76% · Good match"),
+                "80% or more",
+                "Strong match"),
+            new Variant(
+                goodOnly(),
+                "3 new Good matches",
+                "They fit",
+                "A Good match is 60% to 79%.",
+                List.of("76% · Good match", "71% · Good match", "64% · Good match"),
+                "80% or more",
+                "Strong match"),
+            new Variant(
+                List.of(ordinary().getFirst(), goodOnly().getFirst()),
+                "1 new Strong and 1 new Good match",
+                "They fit",
+                "A Strong match is 80% or more, a Good match is 60% to 79%.",
+                List.of("93% · Strong match", "76% · Good match"),
+                "",
+                ""),
+            new Variant(
+                List.of(ordinary().getFirst(), goodOnly().get(0), goodOnly().get(1)),
+                "1 new Strong and 2 new Good matches",
+                "They fit",
+                "A Strong match is 80% or more, a Good match is 60% to 79%.",
+                List.of("93% · Strong match", "76% · Good match", "71% · Good match"),
+                "",
+                ""),
+            new Variant(
+                List.of(
+                    ordinary().get(0), ordinary().get(1), ordinary().get(2), goodOnly().getFirst()),
+                "3 new Strong and 1 new Good match",
+                "They fit",
+                "A Strong match is 80% or more, a Good match is 60% to 79%.",
+                List.of("93% · Strong match", "81% · Strong match", "76% · Good match"),
+                "",
+                ""),
+            new Variant(
+                mixed(),
+                "3 new Strong and 4 new Good matches",
+                "They fit",
+                "A Strong match is 80% or more, a Good match is 60% to 79%.",
+                List.of("93% · Strong match", "76% · Good match", "62% · Good match"),
+                "",
+                ""));
+    for (var variant : cases) {
+      var mail = MAILS.jobAlert(variant.matches, OFF);
+      assertEquals(variant.heading + " on naukri24x7", mail.subject());
+      assertTrue(mail.html().contains(">" + variant.heading + "</h1>"), variant.heading);
+      assertTrue(
+          mail.text().contains(variant.heading + "\n" + "=".repeat(variant.heading.length())),
+          variant.heading);
+      String intro = variant.fit + " your profile and your default search. " + variant.explain;
+      assertTrue(mail.html().contains(intro), variant.heading);
+      assertTrue(mail.text().replace('\n', ' ').contains(intro), variant.heading);
+      assertTrue(mail.html().contains("only when there are new Strong or Good matches."));
+      assertTrue(
+          mail.text()
+              .replace('\n', ' ')
+              .contains("only when there are new Strong or Good matches."));
+      for (String label : variant.labels) {
+        assertTrue(mail.text().contains(label + "\n"), variant.heading + " " + label);
+        String[] parts = label.split(" · ");
+        assertTrue(mail.html().contains(">" + parts[0] + "</p>"), variant.heading + " " + label);
+        assertTrue(mail.html().contains(">" + parts[1] + "</p>"), variant.heading + " " + label);
+      }
+      if (!variant.absentText.isEmpty()) {
+        assertFalse(mail.html().contains(variant.absentText), variant.heading);
+        assertFalse(mail.text().contains(variant.absentText), variant.heading);
+      }
+      if (!variant.absentBand.isEmpty()) {
+        assertFalse(mail.html().contains(">" + variant.absentBand + "</p>"), variant.heading);
+        assertFalse(mail.text().contains("· " + variant.absentBand + "\n"), variant.heading);
+      }
+      assertTrue(BrandedMails.bytes(mail) < 100_000, variant.heading);
+      assertTrue(BrandedMails.bytes(mail) <= BrandedMails.MAX_BYTES, variant.heading);
     }
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            MAILS.jobAlert(
+                List.of(new Match(1, "Engineer", "Co", List.of("Pune"), 1, 2, 59)), OFF));
   }
+
+  private record Variant(
+      List<Match> matches,
+      String heading,
+      String fit,
+      String explain,
+      List<String> labels,
+      String absentText,
+      String absentBand) {}
 
   @Test
   void aNameWithoutLettersIsNamedAsMissing() {
@@ -202,7 +339,9 @@ class BrandedMailsTest {
     var mail = MAILS.jobAlert(List.of(match), OFF);
     assertTrue(
         mail.text()
-            .contains("Untitled role\nCompany not stated\nLocation not stated, 5+ years\n80%"));
+            .contains(
+                "Untitled role\nCompany not stated\nLocation not stated, 5+ years\n80% · Strong"
+                    + " match"));
     assertEquals("1 new Strong match on naukri24x7", mail.subject());
   }
 
@@ -226,12 +365,29 @@ class BrandedMailsTest {
   }
 
   @Test
+  void markedRoleUsesTierLabelWhenYearsAreAbsent() {
+    assertEquals("Fresher", BrandedMails.years(null, null, "fresher"));
+    assertEquals("Early career", BrandedMails.years(null, null, "early_career"));
+    assertEquals("Experience not stated", BrandedMails.years(null, null, null));
+    assertEquals("1–3 years", BrandedMails.years(1, 3, "early_career"));
+    var matches =
+        List.of(
+            new Match(1, "Backend Intern", "Acme", List.of("Bengaluru"), null, null, 85, "fresher"),
+            new Match(2, "Graduate Role", "Beta", List.of("Pune"), null, null, 82, "early_career"));
+    var mail = MAILS.jobAlert(matches, OFF);
+    assertTrue(mail.text().contains("Bengaluru, Fresher\n85% · Strong match"));
+    assertTrue(mail.text().contains("Pune, Early career\n82% · Strong match"));
+    assertFalse(mail.text().contains("Experience not stated"));
+  }
+
+  @Test
   void theBiggestAlertStaysBelowTheLimitWithEveryJob() {
     for (String filler : List.of("\"", "क", "\ud83d\ude80", "x")) {
       // The letter keeps the name readable. Titles arrive with at most 200 characters.
       String name = "a" + filler.repeat(199 / filler.length());
-      var mail = MAILS.jobAlert(matches(20, name, name, name), OFF);
+      var mail = MAILS.jobAlert(matches(20, name, name, name, 84), OFF);
       assertTrue(BrandedMails.bytes(mail) <= BrandedMails.MAX_BYTES, filler);
+      assertTrue(BrandedMails.bytes(mail) < 100_000, filler);
       for (int i = 0; i < 20; i++) {
         String job = SITE + "/jobs/" + (900000001 + i);
         assertEquals(1, count(mail.html(), "\"" + job + "\""), filler);
@@ -260,6 +416,8 @@ class BrandedMailsTest {
             "1 year",
             "percent",
             "80",
+            "band",
+            "Strong match",
             "job",
             new Link(SITE));
     assertNotNull(MailTemplate.part("job", full, Map.of()));

@@ -1,8 +1,8 @@
 {{text:matches}}
 {{text:underline}}
 
-{{text:fit}} your profile and your default search. A Strong match is 80% or
-more.
+{{text:fit}} your profile and your default search.
+{{text:explain}}
 
 {{part:jobs}}
 
@@ -10,7 +10,7 @@ The percent is our own estimate from your saved profile. See all your
 matches ({{link:site}}/jobs)
 --
 You got this mail because job alerts are on for your account. We send at
-most one a day, only when there are new Strong matches.
+most one a day, only when there are new Strong or Good matches.
 
 Turn off job alerts (one click, no sign-in):
 {{link:off}}

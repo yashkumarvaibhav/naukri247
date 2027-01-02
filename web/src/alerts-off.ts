@@ -8,7 +8,7 @@ export type AlertsState = "ask" | "off" | "on" | "settings" | "invalid" | "faile
 const PANELS: Record<AlertsState, { title: string; text: string; button?: string; sends?: "on" | "off" }> = {
   ask: { title: "Turn off job alerts?", text: "You won’t get job alert mails any more. You can turn them on again here.", button: "Turn off job alerts", sends: "off" },
   off: { title: "Job alerts are off", text: "We won’t send you job alert mails any more.", button: "Turn them on again", sends: "on" },
-  on: { title: "Job alerts are on", text: "You get at most one mail a day, only when there are new Strong matches.", button: "Turn them off", sends: "off" },
+  on: { title: "Job alerts are on", text: "You get at most one mail a day, only when there are new Strong or Good matches.", button: "Turn them off", sends: "off" },
   settings: { title: "Job alerts are still off", text: "Please turn them on in Account settings. Something there needs a look first." },
   // One text for old, changed and unknown links, so it says nothing about anyone.
   invalid: { title: "This link doesn’t work", text: "It may be old or incomplete. You can turn job alerts on or off in Account settings." },

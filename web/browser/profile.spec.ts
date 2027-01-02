@@ -203,3 +203,100 @@ test("profile links: default rows, label picker, host suggestion, custom label, 
   for(let i=0;i<5;i++)await add.click();
   await expect(page.locator(".profile-link")).toHaveCount(10);await expect(add).toBeDisabled();await expect(page.getByText("Up to 10 links.",{exact:true})).toBeVisible();
 });
+
+test("welcome file picker cancels, retries and opens an unsaved review with the original file",async({page,request},info)=>{
+  await isolatedSession(page,request,"welcome-"+info.project.name,false);
+  let reads=0,acks=0;
+  page.on("request",req=>{
+    if(req.method()!=="POST")return;
+    if(req.url().endsWith("/api/profile/resume"))reads++;
+    if(req.url().endsWith("/api/account/profile-prompt"))acks++;
+  });
+  await page.goto("/accounts/welcome");
+  const upload=page.getByRole("button",{name:"Upload résumé",exact:true});
+  const pending=async()=> (await (await page.request.get("/api/auth/me")).json()).profilePrompt;
+  async function choose(key?:string){
+    const chooser=page.waitForEvent("filechooser");
+    if(key)await upload.press(key);else await upload.click();
+    return chooser;
+  }
+  await expect(upload).toBeVisible();
+  const phone=info.project.name==="mobile-360";
+  await page.setViewportSize(phone?{width:360,height:640}:{width:1280,height:900});
+  await page.evaluate(()=>document.fonts.ready);
+  const theme=page.locator(".header button[name=theme]");
+  const viewportShot=(state:string)=>page.screenshot({animations:"disabled",path:info.outputPath(`profile-welcome-${state}-${info.project.name}.png`),fullPage:false});
+  async function normalShot(state:string){
+    await page.evaluate(()=>{(document.activeElement as HTMLElement)?.blur();window.scrollTo({top:0,behavior:"instant"});});
+    await expect(page.locator(".account-intro .wordmark")).toBeInViewport({ratio:1});
+    await viewportShot(state);
+  }
+  if(phone){
+    for(const mode of ["light","dark"]){
+      if(await page.locator("html").getAttribute("data-theme")!==mode)await theme.click();
+      await expect(page.locator("html")).toHaveAttribute("data-theme",mode);
+      await page.mouse.move(0,0);
+      for(const width of [320,390,360]){
+        await page.setViewportSize({width,height:640});
+        const boxes=await Promise.all([page.locator(".account-intro .wordmark"),page.locator(".account-menu summary"),theme].map(async (item,index)=>{
+          await expect(item).toBeVisible();
+          if(index>0){
+            await expect(item).toHaveCSS("background-color",/^rgb\(\d+, \d+, \d+\)$/);
+            await expect(item).toHaveCSS("opacity","1");
+          }
+          return item.evaluate(el=>{const {left,right,top,bottom}=el.getBoundingClientRect();return {left,right,top,bottom};});
+        }));
+        for(const [i,a] of boxes.entries()){
+          expect(a.left).toBeGreaterThanOrEqual(0);
+          expect(a.right).toBeLessThanOrEqual(width);
+          for(const b of boxes.slice(i+1))
+            expect(a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top,JSON.stringify({width,mode,a,b})).toBe(true);
+        }
+      }
+      await normalShot("normal-"+mode);
+    }
+  }else await normalShot("normal");
+  const notice=page.locator(".profile-choice + .welcome-notice[role=status]");
+  const initial=page.url();
+  await (await choose()).setFiles([]);
+  await expect(upload).toBeEnabled();
+  expect(page.url()).toBe(initial);
+  expect(await pending()).toBe(true);
+  await expect(page.locator(".account-message")).toHaveCount(0);
+  await (await choose("Enter")).setFiles({name:"large.pdf",mimeType:"application/pdf",buffer:Buffer.alloc(2097153)});
+  await expect(page.locator(".account-message")).toContainText("over 2 MB");
+  await expect(notice).toBeInViewport({ratio:1});
+  expect(reads).toBe(0);
+  const sample="fixtures/resumes/synthetic.pdf";
+  await page.route("**/api/profile/resume",route=>route.fulfill({status:503,json:{code:"resume_busy"}}),{times:1});
+  await (await choose("Space")).setFiles(sample);
+  await expect(page.locator(".account-message")).toContainText("reading other resumes");
+  await expect(page.getByRole("button",{name:"Start from scratch"})).toBeEnabled();
+  await expect(page.getByRole("button",{name:"Skip for now"})).toBeEnabled();
+  expect(page.url()).toBe(initial);
+  expect(acks).toBe(0);
+  expect(await pending()).toBe(true);
+  await expect(notice).toBeInViewport({ratio:1});
+  await viewportShot("error");
+  let release!:()=>void;
+  const gate=new Promise<void>(resolve=>{release=resolve;});
+  await page.route("**/api/profile/resume",async route=>{await gate;await route.continue();},{times:1});
+  await (await choose()).setFiles(sample);
+  try{
+    await expect(page.locator(".brand-wait:visible").getByRole("status")).toHaveText("READING YOUR RESUME");
+    await expect(notice).toHaveText("Reading your resume…");
+    await expect(notice).not.toHaveClass(/account-message/);
+    expect(acks).toBe(0);
+    await capture(page,info,"welcome-reading");
+  }finally{release();}
+  await expect(page).toHaveURL(/\/profile\?edit=1$/);
+  await expect(page.getByRole("heading",{name:"Review your resume draft"})).toBeVisible();
+  await expect(page.getByLabel("Full name",{exact:true})).toHaveValue("Synthetic Candidate");
+  expect(acks).toBe(1);
+  expect(await pending()).toBe(false);
+  expect((await (await page.request.get("/api/profile")).json()).version).toBe(0);
+  await capture(page,info,"welcome-review");
+  await page.getByLabel("Keep a private copy of my resume").check();
+  await page.getByRole("button",{name:"Looks good — save profile",exact:true}).click();
+  await expect(page.getByText("Profile saved and private resume copy kept.",{exact:true})).toBeVisible();
+});

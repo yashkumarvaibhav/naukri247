@@ -73,7 +73,7 @@ public class ResendEmailSender implements EmailSender, AlertEmailSender {
 
   @Override
   public Outcome sendDigest(String address, String text, UUID attempt) {
-    return digest(plain(address, "New Strong matches on naukri24x7", text), attempt);
+    return digest(plain(address, "New Strong or Good matches on naukri24x7", text), attempt);
   }
 
   @Override

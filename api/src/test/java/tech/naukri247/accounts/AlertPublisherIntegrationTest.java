@@ -29,6 +29,12 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
   private static final List<String> KNOWN_PREFERRED = names("Preferred", 2);
   private static final List<String> STRONG =
       List.of("Required0", "Required1", "Required2", "Unmatched0", "Unmatched1");
+  private static final List<String> GOOD_75 =
+      List.of("Required0", "Required1", "Unmatched0", "Unmatched1");
+  private static final List<String> GOOD_70 = List.of("Required0", "Unmatched0", "Unmatched1");
+  private static final List<String> GOOD_60 =
+      List.of("Required0", "Unmatched0", "Unmatched1", "Unmatched2", "Unmatched3");
+  private static final List<String> POSSIBLE_50 = List.of("Unmatched0", "Unmatched1", "Unmatched2");
 
   @LocalServerPort int port;
   @Autowired Accounts accounts;
@@ -202,10 +208,12 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     publisher.tick();
     assertTrue(mail.messages.isEmpty(), "normal scheduler defaults off");
     dispatch(publisher);
-    assertEquals(List.of(BASE + 2), mail.ids(0));
+    assertEquals(List.of(BASE + 2, BASE + 1), mail.ids(0));
     var sent = mail.messages.getFirst();
     assertEquals(user.email(), sent.address);
+    assertTrue(sent.text.startsWith("New Strong or Good matches from your default search\n\n"));
     assertTrue(sent.text.contains("Synthetic role 2 at " + COMPANY));
+    assertTrue(sent.text.contains("Synthetic role 1 at " + COMPANY));
     assertTrue(sent.text.contains(ORIGIN + "/accounts?next=%2Faccounts"));
     assertFalse(sent.text.contains("Private synthetic profile"));
     assertFalse(sent.text.contains(user.email()));
@@ -321,7 +329,7 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
     assertEquals(70, score(page, 1));
     assertTrue(((Number) score(page, 2)).intValue() >= 80);
     dispatch(publisher);
-    assertEquals(List.of(BASE + 2), mail.ids(0));
+    assertEquals(List.of(BASE + 2, BASE + 1), mail.ids(0));
   }
 
   @Test
@@ -454,7 +462,7 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
       assertEquals(80, score(page, 1));
       assertEquals(79, score(page, 2));
       dispatch(publisher);
-      assertEquals(List.of(BASE + 1), mail.ids(0));
+      assertEquals(List.of(BASE + 1, BASE + 2), mail.ids(0));
     } finally {
       switchMeaningOff();
     }
@@ -473,7 +481,7 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
       dispatch(publisher);
       long took = Duration.ofNanos(System.nanoTime() - start).toMillis();
       c.rollback();
-      assertEquals(List.of(BASE + 1), mail.ids(0));
+      assertEquals(List.of(BASE + 1, BASE + 2), mail.ids(0));
       assertEquals("accepted", outcome(user));
       assertEquals(BASE + 2, checkpoint(user));
       assertTrue(took < 1_000, "took " + took + " ms");
@@ -600,7 +608,7 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
   }
 
   @Test
-  void legacyUnboundedSearchesPreserveEmployerBandsAndOnlyStrongJobsEnterDigest() throws Exception {
+  void legacyUnboundedSearchesPreserveEmployerBandsAndSendStrongAndGoodJobs() throws Exception {
     var user = user("unbounded", true);
     String legacy =
         """
@@ -650,8 +658,189 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
 
     dispatch(publisher);
     assertEquals(1, mail.messages.size());
-    assertEquals(List.of(BASE + 1), mail.ids(0));
+    assertEquals(List.of(BASE + 1, BASE + 2), mail.ids(0));
     assertEquals("accepted", outcome(user));
+  }
+
+  @Test
+  void strongTakePriorityAndDroppedGoodMatchesDoNotCarryOver() throws Exception {
+    var user = user("priority", true);
+    optIn(user);
+    clock.advance(Duration.ofMinutes(1));
+    jobs(1, 15, "Bengaluru", clock.instant(), GOOD_60, List.of());
+    jobs(16, 30, "Bengaluru", clock.instant(), GOOD_75, List.of());
+    jobs(31, 35, "Bengaluru", clock.instant(), STRONG, List.of());
+    var expected = new ArrayList<Long>();
+    for (int i = 31; i <= 35; i++) expected.add(BASE + i);
+    for (int i = 16; i <= 30; i++) expected.add(BASE + i);
+    dispatch(publisher);
+    assertEquals(expected, mail.ids(0));
+    assertEquals(BASE + 35, checkpoint(user));
+
+    clock.advance(Duration.ofDays(1));
+    job(36, "Bengaluru", clock.instant(), GOOD_60, List.of());
+    dispatch(publisher);
+    assertEquals(List.of(BASE + 36), mail.ids(1));
+    assertEquals(BASE + 36, checkpoint(user));
+  }
+
+  @Test
+  void noStrongOrGoodMatchSendsNoMail() throws Exception {
+    var user = user("none", true);
+    optIn(user);
+    clock.advance(Duration.ofMinutes(1));
+    job(1, "Bengaluru", clock.instant(), POSSIBLE_50, List.of());
+    job(2, "Bengaluru", clock.instant(), POSSIBLE_50, List.of());
+    assertNull(publisher.authorize(assertNotNullClaim(publisher)));
+    assertTrue(mail.messages.isEmpty());
+    assertEquals(BASE + 2, checkpoint(user));
+  }
+
+  @Test
+  void goodOnlySendsWithoutWaitingAndOmitsMovedStrong() throws Exception {
+    var goodOnly = user("good-judge", false);
+    complete(goodOnly, false);
+    optIn(goodOnly);
+    clock.advance(Duration.ofMinutes(1));
+    job(1, "Bengaluru", clock.instant(), STRONG, List.of());
+    vector(1, 0);
+    crawlerSql(
+        """
+        INSERT INTO jobs.job_vector_state
+          (model,recipe,finished_at,published_jobs,jobs_with_vector,
+           levels_finished_at,level_published_jobs,jobs_with_level)
+        VALUES ('BAAI/bge-small-en-v1.5','r1',now(),3,3,now(),3,3)
+        """);
+    try (var fixture = new JudgeFixture()) {
+      meaning.use(ScoringF.RULE);
+      vectors.refresh();
+      crawlerSql("UPDATE jobs.judge_state SET last_run='" + clock.instant() + "'");
+      var page =
+          matchingJobs.search(
+              goodOnly.id, filters("{\"includeCompanies\":[\"Synthetic Alert Company\"]}"), null);
+      assertEquals(69, score(page, 1));
+      dispatch(publisher);
+      assertEquals(List.of(BASE + 1), mail.ids(0));
+      assertEquals(1, budgetAttempts());
+      alerts.settings(goodOnly.token, false);
+
+      var moved = user("moved-strong", false);
+      complete(moved, false);
+      optIn(moved);
+      clock.advance(Duration.ofMinutes(1));
+      job(2, "Bengaluru", clock.instant(), STRONG, List.of());
+      vector(2, 16);
+      job(3, "Bengaluru", clock.instant(), STRONG, List.of());
+      vector(3, 0);
+      vectors.refresh();
+      dispatch(publisher);
+      assertEquals(1, mail.messages.size());
+      var token = JudgeFixture.pending(db, moved.id, 1);
+      JudgeFixture.answer(token, "job_id=150002", "1");
+      clock.advance(Duration.ofMinutes(120));
+      dispatch(publisher);
+      assertEquals(List.of(BASE + 3), mail.ids(1));
+      assertEquals(2, budgetAttempts());
+    } finally {
+      crawlerSql("UPDATE jobs.judge_state SET last_run=NULL");
+      switchMeaningOff();
+    }
+  }
+
+  @Test
+  void groupWithStrongAndGoodKeepsStrong() throws Exception {
+    var user = user("mixed-group", true);
+    optIn(user);
+    clock.advance(Duration.ofMinutes(1));
+    job(1, "Bengaluru", clock.instant(), GOOD_75, List.of());
+    job(2, "Bengaluru", clock.instant(), STRONG, List.of());
+    job(3, "Bengaluru", clock.instant(), STRONG, List.of());
+    job(4, "Bengaluru", clock.instant(), GOOD_75, List.of());
+    crawlerSql(
+        """
+        UPDATE jobs.jobs a SET title=b.title,description=b.description,description_hash=b.description_hash
+        FROM jobs.jobs b WHERE (a.id=150002 AND b.id=150001) OR (a.id=150004 AND b.id=150003)
+        """);
+    dispatch(publisher);
+    assertEquals(List.of(BASE + 2, BASE + 3), mail.ids(0));
+    assertEquals(BASE + 4, checkpoint(user));
+  }
+
+  @Test
+  void scanLimitCapsEachDayWithoutCarryingDroppedGoodMatches() throws Exception {
+    assertTrue(300 > AlertPublisher.SCAN_LIMIT);
+    var user = user("scan-cap", true);
+    optIn(user);
+    clock.advance(Duration.ofMinutes(1));
+    jobs(0, 235, "Bengaluru", clock.instant(), GOOD_60, List.of());
+    jobs(236, 254, "Bengaluru", clock.instant(), GOOD_70, List.of("Preferred0"));
+    job(255, "Bengaluru", clock.instant(), STRONG, List.of());
+    jobs(256, 299, "Bengaluru", clock.instant(), GOOD_75, List.of());
+    var day1 = new ArrayList<Long>();
+    day1.add(BASE + 255);
+    for (int i = 236; i <= 254; i++) day1.add(BASE + i);
+    dispatch(publisher);
+    assertEquals(day1, mail.ids(0));
+    assertEquals(BASE + 255, checkpoint(user));
+
+    clock.advance(Duration.ofDays(1));
+    var day2 = new ArrayList<Long>();
+    for (int i = 256; i < 256 + AlertPublisher.DIGEST_LIMIT; i++) day2.add(BASE + i);
+    dispatch(publisher);
+    assertEquals(day2, mail.ids(1));
+    assertEquals(BASE + 299, checkpoint(user));
+
+    clock.advance(Duration.ofDays(1));
+    assertNull(publisher.authorize(assertNotNullClaim(publisher)));
+    assertEquals(2, mail.messages.size());
+  }
+
+  private void jobs(
+      int from,
+      int to,
+      String location,
+      Instant firstSeen,
+      List<String> required,
+      List<String> preferred)
+      throws Exception {
+    String details =
+        Profiles.JSON.writeValueAsString(
+            Map.of(
+                "skills_required",
+                Map.of("value", required),
+                "skills_preferred",
+                Map.of("value", preferred)));
+    try (var c = JobSeed.crawler(System.getenv("NAUKRI247_DATABASE_URL"));
+        var ps =
+            c.prepareStatement(
+                """
+                UPDATE jobs.jobs SET first_seen_at=?,work_mode='hybrid',subdomains='{backend}',seniority='senior',
+                  details=?::jsonb || '{"work_mode":{"value":"hybrid","source":"api","confidence":"high"},
+                                        "seniority":{"value":"senior","confidence":"high"}}'::jsonb WHERE id=?
+                """)) {
+      for (int number = from; number <= to; number++) {
+        long id = BASE + number;
+        JobSeed.insert(
+            c,
+            companies,
+            JobSeed.job(
+                id,
+                "Synthetic role " + number,
+                COMPANY,
+                "software_it",
+                location,
+                "full-time",
+                4,
+                6,
+                firstSeen.toString(),
+                "https://example.test/" + id,
+                null));
+        ps.setTimestamp(1, Timestamp.from(firstSeen));
+        ps.setString(2, details);
+        ps.setLong(3, id);
+        ps.executeUpdate();
+      }
+    }
   }
 
   @Test

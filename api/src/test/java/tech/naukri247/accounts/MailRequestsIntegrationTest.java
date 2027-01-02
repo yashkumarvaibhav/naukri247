@@ -156,7 +156,7 @@ class MailRequestsIntegrationTest extends JobsIntegrationSupport {
     for (var card : matchingJobs.search(member, Profiles.JSON.createObjectNode(), null).jobs()) {
       String id = card.get("slug").toString();
       if (!List.of("151000", "151001").contains(id)) continue;
-      String job = "Bengaluru, 4-6 years\n" + card.get("matchPercent") + "% match\n";
+      String job = "Bengaluru, 4-6 years\n" + card.get("matchPercent") + "% · Strong match\n";
       assertTrue(text.contains(job + "https://naukri247.test/jobs/" + id + "\n"), text);
       shown++;
     }

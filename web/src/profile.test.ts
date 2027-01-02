@@ -36,7 +36,7 @@ test("privacy is public without snapshot, account calls or individual job data",
 
 test("only the exact resume POST has the 2 MiB budget; neighboring routes retain their caps",async()=>{const env={NAUKRI247_API_ORIGIN:"https://api.test"};let calls=0;const upstream:typeof fetch=async()=>{calls++;return Response.json({});};const req=(path:string,size:number,method="POST")=>new Request("https://naukri247.tech"+path,{method,body:new Uint8Array(size)});assert.equal((await forwardAccount(req("/api/profile/resume",2097152),env,upstream)).status,200);assert.equal((await forwardAccount(req("/api/profile/resume?saveVersion=1",2097153),env,upstream)).status,413);assert.equal((await forwardAccount(req("/api/auth/password",8193),env,upstream)).status,413);assert.equal((await forwardAccount(req("/api/profile",262145,"PUT"),env,upstream)).status,413);assert.equal((await forwardAccount(req("/api/profile/resume/",20000),env,upstream)).status,404);assert.equal(calls,1);});
 
-import { cleanLinks, formatDay, formatPeriod, profileCompletion, PROFILE_MAIN, PROFILE_SCRIPT, PROFILE_VIEW_MAIN, resumeReviewSummary, safeHttpUrl, suggestLinkLabel, withDefaultLinks } from "./profile.ts";
+import { cleanLinks, formatDay, formatPeriod, profileCompletion, PROFILE_MAIN, PROFILE_SCRIPT, PROFILE_VIEW_MAIN, resumeReader, resumeReviewSummary, safeHttpUrl, suggestLinkLabel, withDefaultLinks } from "./profile.ts";
 
 test("resume review with no empty sections asks for review without mentioning Empty", () => {
   const sections = {summary:"Found", education:"Check this", experience:"Check this", projects:"Check this", skills:"Found", achievements:"Check this", certifications:"Check this", publications:"Check this"};
@@ -111,4 +111,30 @@ test("profile copy says resume and drops filler; the frame paints before data", 
   assert.ok(PROFILE_VIEW_MAIN.includes("Your profile") && PROFILE_VIEW_MAIN.includes("Loading your profile…"));
   assert.equal(PROFILE_VIEW_MAIN.includes("Upload resume"), false);
   assert.equal(PROFILE_VIEW_MAIN.includes("Build your profile"), false);
+});
+
+test("shared resume reader enforces the boundary, sends the file with CSRF and stops waiting on errors",async t=>{
+  const {read,resumeError}=resumeReader();
+  let starts=0,stops=0;
+  const file=new File([new Uint8Array(2097152)],"sample.pdf");
+  const waiting=()=>{starts++;};
+  const large=await read(new File([file,"x"],"large.pdf"),"token",waiting);
+  assert.match(large.error!,/over 2 MB/);
+  assert.equal(starts,0);
+  const previous=globalThis.window;
+  t.after(()=>{if(previous)globalThis.window=previous;else Reflect.deleteProperty(globalThis,"window");});
+  Object.assign(globalThis,{window:{naukri247Wait:()=>()=>{stops++;}}});
+  const request=t.mock.method(globalThis,"fetch",async()=>Response.json({profile:{basics:{name:"Example"}}}));
+  assert.equal((await read(file,"token",waiting)).data?.profile.basics.name,"Example");
+  const [url,options]=request.mock.calls[0]!.arguments;
+  assert.equal(url,"/api/profile/resume");
+  assert.equal(options.method,"POST");
+  assert.equal(options.headers["X-CSRF-Token"],"token");
+  assert.equal(options.body,file);
+  request.mock.mockImplementation(async()=>Response.json({code:"resume_busy"},{status:503}));
+  assert.match((await read(file,"token",waiting)).error!,/other resumes/);
+  request.mock.mockImplementation(async()=>{throw new Error("offline");});
+  assert.equal((await read(file,"token",waiting)).error,resumeError("",503));
+  assert.equal(starts,3);
+  assert.equal(stops,starts);
 });

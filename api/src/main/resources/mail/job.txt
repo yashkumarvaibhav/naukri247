@@ -1,5 +1,5 @@
 {{text:title}}
 {{text:company}}
 {{text:place}}, {{text:years}}
-{{text:percent}}% match
+{{text:percent}}% · {{text:band}}
 {{link:job}}

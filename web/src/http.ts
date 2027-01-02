@@ -2,7 +2,7 @@ import { PROFILE_SCRIPT } from "./profile.ts";
 import { TRACKER_SCRIPT } from "./tracker.ts";
 import { JOB_PANEL_SCRIPT } from "./panel.ts";
 import { WAIT_DELAY_MS, WAIT_SCRIPT, waitMarkup } from "./waiting.ts";
-import { ACCOUNT_SCRIPT, boundedBody, canonicalOriginResponse, changeAlerts, forwardAccount, readApi } from "./accounts.ts";
+import { accountScript, boundedBody, canonicalOriginResponse, changeAlerts, forwardAccount, readApi } from "./accounts.ts";
 import { ALERTS_OFF_PATH, ALERTS_OFF_SCRIPT, alertsChoice, alertsKey, alertsMain, alertsPanel, type AlertsState } from "./alerts-off.ts";
 import { decideAdmin, renderLocked, type AdminHeaderMeta } from "./admin-suite.ts";
 import { ADMIN_SCRIPT, ANNOUNCEMENT_SCRIPT, REPORT_SCRIPT } from "./admin-script.ts";
@@ -246,7 +246,7 @@ function htmlResponse(body: string, status: number, cookies: string[] = [], frag
   const announcement = body.includes('class="adm-page"') ? "" : ANNOUNCEMENT_SCRIPT;
   const scripts = (body.includes('class="landing-page"')
     ? PAGE_SCRIPT + LANDING_SCRIPT + catalog
-    : WAIT_SCRIPT + PAGE_SCRIPT + jobsPanel + (body.includes('id="account-panel"') ? ACCOUNT_SCRIPT : "") + profile + tracker + adminScript + reportScript + (body.includes("data-alerts-off") ? ALERTS_OFF_SCRIPT : "")) + announcement;
+    : WAIT_SCRIPT + PAGE_SCRIPT + jobsPanel + (body.includes('id="account-panel"') ? accountScript(body.includes('id="account-panel" data-welcome-upload')) : "") + profile + tracker + adminScript + reportScript + (body.includes("data-alerts-off") ? ALERTS_OFF_SCRIPT : "")) + announcement;
   const html = fragment ? body : body.replace("</body>", () => `<script nonce="${nonce}">${scripts}</script></body>`);
   return new Response(html, { status, headers: htmlHeaders(nonce, cookies) });
 }
@@ -732,7 +732,7 @@ export async function handleRequest(request: Request, loaded: LoadedPreview, env
   }
 
   if (/^\/(?:accept|accounts(?:\/welcome)?|signin(?:\/factor)?|signup(?:\/[a-z_]+)?|reset-password(?:\/[a-z_]+)?)$/.test(path)) {
-    return respond(renderAccounts(loaded.ok ? loaded.snapshot : null, loaded.ok ? loaded.meta : null, chrome, intended), 200, url.searchParams.has("next") ? [nextCookie(intended, secure)] : []);
+    return respond(renderAccounts(loaded.ok ? loaded.snapshot : null, loaded.ok ? loaded.meta : null, chrome, intended, path === "/accounts/welcome"), 200, url.searchParams.has("next") ? [nextCookie(intended, secure)] : []);
   }
 
   if (path === "/account-deleted") return respond(renderAccountDeleted(chrome), 200);

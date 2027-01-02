@@ -1,4 +1,7 @@
 import type { Page, TestInfo } from "@playwright/test";
+import { emptyQuery } from "../src/filter.ts";
+import { JOB_PANEL_SCRIPT } from "../src/panel.ts";
+import { renderJobPanel, renderJobs, type ListView } from "../src/render.ts";
 import { isolatedSession } from "./auth-fixture.ts";
 import { expect, onlyLoopback, test } from "./ci-test.ts";
 
@@ -176,4 +179,96 @@ test("a refresh mid-word keeps the live input, selection and final results", asy
     await expect(year).toBeFocused();
     expect(await year.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([0, 1]);
   }
+});
+
+test("marked roles without employer years omit years uncertainty in the list, For you and job page", async ({ page }, info) => {
+  const fresherCard = {
+    id: "9901", slug: "9901", company: "Acme Systems", title: "Software Engineering Intern",
+    locations: ["Bengaluru"], workMode: "hybrid", domains: ["software_it" as const],
+    jobType: "internship" as const, applyUrl: "https://example.com/jobs/9901",
+    postedAt: "2026-12-22T00:00:00Z", experienceMin: null, experienceMax: null,
+    fresherFriendly: true, fresherTier: "fresher" as const, fresherReason: "internship" as const,
+    matchPercent: 85, band: "Strong match" as const, experienceUnverified: false,
+    cardInformation: "complete",
+    reasons: {
+      matchedSkills: ["Java", "SQL", "Go"], missingSkills: ["Kafka"],
+      experience: "Fresher role.", location: "Bengaluru matches your locations.",
+    },
+  };
+  const noSkillsCard = {
+    id: "9902", slug: "9902", company: "Northwind Labs", title: "Junior Backend Engineer",
+    locations: ["Pune"], workMode: "onsite", domains: ["software_it" as const],
+    jobType: "full-time" as const, applyUrl: "https://example.com/jobs/9902",
+    postedAt: "2026-12-21T00:00:00Z", experienceMin: null, experienceMax: null,
+    fresherFriendly: true, fresherTier: "early_career" as const, fresherReason: "early_career_title" as const,
+    matchPercent: 60, band: "Good match" as const, experienceUnverified: false,
+    cardInformation: "no_skills",
+    reasons: {
+      matchedSkills: [], missingSkills: [],
+      experience: "Early career role.", location: "Pune matches your locations.",
+    },
+  };
+  const items = [fresherCard, noSkillsCard];
+  const view: ListView = {
+    live: true, jobs: items, page: 1, total: items.length, pageCount: 1, problem: "none",
+    savedAt: null, firstHref: "/jobs", prevHref: null, nextHref: null, lastHref: null,
+    typePaused: false,
+    matches: new Map(items.map((job) => [job.id, {
+      percent: job.matchPercent, band: job.band, experience: job.reasons.experience,
+      experienceOutsideRange: false, experienceUnverified: false, cardInformation: job.cardInformation,
+    }])),
+  };
+  await page.route("**/jobs", (route) => route.fulfill({
+    contentType: "text/html",
+    body: renderJobs(emptyQuery(), view, { theme: "dark", returnTo: "/jobs", account: true, jobsSession: "fixture" }),
+  }));
+  await page.route((url) => url.pathname === "/jobs/9901", (route) => route.fulfill({
+    contentType: "text/html", body: renderJobPanel(fresherCard, "/jobs", ORIGIN),
+  }));
+  await page.route("**/api/auth/me", (route) => route.fulfill({ json: {
+    authenticated: true, profilePrompt: false, sessionId: "fixture", csrf: "fixture",
+  } }));
+  await page.route("**/api/search/preferences", (route) => route.fulfill({ json: {
+    profileFilters: {}, profileExperienceYears: 0, defaultSearch: null, saved: [], roles: [],
+  } }));
+  await page.route("**/api/matching/jobs", (route) => route.fulfill({ json: {
+    jobs: items, next: null, snapshotCount: items.length,
+  } }));
+
+  const width = info.project.name === "mobile-360" ? 360 : 1280;
+  await page.setViewportSize({ width, height: 900 });
+  await page.goto("/jobs");
+  await page.evaluate(() => document.fonts.ready);
+  const listCards = page.locator(".cards > .card");
+  await expect(listCards.first()).toContainText("85% · Strong match");
+  await expect(listCards.first().locator(".fresher-badge")).toHaveText("Fresher");
+  await expect(listCards.first()).toHaveAttribute("data-years", "");
+  await expect(listCards.first()).not.toContainText(/0–1 years|Experience not stated|Not enough information:/);
+  await expect(listCards.nth(1).locator(".match-information")).toHaveText("Not enough information: the post names no skills");
+  await expect(listCards.nth(1)).not.toContainText(/0–1 years|Experience not stated|no years/);
+  expect(await listCards.first().evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await listCards.first().screenshot({
+    path: info.outputPath(`live-fresher-years-list-${width}.png`), animations: "disabled",
+  });
+
+  await page.addScriptTag({ content: JOB_PANEL_SCRIPT });
+  await page.locator('[data-jobs-view="ranked"]').click();
+  const rankedCards = page.locator("[data-match-cards] .card");
+  await expect(rankedCards.first()).toContainText("85% · Strong match");
+  await expect(rankedCards.first().locator(".fresher-badge")).toHaveText("Fresher");
+  await expect(rankedCards.first()).toHaveAttribute("data-years", "");
+  await expect(rankedCards.first()).not.toContainText(/0–1 years|Experience not stated|Not enough information:/);
+  await expect(rankedCards.nth(1).locator(".match-information")).toHaveText("Not enough information: the post names no skills");
+  await expect(rankedCards.nth(1)).toContainText("Early career role.");
+  await expect(rankedCards.nth(1)).not.toContainText(/0–1 years|Experience not stated|no years/);
+  expect(await rankedCards.first().evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await rankedCards.first().screenshot({
+    path: info.outputPath(`live-fresher-years-for-you-${width}.png`), animations: "disabled",
+  });
+
+  await rankedCards.first().click();
+  const panel = page.locator("#job-panel");
+  await expect(panel.locator(".fresher-fact")).toHaveText(/Experience levelFresherInternship/);
+  await expect(panel.locator("dt").filter({ hasText: /^Experience$/ })).toHaveCount(0);
+  await expect(panel).not.toContainText(/0–1 years|Experience not stated|Not enough information:/);
 });

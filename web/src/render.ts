@@ -225,10 +225,12 @@ function jobCard(job: PreviewJob, href: string, selected: boolean, match?: Brows
     ? `<p class="meta fact-note" data-browse-match>${escapeHtml(match.experience)}</p>` : "")
     + (match?.judgeMoved === true ? `<p class="meta fact-note judge-line" data-browse-match>${JUDGE_LINE}</p>` : "")
     + (note ? `<p class="meta fact-note match-information" data-browse-match>${escapeHtml(note)}</p>` : "");
-  const years = match?.experienceUnverified && job.experienceMin === null && job.experienceMax === null
-    ? "" : ` · ${escapeHtml(experienceLabel(job))}`;
+  const marked = job.fresherTier === "fresher" || job.fresherTier === "early_career";
+  const yearsText = (match?.experienceUnverified || marked) && job.experienceMin === null && job.experienceMax === null
+    ? "" : experienceLabel(job);
+  const years = yearsText ? ` · ${escapeHtml(yearsText)}` : "";
   const date = displayPublication(job);
-  return `<a class="card" href="${escapeHtml(href)}" data-location="${escapeHtml(locationLabel(job))}" data-years="${escapeHtml(experienceLabel(job))}"${selected ? ' aria-current="page"' : ""}>
+  return `<a class="card" href="${escapeHtml(href)}" data-location="${escapeHtml(locationLabel(job))}" data-years="${escapeHtml(yearsText)}"${selected ? ' aria-current="page"' : ""}>
     <p class="meta">${escapeHtml(job.company)}</p>
     <h2>${escapeHtml(job.title)}</h2>
     <p class="meta">${escapeHtml(locationLabel(job))}${years} · ${publicationHtml(date)}</p>
@@ -533,8 +535,10 @@ function experienceFact(job: PreviewJob | LiveJob): string {
     const label = experienceInterval(facts.experienceMonthsMin, facts.experienceMonthsMax, "month");
     return `<div><dt>Experience</dt><dd>${escapeHtml(label)}</dd></div>`;
   }
+  const marked = job.fresherTier === "fresher" || job.fresherTier === "early_career";
   if (
     facts !== null
+    && !marked
     && facts.suggestedLabel === "Naukri24x7 suggested"
     && job.experienceMin === null
     && job.experienceMax === null
@@ -714,8 +718,8 @@ export function renderJobFrame(panel: string, chrome: Chrome, documentTitle: str
   });
 }
 
-export function renderAccounts(snapshot: PreviewSnapshot | null, meta: SnapshotMeta | null, chrome: Chrome, intended = "/jobs"): string {
-  return shell({ title: "Account settings — naukri24x7", chrome, current: "accounts", snapshot, meta, main: ACCOUNT_MAIN.replace('id="account-panel"', 'id="account-panel" data-next="' + escapeHtml(intended) + '"') });
+export function renderAccounts(snapshot: PreviewSnapshot | null, meta: SnapshotMeta | null, chrome: Chrome, intended = "/jobs", welcome = false): string {
+  return shell({ title: "Account settings — naukri24x7", chrome, current: "accounts", snapshot, meta, main: ACCOUNT_MAIN.replace('id="account-panel"', 'id="account-panel"'+(welcome?' data-welcome-upload':'')+' data-next="' + escapeHtml(intended) + '"') });
 }
 
 export function renderAlertsOff(chrome: Chrome, main: string): string {
