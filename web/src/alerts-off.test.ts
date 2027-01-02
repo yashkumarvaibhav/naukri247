@@ -75,6 +75,7 @@ test("the page's own request gets a part, the button without script a whole page
   const part = await visit(PAGE, form("alerts=on", { "x-naukri247-alerts": "1", cookie }), () => Response.json({ enabled: true }));
   assert.equal(part.response.headers.get("x-naukri247-alerts"), "1");
   assert.match(part.html, /^<h1 tabindex="-1">Job alerts are on<\/h1>/);
+  assert.match(part.html, /only when there are new Strong or Good matches\./);
   assert.match(part.html, /value="off"><button class="btn" type="submit">Turn them off<\/button>/);
   assert.equal(new Headers(part.calls[0]!.init.headers).has("cookie"), false);
   assert.deepEqual(JSON.parse(String(part.calls[0]!.init.body)), { key: KEY, enabled: true });

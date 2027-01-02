@@ -65,7 +65,7 @@ export const ACCOUNT_SETTINGS_SCRIPT = String.raw`
    else live.textContent="We couldn't save your email alerts. Try again.";
   });
   control.hidden=true;
-  section.append(el("p","Get one daily email with new Strong matches from your default search.",{class:"muted"}),current,requirements,control,live);
+  section.append(el("p","Get one daily email with new Strong or Good matches from your default search.",{class:"muted"}),current,requirements,control,live);
   function render(data){
    preference=data;
    current.textContent=data.enabled?"Email alerts are on.":"Email alerts are off.";

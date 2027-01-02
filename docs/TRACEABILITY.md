@@ -3,6 +3,12 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Good matches in daily alerts · 2027-01-02
+
+| Requirements | Implementation | Evidence |
+|---|---|---|
+| AL-2, AL-4 | `AlertPublisher.scan`, `AlertPublisher.text`, `ResendEmailSender.sendDigest`, `BrandedMails.jobAlert`, `resources/mail/job-alert.{html,txt}`, `resources/mail/job.{html,txt}`, `web/src/account-settings.ts`, `web/src/alerts-off.ts` | `AlertPublisherIntegrationTest` (`strongTakePriorityAndDroppedGoodMatchesDoNotCarryOver`, `noStrongOrGoodMatchSendsNoMail`, `goodOnlySendsWithoutWaitingAndOmitsMovedStrong`, `groupWithStrongAndGoodKeepsStrong`, `scanLimitCapsEachDayWithoutCarryingDroppedGoodMatches`), `BrandedMailsTest.alertVariantsCoverBandsPluralizationExplanationsAndSize`, `browser/branded-emails.spec.ts` · [report](reports/alert-good.md) |
+
 ## Welcome upload and crawl progress · 2027-01-02
 
 - **U-5a, PR-3.** `web/src/accounts.ts` opens the picker and places feedback beneath it. `styles.ts` separates welcome controls on narrow screens. `profile.ts` reads and reviews the file in memory. See `profile.test.ts`, `browser/profile.spec.ts` and the [report](reports/small-repairs.md).

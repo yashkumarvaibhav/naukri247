@@ -99,7 +99,13 @@ final class BrandedMails {
 
   private Mail jobAlert(List<Match> matches, Link off, int length) {
     var jobs = new ArrayList<Part>();
-    for (var match : matches)
+    int strong = 0;
+    int good = 0;
+    for (var match : matches) {
+      String band = Matching.band(match.percent);
+      if ("Strong match".equals(band)) strong++;
+      else if ("Good match".equals(band)) good++;
+      else throw new IllegalArgumentException("Unexpected match band");
       jobs.add(
           MailTemplate.part(
               "job",
@@ -116,11 +122,14 @@ final class BrandedMails {
                   years(Jobs.year(match.yearsMin), Jobs.year(match.yearsMax), match.fresherTier),
                   "percent",
                   Integer.toString(match.percent),
+                  "band",
+                  band,
                   "job",
                   new Link(origin + "/jobs/" + match.id)),
               Map.of()));
-    String count =
-        matches.size() + (matches.size() == 1 ? " new Strong match" : " new Strong matches");
+    }
+    String count = heading(strong, good);
+    String explain = explain(strong, good);
     return MailTemplate.mail(
         "job-alert",
         Map.of(
@@ -128,6 +137,8 @@ final class BrandedMails {
             count,
             "fit",
             matches.size() == 1 ? "It fits" : "They fit",
+            "explain",
+            explain,
             "underline",
             "=".repeat(count.length()),
             "jobs",
@@ -136,6 +147,19 @@ final class BrandedMails {
             off),
         shared,
         off);
+  }
+
+  private static String heading(int strong, int good) {
+    String goodLabel = good == 1 ? " new Good match" : " new Good matches";
+    if (strong > 0 && good > 0) return strong + " new Strong and " + good + goodLabel;
+    if (strong > 0) return strong + (strong == 1 ? " new Strong match" : " new Strong matches");
+    return good + goodLabel;
+  }
+
+  private static String explain(int strong, int good) {
+    if (strong > 0 && good > 0) return "A Strong match is 80% or more, a Good match is 60% to 79%.";
+    if (strong > 0) return "A Strong match is 80% or more.";
+    return "A Good match is 60% to 79%.";
   }
 
   private Mail mail(String name, Map<String, ?> values) {

@@ -134,8 +134,8 @@
     "Idempotency-Key" : "digest/ATTEMPT"
   },
   "body" : {
-    "subject" : "New Strong matches on naukri24x7",
-    "text" : "New Strong matches from your default search\n\nBackend Engineer, Payments at Synthetic Mail Company\nhttps://naukri247.test/jobs/151000\n\nLead <b>Engineer</b> & \"Platform\" at Synthetic Mail Company\nhttps://naukri247.test/jobs/151001\n\nManage or turn off Email alerts in Account settings\nhttps://naukri247.test/accounts?next=%2Faccounts\n",
+    "subject" : "New Strong or Good matches on naukri24x7",
+    "text" : "New Strong or Good matches from your default search\n\nBackend Engineer, Payments at Synthetic Mail Company\nhttps://naukri247.test/jobs/151000\n\nLead <b>Engineer</b> & \"Platform\" at Synthetic Mail Company\nhttps://naukri247.test/jobs/151001\n\nManage or turn off Email alerts in Account settings\nhttps://naukri247.test/accounts?next=%2Faccounts\n",
     "from" : "no-reply@naukri247.tech",
     "to" : [ "mail-ci-member@example.test" ]
   }

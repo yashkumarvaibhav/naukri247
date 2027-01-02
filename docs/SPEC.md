@@ -2194,8 +2194,10 @@ Sign up and sign in are separate. The account identity remains the normalized **
   prerequisite is missing or the account is unavailable. Use the existing private account session,
   origin and CSRF rules. Account deletion removes alert preferences and account-bound delivery records.
 - **AL-2 Matching.** The digest uses the effective default search, including its saved overrides
-  or the profile-derived default after reset. Reuse the existing hard filters, score and Strong band
-  (80% and up), and respect hidden, not-interested, closed and unpublished jobs. Include only jobs newly
+  or the profile-derived default after reset. Reuse the existing hard filters, score and Strong (80% and up)
+  plus Good (60% to 79%) bands, and respect hidden, not-interested, closed and unpublished jobs. Strong matches
+  take priority; Good matches fill only the remaining places up to the 20-match digest cap, highest percent first,
+  and unplaced Good matches are dropped rather than carried over. Include only jobs newly
   seen in the eligible catalog above the covered ID with original discovery and confirmed posting
   after opt-in. For a literal posting day, compare against the opt-in India day. The same day
   cannot establish a later posting. For timestamp evidence compare the actual timestamps.
@@ -2203,11 +2205,13 @@ Sign up and sign in are separate. The account identity remains the normalized **
   independent of date eligibility so later corrections cannot reopen a covered ID. A change to
   an old posting is not a new job. A digest with zero matches produces no email. This is MA-10's
   bounded opt-in exception to MA-6's on-demand scoring. Exclude every job moved by MA-15.
-  With missing Strong answers and a successful judge run less than 24 hours old, defer
-  the digest once for up to two hours. Preserve its checkpoint and provider budget.
+  Only formula-Strong matches need a judge answer: with missing Strong answers and a successful judge run
+  less than 24 hours old, defer the digest once for up to two hours. Good matches never stop the scan,
+  hold back `covered`, request judge answers or delay a mail. Preserve its checkpoint and provider budget.
   Re-evaluate before sending and use ordinary scores for answers still missing.
-  Within each digest, include one eligible link per LJ-15 group. Apply the ordinary score,
-  date and review checks first. Keep the original ID scan limit, checkpoint and delivery rules.
+  Within each digest, include one eligible link per LJ-15 group, preferring Strong when a group holds both.
+  Apply the ordinary score, date and review checks first. Keep the original ID scan limit, Strong-only stop at 20,
+  checkpoint and delivery rules.
 - **AL-3 Delivery.** Schedule at most one digest per opted-in account per IST day, with bounded
   work and a separate delivery guard so digest traffic leaves room for account security email.
   Record delivery state on the primary database and make runs safe to retry or overlap. Prevent
@@ -2216,7 +2220,9 @@ Sign up and sign in are separate. The account identity remains the normalized **
   verified address before sending. Keep live delivery disabled by default until approved.
 - **AL-4 Email content.** The digest can show the public listing title and company and link to the
   canonical site. With branded mails on it also shows the place, the years as the site words them and the match
-  percent, best match first. A missing fact is named ("Experience not stated"), never guessed. The whole mail stays
+  percent and group ("Strong match" / "Good match"), best match first. Subject and heading name the counts for
+  each group present ("3 new Strong matches", "1 new Good match", or "3 new Strong and 4 new Good matches"),
+  and the intro explains only the group(s) in that mail. A missing fact is named ("Experience not stated"), never guessed. The whole mail stays
   below 100 KB. Long names are shortened if needed, a match is never dropped. Link to Account settings for
   opt-out. Keep addresses, profile details, filters, delivery credentials and email payloads out of logs, public
   artifacts and URLs. Named-search alert selection and web push are outside this slice.

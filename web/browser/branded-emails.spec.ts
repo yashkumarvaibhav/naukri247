@@ -10,7 +10,7 @@ test("every mail reads well on a phone and wider, light and dark, and loads noth
   await page.setViewportSize({ width, height: 800 });
   test.setTimeout(180_000);
   const mails = existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith(".html")).sort() : [];
-  expect(mails).toHaveLength(16);
+  expect(mails).toHaveLength(18);
   const requests: string[] = [];
   page.on("request", (request) => requests.push(request.url()));
   for (const file of mails) {

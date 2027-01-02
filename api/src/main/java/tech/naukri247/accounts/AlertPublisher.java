@@ -342,9 +342,11 @@ final class AlertPublisher {
             points != null);
     var judge = read.judge.load(user, points != null && points.combined(), prepared, query);
     var needs = new ArrayList<MatchJudge.Need>();
-    var matches = new ArrayList<Match>();
+    var strong = new ArrayList<Match>();
+    var strongPositions = new HashMap<Long, Integer>();
+    var good = new ArrayList<Match>();
+    var goodPositions = new HashMap<Long, Integer>();
     var groups = accounts.openings.ranked(accounts.db, user);
-    var positions = new HashMap<Long, Integer>();
     int count = Math.min(rows.size(), SCAN_LIMIT);
     long covered = rows.size() > SCAN_LIMIT ? rows.get(count - 1).opening().id() : through;
     for (int i = 0; i < count; i++) {
@@ -355,25 +357,44 @@ final class AlertPublisher {
               query,
               row.opening(),
               JobVectors.Signal.of(points, row.opening().id(), row.text()));
-      if ("Strong match".equals(score.band())
-          && (query.minimumMatchPercent() == null
-              || score.score() >= query.minimumMatchPercent())) {
-        long id = row.opening().id();
+      if (query.minimumMatchPercent() != null && score.score() < query.minimumMatchPercent())
+        continue;
+      long id = row.opening().id();
+      if ("Strong match".equals(score.band())) {
         if (judge.moved(id, row.text(), Matching.bandRank(score.band()))) continue;
         if (judge.missing(id, row.text()))
           needs.add(new MatchJudge.Need(new MatchJudge.Job(id, row.text()), score.score()));
-        var position = positions.putIfAbsent(groups.family(id), matches.size());
+        var position = strongPositions.putIfAbsent(groups.family(id), strong.size());
         if (position != null) {
-          if (groups.rank(id) < groups.rank(matches.get(position).row().opening().id()))
-            matches.set(position, new Match(row, score.score()));
+          if (groups.rank(id) < groups.rank(strong.get(position).row().opening().id()))
+            strong.set(position, new Match(row, score.score()));
           continue;
         }
-        matches.add(new Match(row, score.score()));
-        if (matches.size() == DIGEST_LIMIT) {
+        strong.add(new Match(row, score.score()));
+        if (strong.size() == DIGEST_LIMIT) {
           covered = id;
           break;
         }
+      } else if ("Good match".equals(score.band())) {
+        long family = groups.family(id);
+        if (strongPositions.containsKey(family)) continue;
+        var position = goodPositions.putIfAbsent(family, good.size());
+        if (position != null) {
+          if (groups.rank(id) < groups.rank(good.get(position).row().opening().id()))
+            good.set(position, new Match(row, score.score()));
+          continue;
+        }
+        good.add(new Match(row, score.score()));
       }
+    }
+    var matches = new ArrayList<Match>(strong);
+    int left = DIGEST_LIMIT - strong.size();
+    if (left > 0 && !good.isEmpty()) {
+      good.stream()
+          .filter(match -> !strongPositions.containsKey(groups.family(match.row().opening().id())))
+          .sorted(Comparator.comparingInt(Match::percent).reversed())
+          .limit(left)
+          .forEach(matches::add);
     }
     read.judge.submit(user, profile.source(), judge, needs, null);
     return new Scan(covered, matches, !needs.isEmpty());
@@ -474,7 +495,7 @@ final class AlertPublisher {
   }
 
   private String text(List<Match> matches) {
-    var text = new StringBuilder("New Strong matches from your default search\n\n");
+    var text = new StringBuilder("New Strong or Good matches from your default search\n\n");
     for (var match : matches) {
       var row = match.row;
       text.append(singleLine(row.title()))
