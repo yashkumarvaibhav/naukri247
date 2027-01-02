@@ -731,6 +731,7 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
       vector(2, 16);
       job(3, "Bengaluru", clock.instant(), STRONG, List.of());
       vector(3, 0);
+      vectors.refresh();
       dispatch(publisher);
       assertEquals(1, mail.messages.size());
       var token = JudgeFixture.pending(db, moved.id, 1);
