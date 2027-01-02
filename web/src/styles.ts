@@ -1086,7 +1086,10 @@ body:has(.account-page:not(.settings-page)){
   & main.wrap{width:100%;max-width:none;margin:0;padding:0}
 }
 @media(max-width:480px){
-  body:has(.account-panel[data-welcome-upload]) > .header{top:92px;right:16px}
+  body:has(.account-panel[data-welcome-upload]) > .header{
+    top:92px;right:16px;
+    & .account-menu summary,& button[name=theme]{background:var(--surface);color:var(--text)}
+  }
 }
 .account-page:not(.settings-page){
   display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);min-height:100dvh;gap:0;padding:0;align-items:stretch;

@@ -225,14 +225,25 @@ test("welcome file picker cancels, retries and opens an unsaved review with the 
   await page.setViewportSize(phone?{width:360,height:640}:{width:1280,height:900});
   await page.evaluate(()=>document.fonts.ready);
   const theme=page.locator(".header button[name=theme]");
+  const viewportShot=(state:string)=>page.screenshot({animations:"disabled",path:info.outputPath(`profile-welcome-${state}-${info.project.name}.png`),fullPage:false});
+  async function normalShot(state:string){
+    await page.evaluate(()=>{(document.activeElement as HTMLElement)?.blur();window.scrollTo({top:0,behavior:"instant"});});
+    await expect(page.locator(".account-intro .wordmark")).toBeInViewport({ratio:1});
+    await viewportShot(state);
+  }
   if(phone){
     for(const mode of ["light","dark"]){
       if(await page.locator("html").getAttribute("data-theme")!==mode)await theme.click();
       await expect(page.locator("html")).toHaveAttribute("data-theme",mode);
+      await page.mouse.move(0,0);
       for(const width of [320,390,360]){
         await page.setViewportSize({width,height:640});
-        const boxes=await Promise.all([page.locator(".account-intro .wordmark"),page.locator(".account-menu summary"),theme].map(async item=>{
+        const boxes=await Promise.all([page.locator(".account-intro .wordmark"),page.locator(".account-menu summary"),theme].map(async (item,index)=>{
           await expect(item).toBeVisible();
+          if(index>0){
+            await expect(item).toHaveCSS("background-color",/^rgb\(\d+, \d+, \d+\)$/);
+            await expect(item).toHaveCSS("opacity","1");
+          }
           return item.evaluate(el=>{const {left,right,top,bottom}=el.getBoundingClientRect();return {left,right,top,bottom};});
         }));
         for(const [i,a] of boxes.entries()){
@@ -242,14 +253,10 @@ test("welcome file picker cancels, retries and opens an unsaved review with the 
             expect(a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top,JSON.stringify({width,mode,a,b})).toBe(true);
         }
       }
+      await normalShot("normal-"+mode);
     }
-  }
-  // Theme clicks and viewport resizing can move the page before the normal capture.
-  await page.evaluate(()=>{(document.activeElement as HTMLElement)?.blur();window.scrollTo({top:0,behavior:"instant"});});
-  await expect(page.locator(".account-intro .wordmark")).toBeInViewport({ratio:1});
-  const viewportShot=(state:string)=>page.screenshot({animations:"disabled",path:info.outputPath(`profile-welcome-${state}-${info.project.name}.png`),fullPage:false});
+  }else await normalShot("normal");
   const notice=page.locator(".profile-choice + .welcome-notice[role=status]");
-  await viewportShot("normal");
   const initial=page.url();
   await (await choose()).setFiles([]);
   await expect(upload).toBeEnabled();
