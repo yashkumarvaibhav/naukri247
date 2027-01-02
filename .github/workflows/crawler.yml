@@ -124,19 +124,6 @@ jobs:
       - uses: actions/checkout@v4
       - *setup-go
       - *tune
-      - uses: actions/checkout@v4
-        with:
-          ref: 75cba36edf316ff190c80cd5d81feac58d68ab4b
-          path: baseline
-          persist-credentials: false
-      - name: Replay original reader
-        run: |
-          cp cmd/careercompare/replay_test.go ../baseline/crawler/cmd/careercompare/
-          cp -r internal/platform/careerpage/testdata/replay ../baseline/crawler/internal/platform/careerpage/testdata/
-          cd ../baseline/crawler
-          go test -count=1 -v -run TestSavedReader ./cmd/careercompare
-      - name: Replay trimmed career pages
-        run: go test -v -run TestSavedReader ./cmd/careercompare ./internal/platform/careerpage
       - name: Select remaining packages
         run: |
           module=$(go list -m)

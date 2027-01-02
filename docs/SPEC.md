@@ -484,13 +484,14 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   For `page` and `links`, retry a matching detail with an empty stored body under
   the same budget. Inline content is read afresh. Prefer JobPosting on the detail. Inline
   sections end at the next job heading. JSON fields belong to one row. Require a source title,
-  duties or requirements and an application route. Take location only from the job, then apply
-  CR-5. Use a detail address, row ID or stable title and location hash. A shared landing page
+  duties or requirements and an application route. Take location from the job. When absent, accept a clear,
+  unambiguous statement covering all openings on the page. Exclude footer addresses.
+  Apply CR-5. Use a detail address, row ID or stable title and location hash. A shared landing page
   cannot establish a CR-8 match. Apply CR-2. Refuse redirects except for the single
   canonical card hop below. Only explicit vacancy-free
   notices count as empty. Unreadable lists fail and incomplete observations cannot confirm absence.
 
-  **Avature (careerpage).** Use only the exact India search tokens in
+  **Avature (careerpage).** Use only the exact reviewed search tokens in
   `platform.ReviewedAvature`. Leave tenant and wd empty. Read each advertised range
   with job or folder offsets up to `--career-pages` (default 100). Require consistent
   totals, complete pages and unique numeric detail IDs. Reject redirects and qtvc
@@ -499,7 +500,16 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   multiple or absent locations on the detail. Require matching title, job body and
   detail location. Use JobPosting datePosted or explicit Posted since / Date Published
   fields. Never infer the day from RSS pubDate or the location from search terms.
+  A removed detail (404 or 410) skips only that vacancy. A zero-result legend
+  with no cards on the first page proves an empty list. A widget shell does not.
   Missing detail proof or a page cap makes the result incomplete for expiry.
+
+  **Career text visibility (060).** On refresh, hold a job supported only by career
+  pages when the stored description contains fewer than 100 Unicode characters
+  after collapsing whitespace. Release this hold when the body grows or another
+  platform supports the job. Other publication holds remain independent.
+  `naukri247 career-text preview` lists affected currently published IDs by employer
+  in a read-only transaction and works before migration 060.
 
   **Employer posting days (D-238).** Bind labelled dates to the selected job block.
   A peer job heading ends a label block. Resolve ambiguous numeric days only with

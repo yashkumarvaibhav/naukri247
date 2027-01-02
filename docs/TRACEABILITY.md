@@ -2589,6 +2589,16 @@ No company enrollment or change to shared transport.
   `platform/careerpage/avature*.go`, `httpclient` and `crawl/run.go` → TestAvatureSeed,
   TestAvatureSaved, TestAvaturePaging, TestAvaturePlaceAndTitle, TestAvatureBudget and TestAvatureStops.
   [Offline evidence and candidate seeds](reports/companies-avature.md).
+
 ## Crawler rules 14 · 2027-01-02
 
 CR-1, CR-5, CR-7 — [Career page gaps](reports/career-page-gaps.md) covers labelled inline panels, inactive lists, regression fixtures in `careerpage/gaps_test.go` and offline source ID comparison in `crawler/cmd/careercompare`.
+
+## Crawler rules 15 · 2027-01-02
+
+CR-1, CR-2, CR-5, CR-7 and EX-A5 — [Saved career pages](reports/companies-reader-gaps.md).
+`platform/careerpage/{placement,vacancy,gaps,panels}.go` → TestExplicitPlacement,
+TestLocationBadges, TestBoundedVacancies, TestPreviewYears and careercompare TestSavedReader.
+`platform/avature.go` and `careerpage/avature*.go` → TestAvatureSaved, TestAvatureZero,
+TestAvatureRemovedDetail, TestAvatureStops, TestReviewedWidget and TestFilteredOffsetsAndStops.
+`store/career_text.go`, migration 060 and `naukri247 career-text preview` → TestCareerTextVisibility.
