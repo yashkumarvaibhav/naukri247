@@ -42,7 +42,7 @@ func labelledPanels(root *html.Node, entries map[*html.Node]jobCard) {
 	})
 	for _, button := range buttons {
 		value := clean(attr(button, "data-job-title"))
-		if !panelTitleOK(value) {
+		if !panelTitleOK(value) && parseTitle(value).title != value {
 			continue
 		}
 		// Ascend only as far as the first card containing a heading.
@@ -61,6 +61,10 @@ func labelledPanels(root *html.Node, entries map[*html.Node]jobCard) {
 					heading = v
 				}
 				if v.Data == "button" && detailButton.MatchString(visible(v)) {
+					if dialog != nil {
+						ambiguous = true
+						break
+					}
 					dialog = dialogs[attr(v, "data-target")]
 				}
 			}
@@ -71,7 +75,21 @@ func labelledPanels(root *html.Node, entries map[*html.Node]jobCard) {
 				for v := range dialog.Descendants() {
 					if v.Type == html.ElementNode && v.Data == "p" {
 						if visible(v) == value && duties.MatchString(visible(dialog)) {
-							entries[dialog] = jobCard{root: dialog, heading: v, info: titleInfo{title: value}, bounded: true, labelled: true}
+							// The bounded detail cannot participate in joinPanels. Bind
+							// the labelled preview before section splitting instead.
+							info := titleInfo{title: value}
+							for field := range parent.Descendants() {
+								if field.Data == "p" && labelledYears.MatchString(visible(field)) {
+									info.exp = sectionExperience(visible(field))
+									break
+								}
+							}
+							if info.exp != "" && !actionDuties(visible(parent)) && !cardClosed(visible(parent), value) && !inactiveList(heading) {
+								entries[parent] = jobCard{root: parent, previewOnly: true}
+							} else if !panelTitleOK(value) {
+								break
+							}
+							entries[dialog] = jobCard{root: dialog, heading: v, info: info, bounded: true, labelled: true}
 						}
 						break
 					}

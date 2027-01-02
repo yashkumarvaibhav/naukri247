@@ -17,6 +17,7 @@ var formPath = regexp.MustCompile(`(?i)/(?:apply(?:[-_]?(?:now|online))?|(?:job[
 var shortTitle = regexp.MustCompile(`^[\pL][\pL\d.+#-]{0,29}$`)
 
 type jobCard struct {
+	previewOnly   bool // matched title and labelled experience moved to its dialog
 	root, heading *html.Node
 	info          titleInfo
 	link          string

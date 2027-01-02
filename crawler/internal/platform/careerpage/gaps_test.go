@@ -69,3 +69,12 @@ func TestExplicitPlacement(t *testing.T) {
 		}
 	}
 }
+
+func TestPreviewYears(t *testing.T) {
+	const body = `<div><div><h3>Emulation Engineer</h3><p>Experience: 3 - 12 Years</p></div><button data-target="#engine">Know more</button><button data-job-title="Emulation Engineer">Apply now</button></div>
+ <div role="dialog" id="engine"><p><span>Emulation Engineer</span></p><p>Location: Bangalore, Hyderabad, Noida</p><p>Job Description: Create emulation models from RTL / Netlist.</p></div>`
+	r := parse(t, "page", body, nil)
+	if len(r.Postings) != 1 || r.Postings[0].Experience != "3 - 12 Years" || !strings.Contains(r.Postings[0].DescriptionPlain, "Netlist") {
+		t.Fatal(r)
+	}
+}

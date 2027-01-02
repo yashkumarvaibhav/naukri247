@@ -171,6 +171,10 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 		}
 		if split && !s.card.bounded {
 			c := entries[n]
+			if c.previewOnly {
+				s = all[0]
+				return false
+			}
 			if accordionItem.MatchString(attr(n, "class")) {
 				c = accordionCard(n, cards)
 			}
