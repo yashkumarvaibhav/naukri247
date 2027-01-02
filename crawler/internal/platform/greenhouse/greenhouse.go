@@ -113,6 +113,7 @@ func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board
 	}
 	if len(filled.Locations) > 0 {
 		p.Locations = filled.Locations
+		p.Workplace = filled.Workplace
 	}
 	p.NeedsDetail = p.DescriptionHTML == "" && p.DescriptionPlain == ""
 	return nil
@@ -172,7 +173,13 @@ func (j ghJob) posting() platform.Posting {
 		p.Team = firstMeta(j.Metadata, "job family", "org (job board)")
 	}
 	p.Employment = greenhouseEmployment(j.Metadata)
-	if j.Location.Name != "" {
+	if places, mode := j.postingPlaces(); len(places) > 0 {
+		p.Workplace = mode
+		remote := mode == "remote"
+		for _, place := range places {
+			p.Locations = append(p.Locations, platform.Location{Text: place, Remote: &remote})
+		}
+	} else if j.Location.Name != "" {
 		p.Locations = append(p.Locations, platform.Location{Text: j.Location.Name})
 	}
 	for _, o := range j.Offices {
@@ -186,6 +193,41 @@ func (j ghJob) posting() platform.Posting {
 	}
 	j.ApplyDates(&p)
 	return p
+}
+
+// Some boards put only work modes in location.name and list places separately.
+func (j ghJob) postingPlaces() ([]string, string) {
+	mode := "onsite"
+	for _, part := range strings.Split(j.Location.Name, ";") {
+		switch strings.ToLower(strings.TrimSpace(part)) {
+		case "remote", "distributed":
+			mode = "remote"
+		case "hybrid":
+			if mode != "remote" {
+				mode = "hybrid"
+			}
+		case "in-office":
+		default:
+			return nil, ""
+		}
+	}
+	for _, m := range j.Metadata {
+		if !strings.EqualFold(strings.TrimSpace(m.Name), "Job Posting Location") {
+			continue
+		}
+		var places []string
+		if json.Unmarshal(m.Value, &places) != nil {
+			return nil, ""
+		}
+		for i, place := range places {
+			places[i] = strings.TrimSpace(place)
+			if places[i] == "" {
+				return nil, ""
+			}
+		}
+		return places, mode
+	}
+	return nil, ""
 }
 
 func greenhouseEmployment(metas []ghMeta) string {

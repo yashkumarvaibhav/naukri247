@@ -1118,6 +1118,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   India-based or a structured field says India. Prefer structured location/country fields over text. Normalise
   cities (Bangalore→Bengaluru, Gurgaon→Gurugram, Bombay→Mumbai, New Delhi/Delhi NCR→Delhi NCR, …). Postings with
   **no location at all** from an India-based company are kept with `location_unknown = true` (see SF-6).
+  When Greenhouse `location.name` contains only Hybrid, In-Office, Remote or Distributed modes separated by semicolons, keep the work mode and use each entry in a valid nonempty `Job Posting Location` string list as one place.
   **City fallback after acceptance.** For an already kept India posting (including the
   India-employer unknown-location fallback), with no source cities, remote scope or remote
   work mode, read the longest place prefix after a job location label or explicit
