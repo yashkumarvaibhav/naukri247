@@ -722,6 +722,7 @@ class AlertPublisherIntegrationTest extends JobsIntegrationSupport {
       dispatch(publisher);
       assertEquals(List.of(BASE + 1), mail.ids(0));
       assertEquals(1, budgetAttempts());
+      alerts.settings(goodOnly.token, false);
 
       var moved = user("moved-strong", false);
       complete(moved, false);
