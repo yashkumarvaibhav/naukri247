@@ -1,0 +1,182 @@
+package careerpage
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+)
+
+const avDeloitte = "https://usijobs.deloitte.com/en_US/careersUSI/SearchJobs/india/"
+const avSiemens = "https://jobs.siemens.com/en_US/externaljobs/SearchJobs/India"
+
+func avFile(t *testing.T, name string) []byte {
+	t.Helper()
+	data, err := os.ReadFile("testdata/avature/" + name + ".html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func TestAvatureSaved(t *testing.T) {
+	for _, tc := range []struct {
+		name, token, id, place, day, text string
+		total                             int
+	}{
+		{"deloitte", avDeloitte, "379006", "Mumbai", "2026-12-18", "Role summary", 318},
+		{"lenovo", "https://jobs.lenovo.com/en_US/careers/SearchJobs/India", "84967", "BANGALORE", "", "Required skills", 36},
+		{"siemens", avSiemens, "529340", "Gurugram", "2026-12-07", "Ready to shape", 638},
+		{"tesco", "https://careers.tesco.com/en_GB/careers/SearchJobs/India", "221636", "Bengaluru", "2026-12-22", "Demonstrate", 26},
+		{"ea", "https://jobs.ea.com/en_US/careers/SearchJobs/India", "216922", "Hyderabad", "", "Electronic Arts creates", 2},
+		{"bmc", "https://jobs.bmc.com/Careers/SearchJobs/India", "47030", "Bangalore", "2026-05-26", "BMC empowers", 23},
+		{"bain", "https://careers.bain.com/jobs/SearchJobs/India", "111000", "New Delhi", "2026-10-08", "Great Place", 104},
+		{"xerox", "https://xerox.avature.net/en_US/careers/SearchJobs/India", "53088", "Indianapolis", "", "About Xerox", 10},
+		{"bloomberg", "https://bloomberg.avature.net/careers/SearchJobs/India", "21203", "Pune", "", "Bloomberg runs", 4},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			portal, ok := platform.ReviewedAvature(tc.token)
+			if !ok {
+				t.Fatal(tc.token)
+			}
+			rows, total, _, err := avPage(avFile(t, tc.name+"-list"), portal, 0)
+			if err != nil || total != tc.total {
+				t.Fatal(total, err)
+			}
+			for _, p := range rows {
+				if p.SourceJobID != tc.id {
+					continue
+				}
+				body := string(avFile(t, tc.name)) + `<aside>Similar jobs</aside><article class="article--actions"><div class="article__content">Share this job</div></article><footer>Cookies</footer>`
+				if !avDetail(&p, []byte(body)) || !strings.HasSuffix(p.ApplyURL, "/"+tc.id) || !strings.Contains(fmt.Sprint(p.Locations), tc.place) {
+					t.Fatalf("detail %s %q %+v", p.SourceJobID, p.Title, p.Locations)
+				}
+				day := ""
+				if p.PostedAt != nil {
+					day = p.PostedAt.Format("2006-01-02")
+				}
+				if day != tc.day || !strings.Contains(p.DescriptionPlain, tc.text) || strings.Contains(p.DescriptionPlain, "Similar jobs") || strings.Contains(p.DescriptionPlain, "Share this job") || strings.Contains(p.DescriptionPlain, "Cookies") {
+					t.Fatal(day, p.DescriptionPlain)
+				}
+				return
+			}
+			t.Fatal("missing job", tc.id)
+		})
+	}
+}
+
+func avList(token string, start, n, total int, place string) string {
+	portal, _ := platform.ReviewedAvature(token)
+	var s strings.Builder
+	fmt.Fprintf(&s, `<div class="list-controls__legend">%d-%d of %d results</div>`, start, start+n-1, total)
+	for i := start; i < start+n; i++ {
+		fmt.Fprintf(&s, `<article class="article--result"><h3 class="article__header__text__title"><a href="%s/JobDetail/%d">Software Engineer</a></h3><div class="article__header__text__subtitle"><span class="list-item-location">%s</span></div></article>`, portal.Root, i, place)
+	}
+	return s.String()
+}
+
+func TestAvaturePaging(t *testing.T) {
+	for _, tc := range []struct {
+		token, query string
+		width        int
+	}{{avDeloitte, "jobRecordsPerPage=10&jobOffset=10", 10}, {avSiemens, "folderRecordsPerPage=6&folderOffset=6", 6}} {
+		b := platform.Board{Token: tc.token, Site: platform.Avature}
+		next := strings.TrimSuffix(tc.token, "/") + "/?" + tc.query
+		w := tc.width
+		first := avList(tc.token, 1, w, w+1, "Indianapolis, Indiana, United States")
+		last := avList(tc.token, w+1, 1, w+1, "Indiana, USA")
+		for name, second := range map[string]string{"complete": last, "repeat": first, "duplicate": strings.Replace(last, fmt.Sprintf("/JobDetail/%d", w+1), "/JobDetail/1", 1), "changed": avList(tc.token, w+1, 2, w+2, "Indiana"), "short": "", "unsafe": strings.Replace(last, `">Software`, `?qtvc=1">Software`, 1)} {
+			t.Run(name, func(t *testing.T) {
+				calls := 0
+				result, err := Read(b, func(raw string) ([]byte, error) {
+					calls++
+					switch raw {
+					case b.Token:
+						return []byte(first), nil
+					case next:
+						return []byte(second), nil
+					}
+					t.Fatalf("unexpected detail %s", raw)
+					return nil, nil
+				})
+				if calls != 2 || (err == nil) != (name == "complete") || err == nil && (result.Truncated || len(result.Postings) != w+1) {
+					t.Fatal(calls, err, result.Truncated, len(result.Postings))
+				}
+			})
+		}
+		b.PageCap = 1
+		result, err := Read(b, func(raw string) ([]byte, error) {
+			if raw != b.Token {
+				t.Fatal(raw)
+			}
+			return []byte(first), nil
+		})
+		if err != nil || !result.Truncated {
+			t.Fatal(result.Truncated, err)
+		}
+	}
+}
+
+func TestAvaturePlaceAndTitle(t *testing.T) {
+	b := platform.Board{Token: "https://careers.tesco.com/en_GB/careers/SearchJobs/India", Site: platform.Avature}
+	list := strings.NewReplacer("Software Engineer", "Software Development Engineer II", "/JobDetail/1", "/JobDetail/Software-Development-Engineer-II/221636").Replace(avList(b.Token, 1, 1, 1, "India"))
+	for _, missing := range []bool{false, true} {
+		body := string(avFile(t, "tesco"))
+		if missing {
+			body = strings.Replace(body, "addressLocality", "unknown", 1)
+		}
+		result, err := Read(b, func(raw string) ([]byte, error) {
+			if raw == b.Token {
+				return []byte(list), nil
+			}
+			return []byte(body), nil
+		})
+		if err != nil || result.Truncated != missing || (len(result.Postings) == 1) == missing {
+			t.Fatal(err, result)
+		}
+	}
+	_, err := Read(b, func(raw string) ([]byte, error) {
+		if raw != b.Token {
+			t.Fatal("opened rejected title", raw)
+		}
+		return []byte(strings.Replace(list, "Software Development Engineer II", "Nurse Practitioner", 1)), nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAvatureStops(t *testing.T) {
+	b := platform.Board{Token: avSiemens, Site: platform.Avature}
+	for _, status := range []int{202, 403, 429, 200} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			t.Parallel()
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/robots.txt":
+					fmt.Fprintln(w, "User-agent: *\nDisallow: /en_US/externaljobs/JobDetail/2")
+				case "/en_US/externaljobs/SearchJobs/India":
+					fmt.Fprint(w, avList(b.Token, 1, 2, 2, "Pune, India"))
+				case "/en_US/externaljobs/JobDetail/1":
+					w.WriteHeader(status)
+					if status == 200 {
+						fmt.Fprint(w, "<html>incomplete</html>")
+					}
+				default:
+					t.Error(r.URL)
+				}
+			}))
+			defer server.Close()
+			client := httpclient.New(httpclient.Options{HostRPS: 1000, UserAgent: "naukri247-bot"})
+			if _, err := (Source{}).Fetch(platform.WithBaseURL(context.Background(), server.URL), client, b); err == nil {
+				t.Fatal("accepted failed request")
+			}
+		})
+	}
+}

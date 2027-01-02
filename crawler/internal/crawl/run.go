@@ -990,7 +990,7 @@ func usesListSignatures(b seed.Board) bool {
 	}
 	switch b.Platform {
 	case platform.CareerPage:
-		return b.Site == "links" || b.Site == "page" || b.Site == "json"
+		return b.Site == "links" || b.Site == "page" || b.Site == "json" || b.Site == platform.Avature
 	case platform.Workday, platform.Eightfold, platform.Phenom, platform.Freshteam:
 		return true
 	case platform.JSONLD:

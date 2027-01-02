@@ -237,3 +237,17 @@ func TestOwnCareerSitesMatchPausedWorkdaySurvey(t *testing.T) {
 		t.Fatalf("active Eightfold boards without survey proof: %v", replacements)
 	}
 }
+
+func TestAvatureSeed(t *testing.T) {
+	const token = "https://usijobs.deloitte.com/en_US/careersUSI/SearchJobs/india/"
+	b := Board{Company: "Deloitte US-India", Domain: "deloitte.com", Platform: platform.CareerPage, Token: token, Site: platform.Avature}
+	if err := b.Valid(); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{token + "?qtvc=1", token + "feed/", strings.Replace(token, "/careersUSI/", "/careers/", 1), strings.Replace(token, "deloitte.com", "deloitte.com.example", 1), "https://new.avature.net/careers/SearchJobs/India"} {
+		b.Token = bad
+		if b.Valid() == nil {
+			t.Fatal(bad)
+		}
+	}
+}

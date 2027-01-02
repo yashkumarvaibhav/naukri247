@@ -345,6 +345,9 @@ func (c *Client) ReserveDiscoveryPage(raw string, limit int) bool {
 // the original host. A robots.txt fetch may follow a redirect to another host,
 // because that file is allowed to live elsewhere.
 func (c *Client) redirectPolicy(req *http.Request, via []*http.Request) error {
+	if req.Context().Value(avatureKey{}) == true {
+		return ErrCareerRequest
+	}
 	robotsFetch := req.Context().Value(robotsRequestKey{}) != nil
 	if !robotsFetch && req.Context().Value(careerNoRedirectsKey{}) == true {
 		if req.Context().Value(careerDetailKey{}) == true {

@@ -85,6 +85,9 @@ func (s *Source) Remember(id, norm string) {
 
 func (s Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board) (platform.Result, error) {
 	ctx = httpclient.WithCareerRequestsNoRedirects(ctx)
+	if b.Site == platform.Avature {
+		ctx = httpclient.WithAvatureRequests(ctx)
+	}
 	// Only the explicit httptest loopback override uses the test transport.
 	override, err := url.Parse(platform.BaseURL(ctx, ""))
 	if err != nil || override.Scheme != "http" || override.Hostname() != "127.0.0.1" || override.User != nil || override.Port() == "" {
@@ -164,6 +167,8 @@ func (s Source) readContext(ctx context.Context, b platform.Board, get loader) (
 		return out, err
 	}
 	switch b.Site {
+	case platform.Avature:
+		return s.avature(b, body, get)
 	case "links":
 		return s.links(b, body, get)
 	case "json":

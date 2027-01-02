@@ -154,6 +154,10 @@ func (c *Client) loadRobots(ctx context.Context, host, rawURL string, last robot
 	}
 	ctx = context.WithValue(ctx, robotsRequestKey{}, u.Host)
 	res, err := c.fetch(ctx, http.MethodGet, u, nil, nil, retries)
+	if ctx.Value(avatureKey{}) == true && res.Status == http.StatusAccepted {
+		f.Status, f.DisallowAll = res.Status, true
+		return robotsPolicy{err: &StatusError{Status: res.Status, Path: u.Path}}, f
+	}
 	f.Status = res.Status
 	var challenge *ChallengeError
 	if errors.As(err, &challenge) || errors.Is(err, ErrWorkdayChallengeStop) {

@@ -198,6 +198,10 @@ func JoinFields(parts ...string) string {
 func (b Board) Valid(platform string) bool {
 	switch platform {
 	case CareerPage:
+		if b.Site == Avature {
+			_, ok := ReviewedAvature(b.Token)
+			return ok && b.Tenant == "" && b.WD == ""
+		}
 		return b.WD == "" && ValidOwnPageURL(b.Token) &&
 			(((b.Site == "links" || b.Site == "page") && b.Tenant == "") ||
 				(b.Site == "json" && ValidOwnPageURL(b.Tenant)))

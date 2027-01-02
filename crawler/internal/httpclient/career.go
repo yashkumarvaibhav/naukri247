@@ -38,6 +38,9 @@ func careerRequests(ctx context.Context) bool {
 }
 
 func checkCareerURL(ctx context.Context, u *url.URL) error {
+	if ctx.Value(avatureKey{}) == true && strings.Contains(strings.ToLower(u.String()), "qtvc=") {
+		return ErrCareerRequest
+	}
 	if !careerRequests(ctx) {
 		return nil
 	}
@@ -83,3 +86,11 @@ type careerDetailKey struct{}
 func WithCareerDetail(ctx context.Context) context.Context {
 	return context.WithValue(WithCareerRequestsNoRedirects(ctx), careerDetailKey{}, true)
 }
+
+// WithAvatureRequests confines even robots to the reviewed host and path.
+// Search offsets and numeric job routes are built by the reader.
+func WithAvatureRequests(ctx context.Context) context.Context {
+	return context.WithValue(WithCareerRequestsNoRedirects(ctx), avatureKey{}, true)
+}
+
+type avatureKey struct{}
