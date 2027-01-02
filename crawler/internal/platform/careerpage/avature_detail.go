@@ -108,7 +108,7 @@ func avDetail(p *platform.Posting, body []byte) bool {
 				if !avClass(f, "fieldSet") {
 					continue
 				}
-				label := strings.TrimSuffix(avText(f, "fieldSetLabel"), ":")
+				label := strings.TrimSpace(strings.TrimSuffix(avText(f, "fieldSetLabel"), ":"))
 				value := avFind(f, "fieldSetValue")
 				if value == nil {
 					continue
