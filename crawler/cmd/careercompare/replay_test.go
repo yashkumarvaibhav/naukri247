@@ -38,6 +38,7 @@ func replayPages(t *testing.T, set string, want int) {
 	if len(lists) != want {
 		t.Fatalf("%s: want %d saved lists, got %d", set, want, len(lists))
 	}
+	seen := map[string]int{}
 	known := map[string]int{}
 	emulation := 0
 	for id, url := range lists {
@@ -53,6 +54,7 @@ func replayPages(t *testing.T, set string, want int) {
 				continue
 			}
 			open++
+			seen["OPEN\t"+id+"\t"+p.SourceJobID]++
 			t.Logf("OPEN %s %s %q %v %d", id, p.SourceJobID, p.Title, p.Locations, len(p.DescriptionPlain))
 			x := extract.Run(extract.Input{Title: p.Title, Text: p.DescriptionPlain, Experience: p.Experience}).Exp
 
@@ -80,6 +82,7 @@ func replayPages(t *testing.T, set string, want int) {
 			placed++
 			if utf8.RuneCountInString(strings.Join(strings.Fields(p.DescriptionPlain), " ")) >= 100 {
 				long++
+				seen["KEEP\t"+id+"\t"+p.SourceJobID]++
 				t.Logf("KEEP %s %s %q", id, p.SourceJobID, p.Title)
 			}
 		}
@@ -91,6 +94,16 @@ func replayPages(t *testing.T, set string, want int) {
 
 	if set == "replay2" {
 		return
+	}
+	baseline, err := os.ReadFile(dir + "round-one.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for line := range strings.SplitSeq(strings.TrimSpace(string(baseline)), "\n") {
+		seen[line]--
+		if seen[line] < 0 {
+			t.Errorf("lost round one posting %q", line)
+		}
 	}
 	if emulation != 1 {
 		t.Errorf("expected one Emulation Engineer, got %d", emulation)

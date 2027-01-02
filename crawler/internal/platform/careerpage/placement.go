@@ -65,3 +65,58 @@ func compactPlace(text string) string {
 	}
 	return ""
 }
+
+var (
+	jobMetadata  = regexp.MustCompile(`(?i)(?:^|[ _-])job[-_](?:meta|badges)(?:$|[ _-])`)
+	onlyCity     = regexp.MustCompile(`(?i)^([a-z ]{2,32}) location only$`)
+	officeCity   = regexp.MustCompile(`(?i)^work location\s*:\s*on-?site at our ([a-z ]{2,32}) office$`)
+	withOpenings = regexp.MustCompile(`(?i)^([a-z ]{2,32}(?:\s*/\s*[a-z ]{2,32})?)\s+\d+(?:\s*[-–]\s*\d+)?\+? years?\s+openings?\s*[-–:]\s*\d+$`)
+	hiringCity   = regexp.MustCompile(`(?i)^we are hiring for (.{3,110}?) (?:\([0-9+ –-]+years?\) )?in ([a-z ]{2,32})[.!]`)
+)
+
+// A metadata row often has no separators between the map pin, education,
+// salary and experience. Read each badge independently of the other fields.
+func metadataPlace(n *html.Node) string {
+	if n.Data != "span" || n.Parent == nil || !jobMetadata.MatchString(attr(n.Parent, "class")) || filterHeading(n) {
+		return ""
+	}
+	for a := range n.Ancestors() {
+		if a.Data == "form" || a.Data == "header" || a.Data == "label" {
+			return ""
+		}
+	}
+	value := visible(n)
+	city, state, qualified := strings.Cut(value, ",")
+	if filter.IndiaCity(city) == "" {
+		return ""
+	}
+	state = strings.TrimSpace(state)
+	if qualified && !filter.IndiaStateName(state) && !strings.EqualFold(state, "India") && !strings.EqualFold(state, "UP") {
+		return ""
+	}
+	return value
+}
+
+// Match complete fields, or a hiring sentence that repeats this exact role.
+// Keep all cities in a compound field and reject a partly understood pair.
+func vacancyPlaces(text, title string) []string {
+	for line := range strings.SplitSeq(text, "\n") {
+		line = clean(line)
+		for _, re := range []*regexp.Regexp{onlyCity, officeCity, withOpenings} {
+			if m := re.FindStringSubmatch(line); m != nil {
+				var places []string
+				for city := range strings.SplitSeq(m[1], "/") {
+					if filter.IndiaCity(city) == "" {
+						return nil
+					}
+					places = append(places, strings.TrimSpace(city))
+				}
+				return places
+			}
+		}
+		if m := hiringCity.FindStringSubmatch(line); m != nil && strings.EqualFold(m[1], title) && filter.IndiaCity(m[2]) != "" {
+			return []string{m[2]}
+		}
+	}
+	return nil
+}

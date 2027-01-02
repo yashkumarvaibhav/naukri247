@@ -212,6 +212,9 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 				}
 			}
 		}
+		if s.place == "" && (!split || s.name != "") && n.Data == "span" {
+			s.place = metadataPlace(n)
+		}
 		if split && s.name != "" && s.place == "" && n.Data == "span" && simple(n) {
 			if m := badgeCity.FindStringSubmatch(visible(n)); m != nil {
 				s.place = m[1] + ", India"
@@ -496,6 +499,9 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 			continue
 		}
 		locs := s.locations
+		if len(locs) == 0 {
+			locs = vacancyPlaces(text, s.name)
+		}
 		if len(locs) == 0 {
 			if city := compactPlace(text); city != "" {
 				locs = []string{city}
@@ -1055,6 +1061,9 @@ func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, o
 		}
 		if len(locs) == 0 {
 			locs = pageFallback(text, s.place, evidence.info.place)
+		}
+		if len(locs) == 0 && len(p.Locations) == 0 {
+			locs = vacancyPlaces(text, p.Title)
 		}
 		if len(locs) > 0 {
 			locateAll(p, locs)
