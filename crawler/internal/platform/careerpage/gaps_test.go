@@ -102,3 +102,21 @@ func TestLocationBadges(t *testing.T) {
 		}
 	}
 }
+
+func TestNoFormsOrTraining(t *testing.T) {
+	const body = `<form><label><span>Current lead page</span></label><input type="url"><button>Apply now</button></form>
+ <section><h3>Unpaid Internship</h3><p>Receive a certificate of completion, not a stipend or a job offer.</p><p>Requirements: SQL</p><button>Register</button></section>
+ <article id="role-web"><h3>Web Development</h3><p>Build services and review code.</p><p>Paid 3-Month Internship</p><ul><li>SQL</li><li>Go</li></ul><button>Apply now</button></article>
+ <p>All paid internships and full-time roles are on-site at our central office in Mumbai.</p>`
+	r := parse(t, "page", body, nil)
+	if len(r.Postings) != 1 || r.Postings[0].Title != "Web Development" || len(r.Postings[0].Locations) == 0 {
+		t.Fatal(r)
+	}
+}
+func TestProfileEntry(t *testing.T) {
+	r := parse(t, "page", `<div><h2 data-target="#dev"><span class="profile">Profile: Software Developer</span><br>Experience: 2-6 Years<br>Location: Faridabad</h2></div>
+ <div id="dev"><p>Responsibilities: Build applications.</p><button>Apply now</button></div>`, nil)
+	if len(r.Postings) != 1 || r.Postings[0].Title != "Software Developer" || len(r.Postings[0].Locations) == 0 {
+		t.Fatal(r)
+	}
+}

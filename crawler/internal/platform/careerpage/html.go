@@ -140,6 +140,9 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 			s.scripts = append(s.scripts, n)
 			return false
 		}
+		if split && n.Type == html.ElementNode && n.Data == "label" {
+			return false
+		}
 		if ignored(n) || n.Type == html.ElementNode && n.Data == "header" && attr(n, "role") == "banner" {
 			return false
 		}
@@ -473,7 +476,7 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 		}
 	}
 	pageApply := hasPageApply(parts)
-	defaultPlace := sharedPlace(root)
+	defaultPlace, paidOnly := sharedPlace(root)
 	identities := map[string]bool{}
 	inlineSeen := map[string]bool{}
 	schema := platform.InlineCareerPostings(root)
@@ -483,11 +486,14 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 			continue
 		}
 		text := strings.TrimSpace(s.body.String())
+		if paidOnly && !s.card.labelled && strings.Contains(strings.ToLower(s.name), "intern") && !actionDuties(text) && s.card.link == "" {
+			continue
+		}
 		locs := s.locations
 		if len(locs) == 0 {
 			if city := compactPlace(text); city != "" {
 				locs = []string{city}
-			} else if defaultPlace != "" {
+			} else if defaultPlace != "" && (!paidOnly || paidPath.MatchString(text) || jobTypeCue.MatchString(text) && !strings.Contains(strings.ToLower(s.name), "intern")) {
 				locs = []string{defaultPlace}
 			}
 		}

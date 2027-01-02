@@ -24,6 +24,9 @@ func labelledPanels(root *html.Node, entries map[*html.Node]jobCard) {
 		if n.Type != html.ElementNode {
 			return true
 		}
+		if isHeading(n) {
+			profileEntry(n, entries)
+		}
 		if n.Data == "details" || n.Data == "div" || n.Data == "article" {
 			vacancyEntry(n, entries)
 		}

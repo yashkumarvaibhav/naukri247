@@ -18,7 +18,8 @@ var (
 
 // Read only explicit universal statements outside forms and site chrome.
 // Conflicting statements cannot supply a default.
-func sharedPlace(root *html.Node) string {
+func sharedPlace(root *html.Node) (string, bool) {
+	paidOnly := false
 	place := ""
 	conflict := false
 	walk(root, func(n *html.Node) bool {
@@ -32,6 +33,7 @@ func sharedPlace(root *html.Node) string {
 			return true
 		}
 		for _, m := range allRoles.FindAllStringSubmatch(visible(n), -1) {
+			paidOnly = paidOnly || strings.Contains(strings.ToLower(m[0]), "paid internships")
 			city := strings.TrimSpace(m[1])
 			if filter.IndiaCity(city) == "" || place != "" && !strings.EqualFold(city, place) {
 				conflict = true
@@ -41,9 +43,9 @@ func sharedPlace(root *html.Node) string {
 		return false
 	})
 	if conflict {
-		return ""
+		return "", false
 	}
-	return place
+	return place, paidOnly
 }
 
 func compactPlace(text string) string {

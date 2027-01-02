@@ -136,7 +136,7 @@ jobs:
           cd ../baseline/crawler
           go test -count=1 -v -run TestSavedReader ./cmd/careercompare
       - name: Replay trimmed career pages
-        run: go test -v -run TestSavedReader ./cmd/careercompare
+        run: go test -v -run TestSavedReader ./cmd/careercompare ./internal/platform/careerpage
       - name: Select remaining packages
         run: |
           module=$(go list -m)

@@ -8,6 +8,8 @@ import (
 )
 
 var (
+	paidPath        = regexp.MustCompile(`(?i)\bpaid (?:\d+[ -]months? )?internship\b`)
+	trainingOnly    = regexp.MustCompile(`(?i)\b(?:certificate of completion.{0,50}not (?:a stipend or )?a job offer|training (?:programme?|course) only|not a job (?:offer|opening))\b`)
 	titleYears      = regexp.MustCompile(`(?i)^(.+?)\s*:\s*(\d+\s*[-–]\s*\d+\s*(?:years?|yrs?))\.?$`)
 	mailApplication = regexp.MustCompile(`(?i)\b(?:mail|send|email) (?:your )?(?:cv|resume) (?:to|at)\b`)
 )
@@ -15,9 +17,39 @@ var (
 // Some templates reuse a testimonial container for vacancies. Require
 // explicit job structure and a local application before removing that class.
 func vacancyTemplates(root *html.Node) {
+	var panels, training []*html.Node
+	var bodyNode *html.Node
 	walk(root, func(n *html.Node) bool {
 		if n.Type != html.ElementNode {
 			return true
+		}
+		if n.Data == "body" {
+			bodyNode = n
+		}
+		if n.Data == "div" && avClass(n, "navbar-padding") {
+			for i, a := range n.Attr {
+				if a.Key == "class" {
+					n.Attr[i].Val = strings.ReplaceAll(a.Val, "navbar-padding", "")
+				}
+			}
+		}
+		// A missing closing div can place the entire accordion inside a styled
+		// navbar. Recover only complete panels, never the wrapper or menu links.
+		if n.Data == "div" && avClass(n, "navbar") {
+			for v := range n.Descendants() {
+				if v.Data != "div" || !avClass(v, "panel") || avFind(v, "panel-title") == nil {
+					continue
+				}
+				body := avText(v, "panel-body")
+				if duties.MatchString(body) && mailApplication.MatchString(body) && strings.Contains(strings.ToLower(body), "location") {
+					panels = append(panels, v)
+				}
+			}
+			return false
+		}
+		if n.Data == "section" && trainingOnly.MatchString(visible(n)) && avFind(n, "job-title") == nil && !strings.Contains(strings.ToLower(visible(n)), "apply now") {
+			training = append(training, n)
+			return false
 		}
 		if attr(n, "class") == "testimonial-block" && avFind(n, "career-title") != nil && avFind(n, "job-details") != nil && hasJobLink(n) {
 			for i, a := range n.Attr {
@@ -28,6 +60,41 @@ func vacancyTemplates(root *html.Node) {
 		}
 		return !ignored(n) && n.Data != "form"
 	})
+	for _, n := range training {
+		n.Parent.RemoveChild(n)
+	}
+	if bodyNode != nil {
+		for _, n := range panels {
+			n.Parent.RemoveChild(n)
+			bodyNode.AppendChild(n)
+		}
+	}
+}
+
+// A collapsible vacancy may put the title, location and years together
+// in the control and put all duties in the immediately following panel.
+func profileEntry(h *html.Node, entries map[*html.Node]jobCard) {
+	target := attr(h, "data-target")
+	if !strings.HasPrefix(target, "#") || len(target) < 2 {
+		return
+	}
+	label := avFind(h, "profile")
+	if label == nil || !strings.HasPrefix(visible(label), "Profile:") {
+		return
+	}
+	panel := adjacentElement(h.Parent, true)
+	if panel == nil || attr(panel, "id") != target[1:] || ignored(panel) || entries[panel].heading != nil {
+		return
+	}
+	info := parseTitle(strings.TrimSpace(strings.TrimPrefix(visible(label), "Profile:")))
+	meta := avDescription(h)
+	exp, places := cardFactsFromText(meta)
+	if info.title == "" || exp == "" || len(places) != 1 || !apply.MatchString(visible(panel)) || !proseCue.MatchString(visible(panel)) || cardClosed(meta, info.title) {
+		return
+	}
+	info.place, info.exp = places[0], exp
+	entries[panel] = jobCard{root: panel, heading: label, info: info, bounded: true, labelled: true}
+	entries[h] = jobCard{root: h, previewOnly: true}
 }
 
 // Limit the heading to one self-contained opening. In particular, a duty
@@ -38,6 +105,16 @@ func vacancyEntry(n *html.Node, entries map[*html.Node]jobCard) {
 	}
 	var h *html.Node
 	switch {
+	case n.Data == "article" && strings.HasPrefix(attr(n, "id"), "role-") && paidPath.MatchString(visible(n)),
+		avClass(n, "card-body") && avFind(n, "badge") != nil && compactPlace(avDescription(n)) != "":
+		for v := range n.Descendants() {
+			if v.Type == html.ElementNode && isHeading(v) {
+				if h != nil {
+					return
+				}
+				h = v
+			}
+		}
 	case n.Data == "details":
 		h = adjacentElementStart(n)
 		if h == nil || h.Data != "summary" {
@@ -62,6 +139,9 @@ func vacancyEntry(n *html.Node, entries map[*html.Node]jobCard) {
 		info = parseTitle(m[1])
 		info.exp = m[2]
 	}
+	if n.Data == "article" && info.title == "" && panelTitleOK(raw) && strings.HasSuffix(strings.ToLower(raw), " development") {
+		info.title = raw
+	}
 	if info.title == "" {
 		return
 	}
@@ -81,7 +161,11 @@ func vacancyEntry(n *html.Node, entries map[*html.Node]jobCard) {
 			bullets++
 		}
 	}
-	if !duties.MatchString(text) && !(n.Data == "details" && bullets >= 3 && proseCue.MatchString(text)) {
+	if n.Data == "article" && paidPath.MatchString(text) && bullets >= 2 && strings.Contains(strings.ToLower(text), "apply") {
+		entries[n] = jobCard{root: n, heading: h, info: info, bounded: true, labelled: true}
+		return
+	}
+	if !duties.MatchString(text) && !(avClass(n, "card-body") && experienceCue.MatchString(text)) && !(n.Data == "details" && bullets >= 3 && proseCue.MatchString(text)) {
 		return
 	}
 	entries[n] = jobCard{root: n, heading: h, info: info, bounded: true, labelled: true}
