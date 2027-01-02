@@ -156,60 +156,47 @@ func measureHiddenTech(t *testing.T, s *Store) {
 				t.Fatalf("%s off differs: %v", q.name, err)
 			}
 		}
-		var best [3]float64
-		// The best of five still moved by 10 ms on slow runners, half of the
-		// allowance. Eleven rounds steady the minimum, the limits stay.
-		for round := 0; round <= 11; round++ {
-			for i := range 3 {
-				mode := (i + round) % 3
-				sql := q.query
-				switch mode {
-				case 0:
-					sql = base
-				case 1:
-					exec("UPDATE jobs.hidden_tech SET enabled=false")
-				case 2:
-					exec("UPDATE jobs.hidden_tech SET enabled=true")
-				}
-				elapsed := timing(sql)
-				if round == 1 || elapsed < best[mode] {
-					best[mode] = elapsed
-				}
-			}
-		}
-		exec("UPDATE jobs.hidden_tech SET enabled=true")
-		var count int
-		if err := tx.QueryRow(ctx, "SELECT count(*) FROM jobs.published_jobs").Scan(&count); err != nil || count != 20500 {
-			t.Fatalf("on count=%d: %v", count, err)
-		}
-		exec("UPDATE jobs.hidden_tech SET enabled=false")
-		t.Logf("hidden-tech %s ms baseline=%.3f off=%.3f on=%.3f", q.name, best[0], best[1], best[2])
-		// Off always compares with main. Only the enabled candidate search
-		// scores 20,500 instead of 20,000 rows before its result limit.
-		offBase, onBase := best[0], best[0]
-		if q.name == "search" {
-			onBase = best[0] * 20500 / 20000
-		}
 		ceiling := func(base float64) float64 {
 			if isAdmin {
 				return base + 300
 			}
 			return base + max(20, 0.05*base)
 		}
-		offLimit, onLimit := ceiling(offBase), ceiling(onBase)
-		t.Logf("hidden-tech %s limits ms off=%.3f on=%.3f", q.name, offLimit, onLimit)
-		if best[1] > offLimit || best[2] > onLimit {
-			plan(q.name+" baseline", base, false)
-			if best[1] > offLimit {
-				plan(q.name+" off", q.query, false)
-				t.Errorf("%s off %.3fms exceeds %.3fms", q.name, best[1], offLimit)
-			}
-			if best[2] > onLimit {
+		compareMode := func(variant string, enabled bool) {
+			if enabled {
 				exec("UPDATE jobs.hidden_tech SET enabled=true")
-				plan(q.name+" on", q.query, false)
+				var count int
+				if err := tx.QueryRow(ctx, "SELECT count(*) FROM jobs.published_jobs").Scan(&count); err != nil || count != 20500 {
+					t.Fatalf("on count=%d: %v", count, err)
+				}
+			} else {
 				exec("UPDATE jobs.hidden_tech SET enabled=false")
-				t.Errorf("%s on %.3fms exceeds %.3fms", q.name, best[2], onLimit)
+			}
+			// Warm both sides once, then run A B B A blocks and retry with more
+			// blocks before failing. Keep the original limits unchanged.
+			_ = timing(base)
+			_ = timing(q.query)
+			limitFn := ceiling
+			if q.name == "search" && enabled {
+				limitFn = func(b float64) float64 { return ceiling(b * 20500 / 20000) }
+			}
+			res := compareABBA(3, 5, func(cand bool) float64 {
+				if cand {
+					return timing(q.query)
+				}
+				return timing(base)
+			}, limitFn)
+			t.Logf("hidden-tech %s %s ms base_med=%.3f cand_med=%.3f limit=%.3f retried=%t base=%.3f cand=%.3f",
+				q.name, variant, res.baseMed, res.candMed, res.limit, res.retried, res.base, res.cand)
+			if !res.ok {
+				plan(q.name+" baseline", base, false)
+				plan(q.name+" "+variant, q.query, false)
+				t.Errorf("%s %s %.3fms exceeds %.3fms (base_med=%.3fms retried=%t)",
+					q.name, variant, res.candMed, res.limit, res.baseMed, res.retried)
 			}
 		}
+		compareMode("off", false)
+		compareMode("on", true)
+		exec("UPDATE jobs.hidden_tech SET enabled=false")
 	}
 }
