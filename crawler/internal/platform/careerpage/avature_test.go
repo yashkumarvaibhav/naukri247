@@ -95,7 +95,7 @@ func TestAvaturePaging(t *testing.T) {
 		w := tc.width
 		first := avList(tc.token, 1, w, w+1, "Indianapolis, Indiana, United States")
 		last := avList(tc.token, w+1, 1, w+1, "Indiana, USA")
-		for name, second := range map[string]string{"complete": last, "repeat": first, "duplicate": strings.Replace(last, fmt.Sprintf("/JobDetail/%d", w+1), "/JobDetail/1", 1), "changed": avList(tc.token, w+1, 2, w+2, "Indiana"), "short": "", "unsafe": strings.Replace(last, `">Software`, `?qtvc=1">Software`, 1)} {
+		for name, second := range map[string]string{"complete": last, "repeat": first, "duplicate": strings.Replace(last, fmt.Sprintf("/JobDetail/%d", w+1), "/JobDetail/1", 1), "changed": avList(tc.token, w+1, 2, w+2, "Indiana, USA"), "short": "", "unsafe": strings.Replace(last, `">Software`, `?qtvc=1">Software`, 1)} {
 			t.Run(name, func(t *testing.T) {
 				calls := 0
 				result, err := Read(b, func(raw string) ([]byte, error) {
@@ -109,7 +109,13 @@ func TestAvaturePaging(t *testing.T) {
 					t.Fatalf("unexpected detail %s", raw)
 					return nil, nil
 				})
-				if calls != 2 || (err == nil) != (name == "complete") || err == nil && (result.Truncated || len(result.Postings) != w+1) {
+				want := w
+				if name == "complete" {
+					want++
+				} else if name == "changed" {
+					want += 2
+				}
+				if calls != 2 || (err != nil) != (name == "unsafe") || err == nil && (result.Truncated != (name != "complete") || len(result.Postings) != want) {
 					t.Fatal(calls, err, result.Truncated, len(result.Postings))
 				}
 			})
@@ -280,5 +286,52 @@ func TestFilteredOffsetsAndStops(t *testing.T) {
 		if err == nil || calls != 3 {
 			t.Fatal(code, calls, err)
 		}
+	}
+}
+
+func TestAvatureMoving(t *testing.T) {
+	const place = "Indiana, USA"
+	for _, tc := range []struct {
+		name        string
+		total, last int
+		moved       bool
+	}{
+		{"higher", 15, 3, false}, {"lower", 13, 1, false}, {"moved", 14, 2, true},
+		{"short last", 14, 1, false}, {"long last", 14, 3, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			middle := avList(avSiemens, 7, 6, tc.total, place)
+			if tc.moved {
+				middle = strings.Replace(middle, "/JobDetail/7", "/JobDetail/6", 1)
+			}
+			pages := []string{avList(avSiemens, 1, 6, 14, place), middle, avList(avSiemens, 13, tc.last, tc.total, place)}
+			calls := 0
+			result, err := Read(platform.Board{Token: avSiemens, Site: platform.Avature}, func(raw string) ([]byte, error) {
+				want := avSiemens
+				if calls > 0 {
+					want += fmt.Sprintf("/?folderRecordsPerPage=6&folderOffset=%d", 6*calls)
+				}
+				if calls >= len(pages) || raw != want {
+					t.Fatalf("unexpected request %s", raw)
+				}
+				calls++
+				return []byte(pages[calls-1]), nil
+			})
+			if err != nil || !result.Truncated || calls != 3 {
+				t.Fatalf("got calls=%d truncated=%t error=%v", calls, result.Truncated, err)
+			}
+			ids := map[string]bool{}
+			for _, p := range result.Postings {
+				if ids[p.SourceJobID] {
+					t.Fatal("duplicate", p.SourceJobID)
+				}
+				ids[p.SourceJobID] = true
+			}
+			for i := 1; i <= 12+tc.last; i++ {
+				if ids[fmt.Sprint(i)] == (tc.moved && i == 7) {
+					t.Fatal("unexpected membership", i)
+				}
+			}
+		})
 	}
 }
