@@ -3,6 +3,7 @@ package careerpage
 import (
 	"context"
 	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -115,7 +116,7 @@ func TestAvaturePaging(t *testing.T) {
 				} else if name == "changed" {
 					want += 2
 				}
-				if calls != 2 || (err != nil) != (name == "unsafe") || err == nil && (result.Truncated != (name != "complete") || len(result.Postings) != want) {
+				if calls != 2 || err != nil || (result.Truncated != (name != "complete") || len(result.Postings) != want) {
 					t.Fatal(calls, err, result.Truncated, len(result.Postings))
 				}
 			})
@@ -331,6 +332,52 @@ func TestAvatureMoving(t *testing.T) {
 				if ids[fmt.Sprint(i)] == (tc.moved && i == 7) {
 					t.Fatal("unexpected membership", i)
 				}
+			}
+		})
+	}
+}
+
+func TestAvatureUnreadableCard(t *testing.T) {
+	const place = "Indiana, USA"
+	first := avList(avSiemens, 1, 6, 13, place)
+	second := avList(avSiemens, 7, 6, 13, place)
+	portal, _ := platform.ReviewedAvature(avSiemens)
+	for _, tc := range []struct {
+		name, one, two    string
+		page, calls, jobs int
+	}{
+		{"middle", first, strings.Replace(second, portal.Root+"/JobDetail/9", "https://foreign.invalid/JobDetail/9", 1), 2, 3, 12},
+		{"all", first, strings.ReplaceAll(second, "href=", "data-missing="), 2, 2, 6},
+		{"first", strings.Replace(first, "</a>", `</a><a href="`+portal.Root+`/JobDetail/99">Other</a>`, 1), second, 1, 1, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var logs strings.Builder
+			defer log.SetOutput(log.Writer())
+			log.SetOutput(&logs)
+			pages := []string{tc.one, tc.two, avList(avSiemens, 13, 1, 13, place)}
+			calls := 0
+			result, err := Read(platform.Board{Token: avSiemens, Site: platform.Avature}, func(raw string) ([]byte, error) {
+				want := avSiemens
+				if calls > 0 {
+					want += fmt.Sprintf("/?folderRecordsPerPage=6&folderOffset=%d", 6*calls)
+				}
+				if calls >= tc.calls || raw != want {
+					t.Fatalf("unexpected request %s", raw)
+				}
+				calls++
+				return []byte(pages[calls-1]), nil
+			})
+			if calls != tc.calls || len(result.Postings) != tc.jobs || tc.page == 1 && err != platform.ErrInvalidPortal || tc.page == 2 && (err != nil || !result.Truncated) {
+				t.Errorf("got calls=%d jobs=%d truncated=%t error=%v", calls, len(result.Postings), result.Truncated, err)
+			}
+			for _, p := range result.Postings {
+				if p.SourceJobID == "9" {
+					t.Error("kept unreadable card")
+				}
+			}
+			want := fmt.Sprintf("avature board=%s page=%d reason=unreadable_card\n", portal.Root, tc.page)
+			if strings.Count(logs.String(), "\n") != 1 || !strings.HasSuffix(logs.String(), want) {
+				t.Errorf("got log %q, want one entry ending in %q", logs.String(), want)
 			}
 		})
 	}
