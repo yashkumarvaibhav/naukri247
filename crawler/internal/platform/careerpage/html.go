@@ -131,6 +131,9 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 			entries[c.root] = c
 		}
 	}
+	if split {
+		labelledPanels(root, entries)
+	}
 	var visit func(*html.Node) bool
 	visit = func(n *html.Node) bool {
 		if split && s.name != "" && n.Type == html.ElementNode && n.Data == "script" {
@@ -175,6 +178,9 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 				// Read this subtree once. Resume outside it without an open job
 				// that could acquire the next entry's label, action or facts.
 				s = &section{heading: c.heading, card: c, name: c.info.title, exp: c.info.exp, titlePlace: c.info.place}
+				if c.labelled {
+					s.action = true
+				}
 				all = append(all, s)
 				for child := n.FirstChild; child != nil; child = child.NextSibling {
 					walk(child, visit)
@@ -468,9 +474,9 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 		}
 		text := strings.TrimSpace(s.body.String())
 		locs := s.locations
-		hasEvidence := duties.MatchString(dutyText(text)) || experienceCue.MatchString(text) || jobTypeCue.MatchString(text) || len(locs) > 0
+		hasEvidence := s.card.labelled || duties.MatchString(dutyText(text)) || experienceCue.MatchString(text) || jobTypeCue.MatchString(text) || len(locs) > 0
 		link := s.card.link
-		closed := s.dates.Closed || cardClosed(text, s.name)
+		closed := s.dates.Closed || cardClosed(text, s.name) || inactiveList(s.heading)
 		if !closed && link == "" && (!hasEvidence || (!s.card.optional && !pageApply && !s.action && !apply.MatchString(text))) {
 			out.Truncated = true
 			continue

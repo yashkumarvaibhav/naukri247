@@ -3,6 +3,12 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Experience field precedence · 2027-01-01
+
+| Requirements | Implementation | Evidence |
+|---|---|---|
+| CR-6, EX-10, EX-19 | `parse.PreferJobText`, `extract.extractExperience`, stored coverage v10 | `TestWholeJobOverField`, `TestKeepSiteYears`, `TestSiteFieldContext`, `TestStructuredExperienceWinsOverDescription`, `TestStoredExperienceReading`, `TestExportBounds` · [report](reports/years-field.md) |
+
 ## Prepared All jobs order · 2027-01-01
 
 | Requirements | Implementation | Evidence |
@@ -2542,6 +2548,18 @@ partial pagination (TestFreshteamPartialPages), empty or unusable lists
 ## Crawler rules 13 · 2027-01-01
 
 CR-5, EX-A3 — [Joint release](reports/release-three.md) covers labelled days, Freshteam links and NTT DATA invitation cities with reader-to-store repeat checks.
+### Crawl database load · 2027-01-01
+CR-6, CR-8, CR-9 · `store/reclassify_preview.go` checks publication per canonical
+employer job. `TestCrawlEmployerRows` compares the prior cohort and
+`TestCrawlEmployerLoad` measures prepared plans and other board reads.
+See [crawl database load](reports/crawl-db-load.md).
+
+## Wide places
+
+U-13, CR-5, EX-A2 · Employer place lines and checked towns · migration 059, filter/WidePlace, TestWideRefresh, TestBrowseSpeed, panel-interaction.spec.ts · [report](reports/wide-places.md)
+
+- **AS / AU · 2027-01-02** — Lock now success, revocation and retry on failure in `web/browser/admin-dashboard.spec.ts`. See [last small fixes](reports/last-small-fixes.md).
+- **CR-3 · 2027-01-02** — Radancy label and stored day repair in TestRadancyShownDay, TestRadancyShownDayFallback and TestRadancyRereadCorrectsOnlyEarlier. See [last small fixes](reports/last-small-fixes.md).
 
 ### Workday employer refusal holds (companies-release-2)
 
@@ -2571,3 +2589,6 @@ No company enrollment or change to shared transport.
   `platform/careerpage/avature*.go`, `httpclient` and `crawl/run.go` → TestAvatureSeed,
   TestAvatureSaved, TestAvaturePaging, TestAvaturePlaceAndTitle, TestAvatureBudget and TestAvatureStops.
   [Offline evidence and candidate seeds](reports/companies-avature.md).
+## Crawler rules 14 · 2027-01-02
+
+CR-1, CR-5, CR-7 — [Career page gaps](reports/career-page-gaps.md) covers labelled inline panels, inactive lists, regression fixtures in `careerpage/gaps_test.go` and offline source ID comparison in `crawler/cmd/careercompare`.

@@ -154,8 +154,8 @@ func quoteAround(text string, start, end int) string {
 	return strings.TrimSpace(string(prefix[len(prefix)-n:]) + string(suffix[:min(limit-n, len(suffix))]))
 }
 
-// StructuredRequirements keeps supporting text for matching, but only the
-// numeric ATS field can set the years. A qualitative cue has no number.
+// StructuredRequirements keeps supporting text for matching, when the
+// numeric ATS field wins. A qualitative cue has no number.
 func StructuredRequirements(raw string, e Experience, text []ExperienceRequirement) []ExperienceRequirement {
 	for i := range text {
 		text[i].Selected = false

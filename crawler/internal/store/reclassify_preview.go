@@ -160,18 +160,37 @@ func (s *Store) PreviewReclassify(ctx context.Context) (ReclassPreview, error) {
 	return p, tx.Commit(ctx)
 }
 
-// readEmployerBoilerplate reads one company for a plan or all companies for
-// the complete preview. Each canonical published job contributes once.
-func readEmployerBoilerplate(ctx context.Context, q heldQuery, companyID, boardID int64, refreshedSourceIDs []string) (map[int64]jd.Boilerplate, error) {
-	rows, err := q.Query(ctx, `
-		SELECT j.company_id, j.description
-		FROM jobs.published_jobs AS published
-		JOIN jobs.jobs AS j USING (id)
-		WHERE ($1::bigint = 0 OR j.company_id = $1) AND j.description IS NOT NULL
+const excludeRefreshed = `
 		AND ($2::bigint = 0 OR NOT EXISTS (
 			SELECT 1 FROM jobs.job_sources AS s
 			WHERE s.job_id = j.id AND s.board_id = $2 AND s.source_job_id = ANY($3::text[])
-		))`, companyID, boardID, refreshedSourceIDs)
+		))`
+
+const allEmployerDescriptions = `
+		SELECT j.company_id, j.description
+		FROM jobs.published_jobs AS published
+		JOIN jobs.jobs AS j USING (id)
+		WHERE ($1::bigint = 0 OR j.company_id = $1) AND j.description IS NOT NULL` + excludeRefreshed
+
+// Bind the canonical ID inside the security barrier. LIMIT keeps this a
+// parameterized lookup even when pgx reuses a generic plan. The job owns
+// the company, even if the board has since changed hands.
+const companyDescriptions = `
+		SELECT j.company_id, j.description
+		FROM jobs.jobs AS j
+		CROSS JOIN LATERAL (
+			SELECT id FROM jobs.published_jobs WHERE id = j.id LIMIT 1
+		) AS published
+		WHERE j.company_id = $1 AND j.description IS NOT NULL` + excludeRefreshed
+
+// readEmployerBoilerplate reads one company for a plan or all companies for
+// the complete preview. Each canonical published job contributes once.
+func readEmployerBoilerplate(ctx context.Context, q heldQuery, companyID, boardID int64, refreshedSourceIDs []string) (map[int64]jd.Boilerplate, error) {
+	sql := companyDescriptions
+	if companyID == 0 {
+		sql = allEmployerDescriptions
+	}
+	rows, err := q.Query(ctx, sql, companyID, boardID, refreshedSourceIDs)
 	if err != nil {
 		return nil, err
 	}

@@ -109,18 +109,40 @@ func TestBrowseSpeed(t *testing.T) {
 		t.Fatal(err)
 	}
 	up, down := speedScripts(t)
+	addIndex, removeIndex := companyIndexScripts(t)
+	wide, removeWide := wideScripts(t)
 	// Measure the rollback and upgrade on identical rows. Preserve 056's
 	// ordinary answer independently of changes to either 057 reader.
 	for _, sql := range []string{
-		down, browseScale,
+		removeWide, removeIndex, down, browseScale,
 		"CREATE TEMP TABLE oracle(label text PRIMARY KEY, card jsonb, ids bigint[]) ON COMMIT DROP",
 		browseCompare,
 		up, "SELECT jobs.prepare_browse(); ANALYZE jobs.browse_order, jobs.browse_dirty",
+		browseCompare,
+		addIndex, wide, "SELECT jobs.prepare_browse(); ANALYZE jobs.browse_order, jobs.browse_dirty",
 		browseCompare,
 	} {
 		if _, err := tx.Exec(ctx, sql); err != nil {
 			t.Fatalf("%+v", err)
 		}
+	}
+	plans, err := tx.Query(ctx, `WITH RECURSIVE nodes AS (
+ SELECT label,doc->0->'Plan' AS node,0 AS depth FROM wide_plans
+ UNION ALL SELECT label,child,depth+1 FROM nodes CROSS JOIN LATERAL jsonb_array_elements(node->'Plans') child)
+ SELECT label,depth,node->>'Node Type',coalesce(node->>'Relation Name',''),node->>'Actual Rows',node->>'Shared Hit Blocks',node->>'Shared Read Blocks'
+ FROM nodes WHERE depth<4 OR node->>'Relation Name'='browse_order' ORDER BY label,depth`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for plans.Next() {
+		v, err := plans.Values()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("wide plan [version depth node relation rows hit read] %v", v)
+	}
+	if err := plans.Err(); err != nil {
+		t.Fatal(err)
 	}
 	rows, err := tx.Query(ctx, "SELECT version,label,ms::float8,blocks,probes FROM measurements ORDER BY version,seq")
 	if err != nil {
@@ -146,7 +168,7 @@ func TestBrowseSpeed(t *testing.T) {
 				t.Errorf("056 %s only exercised %d jobs_pkey probes, want >= %d", label, probes, want)
 			}
 		}
-		if version == "057" && blocks > 60000 {
+		if (version == "057" || version == "059") && blocks > 60000 {
 			t.Errorf("%s exceeded 60000 buffers", label)
 		}
 	}
@@ -171,7 +193,11 @@ func speedScripts(t *testing.T) (string, string) {
 func TestBrowseSpeedRollback(t *testing.T) {
 	s := testStore(t)
 	up, down := speedScripts(t)
+	addIndex, removeIndex := companyIndexScripts(t)
 	vectorBoard(t, s, 4)
+	rollbackWide(t, s)
+	cutoverExec(t, s, removeIndex)
+	defer cutoverExec(t, s, addIndex)
 	exec := func(sql string) { cutoverExec(t, s, sql) }
 	check := func(sql string) { requireWriterState(t, s, sql) }
 	exec(`UPDATE jobs.jobs SET title='same',description='body',description_hash=sha256('body'::bytea),

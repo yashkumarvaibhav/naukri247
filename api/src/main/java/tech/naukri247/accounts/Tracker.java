@@ -54,7 +54,10 @@ final class Tracker {
           + " AND entry.user_id=?";
   private static final String SUMMARY =
       """
-      SELECT entry.id, CAST(entry.job_id AS text) AS "jobId", status, title, company, location,
+      SELECT entry.id, CAST(entry.job_id AS text) AS "jobId", status, title, company,
+             COALESCE(NULLIF(entry.location,''),
+               (SELECT COALESCE(NULLIF(array_to_string(j.locations, ', '), ''),j.place_line)
+                FROM jobs.published_jobs j WHERE j.id=entry.job_id LIMIT 1),'') AS location,
              to_char(COALESCE(entry.applied_on, applied.recorded_on), 'YYYY-MM-DD') AS "appliedOn",
              next_step AS "nextStep", to_char(next_step_on, 'YYYY-MM-DD') AS "nextStepOn",
              to_char(closure.closed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "closedOn",
@@ -422,13 +425,16 @@ final class Tracker {
     UUID id = UUID.randomUUID();
     var postings =
         jobs.read.query(
-            "SELECT title,company,locations,apply_url,description FROM jobs.published_jobs WHERE"
-                + " id=?",
+            "SELECT title,company,locations,place_line,apply_url,description FROM"
+                + " jobs.published_jobs WHERE id=?",
             (rs, i) ->
                 new Snapshot(
                     Jobs.clip(rs.getString("title"), 300, "Untitled role"),
                     Jobs.clip(rs.getString("company"), 200, "Company not stated"),
-                    Jobs.clip(String.join(", ", Jobs.locations(rs.getArray("locations"))), 480, ""),
+                    Jobs.clip(
+                        String.join(", ", Jobs.locations(rs.getArray("locations"))),
+                        480,
+                        Objects.toString(rs.getString("place_line"), "")),
                     Objects.toString(httpLink(rs.getString("apply_url")), ""),
                     Jobs.clip(Jobs.description(rs.getBytes("description")).value(), 1000, "")),
             job);

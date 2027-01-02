@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/htmltext"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
@@ -105,7 +106,7 @@ func radancyPage(b platform.Board, data []byte, pageNo int) (page, int, error) {
 		if p.Title == "" {
 			return page{}, 0, errInvalid
 		}
-		sign(&p, "")
+		sign(&p, radancyDateRule(b.Token))
 		pg.rows = append(pg.rows, p)
 	}
 	if pg.total > 0 && len(pg.rows) == 0 {
@@ -185,6 +186,39 @@ func radancyValues[T any](raw json.RawMessage) ([]T, error) {
 	return []T{v}, nil
 }
 
+// Only these boards have verified US labels that can disagree with datePosted.
+// Change their list signatures once so unchanged cards get a fresh detail read.
+func radancyDateRule(host string) string {
+	switch host {
+	case "careers.synopsys.com", "careers.unitedhealthgroup.com", "careers.cargill.com":
+		return "radancy-job-date-v1"
+	}
+	return ""
+}
+
+var radancyPosted = regexp.MustCompile(`(?i)^Date posted:? ([0-9]{2}/[0-9]{2}/[0-9]{4})$`)
+
+// Desktop and mobile copies must agree. This is a calendar day, even when
+// the schema contains a clock or the next day's index date.
+func radancyShownDay(doc *html.Node) string {
+	var day string
+	for n := range doc.Descendants() {
+		if n.Type != html.ElementNode || n.Data != "span" || attr(n, "class") != "job-date job-info" {
+			continue
+		}
+		m := radancyPosted.FindStringSubmatch(text(n))
+		if m == nil {
+			continue
+		}
+		t, err := time.Parse("01/02/2006", m[1])
+		if err != nil || platform.Publication(t) == nil || day != "" && day != t.Format(time.DateOnly) {
+			return ""
+		}
+		day = t.Format(time.DateOnly)
+	}
+	return day
+}
+
 func radancyDetail(b platform.Board, p *platform.Posting, read request) error {
 	if radancyID(b, p.ApplyURL) != p.SourceJobID {
 		return errInvalid
@@ -232,8 +266,16 @@ func radancyDetail(b platform.Board, p *platform.Posting, read request) error {
 	p.Title = job.Title
 	p.RequisitionID = id.Value
 	p.Employment = strings.Join(employment, " ")
-	p.OfferDate("radancy.datePosted", job.DatePosted)
-	job.ApplyDates(p)
+	var shown string
+	if radancyDateRule(b.Token) != "" {
+		shown = radancyShownDay(doc)
+	}
+	if shown != "" {
+		p.OfferDate("radancy.jobDate", shown)
+	} else {
+		p.OfferDate("radancy.datePosted", job.DatePosted)
+		job.ApplyDates(p)
+	}
 	p.DescriptionHTML = job.Description
 	p.DescriptionPlain = htmltext.ToText(job.Description)
 	p.Locations = nil

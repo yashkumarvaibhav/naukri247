@@ -184,6 +184,38 @@ test("the owner dashboard fits both themes at the project width", async ({ page,
         await page.screenshot({ path: info.outputPath(`admin-dashboard-${theme}-${info.project.name}-${freshness}.png`), fullPage: true, animations: "disabled" });
       }
     }
+    const lock = page.getByRole("button", { name: "Lock now", exact: true });
+    const sessionPath = "/api/admin/session";
+    for (const failure of ["415", "204", "network"]) {
+      await test.step("Lock now keeps admin open on " + failure + " failure", async () => {
+        await page.route(sessionPath, route => failure === "415"
+          ? route.fulfill({ status: 415, json: { code: "json_required" } })
+          : failure === "204" ? route.fulfill({ status: 204 }) : route.abort(), { times: 1 });
+        await lock.click();
+        await expect(page.locator("[data-lock-error]")).toHaveText("Admin mode is still open. Try again, or sign out.");
+        await expect(page.locator("[data-lock-error]")).toBeVisible();
+        await expect(lock).toBeEnabled();
+        await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
+        await page.reload();
+      });
+    }
+    await test.step("Lock now revokes the unlocked session on the server", async () => {
+      const original = (await page.context().cookies()).filter(cookie => cookie.name === "__Host-n247_admin");
+      expect(original).toHaveLength(1);
+      const mode = async () => (await (await page.request.get(sessionPath)).json()).mode;
+      expect(await mode()).toBe("open");
+      const [answer] = await Promise.all([
+        page.waitForResponse(response => response.request().method() === "DELETE"
+          && new URL(response.url()).pathname === sessionPath),
+        lock.click(),
+      ]);
+      expect(answer.request().headers()["content-type"]).toBe("application/json");
+      expect(answer.status()).toBe(200);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Unlock admin mode");
+      // Replay the original cookie to distinguish revocation from browser-only deletion.
+      await page.context().addCookies(original);
+      expect(await mode()).toBe("locked");
+    });
   } finally {
     await clearDashboardFixture(request);
     await isolateFixtures(request);

@@ -12,7 +12,7 @@ import (
 )
 
 // Version advances whenever the persisted closing date, experience or skill rules change.
-const Version = 9
+const Version = 10
 
 // Coverage contains the facts that can be refreshed from the stored JD.
 // API-only facts such as compensation and workplace are outside this set.
@@ -74,13 +74,16 @@ func extractExperience(title, text, jobType, structured string, secs jd.Sections
 	r := Coverage{ExpSource: "rules"}
 	r.Exp, r.requirements = parse.ReadExperience(title, text)
 	if e, ok := parse.StructuredExperience(structured); ok {
-		r.Exp, r.ExpSource, r.structuredExp = e, "api", strings.TrimSpace(structured)
-		if months, known := e.MinimumMonths(); known {
-			r.Exp.HasTwoYearMinimum = months >= 24
+		r.structuredExp = strings.TrimSpace(structured)
+		if !parse.PreferJobText(title, text, e, r.Exp, r.requirements) {
+			r.Exp, r.ExpSource = e, "api"
+			if months, known := e.MinimumMonths(); known {
+				r.Exp.HasTwoYearMinimum = months >= 24
+			}
+			// A qualitative API field uses the same bucket as an explicit JD cue.
+			r.EarlyCareerCue = parse.StructuredExperienceCue(r.structuredExp)
+			r.requirements = parse.StructuredRequirements(r.structuredExp, e, r.requirements)
 		}
-		// A qualitative API field uses the same bucket as an explicit JD cue.
-		r.EarlyCareerCue = parse.StructuredExperienceCue(r.structuredExp)
-		r.requirements = parse.StructuredRequirements(r.structuredExp, e, r.requirements)
 	} else if r.Exp.Selected == "title" && !r.Exp.DescBound.Present {
 		r.ExpSource = "title"
 	}
@@ -321,6 +324,9 @@ func (r Coverage) details() Details {
 		d.EmployerEarlyCareerCue = &strFact{Value: r.EarlyCareerCue, Source: r.ExpSource, Confidence: "high"}
 	}
 	if r.structuredExp != "" {
+		if r.ExpSource == "rules" {
+			d.ExperienceOverride = &strFact{Value: "text over site field", Source: "rules", Confidence: "high"}
+		}
 		d.StructuredExperience = &strFact{Value: r.structuredExp, Source: "api", Confidence: "high"}
 	}
 	if r.Exp.TitleBound.Present {
@@ -372,7 +378,7 @@ func (r Coverage) CoverageDetails(previous []byte) ([]byte, error) {
 
 var coverageKeys = []string{
 	"seniority", "exp_min", "exp_max", "exp_months_min", "exp_months_max",
-	"employer_numeric_experience", "employer_early_career_cue", "experience_provenance", "experience_requirements", "suggested_experience", "fresher_friendly", "fresher_friendly_reason",
+	"employer_numeric_experience", "employer_early_career_cue", "experience_override", "experience_provenance", "experience_requirements", "suggested_experience", "fresher_friendly", "fresher_friendly_reason",
 	"skills_required", "skills_preferred", "skills_duties", "skill_years",
 }
 

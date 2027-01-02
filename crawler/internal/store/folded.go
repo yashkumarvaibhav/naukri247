@@ -46,10 +46,18 @@ type storedEntry struct {
 	first                  time.Time
 }
 
-const entrySQL = `SELECT j.company_id,c.name,j.id,j.title,j.apply_url,s.board_id,s.source_job_id,
+const entryBaseSQL = `SELECT j.company_id,c.name,j.id,j.title,j.apply_url,s.board_id,s.source_job_id,
  COALESCE(s.source_title,''),s.requisition_id,s.apply_url,s.apply_url_norm,COALESCE(s.source_locations,CASE WHEN j.details->>'city_source' IN ('text','title') THEN '{}'::text[] ELSE j.locations END),
  s.source_posted_at,coalesce(s.date_fact,ls.fact),s.first_seen_at,s.missed_runs>0
- FROM jobs.jobs j JOIN jobs.companies c ON c.id=j.company_id JOIN jobs.job_sources s ON s.job_id=j.id ` + legacySourceJoin
+ FROM jobs.jobs j JOIN jobs.companies c ON c.id=j.company_id `
+
+const entrySQL = entryBaseSQL + `JOIN jobs.job_sources s ON s.job_id=j.id ` + legacySourceJoin
+
+// Keep every sibling but bind the source lookup to each employer job.
+// OFFSET 0 prevents flattening into a full source scan for large employers.
+const catalogSQL = entryBaseSQL + `
+ CROSS JOIN LATERAL (SELECT * FROM jobs.job_sources WHERE job_id=j.id OFFSET 0) s ` + legacySourceJoin + `
+ WHERE j.company_id=$1 ORDER BY j.id,s.first_seen_at,s.id`
 
 func readEntry(rows pgx.Rows) (int64, string, storedEntry, error) {
 	var e storedEntry
@@ -130,7 +138,7 @@ func (c *catalog) add(a identity) {
 }
 
 func loadCatalog(ctx context.Context, tx pgx.Tx, in ApplyInput) (*catalog, error) {
-	rows, err := tx.Query(ctx, entrySQL+" WHERE j.company_id=$1 ORDER BY j.id,s.first_seen_at,s.id", in.CompanyID)
+	rows, err := tx.Query(ctx, catalogSQL, in.CompanyID)
 	if err != nil {
 		return nil, err
 	}

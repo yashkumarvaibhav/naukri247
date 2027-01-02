@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/careerpage"
@@ -137,7 +138,7 @@ func TestMarksCache(t *testing.T) {
 					if len(a.Postings) != 0 || initial != "reserved" && len(a.ScopeUpdates) != 1 {
 						t.Fatal("private posting remained visible")
 					}
-					m.rules = "13"
+					m.rules = filter.RulesVersion
 					m.etag = a.ETag
 					if site == "page" || site == "json" || site == "zoho" {
 						if a := run("failure", true); len(a.Postings) != 0 {
@@ -155,7 +156,7 @@ func TestMarksCache(t *testing.T) {
 						t.Fatal("did not reopen")
 					}
 				}
-				m.rules = "13"
+				m.rules = filter.RulesVersion
 				m.etag = ""
 				run("", false)
 			})
@@ -170,7 +171,7 @@ func (h *sourceHistory) afterMarksRun(in store.ApplyInput) {
 		h.excluded[key] = true
 	}
 	if !in.Truncated {
-		h.rules = "13"
+		h.rules = filter.RulesVersion
 	}
 }
 
@@ -274,7 +275,7 @@ func TestLinkedUpgradeAcrossPartialLists(t *testing.T) {
 func TestResolvedRetryOnPartialBoard(t *testing.T) {
 	b := seed.Board{Company: "Lilac", Platform: platform.SuccessFactors, Domain: "lilac.example"}
 	a := &fakeApply{}
-	h := sourceHistory{rules: "13", sources: map[string]store.SourceInfo{"0": {Stored: true, ListSignature: "sig0"}}, excluded: map[string]bool{retryPrefix + "0": true, "sig1": true, "sig2": true}}
+	h := sourceHistory{rules: filter.RulesVersion, sources: map[string]store.SourceInfo{"0": {Stored: true, ListSignature: "sig0"}}, excluded: map[string]bool{retryPrefix + "0": true, "sig1": true, "sig2": true}}
 	for pass := range 2 {
 		f := &placeBudgetFixture{}
 		f.partial = true

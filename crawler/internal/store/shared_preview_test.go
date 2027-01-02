@@ -114,11 +114,13 @@ func runSharedStudy(t *testing.T, study sharedStudy) {
 		var state string
 		err := db.QueryRow(ctx, `SELECT jsonb_build_array(
 			(SELECT jsonb_agg(b ORDER BY id) FROM jobs.boards b),
-			(SELECT jsonb_agg(to_jsonb(j)-'date_fact' ORDER BY id) FROM jobs.jobs j),
+			(SELECT jsonb_agg(CASE WHEN to_jsonb(j)->>'place_line' IS NULL AND to_jsonb(j)->>'wide_city' IS NULL
+                THEN to_jsonb(j)-'date_fact'-'place_line'-'wide_city' ELSE to_jsonb(j)-'date_fact' END ORDER BY id) FROM jobs.jobs j),
 			(SELECT jsonb_agg(to_jsonb(s)-'date_fact' ORDER BY id) FROM jobs.job_sources s),
 			(SELECT jsonb_agg(q ORDER BY job_id) FROM jobs.job_search q),
 			(SELECT jsonb_agg(k ORDER BY job_id,skill_id) FROM jobs.job_skills k),
-			(SELECT jsonb_agg(p ORDER BY id) FROM jobs.published_jobs p),
+			(SELECT jsonb_agg(CASE WHEN to_jsonb(p)->>'place_line' IS NULL
+                THEN to_jsonb(p)-'place_line' ELSE to_jsonb(p) END ORDER BY id) FROM jobs.published_jobs p),
 			(SELECT jsonb_agg(m ORDER BY id) FROM jobs.published_matching_jobs m),
 			(SELECT jsonb_agg(r ORDER BY id) FROM jobs.published_ready_matching_jobs r))::text`).Scan(&state)
 		if err != nil {

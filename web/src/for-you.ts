@@ -65,6 +65,7 @@ interface RankedCard {
   company: string;
   domains: string[];
   locations: string[];
+  placeLine?: string;
   experienceMin: number | null;
   experienceMax: number | null;
   jobType: JobType;
@@ -263,7 +264,7 @@ function forYouClient(
     const link = element("a", "card");
     // The panel navigator reads the original relative href, including its list return context.
     link.setAttribute("href", workspace.jobHref(job.slug));
-    const locations = strings(job.locations, 20).join(", ") || missingLocation;
+    const locations = strings(job.locations, 20).join(", ") || job.placeLine || missingLocation;
     const experience = years(job.experienceMin, job.experienceMax, "year");
     link.dataset.location = locations;
     link.dataset.years = experience;
@@ -277,7 +278,7 @@ function forYouClient(
     const posted = dateParts({ publication: job.publication, postedAt: job.postedAt ?? null }, validateDate, validTime, elapsed);
     const suggestion = job.reasons?.experience?.startsWith("Naukri24x7 suggested") ? job.reasons.experience : "";
     const hasEmployerYears = job.experienceMin !== null || job.experienceMax !== null;
-    const metadata = [locations, mode, hasEmployerYears ? experience : ""].filter(Boolean).join(" · ");
+    const metadata = [locations, locations.startsWith(mode) ? "" : mode, hasEmployerYears ? experience : ""].filter(Boolean).join(" · ");
     const line = element("p", "meta", metadata + " · ");
     appendDate(line, posted);
     append(link, headline, line);

@@ -8,4 +8,5 @@ package filter
 // description formatting.
 // Version 13 refreshes the posting day from a clear label in job text,
 // Freshteam links and the city from the NTT DATA invitation.
-const RulesVersion = "13"
+// Version 14 rereads labelled career panels and inactive lists.
+const RulesVersion = "14"

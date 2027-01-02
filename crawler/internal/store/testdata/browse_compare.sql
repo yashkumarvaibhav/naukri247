@@ -101,7 +101,7 @@ $visible$;
 $families$;
   -- Materialize the actual card and evidence columns so planning cannot prune the lookups.
   -- Pack only this window for equality. The empty-page counts row is retained.
-  page_sql constant text := $page$
+  page_sql text := $page$
 , page AS MATERIALIZED (
   SELECT id,publication_order FROM matches
   WHERE id NOT IN (SELECT id FROM omitted)
@@ -112,7 +112,7 @@ FROM (SELECT count(*) AS total,(SELECT count(*) FROM omitted) AS excluded FROM m
 LEFT JOIN (
   page LEFT JOIN families ON members[1]=page.id
   CROSS JOIN LATERAL (
-    SELECT title,company,domains,locations,experience_min,experience_max,job_type,
+    SELECT title,company,domains,locations,place_line,experience_min,experience_max,job_type,
            fresher_friendly,fresher_reason,last_checked_at,fresher_tier
     FROM jobs.published_jobs WHERE id=page.id LIMIT 1
   ) job
@@ -184,6 +184,11 @@ SELECT ARRAY(SELECT id FROM matches WHERE id NOT IN (SELECT id FROM omitted)
              ORDER BY publication_order DESC,id DESC)
 $all$;
 BEGIN
+  -- Keep the same JSON shape on the pre-059 readers. The third pass
+  -- measures the actual place_line and both wide projection plans.
+  IF installed IN ('056','057') THEN
+    page_sql := replace(page_sql,',place_line,',',NULL::text AS place_line,');
+  END IF;
   IF (SELECT count(*) FROM pg_attribute
       WHERE attrelid=to_regclass('jobs.published_openings')
         AND attname IN ('members','group_id') AND NOT attisdropped
@@ -252,6 +257,18 @@ BEGIN
       fast || replace(replace(page_sql,'@REGROUP@',
       ',(SELECT live_regroup FROM jobs.published_browse_status) AS live_regroup'),
       '@GUARD@',' WHERE (SELECT complete FROM jobs.published_browse_status)')) INTO plan;
+    IF installed='059' AND item.label='none' THEN
+      CREATE TEMP TABLE wide_plans(label text, doc jsonb) ON COMMIT DROP;
+      INSERT INTO wide_plans VALUES ('after',plan);
+      DECLARE old_plan jsonb;
+      BEGIN
+    EXECUTE 'EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) ' || format(pack_sql,
+      fast || replace(replace(replace(page_sql,',place_line',''),'@REGROUP@',
+      ',(SELECT live_regroup FROM jobs.published_browse_status) AS live_regroup'),
+      '@GUARD@',' WHERE (SELECT complete FROM jobs.published_browse_status)')) INTO old_plan;
+        INSERT INTO wide_plans VALUES ('before',old_plan);
+      END;
+    END IF;
     INSERT INTO measurements SELECT installed,n,item.label,round(fast_ms,2),
         (plan->0->'Plan'->>'Shared Hit Blocks')::bigint+(plan->0->'Plan'->>'Shared Read Blocks')::bigint,
         (SELECT coalesce(sum((node->>'Actual Loops')::bigint),0)
@@ -268,7 +285,7 @@ BEGIN
                                       - (prepared_page->0->>'excluded')::bigint;
       IF installed='056' THEN
         INSERT INTO oracle VALUES(item.label,reference_page,reference_all);
-      ELSIF installed<>'057' OR NOT EXISTS (
+      ELSIF installed NOT IN ('057','059') OR NOT EXISTS (
         SELECT FROM oracle WHERE label=item.label AND card=reference_page AND ids=reference_all
       ) THEN
         RAISE EXCEPTION 'Ordinary answer changed for %',item.label;

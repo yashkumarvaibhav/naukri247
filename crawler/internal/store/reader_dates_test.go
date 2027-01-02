@@ -79,3 +79,27 @@ func TestReaderStoredDates(t *testing.T) {
 		})
 	}
 }
+
+func TestRadancyRereadCorrectsOnlyEarlier(t *testing.T) {
+	st := testStore(t)
+	in := quillBoard(t, st, platform.Radancy)
+	job := quillJob(1, "Software Engineer")
+	for _, tc := range []struct{ source, day, want string }{
+		{"datePosted", "2024-12-16", "2024-12-16"},
+		{"radancy.jobDate", "2024-12-15", "2024-12-15"},
+		{"radancy.jobDate", "2024-12-17", "2024-12-15"},
+	} {
+		job.PostedAt = platform.PublicationTime(tc.day)
+		job.DateFact = &platform.DateFact{Kind: "posted", Source: tc.source, Date: tc.day, Precision: "day"}
+		applyQuill(t, st, in, job)
+		var correct bool
+		err := st.pool.QueryRow(t.Context(), `
+			SELECT j.posted_at=$1::timestamptz AND s.source_posted_at=j.posted_at
+			       AND j.date_fact->>'date'=$2 AND s.date_fact->>'date'=$2 AND q.posted_on=$2::text::date
+			FROM jobs.job_sources s JOIN jobs.jobs j ON j.id=s.job_id JOIN jobs.job_search q ON q.job_id=j.id
+			WHERE s.board_id=$3 AND s.source_job_id='1'`, platform.PublicationTime(tc.want), tc.want, in.BoardID).Scan(&correct)
+		if err != nil || !correct {
+			t.Fatal(tc, err, correct)
+		}
+	}
+}

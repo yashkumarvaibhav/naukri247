@@ -75,6 +75,7 @@ type Details struct {
 	ExpMonthsMin              *intFact              `json:"exp_months_min,omitempty"`
 	ExpMonthsMax              *intFact              `json:"exp_months_max,omitempty"`
 	StructuredExperience      *strFact              `json:"structured_experience,omitempty"`
+	ExperienceOverride        *strFact              `json:"experience_override,omitempty"`
 	ExperienceProvenance      *experienceProvenance `json:"experience_provenance,omitempty"`
 	SuggestedExperience       *SuggestedExperience  `json:"suggested_experience,omitempty"`
 	EducationLevel            *strFact              `json:"education_level,omitempty"`

@@ -66,6 +66,8 @@ var displayCities = []struct {
 	{"maheshwaram", "Maheshwaram", "telangana"},
 	{"raigarh", "Raigarh", "chhattisgarh"},
 	{"shirwal", "Shirwal", "maharashtra"},
+	{"ernakulam", "Ernakulam", "kerala"},
+	{"ratnagiri", "Ratnagiri", ""},
 	{"sulthan bathery", "Sulthan Bathery", ""},
 	{"koraput", "Koraput", ""},
 	{"samastipur", "Samastipur", ""},
@@ -125,6 +127,7 @@ var displayCities = []struct {
 }
 
 var stateCodes = map[string]string{
+	"kerala":  "kl",
 	"gujarat": "gj", "telangana": "tg", "punjab": "pb", "maharashtra": "mh",
 	"tamil nadu": "tn", "west bengal": "wb", "chhattisgarh": "cg", "haryana": "hr",
 	"rajasthan": "rj", "assam": "as", "andhra pradesh": "ap", "jharkhand": "jh", "odisha": "od",

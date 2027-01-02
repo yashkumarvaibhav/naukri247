@@ -25,6 +25,7 @@ export interface PreviewJob {
   postedAt: string | null;
   publication?: import("./publication.ts").Publication;
   locations: string[];
+  placeLine?: string;
   experienceMin: number | null;
   experienceMax: number | null;
   lastCheckedAt?: string;

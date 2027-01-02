@@ -48,6 +48,8 @@ test("a failed jobs read after a valid session shows the saved list with updated
     await expect(page.locator("#job-panel .publication-date")).toHaveText(value);
     await expect(page.locator("#job-panel .job-facts")).not.toContainText("(approximate)");
   }
+  await page.goto("/jobs/9007?layout=job");
+  await expect(page.locator("#job-panel [data-job-location]")).toHaveText("Remote, India");
   await page.goto("/jobs?q=Outage+CI+Current");
   await expect(page.locator(".cards")).toContainText("Outage CI Current Private Row");
   await expect(page.locator(".cards")).toContainText("Bengaluru Unicode Fixture");
