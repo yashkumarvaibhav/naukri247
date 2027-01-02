@@ -203,3 +203,61 @@ test("profile links: default rows, label picker, host suggestion, custom label, 
   for(let i=0;i<5;i++)await add.click();
   await expect(page.locator(".profile-link")).toHaveCount(10);await expect(add).toBeDisabled();await expect(page.getByText("Up to 10 links.",{exact:true})).toBeVisible();
 });
+
+test("welcome file picker cancels, retries and opens an unsaved review with the original file",async({page,request},info)=>{
+  await isolatedSession(page,request,"welcome-"+info.project.name,false);
+  let reads=0,acks=0;
+  page.on("request",req=>{
+    if(req.method()!=="POST")return;
+    if(req.url().endsWith("/api/profile/resume"))reads++;
+    if(req.url().endsWith("/api/account/profile-prompt"))acks++;
+  });
+  await page.goto("/accounts/welcome");
+  const upload=page.getByRole("button",{name:"Upload résumé",exact:true});
+  const pending=async()=> (await (await page.request.get("/api/auth/me")).json()).profilePrompt;
+  async function choose(key?:string){
+    const chooser=page.waitForEvent("filechooser");
+    if(key)await upload.press(key);else await upload.click();
+    return chooser;
+  }
+  await expect(upload).toBeVisible();
+  await capture(page,info,"welcome-normal");
+  const initial=page.url();
+  await (await choose()).setFiles([]);
+  await expect(upload).toBeEnabled();
+  expect(page.url()).toBe(initial);
+  expect(await pending()).toBe(true);
+  await expect(page.locator(".account-message")).toHaveCount(0);
+  await (await choose("Enter")).setFiles({name:"large.pdf",mimeType:"application/pdf",buffer:Buffer.alloc(2097153)});
+  await expect(page.locator(".account-message")).toContainText("over 2 MB");
+  expect(reads).toBe(0);
+  const sample="fixtures/resumes/synthetic.pdf";
+  await page.route("**/api/profile/resume",route=>route.fulfill({status:503,json:{code:"resume_busy"}}),{times:1});
+  await (await choose("Space")).setFiles(sample);
+  await expect(page.locator(".account-message")).toContainText("reading other resumes");
+  await expect(page.getByRole("button",{name:"Start from scratch"})).toBeEnabled();
+  await expect(page.getByRole("button",{name:"Skip for now"})).toBeEnabled();
+  expect(page.url()).toBe(initial);
+  expect(acks).toBe(0);
+  expect(await pending()).toBe(true);
+  await capture(page,info,"welcome-error");
+  let release!:()=>void;
+  const gate=new Promise<void>(resolve=>{release=resolve;});
+  await page.route("**/api/profile/resume",async route=>{await gate;await route.continue();},{times:1});
+  await (await choose()).setFiles(sample);
+  try{
+    await expect(page.locator(".brand-wait:visible").getByRole("status")).toHaveText("READING YOUR RESUME");
+    expect(acks).toBe(0);
+    await capture(page,info,"welcome-reading");
+  }finally{release();}
+  await expect(page).toHaveURL(/\/profile\?edit=1$/);
+  await expect(page.getByRole("heading",{name:"Review your resume draft"})).toBeVisible();
+  await expect(page.getByLabel("Full name",{exact:true})).toHaveValue("Synthetic Candidate");
+  expect(acks).toBe(1);
+  expect(await pending()).toBe(false);
+  expect((await (await page.request.get("/api/profile")).json()).version).toBe(0);
+  await capture(page,info,"welcome-review");
+  await page.getByLabel("Keep a private copy of my resume").check();
+  await page.getByRole("button",{name:"Looks good — save profile",exact:true}).click();
+  await expect(page.getByText("Profile saved and private resume copy kept.",{exact:true})).toBeVisible();
+});

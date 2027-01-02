@@ -135,23 +135,8 @@ export function formatDay(value: unknown): string {
   return m && name ? Number(m[3]) + " " + name + " " + m[1] : value.trim();
 }
 
-const helpers = { resumeReviewSummary, profileCompletion, safeHttpUrl, suggestLinkLabel, cleanLinks, withDefaultLinks, formatPeriod, formatDay };
-type Helpers = typeof helpers;
-
-function profileClient(schema: Record<string, Field[]>, sections: [string, string][], linkLabels: string[], frame: string, viewFrame: string, h: Helpers): void {
-  type Row=Record<string, any>;
-  let root:HTMLElement|null=document.getElementById("profile-editor");
-  let surface:"page"|"panel"="page",screen:"saved"|"editor"="saved",directEdit=false,returnToSaved=false,copiesLoaded=false;
-  let savedProfile:Row|null=null,panelHost:HTMLElement|null=null,opener:HTMLElement|null=null,panelScroll=0,scrollMarked=false;
-  const workspace=document.querySelector<HTMLElement>(".jobs-shell:not([data-panel-standalone])");
-  let savedBody:HTMLElement|null=null, editorDialog:HTMLDialogElement|null=null, editorTrigger:HTMLElement|null=null;
-  let editorLabel="", sectionOnly=false, newEntry=false;
-  const RECHECK_MS=60000;
-  let draft: Row | null=null, version=0, csrf="", sessionId="", busy=false, reading=false, dirty=false, conflicted=false, active="basics", generation=0;
-  let lastCheck=0, checking=false, offline=false, firstLoad=true, view="edit", stats: Row | null=null, livePending=0;
-  let resumeFile:File|null=null, imported:Row|null=null, original:Row|null=null, importMessage="", importError="", storageEnabled=false, keepCopy=false, copies:Row[]=[], copyVersion=0, originalDirty=false, copyNote="";
-  const choices:Record<string,string>={};
-  const autoLabel=new WeakSet<object>(), otherLabel=new WeakSet<object>();
+// Serialized with the editor so both entry points use the same limits, request and messages.
+export function resumeReader() {
   const resumeMessages:Record<string,string>={
     resume_wrong_type:"We can read PDF or Word (.docx) files. Please upload one of those, or fill your profile by hand.",
     resume_too_large:"That file is over 2 MB. Try exporting a smaller PDF, or fill your profile by hand.",
@@ -166,6 +151,41 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
     resume_copy_limit:"You have five private copies. Delete a copy before keeping another.",
     resume_storage_unavailable:"Your profile was saved, but we couldn't confirm the private copy. Check your copies before retrying.",
   };
+  function resumeError(code:string,status:number):string{return resumeMessages[code]||(status===413?resumeMessages.resume_too_large!:"We couldn't read the resume right now. Try again, or fill your profile by hand.");}
+  async function read(file:File,csrf:string,waiting:()=>void) {
+    if(file.size>2097152)return {error:resumeMessages.resume_too_large!,status:413};
+    waiting();
+    const stopWaiting=window.naukri247Wait?.("READING YOUR RESUME");
+    try {
+      const response=await fetch("/api/profile/resume",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/octet-stream","X-CSRF-Token":csrf},body:file});
+      const data=await response.json().catch(()=>null) as Record<string,any>|null;
+      if(!response.ok||!data?.profile||typeof data.profile!=="object"||Array.isArray(data.profile))
+        return {error:resumeError(data?.code,response.status),status:response.status};
+      return {data,status:response.status};
+    } catch {return {error:resumeError("",503),status:503};}
+    finally {stopWaiting?.();}
+  }
+  return {read,resumeError};
+}
+
+const helpers = { resumeReader, resumeReviewSummary, profileCompletion, safeHttpUrl, suggestLinkLabel, cleanLinks, withDefaultLinks, formatPeriod, formatDay };
+type Helpers = typeof helpers;
+
+function profileClient(schema: Record<string, Field[]>, sections: [string, string][], linkLabels: string[], frame: string, viewFrame: string, h: Helpers) {
+  const {read,resumeError}=h.resumeReader();
+  type Row=Record<string, any>;
+  let root:HTMLElement|null=document.getElementById("profile-editor");
+  let surface:"page"|"panel"="page",screen:"saved"|"editor"="saved",directEdit=false,returnToSaved=false,copiesLoaded=false;
+  let savedProfile:Row|null=null,panelHost:HTMLElement|null=null,opener:HTMLElement|null=null,panelScroll=0,scrollMarked=false;
+  const workspace=document.querySelector<HTMLElement>(".jobs-shell:not([data-panel-standalone])");
+  let savedBody:HTMLElement|null=null, editorDialog:HTMLDialogElement|null=null, editorTrigger:HTMLElement|null=null;
+  let editorLabel="", sectionOnly=false, newEntry=false;
+  const RECHECK_MS=60000;
+  let draft: Row | null=null, version=0, csrf="", sessionId="", busy=false, reading=false, dirty=false, conflicted=false, active="basics", generation=0;
+  let lastCheck=0, checking=false, offline=false, firstLoad=true, view="edit", stats: Row | null=null, livePending=0;
+  let resumeFile:File|null=null, imported:Row|null=null, original:Row|null=null, importMessage="", importError="", storageEnabled=false, keepCopy=false, copies:Row[]=[], copyVersion=0, originalDirty=false, copyNote="";
+  const choices:Record<string,string>={};
+  const autoLabel=new WeakSet<object>(), otherLabel=new WeakSet<object>();
   function clearImport():void{resumeFile=null;imported=null;original=null;keepCopy=false;copyVersion=0;importMessage="";importError="";}
   let catalog: {skills:{Name:string;Category:string;Aliases:string[]|null}[];roles:{id:string;name:string;domains:string[]}[]}={skills:[],roles:[]}, catalogReady=false;
   const groups="languages:Languages|frameworks:Frameworks / libraries|databases:Databases|cloud_devops:Cloud / DevOps|ml_ai:ML / AI|tools:Tools|concepts:Concepts|electronics:Electronics|certifications:Certifications|other:Other";
@@ -323,17 +343,18 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
   }
 
   // ---- Resume import ----
-  function resumeError(code:string,status:number):string{return resumeMessages[code]||(status===413?resumeMessages.resume_too_large!:"We couldn't read the resume right now. Try again, or fill your profile by hand.");}
   function toTop():void{if(surface==="panel"&&root)root.scrollTop=0;else window.scrollTo({top:0,left:0,behavior:"instant"});}
   async function readResume(file:File):Promise<void>{
-    if(busy||!draft)return;keepCopy=false;importError="";copyNote="";if(file.size>2097152){importError=resumeMessages.resume_too_large!;render();toTop();return;}
-    busy=true;reading=true;render();toTop();const turn=generation;let response:Response;
-    const stopWaiting=window.naukri247Wait?.("READING YOUR RESUME");
-    try{response=await fetch("/api/profile/resume",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/octet-stream","X-CSRF-Token":csrf},body:file});}catch{busy=false;reading=false;if(turn!==generation)return;importError=resumeError("",503);render();toTop();return;}
-    finally{stopWaiting?.();}
-    busy=false;reading=false;if(turn!==generation)return;if(response.status===401||response.status===403){ended();return;}
-    let data:Row={};try{data=await response.json() as Row;}catch{/* Bounded proxy response. */}
-    if(!response.ok||!data.profile){importError=resumeError(data.code,response.status);render();toTop();return;}
+    if(busy||!draft)return;keepCopy=false;importError="";copyNote="";
+    const turn=generation;
+    const result=await read(file,csrf,()=>{busy=true;reading=true;render();toTop();});
+    busy=false;reading=false;if(turn!==generation)return;
+    if(result.status===401||result.status===403){ended();return;}
+    if(!result.data){importError=result.error;render();toTop();return;}
+    reviewResume(file,result.data);
+  }
+  function reviewResume(file:File,data:Row):void{
+    if(!draft)return;
     original=structuredClone(draft);originalDirty=dirty;imported=data;resumeFile=file;keepCopy=false;copyVersion=0;importMessage=h.resumeReviewSummary(data.sections);
     const incoming=data.profile as Row;
     // Imported links labelled with a bare host ("github.com") get the picker label suggested from the host.
@@ -641,7 +662,7 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
     void load();
   }
   // Saved view waits only for the session and profile. The editor still starts catalog and copies with them.
-  async function load():Promise<void>{
+  async function load(welcome?:{file:File;data:Row;session:string}):Promise<void>{
     const turn=++generation;clearImport();offline=false;copyNote="";if(!root)return;root.setAttribute("aria-busy","true");const editing=screen==="editor";
     if(editing){if(!root.querySelector(".profile-shell"))root.innerHTML=frame;}else if(!root.querySelector("#profile-save-state"))root.innerHTML=viewFrame;
     const stopWaiting=surface==="page"&&firstLoad?window.naukri247Wait?.("LOADING PROFILE"):undefined;
@@ -649,6 +670,19 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
     const [boot,r,cat,stored]=await Promise.all([api("/api/auth/me"),api("/api/profile"),editing?(catalogReady?Promise.resolve({status:200,data:catalog as Row}):api("/api/profile/catalog")):Promise.resolve(null),editing?api("/api/profile/resume"):Promise.resolve(null)]).finally(()=>stopWaiting?.());
     if(turn!==generation||!root)return;
     const replies=[boot,r,...(cat?[cat]:[]),...(stored?[stored]:[])];
+    if(welcome){
+      // Keep the prompt intact until the editor is ready and the same session acknowledges it.
+      if(!welcome.session||boot.data.sessionId!==welcome.session||boot.data.onboarding||boot.data.adminOnly||
+         replies.some(x=>x.status!==200)||!r.data.profile)throw new Error("Profile unavailable");
+      const ack=await api("/api/account/profile-prompt",{},"POST");
+      if(turn!==generation||!root)return;
+      if(ack.status!==200||!ack.data.ok)throw new Error("Prompt unavailable");
+      history.replaceState(null,"","/profile?edit=1");
+      document.title="Build your profile — naukri24x7";
+      document.querySelector('.nav a[aria-current]')?.removeAttribute("aria-current");
+      document.querySelector(".account-page")!.replaceWith(root);
+      bindSurface(root);
+    }
     if(replies.some(x=>x.status===401||x.status===403)||boot.data.onboarding===true){ended();return;}
     if(boot.status!==200){error("We can't reach our servers right now. Your saved profile hasn't been replaced.");return;}
     if(r.status!==200||(cat!==null&&cat.status!==200)){error("We couldn't load your profile and catalog. Try again when connected.");return;}
@@ -656,7 +690,8 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
     if(cat&&cat.status===200){catalog=cat.data as typeof catalog;catalogReady=true;}
     if(stored&&stored.status===200){storageEnabled=!!stored.data.storageEnabled;copies=stored.data.copies||[];copiesLoaded=true;}
     savedProfile=structuredClone(r.data.profile);draft=prepare(structuredClone(r.data.profile));version=r.data.version;dirty=false;conflicted=false;stats=r.data.computed;
-    if(editing)render(r.data.computed);else renderSaved();
+    if(welcome)reviewResume(welcome.file,welcome.data);
+    else if(editing)render(r.data.computed);else renderSaved();
   }
   // Silent, throttled session check: never hides the page; scrubs only when the session ended or changed.
   async function revalidate(force=false):Promise<void>{
@@ -698,5 +733,17 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
   }
   if(root){const params=new URLSearchParams(location.search);directEdit=params.get("edit")==="1";screen=directEdit?"editor":"saved";returnToSaved=false;bindSurface(root);void load();}
   installListeners();
+  if(document.getElementById("account-panel")){
+    return async (file:File,token:string,session:string,notice:(text:string)=>void)=>{
+      const turn=generation;
+      const result=await read(file,token,()=>notice("Reading your resume…"));
+      if(turn!==generation)return;
+      if(!result.data){notice(result.error);return;}
+      csrf=token;screen="editor";directEdit=true;firstLoad=false;
+      root=node("section","",{id:"profile-editor",class:"profile-app","data-view":"edit","data-mode":"editor"});
+      try{await load({file,data:result.data,session});}
+      catch{root=null;notice("We couldn't open your profile. Try again, or fill your profile by hand.");}
+    };
+  }
 }
 export const PROFILE_SCRIPT = `(${profileClient.toString()})(${JSON.stringify(fields)},${JSON.stringify(SECTIONS)},${JSON.stringify(LINK_LABELS)},${JSON.stringify(PROFILE_FRAME).replaceAll("<", "\\u003c")},${JSON.stringify(PROFILE_VIEW_FRAME).replaceAll("<", "\\u003c")},{${Object.entries(helpers).map(([name, fn]) => name + ":" + fn.toString()).join(",")}});`;

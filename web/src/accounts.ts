@@ -1,3 +1,4 @@
+import { PROFILE_SCRIPT } from "./profile.ts";
 import { ACCOUNT_SETTINGS_SCRIPT } from "./account-settings.ts";
 import { adminGetAllowed, adminWriteAllowed, suitePublicRoute } from "./admin-suite.ts";
 
@@ -504,14 +505,28 @@ export const ACCOUNT_SCRIPT = String.raw`(function(){
  function resetStart(){clear("Reset your password","/reset-password");panel.append(el("p","We'll email a verification code. Two-step verification is also required if you enabled it."));var form=el("form");var email=input(form,"Email address","email","email","email");submit(form,"Send recovery code",async function(){var result=await api("/api/auth/reset/start",{email:email.value});if(result.ok||result.data.stage==="verify"){update(result.data);if(!result.ok)status(message(result.data));}else status(message(result.data));});panel.querySelector("h2").before(link("Back to sign in","/signin"));panel.append(form);}
  function resetPassword(){clear("Choose a new password","/reset-password/reset_password");panel.append(el("p","All existing sessions will be signed out. Then sign in using your new password."));var form=el("form");var password=input(form,"New password","password","password","new-password");password.minLength=10;var confirmation=input(form,"Confirm new password","password","confirmation","new-password");confirmation.minLength=10;submit(form,"Reset password",async function(){if(password.value!==confirmation.value){password.value="";confirmation.value="";status(message({code:"password_mismatch"}));return;}var result=await api("/api/auth/reset/finish",flowData({password:password.value,confirmation:confirmation.value}));password.value="";confirmation.value="";if(result.ok){state={};signin();status("Password reset. Sign in with your new password.");}else status(message(result.data));});panel.append(form);}
  function profile(){clear("Complete your profile for personalized job matching","/accounts/welcome");panel.append(el("p","You're signed in. Build your profile by hand, or explore jobs and come back whenever you're ready."));var badge=el("div","✓",{class:"profile-ready","aria-hidden":"true"});panel.prepend(badge);
- function choice(label,anchor,detail){var card=button("",async function(){var result=await api("/api/account/profile-prompt",{});if(result.ok)location.assign("/profile?edit=1"+anchor);else status(message(result.data));},"btn profile-choice");
+ var openReview=${PROFILE_SCRIPT}
+ var picker=el("input","",{type:"file",accept:".pdf,.docx",hidden:""});
+ panel.append(picker);
+ picker.addEventListener("change",async function(){
+  var file=picker.files[0];picker.value="";
+  if(!file)return;
+  var buttons=panel.querySelectorAll("button");
+  buttons.forEach(function(b){b.disabled=true;});
+  try{await openReview(file,csrf,state.sessionId,status);}
+  finally{buttons.forEach(function(b){b.disabled=false;});}
+ });
+ function choice(label,upload,detail){var card=button("",async function(){
+  if(upload){picker.click();return;}
+  var result=await api("/api/account/profile-prompt",{});if(result.ok)location.assign("/profile?edit=1");else status(message(result.data));
+ },"btn profile-choice");
   card.setAttribute("aria-label",label);
   var copy=el("span");copy.append(el("strong",label),el("small",detail));
-  card.append(el("span",anchor?"↑":"✎",{"aria-hidden":"true"}),copy);
+  card.append(el("span",upload?"↑":"✎",{"aria-hidden":"true"}),copy);
   panel.append(card);
  }
- choice("Upload résumé","#profile-upload","PDF or DOCX up to 2 MB. Review the details before saving.");
- choice("Start from scratch","","Add your skills, years and places by hand.");
+ choice("Upload résumé",true,"PDF or DOCX up to 2 MB. Review the details before saving.");
+ choice("Start from scratch",false,"Add your skills, years and places by hand.");
  panel.append(button("Skip for now",async function(){var result=await api("/api/account/profile-prompt",{});if(result.ok)location.assign(nextPath);else status(message(result.data));}));panel.append(link("Account settings","/accounts?view=sessions"));}
  ${ACCOUNT_SETTINGS_SCRIPT}
  function show(){if(state.authenticated){if(state.adminOnly===true){if(location.pathname==="/accounts")account();else location.assign(landingPath());return;}if(state.profilePrompt&&location.pathname!=="/accounts")profile();else account();return;}if(state.stage==="credentials")credentials();else if(state.stage==="google_username")username(true);else if(state.stage==="verify")verification();else if(state.stage==="totp")totpSetup();else if(state.stage==="recovery")recovery();else if(state.stage==="login_factor"||state.stage==="reset_factor")factor();else if(state.stage==="login_ready"){action("/api/auth/login/complete");}else if(state.stage==="reset_password")resetPassword();else if(location.pathname.startsWith("/signup"))username(false);else if(location.pathname.startsWith("/reset-password"))resetStart();else signin();}

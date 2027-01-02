@@ -598,6 +598,7 @@ jobs:
           path: |
             web/test-results/production-connected/**/resume-*.png
             web/test-results/production-connected/**/privacy-*.png
+            web/test-results/production-connected/**/profile-welcome-*.png
             web/test-results/production-connected/**/profile-01-unsaved-basics-*.png
             web/test-results/production-connected/**/profile-09-saved-student-*.png
             web/test-results/production-connected/**/profile-15-load-unavailable-*.png

@@ -591,7 +591,7 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
               if (count === null) {
                 await expect(panel.locator(".adm-crawl-count")).toHaveCount(0);
               } else {
-                await expect(panel.locator(".adm-crawl-count")).toHaveText(`${count} of 3,000 boards`);
+                await expect(panel.locator(".adm-crawl-count")).toHaveText(`${count} boards so far`);
               }
             }
             if (status?.running || status === null) {
@@ -624,7 +624,7 @@ test("AU-5 admin gallery captures every screen and state across roles, themes an
           } else {
             if (status?.running) {
               const count = status.currentBoardsDone;
-              await expect(panel.getByText(count === null ? "Running" : `Running · ${count} of 3,000 boards`, { exact: true })).toBeVisible();
+              await expect(panel.getByText(count === null ? "Running" : `Running · ${count} boards so far`, { exact: true })).toBeVisible();
             }
             if (status === null) {
               const gapPx = await panel.evaluate(() => {

@@ -883,10 +883,8 @@ function readCrawlStatus(slot: Slot | undefined) {
 
 function runningCountLabel(status: Record<string, unknown>): string | null {
   const done = numVal(status.currentBoardsDone);
-  const total = numVal(status.boardsTotal);
-  return done !== null && total !== null && total > 0 && done <= total
-    ? `${COUNTS.format(done)} of ${COUNTS.format(total)} boards`
-    : null;
+  // Active leases carry no board selection. boardsTotal counts the entire enabled catalog.
+  return done === null ? null : `${COUNTS.format(done)} boards so far`;
 }
 
 function runningLabel(status: Record<string, unknown>): string {
