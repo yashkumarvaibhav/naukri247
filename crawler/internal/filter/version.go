@@ -9,5 +9,5 @@ package filter
 // Version 13 refreshes the posting day from a clear label in job text,
 // Freshteam links and the city from the NTT DATA invitation.
 // Version 14 rereads labelled career panels and inactive lists.
-// Version 15 rereads career locations, dialog experience and short descriptions.
+// Version 15 rereads career locations, disclosure titles and dialog experience.
 const RulesVersion = "15"

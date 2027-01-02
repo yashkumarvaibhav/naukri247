@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestCareerTextVisibility(t *testing.T) {
+func TestCareerTextPreview(t *testing.T) {
 	s := testStore(t)
 	ctx := t.Context()
 	company, board, err := s.EnsureBoard(ctx, "Coral Finch", "coral.test", "careerpage", "https://coral.test/work", "", "page", "", true)
@@ -29,17 +29,16 @@ func TestCareerTextVisibility(t *testing.T) {
 		}
 	}
 	apply(99)
-	visible(0)
-	apply(100)
 	visible(1)
-	// Simulate a visible pre-upgrade row.
-	body, _ := gzipText(strings.Repeat("é", 99))
-	if _, err := s.pool.Exec(ctx, "UPDATE jobs.jobs SET description=$1", body); err != nil {
-		t.Fatal(err)
-	}
 	var out strings.Builder
 	if err := s.PreviewCareerText(ctx, &out); err != nil || !strings.Contains(out.String(), "Coral Finch,") || !strings.Contains(out.String(), ",99\n") {
 		t.Fatalf("preview %q: %v", out.String(), err)
+	}
+	visible(1)
+	apply(100)
+	out.Reset()
+	if err := s.PreviewCareerText(ctx, &out); err != nil || out.String() != "employer,job_id,title,characters\n" {
+		t.Fatalf("boundary preview %q: %v", out.String(), err)
 	}
 	visible(1)
 }

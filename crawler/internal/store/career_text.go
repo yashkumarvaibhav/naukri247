@@ -23,67 +23,7 @@ func careerCharacters(body []byte) (int, error) {
 const careerOnly = `NOT EXISTS (SELECT FROM jobs.job_sources other JOIN jobs.boards b ON b.id=other.board_id
  WHERE other.job_id=j.id AND b.platform<>'careerpage')`
 
-func syncCareerText(ctx context.Context, tx pgx.Tx, board int64, career bool) error {
-	// A second platform can independently support a formerly career-only job.
-	if !career {
-		tag, err := tx.Exec(ctx, `UPDATE jobs.publication_holds h SET active=false,released_at=now()
- WHERE h.active AND h.batch_id='automatic-career-text'
- AND EXISTS (SELECT FROM jobs.job_sources s WHERE s.job_id=h.job_id AND s.board_id=$1)`, board)
-		if err != nil || tag.RowsAffected() == 0 {
-			return err
-		}
-		_, err = bumpHoldRevision(ctx, tx)
-		return err
-	}
-	rows, err := tx.Query(ctx, `SELECT j.id,j.description,`+careerOnly+`,
- EXISTS(SELECT FROM jobs.publication_holds h WHERE h.job_id=j.id AND h.active AND h.batch_id='automatic-career-text')
- FROM jobs.jobs j WHERE j.id IN (SELECT job_id FROM jobs.job_sources WHERE board_id=$1)`, board)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	var hide, show []int64
-	for rows.Next() {
-		var id int64
-		var body []byte
-		var only, held bool
-		if err := rows.Scan(&id, &body, &only, &held); err != nil {
-			return err
-		}
-		n, err := careerCharacters(body)
-		if err != nil {
-			return err
-		}
-		short := only && n < 100
-		if short && !held {
-			hide = append(hide, id)
-		} else if !short && held {
-			show = append(show, id)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	if len(hide)+len(show) == 0 {
-		return nil
-	}
-	if len(hide) > 0 {
-		if _, err = tx.Exec(ctx, `INSERT INTO jobs.publication_holds(job_id,batch_id,reason)
- SELECT unnest($1::bigint[]),'automatic-career-text','Fewer than 100 characters of career page text'`, hide); err != nil {
-			return err
-		}
-	}
-	if len(show) > 0 {
-		if _, err = tx.Exec(ctx, `UPDATE jobs.publication_holds SET active=false,released_at=now()
- WHERE active AND batch_id='automatic-career-text' AND job_id=ANY($1)`, show); err != nil {
-			return err
-		}
-	}
-	_, err = bumpHoldRevision(ctx, tx)
-	return err
-}
-
-// PreviewCareerText works before migration 060 and reports only visible jobs.
+// PreviewCareerText reports short published career-only jobs without changing visibility.
 func (s *Store) PreviewCareerText(ctx context.Context, out io.Writer) error {
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
 	if err != nil {

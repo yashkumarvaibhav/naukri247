@@ -58,7 +58,7 @@ func checkPlaceMarkRecovery(t *testing.T, kind, label string) {
 		case "/jobs/101", "/job/Software-Engineer/101/":
 			localReads.Add(1)
 			if links {
-				fmt.Fprintf(w, `<script type="application/ld+json">{"@type":"JobPosting","title":"Software Engineer","description":"Requirements: Build Go APIs and write software. Design data models, maintain integration tests and investigate request failures. Apply now","jobLocation":{"name":%q,"address":{"addressLocality":"Austin","addressCountry":"USA"}}}</script>`, label)
+				fmt.Fprintf(w, `<script type="application/ld+json">{"@type":"JobPosting","title":"Software Engineer","description":"Requirements: Build Go APIs and write software. Apply now","jobLocation":{"name":%q,"address":{"addressLocality":"Austin","addressCountry":"USA"}}}</script>`, label)
 			} else {
 				fmt.Fprint(w, `<h1>Software Engineer</h1><span itemprop="jobLocation">France - Puteaux, Germany - Frankfurt, India - Pune, Romania - Bucharest</span><div itemprop="description">Build Go APIs and write software.</div>`)
 			}
@@ -69,7 +69,7 @@ func checkPlaceMarkRecovery(t *testing.T, kind, label string) {
 				place = "London, GB"
 			}
 			if links {
-				fmt.Fprintf(w, `<h1>Data Engineer</h1>Location: %s<br>Requirements: Design SQL data pipelines in Python. Maintain reporting tables, monitor ingestion and test data transformations. Apply now`, place)
+				fmt.Fprintf(w, `<h1>Data Engineer</h1>Location: %s<br>Requirements: Design SQL data pipelines in Python. Apply now`, place)
 			} else {
 				fmt.Fprintf(w, `<h1>Data Engineer</h1><span itemprop="jobLocation">%s</span><div itemprop="description">Design SQL data pipelines in Python.</div>`, place)
 			}

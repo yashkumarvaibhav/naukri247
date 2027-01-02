@@ -13,7 +13,7 @@ import (
 // The first two UTC days below are one creation day in India. The last
 // row is just outside that day and must never supply a fifth vote.
 func bulkJobs() string {
-	const format = `{"id":"%s","title":"%s Engineer","department":"Engineering","location":"Pune","description":"Develop %s services in Python for order fulfilment. Monitor request queues, debug integration failures and maintain automated service tests.","requirements":"Experience with SQL","jobType":"Full-time","slug":"%s-engineer","benefits":"Health insurance","salaryRange":"INR 12-16 lakh","status":"ACTIVE","isActive":true,"closingDate":null,"deletedAt":null,"createdById":null,"createdAt":"%s"%s}`
+	const format = `{"id":"%s","title":"%s Engineer","department":"Engineering","location":"Pune","description":"Develop %s services in Python for order fulfilment.","requirements":"Experience with SQL","jobType":"Full-time","slug":"%s-engineer","benefits":"Health insurance","salaryRange":"INR 12-16 lakh","status":"ACTIVE","isActive":true,"closingDate":null,"deletedAt":null,"createdById":null,"createdAt":"%s"%s}`
 	var rows []string
 	for i, job := range []struct{ id, role, stamp string }{
 		{"1cf937b2-b205-43b6-a184-300d37201493", "Backend", "2024-02-01T18:30:00Z"},

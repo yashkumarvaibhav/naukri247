@@ -10,8 +10,8 @@ import (
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
 )
 
-const landingBackend = `{"id":71204,"requisitionId":"REQ-401","title":"Backend Engineer","location":"Pune","description":"Develop backend services for order fulfilment. Monitor request queues, debug integration failures and maintain automated service tests.","applyUrl":"https://quill.test/jobs","datePosted":"2024-02-01T00:00:00Z"}`
-const landingData = `{"id":71205,"requisitionId":"REQ-502","title":"Data Engineer","location":"Bengaluru","description":"Build data pipelines for the reporting team. Validate incoming records, monitor daily imports and maintain warehouse schemas.","applyUrl":"https://quill.test/jobs","createdAt":"2024-03-12T07:15:00Z"}`
+const landingBackend = `{"id":71204,"requisitionId":"REQ-401","title":"Backend Engineer","location":"Pune","description":"Develop backend services for order fulfilment.","applyUrl":"https://quill.test/jobs","datePosted":"2024-02-01T00:00:00Z"}`
+const landingData = `{"id":71205,"requisitionId":"REQ-502","title":"Data Engineer","location":"Bengaluru","description":"Build data pipelines for the reporting team.","applyUrl":"https://quill.test/jobs","createdAt":"2024-03-12T07:15:00Z"}`
 
 // Model an independently retained requisition. Ordinary career JSON does
 // not populate it. Use real crawl conversion and storage for both hashes.
@@ -37,8 +37,8 @@ func TestPartialJSONOrdinaryLanding(t *testing.T) {
 	checkLandingConfirmation(t, true)
 }
 
-const ordinaryBackend = `{"_id":"65bb14c68bf2a1c947b0d304","title":"Backend Engineer","location":"Pune","description":"Develop backend services in Python for order fulfilment. Monitor request queues, debug integration failures and maintain automated service tests.","experience":"3-5 years","datePosted":"2024-02-01T00:00:00.123456Z"}`
-const ordinaryData = `{"id":"65f0015ff1248ac6b509ad05","title":"Data Engineer","location":"Bengaluru","description":"Build data pipelines for the reporting team. Validate incoming records, monitor daily imports and maintain warehouse schemas.","experience":"2-4 years","createdAt":"2024-03-12T07:15:00Z"}`
+const ordinaryBackend = `{"_id":"65bb14c68bf2a1c947b0d304","title":"Backend Engineer","location":"Pune","description":"Develop backend services in Python for order fulfilment.","experience":"3-5 years","datePosted":"2024-02-01T00:00:00.123456Z"}`
+const ordinaryData = `{"id":"65f0015ff1248ac6b509ad05","title":"Data Engineer","location":"Bengaluru","description":"Build data pipelines for the reporting team.","experience":"2-4 years","createdAt":"2024-03-12T07:15:00Z"}`
 
 func checkLandingConfirmation(t *testing.T, ordinary bool) {
 	t.Helper()
