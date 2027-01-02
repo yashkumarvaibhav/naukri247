@@ -9,7 +9,7 @@ import (
 )
 
 var (
-	allRoles       = regexp.MustCompile(`(?i)(?:^|[.!?]\s+)all (?:our |open |current )?(?:positions|roles|openings|jobs|vacancies|paid internships and full-time roles) are (?:based |on-site (?:at our [a-z ]{1,40} office )?)?in ([a-z ]{2,32})(?:[.!?]|$|,\s*(?:for |[a-z ]{2,28}[.!?]))`)
+	allRoles       = regexp.MustCompile(`(?i)(?:^|[.!?]\s+)all (?:our |open |current )?(?:positions|roles|openings|jobs|vacancies|paid internships and full-time roles) are (?:based |on-site (?:at our [a-z ]{1,40} office )?)?in ([a-z ]{2,32})(?:[.!?]|$|,\s*(?:for |([a-z ]{2,28})[.!?]))`)
 	cityField      = regexp.MustCompile(`(?i)\blocation country\s*:\s*india\s+location city\s*:\s*([a-z ]{2,32})$`)
 	vacancyCount   = regexp.MustCompile(`(?i)^([a-z ]{2,32})\s+(\d{1,4})\s+positions? openings?$`)
 	onlyApplicants = regexp.MustCompile(`(?i)(?:^|[.!?]\s+)only ([a-z ]{2,32}) candidates (?:should|may|can) apply[.!]?$`)
@@ -35,7 +35,7 @@ func sharedPlace(root *html.Node) (string, bool) {
 		for _, m := range allRoles.FindAllStringSubmatch(visible(n), -1) {
 			paidOnly = paidOnly || strings.Contains(strings.ToLower(m[0]), "paid internships")
 			city := strings.TrimSpace(m[1])
-			if filter.IndiaCity(city) == "" || place != "" && !strings.EqualFold(city, place) {
+			if m[2] != "" && !filter.HasIndiaStateName(m[2]) && !strings.EqualFold(m[2], "India") || filter.IndiaCity(city) == "" || place != "" && !strings.EqualFold(city, place) {
 				conflict = true
 			}
 			place = city

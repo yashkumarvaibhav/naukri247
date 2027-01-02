@@ -492,7 +492,7 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 		if s.card.link == "" && !s.action && text == "" && index+2 < len(parts) && repeatedCaption(s, parts[index+2]) {
 			continue
 		}
-		if paidOnly && !s.card.labelled && strings.Contains(strings.ToLower(s.name), "intern") && !actionDuties(text) && s.card.link == "" {
+		if paidOnly && !s.card.labelled && strings.Contains(strings.ToLower(s.name), "intern") && (!actionDuties(text) || genericInternship.MatchString(s.name)) && s.card.link == "" {
 			continue
 		}
 		locs := s.locations
@@ -503,7 +503,7 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 				locs = []string{defaultPlace}
 			}
 		}
-		hasEvidence := s.card.labelled || duties.MatchString(dutyText(text)) || experienceCue.MatchString(text) || jobTypeCue.MatchString(text) || len(s.locations) > 0
+		hasEvidence := s.card.labelled || len(locs) > 0 && s.action && compactPlace(text) != "" || duties.MatchString(dutyText(text)) || experienceCue.MatchString(text) || jobTypeCue.MatchString(text) || len(s.locations) > 0
 		link := s.card.link
 		closed := s.dates.Closed || cardClosed(text, s.name) || inactiveList(s.heading)
 		if !closed && link == "" && (!hasEvidence || (!s.card.optional && !pageApply && !s.action && !apply.MatchString(text))) {
@@ -1124,7 +1124,11 @@ func repeatedCaption(a, b *section) bool {
 	if b.skip || a.heading.Parent == nil || b.heading.Parent == nil {
 		return false
 	}
-	if isHeading(a.heading) && b.heading.Parent.Parent == a.heading.Parent && strings.HasPrefix(strings.ToLower(visible(b.heading.Parent)), "role:") && strings.HasPrefix(strings.ToLower(b.name), strings.ToLower(a.name)+" ") {
+	if isHeading(a.heading) && strings.HasPrefix(strings.ToLower(b.name), strings.ToLower(a.name)+" ") {
+		next := adjacentElement(a.heading, true)
+		if next == nil || (next != b.heading && next != b.heading.Parent) || !strings.HasPrefix(strings.ToLower(visible(next)), "role:") {
+			return false
+		}
 		return true
 	}
 	return a.heading.Data == "span" && a.heading.Parent.Data == "a" && b.heading.Parent == a.heading.Parent && isHeading(b.heading) && len(strings.Fields(a.name)) == 1 && strings.Contains(" "+strings.ToLower(b.name)+" ", " "+strings.ToLower(a.name)+" ")

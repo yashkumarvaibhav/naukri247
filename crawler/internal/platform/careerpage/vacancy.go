@@ -8,10 +8,11 @@ import (
 )
 
 var (
-	paidPath        = regexp.MustCompile(`(?i)\bpaid (?:\d+[ -]months? )?internship\b`)
-	trainingOnly    = regexp.MustCompile(`(?i)\b(?:certificate of completion.{0,50}not (?:a stipend or )?a job offer|training (?:programme?|course) only|not a job (?:offer|opening))\b`)
-	titleYears      = regexp.MustCompile(`(?i)^(.+?)\s*:\s*(\d+\s*[-–]\s*\d+\s*(?:years?|yrs?))\.?$`)
-	mailApplication = regexp.MustCompile(`(?i)\b(?:mail|send|email) (?:your )?(?:cv|resume) (?:to|at)\b`)
+	genericInternship = regexp.MustCompile(`(?i)^(?:paid |unpaid )?internship$|\bintern here$`)
+	paidPath          = regexp.MustCompile(`(?i)\bpaid (?:\d+[ -]months? )?internship\b`)
+	trainingOnly      = regexp.MustCompile(`(?i)\b(?:certificate of completion.{0,50}not (?:a stipend or )?a job offer|training (?:programme?|course) only|not a job (?:offer|opening))\b`)
+	titleYears        = regexp.MustCompile(`(?i)^(.+?)\s*:\s*(\d+\s*[-–]\s*\d+\s*(?:years?|yrs?))\.?$`)
+	mailApplication   = regexp.MustCompile(`(?i)\b(?:mail|send|email) (?:your )?(?:cv|resume) (?:to|at)\b`)
 )
 
 // Some templates reuse a testimonial container for vacancies. Require
@@ -106,7 +107,7 @@ func vacancyEntry(n *html.Node, entries map[*html.Node]jobCard) {
 	var h *html.Node
 	switch {
 	case n.Data == "article" && strings.HasPrefix(attr(n, "id"), "role-") && paidPath.MatchString(visible(n)),
-		avClass(n, "card-body") && avFind(n, "badge") != nil && compactPlace(avDescription(n)) != "":
+		avClass(n, "card-body") && vacancyBadge(n):
 		for v := range n.Descendants() {
 			if v.Type == html.ElementNode && isHeading(v) {
 				if h != nil {
@@ -181,4 +182,13 @@ func adjacentElementStart(n *html.Node) *html.Node {
 		}
 	}
 	return nil
+}
+
+func vacancyBadge(n *html.Node) bool {
+	for v := range n.Descendants() {
+		if v.Data == "p" && avFind(v, "badge") != nil && vacancyCount.MatchString(visible(v)) {
+			return true
+		}
+	}
+	return false
 }

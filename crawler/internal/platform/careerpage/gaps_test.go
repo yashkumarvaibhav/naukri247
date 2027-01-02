@@ -136,3 +136,11 @@ func TestPositionCountAndFormNavigation(t *testing.T) {
 		}
 	}
 }
+
+func TestCountedCards(t *testing.T) {
+	const card = `<div class="card-body"><div><span class="badge">Fulltime</span></div><h4>Backend Developer</h4><p>Ahmedabad <span class="badge">8 Position Opening</span></p><p>Build tools for production workloads and improve developer workflows through shared services, automation and monitoring.</p><a href="mailto:">Apply Now</a></div>`
+	r := parse(t, "page", "<h2>8 open positions</h2>"+card, nil)
+	if r.Truncated || len(r.Postings) != 1 || len(r.Postings[0].Locations) != 1 || r.Postings[0].Locations[0].Text != "Ahmedabad" {
+		t.Fatal(r)
+	}
+}
