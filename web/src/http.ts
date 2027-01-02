@@ -246,7 +246,7 @@ function htmlResponse(body: string, status: number, cookies: string[] = [], frag
   const announcement = body.includes('class="adm-page"') ? "" : ANNOUNCEMENT_SCRIPT;
   const scripts = (body.includes('class="landing-page"')
     ? PAGE_SCRIPT + LANDING_SCRIPT + catalog
-    : WAIT_SCRIPT + PAGE_SCRIPT + jobsPanel + (body.includes('id="account-panel"') ? accountScript(body.includes("data-welcome-upload")) : "") + profile + tracker + adminScript + reportScript + (body.includes("data-alerts-off") ? ALERTS_OFF_SCRIPT : "")) + announcement;
+    : WAIT_SCRIPT + PAGE_SCRIPT + jobsPanel + (body.includes('id="account-panel"') ? accountScript(body.includes('id="account-panel" data-welcome-upload')) : "") + profile + tracker + adminScript + reportScript + (body.includes("data-alerts-off") ? ALERTS_OFF_SCRIPT : "")) + announcement;
   const html = fragment ? body : body.replace("</body>", () => `<script nonce="${nonce}">${scripts}</script></body>`);
   return new Response(html, { status, headers: htmlHeaders(nonce, cookies) });
 }
