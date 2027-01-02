@@ -2622,7 +2622,10 @@ checks both fixture indexes and the expected posting IDs without network access.
 
 - CR-1, CR-3 through CR-6 and CR-8. `platform/{sitemap,eightfold/sitemap,jsonld/jsonld}.go`
   and `crawl/run.go` reuse complete XML parsing, single-record JobPosting extraction, detail
-  signatures, saved order and the career-page budget. See `TestReviewedSitemaps`,
+  signatures and the career-page budget. `TestIndiaTrailingDashes` and
+  `TestSavedIndiaCountsBeforeTitleFilter` cover the saved place endings. `TestEightfoldNewestAcrossWaiting`
+  checks newest-first selection across the backlog, stable ties and invalid or absent lastmod.
+  See also `TestReviewedSitemaps`,
   `TestIndiaSuffix`, `TestSingleIndiaPosting` and `TestEightfoldMapBudget`.
 - CR-2, CR-12 and CR-13. `httpclient/{career,transport}.go`, `crawl/{cohorts,eightfold}.go`
   and `store/{workday_intake,apply,store}.go` enforce Qualcomm request scope, one shared

@@ -1078,9 +1078,12 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   For reviewed Eightfold sitemaps, parse the entire XML through EOF. Only same-origin HTTPS
   `/careers/job/<number>-<slug>` entries count. Reject empty, broken, duplicate-ID or more than
   50% smaller lists without advancing misses or lowering the previous count. Use the number
-  as source ID. Match a final India or known Indian city (including Bangalore BTP), then
-  apply title triage to the slug. Read new or changed lastmod entries in saved waiting order,
-  then publisher order, up to 40 pages per employer per run. Preserve unread IDs for next time.
+  as source ID. Ignore trailing dashes when matching a final India or known Indian city
+  (including Bangalore BTP), then apply title triage to the slug. For these three sitemaps
+  order waiting and newly eligible IDs together by lastmod, newest first. Keep publisher
+  order for equal timestamps and put missing or unreadable timestamps last in publisher
+  order. Read at most 40 new or changed details per employer per run. Preserve unread IDs
+  and rank them again with the next list. Other readers retain their own ordering.
   Require one JobPosting with its own description, explicit matching numbered URL or careers
   pid, and Indian job location. Take title, text, place and posting day from the record, honor
   validThrough and never use lastmod for publication. Cache confirmed exclusions by signature.

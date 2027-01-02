@@ -1245,7 +1245,10 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	queueDetails := efMap || limited || b.Platform == platform.Phenom || wd
 	if queueDetails {
 		waiting = []string{}
-		waitingFirst(res.Postings, history.waiting)
+		// Reviewed Eightfold maps already rank all IDs together by lastmod.
+		if !efMap {
+			waitingFirst(res.Postings, history.waiting)
+		}
 	}
 	bounded := limited || b.Platform == platform.ZohoRecruit
 	if bounded && opt.budget == nil {
@@ -2264,7 +2267,7 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine)
 		line.Detail = status + ": " + msg
 		return line
 	}
-	if res.SitemapCount > 0 {
+	if res.SitemapCount > 0 && !eightfoldMap(b) {
 		waitingFirst(res.Postings, nil)
 	}
 	line.Total = len(res.Postings)

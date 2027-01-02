@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -47,6 +48,7 @@ func address(raw, origin string) (string, string) {
 }
 
 func indiaTitle(slug string) string {
+	slug = strings.TrimRight(slug, "-")
 	title, country := strings.CutSuffix(slug, "-india")
 	if country {
 		slug = title
@@ -74,6 +76,7 @@ func parseMap(data []byte, origin string, previous int) (platform.Result, error)
 	}
 	var out platform.Result
 	seen := map[string]bool{}
+	modified := make([]time.Time, len(rows))
 	for i, row := range rows {
 		raw := strings.TrimSpace(row.Loc)
 		id, slug := address(raw, origin)
@@ -96,13 +99,22 @@ func parseMap(data []byte, origin string, previous int) (platform.Result, error)
 		if !d.Keep && !d.NeedsJD {
 			continue
 		}
-		sig := sha256.Sum256([]byte(id + "\n" + strings.TrimSpace(row.LastMod)))
+		lastMod := strings.TrimSpace(row.LastMod)
+		if stamp := platform.ParseTime(lastMod); stamp != nil {
+			modified[i] = *stamp
+		}
+		sig := sha256.Sum256([]byte(id + "\n" + lastMod))
 		out.Postings = append(out.Postings, platform.Posting{SourceJobID: id, ApplyURL: raw, NeedsDetail: true, ListSignature: fmt.Sprintf("ef1:%x", sig), SitemapPosition: i})
 	}
 	out.SitemapCount = len(seen)
 	if out.SitemapCount == 0 || out.SitemapCount*2 < previous || out.Truncated {
 		return platform.Result{}, platform.ErrInvalidPortal
 	}
+	// Waiting and new jobs share the same order. Zero times sort last,
+	// and stable ties retain the order of the publisher's XML.
+	slices.SortStableFunc(out.Postings, func(a, b platform.Posting) int {
+		return modified[b.SitemapPosition].Compare(modified[a.SitemapPosition])
+	})
 	return out, nil
 }
 

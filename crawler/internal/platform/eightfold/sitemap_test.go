@@ -1,6 +1,7 @@
 package eightfold
 
 import (
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
@@ -71,6 +72,32 @@ func TestIndiaTrailingDashes(t *testing.T) {
 	for _, slug := range []string{"developer-indiana-", "developer-indianapolis--"} {
 		if indiaTitle(slug) != "" {
 			t.Errorf("accepted %s", slug)
+		}
+	}
+}
+
+// Each saved job contributes its last two slug words plus any trailing
+// dashes. This covers all current city aliases without retaining job titles.
+func TestSavedIndiaCountsBeforeTitleFilter(t *testing.T) {
+	var endings map[string]map[string]int
+	if err := json.Unmarshal([]byte(fixture(t, "places.json")), &endings); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name         string
+		total, india int
+	}{
+		{"qualcomm", 2131, 557}, {"ericsson", 362, 55}, {"infineon", 1281, 140},
+	} {
+		total, india := 0, 0
+		for suffix, n := range endings[tc.name] {
+			total += n
+			if indiaTitle("role-"+suffix) != "" {
+				india += n
+			}
+		}
+		if total != tc.total || india != tc.india {
+			t.Errorf("%s got %d/%d India addresses, want %d/%d", tc.name, india, total, tc.india, tc.total)
 		}
 	}
 }
