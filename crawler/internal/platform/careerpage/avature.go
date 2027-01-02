@@ -201,6 +201,8 @@ func (s Source) avature(b platform.Board, body []byte, get loader) (platform.Res
 		d := filter.ClassifyListing(p.Title, "")
 		// An unspecified or multiple location needs the actual job page.
 		if (!d.Keep && !d.NeedsJD) || (len(p.Locations) > 0 && !filter.DecidePosting(p.Title, []filter.Loc{{Text: p.Locations[0].Text}}, false).Keep) {
+			// Preserve list counts, but never treat a screened card as a proved detail.
+			p.NeedsDetail = true
 			out.Postings = append(out.Postings, p)
 			continue
 		}

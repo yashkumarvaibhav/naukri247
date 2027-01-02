@@ -154,19 +154,33 @@ func TestAvaturePlaceAndTitle(t *testing.T) {
 
 func TestAvatureStops(t *testing.T) {
 	b := platform.Board{Token: avSiemens, Site: platform.Avature}
-	for _, status := range []int{202, 403, 429, 200} {
-		t.Run(fmt.Sprint(status), func(t *testing.T) {
+	for name, status := range map[string]int{"empty": 202, "forbidden": 403, "limited": 429, "challenge": 200, "robots": 200, "robots-202": 202} {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
 				case "/robots.txt":
-					fmt.Fprintln(w, "User-agent: *\nDisallow: /en_US/externaljobs/JobDetail/2")
+					switch name {
+					case "robots-202":
+						w.WriteHeader(status)
+					case "robots":
+						fmt.Fprintln(w, "User-agent: *\nDisallow: /en_US/externaljobs/JobDetail/")
+					default:
+						fmt.Fprintln(w, "User-agent: *\nAllow: /")
+					}
 				case "/en_US/externaljobs/SearchJobs/India":
+					if name == "robots-202" {
+						t.Error("requested list after empty robots response")
+					}
 					fmt.Fprint(w, avList(b.Token, 1, 2, 2, "Pune, India"))
 				case "/en_US/externaljobs/JobDetail/1":
+					if name == "robots" {
+						t.Error("requested forbidden job")
+					}
+					w.Header().Set("Content-Type", "text/html")
 					w.WriteHeader(status)
 					if status == 200 {
-						fmt.Fprint(w, "<html>incomplete</html>")
+						fmt.Fprint(w, "<html><title>Just a moment</title>Verify you are human</html>")
 					}
 				default:
 					t.Error(r.URL)
@@ -178,5 +192,27 @@ func TestAvatureStops(t *testing.T) {
 				t.Fatal("accepted failed request")
 			}
 		})
+	}
+}
+
+func TestAvatureBudget(t *testing.T) {
+	b := platform.Board{Token: avSiemens, Site: platform.Avature}
+	budget := new(DetailBudget)
+	budget.used.Store(MaxDetails - 1)
+	var deferred []string
+	src := Source{Budget: budget, Waiting: []string{"3"}, Defer: func(id string) { deferred = append(deferred, id) }, Known: func(p *platform.Posting) bool { return p.SourceJobID == "1" && p.ListSignature != "" }}
+	requests := 0
+	result, err := src.read(b, func(raw string) ([]byte, error) {
+		if raw == b.Token {
+			return []byte(avList(b.Token, 1, 3, 3, "Multiple Locations")), nil
+		}
+		requests++
+		if !strings.HasSuffix(raw, "/JobDetail/3") {
+			t.Fatal(raw)
+		}
+		return []byte(strings.NewReplacer("529340", "3", "Global Business Partner-SMO (India &amp; ASP)", "Software Engineer").Replace(string(avFile(t, "siemens")))), nil
+	})
+	if err != nil || requests != 1 || !result.Truncated || len(result.Postings) != 2 || result.Postings[0].DescriptionPlain == "" || !result.Postings[1].NeedsDetail || len(deferred) != 1 || deferred[0] != "2" {
+		t.Fatal(result, requests, deferred, err)
 	}
 }

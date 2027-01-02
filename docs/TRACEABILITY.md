@@ -2564,3 +2564,10 @@ No company enrollment or change to shared transport.
   TestTenantCooldown and crawl TestLateRobots. TestWorkdayChallengeStopsFamilyOnly,
   TestWorkdayShareBounds and TestWorkdayIntakePause cover the retained stops and caps.
   [Decision and test evidence](reports/companies-release-3.md).
+
+### Avature career pages (companies-release-3)
+
+- **CR-1, CR-2, CR-3, CR-5, CR-6, CR-7, CR-9, 2027-01-02.** `platform/avature.go`,
+  `platform/careerpage/avature*.go`, `httpclient` and `crawl/run.go` → TestAvatureSeed,
+  TestAvatureSaved, TestAvaturePaging, TestAvaturePlaceAndTitle, TestAvatureBudget and TestAvatureStops.
+  [Offline evidence and candidate seeds](reports/companies-avature.md).

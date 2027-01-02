@@ -476,7 +476,7 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 
   Decode pages by HTTP charset, then HTML meta, then UTF-8 or Windows-1252. Preserve valid UTF-8 under single-byte declarations, honor multibyte encodings and skip locale menus and codes while keeping short roles.
   **Employer career pages (044).** A `careerpage` seed uses the full public HTTPS list address
-  (including its query) in `token`. Set `site` to `links`, `page` or `json`. Only JSON requires
+  (including its query) in `token`. Set `site` to `links`, `page`, `json` or `avature`. Only JSON requires
   `tenant`, the public careers page. Leave `wd` blank. Read at most five additional same-origin
   list pages linked from HTML in links mode and at most 40 new or changed details per employer
   per run, including CR-5 location rechecks. Reuse a matching proven list signature
@@ -489,6 +489,17 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   cannot establish a CR-8 match. Apply CR-2. Refuse redirects except for the single
   canonical card hop below. Only explicit vacancy-free
   notices count as empty. Unreadable lists fail and incomplete observations cannot confirm absence.
+
+  **Avature (careerpage).** Use only the exact India search tokens in
+  `platform.ReviewedAvature`. Leave tenant and wd empty. Read each advertised range
+  with job or folder offsets up to `--career-pages` (default 100). Require consistent
+  totals, complete pages and unique numeric detail IDs. Reject redirects and qtvc
+  addresses. Apply CR-2 on every request, at least one second apart per host.
+  Screen list titles and locations before the shared 40-detail budget. Resolve
+  multiple or absent locations on the detail. Require matching title, job body and
+  detail location. Use JobPosting datePosted or explicit Posted since / Date Published
+  fields. Never infer the day from RSS pubDate or the location from search terms.
+  Missing detail proof or a page cap makes the result incomplete for expiry.
 
   **Employer posting days (D-238).** Bind labelled dates to the selected job block.
   A peer job heading ends a label block. Resolve ambiguous numeric days only with

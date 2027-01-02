@@ -57,6 +57,7 @@ func avDetail(p *platform.Posting, body []byte) bool {
 	if err != nil {
 		return false
 	}
+	stripRelated(root)
 	title := avText(root, "banner__text__title")
 	p.Locations = nil
 	add := func(place string) {
@@ -113,7 +114,9 @@ func avDetail(p *platform.Posting, body []byte) bool {
 			}
 			switch {
 			case avClass(f, "field--locations"):
-				add(strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(value, "Locations"), " :")))
+				if _, places, ok := strings.Cut(value, ":"); ok {
+					add(places)
+				}
 			case label == "Location(s)" || label == "Location":
 				if avClass(f, "tf_locations") {
 					for li := range f.Descendants() {
@@ -170,7 +173,7 @@ func avDetail(p *platform.Posting, body []byte) bool {
 		return false
 	}
 	p.Title = title
-	p.DescriptionPlain = beforeRelatedJobs(avDescription(description))
+	p.DescriptionPlain = strings.TrimSpace(beforeRelatedJobs(avDescription(description)))
 	p.ClosingText = p.DescriptionPlain
 	p.Closed = ClosedStatus(p.ClosingText)
 	p.OfferDate("jsonld.datePosted", schema.DatePosted)
