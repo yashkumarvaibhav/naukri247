@@ -109,3 +109,16 @@ Counts use open technical postings with an eligible place and at least 100 norma
 | Amaramam Service Pvt Ltd | 0 | 0 | Example title absent from saved text |
 | USH IT Solutions | 0 | 3 |  |
 | Glorious Insight | 2 | 2 |  |
+
+## Card heading line
+- 5163eca8 bounded each disclosure but skipped its entire summary. c0aa8a38 recognized only nested h1–h6.
+- Skip just the leading bold title when separated metadata follows. Keep the original location, experience and ID logic.
+- TestCardHeadingLine checks three live IDs, cities, modes and the Full-Time text. TestOtherCardHeadingLines covers Phoenix and Ampcus.
+- cdba4a9e895926f30f4e58aeb7eaaa04128b9323, run 53256371320, crawler / other 164925099304, heading_test.go:40
+  omitted Backend’s 1+ years (308c0887 vs 15a3d89f) and expected structured full-time where extraction returns unknown.
+- Saved comparison covered 349 postings on 58 pages. ACE Designers and Vibidsoft returned 403.
+- cdba4a9e restored all 26 Spintly mode losses and 10 ID changes in the raw replay, including Margao.
+- Phoenix AI Engineer, Full Stack Developer (PHP / Laravel) and Flutter Mobile App Developer had departments appended.
+  The fix now handles a department between title and metadata.
+- Fabriclore CFO correctly changes ID with Jaipur. Delhi - NCR came from a filter label after the last card.
+- Local checks used gofmt and git diff --check. The crawler task workflow runs the careerpage tests and replays.

@@ -132,15 +132,13 @@ func vacancyEntry(n *html.Node, entries map[*html.Node]jobCard) {
 				inner = v
 			}
 		}
-		// Inline titles can also have a separate metadata line. Keep it in
-		// the body for the same location and identity rules as unbounded cards.
-		if inner == nil {
+		// A bold title may be followed by a department before the metadata
+		// line. Leave both in the body, just as the ordinary section walk does.
+		if inner == nil && strings.ContainsAny(visible(h), "•·|") {
 			for v := adjacentElementStart(h); v != nil; v = adjacentElementStart(v) {
-				if (v.Data == "b" || v.Data == "strong" || v.Data == "span") && simple(v) {
-					if next := adjacentElement(v, true); next != nil && strings.ContainsAny(visible(next), "•·|") {
-						inner = v
-						break
-					}
+				if (v.Data == "b" || v.Data == "strong") && adjacentElement(v, true) != nil {
+					inner = v
+					break
 				}
 			}
 		}
