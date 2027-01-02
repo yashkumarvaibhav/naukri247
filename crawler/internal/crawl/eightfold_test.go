@@ -3,8 +3,6 @@ package crawl
 import (
 	"context"
 	"fmt"
-	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
-	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +10,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/store"
 )
 
 var qualBoard = seed.Board{Company: "Qualcomm", Domain: "qualcomm.com", Platform: "eightfold", Token: "https://careers.qualcomm.com", Site: "qualcomm.com"}
@@ -103,3 +104,31 @@ func TestEightfoldMapBudget(t *testing.T) {
 
 func (*fakeApply) LoadEightfoldIntake(context.Context) (string, error)       { return "", nil }
 func (*fakeApply) SaveEightfoldIntake(context.Context, string, string) error { return nil }
+
+func TestEightfoldDetailStop(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			return
+		case "/careers/sitemap.xml":
+			fmt.Fprint(w, "<urlset>")
+			for i := 1; i <= 3; i++ {
+				fmt.Fprintf(w, "<url><loc>%s/careers/job/%d-software-engineer-india</loc><lastmod>2026-12-01</lastmod></url>", qualBoard.Token, i)
+			}
+			fmt.Fprint(w, "</urlset>")
+		case "/careers/job/1-software-engineer-india":
+			hits.Add(1)
+			w.WriteHeader(429)
+		default:
+			t.Errorf("unexpected follow-up %s", r.URL)
+		}
+	}))
+	defer srv.Close()
+	f := new(efFixture)
+	other := seed.Board{Company: "Fortive", Domain: "fortive.com", Platform: "eightfold", Token: "https://fortive.eightfold.ai", Site: "fortive.com"}
+	s, e := Run(context.Background(), Options{Seeds: []seed.Board{qualBoard, other}, Client: testClient(), BaseURL: srv.URL, Applier: f, Out: io.Discard})
+	if e != nil || hits.Load() != 1 || f.applied != 0 || len(s.Failures) != 2 || !strings.Contains(f.state, `"qualcomm.com":1`) {
+		t.Fatalf("hits %d applied %d state %s failures %+v err %v", hits.Load(), f.applied, f.state, s.Failures, e)
+	}
+}

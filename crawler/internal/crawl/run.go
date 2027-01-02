@@ -1414,7 +1414,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				parts = append(parts, platform.JoinFields(loc.Text, loc.City, loc.Region, loc.Country))
 			}
 			// Never write reconstructed places back as employer wording.
-			if b.Platform != platform.Radancy && !(ownLinks && p.NeedsDetail) {
+			if !efMap && b.Platform != platform.Radancy && !(ownLinks && p.NeedsDetail) {
 				rawLocations[p.SourceJobID] = strings.Join(parts, " | ")
 			}
 		}

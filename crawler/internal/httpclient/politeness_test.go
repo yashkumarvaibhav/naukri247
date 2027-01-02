@@ -521,10 +521,13 @@ func TestQualcommNeverRequestsAPI(t *testing.T) {
 			h.Set("Location", "https://careers.qualcomm.com/api/pcsx/search")
 			return &http.Response{StatusCode: 302, Header: h, Body: http.NoBody}, nil
 		}))
-		for _, path := range []string{"/api/pcsx/search", "/careers/../%61pi/other", "/careers/job/1-example"} {
-			if _, e := c.Get(ctx, "https://careers.qualcomm.com"+path, nil); e == nil {
-				t.Error("accepted forbidden path or robots redirect")
+		for _, path := range []string{"/api/pcsx/search", "/api/pcsx/position_details", "/careers/../%61pi/other"} {
+			if _, err := c.Get(ctx, "https://careers.qualcomm.com"+path, nil); !errors.Is(err, ErrCareerRequest) {
+				t.Errorf("path %s was not rejected before robots: %v", path, err)
 			}
+		}
+		if _, e := c.Get(ctx, "https://careers.qualcomm.com/careers/job/1-example", nil); e == nil {
+			t.Error("accepted robots redirect to API")
 		}
 	}
 }

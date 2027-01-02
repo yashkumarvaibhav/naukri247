@@ -47,18 +47,22 @@ func address(raw, origin string) (string, string) {
 }
 
 func indiaTitle(slug string) string {
-	if title, ok := strings.CutSuffix(slug, "-india"); ok {
-		return strings.ReplaceAll(title, "-", " ")
+	title, country := strings.CutSuffix(slug, "-india")
+	if country {
+		slug = title
 	}
 	// Infineon's Bangalore technology park has a site suffix.
-	words := strings.Split(strings.TrimSuffix(slug, "-bangalore-btp"), "-")
-	if strings.HasSuffix(slug, "-bangalore-btp") {
-		return strings.Join(words, " ")
+	if name, ok := strings.CutSuffix(slug, "-bangalore-btp"); ok {
+		return strings.ReplaceAll(name, "-", " ")
 	}
+	words := strings.Split(slug, "-")
 	for i := max(1, len(words)-3); i < len(words); i++ {
 		if filter.IndiaCity(strings.Join(words[i:], " ")) != "" {
 			return strings.Join(words[:i], " ")
 		}
+	}
+	if country {
+		return strings.Join(words, " ")
 	}
 	return ""
 }
@@ -103,27 +107,39 @@ func parseMap(data []byte, origin string, previous int) (platform.Result, error)
 }
 
 func readPage(ctx context.Context, c *httpclient.Client, origin, raw string) ([]byte, error) {
-	target := platform.BaseURL(ctx, origin) + strings.TrimPrefix(raw, origin)
+	u, err := url.Parse(raw)
+	if err != nil {
+		return nil, platform.ErrInvalidPortal
+	}
+	target := platform.BaseURL(ctx, origin) + u.RequestURI()
 	res, err := c.Get(httpclient.WithCareerRequestsNoRedirects(ctx), target, nil)
 	if err != nil {
 		return nil, err
 	}
 	if res.Status != http.StatusOK {
-		return nil, &httpclient.StatusError{Status: res.Status, Path: strings.TrimPrefix(raw, origin)}
+		return nil, &httpclient.StatusError{Status: res.Status, Path: u.Path}
 	}
 	return res.Body, nil
 }
 
-var ErrExcluded = errors.New("Eightfold posting expired or outside India")
+var ErrExcluded = errors.New("eightfold posting expired or outside India")
 
 func parseJob(body, origin, id string, now time.Time) (platform.Posting, error) {
 	expired := false
+	jobLocations := 0
 	p, ok := jsonld.ParseSingle(body, origin, now, func(v map[string]any) bool {
 		// Eightfold publishes calendar days as local midnight without an offset.
 		for _, key := range []string{"datePosted", "validThrough"} {
 			if raw, ok := v[key].(string); ok {
 				v[key] = strings.TrimSuffix(raw, "T00:00:00")
 			}
+		}
+		// The shared parser appends remote eligibility after physical locations.
+		switch locations := v["jobLocation"].(type) {
+		case []any:
+			jobLocations = len(locations)
+		case map[string]any:
+			jobLocations = 1
 		}
 		raw, _ := v["url"].(string)
 		number, _ := address(raw, origin)
@@ -148,8 +164,8 @@ func parseJob(body, origin, id string, now time.Time) (platform.Posting, error) 
 		return platform.Posting{}, platform.ErrInvalidPortal
 	}
 	if !expired {
-		for _, loc := range p.Locations {
-			if !strings.HasPrefix(loc.Text, "Remote ") && (strings.EqualFold(loc.Country, "IN") || strings.EqualFold(loc.Country, "India")) {
+		for _, loc := range p.Locations[:min(jobLocations, len(p.Locations))] {
+			if strings.EqualFold(loc.Country, "IN") || strings.EqualFold(loc.Country, "India") {
 				p.SourceJobID = id
 				return p, nil
 			}

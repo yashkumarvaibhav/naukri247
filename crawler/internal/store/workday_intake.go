@@ -16,9 +16,9 @@ func (s *Store) LoadEightfoldIntake(ctx context.Context) (string, error) {
 func (s *Store) loadIntake(ctx context.Context, family string) (string, error) {
 	var state string
 	err := s.pool.QueryRow(ctx, `
-		SELECT COALESCE((SELECT substr(k, length(($1::text||'-intake:'))+1)
-			FROM unnest(workday_excluded) k WHERE k LIKE ($1::text||'-intake:%')), '')
-		FROM jobs.boards WHERE platform=$1 ORDER BY id LIMIT 1`, family).Scan(&state)
+		SELECT COALESCE((SELECT (SELECT substr(k, length($2::text)+1)
+			FROM unnest(workday_excluded) k WHERE k LIKE ($2 || '%'))
+		FROM jobs.boards WHERE platform=$1 ORDER BY id LIMIT 1), '')`, family, family+"-intake:").Scan(&state)
 	return state, err
 }
 
@@ -31,10 +31,10 @@ func (s *Store) SaveEightfoldIntake(ctx context.Context, before, after string) e
 func (s *Store) saveIntake(ctx context.Context, family, before, after string) error {
 	tag, err := s.pool.Exec(ctx, `
 		UPDATE jobs.boards SET workday_excluded =
-			array_append(array_remove(workday_excluded, ($3::text||'-intake:') || $1), ($3::text||'-intake:') || $2)
+			array_append(array_remove(workday_excluded, $4::text || $1), $4::text || $2)
 		WHERE id=(SELECT min(id) FROM jobs.boards WHERE platform=$3)
-		AND COALESCE((SELECT substr(k, length(($3::text||'-intake:'))+1)
-			FROM unnest(workday_excluded) k WHERE k LIKE ($3::text||'-intake:%')), '')=$1`, before, after, family)
+		AND COALESCE((SELECT substr(k, length($4::text)+1)
+			FROM unnest(workday_excluded) k WHERE k LIKE ($4 || '%')), '')=$1`, before, after, family, family+"-intake:")
 	if err == nil && tag.RowsAffected() != 1 {
 		return errors.New(family + " intake state changed")
 	}
