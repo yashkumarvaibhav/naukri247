@@ -464,6 +464,7 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 		}
 	}
 	pageApply := hasPageApply(parts)
+	defaultPlace := sharedPlace(root)
 	identities := map[string]bool{}
 	inlineSeen := map[string]bool{}
 	schema := platform.InlineCareerPostings(root)
@@ -474,7 +475,14 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 		}
 		text := strings.TrimSpace(s.body.String())
 		locs := s.locations
-		hasEvidence := s.card.labelled || duties.MatchString(dutyText(text)) || experienceCue.MatchString(text) || jobTypeCue.MatchString(text) || len(locs) > 0
+		if len(locs) == 0 {
+			if city := compactPlace(text); city != "" {
+				locs = []string{city}
+			} else if defaultPlace != "" {
+				locs = []string{defaultPlace}
+			}
+		}
+		hasEvidence := s.card.labelled || duties.MatchString(dutyText(text)) || experienceCue.MatchString(text) || jobTypeCue.MatchString(text) || len(s.locations) > 0
 		link := s.card.link
 		closed := s.dates.Closed || cardClosed(text, s.name) || inactiveList(s.heading)
 		if !closed && link == "" && (!hasEvidence || (!s.card.optional && !pageApply && !s.action && !apply.MatchString(text))) {

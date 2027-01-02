@@ -47,3 +47,25 @@ func TestCareerPageGaps(t *testing.T) {
 		})
 	}
 }
+
+func TestExplicitPlacement(t *testing.T) {
+	const card = `<section><h3>Backend Developer</h3><p>Requirements: Linux and Go.</p><button>Apply now</button></section>`
+	for _, tc := range []struct{ before, body, want string }{
+		{`<p>All positions are based in Chennai, Tamil Nadu.</p>`, "", "Chennai"},
+		{`<p>All positions are in Ahmedabad, for freshers and interns.</p>`, "Location: Pune", "Pune"},
+		{`<footer><p>All positions are in Pune.</p></footer>`, "", ""},
+		{`<p>Our offices are in Pune.</p>`, "", ""},
+		{`<p>All jobs are in Pune.</p><p>All roles are in Delhi.</p>`, "", ""},
+		{"", "Experience : 2 - 7 Years Location Country : India Location City : Ahmedabad", "Ahmedabad"},
+		{"", "Ahmedabad 8 Position Opening", "Ahmedabad"},
+	} {
+		r := parse(t, "page", tc.before+strings.Replace(card, "<p>", "<p>"+tc.body+"</p><p>", 1), nil)
+		if len(r.Postings) != 1 {
+			t.Fatal(tc, r)
+		}
+		l := r.Postings[0].Locations
+		if tc.want == "" && len(l) != 0 || tc.want != "" && (len(l) != 1 || l[0].Text != tc.want) {
+			t.Errorf("%+v got %+v", tc, l)
+		}
+	}
+}
