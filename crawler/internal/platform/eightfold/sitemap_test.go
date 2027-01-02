@@ -87,7 +87,7 @@ func TestSavedIndiaCountsBeforeTitleFilter(t *testing.T) {
 		name         string
 		total, india int
 	}{
-		{"qualcomm", 2131, 557}, {"ericsson", 362, 55}, {"infineon", 1281, 140},
+		{"qualcomm", 2131, 557}, {"ericsson", 362, 55}, {"infineon", 1281, 148},
 	} {
 		total, india := 0, 0
 		for suffix, n := range endings[tc.name] {
@@ -98,6 +98,19 @@ func TestSavedIndiaCountsBeforeTitleFilter(t *testing.T) {
 		}
 		if total != tc.total || india != tc.india {
 			t.Errorf("%s got %d/%d India addresses, want %d/%d", tc.name, india, total, tc.india, tc.total)
+		}
+	}
+}
+
+func TestBangaloreSiteTitle(t *testing.T) {
+	for _, suffix := range []string{"-bangalore-mg", "-bangalore-mg-india-", "-bangalore-btp", "-bangalore-btp-india-"} {
+		if got := indiaTitle("senior-project-leader-software" + suffix); got != "senior project leader software" {
+			t.Errorf("%s got title %q, want only the role", suffix, got)
+		}
+	}
+	for _, slug := range []string{"software-engineer-mg", "software-engineer-london-mg", "software-engineer-bangalore-unknown"} {
+		if got := indiaTitle(slug); got != "" {
+			t.Errorf("unexpected India match for %s: %q", slug, got)
 		}
 	}
 }
