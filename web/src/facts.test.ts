@@ -272,14 +272,20 @@ test("marked roles without employer years omit years uncertainty and keep skills
     ["9902", { percent: 60, band: "Good match", experience: "Early career role.",
       experienceUnverified: false, experienceOutsideRange: false, cardInformation: "no_skills" }],
   ]));
-  assert.match(scored, /class="chip fresher-badge peach">Fresher<\/span>/);
-  assert.match(scored, /class="chip fresher-badge">Early career · ≤1 yr<\/span>/);
-  assert.match(scored, /85% · Strong match/);
-  assert.match(scored, /Not enough information: the post names no skills/);
-  assert.equal(scored.includes("0–1 years"), false);
-  assert.equal(scored.includes("Experience not stated"), false);
-  assert.equal(scored.includes("no years"), false);
-  assert.equal(scored.includes('data-years=""'), true);
+  const scoredCards = scored.split('<a class="card"');
+  const firstScored = scoredCards[1]!.split("</a>")[0]!;
+  const secondScored = scoredCards[2]!.split("</a>")[0]!;
+  assert.match(firstScored, /class="chip fresher-badge peach">Fresher<\/span>/);
+  assert.match(firstScored, /85% · Strong match/);
+  assert.equal(firstScored.includes("Not enough information:"), false);
+  assert.equal(firstScored.includes("0–1 years"), false);
+  assert.equal(firstScored.includes("Experience not stated"), false);
+  assert.equal(firstScored.includes('data-years=""'), true);
+  assert.match(secondScored, /class="chip fresher-badge">Early career · ≤1 yr<\/span>/);
+  assert.match(secondScored, /Not enough information: the post names no skills/);
+  assert.equal(secondScored.includes("0–1 years"), false);
+  assert.equal(secondScored.includes("Experience not stated"), false);
+  assert.equal(secondScored.includes("no years"), false);
 
   const withoutMatch = list([fresherJob, unmarked], new Map());
   const cards = withoutMatch.split('<a class="card"');
