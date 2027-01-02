@@ -1,0 +1,8 @@
+[
+ {"location": {"name": "Hybrid"}, "metadata": [{"name": "Job Posting Location", "value": ["Bengaluru, India", "India"]}]},
+ {"location": {"name": "In-Office"}, "metadata": [{"name": "Job Posting Location", "value": ["Bengaluru, India"]}]},
+ {"location": {"name": "Distributed"}, "metadata": [{"name": "Job Posting Location", "value": ["India"]}]},
+ {"location": {"name": "Remote"}, "metadata": [{"name": "Job Posting Location", "value": ["US"]}]},
+ {"location": {"name": "Hybrid; In-Office"}, "metadata": [{"name": "Job Posting Location", "value": ["Austin, US", "New York, NY", "San Francisco, CA"]}]},
+ {"location": {"name": "Distributed; Hybrid"}, "metadata": [{"name": "Job Posting Location", "value": ["Austin, US", "Denver, CO", "New York, NY", "San Francisco, CA"]}]}
+]

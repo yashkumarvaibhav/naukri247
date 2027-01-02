@@ -537,6 +537,7 @@ The local follow-up uses the revised 048 from `fd4790a`. The following coverage 
 
 ## New-board admission · D-188 · 2026-12-23
 
+- **CR-5** Greenhouse mode-only places and unchanged fixtures are covered by `TestCloudflareLocations` and `TestUnchangedGreenhouseLocations` ([report](reports/companies-greenhouse-place.md)).
 - **CR-3 / CR-5 / CR-8 / CR-11 / CR-12 / CR-13 · Greenhouse admission follow-up.**
   `crawler/internal/crawl/admission.go` checks geography before and after detail and records
   unresolved locations separately. `internal/platform/greenhouse/greenhouse.go` reconciles available

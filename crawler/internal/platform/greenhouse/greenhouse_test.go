@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -163,5 +165,69 @@ func TestFirstPublicationOnly(t *testing.T) {
 		if original == "" && got != nil || original != "" && (got == nil || got.Year() != 2020) {
 			t.Errorf("%q got %v", original, got)
 		}
+	}
+}
+
+func TestCloudflareLocations(t *testing.T) {
+	data, err := os.ReadFile("testdata/cloudflare.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var jobs []ghJob
+	if err := json.Unmarshal(data, &jobs); err != nil {
+		t.Fatal(err)
+	}
+	want := []struct {
+		mode   string
+		places []string
+	}{
+		{"hybrid", []string{"Bengaluru, India", "India"}},
+		{"onsite", []string{"Bengaluru, India"}},
+		{"remote", []string{"India"}},
+		{"remote", []string{"US"}},
+		{"hybrid", []string{"Austin, US", "New York, NY", "San Francisco, CA"}},
+		{"remote", []string{"Austin, US", "Denver, CO", "New York, NY", "San Francisco, CA"}},
+	}
+	if len(jobs) != len(want) {
+		t.Fatal(len(jobs))
+	}
+	for i, j := range jobs {
+		p := j.posting()
+		remote := want[i].mode == "remote"
+		var locations []platform.Location
+		for _, place := range want[i].places {
+			locations = append(locations, platform.Location{Text: place, Remote: &remote})
+		}
+		if p.Workplace != want[i].mode || !reflect.DeepEqual(p.Locations, locations) {
+			t.Errorf("%s got %q %+v, want %s %v", j.Location.Name, p.Workplace, p.Locations, want[i].mode, want[i].places)
+		}
+	}
+}
+
+func TestUnchangedGreenhouseLocations(t *testing.T) {
+	check := func(name, value string) {
+		t.Helper()
+		var j ghJob
+		j.Location.Name = name
+		if value != "" {
+			j.Metadata = []ghMeta{{Name: "Job Posting Location", Value: json.RawMessage(value)}}
+		}
+		var want []platform.Location
+		if name != "" {
+			want = []platform.Location{{Text: name}}
+		}
+		if p := j.posting(); !reflect.DeepEqual(p.Locations, want) || p.Workplace != "" {
+			t.Errorf("%q %s got %+v %s", name, value, p.Locations, p.Workplace)
+		}
+	}
+	// Existing reader and admission boards, plus mixed and named locations.
+	for _, name := range []string{"Bengaluru, India", "Bengaluru", "India", "TBD", "Remote", "London, United Kingdom", "Remote - Worldwide", "Remote Mexico", "Singapore", "Hybrid; London", ""} {
+		check(name, "")
+		if name != "Remote" {
+			check(name, `["Paris, France"]`)
+		}
+	}
+	for _, value := range []string{"", "null", "[]", `"India"`, `{"name":"India"}`, `[" "]`, `["India",42]`, `["India",null]`} {
+		check("Hybrid", value)
 	}
 }
