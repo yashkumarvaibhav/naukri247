@@ -8,6 +8,8 @@ CI evidence for c7f445c94f9c0c0a73342176419a85f49f5784d9, run 53229267364, other
 
 CI f119b81cad71991847cd82c45514c75c8507934a, run 53230623113, store-3 164842714240 — TestBrowseSpeed (line 126) and TestCrawlEmployerLoad (109) hit P0001 Later migrations installed. Restore the pre-060 index in both fixtures before removing 059.
 
+CI b3100a1f46932b2f161bce8efcfa476341db6e98, run 53232040984, store-2 164847228882 — partial bulk and landing projections, place 101 and undo P0001 failed with short fixture bodies. Extended descriptions and checked the reviewer hold by ID.
+
 | First blocking condition | Employers |
 |---|---:|
 | No eligible place | 22 |

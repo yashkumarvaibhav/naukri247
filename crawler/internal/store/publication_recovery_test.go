@@ -61,7 +61,7 @@ func TestStoredCareerCardAndRecovery(t *testing.T) {
 			case 3:
 				date = "<p>Posted on 2026-11-21</p>"
 			}
-			_, _ = io.WriteString(w, "<h1>Backend Engineer</h1>"+date+"<p>Location: Pune</p><p>Experience: 3-5 years</p><p>Requirements: Build Go APIs with PostgreSQL and AWS.</p><button>Apply now</button>")
+			_, _ = io.WriteString(w, "<h1>Backend Engineer</h1>"+date+"<p>Location: Pune</p><p>Experience: 3-5 years</p><p>Requirements: Build Go APIs with PostgreSQL and AWS. Maintain database migrations, monitor service performance and investigate errors.</p><button>Apply now</button>")
 		default:
 			t.Errorf("unexpected route %s", r.URL.RequestURI())
 			w.WriteHeader(404)
@@ -96,7 +96,7 @@ func TestStoredCareerCardAndRecovery(t *testing.T) {
 	var body []byte
 	var address string
 	if err := db.QueryRow(ctx, `SELECT s.last_seen_at,b.last_ok_at,j.first_seen_at,j.description,j.apply_url
- FROM jobs.job_sources s JOIN jobs.jobs j ON j.id=s.job_id JOIN jobs.boards b ON b.id=s.board_id JOIN jobs.publication_holds h ON h.job_id=j.id AND h.active
+ FROM jobs.job_sources s JOIN jobs.jobs j ON j.id=s.job_id JOIN jobs.boards b ON b.id=s.board_id JOIN jobs.publication_holds h ON h.job_id=j.id AND h.active AND h.batch_id='fixture'
  WHERE s.id=$1 AND j.id=$2 AND s.source_job_id=$3 AND (SELECT count(*) FROM jobs.jobs)=1 AND j.experience_min=3`, source, job, key).Scan(&checked, &okAt, &first, &body, &address); err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func TestStoredCareerCardAndRecovery(t *testing.T) {
 			t.Fatalf("mode %d requests %d", step.mode, calls.Load())
 		}
 		if err := db.QueryRow(ctx, `SELECT j.apply_url,j.description
- FROM jobs.job_sources s JOIN jobs.jobs j ON j.id=s.job_id JOIN jobs.publication_holds h ON h.job_id=j.id AND h.active
+ FROM jobs.job_sources s JOIN jobs.jobs j ON j.id=s.job_id JOIN jobs.publication_holds h ON h.job_id=j.id AND h.active AND h.batch_id='fixture'
  WHERE s.id=$1 AND j.id=$2 AND s.source_job_id=$3 AND j.first_seen_at=$4 AND j.posted_at='2020-03-04T00:00:00Z'::timestamptz
  AND (SELECT count(*) FROM jobs.job_sources)=1`, source, job, key, first).Scan(&address, &body); err != nil {
 			t.Fatalf("mode %d: %v", step.mode, err)
