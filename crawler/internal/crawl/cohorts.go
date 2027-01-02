@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/eightfold"
 	"github.com/yashkumarvaibhav/naukri247/crawler/internal/seed"
 )
 
@@ -25,6 +26,9 @@ func selectScheduledCohorts(boards []seed.Board, started time.Time) []seed.Board
 }
 
 func eightfoldCohort(b seed.Board) uint32 {
+	if slot, ok := eightfold.SitemapSlot(b.Token); ok {
+		return slot
+	}
 	company := b.Domain
 	if company == "" {
 		company = b.Site

@@ -425,6 +425,7 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 	}
 	intake := workdayIntake{now: opt.workdayNow}
 	opt.workdayShares = intake.shares(ctx, opt.Applier, boards)
+	var ef eightfoldIntake
 	var lateBoards []seed.Board
 	for r := range runBoardPass(boards, func(b seed.Board, wait func()) boardOutcome {
 		opt := opt
@@ -434,6 +435,9 @@ func Run(ctx context.Context, opt Options) (Summary, error) {
 				stopped: true,
 				line:    fmt.Sprintf("%s status=stopped", boardLabel(b)),
 			}}
+		}
+		if b.Platform == platform.Eightfold {
+			return boardOutcome{board: b, boardResult: ef.run(ctx, opt, b, enc)}
 		}
 		w := opt.workdayShares[b]
 		if w != nil && w.unfinished && (w.skip != "" || intake.err != nil) {
@@ -881,7 +885,7 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) (
 		if err != nil {
 			return failBoard(ctx, opt, boardID, b, fmt.Errorf("known sources: %w", err))
 		}
-		if queue, ok := opt.Applier.(waitingStore); ok && (enterpriseBoard(b) || b.Platform == platform.Phenom || b.Platform == platform.CareerPage && usesListSignatures(b)) {
+		if queue, ok := opt.Applier.(waitingStore); ok && (enterpriseBoard(b) || eightfoldMap(b) || b.Platform == platform.Phenom || b.Platform == platform.CareerPage && usesListSignatures(b)) {
 			history.waiting, err = queue.DetailWaiting(ctx, boardID)
 			if err != nil {
 				return failBoard(ctx, opt, boardID, b, err)
@@ -898,7 +902,7 @@ func crawlOne(ctx context.Context, opt Options, b seed.Board, enc *lockedJSON) (
 			}
 		}
 		pb := boardOf(b, opt)
-		if b.Platform == platform.SuccessFactors {
+		if b.Platform == platform.SuccessFactors || eightfoldMap(b) {
 			withPrevSitemapCount(&pb, history.excluded)
 		}
 		// A decisions file has to see every current posting, and a publication-date
@@ -1042,6 +1046,14 @@ func ownPagePlaces(list []platform.Location, info store.SourceInfo) []platform.L
 
 // Keep one detail budget per employer even across a late retry. Verification
 // has no durable history and must prove the jobs it counts from scratch.
+func (opt Options) pageBudget(b seed.Board) *careerpage.DetailBudget {
+	if opt.careerDetails == nil {
+		return new(careerpage.DetailBudget)
+	}
+	budget, _ := opt.careerDetails.LoadOrStore(strings.ToLower(b.Domain), new(careerpage.DetailBudget))
+	return budget.(*careerpage.DetailBudget)
+}
+
 func (opt Options) ownPage(b seed.Board, history sourceHistory) careerpage.Source {
 	restore := func(p *platform.Posting, info store.SourceInfo) {
 		p.Locations = ownPagePlaces(p.Locations, info)
@@ -1079,8 +1091,7 @@ func (opt Options) ownPage(b seed.Board, history sourceHistory) careerpage.Sourc
 		}
 	}
 	if opt.careerDetails != nil {
-		budget, _ := opt.careerDetails.LoadOrStore(strings.ToLower(b.Domain), new(careerpage.DetailBudget))
-		source.Budget = budget.(*careerpage.DetailBudget)
+		source.Budget = opt.pageBudget(b)
 	}
 	return source
 }
@@ -1218,6 +1229,10 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			confirmedPartialIDs = append(confirmedPartialIDs, id)
 		}
 	}
+	efMap := eightfoldMap(b)
+	if efMap {
+		pb.AllowDetail = opt.pageBudget(b).Take
+	}
 	limited := enterpriseBoard(b)
 	wd := b.Platform == platform.Workday
 	listIncomplete := res.Truncated
@@ -1227,7 +1242,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		share = &workdayShare{history: history, slots: workdayLimit()}
 		share.classify()
 	}
-	queueDetails := limited || b.Platform == platform.Phenom || wd
+	queueDetails := efMap || limited || b.Platform == platform.Phenom || wd
 	if queueDetails {
 		waiting = []string{}
 		waitingFirst(res.Postings, history.waiting)
@@ -1292,10 +1307,10 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			res.Postings = reordered
 		}
 	}
-	careerList := ownLinks || limited || b.Platform == platform.JSONLD && usesListSignatures(b)
+	careerList := efMap || ownLinks || limited || b.Platform == platform.JSONLD && usesListSignatures(b)
 	// Preserve the ordinary queue order, including the existing live sitemap
 	// checks. Old place marks use only what remains of the detail budget.
-	if careerList && !ownLinks && len(history.excluded) != 0 {
+	if careerList && !efMap && !ownLinks && len(history.excluded) != 0 {
 		sort.SliceStable(res.Postings, func(i, j int) bool {
 			return !history.recheckPlace(res.Postings[i].ListSignature) && history.recheckPlace(res.Postings[j].ListSignature)
 		})
@@ -1448,7 +1463,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 		listSignature := p.ListSignature
 		locationExclusion := "location:" + listSignature
-		revisit := careerList && history.recheckPlace(listSignature)
+		revisit := careerList && !efMap && history.recheckPlace(listSignature)
 		if old := cardRechecks[p.SourceJobID]; old != "" {
 			resolvedPlaces[old] = listSignature != ""
 		}
@@ -1461,7 +1476,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		if ownLinks && revisit {
 			resolvedPlaces[listSignature] = true
 		}
-		isSitemapRow := sitemapMode && p.Title == "" && p.NeedsDetail
+		isSitemapRow := (efMap || sitemapMode) && p.Title == "" && p.NeedsDetail
 		var place filter.Place
 		var d filter.Decision
 		if !isSitemapRow {
@@ -1487,13 +1502,13 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				continue
 			}
 		}
-		if careerList && listSignature != "" && !revisit && (ownLinks || limited || opt.Decisions == "") && history.excluded[locationExclusion] {
+		if careerList && listSignature != "" && !revisit && (efMap || ownLinks || limited || opt.Decisions == "") && history.excluded[locationExclusion] {
 			remember(p.SourceJobID, filter.Decision{Reason: "drop_location", EvidenceStrength: "strong"}, true)
 			markPlace(listSignature)
 			dropLoc++
 			continue
 		}
-		if listSignature != "" && (ownLinks || limited || opt.Decisions == "") && history.excluded[listSignature] {
+		if listSignature != "" && (efMap || ownLinks || limited || opt.Decisions == "") && history.excluded[listSignature] {
 			excluded = append(excluded, listSignature)
 			dropTech++
 			continue
@@ -1505,7 +1520,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 		}
 		isRecheck := recheckSet[p.SourceJobID] || revisit || refresh
 		// Presence alone preserves detail-only fields on a warm observation.
-		if limited && seen && !isRecheck && listSignature != "" && listSignature == baseSig(info.ListSignature) {
+		if (efMap || limited) && seen && !isRecheck && listSignature != "" && listSignature == baseSig(info.ListSignature) {
 			// Revisit a possible subdivision once per rules change, within
 			// the same budget as other detail rechecks.
 			if b.Platform == platform.SuccessFactors && slices.Contains(info.CountryCodes, "IN") && slices.ContainsFunc(info.CountryCodes, filter.IndiaRegionCode) && !strings.HasSuffix(info.ListSignature, "@regions") {
@@ -1557,7 +1572,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			if revisit && limited && opt.beforePlaceRechecks != nil {
 				opt.beforePlaceRechecks()
 			}
-			if wd && !share.take() {
+			if efMap && !pb.AllowDetail() || wd && !share.take() {
 				waiting = append(waiting, p.SourceJobID)
 				continue
 			}
@@ -1578,6 +1593,11 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 				}
 				transport := httpclient.JobTransportCategory(err)
 				noteDetail(transport)
+				if efMap && errors.Is(err, eightfold.ErrExcluded) {
+					excluded = append(excluded, listSignature)
+					remember(p.SourceJobID, filter.Decision{Reason: "closed", EvidenceStrength: "strong"}, false)
+					continue
+				}
 				if errors.Is(err, enterprise.ErrJobGone) {
 					delete(presentSet, p.SourceJobID)
 					continue
@@ -1617,7 +1637,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 					workdayFailed = append(workdayFailed, p.SourceJobID)
 					continue
 				}
-				if limited {
+				if limited || efMap {
 					waiting = append(waiting, p.SourceJobID)
 					continue
 				}
@@ -1701,7 +1721,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			continue
 		}
 		if confirmedWorksite(place, p, plain) {
-			if ownLinks && listSignature != "" || limited {
+			if ownLinks && listSignature != "" || limited || efMap {
 				markPlace(listSignature)
 			}
 			remember(p.SourceJobID, filter.Decision{Reason: "foreign_worksite", EvidenceStrength: "strong"}, true)
@@ -1709,7 +1729,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 			continue
 		}
 		if gated := filter.GateOverseas(place, plain); !gated.Keep {
-			if ownLinks && listSignature != "" || limited {
+			if ownLinks && listSignature != "" || limited || efMap {
 				markPlace(listSignature)
 			}
 			remember(p.SourceJobID, filter.Decision{Reason: gated.Reason, EvidenceStrength: "strong"}, true)
@@ -1903,7 +1923,7 @@ func finish(ctx context.Context, opt Options, b seed.Board, src platform.Source,
 	if res.SFListIssue != "" {
 		trunc += " list_issue=" + res.SFListIssue
 	}
-	if limited || wd {
+	if limited || wd || efMap {
 		trunc += fmt.Sprintf(" waiting=%d", len(waiting))
 	}
 	detailFailure, note := cardDetailReport(b, res.DetailStop)
@@ -2014,7 +2034,7 @@ func failAttempt(ctx context.Context, opt Options, boardID int64, b seed.Board, 
 			retry = opt.transportRetries == nil || opt.transportRetries.Add(1) <= maxTransportRetries
 		}
 	}
-	if retry {
+	if retry && b.Platform != platform.Eightfold {
 		result.retryAt, result.failedBoardID = until, boardID
 		result.retryErr = err
 	} else {
@@ -2191,6 +2211,9 @@ func verifyOne(ctx context.Context, opt Options, b seed.Board) (line VerifyLine)
 			opt.budget = &detailBudget{}
 		}
 		pb.AllowDetail = func() bool { return opt.budget.take(b) }
+	}
+	if eightfoldMap(b) {
+		pb.AllowDetail = opt.pageBudget(b).Take
 	}
 	// Stop pagination only after a confirmed tech witness, including its JD.
 	checked := map[string]bool{}

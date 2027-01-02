@@ -277,7 +277,7 @@ var emptyDescHash = sha256.Sum256(nil)
 func (s *Store) ListExclusions(ctx context.Context, boardID int64) ([]string, error) {
 	var signatures []string
 	err := s.pool.QueryRow(ctx, `SELECT ARRAY(SELECT k FROM unnest(workday_excluded) k
-		WHERE k NOT LIKE 'workday-intake:%') FROM jobs.boards WHERE id = $1`, boardID).Scan(&signatures)
+		WHERE k NOT LIKE 'workday-intake:%' AND k NOT LIKE 'eightfold-intake:%') FROM jobs.boards WHERE id = $1`, boardID).Scan(&signatures)
 	return signatures, err
 }
 

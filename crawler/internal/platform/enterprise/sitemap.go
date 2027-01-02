@@ -1,11 +1,8 @@
 package enterprise
 
 import (
-	"bytes"
 	"crypto/sha256"
-	"encoding/xml"
 	"fmt"
-	"io"
 	"net/url"
 	"regexp"
 	"slices"
@@ -266,89 +263,15 @@ func collectSitemapURLs(data []byte, origin, host string, read request, issue *s
 }
 
 func parseSitemapXML(data []byte) (string, []string, error) {
-	dec := xml.NewDecoder(bytes.NewReader(data))
-	var root xml.StartElement
-	for {
-		tok, err := dec.Token()
-		if err != nil {
-			return "", nil, errInvalid
-		}
-		switch t := tok.(type) {
-		case xml.StartElement:
-			root = t
-			goto foundRoot
-		case xml.CharData:
-			if strings.TrimSpace(string(t)) != "" {
-				return "", nil, errInvalid
-			}
-		case xml.ProcInst, xml.Comment, xml.Directive:
-		default:
-			return "", nil, errInvalid
-		}
-	}
-foundRoot:
-	switch root.Name.Local {
-	case "urlset":
-		var doc struct {
-			URLs []struct {
-				Loc string `xml:"loc"`
-			} `xml:"url"`
-		}
-		if dec.DecodeElement(&doc, &root) != nil {
-			return "", nil, errInvalid
-		}
-		if !xmlTrailingOK(dec) {
-			return "", nil, errInvalid
-		}
-		if len(doc.URLs) > sfMaxSitemapURLs {
-			return "", nil, errInvalid
-		}
-		out := make([]string, 0, len(doc.URLs))
-		for _, u := range doc.URLs {
-			out = append(out, u.Loc)
-		}
-		return "urlset", out, nil
-	case "sitemapindex":
-		var doc struct {
-			Sitemaps []struct {
-				Loc string `xml:"loc"`
-			} `xml:"sitemap"`
-		}
-		if dec.DecodeElement(&doc, &root) != nil {
-			return "", nil, errInvalid
-		}
-		if !xmlTrailingOK(dec) {
-			return "", nil, errInvalid
-		}
-		out := make([]string, 0, len(doc.Sitemaps))
-		for _, s := range doc.Sitemaps {
-			out = append(out, s.Loc)
-		}
-		return "sitemapindex", out, nil
-	default:
+	root, entries, err := platform.ParseSitemapXML(data)
+	if err != nil {
 		return "", nil, errInvalid
 	}
-}
-
-func xmlTrailingOK(dec *xml.Decoder) bool {
-	for {
-		tok, err := dec.Token()
-		if err == io.EOF {
-			return true
-		}
-		if err != nil {
-			return false
-		}
-		switch t := tok.(type) {
-		case xml.CharData:
-			if strings.TrimSpace(string(t)) != "" {
-				return false
-			}
-		case xml.Comment:
-		default:
-			return false
-		}
+	locs := make([]string, len(entries))
+	for i, entry := range entries {
+		locs[i] = entry.Loc
 	}
+	return root, locs, nil
 }
 
 type sfGroup int

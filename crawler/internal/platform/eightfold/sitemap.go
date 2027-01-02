@@ -1,0 +1,159 @@
+package eightfold
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/extract"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/filter"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/httpclient"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform"
+	"github.com/yashkumarvaibhav/naukri247/crawler/internal/platform/jsonld"
+)
+
+var reviewed = map[string]struct {
+	site string
+	slot uint32
+}{
+	"https://careers.qualcomm.com": {"qualcomm.com", 0},
+	"https://jobs.ericsson.com":    {"ericsson.com", 1},
+	"https://jobs.infineon.com":    {"infineon.com", 2},
+}
+
+func SitemapSlot(origin string) (uint32, bool) {
+	entry, ok := reviewed[strings.ToLower(origin)]
+	return entry.slot, ok
+}
+
+var jobPath = regexp.MustCompile(`^/careers/job/([1-9][0-9]*)-([^/\\[:space:]]+)$`)
+
+func address(raw, origin string) (string, string) {
+	u, e := url.Parse(raw)
+	if e != nil || u.User != nil || u.Fragment != "" || u.Scheme != "https" || !strings.EqualFold("https://"+u.Host, origin) {
+		return "", ""
+	}
+	parts := jobPath.FindStringSubmatch(u.Path)
+	if parts == nil {
+		return "", ""
+	}
+	return parts[1], strings.ToLower(parts[2])
+}
+
+func indiaTitle(slug string) string {
+	if title, ok := strings.CutSuffix(slug, "-india"); ok {
+		return strings.ReplaceAll(title, "-", " ")
+	}
+	// Infineon's Bangalore technology park has a site suffix.
+	words := strings.Split(strings.TrimSuffix(slug, "-bangalore-btp"), "-")
+	if strings.HasSuffix(slug, "-bangalore-btp") {
+		return strings.Join(words, " ")
+	}
+	for i := max(1, len(words)-3); i < len(words); i++ {
+		if filter.IndiaCity(strings.Join(words[i:], " ")) != "" {
+			return strings.Join(words[:i], " ")
+		}
+	}
+	return ""
+}
+
+func parseMap(data []byte, origin string, previous int) (platform.Result, error) {
+	root, rows, err := platform.ParseSitemapXML(data)
+	if err != nil || root != "urlset" {
+		return platform.Result{}, platform.ErrInvalidPortal
+	}
+	var out platform.Result
+	seen := map[string]bool{}
+	for i, row := range rows {
+		raw := strings.TrimSpace(row.Loc)
+		id, slug := address(raw, origin)
+		if id == "" {
+			if raw == "" {
+				out.Truncated = true
+			}
+			continue
+		}
+		if seen[id] {
+			out.Truncated = true
+			continue
+		}
+		seen[id] = true
+		title := indiaTitle(slug)
+		if title == "" {
+			continue
+		}
+		d := filter.ClassifyListing(title, "")
+		if !d.Keep && !d.NeedsJD {
+			continue
+		}
+		sig := sha256.Sum256([]byte(id + "\n" + strings.TrimSpace(row.LastMod)))
+		out.Postings = append(out.Postings, platform.Posting{SourceJobID: id, ApplyURL: raw, NeedsDetail: true, ListSignature: fmt.Sprintf("ef1:%x", sig), SitemapPosition: i})
+	}
+	out.SitemapCount = len(seen)
+	if out.SitemapCount == 0 || out.SitemapCount*2 < previous || out.Truncated {
+		return platform.Result{}, platform.ErrInvalidPortal
+	}
+	return out, nil
+}
+
+func readPage(ctx context.Context, c *httpclient.Client, origin, raw string) ([]byte, error) {
+	target := platform.BaseURL(ctx, origin) + strings.TrimPrefix(raw, origin)
+	res, err := c.Get(httpclient.WithCareerRequestsNoRedirects(ctx), target, nil)
+	if err != nil {
+		return nil, err
+	}
+	if res.Status != http.StatusOK {
+		return nil, &httpclient.StatusError{Status: res.Status, Path: strings.TrimPrefix(raw, origin)}
+	}
+	return res.Body, nil
+}
+
+var ErrExcluded = errors.New("Eightfold posting expired or outside India")
+
+func parseJob(body, origin, id string, now time.Time) (platform.Posting, error) {
+	expired := false
+	p, ok := jsonld.ParseSingle(body, origin, now, func(v map[string]any) bool {
+		// Eightfold publishes calendar days as local midnight without an offset.
+		for _, key := range []string{"datePosted", "validThrough"} {
+			if raw, ok := v[key].(string); ok {
+				v[key] = strings.TrimSuffix(raw, "T00:00:00")
+			}
+		}
+		raw, _ := v["url"].(string)
+		number, _ := address(raw, origin)
+		if number == "" {
+			u, err := url.Parse(raw)
+			if err == nil && u.User == nil && "https://"+u.Host == origin && u.Path == "/careers" && len(u.Query()["pid"]) == 1 {
+				number = u.Query().Get("pid")
+			}
+		}
+		if number != id || id == "" {
+			return false
+		}
+		if raw, ok := v["validThrough"].(string); ok {
+			if t := platform.ParseTime(raw); t != nil && extract.IndiaDay(*t).Before(extract.IndiaDay(now)) {
+				expired = true
+				delete(v, "validThrough")
+			}
+		}
+		return true
+	})
+	if !ok || p.DescriptionPlain == "" {
+		return platform.Posting{}, platform.ErrInvalidPortal
+	}
+	if !expired {
+		for _, loc := range p.Locations {
+			if !strings.HasPrefix(loc.Text, "Remote ") && (strings.EqualFold(loc.Country, "IN") || strings.EqualFold(loc.Country, "India")) {
+				p.SourceJobID = id
+				return p, nil
+			}
+		}
+	}
+	return platform.Posting{}, ErrExcluded
+}

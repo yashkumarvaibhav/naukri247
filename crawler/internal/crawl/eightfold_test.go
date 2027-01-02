@@ -100,3 +100,6 @@ func TestEightfoldMapBudget(t *testing.T) {
 		}
 	}
 }
+
+func (*fakeApply) LoadEightfoldIntake(context.Context) (string, error)       { return "", nil }
+func (*fakeApply) SaveEightfoldIntake(context.Context, string, string) error { return nil }

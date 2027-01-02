@@ -426,12 +426,15 @@ func (s Source) detailError(err error) error {
 	return fmt.Errorf("%w: %w", platform.ErrDetailRead, err)
 }
 
+// Take reserves one request across all boards for this employer.
+func (b *DetailBudget) Take() bool { return b.used.Add(1) <= MaxDetails }
+
 func (s Source) reserve(attempts *int, id string) bool {
 	// Reopening requests, including redirect hops, share a tenth of the domain cap.
 	if s.Retry != nil && s.Retry(id) && s.Budget.retries.Add(1) > MaxDetails/10 {
 		return false
 	}
-	if *attempts >= MaxDetails || s.Budget != nil && s.Budget.used.Add(1) > MaxDetails {
+	if *attempts >= MaxDetails || s.Budget != nil && !s.Budget.Take() {
 		return false
 	}
 	*attempts++

@@ -165,16 +165,18 @@ type Client struct {
 	curl          *curlTransport
 	webBotAuth    *WebBotAuth
 
-	mu             sync.Mutex
-	hosts          map[string]*hostCtl
-	robots         map[string]*robotsEntry
-	bytes          int64
-	finding        map[string]Finding
-	metrics        map[string]HostMetrics
-	discoveryPages map[string]int
-	challenged     map[string]*ChallengeError
-	workdayStopped bool
-	careerStops    map[string]*StatusError
+	mu              sync.Mutex
+	hosts           map[string]*hostCtl
+	robots          map[string]*robotsEntry
+	bytes           int64
+	finding         map[string]Finding
+	metrics         map[string]HostMetrics
+	discoveryPages  map[string]int
+	challenged      map[string]*ChallengeError
+	workdayStopped  bool
+	eightfoldReason string
+	eightfoldUntil  time.Time
+	careerStops     map[string]*StatusError
 }
 
 // HostMetrics counts actual HTTP attempts (including robots and retries).
@@ -485,6 +487,9 @@ func (c *Client) fetch(ctx context.Context, method string, u *url.URL, body []by
 		return Response{}, err
 	}
 	isRobots := ctx.Value(robotsRequestKey{}) != nil
+	if ctx.Value(eightfoldRequestsKey{}) == true && ctx.Value(careerNoRedirectsKey{}) == true {
+		retries = 0
+	}
 	for attempt := 0; ; attempt++ {
 		if err := c.challengeBlock(u.Host); err != nil {
 			return Response{}, err
@@ -658,4 +663,11 @@ func (c *Client) doSleep(ctx context.Context, d time.Duration) error {
 		return c.sleep(ctx, d)
 	}
 	return waitContext(ctx, d)
+}
+
+// EightfoldStop reports the wire refusal even if it happened during robots.
+func (c *Client) EightfoldStop() (string, time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.eightfoldReason, c.eightfoldUntil
 }
