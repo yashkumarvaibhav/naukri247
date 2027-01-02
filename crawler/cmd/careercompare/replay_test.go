@@ -16,7 +16,12 @@ import (
 // detail never turns into a network request. Job IDs include location and
 // experience, so compare known experience by employer, title and multiplicity.
 func TestSavedReader(t *testing.T) {
-	const dir = "../../internal/platform/careerpage/testdata/replay/"
+	replayPages(t, "replay", 71)
+	replayPages(t, "replay2", 95)
+}
+
+func replayPages(t *testing.T, set string, want int) {
+	dir := "../../internal/platform/careerpage/testdata/" + set + "/"
 	data, err := os.ReadFile(dir + "index.tsv")
 	if err != nil {
 		t.Fatal(err)
@@ -30,8 +35,8 @@ func TestSavedReader(t *testing.T) {
 			lists[f[0]] = f[1]
 		}
 	}
-	if len(lists) != 71 {
-		t.Fatalf("want 70 lists plus Mirafra, got %d", len(lists))
+	if len(lists) != want {
+		t.Fatalf("%s: want %d saved lists, got %d", set, want, len(lists))
 	}
 	known := map[string]int{}
 	emulation := 0
@@ -48,6 +53,7 @@ func TestSavedReader(t *testing.T) {
 				continue
 			}
 			open++
+			t.Logf("OPEN %s %s %q %v %d", id, p.SourceJobID, p.Title, p.Locations, len(p.DescriptionPlain))
 			x := extract.Run(extract.Input{Title: p.Title, Text: p.DescriptionPlain, Experience: p.Experience}).Exp
 
 			if x.Known {
@@ -74,6 +80,7 @@ func TestSavedReader(t *testing.T) {
 			placed++
 			if utf8.RuneCountInString(strings.Join(strings.Fields(p.DescriptionPlain), " ")) >= 100 {
 				long++
+				t.Logf("KEEP %s %s %q", id, p.SourceJobID, p.Title)
 			}
 		}
 		if id == "MIRAFRA" && (open != 47 || years != 47) {
@@ -82,6 +89,9 @@ func TestSavedReader(t *testing.T) {
 		t.Logf("%s invalid=%t truncated=%t open=%d technical=%d placed=%d eligible=%d knownYears=%d", id, e != nil, r.Truncated, open, tech, placed, long, years)
 	}
 
+	if set == "replay2" {
+		return
+	}
 	if emulation != 1 {
 		t.Errorf("expected one Emulation Engineer, got %d", emulation)
 	}
