@@ -53,8 +53,35 @@ func avDescription(n *html.Node) string {
 }
 
 func avDetail(p *platform.Posting, body []byte) bool {
+	return avProveDetail(p, body, platform.AvaturePortal{}, false)
+}
+
+func avProveDetail(p *platform.Posting, body []byte, portal platform.AvaturePortal, fromFeed bool) bool {
 	root, err := html.Parse(bytes.NewReader(body))
 	if err != nil {
+		return false
+	}
+	// A page layout flag on the body describes the presence of a related
+	// jobs panel. Only the actual panel should be removed.
+	relatedLayout := false
+	canonical := false
+	for n := range root.Descendants() {
+		if n.Data == "body" && avClass(n, "body--related-jobs") {
+			relatedLayout = true
+			for i, a := range n.Attr {
+				if a.Key == "class" {
+					n.Attr[i].Val = strings.ReplaceAll(a.Val, "body--related-jobs", "")
+				}
+			}
+		}
+		if fromFeed && n.Data == "link" && attr(n, "rel") == "canonical" {
+			if canonical || avDetailID(attr(n, "href"), portal) != p.SourceJobID {
+				return false
+			}
+			canonical = true
+		}
+	}
+	if fromFeed && !canonical {
 		return false
 	}
 	stripRelated(root)
@@ -171,6 +198,9 @@ func avDetail(p *platform.Posting, body []byte) bool {
 		}
 	}
 	if title == "" || !strings.EqualFold(title, p.Title) || description == nil {
+		return false
+	}
+	if relatedLayout && fields["Job ID"] != p.SourceJobID {
 		return false
 	}
 	if id := fields["Job ID"]; id != "" && id != p.SourceJobID {

@@ -54,12 +54,11 @@ func avCard(n *html.Node, portal platform.AvaturePortal) (platform.Posting, bool
 			continue
 		}
 		raw := attr(a, "href")
-		tail, ok := strings.CutPrefix(raw, portal.Root+"/"+portal.Detail+"/")
-		match := avPath.FindStringSubmatch(tail)
-		if !ok || match == nil || p.SourceJobID != "" {
+		id := avDetailID(raw, portal)
+		if id == "" || p.SourceJobID != "" {
 			return p, false
 		}
-		p.SourceJobID, p.ApplyURL, p.Title = match[1], raw, visible(a)
+		p.SourceJobID, p.ApplyURL, p.Title = id, raw, visible(a)
 	}
 	if p.Title == "" {
 		return p, false
@@ -172,6 +171,7 @@ func (s Source) avature(b platform.Board, body []byte, get loader) (platform.Res
 	seen := map[string]bool{}
 	var jobs []platform.Posting
 	total := 0
+	fromFeed := false
 	for page := 0; page < limit; page++ {
 		if page > 0 {
 			raw := fmt.Sprintf("%s/?%sRecordsPerPage=%d&%sOffset=%d", strings.TrimSuffix(b.Token, "/"), portal.Paging, portal.Width, portal.Paging, len(jobs))
@@ -185,6 +185,15 @@ func (s Source) avature(b platform.Board, body []byte, get loader) (platform.Res
 			}
 		}
 		rows, count, width, err := avPage(body, portal, len(jobs))
+		if err != nil && page == 0 && portal.WidgetFeed && advertisedFeed(body, b.Token+"/feed/") {
+			feed, feedErr := get(b.Token + "/feed/")
+			if feedErr != nil {
+				return out, feedErr
+			}
+			rows, err = avFeed(feed, portal)
+			count = len(rows)
+			fromFeed = true
+		}
 		if err != nil {
 			return out, err
 		}
@@ -203,7 +212,7 @@ func (s Source) avature(b platform.Board, body []byte, get loader) (platform.Res
 			break
 		}
 	}
-	out.Truncated = len(jobs) != total
+	out.Truncated = fromFeed || len(jobs) != total
 	attempts := 0
 	for _, i := range s.requestOrder(jobs) {
 		p := jobs[i]
@@ -232,7 +241,7 @@ func (s Source) avature(b platform.Board, body []byte, get loader) (platform.Res
 			if err != nil {
 				return platform.Result{}, s.detailError(err)
 			}
-			if !avDetail(&p, detail) {
+			if !avProveDetail(&p, detail, portal, fromFeed) {
 				out.Truncated = true
 				continue
 			}

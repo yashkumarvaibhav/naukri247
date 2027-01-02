@@ -121,6 +121,20 @@ func vacancyEntry(n *html.Node, entries map[*html.Node]jobCard) {
 		if h == nil || h.Data != "summary" {
 			return
 		}
+		// A disclosure can put department, city and experience beside its
+		// heading. Skip only the heading when collecting the rest of the card.
+		var inner *html.Node
+		for v := range h.Descendants() {
+			if v.Type == html.ElementNode && isHeading(v) {
+				if inner != nil {
+					return
+				}
+				inner = v
+			}
+		}
+		if inner != nil && parseTitle(visible(inner)).title != "" {
+			h = inner
+		}
 	case avClass(n, "job-details"):
 		h = avFind(n, "job-topic")
 	case avClass(n, "panel") && avFind(n, "panel-body") != nil:

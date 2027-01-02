@@ -7,6 +7,7 @@ import "strings"
 type AvaturePortal struct {
 	Root, Paging, Detail string
 	Width                int
+	WidgetFeed           bool
 }
 
 func ReviewedAvature(token string) (AvaturePortal, bool) {
@@ -21,7 +22,7 @@ func ReviewedAvature(token string) (AvaturePortal, bool) {
 	case "https://careers.mt.com/en_US/careers/SearchJobs/?6608=%5B287%5D&6608_format=2584&listFilterMode=1":
 		p.Width = 10
 	case "https://avature.sandisk.com/Careers/SearchJobs":
-		p.Width = 0
+		p.WidgetFeed = true
 
 	case "https://usijobs.deloitte.com/en_US/careersUSI/SearchJobs/india/",
 		"https://jobs.lenovo.com/en_US/careers/SearchJobs/India",
