@@ -2,6 +2,11 @@
 
 ## Progress
 
+- Bangalore MG tests first at 247ad69ac8f491fc364e6b43aa7816f21f7297ae, run 53271309814,
+  crawler / other job 164972356658. TestSavedIndiaCountsBeforeTitleFilter got 140/1281
+  instead of 148/1281 at sitemap_test.go:100. TestBangaloreSiteTitle at line 108 got
+  an empty title for -bangalore-mg and retained "bangalore mg" for -bangalore-mg-india-.
+
 - Base 0d1cf1bfe057d56a994c008927f8c0754ccb466e, release-3 run 53263763122 succeeded.
 - Tests first at 1332a161f1e3442168329d9ee5541bdd54c420a8. Run 53265979202, crawler / lint job 164955415812 failed with `vet: internal/platform/eightfold/sitemap_test.go:26:13: undefined: parseMap`.
 - abdb235a added the reviewed route and durable refusal handling. Follow-up coverage exercises an empty intake store, stale writers, refusal on a detail, API rejection before robots, and preservation of stored place evidence.
@@ -25,7 +30,7 @@ The map uses the shared XML reader through EOF and the existing greater-than-hal
 
 Database crawls store an eightfold-intake marker on the oldest Eightfold board using the Workday compare-and-swap pattern. Review a double refusal before clearing just that site's Refusals entry manually with LoadEightfoldIntake and SaveEightfoldIntake, retaining the pause and all other sites. Database-free diagnostics have only the in-process stop. A refused observation never applies its board. A failed marker write is reported and stops the run's Eightfold queue.
 
-## Saved list audit after 0000d252
+## Saved list audit including Bangalore MG
 
 The 2027-01-02 saved XML files supplied the following counts before title triage. The
 `places.json` fixture groups every job by its last two decoded slug words, retaining all
@@ -35,16 +40,18 @@ trailing dashes. The count test runs the place filter on those suffixes with a n
 |---|---|---:|---:|
 | Qualcomm | qualcomm4/pages/QCOM4-9a235503.html | 2,131 | 557 |
 | Ericsson | try1/pages/E02-58e8aa29.html | 362 | 55 |
-| Infineon | try1/pages/E01-29c1c2a3.html | 1,281 | 140 |
+| Infineon | try1/pages/E01-29c1c2a3.html | 1,281 | 148 |
 
-Infineon's 140 comprise 71 Bangalore BTP, 48 Bangalore, 3 Ahmedabad, 2 Delhi, 2 Pune,
+Infineon's 148 comprise 71 Bangalore BTP, 8 Bangalore MG, 48 Bangalore, 3 Ahmedabad, 2 Delhi, 2 Pune,
 1 Hyderabad and 13 with explicit trailing `-india-`. The last group includes 6 Bangalore BTP,
 4 Bangalore, 2 Bangalore MG and 1 Delhi. Trimming final dashes recovers all 13.
 Indiana and Indianapolis remain distinct from India.
 
-Eight additional Infineon addresses end in `-bangalore-mg` without a country. MG is
-an unreviewed site suffix. Only BTP has a site-specific rule. These eight remain outside
-the requested 140 even though the slugs mention Bangalore.
+The saved Infineon addresses for 563808968539638 and 563808971417835 both end in
+`-bangalore-mg-india-`. They establish MG as a Bangalore site and are already counted
+in the 13 explicit India addresses. The eight additional addresses below end in
+`-bangalore-mg` without a country and now qualify for title triage. The reader strips
+both Bangalore and the site code from the title. Each job page must still confirm India.
 
 | Job ID | Title from slug |
 |---|---|

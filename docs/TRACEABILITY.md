@@ -2623,7 +2623,9 @@ checks both fixture indexes and the expected posting IDs without network access.
 - CR-1, CR-3 through CR-6 and CR-8. `platform/{sitemap,eightfold/sitemap,jsonld/jsonld}.go`
   and `crawl/run.go` reuse complete XML parsing, single-record JobPosting extraction, detail
   signatures and the career-page budget. `TestIndiaTrailingDashes` and
-  `TestSavedIndiaCountsBeforeTitleFilter` cover the saved place endings. `TestEightfoldNewestAcrossWaiting`
+  `TestSavedIndiaCountsBeforeTitleFilter` cover the saved place endings. `TestBangaloreSiteTitle`
+  checks that MG and BTP qualify only with Bangalore and stay out of title triage.
+  `TestEightfoldNewestAcrossWaiting`
   checks newest-first selection across the backlog, stable ties and invalid or absent lastmod.
   See also `TestReviewedSitemaps`,
   `TestIndiaSuffix`, `TestSingleIndiaPosting` and `TestEightfoldMapBudget`.

@@ -103,7 +103,7 @@ func TestSavedIndiaCountsBeforeTitleFilter(t *testing.T) {
 }
 
 func TestBangaloreSiteTitle(t *testing.T) {
-	for _, suffix := range []string{"-bangalore-mg", "-bangalore-mg-india-", "-bangalore-btp", "-bangalore-btp-india-"} {
+	for _, suffix := range []string{"-bangalore-mg", "--bangalore-mg", "-bangalore-mg-india-", "-bangalore-btp", "-bangalore-btp-india-"} {
 		if got := indiaTitle("senior-project-leader-software" + suffix); got != "senior project leader software" {
 			t.Errorf("%s got title %q, want only the role", suffix, got)
 		}

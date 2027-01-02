@@ -1079,7 +1079,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   `/careers/job/<number>-<slug>` entries count. Reject empty, broken, duplicate-ID or more than
   50% smaller lists without advancing misses or lowering the previous count. Use the number
   as source ID. Ignore trailing dashes when matching a final India or known Indian city
-  (including Bangalore BTP), then apply title triage to the slug. For these three sitemaps
+  in the slug. Recognize BTP and MG as site suffixes only after Bangalore, with or without
+  a final India. Remove the city and site together before title triage. The JobPosting must
+  still confirm India. For these three sitemaps
   order waiting and newly eligible IDs together by lastmod, newest first. Keep publisher
   order for equal timestamps and put missing or unreadable timestamps last in publisher
   order. Read at most 40 new or changed details per employer per run. Preserve unread IDs

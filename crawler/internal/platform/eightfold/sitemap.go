@@ -53,9 +53,11 @@ func indiaTitle(slug string) string {
 	if country {
 		slug = title
 	}
-	// Infineon's Bangalore technology park has a site suffix.
-	if name, ok := strings.CutSuffix(slug, "-bangalore-btp"); ok {
-		return strings.ReplaceAll(name, "-", " ")
+	// Only reviewed city and site pairs count. Strip both before title triage.
+	for _, suffix := range []string{"-bangalore-btp", "-bangalore-mg"} {
+		if name, ok := strings.CutSuffix(slug, suffix); ok {
+			return strings.ReplaceAll(strings.TrimRight(name, "-"), "-", " ")
+		}
 	}
 	words := strings.Split(slug, "-")
 	for i := max(1, len(words)-3); i < len(words); i++ {
