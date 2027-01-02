@@ -40,6 +40,7 @@ func TestSavedReader(t *testing.T) {
 			}
 			open++
 			x := extract.Run(extract.Input{Title: p.Title, Text: p.DescriptionPlain, Experience: p.Experience}).Exp
+			t.Logf("ROLE %s %q %t %d %d %v %d", id, p.Title, x.Known, x.Min, x.Max, p.Locations, len(p.DescriptionPlain))
 			if x.Known {
 				years++
 				t.Logf("YEARS %s %s %d %d", id, p.SourceJobID, x.Min, x.Max)
