@@ -78,3 +78,27 @@ func TestPreviewYears(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestBoundedVacancies(t *testing.T) {
+	for _, body := range []string{
+		`<details><summary><h3>Backend Developer</h3></summary><ul><li>Build APIs</li><li>Write tests</li><li>Review code</li></ul><button>Apply now</button></details>`,
+		`<div class="job-details"><p class="job-topic">Backend Developer</p><p class="job-location">Pune</p><p>Responsibilities: Build APIs.</p><p>Mail your CV to: [email]</p></div>`,
+		`<div><h3 class="job-title">Backend Developer : 1-3 Years.</h3><p>Requirements: Linux.</p><button>Apply</button></div>`,
+		`<div class="panel"><h4 class="panel-title">Backend Developer</h4><div class="panel-body">Job Description: Backend Developer. Skills Required: SQL. Send resume to [email]</div></div>`,
+		`<div class="testimonial-block"><div class="career-title"><h3>Backend Developer</h3></div><div class="job-details">Requirements: Linux.</div><a href="mailto:">Apply Now</a></div>`,
+	} {
+		r := parse(t, "page", body, nil)
+		if len(r.Postings) != 1 || r.Postings[0].Title != "Backend Developer" {
+			t.Fatal(body, r)
+		}
+	}
+}
+
+func TestLocationBadges(t *testing.T) {
+	for _, v := range []string{"Nellore / Remote", "📍 Fatehpur, UP (Remote Possible)", "📍 Rishikesh / Remote", "Infopark Koratty, Thrissur"} {
+		r := parse(t, "page", `<div><h3>Backend Developer</h3><span>Full-time</span><span>`+v+`</span><p>Requirements: SQL.</p><button>Apply now</button></div>`, nil)
+		if len(r.Postings) != 1 || len(r.Postings[0].Locations) == 0 || !strings.Contains(r.Postings[0].Locations[0].Text, "India") {
+			t.Fatal(v, r)
+		}
+	}
+}

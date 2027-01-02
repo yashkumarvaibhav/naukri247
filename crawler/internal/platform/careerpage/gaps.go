@@ -18,11 +18,14 @@ func labelledPanels(root *html.Node, entries map[*html.Node]jobCard) {
 	dialogs := map[string]*html.Node{}
 	var buttons []*html.Node
 	walk(root, func(n *html.Node) bool {
-		if ignored(n) {
+		if ignored(n) || n.Data == "form" || filterControl(n) {
 			return false
 		}
 		if n.Type != html.ElementNode {
 			return true
+		}
+		if n.Data == "details" || n.Data == "div" || n.Data == "article" {
+			vacancyEntry(n, entries)
 		}
 		if attr(n, "role") == "dialog" && attr(n, "id") != "" {
 			key := "#" + attr(n, "id")

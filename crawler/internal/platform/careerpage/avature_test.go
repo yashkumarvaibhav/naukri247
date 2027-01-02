@@ -258,3 +258,27 @@ func TestReviewedWidget(t *testing.T) {
 		t.Fatal(p.Locations)
 	}
 }
+
+func TestFilteredOffsetsAndStops(t *testing.T) {
+	const token = "https://careers.mt.com/en_US/careers/SearchJobs/?6608=%5B287%5D&6608_format=2584&listFilterMode=1"
+	for _, code := range []int{202, 403, 429} {
+		calls := 0
+		_, err := Read(platform.Board{Token: token, Site: platform.Avature}, func(raw string) ([]byte, error) {
+			calls++
+			switch calls {
+			case 1:
+				return []byte(avList(token, 1, 10, 11, "India")), nil
+			case 2:
+				if raw != token+"&jobOffset=10" {
+					t.Fatal(raw)
+				}
+				return []byte(avList(token, 11, 1, 11, "India")), nil
+			default:
+				return nil, &httpclient.StatusError{Status: code}
+			}
+		})
+		if err == nil || calls != 3 {
+			t.Fatal(code, calls, err)
+		}
+	}
+}

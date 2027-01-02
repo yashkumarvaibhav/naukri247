@@ -13,7 +13,7 @@ var (
 	cityField      = regexp.MustCompile(`(?i)\blocation country\s*:\s*india\s+location city\s*:\s*([a-z ]{2,32})$`)
 	vacancyCount   = regexp.MustCompile(`(?i)^([a-z ]{2,32})\s+\d+\s+positions? openings?$`)
 	onlyApplicants = regexp.MustCompile(`(?i)(?:^|[.!?]\s+)only ([a-z ]{2,32}) candidates (?:should|may|can) apply[.!]?$`)
-	badgeCity      = regexp.MustCompile(`(?i)^(?:(?:full[ -]time|part[ -]time|\d+(?:[-–]\d+)? years?)\s+)?(?:📍\s*)?(nellore|rishikesh|fatehpur|thrissur)(?:, (?:up|uttarakhand|andhra pradesh|kerala))?(?: / remote| \(remote possible\))?$`)
+	badgeCity      = regexp.MustCompile(`(?i)^(?:(?:full[ -]time|part[ -]time|\d+(?:[-–]\d+)? years?)\s+)?(?:📍\s*)?(?:[il]nfopark koratty, )?(nellore|rishikesh|fatehpur|thrissur|mannivakkam)(?:, (?:up|uttarakhand|andhra pradesh|kerala))?(?: / remote| \(remote possible\))?$`)
 )
 
 // Read only explicit universal statements outside forms and site chrome.
@@ -54,6 +54,7 @@ func compactPlace(text string) string {
 				return strings.TrimSpace(m[1])
 			}
 		}
+		line = locLabelPrefix.ReplaceAllString(line, "")
 		if m := badgeCity.FindStringSubmatch(line); m != nil {
 			return m[1] + ", India"
 		}

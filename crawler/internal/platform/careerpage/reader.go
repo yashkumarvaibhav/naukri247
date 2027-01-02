@@ -142,6 +142,9 @@ func Read(b platform.Board, get loader) (platform.Result, error) {
 	return Source{}.read(b, func(u string) ([]byte, error) {
 		data, err := get(u)
 		if err != nil && u != b.Token {
+			if b.Site == platform.Avature {
+				return nil, err
+			}
 			// Offline reads have no board deadline. Keep individual timeouts
 			// visible to the same detail budget as live reads.
 			if b.Site == "page" && (requestTimedOut(err) || serverError(err)) {

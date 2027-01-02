@@ -23,6 +23,7 @@ var (
 func parseCareerHTML(body []byte) (*html.Node, error) {
 	root, err := html.Parse(bytes.NewReader(body))
 	if err == nil {
+		vacancyTemplates(root)
 		stripStories(root)
 	}
 	return root, err

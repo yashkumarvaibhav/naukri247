@@ -209,6 +209,11 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 				}
 			}
 		}
+		if split && s.name != "" && s.place == "" && n.Data == "span" && simple(n) {
+			if m := badgeCity.FindStringSubmatch(visible(n)); m != nil {
+				s.place = m[1] + ", India"
+			}
+		}
 		if s.place == "" && locationTag.MatchString(attr(n, "class")+" "+attr(n, "itemprop")) {
 			if value := cleanLocation(visible(n)); value != "" {
 				s.place = value
