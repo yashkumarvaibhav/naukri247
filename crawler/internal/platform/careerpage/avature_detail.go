@@ -164,7 +164,7 @@ func avDetail(p *platform.Posting, body []byte) bool {
 				description = content
 			case avClass(f, "tf_replaceFieldVideoTokens"):
 				description = f
-				if h := avText(root, "section__header__text__title"); h != "" && title == "" {
+				if h := avText(root, "section__header__text__title"); h != "" && (title == "" || strings.EqualFold(title, "Job details")) {
 					title = h
 				}
 			}

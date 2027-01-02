@@ -4,6 +4,8 @@
 
 Merged 51c76709 and repaired removed Avature details and explicit zero results. Baseline replay in Actions run 53227360540.
 
+CI evidence for c7f445c94f9c0c0a73342176419a85f49f5784d9, run 53229267364, other 164838298821 — Siemens detail 529340 rejected its generic banner (also budget and 404 continuation), Sandisk fixture omitted the description disclosure and returned no location. Restored both.
+
 | First blocking condition | Employers |
 |---|---:|
 | No eligible place | 22 |
