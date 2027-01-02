@@ -124,6 +124,8 @@ jobs:
       - uses: actions/checkout@v4
       - *setup-go
       - *tune
+      - name: Reproduce saved regressions
+        run: go test -v -run TestRecheck ./internal/platform/careerpage
       - name: Select remaining packages
         run: |
           module=$(go list -m)
