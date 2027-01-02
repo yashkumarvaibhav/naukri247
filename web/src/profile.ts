@@ -734,9 +734,9 @@ function profileClient(schema: Record<string, Field[]>, sections: [string, strin
   if(root){const params=new URLSearchParams(location.search);directEdit=params.get("edit")==="1";screen=directEdit?"editor":"saved";returnToSaved=false;bindSurface(root);void load();}
   installListeners();
   if(document.getElementById("account-panel")){
-    return async (file:File,token:string,session:string,notice:(text:string)=>void)=>{
+    return async (file:File,token:string,session:string,notice:(text:string,reading?:boolean)=>void)=>{
       const turn=generation;
-      const result=await read(file,token,()=>notice("Reading your resume…"));
+      const result=await read(file,token,()=>notice("Reading your resume…",true));
       if(turn!==generation)return;
       if(!result.data){notice(result.error);return;}
       csrf=token;screen="editor";directEdit=true;firstLoad=false;

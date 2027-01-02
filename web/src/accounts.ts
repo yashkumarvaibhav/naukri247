@@ -509,18 +509,25 @@ export const accountScript = (welcome:boolean) => String.raw`(function(){
  clear("Complete your profile for personalized job matching","/accounts/welcome");panel.append(el("p","You're signed in. Build your profile by hand, or explore jobs and come back whenever you're ready."));var badge=el("div","✓",{class:"profile-ready","aria-hidden":"true"});panel.prepend(badge);
  var openReview=${welcome?PROFILE_SCRIPT:"null;"}
  var picker=el("input","",{type:"file",accept:".pdf,.docx",hidden:""});
+ var notice=el("p","",{role:"status","aria-atomic":"true",class:"welcome-notice"});
+ function feedback(text,reading){
+  notice.classList.toggle("account-message",!!text&&!reading);
+  notice.textContent=text;
+  if(text)notice.scrollIntoView({block:"nearest",behavior:"instant"});
+ }
  panel.append(picker);
  picker.addEventListener("change",async function(){
   var file=picker.files[0];picker.value="";
   if(!file)return;
   var buttons=panel.querySelectorAll("button");
   buttons.forEach(function(b){b.disabled=true;});
-  try{await openReview(file,csrf,state.sessionId,status);}
+  try{await openReview(file,csrf,state.sessionId,feedback);}
   finally{buttons.forEach(function(b){b.disabled=false;});}
  });
  function choice(label,upload,detail){var card=button("",async function(){
   if(upload){picker.click();return;}
-  var result=await api("/api/account/profile-prompt",{});if(result.ok)location.assign("/profile?edit=1");else status(message(result.data));
+  feedback("");
+  var result=await api("/api/account/profile-prompt",{});if(result.ok)location.assign("/profile?edit=1");else feedback(message(result.data));
  },"btn profile-choice");
   card.setAttribute("aria-label",label);
   var copy=el("span");copy.append(el("strong",label),el("small",detail));
@@ -528,8 +535,9 @@ export const accountScript = (welcome:boolean) => String.raw`(function(){
   panel.append(card);
  }
  choice("Upload résumé",true,"PDF or DOCX up to 2 MB. Review the details before saving.");
+ panel.append(notice);
  choice("Start from scratch",false,"Add your skills, years and places by hand.");
- panel.append(button("Skip for now",async function(){var result=await api("/api/account/profile-prompt",{});if(result.ok)location.assign(nextPath);else status(message(result.data));}));panel.append(link("Account settings","/accounts?view=sessions"));}
+ panel.append(button("Skip for now",async function(){feedback("");var result=await api("/api/account/profile-prompt",{});if(result.ok)location.assign(nextPath);else feedback(message(result.data));}));panel.append(link("Account settings","/accounts?view=sessions"));}
  ${ACCOUNT_SETTINGS_SCRIPT}
  function show(){if(state.authenticated){if(state.adminOnly===true){if(location.pathname==="/accounts")account();else location.assign(landingPath());return;}if(state.profilePrompt&&location.pathname!=="/accounts")profile();else account();return;}if(state.stage==="credentials")credentials();else if(state.stage==="google_username")username(true);else if(state.stage==="verify")verification();else if(state.stage==="totp")totpSetup();else if(state.stage==="recovery")recovery();else if(state.stage==="login_factor"||state.stage==="reset_factor")factor();else if(state.stage==="login_ready"){action("/api/auth/login/complete");}else if(state.stage==="reset_password")resetPassword();else if(location.pathname.startsWith("/signup"))username(false);else if(location.pathname.startsWith("/reset-password"))resetStart();else signin();}
  async function boot(target){var notice=new URL(location.href).searchParams.get("notice");var path=target||location.pathname;var result=await api("/api/auth/bootstrap");if(!result.ok){clear(path==="/accept"?"We've added Terms of Use":"Sign-in is taking a break");status(path==="/accept"?"We couldn't check your agreement just now. Please try again.":message(result.data));panel.append(button("Try again",function(){boot();},"btn"));return;}csrf=result.data.csrf;state=result.data;if(state.authenticated){if(state.acceptanceRequired){acceptance();return;}if(path==="/accept"){location.replace(landingPath());return;}if(state.adminOnly===true){if(path==="/accounts"){account();return;}location.assign(landingPath());return;}if((path.startsWith("/signin")||path.startsWith("/signup")||path.startsWith("/reset-password"))&&!needsProfilePrompt()){location.assign(nextPath);return;}show();return;}if(path==="/signin")signin();else if(path==="/reset-password"&&state.kind!=="reset")resetStart();else if(path.startsWith("/signup")&&state.kind&&state.kind!=="signup"&&state.kind!=="google"){var cancelled=await api("/api/auth/flow/cancel",flowData());if(!cancelled.ok){clear("Continue securely");status(message(cancelled.data));panel.append(button("Try again",function(){boot(path);},"btn"));return;}state=cancelled.data;username(false);}else show();if(notice)status(message({code:notice}));}

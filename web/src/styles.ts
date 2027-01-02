@@ -1085,6 +1085,9 @@ body:has(.account-page:not(.settings-page)){
   &:has(.account-panel[data-view^="/reset-password"],.account-panel[data-view="/signin/factor"]) .nav a[href="/signup"]{display:inline-flex;background:var(--bg);padding:8px;border-radius:16px}
   & main.wrap{width:100%;max-width:none;margin:0;padding:0}
 }
+@media(max-width:480px){
+  body:has(.account-panel[data-welcome-upload]) > .header{top:92px;right:16px}
+}
 .account-page:not(.settings-page){
   display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);min-height:100dvh;gap:0;padding:0;align-items:stretch;
   font:400 17px/1.55 "DM Sans",sans-serif;
@@ -1153,6 +1156,8 @@ body:has(.account-page:not(.settings-page)){
   & .profile-choice{width:100%;border-radius:16px;justify-content:start;gap:16px;padding:20px;background:var(--surface);text-align:left;white-space:normal}
   & .profile-choice span:first-child{flex:none;display:grid;place-items:center;width:44px;height:44px;background:var(--surface-2);color:var(--accent);border-radius:12px;font-size:24px}
   & .profile-choice small{display:block;color:var(--muted);font-size:14px}
+  & .welcome-notice{scroll-margin-block:16px;overflow-wrap:anywhere}
+  & .welcome-notice:empty{margin:0}
   & .account-panel[data-view="/accounts/welcome"]>.primary{background:none;color:var(--muted);border:none;text-decoration:underline;margin:0}
   & .auth-note,& .account-message.success{color:var(--ok);background:color-mix(in srgb,var(--ok) 7%,var(--bg));padding:16px;border-radius:14px}
   & .account-message:not(.success){background:color-mix(in srgb,var(--err) 6%,var(--bg))}

@@ -221,7 +221,32 @@ test("welcome file picker cancels, retries and opens an unsaved review with the 
     return chooser;
   }
   await expect(upload).toBeVisible();
-  await capture(page,info,"welcome-normal");
+  const phone=info.project.name==="mobile-360";
+  await page.setViewportSize(phone?{width:360,height:640}:{width:1280,height:900});
+  await page.evaluate(()=>document.fonts.ready);
+  const theme=page.locator(".header button[name=theme]");
+  if(phone){
+    for(const mode of ["light","dark"]){
+      if(await page.locator("html").getAttribute("data-theme")!==mode)await theme.click();
+      await expect(page.locator("html")).toHaveAttribute("data-theme",mode);
+      for(const width of [320,390,360]){
+        await page.setViewportSize({width,height:640});
+        const boxes=await Promise.all([page.locator(".account-intro .wordmark"),page.locator(".account-menu summary"),theme].map(async item=>{
+          await expect(item).toBeVisible();
+          return item.evaluate(el=>{const {left,right,top,bottom}=el.getBoundingClientRect();return {left,right,top,bottom};});
+        }));
+        for(const [i,a] of boxes.entries()){
+          expect(a.left).toBeGreaterThanOrEqual(0);
+          expect(a.right).toBeLessThanOrEqual(width);
+          for(const b of boxes.slice(i+1))
+            expect(a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top,JSON.stringify({width,mode,a,b})).toBe(true);
+        }
+      }
+    }
+  }
+  const viewportShot=(state:string)=>page.screenshot({path:info.outputPath(`profile-welcome-${state}-${info.project.name}.png`),fullPage:false});
+  const notice=page.locator(".profile-choice + .welcome-notice[role=status]");
+  await viewportShot("normal");
   const initial=page.url();
   await (await choose()).setFiles([]);
   await expect(upload).toBeEnabled();
@@ -230,6 +255,7 @@ test("welcome file picker cancels, retries and opens an unsaved review with the 
   await expect(page.locator(".account-message")).toHaveCount(0);
   await (await choose("Enter")).setFiles({name:"large.pdf",mimeType:"application/pdf",buffer:Buffer.alloc(2097153)});
   await expect(page.locator(".account-message")).toContainText("over 2 MB");
+  await expect(notice).toBeInViewport({ratio:1});
   expect(reads).toBe(0);
   const sample="fixtures/resumes/synthetic.pdf";
   await page.route("**/api/profile/resume",route=>route.fulfill({status:503,json:{code:"resume_busy"}}),{times:1});
@@ -240,13 +266,16 @@ test("welcome file picker cancels, retries and opens an unsaved review with the 
   expect(page.url()).toBe(initial);
   expect(acks).toBe(0);
   expect(await pending()).toBe(true);
-  await capture(page,info,"welcome-error");
+  await expect(notice).toBeInViewport({ratio:1});
+  await viewportShot("error");
   let release!:()=>void;
   const gate=new Promise<void>(resolve=>{release=resolve;});
   await page.route("**/api/profile/resume",async route=>{await gate;await route.continue();},{times:1});
   await (await choose()).setFiles(sample);
   try{
     await expect(page.locator(".brand-wait:visible").getByRole("status")).toHaveText("READING YOUR RESUME");
+    await expect(notice).toHaveText("Reading your resume…");
+    await expect(notice).not.toHaveClass(/account-message/);
     expect(acks).toBe(0);
     await capture(page,info,"welcome-reading");
   }finally{release();}

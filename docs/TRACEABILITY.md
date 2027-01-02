@@ -5,7 +5,7 @@ the code is and which tests prove it. Auditors check it against the code._
 
 ## Welcome upload and crawl progress · 2027-01-02
 
-- **U-5a, PR-3.** `web/src/accounts.ts` opens the picker and `profile.ts` reads and reviews the file in memory. See `profile.test.ts`, `browser/profile.spec.ts` and the [report](reports/small-repairs.md).
+- **U-5a, PR-3.** `web/src/accounts.ts` opens the picker and places feedback beneath it. `styles.ts` separates welcome controls on narrow screens. `profile.ts` reads and reviews the file in memory. See `profile.test.ts`, `browser/profile.spec.ts` and the [report](reports/small-repairs.md).
 - **AS-7.** `web/src/admin-suite.ts` shows completed boards without a catalog denominator. Covered by `admin-suite.test.ts` and `browser/admin-gallery.spec.ts`.
 
 ## Experience field precedence · 2027-01-01
