@@ -226,6 +226,7 @@ class BrandedMailsTest {
                 "It fits",
                 "A Strong match is 80% or more.",
                 List.of("93% · Strong match"),
+                "60% to 79%",
                 "Good match"),
             new Variant(
                 ordinary(),
@@ -233,13 +234,15 @@ class BrandedMailsTest {
                 "They fit",
                 "A Strong match is 80% or more.",
                 List.of("93% · Strong match", "88% · Strong match", "81% · Strong match"),
-                "60% to 79%"),
+                "60% to 79%",
+                "Good match"),
             new Variant(
                 goodOnly().subList(0, 1),
                 "1 new Good match",
                 "It fits",
                 "A Good match is 60% to 79%.",
                 List.of("76% · Good match"),
+                "80% or more",
                 "Strong match"),
             new Variant(
                 goodOnly(),
@@ -247,13 +250,15 @@ class BrandedMailsTest {
                 "They fit",
                 "A Good match is 60% to 79%.",
                 List.of("76% · Good match", "71% · Good match", "64% · Good match"),
-                "80% or more"),
+                "80% or more",
+                "Strong match"),
             new Variant(
                 List.of(ordinary().getFirst(), goodOnly().getFirst()),
                 "1 new Strong and 1 new Good match",
                 "They fit",
                 "A Strong match is 80% or more, a Good match is 60% to 79%.",
                 List.of("93% · Strong match", "76% · Good match"),
+                "",
                 ""),
             new Variant(
                 List.of(ordinary().getFirst(), goodOnly().get(0), goodOnly().get(1)),
@@ -261,6 +266,7 @@ class BrandedMailsTest {
                 "They fit",
                 "A Strong match is 80% or more, a Good match is 60% to 79%.",
                 List.of("93% · Strong match", "76% · Good match", "71% · Good match"),
+                "",
                 ""),
             new Variant(
                 List.of(
@@ -269,6 +275,7 @@ class BrandedMailsTest {
                 "They fit",
                 "A Strong match is 80% or more, a Good match is 60% to 79%.",
                 List.of("93% · Strong match", "81% · Strong match", "76% · Good match"),
+                "",
                 ""),
             new Variant(
                 mixed(),
@@ -276,6 +283,7 @@ class BrandedMailsTest {
                 "They fit",
                 "A Strong match is 80% or more, a Good match is 60% to 79%.",
                 List.of("93% · Strong match", "76% · Good match", "62% · Good match"),
+                "",
                 ""));
     for (var variant : cases) {
       var mail = MAILS.jobAlert(variant.matches, OFF);
@@ -298,9 +306,13 @@ class BrandedMailsTest {
         assertTrue(mail.html().contains(">" + parts[0] + "</p>"), variant.heading + " " + label);
         assertTrue(mail.html().contains(">" + parts[1] + "</p>"), variant.heading + " " + label);
       }
-      if (!variant.absent.isEmpty()) {
-        assertFalse(mail.html().contains(variant.absent), variant.heading);
-        assertFalse(mail.text().contains(variant.absent), variant.heading);
+      if (!variant.absentText.isEmpty()) {
+        assertFalse(mail.html().contains(variant.absentText), variant.heading);
+        assertFalse(mail.text().contains(variant.absentText), variant.heading);
+      }
+      if (!variant.absentBand.isEmpty()) {
+        assertFalse(mail.html().contains(">" + variant.absentBand + "</p>"), variant.heading);
+        assertFalse(mail.text().contains("· " + variant.absentBand + "\n"), variant.heading);
       }
       assertTrue(BrandedMails.bytes(mail) < 100_000, variant.heading);
       assertTrue(BrandedMails.bytes(mail) <= BrandedMails.MAX_BYTES, variant.heading);
@@ -318,7 +330,8 @@ class BrandedMailsTest {
       String fit,
       String explain,
       List<String> labels,
-      String absent) {}
+      String absentText,
+      String absentBand) {}
 
   @Test
   void aNameWithoutLettersIsNamedAsMissing() {
