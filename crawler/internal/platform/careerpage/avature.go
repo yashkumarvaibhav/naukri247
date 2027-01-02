@@ -104,20 +104,21 @@ var errAvRange = errors.New("inconsistent Avature range")
 
 // A page has to account for every slot, including foreign and nontechnical
 // jobs. Only a complete sequence may supply negative evidence to expiry.
-func avPage(body []byte, portal platform.AvaturePortal, offset int) ([]platform.Posting, int, int, error) {
+func avPage(body []byte, portal platform.AvaturePortal, offset int) ([]platform.Posting, int, int, int, error) {
 	root, err := html.Parse(bytes.NewReader(body))
 	if err != nil {
-		return nil, 0, 0, err
+		return nil, 0, 0, 0, err
 	}
 	total, width := -1, portal.Width
 	var rows []platform.Posting
+	skipped := 0
 	inconsistent := false
 	// A later non-list response ends pagination without discarding prior pages.
-	noList := func() ([]platform.Posting, int, int, error) {
+	noList := func() ([]platform.Posting, int, int, int, error) {
 		if offset == 0 {
-			return nil, 0, 0, platform.ErrInvalidPortal
+			return nil, 0, 0, skipped, platform.ErrInvalidPortal
 		}
-		return nil, 0, width, nil
+		return nil, 0, width, skipped, nil
 	}
 	for n := range root.Descendants() {
 		if n.Type != html.ElementNode {
@@ -144,10 +145,14 @@ func avPage(body []byte, portal platform.AvaturePortal, offset int) ([]platform.
 			}
 		case n.Data == "article" && avClass(n, "article--result"), n.Data == "li" && avClass(n, "list__item") && avFind(n, "list__item__text__title") != nil:
 			p, ok := avCard(n, portal)
-			if !ok {
-				return nil, 0, 0, platform.ErrInvalidPortal
+			if ok {
+				rows = append(rows, p)
+			} else {
+				skipped++
+				if offset == 0 {
+					return noList()
+				}
 			}
-			rows = append(rows, p)
 			count = attr(n, "data-total")
 			if count == "" {
 				continue
@@ -167,19 +172,20 @@ func avPage(body []byte, portal platform.AvaturePortal, offset int) ([]platform.
 	if width == 0 {
 		width = total
 	}
-	if !inconsistent && total == 0 && offset == 0 && len(rows) == 0 {
-		return nil, 0, width, nil
+	slots := len(rows) + skipped
+	if !inconsistent && total == 0 && offset == 0 && slots == 0 {
+		return nil, 0, width, skipped, nil
 	}
-	if total < 0 || len(rows) == 0 {
+	if total < 0 || slots == 0 {
 		return noList()
 	}
-	if inconsistent || total <= offset || len(rows) != min(width, total-offset) {
+	if inconsistent || total <= offset || slots != min(width, total-offset) {
 		if offset == 0 {
-			return nil, 0, 0, platform.ErrInvalidPortal
+			return nil, 0, 0, skipped, platform.ErrInvalidPortal
 		}
-		return rows, total, width, errAvRange
+		return rows, total, width, skipped, errAvRange
 	}
-	return rows, total, width, nil
+	return rows, total, width, skipped, nil
 }
 
 func (s Source) avature(b platform.Board, body []byte, get loader) (platform.Result, error) {
@@ -211,7 +217,7 @@ func (s Source) avature(b platform.Board, body []byte, get loader) (platform.Res
 				return out, err
 			}
 		}
-		rows, count, width, err := avPage(body, portal, offset)
+		rows, count, width, skipped, err := avPage(body, portal, offset)
 		if err != nil && page == 0 && portal.WidgetFeed && advertisedFeed(body, b.Token+"/feed/") {
 			feed, feedErr := get(b.Token + "/feed/")
 			if feedErr != nil {
@@ -221,8 +227,13 @@ func (s Source) avature(b platform.Board, body []byte, get loader) (platform.Res
 			count = len(rows)
 			fromFeed = true
 		}
+		if skipped > 0 && !fromFeed {
+			incomplete(page, "unreadable_card")
+		} else if err == platform.ErrInvalidPortal {
+			incomplete(page, "invalid_list")
+		}
 		if err != nil && err != errAvRange {
-			return out, err
+			return platform.Result{}, err
 		}
 		if page > 0 {
 			if len(rows) == 0 {
@@ -240,10 +251,10 @@ func (s Source) avature(b platform.Board, body []byte, get loader) (platform.Res
 		before := len(jobs)
 		for _, p := range rows {
 			if seen[p.SourceJobID] {
-				if page == 0 {
-					return out, platform.ErrInvalidPortal
-				}
 				incomplete(page, "duplicate_id")
+				if page == 0 {
+					return platform.Result{}, platform.ErrInvalidPortal
+				}
 				continue
 			}
 			seen[p.SourceJobID] = true

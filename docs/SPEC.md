@@ -496,7 +496,9 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   **Avature (careerpage).** Use only the exact reviewed search tokens in
   `platform.ReviewedAvature`. Leave tenant and wd empty. Read each advertised range
   with job or folder offsets up to `--career-pages` (default 100). Require a consistent first
-  page with unique numeric detail IDs. On later pages, changes in total, range
+  page with unique numeric detail IDs. An unreadable card invalidates page one.
+  On later pages skip that card, count its slot and mark the read incomplete.
+  Log `unreadable_card` without card or page content. Changes in total, range
   mismatches or repeated IDs make the read incomplete. Keep each valid ID once,
   advance by page width to the latest total and stop on a non-list response or
   a page with no new IDs. Log the first anomaly per board with page and reason.

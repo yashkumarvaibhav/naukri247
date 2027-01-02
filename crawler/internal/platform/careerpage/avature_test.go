@@ -50,7 +50,7 @@ func TestAvatureSaved(t *testing.T) {
 			if !ok {
 				t.Fatal(tc.token)
 			}
-			rows, total, _, err := avPage(avFile(t, tc.name+"-list"), portal, 0)
+			rows, total, _, _, err := avPage(avFile(t, tc.name+"-list"), portal, 0)
 			if err != nil || total != tc.total {
 				t.Fatal(total, err)
 			}
@@ -257,7 +257,7 @@ func TestReviewedWidget(t *testing.T) {
 	if !ok {
 		t.Fatal("missing reviewed search")
 	}
-	if _, _, _, err := avPage([]byte(`<list data-widgetid="searchJobsList"></list>`), portal, 0); err == nil {
+	if _, _, _, _, err := avPage([]byte(`<list data-widgetid="searchJobsList"></list>`), portal, 0); err == nil {
 		t.Fatal("empty shell counted as complete")
 	}
 	p := platform.Posting{SourceJobID: "3134", Title: "Software Engineer"}
@@ -351,6 +351,12 @@ func TestAvatureUnreadableCard(t *testing.T) {
 		{"first", strings.Replace(first, "</a>", `</a><a href="`+portal.Root+`/JobDetail/99">Other</a>`, 1), second, 1, 1, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.page == 2 {
+				rows, _, _, skipped, err := avPage([]byte(tc.two), portal, 6)
+				if err != nil || len(rows)+skipped != 6 {
+					t.Fatalf("expected six slots, got rows=%d skipped=%d error=%v", len(rows), skipped, err)
+				}
+			}
 			var logs strings.Builder
 			defer log.SetOutput(log.Writer())
 			log.SetOutput(&logs)
