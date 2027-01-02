@@ -222,6 +222,7 @@ public class Matching {
           || previous.employerExperience() != job.employerExperience()
           || !Objects.equals(previous.experienceMin(), job.experienceMin())
           || !Objects.equals(previous.experienceMax(), job.experienceMax())
+          || !Objects.equals(previous.fresherTier(), job.fresherTier())
           || !Objects.equals(previous.suggestion(), job.suggestion())) {
         experience = experiencePart(query, job);
       }
@@ -1158,6 +1159,11 @@ public class Matching {
           "experience",
           "Employer asks for " + years(stated) + ", outside your " + searchYears(search) + ".");
     }
+    String mark = markedRole(opening);
+    if (mark != null) {
+      if (!bounded || overlaps(MARKED_YEARS, search)) return pass("experience", mark + ".");
+      return fail("experience", mark + ", outside your " + searchYears(search) + ".");
+    }
     SuggestedExperience estimate =
         search.useEstimatedExperience() ? usableSuggestion(opening) : null;
     if (estimate != null) {
@@ -1165,13 +1171,6 @@ public class Matching {
       String label = estimate.label() + " " + years(range);
       if (!bounded || overlaps(range, search)) return pass("experience", label + ".");
       return fail("experience", label + ", outside your " + searchYears(search) + ".");
-    }
-    if (bounded
-        && search.fresherLevel() != null
-        && ("fresher".equals(opening.fresherTier())
-            || ("early_career".equals(search.fresherLevel())
-                && "early_career".equals(opening.fresherTier())))) {
-      return pass("experience", "Fresher-friendly flag from extraction.");
     }
     if (search.hideUnknownExperience()) return fail("experience", "Experience not stated.");
     return unknown("experience", "Experience not stated.");
@@ -1505,6 +1504,15 @@ public class Matching {
           stated,
           null);
     }
+    String mark = markedRole(opening);
+    if (mark != null) {
+      if (!bounds(search)) {
+        return new ExpPart(HALF, "known", mark + ".", "employer", MARKED_YEARS, null);
+      }
+      Fit fit = fit(MARKED_YEARS, search);
+      String line = fit.gap == 0 ? mark + "." : mark + ", " + outsideTail(search, fit);
+      return new ExpPart(fit.milli, "known", line, "employer", MARKED_YEARS, null);
+    }
     if (suggested != null) {
       YearRange range = new YearRange(suggested.minYears(), suggested.maxYears());
       if (!bounds(search)) {
@@ -1696,6 +1704,18 @@ public class Matching {
     return noSkills ? "no_years_or_skills" : "no_years";
   }
 
+  private static final YearRange MARKED_YEARS = new YearRange(0, 1);
+
+  /** Employer-derived level mark when the post gives no numeric years. */
+  private static String markedRole(JobOpening opening) {
+    if (explicitEmployer(opening)) return null;
+    return switch (opening.fresherTier() == null ? "" : opening.fresherTier()) {
+      case "fresher" -> "Fresher role";
+      case "early_career" -> "Early career role";
+      default -> null;
+    };
+  }
+
   private static boolean explicitEmployer(JobOpening opening) {
     return opening.employerExperience()
         && (opening.experienceMin() != null || opening.experienceMax() != null);
@@ -1735,12 +1755,14 @@ public class Matching {
   private static String experienceLine(
       String prefix, String suffix, YearRange range, SearchQuery search, Fit fit) {
     String tail =
-        fit.gap == 0
-            ? "inside your " + searchYears(search) + "."
-            : (fit.gap == 1 ? "1 year outside your " : fit.gap + " years outside your ")
-                + searchYears(search)
-                + ".";
+        fit.gap == 0 ? "inside your " + searchYears(search) + "." : outsideTail(search, fit);
     return prefix + years(range) + suffix + tail;
+  }
+
+  private static String outsideTail(SearchQuery search, Fit fit) {
+    return (fit.gap == 1 ? "1 year outside your " : fit.gap + " years outside your ")
+        + searchYears(search)
+        + ".";
   }
 
   private static String years(YearRange range) {

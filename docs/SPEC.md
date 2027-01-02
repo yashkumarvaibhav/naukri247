@@ -1738,7 +1738,11 @@ provide a bounded re-extraction plan for previously stored listings.
   a defensible years requirement. Inferred fresher friendliness cannot override conflicting
   employer-wide years. An unbounded search retains a neutral experience score. Employer years
   remain verified evidence when the search has no years bounds, and missing or estimated years
-  still limit the band.
+  still limit the band. When a post gives no employer years (and no unusable range) but carries
+  `fresher_tier` `fresher` or `early_career`, it counts as 0–1 years of verified employer evidence
+  ahead of `suggested_experience`, with reason `"Fresher role."` or `"Early career role."` (plus the
+  usual outside-range suffix). Cards and the job page omit `"0–1 years"` for such jobs, and branded
+  alert emails show `"Fresher"` or `"Early career"` instead of `"Experience not stated"`.
 - **MA-4 Why this job:** up to 3 matched skills, up to 2 missing skills, and one line each for experience and
   location fit.
   Return `cardInformation` on ranked cards and inside the personal MA-11 `match` only.

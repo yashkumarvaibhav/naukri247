@@ -629,6 +629,11 @@ final class MatchingJobsRead {
       eligibility.append("COALESCE(experience_min, 0) <= ? AND COALESCE(experience_max, 60) >= ?");
       experienceBounds(args, query);
     } else eligibility.append("TRUE");
+    eligibility.append(" WHEN fresher_tier IN ('fresher','early_career') THEN ");
+    if (bounded) {
+      eligibility.append("0 <= ? AND 1 >= ?");
+      experienceBounds(args, query);
+    } else eligibility.append("TRUE");
     if (query.useEstimatedExperience()) {
       // The published view checks source, confidence, bounded numeric years and employer absence.
       // Validate the remaining fields of each calibration receipt.
@@ -668,13 +673,7 @@ final class MatchingJobsRead {
         experienceBounds(args, query);
       } else eligibility.append("TRUE");
     }
-    eligibility.append(" ELSE ");
-    if (!query.hideUnknownExperience()) eligibility.append("TRUE");
-    else if (bounded && "early_career".equals(query.fresherLevel()))
-      eligibility.append("fresher_tier IS NOT NULL");
-    else if (bounded && "fresher".equals(query.fresherLevel()))
-      eligibility.append("fresher_tier = 'fresher'");
-    else eligibility.append("FALSE");
+    eligibility.append(query.hideUnknownExperience() ? " ELSE FALSE" : " ELSE TRUE");
     where.and("(" + eligibility + " END)", args.toArray());
   }
 

@@ -226,6 +226,23 @@ class BrandedMailsTest {
   }
 
   @Test
+  void markedRoleUsesTierLabelWhenYearsAreAbsent() {
+    assertEquals("Fresher", BrandedMails.years(null, null, "fresher"));
+    assertEquals("Early career", BrandedMails.years(null, null, "early_career"));
+    assertEquals("Experience not stated", BrandedMails.years(null, null, null));
+    assertEquals("1–3 years", BrandedMails.years(1, 3, "early_career"));
+    var matches =
+        List.of(
+            new Match(1, "Backend Intern", "Acme", List.of("Bengaluru"), null, null, 85, "fresher"),
+            new Match(
+                2, "Graduate Role", "Beta", List.of("Pune"), null, null, 82, "early_career"));
+    var mail = MAILS.jobAlert(matches, OFF);
+    assertTrue(mail.text().contains("Bengaluru, Fresher\n85%"));
+    assertTrue(mail.text().contains("Pune, Early career\n82%"));
+    assertFalse(mail.text().contains("Experience not stated"));
+  }
+
+  @Test
   void theBiggestAlertStaysBelowTheLimitWithEveryJob() {
     for (String filler : List.of("\"", "क", "\ud83d\ude80", "x")) {
       // The letter keeps the name readable. Titles arrive with at most 200 characters.

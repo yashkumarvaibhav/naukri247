@@ -3,6 +3,12 @@
 _Implementors keep this table current: every requirement ID from `docs/SPEC.md` you implement gets a row with where
 the code is and which tests prove it. Auditors check it against the code._
 
+## Fresher marks as 0–1 years · 2027-01-02
+
+| Requirements | Implementation | Evidence |
+|---|---|---|
+| MA-3a, MA-4, MA-5, AL-4 | `Matching.markedRole`, `MatchingJobsRead.experience`, `Jobs.facts`, `BrandedMails.years`, `AlertPublisher.mail`, `render.ts`, `for-you.ts` | `MatchingTest.markedRoleWithoutYearsCountsAsZeroToOneOnly`, `MatchingTest.rankingScorerDoesNotReuseExperienceAcrossFresherTiers`, `BrandedMailsTest.markedRoleUsesTierLabelWhenYearsAreAbsent`, `facts.test.ts`, `fresher-filter.spec.ts` |
+
 ## Experience field precedence · 2027-01-01
 
 | Requirements | Implementation | Evidence |

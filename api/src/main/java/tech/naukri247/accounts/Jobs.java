@@ -1076,7 +1076,10 @@ public class Jobs {
     Integer suggestedMin = year(rs.getObject("suggested_min", Integer.class));
     Integer suggestedMax = year(rs.getObject("suggested_max", Integer.class));
     String suggestedLabel = rs.getString("suggested_label");
+    String tier = rs.getString("fresher_tier");
+    boolean marked = "fresher".equals(tier) || "early_career".equals(tier);
     if (stated
+        || marked
         || suggestedMin == null
         || suggestedMax == null
         || suggestedMin > suggestedMax
