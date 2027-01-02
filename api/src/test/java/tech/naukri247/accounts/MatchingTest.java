@@ -630,15 +630,284 @@ class MatchingTest {
               Matching.ProfileSignals.empty(),
               query().experience(0, 1).hideUnknownExperience(true).fresherLevel(level).build(),
               junior);
-      assertEquals("early_career".equals(level), result.passesFilters());
+      assertTrue(result.passesFilters());
+      assertEquals("Early career role.", check(result, "experience").detail());
     }
     var unknownFresher =
         matching.evaluate(
             Matching.ProfileSignals.empty(),
             query().experience(2, 2).hideUnknownExperience(true).fresherFriendly(true).build(),
             job().fresherFriendly(true).build());
+    assertFalse(unknownFresher.passesFilters());
     assertEquals(
-        "Fresher-friendly flag from extraction.", check(unknownFresher, "experience").detail());
+        "Fresher role, outside your 2-2 year search.",
+        check(unknownFresher, "experience").detail());
+  }
+
+  @Test
+  void markedRoleWithoutYearsCountsAsZeroToOneOnly() {
+    var profile = recent("Java", "SQL", "Go");
+    var marks = new ArrayList<String>();
+    marks.add(null);
+    marks.add("fresher");
+    marks.add("early_career");
+    var yearsCases = List.of("none", "inside", "outside", "reversed");
+    var searches =
+        List.of(new int[] {-1, -1}, new int[] {0, 0}, new int[] {0, 1}, new int[] {3, 6});
+    var calibrated = suggestion("senior");
+    for (String mark : marks) {
+      for (String yearsCase : yearsCases) {
+        for (boolean hasSuggestion : List.of(false, true)) {
+          for (int[] bounds : searches) {
+            for (boolean hasSkills : List.of(true, false)) {
+              Integer searchMin = bounds[0] < 0 ? null : bounds[0];
+              Integer searchMax = bounds[1] < 0 ? null : bounds[1];
+              var search =
+                  query()
+                      .roles(List.of("backend"))
+                      .locations(List.of("Bengaluru"))
+                      .workModes(List.of("remote"))
+                      .experience(searchMin, searchMax)
+                      .build();
+              var openingBuilder =
+                  job()
+                      .subdomains(List.of("backend"))
+                      .locations(List.of("Bengaluru"))
+                      .workMode("remote")
+                      .skillsRequired(hasSkills ? List.of("Java", "SQL", "Go") : List.of())
+                      .fresherTier(mark)
+                      .suggestion(hasSuggestion ? calibrated : null);
+              switch (yearsCase) {
+                case "inside" ->
+                    openingBuilder.employerExperience(true).experienceMin(0).experienceMax(1);
+                case "outside" ->
+                    openingBuilder.employerExperience(true).experienceMin(4).experienceMax(6);
+                case "reversed" ->
+                    openingBuilder.employerExperience(true).experienceMin(5).experienceMax(2);
+                default -> openingBuilder.employerExperience(false);
+              }
+              var opening = openingBuilder.build();
+              var actual = matching.score(profile, search, opening);
+              var check = check(matching.evaluate(profile, search, opening), "experience");
+              var info = Matching.cardInformation(opening, actual);
+              boolean shouldChange = mark != null && "none".equals(yearsCase);
+              String key =
+                  mark
+                      + "/"
+                      + yearsCase
+                      + "/"
+                      + hasSuggestion
+                      + "/"
+                      + searchMin
+                      + "-"
+                      + searchMax
+                      + "/"
+                      + hasSkills;
+              if (!shouldChange) {
+                int expectedMilli = expectedOldExperienceMilli(opening, search);
+                String expectedProvenance = expectedOldProvenance(opening);
+                String expectedEvidence = expectedOldEvidence(opening, search);
+                String expectedLine = expectedOldLine(opening, search);
+                String expectedCheck = expectedOldCheck(opening, search);
+                String expectedInfo = expectedOldInfo(opening, expectedProvenance);
+                int expectedScore =
+                    Matching.percentage(parts(hasSkills ? 1000 : 150, 1000, expectedMilli, 1000));
+                String expectedBand =
+                    Matching.band(
+                        "employer".equals(expectedProvenance)
+                            ? expectedScore
+                            : Math.min(expectedScore, 59));
+                assertEquals(expectedScore, actual.score(), key);
+                assertEquals(expectedBand, actual.band(), key);
+                assertEquals(expectedMilli, actual.components().experience(), key);
+                assertEquals(expectedProvenance, actual.experienceProvenance(), key);
+                assertEquals(expectedEvidence, actual.evidence().experience(), key);
+                assertEquals(expectedLine, actual.reasons().experience(), key);
+                assertEquals(expectedCheck, check.outcome() + ":" + check.detail(), key);
+                assertEquals(expectedInfo, info, key);
+              } else {
+                String label = "fresher".equals(mark) ? "Fresher role" : "Early career role";
+                boolean outside = searchMin != null && searchMin == 3;
+                int expectedMilli = searchMin == null ? 500 : outside ? 400 : 1000;
+                int expectedScore =
+                    Matching.percentage(parts(hasSkills ? 1000 : 150, 1000, expectedMilli, 1000));
+                String expectedLine =
+                    outside ? label + ", 3 years outside your 3-6 year search." : label + ".";
+                String expectedCheck =
+                    outside
+                        ? "fail:" + label + ", outside your 3-6 year search."
+                        : searchMin == null
+                            ? "not_applicable:Experience filter is off."
+                            : "pass:" + label + ".";
+                assertEquals(expectedScore, actual.score(), key);
+                assertEquals(Matching.band(expectedScore), actual.band(), key);
+                assertEquals(expectedMilli, actual.components().experience(), key);
+                assertEquals("employer", actual.experienceProvenance(), key);
+                assertEquals("known", actual.evidence().experience(), key);
+                assertTrue(actual.experienceVerified(), key);
+                assertNull(actual.suggestedExperience(), key);
+                assertEquals(outside, actual.experienceOutsideRange(search), key);
+                assertEquals(expectedLine, actual.reasons().experience(), key);
+                assertFalse(actual.reasons().experience().contains("Employer asks for"), key);
+                assertFalse(actual.reasons().experience().contains("0–1"), key);
+                assertFalse(actual.reasons().experience().contains("Naukri24x7 suggested"), key);
+                assertEquals(expectedCheck, check.outcome() + ":" + check.detail(), key);
+                assertEquals(hasSkills ? "complete" : "no_skills", info, key);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  @Test
+  void rankingScorerDoesNotReuseExperienceAcrossFresherTiers() {
+    var search = query().experience(0, 1).build();
+    var prepared = matching.prepare(recent("Java", "SQL", "Go"), DAY);
+    var scorer = matching.new RankingScorer(prepared, search);
+    var base = job().skillsRequired(List.of("Java", "SQL", "Go"));
+    var sequence =
+        List.of(
+            base.fresherTier(null).build(),
+            base.fresherTier("fresher").build(),
+            base.fresherTier("early_career").build(),
+            base.fresherTier(null).build());
+    for (var opening : sequence) {
+      var expected = matching.scorePrepared(prepared, search, opening);
+      var actual = scorer.score(opening, new JobVectors.Signal(0, false, Double.NaN));
+      assertEquals(expected.components().experience(), actual.components().experience());
+      assertEquals(expected.experienceProvenance(), actual.experienceProvenance());
+      assertEquals(expected.reasons().experience(), actual.reasons().experience());
+    }
+  }
+
+  private static boolean oldCorrupt(Matching.JobOpening opening) {
+    return opening.employerExperience()
+        && opening.experienceMin() != null
+        && opening.experienceMax() != null
+        && opening.experienceMin() > opening.experienceMax();
+  }
+
+  private static boolean oldStated(Matching.JobOpening opening) {
+    return opening.employerExperience()
+        && !oldCorrupt(opening)
+        && (opening.experienceMin() != null || opening.experienceMax() != null);
+  }
+
+  private static Matching.SuggestedExperience oldSuggested(Matching.JobOpening opening) {
+    if (opening.employerExperience()
+        && (opening.experienceMin() != null || opening.experienceMax() != null)) return null;
+    var fact = opening.suggestion();
+    return fact != null && fact.accepted() ? fact : null;
+  }
+
+  private static int oldFitMilli(int min, int max, Matching.SearchQuery search) {
+    int rep = Math.floorDiv(min + max, 2);
+    int gap = 0;
+    if (search.experienceMax() != null && rep > search.experienceMax())
+      gap = rep - search.experienceMax();
+    else if (search.experienceMin() != null && rep < search.experienceMin())
+      gap = search.experienceMin() - rep;
+    return gap >= 5 ? 0 : (5 - gap) * 200;
+  }
+
+  private static String oldRangeText(int min, int max) {
+    return min == max ? (min == 1 ? "1 year" : min + " years") : min + "–" + max + " years";
+  }
+
+  private static int expectedOldExperienceMilli(
+      Matching.JobOpening opening, Matching.SearchQuery search) {
+    if (oldCorrupt(opening) || (search.experienceMin() == null && search.experienceMax() == null))
+      return 500;
+    if (oldStated(opening))
+      return oldFitMilli(opening.experienceMin(), opening.experienceMax(), search);
+    var fact = oldSuggested(opening);
+    if (fact != null) return oldFitMilli(fact.minYears(), fact.maxYears(), search);
+    return 500;
+  }
+
+  private static String expectedOldProvenance(Matching.JobOpening opening) {
+    if (oldCorrupt(opening)) return "missing";
+    if (oldStated(opening)) return "employer";
+    return oldSuggested(opening) != null ? "inferred" : "missing";
+  }
+
+  private static String expectedOldEvidence(
+      Matching.JobOpening opening, Matching.SearchQuery search) {
+    if (oldCorrupt(opening)) return "missing";
+    if (oldStated(opening)) return "known";
+    if (oldSuggested(opening) != null)
+      return search.experienceMin() == null && search.experienceMax() == null ? "missing" : "known";
+    return "missing";
+  }
+
+  private static String expectedOldLine(Matching.JobOpening opening, Matching.SearchQuery search) {
+    if (oldCorrupt(opening)) return "Experience range isn't usable.";
+    boolean bounded = search.experienceMin() != null || search.experienceMax() != null;
+    if (oldStated(opening)) {
+      String range = oldRangeText(opening.experienceMin(), opening.experienceMax());
+      if (!bounded) return "Employer asks for " + range + ". Experience range not in this search.";
+      int rep = Math.floorDiv(opening.experienceMin() + opening.experienceMax(), 2);
+      int gap =
+          rep > search.experienceMax()
+              ? rep - search.experienceMax()
+              : rep < search.experienceMin() ? search.experienceMin() - rep : 0;
+      String tail =
+          gap == 0
+              ? "inside your " + Matching.searchYears(search) + "."
+              : (gap == 1 ? "1 year outside your " : gap + " years outside your ")
+                  + Matching.searchYears(search)
+                  + ".";
+      return "Employer asks for " + range + ", " + tail;
+    }
+    var fact = oldSuggested(opening);
+    if (fact != null) {
+      String range = oldRangeText(fact.minYears(), fact.maxYears());
+      if (!bounded) return fact.label() + " " + range + ". Experience range not in this search.";
+      int rep = Math.floorDiv(fact.minYears() + fact.maxYears(), 2);
+      int gap =
+          rep > search.experienceMax()
+              ? rep - search.experienceMax()
+              : rep < search.experienceMin() ? search.experienceMin() - rep : 0;
+      String tail =
+          gap == 0
+              ? "inside your " + Matching.searchYears(search) + "."
+              : (gap == 1 ? "1 year outside your " : gap + " years outside your ")
+                  + Matching.searchYears(search)
+                  + ".";
+      return fact.label() + " " + range + ", " + tail;
+    }
+    return "Experience not stated.";
+  }
+
+  private static String expectedOldCheck(Matching.JobOpening opening, Matching.SearchQuery search) {
+    boolean bounded = search.experienceMin() != null || search.experienceMax() != null;
+    if (!bounded) return "not_applicable:Experience filter is off.";
+    if (oldCorrupt(opening)) return "fail:Experience range isn't usable.";
+    if (oldStated(opening)) {
+      boolean overlap =
+          opening.experienceMin() <= search.experienceMax()
+              && search.experienceMin() <= opening.experienceMax();
+      return overlap
+          ? "pass:Employer-stated experience overlaps your search."
+          : "fail:Employer asks for "
+              + oldRangeText(opening.experienceMin(), opening.experienceMax())
+              + ", outside your "
+              + Matching.searchYears(search)
+              + ".";
+    }
+    return "unknown:Experience not stated.";
+  }
+
+  private static String expectedOldInfo(Matching.JobOpening opening, String provenance) {
+    boolean noSkills = opening.skillsRequired().isEmpty() && opening.skillsPreferred().isEmpty();
+    if ("employer".equals(provenance)) return noSkills ? "no_skills" : "complete";
+    if (opening.employerExperience()
+        && (opening.experienceMin() != null || opening.experienceMax() != null)) {
+      return "unclear_years";
+    }
+    return noSkills ? "no_years_or_skills" : "no_years";
   }
 
   @Test

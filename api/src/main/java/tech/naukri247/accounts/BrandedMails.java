@@ -55,7 +55,19 @@ final class BrandedMails {
       List<String> places,
       Integer yearsMin,
       Integer yearsMax,
-      int percent) {}
+      int percent,
+      String fresherTier) {
+    Match(
+        long id,
+        String title,
+        String company,
+        List<String> places,
+        Integer yearsMin,
+        Integer yearsMax,
+        int percent) {
+      this(id, title, company, places, yearsMin, yearsMax, percent, null);
+    }
+  }
 
   /** The purpose is the one stored with the code. An unknown one is an error, never a guess. */
   Mail code(String purpose, String code) {
@@ -101,7 +113,7 @@ final class BrandedMails {
                   "place",
                   place(match.places, length),
                   "years",
-                  years(Jobs.year(match.yearsMin), Jobs.year(match.yearsMax)),
+                  years(Jobs.year(match.yearsMin), Jobs.year(match.yearsMax), match.fresherTier),
                   "percent",
                   Integer.toString(match.percent),
                   "job",
@@ -144,7 +156,15 @@ final class BrandedMails {
 
   /** The same words as {@code experienceInterval} on the site. */
   static String years(Integer min, Integer max) {
-    if (min == null && max == null) return "Experience not stated";
+    return years(min, max, null);
+  }
+
+  static String years(Integer min, Integer max, String fresherTier) {
+    if (min == null && max == null) {
+      if ("fresher".equals(fresherTier)) return "Fresher";
+      if ("early_career".equals(fresherTier)) return "Early career";
+      return "Experience not stated";
+    }
     if (min == null) return max == 1 ? "Up to 1 year" : "Up to " + max + " years";
     if (max == null) return min + "+ years";
     if (min > max) return "Experience range unclear";

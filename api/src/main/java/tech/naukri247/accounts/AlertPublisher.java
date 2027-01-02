@@ -466,7 +466,8 @@ final class AlertPublisher {
                       job.locations(),
                       job.experienceMin(),
                       job.experienceMax(),
-                      match.percent);
+                      match.percent,
+                      job.fresherTier());
                 })
             .toList(),
         alerts.offAddress(user));

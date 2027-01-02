@@ -266,8 +266,10 @@ function forYouClient(
     link.setAttribute("href", workspace.jobHref(job.slug));
     const locations = strings(job.locations, 20).join(", ") || job.placeLine || missingLocation;
     const experience = years(job.experienceMin, job.experienceMax, "year");
+    const hasEmployerYears = job.experienceMin !== null || job.experienceMax !== null;
+    const marked = job.fresherTier === "fresher" || job.fresherTier === "early_career";
     link.dataset.location = locations;
-    link.dataset.years = experience;
+    link.dataset.years = hasEmployerYears || !marked ? experience : "";
     const headline = element("div", "match-card-head");
     const title = element("div", "match-card-title");
     append(title, element("p", "meta", job.company), element("h2", "", job.title));
@@ -277,7 +279,6 @@ function forYouClient(
     // intentionally omit the compatibility timestamp for confirmed postings.
     const posted = dateParts({ publication: job.publication, postedAt: job.postedAt ?? null }, validateDate, validTime, elapsed);
     const suggestion = job.reasons?.experience?.startsWith("Naukri24x7 suggested") ? job.reasons.experience : "";
-    const hasEmployerYears = job.experienceMin !== null || job.experienceMax !== null;
     const metadata = [locations, locations.startsWith(mode) ? "" : mode, hasEmployerYears ? experience : ""].filter(Boolean).join(" · ");
     const line = element("p", "meta", metadata + " · ");
     appendDate(line, posted);

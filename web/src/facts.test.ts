@@ -1,10 +1,11 @@
 import cases from "../../crawler/internal/filter/description_cases.json" with { type: "json" };
 import assert from "node:assert/strict";
 import test from "node:test";
+import { emptyQuery } from "./filter.ts";
 import { informationLine } from "./for-you.ts";
 import { SUGGESTED_EXPERIENCE_LABEL, experienceLabel, fresherLabel, groupInr, moneyInterval, postedLabel, yearInterval } from "./labels.ts";
 import { parseJobFacts, parseLiveCard, parseLiveJob, parseLiveList, parseSharedPreview } from "./live.ts";
-import { renderJobPanel, renderSharedJob } from "./render.ts";
+import { renderJobPanel, renderJobs, renderSharedJob, type ListView } from "./render.ts";
 import type { LiveJob, PreviewJob } from "./types.ts";
 
 const base = {
@@ -245,6 +246,61 @@ test("private detail prefers original months and keeps open bounds and explicit 
     suggestedLabel: SUGGESTED_EXPERIENCE_LABEL,
   }, null, null);
   assert.equal(facts.suggestedLabel, null);
+});
+
+test("marked roles without employer years omit years uncertainty and keep skills notes", () => {
+  const fresherJob = parseLiveJob({
+    ...base, slug: "9901", title: "Software Engineering Intern", jobType: "internship",
+    fresherFriendly: true, fresherTier: "fresher", fresherReason: "internship",
+    suggestedMin: 5, suggestedMax: 7, suggestedLabel: SUGGESTED_EXPERIENCE_LABEL,
+  })!;
+  const earlyJob = parseLiveJob({
+    ...base, slug: "9902", title: "Junior Backend Engineer",
+    fresherFriendly: true, fresherTier: "early_career", fresherReason: "early_career_title",
+  })!;
+  const unmarked = parseLiveCard({ ...base, slug: "9903", title: "Backend Engineer" })!;
+  const list = (jobs: PreviewJob[], matches: ListView["matches"]): string =>
+    renderJobs(emptyQuery(), {
+      live: true, jobs, page: 1, total: jobs.length, pageCount: 1, problem: "none",
+      savedAt: null, firstHref: "/jobs", prevHref: null, nextHref: null, lastHref: null,
+      typePaused: false, matches,
+    }, { theme: "dark", returnTo: "/jobs", account: true, jobsSession: "fixture" });
+
+  const scored = list([fresherJob, earlyJob], new Map([
+    ["9901", { percent: 85, band: "Strong match", experience: "Fresher role.",
+      experienceUnverified: false, experienceOutsideRange: false, cardInformation: "complete" }],
+    ["9902", { percent: 60, band: "Good match", experience: "Early career role.",
+      experienceUnverified: false, experienceOutsideRange: false, cardInformation: "no_skills" }],
+  ]));
+  const scoredCards = scored.split('<a class="card"');
+  const firstScored = scoredCards[1]!.split("</a>")[0]!;
+  const secondScored = scoredCards[2]!.split("</a>")[0]!;
+  assert.match(firstScored, /class="chip fresher-badge peach">Fresher<\/span>/);
+  assert.match(firstScored, /85% · Strong match/);
+  assert.equal(firstScored.includes("Not enough information:"), false);
+  assert.equal(firstScored.includes("0–1 years"), false);
+  assert.equal(firstScored.includes("Experience not stated"), false);
+  assert.equal(firstScored.includes('data-years=""'), true);
+  assert.match(secondScored, /class="chip fresher-badge">Early career · ≤1 yr<\/span>/);
+  assert.match(secondScored, /Not enough information: the post names no skills/);
+  assert.equal(secondScored.includes("0–1 years"), false);
+  assert.equal(secondScored.includes("Experience not stated"), false);
+  assert.equal(secondScored.includes("no years"), false);
+
+  const withoutMatch = list([fresherJob, unmarked], new Map());
+  const cards = withoutMatch.split('<a class="card"');
+  const firstCard = cards[1]!.split("</a>")[0]!;
+  const secondCard = cards[2]!.split("</a>")[0]!;
+  assert.equal(firstCard.includes("Experience not stated"), false);
+  assert.equal(firstCard.includes("0–1 years"), false);
+  assert.equal(secondCard.includes("Experience not stated"), true);
+
+  const detail = panel(fresherJob);
+  assert.match(detail, /<dt>Experience level<\/dt><dd>Fresher<span class="fact-note">Internship/);
+  assert.equal(detail.includes("<dt>Experience</dt>"), false);
+  assert.equal(detail.includes("0–1 years"), false);
+  assert.equal(detail.includes("Experience not stated"), false);
+  assert.equal(detail.includes(SUGGESTED_EXPERIENCE_LABEL), false);
 });
 
 test("older scores without cardInformation never imply missing skills", () => {

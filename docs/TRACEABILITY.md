@@ -8,6 +8,12 @@ the code is and which tests prove it. Auditors check it against the code._
 - **U-5a, PR-3.** `web/src/accounts.ts` opens the picker and places feedback beneath it. `styles.ts` separates welcome controls on narrow screens. `profile.ts` reads and reviews the file in memory. See `profile.test.ts`, `browser/profile.spec.ts` and the [report](reports/small-repairs.md).
 - **AS-7.** `web/src/admin-suite.ts` shows completed boards without a catalog denominator. Covered by `admin-suite.test.ts` and `browser/admin-gallery.spec.ts`.
 
+## Fresher marks as 0–1 years · 2027-01-02
+
+| Requirements | Implementation | Evidence |
+|---|---|---|
+| MA-3a, MA-4, MA-5, AL-4 | `Matching.markedRole`, `MatchingJobsRead.experience`, `Jobs.facts`, `BrandedMails.years`, `AlertPublisher.mail`, `render.ts`, `for-you.ts` | `MatchingTest.markedRoleWithoutYearsCountsAsZeroToOneOnly`, `MatchingTest.rankingScorerDoesNotReuseExperienceAcrossFresherTiers`, `BrandedMailsTest.markedRoleUsesTierLabelWhenYearsAreAbsent`, `facts.test.ts`, `fresher-filter.spec.ts` |
+
 ## Experience field precedence · 2027-01-01
 
 | Requirements | Implementation | Evidence |
@@ -155,7 +161,6 @@ exercises both arms of the approved combined scoring budget.
 TestCompanyLadderCost/PostingDateUpgrade measures 048–050 file and marker
 times, samples exclusive locks and checks legacy date semantics.
 
-
 MA-9, MA-12–15 · `MatchingJobsIntegrationTest.verifySearchBudgets` checks
 both 20k pages, the 100k ready and ordinary medians on the applicable
 layouts and all five scoring deltas. `SearchTimingTest` covers scaling,
@@ -175,7 +180,6 @@ At `c8820661` after merging `cbcfadb1`, RulesVersion 7 and the combined
 tests passed in crawler 52653447673 and web 52653447686. API 52653447766
 matched both 100k orders but failed ready timing (1637.5 ms) and MA-14
 (+46 ms). Ordinary medians also exceeded 3 s. Connected checks skipped.
-
 
 [Integration report](reports/posting-dates-candidate.md) · CR-7/8/9, LJ-14, MA-9.
 `TestReaderRecovery/{freshteam,zohorecruit}/absolute` exercises publication batch
@@ -1162,7 +1166,6 @@ no production rollout or profile/matching completion is claimed.
 | PR-5 | partial | `Profiles.computed`; saved-state completion display | meaningful/empty completion tests; connected student 100% and nonblocking partial-profile browse | Four completion checks are advisory for Browse. For you requires a ready profile and derives the initial default. See 05d for U-10 and saved defaults. |
 | U-5a / U-7 / U-9 | done (source/CI) | account nudge Build profile/Skip, account Profile link; `renderProfile`, `profile.ts` | connected nudge→editor→save→reload, sections and error/conflict captures | Manual start/editor and résumé start/review implemented in 04c. |
 
-
 ## 2026-11-04 access revision — jobs require an account
 
 The later explicit user instruction supersedes public browsing for this build. `web/src/http.ts`
@@ -1185,7 +1188,6 @@ confirmation field has an independent 44px inline eye button, masked by default,
 Show/Hide labels and pressed state. Connected tests prove pointer/keyboard toggles, value/
 focus/caret preservation, independent confirmation fields, no submit/URL/storage mutation,
 and masked/empty fields after refresh. Final screenshots are recaptured and checked.
-
 
 ## 04a-s — canonical origin and owned signup switching (2026-11-05)
 
@@ -1235,7 +1237,6 @@ widths. Evidence: `docs/reports/04r-c-display-name.md`; no rollout claimed.
 Timeout cancellation is cooperative in the requested in-process design. A stuck parser holds the one slot until
 it exits or the API restarts; it cannot spawn replacement parses. This limitation and the optional child-JVM
 isolation question are explicit in docs/PROFILE.md and the report; CI is not proof against every hostile file.
-
 
 ## 04c-a privacy copy and résumé polish (2026-11-05)
 
@@ -1622,7 +1623,6 @@ The frozen 709-row file was recounted offline and matches the audited inventory.
   and single-count board outcomes. The [02f-b report](reports/02c-2-keka-zoho-activation.md#02f-b--workday-rate-limits)
   records the workday receipt comparison, timing and capacity estimate.
 
-
 ## 04g — Account settings and self-service deletion
 
 - **AU-2 / AU-4.** `AccountSettings` uses `Passwords` and the signup TOTP QR, factor consumption and recovery hashing
@@ -1771,7 +1771,6 @@ The frozen 709-row file was recounted offline and matches the audited inventory.
   all HTTP 200, `challenged=0`, 118 India tech postings, 702 s. The 52 Workday seeds are active again.
   `TestOwnCareerSitesMatchPausedWorkdaySurvey` checks that. [Task report](reports/02f-i-curl-workday.md#02f-i-b-curl-for-workday-claude-implementor-d-100)
 
-
 ## 06 — Application tracker (D-093)
 
 - **TR-1 / U-13.** `TrackerController`, `Tracker`, Jobs Browse and matching queries, and the job panel.
@@ -1870,7 +1869,6 @@ See [the task report](reports/06-application-tracker.md) for the CI and evidence
   `Joined`/`Profile` stacked `.adm-cell-label`s, `.adm-skill-chip` contrast on `--surface-2`, and `<1024 px`
   scroll-into-view + `#pf-reason-kind` focus in `web/src/admin-script.ts`). See [the task report](reports/admin-profiles.md)
   and [the icons report](reports/admin-icons.md).
-
 
 ## D-173 — 2026-12-12 landing and account screens
 - U-1 — web/src/landing.ts, render.ts, stats.ts, styles.ts and http.ts. Landing, performance, walkthrough, stats-home, polish and theme-palette browser specs cover both layouts, catalog fallback, privacy and motion.
@@ -2472,7 +2470,6 @@ assertions failed after midnight IST. Later workflow steps were skipped.
   `JobsIntegrationTest.selectiveBrowseIncludesCountWithinThreeSeconds` covers two selective searches.
   `browseMatchesOrderedReferenceAcrossFiltersAndMissingBoundary` checks cards, totals and both cursors
   against sorted reference slices. [SQL and CI evidence](reports/list-speed.md).
-
 
 ### All jobs with ready matching and identical openings
 
