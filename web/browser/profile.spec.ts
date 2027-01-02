@@ -244,7 +244,10 @@ test("welcome file picker cancels, retries and opens an unsaved review with the 
       }
     }
   }
-  const viewportShot=(state:string)=>page.screenshot({path:info.outputPath(`profile-welcome-${state}-${info.project.name}.png`),fullPage:false});
+  // Theme clicks and viewport resizing can move the page before the normal capture.
+  await page.evaluate(()=>{(document.activeElement as HTMLElement)?.blur();window.scrollTo({top:0,behavior:"instant"});});
+  await expect(page.locator(".account-intro .wordmark")).toBeInViewport({ratio:1});
+  const viewportShot=(state:string)=>page.screenshot({animations:"disabled",path:info.outputPath(`profile-welcome-${state}-${info.project.name}.png`),fullPage:false});
   const notice=page.locator(".profile-choice + .welcome-notice[role=status]");
   await viewportShot("normal");
   const initial=page.url();
