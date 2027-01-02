@@ -3,6 +3,7 @@ package careerpage
 import (
 	"context"
 	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -49,7 +50,7 @@ func TestAvatureSaved(t *testing.T) {
 			if !ok {
 				t.Fatal(tc.token)
 			}
-			rows, total, _, err := avPage(avFile(t, tc.name+"-list"), portal, 0)
+			rows, total, _, _, err := avPage(avFile(t, tc.name+"-list"), portal, 0)
 			if err != nil || total != tc.total {
 				t.Fatal(total, err)
 			}
@@ -95,7 +96,7 @@ func TestAvaturePaging(t *testing.T) {
 		w := tc.width
 		first := avList(tc.token, 1, w, w+1, "Indianapolis, Indiana, United States")
 		last := avList(tc.token, w+1, 1, w+1, "Indiana, USA")
-		for name, second := range map[string]string{"complete": last, "repeat": first, "duplicate": strings.Replace(last, fmt.Sprintf("/JobDetail/%d", w+1), "/JobDetail/1", 1), "changed": avList(tc.token, w+1, 2, w+2, "Indiana"), "short": "", "unsafe": strings.Replace(last, `">Software`, `?qtvc=1">Software`, 1)} {
+		for name, second := range map[string]string{"complete": last, "repeat": first, "duplicate": strings.Replace(last, fmt.Sprintf("/JobDetail/%d", w+1), "/JobDetail/1", 1), "changed": avList(tc.token, w+1, 2, w+2, "Indiana, USA"), "short": "", "unsafe": strings.Replace(last, `">Software`, `?qtvc=1">Software`, 1)} {
 			t.Run(name, func(t *testing.T) {
 				calls := 0
 				result, err := Read(b, func(raw string) ([]byte, error) {
@@ -109,7 +110,13 @@ func TestAvaturePaging(t *testing.T) {
 					t.Fatalf("unexpected detail %s", raw)
 					return nil, nil
 				})
-				if calls != 2 || (err == nil) != (name == "complete") || err == nil && (result.Truncated || len(result.Postings) != w+1) {
+				want := w
+				if name == "complete" {
+					want++
+				} else if name == "changed" {
+					want += 2
+				}
+				if calls != 2 || err != nil || (result.Truncated != (name != "complete") || len(result.Postings) != want) {
 					t.Fatal(calls, err, result.Truncated, len(result.Postings))
 				}
 			})
@@ -250,7 +257,7 @@ func TestReviewedWidget(t *testing.T) {
 	if !ok {
 		t.Fatal("missing reviewed search")
 	}
-	if _, _, _, err := avPage([]byte(`<list data-widgetid="searchJobsList"></list>`), portal, 0); err == nil {
+	if _, _, _, _, err := avPage([]byte(`<list data-widgetid="searchJobsList"></list>`), portal, 0); err == nil {
 		t.Fatal("empty shell counted as complete")
 	}
 	p := platform.Posting{SourceJobID: "3134", Title: "Software Engineer"}
@@ -280,5 +287,104 @@ func TestFilteredOffsetsAndStops(t *testing.T) {
 		if err == nil || calls != 3 {
 			t.Fatal(code, calls, err)
 		}
+	}
+}
+
+func TestAvatureMoving(t *testing.T) {
+	const place = "Indiana, USA"
+	for _, tc := range []struct {
+		name        string
+		total, last int
+		moved       bool
+	}{
+		{"higher", 15, 3, false}, {"lower", 13, 1, false}, {"moved", 14, 2, true},
+		{"short last", 14, 1, false}, {"long last", 14, 3, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			middle := avList(avSiemens, 7, 6, tc.total, place)
+			if tc.moved {
+				middle = strings.Replace(middle, "/JobDetail/7", "/JobDetail/6", 1)
+			}
+			pages := []string{avList(avSiemens, 1, 6, 14, place), middle, avList(avSiemens, 13, tc.last, tc.total, place)}
+			calls := 0
+			result, err := Read(platform.Board{Token: avSiemens, Site: platform.Avature}, func(raw string) ([]byte, error) {
+				want := avSiemens
+				if calls > 0 {
+					want += fmt.Sprintf("/?folderRecordsPerPage=6&folderOffset=%d", 6*calls)
+				}
+				if calls >= len(pages) || raw != want {
+					t.Fatalf("unexpected request %s", raw)
+				}
+				calls++
+				return []byte(pages[calls-1]), nil
+			})
+			if err != nil || !result.Truncated || calls != 3 {
+				t.Fatalf("got calls=%d truncated=%t error=%v", calls, result.Truncated, err)
+			}
+			ids := map[string]bool{}
+			for _, p := range result.Postings {
+				if ids[p.SourceJobID] {
+					t.Fatal("duplicate", p.SourceJobID)
+				}
+				ids[p.SourceJobID] = true
+			}
+			for i := 1; i <= 12+tc.last; i++ {
+				if ids[fmt.Sprint(i)] == (tc.moved && i == 7) {
+					t.Fatal("unexpected membership", i)
+				}
+			}
+		})
+	}
+}
+
+func TestAvatureUnreadableCard(t *testing.T) {
+	const place = "Indiana, USA"
+	first := avList(avSiemens, 1, 6, 13, place)
+	second := avList(avSiemens, 7, 6, 13, place)
+	portal, _ := platform.ReviewedAvature(avSiemens)
+	for _, tc := range []struct {
+		name, one, two    string
+		page, calls, jobs int
+	}{
+		{"middle", first, strings.Replace(second, portal.Root+"/JobDetail/9", "https://foreign.invalid/JobDetail/9", 1), 2, 3, 12},
+		{"all", first, strings.ReplaceAll(second, "href=", "data-missing="), 2, 2, 6},
+		{"first", strings.Replace(first, "</a>", `</a><a href="`+portal.Root+`/JobDetail/99">Other</a>`, 1), second, 1, 1, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.page == 2 {
+				rows, _, _, skipped, err := avPage([]byte(tc.two), portal, 6)
+				if err != nil || len(rows)+skipped != 6 {
+					t.Fatalf("expected six slots, got rows=%d skipped=%d error=%v", len(rows), skipped, err)
+				}
+			}
+			var logs strings.Builder
+			defer log.SetOutput(log.Writer())
+			log.SetOutput(&logs)
+			pages := []string{tc.one, tc.two, avList(avSiemens, 13, 1, 13, place)}
+			calls := 0
+			result, err := Read(platform.Board{Token: avSiemens, Site: platform.Avature}, func(raw string) ([]byte, error) {
+				want := avSiemens
+				if calls > 0 {
+					want += fmt.Sprintf("/?folderRecordsPerPage=6&folderOffset=%d", 6*calls)
+				}
+				if calls >= tc.calls || raw != want {
+					t.Fatalf("unexpected request %s", raw)
+				}
+				calls++
+				return []byte(pages[calls-1]), nil
+			})
+			if calls != tc.calls || len(result.Postings) != tc.jobs || tc.page == 1 && err != platform.ErrInvalidPortal || tc.page == 2 && (err != nil || !result.Truncated) {
+				t.Errorf("got calls=%d jobs=%d truncated=%t error=%v", calls, len(result.Postings), result.Truncated, err)
+			}
+			for _, p := range result.Postings {
+				if p.SourceJobID == "9" {
+					t.Error("kept unreadable card")
+				}
+			}
+			want := fmt.Sprintf("avature board=%s page=%d reason=unreadable_card\n", portal.Root, tc.page)
+			if strings.Count(logs.String(), "\n") != 1 || !strings.HasSuffix(logs.String(), want) {
+				t.Errorf("got log %q, want one entry ending in %q", logs.String(), want)
+			}
+		})
 	}
 }

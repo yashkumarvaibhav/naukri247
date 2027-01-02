@@ -2609,6 +2609,7 @@ CR-1, CR-2, CR-5, CR-7 and EX-A5 — [Saved career pages](reports/companies-read
 TestLocationBadges, TestBoundedVacancies, TestPreviewYears and careercompare TestSavedReader.
 `platform/avature.go` and `careerpage/avature*.go` → TestAvatureSaved, TestAvatureZero,
 TestAvatureRemovedDetail, TestAvatureStops, TestReviewedWidget and TestFilteredOffsetsAndStops.
+Moving lists and partial reads → TestAvatureMoving, TestAvaturePaging and TestAvatureUnreadableCard ([report](reports/companies-avature-moving.md)).
 `store/career_text.go`, migration 060 and `naukri247 career-text preview` → TestCareerTextVisibility.
 
 ### Second saved career page set · 2027-01-02
