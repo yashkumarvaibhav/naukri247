@@ -25,10 +25,17 @@ func wideScripts(t *testing.T) (string, string) {
 	return string(up), string(down)
 }
 
+// Fresh fixtures have no automatic career holds. Restore the 055 index
+// before testing historical rollbacks, including the 059 downgrade guard.
+const removeCareerTextFixture = `
+ DROP INDEX jobs.publication_holds_one_active;
+ CREATE UNIQUE INDEX publication_holds_one_active ON jobs.publication_holds
+ (job_id,(batch_id='automatic-age'),(batch_id='automatic-judge')) WHERE active;
+ DELETE FROM jobs.schema_migrations WHERE version='060';`
+
 func rollbackWide(t *testing.T, s *Store) {
 	t.Helper()
-	// These tests run against a fresh schema without any automatic text holds.
-	cutoverExec(t, s, `DROP INDEX jobs.publication_holds_one_active; CREATE UNIQUE INDEX publication_holds_one_active ON jobs.publication_holds (job_id,(batch_id='automatic-age'),(batch_id='automatic-judge')) WHERE active; DELETE FROM jobs.schema_migrations WHERE version='060'`)
+	cutoverExec(t, s, removeCareerTextFixture)
 	_, down := wideScripts(t)
 	cutoverExec(t, s, down)
 	t.Cleanup(func() {

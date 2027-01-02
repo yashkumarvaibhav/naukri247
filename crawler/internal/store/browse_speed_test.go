@@ -114,7 +114,7 @@ func TestBrowseSpeed(t *testing.T) {
 	// Measure the rollback and upgrade on identical rows. Preserve 056's
 	// ordinary answer independently of changes to either 057 reader.
 	for _, sql := range []string{
-		removeWide, removeIndex, down, browseScale,
+		removeCareerTextFixture, removeWide, removeIndex, down, browseScale,
 		"CREATE TEMP TABLE oracle(label text PRIMARY KEY, card jsonb, ids bigint[]) ON COMMIT DROP",
 		browseCompare,
 		up, "SELECT jobs.prepare_browse(); ANALYZE jobs.browse_order, jobs.browse_dirty",
