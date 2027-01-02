@@ -495,8 +495,13 @@ beside the current list (full screen below 960px). From 960px a labelled divider
 
   **Avature (careerpage).** Use only the exact reviewed search tokens in
   `platform.ReviewedAvature`. Leave tenant and wd empty. Read each advertised range
-  with job or folder offsets up to `--career-pages` (default 100). Require consistent
-  totals, complete pages and unique numeric detail IDs. Reject redirects and qtvc
+  with job or folder offsets up to `--career-pages` (default 100). Require a consistent first
+  page with unique numeric detail IDs. On later pages, changes in total, range
+  mismatches or repeated IDs make the read incomplete. Keep each valid ID once,
+  advance by page width to the latest total and stop on a non-list response or
+  a page with no new IDs. Log the first anomaly per board with page and reason.
+  Incomplete reads cannot trigger expiry or missing-job checks. Refusals, bot
+  checks and robots stops still abort. Reject redirects and qtvc
   addresses. Apply CR-2 on every request, at least one second apart per host.
   Screen list titles and locations before the shared 40-detail budget. Resolve
   multiple or absent locations on the detail. Require matching title, job body and

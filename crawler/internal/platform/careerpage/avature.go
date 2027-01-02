@@ -2,7 +2,9 @@ package careerpage
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"log"
 	"regexp"
 	"slices"
 	"strconv"
@@ -98,6 +100,8 @@ func avCard(n *html.Node, portal platform.AvaturePortal) (platform.Posting, bool
 	return p, true
 }
 
+var errAvRange = errors.New("inconsistent Avature range")
+
 // A page has to account for every slot, including foreign and nontechnical
 // jobs. Only a complete sequence may supply negative evidence to expiry.
 func avPage(body []byte, portal platform.AvaturePortal, offset int) ([]platform.Posting, int, int, error) {
@@ -107,6 +111,14 @@ func avPage(body []byte, portal platform.AvaturePortal, offset int) ([]platform.
 	}
 	total, width := -1, portal.Width
 	var rows []platform.Posting
+	inconsistent := false
+	// A later non-list response ends pagination without discarding prior pages.
+	noList := func() ([]platform.Posting, int, int, error) {
+		if offset == 0 {
+			return nil, 0, 0, platform.ErrInvalidPortal
+		}
+		return nil, 0, width, nil
+	}
 	for n := range root.Descendants() {
 		if n.Type != html.ElementNode {
 			continue
@@ -116,7 +128,7 @@ func avPage(body []byte, portal platform.AvaturePortal, offset int) ([]platform.
 		case avClass(n, "list-controls__text__legend") || avClass(n, "list-controls__legend") || avClass(n, "pagination__legend") || n.Data == "h5" && avClass(n, "section__title--3") && avRange.MatchString(visible(n)):
 			m := avRange.FindStringSubmatch(visible(n))
 			if m == nil {
-				return nil, 0, 0, platform.ErrInvalidPortal
+				return noList()
 			}
 			count = strings.ReplaceAll(m[3], ",", "")
 			if m[1] != "" {
@@ -127,7 +139,7 @@ func avPage(body []byte, portal platform.AvaturePortal, offset int) ([]platform.
 				}
 				size, _ := strconv.Atoi(count)
 				if start != offset+1 || end != min(offset+width, size) || width <= 0 {
-					return nil, 0, 0, platform.ErrInvalidPortal
+					inconsistent = true
 				}
 			}
 		case n.Data == "article" && avClass(n, "article--result"), n.Data == "li" && avClass(n, "list__item") && avFind(n, "list__item__text__title") != nil:
@@ -144,19 +156,28 @@ func avPage(body []byte, portal platform.AvaturePortal, offset int) ([]platform.
 			continue
 		}
 		number, e := strconv.Atoi(count)
-		if e != nil || number < 0 || total != -1 && number != total {
-			return nil, 0, 0, platform.ErrInvalidPortal
+		if e != nil || number < 0 {
+			return noList()
+		}
+		if total != -1 && number != total {
+			inconsistent = true
 		}
 		total = number
 	}
 	if width == 0 {
 		width = total
 	}
-	if total == 0 && offset == 0 && len(rows) == 0 {
+	if !inconsistent && total == 0 && offset == 0 && len(rows) == 0 {
 		return nil, 0, width, nil
 	}
-	if total <= offset || len(rows) != min(width, total-offset) {
-		return nil, 0, 0, platform.ErrInvalidPortal
+	if total < 0 || len(rows) == 0 {
+		return noList()
+	}
+	if inconsistent || total <= offset || len(rows) != min(width, total-offset) {
+		if offset == 0 {
+			return nil, 0, 0, platform.ErrInvalidPortal
+		}
+		return rows, total, width, errAvRange
 	}
 	return rows, total, width, nil
 }
@@ -170,13 +191,19 @@ func (s Source) avature(b platform.Board, body []byte, get loader) (platform.Res
 	}
 	seen := map[string]bool{}
 	var jobs []platform.Posting
-	total := 0
+	total, offset := 0, 0
+	incomplete := func(page int, reason string) {
+		if !out.Truncated {
+			log.Printf("avature board=%s page=%d reason=%s", portal.Root, page+1, reason)
+			out.Truncated = true
+		}
+	}
 	fromFeed := false
 	for page := 0; page < limit; page++ {
 		if page > 0 {
-			raw := fmt.Sprintf("%s/?%sRecordsPerPage=%d&%sOffset=%d", strings.TrimSuffix(b.Token, "/"), portal.Paging, portal.Width, portal.Paging, len(jobs))
+			raw := fmt.Sprintf("%s/?%sRecordsPerPage=%d&%sOffset=%d", strings.TrimSuffix(b.Token, "/"), portal.Paging, portal.Width, portal.Paging, offset)
 			if strings.Contains(b.Token, "?") {
-				raw = fmt.Sprintf("%s&%sOffset=%d", strings.TrimSuffix(b.Token, "&"), portal.Paging, len(jobs))
+				raw = fmt.Sprintf("%s&%sOffset=%d", strings.TrimSuffix(b.Token, "&"), portal.Paging, offset)
 			}
 			var err error
 			body, err = get(raw)
@@ -184,7 +211,7 @@ func (s Source) avature(b platform.Board, body []byte, get loader) (platform.Res
 				return out, err
 			}
 		}
-		rows, count, width, err := avPage(body, portal, len(jobs))
+		rows, count, width, err := avPage(body, portal, offset)
 		if err != nil && page == 0 && portal.WidgetFeed && advertisedFeed(body, b.Token+"/feed/") {
 			feed, feedErr := get(b.Token + "/feed/")
 			if feedErr != nil {
@@ -194,25 +221,40 @@ func (s Source) avature(b platform.Board, body []byte, get loader) (platform.Res
 			count = len(rows)
 			fromFeed = true
 		}
-		if err != nil {
+		if err != nil && err != errAvRange {
 			return out, err
 		}
-		if page > 0 && total != count {
-			return out, platform.ErrInvalidPortal
+		if page > 0 {
+			if len(rows) == 0 {
+				incomplete(page, "missing_legend_or_cards")
+				break
+			}
+			if total != count {
+				incomplete(page, "total_changed")
+			}
+			if err == errAvRange {
+				incomplete(page, "range_mismatch")
+			}
 		}
 		total, portal.Width = count, width
+		before := len(jobs)
 		for _, p := range rows {
 			if seen[p.SourceJobID] {
-				return out, platform.ErrInvalidPortal
+				if page == 0 {
+					return out, platform.ErrInvalidPortal
+				}
+				incomplete(page, "duplicate_id")
+				continue
 			}
 			seen[p.SourceJobID] = true
 			jobs = append(jobs, p)
 		}
-		if len(jobs) == total {
+		offset += width
+		if fromFeed || len(jobs) == before || offset >= total {
 			break
 		}
 	}
-	out.Truncated = fromFeed || len(jobs) != total
+	out.Truncated = out.Truncated || fromFeed || len(jobs) != total
 	attempts := 0
 	for _, i := range s.requestOrder(jobs) {
 		p := jobs[i]
