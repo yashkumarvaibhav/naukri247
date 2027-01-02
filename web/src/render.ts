@@ -714,8 +714,8 @@ export function renderJobFrame(panel: string, chrome: Chrome, documentTitle: str
   });
 }
 
-export function renderAccounts(snapshot: PreviewSnapshot | null, meta: SnapshotMeta | null, chrome: Chrome, intended = "/jobs"): string {
-  return shell({ title: "Account settings — naukri24x7", chrome, current: "accounts", snapshot, meta, main: ACCOUNT_MAIN.replace('id="account-panel"', 'id="account-panel" data-next="' + escapeHtml(intended) + '"') });
+export function renderAccounts(snapshot: PreviewSnapshot | null, meta: SnapshotMeta | null, chrome: Chrome, intended = "/jobs", welcome = false): string {
+  return shell({ title: "Account settings — naukri24x7", chrome, current: "accounts", snapshot, meta, main: ACCOUNT_MAIN.replace('id="account-panel"', 'id="account-panel"'+(welcome?' data-welcome-upload':'')+' data-next="' + escapeHtml(intended) + '"') });
 }
 
 export function renderAlertsOff(chrome: Chrome, main: string): string {

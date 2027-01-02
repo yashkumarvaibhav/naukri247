@@ -257,7 +257,7 @@ export const ACCOUNT_MAIN = `<section class="account-page">
 </section>`;
 
 // Browser state is restored from the API; routes and client fields never authorize a transition.
-export const ACCOUNT_SCRIPT = String.raw`(function(){
+export const accountScript = (welcome:boolean) => String.raw`(function(){
  var panel=document.getElementById("account-panel");if(!panel)return;
  var nextPath=panel.getAttribute("data-next")||"/jobs";try{var target=new URL(nextPath,location.origin);var adminPath=target.pathname==="/admin"||target.pathname==="/admin/invite"||/^\/admin\/sections\/[a-z0-9-]{1,40}$/.test(target.pathname);if(target.origin!==location.origin||target.hash||(!adminPath&&nextPath!=="/accounts"&&!/^(?:\/profile|\/jobs(?:\/[A-Za-z0-9_-]{1,64})?)$/.test(target.pathname)))nextPath="/jobs";else if(adminPath)nextPath=target.pathname;}catch(e){nextPath="/jobs";}
  var csrf="",state={},timer=null,lastUsername="",recoveryCodes=[];
@@ -504,8 +504,10 @@ export const ACCOUNT_SCRIPT = String.raw`(function(){
  function factor(){clear("Two-step verification",state.kind==="reset"?"/reset-password/reset_factor":"/signin/factor");panel.append(el("p","Enter a current authenticator code or one unused recovery code."));var form=el("form");var code=input(form,"Authenticator or recovery code","text","factor","one-time-code");code.maxLength=100;code.setAttribute("data-sensitive","");submit(form,"Verify and continue",async function(){var result=await signingIn("/api/auth/factor",flowData({code:code.value}));code.value="";if(result.ok)update(result.data);else status(message(result.data));});panel.querySelector("h2").before(link("Back to sign in","/signin"));panel.append(form);}
  function resetStart(){clear("Reset your password","/reset-password");panel.append(el("p","We'll email a verification code. Two-step verification is also required if you enabled it."));var form=el("form");var email=input(form,"Email address","email","email","email");submit(form,"Send recovery code",async function(){var result=await api("/api/auth/reset/start",{email:email.value});if(result.ok||result.data.stage==="verify"){update(result.data);if(!result.ok)status(message(result.data));}else status(message(result.data));});panel.querySelector("h2").before(link("Back to sign in","/signin"));panel.append(form);}
  function resetPassword(){clear("Choose a new password","/reset-password/reset_password");panel.append(el("p","All existing sessions will be signed out. Then sign in using your new password."));var form=el("form");var password=input(form,"New password","password","password","new-password");password.minLength=10;var confirmation=input(form,"Confirm new password","password","confirmation","new-password");confirmation.minLength=10;submit(form,"Reset password",async function(){if(password.value!==confirmation.value){password.value="";confirmation.value="";status(message({code:"password_mismatch"}));return;}var result=await api("/api/auth/reset/finish",flowData({password:password.value,confirmation:confirmation.value}));password.value="";confirmation.value="";if(result.ok){state={};signin();status("Password reset. Sign in with your new password.");}else status(message(result.data));});panel.append(form);}
- function profile(){clear("Complete your profile for personalized job matching","/accounts/welcome");panel.append(el("p","You're signed in. Build your profile by hand, or explore jobs and come back whenever you're ready."));var badge=el("div","✓",{class:"profile-ready","aria-hidden":"true"});panel.prepend(badge);
- var openReview=${PROFILE_SCRIPT}
+ function profile(){
+ ${welcome?"":'location.replace("/accounts/welcome?next="+encodeURIComponent(nextPath));return;'}
+ clear("Complete your profile for personalized job matching","/accounts/welcome");panel.append(el("p","You're signed in. Build your profile by hand, or explore jobs and come back whenever you're ready."));var badge=el("div","✓",{class:"profile-ready","aria-hidden":"true"});panel.prepend(badge);
+ var openReview=${welcome?PROFILE_SCRIPT:"null;"}
  var picker=el("input","",{type:"file",accept:".pdf,.docx",hidden:""});
  panel.append(picker);
  picker.addEventListener("change",async function(){

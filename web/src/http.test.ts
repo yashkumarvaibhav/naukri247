@@ -1304,7 +1304,7 @@ test("D-051 display name stays in every page title and header, including unavail
       assert.doesNotMatch(html, /naukri<span>247<\/span>/, path);
       const footer = html.slice(html.indexOf("<footer"), html.indexOf("</footer>"));
       assert.ok(footer.includes('href="/privacy"') && footer.includes(FOOTER_DISCLAIMER), path);
-      assert.equal(html.includes("function profileClient"), path === "/profile" || path === "/jobs" || path === "/jobs/soft-paypal", path);
+      assert.equal(html.includes("function profileClient"), path === "/accounts/welcome" || path === "/profile" || path === "/jobs" || path === "/jobs/soft-paypal", path);
     }
   }
   assert.ok((await renderFailure().text()).includes(FOOTER_DISCLAIMER));
