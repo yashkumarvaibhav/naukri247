@@ -212,6 +212,9 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 				}
 			}
 		}
+		if split && s.name != "" && s.place == "" && (n.Data == "b" || n.Data == "strong") && !filterHeading(n) {
+			s.place = labelledCity(n)
+		}
 		if s.place == "" && (!split || s.name != "") && n.Data == "span" {
 			s.place = metadataPlace(n)
 		}
@@ -483,12 +486,13 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 	}
 	pageApply := hasPageApply(parts)
 	defaultPlace, paidOnly := sharedPlace(root)
+	groups := officeGroups(root)
 	identities := map[string]bool{}
 	inlineSeen := map[string]bool{}
 	schema := platform.InlineCareerPostings(root)
 	var pending []jobCard
 	for index, s := range parts[1:] {
-		if s.skip {
+		if s.skip || vacancyCaption.MatchString(s.name) {
 			continue
 		}
 		text := strings.TrimSpace(s.body.String())
@@ -507,6 +511,16 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 				locs = []string{city}
 			} else if defaultPlace != "" && (!paidOnly || paidPath.MatchString(text) || jobTypeCue.MatchString(text) && !strings.Contains(strings.ToLower(s.name), "intern")) {
 				locs = []string{defaultPlace}
+			}
+		}
+		if len(locs) == 0 && s.heading != nil && (s.action || apply.MatchString(text)) && (duties.MatchString(dutyText(text)) || experienceCue.MatchString(text)) {
+			for ancestor := range s.heading.Ancestors() {
+				if ancestor.Data == "section" {
+					if city := groups[ancestor]; city != "" {
+						locs = []string{city}
+					}
+					break
+				}
 			}
 		}
 		hasEvidence := s.card.labelled || len(locs) > 0 && s.action && compactPlace(text) != "" || duties.MatchString(dutyText(text)) || experienceCue.MatchString(text) || jobTypeCue.MatchString(text) || len(s.locations) > 0
@@ -1060,7 +1074,11 @@ func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, o
 			p.Experience = exp
 		}
 		if len(locs) == 0 {
-			locs = pageFallback(text, s.place, evidence.info.place)
+			if city := modePlace(text); city != "" && s.place == "" {
+				locs = []string{city}
+			} else {
+				locs = pageFallback(text, s.place, evidence.info.place)
+			}
 		}
 		if len(locs) == 0 && len(p.Locations) == 0 {
 			locs = vacancyPlaces(text, p.Title)

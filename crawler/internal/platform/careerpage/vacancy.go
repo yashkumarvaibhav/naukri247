@@ -192,3 +192,7 @@ func vacancyBadge(n *html.Node) bool {
 	}
 	return false
 }
+
+// Employment type, action captions and employer marketing are not roles.
+// Keep the boundary so their text cannot extend the preceding job.
+var vacancyCaption = regexp.MustCompile(`(?i)^(?:(?:un)?paid internship$|internship\s*\(|view role\s*:.*apply now\s*:|.{0,50}\bdevelopers choose\b|.{1,50} · internship$)`)

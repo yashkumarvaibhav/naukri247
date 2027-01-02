@@ -120,3 +120,58 @@ func vacancyPlaces(text, title string) []string {
 	}
 	return nil
 }
+
+var (
+	modeLine         = regexp.MustCompile(`(?i)^([a-z ]{2,32}) · (?:full[ -]time · in office|in office · full[ -]time)$`)
+	fieldBeforeProse = regexp.MustCompile(`^:\s*([A-Za-z ]{2,32}?)\s+At\s+\S+(?:\s+\S+){0,3}\s+we are\b`)
+	officeRoles      = regexp.MustCompile(`(?i)^open (?:roles|positions|jobs) at our ([a-z ]{2,32}) office$`)
+)
+
+// An explicit location next to the work mode outranks unlabelled fragments
+// such as country switchers. Never infer a place from the mode alone.
+func modePlace(text string) string {
+	for line := range strings.SplitSeq(text, "\n") {
+		if m := modeLine.FindStringSubmatch(clean(line)); m != nil && filter.IndiaCity(m[1]) != "" {
+			return m[1]
+		}
+	}
+	return ""
+}
+
+// Some templates put the next paragraph in the same text node as the
+// labelled city. Require a separate label and an unambiguous prose boundary.
+func labelledCity(n *html.Node) string {
+	if (n.Data != "b" && n.Data != "strong") || n.NextSibling == nil || n.NextSibling.Type != html.TextNode || !strings.EqualFold(visible(n), "Location") {
+		return ""
+	}
+	if m := fieldBeforeProse.FindStringSubmatch(clean(n.NextSibling.Data)); m != nil && filter.IndiaCity(m[1]) != "" {
+		return m[1]
+	}
+	return ""
+}
+
+// The heading scopes the location to one group of vacancies. A second
+// heading of equal rank makes the scope ambiguous.
+func officeGroups(root *html.Node) map[*html.Node]string {
+	groups := map[*html.Node]string{}
+	walk(root, func(n *html.Node) bool {
+		if ignored(n) || n.Data == "form" || n.Data == "header" || disabledLayout(n) {
+			return false
+		}
+		if n.Data == "h2" {
+			for a := range n.Ancestors() {
+				if a.Data != "section" {
+					continue
+				}
+				_, seen := groups[a]
+				groups[a] = ""
+				if m := officeRoles.FindStringSubmatch(visible(n)); !seen && m != nil && filter.IndiaCity(m[1]) != "" {
+					groups[a] = m[1]
+				}
+				break
+			}
+		}
+		return true
+	})
+	return groups
+}
