@@ -11,7 +11,7 @@ import (
 var (
 	allRoles       = regexp.MustCompile(`(?i)(?:^|[.!?]\s+)all (?:our |open |current )?(?:positions|roles|openings|jobs|vacancies|paid internships and full-time roles) are (?:based |on-site (?:at our [a-z ]{1,40} office )?)?in ([a-z ]{2,32})(?:[.!?]|$|,\s*(?:for |[a-z ]{2,28}[.!?]))`)
 	cityField      = regexp.MustCompile(`(?i)\blocation country\s*:\s*india\s+location city\s*:\s*([a-z ]{2,32})$`)
-	vacancyCount   = regexp.MustCompile(`(?i)^([a-z ]{2,32})\s+\d+\s+positions? openings?$`)
+	vacancyCount   = regexp.MustCompile(`(?i)^([a-z ]{2,32})\s+(\d{1,4})\s+positions? openings?$`)
 	onlyApplicants = regexp.MustCompile(`(?i)(?:^|[.!?]\s+)only ([a-z ]{2,32}) candidates (?:should|may|can) apply[.!]?$`)
 	badgeCity      = regexp.MustCompile(`(?i)^(?:(?:full[ -]time|part[ -]time|\d+(?:[-–]\d+)? years?)\s+)?(?:📍\s*)?(?:[il]nfopark koratty, )?(nellore|rishikesh|fatehpur|thrissur|mannivakkam)(?:, (?:up|uttarakhand|andhra pradesh|kerala))?(?: / remote| \(remote possible\))?$`)
 )
@@ -56,7 +56,9 @@ func compactPlace(text string) string {
 				return strings.TrimSpace(m[1])
 			}
 		}
-		line = locLabelPrefix.ReplaceAllString(line, "")
+		if m := detailPlace.FindStringSubmatch(line); m != nil {
+			line = clean(m[1])
+		}
 		if m := badgeCity.FindStringSubmatch(line); m != nil {
 			return m[1] + ", India"
 		}

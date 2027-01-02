@@ -47,7 +47,7 @@ func vacancyTemplates(root *html.Node) {
 			}
 			return false
 		}
-		if n.Data == "section" && trainingOnly.MatchString(visible(n)) && avFind(n, "job-title") == nil && !strings.Contains(strings.ToLower(visible(n)), "apply now") {
+		if n.Data == "section" && trainingOnly.MatchString(visible(n)) && avFind(n, "job-title") == nil && avFind(n, "panel-title") == nil && !strings.Contains(strings.ToLower(visible(n)), "apply now") {
 			training = append(training, n)
 			return false
 		}
@@ -165,7 +165,7 @@ func vacancyEntry(n *html.Node, entries map[*html.Node]jobCard) {
 		entries[n] = jobCard{root: n, heading: h, info: info, bounded: true, labelled: true}
 		return
 	}
-	if !duties.MatchString(text) && !(avClass(n, "card-body") && experienceCue.MatchString(text)) && !(n.Data == "details" && bullets >= 3 && proseCue.MatchString(text)) {
+	if !duties.MatchString(text) && !(avClass(n, "card-body") && len(text) >= 100 && hasJobLink(n)) && !(n.Data == "details" && bullets >= 3 && proseCue.MatchString(text)) {
 		return
 	}
 	entries[n] = jobCard{root: n, heading: h, info: info, bounded: true, labelled: true}

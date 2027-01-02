@@ -228,6 +228,9 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 		if hasAction(n) {
 			s.action = true
 		}
+		if split && !s.card.bounded && n.Data == "a" && strings.HasPrefix(attr(n, "href"), "mailto:") && strings.Contains(strings.ToLower(visible(n)), "application:") {
+			return false
+		}
 		if split && !s.card.bounded && heading.MatchString(n.Data) && simple(n) {
 			value := visible(n)
 			info := parseTitle(value)
@@ -481,11 +484,14 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 	inlineSeen := map[string]bool{}
 	schema := platform.InlineCareerPostings(root)
 	var pending []jobCard
-	for _, s := range parts[1:] {
+	for index, s := range parts[1:] {
 		if s.skip {
 			continue
 		}
 		text := strings.TrimSpace(s.body.String())
+		if s.card.link == "" && !s.action && text == "" && index+2 < len(parts) && repeatedCaption(s, parts[index+2]) {
+			continue
+		}
 		if paidOnly && !s.card.labelled && strings.Contains(strings.ToLower(s.name), "intern") && !actionDuties(text) && s.card.link == "" {
 			continue
 		}
@@ -556,8 +562,15 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 	if len(out.Postings) == 0 && (len(parts) > 1 || !empty.MatchString(parts[0].body.String())) {
 		return out, platform.ErrInvalidPortal
 	}
+	for i := range out.Postings {
+		for k, l := range out.Postings[i].Locations {
+			if m := badgeCity.FindStringSubmatch(l.Text); m != nil && l.Country == "" {
+				out.Postings[i].Locations[k].Text = m[1] + ", India"
+			}
+		}
+	}
 	meta := pagination(root, raw)
-	out.Truncated = out.Truncated || meta.partial || len(meta.next) > 0 || meta.total > len(out.Postings)
+	out.Truncated = out.Truncated || meta.partial || len(meta.next) > 0 || meta.total > len(out.Postings) && !(meta.positionTotal && countedVacancies(out.Postings, meta.total))
 	return out, nil
 }
 
@@ -567,6 +580,7 @@ type listing struct {
 	next           []string
 	total          int
 	partial, empty bool
+	positionTotal  bool
 }
 
 func nonCareer(root *html.Node) bool {
@@ -585,13 +599,18 @@ func pagination(root *html.Node, raw string) listing {
 	l.empty = empty.MatchString(text)
 	for _, m := range totals.FindAllStringSubmatch(text, -1) {
 		count, _ := strconv.Atoi(m[1] + m[2])
+		if count > l.total {
+			l.positionTotal = strings.HasSuffix(strings.ToLower(m[0]), "positions")
+		} else if count == l.total && !strings.HasSuffix(strings.ToLower(m[0]), "positions") {
+			l.positionTotal = false
+		}
 		l.total = max(l.total, count)
 	}
 	walk(root, func(n *html.Node) bool {
 		if n.Type != html.ElementNode {
 			return true
 		}
-		if n.Data == "script" || n.Data == "footer" {
+		if n.Data == "script" || n.Data == "footer" || n.Data == "label" {
 			return false
 		}
 		if n.Data != "a" && n.Data != "button" && n.Data != "link" {
@@ -603,6 +622,15 @@ func pagination(root *html.Node, raw string) listing {
 		}
 		if !strings.EqualFold(attr(n, "rel"), "next") && !more.MatchString(label) && !more.MatchString(attr(n, "aria-label")) {
 			return true
+		}
+		// Form wizards and chat counters are not listing pagination.
+		if !strings.EqualFold(attr(n, "rel"), "next") {
+			if n.Data == "button" && strings.Contains(attr(n, "class"), "form_next_button") {
+				return true
+			}
+			if href := attr(n, "href"); strings.HasPrefix(href, "https://wa.me/") || strings.HasPrefix(href, "tel:") || strings.HasPrefix(href, "mailto:") {
+				return true
+			}
 		}
 		u := resolve(raw, attr(n, "href"))
 		if u == raw {
@@ -1088,4 +1116,38 @@ func explicitJobURL(root *html.Node, page, target string) bool {
 		}
 	}
 	return false
+}
+
+// A repeated role label may elaborate on the immediately preceding title.
+// Never discard a stand-alone heading from a separate job block.
+func repeatedCaption(a, b *section) bool {
+	if b.skip || a.heading.Parent == nil || b.heading.Parent == nil {
+		return false
+	}
+	if isHeading(a.heading) && b.heading.Parent.Parent == a.heading.Parent && strings.HasPrefix(strings.ToLower(visible(b.heading.Parent)), "role:") && strings.HasPrefix(strings.ToLower(b.name), strings.ToLower(a.name)+" ") {
+		return true
+	}
+	return a.heading.Data == "span" && a.heading.Parent.Data == "a" && b.heading.Parent == a.heading.Parent && isHeading(b.heading) && len(strings.Fields(a.name)) == 1 && strings.Contains(" "+strings.ToLower(b.name)+" ", " "+strings.ToLower(a.name)+" ")
+}
+
+// A list can advertise the number of positions rather than the number of
+// descriptions. Reconcile only when every entry carries one explicit count.
+func countedVacancies(posts []platform.Posting, total int) bool {
+	sum := 0
+	for _, p := range posts {
+		count := 0
+		for line := range strings.SplitSeq(p.DescriptionPlain, "\n") {
+			if m := vacancyCount.FindStringSubmatch(clean(line)); m != nil {
+				if count != 0 {
+					return false
+				}
+				count, _ = strconv.Atoi(m[2])
+			}
+		}
+		if count == 0 {
+			return false
+		}
+		sum += count
+	}
+	return sum == total
 }

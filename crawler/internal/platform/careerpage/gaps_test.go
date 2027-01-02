@@ -120,3 +120,19 @@ func TestProfileEntry(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestPositionCountAndFormNavigation(t *testing.T) {
+	const card = `<section><h3>Backend Developer</h3><p>Ahmedabad 3 Position Opening</p><p>Requirements: SQL and Linux.</p><button>Apply now</button></section>
+ <form><button class="gform_next_button">Next</button></form><a href="https://wa.me/">1</a>`
+	for _, tc := range []struct {
+		head    string
+		partial bool
+	}{
+		{"3 open positions", false}, {"4 open positions", true}, {"3 jobs", true}, {`<a href="/page2" rel="next">Next</a>`, true},
+	} {
+		r := parse(t, "page", "<p>"+tc.head+"</p>"+card, nil)
+		if len(r.Postings) != 1 || r.Truncated != tc.partial {
+			t.Fatal(tc, r)
+		}
+	}
+}
