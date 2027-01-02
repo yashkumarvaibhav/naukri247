@@ -41,11 +41,15 @@ func checkCareerURL(ctx context.Context, u *url.URL) error {
 	if ctx.Value(avatureKey{}) == true && strings.Contains(strings.ToLower(u.String()), "qtvc=") {
 		return ErrCareerRequest
 	}
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	p := strings.ToLower(path.Clean(u.Path))
+	// Applies even outside career contexts and before robots or redirect hops.
+	if host == "careers.qualcomm.com" && p != "/robots.txt" && p != "/careers/sitemap.xml" && !strings.HasPrefix(p, "/careers/job/") {
+		return ErrCareerRequest
+	}
 	if !careerRequests(ctx) {
 		return nil
 	}
-	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
-	p := strings.ToLower(path.Clean(u.Path))
 	for _, excluded := range []string{"myworkdayjobs.com", "linkedin.com", "indeed.com", "naukri.com"} {
 		if inHostFamily(host, excluded) {
 			return ErrCareerRequest

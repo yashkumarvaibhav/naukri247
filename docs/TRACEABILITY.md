@@ -2618,3 +2618,20 @@ CR-1, CR-5, CR-7 and EX-A5 — [Second replay and remaining gaps](reports/compan
 `careerpage/{placement,html,vacancy}.go` → TestVacancyPlaces, TestJobMetadataPlaces,
 TestLocationContext and TestVacancyCaptions. `cmd/careercompare` → TestSavedReader
 checks both fixture indexes and the expected posting IDs without network access.
+
+### Reviewed Eightfold sitemaps (2027-01-02)
+
+- CR-1, CR-3 through CR-6 and CR-8. `platform/{sitemap,eightfold/sitemap,jsonld/jsonld}.go`
+  and `crawl/run.go` reuse complete XML parsing, single-record JobPosting extraction, detail
+  signatures and the career-page budget. `TestIndiaTrailingDashes` and
+  `TestSavedIndiaCountsBeforeTitleFilter` cover the saved place endings. `TestBangaloreSiteTitle`
+  checks that MG and BTP qualify only with Bangalore and stay out of title triage.
+  `TestEightfoldNewestAcrossWaiting`
+  checks newest-first selection across the backlog, stable ties and invalid or absent lastmod.
+  See also `TestReviewedSitemaps`,
+  `TestIndiaSuffix`, `TestSingleIndiaPosting` and `TestEightfoldMapBudget`.
+- CR-2, CR-12 and CR-13. `httpclient/{career,transport}.go`, `crawl/{cohorts,eightfold}.go`
+  and `store/{workday_intake,apply,store}.go` enforce Qualcomm request scope, one shared
+  queue, separate daily slots and persistent pauses across both readers.
+  See `TestQualcommNeverRequestsAPI`, `TestEightfoldPauseAndReview`, `TestEightfoldDetailStop`
+  and `TestEightfoldIntakeSurvivesApply`. [Report](reports/companies-qualcomm.md).

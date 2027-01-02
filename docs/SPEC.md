@@ -937,8 +937,12 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   **SmartRecruiters' API robots.txt disallows all crawlers except LinkedIn's (checked 2026-11-02) → skipped**; its
   companies come later via their own career pages / JSON-LD where allowed.
   **02f-e (D-089/D-090).** Eightfold boards use a verified HTTPS career origin as the seed `token`
-  and the employer's PCSX domain as `site`. The public endpoints are `GET /api/pcsx/search` and
+  and the employer's domain as `site`. AstraZeneca, Eightfold and Fortive retain `GET /api/pcsx/search` and
   `GET /api/pcsx/position_details`. Migration 019 admits `eightfold` boards in the existing jobs schema.
+  **Reviewed Eightfold sitemaps (owner, 2027-01-02).** Qualcomm, Ericsson and Infineon use
+  `GET /careers/sitemap.xml?domain=<site>` once per scheduled observation, directly from the
+  reviewed index target. Qualcomm is a sitemap and job page exception to D-098. Never request
+  `/api/` on careers.qualcomm.com, including redirects and robots handoffs. No API fallback.
   Employer career pages with schema.org `JobPosting` use the existing JSON-LD connector when their
   robots policy, terms and complete listing permit the crawl.
   **02f-g (D-092).** Phenom boards use a verified HTTPS careers list URL as the seed `token`.
@@ -1027,8 +1031,11 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   Zoho Recruit uses one gate across both `zohorecruit.com` and `zohorecruit.in` and their subdomains.
   Under D-098, Eightfold jobs use one shared in-flight slot through body close, including on
   custom domains. The configurable gap (`EIGHTFOLD_MIN_GAP_MILLIS`) defaults to 5 s and can be
-  increased. A 429 pauses the family for at least 15 s. A longer `Retry-After` on a 403 or 429
-  delays other Eightfold requests. The refusing or challenged host stays closed for the run.
+  increased. The first 403, 429 or bot check stops the entire Eightfold queue for the run,
+  including robots and details. No late retry or missing-job pass for the interrupted board.
+  Database crawls persist a family pause for 24 hours or longer when Retry-After requires it.
+  Two consecutive refusals by the same employer require manual reactivation. A successful
+  complete read resets only that employer's first refusal. A storage failure stops reading.
   The JSON receipt records the wire status line and `Retry-After` and `X-RateLimit-*` headers
   for Eightfold 403 and 429 responses.
   Each gate includes robots, list and detail requests,
@@ -1069,12 +1076,26 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   the existing list. Fetch descriptions for new or missing descriptions when the posting passes the India
   filter and is kept or ambiguous by title (CR-6 stage 2). Lever and Ashby include descriptions in their list.
   Workday uses the source-list signature in CR-4 to decide when to fetch a detail.
-  Eightfold queries `location=India` at the source and applies CR-5 against the returned locations.
+  Eightfold PCSX queries `location=India` at the source and applies CR-5 against the returned locations.
   It reads all list pages before details and uses the existing stored signatures and detail exclusions
   to fetch new or changed India postings that pass title triage. A signature reflects list metadata,
   including the publisher's update timestamp when present. Description-only edits without a
   list-visible change are outside that signal. An invalid envelope fails the board. Duplicate IDs,
   incomplete pagination or the 60-page bound prevent a complete confirmation.
+  For reviewed Eightfold sitemaps, parse the entire XML through EOF. Only same-origin HTTPS
+  `/careers/job/<number>-<slug>` entries count. Reject empty, broken, duplicate-ID or more than
+  50% smaller lists without advancing misses or lowering the previous count. Use the number
+  as source ID. Ignore trailing dashes when matching a final India or known Indian city
+  in the slug. Recognize BTP and MG as site suffixes only after Bangalore, with or without
+  a final India. Remove the city and site together before title triage. The JobPosting must
+  still confirm India. For these three sitemaps
+  order waiting and newly eligible IDs together by lastmod, newest first. Keep publisher
+  order for equal timestamps and put missing or unreadable timestamps last in publisher
+  order. Read at most 40 new or changed details per employer per run. Preserve unread IDs
+  and rank them again with the next list. Other readers retain their own ordering.
+  Require one JobPosting with its own description, explicit matching numbered URL or careers
+  pid, and Indian job location. Take title, text, place and posting day from the record, honor
+  validThrough and never use lastmod for publication. Cache confirmed exclusions by signature.
   Phenom preserves the source's India country selection across `from` offsets where supported.
   Overlapping pages can recover repeated positions across page boundaries. The crawler requires
   the same declared total and a matching count of distinct job IDs. A conflicting row, lost
@@ -1511,9 +1532,10 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   The crawler CLI gives the run 4 h 45 min before cancellation and summary output. Workday, Eightfold,
   Keka and Zoho Recruit each have a sequential queue alongside the other platforms. An unfiltered
   database crawl assigns each eligible Workday and Eightfold company domain to one stable eight-hour
-  UTC slot. Targeted crawls and diagnostic exports use the explicitly selected active boards.
+  UTC slot. The three reviewed Eightfold sitemaps occupy separate slots in order of
+  Qualcomm, Ericsson and Infineon. Targeted crawls and diagnostic exports use the explicitly selected active boards.
   After the first pass, boards deferred on an ordinary
-  429 are eligible for one late pass within the same deadline and wait cap. The summary counts each scheduled board once and reports the final outcomes and
+  429 outside Eightfold are eligible for one late pass within the same deadline and wait cap. The summary counts each scheduled board once and reports the final outcomes and
   late recoveries by platform. Unfinished work cannot advance missing-job counters.
   Separate browser sweeps and company discovery remain planned.
 - **CR-14 Runs on Mudit's server:** a Go binary built there with a user-space Go toolchain in

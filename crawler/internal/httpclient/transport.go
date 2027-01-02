@@ -173,6 +173,19 @@ func (t politeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			}
 		}
 	}
+	if family == &c.eightfold && (refused || challenged) {
+		// Set before releasing the family slot. Even already queued robots and
+		// redirect hops must observe the first refusal.
+		c.mu.Lock()
+		c.eightfoldReason = "bot_page"
+		if refused {
+			c.eightfoldReason = fmt.Sprintf("http_%d", res.StatusCode)
+		}
+		c.eightfoldUntil = family.retryAt
+		c.mu.Unlock()
+		family.stopped = true
+		family.retryStatus = res.StatusCode
+	}
 	if challenged {
 		challenge := c.markChallenge(host, res.StatusCode, evidence)
 		if robotsHost != "" && robotsHost != host {
@@ -213,6 +226,7 @@ func (b *limitedBody) Close() error {
 }
 
 type familyGate struct {
+	stopped     bool
 	name        string
 	gap         time.Duration
 	slot        chan struct{}
@@ -293,7 +307,7 @@ func (c *Client) waitFamily(ctx context.Context, g *familyGate, h *hostCtl, host
 		<-g.slot
 		return err
 	}
-	if time.Until(g.retryAt) > c.retryAfterMax {
+	if g.stopped || time.Until(g.retryAt) > c.retryAfterMax {
 		<-g.slot
 		return &FamilyCooldownError{Family: g.name, Status: g.retryStatus, until: g.retryAt, host: host}
 	}

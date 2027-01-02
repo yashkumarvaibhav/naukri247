@@ -53,6 +53,17 @@ func (Source) Fetch(ctx context.Context, c *httpclient.Client, b platform.Board)
 		return platform.Result{}, fmt.Errorf("%w: invalid Eightfold board", platform.ErrInvalidPortal)
 	}
 	ctx = httpclient.WithEightfoldRequests(ctx)
+	if entry, ok := reviewed[strings.ToLower(b.Token)]; ok {
+		if b.Site != entry.site {
+			return platform.Result{}, platform.ErrInvalidPortal
+		}
+		raw := b.Token + "/careers/sitemap.xml?domain=" + entry.site
+		data, err := readPage(ctx, c, b.Token, raw)
+		if err != nil {
+			return platform.Result{}, err
+		}
+		return parseMap(data, b.Token, b.PrevSitemapCount)
+	}
 	base := platform.BaseURL(ctx, b.Token)
 	capPages := b.PageCap
 	if capPages <= 0 || capPages > maxPages {
@@ -142,6 +153,22 @@ func (row position) posting(origin string) (platform.Posting, bool) {
 
 func (Source) Detail(ctx context.Context, c *httpclient.Client, b platform.Board, p *platform.Posting) error {
 	ctx = httpclient.WithEightfoldRequests(ctx)
+	if _, ok := SitemapSlot(b.Token); ok {
+		if id, _ := address(p.ApplyURL, b.Token); id == "" || id != p.SourceJobID {
+			return platform.ErrInvalidPortal
+		}
+		data, err := readPage(ctx, c, b.Token, p.ApplyURL)
+		if err != nil {
+			return err
+		}
+		job, err := parseJob(string(data), b.Token, p.SourceJobID, time.Now())
+		if err != nil {
+			return err
+		}
+		job.ListSignature = p.ListSignature
+		*p = job
+		return nil
+	}
 	q := url.Values{"domain": {b.Site}, "hl": {"en"}, "position_id": {p.SourceJobID}}
 	var payload struct {
 		Data struct {

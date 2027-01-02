@@ -118,8 +118,8 @@ func touchBoard(ctx context.Context, tx pgx.Tx, in ApplyInput) error {
 			consecutive_failures = 0,
 			failing = false,
 			workday_excluded = CASE WHEN $4::text[] IS NULL THEN workday_excluded
-				WHEN platform='workday' THEN $4 || ARRAY(SELECT k FROM unnest(workday_excluded) k
-					WHERE k LIKE 'workday-intake:%')
+				WHEN platform IN ('workday','eightfold') THEN $4 || ARRAY(SELECT k FROM unnest(workday_excluded) k
+					WHERE k LIKE 'workday-intake:%' OR k LIKE 'eightfold-intake:%')
 				ELSE $4 END
 		WHERE id = $1`,
 		in.BoardID, etag, status, in.ListExcluded, filter.RulesVersion)

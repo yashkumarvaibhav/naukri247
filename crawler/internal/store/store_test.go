@@ -815,3 +815,31 @@ func LegacyCrawlTestStore(t *testing.T) (*Store, *pgxpool.Pool) {
 	s := legacyDates(t)
 	return s, s.pool
 }
+
+func TestEightfoldIntakeSurvivesApply(t *testing.T) {
+	s := testStore(t)
+	ctx := context.Background()
+	if got, err := s.LoadEightfoldIntake(ctx); err != nil || got != "" {
+		t.Fatalf("first intake %q %v", got, err)
+	}
+	company, board, err := s.EnsureBoard(ctx, "Acme", "acme.test", "eightfold", "https://careers.acme.test", "", "acme.test", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const state = `{"Refusals":{"acme.test":2}}`
+	if err = s.SaveEightfoldIntake(ctx, "", state); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.ApplyBoard(ctx, ApplyInput{CompanyID: company, BoardID: board, Company: "Acme", Platform: "eightfold", ListExcluded: []string{"ef1:sample"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.SaveEightfoldIntake(ctx, "", "stale"); err == nil {
+		t.Fatal("stale writer replaced hold")
+	}
+	if got, e := s.LoadEightfoldIntake(ctx); e != nil || got != state {
+		t.Fatalf("lost pause %q %v", got, e)
+	}
+	if got, e := s.ListExclusions(ctx, board); e != nil || len(got) != 1 || got[0] != "ef1:sample" {
+		t.Fatalf("leaked marker %v %v", got, e)
+	}
+}

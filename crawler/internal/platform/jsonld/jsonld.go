@@ -207,17 +207,27 @@ func ParseJobPostings(body, page string, now time.Time) ([]platform.Posting, boo
 }
 
 func parseHTML(body, page string, now time.Time) ([]platform.Posting, []string, bool) {
-	return parsePage(body, page, now, false)
+	return parsePage(body, page, now, false, nil)
 }
 
 // ParseLinkedJobPostings requires the publisher to supply a rooted job path.
 // A missing URL or a query alone would otherwise inherit the requested ID.
 func ParseLinkedJobPostings(body, page string, now time.Time) ([]platform.Posting, bool) {
-	posts, _, broken := parsePage(body, page, now, true)
+	posts, _, broken := parsePage(body, page, now, true, nil)
 	return posts, broken
 }
 
-func parsePage(body, page string, now time.Time, requirePath bool) ([]platform.Posting, []string, bool) {
+// ParseSingle requires exactly one explicit job, even if a second job is
+// expired or incomplete. Inspect receives only that record's own fields.
+func ParseSingle(body, page string, now time.Time, inspect func(map[string]any) bool) (platform.Posting, bool) {
+	posts, _, broken := parsePage(body, page, now, true, inspect)
+	if broken || len(posts) != 1 {
+		return platform.Posting{}, false
+	}
+	return posts[0], true
+}
+
+func parsePage(body, page string, now time.Time, requirePath bool, inspect func(map[string]any) bool) ([]platform.Posting, []string, bool) {
 	doc, err := html.Parse(strings.NewReader(body))
 	if err != nil {
 		return nil, nil, true
@@ -272,6 +282,10 @@ func parsePage(body, page string, now time.Time, requirePath bool) ([]platform.P
 							}
 							if isJob(v["@type"]) {
 								records++
+								if inspect != nil && (records != 1 || !inspect(v)) {
+									broken = true
+									return
+								}
 								raw := str(v["url"])
 								explicitURL = raw != ""
 								if requirePath {
