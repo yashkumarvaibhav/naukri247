@@ -35,6 +35,9 @@ type DetailBudget struct {
 }
 
 type Source struct {
+	// Set on a copy only after the live reader returns no postings.
+	expanded bool
+	cached   map[string]savedResponse
 	// JSON filters are evaluated on list facts before spending a slot.
 	Eligible  func(platform.Posting) bool
 	EmptyText func(signature string)
@@ -136,13 +139,18 @@ func (Source) Detail(context.Context, *httpclient.Client, platform.Board, *platf
 
 type loader func(string) ([]byte, error)
 
+type savedResponse struct {
+	body []byte
+	err  error
+}
+
 // Read uses only the supplied offline loader. A missing indexed file is
 // incomplete evidence, never an instruction to try the network.
 func Read(b platform.Board, get loader) (platform.Result, error) {
 	return Source{}.read(b, func(u string) ([]byte, error) {
 		data, err := get(u)
 		if err != nil && u != b.Token {
-			if b.Site == platform.Avature {
+			if b.Site == platform.Avature || stopOptional(err) {
 				return nil, err
 			}
 			// Offline reads have no board deadline. Keep individual timeouts
@@ -173,8 +181,28 @@ func (s Source) readContext(ctx context.Context, b platform.Board, get loader) (
 	case platform.Avature:
 		return s.avature(b, body, get)
 	case "links":
-		return s.links(b, body, get)
+		// Links may have loaded pagination and details before finding no
+		// proved jobs. Reuse even negative responses and their budget slots.
+		if s.Budget == nil {
+			s.Budget = new(DetailBudget)
+		}
+		s.cached = map[string]savedResponse{b.Token: {body: body}}
+		load := func(url string) ([]byte, error) {
+			if r, ok := s.cached[url]; ok {
+				return r.body, r.err
+			}
+			data, err := get(url)
+			s.cached[url] = savedResponse{data, err}
+			return data, err
+		}
+		out, err = s.links(b, body, load)
+		if !s.expanded && retryEmpty(ctx, out, err) {
+			s.expanded = true
+			return s.links(b, body, load)
+		}
+		return out, err
 	case "json":
+		// Both rule sets use the same JSON reader. Never repeat enrichment.
 		records := make(map[string]fields)
 		out, err = rows(body, b.Tenant, b.Token, s.JSONReview, records)
 		if err == nil {
@@ -192,11 +220,21 @@ func (s Source) readContext(ctx context.Context, b platform.Board, get loader) (
 		}
 	case "page":
 		out, err = s.inline(ctx, body, b.Token, get)
+		// Inline enrichment only loads details for existing postings.
+		if !s.expanded && retryEmpty(ctx, out, err) {
+			s.expanded = true
+			out, err = s.inline(ctx, body, b.Token, get)
+		}
 	}
 	if err != nil {
 		return platform.Result{}, err
 	}
 	return distinct(out), nil
+}
+
+func retryEmpty(ctx context.Context, out platform.Result, err error) bool {
+	return len(out.Postings) == 0 && out.DetailStop == nil && ctx.Err() == nil &&
+		(err == nil || errors.Is(err, platform.ErrInvalidPortal) && !stopOptional(err))
 }
 
 func distinct(r platform.Result) platform.Result {
@@ -297,7 +335,7 @@ func (s Source) links(b platform.Board, body []byte, get loader) (platform.Resul
 				return platform.Result{}, err
 			}
 		}
-		list := jobLinks(body, raw)
+		list := s.jobLinks(body, raw)
 		if len(list.jobs) == 0 && (!list.empty || i != 0) {
 			return platform.Result{}, platform.ErrInvalidPortal
 		}
@@ -359,7 +397,7 @@ func (s Source) loadDetail(p *platform.Posting, strict bool, get loader, attempt
 		p.NeedsDetail = true
 		return true, nil
 	}
-	if !s.reserve(attempts, p.SourceJobID) {
+	if _, cached := s.cached[p.ApplyURL]; !cached && !s.reserve(attempts, p.SourceJobID) {
 		if s.Retry != nil && s.Retry(p.SourceJobID) {
 			s.Defer(p.SourceJobID)
 			p.NeedsDetail = true
@@ -374,7 +412,7 @@ func (s Source) loadDetail(p *platform.Posting, strict bool, get loader, attempt
 		}
 		return false, s.detailError(err)
 	}
-	return proveDetail(p, body, strict), nil
+	return s.proveDetail(p, body, strict), nil
 }
 
 func (s Source) detailError(err error) error {

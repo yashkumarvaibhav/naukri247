@@ -59,3 +59,25 @@ func TestOtherCardHeadingLines(t *testing.T) {
 		}
 	}
 }
+
+func TestLiveCardIdentity(t *testing.T) {
+	for _, tc := range []struct{ title, id, location, body string }{
+		{"Data & AI Engineer", "cd37671592925b808891b34c9939ac9b904acf6e43ca3e888f079d5b1785636c", "Full-time, Chennai / Remote",
+			`<details><summary><span><strong>Data &amp; AI Engineer</strong><span class="job-meta">Full-time, Chennai / Remote</span><span class="job-text">Build data pipelines.</span></span></summary><p>Requirements: Python.</p><button>Apply now</button></details>`},
+		{"Production Production Supervisor", "49617889db52534ee0dc5de499045f6af052fc963e68db49c787bbab6daf8699", "Kanbha, Ahmedabad",
+			`<details><summary><span><small>Production</small><b>Production Supervisor</b></span><span><span>Kanbha, Ahmedabad</span><span>Full time</span><span>6+ years</span></span><i></i></summary><p>Requirements: Run a bay.</p><button>Apply now</button></details>`},
+		{"Customer Success Manager-Delhi", "65cc2ea72def2271b0f66fc41404663512c7de8f4018f579af76b1fccfc1b068", "Remote",
+			`<label><input type="file" name="resume"></label><div><strong>Customer Success Manager-Delhi</strong><div><p>Exp. <!-- -->3-5 years</p><div></div><p> <!-- -->Remote</p></div></div><button>Know More</button>`},
+	} {
+		t.Run(tc.title, func(t *testing.T) {
+			r := parse(t, "page", tc.body, nil)
+			if len(r.Postings) != 1 {
+				t.Fatalf("got %d jobs", len(r.Postings))
+			}
+			p := r.Postings[0]
+			if p.Title != tc.title || p.SourceJobID != tc.id || len(p.Locations) != 1 || p.Locations[0].Text != tc.location || !strings.Contains(p.DescriptionPlain, tc.location) {
+				t.Errorf("got %q %s %v exp=%q text=%q", p.Title, p.SourceJobID, p.Locations, p.Experience, p.DescriptionPlain)
+			}
+		})
+	}
+}

@@ -481,6 +481,8 @@ beside the current list (full screen below 960px). From 960px a labelled divider
   list pages linked from HTML in links mode and at most 40 new or changed details per employer
   per run, including CR-5 location rechecks. Reuse a matching proven list signature
   unless the stored body is empty or its location rejection is stale under CR-5.
+  For `page`, `links` and `json`, preserve the entire 51c76709 result if it returns any posting before filtering,
+  otherwise allow expanded rules on the same loaded responses unless a refusal, bot check or robots restriction stopped the read.
   For `page` and `links`, retry a matching detail with an empty stored body under
   the same budget. Inline content is read afresh. Prefer JobPosting on the detail. Inline
   sections end at the next job heading. JSON fields belong to one row. Require a source title,

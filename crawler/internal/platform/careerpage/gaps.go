@@ -14,20 +14,20 @@ func panelTitleOK(value string) bool {
 		!genericHeading.MatchString(value) && !isNonJobTitle(value) && parseTitle(value).title == ""
 }
 
-func labelledPanels(root *html.Node, entries map[*html.Node]jobCard) {
+func (src Source) labelledPanels(root *html.Node, entries map[*html.Node]jobCard) {
 	dialogs := map[string]*html.Node{}
 	var buttons []*html.Node
 	walk(root, func(n *html.Node) bool {
-		if ignored(n) || n.Data == "form" || filterControl(n) {
+		if ignored(n) || src.expanded && (n.Data == "form" || filterControl(n)) {
 			return false
 		}
 		if n.Type != html.ElementNode {
 			return true
 		}
-		if isHeading(n) {
+		if src.expanded && isHeading(n) {
 			profileEntry(n, entries)
 		}
-		if n.Data == "details" || n.Data == "div" || n.Data == "article" {
+		if src.expanded && (n.Data == "details" || n.Data == "div" || n.Data == "article") {
 			vacancyEntry(n, entries)
 		}
 		if attr(n, "role") == "dialog" && attr(n, "id") != "" {
@@ -48,7 +48,7 @@ func labelledPanels(root *html.Node, entries map[*html.Node]jobCard) {
 	})
 	for _, button := range buttons {
 		value := clean(attr(button, "data-job-title"))
-		if !panelTitleOK(value) && parseTitle(value).title != value {
+		if !panelTitleOK(value) && (!src.expanded || parseTitle(value).title != value) {
 			continue
 		}
 		// Ascend only as far as the first card containing a heading.
@@ -67,7 +67,7 @@ func labelledPanels(root *html.Node, entries map[*html.Node]jobCard) {
 					heading = v
 				}
 				if v.Data == "button" && detailButton.MatchString(visible(v)) {
-					if dialog != nil {
+					if src.expanded && dialog != nil {
 						ambiguous = true
 						break
 					}
@@ -81,6 +81,10 @@ func labelledPanels(root *html.Node, entries map[*html.Node]jobCard) {
 				for v := range dialog.Descendants() {
 					if v.Type == html.ElementNode && v.Data == "p" {
 						if visible(v) == value && duties.MatchString(visible(dialog)) {
+							if !src.expanded {
+								entries[dialog] = jobCard{root: dialog, heading: v, info: titleInfo{title: value}, bounded: true, labelled: true}
+								break
+							}
 							// The bounded detail cannot participate in joinPanels. Bind
 							// the labelled preview before section splitting instead.
 							info := titleInfo{title: value}

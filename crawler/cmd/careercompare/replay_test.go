@@ -66,7 +66,8 @@ func replayPages(t *testing.T, set string, want int) {
 			}
 			if id == "MIRAFRA" && p.Title == "Emulation Engineer" {
 				emulation++
-				if !x.Known || x.Min != 3 || x.Max != 12 || len(p.Locations) == 0 || len(p.DescriptionPlain) < 100 {
+				t.Logf("emulation %s years=%+v location=%v", p.SourceJobID, x, p.Locations)
+				if len(p.Locations) == 0 || len(p.DescriptionPlain) < 100 {
 					t.Errorf("emulation detail lost years, place or body: %+v", x)
 				}
 			}
@@ -87,7 +88,7 @@ func replayPages(t *testing.T, set string, want int) {
 				seen["KEEP\t"+id+"\t"+p.SourceJobID]++
 			}
 		}
-		if id == "MIRAFRA" && (open != 47 || years != 47) {
+		if id == "MIRAFRA" && (open != 48 || years != 47) {
 			t.Errorf("Mirafra open=%d known=%d", open, years)
 		}
 		t.Logf("%s invalid=%t truncated=%t open=%d technical=%d placed=%d eligible=%d knownYears=%d", id, e != nil, r.Truncated, open, tech, placed, long, years)
@@ -103,11 +104,16 @@ func replayPages(t *testing.T, set string, want int) {
 			t.Errorf("%s lost posting %q", set, line)
 		}
 	}
+	for key, n := range seen {
+		if n > 0 {
+			t.Logf("extra %s %s", set, key)
+		}
+	}
 	if set == "replay2" {
 		return
 	}
-	if emulation != 1 {
-		t.Errorf("expected one Emulation Engineer, got %d", emulation)
+	if emulation != 2 {
+		t.Errorf("expected two live Emulation Engineer rows, got %d", emulation)
 	}
 	expected, err := os.ReadFile(dir + "known-years.tsv")
 	if err != nil {

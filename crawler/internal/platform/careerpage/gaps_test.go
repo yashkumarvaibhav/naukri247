@@ -59,7 +59,7 @@ func TestExplicitPlacement(t *testing.T) {
 		{"", "Experience : 2 - 7 Years Location Country : India Location City : Ahmedabad", "Ahmedabad"},
 		{"", "Ahmedabad 8 Position Opening", "Ahmedabad"},
 	} {
-		r := parse(t, "page", tc.before+strings.Replace(card, "<p>", "<p>"+tc.body+"</p><p>", 1), nil)
+		r := parseExpanded(t, tc.before+strings.Replace(card, "<p>", "<p>"+tc.body+"</p><p>", 1))
 		if len(r.Postings) != 1 {
 			t.Fatal(tc, r)
 		}
@@ -73,7 +73,7 @@ func TestExplicitPlacement(t *testing.T) {
 func TestPreviewYears(t *testing.T) {
 	const body = `<div><div><h3>Emulation Engineer</h3><p>Experience: 3 - 12 Years</p></div><button data-target="#engine">Know more</button><button data-job-title="Emulation Engineer">Apply now</button></div>
  <div role="dialog" id="engine"><p><span>Emulation Engineer</span></p><p>Location: Bangalore, Hyderabad, Noida</p><p>Job Description: Create emulation models from RTL / Netlist.</p></div>`
-	r := parse(t, "page", body, nil)
+	r := parseExpanded(t, body)
 	if len(r.Postings) != 1 || r.Postings[0].Experience != "3 - 12 Years" || !strings.Contains(r.Postings[0].DescriptionPlain, "Netlist") {
 		t.Fatal(r)
 	}
@@ -87,7 +87,7 @@ func TestBoundedVacancies(t *testing.T) {
 		`<div class="panel"><h4 class="panel-title">Backend Developer</h4><div class="panel-body">Job Description: Backend Developer. Skills Required: SQL. Send resume to [email]</div></div>`,
 		`<div class="testimonial-block"><div class="career-title"><h3>Backend Developer</h3></div><div class="job-details">Requirements: Linux.</div><a href="mailto:">Apply Now</a></div>`,
 	} {
-		r := parse(t, "page", body, nil)
+		r := parseExpanded(t, body)
 		if len(r.Postings) != 1 || r.Postings[0].Title != "Backend Developer" {
 			t.Fatal(body, r)
 		}
@@ -96,7 +96,7 @@ func TestBoundedVacancies(t *testing.T) {
 
 func TestLocationBadges(t *testing.T) {
 	for _, v := range []string{"Nellore / Remote", "📍 Fatehpur, UP (Remote Possible)", "📍 Rishikesh / Remote", "Infopark Koratty, Thrissur"} {
-		r := parse(t, "page", `<div><h3>Backend Developer</h3><span>Full-time</span><span>`+v+`</span><p>Requirements: SQL.</p><button>Apply now</button></div>`, nil)
+		r := parseExpanded(t, `<div><h3>Backend Developer</h3><span>Full-time</span><span>`+v+`</span><p>Requirements: SQL.</p><button>Apply now</button></div>`)
 		if len(r.Postings) != 1 || len(r.Postings[0].Locations) == 0 || !strings.Contains(r.Postings[0].Locations[0].Text, "India") {
 			t.Fatal(v, r)
 		}
@@ -108,14 +108,14 @@ func TestNoFormsOrTraining(t *testing.T) {
  <section><h3>Unpaid Internship</h3><p>Receive a certificate of completion, not a stipend or a job offer.</p><p>Requirements: SQL</p><button>Register</button></section>
  <article id="role-web"><h3>Web Development</h3><p>Build services and review code.</p><p>Paid 3-Month Internship</p><ul><li>SQL</li><li>Go</li></ul><button>Apply now</button></article>
  <p>All paid internships and full-time roles are on-site at our central office in Mumbai.</p>`
-	r := parse(t, "page", body, nil)
+	r := parseExpanded(t, body)
 	if len(r.Postings) != 1 || r.Postings[0].Title != "Web Development" || len(r.Postings[0].Locations) == 0 {
 		t.Fatal(r)
 	}
 }
 func TestProfileEntry(t *testing.T) {
-	r := parse(t, "page", `<div><h2 data-target="#dev"><span class="profile">Profile: Software Developer</span><br>Experience: 2-6 Years<br>Location: Faridabad</h2></div>
- <div id="dev"><p>Responsibilities: Build applications.</p><button>Apply now</button></div>`, nil)
+	r := parseExpanded(t, `<div><h2 data-target="#dev"><span class="profile">Profile: Software Developer</span><br>Experience: 2-6 Years<br>Location: Faridabad</h2></div>
+ <div id="dev"><p>Responsibilities: Build applications.</p><button>Apply now</button></div>`)
 	if len(r.Postings) != 1 || r.Postings[0].Title != "Software Developer" || len(r.Postings[0].Locations) == 0 {
 		t.Fatal(r)
 	}
@@ -130,7 +130,7 @@ func TestPositionCountAndFormNavigation(t *testing.T) {
 	}{
 		{"3 open positions", false}, {"4 open positions", true}, {"3 jobs", true}, {`<a href="/page2" rel="next">Next</a>`, true},
 	} {
-		r := parse(t, "page", "<p>"+tc.head+"</p>"+card, nil)
+		r := parseExpanded(t, "<p>"+tc.head+"</p>"+card)
 		if len(r.Postings) != 1 || r.Truncated != tc.partial {
 			t.Fatal(tc, r)
 		}
@@ -139,7 +139,7 @@ func TestPositionCountAndFormNavigation(t *testing.T) {
 
 func TestCountedCards(t *testing.T) {
 	const card = `<div class="card-body"><div><span class="badge">Fulltime</span></div><h4>Backend Developer</h4><p>Ahmedabad <span class="badge">8 Position Opening</span></p><p>Build tools for production workloads and improve developer workflows through shared services, automation and monitoring.</p><a href="mailto:">Apply Now</a></div>`
-	r := parse(t, "page", "<h2>8 open positions</h2>"+card, nil)
+	r := parseExpanded(t, "<h2>8 open positions</h2>"+card)
 	if r.Truncated || len(r.Postings) != 1 || len(r.Postings[0].Locations) != 1 || r.Postings[0].Locations[0].Text != "Ahmedabad" {
 		t.Fatal(r)
 	}

@@ -81,7 +81,7 @@ func (s Source) enrichCards(ctx context.Context, out *platform.Result, cards []j
 			s.retainCard(inline, card, unavailable)
 			continue
 		}
-		root, err := parseCareerHTML(body)
+		root, err := s.parseCareerHTML(body)
 		if err != nil {
 			s.retainCard(inline, card, false)
 			continue
@@ -98,7 +98,7 @@ func (s Source) enrichCards(ctx context.Context, out *platform.Result, cards []j
 		// or a deferred read has no such proof and remains retryable.
 		inline.ListSignature = fallback.ListSignature
 		candidate.CareerDates(card.root)
-		if fingerprint != listFingerprint && proveDocument(&candidate, root, string(body), true, true) {
+		if fingerprint != listFingerprint && s.proveDocument(&candidate, root, string(body), true, true) {
 			if len(inline.DescriptionPlain) > len(candidate.DescriptionPlain) && actionDuties(inline.DescriptionPlain) {
 				candidate.DescriptionPlain = inline.DescriptionPlain
 			}

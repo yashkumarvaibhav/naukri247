@@ -20,10 +20,12 @@ var (
 // Remove editorial blocks before card discovery, grouping, date extraction and
 // detail fingerprints. A story can have the same heading and city as a job.
 // Merely ignoring its link would still let it borrow the page's Apply button.
-func parseCareerHTML(body []byte) (*html.Node, error) {
+func (src Source) parseCareerHTML(body []byte) (*html.Node, error) {
 	root, err := html.Parse(bytes.NewReader(body))
 	if err == nil {
-		vacancyTemplates(root)
+		if src.expanded {
+			vacancyTemplates(root)
+		}
 		stripStories(root)
 	}
 	return root, err

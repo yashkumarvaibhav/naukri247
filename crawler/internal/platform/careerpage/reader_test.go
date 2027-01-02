@@ -22,6 +22,21 @@ func board(mode string) platform.Board {
 	return b
 }
 
+// Exercise expansion rules independently of the live-first selection tests.
+func parseExpanded(t *testing.T, body string) platform.Result {
+	t.Helper()
+	r, err := (Source{expanded: true}).read(board("page"), func(u string) ([]byte, error) {
+		if u != base {
+			return nil, ErrMissingFile
+		}
+		return []byte(body), nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
 func parse(t *testing.T, mode, body string, details map[string]string) platform.Result {
 	t.Helper()
 	r, e := Read(board(mode), func(u string) ([]byte, error) {
@@ -943,7 +958,7 @@ func TestJobPostingStringControls(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			body := []byte(`<script type="application/ld+json">` + tc.script + `</script>`)
 			p := platform.Posting{Title: "Software Engineer", SourceJobID: "91", ApplyURL: "https://jobs.petal.test/en/job/pune/developer/77/91"}
-			ok := proveDetail(&p, body, false)
+			ok := (Source{}).proveDetail(&p, body, false)
 			if ok != (tc.want != "") || ok && p.DescriptionHTML != "Requirements: Go"+tc.want+"SQL. Apply now" {
 				t.Fatalf("accepted=%v description=%q", ok, p.DescriptionHTML)
 			}
@@ -1074,7 +1089,7 @@ func TestClosedDetailOwnership(t *testing.T) {
 		"<h1>Backend Engineer</h1>" + proof + "<p>Closed-loop control</p>":                                                               false,
 	} {
 		p := platform.Posting{Title: "Backend Engineer", ApplyURL: base + "/job/a"}
-		if !proveDetail(&p, []byte(body), false) || p.Closed != want {
+		if !(Source{}).proveDetail(&p, []byte(body), false) || p.Closed != want {
 			t.Errorf("closed=%v for %s", p.Closed, body)
 		}
 	}
@@ -1107,5 +1122,37 @@ func TestStatusOwnershipBothOrders(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestLiveFirst(t *testing.T) {
+	const role = `<details><summary><h3>Backend Developer</h3></summary><ul><li>Build APIs</li><li>Write tests</li><li>Review code</li></ul><button>Apply now</button></details>`
+	for _, tc := range []struct{ body, title string }{
+		{role, "Backend Developer"},
+		{`<h3>Accountant</h3><p>Requirements: Prepare monthly accounts.</p><button>Apply now</button>` + role, "Accountant"},
+	} {
+		calls := 0
+		r, err := Read(board("page"), func(url string) ([]byte, error) {
+			calls++
+			return []byte(tc.body), nil
+		})
+		if err != nil || calls != 1 || len(r.Postings) != 1 || r.Postings[0].Title != tc.title {
+			t.Errorf("want %s, got %v calls=%d err=%v", tc.title, r.Postings, calls, err)
+		}
+	}
+}
+
+func TestEmptyLinksReuseDetail(t *testing.T) {
+	budget := new(DetailBudget)
+	calls := 0
+	_, err := (Source{Budget: budget}).read(board("links"), func(url string) ([]byte, error) {
+		calls++
+		if url == base {
+			return []byte(`<a href="/job/a">Backend Engineer</a>`), nil
+		}
+		return []byte("<p>Welcome</p>"), nil
+	})
+	if !errors.Is(err, platform.ErrInvalidPortal) || calls != 2 || budget.used.Load() != 1 {
+		t.Fatalf("got err=%v calls=%d budget=%d", err, calls, budget.used.Load())
 	}
 }

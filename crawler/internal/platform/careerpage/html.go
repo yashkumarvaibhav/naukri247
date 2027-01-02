@@ -121,7 +121,7 @@ func hasAction(n *html.Node) bool {
 	return false
 }
 
-func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*section {
+func (src Source) sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*section {
 	indian := split && platform.IndianCareerPage(root, "")
 	s := &section{}
 	all := []*section{s}
@@ -132,7 +132,7 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 		}
 	}
 	if split {
-		labelledPanels(root, entries)
+		src.labelledPanels(root, entries)
 	}
 	var visit func(*html.Node) bool
 	visit = func(n *html.Node) bool {
@@ -140,7 +140,7 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 			s.scripts = append(s.scripts, n)
 			return false
 		}
-		if split && n.Type == html.ElementNode && n.Data == "label" {
+		if src.expanded && split && n.Type == html.ElementNode && n.Data == "label" {
 			return false
 		}
 		if ignored(n) || n.Type == html.ElementNode && n.Data == "header" && attr(n, "role") == "banner" {
@@ -212,13 +212,13 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 				}
 			}
 		}
-		if split && s.name != "" && s.place == "" && (n.Data == "b" || n.Data == "strong") && !filterHeading(n) {
+		if src.expanded && split && s.name != "" && s.place == "" && (n.Data == "b" || n.Data == "strong") && !filterHeading(n) {
 			s.place = labelledCity(n)
 		}
-		if s.place == "" && (!split || s.name != "") && n.Data == "span" {
+		if src.expanded && s.place == "" && (!split || s.name != "") && n.Data == "span" {
 			s.place = metadataPlace(n)
 		}
-		if split && s.name != "" && s.place == "" && n.Data == "span" && simple(n) {
+		if src.expanded && split && s.name != "" && s.place == "" && n.Data == "span" && simple(n) {
 			if m := badgeCity.FindStringSubmatch(visible(n)); m != nil {
 				s.place = m[1] + ", India"
 			}
@@ -234,7 +234,7 @@ func sections(root *html.Node, split bool, cards map[*html.Node]jobCard) []*sect
 		if hasAction(n) {
 			s.action = true
 		}
-		if split && !s.card.bounded && n.Data == "a" && strings.HasPrefix(attr(n, "href"), "mailto:") && strings.Contains(strings.ToLower(visible(n)), "application:") {
+		if src.expanded && split && !s.card.bounded && n.Data == "a" && strings.HasPrefix(attr(n, "href"), "mailto:") && strings.Contains(strings.ToLower(visible(n)), "application:") {
 			return false
 		}
 		if split && !s.card.bounded && heading.MatchString(n.Data) && simple(n) {
@@ -464,7 +464,7 @@ func hasPageApply(parts []*section) bool {
 
 func (src Source) inline(ctx context.Context, body []byte, raw string, get loader) (platform.Result, error) {
 	var out platform.Result
-	root, err := parseCareerHTML(body)
+	root, err := src.parseCareerHTML(body)
 	if err != nil {
 		return out, platform.ErrInvalidPortal
 	}
@@ -472,7 +472,7 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 		return out, platform.ErrInvalidPortal
 	}
 	cards := pageCards(root, raw)
-	parts := sections(root, true, cards)
+	parts := src.sections(root, true, cards)
 	joinPanels(parts[1:])
 	groupInline(parts[1:])
 	groupDestinations(parts[1:])
@@ -485,35 +485,40 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 		}
 	}
 	pageApply := hasPageApply(parts)
-	defaultPlace, paidOnly := sharedPlace(root)
-	groups := officeGroups(root)
+	var defaultPlace string
+	var paidOnly bool
+	var groups map[*html.Node]string
+	if src.expanded {
+		defaultPlace, paidOnly = sharedPlace(root)
+		groups = officeGroups(root)
+	}
 	identities := map[string]bool{}
 	inlineSeen := map[string]bool{}
 	schema := platform.InlineCareerPostings(root)
 	var pending []jobCard
 	for index, s := range parts[1:] {
-		if s.skip || vacancyCaption.MatchString(s.name) {
+		if s.skip || src.expanded && vacancyCaption.MatchString(s.name) {
 			continue
 		}
 		text := strings.TrimSpace(s.body.String())
-		if s.card.link == "" && !s.action && text == "" && index+2 < len(parts) && repeatedCaption(s, parts[index+2]) {
+		if src.expanded && s.card.link == "" && !s.action && text == "" && index+2 < len(parts) && repeatedCaption(s, parts[index+2]) {
 			continue
 		}
-		if paidOnly && !s.card.labelled && strings.Contains(strings.ToLower(s.name), "intern") && (!actionDuties(text) || genericInternship.MatchString(s.name)) && s.card.link == "" {
+		if src.expanded && paidOnly && !s.card.labelled && strings.Contains(strings.ToLower(s.name), "intern") && (!actionDuties(text) || genericInternship.MatchString(s.name)) && s.card.link == "" {
 			continue
 		}
 		locs := s.locations
-		if len(locs) == 0 {
+		if src.expanded && len(locs) == 0 {
 			locs = vacancyPlaces(text, s.name)
 		}
-		if len(locs) == 0 {
+		if src.expanded && len(locs) == 0 {
 			if city := compactPlace(text); city != "" {
 				locs = []string{city}
 			} else if defaultPlace != "" && (!paidOnly || paidPath.MatchString(text) || jobTypeCue.MatchString(text) && !strings.Contains(strings.ToLower(s.name), "intern")) {
 				locs = []string{defaultPlace}
 			}
 		}
-		if len(locs) == 0 && s.heading != nil && (s.action || apply.MatchString(text)) && (duties.MatchString(dutyText(text)) || experienceCue.MatchString(text)) {
+		if src.expanded && len(locs) == 0 && s.heading != nil && (s.action || apply.MatchString(text)) && (duties.MatchString(dutyText(text)) || experienceCue.MatchString(text)) {
 			for ancestor := range s.heading.Ancestors() {
 				if ancestor.Data == "section" {
 					if city := groups[ancestor]; city != "" {
@@ -523,7 +528,7 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 				}
 			}
 		}
-		hasEvidence := s.card.labelled || len(locs) > 0 && s.action && compactPlace(text) != "" || duties.MatchString(dutyText(text)) || experienceCue.MatchString(text) || jobTypeCue.MatchString(text) || len(s.locations) > 0
+		hasEvidence := s.card.labelled || src.expanded && len(locs) > 0 && s.action && compactPlace(text) != "" || duties.MatchString(dutyText(text)) || experienceCue.MatchString(text) || jobTypeCue.MatchString(text) || len(s.locations) > 0
 		link := s.card.link
 		closed := s.dates.Closed || cardClosed(text, s.name) || inactiveList(s.heading)
 		if !closed && link == "" && (!hasEvidence || (!s.card.optional && !pageApply && !s.action && !apply.MatchString(text))) {
@@ -584,13 +589,13 @@ func (src Source) inline(ctx context.Context, body []byte, raw string, get loade
 	}
 	for i := range out.Postings {
 		for k, l := range out.Postings[i].Locations {
-			if m := badgeCity.FindStringSubmatch(l.Text); m != nil && l.Country == "" {
+			if m := badgeCity.FindStringSubmatch(l.Text); src.expanded && m != nil && l.Country == "" {
 				out.Postings[i].Locations[k].Text = m[1] + ", India"
 			}
 		}
 	}
-	meta := pagination(root, raw)
-	out.Truncated = out.Truncated || meta.partial || len(meta.next) > 0 || meta.total > len(out.Postings) && !(meta.positionTotal && countedVacancies(out.Postings, meta.total))
+	meta := src.pagination(root, raw)
+	out.Truncated = out.Truncated || meta.partial || len(meta.next) > 0 || meta.total > len(out.Postings) && !(src.expanded && meta.positionTotal && countedVacancies(out.Postings, meta.total))
 	return out, nil
 }
 
@@ -612,7 +617,7 @@ func nonCareer(root *html.Node) bool {
 	return false
 }
 
-func pagination(root *html.Node, raw string) listing {
+func (src Source) pagination(root *html.Node, raw string) listing {
 	var l listing
 	base, _ := url.Parse(raw)
 	text := visible(root)
@@ -630,7 +635,7 @@ func pagination(root *html.Node, raw string) listing {
 		if n.Type != html.ElementNode {
 			return true
 		}
-		if n.Data == "script" || n.Data == "footer" || n.Data == "label" {
+		if n.Data == "script" || n.Data == "footer" || src.expanded && n.Data == "label" {
 			return false
 		}
 		if n.Data != "a" && n.Data != "button" && n.Data != "link" {
@@ -640,7 +645,7 @@ func pagination(root *html.Node, raw string) listing {
 		if label == "" {
 			label = attr(n, "aria-label")
 		}
-		if !strings.EqualFold(attr(n, "rel"), "next") && !more.MatchString(label) && !more.MatchString(attr(n, "aria-label")) {
+		if src.expanded && !strings.EqualFold(attr(n, "rel"), "next") && !more.MatchString(label) && !more.MatchString(attr(n, "aria-label")) {
 			return true
 		}
 		// Form wizards and chat counters are not listing pagination.
@@ -686,15 +691,15 @@ func linkGroup(u *url.URL) string {
 	return folder
 }
 
-func jobLinks(body []byte, raw string) listing {
-	root, err := parseCareerHTML(body)
+func (src Source) jobLinks(body []byte, raw string) listing {
+	root, err := src.parseCareerHTML(body)
 	if err != nil {
 		return listing{}
 	}
 	if nonCareer(root) {
 		return listing{}
 	}
-	l := pagination(root, raw)
+	l := src.pagination(root, raw)
 	l.fromSlug = map[string]bool{}
 	base, _ := url.Parse(raw)
 	groups := map[string][]platform.Posting{}
@@ -753,7 +758,7 @@ func jobLinks(body []byte, raw string) listing {
 		if cardRoot == nil {
 			cardRoot = listDateRoot(n)
 		}
-		local := sections(cardRoot, false, nil)[0]
+		local := src.sections(cardRoot, false, nil)[0]
 		if c.heading != nil {
 			locs = sectionLocations(local.body.String(), local.place, info.place)
 		}
@@ -935,15 +940,15 @@ func asideHasAction(root *html.Node) bool {
 	return found
 }
 
-func proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
-	root, err := parseCareerHTML(body)
+func (src Source) proveDetail(p *platform.Posting, body []byte, fromSlug bool) bool {
+	root, err := src.parseCareerHTML(body)
 	if err != nil {
 		return false
 	}
-	return proveDocument(p, root, string(body), fromSlug, false)
+	return src.proveDocument(p, root, string(body), fromSlug, false)
 }
 
-func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, optional bool) bool {
+func (src Source) proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, optional bool) bool {
 	if nonCareer(root) || !optional && !scopeDetail(root, p.Title) {
 		return false
 	}
@@ -956,7 +961,7 @@ func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, o
 			return false
 		}
 	}
-	s := sections(root, false, nil)[0]
+	s := src.sections(root, false, nil)[0]
 	text := strings.TrimSpace(s.body.String())
 	if (s.dates.Closed || cardClosed(text, p.Title)) && (optional && evidence.info.title != "" || !optional && detailTitleInfo(root, p.Title).title != "") {
 		p.Closed = true
@@ -1074,13 +1079,13 @@ func proveDocument(p *platform.Posting, root *html.Node, raw string, fromSlug, o
 			p.Experience = exp
 		}
 		if len(locs) == 0 {
-			if city := modePlace(text); city != "" && s.place == "" {
+			if city := modePlace(text); src.expanded && city != "" && s.place == "" {
 				locs = []string{city}
 			} else {
 				locs = pageFallback(text, s.place, evidence.info.place)
 			}
 		}
-		if len(locs) == 0 && len(p.Locations) == 0 {
+		if src.expanded && len(locs) == 0 && len(p.Locations) == 0 {
 			locs = vacancyPlaces(text, p.Title)
 		}
 		if len(locs) > 0 {

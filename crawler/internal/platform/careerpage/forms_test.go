@@ -48,7 +48,7 @@ func TestFormJobLists(t *testing.T) {
 			}
 		})
 	}
-	if jobs := jobLinks([]byte(cards), base); len(jobs.jobs) != 0 || jobs.partial {
+	if jobs := (Source{}).jobLinks([]byte(cards), base); len(jobs.jobs) != 0 || jobs.partial {
 		t.Fatalf("script destinations %+v", jobs)
 	}
 }

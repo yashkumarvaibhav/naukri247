@@ -37,7 +37,7 @@ func TestSavedLinks(t *testing.T) {
 			if err := json.Unmarshal(data, &pages); err != nil {
 				t.Fatal(err)
 			}
-			list := jobLinks([]byte(pages[tc.site]), tc.site)
+			list := (Source{}).jobLinks([]byte(pages[tc.site]), tc.site)
 			reads := 0
 			r, err := Read(platform.Board{Token: tc.site, Site: "links"}, func(u string) ([]byte, error) {
 				body, ok := pages[u]

@@ -27,7 +27,7 @@ func TestVacancyPlaces(t *testing.T) {
 func TestJobMetadataPlaces(t *testing.T) {
 	const row = `<div class="job_meta"><span><i class="fa-map-marker-alt"></i>Ludhiana, Punjab</span><span>BS/MS degree in Computer Science</span></div>`
 	const job = `<h3>Software Developer</h3><p>Requirements: Build and maintain software systems.</p><button>Apply now</button>`
-	r := parse(t, "page", job+row+`<h3>Network Engineer</h3><p>Requirements: Install network equipment.</p><button>Apply now</button><footer>`+row+`</footer>`, nil)
+	r := parseExpanded(t, job+row+`<h3>Network Engineer</h3><p>Requirements: Install network equipment.</p><button>Apply now</button><footer>`+row+`</footer>`)
 	if len(r.Postings) != 2 || len(r.Postings[0].Locations) != 1 || r.Postings[0].Locations[0].Text != "Ludhiana, Punjab" || len(r.Postings[1].Locations) != 0 {
 		t.Fatalf("metadata crossed a job boundary: %+v", r.Postings)
 	}
@@ -38,7 +38,7 @@ func TestLocationContext(t *testing.T) {
 		t.Fatal("work mode without city proof")
 	}
 	const role = `<h3>Software Developer</h3><p>Requirements: Build and maintain software systems.</p><button>Apply now</button>`
-	r := parse(t, "page", `<section><h2>Open Roles at Our Patna Office</h2>`+role+`</section><section><h3>Network Engineer</h3><p>Requirements: Linux.</p><b>Location</b>: Nashik At our company we are hiring.<button>Apply now</button></section>`, nil)
+	r := parseExpanded(t, `<section><h2>Open Roles at Our Patna Office</h2>`+role+`</section><section><h3>Network Engineer</h3><p>Requirements: Linux.</p><b>Location</b>: Nashik At our company we are hiring.<button>Apply now</button></section>`)
 	if len(r.Postings) != 2 || len(r.Postings[0].Locations) != 1 || r.Postings[0].Locations[0].Text != "Patna" || len(r.Postings[1].Locations) != 1 || r.Postings[1].Locations[0].Text != "Nashik" {
 		t.Fatalf("wrong context: %+v", r.Postings)
 	}

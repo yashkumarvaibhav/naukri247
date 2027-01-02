@@ -265,7 +265,7 @@ func TestLinksDetailScope(t *testing.T) {
 		`<h1>Cloud Engineer</h1><section class="related-jobs"><h2>Sales Executive</h2><p>Requirements: CRM. Apply now</p></section>`,
 	} {
 		p := platform.Posting{Title: "Cloud Engineer", ApplyURL: url}
-		if proveDetail(&p, []byte(detail), false) {
+		if (Source{}).proveDetail(&p, []byte(detail), false) {
 			t.Fatal("accepted competing vacancy or borrowed its proof")
 		}
 	}
