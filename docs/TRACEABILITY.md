@@ -2602,3 +2602,10 @@ TestLocationBadges, TestBoundedVacancies, TestPreviewYears and careercompare Tes
 `platform/avature.go` and `careerpage/avature*.go` → TestAvatureSaved, TestAvatureZero,
 TestAvatureRemovedDetail, TestAvatureStops, TestReviewedWidget and TestFilteredOffsetsAndStops.
 `store/career_text.go`, migration 060 and `naukri247 career-text preview` → TestCareerTextVisibility.
+
+### Second saved career page set · 2027-01-02
+
+CR-1, CR-5, CR-7 and EX-A5 — [Second replay and remaining gaps](reports/companies-reader-gaps-2.md).
+`careerpage/{placement,html,vacancy}.go` → TestVacancyPlaces, TestJobMetadataPlaces,
+TestLocationContext and TestVacancyCaptions. `cmd/careercompare` → TestSavedReader
+checks both fixture indexes and the expected posting IDs without network access.

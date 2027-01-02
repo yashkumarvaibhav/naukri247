@@ -2,104 +2,110 @@
 
 ## Progress
 
-Baseline run 53236634158. Counts use the same technical, location and normalized body checks as round one. The saved set has 95 lists and two employers without a successful response. Missing detail URLs stay offline.
+Actions 53236634158 replayed the Part A reader before changes. Of 97 employers, 36 had candidates (20 partial), 33 lacked an eligible place, 22 had no proven listing, three had short bodies, one lacked a technical match and two had no successful response.
+
+Actions 53241316729, job 164877023515 found **44 employers and 128 candidates**, up from 36 and 112. Nine employers gained coverage. Four apparent jobs were captions at APRUMO, PPLIO and Srev Evolution. PPLIO lost its only match. Srev now has a backend engineer in place of a work-culture heading. Of the 44 lists, 23 are partial and cannot establish expiry.
+
+The reader separates map badges from adjacent fields, recognizes qualified city and work-mode lines, and scopes office headings to one section. It rejects generic internship, marketing and action captions. No further common repair with evidence for three employers was identified. Missing details, scripts, address-only locations and short text remain unresolved.
+
+Counts use open technical postings with an eligible place and at least 100 normalized characters. Redaction and omitted scripts can affect recognition. A count does not prove the example job or live publication. In Actions run `go test -v -run '^TestSavedReader$' ./cmd/careercompare` from crawler. The test uses only indexed fixtures and guards all 506 open and 177 eligible first-round IDs including Mirafra, known years, and the second round’s eligible IDs.
 
 | Employer | Before | Now | Reason if unreadable or incomplete |
 |---|---:|---:|---|
-| Nerdy | 1 | — | Incomplete list |
-| Pavans Group | 1 | — |  |
-| Quickupp Softech | 1 | — |  |
-| Softcarve | 0 | — | No eligible job location |
-| Arth Infosoft | 0 | — | No proven listing |
-| Asneh Technology | 0 | — | No eligible job location |
-| EduPlux ERP | 4 | — | Incomplete list |
-| ZealElectroMech | 0 | — | No eligible job location |
-| 4BaseCare | 0 | — | No eligible job location |
-| 99 Graphics Design | 0 | — | No proven listing |
-| Airlinq | 2 | — |  |
-| Algonox | 1 | — | Incomplete list |
-| Appycodes | 0 | — | No eligible job location |
-| Brilyant | 0 | — | No proven listing |
-| Consilium Software | 2 | — | Incomplete list |
-| Cybage | 0 | — | Under 100 characters |
-| Datasoft Comnet Private Limited | 0 | — | No proven listing |
-| DXC Luxoft | 1 | — | Incomplete list |
-| EffOne | 0 | — | No proven listing |
-| Entra Innovations | 0 | — | No eligible job location |
-| Geopits | 3 | — | Incomplete list |
-| Globosoft | 1 | — | Incomplete list |
-| iBuild Software Solutions | 0 | — | No proven listing |
-| Lagozon Technologies | 0 | — | No proven listing |
-| MM Nova Tech | 1 | — |  |
+| Nerdy | 1 | 1 | Incomplete list |
+| Pavans Group | 1 | 1 |  |
+| Quickupp Softech | 1 | 1 |  |
+| Softcarve | 0 | 0 | City filter and address only |
+| Arth Infosoft | 0 | 0 | No proven listing |
+| Asneh Technology | 0 | 0 | Remote without job-specific India proof |
+| EduPlux ERP | 4 | 4 | Incomplete list |
+| ZealElectroMech | 0 | 0 | Office address insufficient |
+| 4BaseCare | 0 | 1 |  |
+| 99 Graphics Design | 0 | 0 | No proven listing |
+| Airlinq | 2 | 2 |  |
+| Algonox | 1 | 1 | Incomplete list |
+| Appycodes | 0 | 1 |  |
+| Brilyant | 0 | 0 | Detail buttons without saved job details |
+| Consilium Software | 2 | 2 | Incomplete list |
+| Cybage | 0 | 0 | Under 100 characters |
+| Datasoft Comnet Private Limited | 0 | 0 | No proven listing |
+| DXC Luxoft | 1 | 1 | Incomplete list |
+| EffOne | 0 | 0 | Skills table without job text or apply proof |
+| Entra Innovations | 0 | 0 | No eligible job location |
+| Geopits | 3 | 3 | Incomplete list |
+| Globosoft | 1 | 1 | Incomplete list |
+| iBuild Software Solutions | 0 | 0 | Title in form options |
+| Lagozon Technologies | 0 | 0 | No proven listing |
+| MM Nova Tech | 1 | 1 |  |
 | Nallas | — | — | No saved response |
-| Netenrich | 3 | — |  |
-| NetiSoft Consultants | 0 | — | No proven listing |
-| Nexzu Mobility | 4 | — |  |
-| Nikhilon | 0 | — | No eligible job location |
-| Niyati Technologies | 0 | — | No eligible job location |
-| NOVELIC | 0 | — | No proven listing |
-| NSIQ INFOTECH | 0 | — | No eligible job location |
-| OMP | 1 | — | Incomplete list |
-| Optimized Solutions | 0 | — | No eligible job location |
-| OrderStack | 3 | — | Incomplete list |
-| Panashi FZCO | 0 | — | No eligible job location |
-| PDSVISION | 0 | — | Under 100 characters |
-| Phi Commerce | 1 | — | Incomplete list |
-| Profinch Solutions | 1 | — | Incomplete list |
-| ProLance IT LLP | 0 | — | No eligible job location |
-| PRSsemicon | 0 | — | No eligible job location |
-| Rapifuzz | 1 | — | Incomplete list |
-| Render Infotech | — | — | No saved response |
-| Serosoft Solutions Pvt. Ltd. | 0 | — | No eligible job location |
-| Shopify | 0 | — | No eligible job location |
-| Siemens | 0 | — | No eligible job location |
-| SiGaN Semiconductors Pvt Ltd | 0 | — | No eligible job location |
-| Softdel | 2 | — | Incomplete list |
-| Softfix Technologies | 0 | — | No eligible job location |
-| SolidCAM | 6 | — |  |
-| Spintronics AI | 0 | — | No eligible job location |
-| StrApp Business Solutions | 0 | — | No eligible job location |
-| Suryavanshi Ventures | 0 | — | No eligible job location |
-| Sybrant Technologies | 0 | — | No eligible job location |
-| Tachyon360 System Solutions | 0 | — | No proven listing |
-| Technoforte Software | 0 | — | No eligible job location |
-| Testing Mavens | 0 | — | No eligible job location |
-| TGH Software Solutions | 0 | — | No eligible job location |
-| The Cigna Group | 0 | — | No proven listing |
-| Trika Technologies | 1 | — |  |
-| Turqosoft Solutions | 0 | — | No proven listing |
-| UltraModern Technologies Pvt. Ltd. | 3 | — | Incomplete list |
-| Windfall Productions | 0 | — | No eligible job location |
-| 3SD Solutions | 7 | — | Incomplete list |
-| Sasken Technologies | 0 | — | No proven listing |
-| Citrus Informatics | 12 | — |  |
-| Yelsons India | 0 | — | No proven listing |
-| Qualitas Technologies | 2 | — |  |
-| Mercury Powerica | 0 | — | No proven listing |
-| APRUMO | 19 | — | Incomplete list |
-| NexoraTechnoSoft | 3 | — |  |
-| Kylient | 2 | — | Incomplete list |
-| GreenDarts | 7 | — | Incomplete list |
-| CloTech AI | 0 | — | No proven listing |
-| PPLIO | 1 | — |  |
-| NewWay Software | 0 | — | No proven listing |
-| DM WebSoft LLP | 3 | — |  |
-| White Label Fox | 0 | — | No eligible job location |
-| IT WAYS | 0 | — | No eligible job location |
-| EnactOn Technologies | 1 | — |  |
-| Unfold Infotech | 0 | — | No open technical match |
-| Globiz Technology | 0 | — | No eligible job location |
-| LN Webworks | 0 | — | No eligible job location |
-| Synnefa Technologies | 0 | — | No eligible job location |
-| Hudini | 6 | — |  |
-| Associative | 0 | — | No eligible job location |
-| Provis Technologies | 2 | — | Incomplete list |
-| Zectos | 0 | — | Under 100 characters |
-| Callvia | 0 | — | No proven listing |
-| Electrolab | 0 | — | No proven listing |
-| Indian Institute of Technology Kharagpur | 0 | — | No proven listing |
-| Srev Evolution | 1 | — | Incomplete list |
-| Nexora Solutions | 0 | — | No proven listing |
-| Amaramam Service Pvt Ltd | 0 | — | No proven listing |
-| USH IT Solutions | 0 | — | No eligible job location |
-| Glorious Insight | 2 | — |  |
+| Netenrich | 3 | 3 |  |
+| NetiSoft Consultants | 0 | 0 | No proven listing |
+| Nexzu Mobility | 4 | 4 |  |
+| Nikhilon | 0 | 0 | No eligible job location |
+| Niyati Technologies | 0 | 0 | No eligible job location |
+| NOVELIC | 0 | 0 | List links without saved details |
+| NSIQ INFOTECH | 0 | 0 | No eligible job location |
+| OMP | 1 | 1 | Incomplete list |
+| Optimized Solutions | 0 | 2 |  |
+| OrderStack | 3 | 3 | Incomplete list |
+| Panashi FZCO | 0 | 0 | No eligible job location |
+| PDSVISION | 0 | 0 | Under 100 characters |
+| Phi Commerce | 1 | 1 | Incomplete list |
+| Profinch Solutions | 1 | 1 | Incomplete list |
+| ProLance IT LLP | 0 | 0 | No eligible job location |
+| PRSsemicon | 0 | 0 | No eligible job location |
+| Rapifuzz | 1 | 1 | Incomplete list |
+| Render Infotech | — | — | Redirect without a saved secure page |
+| Serosoft Solutions Pvt. Ltd. | 0 | 0 | No eligible job location |
+| Shopify | 0 | 0 | India in location filter |
+| Siemens | 0 | 0 | No eligible job location |
+| SiGaN Semiconductors Pvt Ltd | 0 | 0 | No eligible job location |
+| Softdel | 2 | 2 | Incomplete list |
+| Softfix Technologies | 0 | 0 | No eligible job location |
+| SolidCAM | 6 | 6 |  |
+| Spintronics AI | 0 | 0 | No eligible job location |
+| StrApp Business Solutions | 0 | 0 | No eligible job location |
+| Suryavanshi Ventures | 0 | 0 | No eligible job location |
+| Sybrant Technologies | 0 | 0 | No eligible job location |
+| Tachyon360 System Solutions | 0 | 0 | No proven listing |
+| Technoforte Software | 0 | 0 | No eligible job location |
+| Testing Mavens | 0 | 0 | No eligible job location |
+| TGH Software Solutions | 0 | 0 | No eligible job location |
+| The Cigna Group | 0 | 0 | No proven listing |
+| Trika Technologies | 1 | 1 |  |
+| Turqosoft Solutions | 0 | 0 | No proven listing |
+| UltraModern Technologies Pvt. Ltd. | 3 | 3 | Incomplete list |
+| Windfall Productions | 0 | 0 | No eligible job location |
+| 3SD Solutions | 7 | 7 | Incomplete list |
+| Sasken Technologies | 0 | 0 | Loading shell |
+| Citrus Informatics | 12 | 12 |  |
+| Yelsons India | 0 | 0 | No proven listing |
+| Qualitas Technologies | 2 | 2 |  |
+| Mercury Powerica | 0 | 0 | Example title absent from saved text |
+| APRUMO | 19 | 17 | Partial, two captions removed |
+| NexoraTechnoSoft | 3 | 3 |  |
+| Kylient | 2 | 2 | Incomplete list |
+| GreenDarts | 7 | 7 | Incomplete list |
+| CloTech AI | 0 | 0 | Example title absent from saved text |
+| PPLIO | 1 | 0 | Internship label removed, remote roles lack India proof |
+| NewWay Software | 0 | 0 | No proven listing |
+| DM WebSoft LLP | 3 | 3 |  |
+| White Label Fox | 0 | 2 | Incomplete list |
+| IT WAYS | 0 | 0 | No eligible job location |
+| EnactOn Technologies | 1 | 1 |  |
+| Unfold Infotech | 0 | 0 | No open technical match |
+| Globiz Technology | 0 | 5 | Incomplete list |
+| LN Webworks | 0 | 1 |  |
+| Synnefa Technologies | 0 | 3 |  |
+| Hudini | 6 | 6 |  |
+| Associative | 0 | 1 | Incomplete list |
+| Provis Technologies | 2 | 2 | Incomplete list |
+| Zectos | 0 | 0 | Under 100 characters |
+| Callvia | 0 | 0 | Example title absent from saved text |
+| Electrolab | 0 | 0 | No proven listing |
+| Indian Institute of Technology Kharagpur | 0 | 0 | Loading shell |
+| Srev Evolution | 1 | 1 | Partial, marketing heading replaced |
+| Nexora Solutions | 0 | 0 | Example title absent from saved text |
+| Amaramam Service Pvt Ltd | 0 | 0 | Example title absent from saved text |
+| USH IT Solutions | 0 | 3 |  |
+| Glorious Insight | 2 | 2 |  |

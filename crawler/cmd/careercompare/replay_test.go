@@ -30,6 +30,9 @@ func replayPages(t *testing.T, set string, want int) {
 	lists := map[string]string{}
 	for line := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
 		f := strings.Split(line, "\t")
+		if len(f) != 3 {
+			t.Fatalf("malformed replay index: %q", line)
+		}
 		files[f[1]] = f[2]
 		if lists[f[0]] == "" {
 			lists[f[0]] = f[1]
@@ -55,7 +58,6 @@ func replayPages(t *testing.T, set string, want int) {
 			}
 			open++
 			seen["OPEN\t"+id+"\t"+p.SourceJobID]++
-			t.Logf("OPEN %s %s %q %v %d", id, p.SourceJobID, p.Title, p.Locations, len(p.DescriptionPlain))
 			x := extract.Run(extract.Input{Title: p.Title, Text: p.DescriptionPlain, Experience: p.Experience}).Exp
 
 			if x.Known {
@@ -83,7 +85,6 @@ func replayPages(t *testing.T, set string, want int) {
 			if utf8.RuneCountInString(strings.Join(strings.Fields(p.DescriptionPlain), " ")) >= 100 {
 				long++
 				seen["KEEP\t"+id+"\t"+p.SourceJobID]++
-				t.Logf("KEEP %s %s %q", id, p.SourceJobID, p.Title)
 			}
 		}
 		if id == "MIRAFRA" && (open != 47 || years != 47) {
@@ -92,18 +93,18 @@ func replayPages(t *testing.T, set string, want int) {
 		t.Logf("%s invalid=%t truncated=%t open=%d technical=%d placed=%d eligible=%d knownYears=%d", id, e != nil, r.Truncated, open, tech, placed, long, years)
 	}
 
-	if set == "replay2" {
-		return
-	}
-	baseline, err := os.ReadFile(dir + "round-one.tsv")
+	baseline, err := os.ReadFile(dir + "expected.tsv")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for line := range strings.SplitSeq(strings.TrimSpace(string(baseline)), "\n") {
 		seen[line]--
 		if seen[line] < 0 {
-			t.Errorf("lost round one posting %q", line)
+			t.Errorf("%s lost posting %q", set, line)
 		}
+	}
+	if set == "replay2" {
+		return
 	}
 	if emulation != 1 {
 		t.Errorf("expected one Emulation Engineer, got %d", emulation)
