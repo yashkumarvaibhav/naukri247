@@ -509,3 +509,22 @@ func TestJobRedirectChecksRobotsPath(t *testing.T) {
 		t.Fatalf("redirect err=%v", err)
 	}
 }
+
+func TestQualcommNeverRequestsAPI(t *testing.T) {
+	for _, ctx := range []context.Context{context.Background(), WithEightfoldRequests(context.Background())} {
+		c := New(Options{HostRPS: 1000, EightfoldGap: time.Millisecond})
+		c.http.Transport = fakeWires(c, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if req.URL.Path != "/robots.txt" {
+				t.Errorf("reached wire %s", req.URL)
+			}
+			h := make(http.Header)
+			h.Set("Location", "https://careers.qualcomm.com/api/pcsx/search")
+			return &http.Response{StatusCode: 302, Header: h, Body: http.NoBody}, nil
+		}))
+		for _, path := range []string{"/api/pcsx/search", "/careers/../%61pi/other", "/careers/job/1-example"} {
+			if _, e := c.Get(ctx, "https://careers.qualcomm.com"+path, nil); e == nil {
+				t.Error("accepted forbidden path or robots redirect")
+			}
+		}
+	}
+}
