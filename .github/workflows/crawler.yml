@@ -124,6 +124,8 @@ jobs:
       - uses: actions/checkout@v4
       - *setup-go
       - *tune
+      - name: Replay trimmed career pages
+        run: go test -v -run TestSavedReader ./cmd/careercompare
       - name: Select remaining packages
         run: |
           module=$(go list -m)
