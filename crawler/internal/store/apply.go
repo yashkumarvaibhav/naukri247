@@ -82,6 +82,9 @@ func (s *Store) ApplyBoard(ctx context.Context, in ApplyInput) (ApplyResult, err
 			return ApplyResult{}, err
 		}
 	}
+	if err := syncCareerText(ctx, tx, in.BoardID, in.Platform == platform.CareerPage); err != nil {
+		return ApplyResult{}, err
+	}
 	var cursor int64
 	if err := refreshWide(ctx, tx, in.BoardID, &cursor, map[string]int{}, true); err != nil {
 		return ApplyResult{}, err

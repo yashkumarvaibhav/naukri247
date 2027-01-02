@@ -37,6 +37,8 @@ func main() {
 	switch os.Args[1] {
 	case "second-judge":
 		os.Exit(runSecondJudge(os.Args[2:]))
+	case "career-text":
+		os.Exit(runCareerText(os.Args[2:]))
 	case "old-jobs":
 		os.Exit(runOldJobs(os.Args[2:]))
 	case "date-check":
@@ -88,6 +90,7 @@ func main() {
 func usage() {
 	fmt.Fprintf(os.Stderr, `naukri247 %s
   naukri247 second-judge preview|enable|disable
+  naukri247 career-text preview
   naukri247 old-jobs preview|preview-disable|enable|disable
   naukri247 date-check --state FILE [--report FILE]
   naukri247 publication-dates --board-id N [--after-source-id N] [--limit 1..40] [--partial-json] [--apply [--review TOKEN]]
@@ -946,4 +949,24 @@ func previewFailure(err error) string {
 	default:
 		return "could not read or write the complete preview"
 	}
+}
+
+func runCareerText(args []string) int {
+	if len(args) != 1 || args[0] != "preview" {
+		usage()
+		return 2
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	_, s, err := openDBContext(ctx)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "career-text: database connection failed")
+		return 1
+	}
+	defer s.Close()
+	if err := s.PreviewCareerText(ctx, os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "career-text preview:", previewFailure(err))
+		return 1
+	}
+	return 0
 }

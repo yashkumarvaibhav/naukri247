@@ -27,6 +27,8 @@ func wideScripts(t *testing.T) (string, string) {
 
 func rollbackWide(t *testing.T, s *Store) {
 	t.Helper()
+	// These tests run against a fresh schema without any automatic text holds.
+	cutoverExec(t, s, `DROP INDEX jobs.publication_holds_one_active; CREATE UNIQUE INDEX publication_holds_one_active ON jobs.publication_holds (job_id,(batch_id='automatic-age'),(batch_id='automatic-judge')) WHERE active; DELETE FROM jobs.schema_migrations WHERE version='060'`)
 	_, down := wideScripts(t)
 	cutoverExec(t, s, down)
 	t.Cleanup(func() {
