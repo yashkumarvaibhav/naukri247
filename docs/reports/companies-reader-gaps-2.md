@@ -111,14 +111,16 @@ Counts use open technical postings with an eligible place and at least 100 norma
 | Glorious Insight | 2 | 2 |  |
 
 ## Card heading line
-- 5163eca8 bounded each disclosure but skipped its entire summary. c0aa8a38 recognized only nested h1–h6.
-- Skip just the leading bold title when separated metadata follows. Keep the original location, experience and ID logic.
-- TestCardHeadingLine checks three live IDs, cities, modes and the Full-Time text. TestOtherCardHeadingLines covers Phoenix and Ampcus.
-- cdba4a9e895926f30f4e58aeb7eaaa04128b9323, run 53256371320, crawler / other 164925099304, heading_test.go:40
-  omitted Backend’s 1+ years (308c0887 vs 15a3d89f) and expected structured full-time where extraction returns unknown.
-- Saved comparison covered 349 postings on 58 pages. ACE Designers and Vibidsoft returned 403.
-- cdba4a9e restored all 26 Spintly mode losses and 10 ID changes in the raw replay, including Margao.
-- Phoenix AI Engineer, Full Stack Developer (PHP / Laravel) and Flutter Mobile App Developer had departments appended.
-  The fix now handles a department between title and metadata.
-- Fabriclore CFO correctly changes ID with Jaipur. Delhi - NCR came from a filter label after the last card.
-- Local checks used gofmt and git diff --check. The crawler task workflow runs the careerpage tests and replays.
+- 5163eca8 made the whole summary a skipped heading. Other expanded rules changed labels, locations and preview years used by IDs.
+- Keep 51c76709 whenever it returns any posting, before filtering. Only empty HTML results may expand. JSON has one unchanged reader.
+- Reuse list and detail responses including misses. Refusals, challenges and robots stops cannot trigger expansion.
+- TestLiveCardIdentity pins Tesark, Allmarc and Kpoint. TestCardHeadingLine and TestOtherCardHeadingLines cover Spintly, Phoenix and Ampcus.
+- Open fault retained by request — Mirafra has 48 open rows, 33 with years. The Emulation Engineer preview mixes in other jobs.
+  Its separate detail lacks the preview’s 3–12 years. Both IDs are pinned in the trimmed replay.
+- cdba4a9e895926f30f4e58aeb7eaaa04128b9323 run 53256371320 crawler / other 164925099304 failed heading_test.go:40
+  on omitted preview years and unknown structured job type. Restored years and checked the literal Full-Time line.
+- c7c84913365c09e6f508b8316d8b10d99d307d4e run 53259828243 crawler / other 164936064553 failed replay_test.go:104
+  on expanded IDs and reader_test.go:1156 on zero detail calls. Restored the live pagination guard and pinned live replay results.
+- The earlier eligible counts describe expansion alone. A live posting now wins even when it fails later place or technical filters.
+- Offline headline/compare.sh hit and headline/compare.py against 51c76709 found no differences across 399 jobs on 37 pages.
+- Local checks used gofmt and git diff --check. Actions runs TestSavedReader and the careerpage tests.

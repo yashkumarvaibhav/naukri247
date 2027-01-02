@@ -645,11 +645,11 @@ func (src Source) pagination(root *html.Node, raw string) listing {
 		if label == "" {
 			label = attr(n, "aria-label")
 		}
-		if src.expanded && !strings.EqualFold(attr(n, "rel"), "next") && !more.MatchString(label) && !more.MatchString(attr(n, "aria-label")) {
+		if !strings.EqualFold(attr(n, "rel"), "next") && !more.MatchString(label) && !more.MatchString(attr(n, "aria-label")) {
 			return true
 		}
 		// Form wizards and chat counters are not listing pagination.
-		if !strings.EqualFold(attr(n, "rel"), "next") {
+		if src.expanded && !strings.EqualFold(attr(n, "rel"), "next") {
 			if n.Data == "button" && strings.Contains(attr(n, "class"), "form_next_button") {
 				return true
 			}

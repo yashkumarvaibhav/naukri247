@@ -66,9 +66,10 @@ func replayPages(t *testing.T, set string, want int) {
 			}
 			if id == "MIRAFRA" && p.Title == "Emulation Engineer" {
 				emulation++
-				t.Logf("emulation %s years=%+v location=%v", p.SourceJobID, x, p.Locations)
-				if len(p.Locations) == 0 || len(p.DescriptionPlain) < 100 {
-					t.Errorf("emulation detail lost years, place or body: %+v", x)
+				// The live preview owns the years and the dialog owns the detail.
+				preview := p.SourceJobID == "dccb09e96398c71542c8ee14b2b557c472735a9483ab7440946b7a7f71154640"
+				if x.Known != preview || preview && (x.Min != 3 || x.Max != 12) || len(p.Locations) == 0 || len(p.DescriptionPlain) < 100 {
+					t.Errorf("unexpected live emulation row %s: %+v", p.SourceJobID, x)
 				}
 			}
 			if !filter.Classify(p.Title, "", p.DescriptionPlain).Keep {
@@ -88,7 +89,7 @@ func replayPages(t *testing.T, set string, want int) {
 				seen["KEEP\t"+id+"\t"+p.SourceJobID]++
 			}
 		}
-		if id == "MIRAFRA" && (open != 48 || years != 47) {
+		if id == "MIRAFRA" && (open != 48 || years != 33) {
 			t.Errorf("Mirafra open=%d known=%d", open, years)
 		}
 		t.Logf("%s invalid=%t truncated=%t open=%d technical=%d placed=%d eligible=%d knownYears=%d", id, e != nil, r.Truncated, open, tech, placed, long, years)
@@ -102,11 +103,6 @@ func replayPages(t *testing.T, set string, want int) {
 		seen[line]--
 		if seen[line] < 0 {
 			t.Errorf("%s lost posting %q", set, line)
-		}
-	}
-	for key, n := range seen {
-		if n > 0 {
-			t.Logf("extra %s %s", set, key)
 		}
 	}
 	if set == "replay2" {
