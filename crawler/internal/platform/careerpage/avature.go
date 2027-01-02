@@ -36,13 +36,16 @@ func avText(root *html.Node, class string) string {
 }
 
 var (
-	avRange = regexp.MustCompile(`^(?:(\d+)\s*-\s*(\d+) of )?([0-9,]+) (?:jobs?|results?)$`)
+	avRange = regexp.MustCompile(`(?i)^(?:(\d+)\s*-\s*(\d+) of )?([0-9,]+) (?:jobs?|results?)$`)
 	avPath  = regexp.MustCompile(`^(?:[a-zA-Z0-9_-]+/)?([1-9][0-9]*)$`)
 )
 
 func avCard(n *html.Node, portal platform.AvaturePortal) (platform.Posting, bool) {
 	var p platform.Posting
 	h := avFind(n, "article__header__text__title")
+	if h == nil && n.Data == "li" {
+		h = avFind(n, "list__item__text__title")
+	}
 	if h == nil {
 		return p, false
 	}
@@ -111,7 +114,7 @@ func avPage(body []byte, portal platform.AvaturePortal, offset int) ([]platform.
 		}
 		var count string
 		switch {
-		case avClass(n, "list-controls__text__legend") || avClass(n, "list-controls__legend"):
+		case avClass(n, "list-controls__text__legend") || avClass(n, "list-controls__legend") || avClass(n, "pagination__legend") || n.Data == "h5" && avClass(n, "section__title--3") && avRange.MatchString(visible(n)):
 			m := avRange.FindStringSubmatch(visible(n))
 			if m == nil {
 				return nil, 0, 0, platform.ErrInvalidPortal
@@ -128,7 +131,7 @@ func avPage(body []byte, portal platform.AvaturePortal, offset int) ([]platform.
 					return nil, 0, 0, platform.ErrInvalidPortal
 				}
 			}
-		case n.Data == "article" && avClass(n, "article--result"):
+		case n.Data == "article" && avClass(n, "article--result"), n.Data == "li" && avClass(n, "list__item") && avFind(n, "list__item__text__title") != nil:
 			p, ok := avCard(n, portal)
 			if !ok {
 				return nil, 0, 0, platform.ErrInvalidPortal
@@ -172,6 +175,9 @@ func (s Source) avature(b platform.Board, body []byte, get loader) (platform.Res
 	for page := 0; page < limit; page++ {
 		if page > 0 {
 			raw := fmt.Sprintf("%s/?%sRecordsPerPage=%d&%sOffset=%d", strings.TrimSuffix(b.Token, "/"), portal.Paging, portal.Width, portal.Paging, len(jobs))
+			if strings.Contains(b.Token, "?") {
+				raw = fmt.Sprintf("%s&%sOffset=%d", strings.TrimSuffix(b.Token, "&"), portal.Paging, len(jobs))
+			}
 			var err error
 			body, err = get(raw)
 			if err != nil {

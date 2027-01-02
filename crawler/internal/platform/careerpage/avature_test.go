@@ -30,6 +30,10 @@ func TestAvatureSaved(t *testing.T) {
 		name, token, id, place, day, text string
 		total                             int
 	}{
+		{"koch", "https://koch.avature.net/en_US/careers/SearchJobs/?953=%5B329289%5D&953_format=6152&listFilterMode=1&jobRecordsPerPage=6&", "199029", "Bangalore", "", "Molex", 84},
+		{"metlife", "https://www.metlifecareers.com/en_US/ml/SearchJobs/?12310=%5B116642%5D&12310_format=9873&7518=81476&7518_format=5110&listFilterMode=1&jobRecordsPerPage=6&", "21607", "Pune", "", "Team", 23},
+		{"bravura", "https://bravura.avature.net/en_US/careers/SearchJobs", "3266", "Gurgaon", "", "Bravura", 1},
+		{"mt", "https://careers.mt.com/en_US/careers/SearchJobs/?6608=%5B287%5D&6608_format=2584&listFilterMode=1", "24150", "Bangalore", "2026-12-14", "Integration", 61},
 		{"deloitte", avDeloitte, "379006", "Mumbai", "2026-12-18", "Role summary", 318},
 		{"lenovo", "https://jobs.lenovo.com/en_US/careers/SearchJobs/India", "84967", "BANGALORE", "", "Required skills", 36},
 		{"siemens", avSiemens, "529340", "Gurugram", "2026-12-07", "Ready to shape", 638},
@@ -238,5 +242,19 @@ func TestAvatureZero(t *testing.T) {
 	r, err := Read(platform.Board{Token: avSiemens, Site: platform.Avature}, func(string) ([]byte, error) { return []byte(`<div class="list-controls__legend">0 results</div>`), nil })
 	if err != nil || r.Truncated || len(r.Postings) != 0 {
 		t.Fatal(err, r)
+	}
+}
+
+func TestReviewedWidget(t *testing.T) {
+	portal, ok := platform.ReviewedAvature("https://avature.sandisk.com/Careers/SearchJobs")
+	if !ok {
+		t.Fatal("missing reviewed search")
+	}
+	if _, _, _, err := avPage([]byte(`<list data-widgetid="searchJobsList"></list>`), portal, 0); err == nil {
+		t.Fatal("empty shell counted as complete")
+	}
+	p := platform.Posting{SourceJobID: "3134", Title: "Software Engineer"}
+	if !avDetail(&p, avFile(t, "sandisk")) || !strings.Contains(fmt.Sprint(p.Locations), "Bangalore") {
+		t.Fatal(p.Locations)
 	}
 }

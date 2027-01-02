@@ -59,6 +59,9 @@ func avDetail(p *platform.Posting, body []byte) bool {
 	}
 	stripRelated(root)
 	title := avText(root, "banner__text__title")
+	if title == "" {
+		title = avText(root, "banner__title")
+	}
 	p.Locations = nil
 	add := func(place string) {
 		if place = clean(place); place != "" && !strings.EqualFold(place, "Multiple Locations") {
@@ -97,6 +100,31 @@ func avDetail(p *platform.Posting, body []byte) bool {
 		if content == nil {
 			continue
 		}
+		if avClass(n, "js_collapsible") && avFind(content, avValue) != nil && avFind(content, avField+"__label") == nil {
+			description = content
+		}
+		if avFind(content, "fieldSet") != nil {
+			for f := range content.Descendants() {
+				if !avClass(f, "fieldSet") {
+					continue
+				}
+				label := strings.TrimSuffix(avText(f, "fieldSetLabel"), ":")
+				value := avFind(f, "fieldSetValue")
+				if value == nil {
+					continue
+				}
+				switch label {
+				case "Location":
+					add(visible(value))
+				case "Description & Requirements":
+					description = value
+				}
+				if strings.EqualFold(visible(value), "Our Opening and Your Responsibilities") {
+					description = content
+					title = avText(root, "section__header__text__title")
+				}
+			}
+		}
 		if font := avText(content, avValue+"--font"); font != "" {
 			title = font
 		}
@@ -109,6 +137,11 @@ func avDetail(p *platform.Posting, body []byte) bool {
 			}
 			label := strings.TrimSuffix(avText(f, avField+"__label"), ":")
 			value := avText(f, avValue)
+			if heading == "General Information" && label == "" {
+				if loc, ok := strings.CutPrefix(value, "Location "); ok {
+					add(loc)
+				}
+			}
 			if label != "" {
 				fields[label] = value
 			}
@@ -131,7 +164,7 @@ func avDetail(p *platform.Posting, body []byte) bool {
 				description = content
 			case avClass(f, "tf_replaceFieldVideoTokens"):
 				description = f
-				if h := avText(root, "section__header__text__title"); h != "" {
+				if h := avText(root, "section__header__text__title"); h != "" && title == "" {
 					title = h
 				}
 			}
