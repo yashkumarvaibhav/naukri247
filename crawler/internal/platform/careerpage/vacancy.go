@@ -132,6 +132,18 @@ func vacancyEntry(n *html.Node, entries map[*html.Node]jobCard) {
 				inner = v
 			}
 		}
+		// Inline titles can also have a separate metadata line. Keep it in
+		// the body for the same location and identity rules as unbounded cards.
+		if inner == nil {
+			for v := adjacentElementStart(h); v != nil; v = adjacentElementStart(v) {
+				if (v.Data == "b" || v.Data == "strong" || v.Data == "span") && simple(v) {
+					if next := adjacentElement(v, true); next != nil && strings.ContainsAny(visible(next), "•·|") {
+						inner = v
+						break
+					}
+				}
+			}
+		}
 		if inner != nil && parseTitle(visible(inner)).title != "" {
 			h = inner
 		}
