@@ -216,3 +216,27 @@ func TestAvatureBudget(t *testing.T) {
 		t.Fatal(result, requests, deferred, err)
 	}
 }
+
+func TestAvatureRemovedDetail(t *testing.T) {
+	for _, code := range []int{404, 410} {
+		b := platform.Board{Token: avSiemens, Site: platform.Avature}
+		r, err := Read(b, func(raw string) ([]byte, error) {
+			if raw == b.Token {
+				return []byte(avList(b.Token, 1, 2, 2, "Pune, India")), nil
+			}
+			if strings.HasSuffix(raw, "/1") {
+				return nil, &httpclient.StatusError{Status: code}
+			}
+			return []byte(strings.NewReplacer("529340", "2", "Global Business Partner-SMO (India &amp; ASP)", "Software Engineer").Replace(string(avFile(t, "siemens")))), nil
+		})
+		if err != nil || r.Truncated || len(r.Postings) != 1 || r.Postings[0].SourceJobID != "2" {
+			t.Fatal(code, err, r)
+		}
+	}
+}
+func TestAvatureZero(t *testing.T) {
+	r, err := Read(platform.Board{Token: avSiemens, Site: platform.Avature}, func(string) ([]byte, error) { return []byte(`<div class="list-controls__legend">0 results</div>`), nil })
+	if err != nil || r.Truncated || len(r.Postings) != 0 {
+		t.Fatal(err, r)
+	}
+}

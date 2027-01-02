@@ -142,13 +142,16 @@ func avPage(body []byte, portal platform.AvaturePortal, offset int) ([]platform.
 			continue
 		}
 		number, e := strconv.Atoi(count)
-		if e != nil || number <= 0 || total != -1 && number != total {
+		if e != nil || number < 0 || total != -1 && number != total {
 			return nil, 0, 0, platform.ErrInvalidPortal
 		}
 		total = number
 	}
 	if width == 0 {
 		width = total
+	}
+	if total == 0 && offset == 0 && len(rows) == 0 {
+		return nil, 0, width, nil
 	}
 	if total <= offset || len(rows) != min(width, total-offset) {
 		return nil, 0, 0, platform.ErrInvalidPortal
@@ -217,6 +220,9 @@ func (s Source) avature(b platform.Board, body []byte, get loader) (platform.Res
 				continue
 			}
 			detail, err := get(p.ApplyURL)
+			if missingDetail(err) {
+				continue
+			}
 			if err != nil {
 				return platform.Result{}, s.detailError(err)
 			}

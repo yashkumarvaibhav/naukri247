@@ -366,8 +366,7 @@ func (s Source) loadDetail(p *platform.Posting, strict bool, get loader, attempt
 	}
 	body, err := get(p.ApplyURL)
 	if err != nil {
-		var status *httpclient.StatusError
-		if errors.As(err, &status) && (status.Status == 404 || status.Status == 410) || errors.Is(err, ErrMissingFile) {
+		if missingDetail(err) {
 			return false, nil
 		}
 		return false, s.detailError(err)
@@ -396,4 +395,9 @@ func (s Source) reserve(attempts *int, id string) bool {
 	}
 	*attempts++
 	return true
+}
+
+func missingDetail(err error) bool {
+	var status *httpclient.StatusError
+	return errors.As(err, &status) && (status.Status == 404 || status.Status == 410) || errors.Is(err, ErrMissingFile)
 }
