@@ -61,3 +61,16 @@ func TestSingleIndiaPosting(t *testing.T) {
 		}
 	}
 }
+
+func TestIndiaTrailingDashes(t *testing.T) {
+	for _, slug := range []string{"principal-system-applications-engineer-bangalore-india-", "senior-project-leader-software-bangalore-mg-india-", "software-engineer-bangalore-btp---", "software-engineer-pune-"} {
+		if indiaTitle(slug) == "" {
+			t.Errorf("missed %s", slug)
+		}
+	}
+	for _, slug := range []string{"developer-indiana-", "developer-indianapolis--"} {
+		if indiaTitle(slug) != "" {
+			t.Errorf("accepted %s", slug)
+		}
+	}
+}

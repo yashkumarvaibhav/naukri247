@@ -132,3 +132,51 @@ func TestEightfoldDetailStop(t *testing.T) {
 		t.Fatalf("hits %d applied %d state %s failures %+v err %v", hits.Load(), f.applied, f.state, s.Failures, e)
 	}
 }
+
+func TestEightfoldNewestAcrossWaiting(t *testing.T) {
+	f := new(efFixture)
+	for i := 42; i >= 1; i-- {
+		f.last.DetailWaiting = append(f.last.DetailWaiting, fmt.Sprint(i))
+	}
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			return
+		case "/careers/sitemap.xml":
+			fmt.Fprint(w, "<urlset>")
+			for i := 1; i <= 43; i++ {
+				stamp := "2026-12-01"
+				switch i {
+				case 1:
+					stamp = "invalid"
+				case 2:
+					stamp = ""
+				case 42:
+					stamp = "2026-12-01T23:00:00-02:00"
+				case 43:
+					stamp = "2026-12-02T02:00:00Z"
+				}
+				fmt.Fprintf(w, "<url><loc>%s/careers/job/%d-software-engineer-india</loc><lastmod>%s</lastmod></url>", qualBoard.Token, i, stamp)
+			}
+			fmt.Fprint(w, "</urlset>")
+		default:
+			n := hits.Add(1)
+			want := n
+			if n == 1 {
+				want = 43
+			} else if n == 2 {
+				want = 42
+			}
+			if r.URL.Path != fmt.Sprintf("/careers/job/%d-software-engineer-india", want) {
+				t.Errorf("request %d got %s want ID %d", n, r.URL.Path, want)
+			}
+			fmt.Fprintf(w, `<script type="application/ld+json">{"@type":"JobPosting","url":"%s%s","title":"Software Engineer","description":"Build Go APIs and distributed software systems.","jobLocation":{"address":{"addressCountry":"IN","addressLocality":"Pune"}}}</script>`, qualBoard.Token, r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	s, err := Run(context.Background(), Options{Seeds: []seed.Board{qualBoard}, Client: testClient(), BaseURL: srv.URL, Applier: f, Out: io.Discard})
+	if err != nil || len(s.Failures) != 0 || hits.Load() != 40 || strings.Join(f.last.DetailWaiting, ",") != "41,1,2" {
+		t.Fatalf("requests %d waiting %v failures %+v err %v", hits.Load(), f.last.DetailWaiting, s.Failures, err)
+	}
+}
