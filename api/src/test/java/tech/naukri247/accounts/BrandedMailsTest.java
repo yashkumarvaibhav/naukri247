@@ -234,8 +234,7 @@ class BrandedMailsTest {
     var matches =
         List.of(
             new Match(1, "Backend Intern", "Acme", List.of("Bengaluru"), null, null, 85, "fresher"),
-            new Match(
-                2, "Graduate Role", "Beta", List.of("Pune"), null, null, 82, "early_career"));
+            new Match(2, "Graduate Role", "Beta", List.of("Pune"), null, null, 82, "early_career"));
     var mail = MAILS.jobAlert(matches, OFF);
     assertTrue(mail.text().contains("Bengaluru, Fresher\n85%"));
     assertTrue(mail.text().contains("Pune, Early career\n82%"));
