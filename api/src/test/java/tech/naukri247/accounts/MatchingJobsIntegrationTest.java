@@ -11,6 +11,7 @@ import java.time.*;
 import java.util.*;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.*;
@@ -4037,81 +4038,91 @@ class MatchingJobsIntegrationTest extends JobsIntegrationSupport {
 
   @Test
   void aChangedTextAndEveryFailureGiveTheRuleBasedScore() throws Exception {
-    var person = user(true);
-    save(person, 0, "Go");
-    try (var c = crawler();
-        var s = c.createStatement()) {
-      job(c, 100001, "Pune", 1, 1, GO);
-      job(c, 100002, "Pune", 1, 1, GO);
-      vectorsFor(100001, 10, 100002, -10);
-      turnMeaningOn();
-      var moved = List.of("100001=72 Good match", "100002=52 Possible match");
-      var plain = List.of("100002=62 Good match", "100001=62 Good match");
-      assertEquals(moved, meaningPercents(person));
+    // Hold JobVectors.refreshing so scheduled refreshes wait; this thread stays reentrant.
+    var refreshing = JobVectors.class.getDeclaredField("refreshing");
+    refreshing.setAccessible(true);
+    var lock = (ReentrantLock) refreshing.get(vectors);
+    lock.lock();
+    try {
+      var person = user(true);
+      save(person, 0, "Go");
+      try (var c = crawler();
+          var s = c.createStatement()) {
+        job(c, 100001, "Pune", 1, 1, GO);
+        job(c, 100002, "Pune", 1, 1, GO);
+        vectorsFor(100001, 10, 100002, -10);
+        turnMeaningOn();
+        var moved = List.of("100001=72 Good match", "100002=52 Possible match");
+        var plain = List.of("100002=62 Good match", "100001=62 Good match");
+        assertEquals(moved, meaningPercents(person));
 
-      // The very next search after a new title no longer uses the old vector.
-      s.executeUpdate("UPDATE jobs.jobs SET title='Another synthetic engineer' WHERE id=100001");
-      assertEquals(
-          List.of("100001=62 Good match", "100002=52 Possible match"), meaningPercents(person));
-      vectorsFor(100001, 10);
-      vectors.refresh();
-      assertEquals(moved, meaningPercents(person));
+        // The very next search after a new title no longer uses the old vector.
+        s.executeUpdate("UPDATE jobs.jobs SET title='Another synthetic engineer' WHERE id=100001");
+        assertEquals(
+            List.of("100001=62 Good match", "100002=52 Possible match"), meaningPercents(person));
+        vectorsFor(100001, 10);
+        vectors.refresh();
+        assertEquals(moved, meaningPercents(person));
 
-      // Another recipe is no use to this API.
-      s.executeUpdate(
-          "UPDATE jobs.job_vectors SET recipe='other',"
-              + " revision=nextval('jobs.job_vector_revision') WHERE job_id=100002");
-      vectors.refresh();
-      assertEquals(
-          List.of("100001=72 Good match", "100002=62 Good match"), meaningPercents(person));
-      vectorsFor(100002, -10);
-      vectors.refresh();
-      assertEquals(moved, meaningPercents(person));
+        // Another recipe is no use to this API.
+        s.executeUpdate(
+            "UPDATE jobs.job_vectors SET recipe='other',"
+                + " revision=nextval('jobs.job_vector_revision') WHERE job_id=100002");
+        vectors.refresh();
+        assertEquals(
+            List.of("100001=72 Good match", "100002=62 Good match"), meaningPercents(person));
+        vectorsFor(100002, -10);
+        vectors.refresh();
+        assertEquals(moved, meaningPercents(person));
 
-      // The view cannot be read: the search itself still works, and so does All jobs.
-      s.execute("REVOKE SELECT ON jobs.published_job_vectors FROM naukri247_api");
-      try {
-        assertEquals(moved, meaningPercents(person), "searches do not read the view");
+        // The view cannot be read: the search itself still works, and so does All jobs.
+        s.execute("REVOKE SELECT ON jobs.published_job_vectors FROM naukri247_api");
+        try {
+          assertEquals(moved, meaningPercents(person), "searches do not read the view");
+          vectors.refresh();
+          assertEquals(plain, meaningPercents(person));
+          assertTrue(
+              card(browse(person, "/api/jobs?q=synthetic+engineer"), "100001")
+                  .containsKey("match"));
+        } finally {
+          s.execute("GRANT SELECT ON jobs.published_job_vectors TO naukri247_api");
+        }
+        vectors.refresh();
+        assertEquals(moved, meaningPercents(person));
+
+        // The safety stop, read by the background step and not by searches.
+        for (String state :
+            List.of(
+                "finished_at=now() - interval '73 hours'",
+                "published_jobs=100, jobs_with_vector=89",
+                "recipe='other'",
+                "published_jobs=0, jobs_with_vector=0")) {
+          s.executeUpdate("UPDATE jobs.job_vector_state SET " + state);
+          assertEquals(moved, meaningPercents(person), "not read yet: " + state);
+          vectors.refresh();
+          assertEquals(plain, meaningPercents(person), state);
+          turnMeaningOn();
+          assertEquals(moved, meaningPercents(person));
+        }
+        s.executeUpdate("UPDATE jobs.job_vector_state SET published_jobs=100, jobs_with_vector=90");
+        vectors.refresh();
+        assertEquals(moved, meaningPercents(person));
+        s.executeUpdate("DELETE FROM jobs.job_vector_state");
         vectors.refresh();
         assertEquals(plain, meaningPercents(person));
-        assertTrue(
-            card(browse(person, "/api/jobs?q=synthetic+engineer"), "100001").containsKey("match"));
-      } finally {
-        s.execute("GRANT SELECT ON jobs.published_job_vectors TO naukri247_api");
-      }
-      vectors.refresh();
-      assertEquals(moved, meaningPercents(person));
-
-      // The safety stop, read by the background step and not by searches.
-      for (String state :
-          List.of(
-              "finished_at=now() - interval '73 hours'",
-              "published_jobs=100, jobs_with_vector=89",
-              "recipe='other'",
-              "published_jobs=0, jobs_with_vector=0")) {
-        s.executeUpdate("UPDATE jobs.job_vector_state SET " + state);
-        assertEquals(moved, meaningPercents(person), "not read yet: " + state);
-        vectors.refresh();
-        assertEquals(plain, meaningPercents(person), state);
         turnMeaningOn();
+        s.execute("REVOKE SELECT ON jobs.published_job_vector_state FROM naukri247_api");
+        try {
+          vectors.refresh();
+          assertEquals(plain, meaningPercents(person));
+        } finally {
+          s.execute("GRANT SELECT ON jobs.published_job_vector_state TO naukri247_api");
+        }
+        vectors.refresh();
         assertEquals(moved, meaningPercents(person));
       }
-      s.executeUpdate("UPDATE jobs.job_vector_state SET published_jobs=100, jobs_with_vector=90");
-      vectors.refresh();
-      assertEquals(moved, meaningPercents(person));
-      s.executeUpdate("DELETE FROM jobs.job_vector_state");
-      vectors.refresh();
-      assertEquals(plain, meaningPercents(person));
-      turnMeaningOn();
-      s.execute("REVOKE SELECT ON jobs.published_job_vector_state FROM naukri247_api");
-      try {
-        vectors.refresh();
-        assertEquals(plain, meaningPercents(person));
-      } finally {
-        s.execute("GRANT SELECT ON jobs.published_job_vector_state TO naukri247_api");
-      }
-      vectors.refresh();
-      assertEquals(moved, meaningPercents(person));
+    } finally {
+      lock.unlock();
     }
   }
 

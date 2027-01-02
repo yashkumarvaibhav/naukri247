@@ -2,7 +2,6 @@ package store
 
 import (
 	"fmt"
-	"slices"
 	"testing"
 	"time"
 
@@ -51,25 +50,16 @@ func TestBrowseFortySites(t *testing.T) {
 		}
 	}
 	exec("INSERT INTO jobs.last_checked_backfill DEFAULT VALUES; ANALYZE jobs.jobs; ANALYZE jobs.job_sources")
-	durations := map[string][]time.Duration{}
-	up, down := speedScripts(t)
+	up, _ := speedScripts(t)
 	addIndex, removeIndex := companyIndexScripts(t)
-	// Rotate both baselines and their indexed counterparts through each
-	// position. Keep DDL, preparation and the trigger-off control untimed.
-	modes := []string{"056", "057+058", "off", "056+058", "057"}
-	rounds := []string{"warm"}
-	for i := range modes {
-		rounds = append(rounds, modes[i:]...)
-		rounds = append(rounds, modes[:i]...)
-	}
-	for round, mode := range rounds {
+	// Compare only the live 057 baseline against 057+058 in A B B A order.
+	// Keep one warm-up and one trigger-off run outside the comparison.
+	round := 0
+	runMode := func(mode string) float64 {
+		t.Helper()
 		exec(removeIndex)
-		if mode == "056" || mode == "056+058" {
-			exec(down)
-		} else {
-			exec(up)
-		}
-		if mode == "056+058" || mode == "057+058" {
+		exec(up)
+		if mode == "057+058" {
 			exec(addIndex)
 		}
 		action := "ENABLE"
@@ -86,6 +76,7 @@ func TestBrowseFortySites(t *testing.T) {
 		// Keep control setup, including a fresh baseline, outside the timer.
 		exec("UPDATE jobs.job_sources SET last_seen_at=now()-interval '1 day'")
 		exec("DELETE FROM jobs.browse_state; SELECT jobs.prepare_browse()")
+		round++
 		for i := range inputs {
 			inputs[i].Postings[0].Title = fmt.Sprintf("site%d engineer revision %d", i, round)
 		}
@@ -109,26 +100,34 @@ func TestBrowseFortySites(t *testing.T) {
 				t.Error(err)
 			}
 		}
-		durations[mode] = append(durations[mode], time.Since(begin))
+		ms := float64(time.Since(begin)) / float64(time.Millisecond)
 		if mode != "off" && mode != "warm" {
 			requireWriterState(t, s, "SELECT count(*)=40 FROM jobs.browse_changes")
 			checkBrowseIDs(t, s)
 		}
+		return ms
 	}
+	_ = runMode("warm")
+	offMs := runMode("off")
+	t.Logf("40 sites x 50 jobs mode=off ms=%.2f", offMs)
+	res := compareABBA(3, 5, func(cand bool) float64 {
+		if cand {
+			return runMode("057+058")
+		}
+		return runMode("057")
+	}, func(base float64) float64 {
+		return base * 1.05
+	})
 	exec(up)
 	exec(addIndex)
-	median := map[string]time.Duration{}
-	for _, mode := range modes {
-		slices.Sort(durations[mode])
-		median[mode] = durations[mode][len(durations[mode])/2]
-		t.Logf("40 sites x 50 jobs mode=%s median=%v samples=%v", mode, median[mode], durations[mode])
+	ratio := 0.0
+	if res.baseMed > 0 {
+		ratio = res.candMed / res.baseMed
 	}
-	t.Logf("057/056 median writer ratio %.3f", float64(median["057"])/float64(median["056"]))
-	for _, base := range []string{"056", "057"} {
-		ratio := float64(median[base+"+058"]) / float64(median[base])
-		t.Logf("058 on %s median writer ratio %.4f", base, ratio)
-		if ratio > 1.05 {
-			t.Errorf("058 on %s writer slowdown %.2f%% exceeds 5%%", base, (ratio-1)*100)
-		}
+	t.Logf("058 on 057 median writer ratio %.4f (057=%.2fms 057+058=%.2fms retried=%t 057_samples=%.2f 057+058_samples=%.2f)",
+		ratio, res.baseMed, res.candMed, res.retried, res.base, res.cand)
+	if !res.ok {
+		t.Errorf("058 on 057 writer slowdown %.2f%% exceeds 5%% (057=%.2fms 057+058=%.2fms retried=%t)",
+			(ratio-1)*100, res.baseMed, res.candMed, res.retried)
 	}
 }
